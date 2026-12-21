@@ -75,7 +75,7 @@ describe('project.yaml', () => {
   test('hygiene.check defaults on; false needs a reason, and an unknown key is an error', () => {
     const parse = (hygiene: string) =>
       parseProject(yaml(`apiVersion: factory/v2\nname: lab\nhygiene: ${hygiene}`), 'lab')
-    expect(defaultProject('lab').hygiene).toEqual({ check: true, pages: [], holds: [], skip: [], probes: [] })
+    expect(defaultProject('lab').hygiene).toEqual({ check: true, pages: [], holds: [], skip: [], only: [], probes: [] })
     const off = parse('{ check: false, reason: needs the owner library }')
     expect(off.ok && off.project.hygiene).toEqual({
       check: false,
@@ -83,6 +83,7 @@ describe('project.yaml', () => {
       pages: [],
       holds: [],
       skip: [],
+      only: [],
       probes: [],
     })
     const bare = parse('{ check: false }')
@@ -103,6 +104,24 @@ describe('project.yaml', () => {
       '[{ probe: probe, reason: x }]',
       '[{ probe: nope, reason: x }]',
       '[{ probe: browser, reason: a }, { probe: browser, reason: b }]',
+    ]) {
+      expect(parse(bad).ok).toBe(false)
+    }
+  })
+
+  test('hygiene.only names the opt-in probes a project is swept for, once; a probe that runs the repo is not one', () => {
+    const parse = (only: string) =>
+      parseProject(yaml(`apiVersion: factory/v2\nname: lab\nwork: true\nhygiene: { only: ${only} }`), 'lab')
+    const ok = parse('[dependabot]')
+    expect(ok.ok && ok.project.hygiene.only).toEqual(['dependabot'])
+    for (const bad of [
+      '[dependabot, dependabot]',
+      '[check]',
+      '[probe]',
+      '[judgment]',
+      '[links]',
+      '[nope]',
+      'dependabot',
     ]) {
       expect(parse(bad).ok).toBe(false)
     }
@@ -446,6 +465,8 @@ describe('what intake hears', () => {
       repo: 'x',
       checkout: stored({ apiVersion: 'factory/v2', name: 'x' }).repo,
       work: false,
+      hygieneOnly: false,
+      name: 'x',
       host: 'macmini',
       sources: ['github', 'checks', 'launchd'],
       github: { label: 'factory', author: 'me', since: '2026-11-07' },
@@ -454,5 +475,10 @@ describe('what intake hears', () => {
     })
     const work = signalsView(stored({ apiVersion: 'factory/v2', name: 'x' }, 'defaults'))
     expect(work).toMatchObject({ work: true, host: null, sources: [], github: null, launchd: [], heal: [] })
+    // the owner's file names probes under hygiene.only: the intake takes the hygiene loop's finding of a work repo (NL78)
+    const opted = signalsView(
+      stored({ apiVersion: 'factory/v2', name: 'x', work: true, hygiene: { only: ['dependabot'] } }, 'local'),
+    )
+    expect(opted).toMatchObject({ work: true, hygieneOnly: true, sources: [], name: 'x' })
   })
 })

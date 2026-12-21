@@ -55,6 +55,18 @@ describe('gate: who may put work in which repo', () => {
     expect(gate(signal({ repo: 'chat', trust: 'owner', source: 'owner' }), work)).toEqual({ pass: true })
   })
 
+  test("a work repo whose file opted in hears the hygiene loop's agent signal, and no other trust", () => {
+    const work = project({ repo: 'chat', work: true, hygieneOnly: true })
+    const agent = signal({ repo: 'chat', trust: 'agent', source: 'agent:chat' })
+    expect(gate(agent, work, false, true)).toEqual({ pass: true })
+    expect(gate(agent, work)).toMatchObject({ pass: false, detail: 'work_repo' })
+    expect(gate(signal({ repo: 'chat' }), work, false, true)).toMatchObject({ pass: false, detail: 'work_repo' })
+    expect(gate(signal({ repo: 'chat', trust: 'outside', source: 'github' }), work, false, true)).toMatchObject({
+      pass: false,
+      detail: 'work_repo',
+    })
+  })
+
   test('an unknown repo and a missing repo hear no one', () => {
     expect(gate(signal(), null)).toMatchObject({ pass: false, detail: 'no_project' })
     expect(gate(signal({ repo: null }), null)).toMatchObject({ pass: false, detail: 'no_repo' })

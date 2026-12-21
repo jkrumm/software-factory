@@ -24,6 +24,7 @@ import { browserProbe } from './probes/browser.ts'
 import { checkProbe } from './probes/check.ts'
 import { ciProbe } from './probes/ci.ts'
 import { contextProbe } from './probes/context.ts'
+import { dependabotProbe } from './probes/dependabot.ts'
 import { deadcodeProbe } from './probes/deadcode.ts'
 import { declaredProbe } from './probes/declared.ts'
 import { type Released, depsProbe, installPackages, registryLookup, registryReleased } from './probes/deps.ts'
@@ -46,6 +47,8 @@ export interface HygieneCheckerOptions {
   fallow?: string
   osv?: string
   gh?: string
+  /** the `gh` config directory of a work repo (`FACTORY_GH_CONFIG_DIR_WORK`): its account is not the owner's; absent, the host's own */
+  workGhConfigDir?: string | null
   /** the command that puts a scripted fix's check in a test slot (`factory slot run`); empty: no fix that needs a check runs */
   slot?: string[]
   /** the clock of a fix's cooldown rule; the system's by default */
@@ -79,6 +82,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
     ...(options.slot ? { slot: options.slot } : {}),
   }
 
+  const { workGhConfigDir } = options
   const released = options.released ?? registryReleased
   const clock = options.now ?? (() => new Date())
 
@@ -116,10 +120,12 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       runrules: () => runrulesProbe(tools, path),
       browser: () => browserProbe(tools, path),
       context: () => contextProbe(tools, path),
+      dependabot: () => dependabotProbe(tools, path, { ghConfigDir: options.work ? workGhConfigDir : null }),
     }
     const optOut = new Map((options.skip ?? []).map((entry) => [entry.probe, entry.reason]))
+    // An opt-in probe runs only where the project names it (`hygiene.only`), never in a sweep of the whole catalogue.
     const names = (Object.keys(quick) as (keyof typeof quick)[]).filter(
-      (probe) => runsIn(probe, scope) && wanted(probe),
+      (probe) => runsIn(probe, scope) && wanted(probe) && (probe !== 'dependabot' || only?.includes(probe) === true),
     )
     // The documents the agent judges are read in the weekly pass only: the daily one files no judgment.
     const pages = options.pages ?? []

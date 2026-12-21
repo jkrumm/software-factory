@@ -2667,6 +2667,48 @@ describe("a loop's finding is matched by its key alone", () => {
     expect((await readIssues(db.sql).open()).map((row) => row.loop)).toEqual([null, 'hygiene'])
   })
 
+  test("a work repo takes the hygiene loop's finding only where the owner's file named probes under hygiene.only", async () => {
+    const dependabot = (title: string) => finding(title, 'dependabot')
+    const other = { loop: 'friction' as const, class: 'stall', subject: 'stall:unreported' }
+    projects[1] = project('argo', { work: true })
+    expect(
+      done(await intake.file(dependabot('Dependabot pull requests are open'), 'agent', hygiene('dependabot'))),
+    ).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
+    projects[1] = project('argo', { work: true, hygieneOnly: true })
+    expect(done(await intake.file(dependabot('Dependabot is stuck'), 'agent', other))).toMatchObject({
+      outcome: 'dropped',
+      detail: 'work_repo',
+    })
+    expect(done(await intake.file(dependabot('Dependabot pull requests are open'), 'agent'))).toMatchObject({
+      outcome: 'dropped',
+      detail: 'work_repo',
+    })
+    // another project's declared probe may name the work repo as the owner of a finding: still refused
+    expect(
+      done(
+        await intake.file(
+          { ...dependabot('A probe of another project'), from: 'agent:other' },
+          'agent',
+          hygiene('probe:x:y'),
+        ),
+      ),
+    ).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
+    expect(
+      done(await intake.file(dependabot('Dependabot pull requests stay open'), 'agent', hygiene('dependabot'))),
+    ).toMatchObject({ outcome: 'filed', detail: 'new' })
+    // the sweep of a second directory of a name files as the stored project's name, not its repo text
+    projects[1] = project('argo', { work: true, hygieneOnly: true, name: 'argo~1a2b3c4d' })
+    expect(
+      done(
+        await intake.file(
+          { ...dependabot('Dependabot pull requests remain open'), from: 'agent:argo~1a2b3c4d' },
+          'agent',
+          hygiene('dependabot'),
+        ),
+      ),
+    ).toMatchObject({ outcome: 'filed', detail: 'new' })
+  })
+
   test('two findings with the same key make one Issue and one note, and no workflow call', async () => {
     done(await intake.file(finding('Hygiene: unused exports in src', 'exports:src'), 'owner'))
     triageAnswer = () => ok({ amend: 'issue_1' as IssueId })

@@ -385,7 +385,9 @@ describe('check probe', () => {
       (entry) => entry.name,
     )
     expect(report.scope).toBe('daily')
-    expect(report.runs.map((r) => r.probe)).toEqual(PROBES.filter((probe) => daily.includes(probe)))
+    expect(report.runs.map((r) => r.probe)).toEqual(
+      PROBES.filter((probe) => daily.includes(probe) && probe !== 'dependabot'),
+    )
     expect(report.runs.some((r) => r.probe === 'check' || r.probe === 'probe')).toBe(false)
     expect(report.stale).toEqual([])
     expect(report.slop).toEqual([])
@@ -410,7 +412,10 @@ describe('check probe', () => {
 
   test('the sweep runs the probes in PROBES order, one run each', async () => {
     const report = await sweep(makeRepo({ 'a.txt': 'x' }).name)
-    expect(report.runs.map((r) => r.probe)).toEqual(PROBES.filter((probe) => probe !== 'probe'))
+    // an opt-in probe runs only where a project names it (`hygiene.only`)
+    expect(report.runs.map((r) => r.probe)).toEqual(
+      PROBES.filter((probe) => probe !== 'probe' && probe !== 'dependabot'),
+    )
     // each run names the keys it speaks for: its own probe
     expect(report.runs.map((r) => r.covers)).toEqual(report.runs.map((r) => r.probe))
   })
@@ -468,7 +473,11 @@ describe('declared probes', () => {
         { name: 'second', target: 'two' },
       ],
     })
-    expect(two.runs.map((r) => r.probe)).toEqual([...PROBES.filter((probe) => probe !== 'probe'), 'probe', 'probe'])
+    expect(two.runs.map((r) => r.probe)).toEqual([
+      ...PROBES.filter((probe) => probe !== 'probe' && probe !== 'dependabot'),
+      'probe',
+      'probe',
+    ])
     expect(two.runs.slice(-2).map((r) => r.covers)).toEqual(['probe:first', 'probe:second'])
     expect(two.runs.slice(-2).map((r) => r.outcome)).toEqual(['found', 'clean'])
   })

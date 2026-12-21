@@ -1,0 +1,178 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createHygieneChecker } from '../../src/adapters/hygiene/index.ts'
+import { defaultTools } from '../../src/adapters/hygiene/git.ts'
+import { dependabotProbe } from '../../src/adapters/hygiene/probes/dependabot.ts'
+import { dependabotProcedure } from '../../src/domains/hygiene/dependabot.ts'
+import { rootedRepos } from '../../src/adapters/git/repos.ts'
+
+let base: string
+let counter = 0
+
+const ID = {
+  GIT_AUTHOR_NAME: 'T',
+  GIT_AUTHOR_EMAIL: 't@example.com',
+  GIT_COMMITTER_NAME: 'T',
+  GIT_COMMITTER_EMAIL: 't@example.com',
+}
+
+function git(cwd: string, args: string[]): string {
+  const result = Bun.spawnSync(['git', ...args], { cwd, env: { ...process.env, ...ID } })
+  if (result.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr.toString()}`)
+  return result.stdout.toString()
+}
+
+/** A committed repo whose origin is `remote`; the probe reads the remote's URL and nothing of the files. */
+function repo(remote: string): string {
+  const dir = join(base, `repo-${++counter}`)
+  mkdirSync(dir, { recursive: true })
+  git(dir, ['init', '-q', '-b', 'master'])
+  writeFileSync(join(dir, 'README.md'), '# x\n')
+  git(dir, ['add', '-A'])
+  git(dir, ['commit', '-q', '-m', 'init'])
+  git(dir, ['remote', 'add', 'origin', remote])
+  return dir
+}
+
+const REMOTE = 'https://token@github.com/example-org/work-repo-1.git'
+
+/** A `gh` that records its arguments and `GH_CONFIG_DIR`, prints `stdout` and exits `exit`. */
+function fakeGh(stdout: string, exit = 0): { gh: string; seen: () => { args: string; config: string } } {
+  const dir = join(base, `gh-${++counter}`)
+  mkdirSync(dir)
+  writeFileSync(join(dir, 'out.json'), stdout)
+  const gh = join(dir, 'gh')
+  writeFileSync(
+    gh,
+    `#!/bin/sh\necho "$*" > "${dir}/args"\necho "\${GH_CONFIG_DIR:-unset}" > "${dir}/config"\ncat "${dir}/out.json"\nexit ${exit}\n`,
+  )
+  chmodSync(gh, 0o755)
+  return {
+    gh,
+    seen: () => ({
+      args: readFileSync(join(dir, 'args'), 'utf8').trim(),
+      config: readFileSync(join(dir, 'config'), 'utf8').trim(),
+    }),
+  }
+}
+
+const pr = (number: number, title: string, labels: string[] = ['dependencies']) => ({
+  number,
+  title,
+  url: `https://github.com/example-org/work-repo-1/pull/${number}`,
+  createdAt: '2026-12-21T05:00:12Z',
+  labels: labels.map((name) => ({ name })),
+  author: { login: 'app/dependabot' },
+})
+
+beforeAll(() => {
+  base = mkdtempSync(join(tmpdir(), 'factory-dependabot-'))
+})
+afterAll(() => rmSync(base, { recursive: true, force: true }))
+
+describe('the dependabot probe reads GitHub, not the checkout', () => {
+  test('open pull requests are red: one line each, the count, the procedure, and the work account', async () => {
+    const fake = fakeGh(
+      JSON.stringify([pr(161, 'Bump zod from 4.1.0 to 4.1.1'), pr(156, 'Bump vite from 7.0.1 to 7.0.2')]),
+    )
+    const outcome = await dependabotProbe({ ...defaultTools(), gh: fake.gh }, repo(REMOTE), {
+      ghConfigDir: '/cfg/gh-work',
+    })
+    expect(outcome.outcome).toBe('found')
+    const [found] = outcome.findings
+    expect(found).toMatchObject({ probe: 'dependabot', key: 'dependabot', count: 2 })
+    expect(found?.lines).toEqual([
+      '#156 Bump vite from 7.0.1 to 7.0.2 (opened 2026-12-21, dependencies) https://github.com/example-org/work-repo-1/pull/156',
+      '#161 Bump zod from 4.1.0 to 4.1.1 (opened 2026-12-21, dependencies) https://github.com/example-org/work-repo-1/pull/161',
+    ])
+    expect(found?.plan).toEqual(dependabotProcedure())
+    expect(found?.reproduce).toBe('gh pr list --repo example-org/work-repo-1 --author app/dependabot --state open')
+    const { args, config } = fake.seen()
+    expect(args).toContain('pr list --repo example-org/work-repo-1 --author app/dependabot --state open')
+    expect(args).toContain('--json number,title,url,createdAt,labels')
+    expect(config).toBe('/cfg/gh-work')
+  })
+
+  test('more open pull requests than the cap are counted as "more than" the cap, never as the cap', async () => {
+    const many = Array.from({ length: 101 }, (_, i) => pr(i + 1, 'Bump x'))
+    const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh(JSON.stringify(many)).gh }, repo(REMOTE))
+    expect(outcome.detail).toBe('more than 100 open Dependabot pull request(s)')
+    expect(outcome.findings[0]?.count).toBe(100)
+  })
+
+  test("a repo that is not a work repo gets the host's own gh account", async () => {
+    const fake = fakeGh('[]')
+    await dependabotProbe({ ...defaultTools(), gh: fake.gh }, repo(REMOTE))
+    expect(fake.seen().config).not.toBe('/cfg/gh-work')
+  })
+
+  test('no open pull request is green', async () => {
+    const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh('[]').gh }, repo(REMOTE))
+    expect(outcome).toMatchObject({ outcome: 'clean', findings: [] })
+  })
+
+  test('a gh that fails, answers no JSON or an unexpected shape, or a remote that is not GitHub, is failed, never green', async () => {
+    const tools = (stdout: string, exit = 0) => ({ ...defaultTools(), gh: fakeGh(stdout, exit).gh })
+    expect((await dependabotProbe(tools('', 1), repo(REMOTE))).outcome).toBe('failed')
+    expect((await dependabotProbe(tools('not json'), repo(REMOTE))).outcome).toBe('failed')
+    expect((await dependabotProbe(tools('{"a":1}'), repo(REMOTE))).outcome).toBe('failed')
+    expect((await dependabotProbe(tools('[]'), repo('https://example.com/a/b.git'))).outcome).toBe('failed')
+  })
+})
+
+describe('the procedure the finding carries', () => {
+  test('is numbered, names the merge, the escalation to Jira and the lessons', () => {
+    const lines = dependabotProcedure()
+    expect(lines.slice(1).map((line) => line.slice(0, 2))).toEqual(['1.', '2.', '3.', '4.', '5.', '6.', '7.'])
+    const text = lines.join('\n')
+    for (const part of [
+      'npm run deps:align-vite-plus',
+      'npm run validate',
+      'gh pr merge <n> --rebase --admin --delete-branch',
+      'epx jira create',
+      "epx jira transition <KEY> 'In Progress' --commit",
+      '.github/dependabot.yml',
+      'prompts/dependency.md',
+      'factory signal file --repo software-factory',
+      'Lessons',
+    ]) {
+      expect(text).toContain(part)
+    }
+  })
+})
+
+describe('the sweep runs the probe only where the project names it', () => {
+  const checkout = (remote: string) => ({ path: repo(remote), ref: 'abc', source: '/unused' })
+  const checker = (gh: string) =>
+    createHygieneChecker({
+      repos: rootedRepos([join(base, 'repos')]),
+      workDir: join(base, 'data'),
+      gh,
+      workGhConfigDir: '/cfg/gh-work',
+    })
+
+  test('only: [dependabot] runs that probe alone and reads no document', async () => {
+    const fake = fakeGh(JSON.stringify([pr(156, 'Bump vite from 7.0.1 to 7.0.2')]))
+    const report = await checker(fake.gh).sweep(checkout(REMOTE), { only: ['dependabot'], work: true, scope: 'full' })
+    expect(report.runs.map((run) => [run.probe, run.outcome])).toEqual([['dependabot', 'found']])
+    expect(report.findings.map((f) => f.key)).toEqual(['dependabot'])
+    expect(report.stale).toEqual([])
+    expect(report.slop).toEqual([])
+    expect(fake.seen().config).toBe('/cfg/gh-work')
+  })
+
+  test('a gh that cannot start is a failed run of the probe, never an error of the sweep and never green', async () => {
+    const report = await checker(join(base, 'no-such-gh')).sweep(checkout(REMOTE), { only: ['dependabot'] })
+    expect(report.runs).toMatchObject([{ probe: 'dependabot', outcome: 'failed' }])
+    expect(report.findings).toEqual([])
+  })
+
+  test('the daily sweep of the whole catalogue never runs it', async () => {
+    const fake = fakeGh('[]')
+    const report = await checker(fake.gh).sweep(checkout(REMOTE), { scope: 'daily' })
+    expect(report.runs.length).toBeGreaterThan(0)
+    expect(report.runs.map((run) => run.probe)).not.toContain('dependabot')
+  })
+})

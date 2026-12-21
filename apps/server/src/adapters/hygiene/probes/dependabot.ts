@@ -1,0 +1,81 @@
+import * as z from 'zod'
+import { dependabotProcedure } from '../../../domains/hygiene/dependabot.ts'
+import { childEnv } from '../../process.ts'
+import { exec, gitTry, type Tools } from '../git.ts'
+import { type Outcome, clean, failed, finding, found } from './finding.ts'
+import { githubRepoOf } from './github-repo.ts'
+
+const LIST_TIMEOUT_MS = 60_000
+/** more open pull requests than this are a batch nobody reads in one Issue: the finding lists and counts this many and says "more than" */
+const MAX_LISTED = 100
+
+const PullRequests = z.array(
+  z.looseObject({
+    number: z.number().int(),
+    title: z.string(),
+    url: z.string(),
+    createdAt: z.string(),
+    labels: z.array(z.looseObject({ name: z.string() })).default([]),
+  }),
+)
+
+/** What the probe reads of the host: the `gh` account of a work repo (`FACTORY_GH_CONFIG_DIR_WORK`), absent for the owner's own. */
+export interface DependabotOptions {
+  ghConfigDir?: string | null
+}
+
+/**
+ * The open Dependabot pull requests of the repo's `origin` on GitHub, read through `gh`: the answer is GitHub's, never the
+ * checkout's. Open ones are red, a line each; none is green, so the Issue heals by the lifecycle. A `gh` that fails, answers
+ * what cannot be read or finds no GitHub remote is a failed run, never green.
+ */
+export async function dependabotProbe(tools: Tools, path: string, options: DependabotOptions = {}): Promise<Outcome> {
+  const remote = await gitTry(tools, path, ['remote', 'get-url', 'origin'])
+  const repo = remote === undefined ? undefined : githubRepoOf(remote)
+  if (!repo) return failed('origin is not a github.com remote: the pull requests cannot be listed')
+  const slug = `${repo.owner}/${repo.repo}`
+  const env = childEnv(options.ghConfigDir ? { GH_CONFIG_DIR: options.ghConfigDir } : {})
+  const listed = await exec(
+    [
+      tools.gh,
+      'pr',
+      'list',
+      '--repo',
+      slug,
+      '--author',
+      'app/dependabot',
+      '--state',
+      'open',
+      '--limit',
+      String(MAX_LISTED + 1),
+      '--json',
+      'number,title,url,createdAt,labels',
+    ],
+    LIST_TIMEOUT_MS,
+    path,
+    env,
+  )
+  if (listed.exitCode !== 0)
+    return failed(`gh pr list failed (exit ${listed.exitCode}): the pull requests cannot be listed`)
+  let parsed: ReturnType<typeof PullRequests.safeParse>
+  try {
+    parsed = PullRequests.safeParse(JSON.parse(listed.stdout))
+  } catch {
+    return failed('gh pr list answered something that is not JSON')
+  }
+  if (!parsed.success) return failed('gh pr list answered a shape the probe does not read')
+  const more = parsed.data.length > MAX_LISTED
+  const open = [...parsed.data].sort((a, b) => a.number - b.number).slice(0, MAX_LISTED)
+  if (open.length === 0) return clean('no open Dependabot pull request')
+  const lines = open.map((pr) => {
+    const labels = pr.labels.map((label) => label.name)
+    return `#${pr.number} ${pr.title} (opened ${pr.createdAt.slice(0, 10)}${labels.length ? `, ${labels.join(', ')}` : ''}) ${pr.url}`
+  })
+  return found(`${more ? `more than ${MAX_LISTED}` : open.length} open Dependabot pull request(s)`, [
+    {
+      ...finding('dependabot', 'dependabot', 'Dependabot pull requests are open', lines, open.length),
+      reproduce: `gh pr list --repo ${slug} --author app/dependabot --state open`,
+      plan: dependabotProcedure(),
+    },
+  ])
+}

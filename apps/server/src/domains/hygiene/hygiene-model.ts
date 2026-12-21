@@ -222,8 +222,13 @@ export interface SweepOptions {
    * parse: the `project` probe then does not judge a plan the checkout has.
    */
   plan?: PlanRowsRead
-  /** only these probes run, no judgment candidates: a scripted fix asks the probe it fixed again (`applyFixes`) */
+  /**
+   * only these probes run, no judgment candidates: a scripted fix asks the probe it fixed again (`applyFixes`), and a project
+   * that names opt-in probes under `hygiene.only` is swept for them alone. An opt-in probe (`dependabot`) runs only when named here.
+   */
   only?: readonly Probe[]
+  /** the project is a work repo: a probe that asks GitHub does it as the work account */
+  work?: boolean
 }
 
 /**

@@ -40,6 +40,7 @@ import type {
   HygieneChecker,
   Landing,
   PlanRowsRead,
+  Probe,
   Scope,
   SkippedProbe,
   SweepOptions,
@@ -53,7 +54,7 @@ import type { CapacityStore } from '../../domains/capacity/ports.ts'
 import { blockingHolds, unneededDoneRows } from '../../domains/planning/plan.ts'
 import type { IssueReads, PlanningStore } from '../../domains/planning/ports.ts'
 import type { WorkStore } from '../../domains/work/ports.ts'
-import { watchOwnsRed } from '../../domains/planning/signals.ts'
+import { isWork, watchOwnsRed } from '../../domains/planning/signals.ts'
 import { repoTextOf, type StoredProject } from '../../domains/planning/sync.ts'
 import type { DependencyHold, HygienePage } from '@software-factory/contract/project'
 import type { Clock } from '../../kernel/clock.ts'
@@ -249,6 +250,10 @@ interface Target {
   skipCheck?: string
   /** the probes the project declares (`hygiene.probes`) */
   probes?: readonly DeclaredProbe[]
+  /** the opt-in probes the project is swept for and nothing else (`hygiene.only`): no check, no judgment, no document read; absent is the whole catalogue */
+  only?: readonly Probe[]
+  /** a work repo: its `gh` calls run as the work account */
+  work?: boolean
   /** every project a declared probe's finding line may name, by its name and by its repo text */
   owners?: ReadonlyMap<string, OwnerRef>
   /** the pages the judgment reads beside the Markdown documents (`hygiene.pages`) */
@@ -456,6 +461,8 @@ async function sweepPass(
       skipCheck: target.skipCheck,
       probes: target.probes,
       skip: target.skip,
+      ...(target.only ? { only: target.only } : {}),
+      work: target.work,
       scope,
       deps: target.deps,
       holds: target.holds,
@@ -561,7 +568,7 @@ async function sweepPass(
     }
     // the sweep promotes a steady pass to a full one when the repo has a fresh commit: what ran is what it recorded
     const judgment =
-      (report.scope ?? scope) === 'full'
+      (report.scope ?? scope) === 'full' && !target.only
         ? await judge(
             deps,
             gate,
@@ -572,7 +579,11 @@ async function sweepPass(
             added,
             sections,
           )
-        : skipped(`a ${report.scope ?? scope} pass: the document judgment runs in the full pass`)
+        : skipped(
+            target.only
+              ? 'the project is swept for its named probes only (hygiene.only)'
+              : `a ${report.scope ?? scope} pass: the document judgment runs in the full pass`,
+          )
     // A judgment finding has no figure: it is flat when the next full pass finds its key again, moved when it does not.
     if (judgment.outcome === 'answered') {
       // every document the answer raised: the findings filed, and the ones over the budget or held by the gate (named, not filed)
@@ -760,6 +771,15 @@ async function redDoctor(deps: HygieneDeps, project: StoredProject): Promise<str
 }
 
 /**
+ * Whether the pass sweeps a project: a committed one that is not work, as before, and any project whose file names probes under
+ * `hygiene.only` (NL78). That file is the owner's own, so it is the signal that admits a work or host-local repo, for those
+ * probes alone. A project on the defaults has no file and is never swept.
+ */
+const sweptProject = (project: StoredProject): boolean =>
+  project.source !== 'defaults' &&
+  (project.project.hygiene.only.length > 0 || (project.source === 'file' && !project.project.work))
+
+/**
  * One tick of the hygiene loop: at most one project. A project with no pass in the last `everyMs` is swept (probes in a
  * throwaway checkout, then `factory-hygiene` over the documents the sweep picked); otherwise a project whose judgment failed
  * is judged again at the stored commit. Both file through intake, at most `MAX_SIGNALS_PER_PASS` findings a project and pass (one signal, a section each),
@@ -772,7 +792,7 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
     ok({ rows: await loops.hygienePasses(), projects: await planning.projects() }),
   )
   if (!read.ok) return read
-  const projects = read.value.projects.filter((p) => p.source === 'file' && !p.project.work)
+  const projects = read.value.projects.filter(sweptProject)
   const owners = new Map<string, OwnerRef>(
     read.value.projects.flatMap((p) => {
       const ref = { repoText: repoTextOf(p), name: p.name }
@@ -783,7 +803,8 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
     }),
   )
   const byText = new Map(projects.map((p) => [repoTextOf(p), p]))
-  const readable = new Map(projects.map((p) => [p.name, repoTextOf(p)]))
+  // a page may be judged `against` a project that is not work: the ones swept for named probes alone are not offered
+  const readable = new Map(projects.filter((p) => !isWork(p)).map((p) => [p.name, repoTextOf(p)]))
   const allowed =
     deps.repos === null
       ? null
@@ -815,13 +836,17 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
     )
   }
   const { hygiene } = project.project
+  // A project that names probes under `hygiene.only` is swept for those alone: no check (so no doctor), no plan, no judgment.
+  const only = hygiene.only.length > 0 ? hygiene.only : undefined
   // A red default branch is filed by one detector: the intake's check watch where CI can turn it red, this probe elsewhere.
   const skipCheck = !hygiene.check
     ? hygiene.reason
     : watchOwnsRed(project)
       ? CHECKS_OWN_RED
-      : await redDoctor(deps, project)
-  const rows = await planRows(deps, project)
+      : only
+        ? undefined
+        : await redDoctor(deps, project)
+  const rows = only ? ok(undefined) : await planRows(deps, project)
   if (!rows.ok) return rows
   return sweepPass(
     deps,
@@ -830,7 +855,9 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
       name: project.name,
       passId: deps.ids.next('hygiene'),
       skipCheck,
-      probes: hygiene.probes,
+      probes: only ? undefined : hygiene.probes,
+      only,
+      work: isWork(project),
       owners,
       readable,
       pages: hygiene.pages,

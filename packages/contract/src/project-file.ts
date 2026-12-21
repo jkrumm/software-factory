@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { DEFAULT_SLOT_RUN_MS, STEP_PLATFORMS } from './capacity.ts'
-import { HYGIENE_DEFAULTS, SKIPPABLE_PROBES } from './hygiene-catalogue.ts'
+import { HYGIENE_DEFAULTS, ONLY_PROBES, SKIPPABLE_PROBES } from './hygiene-catalogue.ts'
 import { LaneName } from './lane.ts'
 import { CI_WORKFLOW, DEFAULT_CI_WORKFLOW } from './landing.ts'
 import { issuesMessage } from './plan-file.ts'
@@ -624,6 +624,17 @@ const Hygiene = z
       .default([])
       .meta(
         about(`built-in probes the repo opts out of, each with its reason (${SKIPPABLE_PROBES.join(', ')})`, HYGIENE),
+      ),
+    only: z
+      .array(z.enum(ONLY_PROBES))
+      .max(ONLY_PROBES.length)
+      .refine((list) => new Set(list).size === list.length, 'a probe is named once')
+      .default([])
+      .meta(
+        about(
+          `the repo is swept for these opt-in probes (${ONLY_PROBES.join(', ')}) and nothing else: no \`make check\`, no document judgment, none of its documents read. It is also the one way a work or host-local project is swept at all (NL78); without it those stay skipped`,
+          HYGIENE,
+        ),
       ),
     probes: z
       .array(DeclaredProbe)

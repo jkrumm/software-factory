@@ -64,7 +64,8 @@ factory (it reads the default branch). For such a repo the owner keeps the same 
   valid content and files the same broken-file Issue, naming the host-local file.
 - **A local project is always a work project:** the read token never sees its words and it hears the owner and the lead of an Issue only, whatever
   `work` says. It is the one class of repo the owner does not alone own, so the safe reading is fixed. The weekly hygiene
-  sweep, the digests and the fix-causes loop, which read committed documents, skip it.
+  sweep, the digests and the fix-causes loop, which read committed documents, skip it, unless its file names probes under
+  `hygiene.only`: then the hygiene pass runs those probes alone (NL78).
 - **The first Issue files its setup.** When an Issue is filed for a repo that only `FACTORY_REPO_ALLOW` admits (a repo of
   another organisation, not under a source root) and whose project is in force from the defaults, the server first files
   one setup Issue in that repo (once per repo, key `setup:<repo>`) and puts the filed Issue after it. The setup lead reads
@@ -144,7 +145,9 @@ factory never edits another repo's file. The server also serves the schema it pa
 - **`ship`**: `- { via: pr }` for a repo whose changes land through a pull request; the Watch then expects CI on the
   head. One rule is enough: the factory reads only whether any rule says `pr`. Left out, the server reads `push`, but
   `factory land` asks GitHub whether the branch takes pull requests only (`docs/operations.md` "Merging").
-- **`hygiene`**: the weekly pass runs every built-in probe and the repo's `make check`. Switch one off only with a
+- **`hygiene`**: the weekly pass runs every built-in probe and the repo's `make check`. `only: [dependabot]` sweeps the repo for
+  those opt-in probes alone, with no check, no document judgment and none of its documents read; it is the one way a work or
+  host-local repo is swept (NL78), and without it those stay skipped. Switch one off only with a
   reason (`skip: [{ probe: browser, reason: … }]`, or `check: false` with `reason` when `make check` needs a lab this host
   lacks); add the repo's own read-only checks as `probes: [{ name, target }]`, each a Makefile target. The dependency
   refresh's bar and the days after which a repo is idle have defaults (`docs/hygiene.md`); `deps` and `idleAfterDays`
@@ -383,7 +386,7 @@ list's entry, `<name>` a map's key.
 | `checks.ci` | boolean | `false` | `true`: CI runs `full` on the pull request head (a push repo: on the pushed head), so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green; a push repo's `factory land` checks a rebased head with `fast`) |
 | `ciWorkflow` | string | `"ci.yml"` | the file name of the repo's CI workflow (`ci.yml`, `build.yml`; `ci.yml` in a repo that holds no such file and one other workflow means that workflow): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges |
 | `doctor` | string or null | `null` | `make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running |
-| `hygiene` | object | `{"check":true,"pages":[],"holds":[],"skip":[],"probes":[]}` | what the weekly hygiene pass runs on the repo |
+| `hygiene` | object | `{"check":true,"pages":[],"holds":[],"skip":[],"only":[],"probes":[]}` | what the weekly hygiene pass runs on the repo |
 | `hygiene.check` | boolean | `true` | `false`: the repo's `make check` needs a lab the factory host does not have, so the weekly pass skips its `check` probe (with `reason`) |
 | `hygiene.reason` | string | — | why `check` is false, or why `idleAfterDays` or `deps` depart from the defaults; required then |
 | `hygiene.idleAfterDays` | integer 0–3650 | — | days without a commit on the default branch after which the repo is idle: its `deps` refresh and document judgment run monthly instead of weekly (default 30); 0 is never idle; needs `reason` |
@@ -402,6 +405,7 @@ list's entry, `<name>` a map's key.
 | `hygiene.skip` | list of object | `[]` | built-in probes the repo opts out of, each with its reason (advisories, links, retired, project, deps, ci, agentsmd, readme, need, stale, deadcode, runrules, browser, context) |
 | `hygiene.skip[].probe` | `advisories`, `links`, `retired`, `project`, `deps`, `ci`, `agentsmd`, `readme`, `need`, `stale`, `deadcode`, `runrules`, `browser`, `context` | required | the built-in probe switched off |
 | `hygiene.skip[].reason` | string | required | why: a probe is never switched off without one; the pass shows it |
+| `hygiene.only` | list of `dependabot` | `[]` | the repo is swept for these opt-in probes (dependabot) and nothing else: no `make check`, no document judgment, none of its documents read. It is also the one way a work or host-local project is swept at all (NL78); without it those stay skipped |
 | `hygiene.probes` | list of object | `[]` | the repo's own weekly probes, at most 16 |
 | `hygiene.probes[].name` | string | required | the probe's name; a finding is keyed `probe:<name>` |
 | `hygiene.probes[].target` | string | required | the Makefile target the loop runs as `make <target>` in a throwaway checkout; any exit but 0 is a finding |

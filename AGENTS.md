@@ -46,7 +46,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   to answer: a Send there may file one Issue per batch, through the marks path only. **A verb that starts work or changes an Issue goes
   through the Issue, never onto that list;** the one-timestamp kind (the read marks and the visit mark) is what it holds. `docs/operations.md` "The Console listener".
 - **Work repos hear the owner, and the lead of his Issue speaks for him** (NL18: no `project.yaml`, or `work: true`): outside text
-  and machine sources are refused; the read token never sees their words (`read/surface.ts`). Their text may go to agw (NL22).
+  and machine sources are refused (the hygiene loop's finding of probes its file names under `hygiene.only` is the owner's, NL78); the read token never sees their words (`read/surface.ts`). Their text may go to agw (NL22).
 - **The door** (`apps/door`) holds only `FACTORY_DOOR_TOKEN`; the repo comes from `factory.door_routes`, never the payload.
 - **Hooks: spool first, then post.** `factory hook` exits 0 whatever happens (the Stop send-back exits 2) and keeps stdout empty
   (a lead's post-compaction `session-start` prints one re-read line), because Claude Code injects a hook's stdout into the session.
