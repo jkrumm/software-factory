@@ -950,6 +950,8 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       await measuring
     }
     const exitCode = overMib !== undefined ? EX_MEMORY_LIMIT : limited ? EX_RUN_LIMIT : exitCodeOf(child)
+    // before any explanation below, which stays the last line a caller reads
+    io.err(`factory: "${name}" ended on ${ranOn} (exit ${exitCode})\n`)
     // The kill's own errors ("Browser closed" on the test that was running) end the log; the cause is repeated last.
     if (limited) {
       io.err(
@@ -963,7 +965,6 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         `factory: slot memory ceiling, not the run limit: "${name}" was stopped at ${overMib} MiB (ceiling ${ceilingMib} MiB) and exits ${EX_MEMORY_LIMIT}; look for what grows in the step, or set FACTORY_SLOT_MEMORY_MIB for one that needs more\n`,
       )
     }
-    io.err(`factory: "${name}" ended on ${ranOn} (exit ${exitCode})\n`)
     if (measured && meter) {
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
       // a confirm run counts only on the tree its red ran on: the same before it starts and after it ends
