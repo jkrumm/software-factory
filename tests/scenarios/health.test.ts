@@ -135,8 +135,8 @@ test('with the database blocked, /health still answers within a second', async (
     await released
   })
   await Promise.race([lockTaken, held])
-  await waitingOnLock()
   try {
+    await waitingOnLock()
     for (let i = 0; i < 5; i++) {
       const started = performance.now()
       const { status, body } = await health(url)
