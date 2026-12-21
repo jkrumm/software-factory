@@ -229,6 +229,8 @@ describe('factory about render', () => {
       'app-git/worktrees/w/commondir': '../..\n',
       'app-git/config': GIT('https://github.com/owner/app.git'),
     })
+    const listed = await cli(root, ['about', 'list', '--format', 'json'])
+    expect(JSON.parse(listed.out).find((e: { id: string }) => e.id === 'app').repo).toBe('https://github.com/owner/app')
     const { io: handle } = cwdIo(join(root, 'app'), root)
     const code = await run(['about', 'render', '--write', '--format', 'json'], handle)
     expect(code).toBe(0)
