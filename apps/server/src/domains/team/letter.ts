@@ -98,7 +98,7 @@ const provingLines = ({ plans }: LetterFacts): string[] =>
 /** Every stop someone set: of the team or a member, and of the queue. A budget park is nobody's stop. */
 function pauseLines({ events, now, queuePauses }: LetterFacts): string[] {
   const set = pauseState(
-    events.filter((event) => event.kind !== 'budget_parked'),
+    events.filter((event) => event.kind !== 'budget_parked' && event.kind !== 'day_parked'),
     now,
   )
   const team = [...(set.all ? [[ALL, set.all] as const] : []), ...Object.entries(set.members)]

@@ -657,7 +657,7 @@ The `basalt-drift` loop wakes it (once a day, only for what moved: a quiet night
 Its packet marks each consumer whose basalt diff is not empty `explore`, and the shift sends one Haiku Explore subagent into each.
 
 - **Read the tab:** `Basalt Maintainer` (`team-basalt-maintainer`) exists only while a shift runs; it is closed once the line is written and nothing is due. `factory read team` and `factory read packet basalt-maintainer` are the record.
-- **Stop it and take it off:** as for the Queue Manager, with `--member basalt-maintainer`; its weekly budget is `config/team.json`.
+- **Stop it and take it off:** as for the Queue Manager, with `--member basalt-maintainer`; its weekly budget and day allowance are `config/team.json`.
 
 ## A verdict taken in a sitting
 

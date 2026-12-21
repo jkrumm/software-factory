@@ -13,7 +13,7 @@ export const ALL = 'all'
  * (`read/needs-next.ts`) until he or a planning session takes or declines it, and wakes nobody.
  */
 export const PLANNING = 'planning'
-/** The setter a spent weekly budget pauses a member as (`budget.ts`); no caller of `team pause` is recorded so. */
+/** The setter a spent weekly budget or day allowance pauses a member as (`budget.ts`); no caller of `team pause` is recorded so. */
 export const BUDGET = 'budget'
 /** A shift's closing line. */
 const LINE_MAX = 280
@@ -63,6 +63,13 @@ const PAYLOADS = {
   budget_warned: z.object(budgetFacts),
   /** the member's week spent its budget: it is paused until `until` */
   budget_parked: z.object({ ...budgetFacts, until: iso }),
+  /** the member's day spent its allowance: it is paused until `until`; `day`: host time */
+  day_parked: z.object({
+    day: text,
+    spent: z.number().nonnegative(),
+    allowance: z.number().positive(),
+    until: iso,
+  }),
   /**
    * A wake is its `wake` key and a reason; the three kinds say how it arrived (`wakes.ts`). Referral wakes stored before
    * the queue carry no `wake`: the event's own key stands for it.
@@ -169,18 +176,24 @@ export interface PauseState {
 
 /**
  * Who is paused at `now`. `resumed all` lifts the whole stop and every member's own pause with it; `resumed <member>` lifts
- * only that member's. A budget park is a member's pause that ends by itself; a pause someone set, of the member or of
- * all, is shown before it and outlasts it.
+ * only that member's. A budget park, of the week or of the day, is a member's pause that ends by itself; of two in force
+ * the one that ends later is shown. A pause someone set, of the member or of all, is shown before it and outlasts it.
  */
 export function pauseState(events: readonly TeamEvent[], now: Date): PauseState {
   const state: PauseState = { all: null, members: {} }
   const parked: Record<string, Pause> = {}
+  const ends: Record<string, number> = {}
   for (const event of ordered(events)) {
-    if (event.kind === 'budget_parked') {
-      const { spent, budget, until } = event.payload
-      if (now.getTime() >= new Date(until).getTime()) continue
-      const reason = `weekly budget spent: ${spent} of ${budget} list dollars; parked until ${localDay(new Date(until))} 00:00`
+    if (event.kind === 'budget_parked' || event.kind === 'day_parked') {
+      const until = new Date(event.payload.until)
+      const end = until.getTime()
+      if (now.getTime() >= end || (parked[event.member] && end < (ends[event.member] ?? 0))) continue
+      const reason =
+        event.kind === 'budget_parked'
+          ? `weekly budget spent: ${event.payload.spent} of ${event.payload.budget} list dollars; parked until ${localDay(until)} 00:00`
+          : `day allowance spent: ${event.payload.spent} of ${event.payload.allowance} list dollars; parked until ${localDay(until)} ${String(until.getHours()).padStart(2, '0')}:00`
       parked[event.member] = { reason, by: BUDGET, at: event.at }
+      ends[event.member] = end
     } else if (event.kind === 'paused') {
       const pause = { reason: event.payload.reason, by: event.payload.by, at: event.at }
       if (event.payload.target === ALL) state.all = pause

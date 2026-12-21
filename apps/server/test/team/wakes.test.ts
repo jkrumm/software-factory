@@ -226,6 +226,7 @@ describe('the config', () => {
       wakesPerDay: 12,
       clearAboveTokens: 175_000,
       weeklyBudgetUsd: { 'queue-manager': 40, 'basalt-maintainer': 10 },
+      dailyBudgetUsd: { 'basalt-maintainer': 2 },
     })
   })
 

@@ -298,7 +298,7 @@ async function serve(booted: Booted): Promise<void> {
   /** Times the server's own routes: the heartbeat's `routeP95Ms` reads the figure. */
   const routes = routeTimer()
   const leadSettings = loadLeadSettings(env, { agentToken: settings.tokens.agent, port: settings.port })
-  const { wakesPerDay, clearAboveTokens, weeklyBudgetUsd } = await loadTeamConfig()
+  const { wakesPerDay, clearAboveTokens, weeklyBudgetUsd, dailyBudgetUsd } = await loadTeamConfig()
   const loopSettings = loadLoopSettings(env)
   // The one way to ask agw for a judgment: every workflow in `WORKFLOWS` goes through it.
   // Every judgment request carries the case file: what the factory holds about it, read when the call is made.
@@ -313,6 +313,7 @@ async function serve(booted: Booted): Promise<void> {
     wakesPerDay,
     budget: {
       weeklyUsd: weeklyBudgetUsd,
+      dailyUsd: dailyBudgetUsd,
       spend: async (member, now) => (await readTeamSpend(sql, now))?.[member] ?? null,
     },
   })
@@ -453,6 +454,7 @@ async function serve(booted: Booted): Promise<void> {
     now: () => clock.now(),
     cap: wakesPerDay,
     weeklyBudgetUsd,
+    dailyBudgetUsd,
     queueReasons: () => queueReasons(),
     machine: () => machine(),
     slots: () => slots(),
