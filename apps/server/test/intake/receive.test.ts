@@ -1597,6 +1597,32 @@ describe("a person's or an agent's signal", () => {
     expect(bare).toMatchObject({ outcome: 'amended', issue: 'issue_3' })
   })
 
+  test('a same-version open Issue past the cap of open Issues is shown to the workflow on a down alert', async () => {
+    const bump = (title: string): Received => ({
+      signal: alertSignal({
+        source: 'owner:hermes',
+        kind: 'request',
+        origin: 'you',
+        trust: 'owner',
+        repo: 'vps',
+        title,
+        fingerprint: `o:${title}`,
+      }),
+      alert: null,
+    })
+    // Issue ids sort as text, so issue_9 is the 42nd of issue_1..issue_42 and past the 40 shown
+    for (let n = 1; n <= 8; n++) done(await intake.receive(bump(`Bump svc${n} to 1.${n}.0`)))
+    done(await intake.receive(bump('Bump svc0 to 9.9.9')))
+    for (let n = 10; n <= 42; n++) done(await intake.receive(bump(`Bump svc${n} to 1.${n}.0`)))
+    expect(await issues()).toHaveLength(42)
+
+    triageAnswer = () => ok({ amend: 'issue_9' as IssueId })
+    const out = done(await intake.receive(down('kuma', 'app', 'e1', 'vps', 'Release app 9.9.9 is down')))
+    expect(triageOffered).toEqual(['issue_9' as IssueId])
+    expect(out).toMatchObject({ issue: 'issue_9', detail: 'joined' })
+    expect(await issues()).toHaveLength(42)
+  })
+
   test('a down alert for a subject whose Issue closed goes to the workflow and can be dropped as settled', async () => {
     done(await intake.receive(down('kuma', 'api', 'e1')))
     done(await intake.receive(up('kuma', 'api', 'e2')))

@@ -115,7 +115,9 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     if (handled.value) return ok(undefined)
     const open = await deps.openIssues.inRepo(signal.repo as string)
     if (!open.ok) return open
-    return ok((await askTriage(signal, open.value.slice(0, MAX_OPEN_SHOWN))) ?? undefined)
+    // The version filter runs before the cap, so the cap counts only the open Issues that agree on the version.
+    const agreeing = open.value.filter((issue) => sameVersions(signal.title, issue.title))
+    return ok((await askTriage(signal, agreeing.slice(0, MAX_OPEN_SHOWN))) ?? undefined)
   }
 
   /** Whether an agent's signal comes from the lead of an Issue of a project the factory knows: the Issue's own repo is its source. */
