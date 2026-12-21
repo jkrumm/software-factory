@@ -76,8 +76,10 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
       : ok<ClosedIssue[]>([])
     // A closed bump of another version covers nothing: the ask names a version the closed Issue does not.
     const settled = closed.ok ? closed.value.filter((issue) => sameVersions(signal.title, issue.title)) : []
-    if (open.length === 0 && settled.length === 0) return null
-    const asked = await withinWait(deps.triage.amendOrNew({ signal, candidates: open, settled }), settings.triageWaitMs)
+    // An open one of another version is no candidate either, whichever road asked.
+    const candidates = open.filter((issue) => sameVersions(signal.title, issue.title))
+    if (candidates.length === 0 && settled.length === 0) return null
+    const asked = await withinWait(deps.triage.amendOrNew({ signal, candidates, settled }), settings.triageWaitMs)
     if (!asked?.ok) return null
     const { settled: covers, ...rest } = asked.value
     // An answer that names an Issue it was not shown files anew, as the adapter does for the same refusal.
@@ -185,7 +187,9 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     if (!kept.ok) return kept
     // A drill's failure joins only an open Issue of its own case, and the workflow is never asked about it: with none, it files its own.
     const drill = drillCaseOf(signal.title)
-    const open = drill === null ? kept.value : kept.value.filter((issue) => drillCaseOf(issue.title) === drill)
+    const ofCase = drill === null ? kept.value : kept.value.filter((issue) => drillCaseOf(issue.title) === drill)
+    // An open bump of another version is no match and no candidate, as for a closed one: a side naming no version agrees.
+    const open = ofCase.filter((issue) => sameVersions(signal.title, issue.title))
     const match = matchOpen(signal.title, open)
     let decision: Decision = { amend: match.kind === 'match' ? match.issue.id : null }
     if (drill === null && match.kind !== 'match') {
