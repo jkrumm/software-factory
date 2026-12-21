@@ -218,3 +218,10 @@ test('a pace that delivered nothing leaves the range open', () => {
   )
   expect(runwayRangeOf(paces)).toEqual({ low: 1, high: null })
 })
+
+test('an Issue in the watch has shipped: it is no queued work and runs no lead', async () => {
+  const watched = await open('idle', {}, 'working')
+  await db.sql`UPDATE factory.issues SET state = 'watching' WHERE id = ${watched}`
+  await event(watched, 'shipped', 2, 'watching', NOW)
+  expect(await project('idle')).toMatchObject({ running: 0, ready: 0, blocked: 0, why: 'nothing queued' })
+})

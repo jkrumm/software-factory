@@ -128,7 +128,8 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
     return project === null || node.state === 'closed' ? [] : [{ node, project }]
   })
   const counted = nodes.flatMap(({ node, project }) => {
-    if (node.kind !== 'issue') return []
+    // an Issue in the watch has shipped: its lead only waits for the check, so it is no work left and no lead's minutes
+    if (node.kind !== 'issue' || node.state === 'watching') return []
     const stands = standsOf(node.id)
     return stands === null || stands === 'ready' || stands === 'work' ? [{ id: node.id, project, stands }] : []
   })
