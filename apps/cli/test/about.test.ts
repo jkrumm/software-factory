@@ -185,6 +185,34 @@ describe('factory about list', () => {
     expect(result.err).toBe('')
   })
 
+  test('--figures reads a body that stalls once again; the second read is the number', async () => {
+    const root = join(dir, 'figure-stall')
+    await repo(
+      root,
+      'stall',
+      about('Stall', [
+        '  figures:',
+        '    - { label: users, url: https://example.com/stall, path: data.0.count, floor: 1000 }',
+      ]),
+    )
+    const { io: handle, result } = io(root)
+    let reads = 0
+    const fetcher = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => {
+        reads += 1
+        if (reads === 1) throw new Error('The operation timed out.')
+        return { data: [{ count: 20_431 }] }
+      },
+    })
+    expect(await aboutVerb(['list', '--figures', '--format', 'json'], handle, fetcher)).toBe(0)
+    const list = JSON.parse(result.out) as { id: string; figures: { value: number | null }[] }[]
+    expect(list.find((e) => e.id === 'stall')?.figures[0]).toMatchObject({ value: 20_000 })
+    expect(reads).toBe(2)
+    expect(result.err).toBe('')
+  })
+
   test('--figures gives null and one stderr line for a figure whose url throws twice', async () => {
     const root = join(dir, 'figure-gone')
     const figure = (label: string, url: string) =>

@@ -98,12 +98,16 @@ async function checkoutsOf(io: Io): Promise<AboutCheckout[]> {
 /** The answer of a url: its status, and its body read once however many figures share the url. */
 type Answer = { ok: boolean; status: number; body: unknown }
 
-/** One fetch of a url; a throw (timeout, network) is tried once more, an answer with a status is final. */
-async function fetchWithRetry(url: string, fetcher: Fetcher): Promise<Awaited<ReturnType<Fetcher>>> {
+/** One read of a url, its body included; a throw (timeout, network, a body that stalls) is tried once more, an answer with a status is final. */
+async function fetchWithRetry(url: string, fetcher: Fetcher): Promise<Answer> {
+  const once = async (): Promise<Answer> => {
+    const response = await fetcher(url, { signal: AbortSignal.timeout(FIGURE_TIMEOUT_MS) })
+    return { ok: response.ok, status: response.status, body: response.ok ? await response.json() : undefined }
+  }
   try {
-    return await fetcher(url, { signal: AbortSignal.timeout(FIGURE_TIMEOUT_MS) })
+    return await once()
   } catch {
-    return await fetcher(url, { signal: AbortSignal.timeout(FIGURE_TIMEOUT_MS) })
+    return await once()
   }
 }
 
@@ -113,11 +117,7 @@ async function withFigures(entries: AboutEntry[], io: Io, fetcher: Fetcher): Pro
   const answerOf = (url: string): Promise<Answer> => {
     const known = answers.get(url)
     if (known !== undefined) return known
-    const answer = fetchWithRetry(url, fetcher).then(async (response) => ({
-      ok: response.ok,
-      status: response.status,
-      body: response.ok ? await response.json() : undefined,
-    }))
+    const answer = fetchWithRetry(url, fetcher)
     answers.set(url, answer)
     return answer
   }
