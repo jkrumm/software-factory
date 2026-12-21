@@ -4,8 +4,6 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ListCard } from '../src/components/pulse/list-card.tsx'
 import { EMPTY_CAUSE, waitsLines, waitsShown } from '../src/lib/next-page.ts'
-import { pulseCounts } from '../src/lib/pulse-page.ts'
-import { type ReadingRow, toReadRows } from '../src/lib/reading-list.ts'
 
 const line = (over: Partial<NeedNext>): NeedNext => ({
   kind: 'decision',
@@ -59,49 +57,6 @@ test('a gate line shows its question, since the line draws its age itself', () =
     [{ id: 'gate_1', kind: 'gate', title: 'Which arena stays?' }],
   )
   expect(gated?.words).toBe('Which arena stays?')
-})
-
-const row = (over: Partial<ReadingRow>): ReadingRow => ({
-  key: 'a:1',
-  id: '1',
-  kind: 'artifact',
-  title: 'A report',
-  project: 'argo',
-  type: 'report',
-  typeWords: 'Report',
-  pages: null,
-  author: 'Lead',
-  forOwner: true,
-  unread: true,
-  hidden: null,
-  changedAt: 0,
-  revisions: 1,
-  revisionUnread: false,
-  readAt: null,
-  readRevision: null,
-  openComments: 0,
-  pinned: false,
-  ...over,
-})
-
-test('to read is the For you rows that are unread', () => {
-  const rows = [
-    row({ key: 'a:1' }),
-    row({ key: 'a:2', unread: false }),
-    row({ key: 'a:3', forOwner: false }),
-    row({ key: 'c:4', kind: 'collection' }),
-  ]
-  expect(toReadRows(rows).map((r) => r.key)).toEqual(['a:1', 'c:4'])
-})
-
-test('the counts appear as their reads come in', () => {
-  expect(pulseCounts({})).toEqual([])
-  const counts = pulseCounts({
-    toRead: [1, 2, 3],
-    since: { categories: { shipped: { count: 7 } } } as never,
-  })
-  expect(counts.map((c) => `${c.value} ${c.words}`)).toEqual(['3 to read', '7 Issues shipped since your last visit'])
-  expect(pulseCounts({ toRead: [] }).map((c) => c.id)).toEqual(['read'])
 })
 
 // the card every list is drawn in, over an empty read: it shows the line that says why, and no list

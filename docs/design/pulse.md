@@ -1,24 +1,27 @@
 # Pulse
 
-The owner opens the home screen to see how long the queued work lasts, where each plan stands, what waits on him and what is
-new to read. It is a
-condensed view he keeps open on a landscape tablet, and the desk screen at 1800 by 1200.
+The owner opens the home screen to see, in one look, whether the factory has work, what it did, what is being built and what
+needs him. It is a condensed view he keeps open on a landscape tablet and the desk screen at 1800 by 1200.
 
 - Surface: `/`, the Console's home. Three compositions by window class: desk (1200 px up), tablet (840 to 1199) and phone.
-  The team's lines are on the Factory page, not here.
-- Row: one plan on the roadmap (`roadmap.md`); one act or hold in "Waits on you" (`next-for-you.md`); one Report or
-  collection in "To read".
-- Measures: the headline's figures (shipped in 24 h and the planned part, what waits on him, what is held behind his items,
-  the runway in hours, the products with nothing queued); the two counts under it (`next-for-you.md`); the runway (below).
-- Reference: one day of queued work, under which a project is the one to plan next; the plan total.
+  The team's lines and the machines are on the Factory page, not here.
+- Question: does the factory have work, and if not, what do I plan next?
+- Answer at rest: the runway figure with its verdict (Supplied, or Plan more), and the line that says what to plan.
+- Rows: a bucket of time (the activity chart); a project with work queued (the runway table); a plan a lead builds (What
+  I'm building); one act or hold of his (Needs you).
+- Measures: the runway in hours or days, leads at work, Issues shipped (24 h, per bucket, per day), Issues queued to start
+  and not started; build rows done of all per plan.
+- Reference: one day of queued work, under which a project or the whole factory is the one to plan next; the mean of the
+  full days before today for what shipped; the 24 h mean for leads at work.
 
 | Region | Desk | Tablet | Phone |
 |-|-|-|-|
-| Headline, each part a link | one line | one line | wraps |
-| Counts | one line under the headline | one line | wraps |
-| What I'm building (two views: Plans, and Timeline, the roadmap) | left column (6 of 11), a name wraps whole; a plan is name, outcome of at most two lines, bar and end date ("No estimate" where it has none) below 50 rem of card width, four columns above | full width, under Waits on you and To read, a plan is name (wrapping whole) over outcome (wrapped to two lines, never cut to one), then the bar, then the end date in the Plans view below 50 rem of card width, and one 24 px line in the Timeline view | full width, under the runway, no axis |
-| Runway | right column (5 of 11), on top | full width, under the roadmap | full width, under To read |
-| Waits on you, To read | right column, under the runway, four lines each | above the roadmap, side by side, three lines each | on top, stacked |
+| Plan more (only while the work lasts under a day) | full width, on top | full width, on top | on top |
+| Status strip: Runway, Leads at work, Shipped in 24 h, Not started | one row of four | one row of four | two by two |
+| Activity: shipped bars (right axis), leads at work and not started (left axis); 24 h in 20 min, 7 d by the hour, 30 d in 3 h | left column (7 of 12), 384 px tall | full width, under Needs you | full width, last |
+| What I'm building (Show Building or All; View Plans or Timeline) | left column, under Activity | full width, under Activity | full width, under the runway |
+| Runway by project: project, lasts against one day, queued as running, ready and blocked parts | right column (5 of 12), on top | full width, last | full width, under Needs you |
+| Needs you: his acts, four lines, and the Issues held behind them | right column, under the runway | full width, under the strip | full width, under the strip |
 
 ## The page bar
 
@@ -27,57 +30,68 @@ building (the proof dates and the outcomes in full). It is the newest live artif
 the artifact list the Console already keeps current. Until it is filed, and while the list is pending or failed, the bar holds no
 action and nothing stands in for it.
 
-The Pulse draws no page bar without it. The desk and the phone give the bar its own height. The tablet takes it out of the
-gaps under the bar, around the counts and above the roadmap, so the pass criteria below hold there either way.
+## Plan more
 
-## Runway
+The one act the page asks of him. While the queued work of the whole factory lasts under a day, an accent alert names when
+the queue runs dry, the products with nothing queued that shipped most in 7 days (three named, then how many more), and how a
+plan is started (`/plan` with the product's name in a Claude Code session). The Console starts no session: the words are the
+act. With a day or more of work the alert is gone and the strip's Runway says Supplied.
 
-The one question: when does the factory run dry on the work actually queued, and which project is planned next? One card over
-the `runway` of `GET /v1/pulse`, the same
-answer the headline is built from, so the two never name different figures:
+## Status strip
 
-- **Total.** All together as a range with the day it runs out (a lamp while it is under a day), leads running, Issues shipped
-  in 7 days, and 14 daily shipped bars with their peak. What shipped in 24 h is the headline's figure and is not said again. The total is every lead's pace together, so one project can
-  last longer than all; the card's info says so.
-- **Projects out of work** are one closed line, shorter than every project below; it names the four that shipped most in 7
-  days. Opened, each has its `/plan` line and what it shipped.
-- **One row per project with work**, shortest first: name, leads running, ready, blocked, shipped in 7 days, a bar against one
-  day (against the longest runway once one is past it) and the range. A project under a day reads as the line that plans it
-  (`/plan <project>`, the name a link, a copy button).
-- **At the desk** the card draws the seven shortest of these rows and closes the rest into one line under them (how many last
-  longer, and whose), so the two lists under the card stay on the screen. Eight are drawn as rows: a closed line would be as
-  high as the eighth. The tablet and the phone draw every row.
-- **Under the rows**, one line: what waits for a date (with the next), which is in no figure. What is held behind his items is
-  the headline's figure and is not said again; a switch of his own is no wait.
-- **A failed read** says what failed: "Could not load the runway."
+Four cells of one `StatGroup` strip, every figure against its base, each the pulse read's own so the strip, the table and the
+chart never name two numbers for one fact:
 
-On a phone a row is its name or plan line, its range and one line of the counts that are not zero. The card refreshes with the pulse
-and writes nothing.
+- **Runway**: all together as a range, its verdict (Supplied, or Plan more under a day) and the day it runs out. Dated checks
+  and what waits on him are not in it.
+- **Leads at work**: Issues a lead works on now, the watch included, against the 24 h mean, with the last 24 hours as a line.
+- **Shipped in 24 h**: against the mean of the full days before today, with 14 days as a line.
+- **Not started**: ready and blocked Issues, Empty in the warn tone at zero. What waits for a date is the runway table's footer fact, said there alone.
 
-The desk shows every answer without scrolling. The Products board, Done, the Engine card, To plan and the week grid are
-gone from this screen: the roadmap holds each plan's open rows, the runway how long they last, and the Factory page holds the machines, the accounts and
-the team.
+## Activity
 
-Refresh: "Waits on you" follows the live stream and "To read" the artifact lists, as does the headline with the pulse
-query; the runway follows the pulse query too and the roadmap its own (read at most once a minute); the shipped count is read when the screen
-opens and on focus. The shell's stale line names a block whose data is older than its interval. The page writes nothing,
-posts no visit mark and reads no marker but the shipped count of `GET /v1/since`, which moves none.
+One `ChartCard` with a `CartesianChart` on two axes: the bars are what shipped per bucket (right axis, the quiet ink), the
+lines are leads at work (the first series color, strong) and Issues not started (the fourth), each the bucket's average (left
+axis). The window is the card's own control, kept in the address: 24 hours in 20 minutes, 7 days by the hour (default), 30
+days in 3 hours (`GET /v1/flow/trend`, whose buckets carry `shipped`). The figure is what shipped in the window. When the
+not-started line sits at zero while the bars stay high, the factory is out of planned work.
 
-States: every block holds its frame while it reads and says its own failure; a failed pulse read also says so under the
-title. The Pulse lists no Issues, and has no page filters: an old `?show=`, `?state=`, `?project=` or `?origin=`
-address on `/` redirects to Work.
+## What I'm building
 
-Pass criteria: the headline, every plan's phase and what is next for him read without hover or scroll at 1800 by 1200
-and at 1180 by 820; no element ends past the viewport at 390, 1180 or 1800. At 1180 by 820 this holds up to twelve live
-plans in six products in the Timeline view (the Plans view is two lines a plan, so it holds fewer); past that the last
-plans are a scroll away, since the lists stay above them and a row is already as low as its touch targets.
+One line per plan under the product it builds: name over outcome, the build rows done, the phase and the end. Show
+**Building** (default) keeps the plans a lead still builds; **All** adds the ones that prove until a date and the ones he paused.
+The line under the plans names what Show Building leaves out and how many plans finished in 14 days. The Timeline view draws
+the same plans on a time axis.
 
-## What the line says
+## Runway by project
 
-**Waits on you.** The card holds at most five lines: four at the desk and three on a tablet, then how many more of yours there are. They are the owner's acts (Errands, Decisions, reviews, gates and comments) and a planning line for a product that runs dry or lacks a plan, the one that holds the most first, then the product that runs dry first; a drain, a plan pause and a paused Issue are his switches and are not listed. A line opens its card on Needs you.
+A `DataTable` in a `DataPanel`, one row per project with work queued, the shortest first: the project (a link to its page),
+Lasts as a meter of the low end of its range against one day (warn under a day: the one to plan next), and Work as one parts
+meter of running, ready and blocked, keyed by the panel's legend with each part's total. What a project shipped is not a column: at the card's width the column plan drops a
+third measure, and the activity chart and the strip already say what shipped. The footer holds two facts: how many projects
+have no work queued, and how many Issues wait for a date (in no figure). An Issue in the watch has
+shipped: it is not queued work and carries no lead's minutes.
 
-**To read.** Reports written for him, and collections of them, that are new or revised since he read them, the newest change first. A line opens it; Reading lists them all.
+## Needs you
+
+His acts (Errands, Decisions, reviews, gates and comments) and a planning line for a product that runs dry, the one that holds
+the most first, four at the desk, then how many more and how many Issues are held behind them. A drain, a plan pause and a
+paused Issue are his switches and are not listed. A line opens its card on Needs you. The name is the nav item's, so the
+page says one word for one thing.
+
+Gone from this screen: the headline sentence (its figures are the strip), the counts line and To read (Reading lists what is
+new to read; the nav carries it).
+
+Refresh: Needs you follows the live stream; the strip, the alert and the runway table follow the pulse query; the activity
+chart and the strip's line read the flow trend; the plans read the plan roadmap. The page writes nothing and reads no marker.
+
+States: every block holds its frame while it reads and says its own failure; a failed pulse read also says so under the title.
+The Pulse lists no Issues and has no page filters: an old `?show=`, `?state=`, `?project=` or `?origin=` address on `/`
+redirects to Work.
+
+Pass criteria: the alert, the strip, the activity chart and the runway table read without scroll at 1800 by 1200; no element
+ends past the viewport at 390, 1280 or 1800.
 
 ## Shot rounds
 
-- 2026-12-20 seeded: detect 100 (P0 0, P1 0); reviewer findings (P1 4, none on the page bar or its action)
+- 2026-12-21 seeded: detect 50 (P0 0, P1 5, all on /work, none on the Pulse); reviewer 3 rounds (P1 3, 2, 1; the last, a colour-only queue bar, fixed with the panel's legend)

@@ -231,3 +231,21 @@ export const doneLine = (count: number): string | null =>
 /** The plans the card lists: every one whose phase is not done. */
 export const shownPlans = (model: PlanRoadmapModel): PlanRoadmapEntry[] =>
   model.entries.filter((entry) => entry.phase !== 'done')
+
+/**
+ * The model the card draws: every open plan with `all`, else the ones a lead still builds. Proving and paused plans are
+ * built or switched off by him, so they stand back behind the Show control and one line names them.
+ */
+export const plansShown = (model: PlanRoadmapModel, show: 'building' | 'all'): PlanRoadmapModel => ({
+  ...model,
+  entries: show === 'all' ? shownPlans(model) : model.entries.filter((entry) => entry.phase === 'building'),
+})
+
+/** The line that names what Show Building leaves out: "4 proving, 1 paused by you"; null when it leaves none out. */
+export function hiddenLine(model: PlanRoadmapModel): string | null {
+  const proving = model.entries.filter((entry) => entry.phase === 'proving').length
+  const paused = model.entries.filter((entry) => entry.phase === 'paused').length
+  const parts = [proving > 0 ? `${proving} proving` : null, paused > 0 ? `${paused} paused by you` : null]
+  const words = parts.filter((part) => part !== null)
+  return words.length === 0 ? null : `${words.join(', ')} under All`
+}
