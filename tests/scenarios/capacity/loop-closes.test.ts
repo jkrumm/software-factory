@@ -17,7 +17,7 @@ beforeAll(async () => {
         project: 'apiVersion: factory/v2\nname: heavy\nleads: 3\n',
       },
     },
-    env: { FACTORY_LOOP_HOST_MS: '3600000' },
+    env: { FACTORY_LOOP_HOST_MS: '3600000', FACTORY_PS_CACHE_MS: '0' },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
 })
@@ -50,8 +50,7 @@ test('lead samples written by the host loop, under the project name, are what th
       return { pid: 6001 + index, ppid: 1, rssKib: kib, footprintKib: kib, cwd }
     }),
   )
-  // the server shares one `ps` between readers for 10 s: the table the lab started with must age out
-  await Bun.sleep(10_500)
+  // the lab's server reads its `ps` with no cache (FACTORY_PS_CACHE_MS=0): the table set above is the one the loop reads
   const ran = await runLoop(lab, 'host')
   expect(ran.error).toBeNull()
   expect(await sql()`SELECT DISTINCT repo FROM factory.lead_samples`).toEqual([{ repo: 'heavy' }])

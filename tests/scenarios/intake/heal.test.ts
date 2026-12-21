@@ -57,7 +57,7 @@ test('a heal runbook that fixes the symptom files nothing', async () => {
   // The restart fixed it: the source's own up arrives, and no lead ever starts.
   const up = await door.post('kuma', kuma('web', 1, '2026-11-07 09:00:30.000'))
   expect(up).toMatchObject({ status: 200, body: { outcome: 'dropped', detail: 'healed' } })
-  await Bun.sleep(3500)
+  // the up deleted the pending down, and a heal that finishes after it records into no row: nothing files later, so no wait
   expect((await get(server, '/v1/signals')).body.signals).toEqual([])
   // a late retry of the down that healed opens no second row
   expect((await door.post('kuma', kuma('web', 0, '2026-11-07 09:00:00.000'))).body).toMatchObject({

@@ -45,6 +45,8 @@ const Env = z.object({
   FACTORY_DEPLOY_LOCK_DIR: z.string().min(1).optional(),
   /** the ps binary the host probe calls */
   FACTORY_PS_BIN: z.string().min(1).optional(),
+  /** how long the host's one `ps` is shared between its readers, in ms; 0 reads it fresh (the scenarios) */
+  FACTORY_PS_CACHE_MS: z.coerce.number().int().min(0).optional(),
   /** the top binary the host probe calls */
   FACTORY_TOP_BIN: z.string().min(1).optional(),
   /** the vm_stat binary the host probe calls */
@@ -70,6 +72,8 @@ export interface PlanningSettings {
   /** the directory of the deploy and merge locks and of the merge line */
   deployLockDir: string
   psBin: string
+  /** how long the host's one `ps` is shared between its readers, in ms; 0: each reader reads it fresh (the scenarios) */
+  psCacheMs: number
   topBin: string
   vmStatBin: string | undefined
   launchctlBin: string
@@ -191,6 +195,7 @@ export function planningSettings(
     lsofBin: e.FACTORY_LSOF_BIN ?? '/usr/sbin/lsof',
     deployLockDir: e.FACTORY_DEPLOY_LOCK_DIR ?? join(env.HOME || homedir(), DEPLOY_LOCK_HOME_DIR),
     psBin: e.FACTORY_PS_BIN ?? '/bin/ps',
+    psCacheMs: e.FACTORY_PS_CACHE_MS ?? 10_000,
     topBin: e.FACTORY_TOP_BIN ?? '/usr/bin/top',
     vmStatBin: e.FACTORY_VM_STAT_BIN,
     launchctlBin: e.FACTORY_LAUNCHCTL_BIN ?? '/bin/launchctl',
