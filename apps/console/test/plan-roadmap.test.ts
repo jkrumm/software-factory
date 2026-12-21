@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import type { PlanRoadmapEntry, PlanRoadmapModel } from '@software-factory/contract'
 import {
   buildingRows,
+  buildingStanding,
   doneRows,
   endAt,
   isBuilding,
@@ -85,11 +86,19 @@ test('Building lists the plans a lead builds in the owner order, with the end or
     ]),
     NOW,
   )
-  expect(rows.map((row) => [row.name, row.built, row.total, row.atWork, row.ends])).toEqual([
-    ['A', 2, 4, 1, '12 Dec'],
-    ['C', 2, 4, 1, 'Needs you'],
-    ['D', 2, 4, 1, 'No estimate'],
+  expect(rows.map((row) => [row.name, row.built, row.total, row.atWork, row.ends, row.stands])).toEqual([
+    ['A', 2, 4, 1, '12 Dec', 'in_work'],
+    ['C', 2, 4, 1, 'No estimate', 'needs_you'],
+    ['D', 2, 4, 1, 'No estimate', 'in_work'],
   ])
+})
+
+test('a plan needs him when a row stands behind his gate, else it is in work while a row runs, else it starts next', () => {
+  const owner = { kind: 'owner' as const, row: 'a', title: 'Ship it', at: null, days: null, ref: null, default: null }
+  expect(buildingStanding(entry({ marks: [owner] }))).toBe('needs_you')
+  expect(buildingStanding(entry({ state: 'waits_on_you' }))).toBe('needs_you')
+  expect(buildingStanding(entry())).toBe('in_work')
+  expect(buildingStanding(entry({ state: 'next', rows: { ...entry().rows, inWork: 0 } }))).toBe('next')
 })
 
 test('Done lists the finished plans latest first, then the open ones by their nearest date; paused plans on neither', () => {

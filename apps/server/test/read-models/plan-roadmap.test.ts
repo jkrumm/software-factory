@@ -2,7 +2,13 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type PlanGraphModel, type PlanGraphNode, PlanRoadmapModel } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
-import { type GateFact, type PlanRoadmapFacts, planRoadmapOf, plannedOf } from '../../src/read/plan-roadmap.ts'
+import {
+  type GateFact,
+  type PlanRoadmapFacts,
+  planRoadmapOf,
+  plannedOf,
+  shortNameOf,
+} from '../../src/read/plan-roadmap.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 const NOW = new Date('2026-12-09T12:00:00Z')
@@ -516,4 +522,20 @@ describe('plannedOf: the rows not filed yet, by the project each builds', () => 
       { project: 'lab', rows: 2 },
     ])
   })
+})
+
+test('a plan with no name shows its short title, else the title up to its first clause, else its folder', () => {
+  expect(shortNameOf('Cloudflare move and jkrumm.com retirement', 'cf')).toBe(
+    'Cloudflare move and jkrumm.com retirement',
+  )
+  expect(
+    shortNameOf(
+      "Analytics like v1's on v1's real data: the beta host holds v1's history, refreshed by a replace import",
+      'analytics',
+    ),
+  ).toBe("Analytics like v1's on v1's real data")
+  expect(shortNameOf("The site's legal pages, SEO and content, planned on the night of 2026-12-09", 'site-night')).toBe(
+    "The site's legal pages",
+  )
+  expect(shortNameOf('A'.repeat(60), 'site-night')).toBe('Site night')
 })

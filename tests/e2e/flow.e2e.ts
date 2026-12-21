@@ -77,7 +77,7 @@ test('at the desk Activity, Building and Done stand left of the runway and Needs
 /** A line of Needs you: his own switches are not on it. */
 const isLine = (line: { kind: string }): boolean => !['switch', 'pause'].includes(line.kind)
 
-test('the runway table holds every project with work filed or planned, the soonest dry first, and its two facts', async ({
+test('the runway table holds every project with work filed, the soonest dry first, its planned rows, and its two facts', async ({
   page,
 }) => {
   await routePlans(page)
@@ -86,23 +86,19 @@ test('the runway table holds every project with work filed or planned, the soone
   const model = PulseModel.parse(await (await read).json()).runway
   const { dry, queued } = runwayRows(model)
   expect(queued.length).toBeGreaterThan(0)
-  // the fixture's roadmap plans rows for alpha and quartz: a project with nothing filed but rows planned is a row too
-  const planned = new Set(['alpha', 'quartz'])
-  const plannedOnly = dry.filter((p) => planned.has(p.project))
   const card = page.getByTestId('pulse-runway')
   const rows = card.locator('tbody tr')
-  await expect(rows).toHaveCount(queued.length + plannedOnly.length)
-  for (const [index, project] of [...queued, ...plannedOnly].entries())
-    await expect(rows.nth(index)).toContainText(project.project)
+  await expect(rows).toHaveCount(queued.length)
+  for (const [index, project] of queued.entries()) await expect(rows.nth(index)).toContainText(project.project)
   await expect(card).toContainText('Runs dry in')
   await expect(card).toContainText('Planned')
   const lows = queued.map((p) => p.days?.low ?? Infinity)
   expect(lows).toEqual([...lows].sort((a, b) => a - b))
-  // what waits for a date is in no runway: quartz holds dated rows alone, the footer counts them, its planned rows make it a row
+  // what waits for a date is in no row: quartz holds dated rows alone, and the footer counts them; its planned rows wait in its plan
   expect(model.projects.find((p) => p.project === 'quartz')).toMatchObject({ ready: 0, blocked: 0 })
-  await expect(rows.filter({ hasText: 'quartz' })).toHaveCount(1)
+  await expect(rows.filter({ hasText: 'quartz' })).toHaveCount(0)
   await expect(card).toContainText('Projects with no work')
-  await expect(card).toContainText(String(dry.length - plannedOnly.length))
+  await expect(card).toContainText(String(dry.length))
   const dated = model.later.filter((one) => one.kind === 'date').length
   await expect(card).toContainText('Checks due later')
   await expect(card).toContainText(String(dated))
@@ -335,6 +331,8 @@ test('7 days by the day is no range of the read; 24 h in 20 minutes and 30 days 
   await expect(api(apiUrl, '/v1/flow/trend?window=7d&bucket=day')).rejects.toThrow(/4\d\d/)
   const fine = await api<{ buckets: { shipped: number }[] }>(apiUrl, '/v1/flow/trend?window=24h&bucket=20m')
   expect(fine.buckets).toHaveLength(72)
+  // the Pulse reads a week in 3-hour buckets
+  expect((await api<{ buckets: unknown[] }>(apiUrl, '/v1/flow/trend?window=7d&bucket=3h')).buckets).toHaveLength(56)
   const month = await api<{ buckets: unknown[] }>(apiUrl, '/v1/flow/trend?window=30d&bucket=3h')
   expect(month.buckets).toHaveLength(240)
 })

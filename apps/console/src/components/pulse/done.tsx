@@ -12,9 +12,6 @@ const INFO = [
   'Proving: built, its reads wait for their date. Scheduled: the rest waits for a date. Stalled: open rows, and nothing moves them. Done: no open row.',
 ]
 
-/** Rows the box shows before it scrolls: the latest finished and the nearest dates stay in view. */
-const SHOWN = 12
-
 const c = col<DoneRow>()
 
 const COLUMNS = [
@@ -75,7 +72,8 @@ export function Done({ now }: { now: number }) {
         info={INFO}
         phase={query}
         // two rows of slack for a name that wraps: a box taller than its rows takes their height, so it leaves no band
-        bodySize={{ rows: Math.min(rows?.length ?? SHOWN, SHOWN) + 3 }}
+        // every row, no scroll inside the card: the list is at most two weeks of plans
+        bodySize={{ rows: (rows?.length ?? 6) + 3 }}
         footer={
           model && rows
             ? ([
@@ -84,8 +82,7 @@ export function Done({ now }: { now: number }) {
               ] as const)
             : undefined
         }
-        // past twelve rows the box scrolls
-        body={() => <DataTable table={table} height={rows && rows.length > SHOWN ? 'fill' : 'auto'} />}
+        body={() => <DataTable table={table} />}
       />
     </div>
   )

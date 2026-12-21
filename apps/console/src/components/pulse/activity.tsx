@@ -13,14 +13,14 @@ import { useFlowTrend } from '@/queries/work'
 const one = (v: number): string => format.number(v, { maximumFractionDigits: 1 })
 
 const INFO = [
-  'Left axis, Issues: the bars are what shipped in each bucket, the line the leads at work, its average over the bucket. Right axis: Up next, the filed Issues a lead may take, a drained project left out.',
-  'A planning session lifts Up next; how fast it falls back is how fast the leads work it off. Up next near zero while the bars stay high: the factory is running out of planned work.',
+  'Left axis, Issues: the bars are what shipped in each bucket, the blue line the leads at work, its average over the bucket. Right axis: Not started, the filed Issues no lead has taken yet, a drained project left out.',
+  'A planning session lifts Not started; how fast it falls back is how fast the leads work it off. Near zero while the bars stay high: the factory is running out of planned work.',
 ]
 
 /**
  * What the factory did over time: what shipped per bucket and how many leads worked, on one axis of Issues, against how much
- * filed work was up next, on its own axis. The window is the card's own (24 hours in 20 minutes, 7 days by the hour, 30 days
- * in 3 hours) and the address keeps it.
+ * filed work was up next, on its own axis. The window is the card's own (24 hours by the hour, 7 days in 3 hours, 30 days by the
+ * day) and the address keeps it.
  */
 export function Activity() {
   const [window] = useControl(pulseFilters.widget.activity.window)
@@ -51,12 +51,12 @@ export function Activity() {
         chart={(box) =>
           points ? (
             <CartesianChart
-              label={`Issues shipped per ${BUCKET_WORD[bucket]}, leads at work and the work up next, the last ${WINDOW_WORD[window]}`}
+              label={`Issues shipped per ${BUCKET_WORD[bucket]}, leads at work and the Issues not started, the last ${WINDOW_WORD[window]}`}
               height={box.height}
               data={points}
               x={{ value: (p) => p.at, format: (at) => bucketWords(+at, bucket) }}
               y={{ title: 'Issues', domain: { floor: 0, ceil: issueTicks.at(-1) ?? 1 }, ticks: issueTicks }}
-              y2={{ title: 'Up next', domain: { floor: 0, ceil: nextTicks.at(-1) ?? 1 }, ticks: nextTicks }}
+              y2={{ title: 'Not started', domain: { floor: 0, ceil: nextTicks.at(-1) ?? 1 }, ticks: nextTicks }}
               naming="legend"
               series={[
                 {
@@ -64,6 +64,8 @@ export function Activity() {
                   key: 'shipped',
                   label: `Shipped per ${BUCKET_WORD[bucket]}`,
                   color: SERIES.quiet,
+                  // the bars are the ground the two lines read against: half strength keeps both lines legible over them
+                  opacity: () => 0.45,
                   y: (p) => p.shipped,
                 },
                 {
@@ -77,7 +79,7 @@ export function Activity() {
                 {
                   mark: 'line',
                   key: 'startable',
-                  label: 'Up next',
+                  label: 'Not started',
                   axis: 'right',
                   color: tokens.series.console.s4,
                   format: one,

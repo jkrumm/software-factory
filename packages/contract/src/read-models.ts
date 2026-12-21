@@ -293,13 +293,14 @@ export const FlowModel = z
 export type FlowModel = z.infer<typeof FlowModel>
 
 /**
- * The windows and buckets of the flow trend: 24 hours by the hour or by 20 minutes, 7 days by the hour, 30 days by the day or
- * by 3 hours. The finer pair is the Pulse's activity chart; the coarser one each window's default.
+ * The windows and buckets of the flow trend: 24 hours by the hour or by 20 minutes, 7 days by the hour or by 3 hours, 30 days by
+ * the day or by 3 hours. The Pulse's activity chart reads 24 hours by the hour, 7 days in 3 hours and 30 days by the day.
  */
 export const FLOW_TREND_RANGES = [
   { window: '24h', bucket: 'hour' },
   { window: '24h', bucket: '20m' },
   { window: '7d', bucket: 'hour' },
+  { window: '7d', bucket: '3h' },
   { window: '30d', bucket: 'day' },
   { window: '30d', bucket: '3h' },
 ] as const
@@ -340,7 +341,7 @@ export const FlowTrendSeries = z
         waiting: FlowTrendPoint,
         /** a lead works on it, the watch included: the Pulse's Running */
         withLead: FlowTrendPoint,
-        /** Not started without the Issues of a project drained now: the filed work a lead may take, the Pulse's Up next over time */
+        /** Not started without the Issues of a project drained now: the filed work a lead may take, the Pulse's Not started over time */
         startable: FlowTrendPoint,
         /** Issues closed done or healed inside the bucket */
         shipped: z.number().int().min(0),
@@ -360,7 +361,7 @@ export const FlowTrendQuery = z
           range.window === (query.window ?? FLOW_TREND_DEFAULT_WINDOW) &&
           range.bucket === (query.bucket ?? flowTrendBucketOf(query.window ?? FLOW_TREND_DEFAULT_WINDOW)),
       ),
-    'window and bucket: 24h by hour or 20m, 7d by hour, 30d by day or 3h',
+    'window and bucket: 24h by hour or 20m, 7d by hour or 3h, 30d by day or 3h',
   )
 export type FlowTrendQuery = z.infer<typeof FlowTrendQuery>
 

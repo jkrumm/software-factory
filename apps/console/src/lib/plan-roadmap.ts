@@ -32,9 +32,27 @@ export interface BuildingRow {
   total: number
   /** its rows a lead works on now */
   atWork: number
-  /** "25 Dec", "Needs you" or "No estimate" */
+  /** "25 Dec" or "No estimate" */
   ends: string
+  /** in work, starting next, or held by a gate or a question that waits on the owner */
+  stands: BuildingStanding
 }
+
+export const BUILDING_STANDINGS = ['needs_you', 'in_work', 'next'] as const
+export type BuildingStanding = (typeof BUILDING_STANDINGS)[number]
+export const BUILDING_WORDS: Record<BuildingStanding, string> = {
+  needs_you: 'Needs you',
+  in_work: 'In work',
+  next: 'Starts next',
+}
+
+/** Needs you when the plan waits on him or any of its rows stands behind an owner gate; else in work while a row runs. */
+export const buildingStanding = (entry: PlanRoadmapEntry): BuildingStanding =>
+  entry.state === 'waits_on_you' || entry.marks.some((mark) => mark.kind === 'owner')
+    ? 'needs_you'
+    : entry.rows.inWork > 0
+      ? 'in_work'
+      : 'next'
 
 /** The plans a lead still builds, in the owner's order. */
 export const buildingRows = (model: PlanRoadmapModel, now: number): BuildingRow[] =>
@@ -48,7 +66,8 @@ export const buildingRows = (model: PlanRoadmapModel, now: number): BuildingRow[
       built: entry.built,
       total: entry.buildTotal,
       atWork: entry.rows.inWork,
-      ends: entry.state === 'waits_on_you' ? 'Needs you' : at === null ? 'No estimate' : dayWords(at),
+      ends: at === null ? 'No estimate' : dayWords(at),
+      stands: buildingStanding(entry),
     }
   })
 

@@ -73,8 +73,8 @@ export function shippedPoints(flow: Pick<FlowModel, 'trend' | 'at'>, window: Cha
 
 // -- the activity chart -------------------------------------------------------------------------------------------------------
 
-/** The bucket the Pulse's activity chart reads a window by: a day's shape in 20 minutes, a week by the hour, a month in 3 hours. */
-export const ACTIVITY_BUCKET = { '24h': '20m', '7d': 'hour', '30d': '3h' } as const satisfies Record<
+/** The bucket the Pulse's activity chart reads a window by: a day by the hour, a week in 3 hours, a month by the day; each draws 24 to 56 bars, few enough to read the lines over them. */
+export const ACTIVITY_BUCKET = { '24h': 'hour', '7d': '3h', '30d': 'day' } as const satisfies Record<
   ChartWindow,
   FlowTrendSeries['bucket']
 >
@@ -91,7 +91,7 @@ export interface ActivityPoint {
   running: number
   /** Issues closed done or healed in the bucket */
   shipped: number
-  /** Issues filed and not started, a drained project's left out, on average over the bucket: the Pulse's Up next over time */
+  /** Issues filed and not started, a drained project's left out, on average over the bucket: the Pulse's Not started over time */
   startable: number
 }
 
