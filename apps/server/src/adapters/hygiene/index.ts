@@ -18,6 +18,7 @@ import { claiming, judgedDocs, livingDocs, trackedMarkdown, trackedPublished } f
 import { defaultTools, gitTry, type Tools } from './git.ts'
 import { candidates } from './history.ts'
 import { advisoriesProbe } from './probes/advisories.ts'
+import { aboutProbe } from './probes/about.ts'
 import { agentsmdProbe } from './probes/agentsmd.ts'
 import { browserProbe } from './probes/browser.ts'
 import { checkProbe } from './probes/check.ts'
@@ -109,6 +110,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       ci: () => ciProbe(tools, path),
       agentsmd: () => agentsmdProbe(tools, path),
       readme: () => readmeProbe(tools, path, { sells: options.readme === 'sells' }),
+      about: () => aboutProbe(tools, path),
       need: async () => needProbe(path, await published),
       stale: () => staleProbe(tools, path),
       runrules: () => runrulesProbe(tools, path),

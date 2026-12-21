@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { licenceOf } from '@software-factory/contract'
 import { defaultTools } from '../../src/adapters/hygiene/git.ts'
 
 const ID = {
@@ -43,7 +44,6 @@ import {
   type AboutLookup,
   badgeLicence,
   commandClaims,
-  licenceOf,
   makeTargets,
   pathClaim,
   readmeClaims,
@@ -207,7 +207,7 @@ const GRAPHIC = '![Screenshot](docs/shot.png)'
 const BADGE = '[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)'
 const publicAbout =
   (description: string): AboutLookup =>
-  async () => ({ description, isPrivate: false })
+  async () => ({ description, homepageUrl: '', topics: [], isPrivate: false })
 
 /** A GitHub origin on a committed repo, so the About line is asked for. */
 function withOrigin(dir: string): string {
@@ -220,8 +220,8 @@ describe('licences', () => {
     expect(licenceOf(MIT)).toBe('MIT')
     expect(licenceOf(GPL)).toBe('GPL-3.0')
     expect(licenceOf('Apache License\nVersion 2.0, January 2004\n')).toBe('Apache-2.0')
-    expect(licenceOf('GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3\n')).toBeUndefined()
-    expect(licenceOf('All rights reserved.')).toBeUndefined()
+    expect(licenceOf('GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3\n')).toBe('AGPL-3.0')
+    expect(licenceOf('All rights reserved.')).toBeNull()
   })
 
   test('badge text: the licence it names', () => {
@@ -289,11 +289,23 @@ describe('readmeProbe: the front door', () => {
     expect(empty.outcome).toBe('found')
     expect(empty.findings[0]?.lines[0]).toMatch(/^1: the GitHub About line is empty/)
     expect((await run(dir, publicAbout('A demo'))).outcome).toBe('clean')
-    expect((await run(dir, async () => ({ description: '', isPrivate: true }))).outcome).toBe('clean')
+    expect(
+      (await run(dir, async () => ({ description: '', homepageUrl: '', topics: [], isPrivate: true }))).outcome,
+    ).toBe('clean')
     const dark = await run(dir, async () => undefined)
     expect(dark.outcome).toBe('clean')
     expect(dark.partlyRun).toBe(true)
     expect(dark.unjudged).toEqual(['readme:README.md'])
+  })
+
+  test('a repo with an about record is not asked for an About line: the about probe judges it', async () => {
+    const record = JSON.stringify({ apiVersion: 'factory/v2', name: 'demo', about: { title: 'Demo' } })
+    const dir = withOrigin(repo({ 'README.md': '# Demo\n', 'project.yaml': record }))
+    const out = await run(dir, async () => {
+      throw new Error('asked')
+    })
+    expect(out.outcome).toBe('clean')
+    expect(out.partlyRun).toBeUndefined()
   })
 
   test('a repo with no GitHub origin is not asked for an About line', async () => {

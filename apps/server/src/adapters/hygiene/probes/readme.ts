@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, posix } from 'node:path'
-import { exec, gitOut, gitTry, type Tools } from '../git.ts'
+import { type AboutLicence, licenceOf } from '@software-factory/contract'
+import { gitOut, gitTry, type Tools } from '../git.ts'
 import { type Outcome, clean, finding, found, skipped, unjudging } from './finding.ts'
+import { type AboutLookup, githubAbout, hasAboutRecord } from './about-lookup.ts'
 import { githubRepoOf } from './github-repo.ts'
 
 // Indent-aware: a fence under a list item sits past three spaces; a closer sits at most three past its opener (CommonMark).
@@ -133,11 +135,17 @@ function siblingPattern(siblings: string[]): RegExp | undefined {
   return names.length ? new RegExp(`(?<![\\w./-])(?:${names.join('|')})(?![\\w-])`) : undefined
 }
 
+/** The main checkout of the repo `path` belongs to (a throwaway worktree's is the project's own directory). */
+export async function mainCheckoutOf(tools: Tools, path: string): Promise<string | undefined> {
+  const common = (await gitTry(tools, path, ['rev-parse', '--path-format=absolute', '--git-common-dir']))?.trim()
+  if (!common) return undefined
+  return basename(common) === '.git' ? dirname(common) : common
+}
+
 /** The names of the directories next to the main checkout of the repo (the checkout itself excluded). */
 export async function siblingNames(tools: Tools, path: string): Promise<string[]> {
-  const common = (await gitTry(tools, path, ['rev-parse', '--path-format=absolute', '--git-common-dir']))?.trim()
-  if (!common) return []
-  const main = basename(common) === '.git' ? dirname(common) : common
+  const main = await mainCheckoutOf(tools, path)
+  if (!main) return []
   try {
     return readdirSync(dirname(main)).filter((n) => !n.startsWith('.') && n !== basename(main))
   } catch {
@@ -349,27 +357,12 @@ async function missing(
 }
 
 const FRONT_DOOR_FILES = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING']
-const LOOKUP_TIMEOUT_MS = 30_000
 const IMAGE = /!\[[^\]]*\]\(([^)\s]*)|<img\b[^>]*?\bsrc\s*=\s*["']([^"']*)|<picture\b/gi
 const COMMAND_SPAN = /^(?:make|bun)\s/
 /** An image that is a badge (shields, a status badge), not a picture of the product. */
 const BADGE = /img\.shields\.io|badgen\.net|badge\.svg|\/badges?\/|badge\.fury\.io|codecov\.io\/.*graph\/badge/i
 
-export type Licence = 'MIT' | 'GPL-3.0' | 'Apache-2.0'
-
-/** The licence the first lines of a LICENSE file name; any other text is not judged. */
-export function licenceOf(text: string): Licence | undefined {
-  const top = text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .slice(0, 20)
-    .join('\n')
-  if (/GNU GENERAL PUBLIC LICENSE/i.test(top) && /Version 3\b/i.test(top)) return 'GPL-3.0'
-  if (/Apache License/i.test(top) && /Version 2\.0/i.test(top)) return 'Apache-2.0'
-  if (/\bMIT License\b/i.test(top)) return 'MIT'
-  return undefined
-}
+export type Licence = Exclude<AboutLicence, 'AGPL-3.0'>
 
 /** The licence a badge's text names (its alt text and its address, decoded), if it is one of the three judged. */
 export function badgeLicence(text: string): Licence | undefined {
@@ -463,28 +456,7 @@ export function readmeShape(text: string): Shape {
   return shape
 }
 
-/** What GitHub says of a repo's About line; undefined when it could not be asked. Injected so tests never touch the network. */
-export type AboutLookup = (query: {
-  tools: Tools
-  path: string
-  slug: string
-}) => Promise<{ description: string; isPrivate: boolean } | undefined>
-
-const githubAbout: AboutLookup = async ({ tools, path, slug }) => {
-  const viaGh = await exec(
-    [tools.gh, 'repo', 'view', slug, '--json', 'description,isPrivate'],
-    LOOKUP_TIMEOUT_MS,
-    path,
-  ).catch(() => undefined)
-  if (viaGh?.exitCode !== 0) return undefined
-  try {
-    const value = JSON.parse(viaGh.stdout) as { description?: unknown; isPrivate?: unknown }
-    if (typeof value.isPrivate !== 'boolean') return undefined
-    return { description: typeof value.description === 'string' ? value.description : '', isPrivate: value.isPrivate }
-  } catch {
-    return undefined
-  }
-}
+export type { AboutLookup } from './about-lookup.ts'
 
 export interface ReadmeOptions {
   /** `project.yaml` `hygiene.readme: sells`: the repo's README opens with a picture */
@@ -495,7 +467,7 @@ export interface ReadmeOptions {
 const LICENCE_FILE = (file: string): boolean => FRONT_DOOR_FILES.includes(file)
 
 /** The lines a root README breaks on its front door: a licence badge against LICENSE, and, where the repo sells, no picture before the first command. */
-function frontDoor(shape: Shape, licence: Licence | undefined, sells: boolean): string[] {
+function frontDoor(shape: Shape, licence: AboutLicence | undefined, sells: boolean): string[] {
   const lines: string[] = []
   for (const badge of shape.badges) {
     if (licence && badge.names !== licence)
@@ -539,11 +511,12 @@ export async function readmeProbe(tools: Tools, path: string, options: ReadmeOpt
     const front: string[] = []
     if (readme === 'README.md') {
       const licenceFile = tracked.find(LICENCE_FILE)
-      const licence = licenceFile ? licenceOf(readText(path, licenceFile) ?? '') : undefined
+      const licence = licenceFile ? (licenceOf(readText(path, licenceFile) ?? '') ?? undefined) : undefined
       front.push(...frontDoor(shape, licence, options.sells === true))
       const remote = (await gitOut(tools, path, ['remote', 'get-url', 'origin']).catch(() => '')).trim()
       const repo = githubRepoOf(remote)
-      if (repo) {
+      // a repo with an about record has its About line judged by the `about` probe
+      if (repo && !hasAboutRecord(path)) {
         const about = await (options.about ?? githubAbout)({ tools, path, slug: `${repo.owner}/${repo.repo}` }).catch(
           () => undefined,
         )
