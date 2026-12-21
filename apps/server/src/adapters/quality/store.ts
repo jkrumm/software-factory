@@ -287,8 +287,8 @@ export function postgresQualityStore(tx: SQL): QualityStore {
       return rows.flatMap((row: unknown) => {
         const { reported, id } = z.object({ reported: z.array(z.string()), id: z.string().nullable() }).parse(row)
         if (id === null) return reported
-        const { commits, mergedSha } = evidenceOf(row).payload as CommitsEvidence
-        return [...reported, ...commits, ...(mergedSha ? [mergedSha] : [])]
+        const { commits, branchCommits = [], mergedSha } = evidenceOf(row).payload as CommitsEvidence
+        return [...reported, ...commits, ...branchCommits, ...(mergedSha ? [mergedSha] : [])]
       })
     },
 

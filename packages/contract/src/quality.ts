@@ -23,7 +23,10 @@ const Range = z.object({ base: z.string(), head: z.string() })
 
 const CommitsEvidence = z.object({
   kind: z.literal('commits'),
+  /** hashes reachable from the default branch (`landedAt`); on evidence recorded before 2026-12-21 the lead's pre-rebase commits too */
   commits: z.array(z.string()),
+  /** the lead's pre-landing commits a squash or rebase rewrote; absent: none */
+  branchCommits: z.array(z.string()).optional(),
   landedAt: z.string().nullable(),
   /** the commit CI is read for (the one that merged the change); absent on evidence recorded before it existed */
   mergedSha: z.string().nullable().optional(),

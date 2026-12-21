@@ -28,8 +28,10 @@ export interface CommitRead {
    * `head`. What a later fix of the same lines is traced back through. Absent where git could not say.
    */
   landedRange?: ReviewRange
-  /** the commits named, full, then what else the lead's branch holds */
+  /** the commits named, full, then what else the lead's branch holds that `origin/<default>` holds: hashes of the default branch */
   commits: string[]
+  /** the lead's own commits the default branch does not hold, a squash or a rebase having rewritten them: the pre-landing twins of `commits`; absent: none */
+  branchCommits?: string[]
   /** every path they touched */
   paths: string[]
   /** the newest committer time of the commits named */
@@ -85,7 +87,10 @@ export interface MergedHead {
 
 /** The merged commits a ship named, as evidence. */
 export interface CommitsEvidence {
+  /** hashes reachable from the default branch (`landedAt`) */
   commits: string[]
+  /** the lead's pre-landing commits a squash or rebase rewrote (`CommitRead.branchCommits`); absent: none, and on older evidence, where they are in `commits` */
+  branchCommits?: string[]
   landedAt: string | null
   /** the branch the change landed on, when it is not the remote's default; absent: the default branch */
   base?: string

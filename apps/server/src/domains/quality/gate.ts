@@ -73,6 +73,7 @@ export function judgeShip(input: {
     accepted: true,
     commits: {
       commits: read.commits.slice(0, MAX_RECORDED),
+      ...(read.branchCommits?.length ? { branchCommits: read.branchCommits.slice(0, MAX_RECORDED) } : {}),
       landedAt: read.landedAt,
       ...(read.base ? { base: read.base } : {}),
       mergedSha: read.mergedSha,

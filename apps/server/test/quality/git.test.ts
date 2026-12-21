@@ -347,7 +347,8 @@ test('read: a branch rebased, then merging the moved default branch in, owns onl
   await repo.git('checkout', '-q', 'master')
   const squashed = await squash(repo, 'factory/1-1')
   const got = value(await read(repo, [squashed], { branch: 'factory/1-1', cut }))
-  expect(got.commits).toEqual([squashed, rebased])
+  expect(got.commits).toEqual([squashed])
+  expect(got.branchCommits).toEqual([rebased])
   expect(got.paths).toEqual(['mine.ts'])
   expect(sha).not.toBe(rebased)
 })
@@ -842,7 +843,9 @@ test('a squash onto a base that diverged is reviewed as the branch’s own commi
   await repo.git('push', '-q', 'origin', 'v1')
 
   const got = value(await read(repo, [squashed], { branch: 'factory/1-1', cut, base: 'v1' }))
-  expect(got.commits).toEqual([squashed, own])
+  // `own` is the lead's pre-squash commit: no hash of the base, so it is the branch's twin, never a landed commit
+  expect(got.commits).toEqual([squashed])
+  expect(got.branchCommits).toEqual([own])
   expect(got.paths).toEqual(['fix.ts'])
   expect(got.reviewRanges).toEqual([{ base: before, head: own }])
 })

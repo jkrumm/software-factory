@@ -22,7 +22,8 @@ interface Closing {
 async function shippedCommits(quality: QualityStore, issue: IssueId, attempts: number): Promise<string[]> {
   const shipped = new Set<string>()
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    for (const sha of (await quality.lastShip(issue, attempt))?.commits?.commits ?? []) shipped.add(sha)
+    const ship = (await quality.lastShip(issue, attempt))?.commits
+    for (const sha of [...(ship?.commits ?? []), ...(ship?.branchCommits ?? [])]) shipped.add(sha)
   }
   return [...shipped]
 }
@@ -99,7 +100,8 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
         : null
     // A worktree is judged against what THIS attempt shipped, closed Issue or not: a squash leaves its branch off the base,
     // and another attempt's landed commit says nothing about this attempt's own commits.
-    const shipped = (await quality.lastShip(issue, attempt))?.commits?.commits ?? []
+    const last = (await quality.lastShip(issue, attempt))?.commits
+    const shipped = [...(last?.commits ?? []), ...(last?.branchCommits ?? [])]
     return ok({ finalization, repo: loaded?.issue.repo ?? null, row, facts, closing, shipped })
   })
   if (!read.ok) return read
