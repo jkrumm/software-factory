@@ -1,0 +1,21 @@
+name: security
+
+# The weekly dependency scan. It runs on a schedule and on demand, not on push: a push is judged by ci.yml.
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    # Pinned by sha (v2.8.0), like every action in ci.yml. A failing scan is the finding: the run goes red.
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+    with:
+      fail-on-vuln: true
