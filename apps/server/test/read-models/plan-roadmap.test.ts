@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type PlanGraphModel, type PlanGraphNode, PlanRoadmapModel } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
-import { type GateFact, type PlanRoadmapFacts, planRoadmapOf } from '../../src/read/plan-roadmap.ts'
+import { type GateFact, type PlanRoadmapFacts, planRoadmapOf, plannedOf } from '../../src/read/plan-roadmap.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 const NOW = new Date('2026-12-09T12:00:00Z')
@@ -495,5 +495,25 @@ describe('GET /v1/plan-roadmap', () => {
     await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at) VALUES
       ('app', 'bs-one-open', 'busy', 'docs/plan/busy/bs-one-open.yaml', true, 'b', 'c', '{"title": "open"}'::jsonb, '{}'::jsonb, ${NOW})`
     expect(await count()).toBe(1)
+  })
+})
+
+describe('plannedOf: the rows not filed yet, by the project each builds', () => {
+  test('an active plan counts its unfiled rows per repo; filed, closed, shelved and drained ones add none', () => {
+    const active = facts('active', {
+      nodes: [
+        node('a-one'),
+        node('a-two', { repo: 'lab' }),
+        node('a-three', { repo: 'lab' }),
+        issue(7, 'a-filed'),
+        closedIssue(8, 'a-done'),
+      ],
+    })
+    const shelved = facts('shelved', { status: 'shelved', nodes: [node('s-one')] })
+    const drained = facts('drained', { drained: true, nodes: [node('r-one', { repo: 'lab' })] })
+    expect(plannedOf([active, shelved, drained])).toEqual([
+      { project: 'app', rows: 1 },
+      { project: 'lab', rows: 2 },
+    ])
   })
 })

@@ -340,6 +340,8 @@ export const FlowTrendSeries = z
         waiting: FlowTrendPoint,
         /** a lead works on it, the watch included: the Pulse's Running */
         withLead: FlowTrendPoint,
+        /** Not started without the Issues of a project drained now: the filed work a lead may take, the Pulse's Up next over time */
+        startable: FlowTrendPoint,
         /** Issues closed done or healed inside the bucket */
         shipped: z.number().int().min(0),
       }),

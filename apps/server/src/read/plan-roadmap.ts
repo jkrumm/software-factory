@@ -307,6 +307,19 @@ function entryOf(facts: PlanRoadmapFacts, now: Date): PlanRoadmapEntry | null {
   }
 }
 
+/** The rows not filed yet of the active plans, by the project each builds; a paused, shelved or drained plan adds none. */
+export function plannedOf(plans: readonly PlanRoadmapFacts[]): PlanRoadmapModel['planned'] {
+  const rows = new Map<string, number>()
+  for (const facts of plans) {
+    if (facts.status !== 'active' || facts.drained) continue
+    for (const node of facts.graph.nodes)
+      if (!node.closed && node.issue === null && node.key !== null) rows.set(node.repo, (rows.get(node.repo) ?? 0) + 1)
+  }
+  return [...rows]
+    .map(([project, count]) => ({ project, rows: count }))
+    .sort((a, b) => a.project.localeCompare(b.project))
+}
+
 /** The roadmap of the plans given, in their order: an entry for each with an open row. */
 export function planRoadmapOf(input: {
   now: Date
@@ -318,6 +331,7 @@ export function planRoadmapOf(input: {
     at: input.now.toISOString(),
     doneRecently: input.recent.length,
     recent: [...input.recent],
+    planned: plannedOf(input.plans),
     entries: input.plans.flatMap((facts) => entryOf(facts, input.now) ?? []),
     folded: { count: 0, items: [], next: null, plans: [] },
   }

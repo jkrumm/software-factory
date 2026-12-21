@@ -144,6 +144,11 @@ export const PlanRoadmapModel = z
     doneRecently: z.number().int().min(0),
     /** those plans, the latest finished first: `doneRecently` is their number */
     recent: z.array(PlanRoadmapDone),
+    /**
+     * Per project, the rows of the active plans that are not filed yet, by the project each row builds: the work planned
+     * beyond what is filed. A paused, shelved or drained plan's rows are in none of them. Projects by name.
+     */
+    planned: z.array(z.strictObject({ project: z.string(), rows: z.number().int().min(1) })),
     /** the plans with an open row, in the owner's order: the ranked plans first, then the rest by name */
     entries: z.array(PlanRoadmapEntry),
     /** plans left out of `entries`; no plan is, so it is empty */

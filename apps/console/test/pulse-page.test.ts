@@ -7,7 +7,6 @@ import {
   countPoints,
   meanOfFullDays,
   percentAgainst,
-  planMoreWords,
   shippedPoints,
 } from '../src/lib/pulse-page.ts'
 import { limitHeadline } from '../src/lib/capacity.ts'
@@ -32,6 +31,7 @@ test('Running over time counts the watch', () => {
     at: '2026-12-04T10:00:00.000Z',
     running: point(1),
     withLead: point(3),
+    startable: point(2),
     waiting: point(0),
     notStarted: point(0),
     checking: point(2),
@@ -42,6 +42,7 @@ test('Running over time counts the watch', () => {
     at: new Date(bucket.at),
     running: 3,
     shipped: 4,
+    startable: 2,
   })
   expect(countPoints({ at: bucket.at, window: '24h', bucket: 'hour', buckets: [bucket] }, 'running')[0]?.peak).toBe(3)
 })
@@ -69,25 +70,6 @@ test('a figure against its base: signed percent, none against zero', () => {
   // today so far is not a full day
   expect(meanOfFullDays([{ count: 10 }, { count: 20 }, { count: 3 }])).toBe(15)
   expect(meanOfFullDays([{ count: 3 }])).toBe(0)
-})
-
-test('plan more names the empty products, the busiest first, and how a plan starts', () => {
-  const products = [
-    { product: 'Draw', supply: 0, shipped7d: 81 },
-    { product: 'basalt', supply: 0, shipped7d: 398 },
-    { product: 'Argo', supply: 0, shipped7d: 257 },
-    { product: 'Iris', supply: 3, shipped7d: 500 },
-    { product: 'Infra', supply: 0, shipped7d: 92 },
-  ]
-  expect(planMoreWords(products)).toBe(
-    "Nothing is ready to start for the products basalt, Argo, Infra and 1 more, the busiest this week first. Start a planning session with /plan and the product's name.",
-  )
-  expect(planMoreWords(products.slice(0, 2))).toBe(
-    "Nothing is ready to start for the products basalt and Draw, the busiest this week first. Start a planning session with /plan and the product's name.",
-  )
-  expect(planMoreWords([])).toBe(
-    "The filed work lasts under a day. Start a planning session with /plan and the product's name.",
-  )
 })
 
 test('the shipped axis ticks whole numbers', () => {

@@ -1,12 +1,11 @@
-import { linkOptions } from '@tanstack/react-router'
 import { PLAN_ROADMAP_DAYS } from '@software-factory/contract'
 import { DataPanel } from 'basalt-ui/cards'
 import { shotState } from 'basalt-ui/data'
-import { navTarget } from 'basalt-ui/router'
 import { col, DataTable, useDataTable } from 'basalt-ui/table'
 import { format } from '@/lib/format'
-import { DONE_STANDINGS, DONE_WORDS, type DoneRow, doneRows, projectOfPlan } from '@/lib/plan-roadmap'
+import { DONE_STANDINGS, DONE_WORDS, type DoneRow, doneRows, planNameOf } from '@/lib/plan-roadmap'
 import { usePlanRoadmap } from '@/queries/roadmap'
+import { PlanDetailBody } from '@/components/pulse/plan-detail'
 
 const INFO = [
   `The plans a lead no longer builds: first those that finished in the last ${PLAN_ROADMAP_DAYS} days, the latest first, then the ones built or set for a later date, the nearest date first.`,
@@ -24,7 +23,6 @@ const COLUMNS = [
     priority: 1,
     sub: (row) => row.product,
     width: 18,
-    href: (row) => navTarget(linkOptions({ to: '/projects/$name/plan', params: { name: projectOfPlan(row.plan) } })),
   }),
   c.status('standing', {
     header: 'Stands',
@@ -50,7 +48,7 @@ const COLUMNS = [
 ] as const
 
 /** What is built: the plans that prove or wait for a date, and the plans that finished lately. */
-export function Done() {
+export function Done({ now }: { now: number }) {
   const query = shotState(usePlanRoadmap())
   const model = query.data
   const rows = model ? doneRows(model) : undefined
@@ -60,6 +58,10 @@ export function Done() {
     columns: COLUMNS,
     ...(rows ? { data: rows } : {}),
     getRowId: (row) => row.plan,
+    // a row opens the plan beside the page: what it is for, where its rows stand, what lies ahead
+    detailById: (id) => <PlanDetailBody plan={id} now={now} />,
+    detailTitle: (row) => row.name,
+    detailTitleById: (id) => planNameOf(model, id),
     mode: { kind: 'client' },
     phase: query,
     phone: 'columns',

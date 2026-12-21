@@ -1,11 +1,10 @@
-import { linkOptions } from '@tanstack/react-router'
 import { DataPanel } from 'basalt-ui/cards'
 import { shotState } from 'basalt-ui/data'
-import { navTarget } from 'basalt-ui/router'
 import { col, DataTable, useDataTable } from 'basalt-ui/table'
 import { format } from '@/lib/format'
-import { type BuildingRow, buildingRows, pausedCount, projectOfPlan } from '@/lib/plan-roadmap'
+import { type BuildingRow, buildingRows, pausedCount, planNameOf } from '@/lib/plan-roadmap'
 import { usePlanRoadmap } from '@/queries/roadmap'
+import { PlanDetailBody } from '@/components/pulse/plan-detail'
 
 const INFO =
   'The plans a lead still builds, in your order: the build rows done of all, the rows in work now, and when the plan ends by the estimate of the work left. A plan that is built, or whose rest only waits for a date, is under Done; a paused plan is on neither.'
@@ -18,7 +17,6 @@ const COLUMNS = [
     priority: 1,
     sub: (row) => row.product,
     width: 18,
-    href: (row) => navTarget(linkOptions({ to: '/projects/$name/plan', params: { name: projectOfPlan(row.plan) } })),
   }),
   c.meter('built', {
     header: 'Built',
@@ -49,6 +47,10 @@ export function Building({ now }: { now: number }) {
     columns: COLUMNS,
     ...(rows ? { data: rows } : {}),
     getRowId: (row) => row.plan,
+    // a row opens the plan beside the page: what it is for, where its rows stand, what lies ahead
+    detailById: (id) => <PlanDetailBody plan={id} now={now} />,
+    detailTitle: (row) => row.name,
+    detailTitleById: (id) => planNameOf(model, id),
     mode: { kind: 'client' },
     phase: query,
     phone: 'columns',

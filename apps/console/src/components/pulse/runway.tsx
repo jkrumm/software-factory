@@ -10,11 +10,12 @@ import { LANGUAGE } from '@/lib/language.gen'
 import { meanOfFullDays, percentAgainst } from '@/lib/pulse-page'
 import { hoursWords, lowEndWords, planNext, runwayRows, runwayWords, trackDays } from '@/lib/runway'
 import { usePulse } from '@/queries/pulse'
+import { usePlanRoadmap } from '@/queries/roadmap'
 import { useFlowTrend } from '@/queries/work'
 
 const INFO = [
   `${LANGUAGE.runway}. The figures: how long all the work filed now lasts at every lead's pace together, how many leads work now against their 24-hour mean, what shipped in 24 hours against the mean day, and what a lead can take next.`,
-  'The table: one row per project with work filed, the shortest first, each at its own pace, against one day. Running: a lead works on it. Ready: only capacity keeps it. Blocked: behind other work. Dated checks and what needs you are in no figure.',
+  'The table: one row per project with work filed or planned, the soonest dry first, each at its own pace, against one day. Running: a lead works on it. Ready: only capacity keeps it. Blocked: behind other work. Planned: rows of an active plan not filed yet, in no runway until they are. Dated checks and what needs you are in no figure.',
 ]
 
 interface Row {
@@ -22,23 +23,28 @@ interface Row {
   running: number
   ready: number
   blocked: number
+  /** rows of an active plan not filed yet: the work beyond the runway */
+  planned: number
   /** the low end of the runway in hours; null with no pace, which says nothing about how long */
   hours: number | null
   range: string
 }
 
-const rowOf = (project: RunwayProject): Row => ({
+const rowOf = (project: RunwayProject, planned: number): Row => ({
   project: project.project,
   running: project.running,
   ready: project.ready,
   blocked: project.blocked,
-  hours: project.days === null ? null : project.days.low * 24,
+  planned,
+  // nothing filed has no runway, only what is planned
+  hours:
+    project.days === null || project.running + project.ready + project.blocked === 0 ? null : project.days.low * 24,
   range: runwayWords(project),
 })
 
 const c = col<Row>()
 
-/** The longest track the Lasts bars draw: past it a bar is full and its words say how long. */
+/** The longest track the Runs dry in bars draw: past it a bar is full and its words say how long. */
 const TRACK_CAP_HOURS = 72
 
 /** The columns; the meter's track is as long as the longest runway shown, never under the one day that asks for a plan. */
@@ -52,25 +58,28 @@ const columnsOf = (trackHours: number) =>
       href: (row) => navTarget(linkOptions({ to: '/projects/$name', params: { name: row.project } })),
     }),
     c.meter('hours', {
-      header: 'Lasts',
+      header: 'Runs dry in',
       priority: 1,
       card: 'value',
       width: 8,
       // past three days the bar is full: one long runway would leave every other row a sliver
       max: Math.min(trackHours, TRACK_CAP_HOURS),
       target: () => 24,
-      // a row with no pace carries no hours: a null that reached these would read as under 1 h
+      // a row with nothing filed or no pace carries no hours: a null that reached these would read as under 1 h
       tone: (hours: number | null) => (hours === null ? 'neutral' : hours < 24 ? 'warn' : 'good'),
-      format: (hours: number | null) => (hours === null ? 'No pace' : hoursWords(hours)),
-      sentence: (row) => `${row.project} lasts ${row.range}`,
+      format: (hours: number | null) => (hours === null ? '–' : hoursWords(hours)),
+      sentence: (row) => `${row.project} runs dry in ${row.range}`,
     }),
     c.number('running', { header: 'Running', priority: 2, card: 'meta' }),
     c.number('ready', { header: 'Ready', priority: 2, card: 'meta' }),
-    c.number('blocked', { header: 'Blocked', priority: 2, card: 'meta' }),
+    // blocked is mostly zero: on a card too narrow for every count it is the one that moves to the row's details
+    c.number('blocked', { header: 'Blocked', priority: 3 }),
+    c.number('planned', { header: 'Planned', priority: 2, card: 'meta' }),
   ] as const
 
 /** The two facts under the table: the projects with nothing filed, and the checks due on a later date (in no figure). */
 function footerOf(model: RunwayModel, dry: number) {
+  // dry: no work filed and none planned
   const dated = model.later.filter((one) => one.kind === 'date').length
   return [
     { label: 'Projects with no work', value: format.number(dry) },
@@ -91,11 +100,19 @@ const signed = (v: number): string => `${Math.abs(v) < 0.05 ? '±' : v > 0 ? '+'
 export function Runway() {
   const query = shotState(usePulse())
   const trend = useFlowTrend('24h', '20m')
+  const roadmap = usePlanRoadmap().data
   const pulse = query.data
   const model = pulse?.runway
   const all = model?.all
   const split = model ? runwayRows(model) : null
-  const rows = split ? split.queued.map(rowOf) : undefined
+  const plannedOf = new Map((roadmap?.planned ?? []).map((one) => [one.project, one.rows] as const))
+  // a project with planned rows and nothing filed is a row too: its work is coming, the table says how much
+  const rows = split
+    ? [
+        ...split.queued.map((p) => rowOf(p, plannedOf.get(p.project) ?? 0)),
+        ...split.dry.filter((p) => plannedOf.has(p.project)).map((p) => rowOf(p, plannedOf.get(p.project) ?? 0)),
+      ]
+    : undefined
   const trackHours = split ? trackDays(split.queued) * 24 : 24
   const day = trend.data?.buckets.map((b) => ({ value: b.withLead.avg, label: timeLabel(b.at) })) ?? []
   const dayMean = day.length === 0 ? 0 : day.reduce((sum, p) => sum + p.value, 0) / day.length
@@ -126,7 +143,7 @@ export function Runway() {
         bodySize={{ rows: (rows?.length ?? 8) + 1 }}
         strip={[
           {
-            label: 'Lasts',
+            label: 'Runs dry in',
             // the low end of the range: the whole range is cut at a narrow card, and the low end is what asks for a plan
             value: all ? lowEndWords(all) : null,
             sub: all ? (planNext(all) ? 'Under a day' : 'Supplied') : undefined,
@@ -173,7 +190,7 @@ export function Runway() {
             sub: all ? (toStart === 0 ? 'Nothing to start' : `${all.ready} free to start`) : undefined,
           },
         ]}
-        footer={model && split ? footerOf(model, split.dry.length) : undefined}
+        footer={model && split ? footerOf(model, split.dry.filter((p) => !plannedOf.has(p.project)).length) : undefined}
         body={() => <DataTable table={table} />}
       />
     </div>
