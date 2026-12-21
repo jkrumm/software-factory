@@ -858,7 +858,7 @@ const OneLine = z.string().regex(/^\S.*$/, 'one line that starts with no space')
 /** One line of prose, closed with a full stop. */
 const Sentence = z.string().regex(/^\S.*\.$/, 'one line that ends in a full stop')
 
-const AboutPackage = z.strictObject({
+export const AboutPackage = z.strictObject({
   registry: z.enum(['npm', 'ghcr', 'brew']).meta(about('where the package is published', ABOUT)),
   name: z
     .string()
@@ -871,7 +871,7 @@ const AboutPackage = z.strictObject({
     ),
 })
 
-const AboutFigure = z.strictObject({
+export const AboutFigure = z.strictObject({
   label: OneLine.meta(about('what the number counts (`users`)', ABOUT)),
   url: HttpUrl.meta(about('the address that answers with JSON', ABOUT)),
   path: z

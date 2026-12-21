@@ -21,5 +21,6 @@ export default {
     'apps/console/dist/**',
     'apps/console/components.json',
     'schema/project.schema.json',
+    'schema/about.schema.json',
   ],
 }

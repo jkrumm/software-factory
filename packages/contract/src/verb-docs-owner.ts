@@ -354,6 +354,20 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     index: ['owner', 'orchestrator', 'read'],
     callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
   },
+  'about list': {
+    task: 'read',
+    line: "each shown project's about record, repo and release",
+    example: 'factory about list --format json',
+    index: ['owner', 'orchestrator', 'read'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
+  },
+  'about schema': {
+    task: 'read',
+    line: 'the JSON Schema of the about list',
+    example: 'factory about schema',
+    index: ['owner', 'orchestrator', 'read'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
+  },
   'plan schema': {
     task: 'read',
     line: "the plan file's format page, docs/plan.md",

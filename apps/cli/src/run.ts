@@ -24,6 +24,7 @@ import { filingContract, filingGuide } from './filing.ts'
 import { exampleLine, fullHelp, shortHelp, usageOf } from './help.ts'
 import { followVerb } from './follow.ts'
 import { OPERATIONS } from './generated/operations.ts'
+import { aboutVerb } from './about.ts'
 import { artifactCheckVerb } from './artifact-check.ts'
 import { awayCheckVerb } from './away-check.ts'
 import { planVerb } from './plan.ts'
@@ -148,6 +149,11 @@ export const HAND_WRITTEN: readonly [string, string][] = [
     'project check [file] [--repo <dir>]',
     'check a project.yaml (default project.yaml, - is stdin) with line numbers; --repo judges a host-local file against that checkout; warns on retired keys, missing make targets, a name that is not the repo and a comment citing a missing document; exit 2 on a problem (offline)',
   ],
+  [
+    'about list [--figures] [--all] [--format json|plain]',
+    "the about record of each shown project under the repo roots as one typed list: id, title, line, text, state, group, parent, site, docs, packages, topics, uses, usedBy, facts, figures, repo address (null when private), licence, newest release; product before stack, then by title; --figures reads each figure's number from its url (5 s each; a failure is null and a line on stderr); plain is one tab-separated line an entry, cut at 8 KB unless --all; exit 2 on an about record that does not parse or a parent or use that is no shown project (offline)",
+  ],
+  ['about schema', 'the JSON Schema of the list `about list --format json` prints (schema/about.schema.json, offline)'],
   [
     'plan merge <base> <ours> <theirs>',
     "a git merge driver for docs/plan.yaml: keeps master's file and appends the branch's added rows (offline)",
@@ -621,6 +627,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'plan' && argv[1] === 'tidy') return await planTidyVerb(argv.slice(2), io)
     if (argv[0] === 'project' && (argv[1] === 'schema' || argv[1] === 'check'))
       return await projectVerb(argv.slice(1), io)
+    if (argv[0] === 'about' && (argv[1] === 'list' || argv[1] === 'schema')) return await aboutVerb(argv.slice(1), io)
     if (argv[0] === 'schema' && argv[1] === '--index') {
       if (argv.length > 2) throw usage(`usage: ${BIN} schema --index`)
       io.out(schemaIndex(operations))

@@ -1,0 +1,237 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "the project's name, its directory's"
+      },
+      "title": {
+        "type": "string",
+        "description": "the display name"
+      },
+      "line": {
+        "type": "string",
+        "description": "the short description"
+      },
+      "text": {
+        "type": "string",
+        "description": "the long description"
+      },
+      "state": {
+        "type": "string",
+        "enum": [
+          "live",
+          "beta",
+          "building",
+          "personal"
+        ],
+        "description": "how far it is"
+      },
+      "group": {
+        "type": "string",
+        "enum": [
+          "product",
+          "stack"
+        ],
+        "description": "the group it is shown in"
+      },
+      "parent": {
+        "description": "the id of the project it is shown under; null for none",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "site": {
+        "description": "the project's own site; null for none",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "docs": {
+        "description": "its documentation, when that has an address of its own; null for none",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "packages": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "registry": {
+              "type": "string",
+              "enum": [
+                "npm",
+                "ghcr",
+                "brew"
+              ],
+              "description": "where the package is published",
+              "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^\\S+$",
+              "description": "its full name there (`basalt-ui`, `ghcr.io/<owner>/<image>`, `<owner>/tap/<formula>` for Homebrew)",
+              "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+            }
+          },
+          "required": [
+            "registry",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "description": "the packages it publishes, the main one first"
+      },
+      "topics": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "the topics for GitHub and the package keywords"
+      },
+      "uses": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "the ids of the projects it is built with"
+      },
+      "usedBy": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "the ids of the shown projects whose `uses` name it, in list order"
+      },
+      "facts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "three to five facts a visitor can check"
+      },
+      "figures": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "pattern": "^\\S.*$",
+              "description": "what the number counts (`users`)",
+              "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https?:\\/\\/\\S+$",
+              "description": "the address that answers with JSON",
+              "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*$",
+              "description": "where the number sits in the answer: keys or list indexes joined by dots (`data.0.count`)",
+              "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+            },
+            "floor": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "description": "the number is rounded down to a multiple of this (`1000`)",
+              "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the number rounded down to the floor; null when not fetched"
+            },
+            "text": {
+              "description": "the number as shown: `20k` for a multiple of 1000, else the digits",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "label",
+            "url",
+            "path",
+            "floor",
+            "value",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "description": "its live numbers; value and text are set by `--figures`"
+      },
+      "repo": {
+        "description": "the GitHub address of the repo; null when it is private or has no GitHub remote",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "licence": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "MIT",
+              "GPL-3.0",
+              "AGPL-3.0",
+              "Apache-2.0"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "the licence its LICENSE file names; null when none is judged"
+      },
+      "release": {
+        "description": "the newest version of `.changes/`; null when it has none",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "title",
+      "line",
+      "text",
+      "state",
+      "group",
+      "parent",
+      "site",
+      "docs",
+      "packages",
+      "topics",
+      "uses",
+      "usedBy",
+      "facts",
+      "figures",
+      "repo",
+      "licence",
+      "release"
+    ],
+    "additionalProperties": false
+  }
+}
