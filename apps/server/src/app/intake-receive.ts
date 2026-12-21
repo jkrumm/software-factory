@@ -143,8 +143,13 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     if (!found.ok) return found
     // A work repo hears the owner, and the lead of an Issue speaks for him: its finding is filed or joined like any agent's.
     const byLead = found.value?.work === true && (await sentByLead(signal, filer))
-    // The owner's project file opts a work repo into the hygiene loop's `hygiene.only` probes: that finding is his signal (NL78).
-    const optedIn = found.value?.work === true && found.value.hygieneOnly && finding?.loop === 'hygiene'
+    // The owner's project file opts a work repo into the hygiene loop's `hygiene.only` probes: the sweep of that repo itself
+    // (`agent:<repo>`) is his signal (NL78). Another project's declared probe that names the repo as an owner is not.
+    const optedIn =
+      found.value?.work === true &&
+      found.value.hygieneOnly === true &&
+      finding?.loop === 'hygiene' &&
+      signal.source === `agent:${found.value.repo}`
     const verdict = gate(signal, found.value, byLead, optedIn)
     if (!verdict.pass) return ok(dropped(verdict.detail, verdict.reason))
     if (signal.probe) return uow.run(async (s) => probeIn(s, r))

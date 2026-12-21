@@ -201,7 +201,7 @@ The same from a shell: `printf 'FACTORY-FINDING %s\n' '{"key":"orders-by-day","r
 Known security advisories of severity high and up in the lockfiles: `bun audit` for a `bun.lock`, `osv-scanner` for `Cargo.lock`, `uv.lock`, `requirements*.txt` and `Package.resolved`. An advisory with a fixed version files the `deps` refresh; one with none is listed on the tab and read again every pass, never filed.
 
 - **Default:** on when detection finds what it reads: a lockfile of one of those kinds is tracked; on a host without `osv-scanner` the Cargo, Python and Swift ones count as a check that did not run.
-- **Runs:** in the weekly pass; runs an analyzer or asks a registry.
+- **Runs:** in the weekly pass; runs an analyzer or asks a registry or GitHub.
 - **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
 
 ### links
@@ -233,7 +233,7 @@ The `project.yaml` itself, linted like `factory project check`: keys nothing rea
 Outdated dependencies and the advisories above, as one refresh per repo: `bun outdated` for a `package.json`, and the versions pinned in `Cargo.toml`, `pyproject.toml` or `requirements*.txt`, `Package.swift`, Dockerfile and compose images and GitHub Actions `uses:` lines. The Bun and Node pins are one more ecosystem, read wherever the repo names its runtime: `packageManager` of every `package.json`, `.bun-version`, `.nvmrc`, `.node-version`, `.tool-versions`, `mise.toml`, the `bun-version` of `oven-sh/setup-bun` and the `node-version` of `actions/setup-node` in a workflow or composite action, and the tags of the `oven/bun` and `node` images in Dockerfiles and compose files. They are judged against the npm package `bun` and nodejs.org (a Node pin against its own line while that is one of the three newest LTS lines, else the newest LTS), count as runtime dependencies under the bar below (a patch behind counts toward `behindRows`), and every pin of one runtime in the repo is one batch of the plan, so no file stays on another version. A tag that moves (`latest`, `1-alpine`, `lts/*`, `bun-version: latest`) is a row too, naming the exact version to write. One finding `deps` is filed only when the refresh clears the bar (below); it carries a section and an upgrade plan per ecosystem (versions younger than 7 days, 14 for a major, held back; patches and minors, packages that move together, and each major in batches) and the procedure a light lead follows: release notes read through `/research` for every minor, major and runtime-pin bump (one call per batch, breaking changes into the commit body with a source link), and for a deployed service the ship ends in deploy and the verify of the repo, a red verify reverting the batch. Held rows never count toward the bar and are listed with why: an installed package that peer-depends on an exact version holds its peer at it while that package has nothing newer to take (a peer installed below the pin is offered exactly it; a version `basalt-server` names in its `versions.json` goes before any peer pin), and `hygiene.holds` in `project.yaml` holds a version line with its reason. Below the bar nothing is filed and the Health tab names what is behind.
 
 - **Default:** on when detection finds what it reads: a package file or a runtime pin of one of those kinds is tracked; every ecosystem is one finding.
-- **Runs:** in the weekly pass, and only monthly on an idle repo; runs an analyzer or asks a registry.
+- **Runs:** in the weekly pass, and only monthly on an idle repo; runs an analyzer or asks a registry or GitHub.
 - **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
 - **Scripted fix:** For `bun`: each patch past its cooldown that the root's or a workspace's `package.json` declares (`bun outdated --recursive`) is set with `bun add --exact <name>@<version>` in that package's directory (an exact pin stays exact, a caret range gets its caret back), a package of several workspaces in all of them. A minor, a major (the version `basalt-server` names in its `versions.json` for `elysia` or an `@elysia/*` package included) and every runtime pin are never scripted: a bump is not taken blind, a lead reads its release notes first. A held version is left; a patch past a peer pin is taken only beside its pinner. Then the repo's check runs in a test slot. On green, a `chore(deps)` commit: pushed to the default branch of a repo that ships by push, or, for one that ships by pull request, opened as a pull request inside the repo's merge window, merged once its CI and the merge guard are green (a red CI closes it). Neither deploys: the next ship of the repo does. A red check, every minor, major and runtime pin, a version in its cooldown and every other ecosystem go to a lead; the check's output is on the Issue.
 
@@ -291,7 +291,7 @@ Remote branches merged into the default branch (or whose pull request merged at 
 Unused files, exports and dependencies of a JavaScript or TypeScript repo (fallow, the analyzer behind the `analyze` skill); only the top findings.
 
 - **Default:** on when detection finds what it reads: the repo has a `package.json`; on a host without `fallow` it counts as a check that did not run.
-- **Runs:** in the weekly pass; runs an analyzer or asks a registry.
+- **Runs:** in the weekly pass; runs an analyzer or asks a registry or GitHub.
 - **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
 
 ### runrules
@@ -323,7 +323,7 @@ The byte budgets of the files an agent loads every turn (12,000 bytes for the ro
 The open Dependabot pull requests of the repo on GitHub (`gh pr list --author app/dependabot --state open`, with the work account for a work repo), not the checkout: one evidence line per pull request. None open is green, so the Issue heals once the last is merged or closed; a `gh` failure is a failed run, never green. The finding carries the procedure a light lead follows: read each pull request's review findings and the release notes, fix on its branch and validate, rebase and prove the combined state, merge one by one, escalate what a bump cannot settle to Jira, and leave the process better than the run found it.
 
 - **Default:** only where the project asks: the project lists it under `hygiene.only` in `project.yaml`.
-- **Runs:** in the daily pass and the weekly one; runs an analyzer or asks a registry.
+- **Runs:** in the daily pass and the weekly one; runs an analyzer or asks a registry or GitHub.
 - **Silence it:** Remove it from `hygiene.only`.
 
 ### probe

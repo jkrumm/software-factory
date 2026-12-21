@@ -2683,6 +2683,16 @@ describe("a loop's finding is matched by its key alone", () => {
       outcome: 'dropped',
       detail: 'work_repo',
     })
+    // another project's declared probe may name the work repo as the owner of a finding: still refused
+    expect(
+      done(
+        await intake.file(
+          { ...dependabot('A probe of another project'), from: 'agent:other' },
+          'agent',
+          hygiene('probe:x:y'),
+        ),
+      ),
+    ).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
     expect(
       done(await intake.file(dependabot('Dependabot pull requests stay open'), 'agent', hygiene('dependabot'))),
     ).toMatchObject({ outcome: 'filed', detail: 'new' })

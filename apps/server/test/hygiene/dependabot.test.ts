@@ -95,6 +95,13 @@ describe('the dependabot probe reads GitHub, not the checkout', () => {
     expect(config).toBe('/cfg/gh-work')
   })
 
+  test('more open pull requests than the cap are counted as "more than" the cap, never as the cap', async () => {
+    const many = Array.from({ length: 101 }, (_, i) => pr(i + 1, 'Bump x'))
+    const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh(JSON.stringify(many)).gh }, repo(REMOTE))
+    expect(outcome.detail).toBe('more than 100 open Dependabot pull request(s)')
+    expect(outcome.findings[0]?.count).toBe(100)
+  })
+
   test("a repo that is not a work repo gets the host's own gh account", async () => {
     const fake = fakeGh('[]')
     await dependabotProbe({ ...defaultTools(), gh: fake.gh }, repo(REMOTE))

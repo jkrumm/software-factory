@@ -23,7 +23,7 @@ const ENABLED: Record<HygieneCatalogueEntry['enabled'], string> = {
 }
 const COST: Record<(typeof PROBE_COSTS)[number], string> = {
   file: 'reads tracked files',
-  tool: 'runs an analyzer or asks a registry',
+  tool: 'runs an analyzer or asks a registry or GitHub',
   make: "runs the project's own make target",
   agent: 'one model call on the cheap seat',
 }

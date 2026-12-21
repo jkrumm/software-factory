@@ -6,7 +6,7 @@ import { type Outcome, clean, failed, finding, found } from './finding.ts'
 import { githubRepoOf } from './github-repo.ts'
 
 const LIST_TIMEOUT_MS = 60_000
-/** more than this many open pull requests is a batch nobody reads in one Issue; the count says how many there are */
+/** more open pull requests than this are a batch nobody reads in one Issue: the finding lists and counts this many and says "more than" */
 const MAX_LISTED = 100
 
 const PullRequests = z.array(
@@ -47,7 +47,7 @@ export async function dependabotProbe(tools: Tools, path: string, options: Depen
       '--state',
       'open',
       '--limit',
-      String(MAX_LISTED),
+      String(MAX_LISTED + 1),
       '--json',
       'number,title,url,createdAt,labels',
     ],
@@ -64,13 +64,14 @@ export async function dependabotProbe(tools: Tools, path: string, options: Depen
     return failed('gh pr list answered something that is not JSON')
   }
   if (!parsed.success) return failed('gh pr list answered a shape the probe does not read')
-  const open = [...parsed.data].sort((a, b) => a.number - b.number)
+  const more = parsed.data.length > MAX_LISTED
+  const open = [...parsed.data].sort((a, b) => a.number - b.number).slice(0, MAX_LISTED)
   if (open.length === 0) return clean('no open Dependabot pull request')
   const lines = open.map((pr) => {
     const labels = pr.labels.map((label) => label.name)
     return `#${pr.number} ${pr.title} (opened ${pr.createdAt.slice(0, 10)}${labels.length ? `, ${labels.join(', ')}` : ''}) ${pr.url}`
   })
-  return found(`${open.length} open Dependabot pull request(s)`, [
+  return found(`${more ? `more than ${MAX_LISTED}` : open.length} open Dependabot pull request(s)`, [
     {
       ...finding('dependabot', 'dependabot', 'Dependabot pull requests are open', lines, open.length),
       reproduce: `gh pr list --repo ${slug} --author app/dependabot --state open`,
