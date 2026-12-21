@@ -18,7 +18,10 @@ import { type Format, render } from './output.ts'
 const FIGURE_TIMEOUT_MS = 5000
 const LICENCE_FILES = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING']
 
-type Fetcher = (url: string, init: { signal: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>
+type Fetcher = (
+  url: string,
+  init: { signal: AbortSignal },
+) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>
 
 const formatOf = (value: string | undefined): Format => {
   const format = value ?? 'plain'
@@ -94,7 +97,9 @@ async function withFigures(entries: AboutEntry[], io: Io, fetcher: Fetcher): Pro
             const response = await fetcher(figure.url, { signal: AbortSignal.timeout(FIGURE_TIMEOUT_MS) })
             if (!response.ok) return failed(`${figure.url} answered ${response.status}`)
             const value = figureValue(await response.json(), figure.path, figure.floor)
-            return value === null ? failed(`no number at ${figure.path}`) : { ...figure, value, text: figureText(value) }
+            return value === null
+              ? failed(`no number at ${figure.path}`)
+              : { ...figure, value, text: figureText(value) }
           } catch (error) {
             return failed(error instanceof Error ? error.message : String(error))
           }
@@ -104,7 +109,8 @@ async function withFigures(entries: AboutEntry[], io: Io, fetcher: Fetcher): Pro
   )
 }
 
-const cell = (text: string | null | undefined): string => (text === null || text === undefined || text === '' ? '-' : text)
+const cell = (text: string | null | undefined): string =>
+  text === null || text === undefined || text === '' ? '-' : text
 
 /** One tab-separated line an entry: id, group, state, title, repo, licence, release, used by, figures. */
 const plainLine = (entry: AboutEntry): string =>
@@ -117,7 +123,9 @@ const plainLine = (entry: AboutEntry): string =>
     cell(entry.licence),
     cell(entry.release),
     cell(entry.usedBy.join(',')),
-    cell(entry.figures.flatMap((figure) => (figure.text === null ? [] : [`${figure.label} ${figure.text}`])).join(', ')),
+    cell(
+      entry.figures.flatMap((figure) => (figure.text === null ? [] : [`${figure.label} ${figure.text}`])).join(', '),
+    ),
   ].join('\t')
 
 async function listVerb(argv: readonly string[], io: Io, fetcher: Fetcher): Promise<number> {
@@ -125,7 +133,10 @@ async function listVerb(argv: readonly string[], io: Io, fetcher: Fetcher): Prom
   try {
     values = parseAboutList(argv).values
   } catch (error) {
-    throw usage(error instanceof Error ? error.message : String(error), 'factory about list [--figures] [--format json|plain]')
+    throw usage(
+      error instanceof Error ? error.message : String(error),
+      'factory about list [--figures] [--format json|plain]',
+    )
   }
   const format = formatOf(values.format)
   const result = aboutList(await checkoutsOf(io))

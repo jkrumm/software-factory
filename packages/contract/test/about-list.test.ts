@@ -90,7 +90,9 @@ describe('aboutList', () => {
   })
 
   test('a work project is never listed, even with a record', () => {
-    expect(entries([checkout('job', record(), { top: { work: true } }), checkout('app', record())]).map((e) => e.id)).toEqual(['app'])
+    expect(
+      entries([checkout('job', record(), { top: { work: true } }), checkout('app', record())]).map((e) => e.id),
+    ).toEqual(['app'])
   })
 
   test('a project without an about key or with show false is skipped; a broken record is a problem', () => {
@@ -101,7 +103,12 @@ describe('aboutList', () => {
   })
 
   test('the entry carries the licence and the newest release', () => {
-    const [entry] = entries([checkout('app', record(), { licenceText: 'MIT License\n\nCopyright', changes: ['1.9.0.md', '1.10.0.md', 'unreleased'] })])
+    const [entry] = entries([
+      checkout('app', record(), {
+        licenceText: 'MIT License\n\nCopyright',
+        changes: ['1.9.0.md', '1.10.0.md', 'unreleased'],
+      }),
+    ])
     expect(entry).toMatchObject({ licence: 'MIT', release: '1.10.0' })
     expect(AboutList.parse([entry])).toHaveLength(1)
   })

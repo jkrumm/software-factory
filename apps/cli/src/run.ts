@@ -153,7 +153,7 @@ export const HAND_WRITTEN: readonly [string, string][] = [
     'about list [--figures] [--format json|plain]',
     "the about record of each shown project under the repo roots as one typed list: id, title, line, text, state, group, parent, site, docs, packages, topics, uses, usedBy, facts, figures, repo address (null when private), licence, newest release; product before stack, then by title; --figures reads each figure's number from its url (5 s each; a failure is null and a line on stderr); plain is one tab-separated line an entry; exit 2 on an about record that does not parse or a parent or use that is no shown project (offline)",
   ],
-  ['about schema', "the JSON Schema of the list `about list --format json` prints (schema/about.schema.json, offline)"],
+  ['about schema', 'the JSON Schema of the list `about list --format json` prints (schema/about.schema.json, offline)'],
   [
     'plan merge <base> <ours> <theirs>',
     "a git merge driver for docs/plan.yaml: keeps master's file and appends the branch's added rows (offline)",

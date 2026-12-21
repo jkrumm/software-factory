@@ -12,8 +12,15 @@ export type AboutLicence = (typeof ABOUT_LICENCES)[number]
 
 /** A figure of the record with its number: `value` and `text` are null where it was not fetched or the fetch failed. */
 const AboutFigureEntry = AboutFigure.extend({
-  value: z.number().int().nullable().meta({ description: 'the number rounded down to the floor; null when not fetched' }),
-  text: z.string().nullable().meta({ description: 'the number as shown: `20k` for a multiple of 1000, else the digits' }),
+  value: z
+    .number()
+    .int()
+    .nullable()
+    .meta({ description: 'the number rounded down to the floor; null when not fetched' }),
+  text: z
+    .string()
+    .nullable()
+    .meta({ description: 'the number as shown: `20k` for a multiple of 1000, else the digits' }),
 })
 
 const Address = z.string().nullable()
@@ -31,11 +38,18 @@ export const AboutEntry = z.strictObject({
   packages: z.array(AboutPackage).meta({ description: 'the packages it publishes, the main one first' }),
   topics: z.array(z.string()).meta({ description: 'the topics for GitHub and the package keywords' }),
   uses: z.array(z.string()).meta({ description: 'the ids of the projects it is built with' }),
-  usedBy: z.array(z.string()).meta({ description: 'the ids of the shown projects whose `uses` name it, in list order' }),
+  usedBy: z
+    .array(z.string())
+    .meta({ description: 'the ids of the shown projects whose `uses` name it, in list order' }),
   facts: z.array(z.string()).meta({ description: 'three to five facts a visitor can check' }),
   figures: z.array(AboutFigureEntry).meta({ description: 'its live numbers; value and text are set by `--figures`' }),
-  repo: Address.meta({ description: 'the GitHub address of the repo; null when it is private or has no GitHub remote' }),
-  licence: z.enum(ABOUT_LICENCES).nullable().meta({ description: 'the licence its LICENSE file names; null when none is judged' }),
+  repo: Address.meta({
+    description: 'the GitHub address of the repo; null when it is private or has no GitHub remote',
+  }),
+  licence: z
+    .enum(ABOUT_LICENCES)
+    .nullable()
+    .meta({ description: 'the licence its LICENSE file names; null when none is judged' }),
   release: Address.meta({ description: 'the newest version of `.changes/`; null when it has none' }),
 })
 export type AboutEntry = z.output<typeof AboutEntry>
@@ -101,7 +115,10 @@ function compareVersions(a: Version, b: Version): number {
 /** The newest version named by a file of `.changes/` (`1.10.0.md` is newer than `1.9.0.md`), or null. */
 export function newestRelease(files: readonly string[]): string | null {
   const versions = files.flatMap((file) => versionOf(file) ?? [])
-  const newest = versions.reduce<Version | null>((best, v) => (best === null || compareVersions(v, best) > 0 ? v : best), null)
+  const newest = versions.reduce<Version | null>(
+    (best, v) => (best === null || compareVersions(v, best) > 0 ? v : best),
+    null,
+  )
   return newest?.text ?? null
 }
 
@@ -184,7 +201,13 @@ export function aboutList(checkouts: readonly AboutCheckout[]): AboutListResult 
     ]
   })
   entries.sort((a, b) => Number(b.group === 'product') - Number(a.group === 'product') || byTitle(a, b))
-  return { ok: true, entries: entries.map((entry) => ({ ...entry, usedBy: entries.filter((e) => e.uses.includes(entry.id)).map((e) => e.id) })) }
+  return {
+    ok: true,
+    entries: entries.map((entry) => ({
+      ...entry,
+      usedBy: entries.filter((e) => e.uses.includes(entry.id)).map((e) => e.id),
+    })),
+  }
 }
 
 /** The number at a dot path of a JSON answer (`data.0.count`), rounded down to a multiple of `floor`; null when it is no number. */
@@ -200,4 +223,5 @@ export function figureValue(answer: unknown, path: string, floor: number): numbe
 }
 
 /** A figure's number as shown: `20k` for a multiple of 1000, else the digits. */
-export const figureText = (value: number): string => (value > 0 && value % 1000 === 0 ? `${value / 1000}k` : String(value))
+export const figureText = (value: number): string =>
+  value > 0 && value % 1000 === 0 ? `${value / 1000}k` : String(value)

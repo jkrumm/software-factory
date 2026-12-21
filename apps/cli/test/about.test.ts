@@ -77,14 +77,27 @@ describe('factory about list', () => {
       '.changes/1.10.0.md': 'x',
       '.git/config': GIT('git@github.com:owner/lib.git'),
     })
-    await repo(root, 'app', about('App').replace('uses: []', 'uses: [lib]'), { '.git/config': GIT('https://github.com/owner/app.git') })
+    await repo(root, 'app', about('App').replace('uses: []', 'uses: [lib]'), {
+      '.git/config': GIT('https://github.com/owner/app.git'),
+    })
     await repo(root, 'job', 'work: true')
     await repo(root, 'silent', 'ship: push')
     const { code, out } = await cli(root, ['about', 'list', '--format', 'json'])
     expect(code).toBe(0)
-    const list = JSON.parse(out) as { id: string; repo: string | null; licence: string | null; release: string | null; usedBy: string[] }[]
+    const list = JSON.parse(out) as {
+      id: string
+      repo: string | null
+      licence: string | null
+      release: string | null
+      usedBy: string[]
+    }[]
     expect(list.map((e) => e.id)).toEqual(['app', 'lib'])
-    expect(list[1]).toMatchObject({ repo: 'https://github.com/owner/lib', licence: 'MIT', release: '1.10.0', usedBy: ['app'] })
+    expect(list[1]).toMatchObject({
+      repo: 'https://github.com/owner/lib',
+      licence: 'MIT',
+      release: '1.10.0',
+      usedBy: ['app'],
+    })
     expect(list[0]).toMatchObject({ licence: null, release: null, usedBy: [] })
   })
 
