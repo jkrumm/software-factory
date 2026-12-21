@@ -5,6 +5,7 @@ import {
   belowOpening,
   checkReadme,
   OPENING_LIMIT,
+  openingFigureProblems,
   openingOf,
   README_PICTURES,
   ROOT,
@@ -83,6 +84,11 @@ test('words are counted as wc -w counts them', () => {
 describe('the result numbers', () => {
   const results = JSON.parse(readFileSync(join(ROOT, 'docs/results.json'), 'utf8')) as Results
   const page = (path: string) => readFileSync(join(ROOT, path), 'utf8')
+
+  test('the opening states the figures of docs/results.json, and a refreshed snapshot fails it', () => {
+    expect(openingFigureProblems(README, results)).toEqual([])
+    expect(openingFigureProblems(README, { ...results, filed: results.filed + 1 }).join('\n')).toContain('Issues filed')
+  })
 
   test('the README and the guide start page carry docs/results.json', () => {
     for (const path of RESULT_PAGES) expect(checkResults(path, page(path), results)).toEqual([])

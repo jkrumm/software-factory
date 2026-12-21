@@ -4,7 +4,7 @@
  * the concept as six pictures with a paragraph each, so this holds what keeps it that: each of the six pictures is shown as a
  * `<picture>` with its dark and its light file, both on disk, in order; no fenced block; the opening between the about block and the
  * first `## ` heading at most 80 words (lines of markup and images left out), and everything from the first `## ` heading on at
- * most 600 words, as `wc -w` counts them; every local link and image resolves. The result numbers of the README and the guide's start page are held
+ * most 600 words (the figures the opening states are held against `docs/results.json`), as `wc -w` counts them; every local link and image resolves. The result numbers of the README and the guide's start page are held
  * against `docs/results.json` (`scripts/readme-results.ts`).
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -101,11 +101,27 @@ export function checkReadme(readme: string, exists: (path: string) => boolean): 
   return problems
 }
 
+/** The figures the opening states by hand (Issues filed, closed, median time) held against `docs/results.json`, so a refresh of the snapshot fails here until the line is edited. */
+export function openingFigureProblems(readme: string, results: Results): string[] {
+  const opening = openingOf(readme)
+  const cycle = results.kpis.cycle_p50?.value ?? null
+  const wanted = [
+    `${results.filed.toLocaleString('en-US')} Issues filed`,
+    `${results.closed.toLocaleString('en-US')} closed`,
+  ]
+  if (cycle !== null && cycle < 3 * 3_600_000) wanted.push(`median ${Math.round(cycle / 60_000)} minutes`)
+  return wanted
+    .filter((text) => !opening.includes(text))
+    .map((text) => `README.md: the opening does not say "${text}", the figure of docs/results.json: edit the line.`)
+}
+
 export const ROOT = join(import.meta.dir, '..')
 
 if (import.meta.main) {
-  const problems = checkReadme(readFileSync(join(ROOT, 'README.md'), 'utf8'), (p) => existsSync(join(ROOT, p)))
+  const readmeText = readFileSync(join(ROOT, 'README.md'), 'utf8')
+  const problems = checkReadme(readmeText, (p) => existsSync(join(ROOT, p)))
   const results = JSON.parse(readFileSync(join(ROOT, 'docs/results.json'), 'utf8')) as Results
+  problems.push(...openingFigureProblems(readmeText, results))
   for (const page of RESULT_PAGES) problems.push(...checkResults(page, readFileSync(join(ROOT, page), 'utf8'), results))
   for (const line of problems) console.error(line)
   if (problems.length) process.exit(1)
