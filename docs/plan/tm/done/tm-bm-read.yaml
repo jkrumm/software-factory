@@ -5,6 +5,8 @@ needs:
   - row: "#5425"
     days: 14
     closed: true
+issue: 9189
+outcome: done
 facts:
   why: "Figures claimed by this track: release lag stays 0 days for 14 days; overnight shifts 0 when nothing changed; waivers without an upstream id fall from 73 of 78; bumps reach a consumer once a day, not once a release (24 in one day on 5 December)."
   what: factory read team (apps/server/src/read/team.ts), factory read packet basalt-maintainer (apps/server/src/read/packet-basalt-maintainer.ts, one sample), factory issue list --state closed for the finder basalt-bump, the drift job's stored hash history (apps/server/src/domains/basalt/drift.ts), and the npm versions of the three libraries. A Report with factory artifact new; docs/plan.yaml for a follow-up row.
