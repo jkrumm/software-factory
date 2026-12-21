@@ -82,6 +82,11 @@ describe('what passes a release gate', () => {
 
   test("the owner's own packages skip the cooldown, and they are the ones bunfig.toml lets skip it", async () => {
     expect(releasePasses('basalt-server@^1', published('1.0.0', 0))).toBe(true)
+    // issue_8226 waited on this gate past 1.2.0 and 1.3.0, which were 2 and 1 days old
+    const old = published('1.1.0', 3)
+    expect(releasePasses('basalt-ui-obsidian@>1.1.0', old, published('1.2.0', 2))).toBe(true)
+    expect(releasePasses('basalt-ui-obsidian@>1.1.0', old)).toBe(false)
+    expect(releasePasses('lib@>1.1.0', old, published('1.2.0', 2))).toBe(false)
     const bunfig = await Bun.file(new URL('../../../../bunfig.toml', import.meta.url)).text()
     const config = Bun.TOML.parse(bunfig) as { install: { minimumReleaseAgeExcludes: string[] } }
     expect([...OWN_PACKAGES]).toEqual(config.install.minimumReleaseAgeExcludes)
