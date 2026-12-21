@@ -51,7 +51,7 @@ export type Reading =
  * The owner's own packages, published by the owner's own pipeline: no cooldown. The list is `minimumReleaseAgeExcludes` of
  * `bunfig.toml` (a test holds the two together).
  */
-export const OWN_PACKAGES: readonly string[] = ['basalt-config', 'basalt-server', 'basalt-ui']
+export const OWN_PACKAGES: readonly string[] = ['basalt-config', 'basalt-server', 'basalt-ui', 'basalt-ui-obsidian']
 
 const PACKAGE_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/i
 const PARTIAL = String.raw`v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?`
