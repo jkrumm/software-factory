@@ -1564,6 +1564,25 @@ describe("a person's or an agent's signal", () => {
     expect(await issues()).toHaveLength(3)
   })
 
+  test('a bump of another version is not shown as settled and a closed one of its own version still is', async () => {
+    done(await intake.receive(owner('Bump basalt-ui to 3.28.3')))
+    await send('issue_1' as IssueId, 'closed', {
+      kind: 'closed',
+      payload: { attempt: null, outcome: 'healed', reason: 'done' },
+      actor: 'factory',
+    })
+    clock.advance(6 * 3_600_000)
+    triageAnswer = () => ok({ amend: null, settled: 'issue_1' as IssueId, reason: 'a bump of the same app' })
+    const out = done(await intake.receive(owner('Bump basalt-ui to 3.39.0')))
+    expect(triageCalls).toBe(0)
+    expect(out).toMatchObject({ outcome: 'filed', detail: 'new' })
+    expect(await issues()).toHaveLength(2)
+
+    const same = done(await intake.receive(owner('Release basalt-ui v3.28.3 to rollhook')))
+    expect(triageSettled).toMatchObject([{ id: 'issue_1' }])
+    expect(same).toMatchObject({ outcome: 'dropped' })
+  })
+
   test('a down alert for a subject whose Issue closed goes to the workflow and can be dropped as settled', async () => {
     done(await intake.receive(down('kuma', 'api', 'e1')))
     done(await intake.receive(up('kuma', 'api', 'e2')))

@@ -4,6 +4,8 @@ import type { OpenIssue, Received, RepoSignals } from '../../src/domains/intake/
 import {
   drillCaseOf,
   fingerprintOf,
+  sameVersions,
+  versionsOf,
   statesAcceptance,
   gate,
   groupOf,
@@ -149,6 +151,20 @@ describe('correlation, origin and kind', () => {
   test('a fingerprint ignores case, digits and punctuation', () => {
     expect(fingerprintOf('o/r', 'Crash on page 12!')).toBe(fingerprintOf('o/r', 'crash on page 7'))
     expect(fingerprintOf('o/r', 'crash on page')).not.toBe(fingerprintOf('o/x', 'crash on page'))
+  })
+
+  test('a fingerprint keeps a release version: a bump to another version is another ask', () => {
+    expect(fingerprintOf('o/r', 'Bump app to 3.39.0')).not.toBe(fingerprintOf('o/r', 'Bump app to 3.28.3'))
+    expect(fingerprintOf('o/r', 'Bump app to 3.39.0')).toBe(fingerprintOf('o/r', 'bump app to v3.39.0!'))
+  })
+
+  test('versions are compared only where both sides name one', () => {
+    expect(versionsOf('Bump basalt-ui 3.39.0 and v3.38.0-rc.1')).toEqual(['3.38.0-rc.1', '3.39.0'])
+    expect(sameVersions('Bump app to 3.39.0', 'Bump app to 3.28.3')).toBe(false)
+    expect(sameVersions('Bump app to 3.39.0', 'Bump app to v3.39.0')).toBe(true)
+    expect(sameVersions('Bump app to 3.39.0', 'Login page crashes')).toBe(true)
+    // a dotted date or an address is no release
+    expect(versionsOf('Export fails 21.12.2026 on 192.0.2.1')).toEqual([])
   })
 })
 
