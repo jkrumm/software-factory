@@ -129,7 +129,7 @@ describe('githubRepoOf and licenceOf', () => {
   test('https and ssh remotes of github.com give the address', () => {
     expect(githubRepoOf('git@github.com:jkrumm/x.git')).toBe('https://github.com/jkrumm/x')
     expect(githubRepoOf('https://token@github.com/jkrumm/x')).toBe('https://github.com/jkrumm/x')
-    expect(githubRepoOf('https://gitlab.com/a/b.git')).toBeNull()
+    expect(githubRepoOf('https://example.com/a/b.git')).toBeNull()
   })
   test('the AGPL is told from the GPL', () => {
     expect(licenceOf('GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3, 19 November 2007')).toBe('AGPL-3.0')
