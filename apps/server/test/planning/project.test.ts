@@ -466,6 +466,7 @@ describe('what intake hears', () => {
       checkout: stored({ apiVersion: 'factory/v2', name: 'x' }).repo,
       work: false,
       hygieneOnly: false,
+      name: 'x',
       host: 'macmini',
       sources: ['github', 'checks', 'launchd'],
       github: { label: 'factory', author: 'me', since: '2026-11-07' },
@@ -478,6 +479,6 @@ describe('what intake hears', () => {
     const opted = signalsView(
       stored({ apiVersion: 'factory/v2', name: 'x', work: true, hygiene: { only: ['dependabot'] } }, 'local'),
     )
-    expect(opted).toMatchObject({ work: true, hygieneOnly: true, sources: [] })
+    expect(opted).toMatchObject({ work: true, hygieneOnly: true, sources: [], name: 'x' })
   })
 })

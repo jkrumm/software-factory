@@ -149,7 +149,7 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
       found.value?.work === true &&
       found.value.hygieneOnly === true &&
       finding?.loop === 'hygiene' &&
-      signal.source === `agent:${found.value.repo}`
+      signal.source === `agent:${found.value.name ?? found.value.repo}`
     const verdict = gate(signal, found.value, byLead, optedIn)
     if (!verdict.pass) return ok(dropped(verdict.detail, verdict.reason))
     if (signal.probe) return uow.run(async (s) => probeIn(s, r))

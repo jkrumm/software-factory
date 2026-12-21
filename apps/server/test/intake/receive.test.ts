@@ -2696,6 +2696,17 @@ describe("a loop's finding is matched by its key alone", () => {
     expect(
       done(await intake.file(dependabot('Dependabot pull requests stay open'), 'agent', hygiene('dependabot'))),
     ).toMatchObject({ outcome: 'filed', detail: 'new' })
+    // the sweep of a second directory of a name files as the stored project's name, not its repo text
+    projects[1] = project('argo', { work: true, hygieneOnly: true, name: 'argo~1a2b3c4d' })
+    expect(
+      done(
+        await intake.file(
+          { ...dependabot('Dependabot pull requests remain open'), from: 'agent:argo~1a2b3c4d' },
+          'agent',
+          hygiene('dependabot'),
+        ),
+      ),
+    ).toMatchObject({ outcome: 'filed', detail: 'new' })
   })
 
   test('two findings with the same key make one Issue and one note, and no workflow call', async () => {

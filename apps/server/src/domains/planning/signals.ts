@@ -23,6 +23,8 @@ export interface RepoSignalsView {
   work: boolean
   /** the project file names probes under `hygiene.only`: the owner's own opt-in of a work repo to those probes (NL78) */
   hygieneOnly?: boolean
+  /** the stored project's name (`agent:<name>` is the source of its own hygiene sweep) */
+  name?: string
   /** the host named in its project.yaml */
   host: string | null
   /** the automatic sources it hears: `github` and `launchd` as its `signals:` lists them, `checks` unless the file turns it off */
@@ -62,6 +64,7 @@ export function signalsView(project: StoredProject): RepoSignalsView {
     checkout: project.repo,
     work: isWork(project),
     hygieneOnly: file.hygiene.only.length > 0,
+    name: project.name,
     host: file.host ?? null,
     sources,
     github: github ? { label: github.label, author: github.author ?? null, since: github.since ?? null } : null,

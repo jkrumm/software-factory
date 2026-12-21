@@ -261,7 +261,7 @@ export const HYGIENE_CATALOGUE = [
   {
     name: 'dependabot',
     summary:
-      "The open Dependabot pull requests of the repo on GitHub (`gh pr list --author app/dependabot --state open`, with the work account for a work repo), not the checkout: one evidence line per pull request. None open is green, so the Issue heals once the last is merged or closed; a `gh` failure is a failed run, never green. The finding carries the procedure a light lead follows: read each pull request's review findings and the release notes, fix on its branch and validate, rebase and prove the combined state, merge one by one, escalate what a bump cannot settle to Jira, and leave the process better than the run found it.",
+      "The open Dependabot pull requests of the repo on GitHub (`gh pr list --author app/dependabot --state open`, with the work account for a work repo), not the checkout: an evidence line for each of the first pull requests (the count says how many, and past 100 it says more than 100). None open is green, so the Issue heals once the last is merged or closed; a `gh` failure is a failed run, never green. The finding carries the procedure a light lead follows: read each pull request's review findings and the release notes, fix on its branch and validate, rebase and prove the combined state, merge one by one, escalate what a bump cannot settle to Jira, and leave the process better than the run found it.",
     enabled: 'opt-in',
     detect: 'the project lists it under `hygiene.only` in `project.yaml`',
     cost: 'tool',

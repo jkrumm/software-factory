@@ -87,6 +87,8 @@ export interface RepoSignals {
   work: boolean
   /** the owner's project file names probes under `hygiene.only`: the hygiene loop's findings of those probes are filed here (NL78) */
   hygieneOnly?: boolean
+  /** the stored project's name, which the hygiene sweep files as `agent:<name>`; differs from `repo` for a second directory of a name */
+  name?: string
   /** the host named in its project.yaml */
   host: string | null
   /** the automatic sources it hears (`github`, `checks`, `launchd`); the door's sources come with a route */
