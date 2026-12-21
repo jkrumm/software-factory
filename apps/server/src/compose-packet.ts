@@ -1,7 +1,7 @@
 import { BASALT_PACKET_TOKEN_CAP, PacketModel, PACKET_TOKEN_CAP } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { driftRunAt } from './adapters/postgres/basalt-store.ts'
-import { basaltPacketFacts, LIBRARIES, MAINTAINER } from './app/basalt-packet.ts'
+import { basaltPacketFacts, LIBRARIES, MAINTAINER, type UnreleasedSource } from './app/basalt-packet.ts'
 import type { CapacityState } from './app/capacity-view.ts'
 import { packetTeamFacts } from './app/team-packet.ts'
 import { MEMBER_TABS, type ShiftPacket } from './app/team-shifts.ts'
@@ -17,6 +17,7 @@ import { renderPacket } from './read/packet.ts'
 import type { PulseHost, SlotsReading } from './read/pulse.ts'
 import type { SeatTable } from './read/seats.ts'
 import { readTeamFacts } from './read/team.ts'
+import { loadOpenProjects } from './read/work.ts'
 import { DEFAULT_PRODUCTS_FILE } from './api/read-roadmap.ts'
 import { readProductsFile } from './read/roadmap.ts'
 
@@ -43,6 +44,8 @@ export interface PacketDeps {
   longWaitMs?: number
   seatTable?: SeatTable
   epoch?: Date | null
+  /** git in the libraries' repos, for the asks closed and not released; absent: the packet leaves them out */
+  unreleased?: UnreleasedSource['unreleased']
 }
 
 type TeamRecord = Awaited<ReturnType<typeof readTeamFacts>>
@@ -117,6 +120,20 @@ export function packetReader(deps: PacketDeps): PacketRead {
     })
   }
 
+  /** Per library that is a project, its commits past the release tag (null: unread). One at a time: two share a repo. */
+  async function unreleasedCommits(): Promise<ReadonlyMap<string, readonly string[] | null>> {
+    const found = new Map<string, readonly string[] | null>()
+    if (!deps.unreleased) return found
+    const projects = await loadOpenProjects(deps.sql)
+    for (const library of LIBRARIES) {
+      const project = projects.find((p) => p.name === library)
+      if (!project) continue
+      const read = await deps.unreleased(project.repo, library)
+      found.set(library, read.ok ? read.value : null)
+    }
+    return found
+  }
+
   return async ({ member, since, shift }) => {
     if (!isMember(member))
       return err({ kind: 'no_packet', detail: `no packet for ${member}: ${MEMBER_NAMES.join(' and ')} have one` })
@@ -148,6 +165,7 @@ export function packetReader(deps: PacketDeps): PacketRead {
               team: team.value,
               drift: basaltPacketFacts(record.drift, await driftRunAt(deps.sql, team.value.since), now),
               libraries: LIBRARIES,
+              unreleased: await unreleasedCommits(),
               seatTable: deps.seatTable,
               epoch: deps.epoch,
             }),

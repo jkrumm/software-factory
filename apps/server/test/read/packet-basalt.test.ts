@@ -7,6 +7,7 @@ import { packetReader, shiftPacket } from '../../src/compose-packet.ts'
 import { pinTable } from '../../src/domains/basalt/bumps.ts'
 import { diffOf, type DriftParts, hashOf, normalized } from '../../src/domains/basalt/drift.ts'
 import { key } from '../../src/kernel/keys.ts'
+import { err, ok, portError, type Result } from '../../src/kernel/result.ts'
 import { moduleOf } from '../../src/read/packet-basalt-maintainer.ts'
 import { tokensOf } from '../../src/read/packet.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -250,6 +251,38 @@ describe("the Basalt Maintainer's packet of 5 December", () => {
     })
     expect(sent.ok && sent.value).toContain('# Basalt Maintainer packet: shift 2')
     expect(sent.ok && sent.value).toContain('basalt-ui released')
+  })
+})
+
+describe('consumer asks closed and not released', () => {
+  const ask = async (n: number, source: string, sha: string) => {
+    await issue(n, 'basalt-server', `Ask ${n}`, 20, 'queued')
+    await db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done' WHERE id = ${`issue_${n}`}`
+    await db.sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
+      VALUES (${`signal_${n}`}, ${source}, 'request', 'factory', 'agent', 'basalt-server', ${`f${n}`}, 'ask', 'x', ${ago(20)}, 'filed', ${`issue_${n}`})`
+    await db.sql`INSERT INTO factory.quality_evidence (id, issue_id, attempt, kind, source_key, payload, at)
+      VALUES (${`evidence_${n}`}, ${`issue_${n}`}, 1, 'commits', ${`shipped:${n}`}, ${JSON.stringify({ commits: [], mergedSha: sha })}::text::jsonb, ${ago(2)})`
+  }
+  const text = async (unreleased: () => Promise<Result<string[]>>) => {
+    const packet = await packetReader({ sql: db.sql, now: () => NOW, cap: 12, unreleased })({ member: BM })
+    if (!packet.ok) throw new Error(packet.error.detail)
+    return packet.value.text
+  }
+
+  test('names them under the library, and only those a consumer filed whose commit is past the tag', async () => {
+    await ask(9034, 'agent:argo', 'f'.repeat(40))
+    await ask(9035, 'agent:iris', '1'.repeat(40))
+    await ask(9036, 'agent:argo', '2'.repeat(40))
+    await ask(9037, 'agent:friction', 'f'.repeat(40))
+    expect(await text(async () => ok(['f'.repeat(40), '1'.repeat(40)]))).toContain(
+      '- basalt-server, consumer asks closed and not released: issue_9034 (argo), issue_9035 (iris)\n',
+    )
+  })
+
+  test('says unread when git cannot answer', async () => {
+    expect(await text(async () => err(portError('gone', 'no repo')))).toContain(
+      '- basalt-server, consumer asks closed and not released: unread\n',
+    )
   })
 })
 

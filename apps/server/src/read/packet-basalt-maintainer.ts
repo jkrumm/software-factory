@@ -34,8 +34,8 @@ import { loadOpenProjects } from './work.ts'
 /** The caps in tokens, in section order; they add up to the packet's. */
 const CAPS = [
   ['Wake and drift', 800],
-  ['Libraries', 300],
-  ['Open library Issues, oldest first', 1_800],
+  ['Libraries', 600],
+  ['Open library Issues, oldest first', 1_500],
   ['Pins, and the major ports for the weekly Decision batch', 1_300],
   ['Consumers whose basalt paths changed', 400],
   ['Waivers by consumer: untagged, tagged, no-gap', 300],
@@ -49,6 +49,9 @@ const ASK_WINDOW_DAYS = 7
 const ASK_USAGE_TIMEOUT_MS = 5_000
 /** Cluster hints before the Issues: more than this is no hint. */
 const MAX_CLUSTERS = 8
+
+/** Consumer asks named per library; the rest are counted. */
+const MAX_UNRELEASED = 20
 
 /** The drift job's part, folded by the composer from the stored runs (`domains/basalt/`). */
 export interface BasaltDriftFacts {
@@ -103,6 +106,54 @@ const librarySection = (drift: BasaltDriftFacts | null): string[] =>
     (library) =>
       `- ${library.library}: npm ${library.npm ?? 'unread'}, tag ${library.tag ?? 'none'}, ${library.commitsPast} commits ahead, ${library.fragments} changie fragments, release lag ${library.lagDays} d`,
   )
+
+const ClosedAsk = z.object({ id: z.string(), repo: z.string(), source: z.string(), evidence: z.unknown() })
+const LandedShas = z.object({ commits: z.array(z.string()).default([]), mergedSha: z.string().nullish() })
+
+/**
+ * Per library, the consumer asks closed as done whose landed commit is past the release tag: npm does not have them, however
+ * short the lag the drift job's last run counted.
+ */
+async function unreleasedSection(
+  sql: SQL,
+  input: { unreleased: ReadonlyMap<string, readonly string[] | null>; drift: BasaltDriftFacts | null; repos: Repos },
+): Promise<string[]> {
+  const { drift, repos } = input
+  const libraries = [...input.unreleased.keys()].filter((library) => repos.open(library))
+  if (!drift || libraries.length === 0) return []
+  const consumers = new Set(drift.pins.map((row) => row.project).filter((project) => repos.open(project)))
+  const raw: unknown[] = await sql`
+    SELECT i.id, i.repo, s.source, q.payload AS evidence
+    FROM factory.issues i
+    JOIN factory.quality_evidence q ON q.issue_id = i.id AND q.kind = 'commits'
+    JOIN LATERAL (SELECT source FROM factory.intake_signals WHERE issue_id = i.id AND state IN ('filed', 'promoted')
+      ORDER BY received_at, id LIMIT 1) s ON s.source LIKE 'agent:%'
+    WHERE i.repo IN ${sql(libraries)} AND i.state = 'closed' AND i.outcome = 'done'`
+  const asks = raw
+    .map((row) => ClosedAsk.parse(row))
+    .map((row) => ({ ...row, consumer: row.source.slice('agent:'.length) }))
+    .filter((row) => row.consumer !== row.repo && consumers.has(row.consumer))
+  return libraries.flatMap((library) => {
+    const past = input.unreleased.get(library)
+    const head = `- ${library}, consumer asks closed and not released:`
+    if (!past) return [`${head} unread`]
+    const unreleased = new Set(past)
+    const named = new Map(
+      asks
+        .filter((ask) => ask.repo === library)
+        .filter((ask) => {
+          const landed = LandedShas.parse(jsonOf(ask.evidence))
+          return [...landed.commits, landed.mergedSha ?? ''].some((sha) => unreleased.has(sha))
+        })
+        .map((ask) => [ask.id, ask.consumer] as const),
+    )
+    const all = [...named].sort(([a], [b]) => issueNumberOf(a) - issueNumberOf(b))
+    if (all.length === 0) return []
+    const more = all.length > MAX_UNRELEASED ? `, +${all.length - MAX_UNRELEASED} more` : ''
+    const list = all.slice(0, MAX_UNRELEASED).map(([id, consumer]) => `${id} (${consumer})`)
+    return [`${head} ${list.join(', ')}${more}`]
+  })
+}
 
 const pinSection = (drift: BasaltDriftFacts | null, repos: Repos): string[] => {
   if (!drift) return []
@@ -365,6 +416,8 @@ export async function readBasaltMaintainerPacket(
     team: PacketTeamFacts
     drift: BasaltDriftFacts | null
     libraries: readonly string[]
+    /** per library, its commits past the release tag (null: unread) */
+    unreleased?: ReadonlyMap<string, readonly string[] | null>
     seatTable?: SeatTable
     epoch?: Date | null
   },
@@ -378,7 +431,11 @@ export async function readBasaltMaintainerPacket(
   const record = teamSections(team, await namedIssues(sql, team), repos, named)
   const entries: readonly (readonly string[])[] = [
     driftSection(team, drift, repos, hide),
-    [...librarySection(drift), await askShareLine(sql, { now, epoch: input.epoch ?? null, libraries, drift, repos })],
+    [
+      ...librarySection(drift),
+      ...(await unreleasedSection(sql, { unreleased: input.unreleased ?? new Map(), drift, repos })),
+      await askShareLine(sql, { now, epoch: input.epoch ?? null, libraries, drift, repos }),
+    ],
     await issueSection(sql, { now, libraries, seatTable: input.seatTable, repos, hide }),
     pinSection(drift, repos),
     changedSection(drift, repos),

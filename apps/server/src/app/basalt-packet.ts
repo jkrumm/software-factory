@@ -4,6 +4,7 @@ import type { BasaltDriftFacts } from '../read/packet-basalt-maintainer.ts'
 import { basaltFigure, type TeamFacts } from './team-read.ts'
 
 export { LIBRARIES, MAINTAINER } from '../domains/basalt/drift.ts'
+export type { UnreleasedSource } from '../domains/basalt/ports.ts'
 
 /** The drift job's stored runs as the Basalt Maintainer's packet prints them; what moved is counted from `seen`, the run that stood at its last shift. */
 export function basaltPacketFacts(
