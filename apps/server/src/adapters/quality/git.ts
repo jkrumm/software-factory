@@ -504,6 +504,14 @@ export class GitCommits implements Commits {
     const landedAt = tip?.exitCode === 0 ? tip.stdout.trim() : null
 
     const commits = [...new Set([...full, ...onBranch])]
+    // What landed is what `landedAt` holds: a branch commit a squash or a rebase rewrote is no hash of the default branch
+    // and is kept apart, as the lead's own pre-landing twin of what landed.
+    const landedCommits: string[] = []
+    const branchCommits: string[] = []
+    for (const sha of commits) {
+      const held = landedAt ? await git(['merge-base', '--is-ancestor', sha, landedAt]) : undefined
+      ;(!held || held.exitCode === 0 || full.includes(sha) ? landedCommits : branchCommits).push(sha)
+    }
     const paths = await this.pathsOf(repo, full, onBranch)
     // Without a cut (no worktree on record) the ship's range starts at the parent of the oldest commit it names.
     const from = issueCut ?? (await this.parentOfOldest(repo, full))
@@ -517,7 +525,8 @@ export class GitCommits implements Commits {
       landedAt,
       mergedSha,
       ...(landedRange ? { landedRange } : {}),
-      commits,
+      commits: landedCommits,
+      ...(branchCommits.length > 0 ? { branchCommits } : {}),
       paths,
       mergedAt: await this.newestOf(repo, full),
       reviewRanges,
