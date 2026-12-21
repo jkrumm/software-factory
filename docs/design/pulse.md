@@ -6,7 +6,7 @@ needs him. It is a condensed view he keeps open on a landscape tablet and the de
 - Surface: `/`, the Console's home. Three compositions by window class: desk (1200 px up), tablet (840 to 1199) and phone.
   The team's lines and the machines are on the Factory page, not here.
 - Question: does the factory have work, and if not, what do I plan next?
-- Answer at rest: the runway's Runs dry in figure with its verdict (Supplied, or Under a day), and Up next in Activity over time.
+- Answer at rest: the runway's Runs dry in figure with its verdict (Supplied, or Under a day), and Not started in Activity over time.
 - Rows: a bucket of time (Activity); a project with work filed (Runway); a plan a lead builds (Building); a plan built or
   finished (Done); one act or hold of his (Needs you).
 - Measures: the runway in hours or days, leads at work, Issues shipped (24 h, per bucket, per day), Issues up next; build
@@ -18,7 +18,7 @@ Four blocks with one word each: **Activity**, **Runway**, **Building**, **Done**
 
 | Region | Desk | Tablet | Phone |
 |-|-|-|-|
-| Activity: shipped bars and leads at work (left axis, Issues), Up next (right axis); 24 h in 20 min, 7 d by the hour, 30 d in 3 h | left column (6 of 12), 448 px tall | under the runway | under the runway |
+| Activity: shipped bars and leads at work (left axis, Issues), Not started (right axis); 24 h by the hour, 7 d in 3 h, 30 d by the day | left column (6 of 12), 448 px tall | under the runway | under the runway |
 | Building: one row per plan a lead builds | left, under Activity | under Activity | under Activity |
 | Done: plans finished in 14 days, then those built or set for a date | left, under Building | last | last |
 | Runway: four figures over one row per project with work | right column (6 of 12), on top | under Needs you | under Needs you |
@@ -29,12 +29,13 @@ The page bar holds the title only: no action and no control. The one control on 
 ## Activity
 
 One `ChartCard` with a `CartesianChart` on two axes. The left axis counts Issues: the bars are what shipped per bucket
-(the quiet ink), the line is leads at work, the bucket's average (series slot 1). The right axis is Up next (slot 4): the
-filed Issues a lead may take, Not started less the Issues of a project drained now, the bucket's average (`startable` of
-`GET /v1/flow/trend`). A planning session lifts Up next; how fast it falls back is how fast the leads work it off. The
-window is the card's own control, kept in the address: 24 hours in 20 minutes, 7 days by the hour (default), 30 days in 3
-hours. The figure is what shipped in the window and the mean per bucket. There is no alert above the page: Up next and the
-runway say when work runs low, and Needs you carries a product that runs dry.
+(the quiet ink at half strength, the ground the lines read against), the line is leads at work, the bucket's average (series
+slot 1). The right axis is Not started (slot 4): the filed Issues no lead has taken yet, a project drained now left out, the
+bucket's average (`startable` of `GET /v1/flow/trend`). A planning session lifts it; how fast it falls back is how fast the
+leads work it off. The window is the card's own control, kept in the address: 24 hours by the hour, 7 days in 3 hours
+(default), 30 days by the day, so a window draws 24 to 56 bars. The figure is what shipped in the window and the mean per
+bucket. There is no alert above the page: Not started and the runway say when work runs low, and Needs you carries a
+product that runs dry.
 
 ## Runway
 
@@ -45,28 +46,29 @@ for one fact:
   Under a day). Dated checks and what waits on him are not in it.
 - **Leads at work**: Issues a lead works on now, the watch included, against the 24 h mean, with the last 24 hours as a line.
 - **Shipped in 24 h**: against the mean of the full days before today, with 14 days as a line.
-- **Up next**: ready and blocked Issues, with how many are free to start.
+- **Not started**: ready and blocked Issues, with how many are free to start.
 
-Under it a `DataTable` with every project that has work filed or planned, the soonest dry first, none cut: the project (a
-link to its page), Runs dry in as a meter of the low end of its range against one day (warn under a day: the one to plan
-next; a dash with nothing filed), Running, Ready and Blocked as plain counts under their own headers (Blocked, mostly zero, moves to the row's details on a
+Under it a `DataTable` with every project that has work filed, the soonest dry first, none cut: the project (a link to its
+page), Runs dry in as a meter of the low end of its range against one day (warn under a day: the one to plan next), Running, Ready and Blocked as plain counts under their own headers (Blocked, mostly zero, moves to the row's details on a
 half-width card), and Planned, the rows
 of an active plan not filed yet (`planned` of `GET /v1/plan-roadmap`; a paused, shelved or drained plan's rows are in none).
-The footer holds two facts: the projects with no work filed or planned, and the checks due later, on a date (in no figure). An Issue in the watch has shipped: it is not filed work and carries no lead's
+A project with rows planned and none filed is no row: its plan files them. The footer holds two facts: the projects with no
+work filed, and the checks due later, on a date (in no figure). An Issue in the watch has shipped: it is not filed work and carries no lead's
 minutes.
 
 ## Building
 
 A `DataTable` of the plans a lead still builds (a build row in work or ready, or waiting on him), in his order: the plan
-(name over product, a link to its Plan tab), Built as a meter of build rows done of all, the rows in work now, and when it
-ends by the estimate of the work left (or Needs you, or No estimate). The footer counts the rows in work and the plans he
+(name over product), Built as a meter of build rows done of all, Stands (Needs you in the warn hue when a row stands behind
+his gate or a question, else In work or Starts next), when it ends by the estimate of the work left (or No estimate), and
+the rows in work now. A plan with no `name:` shows its title when short, else the title's first clause, else its folder. The footer counts the rows in work and the plans he
 paused, which are on neither table.
 
 ## Done
 
 A `DataTable` of the plans a lead no longer builds: first the plans whose last Issue closed in the last 14 days, the latest
 first (`recent` of `GET /v1/plan-roadmap`), then the open ones by their nearest date (Proving until the reads' date,
-Scheduled for the next dated row, Stalled when nothing moves the rows left). Twelve rows show, more scroll. The footer counts
+Scheduled for the next dated row, Stalled when nothing moves the rows left). Every row shows; the card scrolls nothing. The footer counts
 the finished plans and the built ones still open. A plan stays open while a row is held, also one held for a paused product.
 
 ## The plan panel
@@ -102,3 +104,4 @@ Pass criteria: Activity and the runway read without scroll at 1800 by 1200; no e
 - 2026-12-21 seeded, first redesign: detect 50 (P0 0, P1 5, all on /work, none on the Pulse); reviewer 3 rounds (P1 3, 2, 1)
 - 2026-12-21 seeded, four blocks: detect 50 (P0 0, P1 5, all on /work, none on the Pulse); reviewer 1 round (P1 3: columns hidden at 1280 and 390, cut strip figures, 20 px links of one-line names; fixed by column priorities and card slots, the low end as Lasts with short delta labels, names that wrap). At 1280 the runway's table is narrower than 480 px, so Ready and Blocked move to the row's details by design
 - 2026-12-21 seeded, round three (no alert, shared Issues axis with Up next, Planned per project, the plan panel): detect 50 (P0 0, P1 5, all on /work, none on the Pulse); reviewer not run this round, the owner's review was the round
+- 2026-12-21 live, owner's review of round three: the bars read at half strength, 24 to 56 buckets a window, Not started for Up next, Stands on Building, Done unscrolled, short plan names

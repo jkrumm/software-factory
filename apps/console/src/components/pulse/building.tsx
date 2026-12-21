@@ -2,12 +2,21 @@ import { DataPanel } from 'basalt-ui/cards'
 import { shotState } from 'basalt-ui/data'
 import { col, DataTable, useDataTable } from 'basalt-ui/table'
 import { format } from '@/lib/format'
-import { type BuildingRow, buildingRows, pausedCount, planNameOf } from '@/lib/plan-roadmap'
+import {
+  BUILDING_STANDINGS,
+  BUILDING_WORDS,
+  type BuildingRow,
+  buildingRows,
+  pausedCount,
+  planNameOf,
+} from '@/lib/plan-roadmap'
 import { usePlanRoadmap } from '@/queries/roadmap'
 import { PlanDetailBody } from '@/components/pulse/plan-detail'
 
-const INFO =
-  'The plans a lead still builds, in your order: the build rows done of all, the rows in work now, and when the plan ends by the estimate of the work left. A plan that is built, or whose rest only waits for a date, is under Done; a paused plan is on neither.'
+const INFO = [
+  'The plans a lead still builds, in your order: the build rows done of all, where the plan stands, when it ends by the estimate of the work left, and the rows in work now. A plan that is built, or whose rest only waits for a date, is under Done; a paused plan is on neither.',
+  'Needs you: a row of the plan stands behind a gate or a question of yours; answer it under Needs you and the plan moves on.',
+]
 
 const c = col<BuildingRow>()
 
@@ -28,8 +37,17 @@ const COLUMNS = [
     tone: () => 'neutral',
     sentence: (row) => `${row.name}: ${row.built} of ${row.total} build rows done`,
   }),
-  // the end answers when; the rows in work stand in the footer too, so they give way first on a narrow card
-  c.text('ends', { header: 'Ends', priority: 2, card: 'meta' }),
+  // the one hue is spent on the plans held by him: a gate or a question on Needs you stands in front of their rows
+  c.status('stands', {
+    header: 'Stands',
+    priority: 2,
+    card: 'meta',
+    options: BUILDING_STANDINGS,
+    labels: BUILDING_WORDS,
+    tone: (stands) => (stands === 'needs_you' ? 'warn' : 'neutral'),
+  }),
+  c.text('ends', { header: 'Ends', priority: 2 }),
+  // the rows in work stand in the footer too, so they give way first on a narrow card
   c.number('atWork', { header: 'In work', priority: 3 }),
 ] as const
 

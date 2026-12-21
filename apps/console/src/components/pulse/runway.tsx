@@ -79,7 +79,7 @@ const columnsOf = (trackHours: number) =>
 
 /** The two facts under the table: the projects with nothing filed, and the checks due on a later date (in no figure). */
 function footerOf(model: RunwayModel, dry: number) {
-  // dry: no work filed and none planned
+  // dry: no work filed; its planned rows wait in its plan
   const dated = model.later.filter((one) => one.kind === 'date').length
   return [
     { label: 'Projects with no work', value: format.number(dry) },
@@ -107,12 +107,7 @@ export function Runway() {
   const split = model ? runwayRows(model) : null
   const plannedOf = new Map((roadmap?.planned ?? []).map((one) => [one.project, one.rows] as const))
   // a project with planned rows and nothing filed is a row too: its work is coming, the table says how much
-  const rows = split
-    ? [
-        ...split.queued.map((p) => rowOf(p, plannedOf.get(p.project) ?? 0)),
-        ...split.dry.filter((p) => plannedOf.has(p.project)).map((p) => rowOf(p, plannedOf.get(p.project) ?? 0)),
-      ]
-    : undefined
+  const rows = split ? split.queued.map((p) => rowOf(p, plannedOf.get(p.project) ?? 0)) : undefined
   const trackHours = split ? trackDays(split.queued) * 24 : 24
   const day = trend.data?.buckets.map((b) => ({ value: b.withLead.avg, label: timeLabel(b.at) })) ?? []
   const dayMean = day.length === 0 ? 0 : day.reduce((sum, p) => sum + p.value, 0) / day.length
@@ -185,12 +180,12 @@ export function Runway() {
             ),
           },
           {
-            label: 'Up next',
+            label: 'Not started',
             value: toStart,
             sub: all ? (toStart === 0 ? 'Nothing to start' : `${all.ready} free to start`) : undefined,
           },
         ]}
-        footer={model && split ? footerOf(model, split.dry.filter((p) => !plannedOf.has(p.project)).length) : undefined}
+        footer={model && split ? footerOf(model, split.dry.length) : undefined}
         body={() => <DataTable table={table} />}
       />
     </div>
