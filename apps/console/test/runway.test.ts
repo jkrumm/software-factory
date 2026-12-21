@@ -75,6 +75,8 @@ test('the low end in words: under an hour, hours, then days; no work and no pace
   expect(lowEndWords(project('a', { days: { low: 0.02, high: 0.5 } }))).toBe('under 1 h')
   expect(lowEndWords(project('a', { days: { low: 0.125, high: 2 } }))).toBe('3 h')
   expect(lowEndWords(project('a', { days: { low: 4, high: 9 } }))).toBe('4 d')
+  // just under a day never rounds up to a whole day
+  expect(lowEndWords(project('a', { days: { low: 0.99, high: 2 } }))).toBe('23 h')
   expect(lowEndWords(project('a', { days: null }))).toBe('No pace')
   expect(lowEndWords(project('a', { ready: 0 }))).toBe('No work left')
 })
