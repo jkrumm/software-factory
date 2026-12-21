@@ -117,3 +117,16 @@ test('shipped counts each close inside its bucket and none outside the window', 
   expect(bucket('10:00')?.shipped).toBe(1)
   expect(trend.buckets.reduce((sum, b) => sum + b.shipped, 0)).toBe(4)
 })
+
+test('startable is Not started without the Issues of a drained project', () => {
+  const intervals = [
+    { state: 'queued', from: at('10:00'), to: at('11:00') },
+    { state: 'queued', from: at('10:00'), to: at('11:00'), held: true },
+    { state: 'working', from: at('10:00'), to: at('11:00') },
+  ]
+  const ten = trendOf(intervals, { now: NOW, window: '24h', bucket: 'hour' }).buckets.find(
+    (b) => b.at === '2026-11-07T10:00:00.000Z',
+  )
+  expect(ten?.notStarted).toEqual({ peak: 2, avg: 2 })
+  expect(ten?.startable).toEqual({ peak: 1, avg: 1 })
+})

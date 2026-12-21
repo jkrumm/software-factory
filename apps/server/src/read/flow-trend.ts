@@ -17,9 +17,11 @@ export interface StateInterval {
   state: string
   from: Date
   to: Date | null
+  /** its project is drained now: it counts in Not started, never in what a lead may take */
+  held?: boolean
 }
 
-const Row = z.object({ state: z.string(), from: z.date(), to: z.date().nullable() })
+const Row = z.object({ state: z.string(), from: z.date(), to: z.date().nullable(), held: z.boolean() })
 const Close = z.object({ at: z.date() })
 
 /** The bucket starts the trend plots: the last one holds `now`, the one before it ends where it starts. On UTC multiples of the bucket. */
@@ -65,43 +67,52 @@ export function trendOf(
     waiting: new Map(),
     withLead: new Map(),
   }
+  // Not started less the Issues of a drained project: what a lead may take
+  const startable = new Map<number, number>()
+  const step = (map: Map<number, number>, from: number, to: number) => {
+    map.set(from, (map.get(from) ?? 0) + 1)
+    map.set(to, (map.get(to) ?? 0) - 1)
+  }
   for (const interval of intervals) {
     const from = Math.max(interval.from.getTime(), origin)
     const to = Math.min(interval.to?.getTime() ?? nowMs, nowMs)
     if (to <= from) continue
     for (const series of trendSeriesOfState(interval.state)) {
-      const map = changes[series]
-      map.set(from, (map.get(from) ?? 0) + 1)
-      map.set(to, (map.get(to) ?? 0) - 1)
+      step(changes[series], from, to)
+      if (series === 'notStarted' && !interval.held) step(startable, from, to)
     }
   }
 
-  const points = Object.fromEntries(
-    TREND_SERIES_KEYS.map((count) => {
-      const steps = [...changes[count]].sort((a, b) => a[0] - b[0])
-      let next = 0
-      let level = 0
-      const perBucket = starts.map((start) => {
-        const end = Math.min(start + size, nowMs)
-        // everything at or before the bucket's start is already in the level
-        while (next < steps.length && (steps[next]?.[0] ?? Infinity) <= start) level += steps[next++]?.[1] ?? 0
-        let peak = level
-        let area = 0
-        let cursor = start
-        while (next < steps.length && (steps[next]?.[0] ?? Infinity) < end) {
-          const [at, delta] = steps[next++] ?? [end, 0]
-          area += level * (at - cursor)
-          cursor = at
-          level += delta
-          peak = Math.max(peak, level)
-        }
-        area += level * (end - cursor)
-        const covered = end - start
-        return { peak, avg: round2(covered > 0 ? area / covered : level) }
-      })
-      return [count, perBucket]
-    }),
-  ) as Record<TrendSeriesKey, { peak: number; avg: number }[]>
+  /** Per bucket: the most at any instant, and the mean over the part of the bucket that has passed. */
+  const perBucketOf = (changesOf: Map<number, number>): { peak: number; avg: number }[] => {
+    const steps = [...changesOf].sort((a, b) => a[0] - b[0])
+    let next = 0
+    let level = 0
+    const perBucket = starts.map((start) => {
+      const end = Math.min(start + size, nowMs)
+      // everything at or before the bucket's start is already in the level
+      while (next < steps.length && (steps[next]?.[0] ?? Infinity) <= start) level += steps[next++]?.[1] ?? 0
+      let peak = level
+      let area = 0
+      let cursor = start
+      while (next < steps.length && (steps[next]?.[0] ?? Infinity) < end) {
+        const [at, delta] = steps[next++] ?? [end, 0]
+        area += level * (at - cursor)
+        cursor = at
+        level += delta
+        peak = Math.max(peak, level)
+      }
+      area += level * (end - cursor)
+      const covered = end - start
+      return { peak, avg: round2(covered > 0 ? area / covered : level) }
+    })
+    return perBucket
+  }
+  const points = Object.fromEntries(TREND_SERIES_KEYS.map((count) => [count, perBucketOf(changes[count])])) as Record<
+    TrendSeriesKey,
+    { peak: number; avg: number }[]
+  >
+  const startablePoints = perBucketOf(startable)
 
   const shipped = starts.map(() => 0)
   for (const close of options.closes ?? []) {
@@ -123,6 +134,7 @@ export function trendOf(
       inWork: points.inWork[i] ?? { peak: 0, avg: 0 },
       waiting: points.waiting[i] ?? { peak: 0, avg: 0 },
       withLead: points.withLead[i] ?? { peak: 0, avg: 0 },
+      startable: startablePoints[i] ?? { peak: 0, avg: 0 },
       shipped: shipped[i] ?? 0,
     })),
   }
@@ -140,10 +152,14 @@ export async function readFlowTrend(
   const origin = new Date(bucketStarts(now, window, bucket)[0] ?? now.getTime())
   const [rows, closed] = await Promise.all([
     sql`
-    SELECT e.to_state AS state, e.at AS "from", e.next_at AS "to"
+    SELECT e.to_state AS state, e.at AS "from", e.next_at AS "to",
+      EXISTS (
+        SELECT 1 FROM factory.capacity_queue_states q WHERE q.project = e.repo AND q.state = 'drain'
+      ) AS held
     FROM (
-      SELECT x.to_state, x.at, lead(x.at) OVER (PARTITION BY x.issue_id ORDER BY x.version) AS next_at
+      SELECT x.to_state, x.at, i.repo, lead(x.at) OVER (PARTITION BY x.issue_id ORDER BY x.version) AS next_at
       FROM factory.issue_events x
+      JOIN factory.issues i ON i.id = x.issue_id
       WHERE x.result = 'applied' AND x.at <= ${now}::timestamptz
     ) e
     WHERE e.to_state = ANY(${sql.array([...OPEN_ISSUE_STATES], 'TEXT')})
