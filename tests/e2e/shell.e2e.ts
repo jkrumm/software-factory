@@ -15,7 +15,7 @@ test('the root is the Pulse, the badge is the API count and no id leaks onto the
   expect(count).toBeGreaterThan(1)
   await page.goto('/')
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByTestId('pulse-head')).toBeVisible()
+  await expect(page.getByTestId('pulse-strip')).toBeVisible()
   await expect(badge(page)).toHaveText(String(count))
   // no internal id reaches the screen
   expect(await page.locator('main').innerText()).not.toMatch(/issue_\d+|lead-\d+/)

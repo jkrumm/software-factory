@@ -21,8 +21,8 @@ interface Row {
   blocked: number
   /** running, ready and blocked together: the work queued in the project */
   queued: number
-  /** the low end of the runway in hours; 0 with no pace */
-  hours: number
+  /** the low end of the runway in hours; null with no pace, which says nothing about how long */
+  hours: number | null
   range: string
 }
 
@@ -39,7 +39,7 @@ const rowOf = (project: RunwayProject): Row => ({
   ready: project.ready,
   blocked: project.blocked,
   queued: project.running + project.ready + project.blocked,
-  hours: (project.days?.low ?? 0) * 24,
+  hours: project.days === null ? null : project.days.low * 24,
   range: runwayWords(project),
 })
 

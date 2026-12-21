@@ -42,7 +42,6 @@ import {
   ReadIssueDetail,
   SignalAck,
   SignalDismissed,
-  SinceModel,
   SinceVisit,
   TeamModel,
   ThroughputModel,
@@ -163,7 +162,6 @@ export const fetchRunway = (signal?: AbortSignal) => getJson('/v1/runway', Runwa
 /** One entry per plan with an open row: its rows, chunks, shipped days and the gates and dates ahead. */
 export const fetchPlanRoadmap = (signal?: AbortSignal) => getJson('/v1/plan-roadmap', PlanRoadmapModel, signal)
 /** What happened since the owner's last visit. A read moves no marker, whoever makes it. */
-export const fetchSince = (signal?: AbortSignal) => getJson('/v1/since', SinceModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)
 export const fetchProjectIndex = (signal?: AbortSignal) =>
   getJson('/v1/projects', ProjectIndexModel, signal, POLL_HEADERS)
