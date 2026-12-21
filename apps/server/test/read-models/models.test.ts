@@ -1067,5 +1067,19 @@ describe('the flow trend by bucket', () => {
     const month = FlowTrendSeries.parse(await readFlowTrend(sql, { now: NOW, window: '30d', bucket: 'day' }))
     expect(month.buckets).toHaveLength(30)
     expect(Math.max(...month.buckets.map((b) => b.running.peak))).toBe(25)
+
+    // issue_100 waited to start from 7 h to 5 h ago: Not started, and what a lead may take while app runs
+    const waitHour = (s: FlowTrendSeries) => s.buckets.find((b) => b.at === ago(6).toISOString())
+    expect(waitHour(hourly)?.notStarted.peak).toBe(1)
+    expect(waitHour(hourly)?.startable.peak).toBe(1)
+    // drained now, app's Issues are in no one's reach; a drain that lapsed holds nothing again
+    await sql`INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by) VALUES ('app', 'drain', ${NOW}, 'owner')`
+    const drained = FlowTrendSeries.parse(await readFlowTrend(sql, { now: NOW, window: '24h', bucket: 'hour' }))
+    expect(waitHour(drained)?.notStarted.peak).toBe(1)
+    expect(waitHour(drained)?.startable.peak).toBe(0)
+    await sql`UPDATE factory.capacity_queue_states SET until = ${ago(1)} WHERE project = 'app'`
+    const lapsed = FlowTrendSeries.parse(await readFlowTrend(sql, { now: NOW, window: '24h', bucket: 'hour' }))
+    expect(waitHour(lapsed)?.startable.peak).toBe(1)
+    await sql`DELETE FROM factory.capacity_queue_states WHERE project = 'app'`
   })
 })

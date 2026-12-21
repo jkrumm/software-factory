@@ -7,8 +7,11 @@ import {
   type TrendSeriesKey,
   trendSeriesOfState,
 } from '@software-factory/contract'
+import { readDrains } from './roadmap.ts'
 
 const HOUR_MS = 3_600_000
+/** the drains' key of the whole queue (`WHOLE_QUEUE` of the capacity domain) */
+const WHOLE_QUEUE = ''
 const BUCKET_MS = { '20m': HOUR_MS / 3, hour: HOUR_MS, '3h': 3 * HOUR_MS, day: 24 * HOUR_MS } as const
 const WINDOW_MS = { '24h': 24 * HOUR_MS, '7d': 7 * 24 * HOUR_MS, '30d': 30 * 24 * HOUR_MS } as const
 
@@ -21,7 +24,7 @@ export interface StateInterval {
   held?: boolean
 }
 
-const Row = z.object({ state: z.string(), from: z.date(), to: z.date().nullable(), held: z.boolean() })
+const Row = z.object({ state: z.string(), from: z.date(), to: z.date().nullable(), repo: z.string() })
 const Close = z.object({ at: z.date() })
 
 /** The bucket starts the trend plots: the last one holds `now`, the one before it ends where it starts. On UTC multiples of the bucket. */
@@ -150,12 +153,9 @@ export async function readFlowTrend(
 ): Promise<FlowTrendSeries> {
   const { now, window, bucket } = options
   const origin = new Date(bucketStarts(now, window, bucket)[0] ?? now.getTime())
-  const [rows, closed] = await Promise.all([
+  const [rows, closed, drains] = await Promise.all([
     sql`
-    SELECT e.to_state AS state, e.at AS "from", e.next_at AS "to",
-      EXISTS (
-        SELECT 1 FROM factory.capacity_queue_states q WHERE q.project = e.repo AND q.state = 'drain'
-      ) AS held
+    SELECT e.to_state AS state, e.at AS "from", e.next_at AS "to", e.repo
     FROM (
       SELECT x.to_state, x.at, i.repo, lead(x.at) OVER (PARTITION BY x.issue_id ORDER BY x.version) AS next_at
       FROM factory.issue_events x
@@ -175,9 +175,15 @@ export async function readFlowTrend(
     ) c ON true
     WHERE i.state = 'closed' AND i.outcome IN ('done', 'healed')
       AND c.at >= ${origin}::timestamptz AND c.at <= ${now}::timestamptz` as Promise<unknown[]>,
+    // the drains in force now, the whole queue's under '': the rule the runway and the roadmap read (a lapsed one holds nothing)
+    readDrains(sql, now),
   ])
+  const drained = (repo: string): boolean => drains.has(WHOLE_QUEUE) || drains.has(repo)
   return trendOf(
-    rows.map((raw) => Row.parse(raw)),
+    rows.map((raw) => {
+      const { repo, ...row } = Row.parse(raw)
+      return { ...row, held: drained(repo) }
+    }),
     { ...options, closes: closed.map((raw) => Close.parse(raw).at) },
   )
 }

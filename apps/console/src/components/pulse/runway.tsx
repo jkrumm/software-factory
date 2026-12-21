@@ -67,7 +67,7 @@ const columnsOf = (trackHours: number) =>
       target: () => 24,
       // a row with nothing filed or no pace carries no hours: a null that reached these would read as under 1 h
       tone: (hours: number | null) => (hours === null ? 'neutral' : hours < 24 ? 'warn' : 'good'),
-      format: (hours: number | null) => (hours === null ? 'No runway' : hoursWords(hours)),
+      format: (hours: number | null) => (hours === null ? '–' : hoursWords(hours)),
       sentence: (row) => `${row.project} runs dry in ${row.range}`,
     }),
     c.number('running', { header: 'Running', priority: 2, card: 'meta' }),
