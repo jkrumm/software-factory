@@ -57,6 +57,21 @@ export * from './light-checklist.ts'
 export { namedPaths, scopedPaths } from './paths.ts'
 export { repoRootsOf } from './repo-roots.ts'
 export {
+  ABOUT_LICENCES,
+  AboutEntry,
+  AboutList,
+  aboutJsonSchema,
+  aboutList,
+  figureText,
+  figureValue,
+  githubRepoOf,
+  licenceOf,
+  newestRelease,
+  type AboutCheckout,
+  type AboutLicence,
+  type AboutListResult,
+} from './about-list.ts'
+export {
   ImageAnchor,
   ImageAnchorInput,
   imageQuote,
