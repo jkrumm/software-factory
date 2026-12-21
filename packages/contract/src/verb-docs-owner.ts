@@ -363,7 +363,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'about render': {
     task: 'steer',
-    line: "write the about record into this checkout's README block and package files",
+    line: 'write the about record into README and package files',
     example: 'factory about render --write',
     index: ['owner', 'orchestrator'],
     callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
