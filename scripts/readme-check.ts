@@ -9,7 +9,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkResults, RESULT_PAGES, type Results } from './readme-results.ts'
+import { checkResults, duration, number, RESULT_PAGES, type Results } from './readme-results.ts'
 
 /** The pictures of `docs/pictures` the README shows, in the order of its sections. */
 export const README_PICTURES = ['where-you-come-in', 'parts', 'plan-to-work', 'states', 'limits', 'loops'] as const
@@ -105,23 +105,16 @@ export function checkReadme(readme: string, exists: (path: string) => boolean): 
 export function openingFigureProblems(readme: string, results: Results): string[] {
   const opening = openingOf(readme)
   const cycle = results.kpis.cycle_p50?.value ?? null
-  const wanted = [
-    `${results.filed.toLocaleString('en-US')} Issues filed`,
-    `${results.closed.toLocaleString('en-US')} closed`,
-  ]
+  const wanted = [`${number(results.filed)} Issues filed`, `${number(results.closed)} closed`]
   if (cycle !== null) {
-    wanted.push(
-      cycle < 3 * 3_600_000
-        ? `median ${Math.round(cycle / 60_000)} minutes`
-        : `median ${(cycle / 3_600_000).toFixed(1)} h`,
-    )
+    wanted.push(`median ${duration(cycle)}`)
   } else if (/\bmedian\b/.test(opening)) {
     return [
       'README.md: the opening states a median, docs/results.json has none (cycle_p50 is not measured): take it out.',
     ]
   }
   return wanted
-    .filter((text) => !opening.includes(text))
+    .filter((text) => !new RegExp(`(?<![\\d,])${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(opening))
     .map((text) => `README.md: the opening does not say "${text}", the figure of docs/results.json: edit the line.`)
 }
 
