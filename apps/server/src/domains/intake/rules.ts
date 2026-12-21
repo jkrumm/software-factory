@@ -139,7 +139,7 @@ const VERSION = /(?<![\d.])v?(\d{1,3}\.\d{1,3}\.\d{1,3}(?:-[0-9a-z][0-9a-z.]*)?)
 export const versionsOf = (title: string): string[] =>
   [...new Set([...title.matchAll(VERSION)].map((m) => (m[1] as string).toLowerCase()))].sort()
 
-/** A closed Issue can cover an ask only when they name the same versions; one that names none on either side agrees. */
+/** An Issue, open or closed, can take an ask only when they name the same versions; a side that names none agrees. */
 export const sameVersions = (a: string, b: string): boolean => {
   const [x, y] = [versionsOf(a), versionsOf(b)]
   return x.length === 0 || y.length === 0 || x.join(' ') === y.join(' ')
