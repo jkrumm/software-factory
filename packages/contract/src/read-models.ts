@@ -300,6 +300,7 @@ export const FLOW_TREND_RANGES = [
   { window: '24h', bucket: 'hour' },
   { window: '24h', bucket: '20m' },
   { window: '7d', bucket: 'hour' },
+  { window: '7d', bucket: '3h' },
   { window: '30d', bucket: 'day' },
   { window: '30d', bucket: '3h' },
 ] as const
@@ -360,7 +361,7 @@ export const FlowTrendQuery = z
           range.window === (query.window ?? FLOW_TREND_DEFAULT_WINDOW) &&
           range.bucket === (query.bucket ?? flowTrendBucketOf(query.window ?? FLOW_TREND_DEFAULT_WINDOW)),
       ),
-    'window and bucket: 24h by hour or 20m, 7d by hour, 30d by day or 3h',
+    'window and bucket: 24h by hour or 20m, 7d by hour or 3h, 30d by day or 3h',
   )
 export type FlowTrendQuery = z.infer<typeof FlowTrendQuery>
 

@@ -308,6 +308,21 @@ function entryOf(facts: PlanRoadmapFacts, now: Date): PlanRoadmapEntry | null {
 }
 
 /** The rows not filed yet of the active plans, by the project each builds; a paused, shelved or drained plan adds none. */
+/** The longest name a row of the roadmap shows on one line. */
+const NAME_MAX = 48
+
+/**
+ * A plan with no `name:` is shown by its title when that is short, else by the title's first clause, else by its folder: a
+ * sentence-long title wraps a table row over six lines. The whole title stays the plan's `title`.
+ */
+export function shortNameOf(title: string, folder: string): string {
+  if (title.length <= NAME_MAX) return title
+  const head = (title.split(/[:;,(]| - | – /)[0] ?? '').trim()
+  if (head.length >= 3 && head.length <= NAME_MAX) return head
+  const words = folder.replaceAll(/[-_]+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export function plannedOf(plans: readonly PlanRoadmapFacts[]): PlanRoadmapModel['planned'] {
   const rows = new Map<string, number>()
   for (const facts of plans) {
@@ -515,7 +530,7 @@ export async function readPlanRoadmap(
       {
         plan: one.plan,
         product,
-        name: synced?.name ?? synced?.title ?? folder,
+        name: synced?.name ?? shortNameOf(synced?.title ?? folder, folder),
         outcome: synced?.outcome ?? null,
         shipped: one.shipped,
         at: one.at.toISOString(),
@@ -549,7 +564,7 @@ export async function readPlanRoadmap(
         plan: plan.plan,
         product,
         title,
-        name: synced?.name ?? title,
+        name: synced?.name ?? shortNameOf(title, folder),
         about,
         unknownAbout: named.filter((one) => !workOf.has(one)),
         outcome: synced?.outcome ?? null,
