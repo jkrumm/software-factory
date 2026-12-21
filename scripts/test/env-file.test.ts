@@ -24,6 +24,7 @@ const NEVER: Record<string, string> = {
     "deploy.sh's, for one launch of the migration dry check: a settings file must never redirect the server's start",
   FACTORY_TEST_MODE: 'scenarios only; the server refuses the test settings outside a test',
   FACTORY_HEALTH_PROBE_MS: 'scenarios only: how often /health re-reads the database facts',
+  FACTORY_PS_CACHE_MS: 'scenarios only: how long the host ps is shared; a scenario sets 0 to read it fresh',
   FACTORY_TEST_CLOCK_OFFSET_MS: 'scenarios only',
   FACTORY_TEST_NPM_REGISTRY: 'scenarios only: a fake package registry for the release gates',
   FACTORY_URL: "the leads' terminals and the CLI read it; the server's own URL follows its port",
