@@ -124,6 +124,34 @@ describe('factory plan new', () => {
     expect(whole.out).not.toContain('plan.md')
   })
 
+  test('plan check asks a later plan for name, about and outcome without any row, and checks its after', async () => {
+    const repo = await repoNamed('software-factory')
+    const check = async (plan: string, front: string) => {
+      const folder = join(repo, 'docs', 'plan', plan)
+      await mkdir(folder, { recursive: true })
+      await writeFile(join(folder, 'plan.md'), `---\nproduct: software-factory\ntitle: T\n${front}---\n`)
+      return cli(['plan', 'check'], repo)
+    }
+    const words = 'name: Demo\nabout: [software-factory]\noutcome: It runs.\n'
+    for (const front of ['later: {}\n', 'later: {}\nname: Demo\n']) expect((await check('demo', front)).code).toBe(2)
+    expect((await check('demo', 'later: {}\n')).out).toContain('a later plan names name, about and outcome')
+    expect((await check('demo', `${words}later: {}\n`)).code).toBe(0)
+
+    const self = await check('demo', `${words}later: {after: [software-factory/demo]}\n`)
+    expect(self.code).toBe(2)
+    expect(self.out).toContain('names the plan itself')
+
+    const absent = await check('demo', `${words}later: {after: [software-factory/gone, dotfiles/gone]}\n`)
+    expect(absent.code).toBe(0)
+    expect(absent.out).toContain('software-factory/gone, which has no plan.md here')
+    expect(absent.out).not.toContain('dotfiles/gone')
+
+    await check('demo', `${words}later: {after: [software-factory/next]}\n`)
+    const cycle = await check('next', `${words}later: {after: [software-factory/demo]}\n`)
+    expect(cycle.code).toBe(2)
+    expect(cycle.out).toContain('later.after forms a cycle')
+  })
+
   test('the read template writes a stamped row that passes the check', async () => {
     const repo = await repoNamed('software-factory')
     const made = await cli(READ, repo)
