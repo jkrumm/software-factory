@@ -41,7 +41,6 @@ test('Running over time counts the watch', () => {
   expect(activityPoints({ at: bucket.at, window: '24h', bucket: '20m', buckets: [bucket] })[0]).toEqual({
     at: new Date(bucket.at),
     running: 3,
-    notStarted: 0,
     shipped: 4,
   })
   expect(countPoints({ at: bucket.at, window: '24h', bucket: 'hour', buckets: [bucket] }, 'running')[0]?.peak).toBe(3)

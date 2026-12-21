@@ -5,6 +5,7 @@ import {
   type PlanGateKind,
   type PlanGraphModel,
   type PlanGraphNode,
+  type PlanRoadmapDone,
   type PlanRoadmapEntry,
   type PlanRoadmapMark,
   type PlanRoadmapMeasure,
@@ -310,11 +311,13 @@ function entryOf(facts: PlanRoadmapFacts, now: Date): PlanRoadmapEntry | null {
 export function planRoadmapOf(input: {
   now: Date
   plans: readonly PlanRoadmapFacts[]
-  doneRecently: number
+  /** the plans that finished lately, the latest first */
+  recent: readonly PlanRoadmapDone[]
 }): PlanRoadmapModel {
   return {
     at: input.now.toISOString(),
-    doneRecently: input.doneRecently,
+    doneRecently: input.recent.length,
+    recent: [...input.recent],
     entries: input.plans.flatMap((facts) => entryOf(facts, input.now) ?? []),
     folded: { count: 0, items: [], next: null, plans: [] },
   }
@@ -368,33 +371,47 @@ function writtenGates(head: unknown): GateFact[] {
   })
 }
 
+const DoneRow = z.object({ issue_id: z.string(), at: z.date(), outcome: z.string().nullable() })
+
+/** A quiet plan whose last Issue closed within the window: when that was, and how many of its Issues shipped. */
+interface Finished {
+  plan: string
+  at: Date
+  shipped: number
+}
+
 /**
- * How many of the quiet plans (active, no open row) had their last Issue close within the window: the one record of when a
- * plan finished is its Issues' close events. Which plan an Issue belongs to is the horizon's own resolution (`issues`).
+ * The quiet plans (active, no open row) whose last Issue closed within the window, the latest first: the one record of when
+ * a plan finished is its Issues' close events. Which plan an Issue belongs to is the horizon's own resolution (`issues`).
  */
-async function countDoneRecently(
+async function readFinished(
   sql: SQL,
   now: Date,
   input: { quiet: readonly string[]; issues: readonly { id: string; plan: string }[] },
-): Promise<number> {
+): Promise<Finished[]> {
   const quiet = new Set(input.quiet)
   const planOf = new Map(
     input.issues.filter((issue) => quiet.has(issue.plan)).map((issue) => [issue.id, issue.plan] as const),
   )
-  if (planOf.size === 0) return 0
+  if (planOf.size === 0) return []
   const since = new Date(now.getTime() - PLAN_ROADMAP_DAYS * DAY_MS)
   const rows = (await sql`
-    SELECT e.issue_id, max(e.at) AS at FROM factory.issue_events e
+    SELECT e.issue_id, max(e.at) AS at, i.outcome FROM factory.issue_events e
     JOIN factory.issues i ON i.id = e.issue_id AND i.state = 'closed'
     WHERE e.result = 'applied' AND e.to_state = 'closed' AND e.issue_id IN ${sql([...planOf.keys()])}
-    GROUP BY e.issue_id`) as unknown[]
-  const recent = new Set(
-    rows
-      .map((raw) => CloseRow.parse(raw))
-      .filter((row) => row.at >= since)
-      .flatMap((row) => planOf.get(row.issue_id) ?? []),
-  )
-  return recent.size
+    GROUP BY e.issue_id, i.outcome`) as unknown[]
+  const byPlan = new Map<string, Finished>()
+  for (const row of rows.map((raw) => DoneRow.parse(raw))) {
+    const plan = planOf.get(row.issue_id)
+    if (!plan) continue
+    const seen = byPlan.get(plan) ?? { plan, at: row.at, shipped: 0 }
+    byPlan.set(plan, {
+      plan,
+      at: row.at > seen.at ? row.at : seen.at,
+      shipped: seen.shipped + (row.outcome === null || SHIPPED.has(row.outcome) ? 1 : 0),
+    })
+  }
+  return [...byPlan.values()].filter((one) => one.at >= since).sort((a, b) => b.at.getTime() - a.at.getTime())
 }
 
 /**
@@ -432,7 +449,7 @@ export async function readPlanRoadmap(
     if (graph) graphs.push({ plan, graph })
   }
 
-  const doneRecently = await countDoneRecently(sql, now, {
+  const finished = await readFinished(sql, now, {
     quiet: slate.filter((entry) => entry.status === 'active' && !holdsOpen(entry.plan)).map((entry) => entry.plan),
     issues: found.read.issues,
   })
@@ -473,9 +490,28 @@ export async function readPlanRoadmap(
     stored.set(row.issue_id, [...(stored.get(row.issue_id) ?? []), gate])
   }
 
+  const recent = finished.flatMap((one): PlanRoadmapDone[] => {
+    const [project = '', folder = ''] = one.plan.split('/')
+    // a work project's plan is on no caller's roadmap
+    if (workOf.get(project) === true) return []
+    const synced = planOf.get(one.plan)
+    const about = (synced?.about ?? [project]).filter((name) => workOf.get(name) === false)
+    const product = productOfAbout(found.read.products, { about, project })
+    return [
+      {
+        plan: one.plan,
+        product,
+        name: synced?.name ?? synced?.title ?? folder,
+        outcome: synced?.outcome ?? null,
+        shipped: one.shipped,
+        at: one.at.toISOString(),
+      },
+    ]
+  })
+
   return planRoadmapOf({
     now,
-    doneRecently,
+    recent,
     plans: graphs.map(({ plan, graph }) => {
       const [project = '', folder = ''] = plan.plan.split('/')
       const rows = shared.folderRows.get(project) ?? []

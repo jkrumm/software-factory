@@ -41,6 +41,32 @@ const plan = (
 export const roadmapOf = (now: number) => ({
   at: new Date(now).toISOString(),
   doneRecently: 3,
+  recent: [
+    {
+      plan: 'alpha/search',
+      product: 'alpha',
+      name: 'Search',
+      outcome: 'Search answers in one step.',
+      shipped: 12,
+      at: new Date(now - 2 * DAY).toISOString(),
+    },
+    {
+      plan: 'beta/alerts',
+      product: 'beta',
+      name: 'Alerts',
+      outcome: null,
+      shipped: 4,
+      at: new Date(now - 5 * DAY).toISOString(),
+    },
+    {
+      plan: 'alpha/sso',
+      product: 'alpha',
+      name: 'Single sign-on',
+      outcome: null,
+      shipped: 9,
+      at: new Date(now - 9 * DAY).toISOString(),
+    },
+  ],
   entries: [
     plan({
       plan: 'alpha/launch',

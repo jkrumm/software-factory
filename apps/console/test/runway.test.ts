@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { type RunwayProject, runwayRangeWords } from '@software-factory/contract'
-import { dryWords, planNext, runwayRows, runwayWords, shippedIn, trackDays } from '../src/lib/runway.ts'
+import { dryWords, lowEndWords, planNext, runwayRows, runwayWords, shippedIn, trackDays } from '../src/lib/runway.ts'
 
 const NOW = Date.parse('2026-12-09T12:00:00Z')
 
@@ -69,4 +69,14 @@ test('when it runs dry is said over both paces, in UTC days', () => {
   )
   expect(dryWords({ paces: [pace('2026-12-30T01:00:00Z')] }, NOW)).toBe('runs out 30 Dec')
   expect(dryWords({ paces: [pace(null)] }, NOW)).toBeNull()
+})
+
+test('the low end in words: under an hour, hours, then days; no work and no pace say so', () => {
+  expect(lowEndWords(project('a', { days: { low: 0.02, high: 0.5 } }))).toBe('under 1 h')
+  expect(lowEndWords(project('a', { days: { low: 0.125, high: 2 } }))).toBe('3 h')
+  expect(lowEndWords(project('a', { days: { low: 4, high: 9 } }))).toBe('4 d')
+  // just under a day never rounds up to a whole day
+  expect(lowEndWords(project('a', { days: { low: 0.99, high: 2 } }))).toBe('23 h')
+  expect(lowEndWords(project('a', { days: null }))).toBe('No pace')
+  expect(lowEndWords(project('a', { ready: 0 }))).toBe('No work left')
 })

@@ -89,18 +89,15 @@ export interface ActivityPoint {
   at: Date
   /** leads at work on average over the bucket, the watch included: the Pulse's Running */
   running: number
-  /** Issues filed and not started, on average over the bucket */
-  notStarted: number
   /** Issues closed done or healed in the bucket */
   shipped: number
 }
 
-/** One point per bucket of the trend: the two counts' averages and what shipped in it. */
+/** One point per bucket of the trend: the leads at work on average and what shipped in it. */
 export const activityPoints = (series: FlowTrendSeries): ActivityPoint[] =>
   series.buckets.map((b) => ({
     at: new Date(b.at),
     running: b.withLead.avg,
-    notStarted: b.notStarted.avg,
     shipped: b.shipped,
   }))
 
@@ -111,7 +108,7 @@ export function wholeTicks(most: number): number[] {
   return Array.from({ length: top / step + 1 }, (_, i) => i * step)
 }
 
-// -- the status strip ---------------------------------------------------------------------------------------------------------
+// -- the runway's figures -----------------------------------------------------------------------------------------------------
 
 /**
  * A figure against its base in percent, signed and rounded: "+24 %", "-8 %"; null where the base is zero. The base of
