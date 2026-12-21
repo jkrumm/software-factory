@@ -131,7 +131,7 @@ its anatomy.
 | StepRail | One row per event or step: icon, words, a duration bar scaled to the longest (rails shown together share one scale, said in a caption), day and time on the right; a failure is red with its line |
 | Meter | basalt-ui's (`basalt-ui/ui/meter`): graphite, warn from 75 %, bad from 90 % (`meterTone`); `MeterBar` is its bar alone |
 | Sparkline | basalt-ui's (`basalt-ui/charts`): graphite, a dashed reference line or a banded range, a readout in its label row under the pointer and the arrow keys |
-| MiniBars | The Console's: hand-drawn SVG on tokens, hover tooltip, no animation, a mark for a zero |
+| MiniBars | basalt-ui's (`basalt-ui/charts`): bars on tokens with a readout per bar |
 | InfoHint | A small ⓘ beside a domain word; its text is that word's definition generated from `docs/language.md`, never retyped |
 | EmptyState, Skeleton | An empty state is basalt-ui's `EmptyState` (the owner's choice, 2026-12-03): the tray icon unless the screen names another, the title, one line of cause and at most one button. A skeleton is a quiet block at the final height of what it stands for (`components/skeletons.tsx` holds one per screen, built from the kit's `Skeleton`, basalt-ui's `ui/skeleton` at that height: a collapsed Needs-you card is 72 to 98 px, a StatCard 273, the trend chart 304 (it also holds the place while the chart code loads, as a 228 px one does for each of Capacity's host charts), an artifact in a Reading pane is one column, `components/reading/pane-skeleton.tsx`), so nothing jumps when the content arrives; the screen is `aria-busy` and named. It never reads "Loading" as text |
 

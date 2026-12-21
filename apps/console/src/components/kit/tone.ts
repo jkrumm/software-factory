@@ -23,9 +23,6 @@ export const TONE_TINT: Record<Tone, string> = {
   neutral: 'bg-[color-mix(in_srgb,var(--basalt-ink-faint)_12%,transparent)]',
 }
 
-/** A mark colour at a share of its strength, over whatever sits behind. */
-export const mix = (colour: string, percent: number): string => `color-mix(in srgb, ${colour} ${percent}%, transparent)`
-
 /** A meter takes the warn tone from this share of its ceiling. */
 const METER_WARN_AT = 0.75
 /** A meter takes the bad tone from this share of its ceiling. */

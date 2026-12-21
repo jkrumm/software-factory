@@ -62,7 +62,7 @@ export function Peek({ label, tag, page, onClose, children, className }: PeekPro
           'duration-fast animate-in fade-in-0 slide-in-from-right-8 motion-reduce:animate-none @wide:w-(--peek-width) @wide:rounded-l-xl',
           className,
         )}
-        // oxlint-disable-next-line shadcn/no-inline-styles -- the overlay shadow plus a leftward and an upward one (no token holds them: the panel's edge on a light canvas), and the width its class reads
+        // oxlint-disable-next-line shadcn/no-inline-styles -- the overlay shadow plus a leftward and an upward one (no token holds them: the panel's edge on a light canvas), and the width its class reads; no basalt-ui gap
         style={{ '--peek-width': PANEL_WIDTH, boxShadow: PANEL_SHADOW } as CSSProperties}
       >
         <header className="flex shrink-0 items-center gap-2 px-4 pt-3 pb-2">
