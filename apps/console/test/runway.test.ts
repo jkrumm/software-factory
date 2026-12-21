@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { type RunwayLater, type RunwayProject, runwayRangeWords } from '@software-factory/contract'
+import { type RunwayProject, runwayRangeWords } from '@software-factory/contract'
 import { dryWords, planNext, runwayRows, runwayWords, shippedIn, trackDays } from '../src/lib/runway.ts'
 
 const NOW = Date.parse('2026-12-09T12:00:00Z')
