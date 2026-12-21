@@ -1,9 +1,10 @@
 import { test } from 'bun:test'
 import * as fc from 'fast-check'
-import { candidates, filedIssue } from '../../src/domains/work/explore.ts'
+import { filedIssue } from '../../src/domains/work/explore.ts'
 import type { Issue } from '../../src/domains/work/issue.ts'
 import { type AppliedRecord, apply, replay } from '../../src/domains/work/machine.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
+import { walkOptions } from './walk.ts'
 
 /**
  * Property tests of the Issue machine (`docs/architecture.md`, the Issue state machine). A walk is a list of numbers: each
@@ -47,10 +48,8 @@ function play(choices: readonly number[]): Walk {
   for (const choice of choices) {
     // Most steps take an hour; one in twenty takes a month, so timed waits run out.
     clock = new Date(clock.getTime() + (choice % 20 === 0 ? 31 * DAY : HOUR))
-    // `ask_refused` is a pure record that moves no state: left out, as the model test leaves it out.
-    const options = candidates(issue, clock).filter((event) => event.kind !== 'ask_refused')
+    const { options, moving } = walkOptions(issue, clock)
     // Half the choices pick among the events this Issue takes, so a walk gets deep; the other half still reach the refusals.
-    const moving = options.filter((option) => apply(issue, option, { now: clock }).result === 'applied')
     const pool = choice % 2 === 0 && moving.length > 0 ? moving : options
     const event = pool[Math.floor(choice / 2) % pool.length]
     if (!event) throw new Error('the table offers no candidate')
