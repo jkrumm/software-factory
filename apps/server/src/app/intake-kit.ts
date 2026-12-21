@@ -86,7 +86,13 @@ export type Out<T> = Promise<Result<T, IntakeError>>
 export const MAX_DISMISS_REASON = 500
 
 /** What the triage workflow decided: amend an open Issue, call it already covered, or neither (file anew). */
-export type Decision = { amend: IssueId | null; settled?: IssueId | null; reason?: string }
+export type Decision = {
+  amend: IssueId | null
+  settled?: IssueId | null
+  reason?: string
+  /** the amended Issue already fixes the CI run the signal names: its words are a note even when they state acceptance */
+  fold?: true
+}
 
 export const refuse = (kind: IntakeRefusal['kind'], detail: string): Result<never, IntakeRefusal> =>
   err({ kind, detail })

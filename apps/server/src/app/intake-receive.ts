@@ -50,7 +50,7 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
   const { uow, clock, settings } = d.deps
   const { downIn, upIn, causeOwner } = d.alerts
   const { evidenceOf } = createEvidence(d.deps)
-  const { eventIn, humanIn, findingIn, withoutFindings } = d.signals
+  const { eventIn, humanIn, findingIn, withoutFindings, coveringRun } = d.signals
   const { probeIn, outsideIn, fingerprintKnown } = d.quarantine
 
   /** The answer, or null when it is not there after `ms`: the call is not cancelled, only no longer waited for. */
@@ -194,7 +194,13 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     const open = ofCase.filter((issue) => sameVersions(signal.title, issue.title))
     const match = matchOpen(signal.title, open)
     let decision: Decision = { amend: match.kind === 'match' ? match.issue.id : null }
-    if (drill === null && match.kind !== 'match') {
+    // An agent that names the CI run an open checks Issue already fixes adds a note there, whatever its title or acceptance says.
+    if (drill === null && signal.trust === 'agent') {
+      const covering = await coveringRun(signal, kept.value)
+      if (!covering.ok) return covering
+      if (covering.value) decision = { amend: covering.value, fold: true }
+    }
+    if (drill === null && !decision.fold && match.kind !== 'match') {
       const known = await uow.run(async (s) => ok(await fingerprintKnown(s, r)))
       if (!known.ok) return known
       if (!known.value) {

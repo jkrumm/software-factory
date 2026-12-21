@@ -1,6 +1,6 @@
 import { type Signal } from '@software-factory/contract'
 import { type Alert, type KeyedFinding, type OpenIssue, type Received, type Triaged } from '../domains/intake/model.ts'
-import { FINDING_PREFIX, drillCaseOf, statesAcceptance } from '../domains/intake/rules.ts'
+import { FINDING_PREFIX, drillCaseOf, runIdsOf, runOfUrl, statesAcceptance } from '../domains/intake/rules.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { type Key, key as keyOf } from '../kernel/keys.ts'
 import { ok, type Result } from '../kernel/result.ts'
@@ -124,7 +124,7 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
     let blocker: IssueId | null = null
     if (decision.amend) {
       const issue = await loadIssue(s.work, decision.amend)
-      if (isOpen(issue) && issue.attempt > 0 && statesAcceptance(signal.text)) blocker = issue.id
+      if (isOpen(issue) && issue.attempt > 0 && statesAcceptance(signal.text) && !decision.fold) blocker = issue.id
       else if (isOpen(issue)) {
         const noted = await note(
           s,
@@ -242,7 +242,28 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
     })
   }
 
-  return { eventIn, humanIn, findingIn, withoutFindings }
+  /**
+   * The open Issue a checks source filed for a CI run the signal names: one of its checks carries that run's link. The
+   * Issue is already on that red, so an agent's report of it is a note there, never an Issue of its own.
+   */
+  async function coveringRun(signal: Signal, open: readonly OpenIssue[]): Out<IssueId | null> {
+    const runs = runIdsOf(`${signal.title}\n${signal.text}`)
+    if (runs.length === 0) return ok(null)
+    return uow.run(async (s) => {
+      for (const issue of open) {
+        const subjects = await s.intake.subjectsOfIssue(issue.id)
+        if (!subjects.some((row) => row.source === 'checks')) continue
+        for (const { facts } of await s.intake.alertFacts(issue.id)) {
+          const url = (facts as { url?: unknown } | null)?.url
+          const run = typeof url === 'string' ? runOfUrl(url) : null
+          if (run !== null && runs.includes(run)) return ok(issue.id)
+        }
+      }
+      return ok(null)
+    })
+  }
+
+  return { eventIn, humanIn, findingIn, withoutFindings, coveringRun }
 }
 
 export type Signals = ReturnType<typeof createSignals>

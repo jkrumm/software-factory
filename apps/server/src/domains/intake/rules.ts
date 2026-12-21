@@ -117,6 +117,17 @@ export function drillCaseOf(title: string): string | null {
   return match?.[1]?.trim().toLowerCase() ?? null
 }
 
+/** The GitHub Actions run ids a text names, each once: a `/actions/runs/<id>` link, or "run <id>" (eight digits or more). */
+export function runIdsOf(text: string): string[] {
+  const found = new Set<string>()
+  for (const match of text.matchAll(/\/actions\/runs\/(\d{6,})/g)) found.add(match[1] as string)
+  for (const match of text.matchAll(/\bruns?[ \t]+#?(\d{8,})(?!\d)/gi)) found.add(match[1] as string)
+  return [...found]
+}
+
+/** The Actions run a check's link names (`/actions/runs/<id>`), or null. */
+export const runOfUrl = (url: string): string | null => /\/actions\/runs\/(\d+)/.exec(url)?.[1] ?? null
+
 /**
  * A signal that states its own `acceptance:` is work of its own: as the key lines `textFacts` reads, or run on in one
  * line, as filers write it.
