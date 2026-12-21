@@ -136,9 +136,8 @@ export const findingKeyOf = (finding: LoopFinding, repo: string | null): Key =>
 const VERSION = /\bv?(\d+\.\d+\.\d+(?:-[0-9a-z][0-9a-z.]*)?)\b/giu
 
 /** The release versions a title names (`3.39.0`, `v1.2.3-rc.1`), lower-cased, without the `v`, sorted, each once. */
-export const versionsOf = (title: string): string[] => [
-  ...new Set([...title.matchAll(VERSION)].map((m) => (m[1] as string).toLowerCase())),
-].sort()
+export const versionsOf = (title: string): string[] =>
+  [...new Set([...title.matchAll(VERSION)].map((m) => (m[1] as string).toLowerCase()))].sort()
 
 /** A closed Issue can cover an ask only when they name the same versions; one that names none on either side agrees. */
 export const sameVersions = (a: string, b: string): boolean => {
@@ -159,7 +158,9 @@ export function fingerprintOf(repo: string | null, title: string): string {
     .replace(/\s+/g, ' ')
     .trim()
   return new Bun.CryptoHasher('sha256')
-    .update(versions.length === 0 ? `${repo ?? ''}\n${normalized}` : `${repo ?? ''}\n${normalized}\n${versions.join(' ')}`)
+    .update(
+      versions.length === 0 ? `${repo ?? ''}\n${normalized}` : `${repo ?? ''}\n${normalized}\n${versions.join(' ')}`,
+    )
     .digest('hex')
     .slice(0, 16)
 }
