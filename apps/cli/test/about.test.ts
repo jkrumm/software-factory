@@ -165,6 +165,71 @@ describe('factory about list', () => {
     expect(list.find((e) => e.id === 'bad')?.figures[0]).toMatchObject({ value: null, text: null })
     expect(result.err).toContain('about: bad: figure "users"')
   })
+
+  test('--figures tries a url once more when the fetch throws; the second answer is the number, with no stderr line', async () => {
+    const root = join(dir, 'figure-retry')
+    const figure = (label: string, url: string) =>
+      [`  figures:`, `    - { label: ${label}, url: ${url}, path: data.0.count, floor: 1000 }`].join('\n')
+    await repo(root, 'cold', about('Cold', [figure('users', 'https://example.com/cold')]))
+    const { io: handle, result } = io(root)
+    const calls: string[] = []
+    const fetcher = async (url: string) => {
+      calls.push(url)
+      if (calls.length === 1) throw new Error('The operation timed out.')
+      return { ok: true, status: 200, json: async () => ({ data: [{ count: 20_431 }] }) }
+    }
+    expect(await aboutVerb(['list', '--figures', '--format', 'json'], handle, fetcher)).toBe(0)
+    const list = JSON.parse(result.out) as { id: string; figures: { value: number | null }[] }[]
+    expect(list.find((e) => e.id === 'cold')?.figures[0]).toMatchObject({ value: 20_000 })
+    expect(calls).toHaveLength(2)
+    expect(result.err).toBe('')
+  })
+
+  test('--figures gives null and one stderr line for a figure whose url throws twice', async () => {
+    const root = join(dir, 'figure-gone')
+    const figure = (label: string, url: string) =>
+      [`  figures:`, `    - { label: ${label}, url: ${url}, path: data.0.count, floor: 1000 }`].join('\n')
+    await repo(root, 'gone', about('Gone', [figure('users', 'https://example.com/gone')]))
+    const { io: handle, result } = io(root)
+    const calls: string[] = []
+    const fetcher = async (url: string): Promise<never> => {
+      calls.push(url)
+      throw new Error('The operation timed out.')
+    }
+    expect(await aboutVerb(['list', '--figures', '--format', 'json'], handle, fetcher)).toBe(0)
+    const list = JSON.parse(result.out) as { id: string; figures: { value: number | null; text: string | null }[] }[]
+    expect(list.find((e) => e.id === 'gone')?.figures[0]).toMatchObject({ value: null, text: null })
+    expect(calls).toHaveLength(2)
+    expect(result.err.split('\n').filter((line) => line !== '')).toEqual([
+      'about: gone: figure "users": The operation timed out.',
+    ])
+  })
+
+  test('--figures fetches a url shared by two figures once and both read its number', async () => {
+    const root = join(dir, 'figure-shared')
+    const figure = (label: string, url: string) =>
+      [`    - { label: ${label}, url: ${url}, path: data.0.count, floor: 1000 }`].join('\n')
+    await repo(
+      root,
+      'shared',
+      about('Shared', [
+        '  figures:',
+        figure('users', 'https://example.com/shared'),
+        figure('votes', 'https://example.com/shared'),
+      ]),
+    )
+    const { io: handle, result } = io(root)
+    const calls: string[] = []
+    const fetcher = async (url: string) => {
+      calls.push(url)
+      return { ok: true, status: 200, json: async () => ({ data: [{ count: 20_431 }] }) }
+    }
+    expect(await aboutVerb(['list', '--figures', '--format', 'json'], handle, fetcher)).toBe(0)
+    const list = JSON.parse(result.out) as { id: string; figures: { value: number | null }[] }[]
+    const shared = list.find((e) => e.id === 'shared')
+    expect(shared?.figures.map((f) => f.value)).toEqual([20_000, 20_000])
+    expect(calls).toHaveLength(1)
+  })
 })
 
 describe('factory about render', () => {

@@ -16,7 +16,7 @@ import { EXIT, usage } from './exit.ts'
 import type { Io } from './operation.ts'
 import { capPlain, type Format, render } from './output.ts'
 
-const FIGURE_TIMEOUT_MS = 5000
+const FIGURE_TIMEOUT_MS = 10000
 const LICENCE_FILES = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING']
 
 type Fetcher = (
@@ -95,8 +95,32 @@ async function checkoutsOf(io: Io): Promise<AboutCheckout[]> {
   return [...found.values()]
 }
 
+/** The answer of a url: its status, and its body read once however many figures share the url. */
+type Answer = { ok: boolean; status: number; body: unknown }
+
+/** One fetch of a url; a throw (timeout, network) is tried once more, an answer with a status is final. */
+async function fetchWithRetry(url: string, fetcher: Fetcher): Promise<Awaited<ReturnType<Fetcher>>> {
+  try {
+    return await fetcher(url, { signal: AbortSignal.timeout(FIGURE_TIMEOUT_MS) })
+  } catch {
+    return await fetcher(url, { signal: AbortSignal.timeout(FIGURE_TIMEOUT_MS) })
+  }
+}
+
 /** Each figure's number from its url, rounded down to its floor; a failure leaves null and says why on stderr. */
 async function withFigures(entries: AboutEntry[], io: Io, fetcher: Fetcher): Promise<AboutEntry[]> {
+  const answers = new Map<string, Promise<Answer>>()
+  const answerOf = (url: string): Promise<Answer> => {
+    const known = answers.get(url)
+    if (known !== undefined) return known
+    const answer = fetchWithRetry(url, fetcher).then(async (response) => ({
+      ok: response.ok,
+      status: response.status,
+      body: response.ok ? await response.json() : undefined,
+    }))
+    answers.set(url, answer)
+    return answer
+  }
   return await Promise.all(
     entries.map(async (entry) => ({
       ...entry,
@@ -107,9 +131,9 @@ async function withFigures(entries: AboutEntry[], io: Io, fetcher: Fetcher): Pro
             return { ...figure, value: null, text: null }
           }
           try {
-            const response = await fetcher(figure.url, { signal: AbortSignal.timeout(FIGURE_TIMEOUT_MS) })
+            const response = await answerOf(figure.url)
             if (!response.ok) return failed(`${figure.url} answered ${response.status}`)
-            const value = figureValue(await response.json(), figure.path, figure.floor)
+            const value = figureValue(response.body, figure.path, figure.floor)
             return value === null
               ? failed(`no number at ${figure.path}`)
               : { ...figure, value, text: figureText(value) }
