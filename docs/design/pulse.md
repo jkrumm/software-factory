@@ -17,7 +17,7 @@ needs him. It is a condensed view he keeps open on a landscape tablet and the de
 | Region | Desk | Tablet | Phone |
 |-|-|-|-|
 | Plan more (only while the work lasts under a day) | full width, on top | full width, on top | on top |
-| Status strip: Runway, Leads at work, Shipped in 24 h, Not started | one row of four | one row of four | two by two |
+| Status strip: Runway, Leads at work, Shipped in 24 h, Up next | one row of four | one row of four | two by two |
 | Activity: shipped bars (right axis), leads at work and not started (left axis); 24 h in 20 min, 7 d by the hour, 30 d in 3 h | left column (7 of 12), 384 px tall | full width, under Needs you | full width, last |
 | What I'm building (Show Building or All; View Plans or Timeline) | left column, under Activity | full width, under Activity | full width, under the runway |
 | Runway by project: project, lasts against one day, queued as running, ready and blocked parts | right column (5 of 12), on top | full width, last | full width, under Needs you |
@@ -46,7 +46,7 @@ chart never name two numbers for one fact:
   and what waits on him are not in it.
 - **Leads at work**: Issues a lead works on now, the watch included, against the 24 h mean, with the last 24 hours as a line.
 - **Shipped in 24 h**: against the mean of the full days before today, with 14 days as a line.
-- **Not started**: ready and blocked Issues, Empty in the warn tone at zero. What waits for a date is the runway table's footer fact, said there alone.
+- **Up next**: ready and blocked Issues (the chart's Not started also holds dated and held ones, so the two never share a name), Empty in the warn tone at zero. What waits for a date is the runway table's footer fact, said there alone.
 
 ## Activity
 
