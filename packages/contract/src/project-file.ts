@@ -85,6 +85,9 @@ export const CheckCommand = z
 /** The argv of each step of a `CheckCommand`, in order: no shell runs it. */
 export const checkSteps = (command: string): string[][] => command.split(' && ').map((step) => step.split(' '))
 
+/** An address: a pattern, not `format: uri`, so every validator of the JSON Schema judges it alike. */
+const HttpUrl = z.string().regex(/^https?:\/\/\S+$/, 'an http or https URL')
+
 const WATCH = 'the Watch (apps/server/src/app/quality-projects.ts)'
 
 const Target = z.strictObject({
@@ -105,10 +108,7 @@ const Target = z.strictObject({
 
 const Probe = z.strictObject({
   name: Slug.meta(about("the probe's name in the Watch's evidence", WATCH)),
-  http: z
-    .string()
-    .regex(/^https?:\/\/\S+$/, 'an http or https URL')
-    .meta(about('the URL the Watch GETs', WATCH)),
+  http: HttpUrl.meta(about('the URL the Watch GETs', WATCH)),
   expect: z.number().int().min(100).max(599).default(200).meta(about('the HTTP status the probe expects', WATCH)),
 })
 
@@ -850,6 +850,100 @@ const PlanFiling = z.strictObject({
     ),
 })
 
+const ABOUT = 'the project check (packages/project-lint/src/index.ts); no other code reads it yet'
+
+/** Words on one line: a heading, a list entry or a label takes no line break. */
+const OneLine = z.string().regex(/^\S.*$/, 'one line that starts with no space')
+
+/** One line of prose, closed with a full stop. */
+const Sentence = z.string().regex(/^\S.*\.$/, 'one line that ends in a full stop')
+
+const AboutPackage = z.strictObject({
+  registry: z.enum(['npm', 'ghcr', 'brew']).meta(about('where the package is published', ABOUT)),
+  name: z
+    .string()
+    .regex(/^\S+$/, 'a package name without spaces')
+    .meta(
+      about(
+        'its full name there (`basalt-ui`, `ghcr.io/<owner>/<image>`, `<owner>/tap/<formula>` for Homebrew)',
+        ABOUT,
+      ),
+    ),
+})
+
+const AboutFigure = z.strictObject({
+  label: OneLine.meta(about('what the number counts (`users`)', ABOUT)),
+  url: HttpUrl.meta(about('the address that answers with JSON', ABOUT)),
+  path: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/, 'keys or indexes joined by dots, like data.0.count')
+    .meta(about('where the number sits in the answer: keys or list indexes joined by dots (`data.0.count`)', ABOUT)),
+  floor: z.number().int().min(1).meta(about('the number is rounded down to a multiple of this (`1000`)', ABOUT)),
+})
+
+/**
+ * `about:`: the one public record of the project, from which every place that describes it is written. It names other
+ * projects (`parent`, `uses`) that this file cannot see, so whether they exist is not judged here.
+ */
+const About = z.strictObject({
+  title: OneLine.max(40).meta(about('the display name, at most 40 characters', ABOUT)),
+  line: Sentence.max(100).meta(
+    about(
+      'the short description: one line of at most 100 characters that ends in a full stop and starts with what the project is',
+      ABOUT,
+    ),
+  ),
+  text: Sentence.max(240).meta(
+    about('the long description: one line of at most 240 characters that ends in a full stop', ABOUT),
+  ),
+  state: z
+    .enum(['live', 'beta', 'building', 'personal'])
+    .meta(
+      about(
+        'how far it is. `live`: in use and supported; `beta`: usable, may still break; `building`: not released; `personal`: built for its owner, public to read',
+        ABOUT,
+      ),
+    ),
+  group: z
+    .enum(['product', 'stack'])
+    .meta(
+      about('the group it is shown in: `product` for people to use, `stack` for what products are built with', ABOUT),
+    ),
+  parent: Slug.optional().meta(about('the project it is shown under, by its `name`; never itself', ABOUT)),
+  site: HttpUrl.optional().meta(about("the project's own site", ABOUT)),
+  docs: HttpUrl.optional().meta(about('its documentation, when that has an address of its own', ABOUT)),
+  packages: z.array(AboutPackage).optional().meta(about('the packages it publishes, the main one first', ABOUT)),
+  topics: z
+    .array(z.string().regex(/^[a-z0-9-]{1,50}$/, 'lowercase letters, digits and hyphens, at most 50 characters'))
+    .max(8)
+    .refine((topics) => new Set(topics).size === topics.length, 'a topic is named twice')
+    .meta({
+      ...about(
+        'up to 8 different topics for GitHub and the package keywords: lowercase letters, digits and hyphens, at most 50 characters each',
+        ABOUT,
+      ),
+      uniqueItems: true,
+    }),
+  uses: z
+    .array(Slug)
+    .meta(about('the sibling projects it is built with, by their `name`; `[]` for none, never itself', ABOUT)),
+  facts: z
+    .array(OneLine.max(110))
+    .min(3)
+    .max(5)
+    .meta(about('three to five facts a visitor can check, each one line of at most 110 characters', ABOUT)),
+  figures: z
+    .array(AboutFigure)
+    .max(3)
+    .optional()
+    .meta(about('up to 3 live numbers, each read from a JSON answer', ABOUT)),
+  credit: RepoPath.optional().meta(
+    about("the file of the project's site whose footer names each project of `uses`", ABOUT),
+  ),
+  private: z.boolean().default(false).meta(about('`true`: the GitHub repo is private, so nothing links to it', ABOUT)),
+  show: z.boolean().default(false).meta(about('`true`: the project is in the public list', ABOUT)),
+})
+
 const projectObject = () =>
   z
     .strictObject({
@@ -1015,6 +1109,12 @@ const projectObject = () =>
           shownDefault: { filing: 'ready' },
         }),
       ),
+      about: About.optional().meta(
+        about(
+          'the public record of the project: its name, descriptions, state, links, packages, topics and facts, in one place. Unset: the project has none. A work repo cannot have one',
+          ABOUT,
+        ),
+      ),
       heal: z
         .array(HealRule)
         .max(32)
@@ -1035,6 +1135,15 @@ const projectObject = () =>
         ),
       jobs: z.unknown().optional().meta(retired('Retired with the old core; accepted and dropped. Remove it.')),
       ticktick: z.unknown().optional().meta(retired('Retired with the old core; accepted and dropped. Remove it.')),
+    })
+    .superRefine((project, ctx) => {
+      if (project.about === undefined) return
+      const refuse = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message })
+      if (project.work) refuse(['about'], 'a work repo is not described in public: remove `about`')
+      if (project.about.parent === project.name) refuse(['about', 'parent'], 'a project is not its own parent')
+      project.about.uses.forEach((name, i) => {
+        if (name === project.name) refuse(['about', 'uses', i], 'a project does not use itself')
+      })
     })
     .transform(({ jobs: _jobs, ticktick: _ticktick, ...kept }) => kept)
 
