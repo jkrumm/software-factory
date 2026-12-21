@@ -186,7 +186,8 @@ function laterProblems(
       const [owner, plan = ''] = ref.split('/')
       if (owner !== project) continue
       const at = ['later', 'after', i]
-      if (plan === name) problems.push({ file, level: 'error', message: `later.after names the plan itself: ${ref}`, at })
+      if (plan === name)
+        problems.push({ file, level: 'error', message: `later.after names the plan itself: ${ref}`, at })
       else if (!plans.has(plan))
         problems.push({ file, level: 'warning', message: `later.after names ${ref}, which has no plan.md here`, at })
       else own.push(plan)
