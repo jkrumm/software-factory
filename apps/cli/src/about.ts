@@ -55,7 +55,7 @@ export function parseAboutSchema(argv: readonly string[]) {
 
 const textOf = (io: Io, path: string): Promise<string | undefined> => io.readFile(path).catch(() => undefined)
 
-/** The `origin` URL of a checkout's `.git/config`; a worktree (its `.git` is a file) and a repo with no origin give undefined. */
+/** The `origin` URL in the text of a git config; undefined when it has none. */
 function originOf(config: string | undefined): string | undefined {
   const section = /^\[remote "origin"\]\s*$([^[]*)/m.exec(config ?? '')
   return /^\s*url\s*=\s*(\S+)\s*$/m.exec(section?.[1] ?? '')?.[1]
@@ -78,7 +78,7 @@ async function checkoutOf(io: Io, root: string, dir: string): Promise<AboutCheck
     dir,
     document,
     ...(unparsed === undefined ? {} : { unparsed }),
-    remote: originOf(await textOf(io, join(base, '.git', 'config'))),
+    remote: await remoteOf(io, base),
     licenceText: licenceTexts.find((text) => text !== undefined),
     changes: await readdir(join(base, '.changes')).catch(() => []),
   }
@@ -236,6 +236,7 @@ async function renderVerb(argv: readonly string[], io: Io): Promise<number> {
   const licenceTexts = await Promise.all(LICENCE_FILES.map((file) => textOf(io, join(base, file))))
   const result = aboutRender({
     checkout: {
+      // the project's own name, not the directory's: a lead's worktree is named for its branch
       dir: typeof name === 'string' ? name : '',
       document,
       ...(unparsed === undefined ? {} : { unparsed }),
