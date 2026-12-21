@@ -8,4 +8,5 @@ Read before changing the README, a picture or the guide. The checks named here r
 - **The guide is one page per README picture, `running.md` and a generated reference.** A list lives in the reference
   (`docs/guide/reference/`, written by `bun scripts/guide-reference.ts`, with the README's sections on the start page)
   and a page links there. A box leads to its section by `<a data-to="page#section">` in the picture's SVG source.
+- **llms.txt** (`docs/guide/.vitepress/llms.ts`) is written at build end from project.yaml's `about` record and the page lists of `config.ts`: a page added to a list is in it, with no other edit.
 - **A guide page names a file,** never a line or a quoted block of code: `scripts/guide-links.ts` fails a line anchor.
