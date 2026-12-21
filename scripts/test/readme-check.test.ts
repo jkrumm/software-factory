@@ -1,7 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkReadme, README_PICTURES, ROOT, WORD_LIMIT, wordCount } from '../readme-check.ts'
+import {
+  belowOpening,
+  checkReadme,
+  OPENING_LIMIT,
+  openingFigureProblems,
+  openingOf,
+  README_PICTURES,
+  ROOT,
+  WORD_LIMIT,
+  wordCount,
+} from '../readme-check.ts'
 import { checkResults, RESULT_PAGES, type Results, renderResults } from '../readme-results.ts'
 
 const README = readFileSync(join(ROOT, 'README.md'), 'utf8')
@@ -13,10 +23,11 @@ describe('the README of this checkout', () => {
     expect(checkReadme(README, exists)).toEqual([])
   })
 
-  test('shows six pictures and stays under the word limit', () => {
+  test('shows six pictures and keeps its opening and the rest within the word limits', () => {
     expect(README.match(/<picture>/g)?.length).toBe(README_PICTURES.length)
     expect(README_PICTURES.length).toBe(6)
-    expect(wordCount(README)).toBeLessThan(WORD_LIMIT)
+    expect(wordCount(openingOf(README))).toBeLessThanOrEqual(OPENING_LIMIT)
+    expect(wordCount(belowOpening(README))).toBeLessThanOrEqual(WORD_LIMIT)
   })
 })
 
@@ -26,8 +37,19 @@ describe('what the check catches', () => {
     expect(check(`${README}\n~~~\nx\n~~~\n`)).toContain('fenced block')
   })
 
-  test('a README over the word limit', () => {
-    expect(check(`${README}\n${'word '.repeat(WORD_LIMIT)}`)).toContain('the limit is under 1500')
+  test('a README over the word limit below its opening, and an opening over its own', () => {
+    expect(check(`${README}\n${'word '.repeat(WORD_LIMIT)}`)).toContain(`the limit is ${WORD_LIMIT}`)
+    const opening = openingOf(README)
+    expect(check(README.replace(opening, `${opening}\n${'word '.repeat(OPENING_LIMIT)}\n`))).toContain(
+      `the opening has`,
+    )
+  })
+
+  test('the opening leaves out the about block, tags and images', () => {
+    const text =
+      '<!-- about:start -->\n# T\n<!-- about:end -->\n\n<img src="a" alt="b">\n![x](y)\nthree plain words\n\n## H\nrest'
+    expect(openingOf(text).trim()).toBe('three plain words')
+    expect(belowOpening(text)).toBe('## H\nrest')
   })
 
   test('a picture left out, one shown in the wrong order, one without its dark file', () => {
@@ -62,6 +84,22 @@ test('words are counted as wc -w counts them', () => {
 describe('the result numbers', () => {
   const results = JSON.parse(readFileSync(join(ROOT, 'docs/results.json'), 'utf8')) as Results
   const page = (path: string) => readFileSync(join(ROOT, path), 'utf8')
+
+  test('the opening states the figures of docs/results.json, and a refreshed snapshot fails it', () => {
+    expect(openingFigureProblems(README, results)).toEqual([])
+    expect(openingFigureProblems(README, { ...results, filed: results.filed + 1 }).join('\n')).toContain('Issues filed')
+    const cycle = results.kpis.cycle_p50
+    if (!cycle) throw new Error('docs/results.json has no cycle_p50')
+    const withCycle = (value: number | null) => ({
+      ...results,
+      kpis: { ...results.kpis, cycle_p50: { ...cycle, value } },
+    })
+    expect(openingFigureProblems(README, withCycle(4 * 3_600_000)).join('\n')).toContain('median 4.0 h')
+    expect(openingFigureProblems(README, withCycle(null)).join('\n')).toContain('not measured')
+    // a figure that is the tail of a longer number in the opening is not that figure
+    expect(openingFigureProblems(README, { ...results, closed: 83 }).join('\n')).toContain('83 closed')
+    expect(openingFigureProblems(README, { ...results, filed: 77 }).join('\n')).toContain('77 Issues filed')
+  })
 
   test('the README and the guide start page carry docs/results.json', () => {
     for (const path of RESULT_PAGES) expect(checkResults(path, page(path), results)).toEqual([])

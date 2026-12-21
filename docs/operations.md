@@ -562,7 +562,7 @@ there with the script; its failure message says what to do.
 - **State words.** The Console, the Herdr bar and `read/describe.ts` show Not started, In work (Running), Checking and Planned,
   never `queued`, `working`, `waiting`, `watching` or `settling`. `scripts/vocabulary.ts` and `scripts/retired-words.ts` fail
   the same way, and `vocabulary.ts` also reads the CLI's plain output and the Hermes skill and fails on a count label that is not the reason table's; an exception is a line with its reason in the script's `.allow` file.
-- **The README** is six pictures with a paragraph each, under 1,500 words and with no fenced block; `make docs-check`
+- **The README** is six pictures with a paragraph each, an opening of at most 80 words, at most 600 words below it and no fenced block; `make docs-check`
   fails on a picture left out, a fenced block or a word count over the limit.
 - **Hygiene probes** are one catalogue (`packages/contract/src/hygiene-catalogue.ts`): add a probe there, with its default,
   cadence and silence; `docs/hygiene.md` is generated from it.

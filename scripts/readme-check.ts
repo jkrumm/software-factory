@@ -2,21 +2,41 @@
 /**
  * The README's shape (`make docs-check`, a declared hygiene probe of this repo and a step of `make check`). The README is
  * the concept as six pictures with a paragraph each, so this holds what keeps it that: each of the six pictures is shown as a
- * `<picture>` with its dark and its light file, both on disk, in order; no fenced block; fewer than 1,500 words as `wc -w`
- * counts them; every local link and image resolves. The result numbers of the README and the guide's start page are held
+ * `<picture>` with its dark and its light file, both on disk, in order; no fenced block; the opening between the about block and the
+ * first `## ` heading at most 80 words (lines of markup and images left out), and everything from the first `## ` heading on at
+ * most 600 words (the figures the opening states are held against `docs/results.json`), as `wc -w` counts them; every local link and image resolves. The result numbers of the README and the guide's start page are held
  * against `docs/results.json` (`scripts/readme-results.ts`).
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkResults, RESULT_PAGES, type Results } from './readme-results.ts'
+import { checkResults, duration, number, RESULT_PAGES, type Results } from './readme-results.ts'
 
 /** The pictures of `docs/pictures` the README shows, in the order of its sections. */
 export const README_PICTURES = ['where-you-come-in', 'parts', 'plan-to-work', 'states', 'limits', 'loops'] as const
-/** `wc -w README.md` must print less than this. */
-export const WORD_LIMIT = 1500
+/** The words from the first `## ` heading to the end, as `wc -w` counts them, must not pass this. */
+export const WORD_LIMIT = 600
+/** The words of the opening, between the about block and the first `## ` heading, must not pass this. */
+export const OPENING_LIMIT = 80
 
 /** Words as `wc -w` counts them: runs of non-space characters, markup included. */
 export const wordCount = (text: string): number => text.split(/\s+/).filter(Boolean).length
+
+/** The opening: the lines after the about block (or from the top) up to the first `## ` heading, without lines that start a tag or an image. */
+export function openingOf(readme: string): string {
+  const lines = readme.split('\n')
+  const marker = lines.findIndex((line) => line.trim() === '<!-- about:end -->')
+  const heading = lines.findIndex((line, i) => i > marker && line.startsWith('## '))
+  return lines
+    .slice(marker + 1, heading === -1 ? undefined : heading)
+    .filter((line) => !/^\s*(<|!\[)/.test(line))
+    .join('\n')
+}
+
+/** Everything from the first `## ` heading to the end. */
+export function belowOpening(readme: string): string {
+  const at = readme.search(/^## /m)
+  return at === -1 ? '' : readme.slice(at)
+}
 
 const attribute = (tag: string, name: string): string | undefined => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1]
 
@@ -66,18 +86,45 @@ export function checkReadme(readme: string, exists: (path: string) => boolean): 
   const problems = pictureProblems(readme, exists)
   if (/^\s*(`{3,}|~{3,})/m.test(readme))
     problems.push('README.md: holds a fenced block: say it in words, or link to the page that shows it.')
-  const words = wordCount(readme)
-  if (words >= WORD_LIMIT) problems.push(`README.md: ${words} words, the limit is under ${WORD_LIMIT}.`)
+  const opening = wordCount(openingOf(readme))
+  if (opening > OPENING_LIMIT)
+    problems.push(
+      `README.md: the opening has ${opening} words, the limit is ${OPENING_LIMIT}: move the rest below a heading.`,
+    )
+  const words = wordCount(belowOpening(readme))
+  if (words > WORD_LIMIT)
+    problems.push(
+      `README.md: ${words} words from the first heading on, the limit is ${WORD_LIMIT}: move the rest to the docs.`,
+    )
   for (const target of new Set(localTargets(readme)))
     if (!exists(target)) problems.push(`README.md: links to ${target}, which does not exist.`)
   return problems
 }
 
+/** The figures the opening states by hand (Issues filed, closed, median time) held against `docs/results.json`, so a refresh of the snapshot fails here until the line is edited. */
+export function openingFigureProblems(readme: string, results: Results): string[] {
+  const opening = openingOf(readme)
+  const cycle = results.kpis.cycle_p50?.value ?? null
+  const wanted = [`${number(results.filed)} Issues filed`, `${number(results.closed)} closed`]
+  if (cycle !== null) {
+    wanted.push(`median ${duration(cycle)}`)
+  } else if (/\bmedian\b/.test(opening)) {
+    return [
+      'README.md: the opening states a median, docs/results.json has none (cycle_p50 is not measured): take it out.',
+    ]
+  }
+  return wanted
+    .filter((text) => !new RegExp(`(?<![\\d,])${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(opening))
+    .map((text) => `README.md: the opening does not say "${text}", the figure of docs/results.json: edit the line.`)
+}
+
 export const ROOT = join(import.meta.dir, '..')
 
 if (import.meta.main) {
-  const problems = checkReadme(readFileSync(join(ROOT, 'README.md'), 'utf8'), (p) => existsSync(join(ROOT, p)))
+  const readmeText = readFileSync(join(ROOT, 'README.md'), 'utf8')
+  const problems = checkReadme(readmeText, (p) => existsSync(join(ROOT, p)))
   const results = JSON.parse(readFileSync(join(ROOT, 'docs/results.json'), 'utf8')) as Results
+  problems.push(...openingFigureProblems(readmeText, results))
   for (const page of RESULT_PAGES) problems.push(...checkResults(page, readFileSync(join(ROOT, page), 'utf8'), results))
   for (const line of problems) console.error(line)
   if (problems.length) process.exit(1)

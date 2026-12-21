@@ -37,11 +37,11 @@ export const ROOT = join(import.meta.dir, '..')
 /** The pages that carry the block, from the repo root. */
 export const RESULT_PAGES = ['README.md', 'docs/guide/README.md'] as const
 
-const number = (n: number): string => n.toLocaleString('en-US')
+export const number = (n: number): string => n.toLocaleString('en-US')
 const percent = (share: number): string => `${(share * 100).toFixed(1)} %`
 const utc = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
 const hours = (ms: number): string => `${(ms / 3_600_000).toFixed(1)} h`
-const duration = (ms: number): string => (ms < 3 * 3_600_000 ? `${Math.round(ms / 60_000)} minutes` : hours(ms))
+export const duration = (ms: number): string => (ms < 3 * 3_600_000 ? `${Math.round(ms / 60_000)} minutes` : hours(ms))
 
 /** A KPI's figure in words; one with no figure is stored as null and reads as not measured, never as zero. */
 const shown = (kpi: KpiFigure, show: (value: number) => string): string =>
