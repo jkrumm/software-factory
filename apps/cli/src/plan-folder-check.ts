@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
-import { type PlanRow, YAML_OPTIONS } from '@software-factory/contract/plan'
+import { findCycle, type PlanRow, YAML_OPTIONS } from '@software-factory/contract/plan'
 import {
   doneSchemaOf,
   MISPLACED_ROW,
@@ -144,13 +144,19 @@ function unnamedFolders(files: ReadonlyMap<string, string>, root: string): PlanP
     .map((folder) => ({ file: join(folder, 'plan.md'), level: ALL_MISSING_LEVEL, message: UNNAMED }))
 }
 
-/** What a `plan.md` lacks of name, about and outcome. Only a plan with an open row file is asked: a done one is history. */
+/**
+ * What a `plan.md` lacks of name, about and outcome. A later plan is always asked; any other only with an open row file: a
+ * done one is history.
+ */
 function namingProblems(path: string, front: PlanMdFront, files: readonly string[]): PlanProblem[] {
-  if (!files.some((other) => dirname(other) === dirname(path) && /\.ya?ml$/.test(other))) return []
+  const later = front.later !== undefined
+  if (!later && !files.some((other) => dirname(other) === dirname(path) && /\.ya?ml$/.test(other))) return []
   const fields = ['name', 'about', 'outcome'] as const
   const named = fields.filter((field) => front[field] !== undefined)
   if (named.length === 0) {
-    return [{ file: path, level: ALL_MISSING_LEVEL, message: UNNAMED }]
+    return later
+      ? [{ file: path, level: 'error', message: 'a later plan names name, about and outcome' }]
+      : [{ file: path, level: ALL_MISSING_LEVEL, message: UNNAMED }]
   }
   const problems: PlanProblem[] = []
   if (named.length < fields.length) {
@@ -163,6 +169,39 @@ function namingProblems(path: string, front: PlanMdFront, files: readonly string
       file: path,
       level: 'error',
       message: 'outcome is one sentence: this holds more than one, or a line break',
+    })
+  return problems
+}
+
+/** What the `later.after` of the folder's plans names wrongly: the plan itself, a cycle, a plan that is not there. */
+function laterProblems(
+  plans: ReadonlyMap<string, { file: string; front: PlanMdFront | null }>,
+  project: string,
+): PlanProblem[] {
+  const problems: PlanProblem[] = []
+  const edges = new Map<string, string[]>()
+  for (const [name, { file, front }] of plans) {
+    const own: string[] = []
+    for (const [i, ref] of (front?.later?.after ?? []).entries()) {
+      const [owner, plan = ''] = ref.split('/')
+      if (owner !== project) continue
+      const at = ['later', 'after', i]
+      if (plan === name)
+        problems.push({ file, level: 'error', message: `later.after names the plan itself: ${ref}`, at })
+      else if (!plans.has(plan))
+        problems.push({ file, level: 'warning', message: `later.after names ${ref}, which has no plan.md here`, at })
+      else own.push(plan)
+    }
+    edges.set(name, own)
+  }
+  const cycle = findCycle(edges)
+  const first = plans.get(cycle?.[0] ?? '')
+  if (cycle && first)
+    problems.push({
+      file: first.file,
+      level: 'error',
+      message: `later.after forms a cycle: ${cycle.join(' -> ')}`,
+      at: ['later', 'after'],
     })
   return problems
 }
@@ -192,14 +231,23 @@ export async function checkFolder(input: {
   })
   // one plan.md a plan: each is parsed alone, as the parser reads one plan's
   const planMds = [...files].filter(([path]) => isPlanMd(path))
+  const parsedMds = planMds.map(([path, text]) => ({
+    path,
+    ...parsePlanFolder({ files: new Map([[path, text]]) }),
+  }))
+  const plans = new Map(
+    parsedMds
+      .filter(({ path }) => dirname(path) !== target.root)
+      .map(({ path, plan }) => [basename(dirname(path)), { file: path, front: plan?.front ?? null }]),
+  )
   const found = [
     ...misplaced,
     ...folder.problems,
     ...unnamedFolders(files, target.root),
-    ...planMds.flatMap((entry) => {
-      const { plan, problems } = parsePlanFolder({ files: new Map([entry]) })
-      return plan === null ? problems : [...problems, ...namingProblems(entry[0], plan.front, [...files.keys()])]
-    }),
+    ...parsedMds.flatMap(({ path, plan, problems }) =>
+      plan === null ? problems : [...problems, ...namingProblems(path, plan.front, [...files.keys()])],
+    ),
+    ...laterProblems(plans, project),
   ]
   const scope = target.plan === null ? '' : `${target.plan}${sep}`
   const place = (level: PlanProblem['level']) =>

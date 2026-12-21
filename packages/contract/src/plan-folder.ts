@@ -191,6 +191,33 @@ export const PlanChunks = z
   })
 export type PlanChunks = z.output<typeof PlanChunks>
 
+const Month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "a month like '2027-03'")
+
+/** The months a later plan aims at: a target, never a gate. */
+export const LaterWindow = z
+  .strictObject({ from: Month, to: Month.optional() })
+  .refine(({ from, to }) => to === undefined || to >= from, { path: ['to'], message: '`to` is not before `from`' })
+export type LaterWindow = z.output<typeof LaterWindow>
+
+/** A plan as another plan names it: `<project>/<plan>`. */
+export const PlanRef = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,160}\/[a-z0-9][a-z0-9-]*$/, "a plan like 'software-factory/demo'")
+export type PlanRef = z.output<typeof PlanRef>
+
+/** What says a plan is later, and what it waits for; an empty block says only that. */
+export const PlanLater = z.strictObject({
+  window: LaterWindow.optional(),
+  when: z.string().trim().min(1).max(200).optional(),
+  after: z
+    .array(PlanRef)
+    .min(1)
+    .max(5)
+    .refine((refs) => new Set(refs).size === refs.length, 'names each plan once')
+    .optional(),
+})
+export type PlanLater = z.output<typeof PlanLater>
+
 /** The frontmatter of `plan.md`; its body is free text. */
 export const PlanMdFront = z.strictObject({
   product: z.string().trim().min(1).max(100),
@@ -219,6 +246,8 @@ export const PlanMdFront = z.strictObject({
     .optional(),
   /** readable names for groups of row-key segments (the second segment of a key is its chunk): `Launch: [v1, cutover]` */
   chunks: PlanChunks.optional(),
+  /** the plan is not being built yet */
+  later: PlanLater.optional(),
 })
 export type PlanMdFront = z.output<typeof PlanMdFront>
 

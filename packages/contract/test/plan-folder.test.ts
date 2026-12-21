@@ -275,6 +275,27 @@ describe('parsePlanFolder', () => {
       expect(parsePlanMd(md(bad)).ok).toBe(false)
   })
 
+  test('later: empty, a window and a full block parse; past their limits they are refused', () => {
+    const md = (later: string) => `---\nproduct: p\ntitle: T\nlater: ${later}\n---\n`
+    for (const good of [
+      '{}',
+      '{window: {from: 2027-03}}',
+      "{window: {from: 2027-03, to: 2027-03}, when: 'after the launch', after: [software-factory/demo, a/b]}",
+    ])
+      expect(parsePlanMd(md(good)).ok).toBe(true)
+    for (const bad of [
+      '{window: {from: 2027-13}}',
+      '{window: {from: 2027-03-01}}',
+      '{window: {from: 2027-03, to: 2027-02}}',
+      '{after: [a/1, a/2, a/3, a/4, a/5, a/6]}',
+      '{after: [a/b, a/b]}',
+      '{after: []}',
+      `{when: ${'x'.repeat(201)}}`,
+      '{someday: true}',
+    ])
+      expect(parsePlanMd(md(bad)).ok).toBe(false)
+  })
+
   test('a row is a read when it measures or came from the read template', () => {
     const read = (extra: Partial<PlanRowFile>) => isReadRow({ title: 'A row', facts: {}, ...extra })
     expect(read({ measures: 'lead time after 7 days' })).toBe(true)

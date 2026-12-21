@@ -107,8 +107,9 @@ unknown fields are refused, and a file is at most 64 KiB.
 
 `plan.md` starts with a frontmatter between two `---` lines: `product`, `title`, and optionally `name` (one to three
 words, at most 40 characters), `about` (the projects the plan builds, 1 to 10), `outcome` (at most 200 characters),
-`concept` (where the concept lives), `appetite` (`{usd, days}`), `decided` (a list of `{date, words}`) and `chunks`. A
-plan with an open row file writes all of `name`, `about` and `outcome`, or none. The body is free text.
+`concept` (where the concept lives), `appetite` (`{usd, days}`), `decided` (a list of `{date, words}`), `chunks` and
+`later` ("A later plan"). A plan with an open row file writes all of `name`, `about` and `outcome`, or none. The body is
+free text.
 
 `chunks` names the chunks of a plan. A row's chunk is the second segment of its key (`ag-eff-spike` is in chunk `eff`); `chunks` maps a readable name to the segments it holds, for example `Launch: [v1, cutover, release]`, and a segment no entry names is its own chunk, named by the segment. A segment in two chunks, or a name with no segment, is a `factory plan check` error. The server stores the map with the plan and serves it in `plan show` (`chunks`, by plan folder) and `read plan-graph`; `read plan-roadmap` counts each chunk's rows done of total (no screen draws it yet). A plan's `title` is stored too and named in that read.
 
@@ -187,7 +188,7 @@ The facts are a skeleton: fill each `<...>` before the plan lands.
 takes `docs/plan` when it exists, else `docs/plan.yaml`. It checks the `docs/plan.yaml` beside the folder too (its warnings print only when the whole folder is checked), and ends
 with `ok: <path>, <n> rows, <m> done`, then the seat estimate of each plan's open rows (`seats (plan <plan>)`, the lines below). Every error of the folder prints, in whatever plan it sits; a reference to a row it
 cannot find is a warning, since the row's plan may not be merged yet. It expects `name`, `about` and `outcome` in the
-`plan.md` of any plan with an open row file. A plan with none of the three is an error, as is one with some but not all, or an outcome of more than one sentence. A plan with no open row file is not asked.
+`plan.md` of any plan with an open row file and of any later plan. A plan with none of the three is an error, as is one with some but not all, or an outcome of more than one sentence. A plan with no open row file that is not later is not asked.
 
 The server serves a folder row as it does a row of `docs/plan.yaml`, and `factory plan show` adds its plan and file. A folder
 has no row order, so folder rows file by plan, then key, after the file's own rows, each after the rows of the same pass it
@@ -199,6 +200,18 @@ with its days), `follows` and `supersedes` become the Issue's edges (source `fil
 says `waits for <project>:<key> to be filed (<why>)`, until the target files and the edge moves to its Issue (fail closed).
 A row with something a `docs/plan.yaml` row cannot say (a gate other than a date, `after` beside `needs`, an Issue wait) is
 filable once the rows it waits for are done, and its edges and gates hold its Issue from there.
+
+### A later plan
+
+A `later` block in a `plan.md` frontmatter says the plan is not being built yet. The folder stays the same through promotion, and only that block changes.
+
+| Field | Value |
+|-|-|
+| `window` | `{from, to}` months as `YYYY-MM`; `to` is optional and not before `from`. A target, never a gate. |
+| `when` | What has to be true first, at most 200 characters. |
+| `after` | 1 to 5 plans it comes after, each once, as `<project>/<plan>`. |
+
+Every field is optional, so `later: {}` is a whole block. `factory plan check` requires `name`, `about` and `outcome` of a later plan, with or without an open row file. It refuses an `after` that names the plan itself or forms a cycle among the folder's plans, and warns about one of this project with no `plan.md` in the folder. The server does not act on the block yet; that arrives with plan row `rm-phase`.
 
 ### Filing at merge
 
