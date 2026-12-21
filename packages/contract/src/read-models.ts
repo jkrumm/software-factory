@@ -293,8 +293,8 @@ export const FlowModel = z
 export type FlowModel = z.infer<typeof FlowModel>
 
 /**
- * The windows and buckets of the flow trend: 24 hours by the hour or by 20 minutes, 7 days by the hour, 30 days by the day or
- * by 3 hours. The finer pair is the Pulse's activity chart; the coarser one each window's default.
+ * The windows and buckets of the flow trend: 24 hours by the hour or by 20 minutes, 7 days by the hour or by 3 hours, 30 days by
+ * the day or by 3 hours. The Pulse's activity chart reads 24 hours by the hour, 7 days in 3 hours and 30 days by the day.
  */
 export const FLOW_TREND_RANGES = [
   { window: '24h', bucket: 'hour' },
@@ -341,7 +341,7 @@ export const FlowTrendSeries = z
         waiting: FlowTrendPoint,
         /** a lead works on it, the watch included: the Pulse's Running */
         withLead: FlowTrendPoint,
-        /** Not started without the Issues of a project drained now: the filed work a lead may take, the Pulse's Up next over time */
+        /** Not started without the Issues of a project drained now: the filed work a lead may take, the Pulse's Not started over time */
         startable: FlowTrendPoint,
         /** Issues closed done or healed inside the bucket */
         shipped: z.number().int().min(0),

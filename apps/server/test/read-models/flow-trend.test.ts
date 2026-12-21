@@ -102,6 +102,9 @@ test('20-minute and 3-hour buckets sit on UTC multiples; the finer pairs are acc
   expect(FlowTrendQuery.safeParse({ window: '24h', bucket: '20m' }).success).toBe(true)
   expect(FlowTrendQuery.safeParse({ window: '30d', bucket: '3h' }).success).toBe(true)
   expect(FlowTrendQuery.safeParse({ window: '7d', bucket: '20m' }).success).toBe(false)
+  // the Pulse reads a week in 3-hour buckets: 56 of them
+  expect(FlowTrendQuery.safeParse({ window: '7d', bucket: '3h' }).success).toBe(true)
+  expect(bucketStarts(NOW, '7d', '3h')).toHaveLength(56)
 })
 
 test('shipped counts each close inside its bucket and none outside the window', () => {

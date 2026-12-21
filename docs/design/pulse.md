@@ -9,7 +9,7 @@ needs him. It is a condensed view he keeps open on a landscape tablet and the de
 - Answer at rest: the runway's Runs dry in figure with its verdict (Supplied, or Under a day), and Not started in Activity over time.
 - Rows: a bucket of time (Activity); a project with work filed (Runway); a plan a lead builds (Building); a plan built or
   finished (Done); one act or hold of his (Needs you).
-- Measures: the runway in hours or days, leads at work, Issues shipped (24 h, per bucket, per day), Issues up next; build
+- Measures: the runway in hours or days, leads at work, Issues shipped (24 h, per bucket, per day), Issues not started; build
   rows done of all per plan.
 - Reference: one day of filed work, under which a project or the whole factory is the one to plan next; the mean of the
   full days before today for what shipped; the 24 h mean for leads at work.
