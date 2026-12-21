@@ -1583,6 +1583,20 @@ describe("a person's or an agent's signal", () => {
     expect(same).toMatchObject({ outcome: 'dropped' })
   })
 
+  test('an open bump of another version is neither amended nor shown to the workflow; a version-less ask still joins it', async () => {
+    done(await intake.receive(owner('Bump basalt-ui to 3.28.3')))
+    const other = done(await intake.receive(owner('Bump basalt-ui to 3.39.0')))
+    expect(triageCalls).toBe(0)
+    expect(other).toMatchObject({ outcome: 'filed', detail: 'new', issue: 'issue_2' })
+
+    const same = done(await intake.receive(owner('Bump basalt-ui to v3.28.3 now')))
+    expect(same).toMatchObject({ outcome: 'amended', issue: 'issue_1' })
+
+    done(await intake.receive(owner('Login page crashes on submit')))
+    const bare = done(await intake.receive(owner('Login page crashes on submit again')))
+    expect(bare).toMatchObject({ outcome: 'amended', issue: 'issue_3' })
+  })
+
   test('a down alert for a subject whose Issue closed goes to the workflow and can be dropped as settled', async () => {
     done(await intake.receive(down('kuma', 'api', 'e1')))
     done(await intake.receive(up('kuma', 'api', 'e2')))

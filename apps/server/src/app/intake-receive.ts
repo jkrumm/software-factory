@@ -185,7 +185,9 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     if (!kept.ok) return kept
     // A drill's failure joins only an open Issue of its own case, and the workflow is never asked about it: with none, it files its own.
     const drill = drillCaseOf(signal.title)
-    const open = drill === null ? kept.value : kept.value.filter((issue) => drillCaseOf(issue.title) === drill)
+    const ofCase = drill === null ? kept.value : kept.value.filter((issue) => drillCaseOf(issue.title) === drill)
+    // An open bump of another version is no match and no candidate, as for a closed one: a side naming no version agrees.
+    const open = ofCase.filter((issue) => sameVersions(signal.title, issue.title))
     const match = matchOpen(signal.title, open)
     let decision: Decision = { amend: match.kind === 'match' ? match.issue.id : null }
     if (drill === null && match.kind !== 'match') {
