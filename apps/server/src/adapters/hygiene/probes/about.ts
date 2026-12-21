@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { type AboutCheckout, type AboutEntry, aboutList, aboutRender } from '@software-factory/contract'
 import { parseProject, type ProjectFile } from '@software-factory/contract/project'
 import type { ProbeFinding } from '../../../domains/hygiene/hygiene-model.ts'
@@ -20,6 +20,8 @@ type About = NonNullable<ProjectFile['about']>
 export interface AboutOptions {
   /** what GitHub says of the repo's About box; the `gh` CLI by default */
   about?: AboutLookup
+  /** the repo roots (`FACTORY_REPO_ROOTS`) a used project's checkout is read from, the first one holding it; the directory beside the main checkout is the last */
+  roots?: readonly string[]
 }
 
 const readText = (file: string): string | undefined => {
@@ -45,17 +47,24 @@ function markersOf(readme: string | undefined): 'none' | 'pair' | 'lone' {
   return starts.length === 1 && ends.length === 1 && start && end && end.index > start.index ? 'pair' : 'lone'
 }
 
-/** The record of each project `uses` names, read from its checkout beside this repo's; a problem names what could not be read. */
+/**
+ * The record of each project `uses` names, read from its checkout in a repo root (the first root that holds one, as `factory about
+ * render` reads them) or beside this repo's main checkout; a problem names what could not be read.
+ */
 async function usedEntries(
   tools: Tools,
   path: string,
   uses: readonly string[],
+  roots: readonly string[],
 ): Promise<{ ok: true; entries: AboutEntry[] } | { ok: false; problems: string[] }> {
   const main = await mainCheckoutOf(tools, path)
   if (!main) return { ok: false, problems: ['the checkout has no main directory to read its siblings beside'] }
+  const bases = [...new Set([...roots.filter((root) => isAbsolute(root)), dirname(main)])]
   const checkouts = await Promise.all(
     uses.map(async (id): Promise<AboutCheckout[]> => {
-      const dir = join(dirname(main), id)
+      const dir =
+        bases.map((base) => join(base, id)).find((candidate) => existsSync(join(candidate, 'project.yaml'))) ??
+        join(dirname(main), id)
       const document = projectDocument(dir) as { about?: Record<string, unknown> } | null | undefined
       if (!document || typeof document.about !== 'object' || document.about === null) return []
       // only the sibling's own title, site and address are read: its parent and uses are its repo's to judge
@@ -124,7 +133,9 @@ export async function aboutProbe(tools: Tools, path: string, options: AboutOptio
   // README block and package fields: what `factory about render` would write
   const readme = readText(join(path, 'README.md'))
   const markers = markersOf(readme)
-  const siblings = about.uses.length ? await usedEntries(tools, path, about.uses) : { ok: true as const, entries: [] }
+  const siblings = about.uses.length
+    ? await usedEntries(tools, path, about.uses, options.roots ?? [])
+    : { ok: true as const, entries: [] }
   const rendered = siblings.ok
     ? aboutRender({
         checkout: {

@@ -202,6 +202,26 @@ describe('about probe', () => {
     expect(ok.findings.filter((f) => f.key === 'about:credit')).toEqual([])
   })
 
+  test('a used sibling under a second repo root is read: the credit kind is judged', async () => {
+    const about = record({ uses: ['lib'], credit: 'site/footer.html' })
+    const lib = record({ title: 'Library Title', group: 'stack' })
+    const dir = repo({ 'site/footer.html': '<footer>Built with Nothing</footer>' }, about)
+    // not beside the repo (the main checkout's directory holds none): only the second root has it
+    const second = join(base, `second-${++counter}`)
+    mkdirSync(join(second, 'lib'), { recursive: true })
+    writeFileSync(join(second, 'lib', 'project.yaml'), projectYaml('lib', lib))
+    const roots = [join(base, `first-${counter}`), second]
+    const out = await aboutProbe(tools, dir, { about: lookup(), roots })
+    expect(keys(out)).toEqual(['about:credit'])
+    expect(out.findings[0]?.lines[0]).toBe('credit: site/footer.html lacks "Library Title"')
+    expect(out.unjudged ?? []).not.toContain('about:credit')
+    const holds = repo({ 'site/footer.html': '<footer>Built with Library Title</footer>' }, about)
+    const heldRoots = [join(base, `held-${counter}`), join(base, `held-second-${counter}`)]
+    mkdirSync(join(heldRoots[1] as string, 'lib'), { recursive: true })
+    writeFileSync(join(heldRoots[1] as string, 'lib', 'project.yaml'), projectYaml('lib', lib))
+    expect(keys(await aboutProbe(tools, holds, { about: lookup(), roots: heldRoots }))).toEqual([])
+  })
+
   test('a used project with no checkout beside the repo leaves the credit, README and package unjudged', async () => {
     const about = record({ uses: ['lib'], credit: 'footer.html' })
     const out = await aboutProbe(tools, repo({ 'footer.html': 'x' }, about), { about: lookup() })
