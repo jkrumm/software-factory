@@ -15,13 +15,15 @@ else
   files=$(cd tests && find . -name '*.test.ts' -not -path '*/node_modules/*' | sed 's#^\./#./tests/#' | sort)
 fi
 
-serial_names=$(grep -v '^#' "$serial_list" | grep -v '^[[:space:]]*$' | sed 's#^#./tests/#')
+serial_entries=$(grep -v '^#' "$serial_list" | grep -v '^[[:space:]]*$')
+serial_names=$(printf '%s\n' "$serial_entries" | sed 's#^#./tests/#')
 while IFS= read -r entry; do
-  if [ ! -f "$entry" ]; then
-    echo "$serial_list names $entry, which does not exist: fix or remove the line" >&2
+  [ -z "$entry" ] && continue
+  if [ ! -f "tests/$entry" ]; then
+    echo "$serial_list names tests/$entry, which does not exist: fix or remove the line" >&2
     exit 1
   fi
-done <<< "$serial_names"
+done <<< "$serial_entries"
 
 parallel_files=()
 serial_files=()
