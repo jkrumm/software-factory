@@ -800,6 +800,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         io.err(`factory: "${name}" ended on ${hostName(host)} (exit ${ran.exit})\n`)
         return ran.exit
       }
+      io.err(`factory: "${name}" left ${hostName(host)}; back in the line\n`)
       // Back to the line at its old place (`notOn`); the wait counted for the next run starts again here.
       confirming = typeof ran === 'object' ? { host, red: ran } : null
       placementFault = ran === 'fault'
