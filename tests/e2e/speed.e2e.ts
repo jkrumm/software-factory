@@ -39,13 +39,26 @@ test('Needs you holds its skeleton until the data arrives, and never says the Co
 })
 
 test('an answer that does not match this bundle shows the skeleton, not the update banner', async ({ page }) => {
+  // the screen waits UPDATE_STALL_MS (20 s) for a new bundle before it says the Console is old: the page's clock is driven here
+  await page.clock.install()
   await page.route('**/v1/needs', (route) => route.fulfill({ json: { at: 5, items: 'nothing', counts: null } }))
+  const answered = page.waitForResponse('**/v1/needs')
   await page.goto('/needs-you')
+  await answered
+  // two frames: the page has read the answer and holds the wait, and its 20 s have begun
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  // from here only this test moves the page's clock: 1 s now and 15 s below, so a loaded host has 4 s of real time before it reaches the 20 s
+  await page.clock.pauseAt(new Date(Date.now() + 1_000))
   await expect(busy(page).first()).toBeVisible()
-  await page.waitForTimeout(1500)
+  await page.clock.fastForward(15_000)
   await expect(busy(page).first()).toBeVisible()
   await expect(page.getByText(BANNER)).toHaveCount(0)
   await expect(page.getByText('Loading', { exact: true })).toHaveCount(0)
+  // the wait does end: the same clock then shows the words, so the checks above were looking at the wait
+  await expect(async () => {
+    await page.clock.fastForward(1_000)
+    await expect(page.getByText(BANNER)).toBeVisible({ timeout: 500 })
+  }).toPass()
 })
 
 test('a server that only added a field is read as it is: the content shows, no update is waited for', async ({

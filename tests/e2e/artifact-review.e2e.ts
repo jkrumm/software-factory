@@ -388,11 +388,18 @@ test('links in an HTML artifact work through the page: the frame has no network'
   // evaluate counts as a gesture, so the script posts after the transient activation (5 s) has run out.
   let opened = 0
   context.on('page', () => (opened += 1))
+  // counts the link messages that reach the page; added after the page's own listener, so it runs once that has answered
+  await page.evaluate(
+    "window.linkMessages = 0; addEventListener('message', (event) => { if (event.data?.type === 'factory.link') window.linkMessages += 1 })",
+  )
   const sameOrigin = `${new URL(page.url()).origin}/issues/1`
   await inner.evaluate(
     `setTimeout(() => { parent.postMessage({ type: 'factory.link', href: ${JSON.stringify(EXTERNAL_URL)} }, '*'); parent.postMessage({ type: 'factory.link', href: ${JSON.stringify(sameOrigin)} }, '*') }, 5500)`,
   )
-  await page.waitForTimeout(6500)
+  // waitForFunction polls inside the page: a poll by evaluate would be a gesture and renew the activation under test
+  await page.waitForFunction(() => (window as unknown as { linkMessages: number }).linkMessages === 2, undefined, {
+    timeout: 15_000,
+  })
   expect(opened).toBe(0)
   expect(page.url()).toBe(origin)
 

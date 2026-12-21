@@ -1,6 +1,7 @@
 import type { Frame, Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
+import { settled } from './settled.ts'
 
 /**
  * A new comment marks its passage in the artifact, in a Markdown page and in an HTML artifact's frame: at once, after the
@@ -172,9 +173,8 @@ test('Markdown: a new comment marks its passage at once, after the read-back and
 
   for (const passage of MARKDOWN_PASSAGES) {
     const at = await page.evaluate<{ x: number; y: number }>(SPOT('annotation', passage.key))
-    // the smooth scroll of a card is not in play here: the passage is brought to the middle at once
-    await page.waitForTimeout(500)
-    const spot = await page.evaluate<{ x: number; y: number }>(SPOT('annotation', passage.key))
+    // the passage rests where it is clicked: the scroll that brought it has ended
+    const spot = await settled(() => page.evaluate<{ x: number; y: number }>(SPOT('annotation', passage.key)))
     await page.mouse.click(spot.x || at.x, spot.y || at.y)
     await expect(editForm(page).getByRole('textbox', { name: 'Comment' })).toHaveValue(passage.comment)
     // the passage clicked is the one painted as active
@@ -214,11 +214,14 @@ test('HTML: a new comment marks its passage at once, after the read-back and aft
   const iframe = page.locator('iframe[title="Artifact"]')
   for (const passage of HTML_PASSAGES) {
     await frame.evaluate(SPOT('factory', passage.key))
-    await page.waitForTimeout(800)
-    const [spot, box] = await Promise.all([
-      frame.evaluate<{ x: number; y: number }>(SPOT('factory', passage.key)),
-      iframe.boundingBox(),
-    ])
+    // the passage and the frame rest where they are read: the scroll that brought the passage has ended
+    const { spot, box } = await settled(async () => {
+      const [at, frameBox] = await Promise.all([
+        frame.evaluate<{ x: number; y: number }>(SPOT('factory', passage.key)),
+        iframe.boundingBox(),
+      ])
+      return { spot: at, box: frameBox }
+    })
     if (!box) throw new Error('no frame box')
     const at = { x: box.x + spot.x, y: box.y + spot.y }
     // the frame reads the point on each mouse move, so a move made before it was ready is made again

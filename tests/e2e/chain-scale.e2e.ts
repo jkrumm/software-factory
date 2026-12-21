@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
+import { settled } from './settled.ts'
 import { scaleModel, SCALE_PROJECT } from './seed-scale-chain.ts'
 
 /**
@@ -166,7 +167,15 @@ for (const variant of VARIANTS) {
       // below the list's breakpoint the graph is hidden: open the group by its button in whichever is shown
       await page.locator(`${FIRST_STEP} button`).dispatchEvent('click')
       await expect(page.getByRole('button', { name: 'Fold all' })).toBeVisible()
-      await page.waitForTimeout(300)
+      // the nodes have come to rest where the opened group put them
+      await settled(() =>
+        drawn.evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const box = node.getBoundingClientRect()
+            return [box.x, box.y, box.width, box.height]
+          }),
+        ),
+      )
       await shot('opened')
     })
   })

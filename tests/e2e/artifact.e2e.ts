@@ -296,7 +296,7 @@ test.describe('an HTML artifact', () => {
         // The probe's document leaves 400 ms after its report, and this one's meta refresh takes it too: a loaded host looks
         // later than that, so the page keeps the report the probe posts to it.
         await page.addInitScript(
-          "addEventListener('message', (event) => { if (event.data?.type === 'probe.report') window.probeReport = event.data.report })",
+          "addEventListener('message', (event) => { if (event.data?.type === 'probe.report') window.probeReport = event.data.report }); window.refused = []; addEventListener('securitypolicyviolation', (event) => window.refused.push(event.blockedURI))",
         )
         await page.goto(`/artifacts/${report}`)
         const reported = () => page.evaluate<string>("window.probeReport ?? ''")
@@ -307,8 +307,9 @@ test.describe('an HTML artifact', () => {
         expect(result.fetch).not.toBe('sent')
         expect(result.xhr).not.toBe('sent')
         expect(result.websocket).not.toBe('sent')
-        // the probe then navigates the frame away; give every attempt time to arrive
-        await page.waitForTimeout(1500)
+        // the probe then navigates the frame away (and a meta refresh does too): the page refuses it, naming the target's origin,
+        // so the attempt has reached the browser's check by then
+        await expect.poll(() => page.evaluate<string[]>('window.refused')).toContain(target.url)
         expect(target.hits).toEqual([])
         expect(await detail(apiUrl, report)).toMatchObject({ annotations: [], unanchored: [], verdicts: [] })
       } finally {
@@ -395,8 +396,12 @@ test.describe('an HTML artifact', () => {
     await page.goto(`/artifacts/${report}`)
     await expect(page.getByRole('heading', { level: 1, name: 'The launch report' })).toBeVisible()
     // from the page itself, not the frame: not the frame's window, so it is ignored
+    // a listener added now runs after the page's own, so the message has been answered when it counts
+    await page.evaluate(
+      "window.forged = 0; addEventListener('message', (event) => { if (event.data?.quote === 'forged') window.forged += 1 })",
+    )
     await page.evaluate("window.postMessage({ type: 'factory.select', quote: 'forged', path: '' }, '*')")
-    await page.waitForTimeout(300)
+    await expect.poll(() => page.evaluate('window.forged')).toBe(1)
     await expect(page.getByRole('form', { name: 'Comment on the selection' })).toHaveCount(0)
     expect(await detail(apiUrl, report)).toEqual(before)
   })
