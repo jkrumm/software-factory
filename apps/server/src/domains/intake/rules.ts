@@ -133,15 +133,33 @@ export const FINDING_PREFIX = 'finding:'
 export const findingKeyOf = (finding: LoopFinding, repo: string | null): Key =>
   key('finding', finding.loop, finding.class, repo ?? '-', finding.subject)
 
-/** The same ask under another day's words: the repo and the title lower-cased, digits and punctuation out. */
+const VERSION = /\bv?(\d+\.\d+\.\d+(?:-[0-9a-z][0-9a-z.]*)?)\b/giu
+
+/** The release versions a title names (`3.39.0`, `v1.2.3-rc.1`), lower-cased, without the `v`, sorted, each once. */
+export const versionsOf = (title: string): string[] => [
+  ...new Set([...title.matchAll(VERSION)].map((m) => (m[1] as string).toLowerCase())),
+].sort()
+
+/** A closed Issue can cover an ask only when they name the same versions; one that names none on either side agrees. */
+export const sameVersions = (a: string, b: string): boolean => {
+  const [x, y] = [versionsOf(a), versionsOf(b)]
+  return x.length === 0 || y.length === 0 || x.join(' ') === y.join(' ')
+}
+
+/**
+ * The same ask under another day's words: the repo and the title lower-cased, digits and punctuation out. A release
+ * version is kept: a bump to 3.39.0 is not the bump to 3.28.3.
+ */
 export function fingerprintOf(repo: string | null, title: string): string {
+  const versions = versionsOf(title)
   const normalized = title
     .toLowerCase()
+    .replace(VERSION, ' ')
     .replace(/[\p{N}\p{P}\p{S}]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
   return new Bun.CryptoHasher('sha256')
-    .update(`${repo ?? ''}\n${normalized}`)
+    .update(versions.length === 0 ? `${repo ?? ''}\n${normalized}` : `${repo ?? ''}\n${normalized}\n${versions.join(' ')}`)
     .digest('hex')
     .slice(0, 16)
 }

@@ -15,6 +15,7 @@ import {
   groupOf,
   matchOpen,
   overlap,
+  sameVersions,
   type Topology,
   workflowGroupOf,
 } from '../domains/intake/rules.ts'
@@ -73,7 +74,8 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     const closed = signal.repo
       ? await deps.openIssues.closedSince(signal.repo, new Date(clock.now().getTime() - SETTLED_WINDOW_MS), MAX_SETTLED)
       : ok<ClosedIssue[]>([])
-    const settled = closed.ok ? closed.value : []
+    // A closed bump of another version covers nothing: the ask names a version the closed Issue does not.
+    const settled = closed.ok ? closed.value.filter((issue) => sameVersions(signal.title, issue.title)) : []
     if (open.length === 0 && settled.length === 0) return null
     const asked = await withinWait(deps.triage.amendOrNew({ signal, candidates: open, settled }), settings.triageWaitMs)
     if (!asked?.ok) return null
