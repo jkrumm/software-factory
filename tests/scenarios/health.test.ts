@@ -134,8 +134,8 @@ test('with the database blocked, /health still answers within a second', async (
     locked()
     await released
   })
-  await Promise.race([lockTaken, held])
   try {
+    await Promise.race([lockTaken, held])
     await waitingOnLock()
     for (let i = 0; i < 5; i++) {
       const started = performance.now()
@@ -146,7 +146,10 @@ test('with the database blocked, /health still answers within a second', async (
     }
   } finally {
     release()
-    await held
-    await other.close()
+    try {
+      await held
+    } finally {
+      await other.close()
+    }
   }
 })
