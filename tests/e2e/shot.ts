@@ -1,6 +1,6 @@
 /**
  * `make shot [SHOT_ROUTES="/ /work"]`: the design round's shots over one seeded world. global-setup.ts boots it (the Console served
- * from apps/console/dist), then `basalt-ui shot <route…> --base <its url>` writes into apps/console/.shots/seeded, emptied first, so
+ * from apps/console/dist), then `basalt-ui shot <route…> --base <its url> --profile app` (four widths and the named `states` of .basalt/) writes into apps/console/.shots/seeded, emptied first, so
  * metrics.json and board.html hold the seeded data. The seeded world has no plan folder, so the shots go through a loopback proxy that
  * answers the plan roadmap with the e2e fixture (`roadmap-fixture.ts`) and forwards the rest: the Pulse's plan card shows plans, not its empty arm. Playwright resolves from the workspace: no symlink, no install in the app.
  */
@@ -36,6 +36,8 @@ try {
       './node_modules/.bin/basalt-ui',
       'shot',
       ...(routes.length ? routes : ['/']),
+      '--profile',
+      'app',
       '--base',
       proxy.url.origin,
       '--out',

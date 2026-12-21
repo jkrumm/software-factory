@@ -56,6 +56,15 @@
     "1280x800",
     "390x844"
   ],
+  "states": {
+    "work": { "address": "/work" },
+    "work-held": { "address": "/work?as=held", "from": "work" },
+    "work-chain": { "address": "/work?as=chain", "from": "work" },
+    "needs-you": { "address": "/needs-you" },
+    "needs-you-desk": { "address": "/needs-you?mode=desk", "from": "needs-you" },
+    "reading": { "address": "/reading" },
+    "reading-agent": { "address": "/reading?who=agent", "from": "reading" }
+  },
   "harnesses": [
     "claude-code"
   ],

@@ -13,7 +13,7 @@ help:
 	@echo "make guide-check  the guide (docs/guide): its own install, Basalt tokens current, pages and links into master (scripts/guide-links.ts), the VitePress build"
 	@echo "make test    the unit tests and the scenarios"
 	@echo "make e2e     build the Console and run its Playwright suite against a seeded server (tests/e2e; screenshots land in tests/e2e/out/screenshots)"
-	@echo "make shot  the design round's basalt-ui shot over one seeded world (apps/console/.shots/seeded; SHOT_ROUTES=\"/ /work\", default /)"
+	@echo "make shot  the design round's basalt-ui shot over one seeded world at 390, 1024, 1280 and 1800 wide plus the manifest's named states (apps/console/.shots/seeded; SHOT_ROUTES=\"/ /work\", default /); basalt-ui shot detect --out .shots/seeded in apps/console lists what moves between each pair"
 	@echo "make words  the words a person reads in the main area of each place at 1800x1200 over one seeded world (tests/e2e/words.ts; WORDS_ROUTES=\"/ /work\", default the five places)"
 	@echo "make demo    one Issue from filed to verified on fakes (no agw, terminal host or account; needs Bun, git and a local Postgres install): builds the Console, runs the real server on a private Postgres, prints each step and the Console address, stays up until interrupted (DEMO_ONCE=1 exits 0 once the Issue has closed done)"
 	@echo "make fmt     apply formatting"
