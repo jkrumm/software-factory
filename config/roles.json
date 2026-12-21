@@ -1,13 +1,13 @@
 {
   "roles": {
-    "lead": { "tier": "sonnet", "effort": "high" },
+    "lead": { "tier": "sonnet", "effort": "medium" },
     "light": { "tier": "haiku", "effort": "high" },
     "strong": { "tier": "opus", "effort": "high" },
-    "implementer": { "tier": "haiku", "effort": "high" },
+    "implementer": { "tier": "sonnet", "effort": "low" },
     "verifier": { "tier": "haiku", "effort": "high" },
     "Explore": { "tier": "haiku", "effort": "high" },
-    "member-queue-manager": { "tier": "opus", "effort": "high" },
-    "member-basalt-maintainer": { "tier": "sonnet", "effort": "high" },
+    "member-queue-manager": { "tier": "opus", "effort": "medium" },
+    "member-basalt-maintainer": { "tier": "sonnet", "effort": "medium" },
     "open-light": { "tier": "open-light", "effort": "high", "program": "opencode" },
     "open-lead": { "tier": "open-lead", "effort": "high", "program": "opencode" },
     "open-strong": { "tier": "open-strong", "effort": "high", "program": "opencode" }

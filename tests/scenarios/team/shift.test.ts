@@ -128,7 +128,7 @@ describe('a member tab', () => {
       '--model',
       'opus',
       '--effort',
-      'high',
+      'medium',
       '--strict-mcp-config',
       '--append-system-prompt-file',
       join(dir, 'team', `${MEMBER}.md`),
