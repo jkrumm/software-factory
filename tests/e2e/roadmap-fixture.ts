@@ -41,6 +41,10 @@ const plan = (
 export const roadmapOf = (now: number) => ({
   at: new Date(now).toISOString(),
   doneRecently: 3,
+  planned: [
+    { project: 'alpha', rows: 3 },
+    { project: 'quartz', rows: 2 },
+  ],
   recent: [
     {
       plan: 'alpha/search',

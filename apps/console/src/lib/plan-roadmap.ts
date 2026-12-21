@@ -1,4 +1,4 @@
-import type { PlanRoadmapEntry, PlanRoadmapModel } from '@software-factory/contract'
+import type { PlanRoadmapDone, PlanRoadmapEntry, PlanRoadmapMark, PlanRoadmapModel } from '@software-factory/contract'
 import { format } from './format.ts'
 
 const DAY = 86_400_000
@@ -143,3 +143,43 @@ export function doneRows(model: PlanRoadmapModel): DoneRow[] {
 /** The plans the owner paused: on neither table, counted under Building. */
 export const pausedCount = (model: PlanRoadmapModel): number =>
   model.entries.filter((entry) => entry.phase === 'paused').length
+
+/** What the plan panel opens: a plan with open rows, one that finished lately, or none of them. */
+export type PlanDetail = { kind: 'open'; entry: PlanRoadmapEntry } | { kind: 'done'; done: PlanRoadmapDone } | null
+
+export function planDetailOf(model: PlanRoadmapModel, plan: string): PlanDetail {
+  const entry = model.entries.find((one) => one.plan === plan)
+  if (entry) return { kind: 'open', entry }
+  const done = model.recent.find((one) => one.plan === plan)
+  return done ? { kind: 'done', done } : null
+}
+
+/** The plan's name for a row id, for the panel's title before its body reads. */
+export const planNameOf = (model: PlanRoadmapModel | undefined, plan: string): string => {
+  const found = model ? planDetailOf(model, plan) : null
+  if (!found) return plan
+  return found.kind === 'open' ? found.entry.name : found.done.name
+}
+
+/** One mark ahead of a plan in words: "Read the ledger: on 27 Dec", "Switch billing: needs you until 30 Dec, default switch". */
+export function markLine(mark: PlanRoadmapMark): string {
+  const when = mark.at ? dayWords(Date.parse(mark.at)) : null
+  if (mark.kind === 'owner') {
+    const fallback = mark.default ? `, default ${mark.default}` : ''
+    return `${mark.title}: needs you${when ? ` until ${when}${fallback}` : ''}`
+  }
+  if (mark.kind === 'date') {
+    if (when) return `${mark.title}: on ${when}`
+    return mark.days ? `${mark.title}: ${mark.days} days after its blocker closes` : `${mark.title}: no date yet`
+  }
+  const what = mark.kind === 'release' ? 'a release' : 'a pull request'
+  return `${mark.title}: after ${what}${mark.ref ? ` (${mark.ref})` : ''}${when ? `, ${when}` : ''}`
+}
+
+/** Where a plan stands, in the words of the two tables: Building, or the standing it has on Done. */
+export const standingWords = (entry: PlanRoadmapEntry): string =>
+  isBuilding(entry) ? 'Building' : entry.phase === 'paused' ? 'Paused by you' : DONE_WORDS[standingOf(entry)]
+
+/** The plan's last 14 days of shipped rows as points, the day as the label. */
+export const shippedPoints = (entry: PlanRoadmapEntry): { value: number; label: string }[] =>
+  entry.closed.map((one) => ({ value: one.rows, label: dayWords(Date.parse(one.day)) }))

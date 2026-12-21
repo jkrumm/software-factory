@@ -1,6 +1,16 @@
 import { expect, test } from 'bun:test'
 import type { PlanRoadmapEntry, PlanRoadmapModel } from '@software-factory/contract'
-import { buildingRows, doneRows, endAt, isBuilding, pausedCount } from '../src/lib/plan-roadmap.ts'
+import {
+  buildingRows,
+  doneRows,
+  endAt,
+  isBuilding,
+  markLine,
+  pausedCount,
+  planDetailOf,
+  planNameOf,
+  standingWords,
+} from '../src/lib/plan-roadmap.ts'
 
 const NOW = Date.parse('2026-12-09T12:00:00Z')
 
@@ -35,6 +45,7 @@ const model = (entries: PlanRoadmapEntry[], recent: PlanRoadmapModel['recent'] =
   at: new Date(NOW).toISOString(),
   doneRecently: recent.length,
   recent,
+  planned: [],
   entries,
   folded: { count: 0, items: [], next: null, plans: [] },
 })
@@ -111,4 +122,35 @@ test('Done lists the finished plans latest first, then the open ones by their ne
 
 test('the paused plans are counted for the footer', () => {
   expect(pausedCount(model([entry(), entry({ phase: 'paused', state: 'paused' })]))).toBe(1)
+})
+
+test('the panel finds an open plan, then a finished one, else none; its title is the plan name', () => {
+  const m = model(
+    [entry({ plan: 'app/open', name: 'Open' })],
+    [{ plan: 'app/old', product: 'app', name: 'Old', outcome: null, shipped: 2, at: '2026-12-01T10:00:00Z' }],
+  )
+  expect(planDetailOf(m, 'app/open')?.kind).toBe('open')
+  expect(planDetailOf(m, 'app/old')?.kind).toBe('done')
+  expect(planDetailOf(m, 'app/none')).toBeNull()
+  expect(planNameOf(m, 'app/old')).toBe('Old')
+  expect(planNameOf(undefined, 'app/x')).toBe('app/x')
+})
+
+test("a mark says its title and when; the standing uses the tables' words", () => {
+  expect(markLine(dateMark('2026-12-27T00:00:00Z'))).toBe('Read it: on 27 Dec')
+  expect(
+    markLine({
+      kind: 'owner',
+      row: 'a',
+      title: 'Ship it',
+      at: '2026-12-30T00:00:00Z',
+      days: null,
+      ref: null,
+      default: 'yes',
+    }),
+  ).toBe('Ship it: needs you until 30 Dec, default yes')
+  expect(standingWords(entry())).toBe('Building')
+  expect(standingWords(entry({ phase: 'proving', state: 'waiting_for_date' }))).toBe('Proving')
+  expect(standingWords(entry({ state: 'runs_dry' }))).toBe('Stalled')
+  expect(standingWords(entry({ phase: 'paused', state: 'paused' }))).toBe('Paused by you')
 })

@@ -5,7 +5,6 @@ import { Page, PageHeader } from '@/components/page'
 import { Activity } from '@/components/pulse/activity'
 import { Building } from '@/components/pulse/building'
 import { Done } from '@/components/pulse/done'
-import { PlanMore } from '@/components/pulse/plan-more'
 import { Runway } from '@/components/pulse/runway'
 import { WaitsOnYou } from '@/components/pulse/waits-on-you'
 import { pulseFilters, pulseSearch } from '@/lib/filters'
@@ -26,8 +25,7 @@ export const Route = createFileRoute('/')({
 })
 
 /**
- * The home screen, the factory at a glance (`docs/design/pulse.md`): the one act it asks of him when the work runs low, then
- * four blocks: Activity (what happened over time), Runway (how long the work lasts, overall and per project), Building (the
+ * The home screen, the factory at a glance (`docs/design/pulse.md`): four blocks: Activity (what happened over time), Runway (how long the work lasts, overall and per project), Building (the
  * plans a lead still builds) and Done (the plans built or finished), with what needs him beside them. The window class picks
  * the composition: the desk puts Activity, Building and Done on the left and Runway over his list on the right; the tablet
  * and the phone stack them, his list first. Every block reads and refreshes on its own; the page writes nothing.
@@ -50,12 +48,11 @@ function Pulse() {
       <Page fluid>
         {header}
         <div className="flex flex-col gap-3">
-          <PlanMore />
           <WaitsOnYou now={now} />
           <Runway />
           <Activity />
           <Building now={now} />
-          <Done />
+          <Done now={now} />
         </div>
       </Page>
     )
@@ -64,12 +61,11 @@ function Pulse() {
     <Page fluid>
       {header}
       <div className="flex flex-col gap-3">
-        <PlanMore />
         <div className="grid grid-cols-12 items-start gap-3">
           <div data-testid="pulse-main" className="col-span-6 flex min-w-0 flex-col gap-3">
             <Activity />
             <Building now={now} />
-            <Done />
+            <Done now={now} />
           </div>
           <div data-testid="pulse-lists" className="col-span-6 flex min-w-0 flex-col gap-3">
             <Runway />

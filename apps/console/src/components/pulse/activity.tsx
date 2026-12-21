@@ -3,6 +3,7 @@ import { CartesianChart, ChartCard } from 'basalt-ui/charts'
 import { filterSlot, spec } from 'basalt-ui/controls'
 import { shotState } from 'basalt-ui/data'
 import tokens from '@/basalt.tokens'
+import { SERIES } from '@/components/kit/series'
 import { bucketWords } from '@/lib/flow'
 import { pulseFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
@@ -12,14 +13,14 @@ import { useFlowTrend } from '@/queries/work'
 const one = (v: number): string => format.number(v, { maximumFractionDigits: 1 })
 
 const INFO = [
-  'Bars: Issues shipped in each bucket, on the right axis. Line: leads at work, the average over the bucket, on the left axis. Each axis runs to its own top, so both fill the chart.',
-  'Bars that stay high while the line drops: the leads finish fast. A line that stays high with low bars: the work is slow or stuck.',
+  'Left axis, Issues: the bars are what shipped in each bucket, the line the leads at work, its average over the bucket. Right axis: Up next, the filed Issues a lead may take, a drained project left out.',
+  'A planning session lifts Up next; how fast it falls back is how fast the leads work it off. Up next near zero while the bars stay high: the factory is running out of planned work.',
 ]
 
 /**
- * What the factory did over time: what shipped per bucket against how many leads worked. Each measure has its own axis, scaled
- * to its own top, so neither is pressed flat by the other. The window is the card's own (24 hours in 20 minutes, 7 days by the
- * hour, 30 days in 3 hours) and the address keeps it.
+ * What the factory did over time: what shipped per bucket and how many leads worked, on one axis of Issues, against how much
+ * filed work was up next, on its own axis. The window is the card's own (24 hours in 20 minutes, 7 days by the hour, 30 days
+ * in 3 hours) and the address keeps it.
  */
 export function Activity() {
   const [window] = useControl(pulseFilters.widget.activity.window)
@@ -28,8 +29,8 @@ export function Activity() {
   const points = query.data ? activityPoints(query.data) : undefined
   const shipped = points?.reduce((sum, p) => sum + p.shipped, 0) ?? null
   const perBucket = points && points.length > 0 && shipped !== null ? shipped / points.length : null
-  const shippedTicks = wholeTicks(Math.max(0, ...(points ?? []).map((p) => p.shipped)))
-  const leadTicks = wholeTicks(Math.max(0, ...(points ?? []).map((p) => p.running)))
+  const issueTicks = wholeTicks(Math.max(0, ...(points ?? []).flatMap((p) => [p.shipped, p.running])))
+  const nextTicks = wholeTicks(Math.max(0, ...(points ?? []).map((p) => p.startable)))
   return (
     // the card is as tall as the desk's upper half: the chart takes what the head and the figure leave
     <div data-testid="pulse-activity" data-shot="pulse-activity" className="h-112 min-w-0">
@@ -50,29 +51,19 @@ export function Activity() {
         chart={(box) =>
           points ? (
             <CartesianChart
-              label={`Issues shipped per ${BUCKET_WORD[bucket]} and leads at work, the last ${WINDOW_WORD[window]}`}
+              label={`Issues shipped per ${BUCKET_WORD[bucket]}, leads at work and the work up next, the last ${WINDOW_WORD[window]}`}
               height={box.height}
               data={points}
               x={{ value: (p) => p.at, format: (at) => bucketWords(+at, bucket) }}
-              y={{
-                title: 'Leads at work',
-                domain: { floor: 0, ceil: leadTicks.at(-1) ?? 1 },
-                ticks: leadTicks,
-              }}
-              y2={{
-                title: `Shipped per ${BUCKET_WORD[bucket]}`,
-                domain: { floor: 0, ceil: shippedTicks.at(-1) ?? 1 },
-                ticks: shippedTicks,
-              }}
+              y={{ title: 'Issues', domain: { floor: 0, ceil: issueTicks.at(-1) ?? 1 }, ticks: issueTicks }}
+              y2={{ title: 'Up next', domain: { floor: 0, ceil: nextTicks.at(-1) ?? 1 }, ticks: nextTicks }}
               naming="legend"
               series={[
                 {
                   mark: 'bar',
                   key: 'shipped',
-                  label: 'Shipped',
-                  axis: 'right',
-                  color: tokens.series.console.s3,
-                  opacity: () => 0.7,
+                  label: `Shipped per ${BUCKET_WORD[bucket]}`,
+                  color: SERIES.quiet,
                   y: (p) => p.shipped,
                 },
                 {
@@ -80,10 +71,17 @@ export function Activity() {
                   key: 'running',
                   label: 'Leads at work',
                   color: tokens.series.console.s1,
-                  weight: 'strong',
-                  area: 'fade',
                   format: one,
                   y: (p) => p.running,
+                },
+                {
+                  mark: 'line',
+                  key: 'startable',
+                  label: 'Up next',
+                  axis: 'right',
+                  color: tokens.series.console.s4,
+                  format: one,
+                  y: (p) => p.startable,
                 },
               ]}
             />

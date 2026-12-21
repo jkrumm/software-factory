@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { type PlanRoadmapModel, PulseModel } from '@software-factory/contract'
 import { isBuilding } from '../../apps/console/src/lib/plan-roadmap.ts'
-import { lowEndWords, planNext, runwayRows } from '../../apps/console/src/lib/runway.ts'
+import { lowEndWords, runwayRows } from '../../apps/console/src/lib/runway.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { manyPlansOf, routePlans } from './roadmap-fixture.ts'
@@ -46,8 +46,8 @@ test("the runway's figures say how long the work lasts, shipped in 24 h and what
   await expect(strip).toContainText(lowEndWords(runway.all))
   await expect(strip).toContainText(String(runway.shipped24h))
   await expect(strip).toContainText(String(runway.all.ready + runway.all.blocked))
-  // the act it asks for stands above it while the work lasts under a day
-  await expect(page.getByTestId('pulse-plan-more')).toHaveCount(planNext(runway.all) ? 1 : 0)
+  // the alert that asked for a plan is gone: Needs you carries a product that runs dry
+  await expect(page.getByTestId('pulse-plan-more')).toHaveCount(0)
 })
 
 test('at the desk Activity, Building and Done stand left of the runway and Needs you, with no page action', async ({
@@ -77,23 +77,32 @@ test('at the desk Activity, Building and Done stand left of the runway and Needs
 /** A line of Needs you: his own switches are not on it. */
 const isLine = (line: { kind: string }): boolean => !['switch', 'pause'].includes(line.kind)
 
-test('the runway table holds every project with work, the shortest first, and its two facts', async ({ page }) => {
+test('the runway table holds every project with work filed or planned, the soonest dry first, and its two facts', async ({
+  page,
+}) => {
   await routePlans(page)
   const read = page.waitForResponse((response) => response.url().endsWith('/v1/pulse'))
   await page.goto('/')
   const model = PulseModel.parse(await (await read).json()).runway
   const { dry, queued } = runwayRows(model)
   expect(queued.length).toBeGreaterThan(0)
+  // the fixture's roadmap plans rows for alpha and quartz: a project with nothing filed but rows planned is a row too
+  const planned = new Set(['alpha', 'quartz'])
+  const plannedOnly = dry.filter((p) => planned.has(p.project))
   const card = page.getByTestId('pulse-runway')
   const rows = card.locator('tbody tr')
-  await expect(rows).toHaveCount(queued.length)
-  for (const [index, project] of queued.entries()) await expect(rows.nth(index)).toContainText(project.project)
+  await expect(rows).toHaveCount(queued.length + plannedOnly.length)
+  for (const [index, project] of [...queued, ...plannedOnly].entries())
+    await expect(rows.nth(index)).toContainText(project.project)
+  await expect(card).toContainText('Runs dry in')
+  await expect(card).toContainText('Planned')
   const lows = queued.map((p) => p.days?.low ?? Infinity)
   expect(lows).toEqual([...lows].sort((a, b) => a - b))
-  // what waits for a date is in no row: quartz holds dated rows alone, and the footer counts them
+  // what waits for a date is in no runway: quartz holds dated rows alone, the footer counts them, its planned rows make it a row
   expect(model.projects.find((p) => p.project === 'quartz')).toMatchObject({ ready: 0, blocked: 0 })
+  await expect(rows.filter({ hasText: 'quartz' })).toHaveCount(1)
   await expect(card).toContainText('Projects with no work')
-  await expect(card).toContainText(String(dry.length))
+  await expect(card).toContainText(String(dry.length - plannedOnly.length))
   const dated = model.later.filter((one) => one.kind === 'date').length
   await expect(card).toContainText('Checks due later')
   await expect(card).toContainText(String(dated))
@@ -149,9 +158,17 @@ test('Building lists the plans a lead builds: name, product, built, in work and 
   await expect(launch).toContainText('5/8')
   await expect(launch).not.toContainText('No estimate')
   await expect(card).toContainText('Plans paused by you')
-  // the name opens the plan
-  await launch.getByRole('link', { name: 'Launch the export', exact: true }).click()
-  await expect(page).toHaveURL(/\/projects\/alpha\/plan$/)
+  // the row opens the plan beside the page: what it is for, its rows by where they stand, what lies ahead
+  await launch.click()
+  const detail = page.getByTestId('plan-detail')
+  await expect(detail).toBeVisible()
+  await expect(detail).toContainText('Customers export their data in one click')
+  await expect(detail).toContainText('5 of 8 build rows')
+  await expect(detail).toContainText('Schema')
+  await expect(detail.getByRole('link', { name: 'Every row of the plan' })).toHaveAttribute(
+    'href',
+    '/projects/alpha/plan',
+  )
 })
 
 test('Done lists the plans finished lately, latest first, then the ones built or set for a date by date', async ({
@@ -171,6 +188,9 @@ test('Done lists the plans finished lately, latest first, then the ones built or
   await expect(rows.filter({ hasText: 'A plan whose title' })).toContainText('Stalled')
   await expect(card).toContainText('Finished in 14 days')
   await expect(rows.filter({ hasText: 'Move the queue to the new broker' })).toHaveCount(0)
+  // a finished plan opens too, with when it finished and what it shipped
+  await rows.nth(0).click()
+  await expect(page.getByTestId('plan-detail')).toContainText('Issues shipped')
 })
 
 test('the roadmap reads the seeded world: a row for each plan of the live read', async ({ page, apiUrl }) => {

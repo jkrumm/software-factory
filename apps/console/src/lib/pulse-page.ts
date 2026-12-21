@@ -91,14 +91,17 @@ export interface ActivityPoint {
   running: number
   /** Issues closed done or healed in the bucket */
   shipped: number
+  /** Issues filed and not started, a drained project's left out, on average over the bucket: the Pulse's Up next over time */
+  startable: number
 }
 
-/** One point per bucket of the trend: the leads at work on average and what shipped in it. */
+/** One point per bucket of the trend: the leads at work and the work up next on average, and what shipped in it. */
 export const activityPoints = (series: FlowTrendSeries): ActivityPoint[] =>
   series.buckets.map((b) => ({
     at: new Date(b.at),
     running: b.withLead.avg,
     shipped: b.shipped,
+    startable: b.startable.avg,
   }))
 
 /** Whole-number ticks from 0 to at least `most`, at most five, so a count is never read as a fraction: 0, 1 or 0, 5, 10, 15, 20. */
@@ -127,22 +130,3 @@ export function meanOfFullDays(days: readonly { count: number }[]): number {
 }
 
 // -- plan more ----------------------------------------------------------------------------------------------------------------
-
-/** The products named before "and N more". */
-const PLAN_NAMED = 3
-
-/**
- * The line that asks him to plan: the products with nothing ready or behind other work (what runs now ends soon), the busiest in 7 days first, as they are the likeliest to
- * want the next plan, and how a plan is started. When the queue runs dry is the strip's figure and is not said again.
- */
-export function planMoreWords(products: readonly { product: string; supply: number; shipped7d: number }[]): string {
-  const empty = products.filter((p) => p.supply === 0).toSorted((a, b) => b.shipped7d - a.shipped7d)
-  const named = empty.slice(0, PLAN_NAMED).map((p) => p.product)
-  const rest = empty.length - named.length
-  const list = rest > 0 ? `${named.join(', ')} and ${rest} more` : named.join(', ').replace(/, ([^,]*)$/, ' and $1')
-  const what =
-    named.length === 0
-      ? 'The filed work lasts under a day.'
-      : `Nothing is ready to start for the products ${list}, the busiest this week first.`
-  return `${what} Start a planning session with /plan and the product's name.`
-}
