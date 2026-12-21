@@ -55,6 +55,8 @@ export interface HygieneCheckerOptions {
   now?: () => Date
   /** publish dates for the `deps` plan's cooldown; the registries by default */
   released?: Released
+  /** the repo roots (`FACTORY_REPO_ROOTS`): the `about` probe reads a used project's checkout from them, not only beside the main checkout */
+  repoRoots?: readonly string[]
 }
 
 /** A probe that throws did not run: it is `failed`, never an error out of the sweep. */
@@ -82,7 +84,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
     ...(options.slot ? { slot: options.slot } : {}),
   }
 
-  const { workGhConfigDir } = options
+  const { workGhConfigDir, repoRoots } = options
   const released = options.released ?? registryReleased
   const clock = options.now ?? (() => new Date())
 
@@ -114,7 +116,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       ci: () => ciProbe(tools, path),
       agentsmd: () => agentsmdProbe(tools, path),
       readme: () => readmeProbe(tools, path, { sells: options.readme === 'sells' }),
-      about: () => aboutProbe(tools, path),
+      about: () => aboutProbe(tools, path, { roots: repoRoots }),
       need: async () => needProbe(path, await published),
       stale: () => staleProbe(tools, path),
       runrules: () => runrulesProbe(tools, path),

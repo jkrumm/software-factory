@@ -211,6 +211,7 @@ export function composeLoops(ctx: LoopContext) {
     repos,
     workDir: ctx.dataDir,
     workGhConfigDir: loopSettings.ghConfigDirWork,
+    repoRoots: leadSettings.repoRoots,
   })
   const throughputDeps: ThroughputDeps = {
     ...writes,
