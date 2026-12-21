@@ -98,7 +98,7 @@ test('a links finding starts a light lead; its second stall requeues it, and the
   await readmitted(issue)
   await tick(flow())
   const second = terminals().find((terminal) => terminal.labels['factory.key']?.endsWith('-2'))
-  expect(modelOf(second?.argv ?? [])).toEqual(['sonnet', 'high'])
+  expect(modelOf(second?.argv ?? [])).toEqual(['sonnet', 'medium'])
   const brief = second?.argv.at(-1) ?? ''
   expect(brief).toContain('## Moved up from the light seat')
   expect(brief).toContain('the light lead stalled 2 times')
@@ -107,7 +107,7 @@ test('a links finding starts a light lead; its second stall requeues it, and the
     ranOn: unknown
     timeline: { kind: string; text: string }[]
   }
-  expect(after.ranOn).toEqual({ tier: 'sonnet', effort: 'high', role: 'lead', program: 'claude-code' })
+  expect(after.ranOn).toEqual({ tier: 'sonnet', effort: 'medium', role: 'lead', program: 'claude-code' })
   expect(after.timeline.find((line) => line.kind === 'moved_up')?.text).toBe(
     'Moved up from the light seat to the lead seat: The light lead stalled 2 times',
   )

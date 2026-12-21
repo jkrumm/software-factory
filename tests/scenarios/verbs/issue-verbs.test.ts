@@ -548,7 +548,7 @@ test('issue seat: an Issue no lead has started takes a seat or a role; a started
 })
 
 test('a seat above the lead row needs a why: without it the Issue files on the lead row and the answer says so; with it, issue show prints it', async () => {
-  const onLead = { tier: 'sonnet', effort: 'high', role: 'lead', moveUp: true }
+  const onLead = { tier: 'sonnet', effort: 'medium', role: 'lead', moveUp: true }
   for (const [title, seat] of [
     ['Needs opus', '{"tier":"opus","effort":"high"}'],
     ['Needs strong', '{"role":"strong"}'],
@@ -610,7 +610,7 @@ test('the lead row with moveUp files without a why, is stored as the lead row, a
   ])
   expect(filed.code).toBe(0)
   const [event] = await v.events(String(filed.json?.issue), 'filed')
-  expect(event?.payload.seat).toEqual({ tier: 'sonnet', effort: 'high', role: 'lead', moveUp: true })
+  expect(event?.payload.seat).toEqual({ tier: 'sonnet', effort: 'medium', role: 'lead', moveUp: true })
   const byTier = await v.run([
     'issue',
     'new',
@@ -621,10 +621,10 @@ test('the lead row with moveUp files without a why, is stored as the lead row, a
     '--key',
     'moveup-2',
     '--seat',
-    '{"tier":"sonnet","effort":"high","moveUp":true}',
+    '{"tier":"sonnet","effort":"medium","moveUp":true}',
   ])
   const [second] = await v.events(String(byTier.json?.issue), 'filed')
-  expect(second?.payload.seat).toEqual({ tier: 'sonnet', effort: 'high', role: 'lead', moveUp: true })
+  expect(second?.payload.seat).toEqual({ tier: 'sonnet', effort: 'medium', role: 'lead', moveUp: true })
   const above = await v.run([
     'issue',
     'new',
@@ -679,7 +679,7 @@ test('the filing answer of a seated Issue carries the 7-day cost line from the u
   }
   await issue('issue_9001', { tier: 'opus', effort: 'high' }, 20, 120)
   await issue('issue_9002', { tier: 'opus', effort: 'high' }, 10, 60)
-  await issue('issue_9003', { tier: 'sonnet', effort: 'high', role: 'lead' }, 4, 40)
+  await issue('issue_9003', { tier: 'sonnet', effort: 'medium', role: 'lead' }, 4, 40)
 
   const priced = await v.run([
     'issue',
