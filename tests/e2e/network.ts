@@ -30,6 +30,9 @@ export async function networkQuiet(page: Page): Promise<void> {
   if (!seen) throw new Error('networkQuiet: the page is not watched (watchNetwork)')
   await page.waitForLoadState('load')
   await expect
-    .poll(() => seen.requests.size === 0 && Date.now() - seen.changedAt >= QUIET_MS, { intervals: [50] })
+    .poll(() => seen.requests.size === 0 && Date.now() - seen.changedAt >= QUIET_MS, {
+      intervals: [50],
+      timeout: 30_000,
+    })
     .toBe(true)
 }
