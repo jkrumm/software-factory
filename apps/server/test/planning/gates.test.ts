@@ -86,6 +86,7 @@ describe('what passes a release gate', () => {
     const old = published('1.1.0', 3)
     expect(releasePasses('basalt-ui-obsidian@>1.1.0', old, published('1.2.0', 2))).toBe(true)
     expect(releasePasses('basalt-ui-obsidian@>1.1.0', old)).toBe(false)
+    expect(releasePasses('basalt-ui-draw@>1.1.0', old, published('1.2.0', 2))).toBe(true)
     expect(releasePasses('lib@>1.1.0', old, published('1.2.0', 2))).toBe(false)
     const bunfig = await Bun.file(new URL('../../../../bunfig.toml', import.meta.url)).text()
     const config = Bun.TOML.parse(bunfig) as { install: { minimumReleaseAgeExcludes: string[] } }
