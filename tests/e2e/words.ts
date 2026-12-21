@@ -19,7 +19,7 @@ const PLACES: Record<string, string> = {
   Factory: '/factory',
 }
 
-/** Outside the test runner an `expect.poll` has no suite timeout: a place's figures get as long as the old settle loop gave them. */
+/** Outside the test runner an `expect.poll` has no suite timeout: a place's figures get as long as the deleted loop of 20 tries a second apart gave them. */
 const LOADED_MS = 20_000
 
 const argv = process.argv.slice(2)
