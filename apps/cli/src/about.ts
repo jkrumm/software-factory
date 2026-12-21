@@ -98,7 +98,7 @@ async function checkoutsOf(io: Io): Promise<AboutCheckout[]> {
 /** The answer of a url: its status, and its body read once however many figures share the url. */
 type Answer = { ok: boolean; status: number; body: unknown }
 
-/** One read of a url, its body included; a throw (timeout, network, a body that stalls) is tried once more, an answer with a status is final. */
+/** One read of a url, its body included; a throw (timeout, network, a body that stalls or is not JSON) is tried once more, an answer with a status is final. */
 async function fetchWithRetry(url: string, fetcher: Fetcher): Promise<Answer> {
   const once = async (): Promise<Answer> => {
     const response = await fetcher(url, { signal: AbortSignal.timeout(FIGURE_TIMEOUT_MS) })
