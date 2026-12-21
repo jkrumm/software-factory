@@ -49,7 +49,7 @@ From the top: **Plan more** (`plan-more.tsx`), an accent alert only while the fi
 The headline sentence, the counts line and To read are gone; Reading lists what is new to read. `product-plan.tsx` stays for the plan peek, which no control opens now: a follow-up removes that path.
 It lists no Issues: an old `?show=`, `?state=`, `?project=` or `?origin=` link on `/` redirects to Work (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
 
-**The page never scrolls sideways.** The Shell's `main` clips the x axis (`overflow-x-hidden`), a table too wide for the screen scrolls inside its own container, and text that cannot break wraps anywhere. `tests/e2e/flow.e2e.ts` asserts it at the four sizes (1800x1200, 1280x800, 900x1200, 390x844), also with long titles.
+**The page never scrolls sideways.** The Shell's `main` clips the x axis (`overflow-x-hidden`), a table too wide for the screen scrolls inside its own container, and text that cannot break wraps anywhere. `tests/e2e/flow.e2e.ts` asserts it at the four sizes (1800x1200, 1280x800, 1180x820, 390x844), also with long titles.
 
 ## Needs you
 

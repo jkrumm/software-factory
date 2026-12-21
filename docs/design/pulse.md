@@ -6,7 +6,7 @@ needs him. It is a condensed view he keeps open on a landscape tablet and the de
 - Surface: `/`, the Console's home. Three compositions by window class: desk (1200 px up), tablet (840 to 1199) and phone.
   The team's lines and the machines are on the Factory page, not here.
 - Question: does the factory have work, and if not, what do I plan next?
-- Answer at rest: the runway figure with its verdict (Supplied, or Plan more), and the line that says what to plan.
+- Answer at rest: the runway figure with its verdict (Supplied, or Under a day), and the alert that says what to plan.
 - Rows: a bucket of time (the activity chart); a project with work queued (the runway table); a plan a lead builds (What
   I'm building); one act or hold of his (Needs you).
 - Measures: the runway in hours or days, leads at work, Issues shipped (24 h, per bucket, per day), Issues queued to start
@@ -42,7 +42,7 @@ act. With a day or more of work the alert is gone and the strip's Runway says Su
 Four cells of one `StatGroup` strip, every figure against its base, each the pulse read's own so the strip, the table and the
 chart never name two numbers for one fact:
 
-- **Runway**: all together as a range, its verdict (Supplied, or Plan more under a day) and the day it runs out. Dated checks
+- **Runway**: all together as a range, its verdict (Supplied, or Under a day) and the day it runs out. Dated checks
   and what waits on him are not in it.
 - **Leads at work**: Issues a lead works on now, the watch included, against the 24 h mean, with the last 24 hours as a line.
 - **Shipped in 24 h**: against the mean of the full days before today, with 14 days as a line.

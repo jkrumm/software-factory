@@ -64,8 +64,9 @@ const columnsOf = (trackHours: number) =>
       width: 14,
       max: trackHours,
       target: () => 24,
-      tone: (hours) => (hours < 24 ? 'warn' : 'good'),
-      format: hoursWords,
+      // a row with no pace carries no hours: a null that reached these would read as under 1 h
+      tone: (hours: number | null) => (hours === null ? 'neutral' : hours < 24 ? 'warn' : 'good'),
+      format: (hours: number | null) => (hours === null ? 'No pace' : hoursWords(hours)),
       sentence: (row) => `${row.project} lasts ${row.range}`,
     }),
     c.meter('queued', {
