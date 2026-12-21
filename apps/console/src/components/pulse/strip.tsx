@@ -94,8 +94,8 @@ export function StatusStrip({ now }: { now: number }) {
           )}
         />
         <StatCell
-          title="Not started"
-          info="Issues filed and not started: free for a lead, or behind another Issue. Dated checks wait apart: the runway table counts them."
+          title="Up next"
+          info="Issues a lead can take next: free to start, or behind another Issue. The chart's Not started also holds dated checks and held Issues."
           phase={query}
           value={toStart}
           status={
