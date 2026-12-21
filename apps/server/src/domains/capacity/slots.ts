@@ -593,6 +593,14 @@ export function slotCounts(rows: readonly SlotRow[], now: Date): { holders: numb
   }
 }
 
+/** The callers still asking whose exclusive group is held: they wait for that group, not for a slot (`testLineOf` leaves them out too). */
+export function classWaiters(rows: readonly SlotRow[], now: Date): number {
+  const t = now.getTime()
+  return miniRowsOf(rows).filter(
+    (row) => row.slot === null && row.whyKind === 'class' && row.seenAt.getTime() >= t - WAITER_TTL_MS,
+  ).length
+}
+
 /** The rows of the mini's line: a step host's holders and the waiters pinned to it load that host, not the mini. */
 const miniRowsOf = (rows: readonly SlotRow[]): SlotRow[] => rows.filter((row) => !isStepHost(row.host))
 
