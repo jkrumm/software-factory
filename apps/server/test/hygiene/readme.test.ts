@@ -299,13 +299,26 @@ describe('readmeProbe: the front door', () => {
   })
 
   test('a repo with an about record is not asked for an About line: the about probe judges it', async () => {
-    const record = JSON.stringify({ apiVersion: 'factory/v2', name: 'demo', about: { title: 'Demo' } })
-    const dir = withOrigin(repo({ 'README.md': '# Demo\n', 'project.yaml': record }))
+    const about = {
+      title: 'Demo',
+      line: 'A demo that does one job.',
+      text: 'A longer text about the demo.',
+      state: 'live',
+      group: 'product',
+      topics: [],
+      uses: [],
+      facts: ['One.', 'Two.', 'Three.'],
+    }
+    const yaml = (record: object) => JSON.stringify({ apiVersion: 'factory/v2', name: 'demo', about: record })
+    const dir = withOrigin(repo({ 'README.md': '# Demo\n', 'project.yaml': yaml(about) }))
     const out = await run(dir, async () => {
       throw new Error('asked')
     })
     expect(out.outcome).toBe('clean')
     expect(out.partlyRun).toBeUndefined()
+    // a record that fails the schema judges nothing: the empty About line is still the readme probe's
+    const broken = withOrigin(repo({ 'README.md': '# Demo\n', 'project.yaml': yaml({ title: 'Demo' }) }))
+    expect((await run(broken, publicAbout(''))).findings[0]?.lines[0]).toMatch(/^1: the GitHub About line is empty/)
   })
 
   test('a repo with no GitHub origin is not asked for an About line', async () => {

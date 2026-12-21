@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parseProject } from '@software-factory/contract/project'
 import { parse } from 'yaml'
 import { exec, type Tools } from '../git.ts'
 
@@ -56,8 +57,13 @@ export function projectDocument(path: string): unknown {
   }
 }
 
-/** Whether the checkout's `project.yaml` holds an `about` block: the record every place that describes the project is written from. */
+/**
+ * Whether the checkout's `project.yaml` holds an `about` record that passes the project schema: the record every place that
+ * describes the project is written from. A broken one is the `project` probe's finding, and judges nothing here.
+ */
 export function hasAboutRecord(path: string): boolean {
-  const about = (projectDocument(path) as { about?: unknown } | null | undefined)?.about
-  return typeof about === 'object' && about !== null && !Array.isArray(about)
+  const document = projectDocument(path) as { name?: unknown; about?: unknown } | null | undefined
+  if (typeof document?.about !== 'object' || document.about === null || typeof document.name !== 'string') return false
+  const parsed = parseProject(document, document.name)
+  return parsed.ok && parsed.project.about !== undefined
 }
