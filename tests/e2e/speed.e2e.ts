@@ -47,8 +47,10 @@ test('an answer that does not match this bundle shows the skeleton, not the upda
   await answered
   // two frames: the page has read the answer and holds the wait
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  // from here only this test moves the page's clock (1 s now, 18 s below), so the real time a loaded host takes does not count toward the 20 s
+  await page.clock.pauseAt(new Date(Date.now() + 1_000))
   await expect(busy(page).first()).toBeVisible()
-  await page.clock.fastForward(19_000)
+  await page.clock.fastForward(18_000)
   await expect(busy(page).first()).toBeVisible()
   await expect(page.getByText(BANNER)).toHaveCount(0)
   await expect(page.getByText('Loading', { exact: true })).toHaveCount(0)
