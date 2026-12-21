@@ -8,6 +8,8 @@ import { chromium } from '@playwright/test'
 import type { FullConfig } from '@playwright/test'
 import { PROXIED } from '../tailnet-proxy.ts'
 import globalSetup from './global-setup.ts'
+import { networkQuiet, watchNetwork } from './network.ts'
+import { settled } from './settled.ts'
 
 const PLACES: Record<string, string> = {
   Pulse: '/',
@@ -46,19 +48,14 @@ try {
   const context = await browser.newContext({ viewport: { width: 1800, height: 1200 }, extraHTTPHeaders: PROXIED })
   try {
     const page = await context.newPage()
+    watchNetwork(page)
     const rows: string[] = []
     for (const route of routes) {
       await page.goto(new URL(route, base).href)
       await page.getByRole('navigation', { name: 'Primary' }).waitFor()
-      // settled: the count is the same twice, a second apart (the page streams and loads its figures)
-      let count = -1
-      let words: string[] = []
-      for (let tries = 0; tries < 20; tries++) {
-        await page.waitForTimeout(1000)
-        words = await page.evaluate(wordsOnScreen)
-        if (words.length === count) break
-        count = words.length
-      }
+      // settled: its figures are loaded and the words are the same twice in a row
+      await networkQuiet(page)
+      const words = await settled(() => page.evaluate(wordsOnScreen))
       rows.push(`${route}\t${words.length}`)
       if (process.env.WORDS_DUMP) console.log(`--- ${route}\n${words.join(' ')}`)
     }

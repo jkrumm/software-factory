@@ -488,6 +488,19 @@ test('the page holds only what waits on him: no band, no load line, and a select
   }
 })
 
+/**
+ * Fires a focus and waits until a request made after it has been seen: the requests of the page are seen in the order they
+ * were made, so a mark the focus caused is in the list by then.
+ */
+async function focusAndFlush(page: Page): Promise<void> {
+  const flushed = page.waitForRequest((request) => new URL(request.url()).pathname === '/focus-flush')
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'))
+    void fetch('/focus-flush').catch(() => undefined)
+  })
+  await flushed
+}
+
 test('the visit is marked only by his input: a focus alone posts nothing, a click then a focus posts once', async ({
   page,
 }) => {
@@ -505,13 +518,11 @@ test('the visit is marked only by his input: a focus alone posts nothing, a clic
     })
     await page.goto('/needs-you')
     await expect(page.getByTestId('needs-list')).toBeVisible()
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await page.waitForTimeout(500)
+    await focusAndFlush(page)
     expect(marks).toHaveLength(0)
     await page.locator('body').click({ position: { x: 1, y: 1 } })
     await expect.poll(() => marks.length).toBe(1)
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await page.waitForTimeout(500)
+    await focusAndFlush(page)
     expect(marks).toHaveLength(1)
   } finally {
     await sql.close()

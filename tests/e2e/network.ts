@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test'
 import type { Page, Request } from '@playwright/test'
 
 /**
@@ -28,5 +29,7 @@ export async function networkQuiet(page: Page): Promise<void> {
   const seen = open.get(page)
   if (!seen) throw new Error('networkQuiet: the page is not watched (watchNetwork)')
   await page.waitForLoadState('load')
-  while (seen.requests.size > 0 || Date.now() - seen.changedAt < QUIET_MS) await page.waitForTimeout(50)
+  await expect
+    .poll(() => seen.requests.size === 0 && Date.now() - seen.changedAt >= QUIET_MS, { intervals: [50] })
+    .toBe(true)
 }
