@@ -41,6 +41,7 @@ export const workColumns = (reasons: readonly string[]) => [
     href: (row: WorkRow): LinkHref => navTarget(linkOptions({ to: '/issues/$id', params: { id: String(row.number) } })),
     filter: 'text',
     width: 'content',
+    wrap: false,
     priority: 1,
   }),
   c.status('state', {

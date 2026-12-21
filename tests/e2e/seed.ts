@@ -95,6 +95,7 @@ export async function seed(lab: Lab): Promise<void> {
     'Write the cache spec',
     'Rotate the key',
     'Plug in the phone',
+    'Marks on /pricing: "Price too small" and a long comment that runs well past the column edge at every',
   ]
   const leads: string[] = []
   for (const [i, title] of titles.entries()) leads.push(await lead(LEAD_REPOS[i] ?? 'argo', title))
