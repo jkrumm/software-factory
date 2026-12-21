@@ -7,6 +7,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory about list [--figures] [--all] [--format json\|plain]` | the about record of each shown project under the repo roots as one typed list: id, title, line, text, state, group, parent, site, docs, packages, topics, uses, usedBy, facts, figures, repo address (null when private), licence, newest release; product before stack, then by title; --figures reads each figure's number from its url (5 s each; a failure is null and a line on stderr); plain is one tab-separated line an entry, cut at 8 KB unless --all; exit 2 on an about record that does not parse or a parent or use that is no shown project (offline) |
+| `factory about render [--write] [--format json\|plain]` | in this checkout, the README block between the about:start and about:end lines (heading, line, badges, links, Built with) and the description, homepage and keywords of each npm package file, written from the about record in project.yaml; without --write it changes nothing, prints each difference and exits 1 (0: equal); --write puts the block on top of README.md when it has no markers; exit 2 on an unreadable record, a lone marker or an npm package no file or two files of one depth carry the name of (offline) |
 | `factory about schema` | the JSON Schema of the list `about list --format json` prints (schema/about.schema.json, offline) |
 
 ## accounts

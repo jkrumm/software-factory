@@ -153,6 +153,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
     'about list [--figures] [--all] [--format json|plain]',
     "the about record of each shown project under the repo roots as one typed list: id, title, line, text, state, group, parent, site, docs, packages, topics, uses, usedBy, facts, figures, repo address (null when private), licence, newest release; product before stack, then by title; --figures reads each figure's number from its url (5 s each; a failure is null and a line on stderr); plain is one tab-separated line an entry, cut at 8 KB unless --all; exit 2 on an about record that does not parse or a parent or use that is no shown project (offline)",
   ],
+  [
+    'about render [--write] [--format json|plain]',
+    'in this checkout, the README block between the about:start and about:end lines (heading, line, badges, links, Built with) and the description, homepage and keywords of each npm package file, written from the about record in project.yaml; without --write it changes nothing, prints each difference and exits 1 (0: equal); --write puts the block on top of README.md when it has no markers; exit 2 on an unreadable record, a lone marker or an npm package no file or two files of one depth carry the name of (offline)',
+  ],
   ['about schema', 'the JSON Schema of the list `about list --format json` prints (schema/about.schema.json, offline)'],
   [
     'plan merge <base> <ours> <theirs>',
@@ -627,7 +631,8 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'plan' && argv[1] === 'tidy') return await planTidyVerb(argv.slice(2), io)
     if (argv[0] === 'project' && (argv[1] === 'schema' || argv[1] === 'check'))
       return await projectVerb(argv.slice(1), io)
-    if (argv[0] === 'about' && (argv[1] === 'list' || argv[1] === 'schema')) return await aboutVerb(argv.slice(1), io)
+    if (argv[0] === 'about' && (argv[1] === 'list' || argv[1] === 'render' || argv[1] === 'schema'))
+      return await aboutVerb(argv.slice(1), io)
     if (argv[0] === 'schema' && argv[1] === '--index') {
       if (argv.length > 2) throw usage(`usage: ${BIN} schema --index`)
       io.out(schemaIndex(operations))
