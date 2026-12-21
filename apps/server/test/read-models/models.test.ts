@@ -1036,6 +1036,8 @@ describe('the flow trend by bucket', () => {
 
   test('a noon peak of 25 working Issues is the peak of the 24-hour and the 7-day charts, with its average', async () => {
     await sql`TRUNCATE factory.issues CASCADE`
+    // no drain from an earlier block: this one sets its own
+    await sql`DELETE FROM factory.capacity_queue_states`
     // NOW is 12:00 UTC: 25 Issues work from 22 h to 20 h ago (14:00 to 16:00 yesterday)
     await workedBetween(1, 25, 22, 20)
     // a single Issue, working across the last 5 hours and still working

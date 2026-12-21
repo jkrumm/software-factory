@@ -10,7 +10,7 @@ import {
 import { readDrains } from './roadmap.ts'
 
 const HOUR_MS = 3_600_000
-/** the drains' key of the whole queue (`WHOLE_QUEUE` of the capacity domain) */
+/** the drains' key of the whole queue; read/ imports no domain code (scripts/boundaries.ts), so it is kept here as plan-roadmap.ts keeps it */
 const WHOLE_QUEUE = ''
 const BUCKET_MS = { '20m': HOUR_MS / 3, hour: HOUR_MS, '3h': 3 * HOUR_MS, day: 24 * HOUR_MS } as const
 const WINDOW_MS = { '24h': 24 * HOUR_MS, '7d': 7 * 24 * HOUR_MS, '30d': 30 * 24 * HOUR_MS } as const
