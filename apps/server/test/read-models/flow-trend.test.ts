@@ -91,3 +91,29 @@ test('the query: 24h by hour, 7d by hour, 30d by day; 7d by day and 30d by hour 
   expect(FlowTrendQuery.safeParse({ window: '24h', bucket: 'day' }).success).toBe(false)
   expect(FlowTrendQuery.safeParse({ window: '90d' }).success).toBe(false)
 })
+
+test('20-minute and 3-hour buckets sit on UTC multiples; the finer pairs are accepted', () => {
+  const twenty = bucketStarts(NOW, '24h', '20m')
+  expect(twenty).toHaveLength(72)
+  expect(new Date(twenty.at(-1) ?? 0).toISOString()).toBe('2026-11-07T12:20:00.000Z')
+  const three = bucketStarts(NOW, '30d', '3h')
+  expect(three).toHaveLength(240)
+  expect(new Date(three.at(-1) ?? 0).toISOString()).toBe('2026-11-07T12:00:00.000Z')
+  expect(FlowTrendQuery.safeParse({ window: '24h', bucket: '20m' }).success).toBe(true)
+  expect(FlowTrendQuery.safeParse({ window: '30d', bucket: '3h' }).success).toBe(true)
+  expect(FlowTrendQuery.safeParse({ window: '7d', bucket: '20m' }).success).toBe(false)
+})
+
+test('shipped counts each close inside its bucket and none outside the window', () => {
+  const trend = trendOf([], {
+    now: NOW,
+    window: '24h',
+    bucket: '20m',
+    closes: [at('12:05'), at('12:25'), at('12:29'), at('10:00'), at('10:00', '05')],
+  })
+  const bucket = (hhmm: string) => trend.buckets.find((b) => b.at === `2026-11-07T${hhmm}:00.000Z`)
+  expect(bucket('12:00')?.shipped).toBe(1)
+  expect(bucket('12:20')?.shipped).toBe(2)
+  expect(bucket('10:00')?.shipped).toBe(1)
+  expect(trend.buckets.reduce((sum, b) => sum + b.shipped, 0)).toBe(4)
+})

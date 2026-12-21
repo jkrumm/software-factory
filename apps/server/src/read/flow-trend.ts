@@ -9,7 +9,7 @@ import {
 } from '@software-factory/contract'
 
 const HOUR_MS = 3_600_000
-const BUCKET_MS = { hour: HOUR_MS, day: 24 * HOUR_MS } as const
+const BUCKET_MS = { '20m': HOUR_MS / 3, hour: HOUR_MS, '3h': 3 * HOUR_MS, day: 24 * HOUR_MS } as const
 const WINDOW_MS = { '24h': 24 * HOUR_MS, '7d': 7 * 24 * HOUR_MS, '30d': 30 * 24 * HOUR_MS } as const
 
 /** One stretch of an Issue in one state: from the applied event that put it there to the next one (null: still there). */
@@ -20,8 +20,9 @@ export interface StateInterval {
 }
 
 const Row = z.object({ state: z.string(), from: z.date(), to: z.date().nullable() })
+const Close = z.object({ at: z.date() })
 
-/** The bucket starts the trend plots: the last one holds `now`, the one before it ends where it starts. UTC hours or days. */
+/** The bucket starts the trend plots: the last one holds `now`, the one before it ends where it starts. On UTC multiples of the bucket. */
 export function bucketStarts(
   now: Date,
   window: FlowTrendSeries['window'],
@@ -36,13 +37,18 @@ export function bucketStarts(
 const round2 = (value: number): number => Math.round(value * 100) / 100
 
 /**
- * The six series per bucket (running, not started, checking, In work, which running and the waits make up, waiting, and with a lead) from the
+ * The six series per bucket, and what shipped in it (`closes`: the instants Issues closed done or healed) (running, not started, checking, In work, which running and the waits make up, waiting, and with a lead) from the
  * Issues' state intervals. An instant counts an Issue once in each series its state belongs to (`trendSeriesOfState`), however many events put it there; the peak is the most at any instant of the
  * bucket, the average the mean over the part of the bucket that has passed. Pure.
  */
 export function trendOf(
   intervals: readonly StateInterval[],
-  options: { now: Date; window: FlowTrendSeries['window']; bucket: FlowTrendSeries['bucket'] },
+  options: {
+    now: Date
+    window: FlowTrendSeries['window']
+    bucket: FlowTrendSeries['bucket']
+    closes?: readonly Date[]
+  },
 ): FlowTrendSeries {
   const { now, window, bucket } = options
   const nowMs = now.getTime()
@@ -97,6 +103,14 @@ export function trendOf(
     }),
   ) as Record<TrendSeriesKey, { peak: number; avg: number }[]>
 
+  const shipped = starts.map(() => 0)
+  for (const close of options.closes ?? []) {
+    const at = close.getTime()
+    if (at < origin || at > nowMs) continue
+    const i = Math.min(starts.length - 1, Math.floor((at - origin) / size))
+    shipped[i] = (shipped[i] ?? 0) + 1
+  }
+
   return {
     at: now.toISOString(),
     window,
@@ -109,6 +123,7 @@ export function trendOf(
       inWork: points.inWork[i] ?? { peak: 0, avg: 0 },
       waiting: points.waiting[i] ?? { peak: 0, avg: 0 },
       withLead: points.withLead[i] ?? { peak: 0, avg: 0 },
+      shipped: shipped[i] ?? 0,
     })),
   }
 }
@@ -123,7 +138,8 @@ export async function readFlowTrend(
 ): Promise<FlowTrendSeries> {
   const { now, window, bucket } = options
   const origin = new Date(bucketStarts(now, window, bucket)[0] ?? now.getTime())
-  const rows: unknown[] = await sql`
+  const [rows, closed] = await Promise.all([
+    sql`
     SELECT e.to_state AS state, e.at AS "from", e.next_at AS "to"
     FROM (
       SELECT x.to_state, x.at, lead(x.at) OVER (PARTITION BY x.issue_id ORDER BY x.version) AS next_at
@@ -131,9 +147,21 @@ export async function readFlowTrend(
       WHERE x.result = 'applied' AND x.at <= ${now}::timestamptz
     ) e
     WHERE e.to_state = ANY(${sql.array([...OPEN_ISSUE_STATES], 'TEXT')})
-      AND (e.next_at IS NULL OR e.next_at > ${origin}::timestamptz)`
+      AND (e.next_at IS NULL OR e.next_at > ${origin}::timestamptz)` as Promise<unknown[]>,
+    // the close of every Issue that ended done or healed inside the window, as the flow read counts what shipped
+    sql`
+    SELECT c.at
+    FROM factory.issues i
+    JOIN LATERAL (
+      SELECT x.at FROM factory.issue_events x
+      WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed'
+      ORDER BY x.version DESC LIMIT 1
+    ) c ON true
+    WHERE i.state = 'closed' AND i.outcome IN ('done', 'healed')
+      AND c.at >= ${origin}::timestamptz AND c.at <= ${now}::timestamptz` as Promise<unknown[]>,
+  ])
   return trendOf(
     rows.map((raw) => Row.parse(raw)),
-    options,
+    { ...options, closes: closed.map((raw) => Close.parse(raw).at) },
   )
 }
