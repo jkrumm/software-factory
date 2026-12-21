@@ -103,6 +103,7 @@ Every shipped part, grouped by the question it answers; open `node_modules/basal
 - `Bars` (`basalt-ui/charts`): values are counts or amounts per category or per period, or parts of a whole stack
 - `CartesianChart` (`basalt-ui/charts`): a metric needs a time or category chart, or a mix of lines, bars and dots
 - `ChartCard` (`basalt-ui/charts`): a metric needs a chart with a title, a headline figure, controls or a footer around it
+- `Gauge` (`basalt-ui/charts`): one reading against a fixed scale is a card's whole answer, such as a score or a load
 - `Heatmap` (`basalt-ui/charts`): two ordered categories cross (weekday by hour, service by day) and the cell value is the answer
 - `IntervalTrack` (`basalt-ui/charts`): spans or dated points sit on rows over time: a calendar week by the hour, the steps of a run, outages by day, shifts by person, items that wait for a date (no `getEnd`, no value)
 - `Lines` (`basalt-ui/charts`): a metric over time or an ordered axis reads as one or more lines
@@ -111,6 +112,7 @@ Every shipped part, grouped by the question it answers; open `node_modules/basal
 - `Sankey` (`basalt-ui/charts`): a total flows through stages into many groups and the sizes of the flows, not their order, are the answer
 - `Sparkline` (`basalt-ui/charts`): a card, a table row or a strip shows the trend of one metric in a small box
 - `Treemap` (`basalt-ui/charts`): parts of one whole are many (a few dozen) and their sizes, not their order, are the answer
+- `Waffle` (`basalt-ui/charts`): a few parts of one total should be countable, such as who holds what of a hundred
 - `Waterfall` (`basalt-ui/charts`): a total is explained by signed contributions in order: a budget's line items, a quarter's income bridge, a release's size by package
 
 ## Let the reader filter, pick or step through
@@ -142,6 +144,7 @@ Every shipped part, grouped by the question it answers; open `node_modules/basal
 
 ## Show a conversation with a model
 
+- `ApprovalCard` (`basalt-ui/ai`): a model's tool call must not run until the person says yes
 - `Composer` (`basalt-ui/ai`): a person writes a message that is sent: a chat prompt, a reply, a mail body
 - `Message` (`basalt-ui/ai`): one turn of a chat thread, the person's or the assistant's
 - `MessageActions` (`basalt-ui/ai`): the copy, regenerate, feedback and edit buttons of a message the app draws itself
