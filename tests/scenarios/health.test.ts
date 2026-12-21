@@ -36,6 +36,18 @@ afterAll(async () => {
   await world.stop()
 })
 
+/** The health probe reads the queue every 100 ms: the requests of the blocked-database test must meet a read that waits on the lock. */
+const waitingOnLock = async () => {
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    const [row] = await world.db
+      .sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`
+    if ((row?.n ?? 0) > 0) return
+    await Bun.sleep(50)
+  }
+  throw new Error('no read waited on the locked queue within 10 s')
+}
+
 /** A server whose clock is past its grace answers 503 at once: a restart is up when it answers at all, not when it is ok. */
 const answering = async (url: string) => {
   const deadline = Date.now() + 20_000
@@ -123,6 +135,7 @@ test('with the database blocked, /health still answers within a second', async (
     await released
   })
   await Promise.race([lockTaken, held])
+  await waitingOnLock()
   try {
     for (let i = 0; i < 5; i++) {
       const started = performance.now()
