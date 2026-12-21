@@ -134,6 +134,9 @@ describe('factory slot run with two step hosts', () => {
       const run = await slotRun({ alpha: exit, beta: 0 })
       expect(run.exitCode).toBe(0)
       expect(run.stderr).toContain('alpha failed the step')
+      expect(run.stderr).toContain('left alpha; back in the line')
+      expect(run.stderr).toContain('running "layout-fast" on beta')
+      expect(run.stderr).toContain('ended on beta (exit 0)')
       expect(asked.at(-1)).toMatchObject({ remote: true, notOn: ['alpha'] })
       // no red is recorded: the one cost is the green run on the other host
       expect(costs).toMatchObject([{ host: 'beta', exitCode: 0 }])
@@ -148,6 +151,8 @@ describe('factory slot run with two step hosts', () => {
     const run = await slotRun({ alpha: 255, beta: 125 })
     expect(run.exitCode).toBe(0)
     expect(asked.at(-1)?.notOn).toEqual(['alpha', 'beta'])
+    expect(run.stderr).toContain('factory: "layout-fast" runs on mini')
+    expect(run.stderr).toContain('ended on mini (exit 0)')
     expect(costs).toMatchObject([{ exitCode: 0 }])
     expect(costs[0]?.host).toBeUndefined()
     expect(costs[0]?.disagreed).toBeUndefined()
