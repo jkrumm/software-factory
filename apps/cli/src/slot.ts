@@ -857,6 +857,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         detached: true,
       })
     } catch (error) {
+      io.err(`factory: "${name}" ended on ${ranOn} (exit 127)\n`)
       io.err(`factory: cannot run ${program}: ${error instanceof Error ? error.message : String(error)}\n`)
       return 127
     }
