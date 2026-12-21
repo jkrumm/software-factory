@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { constants, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -411,6 +411,19 @@ async function codeOf(cwd: string | undefined): Promise<{ commit?: string; dirty
 }
 
 /**
+ * The environment a slot's command runs with: the caller's PATH, then `$HOME/.cargo/bin` where rustup put one. A session's
+ * PATH on the mini omits it, so a Rust repo's check under a slot found no `cargo` (exit 127). Appended, so a binary the
+ * caller's PATH already holds still wins; unchanged where the directory is absent or already listed.
+ */
+export function slotEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string | undefined> {
+  if (!env.HOME) return { ...env }
+  const cargo = join(env.HOME, '.cargo', 'bin')
+  const listed = (env.PATH ?? '').split(':').includes(cargo)
+  if (listed || !existsSync(cargo)) return { ...env }
+  return { ...env, PATH: env.PATH ? `${env.PATH}:${cargo}` : cargo }
+}
+
+/**
  * Set on a `make` a lead wrapped itself (not one a recipe slotted: `MAKELEVEL`), to the command to run instead. A
  * `slot run` that finds it under a held slot proves the target takes its own slots, which no reading of a Makefile does.
  */
@@ -430,7 +443,12 @@ async function runHeld(program: string, args: string[], io: Io): Promise<number>
       `factory: this make target takes its own test slots, so the outer \`factory slot run\` made it all one slot; run it unwrapped: ${wrapped}\n`,
     )
   try {
-    const child = Bun.spawn([program, ...args], { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit', env })
+    const child = Bun.spawn([program, ...args], {
+      stdin: 'inherit',
+      stdout: 'inherit',
+      stderr: 'inherit',
+      env: slotEnv(env),
+    })
     return exitCodeOf({ exitCode: await child.exited, signalCode: child.signalCode })
   } catch (error) {
     io.err(`factory: cannot run ${program}: ${error instanceof Error ? error.message : String(error)}\n`)
@@ -845,7 +863,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         stdout: 'inherit',
         stderr: 'inherit',
         // A host-local slot is a slot too: the steps below the command (a `make check` runs several) do not queue again.
-        env:
+        env: slotEnv(
           measured || localHeld
             ? {
                 ...io.env,
@@ -854,6 +872,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
                 ...(junitDir === undefined ? {} : { FACTORY_JUNIT_DIR: junitDir }),
               }
             : io.env,
+        ),
         detached: true,
       })
     } catch (error) {
