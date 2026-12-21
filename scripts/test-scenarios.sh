@@ -5,7 +5,7 @@
 set -u
 
 shard="${1:-}"
-parallel="${PARALLEL:---parallel=4}"
+parallel="${PARALLEL-"--parallel=4"}"
 bail="${BAIL:-}"
 serial_list="tests/scenarios/serial.txt"
 
