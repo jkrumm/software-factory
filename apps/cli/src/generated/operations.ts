@@ -2368,7 +2368,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     queryBounds: [
       { name: 'window', values: ['24h', '7d', '30d'] },
-      { name: 'bucket', values: ['hour', 'day'] },
+      { name: 'bucket', values: ['20m', 'hour', '3h', 'day'] },
     ],
     bodyFields: [],
     args: [],
