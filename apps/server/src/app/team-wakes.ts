@@ -31,17 +31,19 @@ export interface TeamWakeDeps {
   wakesPerDay: number
   /** when the owner last pressed a key in the member's tab; null when not known. Read before the transaction opens. */
   ownerKeyAt?: (member: string) => Promise<Date | null>
-  /** the weekly budgets; absent, no member is warned or parked */
+  /** the budgets; absent, no member is warned or parked */
   budget?: {
     /** `config/team.json` `weeklyBudgetUsd` */
     weeklyUsd: Partial<Record<MemberName, number>>
+    /** `config/team.json` `dailyBudgetUsd` */
+    dailyUsd?: Partial<Record<MemberName, number>>
     /** what the member spent as the usage record prices it; null when it cannot be read. Read before the transaction opens. */
     spend(member: MemberName, now: Date): Promise<Spend | null>
   }
 }
 
 export interface TeamWakes {
-  /** Writes `budget_warned` and `budget_parked` when the member's week owes them (`budget.ts`); nothing when its spend is unreadable. */
+  /** Writes `budget_warned`, `budget_parked` and `day_parked` when the member's spend owes them (`budget.ts`); nothing when unreadable. */
   checkBudget(member: string): Promise<Result<void, PortError>>
   /** Idempotent on the wake key. Writes `wake_queued`, `wake_folded` or `wake_capped`; a paused or parked member writes nothing. */
   enqueue(input: { member: string; wake: string; reason: string }): Promise<Result<WakeDecision['outcome'], PortError>>
@@ -61,13 +63,14 @@ export function teamWakes(deps: TeamWakeDeps): TeamWakes {
   async function checkBudget(member: string): Promise<Result<void, PortError>> {
     const name = MEMBER_NAMES.find((known) => known === member)
     const budget = name && deps.budget?.weeklyUsd[name]
-    if (!name || !budget) return ok(undefined)
+    const allowance = name && deps.budget?.dailyUsd?.[name]
+    if (!name || (!budget && !allowance)) return ok(undefined)
     const now = deps.clock.now()
     const spent = await deps.budget?.spend(name, now)
     if (!spent) return ok(undefined)
     return deps.uow.run(async ({ team }) => {
-      for (const event of budgetDue(await team.events(), { member: name, spent: spent.week, budget, now }))
-        await team.append(event)
+      const input = { member: name, spend: spent, budget, allowance, now }
+      for (const event of budgetDue(await team.events(), input)) await team.append(event)
       return ok(undefined)
     })
   }
@@ -90,8 +93,15 @@ export function teamWakes(deps: TeamWakeDeps): TeamWakes {
       return deps.uow.run(async ({ team }) => ok(await queueWake(team, input)))
     },
 
-    next: (member) =>
-      deps.uow.run(async ({ team }) => ok(nextShift(await team.events(), { member, now: deps.clock.now(), cap }))),
+    async next(member) {
+      const due = () =>
+        deps.uow.run(async ({ team }) => ok(nextShift(await team.events(), { member, now: deps.clock.now(), cap })))
+      const first = await due()
+      if (!first.ok || !first.value) return first
+      // no shift opens on a spend not yet read: the last one may have taken the day past its allowance
+      await checkBudget(member)
+      return due()
+    },
 
     begin: ({ member, shift }) =>
       deps.uow.run(async ({ team }) => {

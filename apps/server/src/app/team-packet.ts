@@ -1,6 +1,15 @@
 import { TEAM_ACT_WINDOW_MS } from '@software-factory/contract'
 import { actList, type FieldWrite } from '../domains/team/acts.ts'
-import { lastLines, openReferrals, shiftStarts, type TeamEvent, wakesToday } from '../domains/team/record.ts'
+import {
+  BUDGET,
+  lastLines,
+  openReferrals,
+  pausedBy,
+  pauseState,
+  shiftStarts,
+  type TeamEvent,
+  wakesToday,
+} from '../domains/team/record.ts'
 import { arrivedWakes, nextShiftNumber, pendingWakes, runningShift, type Wake } from '../domains/team/wakes.ts'
 import type { MemberName } from '../kernel/events.ts'
 import { err, ok, type Result } from '../kernel/result.ts'
@@ -24,6 +33,8 @@ export interface PacketTeamInput {
   cap: number
   /** list dollars of the week against the member's budget; absent or null: not measured */
   budget?: PacketTeamFacts['budget']
+  /** today's list dollars against the member's day allowance; absent or null: not measured, or none */
+  day?: PacketTeamFacts['day']
   /** the shift the server is sending; absent: the running one, else the next */
   shift?: { shift: string; wakes: readonly Wake[] }
   /** an earlier shift's number or an instant; absent: the start of the last closed shift, else a day ago */
@@ -56,6 +67,12 @@ function sinceOf(input: PacketTeamInput, current: string): Result<Date, string> 
   return ok(last ?? new Date(now.getTime() - DAY_MS))
 }
 
+/** Why the member is parked now, by its week's budget or its day's allowance; null: it is not, or someone paused it. */
+function parkOf(events: readonly TeamEvent[], member: string, now: Date): string | null {
+  const stop = pausedBy(pauseState(events, now), member)
+  return stop?.by === BUDGET ? stop.reason : null
+}
+
 export function packetTeamFacts(input: PacketTeamInput): Result<PacketTeamFacts, string> {
   const { events, member, now } = input
   const running = input.shift ? null : runningShift(events, member)
@@ -82,6 +99,8 @@ export function packetTeamFacts(input: PacketTeamInput): Result<PacketTeamFacts,
     shiftsToday: shiftStarts(events, member, now).length,
     cap: input.cap,
     budget: input.budget ?? null,
+    day: input.day ?? null,
+    park: parkOf(events, member, now),
     wakesToday: wakesToday(events, now)[member] ?? { queued: 0, folded: 0, capped: 0 },
     referrals: openReferrals(events, now, member),
     others: Object.entries(lines)

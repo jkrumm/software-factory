@@ -19,6 +19,8 @@ const TeamFile = z.strictObject({
   clearAboveTokens: z.number().int().min(1).default(175_000),
   /** per member, the list dollars a week at which it is parked (`budget.ts`); a member without one has no bound */
   weeklyBudgetUsd: z.partialRecord(z.enum(MEMBER_NAMES), z.number().positive()).default({}),
+  /** per member, the list dollars a host-local day at which it is parked to the next morning (`budget.ts`) */
+  dailyBudgetUsd: z.partialRecord(z.enum(MEMBER_NAMES), z.number().positive()).default({}),
 })
 export type TeamConfig = z.infer<typeof TeamFile>
 

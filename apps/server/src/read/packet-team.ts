@@ -19,6 +19,10 @@ export interface PacketTeamFacts {
   wakesToday: { queued: number; folded: number; capped: number }
   /** list dollars of the week against the member's weekly budget; null: unread, or no budget */
   budget: { week: number; of: number } | null
+  /** today's list dollars against the member's day allowance; null: unread, or no allowance */
+  day: { today: number; of: number } | null
+  /** why the member is parked now, weekly budget or day allowance; null: it is not */
+  park: string | null
   /** open referrals to the member */
   referrals: readonly { key: string; from: string; about: string; ask: string; by: Date; overdue: boolean }[]
   /** each other member's last closing line */
@@ -61,8 +65,10 @@ export function wakeSection(team: PacketTeamFacts): string[] {
   const budget = team.budget
     ? `${team.budget.week.toFixed(2)} of ${team.budget.of} list dollars this week`
     : 'not measured'
+  const day = team.day ? `; day allowance used: ${team.day.today.toFixed(2)} of ${team.day.of} list dollars today` : ''
   return [
-    `- shift ${team.shift}; shifts today ${team.shiftsToday} of ${team.cap}; wakes today ${queued} queued, ${folded} folded, ${capped} capped; budget used: ${budget}`,
+    `- shift ${team.shift}; shifts today ${team.shiftsToday} of ${team.cap}; wakes today ${queued} queued, ${folded} folded, ${capped} capped; budget used: ${budget}${day}`,
+    ...(team.park ? [`- parked: ${team.park}`] : []),
     ...team.wakes.map((wake) => `- ${oneLine(wake.reason)} (\`${wake.key}\`, ${wake.kind} ${stamp(wake.at)})`),
   ]
 }
