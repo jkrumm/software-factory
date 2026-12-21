@@ -1,7 +1,7 @@
 import { BASALT_PACKET_TOKEN_CAP, PacketModel, PACKET_TOKEN_CAP } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { driftRunAt } from './adapters/postgres/basalt-store.ts'
-import { basaltPacketFacts, LIBRARIES, MAINTAINER, type UnreleasedSource } from './app/basalt-packet.ts'
+import { basaltPacketFacts, LIBRARIES, libraryProject, MAINTAINER, type UnreleasedSource } from './app/basalt-packet.ts'
 import type { CapacityState } from './app/capacity-view.ts'
 import { packetTeamFacts } from './app/team-packet.ts'
 import { MEMBER_TABS, type ShiftPacket } from './app/team-shifts.ts'
@@ -11,7 +11,7 @@ import { err, ok, portError, type Result } from './kernel/result.ts'
 import type { QueueReasons } from './read/flow.ts'
 import type { PacketTeamFacts } from './read/packet-team.ts'
 import type { StepHostReading } from './read/machines.ts'
-import { readBasaltMaintainerPacket } from './read/packet-basalt-maintainer.ts'
+import { readBasaltMaintainerPacket, type Unreleased } from './read/packet-basalt-maintainer.ts'
 import { type PacketCapacity, readQueueManagerPacket } from './read/packet-queue-manager.ts'
 import { renderPacket } from './read/packet.ts'
 import type { PulseHost, SlotsReading } from './read/pulse.ts'
@@ -120,16 +120,16 @@ export function packetReader(deps: PacketDeps): PacketRead {
     })
   }
 
-  /** Per library that is a project, its commits past the release tag (null: unread). One at a time: two share a repo. */
-  async function unreleasedCommits(): Promise<ReadonlyMap<string, readonly string[] | null>> {
-    const found = new Map<string, readonly string[] | null>()
+  /** Per library whose publishing repo is a project, its commits past the release tag (null: unread). One at a time: two share a repo. */
+  async function unreleasedCommits(): Promise<ReadonlyMap<string, Unreleased>> {
+    const found = new Map<string, Unreleased>()
     if (!deps.unreleased) return found
     const projects = await loadOpenProjects(deps.sql)
     for (const library of LIBRARIES) {
-      const project = projects.find((p) => p.name === library)
+      const project = projects.find((p) => p.name === libraryProject(library))
       if (!project) continue
       const read = await deps.unreleased(project.repo, library)
-      found.set(library, read.ok ? read.value : null)
+      found.set(library, { project: project.name, past: read.ok ? read.value : null })
     }
     return found
   }

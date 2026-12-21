@@ -50,6 +50,12 @@ const ASK_USAGE_TIMEOUT_MS = 5_000
 /** Cluster hints before the Issues: more than this is no hint. */
 const MAX_CLUSTERS = 8
 
+/** A library's publishing project, where its asks are filed, and its commits past the release tag (null: unread). */
+export interface Unreleased {
+  project: string
+  past: readonly string[] | null
+}
+
 /** Consumer asks named per library; the rest are counted. */
 const MAX_UNRELEASED = 20
 
@@ -116,10 +122,10 @@ const LandedShas = z.object({ commits: z.array(z.string()).default([]), mergedSh
  */
 async function unreleasedSection(
   sql: SQL,
-  input: { unreleased: ReadonlyMap<string, readonly string[] | null>; drift: BasaltDriftFacts | null; repos: Repos },
+  input: { unreleased: ReadonlyMap<string, Unreleased>; drift: BasaltDriftFacts | null; repos: Repos },
 ): Promise<string[]> {
   const { drift, repos } = input
-  const libraries = [...input.unreleased.keys()].filter((library) => repos.open(library))
+  const libraries = [...input.unreleased].filter(([, { project }]) => repos.open(project))
   if (!drift || libraries.length === 0) return []
   const consumers = new Set(drift.pins.map((row) => row.project).filter((project) => repos.open(project)))
   const raw: unknown[] = await sql`
@@ -128,19 +134,18 @@ async function unreleasedSection(
     JOIN factory.quality_evidence q ON q.issue_id = i.id AND q.kind = 'commits'
     JOIN LATERAL (SELECT source FROM factory.intake_signals WHERE issue_id = i.id AND state IN ('filed', 'promoted')
       ORDER BY received_at, id LIMIT 1) s ON s.source LIKE 'agent:%'
-    WHERE i.repo IN ${sql(libraries)} AND i.state = 'closed' AND i.outcome = 'done'`
+    WHERE i.repo IN ${sql(libraries.map(([, { project }]) => project))} AND i.state = 'closed' AND i.outcome = 'done'`
   const asks = raw
     .map((row) => ClosedAsk.parse(row))
     .map((row) => ({ ...row, consumer: row.source.slice('agent:'.length) }))
     .filter((row) => row.consumer !== row.repo && consumers.has(row.consumer))
-  return libraries.flatMap((library) => {
-    const past = input.unreleased.get(library)
+  return libraries.flatMap(([library, { project, past }]) => {
     const head = `- ${library}, consumer asks closed and not released:`
     if (!past) return [`${head} unread`]
     const unreleased = new Set(past)
     const named = new Map(
       asks
-        .filter((ask) => ask.repo === library)
+        .filter((ask) => ask.repo === project)
         .filter((ask) => {
           const landed = LandedShas.parse(jsonOf(ask.evidence))
           return [...landed.commits, landed.mergedSha ?? ''].some((sha) => unreleased.has(sha))
@@ -416,8 +421,7 @@ export async function readBasaltMaintainerPacket(
     team: PacketTeamFacts
     drift: BasaltDriftFacts | null
     libraries: readonly string[]
-    /** per library, its commits past the release tag (null: unread) */
-    unreleased?: ReadonlyMap<string, readonly string[] | null>
+    unreleased?: ReadonlyMap<string, Unreleased>
     seatTable?: SeatTable
     epoch?: Date | null
   },

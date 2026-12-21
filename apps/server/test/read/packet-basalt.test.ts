@@ -279,6 +279,13 @@ describe('consumer asks closed and not released', () => {
     )
   })
 
+  test('reads basalt-config from the basalt-server repo, where its asks are filed', async () => {
+    await ask(9038, 'agent:iris', '3'.repeat(40))
+    expect(await text(async () => ok(['3'.repeat(40)]))).toContain(
+      '- basalt-config, consumer asks closed and not released: issue_9038 (iris)\n',
+    )
+  })
+
   test('says unread when git cannot answer', async () => {
     expect(await text(async () => err(portError('gone', 'no repo')))).toContain(
       '- basalt-server, consumer asks closed and not released: unread\n',

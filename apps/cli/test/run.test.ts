@@ -285,6 +285,7 @@ describe('runOperation', () => {
     expect(timeoutOf(named('loop.run'))).toBe(LONG_OPERATION_TIMEOUT_MS)
     expect(timeoutOf(named('project.sync'))).toBe(LONG_OPERATION_TIMEOUT_MS)
     expect(timeoutOf(named('plan.pass'))).toBe(LONG_OPERATION_TIMEOUT_MS)
+    expect(timeoutOf(named('read.packet'))).toBe(LONG_OPERATION_TIMEOUT_MS)
     expect(timeoutOf(named('read.retro'))).toBe(LONG_OPERATION_TIMEOUT_MS)
     expect(timeoutOf(named('issue.note'))).toBeUndefined()
   })

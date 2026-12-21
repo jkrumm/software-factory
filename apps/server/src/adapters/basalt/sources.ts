@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { releaseTag, releaseTagGlob, type ReleaseNotes } from '../../domains/basalt/bumps.ts'
+import { releasePath, releaseTag, releaseTagGlob, type ReleaseNotes } from '../../domains/basalt/bumps.ts'
 import type { Waivers, Library, LibraryState } from '../../domains/basalt/drift.ts'
 import { LIBRARIES } from '../../domains/basalt/drift.ts'
 import type { BumpSources, ConsumerRead, DriftSources, UnreleasedSource } from '../../domains/basalt/ports.ts'
@@ -252,7 +252,9 @@ export function createBasaltSources(options: {
         const ref = await branchOf(tools, dir)
         const tag = await newestTagOf(tools, dir, library, ref)
         if (!tag) throw new ProcessFailed(`no release tag of ${library}`, 'refused')
-        return (await gitOut(tools, dir, ['rev-list', `${tag}..${ref}`, '--'])).split('\n').filter(Boolean)
+        const path = releasePath(library)
+        const past = await gitOut(tools, dir, ['rev-list', `${tag}..${ref}`, '--', ...(path ? [path] : [])])
+        return past.split('\n').filter(Boolean)
       })
     },
 

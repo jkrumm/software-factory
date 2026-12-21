@@ -24,6 +24,12 @@ const PUBLISHES: Readonly<Record<string, readonly Library[]>> = {
 /** The project whose repo holds a library's release tags and notes. */
 export const libraryProject = (library: Library): string => (library === 'basalt-config' ? 'basalt-server' : library)
 
+/** The package's directory where one repo publishes two: its release holds only the commits under it. Null: the whole repo. */
+export const releasePath = (library: Library): string | null => {
+  if (library === 'basalt-server') return 'packages/server'
+  return library === 'basalt-config' ? 'packages/basalt-config' : null
+}
+
 /** The git tag of a library's release. */
 export const releaseTag = (library: Library, version: string): string =>
   library === 'basalt-ui' ? `v${version}` : `${library}@${version}`

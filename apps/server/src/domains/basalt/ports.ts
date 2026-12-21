@@ -28,7 +28,7 @@ export interface BumpSources {
 
 /** Read when a packet is built, not by the drift job: that runs once a day, and an ask closes at any hour. */
 export interface UnreleasedSource {
-  /** the commits of the default branch past the library's newest release tag */
+  /** the commits of the default branch past the library's newest release tag that its release would carry */
   unreleased(repo: string, library: Library): Promise<Result<string[]>>
 }
 

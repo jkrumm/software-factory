@@ -162,6 +162,7 @@ const LONG_OPERATIONS: ReadonlySet<string> = new Set([
   'loop.run',
   'project.sync',
   'plan.pass',
+  'read.packet',
   'read.retro',
 ])
 
