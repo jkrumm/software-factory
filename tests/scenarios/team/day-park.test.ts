@@ -96,8 +96,9 @@ describe('the day allowance', () => {
     expect(w.kinds()).toEqual([])
 
     await w.close('1')
-    // the folded wake is pending, and the next pass parks the member before opening a shift on it
+    // the folded wake is pending, and the next pass parks the member instead of opening a shift on it
     w.clock.advance(1_000)
+    expect(await w.pass()).toBe('idle')
     expect(await w.pass()).toBe('closed')
     expect(w.kinds()).toEqual(['day_parked'])
     expect(w.pause()).toMatchObject({

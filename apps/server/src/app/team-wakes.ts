@@ -93,15 +93,8 @@ export function teamWakes(deps: TeamWakeDeps): TeamWakes {
       return deps.uow.run(async ({ team }) => ok(await queueWake(team, input)))
     },
 
-    async next(member) {
-      const due = () =>
-        deps.uow.run(async ({ team }) => ok(nextShift(await team.events(), { member, now: deps.clock.now(), cap })))
-      const first = await due()
-      if (!first.ok || !first.value) return first
-      // no shift opens on a spend not yet read: the last one may have taken the day past its allowance
-      await checkBudget(member)
-      return due()
-    },
+    next: (member) =>
+      deps.uow.run(async ({ team }) => ok(nextShift(await team.events(), { member, now: deps.clock.now(), cap }))),
 
     begin: ({ member, shift }) =>
       deps.uow.run(async ({ team }) => {
@@ -111,14 +104,17 @@ export function teamWakes(deps: TeamWakeDeps): TeamWakes {
         return ok(begun.wakes)
       }),
 
-    open: (member) =>
-      deps.uow.run(async ({ team }) => {
+    async open(member) {
+      // no shift opens on a spend not yet read: the last one may have taken the day past its allowance
+      await checkBudget(member)
+      return deps.uow.run(async ({ team }) => {
         const events = await team.events()
         const shift = String(nextShiftNumber(events, member))
         const begun = beginShift(events, { member, shift, now: deps.clock.now(), cap })
         if (!begun || !(await team.append(begun.event))) return ok(null)
         return ok({ shift, wakes: begun.wakes })
-      }),
+      })
+    },
 
     running: (member) => deps.uow.run(async ({ team }) => ok(runningShift(await team.events(), member))),
   }
