@@ -19,6 +19,9 @@ const PLACES: Record<string, string> = {
   Factory: '/factory',
 }
 
+/** Outside the test runner an `expect.poll` has no suite timeout: a place's figures get as long as the old settle loop gave them. */
+const LOADED_MS = 20_000
+
 const argv = process.argv.slice(2)
 const routes = argv.length ? argv : Object.values(PLACES)
 
@@ -54,8 +57,8 @@ try {
       await page.goto(new URL(route, base).href)
       await page.getByRole('navigation', { name: 'Primary' }).waitFor()
       // settled: its figures are loaded and the words are the same twice in a row
-      await networkQuiet(page)
-      const words = await settled(() => page.evaluate(wordsOnScreen))
+      await networkQuiet(page, { timeout: LOADED_MS })
+      const words = await settled(() => page.evaluate(wordsOnScreen), { timeout: LOADED_MS })
       rows.push(`${route}\t${words.length}`)
       if (process.env.WORDS_DUMP) console.log(`--- ${route}\n${words.join(' ')}`)
     }
