@@ -211,6 +211,114 @@ describe('project.yaml schema', () => {
     expect(step({ platforms: ['linux/amd64', 'linux/arm64'], dockerfile: 'step.Dockerfile' }).success).toBe(true)
   })
 
+  describe('about', () => {
+    const base = { apiVersion: 'factory/v2', name: 'lab' }
+    const required = {
+      title: 'Lab',
+      line: 'Rolling zero-downtime Docker Compose deployments.',
+      text: 'A small service on your own server. One binary, no config file.',
+      state: 'live',
+      group: 'product',
+      topics: ['docker-compose', 'k8s'],
+      uses: ['basalt-ui'],
+      facts: ['One.', 'Two.', 'Three.'],
+    }
+    const figure = { label: 'users', url: 'https://example.com/api', path: 'data.0.user_count', floor: 1000 }
+    const full = {
+      ...required,
+      parent: 'basalt-ui',
+      site: 'https://example.com',
+      docs: 'https://example.com/docs',
+      packages: [{ registry: 'ghcr', name: 'ghcr.io/example/lab' }],
+      figures: [figure],
+      credit: 'apps/web/src/footer.tsx',
+      private: true,
+      show: true,
+    }
+    const chars = (length: number) => `${'x'.repeat(length - 1)}.`
+    const many = (length: number) => Array.from({ length }, (_, i) => `t${i}`)
+
+    test('a full record, one with the required keys only and every limit itself pass both schemas and the stored read', () => {
+      const validate = validator()
+      const limits = {
+        ...full,
+        title: 'x'.repeat(40),
+        line: chars(100),
+        text: chars(240),
+        topics: ['x'.repeat(50), ...many(7)],
+        facts: Array.from({ length: 5 }, () => chars(110)),
+        figures: [figure, figure, { ...figure, path: 'count', floor: 1 }],
+      }
+      for (const record of [full, required, limits]) {
+        expect(validate({ ...base, about: record })).toBe(true)
+        const parsed = ProjectFile.parse({ ...base, about: record })
+        expect(parsed.about).toEqual({ private: false, show: false, ...record } as never)
+        expect(StoredProjectFile.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed)
+      }
+      // a release from before the key refuses a stored row that carries it, so a file without a record stores none
+      expect(ProjectFile.parse(base)).not.toHaveProperty('about')
+    })
+
+    const refused: [why: string, change: Record<string, unknown>, path: string][] = [
+      ['an unknown key', { image: 'docs/lab.png' }, ''],
+      ['an empty title', { title: '' }, 'title'],
+      ['a title of 41 characters', { title: 'x'.repeat(41) }, 'title'],
+      ['a title of two lines', { title: 'a\nb' }, 'title'],
+      ['a line of 101 characters', { line: chars(101) }, 'line'],
+      ['a line with no full stop', { line: 'Rolling deployments' }, 'line'],
+      ['a line of two lines', { line: 'Rolling.\nDeployments.' }, 'line'],
+      ['a line that ends in a line break', { line: 'Rolling.\n' }, 'line'],
+      ['a text of 241 characters', { text: chars(241) }, 'text'],
+      ['a text with no full stop', { text: 'A small service' }, 'text'],
+      ['a text of two lines', { text: 'A small service.\nOne binary.' }, 'text'],
+      ['an unknown state', { state: 'dead' }, 'state'],
+      ['an unknown group', { group: 'tool' }, 'group'],
+      ['a parent that is no name', { parent: 'Basalt UI' }, 'parent'],
+      ['a used project that is no name', { uses: ['Basalt UI'] }, 'uses.0'],
+      ['a site that is no URL', { site: 'example.com' }, 'site'],
+      ['a docs address that is no http URL', { docs: 'ftp://example.com' }, 'docs'],
+      ['an unknown registry', { packages: [{ registry: 'cargo', name: 'lab' }] }, 'packages.0.registry'],
+      ['a package with no name', { packages: [{ registry: 'npm', name: '' }] }, 'packages.0.name'],
+      ['nine topics', { topics: many(9) }, 'topics'],
+      ['a topic with a space', { topics: ['docker compose'] }, 'topics.0'],
+      ['a topic with a capital', { topics: ['Docker'] }, 'topics.0'],
+      ['a topic of 51 characters', { topics: ['x'.repeat(51)] }, 'topics.0'],
+      ['a topic named twice', { topics: ['docker', 'docker'] }, 'topics'],
+      ['two facts', { facts: ['One.', 'Two.'] }, 'facts'],
+      ['six facts', { facts: many(6) }, 'facts'],
+      ['a fact of 111 characters', { facts: ['One.', 'Two.', chars(111)] }, 'facts.2'],
+      ['four figures', { figures: [figure, figure, figure, figure] }, 'figures'],
+      ['a figure url that is no URL', { figures: [{ ...figure, url: '/api' }] }, 'figures.0.url'],
+      ['a figure path that is no dotted keys', { figures: [{ ...figure, path: 'data[0].count' }] }, 'figures.0.path'],
+      ['a figure path with an empty key', { figures: [{ ...figure, path: 'data..count' }] }, 'figures.0.path'],
+      ['a floor below 1', { figures: [{ ...figure, floor: 0 }] }, 'figures.0.floor'],
+      ['a credit outside the repo', { credit: '../site/footer.tsx' }, 'credit'],
+      ...['parent', 'site', 'docs', 'packages', 'figures', 'credit', 'private', 'show'].map(
+        (key): [string, Record<string, unknown>, string] => [`null for ${key}`, { [key]: null }, key],
+      ),
+      ...Object.keys(required).map((key): [string, Record<string, unknown>, string] => [
+        `no ${key}`,
+        { [key]: undefined },
+        key,
+      ]),
+    ]
+    test.each(refused)('both refuse %s', (_why, change, path) => {
+      const file = { ...base, about: { ...full, ...change } }
+      expect(validator()(JSON.parse(JSON.stringify(file)))).toBe(false)
+      expect(ProjectFile.safeParse(file).error?.issues.map((issue) => issue.path.join('.'))).toEqual([
+        path === '' ? 'about' : `about.${path}`,
+      ])
+    })
+
+    test('the parser refuses a record that names its own project, and one beside work: true', () => {
+      const paths = (file: object) => ProjectFile.safeParse(file).error?.issues.map((issue) => issue.path.join('.'))
+      expect(paths({ ...base, about: { ...full, parent: 'lab' } })).toEqual(['about.parent'])
+      expect(paths({ ...base, about: { ...full, uses: ['basalt-ui', 'lab'] } })).toEqual(['about.uses.1'])
+      expect(paths({ ...base, work: true, about: full })).toEqual(['about'])
+      expect(ProjectFile.safeParse({ ...base, work: false, about: full }).success).toBe(true)
+    })
+  })
+
   test('a row stored while signals was loose still reads back, its kuma and hyperdx dropped', () => {
     const row = {
       ...ProjectFile.parse({ apiVersion: 'factory/v2', name: 'lab' }),

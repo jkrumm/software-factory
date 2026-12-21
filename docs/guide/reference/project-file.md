@@ -81,6 +81,29 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | `signals.launchd` | list of string | — | LaunchAgent labels on the mini whose crash or failed exit is filed as a signal on this repo |
 | `plan` | object | `{"filing":"ready"}` | how the rows of the plan folder (`docs/plan/`) become Issues |
 | `plan.filing` | `ready`, `merge` | `"ready"` | `ready`: a folder row is filed when every row it waits for is done and its time has come. `merge`: every open folder row is filed on the first planning pass after its file lands, in dependency order, its `after`, `needs`, `follows` and `supersedes` written as the Issue's edges and its `gates` as its gates; a wait on a row not filed yet holds the Issue until that row files. Rows of `docs/plan.yaml` file as `ready` either way. Switching back files the rest the old way and no row twice |
+| `about` | object | — | the public record of the project: its name, descriptions, state, links, packages, topics and facts, in one place. Unset: the project has none. A work repo cannot have one |
+| `about.title` | string | required | the display name, at most 40 characters |
+| `about.line` | string | required | the short description: one line of at most 100 characters that ends in a full stop and starts with what the project is |
+| `about.text` | string | required | the long description: one line of at most 240 characters that ends in a full stop |
+| `about.state` | `live`, `beta`, `building`, `personal` | required | how far it is. `live`: in use and supported; `beta`: usable, may still break; `building`: not released; `personal`: built for its owner, public to read |
+| `about.group` | `product`, `stack` | required | the group it is shown in: `product` for people to use, `stack` for what products are built with |
+| `about.parent` | string | — | the project it is shown under, by its `name`; never itself |
+| `about.site` | string | — | the project's own site |
+| `about.docs` | string | — | its documentation, when that has an address of its own |
+| `about.packages` | list of object | — | the packages it publishes, the main one first |
+| `about.packages[].registry` | `npm`, `ghcr`, `brew` | required | where the package is published |
+| `about.packages[].name` | string | required | its full name there (`basalt-ui`, `ghcr.io/<owner>/<image>`, `<owner>/tap/<formula>` for Homebrew) |
+| `about.topics` | list of string | required | up to 8 different topics for GitHub and the package keywords: lowercase letters, digits and hyphens, at most 50 characters each |
+| `about.uses` | list of string | required | the sibling projects it is built with, by their `name`; `[]` for none, never itself |
+| `about.facts` | list of string | required | three to five facts a visitor can check, each one line of at most 110 characters |
+| `about.figures` | list of object | — | up to 3 live numbers, each read from a JSON answer |
+| `about.figures[].label` | string | required | what the number counts (`users`) |
+| `about.figures[].url` | string | required | the address that answers with JSON |
+| `about.figures[].path` | string | required | where the number sits in the answer: keys or list indexes joined by dots (`data.0.count`) |
+| `about.figures[].floor` | integer from 1 | required | the number is rounded down to a multiple of this (`1000`) |
+| `about.credit` | string | — | the file of the project's site whose footer names each project of `uses` |
+| `about.private` | boolean | `false` | `true`: the GitHub repo is private, so nothing links to it |
+| `about.show` | boolean | `false` | `true`: the project is in the public list |
 | `heal` | list of object | `[]` | alerts that wait for their own recovery before they are filed |
 | `heal[].when` | string | required | `<source>.down`: the alert this rule settles |
 | `heal[].grace` | duration | required | how long the `down` waits for its `up` before it is filed (at most 1d) |

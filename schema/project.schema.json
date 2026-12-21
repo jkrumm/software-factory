@@ -778,6 +778,209 @@
       },
       "additionalProperties": false
     },
+    "about": {
+      "description": "the public record of the project: its name, descriptions, state, links, packages, topics and facts, in one place. Unset: the project has none. A work repo cannot have one",
+      "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^\\S.*$",
+          "description": "the display name, at most 40 characters",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+        },
+        "line": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^\\S.*\\.$",
+          "description": "the short description: one line of at most 100 characters that ends in a full stop and starts with what the project is",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^\\S.*\\.$",
+          "description": "the long description: one line of at most 240 characters that ends in a full stop",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "live",
+            "beta",
+            "building",
+            "personal"
+          ],
+          "description": "how far it is. `live`: in use and supported; `beta`: usable, may still break; `building`: not released; `personal`: built for its owner, public to read",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+        },
+        "group": {
+          "type": "string",
+          "enum": [
+            "product",
+            "stack"
+          ],
+          "description": "the group it is shown in: `product` for people to use, `stack` for what products are built with",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+        },
+        "parent": {
+          "description": "the project it is shown under, by its `name`; never itself",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "site": {
+          "description": "the project's own site",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet",
+          "type": "string",
+          "pattern": "^https?:\\/\\/\\S+$"
+        },
+        "docs": {
+          "description": "its documentation, when that has an address of its own",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet",
+          "type": "string",
+          "pattern": "^https?:\\/\\/\\S+$"
+        },
+        "packages": {
+          "description": "the packages it publishes, the main one first",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "registry": {
+                "type": "string",
+                "enum": [
+                  "npm",
+                  "ghcr",
+                  "brew"
+                ],
+                "description": "where the package is published",
+                "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^\\S+$",
+                "description": "its full name there (`basalt-ui`, `ghcr.io/<owner>/<image>`, `<owner>/tap/<formula>` for Homebrew)",
+                "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+              }
+            },
+            "required": [
+              "registry",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "topics": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,50}$"
+          },
+          "description": "up to 8 different topics for GitHub and the package keywords: lowercase letters, digits and hyphens, at most 50 characters each",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet",
+          "uniqueItems": true
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+          },
+          "description": "the sibling projects it is built with, by their `name`; `[]` for none, never itself",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+        },
+        "facts": {
+          "minItems": 3,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 110,
+            "pattern": "^\\S.*$"
+          },
+          "description": "three to five facts a visitor can check, each one line of at most 110 characters",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+        },
+        "figures": {
+          "description": "up to 3 live numbers, each read from a JSON answer",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet",
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "pattern": "^\\S.*$",
+                "description": "what the number counts (`users`)",
+                "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^https?:\\/\\/\\S+$",
+                "description": "the address that answers with JSON",
+                "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+              },
+              "path": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*$",
+                "description": "where the number sits in the answer: keys or list indexes joined by dots (`data.0.count`)",
+                "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+              },
+              "floor": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+                "description": "the number is rounded down to a multiple of this (`1000`)",
+                "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
+              }
+            },
+            "required": [
+              "label",
+              "url",
+              "path",
+              "floor"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "credit": {
+          "description": "the file of the project's site whose footer names each project of `uses`",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.(?:\\/|$))[^\\0\\n]+$"
+        },
+        "private": {
+          "default": false,
+          "description": "`true`: the GitHub repo is private, so nothing links to it",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet",
+          "type": "boolean"
+        },
+        "show": {
+          "default": false,
+          "description": "`true`: the project is in the public list",
+          "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "title",
+        "line",
+        "text",
+        "state",
+        "group",
+        "topics",
+        "uses",
+        "facts"
+      ],
+      "additionalProperties": false
+    },
     "heal": {
       "default": [],
       "description": "alerts that wait for their own recovery before they are filed",

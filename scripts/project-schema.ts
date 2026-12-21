@@ -59,9 +59,12 @@ function typeOf(raw: Json, root: Json): string {
             ? 'share'
             : 'string'
     case 'integer': {
+      // zod writes the largest safe integer as the maximum of a key that has none
       const range =
         typeof schema.minimum === 'number' && typeof schema.maximum === 'number'
-          ? ` ${schema.minimum}–${schema.maximum}`
+          ? schema.maximum === Number.MAX_SAFE_INTEGER
+            ? ` from ${schema.minimum}`
+            : ` ${schema.minimum}–${schema.maximum}`
           : ''
       return `integer${range}`
     }
