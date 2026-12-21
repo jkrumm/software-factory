@@ -266,7 +266,7 @@ Every command (`make <target>`, `bun run <script>`) and path a `README.md` names
 The places that describe the project, against the `about` record of its `project.yaml`: the README block (when the README holds the two marker lines), the npm package fields, the GitHub About line, homepage and topics (as sets; an empty homepage is none), the repo's visibility against `private`, and the credit file of its site, which holds the title of every project `uses` names. One finding a kind, key `about:<kind>`; the lines give the field, what is wanted and what is found, and the README and package ones name `factory about render --write`. A `gh` that does not answer leaves the GitHub kinds unjudged. Where a record exists the `readme` probe does not file the empty About line.
 
 - **Default:** on when detection finds what it reads: the `project.yaml` has an `about` block.
-- **Runs:** in the daily pass and the weekly one; runs an analyzer or asks a registry.
+- **Runs:** in the daily pass and the weekly one; runs an analyzer or asks a registry or GitHub.
 - **Silence it:** Remove the `about` block from `project.yaml`; the record is how the project says what it is.
 
 ### need
