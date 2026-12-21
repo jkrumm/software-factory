@@ -117,7 +117,14 @@ describe('planRoadmapOf: four plans of 9 December', () => {
     nodes: [node('s-one-x', { root: { class: 'stranded', why: 'a shelved plan' } }), closedIssue(9, 's-one-done')],
   })
 
-  const model = planRoadmapOf({ now: NOW, plans: [building, gated, dated, shelved], doneRecently: 2 })
+  const model = planRoadmapOf({
+    now: NOW,
+    plans: [building, gated, dated, shelved],
+    recent: [
+      { plan: 'app/a', product: 'app', name: 'A', outcome: null, shipped: 3, at: NOW.toISOString() },
+      { plan: 'app/b', product: 'app', name: 'B', outcome: 'B works', shipped: 1, at: NOW.toISOString() },
+    ],
+  })
   const by = new Map(model.entries.map((entry) => [entry.plan, entry]))
 
   test('the number of plans done lately is the one given, none of them drawn as an entry', () => {
@@ -194,7 +201,7 @@ describe('planRoadmapOf: four plans of 9 December', () => {
 })
 
 describe('planRoadmapOf: state words', () => {
-  const only = (f: PlanRoadmapFacts) => planRoadmapOf({ now: NOW, plans: [f], doneRecently: 0 })
+  const only = (f: PlanRoadmapFacts) => planRoadmapOf({ now: NOW, plans: [f], recent: [] })
   const state = (f: PlanRoadmapFacts) => only(f).entries[0]?.state
 
   test('next: a ready row, or a row behind work that runs', () => {
@@ -460,7 +467,7 @@ describe('GET /v1/plan-roadmap', () => {
     expect((await entry())?.phase).toBe('paused')
   })
 
-  test('doneRecently counts the active plans with no open row whose last Issue closed within 14 days', async () => {
+  test('recent lists the active plans with no open row whose last Issue closed within 14 days', async () => {
     const { sql } = db
     const days = (n: number): Date => new Date(NOW.getTime() - n * 86_400_000)
     const done = async (plan: string, issue: string, at: Date, status?: 'shelved') => {
@@ -472,11 +479,15 @@ describe('GET /v1/plan-roadmap', () => {
       await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
         VALUES (${`ev_${issue}`}, ${issue}, ${`k_${issue}`}, 'closed', '{}'::jsonb, 'factory', ${at}, 'applied', 2, 'working', 'closed')`
     }
-    const count = async () => PlanRoadmapModel.parse(await (await get(TOKENS.owner)).json()).doneRecently
+    const read = async () => PlanRoadmapModel.parse(await (await get(TOKENS.owner)).json())
+    const count = async () => (await read()).doneRecently
     expect(await count()).toBe(0)
     await done('app/fresh', 'issue_9001', days(3))
     await done('app/stale', 'issue_9002', days(20))
     expect(await count()).toBe(1)
+    expect((await read()).recent).toEqual([
+      { plan: 'app/fresh', product: 'app', name: 'app/fresh', outcome: null, shipped: 1, at: days(3).toISOString() },
+    ])
     await done('app/parked', 'issue_9003', days(2), 'shelved')
     expect(await count()).toBe(1)
     // a plan with an open row is an entry, not a finished plan, whatever closed lately

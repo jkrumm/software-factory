@@ -122,11 +122,28 @@ export const PlanRoadmapEntry = z.strictObject({
 })
 export type PlanRoadmapEntry = z.infer<typeof PlanRoadmapEntry>
 
+/** A plan that finished lately: active, no open row, its last Issue closed within PLAN_ROADMAP_DAYS days. */
+export const PlanRoadmapDone = z.strictObject({
+  /** `<project>/<plan>` */
+  plan: z.string(),
+  product: z.string(),
+  /** the plan.md `name`, else its title, else its folder */
+  name: z.string(),
+  outcome: z.string().nullable(),
+  /** its Issues that closed shipped */
+  shipped: z.number().int().min(0),
+  /** when its last Issue closed */
+  at: z.string().describe('an ISO timestamp'),
+})
+export type PlanRoadmapDone = z.infer<typeof PlanRoadmapDone>
+
 export const PlanRoadmapModel = z
   .strictObject({
     at: z.string().describe('an ISO timestamp'),
     /** the plans of the slate that are active, hold no open row and whose last Issue closed within PLAN_ROADMAP_DAYS days; none drawn as an entry */
     doneRecently: z.number().int().min(0),
+    /** those plans, the latest finished first: `doneRecently` is their number */
+    recent: z.array(PlanRoadmapDone),
     /** the plans with an open row, in the owner's order: the ranked plans first, then the rest by name */
     entries: z.array(PlanRoadmapEntry),
     /** plans left out of `entries`; no plan is, so it is empty */
