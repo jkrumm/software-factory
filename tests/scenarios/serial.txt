@@ -1,0 +1,7 @@
+# Scenario files that run one at a time after the parallel ones (scripts/test-scenarios.sh), relative to tests/.
+# Each went red beside the other files in two parallel runs at a host load of about 30 (a hook or test timed out), and was
+# green when run alone (Issue 9137). Remove a line once its file is green beside the rest on a loaded host.
+scenarios/leads/sendback.test.ts
+scenarios/leads/shell.test.ts
+scenarios/loops/screen.test.ts
+scenarios/quality/fix-follow.test.ts

@@ -198,11 +198,13 @@ test-unit-changed:
 	  $(SLOT) bash scripts/unit-changed.sh $(UNIT_BASE) $(UNIT_PARALLEL) $(UNIT_BAIL); fi
 
 # SHARD=1/3 runs the files scripts/shard.ts plans for the first of three shards of the scenarios (CI's matrix; seconds per file in
-# tests/scenarios/shard-weights.json); unset, all of them.
+# tests/scenarios/shard-weights.json); unset, all of them. The files run in UNIT_PARALLEL's worker processes, as the unit tests do:
+# each scenario file has a world of its own (a /tmp directory, its fake hc and agw, a Postgres database of its own), and a file that
+# shares a port, a process or a database with another is listed in tests/scenarios/serial.txt and runs after them, one at a time
+# (scripts/test-scenarios.sh). `UNIT_PARALLEL=` runs them all serially.
 test-scenarios:
 	@echo "==> scenarios (bun test tests$(if $(SHARD), shard $(SHARD)))"
-	@$(if $(SHARD),files=$$(bun scripts/shard.ts scenarios $(SHARD)) || exit 1;) \
-	  $(SLOT) bun test $(LOCAL_BAIL) $(call JUNIT,scenarios) $(if $(SHARD),$$files,./tests)
+	@$(SLOT) env PARALLEL='$(UNIT_PARALLEL)' BAIL='$(LOCAL_BAIL)' FACTORY_JUNIT_DIR="$$FACTORY_JUNIT_DIR" bash scripts/test-scenarios.sh $(SHARD)
 
 # The toolbar script the marks listener serves at /marks/toolbar.js (packages/marks-bar/dist, never committed); a release builds it (scripts/deploy.sh build_marks_bar).
 marks-bar:
