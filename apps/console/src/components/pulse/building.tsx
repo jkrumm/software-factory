@@ -17,22 +17,22 @@ const COLUMNS = [
     header: 'Plan',
     priority: 1,
     sub: (row) => row.product,
-    // one line a plan: a long name is cut, its tooltip whole, so the box holds every row it counts
-    wrap: false,
+    width: 18,
     href: (row) => navTarget(linkOptions({ to: '/projects/$name/plan', params: { name: projectOfPlan(row.plan) } })),
   }),
   c.meter('built', {
     header: 'Built',
     priority: 1,
     card: 'value',
-    width: 16,
+    width: 12,
     max: (row) => row.total,
     fraction: true,
     tone: () => 'neutral',
     sentence: (row) => `${row.name}: ${row.built} of ${row.total} build rows done`,
   }),
-  c.number('atWork', { header: 'In work', priority: 2, card: 'meta' }),
+  // the end answers when; the rows in work stand in the footer too, so they give way first on a narrow card
   c.text('ends', { header: 'Ends', priority: 2, card: 'meta' }),
+  c.number('atWork', { header: 'In work', priority: 3 }),
 ] as const
 
 /**
@@ -61,7 +61,8 @@ export function Building({ now }: { now: number }) {
         headingLevel={2}
         info={INFO}
         phase={query}
-        bodySize={{ rows: (rows?.length ?? 6) + 1 }}
+        // two rows of slack for a name that wraps: a box taller than its rows takes their height, so it leaves no band
+        bodySize={{ rows: (rows?.length ?? 6) + 3 }}
         footer={
           model && rows
             ? ([

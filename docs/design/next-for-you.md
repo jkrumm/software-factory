@@ -2,7 +2,7 @@
 
 The owner, on the home screen: what needs me now?
 
-- Surface: one short card, Needs you, under the runway table in the right column at the desk, under the status strip on the
+- Surface: one short card, Needs you, under the Runway block in the right column at the desk, right after Plan more on the
   tablet and the phone (`pulse.md`). The name is the nav item's.
 - Rows: one act (`GET /v1/needs`, `next`): an Errand, a Decision, a review, a gate or a comment, and a planning line for a
   product that runs dry or lacks a plan. A line has a dot, its title and its age. No figure adds across rows.

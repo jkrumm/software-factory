@@ -8,7 +8,7 @@ import { col, DataTable, useDataTable } from 'basalt-ui/table'
 import { format } from '@/lib/format'
 import { LANGUAGE } from '@/lib/language.gen'
 import { meanOfFullDays, percentAgainst } from '@/lib/pulse-page'
-import { planNext, runwayRows, runwayWords, trackDays } from '@/lib/runway'
+import { hoursWords, lowEndWords, planNext, runwayRows, runwayWords, trackDays } from '@/lib/runway'
 import { usePulse } from '@/queries/pulse'
 import { useFlowTrend } from '@/queries/work'
 
@@ -27,13 +27,6 @@ interface Row {
   range: string
 }
 
-/** Hours in a cell: "under 1 h", "5 h", "2 d". */
-const hoursWords = (hours: number): string => {
-  if (hours < 1) return 'under 1 h'
-  if (hours < 48) return `${Math.round(hours)} h`
-  return `${Math.round(hours / 24)} d`
-}
-
 const rowOf = (project: RunwayProject): Row => ({
   project: project.project,
   running: project.running,
@@ -45,22 +38,26 @@ const rowOf = (project: RunwayProject): Row => ({
 
 const c = col<Row>()
 
+/** The longest track the Lasts bars draw: past it a bar is full and its words say how long. */
+const TRACK_CAP_HOURS = 72
+
 /** The columns; the meter's track is as long as the longest runway shown, never under the one day that asks for a plan. */
 const columnsOf = (trackHours: number) =>
   [
     c.entity('project', {
       header: 'Project',
       priority: 1,
-      // a project name is short: the counts after the meter keep their room
-      width: 18,
+      // a project name is short: the three counts after the meter keep their room on a narrow card
+      width: 12,
       href: (row) => navTarget(linkOptions({ to: '/projects/$name', params: { name: row.project } })),
     }),
     c.meter('hours', {
       header: 'Lasts',
       priority: 1,
       card: 'value',
-      width: 10,
-      max: trackHours,
+      width: 8,
+      // past three days the bar is full: one long runway would leave every other row a sliver
+      max: Math.min(trackHours, TRACK_CAP_HOURS),
       target: () => 24,
       // a row with no pace carries no hours: a null that reached these would read as under 1 h
       tone: (hours: number | null) => (hours === null ? 'neutral' : hours < 24 ? 'warn' : 'good'),
@@ -130,7 +127,8 @@ export function Runway() {
         strip={[
           {
             label: 'Lasts',
-            value: all ? runwayWords(all) : null,
+            // the low end of the range: the whole range is cut at a narrow card, and the low end is what asks for a plan
+            value: all ? lowEndWords(all) : null,
             sub: all ? (planNext(all) ? 'Under a day' : 'Supplied') : undefined,
           },
           {
@@ -139,7 +137,7 @@ export function Runway() {
             delta:
               atWorkChange === null
                 ? undefined
-                : { value: signed(atWorkChange), polarity: 'neutral', label: 'vs 24 h mean' },
+                : { value: signed(atWorkChange), polarity: 'neutral', label: 'vs mean' },
             chart: (box) => (
               <Sparkline
                 points={day}
@@ -159,7 +157,7 @@ export function Runway() {
                 : {
                     value: shippedChange,
                     polarity: 'up-good',
-                    label: `vs ${format.number(shippedMean, { maximumFractionDigits: shippedMean < 10 ? 1 : 0 })} a day`,
+                    label: `vs ${format.number(shippedMean, { maximumFractionDigits: shippedMean < 10 ? 1 : 0 })}/day`,
                   },
             chart: (box) => (
               <Sparkline

@@ -9,12 +9,12 @@ import { DONE_STANDINGS, DONE_WORDS, type DoneRow, doneRows, projectOfPlan } fro
 import { usePlanRoadmap } from '@/queries/roadmap'
 
 const INFO = [
-  `The plans a lead no longer builds: the ones built or set for a later date, the nearest date first, then the plans that finished in the last ${PLAN_ROADMAP_DAYS} days.`,
+  `The plans a lead no longer builds: first those that finished in the last ${PLAN_ROADMAP_DAYS} days, the latest first, then the ones built or set for a later date, the nearest date first.`,
   'Proving: built, its reads wait for their date. Scheduled: the rest waits for a date. Stalled: open rows, and nothing moves them. Done: no open row.',
 ]
 
-/** Rows the box shows before it scrolls: the nearest dates and the latest finished stay in view. */
-const SHOWN = 10
+/** Rows the box shows before it scrolls: the latest finished and the nearest dates stay in view. */
+const SHOWN = 12
 
 const c = col<DoneRow>()
 
@@ -23,24 +23,25 @@ const COLUMNS = [
     header: 'Plan',
     priority: 1,
     sub: (row) => row.product,
-    // one line a plan: a long name is cut, its tooltip whole, so the box holds every row it counts
-    wrap: false,
+    width: 18,
     href: (row) => navTarget(linkOptions({ to: '/projects/$name/plan', params: { name: projectOfPlan(row.plan) } })),
   }),
   c.status('standing', {
     header: 'Stands',
     priority: 1,
+    // a narrow table keeps the name, the value and the first meta: the standing is that meta, the bar the value
+    card: 'meta',
     options: DONE_STANDINGS,
     labels: DONE_WORDS,
     tone: (standing) => (({ done: 'good', proving: 'info', scheduled: 'neutral', stalled: 'warn' }) as const)[standing],
   }),
   // a line of its own, not the status's second line: a row stays one table row high, so the box holds every row it counts
-  c.text('when', { header: 'When', priority: 2, card: 'meta' }),
+  c.text('when', { header: 'When', priority: 3, card: 'meta' }),
   c.meter('built', {
     header: 'Built',
     priority: 2,
-    card: 'meta',
-    width: 14,
+    card: 'value',
+    width: 12,
     max: (row) => row.total,
     fraction: true,
     tone: () => 'neutral',
@@ -71,7 +72,8 @@ export function Done() {
         headingLevel={2}
         info={INFO}
         phase={query}
-        bodySize={{ rows: Math.min(rows?.length ?? SHOWN, SHOWN) + 1 }}
+        // two rows of slack for a name that wraps: a box taller than its rows takes their height, so it leaves no band
+        bodySize={{ rows: Math.min(rows?.length ?? SHOWN, SHOWN) + 3 }}
         footer={
           model && rows
             ? ([
@@ -80,7 +82,7 @@ export function Done() {
               ] as const)
             : undefined
         }
-        // past ten rows the box scrolls: the nearest dates and the latest finished stay in view
+        // past twelve rows the box scrolls
         body={() => <DataTable table={table} height={rows && rows.length > SHOWN ? 'fill' : 'auto'} />}
       />
     </div>

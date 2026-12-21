@@ -41,6 +41,17 @@ export const runwayWords = (figure: Pick<RunwayFigure, 'running' | 'ready' | 'bl
   return figure.days === null ? 'No pace' : runwayRangeWords(figure.days)
 }
 
+/** Hours in a cell or a figure: "under 1 h", "5 h", "2 d". */
+export const hoursWords = (hours: number): string => {
+  if (hours < 1) return 'under 1 h'
+  if (hours < 48) return `${Math.round(hours)} h`
+  return `${Math.round(hours / 24)} d`
+}
+
+/** The low end of the runway in words, the end that asks for a plan: "under 1 h", "5 h"; else why there is none. */
+export const lowEndWords = (figure: Pick<RunwayFigure, 'running' | 'ready' | 'blocked' | 'days'>): string =>
+  queuedOf(figure) === 0 || figure.days === null ? runwayWords(figure) : hoursWords(figure.days.low * 24)
+
 /** Under a day of work, or none at all: the one to plan for. No pace says nothing about how long. */
 export const planNext = (figure: Pick<RunwayFigure, 'running' | 'ready' | 'blocked' | 'days'>): boolean =>
   queuedOf(figure) === 0 || (figure.days !== null && figure.days.low < PLAN_UNDER_DAYS)

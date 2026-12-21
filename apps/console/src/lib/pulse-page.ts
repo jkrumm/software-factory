@@ -108,7 +108,7 @@ export function wholeTicks(most: number): number[] {
   return Array.from({ length: top / step + 1 }, (_, i) => i * step)
 }
 
-// -- the status strip ---------------------------------------------------------------------------------------------------------
+// -- the runway's figures -----------------------------------------------------------------------------------------------------
 
 /**
  * A figure against its base in percent, signed and rounded: "+24 %", "-8 %"; null where the base is zero. The base of

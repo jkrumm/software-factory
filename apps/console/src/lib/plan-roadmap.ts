@@ -101,8 +101,8 @@ const whenOf = (standing: DoneStanding, at: number | null): string => {
 }
 
 /**
- * The plans that are built or finished: the open ones a lead no longer builds, the nearest date first, then the plans that
- * finished lately, the latest first.
+ * The plans that are built or finished: the plans that finished lately, the latest first, then the open ones a lead no longer
+ * builds, the nearest date first.
  */
 export function doneRows(model: PlanRoadmapModel): DoneRow[] {
   const open = model.entries
@@ -137,7 +137,7 @@ export function doneRows(model: PlanRoadmapModel): DoneRow[] {
       when: whenOf('done', at),
     }
   })
-  return [...open, ...finished]
+  return [...finished, ...open]
 }
 
 /** The plans the owner paused: on neither table, counted under Building. */

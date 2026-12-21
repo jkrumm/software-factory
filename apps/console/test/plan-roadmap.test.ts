@@ -81,7 +81,7 @@ test('Building lists the plans a lead builds in the owner order, with the end or
   ])
 })
 
-test('Done lists the open plans by their nearest date, then the finished ones latest first; paused plans on neither', () => {
+test('Done lists the finished plans latest first, then the open ones by their nearest date; paused plans on neither', () => {
   const rows = doneRows(
     model(
       [
@@ -102,10 +102,10 @@ test('Done lists the open plans by their nearest date, then the finished ones la
     ),
   )
   expect(rows.map((row) => [row.name, row.standing, row.when, `${row.built}/${row.total}`])).toEqual([
+    ['Old', 'done', 'on 1 Dec', '7/7'],
     ['Proof', 'proving', 'until 20 Dec', '4/4'],
     ['Late', 'scheduled', 'next 31 Dec', '2/4'],
     ['Dry', 'stalled', 'no row can start', '2/4'],
-    ['Old', 'done', 'on 1 Dec', '7/7'],
   ])
 })
 

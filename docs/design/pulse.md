@@ -21,7 +21,7 @@ Four blocks with one word each: **Activity**, **Runway**, **Building**, **Done**
 | Plan more (only while the work lasts under a day) | full width, on top | on top | on top |
 | Activity: shipped bars (right axis), leads at work (left axis); 24 h in 20 min, 7 d by the hour, 30 d in 3 h | left column (6 of 12), 448 px tall | under the runway | under the runway |
 | Building: one row per plan a lead builds | left, under Activity | under Activity | under Activity |
-| Done: plans built or waiting for a date, then those finished in 14 days | left, under Building | last | last |
+| Done: plans finished in 14 days, then those built or set for a date | left, under Building | last | last |
 | Runway: four figures over one row per project with work | right column (6 of 12), on top | under Needs you | under Needs you |
 | Needs you: his acts, four lines, and the Issues held behind them | right, under the runway | under the alert | under the alert |
 
@@ -68,9 +68,9 @@ paused, which are on neither table.
 
 ## Done
 
-A `DataTable` of the plans a lead no longer builds: first the open ones by their nearest date (Proving until the reads'
-date, Scheduled for the next dated row, Stalled when nothing moves the rows left), then the plans whose last Issue closed in
-the last 14 days, the latest first (`recent` of `GET /v1/plan-roadmap`). Ten rows show, more scroll. The footer counts
+A `DataTable` of the plans a lead no longer builds: first the plans whose last Issue closed in the last 14 days, the latest
+first (`recent` of `GET /v1/plan-roadmap`), then the open ones by their nearest date (Proving until the reads' date,
+Scheduled for the next dated row, Stalled when nothing moves the rows left). Twelve rows show, more scroll. The footer counts
 the finished plans and the built ones still open. A plan stays open while a row is held, also one held for a paused product.
 
 ## Needs you
@@ -95,4 +95,5 @@ Pass criteria: the alert, Activity and the runway read without scroll at 1800 by
 
 ## Shot rounds
 
-- 2026-12-21 seeded: detect 50 (P0 0, P1 5, all on /work, none on the Pulse); reviewer 3 rounds (P1 3, 2, 1; the last, a colour-only queue bar, fixed with the panel's legend)
+- 2026-12-21 seeded, first redesign: detect 50 (P0 0, P1 5, all on /work, none on the Pulse); reviewer 3 rounds (P1 3, 2, 1)
+- 2026-12-21 seeded, four blocks: detect 50 (P0 0, P1 5, all on /work, none on the Pulse); reviewer 1 round (P1 3: columns hidden at 1280 and 390, cut strip figures, 20 px links of one-line names; fixed by column priorities and card slots, the low end as Lasts with short delta labels, names that wrap). At 1280 the runway's table is narrower than 480 px, so Ready and Blocked move to the row's details by design

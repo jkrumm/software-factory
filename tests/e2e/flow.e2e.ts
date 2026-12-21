@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { type PlanRoadmapModel, PulseModel } from '@software-factory/contract'
 import { isBuilding } from '../../apps/console/src/lib/plan-roadmap.ts'
-import { planNext, runwayRows, runwayWords } from '../../apps/console/src/lib/runway.ts'
+import { lowEndWords, planNext, runwayRows } from '../../apps/console/src/lib/runway.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { manyPlansOf, routePlans } from './roadmap-fixture.ts'
@@ -43,7 +43,7 @@ test("the runway's figures say how long the work lasts, shipped in 24 h and what
   await page.goto('/')
   const { runway } = PulseModel.parse(await (await read).json())
   const strip = page.getByTestId('pulse-runway')
-  await expect(strip).toContainText(runwayWords(runway.all))
+  await expect(strip).toContainText(lowEndWords(runway.all))
   await expect(strip).toContainText(String(runway.shipped24h))
   await expect(strip).toContainText(String(runway.all.ready + runway.all.blocked))
   // the act it asks for stands above it while the work lasts under a day
@@ -154,19 +154,21 @@ test('Building lists the plans a lead builds: name, product, built, in work and 
   await expect(page).toHaveURL(/\/projects\/alpha\/plan$/)
 })
 
-test('Done lists the plans built or waiting for a date by date, then the ones finished lately', async ({ page }) => {
+test('Done lists the plans finished lately, latest first, then the ones built or set for a date by date', async ({
+  page,
+}) => {
   await routePlans(page)
   await page.goto('/')
   const card = page.getByTestId('pulse-done')
   const rows = card.locator('tbody tr')
   await expect(rows).toHaveCount(5)
-  await expect(rows.nth(0)).toContainText('Billing on the new ledger')
-  await expect(rows.nth(0)).toContainText('Proving')
-  await expect(rows.nth(0)).toContainText('until')
+  await expect(rows.nth(0)).toContainText('Search')
+  await expect(rows.nth(0)).toContainText('Done')
+  await expect(rows.nth(0)).toContainText('12/12')
+  await expect(rows.nth(3)).toContainText('Billing on the new ledger')
+  await expect(rows.nth(3)).toContainText('Proving')
+  await expect(rows.nth(3)).toContainText('until')
   await expect(rows.filter({ hasText: 'A plan whose title' })).toContainText('Stalled')
-  await expect(rows.nth(2)).toContainText('Search')
-  await expect(rows.nth(2)).toContainText('Done')
-  await expect(rows.nth(2)).toContainText('12/12')
   await expect(card).toContainText('Finished in 14 days')
   await expect(rows.filter({ hasText: 'Move the queue to the new broker' })).toHaveCount(0)
 })
