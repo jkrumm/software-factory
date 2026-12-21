@@ -1,8 +1,8 @@
 import { ISSUE_ORIGINS } from '@software-factory/contract'
 import { Link, linkOptions } from '@tanstack/react-router'
-import { persisted, type LinkHref } from 'basalt-ui'
+import type { LinkHref } from 'basalt-ui'
 import { defineControls, field, navTarget } from 'basalt-ui/router'
-import { col, tableCodec, type TableState, type View } from 'basalt-ui/table'
+import { col, tableCodec, type TableState } from 'basalt-ui/table'
 import { KIND_ICON } from '@/components/kit/kind-badge'
 import { SeatBadge, seatCode } from '@/components/kit/seat-badge'
 import { LINK } from '@/components/project/parts'
@@ -85,6 +85,7 @@ export const workColumns = (reasons: readonly string[]) => [
     labels: ORIGIN_LABELS,
     filter: 'multi',
     priority: 3,
+    show: false,
   }),
   c.cell('seat', {
     header: 'Seat',
@@ -93,6 +94,7 @@ export const workColumns = (reasons: readonly string[]) => [
     text: (code) => code,
     render: (_code, row) => <SeatBadge seat={row.seat} />,
     priority: 3,
+    show: false,
   }),
   c.meter('age', {
     header: 'Age bar',
@@ -100,6 +102,7 @@ export const workColumns = (reasons: readonly string[]) => [
     max: (row) => row.oldest,
     format: spanWords,
     priority: 3,
+    show: false,
   }),
 ]
 
@@ -111,28 +114,6 @@ const SORT = { id: 'since', desc: false } as const
 const codec = tableCodec(c.codec(columns, { defaults: { sort: [SORT] } }))
 
 export type WorkTableState = typeof codec extends { fallback: infer S } ? S : TableState
-
-/** The columns a reader turns on in the column menu: origin, seat and the age bar. */
-const OFF = ['origin', 'seat', 'age'] as const
-
-// A table of basalt-ui 3.20 declares no column that starts off, and a hidden column reads as an edit of the declared
-// table (Discard, Save as view). So the first visit is a saved default view that hides them, in the views' device
-// store (`basalt:table-views:work`, envelope version 2): its first definition holds the first visit's list.
-persisted<View[]>('table-views:work', {
-  version: 2,
-  initial: [
-    {
-      id: 'issues',
-      name: 'Issues',
-      default: true,
-      state: {
-        v: 1,
-        request: { q: '', filters: [], sort: [SORT], page: 1, pageSize: 25 },
-        display: { visibility: Object.fromEntries(OFF.map((id) => [id, false])) },
-      },
-    },
-  ],
-})
 
 /** The Work screen's address: the list's filters, search and sort, and which tab is shown. */
 export const workControls = defineControls({

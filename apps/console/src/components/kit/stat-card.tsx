@@ -1,13 +1,12 @@
 import type { Icon } from '@phosphor-icons/react'
 import type { NavTarget } from 'basalt-ui'
 import { type Delta, type Fact, StatCard as Card, type StatCardProps as CardProps, type Verdict } from 'basalt-ui/cards'
-import { Sparkline } from 'basalt-ui/charts'
+import { MiniBars, Sparkline } from 'basalt-ui/charts'
 import type { ReactNode } from 'react'
 import { LANGUAGE } from '@/lib/language.gen'
 import { sparkPoints } from '@/lib/spark'
 import { cn } from 'basalt-ui/core/cn'
 import type { InfoWord } from './info-hint'
-import { MiniBars } from './mini-bars'
 import type { Tone } from './tone'
 
 /** A footer pair; a `null` value is a dash. basalt-ui's fact holds a label and a value, so the rest goes to the card's ⓘ. */
@@ -148,7 +147,11 @@ export function StatCard({
         {...(xLabels ? { axisLabels: xLabels } : {})}
       />
     ) : bars ? (
-      <MiniBars values={bars} labels={barLabels} name={title} height={PLOT} />
+      <MiniBars
+        points={bars.map((value, i) => ({ value, label: barLabels?.[i] ?? `Bar ${i + 1}` }))}
+        sentence={title}
+        height={PLOT}
+      />
     ) : null
   const target: Pick<CardProps, 'href' | 'onClick'> = href !== undefined ? { href } : onClick ? { onClick } : {}
   return (

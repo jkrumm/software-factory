@@ -1,13 +1,13 @@
 import { ArrowsCounterClockwiseIcon, DatabaseIcon, TextAlignLeftIcon, TimerIcon } from '@phosphor-icons/react'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { useFormat } from 'basalt-ui'
+import { MiniBars } from 'basalt-ui/charts'
 import { Facts } from 'basalt-ui/page'
 import { TableCell, TableHead, TableRow } from 'basalt-ui/ui/table'
 import { Fold } from '@/components/kit/fold'
 import { InfoHint } from '@/components/kit/info-hint'
 import { Lozenge } from '@/components/kit/lozenge'
 import { MeterBar } from '@/components/kit/meter-bar'
-import { MiniBars } from '@/components/kit/mini-bars'
 import { orNone } from '@/components/kit/or-none'
 import { Section } from '@/components/kit/section'
 import { StatCard } from '@/components/kit/stat-card'
@@ -63,7 +63,13 @@ function Figures({ issue }: { issue: Issue }) {
     // bars of nothing but zeros fill a card and say nothing
     many && counted && values.some((value) => value > 0)
       ? {
-          chart: <MiniBars values={values} labels={series.labels} name={name} format={format} />,
+          chart: (
+            <MiniBars
+              points={values.map((value, i) => ({ value, label: series.labels[i], text: format(value) }))}
+              sentence={name}
+              height={56}
+            />
+          ),
           xLabels: attemptLabels(sessions.length),
         }
       : { chart: null }
