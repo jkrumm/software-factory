@@ -361,6 +361,13 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     index: ['owner', 'orchestrator', 'read'],
     callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
   },
+  'about render': {
+    task: 'steer',
+    line: "write the about record into this checkout's README block and package files",
+    example: 'factory about render --write',
+    index: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
+  },
   'about schema': {
     task: 'read',
     line: 'the JSON Schema of the about list',

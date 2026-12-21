@@ -1,11 +1,12 @@
-import { readdir } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { readdir, writeFile } from 'node:fs/promises'
+import { isAbsolute, join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   type AboutCheckout,
   type AboutEntry,
   aboutJsonSchema,
   aboutList,
+  aboutRender,
   figureText,
   figureValue,
   repoRootsOf,
@@ -34,6 +35,15 @@ export function parseAboutList(argv: readonly string[]) {
   return parseArgs({
     args: [...argv],
     options: { format: { type: 'string' }, figures: { type: 'boolean' }, all: { type: 'boolean' } },
+    allowPositionals: false,
+  })
+}
+
+/** The flags of `about render`. */
+export function parseAboutRender(argv: readonly string[]) {
+  return parseArgs({
+    args: [...argv],
+    options: { format: { type: 'string' }, write: { type: 'boolean' } },
     allowPositionals: false,
   })
 }
@@ -167,9 +177,99 @@ function schemaVerb(argv: readonly string[], io: Io): number {
   return EXIT.ok
 }
 
-/** `factory about list | schema`: the shown projects' about records of the checkouts under the repo roots, offline; no server, no token. */
+/** The `origin` URL of the checkout at `base`; a linked worktree (its `.git` is a file) reads the config of the repo it belongs to. */
+async function remoteOf(io: Io, base: string): Promise<string | undefined> {
+  const direct = await textOf(io, join(base, '.git', 'config'))
+  if (direct !== undefined) return originOf(direct)
+  const pointer = /^gitdir:\s*(.+?)\s*$/m.exec((await textOf(io, join(base, '.git'))) ?? '')?.[1]
+  if (pointer === undefined) return undefined
+  const gitDir = isAbsolute(pointer) ? pointer : join(base, pointer)
+  const common = (await textOf(io, join(gitDir, 'commondir')))?.trim() ?? '.'
+  return originOf(await textOf(io, join(isAbsolute(common) ? common : join(gitDir, common), 'config')))
+}
+
+/** Every `package.json` under `base`, by path from it; `node_modules` and the directories that start with a dot are not entered. */
+async function packageFilesOf(io: Io, base: string, dir = base): Promise<{ path: string; text: string }[]> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+  const found = await Promise.all(
+    entries.map(async (entry) => {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        return entry.name === 'node_modules' || entry.name.startsWith('.') ? [] : await packageFilesOf(io, base, path)
+      }
+      const text = entry.name === 'package.json' ? await textOf(io, path) : undefined
+      return text === undefined ? [] : [{ path: relative(base, path), text }]
+    }),
+  )
+  return found.flat()
+}
+
+async function renderVerb(argv: readonly string[], io: Io): Promise<number> {
+  let values: { format?: string; write?: boolean }
+  try {
+    values = parseAboutRender(argv).values
+  } catch (error) {
+    throw usage(
+      error instanceof Error ? error.message : String(error),
+      'factory about render [--write] [--format json|plain]',
+    )
+  }
+  const format = formatOf(values.format)
+  const base = io.cwd?.()
+  if (base === undefined) throw usage('about render: the working directory is not known', 'run it inside the checkout')
+  const yaml = await textOf(io, join(base, 'project.yaml'))
+  if (yaml === undefined)
+    throw usage('about render: this directory has no project.yaml', 'run it in the root of the checkout')
+  let document: unknown
+  let unparsed: string | undefined
+  try {
+    document = parseYaml(yaml)
+  } catch (error) {
+    unparsed = (error instanceof Error ? error.message : String(error)).split('\n')[0]
+  }
+  const name = (document as { name?: unknown } | null | undefined)?.name
+  const uses = (document as { about?: { uses?: unknown } } | null | undefined)?.about?.uses
+  const siblings = Array.isArray(uses) && uses.length > 0 ? aboutList(await checkoutsOf(io)) : null
+  if (siblings && !siblings.ok) {
+    throw usage(`about render: ${siblings.problems.join('; ')}`, 'run factory project check in the repo named')
+  }
+  const licenceTexts = await Promise.all(LICENCE_FILES.map((file) => textOf(io, join(base, file))))
+  const result = aboutRender({
+    checkout: {
+      dir: typeof name === 'string' ? name : '',
+      document,
+      ...(unparsed === undefined ? {} : { unparsed }),
+      remote: await remoteOf(io, base),
+      licenceText: licenceTexts.find((text) => text !== undefined),
+      changes: [],
+    },
+    workflows: await readdir(join(base, '.github', 'workflows')).catch(() => []),
+    siblings: siblings?.entries ?? [],
+    readme: await textOf(io, join(base, 'README.md')),
+    packageFiles: await packageFilesOf(io, base),
+  })
+  if (!result.ok)
+    throw usage(`about render: ${result.problems.join('; ')}`, 'run factory project check in this checkout')
+  if (values.write) {
+    for (const { path, text } of result.files) {
+      await writeFile(join(base, path), text)
+      io.err(`about: wrote ${path}\n`)
+    }
+    return EXIT.ok
+  }
+  if (result.differences.length === 0) return EXIT.ok
+  const lines = result.differences.map(({ file, message }) => `${file}: ${message}`).join('\n')
+  io.out(render(format, result.differences, lines))
+  return EXIT.general
+}
+
+/** `factory about list | render | schema`: the shown projects' about records of the checkouts under the repo roots, offline; no server, no token. */
 export async function aboutVerb(argv: readonly string[], io: Io, fetcher: Fetcher = fetch): Promise<number> {
   if (argv[0] === 'list') return await listVerb(argv.slice(1), io, fetcher)
+  if (argv[0] === 'render') return await renderVerb(argv.slice(1), io)
   if (argv[0] === 'schema') return schemaVerb(argv.slice(1), io)
-  throw usage('usage: about list [--figures] | about schema', 'factory about list --format json; factory about schema')
+  throw usage(
+    'usage: about list [--figures] | about render [--write] | about schema',
+    'factory about list --format json; factory about render; factory about schema',
+  )
 }

@@ -72,6 +72,12 @@ export {
   type AboutListResult,
 } from './about-list.ts'
 export {
+  type AboutDifference,
+  type AboutRenderInput,
+  type AboutRenderResult,
+  aboutRender,
+} from './about-render.ts'
+export {
   ImageAnchor,
   ImageAnchorInput,
   imageQuote,

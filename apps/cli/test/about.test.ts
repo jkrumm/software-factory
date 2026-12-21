@@ -167,6 +167,88 @@ describe('factory about list', () => {
   })
 })
 
+describe('factory about render', () => {
+  const cwdIo = (cwd: string, roots = dir) => {
+    const handle = io(roots)
+    return { ...handle, io: { ...handle.io, cwd: () => cwd } }
+  }
+  const renderIn = async (cwd: string, argv: string[] = []) => {
+    const { io: handle, result } = cwdIo(cwd)
+    const code = await run(['about', 'render', ...argv], handle)
+    return { code, ...result }
+  }
+
+  test('a scratch checkout: render exits 1 and names each difference, --write 0, then render 0; a fixture package.json stays', async () => {
+    const root = join(dir, 'render')
+    const packageJson = (name: string) => `{\n  "name": "${name}",\n  "version": "1.0.0"\n}\n`
+    await repo(
+      root,
+      'tool',
+      about('Tool', ['  packages:', '    - { registry: npm, name: tool }', '  site: https://tool.example.com']),
+      {
+        'README.md': '# Old tool\n\nText.\n',
+        'packages/tool/package.json': packageJson('tool'),
+        'test/fixtures/pkg/package.json': packageJson('tool'),
+        '.github/workflows/ci.yml': 'name: ci\n',
+        '.git/config': GIT('git@github.com:owner/tool.git'),
+      },
+    )
+    const checkout = join(root, 'tool')
+    const first = await renderIn(checkout)
+    expect(first.code).toBe(1)
+    expect(first.out).toContain('README.md: no <!-- about:start -->')
+    expect(first.out).toContain('packages/tool/package.json: description is missing')
+    expect(await Bun.file(join(checkout, 'README.md')).text()).toBe('# Old tool\n\nText.\n')
+
+    const written = await renderIn(checkout, ['--write'])
+    expect(written.code).toBe(0)
+    expect(written.out).toBe('')
+    expect(written.err).toContain('about: wrote README.md')
+    const readme = await Bun.file(join(checkout, 'README.md')).text()
+    expect(readme.startsWith('<!-- about:start -->\n# Tool\n\nA line that ends here.\n')).toBe(true)
+    expect(readme.endsWith('<!-- about:end -->\n\n# Old tool\n\nText.\n')).toBe(true)
+    const pkg = JSON.parse(await Bun.file(join(checkout, 'packages/tool/package.json')).text())
+    expect(pkg).toMatchObject({
+      description: 'A line that ends here.',
+      homepage: 'https://tool.example.com',
+      keywords: ['thing'],
+    })
+    expect(await Bun.file(join(checkout, 'test/fixtures/pkg/package.json')).text()).toBe(packageJson('tool'))
+
+    const again = await renderIn(checkout)
+    expect(again).toMatchObject({ code: 0, out: '' })
+  })
+
+  test('the siblings of uses come from the repo roots; a worktree reads the remote of its repo', async () => {
+    const root = join(dir, 'worktree')
+    await repo(root, 'lib', about('Lib').replace('group: product', 'group: stack'), {
+      '.git/config': GIT('git@github.com:owner/lib.git'),
+    })
+    await repo(root, 'app', about('App').replace('uses: []', 'uses: [lib]'), {
+      '.git': `gitdir: ${join(root, 'app', 'app-git', 'worktrees', 'w')}\n`,
+      'app-git/worktrees/w/commondir': '../..\n',
+      'app-git/config': GIT('https://github.com/owner/app.git'),
+    })
+    const { io: handle } = cwdIo(join(root, 'app'), root)
+    const code = await run(['about', 'render', '--write', '--format', 'json'], handle)
+    expect(code).toBe(0)
+    const readme = await Bun.file(join(root, 'app', 'README.md')).text()
+    expect(readme).toContain('[GitHub](https://github.com/owner/app)')
+    expect(readme).toContain('Built with [Lib](https://github.com/owner/lib).')
+  })
+
+  test('an unreadable checkout exits 2, and so does a lone marker', async () => {
+    const root = join(dir, 'broken')
+    await repo(root, 'plain', '# no record', {})
+    const none = await renderIn(join(root, 'plain'))
+    expect(none.code).toBe(2)
+    expect(none.err).toContain('no about record')
+    await repo(root, 'lone', about('Lone'), { 'README.md': '<!-- about:start -->\nx\n' })
+    expect((await renderIn(join(root, 'lone'))).code).toBe(2)
+    expect((await renderIn(join(root, 'missing'))).code).toBe(2)
+  })
+})
+
 describe('factory about schema', () => {
   test('prints the JSON Schema of the list', async () => {
     const { code, out } = await cli(dir, ['about', 'schema'])
