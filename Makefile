@@ -178,7 +178,7 @@ test: test-unit test-scenarios
 # UNIT_SHARD=1/2 runs the first of two shards (CI: `static` runs the first beside the checks, `unit (2/2)` the second); unset, all of them.
 test-unit:
 	@echo "==> unit tests (bun test apps packages scripts integrations$(if $(UNIT_SHARD), --shard=$(UNIT_SHARD)))"
-	@$(SLOT_UNIT) bun test $(call JUNIT,unit) $(UNIT_PARALLEL) $(if $(UNIT_SHARD),--shard=$(UNIT_SHARD)) ./apps ./packages ./scripts ./integrations
+	@$(SLOT_UNIT) bun test $(LOCAL_BAIL) $(call JUNIT,unit) $(UNIT_PARALLEL) $(if $(UNIT_SHARD),--shard=$(UNIT_SHARD)) ./apps ./packages ./scripts ./integrations
 
 # The unit tests of what the branch changed (bun follows the imports from each changed file; committed and uncommitted
 # changes against the merge base with origin/master). CHECK_FAST_ALL=1 (CI's `static` job) runs every unit test.
@@ -186,6 +186,8 @@ test-unit:
 # its minutes were a third of the slot time of failed software-factory runs (Issue 2375; the failing test itself takes seconds).
 # `make check-fast UNIT_BAIL=` lists every failure in one run, as CI does.
 UNIT_BAIL ?= --bail
+# `make test`, `make check` and the `test`/`unit` steps run in a lead's slot too: outside CI (`CI` unset) they stop at the first failing test as the lead's check-fast does, CI lists every failure (Issue 8961).
+LOCAL_BAIL = $(if $(CI),,$(UNIT_BAIL))
 # The unit files run in 4 worker processes: each file has a database of its own (tests/support/pg.ts), so the files do not meet. The whole suite took
 # 419 s serial and 124 s with 4 workers on the mini (4201 tests, all green; Issue 3190), and a slot's minutes are wall time. `UNIT_PARALLEL=` runs them serially.
 UNIT_PARALLEL ?= --parallel=4
@@ -200,7 +202,7 @@ test-unit-changed:
 test-scenarios:
 	@echo "==> scenarios (bun test tests$(if $(SHARD), shard $(SHARD)))"
 	@$(if $(SHARD),files=$$(bun scripts/shard.ts scenarios $(SHARD)) || exit 1;) \
-	  $(SLOT) bun test $(call JUNIT,scenarios) $(if $(SHARD),$$files,./tests)
+	  $(SLOT) bun test $(LOCAL_BAIL) $(call JUNIT,scenarios) $(if $(SHARD),$$files,./tests)
 
 # The toolbar script the marks listener serves at /marks/toolbar.js (packages/marks-bar/dist, never committed); a release builds it (scripts/deploy.sh build_marks_bar).
 marks-bar:

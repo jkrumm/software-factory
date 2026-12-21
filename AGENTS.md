@@ -66,7 +66,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 `make check-fast` is the lead's check: everything of `make check` that is not a test run, then the unit tests of the files
 the branch changed. Outside CI it first applies `bun fmt` (commit what it reformats); that, `make check-quick` and the static
 checks run before it asks for a slot, and the slot holds the unit tests only. A bare `bun test <files>` gets the load-scaled timeout from `bunfig.toml`'s preload
-(`--timeout` has no effect, `TEST_TIMEOUT_MS=` does); give more than a few files `--parallel=4`. CI runs the full gate sharded.
+(`--timeout` has no effect, `TEST_TIMEOUT_MS=` does); give more than a few files `--parallel=4`, and always `--bail` (a red run stops at its first failure; a hung file otherwise waits out every test's timeout). CI runs the full gate sharded.
 `make check` takes minutes in a test slot (`factory slot run`; "queued for a test slot" is a wait, not a hang) and runs
 locally only for a change to the test layout, the Makefile or CI itself. Otherwise a lead's Playwright run is
 `make e2e E2E_FILES="<names>"`; the whole suite is CI's. Tiers and slot rules: `docs/operations.md` "Check tiers".
