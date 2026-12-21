@@ -527,11 +527,13 @@ export async function readPlanRoadmap(
     const synced = planOf.get(one.plan)
     const about = (synced?.about ?? [project]).filter((name) => workOf.get(name) === false)
     const product = productOfAbout(found.read.products, { about, project })
+    // a project's plan.yaml is named by its product, as an open one is below
+    const title = folder === 'plan.yaml' ? product : (synced?.title ?? folder)
     return [
       {
         plan: one.plan,
         product,
-        name: synced?.name ?? shortNameOf(synced?.title ?? folder, folder === 'plan.yaml' ? product : folder),
+        name: synced?.name ?? shortNameOf(title, folder === 'plan.yaml' ? product : folder),
         outcome: synced?.outcome ?? null,
         shipped: one.shipped,
         at: one.at.toISOString(),
