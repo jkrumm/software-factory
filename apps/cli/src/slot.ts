@@ -186,6 +186,9 @@ const installsDependencies = (command: readonly string[]): boolean => {
   return INSTALLERS.has(program.split('/').pop() ?? program) && command.slice(1).some((word) => INSTALL_VERBS.has(word))
 }
 
+/** The host a run ran on, as its start and end lines name it: the grant's host, or this machine when no server granted one. */
+const hostName = (host: string | null): string => (host === null ? 'this machine' : hostLabel(host))
+
 /** The directory the caller runs in, symlinks resolved: the form the server matches a step or a merge window to a lead's worktree by. */
 export function callerCwd(): string | undefined {
   try {
@@ -518,6 +521,8 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   let remoteGrant: RemoteGrant | null = null
   let remoteSlot: number | null = null
   let remoteHost: StepHost | null = null
+  // the host the server last granted the call: named on the start and end lines of a run
+  let grantedHost: string | null = null
   let runningRemote = false
   const notOn: StepHost[] = []
   // set once only the mini's result can answer (a red or a command that could not start off it)
@@ -586,6 +591,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         away: false,
       }
     if (parsed.data.granted && grantedRunMs === undefined) grantedRunMs = parsed.data.runMs
+    if (parsed.data.granted) grantedHost = parsed.data.host
     if (parsed.data.granted && !runningRemote && !meter) {
       const away = parsed.data.host !== 'mini'
       remoteGrant = away ? parsed.data.remote : null
@@ -790,7 +796,10 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       const host: StepHost = remoteHost
       // from when the caller (re)joined the line: a run lost on an earlier host was no wait
       const ran = await runAway({ host, grant: remoteGrant, cwd, waitedMs: Date.now() - lineSince })
-      if (typeof ran === 'object' && 'exit' in ran) return ran.exit
+      if (typeof ran === 'object' && 'exit' in ran) {
+        io.err(`factory: "${name}" ended on ${hostName(host)} (exit ${ran.exit})\n`)
+        return ran.exit
+      }
       // Back to the line at its old place (`notOn`); the wait counted for the next run starts again here.
       confirming = typeof ran === 'object' ? { host, red: ran } : null
       placementFault = ran === 'fault'
@@ -815,6 +824,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     // a run whose cost is measured and recorded; only a server's slot is also renewed
     const measured = holding || quickHeld
     const localHeld = typeof outcome === 'object' && outcome.onHost
+    const ranOn = holding ? hostName(grantedHost) : 'this machine'
     const waitedMs = Date.now() - lineSince
     if (!holding) await release()
     if (stopped) return 128 + (constants.signals[stopped] ?? 1)
@@ -827,6 +837,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       if (confirming !== null) startTree = await treeOf(cwd, confirming.red.carry, io.env)
       junitDir = await mkdtemp(join(tmpdir(), 'factory-junit-')).catch(() => undefined)
     }
+    io.err(`factory: "${name}" runs on ${ranOn}\n`)
     try {
       child = Bun.spawn([program, ...args], {
         stdin: 'inherit',
@@ -951,6 +962,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         `factory: slot memory ceiling, not the run limit: "${name}" was stopped at ${overMib} MiB (ceiling ${ceilingMib} MiB) and exits ${EX_MEMORY_LIMIT}; look for what grows in the step, or set FACTORY_SLOT_MEMORY_MIB for one that needs more\n`,
       )
     }
+    io.err(`factory: "${name}" ended on ${ranOn} (exit ${exitCode})\n`)
     if (measured && meter) {
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
       // a confirm run counts only on the tree its red ran on: the same before it starts and after it ends
