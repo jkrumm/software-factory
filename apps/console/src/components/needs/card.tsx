@@ -18,7 +18,7 @@ const LINK =
 /** The project as a chip that opens its page; an item that names none shows the word, plain. */
 function ProjectChip({ item }: { item: Pick<NeedItem, 'repo' | 'kind' | 'source'> }) {
   const chip =
-    'inline-flex h-5 shrink-0 items-center rounded-md bg-muted px-1.5 text-xs text-muted-foreground transition-colors'
+    'relative inline-flex h-5 shrink-0 items-center rounded-md bg-muted px-1.5 text-xs text-muted-foreground transition-colors after:absolute after:inset-x-0 after:-inset-y-0.5'
   if (item.repo === null) return <span className={chip}>{projectOf(item)}</span>
   return (
     <Link
@@ -127,7 +127,12 @@ export function NeedCard({
           {holds.holds ? <span className="relative z-1 font-medium text-foreground">{holds.holds}</span> : null}
           {holds.wentAhead ? <span className="relative z-1">{holds.wentAhead}</span> : null}
           {item.issue ? (
-            <Link to="/issues/$id" params={{ id: issueNumber(item.issue) }} className={cn(LINK, 'min-w-0 truncate')}>
+            <Link
+              to="/issues/$id"
+              params={{ id: issueNumber(item.issue) }}
+              // oxlint-disable-next-line basalt/app-spacing -- the Issue link grows to the 24 px hit floor by padding, the negative margin keeps the line's height so the card does not change; no basalt-ui gap
+              className={cn(LINK, '-my-1 min-w-0 truncate py-1')}
+            >
               {issueTitle ?? 'Open Issue'}
             </Link>
           ) : null}
