@@ -125,8 +125,24 @@ async function folderFiles(
 /** An outcome is one sentence: no line break, and nothing after a sentence's end. */
 export const oneSentence = (text: string): boolean => !/[\r\n]|[.!?]\s+\S/.test(text)
 
-/** How a plan with open rows and none of name, about and outcome is told; an error once every open plan carries them. */
-const ALL_MISSING_LEVEL: PlanProblem['level'] = 'warning'
+/** How a plan with open rows and none of name, about and outcome is told: an error. */
+const ALL_MISSING_LEVEL: PlanProblem['level'] = 'error'
+
+/** The message of a plan with open rows and none of name, about and outcome, whether its plan.md is there or not. */
+const UNNAMED = 'plan.md has no name, about or outcome: add all three (docs/plan.md "The plan folder")'
+
+/** A plan folder holding an open row file and no plan.md: that plan names none of the three. */
+function unnamedFolders(files: ReadonlyMap<string, string>, root: string): PlanProblem[] {
+  const folders = new Set(
+    [...files.keys()]
+      .filter((path) => /\.ya?ml$/.test(path) && basename(dirname(path)) !== 'done')
+      .map((path) => dirname(path))
+      .filter((folder) => folder !== root),
+  )
+  return [...folders]
+    .filter((folder) => !files.has(join(folder, 'plan.md')))
+    .map((folder) => ({ file: join(folder, 'plan.md'), level: ALL_MISSING_LEVEL, message: UNNAMED }))
+}
 
 /** What a `plan.md` lacks of name, about and outcome. Only a plan with an open row file is asked: a done one is history. */
 function namingProblems(path: string, front: PlanMdFront, files: readonly string[]): PlanProblem[] {
@@ -134,8 +150,7 @@ function namingProblems(path: string, front: PlanMdFront, files: readonly string
   const fields = ['name', 'about', 'outcome'] as const
   const named = fields.filter((field) => front[field] !== undefined)
   if (named.length === 0) {
-    const message = 'plan.md has no name, about or outcome: add all three (docs/plan.md "The plan folder")'
-    return [{ file: path, level: ALL_MISSING_LEVEL, message }]
+    return [{ file: path, level: ALL_MISSING_LEVEL, message: UNNAMED }]
   }
   const problems: PlanProblem[] = []
   if (named.length < fields.length) {
@@ -180,6 +195,7 @@ export async function checkFolder(input: {
   const found = [
     ...misplaced,
     ...folder.problems,
+    ...unnamedFolders(files, target.root),
     ...planMds.flatMap((entry) => {
       const { plan, problems } = parsePlanFolder({ files: new Map([entry]) })
       return plan === null ? problems : [...problems, ...namingProblems(entry[0], plan.front, [...files.keys()])]

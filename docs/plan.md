@@ -157,7 +157,7 @@ file: one plan per key prefix before the first dash, or one plan for all with `-
 to it becomes `'#<issue>'`, the file's header comments become each `plan.md`'s body (other comments are not carried), and the
 file is left with `rows: []`. It compares every row read back with the file before it writes; `--verify` prints the count.
 The file is left as it was when the folder does not pass `factory plan check` (what the run added
-is removed), and when `--out` names another folder than the one beside the file: a trial run.
+is removed), and when `--out` names another folder than the one beside the file: a trial run. A plan with open rows needs its `plan.md` written first with `name`, `about` and `outcome`: the split keeps that file and refuses the run without it, since the folder would not pass the check.
 
 `factory plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--template <name> --var k=v ...]`
 writes into the checkout it runs in, offline: `docs/plan/<plan>/plan.md` and, with a template, its row files. A new
@@ -187,8 +187,7 @@ The facts are a skeleton: fill each `<...>` before the plan lands.
 takes `docs/plan` when it exists, else `docs/plan.yaml`. It checks the `docs/plan.yaml` beside the folder too (its warnings print only when the whole folder is checked), and ends
 with `ok: <path>, <n> rows, <m> done`, then the seat estimate of each plan's open rows (`seats (plan <plan>)`, the lines below). Every error of the folder prints, in whatever plan it sits; a reference to a row it
 cannot find is a warning, since the row's plan may not be merged yet. It expects `name`, `about` and `outcome` in the
-`plan.md` of any plan with an open row file. None of the three is a warning; some but not all, or an outcome of more than
-one sentence, is an error. A plan with no open row file is not asked.
+`plan.md` of any plan with an open row file. A plan with none of the three is an error, as is one with some but not all, or an outcome of more than one sentence. A plan with no open row file is not asked.
 
 The server serves a folder row as it does a row of `docs/plan.yaml`, and `factory plan show` adds its plan and file. A folder
 has no row order, so folder rows file by plan, then key, after the file's own rows, each after the rows of the same pass it

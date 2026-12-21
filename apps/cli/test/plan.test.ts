@@ -76,10 +76,10 @@ describe('factory plan check', () => {
     expect(result.out).toContain(`ok: ${result.path}, 4 rows`)
     const own = await cli(['plan', 'check', join(ROOT, 'docs', 'plan'), '--format', 'json'])
     expect(own.code).toBe(0)
-    // opus rows without a seat.why, unnamed older plans and a build that waits for a read on purpose are warned about,
-    // never refused; nothing else warns
+    // opus rows without a seat.why and a build that waits for a read on purpose are warned about, never refused; nothing
+    // else warns
     const { warnings } = JSON.parse(own.out) as { warnings: string[] }
-    const known = ['seat.why', 'has no name, about or outcome', 'waits for read row']
+    const known = ['seat.why', 'waits for read row']
     expect(warnings.filter((warning) => !known.some((part) => warning.includes(part)))).toEqual([])
   })
 
@@ -421,6 +421,10 @@ describe('factory plan check', () => {
       const other = join(agw, 'agent-workflows')
       await mkdir(join(own, '.git'), { recursive: true })
       await mkdir(join(own, 'docs', 'plan', 'ag'), { recursive: true })
+      await writeFile(
+        join(own, 'docs', 'plan', 'ag', 'plan.md'),
+        '---\nproduct: software-factory\ntitle: ag\nname: Effect entry\nabout: [software-factory]\noutcome: It runs.\n---\n',
+      )
       await writeFile(join(own, 'docs', 'plan.yaml'), 'version: 1\nrows: []\n')
       await writeFile(join(own, 'package.json'), '')
       await writeFile(join(own, 'Makefile'), '')
@@ -685,6 +689,31 @@ describe('factory plan check on a folder', () => {
     return { root, folder: join(root, 'docs', 'plan') }
   }
 
+  test('a plan with an open row and no name, about or outcome exits 2; one with only done rows exits 0', async () => {
+    const { folder } = await repo('unnamed-open', {
+      'docs/plan/one/plan.md': '---\nproduct: p\ntitle: t\n---\nbody\n',
+      'docs/plan/one/one-a.yaml':
+        'title: A row\nfacts:\n  why: because\n  what: src/a.ts\n  acceptance: ok\n  not: nothing\n',
+    })
+    const open = await cli(['plan', 'check', folder])
+    expect(open.code).toBe(2)
+    expect(open.out).toContain('plan.md has no name, about or outcome')
+    const { folder: onlyDone } = await repo('unnamed-done', {
+      'docs/plan/two/plan.md': '---\nproduct: p\ntitle: t\n---\nbody\n',
+      'docs/plan/two/done/two-a.yaml': doneFile(),
+    })
+    const done = await cli(['plan', 'check', onlyDone])
+    expect(done.code).toBe(0)
+    expect(done.out).not.toContain('has no name, about or outcome')
+    const { folder: noPlanMd } = await repo('no-plan-md', {
+      'docs/plan/three/three-a.yaml':
+        'title: A row\nfacts:\n  why: because\n  what: src/a.ts\n  acceptance: ok\n  not: nothing\n',
+    })
+    const bare = await cli(['plan', 'check', noPlanMd])
+    expect(bare.code).toBe(2)
+    expect(bare.out).toContain('plan.md has no name, about or outcome')
+  })
+
   test('a bad key, a duplicate in done/ and a cycle each print with their file and line and exit 2', async () => {
     const { folder } = await repo('broken', {
       'docs/plan/one/Bad_Key.yaml': rowFile(),
@@ -734,6 +763,7 @@ describe('factory plan check on a folder', () => {
 
   test('an owner gate written as a bare title is refused; a question with its answers and a dated default passes', async () => {
     const { folder, root } = await repo('gates', {
+      'docs/plan/one/plan.md': '---\nproduct: p\ntitle: t\nname: n\nabout: [p]\noutcome: o\n---\nbody\n',
       'docs/plan/one/a.yaml': rowFile(['gates:', '  - owner: Round 2 answer on the trial']),
       'docs/plan/one/done/z.yaml': doneFile(['gates:', '  - owner: an old title']),
     })

@@ -46,7 +46,11 @@ const OPEN = '# kept\ntitle: A row\nafter: [shipped]\nfacts:\n  why: |-\n    Bec
 
 async function checkout(keys: string[]): Promise<string> {
   const repo = await mkdtemp(join(dir, 'repo-'))
-  const files: Record<string, string> = { 'project.yaml': 'name: repo-a\n' }
+  const files: Record<string, string> = {
+    'project.yaml': 'name: repo-a\n',
+    'docs/plan/demo/plan.md':
+      '---\nproduct: repo-a\ntitle: demo\nname: Demo\nabout: [repo-a]\noutcome: It tidies.\n---\n',
+  }
   for (const key of keys)
     files[`docs/plan/demo/${key}.yaml`] = key === 'shipped' ? 'title: Shipped\nfacts: { why: x }\n' : OPEN
   for (const [path, text] of Object.entries(files)) {

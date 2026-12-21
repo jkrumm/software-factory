@@ -153,6 +153,10 @@ describe('a split plan', () => {
     const adopted = (await split.file('old', 'filed by hand')).replace('issue_', '')
     await split.commit('old', { 'docs/plan.yaml': sameRows(adopted) })
     await split.commit('new', { 'docs/plan.yaml': sameRows(adopted) })
+    await split.commit('new', {
+      'docs/plan/build/plan.md':
+        '---\nproduct: new\ntitle: build\nname: Build\nabout: [new]\noutcome: It builds.\n---\n',
+    })
     const done = await split.cli(['plan', 'split', join(split.root, 'new', 'docs', 'plan.yaml'), '--plan', 'build'])
     expect(done.code).toBe(0)
     await split.commit('new', {})
