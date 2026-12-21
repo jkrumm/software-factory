@@ -122,6 +122,32 @@ describe('factory about list', () => {
     expect((await cli(root, ['about', 'list'])).code).toBe(2)
   })
 
+  test('a project.yaml that is no YAML but has an about key exits 2; one without is skipped', async () => {
+    const root = join(dir, 'nonyaml')
+    await repo(root, 'app', about('App'))
+    await repo(root, 'bad', 'about:\n  title: [unclosed\n')
+    await repo(root, 'other', 'note: [unclosed\n')
+    const { code, err } = await cli(root, ['about', 'list'])
+    expect(code).toBe(2)
+    expect(err).toContain('bad: project.yaml does not parse')
+    expect(err).not.toContain('other')
+  })
+
+  test('plain over 8 KB is cut with a line saying so, --all prints it in full', async () => {
+    const root = join(dir, 'long')
+    for (let i = 0; i < 200; i++)
+      await repo(
+        root,
+        `app-${String(i).padStart(3, '0')}`,
+        about(`App ${String(i).padStart(2, '0')} with a long title`),
+      )
+    const cut = (await cli(root, ['about', 'list'])).out
+    const full = (await cli(root, ['about', 'list', '--all'])).out
+    expect(cut).toContain('--all prints it in full')
+    expect(full).not.toContain('--all prints it in full')
+    expect(full.trim().split('\n')).toHaveLength(200)
+  })
+
   test('--figures reads each number; a failure is null and a line on stderr', async () => {
     const root = join(dir, 'figures')
     const figure = (label: string, url: string) =>

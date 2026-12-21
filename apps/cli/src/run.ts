@@ -150,8 +150,8 @@ export const HAND_WRITTEN: readonly [string, string][] = [
     'check a project.yaml (default project.yaml, - is stdin) with line numbers; --repo judges a host-local file against that checkout; warns on retired keys, missing make targets, a name that is not the repo and a comment citing a missing document; exit 2 on a problem (offline)',
   ],
   [
-    'about list [--figures] [--format json|plain]',
-    "the about record of each shown project under the repo roots as one typed list: id, title, line, text, state, group, parent, site, docs, packages, topics, uses, usedBy, facts, figures, repo address (null when private), licence, newest release; product before stack, then by title; --figures reads each figure's number from its url (5 s each; a failure is null and a line on stderr); plain is one tab-separated line an entry; exit 2 on an about record that does not parse or a parent or use that is no shown project (offline)",
+    'about list [--figures] [--all] [--format json|plain]',
+    "the about record of each shown project under the repo roots as one typed list: id, title, line, text, state, group, parent, site, docs, packages, topics, uses, usedBy, facts, figures, repo address (null when private), licence, newest release; product before stack, then by title; --figures reads each figure's number from its url (5 s each; a failure is null and a line on stderr); plain is one tab-separated line an entry, cut at 8 KB unless --all; exit 2 on an about record that does not parse or a parent or use that is no shown project (offline)",
   ],
   ['about schema', 'the JSON Schema of the list `about list --format json` prints (schema/about.schema.json, offline)'],
   [

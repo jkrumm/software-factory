@@ -13,7 +13,7 @@ import {
 import { parse as parseYaml } from 'yaml'
 import { EXIT, usage } from './exit.ts'
 import type { Io } from './operation.ts'
-import { type Format, render } from './output.ts'
+import { capPlain, type Format, render } from './output.ts'
 
 const FIGURE_TIMEOUT_MS = 5000
 const LICENCE_FILES = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING']
@@ -33,7 +33,7 @@ const formatOf = (value: string | undefined): Format => {
 export function parseAboutList(argv: readonly string[]) {
   return parseArgs({
     args: [...argv],
-    options: { format: { type: 'string' }, figures: { type: 'boolean' } },
+    options: { format: { type: 'string' }, figures: { type: 'boolean' }, all: { type: 'boolean' } },
     allowPositionals: false,
   })
 }
@@ -56,15 +56,18 @@ async function checkoutOf(io: Io, root: string, dir: string): Promise<AboutCheck
   const yaml = await textOf(io, join(base, 'project.yaml'))
   if (yaml === undefined) return null
   let document: unknown
+  let unparsed: string | undefined
   try {
     document = parseYaml(yaml)
-  } catch {
-    document = undefined
+  } catch (error) {
+    // a file that is no YAML is skipped, unless it has an `about` key: that record is not silently dropped
+    if (/^about:/m.test(yaml)) unparsed = (error instanceof Error ? error.message : String(error)).split('\n')[0]
   }
   const licenceTexts = await Promise.all(LICENCE_FILES.map((file) => textOf(io, join(base, file))))
   return {
     dir,
     document,
+    ...(unparsed === undefined ? {} : { unparsed }),
     remote: originOf(await textOf(io, join(base, '.git', 'config'))),
     licenceText: licenceTexts.find((text) => text !== undefined),
     changes: await readdir(join(base, '.changes')).catch(() => []),
@@ -129,13 +132,13 @@ const plainLine = (entry: AboutEntry): string =>
   ].join('\t')
 
 async function listVerb(argv: readonly string[], io: Io, fetcher: Fetcher): Promise<number> {
-  let values: { format?: string; figures?: boolean }
+  let values: { format?: string; figures?: boolean; all?: boolean }
   try {
     values = parseAboutList(argv).values
   } catch (error) {
     throw usage(
       error instanceof Error ? error.message : String(error),
-      'factory about list [--figures] [--format json|plain]',
+      'factory about list [--figures] [--all] [--format json|plain]',
     )
   }
   const format = formatOf(values.format)
@@ -147,7 +150,8 @@ async function listVerb(argv: readonly string[], io: Io, fetcher: Fetcher): Prom
     )
   }
   const entries = values.figures ? await withFigures(result.entries, io, fetcher) : result.entries
-  io.out(render(format, entries, entries.map(plainLine).join('\n')))
+  const lines = entries.map(plainLine).join('\n')
+  io.out(render(format, entries, values.all ? lines : capPlain(lines)))
   return EXIT.ok
 }
 

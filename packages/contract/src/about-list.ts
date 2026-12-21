@@ -128,6 +128,8 @@ export interface AboutCheckout {
   dir: string
   /** the parsed `project.yaml`; undefined when there is none or it is no YAML */
   document: unknown
+  /** why `project.yaml` is no YAML, when it is none and has an `about` key */
+  unparsed?: string
   /** the `origin` URL; undefined when there is none */
   remote: string | undefined
   /** the text of the LICENSE file; undefined when there is none */
@@ -153,6 +155,10 @@ export function aboutList(checkouts: readonly AboutCheckout[]): AboutListResult 
   const shown: { project: ProjectFile; checkout: AboutCheckout }[] = []
   for (const checkout of checkouts) {
     const { document } = checkout
+    if (checkout.unparsed !== undefined) {
+      problems.push(`${checkout.dir}: project.yaml does not parse: ${checkout.unparsed}`)
+      continue
+    }
     if (!isRecord(document) || document.work === true || !('about' in document)) continue
     const parsed = parseProject(document, checkout.dir)
     if (!parsed.ok) {
