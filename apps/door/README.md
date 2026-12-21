@@ -71,7 +71,7 @@ promotes it; a repeat of a promoted complaint amends its open Issue.
 
 | Field | Meaning |
 |-|-|
-| `title` | what the user said in a line, 1 to 500 characters; the same title (any case, digits and punctuation aside) is the same complaint |
+| `title` | what the user said in a line, 1 to 500 characters; the same title (any case, digits and punctuation aside, release versions like `3.2.0` kept) is the same complaint |
 | `text` | the rest of it, optional |
 | `version` | the app's build, 1 to 64 characters |
 | `route` | the screen or path the user was on, 1 to 256 characters |

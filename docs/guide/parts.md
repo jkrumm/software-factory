@@ -18,7 +18,7 @@ Anything that may become work arrives as a **signal**: a monitor's `down`, a Git
 **Triage** decides what a signal becomes before any lead spends a token: a new Issue, a note on an open one, part of an incident, held, or dropped. Rules go first:
 
 1. **The gate.** An unknown repo hears no one. A work repo hears you and a lead. A project hears the automatic sources its `signals:` list names.
-2. **A match.** A title that clearly names an open Issue amends it. A **fingerprint** (repo and title, digits and punctuation removed) finds the same ask under another day's words.
+2. **A match.** A title that clearly names an open Issue amends it. A **fingerprint** (repo and title, digits and punctuation removed, release versions like `3.2.0` kept) finds the same ask under another day's words.
 3. **A finding's key.** Every loop files under a stable key, so a repeat is a note, not a second Issue.
 
 Only when the rules cannot say does a workflow, `factory-triage`, choose among the Issues it was shown. An unanswered workflow files a new Issue: a duplicate costs a note, a lost request costs the work.

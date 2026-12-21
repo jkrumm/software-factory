@@ -133,7 +133,7 @@ export const FINDING_PREFIX = 'finding:'
 export const findingKeyOf = (finding: LoopFinding, repo: string | null): Key =>
   key('finding', finding.loop, finding.class, repo ?? '-', finding.subject)
 
-const VERSION = /\bv?(\d+\.\d+\.\d+(?:-[0-9a-z][0-9a-z.]*)?)\b/giu
+const VERSION = /(?<![\d.])v?(\d{1,3}\.\d{1,3}\.\d{1,3}(?:-[0-9a-z][0-9a-z.]*)?)(?!\.?\d)/giu
 
 /** The release versions a title names (`3.39.0`, `v1.2.3-rc.1`), lower-cased, without the `v`, sorted, each once. */
 export const versionsOf = (title: string): string[] =>

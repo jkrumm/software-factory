@@ -163,6 +163,8 @@ describe('correlation, origin and kind', () => {
     expect(sameVersions('Bump app to 3.39.0', 'Bump app to 3.28.3')).toBe(false)
     expect(sameVersions('Bump app to 3.39.0', 'Bump app to v3.39.0')).toBe(true)
     expect(sameVersions('Bump app to 3.39.0', 'Login page crashes')).toBe(true)
+    // a dotted date or an address is no release
+    expect(versionsOf('Export fails 21.12.2026 on 10.0.1.5')).toEqual([])
   })
 })
 
