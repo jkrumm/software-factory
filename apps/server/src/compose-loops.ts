@@ -260,6 +260,7 @@ export function composeLoops(ctx: LoopContext) {
     psBin,
     topBin: planningEnv.topBin,
     vmStatBin: planningEnv.vmStatBin,
+    cacheMs: planningEnv.psCacheMs,
     runner: hostRunner,
   })
   const hostCwds = sharedCwds({ runner: hostRunner, lsofBin })

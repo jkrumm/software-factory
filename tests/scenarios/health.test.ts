@@ -36,9 +36,24 @@ afterAll(async () => {
   await world.stop()
 })
 
-const restart = async (env: Record<string, string>) => {
+/** A server whose clock is past its grace answers 503 at once: a restart is up when it answers at all, not when it is ok. */
+const answering = async (url: string) => {
+  const deadline = Date.now() + 20_000
+  while (Date.now() < deadline) {
+    const up = await fetch(`${url}/health`).then(
+      () => true,
+      () => false,
+    )
+    if (up) return
+    await Bun.sleep(100)
+  }
+  throw new Error(`no answer from ${url}/health`)
+}
+
+const restart = async (env: Record<string, string>, clockOffsetMs?: number) => {
   await server?.stop()
-  server = await startServer(world, { env: { ...NO_TICK, ...env } })
+  server = await startServer(world, { env: { ...NO_TICK, ...env }, clockOffsetMs, ready: false })
+  await answering(server.url)
   return server
 }
 
@@ -61,9 +76,8 @@ test('a fresh start is ok and says starting until its first tick', async () => {
 })
 
 test('a restart that never ticks within its grace is not ok', async () => {
-  const { url } = await restart({ FACTORY_HEARTBEAT_STALE_MS: '1500' })
-  expect((await health(url)).body.reason).toBe('starting')
-  await Bun.sleep(1800)
+  // the clock is 2 s past the restart: the 1.5 s grace is over before the first request
+  const { url } = await restart({ FACTORY_HEARTBEAT_STALE_MS: '1500' }, 2000)
   const { status, body } = await health(url)
   expect(status).toBe(503)
   expect(body.heartbeat.ok).toBe(false)
@@ -71,8 +85,7 @@ test('a restart that never ticks within its grace is not ok', async () => {
 })
 
 test('a deploy that holds the lock is ok and says deploying, until it lets go', async () => {
-  const { url } = await restart({ FACTORY_HEARTBEAT_STALE_MS: '1500' })
-  await Bun.sleep(1800)
+  const { url } = await restart({ FACTORY_HEARTBEAT_STALE_MS: '1500' }, 2000)
   expect((await health(url)).status).toBe(503)
 
   await symlink(String(process.pid), lock())
@@ -86,8 +99,7 @@ test('a deploy that holds the lock is ok and says deploying, until it lets go', 
 })
 
 test('a lock whose deploy is dead holds nothing', async () => {
-  const { url } = await restart({ FACTORY_HEARTBEAT_STALE_MS: '1500' })
-  await Bun.sleep(1800)
+  const { url } = await restart({ FACTORY_HEARTBEAT_STALE_MS: '1500' }, 2000)
   await symlink('2147483646', lock())
   expect((await health(url)).status).toBe(503)
   await rm(lock())
@@ -95,13 +107,22 @@ test('a lock whose deploy is dead holds nothing', async () => {
 
 test('with the database blocked, /health still answers within a second', async () => {
   const { url } = await restart({})
-  // the queue's events table is locked exclusively by another connection: every read of it waits
+  // the queue's events table is locked exclusively by another connection: every read of it waits until the test lets go
   const other = new SQL(world.db.url)
+  let locked!: () => void
+  const lockTaken = new Promise<void>((resolve) => {
+    locked = resolve
+  })
+  let release!: () => void
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
   const held = other.begin(async (tx) => {
     await tx`LOCK TABLE factory.issue_events IN ACCESS EXCLUSIVE MODE`
-    await Bun.sleep(4_000)
+    locked()
+    await released
   })
-  await Bun.sleep(600)
+  await Promise.race([lockTaken, held])
   try {
     for (let i = 0; i < 5; i++) {
       const started = performance.now()
@@ -109,9 +130,9 @@ test('with the database blocked, /health still answers within a second', async (
       expect(performance.now() - started).toBeLessThan(1_000)
       expect(status).toBe(200)
       expect(body.status).toBe('ok')
-      await Bun.sleep(200)
     }
   } finally {
+    release()
     await held
     await other.close()
   }
