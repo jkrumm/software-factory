@@ -719,7 +719,7 @@ async function serve(booted: Booted): Promise<void> {
   // database: the probe reads it in the background, and a request is answered from what the probe and the runner hold.
   const healthProbe = startHealthProbe({
     everyMs: settings.healthProbeMs,
-    now: () => clock.now(),
+    now: () => new Date(),
     read: async () => {
       await sql`SELECT 1`
       const door = await intake
@@ -727,7 +727,7 @@ async function serve(booted: Booted): Promise<void> {
         .catch((error: unknown) => [`the door's lines could not be read: ${String(error)}`])
       // the dead-man's facts: a failed or slow read of them is unknown, never a failure of the probe
       const idle = await Promise.race([
-        queueReasons().then((queue) => readIdleFacts(sql, { now: clock.now(), queue })),
+        queueReasons().then((queue) => readIdleFacts(sql, { now: new Date(), queue })),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), IDLE_READ_TIMEOUT_MS)),
       ]).catch(() => null)
       return {
@@ -742,7 +742,7 @@ async function serve(booted: Booted): Promise<void> {
     const probed = healthProbe.snapshot()
     const tick = judgeTick({
       tickMs: leadsTick,
-      now: clock.now(),
+      now: new Date(),
       startedAt,
       tickAt,
       deployingSince: deployingSince(dataDir),
@@ -751,7 +751,7 @@ async function serve(booted: Booted): Promise<void> {
       cores: availableParallelism(),
       ...(loopSettings.heartbeatStaleMs === null ? {} : { limitMs: loopSettings.heartbeatStaleMs }),
     })
-    const now = clock.now()
+    const now = new Date()
     const deploying = deployingSince(dataDir)
     return healthOf({
       lines: probed.doorLines.map((text) => ({ source: 'door', text, since: null })),

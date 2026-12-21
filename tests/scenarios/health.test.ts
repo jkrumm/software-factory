@@ -62,9 +62,9 @@ const answering = async (url: string) => {
   throw new Error(`no answer from ${url}/health`)
 }
 
-const restart = async (env: Record<string, string>, clockOffsetMs?: number) => {
+const restart = async (env: Record<string, string>) => {
   await server?.stop()
-  server = await startServer(world, { env: { ...NO_TICK, ...env }, clockOffsetMs, ready: false })
+  server = await startServer(world, { env: { ...NO_TICK, ...env }, ready: false })
   await answering(server.url)
   return server
 }
@@ -88,8 +88,8 @@ test('a fresh start is ok and says starting until its first tick', async () => {
 })
 
 test('a restart that never ticks within its grace is not ok', async () => {
-  // the clock is 2 s past the restart: the 1.5 s grace is over before the first request
-  const { url } = await restart({ FACTORY_HEARTBEAT_STALE_MS: '1500' }, 2000)
+  // a zero grace is over before the first request
+  const { url } = await restart({ FACTORY_HEARTBEAT_STALE_MS: '0' })
   const { status, body } = await health(url)
   expect(status).toBe(503)
   expect(body.heartbeat.ok).toBe(false)
@@ -97,7 +97,7 @@ test('a restart that never ticks within its grace is not ok', async () => {
 })
 
 test('a deploy that holds the lock is ok and says deploying, until it lets go', async () => {
-  const { url } = await restart({ FACTORY_HEARTBEAT_STALE_MS: '1500' }, 2000)
+  const { url } = await restart({ FACTORY_HEARTBEAT_STALE_MS: '0' })
   expect((await health(url)).status).toBe(503)
 
   await symlink(String(process.pid), lock())
@@ -111,7 +111,7 @@ test('a deploy that holds the lock is ok and says deploying, until it lets go', 
 })
 
 test('a lock whose deploy is dead holds nothing', async () => {
-  const { url } = await restart({ FACTORY_HEARTBEAT_STALE_MS: '1500' }, 2000)
+  const { url } = await restart({ FACTORY_HEARTBEAT_STALE_MS: '0' })
   await symlink('2147483646', lock())
   expect((await health(url)).status).toBe(503)
   await rm(lock())
