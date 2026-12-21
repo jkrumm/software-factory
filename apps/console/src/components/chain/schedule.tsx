@@ -97,6 +97,14 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
   // the first tick can sit a day from Now: its label is left out when the two would touch
   const clearOfNow = (tick: { at: number; text: string }): boolean =>
     width === 0 || tick.at * width >= (NOW_LABEL_PX + tick.text.length * CHAR_PX) / 2 + 8
+  // the axis thins its ticks for a proportional face, the labels are mono: walk back from the end tick and drop one a label's width short of the one kept after it
+  const labelled: (typeof axis.ticks)[number][] = []
+  for (const tick of axis.ticks.filter(clearOfNow).toReversed()) {
+    const next = labelled.at(-1)
+    const room = next === undefined ? 0 : ((tick.text.length + next.text.length) / 2) * CHAR_PX + 8
+    if (next === undefined || width === 0 || (next.at - tick.at) * width >= room) labelled.push(tick)
+  }
+  labelled.reverse()
 
   return (
     // the container the axis and the phone list switch on, spaced off the graph above
@@ -145,7 +153,7 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
                     Now
                   </div>
                   <div className="absolute inset-x-0 bottom-(--below) h-4">
-                    {axis.ticks.filter(clearOfNow).map((tick) => (
+                    {labelled.map((tick) => (
                       <div key={tick.value.getTime()} {...tick.label} className={cn(tick.label.className, 'font-mono')}>
                         {tick.text}
                       </div>

@@ -35,7 +35,8 @@ const kindSub = (row: TableRow): string =>
 
 /** The dot, the title and its link: bold while the owner has not read what is new in it. */
 function TitleCell({ row }: { row: TableRow }) {
-  const className = cn(LINK, 'min-w-0 truncate', row.unread ? 'font-semibold' : 'font-normal')
+  // oxlint-disable-next-line basalt/app-spacing -- the title link grows to the 24 px hit floor by padding, the negative margin keeps the row's height; no basalt-ui gap
+  const className = cn(LINK, '-my-0.5 min-w-0 truncate py-0.5', row.unread ? 'font-semibold' : 'font-normal')
   const words = (
     <>
       {row.unread ? <span className="sr-only">Unread: </span> : null}
