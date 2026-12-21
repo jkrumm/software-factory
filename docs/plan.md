@@ -211,7 +211,7 @@ A `later` block in a `plan.md` frontmatter says the plan is not being built yet.
 | `when` | What has to be true first, at most 200 characters. |
 | `after` | 1 to 5 plans it comes after, each once, as `<project>/<plan>`. |
 
-Every field is optional, so `later: {}` is a whole block. `factory plan check` requires `name`, `about` and `outcome` of a later plan, with or without an open row file. It refuses an `after` that names the plan itself or forms a cycle among the folder's plans, and warns about one of this project with no `plan.md` in the folder. The server honours the block from plan row `rm-phase`.
+Every field is optional, so `later: {}` is a whole block. `factory plan check` requires `name`, `about` and `outcome` of a later plan, with or without an open row file. It refuses an `after` that names the plan itself or forms a cycle among the folder's plans, and warns about one of this project with no `plan.md` in the folder. The server does not act on the block yet; that arrives with plan row `rm-phase`.
 
 ### Filing at merge
 
