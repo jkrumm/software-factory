@@ -89,18 +89,15 @@ export interface ActivityPoint {
   at: Date
   /** leads at work on average over the bucket, the watch included: the Pulse's Running */
   running: number
-  /** Issues filed and not started, on average over the bucket */
-  notStarted: number
   /** Issues closed done or healed in the bucket */
   shipped: number
 }
 
-/** One point per bucket of the trend: the two counts' averages and what shipped in it. */
+/** One point per bucket of the trend: the leads at work on average and what shipped in it. */
 export const activityPoints = (series: FlowTrendSeries): ActivityPoint[] =>
   series.buckets.map((b) => ({
     at: new Date(b.at),
     running: b.withLead.avg,
-    notStarted: b.notStarted.avg,
     shipped: b.shipped,
   }))
 

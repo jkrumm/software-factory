@@ -10,19 +10,14 @@ import { DEFAULT_THROUGHPUT_WINDOW, THROUGHPUT_WINDOWS, type ThroughputWindow, w
 
 /**
  * The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
- * linkable (`/needs-you?kind=review`). An empty string is "All". The Pulse has no list of open Issues; its one control is the view of its first card.
+ * linkable (`/needs-you?kind=review`). An empty string is "All". The Pulse has no list of open Issues; its one control is the window of its activity chart.
  */
 export const pulseFilters = defineControls({
   id: 'pulse',
   scope: 'page',
   fields: {},
-  // the first card's own choice (`w.building.view`): one line per plan, or the same plans on the time axis; not `as`, which Work's legacy redirect reads
+  // the activity chart's own window (`w.activity.window`)
   widgets: {
-    building: {
-      view: field.enum(['plans', 'timeline'], 'plans').labels({ plans: 'Plans', timeline: 'Timeline' }),
-      // the plans a lead still builds, or every open plan: the proving and paused ones are done building and wait on a date or on him
-      show: field.enum(['building', 'all'], 'building').labels({ building: 'Building', all: 'All' }),
-    },
     activity: { window: field.enum(['24h', '7d', '30d'], '7d').labels({ '24h': '24 h', '7d': '7 d', '30d': '30 d' }) },
   },
 })

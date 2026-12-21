@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
-import { PulseModel } from '@software-factory/contract'
+import { type PlanRoadmapModel, PulseModel } from '@software-factory/contract'
+import { isBuilding } from '../../apps/console/src/lib/plan-roadmap.ts'
 import { planNext, runwayRows, runwayWords } from '../../apps/console/src/lib/runway.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
@@ -17,12 +18,12 @@ interface Flow {
   closedRecently: { title: string }[]
 }
 
-const LISTS = ['pulse-strip', 'pulse-activity', 'pulse-runway', 'pulse-waits'] as const
+const LISTS = ['pulse-activity', 'pulse-runway', 'pulse-building', 'pulse-done', 'pulse-waits'] as const
 
-/** The blocks the Pulse no longer draws: the Products board, Done, the Engine card, To plan, the week grid and the old ones. */
+/** The blocks the Pulse no longer draws: the Products board, the Engine card, To plan, the week grid and the old ones. */
 const REMOVED = [
   'pulse-board',
-  'pulse-done',
+  'pulse-strip',
   'pulse-engine',
   'pulse-week',
   'pulse-to-plan',
@@ -34,12 +35,14 @@ const REMOVED = [
   'pulse-read',
 ] as const
 
-test('the strip says the runway, shipped in 24 h and what is not started, from the pulse read', async ({ page }) => {
+test("the runway's figures say how long the work lasts, shipped in 24 h and what is up next, from the pulse read", async ({
+  page,
+}) => {
   await routePlans(page)
   const read = page.waitForResponse((response) => response.url().endsWith('/v1/pulse'))
   await page.goto('/')
   const { runway } = PulseModel.parse(await (await read).json())
-  const strip = page.getByTestId('pulse-strip')
+  const strip = page.getByTestId('pulse-runway')
   await expect(strip).toContainText(runwayWords(runway.all))
   await expect(strip).toContainText(String(runway.shipped24h))
   await expect(strip).toContainText(String(runway.all.ready + runway.all.blocked))
@@ -47,11 +50,13 @@ test('the strip says the runway, shipped in 24 h and what is not started, from t
   await expect(page.getByTestId('pulse-plan-more')).toHaveCount(planNext(runway.all) ? 1 : 0)
 })
 
-test('at the desk the activity chart and the plans stand left of the runway and Needs you', async ({ page }) => {
+test('at the desk Activity, Building and Done stand left of the runway and Needs you, with no page action', async ({
+  page,
+}) => {
   await routePlans(page)
   await page.goto('/')
   // the roadmap's read settles first, so no block moves under a box that was measured
-  await expect(page.getByTestId('building-row').first()).toBeVisible()
+  await expect(page.getByTestId('pulse-building').locator('tbody tr').first()).toBeVisible()
   await networkQuiet(page)
   const box = async (id: string) => {
     await expect(page.getByTestId(id)).toBeVisible()
@@ -61,17 +66,18 @@ test('at the desk the activity chart and the plans stand left of the runway and 
   }
   const main = await box('pulse-main')
   for (const id of ['pulse-runway', 'pulse-waits']) expect((await box(id)).x).toBeGreaterThan(main.x + main.width)
-  // the strip spans the page above both columns; the chart stands over the plans, the runway over Needs you
-  expect((await box('pulse-strip')).y).toBeLessThan(main.y)
+  // the chart stands over the plans being built, those over the ones done; the runway over Needs you
   expect((await box('pulse-activity')).y).toBeLessThan((await box('pulse-building')).y)
+  expect((await box('pulse-building')).y).toBeLessThan((await box('pulse-done')).y)
   expect((await box('pulse-waits')).y).toBeGreaterThan((await box('pulse-runway')).y)
   for (const id of REMOVED) await expect(page.getByTestId(id)).toHaveCount(0)
+  await expect(page.locator('[data-action-id="where-we-stand"]')).toHaveCount(0)
 })
 
 /** A line of Needs you: his own switches are not on it. */
 const isLine = (line: { kind: string }): boolean => !['switch', 'pause'].includes(line.kind)
 
-test('the runway table holds a row per project with work, the shortest first, and its two facts', async ({ page }) => {
+test('the runway table holds every project with work, the shortest first, and its two facts', async ({ page }) => {
   await routePlans(page)
   const read = page.waitForResponse((response) => response.url().endsWith('/v1/pulse'))
   await page.goto('/')
@@ -80,9 +86,8 @@ test('the runway table holds a row per project with work, the shortest first, an
   expect(queued.length).toBeGreaterThan(0)
   const card = page.getByTestId('pulse-runway')
   const rows = card.locator('tbody tr')
-  await expect(rows).toHaveCount(Math.min(queued.length, 7))
-  for (const [index, project] of queued.slice(0, 7).entries())
-    await expect(rows.nth(index)).toContainText(project.project)
+  await expect(rows).toHaveCount(queued.length)
+  for (const [index, project] of queued.entries()) await expect(rows.nth(index)).toContainText(project.project)
   const lows = queued.map((p) => p.days?.low ?? Infinity)
   expect(lows).toEqual([...lows].sort((a, b) => a - b))
   // what waits for a date is in no row: quartz holds dated rows alone, and the footer counts them
@@ -90,7 +95,7 @@ test('the runway table holds a row per project with work, the shortest first, an
   await expect(card).toContainText('Projects with no work')
   await expect(card).toContainText(String(dry.length))
   const dated = model.later.filter((one) => one.kind === 'date').length
-  await expect(card).toContainText('Dated checks')
+  await expect(card).toContainText('Checks due later')
   await expect(card).toContainText(String(dated))
 })
 
@@ -101,7 +106,7 @@ test('the Pulse only reads', async ({ page }) => {
   })
   await routePlans(page)
   await page.goto('/')
-  await expect(page.getByTestId('pulse-strip')).toBeVisible()
+  await expect(page.getByTestId('pulse-runway')).toBeVisible()
   await networkQuiet(page)
   expect(writes).toEqual([])
 })
@@ -132,103 +137,64 @@ test('Needs you shows his lines and opens the right item', async ({ page, apiUrl
   }
 })
 
-test("What I'm building lists a line for each plan: name, outcome, built, phase, end date and the plans done lately", async ({
-  page,
-}) => {
+test('Building lists the plans a lead builds: name, product, built, in work and the end', async ({ page }) => {
   await routePlans(page)
-  // Building is the default: the proving and the paused plans stand back, and one line names them
   await page.goto('/')
-  const rows = page.getByTestId('building-row')
-  await expect(rows.first()).toBeVisible()
-  await expect(rows.filter({ hasText: 'Billing on the new ledger' })).toHaveCount(0)
-  await expect(page.getByTestId('building-done')).toContainText('under All')
-  await page.getByTestId('pulse-building').getByRole('button', { name: 'All' }).click()
-  await expect(page).toHaveURL(/w\.building\.show=all/)
-  await expect(rows).toHaveCount(4)
+  const card = page.getByTestId('pulse-building')
+  const rows = card.locator('tbody tr')
+  // the proving plan, the stalled one and the paused one are not built any more
+  await expect(rows).toHaveCount(1)
   const launch = rows.filter({ hasText: 'Launch the export' })
-  await expect(launch).toContainText('Customers export their data in one click')
-  await expect(launch.getByTestId('building-built')).toHaveText('5/8 built')
-  await expect(launch).toContainText('Building')
-  // the estimate counted from now ends it on a day
-  await expect(launch.getByTestId('building-end')).not.toHaveText('No estimate')
-  const billing = rows.filter({ hasText: 'Billing on the new ledger' })
-  await expect(billing).toContainText('Proving until')
-  await expect(billing.getByTestId('building-built')).toHaveText('3/3 built')
-  await expect(billing.getByTestId('building-end')).not.toHaveText('No estimate')
-  await expect(rows.filter({ hasText: 'Move the queue to the new broker' })).toContainText('Paused by you')
-  await expect(page.getByTestId('building-done')).toHaveText('3 plans done in the last 14 days')
-  // the name opens the plan; the switch turns the same plans into the time axis
+  await expect(launch).toContainText('alpha')
+  await expect(launch).toContainText('5/8')
+  await expect(launch).not.toContainText('No estimate')
+  await expect(card).toContainText('Plans paused by you')
+  // the name opens the plan
   await launch.getByRole('link', { name: 'Launch the export', exact: true }).click()
   await expect(page).toHaveURL(/\/projects\/alpha\/plan$/)
-  await page.goto('/?w.building.show=all')
-  await page.getByTestId('pulse-building').getByRole('button', { name: 'Timeline' }).click()
-  await expect(page).toHaveURL(/w\.building\.view=timeline/)
-  await expect(page.getByTestId('roadmap-row')).toHaveCount(4)
-  await expect(rows).toHaveCount(0)
 })
 
-test('the timeline view draws a row for each plan with an open row: its chunks open, a gate is a diamond, a legend keys the marks', async ({
-  page,
-}) => {
+test('Done lists the plans built or waiting for a date by date, then the ones finished lately', async ({ page }) => {
   await routePlans(page)
-  await page.goto('/?w.building.view=timeline&w.building.show=all')
-  const rows = page.getByTestId('roadmap-row')
-  await expect(rows).toHaveCount(4)
-  const launch = rows.filter({ has: page.getByRole('link', { name: 'Launch the export', exact: true }) })
-  await expect(launch.getByTestId('roadmap-chunk')).toHaveCount(0)
-  await launch.getByRole('button', { name: 'Chunks of Launch the export' }).click()
-  await expect(launch.getByTestId('roadmap-chunk')).toHaveCount(2)
-  // the badge says the phase, the same word as the Plans view
-  await expect(launch).toContainText('Building')
-  await expect(rows.nth(1)).toContainText('Proving until')
-  await expect(rows.nth(2)).toContainText('Paused by you')
-  const billing = rows.nth(1)
-  await expect(billing.getByTestId('roadmap-gate')).toBeVisible()
-  await expect(billing.getByTestId('roadmap-read')).toBeVisible()
-  await expect(billing.getByTestId('roadmap-estimate')).toBeVisible()
-  await expect(page.getByTestId('roadmap-legend').getByRole('listitem')).toHaveCount(5)
-  // the gate has its row's title and its date in a tooltip
-  // the chunks above are still opening: the pointer is put on the gate again until the tooltip shows
-  const tip = page
-    .locator('[data-slot="tooltip"]')
-    .filter({ hasText: 'Switch billing to the ledger: waits on you until' })
-  await expect(async () => {
-    await billing.getByTestId('roadmap-gate').hover()
-    await expect(tip).toBeVisible({ timeout: 1500 })
-  }).toPass()
-  await launch.getByRole('link', { name: 'Launch the export', exact: true }).click()
-  await expect(page).toHaveURL(/\/projects\/alpha\/plan$/)
+  await page.goto('/')
+  const card = page.getByTestId('pulse-done')
+  const rows = card.locator('tbody tr')
+  await expect(rows).toHaveCount(5)
+  await expect(rows.nth(0)).toContainText('Billing on the new ledger')
+  await expect(rows.nth(0)).toContainText('Proving')
+  await expect(rows.nth(0)).toContainText('until')
+  await expect(rows.filter({ hasText: 'A plan whose title' })).toContainText('Stalled')
+  await expect(rows.nth(2)).toContainText('Search')
+  await expect(rows.nth(2)).toContainText('Done')
+  await expect(rows.nth(2)).toContainText('12/12')
+  await expect(card).toContainText('Finished in 14 days')
+  await expect(rows.filter({ hasText: 'Move the queue to the new broker' })).toHaveCount(0)
 })
 
 test('the roadmap reads the seeded world: a row for each plan of the live read', async ({ page, apiUrl }) => {
-  const roadmap = await api<{ entries: { phase: string }[]; folded: { count: number }; doneRecently: number }>(
-    apiUrl,
-    '/v1/plan-roadmap',
-  )
+  const roadmap = await api<PlanRoadmapModel>(apiUrl, '/v1/plan-roadmap')
   const open = roadmap.entries.filter((entry) => entry.phase !== 'done')
-  // Show Building, the default, lists the plans a lead builds
-  const building = open.filter((entry) => entry.phase === 'building')
+  const building = roadmap.entries.filter(isBuilding)
   // the card made the read itself: a wrong path or a dropped hook would leave it in its loading frame, not in a state of the read
   const read = page.waitForResponse((response) => response.url().endsWith('/v1/plan-roadmap'))
   await page.goto('/')
   expect((await read).ok()).toBe(true)
   const card = page.getByTestId('pulse-building')
   await expect(card).toBeVisible()
-  if (open.length === 0 && roadmap.folded.count === 0 && roadmap.doneRecently === 0)
-    await expect(card).toContainText('No plan has an open row')
-  else await expect(page.getByTestId('building-row')).toHaveCount(building.length)
+  if (building.length === 0) await expect(card).toContainText('No plan is being built')
+  else await expect(card.locator('tbody tr')).toHaveCount(building.length)
+  expect(open.length).toBeGreaterThanOrEqual(building.length)
 })
 
-test('with twelve plans the desk still shows the alert, the strip, the chart and the runway on its first screen', async ({
+test('with twelve plans the desk still shows the alert, the chart and the runway on its first screen', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1800, height: 1200 })
   await page.route('**/v1/plan-roadmap', (route) => route.fulfill({ json: manyPlansOf(Date.now()) }))
   await page.goto('/')
-  await expect(page.getByTestId('building-row')).toHaveCount(12)
+  await expect(page.getByTestId('pulse-building').locator('tbody tr')).toHaveCount(12)
   await networkQuiet(page)
-  for (const id of ['pulse-strip', 'pulse-activity', 'pulse-runway'])
-    await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 })
+  for (const id of ['pulse-activity', 'pulse-runway']) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 })
 })
 
 interface Reach {
@@ -258,30 +224,30 @@ for (const { width, height, ids, absent, viewports } of [
   {
     width: 1800,
     height: 1200,
-    ids: ['pulse-building', ...LISTS],
+    ids: LISTS,
     absent: REMOVED,
-    viewports: 1,
+    viewports: 1.4,
   },
   {
     width: 1280,
     height: 800,
-    ids: ['pulse-building', ...LISTS],
+    ids: LISTS,
     absent: REMOVED,
-    // the right column is higher than a screen of 800
-    viewports: 1.8,
+    // the stacked blocks are higher than a screen of 800
+    viewports: 3.2,
   },
   {
     width: 1180,
     height: 820,
-    ids: ['pulse-building', ...LISTS],
+    ids: LISTS,
     absent: REMOVED,
-    // one column: the strip, Needs you, the chart, the plans and the runway
-    viewports: 2.4,
+    // one column: Needs you, the runway, the chart, Building and Done
+    viewports: 3.6,
   },
   {
     width: 390,
     height: 844,
-    ids: ['pulse-building', ...LISTS],
+    ids: LISTS,
     absent: REMOVED,
   },
 ] as const) {
@@ -291,24 +257,15 @@ for (const { width, height, ids, absent, viewports } of [
     test('shows the regions of its window class, and nothing scrolls sideways', async ({ page }) => {
       await routePlans(page)
       await page.goto('/')
-      await expect(page.getByTestId('pulse-strip')).toBeVisible()
+      await expect(page.getByTestId('pulse-runway')).toBeVisible()
       for (const id of ids) await expect(page.getByTestId(id)).toBeVisible()
       for (const id of absent) await expect(page.getByTestId(id)).toHaveCount(0)
-      await expect(page.getByTestId('building-row').first()).toBeVisible()
+      await expect(page.getByTestId('pulse-building').locator('tbody tr').first()).toBeVisible()
       await networkQuiet(page)
       const measured = await reach(page)
       expect(measured.scrollWidth).toBe(measured.innerWidth)
       expect(measured.mainScroll).toBe(measured.mainClient)
       if (viewports) expect(await pageHeight(page)).toBeLessThanOrEqual(height * viewports)
-    })
-
-    test('the timeline draws its time axis only where there is room for one', async ({ page }) => {
-      await routePlans(page)
-      await page.goto('/?w.building.view=timeline')
-      await expect(page.getByTestId('roadmap-row').first()).toBeVisible()
-      const track = page.getByTestId('roadmap-track').first()
-      if (width < 840) await expect(track).toBeHidden()
-      else await expect(track).toBeVisible()
     })
   })
 }
@@ -316,7 +273,7 @@ for (const { width, height, ids, absent, viewports } of [
 /** The window's height less the scroller's own, plus all it holds: the height the document would have. */
 const pageHeight = (page: Page): Promise<number> =>
   page.evaluate<number>(`(() => {
-    let scroller = document.querySelector('[data-testid="pulse-strip"]')
+    let scroller = document.querySelector('[data-testid="pulse-runway"]')
     while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
     return scroller ? window.innerHeight - scroller.clientHeight + scroller.scrollHeight : 0
   })()`)
@@ -343,7 +300,7 @@ test.describe('content as long as the live data', () => {
         await route.fulfill({ response, json: body })
       })
       await page.goto('/')
-      await expect(page.getByTestId('pulse-strip')).toBeVisible()
+      await expect(page.getByTestId('pulse-runway')).toBeVisible()
       await networkQuiet(page)
       const measured = await reach(page)
       expect(measured.scrollWidth).toBe(measured.innerWidth)
@@ -358,37 +315,4 @@ test('7 days by the day is no range of the read; 24 h in 20 minutes and 30 days 
   expect(fine.buckets).toHaveLength(72)
   const month = await api<{ buckets: unknown[] }>(apiUrl, '/v1/flow/trend?window=30d&bucket=3h')
   expect(month.buckets).toHaveLength(240)
-})
-
-test('the page bar links to the Where we stand view once it is filed', async ({ page, apiUrl }) => {
-  // by its id: Reading lists the unread view under the same title
-  const action = page.locator('[data-action-id="where-we-stand"]')
-  const listed = page.waitForResponse((response) => response.url().includes('/v1/artifacts?'))
-  await page.goto('/')
-  await listed
-  await networkQuiet(page)
-  await expect(page.getByTestId('pulse-strip')).toBeVisible()
-  await expect(action).toHaveCount(0)
-
-  const spec = { version: 1, title: 'Where we stand', blocks: [{ block: 'Headline', text: 'Where we stand, a test' }] }
-  const made = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
-    repo: 'ember',
-    title: 'Where we stand',
-    contentFormat: 'view',
-    content: JSON.stringify(spec),
-    key: 'where-we-stand-e2e',
-  })
-  for (const viewport of [
-    { width: 390, height: 844 },
-    { width: 1800, height: 1200 },
-  ]) {
-    await page.setViewportSize(viewport)
-    await page.reload()
-    await expect(action).toHaveAccessibleName('Where we stand')
-    await expect(action).toBeInViewport()
-  }
-  // the Console opens a plain click on an artifact's address in the panel over the page it was on
-  await expect(action).toHaveAttribute('href', `/artifacts/${made.artifact.id}`)
-  await action.click()
-  await expect(page).toHaveURL(new RegExp(made.artifact.id))
 })
