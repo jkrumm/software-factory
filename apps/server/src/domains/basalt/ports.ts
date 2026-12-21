@@ -26,6 +26,12 @@ export interface BumpSources {
   profiles(repo: string): Promise<Result<string[]>>
 }
 
+/** Read when a packet is built, not by the drift job: that runs once a day, and an ask closes at any hour. */
+export interface UnreleasedSource {
+  /** the commits of the default branch past the library's newest release tag that its release would carry */
+  unreleased(repo: string, library: Library): Promise<Result<string[]>>
+}
+
 /** The reads of the drift job, each answering a `Result`: a source that cannot be read keeps its last stored value. */
 export interface DriftSources {
   /** npm's newest version of a package */

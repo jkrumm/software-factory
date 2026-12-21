@@ -29,6 +29,10 @@ describe('a library read of a repo that publishes two packages', () => {
     await commit('basalt-server 1.7.0')
     await git(dir, 'tag', 'basalt-server@1.7.0')
     await commit('server fix')
+    await mkdir(join(dir, 'packages/server'), { recursive: true })
+    await writeFile(join(dir, 'packages/server/a.ts'), 'a')
+    await git(dir, 'add', '.')
+    await commit('server code')
     await commit('basalt-config 1.1.2')
     await git(dir, 'tag', 'basalt-config@1.1.2')
     await commit('server feat')
@@ -43,7 +47,13 @@ describe('a library read of a repo that publishes two packages', () => {
 
   test('basalt-server counts its commits from basalt-server@1.7.0, past a later basalt-config tag', async () => {
     const read = await sources.library('basalt-server', 'basalt-server')
-    expect(read).toEqual(ok({ tag: 'basalt-server@1.7.0', commitsPast: 3, fragments: 0, countsSinceTag: true }))
+    expect(read).toEqual(ok({ tag: 'basalt-server@1.7.0', commitsPast: 4, fragments: 0, countsSinceTag: true }))
+  })
+
+  test("unreleased holds only the commits under the package's directory", async () => {
+    const server = await sources.unreleased('basalt-server', 'basalt-server')
+    expect(server.ok && server.value).toHaveLength(1)
+    expect(await sources.unreleased('basalt-server', 'basalt-config')).toEqual(ok([]))
   })
 
   test("a library with no tag of its own reads no tag, not another package's", async () => {

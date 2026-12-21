@@ -1,8 +1,8 @@
 import * as z from 'zod'
-import { releaseTag, releaseTagGlob, type ReleaseNotes } from '../../domains/basalt/bumps.ts'
+import { releasePath, releaseTag, releaseTagGlob, type ReleaseNotes } from '../../domains/basalt/bumps.ts'
 import type { Waivers, Library, LibraryState } from '../../domains/basalt/drift.ts'
 import { LIBRARIES } from '../../domains/basalt/drift.ts'
-import type { BumpSources, ConsumerRead, DriftSources } from '../../domains/basalt/ports.ts'
+import type { BumpSources, ConsumerRead, DriftSources, UnreleasedSource } from '../../domains/basalt/ports.ts'
 import { PassStopped, passStop } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { CannotExecute } from '../process.ts'
@@ -170,7 +170,7 @@ export function createBasaltSources(options: {
   repos: RepoLocator
   git?: string
   fetch?: typeof fetch
-}): DriftSources & BumpSources {
+}): DriftSources & BumpSources & UnreleasedSource {
   const tools = defaultTools(options.git)
   const get = options.fetch ?? fetch
   return {
@@ -244,6 +244,17 @@ export function createBasaltSources(options: {
           }
         }
         return [...found].toSorted()
+      })
+    },
+
+    unreleased(repo, library) {
+      return inRepo<string[]>(options.repos, repo, async (dir) => {
+        const ref = await branchOf(tools, dir)
+        const tag = await newestTagOf(tools, dir, library, ref)
+        if (!tag) throw new ProcessFailed(`no release tag of ${library}`, 'refused')
+        const path = releasePath(library)
+        const past = await gitOut(tools, dir, ['rev-list', `${tag}..${ref}`, '--', ...(path ? [path] : [])])
+        return past.split('\n').filter(Boolean)
       })
     },
 
