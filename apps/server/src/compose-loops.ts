@@ -207,7 +207,11 @@ export function composeLoops(ctx: LoopContext) {
   const github = { token: ctx.github.token, apiUrl: ctx.github.apiUrl }
   const locate = (repo: string) => repos.locate(repo)
   const projectBudgets = () => readProjectBudgets(uow)
-  const hygieneChecker = createHygieneChecker({ repos, workDir: ctx.dataDir })
+  const hygieneChecker = createHygieneChecker({
+    repos,
+    workDir: ctx.dataDir,
+    workGhConfigDir: loopSettings.ghConfigDirWork,
+  })
   const throughputDeps: ThroughputDeps = {
     ...writes,
     tenants: { project: planningEnv.tenantProject, budgetMib: planningEnv.tenantBudgetMib },

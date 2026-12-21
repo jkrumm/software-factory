@@ -489,6 +489,7 @@
         "pages": [],
         "holds": [],
         "skip": [],
+        "only": [],
         "probes": []
       },
       "description": "what the weekly hygiene pass runs on the repo",
@@ -668,6 +669,19 @@
               "reason"
             ],
             "additionalProperties": false
+          }
+        },
+        "only": {
+          "default": [],
+          "description": "the repo is swept for these opt-in probes (dependabot) and nothing else: no `make check`, no document judgment, none of its documents read. It is also the one way a work or host-local project is swept at all (NL78); without it those stay skipped",
+          "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)",
+          "maxItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "dependabot"
+            ]
           }
         },
         "probes": {

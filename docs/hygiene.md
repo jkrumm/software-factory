@@ -24,6 +24,7 @@ page's Health tab and `factory read project-hygiene <name>` render that one list
   the red findings of the probes that only read tracked files (cost `file`, `agentsmd` among them) are read again at the new
   head and only what it still raises is filed; a finding it no longer raises reads green, and the run says at which commit.
 - **One project per tick.** Full passes come before daily ones, never-swept projects first, then the oldest.
+- **A work or host-local project is swept only for the probes it names.** `hygiene: { only: [dependabot] }` in its project file (the owner's, NL78) runs those opt-in probes and nothing else there: no `make check`, no document judgment, none of its documents read. Without the key such a project is not swept.
 - **One Issue per pass.** A pass of one repo files its findings as one signal and one Issue: a section per finding, each headed
   by its key, so each key still heals, reopens and is judged by itself (`loop_findings` keeps a row per key). The Issue is
   closed as healed only when every key in it is green; while one is still red it is told which keys are.
@@ -183,6 +184,7 @@ The same from a shell: `printf 'FACTORY-FINDING %s\n' '{"key":"orders-by-day","r
 | [`runrules`](#runrules) | auto | daily | file |
 | [`browser`](#browser) | on | daily | file |
 | [`context`](#context) | auto | daily | file |
+| [`dependabot`](#dependabot) | opt-in | daily | tool |
 | [`probe`](#probe) | opt-in | weekly | make |
 | [`judgment`](#judgment) | on | weekly (monthly when idle) | agent |
 
@@ -315,6 +317,14 @@ The byte budgets of the files an agent loads every turn (12,000 bytes for the ro
 - **Default:** on when detection finds what it reads: the repo has an `AGENTS.md` or declares `budgets.documents`.
 - **Runs:** in the daily pass and the weekly one; reads tracked files.
 - **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
+
+### dependabot
+
+The open Dependabot pull requests of the repo on GitHub (`gh pr list --author app/dependabot --state open`, with the work account for a work repo), not the checkout: one evidence line per pull request. None open is green, so the Issue heals once the last is merged or closed; a `gh` failure is a failed run, never green. The finding carries the procedure a light lead follows: read each pull request's review findings and the release notes, fix on its branch and validate, rebase and prove the combined state, merge one by one, escalate what a bump cannot settle to Jira, and leave the process better than the run found it.
+
+- **Default:** only where the project asks: the project lists it under `hygiene.only` in `project.yaml`.
+- **Runs:** in the daily pass and the weekly one; runs an analyzer or asks a registry.
+- **Silence it:** Remove it from `hygiene.only`.
 
 ### probe
 

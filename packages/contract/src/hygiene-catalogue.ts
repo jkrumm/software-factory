@@ -259,6 +259,17 @@ export const HYGIENE_CATALOGUE = [
     silence: SKIP,
   },
   {
+    name: 'dependabot',
+    summary:
+      "The open Dependabot pull requests of the repo on GitHub (`gh pr list --author app/dependabot --state open`, with the work account for a work repo), not the checkout: one evidence line per pull request. None open is green, so the Issue heals once the last is merged or closed; a `gh` failure is a failed run, never green. The finding carries the procedure a light lead follows: read each pull request's review findings and the release notes, fix on its branch and validate, rebase and prove the combined state, merge one by one, escalate what a bump cannot settle to Jira, and leave the process better than the run found it.",
+    enabled: 'opt-in',
+    detect: 'the project lists it under `hygiene.only` in `project.yaml`',
+    cost: 'tool',
+    cadence: 'daily',
+    skippable: false,
+    silence: 'Remove it from `hygiene.only`.',
+  },
+  {
     name: 'probe',
     summary:
       "The project's own probes: each is `make <target>` in the throwaway checkout, red on any exit but 0, filed as `probe:<name>`; a probe may print finding lines that file in the repo that owns each subject (`probe:<name>:<key>`).",
@@ -285,6 +296,13 @@ export const HYGIENE_CATALOGUE = [
 
 export type CatalogueName = (typeof HYGIENE_CATALOGUE)[number]['name']
 
+/** The probes a project may name under `hygiene.only`: the opt-in built-in probes that run nothing of the project's own (`probe` does). */
+export type OnlyProbe = Exclude<Extract<(typeof HYGIENE_CATALOGUE)[number], { enabled: 'opt-in' }>['name'], 'probe'>
+
+export const ONLY_PROBES = HYGIENE_CATALOGUE.filter((entry) => entry.enabled === 'opt-in' && entry.cost !== 'make').map(
+  (entry) => entry.name,
+) as [OnlyProbe, ...OnlyProbe[]]
+
 /** The probes a sweep runs by name, in the order they file: every entry but the project's own `probe`s and the document judgment. */
 export const BUILT_IN_PROBE_NAMES = HYGIENE_CATALOGUE.map((entry) => entry.name).filter(
   (name): name is Exclude<CatalogueName, 'probe' | 'judgment'> => name !== 'probe' && name !== 'judgment',
@@ -292,8 +310,8 @@ export const BUILT_IN_PROBE_NAMES = HYGIENE_CATALOGUE.map((entry) => entry.name)
 
 /** The built-in probes `hygiene.skip` may name (`check` has `check: false`). */
 export const SKIPPABLE_PROBES = HYGIENE_CATALOGUE.filter((entry) => entry.skippable).map((entry) => entry.name) as [
-  Exclude<CatalogueName, 'check' | 'probe' | 'judgment'>,
-  ...Exclude<CatalogueName, 'check' | 'probe' | 'judgment'>[],
+  Exclude<CatalogueName, 'check' | 'probe' | 'judgment' | 'dependabot'>,
+  ...Exclude<CatalogueName, 'check' | 'probe' | 'judgment' | 'dependabot'>[],
 ]
 
 export const catalogueEntry = (name: string): HygieneCatalogueEntry | undefined =>

@@ -19,7 +19,7 @@ const project = (name: string, probes?: { name: string; target: string }[]) =>
     repo: `/src/${name}`,
     source: 'file',
     project: {
-      hygiene: { check: false, reason: 'test', ...(probes ? { probes } : {}) },
+      hygiene: { check: false, reason: 'test', only: [], ...(probes ? { probes } : {}) },
       ship: [{ via: 'push' }],
       signals: {},
     },

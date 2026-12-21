@@ -78,6 +78,7 @@ page's Health tab and \`factory read project-hygiene <name>\` render that one li
   the red findings of the probes that only read tracked files (cost \`file\`, \`agentsmd\` among them) are read again at the new
   head and only what it still raises is filed; a finding it no longer raises reads green, and the run says at which commit.
 - **One project per tick.** Full passes come before daily ones, never-swept projects first, then the oldest.
+- **A work or host-local project is swept only for the probes it names.** \`hygiene: { only: [dependabot] }\` in its project file (the owner's, NL78) runs those opt-in probes and nothing else there: no \`make check\`, no document judgment, none of its documents read. Without the key such a project is not swept.
 - **One Issue per pass.** A pass of one repo files its findings as one signal and one Issue: a section per finding, each headed
   by its key, so each key still heals, reopens and is judged by itself (\`loop_findings\` keeps a row per key). The Issue is
   closed as healed only when every key in it is green; while one is still red it is told which keys are.

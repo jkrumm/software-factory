@@ -130,7 +130,7 @@ triage outcome (`docs/language.md`).
   (`docs/settings.md`).
 - **Who may file where** (`domains/intake/rules.ts`): a work repo hears the owner (NL18) and the lead of an Issue of any project, who
   speaks for him; an unknown repo hears no one, a project the automatic sources its `signals:` lists. Outside text, machine sources and an agent signal with no filer Issue are dropped
-  (`work_repo`).
+  (`work_repo`). One exception (NL78): where the owner's project file names probes under `hygiene.only`, the hygiene loop's own finding of that repo is filed.
 - **Alert subject**: the monitor a door route names, with the HyperDX group as `<monitor> [<group>]` (`alertSubjectOf`).
 - **Incidents**: alerts on one host or dependency inside `FACTORY_INCIDENT_WINDOW_MIN` join one incident and one Issue while one is still down. A down that files its own Issue while another Issue of its repo is in its watch regresses that Issue (`regressWatched`); a held down or a join regresses nothing. A red check of the default branch (the `checks` source) is a watched Issue's only when the failing run's head is a commit that Issue's accepted ships name or landed (`landedShas`), on a repeat too: another land's red regresses nothing here. A down whose own `window.end` is at or before that Issue's ship regresses nothing either (`alertEndedBy`), as a repeat on the watched Issue too: it never saw the change. A down filed from the unrouted record keeps no payload, so no window, and still regresses.
 - **Quiet** (`domains/intake/quiet.ts`, no model): an alert whose Issue closed without a ship keeps its subject quiet for 24 h from the

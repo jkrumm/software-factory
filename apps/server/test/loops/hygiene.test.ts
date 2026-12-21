@@ -29,6 +29,7 @@ import type {
   ProbeFinding,
   ProbeRun,
   Scope,
+  SweepOptions,
 } from '../../src/domains/hygiene/hygiene-model.ts'
 import type { FinderIssue } from '../../src/domains/improve/finders.ts'
 import type { ClosedFinding, Judged } from '../../src/domains/improve/ledger.ts'
@@ -262,6 +263,7 @@ const project = (
     probes?: { name: string; target: string }[]
     holds?: { name: string; version: string; reason: string; ecosystem: string }[]
     pages?: { glob: string; against?: string }[]
+    only?: string[]
   } = { check: true },
   signals?: { github?: { checks: boolean } },
 ) =>
@@ -270,7 +272,7 @@ const project = (
     repo: `/src/${name}`,
     planWarnings: [],
     source: 'file',
-    project: { hygiene, lanes: {}, ship: [{ via: 'push' }], signals: signals ?? {} },
+    project: { hygiene: { only: [], ...hygiene }, lanes: {}, ship: [{ via: 'push' }], signals: signals ?? {} },
   }) as unknown as StoredProject
 
 interface Extra {
@@ -467,7 +469,7 @@ test("a red doctor skips the project's check with its lines, so hygiene.check ne
   const withDoctor = (name: string) =>
     ({
       ...project(name),
-      project: { hygiene: { check: true }, doctor: 'make doctor', ship: [{ via: 'push' }], signals: {} },
+      project: { hygiene: { check: true, only: [] }, doctor: 'make doctor', ship: [{ via: 'push' }], signals: {} },
     }) as unknown as StoredProject
   const w = world([], new Set(), [
     withDoctor('a-red'),
@@ -646,11 +648,80 @@ test('a declared probe is ranked after every built-in probe', () => {
 })
 
 test('a project that says work: true is never swept', async () => {
-  const closed = { ...project('closed'), project: { hygiene: { check: true }, work: true } } as unknown as StoredProject
+  const closed = {
+    ...project('closed'),
+    project: { hygiene: { check: true, only: [] }, work: true },
+  } as unknown as StoredProject
   const w = world([], new Set(), [closed, project('open')])
   expect(await hygienePass(w.deps)).toMatchObject({ ok: true, value: { due: true, record: { repo: 'open' } } })
   expect(await hygienePass(w.deps)).toMatchObject({ ok: true, value: { due: false } })
   expect(w.rows.map((r) => r.repo)).toEqual(['open'])
+})
+
+// ---- a work or host-local project the owner's file opts in to named probes -----------------------------------------------
+
+/** A project that is work (a host-local file always is) and names `dependabot` under `hygiene.only`. */
+const opted = (name: string): StoredProject => {
+  const base = project(name, { check: true, only: ['dependabot'] })
+  return { ...base, source: 'local', project: { ...base.project, work: true } }
+}
+
+const dependabotFinding: ProbeFinding = {
+  probe: 'dependabot',
+  key: 'dependabot',
+  title: 'Dependabot pull requests are open',
+  lines: ['#1 Bump x from 1 to 2'],
+  count: 1,
+  plan: ['Procedure (light seat; follow it in order; the pull requests above are the batch):'],
+}
+
+test('a work or host-local project that names no probe under hygiene.only is still never swept', async () => {
+  const local = { ...project('local-work'), source: 'local', project: { ...project('x').project, work: true } }
+  const committed = { ...project('committed-work'), project: { ...project('x').project, work: true } }
+  const w = world([], new Set(), [local, committed, project('open')] as StoredProject[])
+  expect(await hygienePass(w.deps)).toMatchObject({ ok: true, value: { due: true, record: { repo: 'open' } } })
+  expect(await hygienePass(w.deps)).toMatchObject({ ok: true, value: { due: false } })
+  expect(w.rows.map((r) => r.repo)).toEqual(['open'])
+})
+
+test('a work project with only: [dependabot] runs that probe alone: no check, no declared probe, no plan, no judgment', async () => {
+  const handed: (SweepOptions | undefined)[] = []
+  const w = world([], new Set(), [opted('work-repo-1')], { findings: [dependabotFinding], runs: [] })
+  const sweep = w.deps.checker.sweep.bind(w.deps.checker)
+  w.deps.checker.sweep = async (checkout, options) => {
+    handed.push(options)
+    return sweep(checkout, options)
+  }
+  let asked = 0
+  w.deps.agw = fakeAgw({
+    hygiene: async () => {
+      asked++
+      return err(portError('gone', 'not asked'))
+    },
+  })
+  const pass = await hygienePass(w.deps)
+  expect(pass).toMatchObject({ ok: true, value: { due: true, record: { repo: 'work-repo-1' } } })
+  expect(w.onlys).toEqual([['dependabot']])
+  expect(handed[0]).toMatchObject({ only: ['dependabot'], work: true, probes: undefined, plan: undefined })
+  expect(w.planReads).toEqual([undefined])
+  expect(asked).toBe(0)
+  expect(w.rows[0]).toMatchObject({ judgment: { outcome: 'skipped' }, filed: [{ key: 'dependabot' }] })
+  // the Issue is filed in the work repo with the finding's own lines and procedure
+  expect(w.filedBodies).toEqual(['Dependabot pull requests are open'])
+  expect(w.filedTexts[0]).toContain('Procedure (light seat')
+})
+
+test('a project the factory sweeps in full is handed no only list, and is not a work repo', async () => {
+  const handed: (SweepOptions | undefined)[] = []
+  const w = world([], new Set(), [project('plain')])
+  const sweep = w.deps.checker.sweep.bind(w.deps.checker)
+  w.deps.checker.sweep = async (checkout, options) => {
+    handed.push(options)
+    return sweep(checkout, options)
+  }
+  await hygienePass(w.deps)
+  expect(handed[0]?.work).toBeFalsy()
+  expect(handed[0]?.only).toBeUndefined()
 })
 
 test('planHygiene treats a no-checkout row as due after the retry gap, not after the week', () => {
@@ -1114,7 +1185,7 @@ test('no fix runs when the switch is off, and a repo that ships by pull request 
   const landings: string[] = []
   const viaPr = {
     ...project('pr'),
-    project: { hygiene: { check: true }, ship: [{ via: 'push' }, { via: 'pr' }], signals: {} },
+    project: { hygiene: { check: true, only: [] }, ship: [{ via: 'push' }, { via: 'pr' }], signals: {} },
   } as unknown as StoredProject
   const pr = world([], new Set(), [viaPr], {
     findings: [stale],

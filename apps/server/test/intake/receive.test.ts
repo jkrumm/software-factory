@@ -2667,6 +2667,27 @@ describe("a loop's finding is matched by its key alone", () => {
     expect((await readIssues(db.sql).open()).map((row) => row.loop)).toEqual([null, 'hygiene'])
   })
 
+  test("a work repo takes the hygiene loop's finding only where the owner's file named probes under hygiene.only", async () => {
+    const dependabot = (title: string) => finding(title, 'dependabot')
+    const other = { loop: 'friction' as const, class: 'stall', subject: 'stall:unreported' }
+    projects[1] = project('argo', { work: true })
+    expect(
+      done(await intake.file(dependabot('Dependabot pull requests are open'), 'agent', hygiene('dependabot'))),
+    ).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
+    projects[1] = project('argo', { work: true, hygieneOnly: true })
+    expect(done(await intake.file(dependabot('Dependabot is stuck'), 'agent', other))).toMatchObject({
+      outcome: 'dropped',
+      detail: 'work_repo',
+    })
+    expect(done(await intake.file(dependabot('Dependabot pull requests are open'), 'agent'))).toMatchObject({
+      outcome: 'dropped',
+      detail: 'work_repo',
+    })
+    expect(
+      done(await intake.file(dependabot('Dependabot pull requests stay open'), 'agent', hygiene('dependabot'))),
+    ).toMatchObject({ outcome: 'filed', detail: 'new' })
+  })
+
   test('two findings with the same key make one Issue and one note, and no workflow call', async () => {
     done(await intake.file(finding('Hygiene: unused exports in src', 'exports:src'), 'owner'))
     triageAnswer = () => ok({ amend: 'issue_1' as IssueId })
