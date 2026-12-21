@@ -7,6 +7,7 @@ import { candidates, filedIssue } from '../../src/domains/work/explore.ts'
 import { type Issue, WAIT_REASONS, WAITS, type Wait, type WaitReason } from '../../src/domains/work/issue.ts'
 import { type AppliedRecord, apply, replay } from '../../src/domains/work/machine.ts'
 import { TABLE } from '../../src/domains/work/table.ts'
+import { walkOptions } from './walk.ts'
 
 /**
  * The model test (`docs/architecture.md` §The Issue state machine): random event sequences, each from its own seed,
@@ -71,10 +72,8 @@ function play(seed: number, seen: Seen, extra?: (issue: Issue) => string | null)
   for (let step = 1; step <= steps; step++) {
     const jump = random()
     now = new Date(now.getTime() + (jump < 0.05 ? 31 * DAY_MS : Math.floor(jump * 2 * 60 * 60_000)))
-    // `ask_refused` is a pure record (the machine test holds its cells): left out, so the walk reaches what it did before
-    const options = candidates(issue, now).filter((option) => option.kind !== 'ask_refused')
+    const { options, moving } = walkOptions(issue, now)
     // Half the picks move the Issue, so a sequence gets deep: a third lead gone, a third regression, a reopen.
-    const moving = options.filter((option) => apply(issue, option, { now }).result === 'applied')
     const chosen = pick(random, random() < 0.5 && moving.length ? moving : options)
     // Now and then from a sender of the wrong kind: the sender rule must refuse it.
     const event = random() < 0.1 ? { ...chosen, actor: pick(random, ACTORS) } : chosen
