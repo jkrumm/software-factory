@@ -1,0 +1,10 @@
+title: "The Basalt Maintainer's $10 week lasts the week: a day allowance parks it to the next morning, not to Monday"
+measures: "Shift days a week and the longest stretch with queued wakes unread, at the same weekly budget"
+kind: feature
+facts:
+  why: "In its first fortnight (7 to 21 December 2026) the Basalt Maintainer held shifts on 4 of 14 days. Its weekly $10 was spent by Tuesday 8 December 10:11 UTC ($10.44) and Monday 14 December 13:13 UTC ($10.26), each park lasting to Monday, so it sat parked for 11.95 of 14 days while 219 wakes queued. Its Haiku explorers were 54 % of its $27.14. The only two release lags of 1 day that the drift runs can read (basalt-ui 25 h, basalt-server 40 h, 18 to 19 December) fell inside the second park. The Report of tm-bm-read has the figures."
+  what: "apps/server/src/domains/team/budget.ts (budgetDue, nextWeekStart), the pause the park sets (domains/team/record.ts pauseState), config/team.json, apps/server/src/read/packet-basalt-maintainer.ts (Team section), tests/scenarios/team/."
+  change: "A member with a daily allowance in config/team.json (dailyBudgetUsd, a fifth of its week: 2 for basalt-maintainer, none for the Queue Manager) is parked, with its own event, when its host-local day's list dollars pass the allowance, until 07:00 host time the next day. A shift that is running is never cut. The weekly budget still parks to Monday. The packet and the team read name a day park as such."
+  acceptance: "A scenario test replays the first week of the record (a $3.62 first day, a $4.40 second): the member is parked after the first day until 07:00 and starts a shift on the second; a week at the $10 cap still parks to Monday; the Queue Manager is unchanged; make check-fast passes. The ship note says what is still to count: shift days and list dollars over the first 7 days after the deploy."
+  decided: "This plan's: the cap stays $10 (a raise is spend, the owner's), the allowance is a fifth of it, and a day park does not count as a failed shift."
+  not: "Raising the cap, changing the seat, the Queue Manager's budget, the drift job's filings or what the explorers read."
