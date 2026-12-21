@@ -109,16 +109,16 @@ test('wait_overdue: a timer and a dependency wait past their exit and grace are 
 
   const defer = (issue: string, ...args: string[]) =>
     must(lab, ['issue', 'defer', issue, '--attempt', '1', ...args], 'agent')
-  await defer(soon, '--until', new Date(Date.now() + 1200).toISOString())
   await defer(later, '--until', new Date(Date.now() + 3_600_000).toISOString())
   await defer(waiting, '--after', dep)
   await defer(open, '--after', stays)
-  await must(lab, ['issue', 'cancel', dep, '--reason', 'not needed'])
 
-  // before the exit and its grace: nothing
+  // before any exit: nothing. The short waits start after this pass, so a slow runner cannot age them past the grace first.
   await pass()
   expect(await signalsOf('wait_overdue')).toEqual([])
 
+  await defer(soon, '--until', new Date(Date.now() + 1200).toISOString())
+  await must(lab, ['issue', 'cancel', dep, '--reason', 'not needed'])
   await Bun.sleep(1200 + GRACE_MS + 300)
   await pass()
   const filed = await signalsOf('wait_overdue')
