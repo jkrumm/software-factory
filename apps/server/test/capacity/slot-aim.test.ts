@@ -224,6 +224,17 @@ describe('the aim pass and the grant', () => {
     expect(rows.map((r) => r.load_tripped)).toEqual([false, false, false, false, true, true, true, false, false])
   })
 
+  test('the shadow row counts the waiters an exclusive group holds back apart from the line', async () => {
+    await sample(0)
+    await waiter('w1')
+    await world.db.sql`
+      INSERT INTO factory.capacity_slots (id, name, requested_at, seen_at, why, why_kind)
+      VALUES ('w2', 'x-apple', ${world.clock.now()}, ${world.clock.now()}, 'an exclusive apple step holds a slot', 'class')`
+    value(await slotAimPass(aimDeps()))
+    const [row] = await world.db.sql`SELECT waiters, class_waiters FROM factory.slot_shadow`
+    expect(row).toMatchObject({ waiters: 2, class_waiters: 1 })
+  })
+
   test('six quiet minutes with a waiter in line add a slot, one shadow row a minute beside the live base', async () => {
     for (let m = 0; m <= 6; m++) {
       await sample(m)

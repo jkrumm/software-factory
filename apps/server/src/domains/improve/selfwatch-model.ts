@@ -181,6 +181,8 @@ export interface SlotMinute {
   aimSlots: number
   holders: number
   waiters: number
+  /** of `waiters`, those an exclusive group holds back (an Apple step beside one): they wait for the group, so an empty base slot beside only them is no finding */
+  classWaiters: number
   /** the load tripwire was tripped that minute: it holds a second step by design, so an empty base slot then is no finding */
   loadTripped: boolean
 }

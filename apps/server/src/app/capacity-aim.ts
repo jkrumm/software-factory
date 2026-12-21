@@ -8,7 +8,7 @@ import {
   sameMemoryEvent,
   swapGrowing,
 } from '../domains/capacity/slot-aim.ts'
-import { slotCounts, STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
+import { classWaiters, slotCounts, STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { placesPass } from './capacity-places.ts'
 import type { PlanningDeps } from './planning-deps.ts'
@@ -90,6 +90,7 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
       aimSlots: step.state.target,
       holders,
       waiters,
+      classWaiters: classWaiters(slots, now),
       pressureLevel: fresh ? newest.pressureLevel : null,
       swapUsedPct: fresh ? newest.swapUsedPct : null,
       swapoutMbPer300s: fresh ? newest.swapoutMbPer300s : null,

@@ -90,6 +90,7 @@ const slots = (n: number, over: Partial<SlotMinute> = {}): SlotMinute[] =>
     aimSlots: 2,
     holders: 2,
     waiters: 0,
+    classWaiters: 0,
     loadTripped: false,
     ...over,
   }))
@@ -126,6 +127,12 @@ test('slot_line: a base slot empty while callers wait fires after five minutes, 
   expect(slotLineFindings(slots(10, { holders: 2, waiters: 5 }), NOW)).toEqual([])
   // a tripped load tripwire holds the second step by design: those minutes are no finding
   expect(slotLineFindings(slots(10, { holders: 1, waiters: 2, loadTripped: true }), NOW)).toEqual([])
+  // callers only an exclusive group holds back (an Apple step beside one) wait for the group, not for a slot
+  expect(slotLineFindings(slots(10, { holders: 1, waiters: 2, classWaiters: 2 }), NOW)).toEqual([])
+  // one more caller beyond them waits for a slot
+  expect(slotLineFindings(slots(10, { holders: 1, waiters: 3, classWaiters: 2 }), NOW).map((f) => f.subject)).toEqual([
+    'base_empty',
+  ])
   // cleared: the slot was granted in the newest minute
   const granted = slots(10, { holders: 1, waiters: 2 })
   granted[9] = { ...(granted[9] as SlotMinute), holders: 2 }

@@ -164,6 +164,8 @@ export interface SlotShadowRow {
   aimSlots: number
   holders: number
   waiters: number
+  /** of `waiters`, those an exclusive group holds back: they wait for the group, not for a slot */
+  classWaiters: number
   pressureLevel: number | null
   swapUsedPct: number | null
   swapoutMbPer300s: number | null
