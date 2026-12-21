@@ -4,6 +4,8 @@ import type { OpenIssue, Received, RepoSignals } from '../../src/domains/intake/
 import {
   drillCaseOf,
   fingerprintOf,
+  runIdsOf,
+  runOfUrl,
   sameVersions,
   versionsOf,
   statesAcceptance,
@@ -93,6 +95,16 @@ describe("matching a person's signal against open Issues", () => {
     })
     expect(matchOpen('add dark mode to settings', issues)).toEqual({ kind: 'none' })
     expect(matchOpen('login crashes', issues)).toMatchObject({ kind: 'unsure' })
+  })
+
+  test('the Actions runs a text names: a run link or "run <id>" of eight digits or more, each once', () => {
+    expect(
+      runIdsOf('fails (run 50750499110, hover); see https://github.com/o/r/actions/runs/50750499110/job/9'),
+    ).toEqual(['50750499110'])
+    expect(runIdsOf('Run #50750499111 and run 12345678')).toEqual(['50750499111', '12345678'])
+    expect(runIdsOf('rerun 2 times, run 42, commit 6214b49a3')).toEqual([])
+    expect(runOfUrl('https://github.com/o/r/actions/runs/77/job/5')).toBe('77')
+    expect(runOfUrl('https://github.com/o/r/pull/77')).toBeNull()
   })
 
   test('a drill title names its case, lower-cased; any other title names none', () => {

@@ -356,6 +356,55 @@ describe('a red default branch', () => {
     expect(done(await intake.receive(job('nightly', '6')))).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
   })
 
+  test('an agent signal naming the run an open checks Issue covers is a note there, even with its own acceptance; another run files its own', async () => {
+    projects[1] = project('argo', { sources: ['checks'] })
+    const red = job('quality-matrix (2/4)', '5', 'a', '50750499110')
+    const link = red.signal.link as string
+    // the poller keeps the check's link in the alert facts
+    const filed = done(
+      await intake.receive({
+        ...red,
+        alert: { ...(red.alert as object), facts: { sha: 'a', url: link } } as Received['alert'],
+      }),
+    )
+    expect(filed).toMatchObject({ outcome: 'filed', issue: 'issue_1' })
+    await send('issue_1' as IssueId, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
+    await send('issue_1' as IssueId, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+    const agent = (title: string, text: string, fingerprint: string): Received => ({
+      signal: alertSignal({
+        source: 'agent:argo',
+        kind: 'remark',
+        origin: 'factory',
+        trust: 'agent',
+        repo: 'argo',
+        title,
+        text,
+        fingerprint,
+      }),
+      alert: null,
+    })
+    const same = agent(
+      'Master matrix red on board hover',
+      "why: master's CI (run 50750499110) fails the quality matrix. acceptance: matrix green on /kit/board.",
+      'a:run',
+    )
+    expect(done(await intake.receive(same, 'issue_77' as IssueId))).toMatchObject({
+      outcome: 'amended',
+      detail: 'matched',
+      issue: 'issue_1',
+    })
+    expect(await issues()).toHaveLength(1)
+    expect(await db.sql`SELECT 1 FROM factory.planning_edges`).toHaveLength(0)
+    expect(triageCalls).toBe(0)
+    expect((await notes('issue_1')).at(-1)?.text).toContain('run 50750499110')
+
+    const other = agent('Another red', 'why: run 50750499999 failed. acceptance: it is green.', 'a:other')
+    expect(done(await intake.receive(other, 'issue_77' as IssueId))).toMatchObject({
+      outcome: 'filed',
+      issue: 'issue_2',
+    })
+  })
+
   test('a red check run and a red commit status of one Actions run, as the poller reads them, are one Issue naming both', async () => {
     projects = [project('argo', { sources: ['checks'] })]
     const page = 'https://github.com/o/r/actions/runs/11'
