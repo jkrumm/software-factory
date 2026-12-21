@@ -109,7 +109,17 @@ export function openingFigureProblems(readme: string, results: Results): string[
     `${results.filed.toLocaleString('en-US')} Issues filed`,
     `${results.closed.toLocaleString('en-US')} closed`,
   ]
-  if (cycle !== null && cycle < 3 * 3_600_000) wanted.push(`median ${Math.round(cycle / 60_000)} minutes`)
+  if (cycle !== null) {
+    wanted.push(
+      cycle < 3 * 3_600_000
+        ? `median ${Math.round(cycle / 60_000)} minutes`
+        : `median ${(cycle / 3_600_000).toFixed(1)} h`,
+    )
+  } else if (/\bmedian\b/.test(opening)) {
+    return [
+      'README.md: the opening states a median, docs/results.json has none (cycle_p50 is not measured): take it out.',
+    ]
+  }
   return wanted
     .filter((text) => !opening.includes(text))
     .map((text) => `README.md: the opening does not say "${text}", the figure of docs/results.json: edit the line.`)

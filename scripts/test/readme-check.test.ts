@@ -88,6 +88,14 @@ describe('the result numbers', () => {
   test('the opening states the figures of docs/results.json, and a refreshed snapshot fails it', () => {
     expect(openingFigureProblems(README, results)).toEqual([])
     expect(openingFigureProblems(README, { ...results, filed: results.filed + 1 }).join('\n')).toContain('Issues filed')
+    const cycle = results.kpis.cycle_p50
+    if (!cycle) throw new Error('docs/results.json has no cycle_p50')
+    const withCycle = (value: number | null) => ({
+      ...results,
+      kpis: { ...results.kpis, cycle_p50: { ...cycle, value } },
+    })
+    expect(openingFigureProblems(README, withCycle(4 * 3_600_000)).join('\n')).toContain('median 4.0 h')
+    expect(openingFigureProblems(README, withCycle(null)).join('\n')).toContain('not measured')
   })
 
   test('the README and the guide start page carry docs/results.json', () => {
