@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { syncedFolder } from '../../src/domains/planning/folder.ts'
+import type { PlanRecord } from '../../src/domains/planning/plan-tables.ts'
 
 const FACTS = ['facts:', '  why: a', '  what: src/a.ts', '  acceptance: make check passes', '  not: nothing']
 
@@ -67,6 +68,25 @@ describe('syncedFolder', () => {
     expect(found.edited).toEqual([])
     expect(found.deleted).toEqual([])
     expect(found.removedRows).toEqual([])
+  })
+
+  test('a later block is stored, and a broken plan.md keeps the last one', () => {
+    const syncPlan = (blob: string, text: string, plans: PlanRecord[]) =>
+      syncedFolder({
+        project: 'x',
+        refProject: 'x',
+        folder: { commit: blob, files: [{ path: 'docs/plan/one/plan.md', blob, state: 'text', text }] },
+        plans,
+        rows: [],
+        branchKeys: null,
+        heldKeys: new Set(),
+        now: new Date('2026-12-07T10:00:00Z'),
+      }).plans
+    const stored = syncPlan('b1', '---\nproduct: p\ntitle: T\nlater:\n  when: unboxed\n---\nWhy.\n', [])
+    expect(stored).toEqual([expect.objectContaining({ later: { when: 'unboxed' }, parseError: null })])
+    expect(syncPlan('b2', 'no frontmatter\n', stored)).toEqual([
+      expect.objectContaining({ later: { when: 'unboxed' }, parseError: expect.any(String) }),
+    ])
   })
 
   test('a prefix that is not the project name is no self-wait', () => {
