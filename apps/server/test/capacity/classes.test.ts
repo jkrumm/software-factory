@@ -266,6 +266,18 @@ test('cpuSince: ended children are credited to their living parent, less what wa
   ])
   const after = remember(exiting, before, 60_000, NO_COUNTERS)
   expect([...cpuSince([p(1, 0, { cpuMs: 1000, childCpuMs: 3000 })], after)]).toEqual([[1, 0]])
+  // a reused pid: the old process's time is netted; a new process nobody can read is living
+  const fourth = [p(1, 0, { cpuMs: 1000, childCpuMs: 0 }), p(2, 1, { cpuMs: 5000, childCpuMs: 0 })]
+  const taken = [
+    p(1, 0, { cpuMs: 1000, childCpuMs: 7000 }),
+    p(2, 1, { cpuMs: 200, childCpuMs: 0 }),
+    p(9, 1, { cpuMs: 3000 }),
+  ]
+  expect([...cpuSince(taken, remember(fourth, emptySnapshotMemory(), 0, NO_COUNTERS))]).toEqual([
+    [1, 2000],
+    [2, 200],
+    [9, 3000],
+  ])
   // an unreadable total before is no credit
   const blind = remember([p(1, 0, { cpuMs: 1000 })], emptySnapshotMemory(), 0, NO_COUNTERS)
   expect([...cpuSince([p(1, 0, { cpuMs: 1100, childCpuMs: 9000 })], blind)]).toEqual([[1, 100]])

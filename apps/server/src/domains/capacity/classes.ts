@@ -326,11 +326,12 @@ export const emptySnapshotMemory = (): SnapshotMemory => ({
 const reused = (now: number | null, before: SeenProc | undefined): boolean => now !== null && (before?.cpuMs ?? 0) > now
 
 /**
- * `top` listed it, but its totals could not be read a moment later, though they could before (or it is new): it ended
- * in between, and its parent's ended-children total already holds it.
+ * `top` listed it, but its total could not be read a moment later though it could a snapshot ago: it ended in between,
+ * and its parent's ended-children total already holds it. A process never read is taken as living: another user's cannot
+ * be read at all.
  */
 const endedSince = (proc: SnapshotProc, before: SeenProc | undefined): boolean =>
-  proc.childCpuMs === null && (before === undefined || before.childCpuMs !== null)
+  proc.childCpuMs === null && typeof before?.childCpuMs === 'number' && !reused(proc.cpuMs, before)
 
 /**
  * The CPU of the children that ended since the last snapshot, per living parent: the growth of its ended-children total,
@@ -340,20 +341,24 @@ const endedSince = (proc: SnapshotProc, before: SeenProc | undefined): boolean =
 function childCredit(procs: readonly SnapshotProc[], memory: SnapshotMemory): Map<number, number> {
   const credit = new Map<number, number>()
   if (memory.at === null) return credit
+  const listed = new Map(procs.map((proc) => [proc.pid, proc]))
   const alive = new Set<number>()
   const gone = new Map<number, { ppid: number; ms: number }>()
   for (const proc of procs) {
     const before = memory.procs.get(proc.pid)
-    const known = reused(proc.cpuMs, before) ? undefined : before
-    if (!endedSince(proc, known)) alive.add(proc.pid)
-    else gone.set(proc.pid, { ppid: proc.ppid, ms: (proc.cpuMs ?? 0) + (known?.childCpuMs ?? 0) })
+    if (!endedSince(proc, before)) alive.add(proc.pid)
+    else gone.set(proc.pid, { ppid: proc.ppid, ms: (proc.cpuMs ?? 0) + (before?.childCpuMs ?? 0) })
   }
+  /** the processes of the last snapshot whose pid a new one has taken since */
+  const replaced: { ppid: number; ms: number }[] = []
   for (const [pid, seen] of memory.procs) {
-    if (seen.ended || alive.has(pid) || gone.has(pid)) continue
-    gone.set(pid, { ppid: seen.ppid, ms: (seen.cpuMs ?? 0) + (seen.childCpuMs ?? 0) })
+    if (seen.ended || gone.has(pid)) continue
+    const past = { ppid: seen.ppid, ms: (seen.cpuMs ?? 0) + (seen.childCpuMs ?? 0) }
+    if (!alive.has(pid)) gone.set(pid, past)
+    else if (reused(listed.get(pid)?.cpuMs ?? null, seen)) replaced.push(past)
   }
   const counted = new Map<number, number>()
-  for (const { ppid, ms } of gone.values()) {
+  for (const { ppid, ms } of [...gone.values(), ...replaced]) {
     let heir = ppid
     for (let hops = 0; hops < 256 && !alive.has(heir); hops += 1) {
       const next = gone.get(heir) ?? memory.procs.get(heir)
@@ -472,7 +477,7 @@ export function remember(
       ppid: proc.ppid,
       cpuMs: proc.cpuMs,
       childCpuMs: proc.childCpuMs,
-      ended: endedSince(proc, reused(proc.cpuMs, last) ? undefined : last),
+      ended: endedSince(proc, last),
     })
     const before = (memory.sizes.get(proc.pid) ?? []).filter((size) => at - size.at < GROWTH_WINDOW_MS)
     // a reused pid's old sizes are someone else's
