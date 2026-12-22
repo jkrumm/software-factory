@@ -27,6 +27,7 @@ import {
   ID,
   dueIds,
   pollIds,
+  DISPROOF_AFTER_MS,
   emptyCache,
   isBlocked,
   isEndpointCall,
@@ -282,8 +283,6 @@ export function importExhausted(
   markExhausted(id, untilS, dir, atMs ?? nowMs)
 }
 
-/** The usage endpoint may count a refused session late: only an answer this long after the mark argues with it. */
-const DISPROOF_AFTER_MS = 10 * 60_000
 /** Every window of the answer must stand below this: an account at a wall reads 100 there. */
 const DISPROOF_BELOW = 90
 

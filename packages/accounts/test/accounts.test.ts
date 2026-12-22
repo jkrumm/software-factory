@@ -2109,6 +2109,27 @@ describe('runRefresh: peer sample import', () => {
       expect(await markAfter(old, 67, {}, 2)).toBeUndefined() // an older version sends no time
       expect(await markAfter(old, 67, { exhausted_at: old.at / 1000 }, 2)).toBeUndefined()
     })
+    test("the peer's fresh sample does not spare a marked account the endpoint", async () => {
+      const fresh = { five_hour: 40, seven_day: 55, exhausted_until: null }
+      expect(await markAfter(old, 67, fresh)).toBeUndefined()
+      expect(await markAfter({ until: UNTIL, at: NOW - 9 * 60_000 }, 67, fresh)).toBe(UNTIL)
+    })
+    test('a marked account is due for the endpoint once in 5 minutes, from 10 minutes after the refusal', () => {
+      const c = {
+        ...emptyCache(),
+        samples: { me: { ...sample(10, 60), s_ts: NOW, w_ts: NOW } },
+        exhausted: { me: UNTIL },
+        exhausted_at: { me: NOW - 11 * 60_000 },
+      }
+      const asked = (minutes: number) => ({
+        endpoint: { me: { at: NOW - minutes * 60_000, status: 200, outcome: 'ok' as const } },
+      })
+      expect(dueIds(reg(), c, NOW)).toContain('me')
+      expect(dueIds(reg(), { ...c, ...asked(6) }, NOW)).toContain('me')
+      expect(dueIds(reg(), { ...c, ...asked(4) }, NOW)).not.toContain('me')
+      expect(dueIds(reg(), { ...c, exhausted_at: { me: NOW - 9 * 60_000 } }, NOW)).not.toContain('me')
+      expect(dueIds(reg(), { ...c, exhausted: { me: NOW / 1000 - 1 } }, NOW)).not.toContain('me')
+    })
     test('a refusal after the proof counts again, here and at the peer', async () => {
       const ended = { until: 0, disproved_at: NOW - 5 * 60_000 }
       expect(await markAfter(ended, 67, { exhausted_at: NOW / 1000 - 60 })).toBe(UNTIL)

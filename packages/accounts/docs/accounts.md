@@ -143,7 +143,8 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    at least 10 minutes after the last refusal with every window under 90 % (`disproveExhausted`), since the refusal then was a
    throttle or was booked on the wrong account (an account at 58 % stood marked out for two days while it answered every
    prompt, 2026-12-20). The proof is kept in the file (`disproved_at`), and the peer's copy of the mark is taken again only when
-   it is newer than that (`exhausted_at` of its `usage --json` row).
+   it is newer than that (`exhausted_at` of its `usage --json` row). A marked account is due for the endpoint every 5 minutes
+   from then on, whatever fresh sample the peer sends (`markNeedsEndpoint`).
 3. **Idle accounts:** `GET https://api.anthropic.com/api/oauth/usage` (headers `Authorization: Bearer`, `anthropic-beta:
    oauth-2025-04-20`, as in `fetch_usage.py`) with that account's own Keychain token: service `Claude Code-credentials`
    (default dir) or `Claude Code-credentials-<sha256(abs dir)[:8]>`, read with `security find-generic-password -s <svc> -w`
