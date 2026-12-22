@@ -31,7 +31,6 @@ const AT = new Date('2026-12-06T08:00:00')
 const projects: DriftProject[] = [
   { name: 'basalt-ui', repo: 'basalt-ui', work: false },
   { name: 'basalt-server', repo: 'basalt-server', work: false },
-  { name: 'basalt-config', repo: 'basalt-config', work: false },
   { name: 'argo', repo: 'argo', work: false },
   { name: 'iris', repo: 'iris', work: false },
   { name: 'finances', repo: 'finances', work: false },
@@ -113,9 +112,9 @@ function lab(): Lab {
         state.opened.push(repo)
         return ok(state.consumers[repo] ?? { pins: {}, basaltHead: null, waivers: { total: 0, withUpstream: 0 } })
       },
-      library: async (repo) => {
+      library: async (repo, library) => {
         state.opened.push(repo)
-        return ok(libraries[repo] ?? { tag: null, commitsPast: 0, fragments: 0 })
+        return ok(libraries[library] ?? { tag: null, commitsPast: 0, fragments: 0 })
       },
     },
   }
@@ -144,6 +143,12 @@ describe('the drift hash', () => {
     expect([total, untagged]).toEqual([78, 73])
     expect(run.diff.first).toBe(true)
     expect(run.diff.changes.length).toBeGreaterThan(0)
+  })
+
+  test('basalt-config is read from the basalt-server repo, which publishes it', async () => {
+    const l = lab()
+    await pass(l)
+    expect(l.stored[0]?.parts.libraries).toEqual(libraries)
   })
 
   test('a second run with nothing changed writes nothing', async () => {
@@ -259,7 +264,7 @@ describe('the drift hash', () => {
     expect(l.opened).not.toContain('/WorkRoot/work-repo-1')
     // the libraries are read twice: as consumers of each other and for their own tag
     expect([...new Set(l.opened)].sort()).toEqual(
-      ['argo', 'basalt-config', 'basalt-server', 'basalt-ui', 'finances', 'iris', 'plain'].sort(),
+      ['argo', 'basalt-server', 'basalt-ui', 'finances', 'iris', 'plain'].sort(),
     )
   })
 

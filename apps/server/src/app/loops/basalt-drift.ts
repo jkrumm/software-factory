@@ -8,14 +8,13 @@ import {
   driftIssue,
   driftSummary,
   hashOf,
-  isLibrary,
   LIBRARIES,
   MAINTAINER,
   normalized,
   type Waivers,
   type LibraryState,
 } from '../../domains/basalt/drift.ts'
-import { BUMP_FINDER, BUMP_SEAT } from '../../domains/basalt/bumps.ts'
+import { BUMP_FINDER, BUMP_SEAT, libraryProject } from '../../domains/basalt/bumps.ts'
 import type { BumpSources, DriftSources, DriftStore } from '../../domains/basalt/ports.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { repoTextOf } from '../../domains/planning/sync.ts'
@@ -244,15 +243,19 @@ export async function basaltDriftPass(deps: BasaltDriftDeps): Promise<Result<Dri
   })
 
   const libraries: Record<string, LibraryState> = {}
-  const libraryProjects = projects.flatMap((p) => (isLibrary(p.name) ? [{ ...p, library: p.name }] : []))
-  await inBatches(libraryProjects, async (project) => {
-    const read = await deps.sources.library(project.repo, project.library)
-    const state = read.ok ? read.value : prev?.libraries[project.name]
-    if (!read.ok) problems.push(reason(project.name, read.error))
-    if (state) libraries[project.name] = state
+  // a library is read from the project that publishes it: basalt-config has no project of its own
+  const published = LIBRARIES.flatMap((library) => {
+    const project = projects.find((p) => p.name === libraryProject(library))
+    return project ? [{ library, project }] : []
+  })
+  await inBatches(published, async ({ library, project }) => {
+    const read = await deps.sources.library(project.repo, library)
+    const state = read.ok ? read.value : prev?.libraries[library]
+    if (!read.ok) problems.push(reason(`library ${library}`, read.error))
+    if (state) libraries[library] = state
   })
 
-  const libraryNames = new Set(libraryProjects.map((p) => p.name))
+  const libraryNames = new Set(published.map(({ project }) => project.name))
   const consumers = new Set(Object.keys(pins))
   const open = await deps.issues([...new Set([...libraryNames, ...consumers])])
   const issues = open.flatMap((issue) => {
