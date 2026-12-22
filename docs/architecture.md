@@ -442,7 +442,7 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
   row) and moves the `needs` edges to the new one (`app/issue-refile.ts`); `issue cancel --cascade` cancels everything that
   needs it, transitively, that no lead has started.
 - **Plan tables** (`migrations/*_plan_tables.sql`, expand only): `factory.plans`, `plan_events` (append-only; a plan's rank and status are its fold, never
-  columns), `plan_rows` (one row per file, a broken file holds only its own `parse_error`; GIN on `paths`) and `planning_gates` (`default_answer` and `due`
+  columns; `plans.later` is the plan.md's `later:` block as parsed, null when it has none), `plan_rows` (one row per file, a broken file holds only its own `parse_error`; GIN on `paths`) and `planning_gates` (`default_answer` and `due`
   from the start), plus a nullable `plan` on `planning_filed_rows` and on `issues`, where it is the fold of the `filed` event's `plan`.
   The project sync writes `plans` and `plan_rows` from `docs/plan/` of the default branch (`domains/planning/folder.ts`): the folder is listed each
   time and a file is read only when the blob stored for its path differs. A broken file keeps the last good copy under the new blob with a `parse_error`

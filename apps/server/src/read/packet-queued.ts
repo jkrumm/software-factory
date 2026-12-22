@@ -7,8 +7,8 @@ import type { Repos } from './packet-team.ts'
 
 /**
  * The Queue Manager's section about the Issues nobody has started: what a newer one replaces, what looks filed twice, what a
- * shelved plan holds and what is old. A work repo contributes ids and counts and none of its words. A `later:` plan is not
- * stored yet (plan row rm-phase), so it is not read. Read-only SQL.
+ * shelved plan holds and what is old. A work repo contributes ids and counts and none of its words. A `later:` block is stored
+ * (`plans.later`) but not read here (plan row rm-phase). Read-only SQL.
  */
 
 const OLD_DAYS = 10

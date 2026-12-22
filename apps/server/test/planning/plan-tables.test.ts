@@ -34,6 +34,7 @@ const plan: PlanRecord = {
   appetite: { weeks: 2 },
   decided: ['rank lives in events'],
   chunks: { Launch: ['v1', 'cutover'] },
+  later: { when: 'the home server is unboxed' },
   blob: 'blob-1',
   commit: 'commit-1',
   parseError: null,
@@ -70,6 +71,9 @@ test('each plan table round-trips through the store port and an unchanged blob w
     expect(await store.savePlan(plan)).toBe(true)
     // a column the sync fills later: only `about` differs, and it is written
     expect(await store.savePlan({ ...plan, about: null })).toBe(true)
+    expect(await store.savePlan(plan)).toBe(true)
+    // only the later block differs
+    expect(await store.savePlan({ ...plan, later: null })).toBe(true)
     expect(await store.savePlan(plan)).toBe(true)
     expect(await store.savePlan({ ...plan, blob: 'blob-2', product: 'another', syncedAt: later })).toBe(true)
     expect(await store.plans('sample')).toMatchObject([{ blob: 'blob-2', product: 'another', syncedAt: later }])

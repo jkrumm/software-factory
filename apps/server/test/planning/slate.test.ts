@@ -42,6 +42,7 @@ beforeEach(async () => {
       appetite: null,
       decided: null,
       chunks: null,
+      later: null,
       blob: 'blob',
       commit: 'commit',
       parseError: null,

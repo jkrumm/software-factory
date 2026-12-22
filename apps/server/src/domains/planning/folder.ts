@@ -257,6 +257,7 @@ function syncedPlan(input: {
     appetite: previous?.appetite ?? null,
     decided: previous?.decided ?? null,
     chunks: previous?.chunks ?? null,
+    later: previous?.later ?? null,
     ...place,
     parseError: cleanMessage(parseError),
   })
@@ -275,6 +276,7 @@ function syncedPlan(input: {
     appetite: front.appetite ?? null,
     decided: front.decided ?? null,
     chunks: front.chunks ?? null,
+    later: front.later ?? null,
     parseError: null,
   }
 }

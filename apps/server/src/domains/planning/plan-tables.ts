@@ -28,6 +28,8 @@ export interface PlanRecord {
   decided: unknown
   /** the `chunks` of the plan.md: chunk name to row-key segments; null: none written */
   chunks: unknown
+  /** the plan.md's later block as parsed; null: none */
+  later: unknown
   /** the git blob and the commit it was read at */
   blob: string
   commit: string
