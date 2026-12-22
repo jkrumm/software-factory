@@ -5,8 +5,9 @@
  * The same call removes a step container whose holder is gone (a `factory slot run` killed with its ssh still up).
  */
 import type { RemoteHostProbe, RemoteProbeAnswer } from '../../domains/capacity/ports.ts'
-import { TRIM_EVERY_MS } from '../../domains/capacity/remote.ts'
+import { DISK_TRIM_PCT, TRIM_EVERY_MS, TRIM_SOON_MS } from '../../domains/capacity/remote.ts'
 import {
+  diskPctOf,
   hostLabel,
   LEGACY_HOST,
   REMOTE_READING_MAX_AGE_MS,
@@ -188,6 +189,10 @@ export function sshProbe(input: {
   let held: { ids: readonly string[]; at: number } | null = null
   let trimmedAt = 0
   let trimming = false
+  // whether the last trim began with the disk over its line, so crossing it trims at once and staying over does not
+  let trimmedOver = false
+  // a step found the disk full
+  let wanted = false
   // the docker endpoint of every call: the host's own word (the steps VM's socket) wins over the entry's
   const dockerOf = (from: RemoteProbeAnswer | null): string => dockerHostLine(from?.docker ?? input.docker)
   // the step host's retention (`trim.ts`), apart from the probe so a long walk never ages the reading past its limit; the
@@ -279,9 +284,15 @@ export function sshProbe(input: {
     answer = parsed
     if (parsed.offer?.serving === false) return
     const docker = dockerOf(parsed)
-    if (!trimming && parsed.steps.length === 0 && now().getTime() - trimmedAt >= TRIM_EVERY_MS) {
+    const over = diskPctOf(parsed.reading) > DISK_TRIM_PCT
+    if (!over) trimmedOver = false
+    const since = now().getTime() - trimmedAt
+    const soon = (wanted || (over && !trimmedOver)) && since >= TRIM_SOON_MS
+    if (!trimming && parsed.steps.length === 0 && (soon || since >= TRIM_EVERY_MS)) {
       trimming = true
       trimmedAt = now().getTime()
+      trimmedOver = over
+      wanted = false
       void trim(docker).finally(() => {
         trimming = false
       })
@@ -315,6 +326,9 @@ export function sshProbe(input: {
       return ask(live)
     },
     peek: () => answer,
+    trim() {
+      wanted = true
+    },
     async look() {
       ask(held && now().getTime() - held.at < PROBE_EVERY_MS ? new Set(held.ids) : null)
       // nothing asked the host lately: wait for the ask just made, which ends by its own process timeouts

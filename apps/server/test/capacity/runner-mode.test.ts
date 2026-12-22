@@ -5,6 +5,7 @@ import { offerOf, parseRunnerStatus, runnerScript, STATUS_COMMAND } from '../../
 import { trimScript } from '../../src/adapters/remote/trim.ts'
 import { decideRemote, type RemoteReading } from '../../src/domains/capacity/remote.ts'
 import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
+import { diskFullWhy } from '../../src/kernel/step-hosts.ts'
 
 /** The MacBook as a step host (issue 4024): its runner mode's word on whether it serves, and how the probe and the retention treat it. */
 const AT = new Date('2026-12-01T12:00:00Z')
@@ -171,6 +172,9 @@ describe('the probe of the MacBook', () => {
         current = next
       },
       probe,
+      later(ms: number) {
+        now += ms
+      },
       async ask(live: ReadonlySet<string> | null = null) {
         now += 31_000
         probe.latest(live)
@@ -238,6 +242,41 @@ describe('the probe of the MacBook', () => {
     expect(h.asked.filter((c) => !c.script.includes('runner-mode status')).some((c) => c.expected)).toBe(false)
   })
 
+  test('a steps VM whose docker disk is 93 % full gives a host that takes nothing, with the reason', async () => {
+    const h = harness(JSON.stringify(status()), VM_OUT.replace('994662584320 583527256064', '100000000000 93000000000'))
+    const answer = await h.ask()
+    if (!answer) throw new Error('no answer')
+    expect(
+      decideRemote({
+        reading: answer.reading,
+        now: answer.reading.at,
+        holders: [],
+        step: { peakMib: 500, cores: 1 },
+        copyExists: true,
+        pressure: pressureThreshold(null),
+        host: 'laptop',
+        offer: answer.offer,
+      }),
+    ).toMatchObject({ grant: false, kind: 'disk', why: 'laptop disk would be 93 % full, over its ceiling of 92 %' })
+    expect(diskFullWhy(answer.reading)).toContain('93 % full')
+  })
+
+  test('crossing the disk line or a step that found it full trims before the hour is over', async () => {
+    const idle = VM_OUT.replace('step 11-abc 1764590000', '')
+    const h = harness(JSON.stringify(status()), idle)
+    const trims = () => h.calls.filter((c) => c.includes('worktree prune')).length
+    await h.ask()
+    await Bun.sleep(20)
+    expect(trims()).toBe(1)
+    await h.ask()
+    expect(trims()).toBe(1)
+    h.probe.trim?.()
+    h.later(600_000)
+    await h.ask()
+    await Bun.sleep(20)
+    expect(trims()).toBe(2)
+  })
+
   test('its retention leaves the home alone, works on the step root, and uses the VM socket', async () => {
     const h = harness(JSON.stringify(status()), VM_OUT.replace('step 11-abc 1764590000', ''))
     await h.ask()
@@ -268,6 +307,7 @@ describe('the scripts', () => {
     })
     expect(script).toContain('colima ssh -p steps --')
     expect(script).toContain('kern.memorystatus_vm_pressure_level')
+    expect(script).toContain('colima ssh -p steps -- df -Pk /var/lib/docker')
     expect(script).toContain('ls -d .factory-steps/*/[0-9]*')
   })
 

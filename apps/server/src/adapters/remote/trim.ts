@@ -22,6 +22,14 @@
  * inside a container, the volume of a removed copy is removed with it, and what the mounted folder held of either before
  * is removed.
  *
+ * Docker's own disk (`docker_disk`, the steps VM's on a runner-mode host, the home's on the VPS) is trimmed in the same
+ * pass. Images and volumes are only of what carries the factory's label: a step image of an older `STEP_IMAGE_REVISION`, one of this revision
+ * no step used for `STEP_IMAGE_IDLE_DAYS` and a repo's own image none used for `REPO_IMAGE_IDLE_DAYS` (docker keeps no
+ * last use: each run touches `<root>/.images/<tag>`, and an image without one is first seen now); the build cache over
+ * `BUILD_CACHE_GB`, least recently used first, and that is docker's whole build cache (unlabelled: every project's, the VPS's
+ * included, as the factory's own cache is its share); and a `node_modules` volume of a platform its copy no longer has. Over
+ * `DISK_TRIM_PCT` percent of that disk the image ages drop to a day and the cache's ceiling to `PRESSURE_BUILD_CACHE_GB`.
+ *
  * The closed-Issue sweep (`scratchScript`, `sweepScript`) comes before this script: the host's `~/vps/scripts/exp-sweep.sh`
  * removes the `~/exp<issue>` and `~/agw<issue>` directories of the Issues the factory says are closed (any age, as root, so
  * a container's files go too); the VPS has no factory CLI, so the probe lists the directories and passes the closed ids.
@@ -32,15 +40,19 @@
  * an install is reading; the exp part runs regardless of a running step or an unanswering docker, and uses docker only for the
  * root-owned fallback. A step that starts mid-trim and meets a removed copy fails as a host failure and runs on the mini.
  */
-import { FLUSH_ON_EXIT, STEP_CACHE_VOLUME, STEP_COPY_LABEL } from '@software-factory/contract'
+import { FLUSH_ON_EXIT, STEP_CACHE_VOLUME, STEP_COPY_LABEL, STEP_IMAGE_REVISION } from '@software-factory/contract'
 import {
+  BUILD_CACHE_GB,
   CACHE_CAP_GIB,
   CACHE_IDLE_DAYS,
   COPY_IDLE_DAYS,
   DISK_TRIM_PCT,
   EXP_IDLE_DAYS,
+  PRESSURE_BUILD_CACHE_GB,
   PRESSURE_IDLE_DAYS,
+  REPO_IMAGE_IDLE_DAYS,
   ROOT_CAP_GIB,
+  STEP_IMAGE_IDLE_DAYS,
 } from '../../domains/capacity/remote.ts'
 
 const KIB_PER_GIB = 1024 * 1024
@@ -117,12 +129,62 @@ function volumeCacheLines(cacheLoop: readonly string[], root: string): string[] 
   ]
 }
 
-/** A `node_modules` volume whose copy is gone (this pass's removals, or one an earlier pass could not remove) is removed. */
+/** The docker disk's use in percent as `df` says it: the steps VM's own where docker runs in one, else the home's. */
+const dfLine = (volumes: boolean): string =>
+  `used=$(${volumes ? 'colima ssh -p steps -- df -Pk /var/lib/docker 2>/dev/null' : 'df -Pk .'} | awk 'NR==2 { sub("%", "", $5); print $5 }')`
+
+/** The step images no step will use again, or none lately; only the factory's own names under its own label. */
+function imageLines(root: string): string[] {
+  const day = 24 * 60
+  return [
+    'images=0',
+    `mkdir -p ${root}/.images`,
+    `for line in $(docker images --filter label=factory.image=step --format '{{.ID}}|{{.Repository}}|{{.Tag}}'); do`,
+    `  id=\${line%%|*}; rest=\${line#*|}; repo=\${rest%%|*}; tag=\${rest#*|}`,
+    // a rebuild under the same tag leaves the older image without one
+    '  if [ "$tag" = "<none>" ]; then docker rmi "$id" >/dev/null 2>&1 && images=$((images + 1)); continue; fi',
+    '  [ "$repo" = factory-step ] || continue',
+    '  old=0',
+    '  case "$tag" in',
+    `    bun-*-r[0-9]*) rev=\${tag##*-r}; [ "\${rev%%-*}" -ge ${STEP_IMAGE_REVISION} ] || old=1; idle=${STEP_IMAGE_IDLE_DAYS * day} ;;`,
+    `    repo-*) idle=${REPO_IMAGE_IDLE_DAYS * day} ;;`,
+    '    *) continue ;;',
+    '  esac',
+    `  [ "$tight" = 0 ] || idle=${day}`,
+    `  seen="${root}/.images/$tag"`,
+    '  if [ "$old" = 0 ]; then',
+    '    [ -e "$seen" ] || { touch "$seen"; continue; }',
+    '    [ -z "$(find "$seen" -mmin -"$idle")" ] || continue',
+    '  fi',
+    '  if docker rmi "$repo:$tag" >/dev/null 2>&1; then images=$((images + 1)); rm -f "$seen"; else echo "trim: image $repo:$tag was not removed"; fi',
+    'done',
+    '[ "$images" -eq 0 ] || echo "trim: removed $images step images"',
+    `limit=${BUILD_CACHE_GB}gb; [ "$tight" = 0 ] || limit=${PRESSURE_BUILD_CACHE_GB}gb`,
+    'if pruned=$(docker builder prune -f --max-used-space "$limit" 2>/dev/null); then',
+    "  pruned=$(printf '%s\\n' \"$pruned\" | awk '/^Total/ { print $NF }')",
+    '  [ -z "$pruned" ] || [ "$pruned" = 0B ] || echo "trim: removed $pruned of build cache"',
+    'else',
+    '  echo "trim: the build cache was not pruned"',
+    'fi',
+  ]
+}
+
+/**
+ * A `node_modules` volume whose copy is gone (this pass's removals, or one an earlier pass could not remove), or has
+ * another platform now (the slot's `factory-platform-<n>` in the bare repository names it), is removed.
+ */
 function orphanVolumeLines(root: string): string[] {
   return [
     `for volume in $(docker volume ls -q --filter label=${STEP_COPY_LABEL}); do`,
     `  copy=$(docker volume inspect -f '{{index .Labels "${STEP_COPY_LABEL}"}}' "$volume") || continue`,
-    `  [ -d "${root}/$copy.run" ] || docker volume rm "$volume" >/dev/null 2>&1 || echo "trim: volume $volume was not removed"`,
+    '  keep=1',
+    `  [ -d "${root}/$copy.run" ] || keep=0`,
+    `  marker="${root}/\${copy%/*}.git/factory-platform-\${copy##*/}"`,
+    '  if [ "$keep" = 1 ] && [ -f "$marker" ]; then',
+    '    has=$(tr / - < "$marker")',
+    `    [ "\${volume##*.}" = "\${has:-native}" ] || keep=0`,
+    '  fi',
+    '  [ "$keep" = 1 ] || docker volume rm "$volume" >/dev/null 2>&1 || echo "trim: volume $volume was not removed"',
     'done',
   ]
 }
@@ -214,8 +276,9 @@ export function trimScript(input: {
     '  return 0',
     '}',
     `age=${copyDays}`,
-    `used=$(df -Pk . | awk 'NR==2 { sub("%", "", $5); print $5 }')`,
-    `[ -z "$used" ] || [ "$used" -le ${diskPct} ] || age=${Math.min(PRESSURE_IDLE_DAYS, copyDays)}`,
+    dfLine(volumes),
+    'tight=0',
+    `[ -z "$used" ] || [ "$used" -le ${diskPct} ] || { age=${Math.min(PRESSURE_IDLE_DAYS, copyDays)}; tight=1; }`,
     `for run in ${root}/*/[0-9]*.run; do`,
     '  [ -d "$run" ] || continue',
     '  [ -z "$(find "$run" -maxdepth 0 -mtime -"$age")" ] || continue',
@@ -240,6 +303,7 @@ export function trimScript(input: {
     '  held=$((held - size))',
     'done',
     ...(volumes ? orphanVolumeLines(root) : []),
+    ...imageLines(root),
     `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $held KiB of ${rootCapKib} KiB"`,
   ].join('\n')
 }

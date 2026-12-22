@@ -82,15 +82,15 @@ export function offerOf(status: RunnerStatus): RemoteOffer {
  * The readings of a serving MacBook, in the lines `parseProbe` reads (POSIX sh: the login shell is zsh). The VM's own cores, load
  * and memory come through `colima ssh`; there is no production inside the VM, so the pressure line is the Mac's: its kernel's
  * memory pressure level, 100 % at critical (4) and 0 % below it, which trips the placement's pressure check. A busy laptop sits
- * at warning (2) all day, so warning alone would keep every step away. The disk is the Mac's
- * volume, where the slot copies live.
+ * at warning (2) all day, so warning alone would keep every step away. The disk is the VM's docker disk.
  */
 export function runnerScript(input: { docker: string; root: string; stepLabel: string; startedLabel: string }): string {
   return [
     'cd "$HOME" || exit 1',
     `export DOCKER_HOST='${input.docker}'`,
     `colima ssh -p steps -- sh -c 'nproc; cat /proc/loadavg; grep -E "^(MemTotal|MemAvailable|SwapTotal|SwapFree):" /proc/meminfo; ${CPU_COMMAND}' 2>/dev/null || exit 1`,
-    `df -k "$HOME" | awk 'NR==2 { printf "%d %d\\n", $2 * 1024, ($2 - $4) * 1024 }'`,
+    // docker's own disk inside the VM: images, module volumes and build cache fill it, never the Mac's volume
+    `colima ssh -p steps -- df -Pk /var/lib/docker 2>/dev/null | awk 'NR==2 { printf "%d %d\\n", $2 * 1024, ($2 - $4) * 1024 }'`,
     'if [ "$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null)" = 4 ]; then p=100.00; else p=0.00; fi',
     'echo "psi-memory some avg10=$p"',
     'echo "psi-io some avg10=0.00"',

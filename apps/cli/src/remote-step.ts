@@ -397,6 +397,8 @@ function prepareScript(input: { grant: RemoteGrant; tag: string; bun: string }):
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
     `mkdir -p ${shq(grant.volumes === true ? rootOf(grant) : `${rootOf(grant)}/.cache`)} && { [ -d ${repo} ] || git init -q --bare ${repo}; } || exit 125`,
+    // the image's last use, which docker does not keep: the retention removes one nothing touched lately
+    `mkdir -p ${shq(`${rootOf(grant)}/.images`)} && touch ${shq(`${rootOf(grant)}/.images/${input.tag.slice(input.tag.indexOf(':') + 1)}`)}`,
     `docker image inspect ${input.tag} >/dev/null 2>&1 && exit 0`,
     `echo "factory: building the step image ${input.tag} on the step host (once)" >&2`,
     // the label is what the host's daily image prune may be told to keep (`docker image prune --filter label!=factory.image`)
@@ -410,6 +412,21 @@ function prepareScript(input: { grant: RemoteGrant; tag: string; bun: string }):
 
 /** Whether the host is gone after a step: its ssh did not answer (255), or it answered with a docker that does not (`up` 0). */
 export const hostGone = (after: { code: number; up: string }): boolean => after.code === 255 || after.up.trim() === '0'
+
+/** A full disk or quota as a run says it: the host's fault, whatever the step's exit. */
+const DISK_FULL = /\bENOSPC\b|no space left on device|\bEDQUOT\b/i
+
+/** A runner's line that names a test: its name may carry any of those words, and says nothing of the host. */
+const TEST_LINE = /^\s*(?:\((?:pass|fail|skip|todo)\)|[✓✗✘✖×↓»])/
+
+const saysDiskFull = (line: string): boolean => {
+  const plain = Bun.stripANSI(line)
+  return DISK_FULL.test(plain) && !TEST_LINE.test(plain)
+}
+
+/** Whether a red off the mini says the host had no disk left (`full` is what `tee` saw in the whole stream). */
+export const ranOutOfDisk = (run: { exitCode: number; output: readonly string[]; full?: boolean }): boolean =>
+  run.exitCode !== 0 && (run.full === true || run.output.some(saysDiskFull))
 
 /** Exit codes that are the host's failure, not the step's: ssh's own (255) and docker's or the setup's (125 to 127). */
 export const isHostFailure = (code: number): boolean => code === 255 || (code >= 125 && code <= 127)
@@ -855,10 +872,16 @@ export async function tee(
   sink: (chunk: Uint8Array) => void,
   lines: string[],
   failedFiles: Set<string>,
+  disk: { full: boolean } = { full: false },
 ): Promise<void> {
   if (stream === undefined) return
   const decoder = new TextDecoder()
-  const scan = fileScan(failedFiles)
+  const files = fileScan(failedFiles)
+  // every line, since the one that says it may be long gone from the lines kept
+  const scan = (line: string): void => {
+    files(line)
+    disk.full ||= saysDiskFull(line)
+  }
   let pending = ''
   for await (const chunk of stream) {
     sink(chunk)
@@ -991,11 +1014,12 @@ export async function runRemoteStep(input: {
   // the output reaches the caller as it comes; the last lines are kept to say what a red run failed on
   const output: string[] = []
   const failedFiles = new Set<string>()
+  const disk = { full: false }
   // opened after the snapshot: the file is no part of what travelled
   const sinks = openSinks(input.redirect ?? null, input.cwd, input.err)
   const copied = Promise.all([
-    tee(proc.stdout as ReadableStream<Uint8Array> | undefined, sinks.out, output, failedFiles),
-    tee(proc.stderr as ReadableStream<Uint8Array> | undefined, sinks.err, output, failedFiles),
+    tee(proc.stdout as ReadableStream<Uint8Array> | undefined, sinks.out, output, failedFiles, disk),
+    tee(proc.stderr as ReadableStream<Uint8Array> | undefined, sinks.err, output, failedFiles, disk),
   ]).catch(() => undefined)
   const exitCode = await proc.exited
   // a process that outlives ssh and holds its pipe open must not hold the result back
@@ -1037,6 +1061,7 @@ export async function runRemoteStep(input: {
     tree: snap.tree,
     output: output.slice(-OUTPUT_KEPT_LINES),
     failedFiles: [...failedFiles],
+    full: disk.full,
     wrote: parseWrote(wroteRaw),
   }
   if (isHostFailure(exitCode))

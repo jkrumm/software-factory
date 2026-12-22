@@ -36,6 +36,12 @@ test('an away or battery host gives no line, nor does a short spell or a mini th
   expect(stepHostLineText(silent(['lid-closed'], false), 95_000, NOW)).toContain('(no answer, last said lid-closed)')
 })
 
+test('a full docker disk is a line at once, whatever the mini waits', () => {
+  const full = silent(['disk-full'])
+  expect(stepHostLineText(full, null, new Date(IDLE_SINCE.getTime() + 60_000))).toContain('over 92 % full')
+  expect(stepHostLineText(silent(['disk-full'], false), null, new Date(IDLE_SINCE.getTime() + 60_000))).toBeNull()
+})
+
 test('the letter carries the step host line', () => {
   const text = letterOf({
     now: NOW,

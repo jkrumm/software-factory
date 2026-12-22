@@ -336,7 +336,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     world.clock.set(new Date(AT.getTime() + 1000))
     expect(value(await step('p unit')).why).toBe(stale)
     probed = answer({ at: new Date(AT.getTime() + 1000), diskUsedBytes: 162 * GIB })
-    expect(value(await step('p unit')).why).toContain('near the line its alert pages on')
+    expect(value(await step('p unit')).why).toContain('no room under its ceiling')
     probed = answer({ at: new Date(AT.getTime() + 1000), ioPressure: 25 })
     expect(value(await step('p unit')).why).toContain('under pressure')
     probed = null
