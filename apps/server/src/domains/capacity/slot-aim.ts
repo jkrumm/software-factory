@@ -13,7 +13,7 @@ export const LEAD_MEMORY_QUIET_MS = 30 * 60_000
  * such minutes 36 were followed by real trouble (swap growing, swapouts, level 4) within 30 minutes, 25 of them within 9;
  * past 10 quiet minutes the rest is 7 %, what any half hour has (6 %) (NL79).
  */
-export const LEAD_BLIP_QUIET_MS = 10 * 60_000
+const LEAD_BLIP_QUIET_MS = 10 * 60_000
 /** How long the host stays at pressure level 1 with swap steady before the aim adds a slot. */
 export const AIM_QUIET_MS = 5 * 60_000
 /** Samples (one a minute, newest first) the swap in use is judged over. */

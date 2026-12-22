@@ -242,7 +242,7 @@ export function aimRefusal(aim: LeadAimGate, signalRead: boolean): string | null
   if (aim.running + woken < aim.target) return null
   const ahead = woken > 0 ? `${woken} woken lead(s) wait for a place ahead, ` : ''
   return (
-    `the lead aim: the host takes ${aim.target} leads by its test line, load and memory (one more after two minutes with all clear, none while the test slots are still short, and after memory trouble none up to the count it began at until 30 quiet minutes), ` +
+    `the lead aim: the host takes ${aim.target} leads by its test line, load and memory (one more after two minutes with all clear, none while the test slots are still short, and after memory trouble none up to the count it began at until 30 quiet minutes, 10 when pressure level 2 only took a test slot), ` +
     `${ahead}${aim.running} run`
   )
 }
