@@ -73,6 +73,8 @@ export interface Ordered {
   prio: number
   /** the owner's priority of its project; 0 when none */
   projectPrio: number
+  /** the plan rank it is ordered by (`effectiveRanks`; `UPKEEP_RANK` once it gave way for `YIELD_MS`) */
+  planRank: number
   /** true when the project priorities put this Issue in another place, ahead or behind, than it would have with every project at 0 */
   byProjectPrio: boolean
   /** set when the chain keeps this Issue out of the candidates */
@@ -106,6 +108,13 @@ export function stoppedProjects(open: readonly OpenIssue[], edges: readonly Edge
   }
   return stopped
 }
+
+/**
+ * How long a queued Issue of a plan ranked behind upkeep gives way to it. From then on it takes upkeep's place among
+ * the ranks, so its age counts against the upkeep filed after it: upkeep never dries up, and without this end a third
+ * plan would wait for as long as anyone files anything. The plans ranked above upkeep stay ahead.
+ */
+const YIELD_MS = 3 * 3_600_000
 
 /** What finishes sooner starts first: the rank of a size, an unsized Issue read as medium. */
 const SIZE_RANK: Record<IssueSize, number> = { small: 0, medium: 1, large: 2 }
@@ -142,7 +151,7 @@ function loopBehind(issue: OpenIssue, now: Date | undefined): number {
  * The queued Issues in the order they are looked at, first rule first: the fix of a stopped line (an incident) and a
  * handed-over landing (built, waits only to land), then
  * dependencies (an Issue with an open blocker or a date still ahead is no candidate: it follows the others, carrying its reason), then the
- * effective plan rank (`effectiveRanks`: its plan's, or that of what waits on it), then the
+ * effective plan rank (`effectiveRanks`: its plan's, or that of what waits on it; a rank behind upkeep lasts `YIELD_MS`), then the
  * owner's `prio` (higher first, never overridden), then the owner's priority of its project (higher first), then age (the lower Issue number). Each Issue carries the chain's
  * reason when it is not a candidate.
  *
@@ -163,6 +172,11 @@ export function orderQueue(input: {
   now?: Date | undefined
 }): Ordered[] {
   const stopped = stoppedProjects(input.open, input.edges, input.now)
+  const ranks = effectiveRanks(input.open, input.edges, input.planRank ?? new Map())
+  const rankOfPlan = (issue: OpenIssue): number => {
+    const own = ranks.get(issue.id) ?? UPKEEP_RANK
+    return waitedMs(issue, input.now) >= YIELD_MS ? Math.min(own, UPKEEP_RANK) : own
+  }
   const rows = input.open
     .filter((issue) => issue.state === 'queued')
     .map((issue): Ordered => ({
@@ -170,12 +184,11 @@ export function orderQueue(input: {
       prio: input.prio.get(issue.id) ?? 0,
       projectPrio: issue.project === null ? 0 : (input.projectPrio?.get(issue.project) ?? 0),
       byProjectPrio: false,
+      planRank: rankOfPlan(issue),
       reason: reasonOf(issue, input.edges, stopped, input.now),
       withoutEdges: reasonOf(issue, [], stopped, input.now),
     }))
   const rank = (row: Ordered): number => (row.reason !== null ? 2 : isFix(row.issue) || row.issue.landing ? 0 : 1)
-  const ranks = effectiveRanks(input.open, input.edges, input.planRank ?? new Map())
-  const planRankOf = (row: Ordered): number => ranks.get(row.issue.id) ?? UPKEEP_RANK
   const sooner = (a: Ordered, b: Ordered): number =>
     loopBehind(a.issue, input.now) - loopBehind(b.issue, input.now) ||
     throughputKey(a.issue, input.now) - throughputKey(b.issue, input.now) ||
@@ -186,7 +199,7 @@ export function orderQueue(input: {
     const sorted = [...rows].sort(
       (a, b) =>
         rank(a) - rank(b) ||
-        planRankOf(a) - planRankOf(b) ||
+        a.planRank - b.planRank ||
         b.prio - a.prio ||
         projectPrioOf(b) - projectPrioOf(a) ||
         issueNumber(a.issue.id) - issueNumber(b.issue.id),
@@ -194,7 +207,7 @@ export function orderQueue(input: {
     const groups = new Map<string, number[]>()
     sorted.forEach((row, at) => {
       if (row.reason !== null) return
-      const groupKey = `${rank(row)}|${planRankOf(row)}|${row.prio}|${row.issue.project ?? ''}`
+      const groupKey = `${rank(row)}|${row.planRank}|${row.prio}|${row.issue.project ?? ''}`
       groups.set(groupKey, [...(groups.get(groupKey) ?? []), at])
     })
     const placed = [...sorted]

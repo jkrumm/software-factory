@@ -181,6 +181,18 @@ describe("the drill's scratch project", () => {
   })
 })
 
+describe('the place in the queue', () => {
+  test("a host's reason names the queued Issues that go first, so the queue's order does not read as the host's", async () => {
+    world.accounts.rows = [account('a')]
+    const first = await world.queued({ repo: 'app' })
+    const second = await world.queued({ repo: 'solo' })
+    const loaded = value(await queueView({ ...world.deps, limits: { ...world.deps.limits, loadCeiling: 0.5 } }))
+    const message = (issue: string) => loaded.queue.find((e) => e.issue === issue)?.reason?.message
+    expect(message(first)).toStartWith('the machine is busy')
+    expect(message(second)).toStartWith('1 queued Issue goes first (upkeep: 1); the machine is busy')
+  })
+})
+
 describe('the lead aim with the facts unread', () => {
   test('neither signal is read: no lead beyond what runs, said as the aim', async () => {
     world.accounts.rows = [account('a')]
