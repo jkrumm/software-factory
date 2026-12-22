@@ -23,28 +23,30 @@ import {
   wakeSection,
   workNames,
 } from './packet-team.ts'
+import { queuedSection, readQueued } from './packet-queued.ts'
 import { loadOpenProjects } from './work.ts'
 import { plain } from './words.ts'
 
 /**
- * The Queue Manager's packet: twelve sections, facts only, from the reads the factory has. A work repo contributes counts
+ * The Queue Manager's packet: thirteen sections, facts only, from the reads the factory has. A work repo contributes counts
  * and ids and none of its words, whoever reads: its name is `private`. Read-only SQL.
  */
 
 /** The caps in tokens, in section order; they add up to the packet's. */
 const CAPS = [
   ['Wake', 300],
-  ['Since your last shift', 1_000],
+  ['Since your last shift', 700],
   ['Flow now', 600],
   ['Stale holds and waits', 600],
-  ["The owner's list", 800],
+  ["The owner's list", 700],
   ['Repeated Errands (raised twice or more in 48 hours)', 300],
-  ['Blocked chain', 1_500],
+  ['Blocked chain', 1_000],
   ['Horizon', 400],
   ['Capacity', 300],
   ['Team', 800],
   ['Your acts, 24 hours (stood: its Issue closed; pending: still open)', 500],
   ['Owner notes since your last shift', 300],
+  ['Queued: superseded, duplicate, shelved, old', 900],
 ] as const
 
 const REPEAT_MS = 48 * 3_600_000
@@ -293,6 +295,7 @@ export async function readQueueManagerPacket(
     record.team,
     record.acts,
     record.notes,
+    queuedSection(await readQueued(sql), repos, now),
   ]
   return CAPS.map(([title, cap], index) => ({ n: index + 1, title, cap, entries: entries[index] ?? [] }))
 }

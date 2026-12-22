@@ -164,6 +164,8 @@ export function sweepWakes(input: {
   /** the last instant an Issue was ready; null when none ever was */
   lastReadyAt: Date | null
   accountHasRoom: boolean
+  /** the leads running are under the lead aim */
+  hostHasRoom: boolean
   now: Date
 }): WakeCandidate[] {
   const day = localDay(input.now)
@@ -172,11 +174,12 @@ export function sweepWakes(input: {
     reason: `${issue} has waited ${hours} hours with no act`,
   }))
   const dry = input.lastReadyAt === null || input.now.getTime() - input.lastReadyAt.getTime() >= READY_ZERO_MS
-  if (dry && input.accountHasRoom) {
+  if (dry && input.accountHasRoom && input.hostHasRoom) {
     wakes.push({
-      // one wake a day for one dry spell; the queue filling and running dry again is another
-      wake: `ready-zero:${day}:${input.lastReadyAt?.toISOString() ?? 'never'}`,
-      reason: 'nothing has been ready for 60 minutes while an account has room',
+      // once a day, however often the queue fills and runs dry again
+      wake: `ready-zero:${day}`,
+      reason:
+        'nothing has been ready for 60 minutes while an account and the host have room: end the shift with a referral to planning',
     })
   }
   return wakes
