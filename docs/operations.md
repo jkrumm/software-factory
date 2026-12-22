@@ -269,7 +269,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **Docker's disk** is what counts on a host with volumes: the probe reads `df /var/lib/docker` inside the steps VM, never
   the Mac's volume (the VPS: the home's, the same disk). Over 92 % (`DISK_FULL_PCT`) the MacBook takes no step (the VPS
   already stops at 85 %), `factory read machines` says why and the health line `step-host:<name>` stands at once. A red off
-  the mini whose output says `ENOSPC`, `no space left on device` or `EDQUOT` is a placement fault: it runs on the mini,
+  the mini whose output says `ENOSPC`, `no space left on device` or `EDQUOT` (a runner's test result line aside: a test
+  may be named so) is a placement fault: it runs on the mini,
   benches nothing and asks for a trim.
 - **Retention** (`adapters/remote/trim.ts`, hourly at most, only with no step running): a slot copy idle 7 days goes, one idle a day
   while the host's disk is over 75 %, and while the step directory is over 30 GiB copies go least recently used first; the bun
