@@ -178,6 +178,14 @@ describe("a step's vars and returns", () => {
   test('installed packages under a returned directory are left alone', async () => {
     put('shots/node_modules/dep/index.js', 'installed\n')
     put('.gitignore', 'out/\nnode_modules/\n')
+    // the step writes its own copy on the host, which never comes back
+    put(
+      'Makefile',
+      read('Makefile').replace(
+        '\texit $$(cat rc)',
+        () => '\techo host > shots/node_modules/dep/index.js\n\texit $$(cat rc)',
+      ),
+    )
     await slot(0)
     expect(read('shots/node_modules/dep/index.js')).toBe('installed\n')
   })

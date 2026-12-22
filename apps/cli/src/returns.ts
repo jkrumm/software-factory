@@ -16,6 +16,9 @@ const MAX_RETURN_KIB = 500 * 1024
 const RSYNC_TIMEOUT_MS = 10 * 60_000
 const LIST_TIMEOUT_MS = 60_000
 
+/** `.git` in any case, as a shell and rsync pattern. */
+const GIT_DIRS = '.[gG][iI][tT]'
+
 /** A file or symlink as git stores it: its mode and the hash of its content. */
 interface Entry {
   mode: string
@@ -74,7 +77,7 @@ export async function returnFiles(input: {
 }): Promise<Returned> {
   // the paths are the contract's `isReturnPath`: no quote, space or glob, so they go into a shell line between quotes
   const words = input.returns.map((path) => `'${path}'`).join(' ')
-  const list = `cd "$HOME"/'${input.dir}' || exit 1; for p in ${words}; do if [ -e "$p" ] || [ -L "$p" ]; then du -sk "$p" || exit 1; fi; done; echo end`
+  const list = `cd "$HOME"/'${input.dir}' || exit 1; for p in ${words}; do if [ -e "$p" ] || [ -L "$p" ]; then n=$(find "$p" \\( -name node_modules -o -name "${GIT_DIRS}" \\) -prune -o -type f -exec du -k {} + | awk "{ s += \\$1 } END { print s + 0 }"); printf "%s\\t%s\\n" "$n" "$p"; fi; done; echo end`
   const listed = await collect([...input.ssh, input.target, `sh -c '${list.replaceAll("'", `'\\''`)}'`], {
     timeoutMs: LIST_TIMEOUT_MS,
   })
@@ -95,6 +98,8 @@ export async function returnFiles(input: {
           'rsync',
           '-a',
           '--safe-links',
+          '--exclude=node_modules',
+          `--exclude=${GIT_DIRS}`,
           '-e',
           input.remoteShell,
           `${input.target}:${input.dir}/${path}`,
