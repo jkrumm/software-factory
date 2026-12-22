@@ -265,6 +265,12 @@ describe('where factory slot run runs a command', () => {
     },
   )
 
+  test('a red whose output names a full disk only in the name of a test is a disagreement', async () => {
+    const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: '(pass) a red with ENOSPC\n(fail) a test' })
+    expect(run.stderr).not.toContain('had no disk left')
+    expect(onMini()).toMatchObject([{ disagreed: true }])
+  })
+
   test('a red off the mini that is green on the mini is still a disagreement', async () => {
     const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: '(fail) a test' })
     expect(run.exitCode).toBe(0)

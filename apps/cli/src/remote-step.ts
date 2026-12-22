@@ -416,9 +416,14 @@ export const hostGone = (after: { code: number; up: string }): boolean => after.
 /** A full disk or quota as a run says it: the host's fault, whatever the step's exit. */
 const DISK_FULL = /\bENOSPC\b|no space left on device|\bEDQUOT\b/i
 
+/** A runner's line that names a test: its name may carry any of those words, and says nothing of the host. */
+const TEST_LINE = /^\s*(?:\((?:pass|fail|skip|todo)\)|[✓✗↓»])/
+
+const saysDiskFull = (line: string): boolean => DISK_FULL.test(line) && !TEST_LINE.test(Bun.stripANSI(line))
+
 /** Whether a red off the mini says the host had no disk left (`full` is what `tee` saw in the whole stream). */
 export const ranOutOfDisk = (run: { exitCode: number; output: readonly string[]; full?: boolean }): boolean =>
-  run.exitCode !== 0 && (run.full === true || run.output.some((line) => DISK_FULL.test(line)))
+  run.exitCode !== 0 && (run.full === true || run.output.some(saysDiskFull))
 
 /** Exit codes that are the host's failure, not the step's: ssh's own (255) and docker's or the setup's (125 to 127). */
 export const isHostFailure = (code: number): boolean => code === 255 || (code >= 125 && code <= 127)
@@ -872,7 +877,7 @@ export async function tee(
   // every line, since the one that says it may be long gone from the lines kept
   const scan = (line: string): void => {
     files(line)
-    disk.full ||= DISK_FULL.test(line)
+    disk.full ||= saysDiskFull(line)
   }
   let pending = ''
   for await (const chunk of stream) {
