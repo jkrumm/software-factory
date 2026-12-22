@@ -293,7 +293,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   call's `notOn` and the step rejoins the line at its old place, where any other host may take it. A red off the mini runs again on the mini, and only
   that result counts; a green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing).
 - **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered a
-  step host. make by its path on the mini (`$(MAKE)`) travels as `make`, and only for a step declared `remote: true`: a
+  step host. A shell by its path as a word of its own (`/bin/zsh -c`, how the test-slot hook wraps a typed command) travels as `bash`, and `<project> make <target>`, the name that hook gives, goes on trial like an unnamed step (`projectStepOf`). make by its path on the mini (`$(MAKE)`) travels as `make`, and only for a step declared `remote: true`: a
   Makefile wraps targets that write files that way, and nothing comes back from a host. One that could not start there (126, 127, or all it said is that dash cannot open a script) runs on the mini; that row has
   `placement_fault`, never `disagreed`.
 - **Trial** (`kernel/remote-bench.ts` `standingOf`, issue 4653): a step of an admitted project (named in `project.yaml` or not: a step it does not name has no declared need, except `browser` where another of its steps has one: the factory's image has no browser, so it stays on the mini) whose needs hold none of `mac`, `apple`,

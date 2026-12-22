@@ -715,10 +715,7 @@ export async function touchSlot(
         const { key } = await sizeOf(row.name, row.cwd)
         const other = ownerIn(projects, row.cwd ?? undefined)
         const kind = stepKindOf(key)
-        const step =
-          other && key === `${other.name} ${kind}`
-            ? (other.project.steps[kind] ?? unnamedStep(other.project.steps))
-            : undefined
+        const step = other && projectStepOf(other, key)
         if (!other || !step || stayReason({ key, kind, step, pinnedHere: false }) !== null) continue
         // one that no host admits its project to, or that a bench or hold keeps off, would not take the host either
         if (!hosts.some((host) => host.projects.includes(other.name))) continue
@@ -937,6 +934,20 @@ type RemoteStepSpec = Pick<
 >
 
 /**
+ * The rule of a step by its name: `<project> <step>` is the entry the file has for it, else what stands for an unnamed one.
+ * `<project> make <target>` is a command somebody typed, which the test-slot hook named: it takes the needs and the
+ * `remote: false` of that entry, never its `remote: true`, so a run that wrote files is noticed. Undefined: another name.
+ */
+function projectStepOf(owner: { name: string; project: ProjectFile }, key: string) {
+  const kind = stepKindOf(key)
+  const { steps } = owner.project
+  if (key === `${owner.name} ${kind}`) return steps[kind] ?? unnamedStep(steps)
+  if (key !== `${owner.name} make ${kind}`) return undefined
+  const { remote, ...rule } = steps[kind] ?? unnamedStep(steps)
+  return { ...rule, ...(remote === false ? { remote } : {}) }
+}
+
+/**
  * The caller's step as one host may run it: the target, its image and what it carries; null when the caller cannot go
  * there at all (an older CLI, pinned elsewhere, that host failed it), else a string saying why this step stays off it.
  * Pinned to the host (`FACTORY_SLOT_HOST=<name>`), a declared step goes whatever its `remote` says, never one that needs
@@ -965,8 +976,7 @@ function declaredRemoteStep(input: {
   // an Apple step is the mini's (its simulators and signing keychain), whatever a file says
   if (exclusiveStepOf(key) === 'apple') return 'an apple step runs on the mini only'
   // a step the project does not name is learned like one that says nothing about `remote` (`unnamedStep` has its needs)
-  const step =
-    key === `${owner.name} ${kind}` ? (owner.project.steps[kind] ?? unnamedStep(owner.project.steps)) : undefined
+  const step = projectStepOf(owner, key)
   if (!step) return `${owner.name}'s step "${kind}" is not named \`<project> <step>\``
   const stays = stayReason({ key, kind, step, pinnedHere: pin === name })
   if (stays !== null) return stays

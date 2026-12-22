@@ -26,6 +26,7 @@ import {
   namesAbsolutePath,
   pathOutside,
   portableCommand,
+  portableShell,
   repoBunOf,
   runRemoteStep,
   worktreeTree,
@@ -549,8 +550,9 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   const pin = StepHost.safeParse(io.env.FACTORY_SLOT_HOST).data
   // only the worktree travels: a command that names a path outside it is never offered a place off the mini
   const command = [program, ...args]
-  const travelling = portableCommand(command)
-  const hostTool = travelling.some((argument, i) => argument !== command[i])
+  const byName = portableCommand(command)
+  const hostTool = byName.some((argument, i) => argument !== command[i])
+  const travelling = portableShell(byName)
   const installs = installsDependencies(command)
   const repoRoot = cwd === undefined ? null : await git(cwd, ['rev-parse', '--show-toplevel'])
   const outside = namesAbsolutePath(travelling) ? pathOutside(travelling, repoRoot) : null

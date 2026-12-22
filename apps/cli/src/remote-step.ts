@@ -457,6 +457,13 @@ const MAKE_PATH =
 export const portableCommand = (command: readonly string[]): string[] =>
   command.map((argument) => argument.replace(MAKE_PATH, 'make'))
 
+/**
+ * A shell named by its path as a word of its own (`env … /bin/zsh -c '<command>'`, how the test-slot hook wraps what an
+ * agent typed) is bash off the mini: the step image has no zsh, and a red there runs again on the mini, whose answer counts.
+ */
+export const portableShell = (command: readonly string[]): string[] =>
+  command.map((argument) => (/^\/(usr\/)?bin\/(zsh|bash|sh)$/.test(argument) ? 'bash' : argument))
+
 /** Whether any argument names an absolute path at all: only then is the worktree's root worth asking git for. */
 export const namesAbsolutePath = (command: readonly string[]): boolean =>
   command.some((argument) => absolutePathsIn(argument).length > 0)

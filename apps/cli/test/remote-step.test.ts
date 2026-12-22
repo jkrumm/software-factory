@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { RemoteGrant } from '@software-factory/contract'
 import {
   portableCommand,
+  portableShell,
   bunOfPackage,
   disagreementOf,
   hostGone,
@@ -592,6 +593,13 @@ describe('the command another host runs', () => {
       'sh',
       '-c',
       'make a && make b',
+    ])
+    expect(portableShell(['env', 'A=1', '/bin/zsh', '-c', 'echo /bin/zsh'])).toEqual([
+      'env',
+      'A=1',
+      'bash',
+      '-c',
+      'echo /bin/zsh',
     ])
     for (const kept of ['/opt/tools/make', '/usr/bin/makefile', './usr/bin/make', '/src/p/bin/make'])
       expect(portableCommand([kept])).toEqual([kept])
