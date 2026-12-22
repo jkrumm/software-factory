@@ -729,6 +729,10 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   `FACTORY_LEAD_PACE` (0: off), which the scenario and seeded worlds set to 0. Revert: the one commit.
   Count after a day: no minute with the leads running above the lead aim plus one, and mini wait minutes per hour under 60 in hours
   with 10 or more leads.
+  Changed by Issue 9649 (2026-12-22): a landing with a light session is outside the pace. From 17:00 to 17:16 CET that day all 13
+  starts were such attempts and no new Issue started while places stood empty; over 4 days a later haiku attempt used 32 CPU
+  seconds of steps on the mini in its first 10 minutes, a first attempt 130. Its start counts no more, and while queued it is not
+  held by the pace; woken, it is held as any lead. Handed back or moved up it counts again. Revert: the one commit.
 
 - **NL72 A slot beyond the base counts the steps whose load is not read yet (Issue 5610, 2026-12-08).** On 7 December the mini
   reached load 109 on 12 cores at 15:15Z and live services answered after more than two minutes. The cause was the test slots: the
