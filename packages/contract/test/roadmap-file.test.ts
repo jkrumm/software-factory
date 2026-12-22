@@ -4,9 +4,16 @@ import { parseRoadmapMd } from '../src/roadmap-file.ts'
 const plans = (n: number): string[] => Array.from({ length: n }, (_, i) => `software-factory/p${i}`)
 
 const file = (refs: readonly string[], extra: readonly string[] = []): string =>
-  ['---', 'name: Own roadmap', 'outcome: It runs', ...extra, 'plans:', ...refs.map((r) => `  - ${r}`), '---', 'Why.'].join(
-    '\n',
-  )
+  [
+    '---',
+    'name: Own roadmap',
+    'outcome: It runs',
+    ...extra,
+    'plans:',
+    ...refs.map((r) => `  - ${r}`),
+    '---',
+    'Why.',
+  ].join('\n')
 
 describe('parseRoadmapMd', () => {
   test('reads the frontmatter and the body', () => {
