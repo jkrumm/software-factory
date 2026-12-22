@@ -289,6 +289,7 @@ export {
   STEP_CACHE_VOLUME,
   STEP_IMAGE_REVISION,
   STEP_COPY_LABEL,
+  RETURN_PATH,
   Slot,
   SlotBody,
   SlotRelease,

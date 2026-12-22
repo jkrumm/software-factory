@@ -961,7 +961,18 @@ const grantView = (row: SlotRow, runMs: number): SlotView => ({
 /** How a step runs on one host: the grant's fields that the host and the declared step settle. */
 type RemoteStepSpec = Pick<
   RemoteGrant,
-  'target' | 'bun' | 'dockerfile' | 'carry' | 'network' | 'platform' | 'docker' | 'root' | 'volumes' | 'learned'
+  | 'target'
+  | 'bun'
+  | 'dockerfile'
+  | 'carry'
+  | 'vars'
+  | 'returns'
+  | 'network'
+  | 'platform'
+  | 'docker'
+  | 'root'
+  | 'volumes'
+  | 'learned'
 >
 
 /**
@@ -1018,6 +1029,8 @@ function declaredRemoteStep(input: {
       bun: step.bun ?? input.input.repoBun ?? null,
       dockerfile: step.dockerfile ?? null,
       carry: [...step.carry],
+      ...(step.vars?.length ? { vars: [...step.vars] } : {}),
+      ...(step.returns?.length ? { returns: [...step.returns] } : {}),
       network: step.needs.includes('network'),
       // a run that wrote files there is run again on the mini: a pin to the host is the caller's own word
       ...(step.remote !== true && pin !== name ? { learned: true } : {}),

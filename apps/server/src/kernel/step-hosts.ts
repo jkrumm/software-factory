@@ -140,6 +140,8 @@ export function stepRuleOf(
     ...rule,
     needs: [...new Set(rules.flatMap((r) => r.needs))],
     carry: [...new Set(rules.flatMap((r) => r.carry))],
+    vars: [...new Set(rules.flatMap((r) => r.vars ?? []))],
+    returns: [...new Set(rules.flatMap((r) => r.returns ?? []))],
     ...(rules.some((r) => r.remote === false) ? { remote: false } : {}),
     ...(images.size > 1 ? { mixedImages: true } : {}),
   }

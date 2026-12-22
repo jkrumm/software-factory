@@ -127,7 +127,9 @@ factory never edits another repo's file. The server also serves the schema it pa
   container runs as the host's user, never root: what the image installs and a step writes to again (a tool cache such as
   `PLAYWRIGHT_BROWSERS_PATH`, whose installer takes a lock there) must be writable by any user. `needs` keeps
   a step home for `mac`, `apple`, `secrets` and `services`, and opens the network for `network`. `carry` is the build
-  output the step reads that `.gitignore` leaves out. The step gets `FACTORY_STEP_CORES` and `FACTORY_STEP_MEM_MIB`, so
+  output the step reads that `.gitignore` leaves out. `vars` names the variables the step reads (`UI_SWEEP=1 make ui` reaches
+  a step host only as a named one), and `returns` the files or directories it writes that the caller reads, so a
+  screenshot or a baseline lands in the worktree as after a run on the mini ("Steps off the mini" in `operations.md`). The step gets `FACTORY_STEP_CORES` and `FACTORY_STEP_MEM_MIB`, so
   it can size itself. **`CI=true` is set in a step's container**, also when the step is a lead's own local check, and it stays:
   repos rely on it there (a missing tool fails instead of skipping; Chrome drops its sandbox, which it cannot start in the
   container). `FACTORY_STEP_CORES` is set in that container and not on GitHub, so work meant for CI alone (every
@@ -375,6 +377,8 @@ list's entry, `<name>` a map's key.
 | `steps.<name>.platforms` | list of `linux/amd64`, `linux/arm64` | — | the docker platforms the step's image builds and runs for; unset: both with the factory's image, `linux/amd64` alone with a `dockerfile`. A step host runs the step as the first platform of its own list that is named here, and the step stays off a host with none |
 | `steps.<name>.bun` | string | — | the bun of the step image; unset: the version of the repo's `packageManager` (`bun@1.4.3` in package.json) |
 | `steps.<name>.carry` | list of string | `[]` | git-ignored paths the step reads (build output such as `packages/x/dist`): they travel with the tracked and untracked files |
+| `steps.<name>.vars` | list of string | — | names of variables the step reads: one set in the caller's environment reaches the step on a step host, as a make command-line assignment (any other command gets it in its environment). No other variable of the caller travels |
+| `steps.<name>.returns` | list of string | — | files or directories the step writes that the caller reads: they travel to the step host and are copied back after the run. A directory is mirrored, deletions included, only after exit 0; a file the worktree changed meanwhile is kept |
 | `budgets` | object | `{}` | what the repo's checks may cost; a day over one is a signal on the repo. A key left out is no budget |
 | `budgets.fast` | duration | — | the most the median of a day's runs of the `checks.fast` target may take (`5m`); without `checks:`, of its `make check` runs; runs on a maintenance branch are not counted |
 | `budgets.peak` | size | — | the most peak memory one check step may take (`4GiB`); steps on a maintenance branch are not counted, and a step that is no check counts once two sessions ran it within a week (a step the factory mutes, `MUTED_STEPS` in `throughput-loop.ts`, never counts) |

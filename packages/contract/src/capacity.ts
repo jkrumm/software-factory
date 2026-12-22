@@ -280,6 +280,17 @@ export const FLUSH_ON_EXIT = 'trap sync EXIT'
 export const STEP_COPY_LABEL = 'factory.copy'
 
 /**
+ * A path a step returns (project.yaml `steps.<name>.returns`): relative, no `.`, `..`, `.git` or `node_modules` part, and
+ * only characters that are safe as they are in a shell line, a `find -path` and an rsync source.
+ */
+export const RETURN_PATH =
+  /^(?!(?:.*\/)?(?:\.{1,2}|\.[Gg][Ii][Tt]|node_modules)(?:\/|$))[A-Za-z0-9._@+-]+(?:\/[A-Za-z0-9._@+-]+)*$/
+/** A variable a step names (`steps.<name>.vars`). */
+export const STEP_VAR = /^[A-Za-z_][A-Za-z0-9_]*$/
+/** A name that looks like a secret's: such a variable never reaches a step host. */
+export const SECRET_NAME = /TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL/i
+
+/**
  * What a caller granted a slot off the mini needs to run its step there: the ssh target (an owner setting, never a
  * tracked file), the project's bare repository and the slot's worktree on that host, the image (the repo's Dockerfile or
  * the factory's with a bun), the git-ignored paths it carries, the memory ceiling of the container (1.5 times the step's
@@ -300,6 +311,10 @@ export const RemoteGrant = z
     /** the repo's own Dockerfile for the step, a repo-relative path; null: the factory's image */
     dockerfile: z.string().min(1).max(300).nullable(),
     carry: z.array(z.string().min(1).max(300)).max(32),
+    /** the variables of the caller's environment the step gets, by name */
+    vars: z.array(z.string().regex(STEP_VAR)).max(32).optional(),
+    /** the worktree-relative files and directories copied back after the run */
+    returns: z.array(z.string().max(300).regex(RETURN_PATH)).max(32).optional(),
     memoryMib: z.number().int().min(256),
     /** the idle cores of the host at the grant (at least 1): `FACTORY_STEP_CORES` in the step's environment */
     cores: z.number().int().min(1),
@@ -420,8 +435,9 @@ export type TestResult = z.infer<typeof TestResult>
  * 2: PostgreSQL server binaries and jq (the shell tests of the unit step read JSON with it). 3: shellcheck
  * (software-factory's `check-fast` step runs it). 4: shellcheck at `SHELLCHECK`'s version, not Ubuntu 24.04's.
  * 5: Node at `NODE`'s version (and the libatomic it links). 6: built for arm64 too, so the MacBook runs it natively.
+ * 7: rsync (the unit step tests the copy back of a step's `returns`).
  */
-export const STEP_IMAGE_REVISION = 6
+export const STEP_IMAGE_REVISION = 7
 
 /**
  * What a red run off the mini failed on: its failing tests (with the run's duration and the timeout its output names), else
