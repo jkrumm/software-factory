@@ -17,7 +17,7 @@ const Run = z.object({
   at: z.date(),
   duration_ms: z.coerce.number(),
   cpu_seconds: z.number().nullable(),
-  exit_code: z.number(),
+  exit_code: z.number().nullable(),
   reason: z.string().nullable(),
   why: z.string().nullable(),
 })
@@ -28,7 +28,8 @@ interface Run {
   start: number
   end: number
   cpuSeconds: number | null
-  red: boolean
+  /** null: it ended without an exit code (killed), neither red nor green */
+  exit: number | null
   /** null: a run off the mini */
   cause: MiniCause | null
 }
@@ -118,13 +119,13 @@ function runsReader() {
   const kept = whileNoNewRow<Run[]>('factory.step_costs')
   return (tx: SQL, now: Date, hours: number): Promise<Run[]> =>
     // the window slides with the clock, so a kept answer is at most a minute old
-    kept(tx, `${hours}|${Math.floor(now.getTime() / MINUTE_MS)}`, async () => {
+    kept(tx, String(hours), String(Math.floor(now.getTime() / MINUTE_MS)), async () => {
       const rows: unknown[] = await tx`
         SELECT c.name, coalesce(c.host, ${MINI}) AS host, c.at, c.duration_ms, c.cpu_seconds, c.exit_code, p.reason, p.why
         FROM factory.step_costs c
         LEFT JOIN LATERAL (
           SELECT reason, why FROM factory.step_placements p
-          WHERE coalesce(c.host, ${MINI}) = ${MINI} AND p.name = c.name AND p.at <= c.at
+          WHERE coalesce(c.host, ${MINI}) = ${MINI} AND p.host = ${MINI} AND p.name = c.name AND p.at <= c.at
             AND p.at >= c.at - c.duration_ms * interval '1 millisecond' - interval '10 minutes'
             AND (p.at = c.at OR p.at <= c.at - c.duration_ms * interval '1 millisecond' + interval '5 seconds')
           -- the one order of the index: a quick run's own row is written at its end, so it is the newest
@@ -139,7 +140,7 @@ function runsReader() {
           start: row.at.getTime() - row.duration_ms,
           end: row.at.getTime(),
           cpuSeconds: row.cpu_seconds,
-          red: row.exit_code !== 0,
+          exit: row.exit_code,
           cause: row.host === MINI ? miniCause(row.reason, row.why) : null,
         }
       })
@@ -178,7 +179,8 @@ export function machineUseReader() {
       const totalCpu = runs.reduce((sum, run) => sum + (run.cpuSeconds ?? 0), 0)
       const miniGreen = new Map<string, number[]>()
       for (const run of runs)
-        if (run.host === MINI && !run.red) {
+        // the green baseline and overhead of `read/capacity-loop.ts`: the two reads must agree
+        if (run.host === MINI && run.exit === 0) {
           const list = miniGreen.get(run.name)
           if (list) list.push(run.end - run.start)
           else miniGreen.set(run.name, [run.end - run.start])
@@ -189,7 +191,7 @@ export function machineUseReader() {
         const own = runs.filter((run) => run.host === name)
         const cpu = own.reduce((sum, run) => sum + (run.cpuSeconds ?? 0), 0)
         const overheads = own.flatMap((run) => {
-          const base = name === MINI || run.red ? undefined : miniMedian.get(run.name)
+          const base = name === MINI || run.exit !== 0 ? undefined : miniMedian.get(run.name)
           return base === undefined ? [] : [run.end - run.start - base]
         })
         const overhead = median(overheads)
@@ -218,7 +220,7 @@ export function machineUseReader() {
           cpuHours: cpuHoursOf(cpu),
           runHours: round(own.reduce((sum, run) => sum + run.end - run.start, 0) / HOUR_MS, 2),
           cpuSharePct: totalCpu > 0 ? round((cpu / totalCpu) * 100) : null,
-          redRuns: own.filter((run) => run.red).length,
+          redRuns: own.filter((run) => run.exit !== null && run.exit !== 0).length,
           medianStartOverheadMs: overhead === null ? null : Math.round(overhead),
           maxStepsAtOnce: mostAtOnce(own),
           hoursOffered: round(offering / 60),

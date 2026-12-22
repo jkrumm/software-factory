@@ -26,7 +26,14 @@ beforeEach(async () => {
 })
 
 /** A run that ended `endedAgo` minutes ago after `minutes` of running. */
-const run = (name: string, host: string | null, endedAgo: number, minutes: number, cpu: number | null, exit = 0) =>
+const run = (
+  name: string,
+  host: string | null,
+  endedAgo: number,
+  minutes: number,
+  cpu: number | null,
+  exit: number | null = 0,
+) =>
   sql`INSERT INTO factory.step_costs (at, name, repo, cpu_seconds, duration_ms, wait_ms, exit_code, host)
     VALUES (${ago(endedAgo)}, ${name}, 'app', ${cpu}, ${minutes * 60_000}, 0, ${exit}, ${host})`
 
@@ -52,13 +59,15 @@ async function seed() {
   await hostMinutes('mac', 720, 0, true, 4)
 
   // mini: two overlapping runs of one hour each, then a quick one and one with no CPU figure
-  await placed('app unit', 160, 'free', 'the mini had a slot free and no host would finish it sooner')
+  await placed('app unit', 161, 'free', 'the mini had a slot free and no host would finish it sooner')
   await run('app unit', null, 100, 60, 3600)
   await placed('app e2e', 150, 'stays', 'the step "e2e" needs secrets, which only the mini has')
   await run('app e2e', null, 90, 60, 7200, 1)
   await placed('bun quick', 80, 'stays', 'a quick run takes the quick lane, which is the mini only')
   await run('bun quick', null, 80, 1, 360)
-  await run('app lint', null, 70, 2, null)
+  // killed, with no exit code: a run, neither red nor a baseline; and a newer off-mini grant of a mini step's name
+  await run('app lint', null, 70, 2, null, null)
+  await sql`INSERT INTO factory.step_placements (at, name, host, reason) VALUES (${ago(160)}, 'app unit', 'vps', 'vps')`
   // vps: one run, a minute slower than the mini's green median of the same step
   await run('app unit', 'vps', 200, 61, 3600)
   // mac: two hours of one slot, inside its offering half
