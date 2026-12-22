@@ -428,7 +428,7 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
 - **Queue order** (`orderQueue`, `domains/planning/queue.ts`): the fix of a stopped line and a handed-over landing (built, waits only to land, and owed the repo's place meanwhile), then candidates by effective plan rank
   (`effectiveRanks`, `slate.ts`: the best of the plan's slate rank and of every open Issue that waits on it through `after`
   or `needs`; no ranked active plan is upkeep, after the second plan; a plan behind upkeep gives way to it for
-  `YIELD_MS`, 3 h queued, then takes its rank, so age decides between them), `prio`, the project's priority (`factory queue
+  `YIELD_MS`, 3 h queued, then takes upkeep's rank, so age decides between them), `prio`, the project's priority (`factory queue
   prio`; owed leads never enter the order), then by number. Inside one rank, project and `prio`, an Issue a loop's finding filed (`loop` on its `filed` event) stands behind
   for `LOOP_BEHIND_MS` unless it is a bug or incident, then by size, aged one size per `AGEING_STEP_MS`, then the lower Issue number. Blockers and `prio` are
   never changed by a loop. `PUT /queue/prio` is owner only and not on the Console's `WRITES` list.
