@@ -293,6 +293,20 @@ describe('the lead aim', () => {
     expect(leadAimStep(clear(22), signals({ memory, running: 10 })).state.target).toBe(9)
   })
 
+  test('a blip at level 2 holds the count for 10 minutes, and never shortens the stretch of real trouble', () => {
+    const blip = { pressureLevel: 2, swapGrowing: false, swapouts: false, slotsCut: true }
+    const swap = { pressureLevel: 1, swapGrowing: true, swapouts: false }
+    let state = leadAimStep(clear(5), signals({ memory: blip, running: 5 })).state
+    for (let m = 1; m < 10; m++) state = leadAimStep(state, signals({ at: at(m), running: state.target })).state
+    expect(state.target).toBe(4)
+    expect(leadAimStep(state, signals({ at: at(9), running: 4 })).reason).toContain('for 1 more quiet minutes')
+    expect(leadAimStep(state, signals({ at: at(10), running: 4 })).state.target).toBe(5)
+
+    let real = leadAimStep(clear(5), signals({ memory: swap, running: 5 })).state
+    real = leadAimStep(real, signals({ at: at(3), memory: blip, running: 4 })).state
+    expect(real.episode).toEqual({ began: 5, last: AT })
+  })
+
   test('no lead is added while the slot aim is below its earlier count and steps wait', () => {
     const slots = (target: number, waiters: number) => ({
       aim: { target, quietSince: null, depressedFrom: 11 },

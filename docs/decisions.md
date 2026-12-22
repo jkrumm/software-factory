@@ -800,3 +800,12 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   its first watches over the 14 days before at $0.38 an Issue. Decided on a first-day benchmark, with no coding score yet. Revert:
   `config/roles.json` in this commit. Count after a week in `factory read seats`: the lead row's first-pass rate (98.5 % before),
   its regressions per Issue (2.0 %) and its cost per Issue ($1.66).
+- **NL79 A level 2 blip holds the lead aim for 10 minutes, not 30 (2026-12-22).** It narrows NL70. The owner asked for more
+  throughput while 133 Issues stood ready: at 01:19Z one minute at level 2, with 49 % of the kernel's memory free, had closed the
+  aim at under 5 leads for half an hour. Read from `factory.slot_shadow`, 8 to 22 December: 176 minutes took a test slot at level 2
+  with swap steady; 36 were followed within 30 minutes by real trouble (swap growing, swapouts, level 4), 17 of them within 4
+  minutes and 25 within 9. Past 10 quiet minutes 7 % remain, against 6 % for any half hour. In the last 7 days such blips alone
+  held 984 minutes, with 56 Issues queued on average. Swap growing, swapouts and level 4 keep 30 minutes, and a blip
+  inside their stretch never shortens it. Decided: the kernel's free share is no input (the blips at 40 % and more were followed
+  as often as those at 25 %). A blip is stored as trouble that ended earlier, so no column is added. Revert: the one commit. Count after
+  a week: no more swap-growth episodes than the week before, and fewer `aim` queued hours (1,634 in the 7 days before).
