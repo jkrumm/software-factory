@@ -326,7 +326,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.ready': { help: READY_HELP, plain: readyPlain, narrow: '--plan, --repo or --product' },
   'plan.ready': { help: READY_HELP, plain: readyPlain, narrow: '--plan, --repo or --product' },
   'read.throughput': {
-    help: '--format plain prints one line per project: closed Issues, one lead check (p50, p90) and the CI of one head commit (p50, p90), each with the window before. The rest of the model (--format json) has up to three windows back in project[].history.',
+    help: '--format plain prints a host line (busy cores, processes started a second, cores per class), then one line per project: closed Issues, one lead check (p50, p90) and the CI of one head commit (p50, p90), each with the window before. The rest of the model (--format json) has up to three windows back in project[].history.',
     plain: throughputPlain,
   },
   'read.seats': { plain: seatsPlain },

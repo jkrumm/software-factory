@@ -422,6 +422,7 @@ export function improveReads(tx: SQL): ImproveReads {
         )
         SELECT c.class, c.repo, sum(c.cpu_ms) AS cpu_ms, (SELECT count(*) FROM covered) AS minutes
         FROM factory.host_class_samples c WHERE c.at IN (SELECT at FROM covered) AND c.cpu_ms IS NOT NULL
+          AND c.class <> 'unseen'
         GROUP BY c.class, c.repo ORDER BY sum(c.cpu_ms) DESC`
       const parsed = rows.map((raw) => ClassCpuRow.parse(raw))
       const split: unknown[] = await tx`

@@ -50,7 +50,7 @@ export const LANGUAGE = {
   claim:
     "A lead's place in its repo: leads: N (64 when the project states none: the host's fit is the limit, NL32) plus one for a fix. A wait that needs a person or a clock gives it back; the lead takes one again before it is told its wait is over",
   class:
-    "The group a host process works for: lead, step, tenant, factory, system, owner, other (Memory by class on the Factory page). The word's one sense in prose; a Decision's class is a field name only",
+    "The group a host process works for: lead, step, tenant, factory, system, owner, other, and unseen for the busy CPU no process holds (Memory by class on the Factory page). The word's one sense in prose; a Decision's class is a field name only",
   'closed without you':
     'An Errand that ended with no action from the owner: its check, which had said it was needed before, found it no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, or the factory ran its MacBook command through a fixed verb. Nothing to do, and its title says which',
   'comment ask':
