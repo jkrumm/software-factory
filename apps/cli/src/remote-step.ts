@@ -419,7 +419,10 @@ const DISK_FULL = /\bENOSPC\b|no space left on device|\bEDQUOT\b/i
 /** A runner's line that names a test: its name may carry any of those words, and says nothing of the host. */
 const TEST_LINE = /^\s*(?:\((?:pass|fail|skip|todo)\)|[✓✗✘✖×↓»])/
 
-const saysDiskFull = (line: string): boolean => DISK_FULL.test(line) && !TEST_LINE.test(Bun.stripANSI(line))
+const saysDiskFull = (line: string): boolean => {
+  const plain = Bun.stripANSI(line)
+  return DISK_FULL.test(plain) && !TEST_LINE.test(plain)
+}
 
 /** Whether a red off the mini says the host had no disk left (`full` is what `tee` saw in the whole stream). */
 export const ranOutOfDisk = (run: { exitCode: number; output: readonly string[]; full?: boolean }): boolean =>
