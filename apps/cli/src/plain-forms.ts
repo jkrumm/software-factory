@@ -170,25 +170,33 @@ const minutes = (value: number | null): string => (value === null ? '-' : `${val
 const minutesOfMs = (ms: number | null): string => minutes(ms === null ? null : ms / 60_000)
 
 /**
- * `read throughput --format plain`: one line per project, `<repo>` then tab-separated figures, each with the value of the
+ * `read throughput --format plain`: a `host` line (busy cores, process starts, cores per class), then one line per project, `<repo>` then tab-separated figures, each with the value of the
  * window before in brackets (`-`: none, or no window before the counting epoch).
  */
 export function throughputPlain(data: unknown): string {
   const model = data as ThroughputModel
-  return model.project
-    .map((p) => {
-      const was = p.history[0]
-      const figure = (name: string, now: string, before: string | undefined) => `${name}=${now} (was ${before ?? '-'})`
-      return [
-        p.repo,
-        figure('closed', String(p.closedIssues), was && String(was.closedIssues)),
-        figure('check-p50', minutesOfMs(p.check.run.p50Ms), was && minutesOfMs(was.checkP50Ms)),
-        figure('check-p90', minutesOfMs(p.check.run.p90Ms), was && minutesOfMs(was.checkP90Ms)),
-        figure('ci-head-p50', minutes(p.ci.headP50Minutes), was && minutes(was.headP50Minutes)),
-        figure('ci-head-p90', minutes(p.ci.headP90Minutes), was && minutes(was.headP90Minutes)),
-      ].join('\t')
-    })
-    .join('\n')
+  const { signals, byCause } = model.host
+  const cores = (value: number | null) => (value === null ? '-' : value.toFixed(2))
+  const host = [
+    'host',
+    `busy-cores=${cores(signals.busyCores)}`,
+    `starts-per-s-p50=${signals.processStartsPerSecond.p50 ?? '-'}`,
+    `starts-per-s-max=${signals.processStartsPerSecond.max ?? '-'}`,
+    ...byCause.toSorted((a, b) => b.cores - a.cores).map((c) => `${c.class}=${cores(c.cores)}`),
+  ].join('\t')
+  const projects = model.project.map((p) => {
+    const was = p.history[0]
+    const figure = (name: string, now: string, before: string | undefined) => `${name}=${now} (was ${before ?? '-'})`
+    return [
+      p.repo,
+      figure('closed', String(p.closedIssues), was && String(was.closedIssues)),
+      figure('check-p50', minutesOfMs(p.check.run.p50Ms), was && minutesOfMs(was.checkP50Ms)),
+      figure('check-p90', minutesOfMs(p.check.run.p90Ms), was && minutesOfMs(was.checkP90Ms)),
+      figure('ci-head-p50', minutes(p.ci.headP50Minutes), was && minutes(was.headP50Minutes)),
+      figure('ci-head-p90', minutes(p.ci.headP90Minutes), was && minutes(was.headP90Minutes)),
+    ].join('\t')
+  })
+  return [host, ...projects].join('\n')
 }
 
 const percent = (share: number | null): string => (share === null ? '-' : `${Math.round(share * 100)}%`)

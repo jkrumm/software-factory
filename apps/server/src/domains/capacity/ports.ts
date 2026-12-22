@@ -417,6 +417,10 @@ export interface HostSnapshotReading {
   /** the process count of `top`'s header */
   processes: number | null
   cpuIdlePct: number | null
+  /** the CPU all cores have been busy since the boot, ms */
+  busyMs: number | null
+  /** the newest pid handed out */
+  newestPid: number | null
   /** the header's user and system CPU shares, percent of all cores */
   cpuUserPct: number | null
   cpuSysPct: number | null

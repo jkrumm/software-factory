@@ -3,6 +3,8 @@ import { type WorktreeRef, worktreeOwners } from './leadcost.ts'
 
 /** Who a process works for (`migrations/1022_host_classes.sql`). */
 const PROCESS_CLASSES = ['lead', 'step', 'tenant', 'factory', 'system', 'owner', 'other'] as const
+/** The busy CPU no class holds: no process has it, so it is only ever a class row (`unseenRow`). */
+const UNSEEN_CLASS = 'unseen'
 export type ProcessClass = (typeof PROCESS_CLASSES)[number]
 
 /** One process of the minute's `top`, with what `ps`, `lsof` and `launchctl` said about it. */
@@ -13,6 +15,8 @@ export interface SnapshotProc {
   footprintKib: number
   /** the CPU time it has used since it started; null when top did not say */
   cpuMs: number | null
+  /** the CPU time of its ended and reaped children since it started; null when unreadable (another user's process) */
+  childCpuMs: number | null
   /** the program's name (no arguments) */
   name: string
   /** the owning user; null when ps did not list the process */
@@ -218,7 +222,7 @@ export function assignClasses(input: ClassInput): ClassedProc[] {
 
 /** One row of `host_class_samples`: a class, repo, tenant, Issue and step summed over a minute. */
 export interface ClassRow {
-  class: ProcessClass
+  class: ProcessClass | typeof UNSEEN_CLASS
   repo: string | null
   tenant: string | null
   issue: number | null
@@ -282,30 +286,126 @@ export function classRows(procs: readonly ClassedProc[]): ClassRow[] {
     .sort((a, b) => b.footprintMib - a.footprintMib || b.procs - a.procs)
 }
 
-/** What the collector remembers between snapshots: each pid's CPU time and its footprints of the last ten minutes. */
-export interface SnapshotMemory {
+/** A process as the last snapshot saw it, for what its parent inherits when it ends. */
+export interface SeenProc {
+  ppid: number
+  cpuMs: number | null
+  /** the CPU of its ended and reaped children, its total since it started; null when unreadable */
+  childCpuMs: number | null
+}
+
+/** The host's counters of one snapshot; null where unreadable. */
+export interface HostCounters {
+  /** the CPU all cores have been busy since the boot, ms */
+  busyMs: number | null
+  /** the newest pid handed out */
+  newestPid: number | null
+}
+
+/**
+ * What the collector remembers between snapshots: the host counters, each process's CPU times and parent, and its
+ * footprints of the last ten minutes.
+ */
+export interface SnapshotMemory extends HostCounters {
   at: number | null
-  cpu: ReadonlyMap<number, number>
+  procs: ReadonlyMap<number, SeenProc>
   sizes: ReadonlyMap<number, readonly { at: number; kib: number }[]>
 }
 
-export const emptySnapshotMemory = (): SnapshotMemory => ({ at: null, cpu: new Map(), sizes: new Map() })
+export const emptySnapshotMemory = (): SnapshotMemory => ({
+  at: null,
+  busyMs: null,
+  newestPid: null,
+  procs: new Map(),
+  sizes: new Map(),
+})
+
+/** A pid whose CPU time went down is a new process. */
+const reused = (now: number | null, before: SeenProc | undefined): boolean => now !== null && (before?.cpuMs ?? 0) > now
 
 /**
- * The CPU each process used since the last snapshot: the difference of its cumulative time; a pid not seen before (or
- * whose time went down: a reused pid) counts its whole time. Null for every process at the first snapshot.
+ * The CPU of the children that ended since the last snapshot, per living parent: the growth of its ended-children total,
+ * less what was already counted while those children lived (their last seen times, handed up to the first ancestor that
+ * is still there). This is what a once-a-minute sample sees of a test run's short-lived processes.
+ */
+function childCredit(procs: readonly SnapshotProc[], memory: SnapshotMemory): Map<number, number> {
+  const credit = new Map<number, number>()
+  if (memory.at === null) return credit
+  const alive = new Set(procs.filter((p) => !reused(p.cpuMs, memory.procs.get(p.pid))).map((p) => p.pid))
+  const counted = new Map<number, number>()
+  for (const [pid, seen] of memory.procs) {
+    if (alive.has(pid)) continue
+    let heir = seen.ppid
+    for (let hops = 0; hops < 256 && !alive.has(heir); hops += 1) {
+      const gone = memory.procs.get(heir)
+      if (!gone) break
+      heir = gone.ppid
+    }
+    counted.set(heir, (counted.get(heir) ?? 0) + (seen.cpuMs ?? 0) + (seen.childCpuMs ?? 0))
+  }
+  for (const proc of procs) {
+    if (proc.childCpuMs === null) continue
+    // a process not seen before started since then: its whole total is new
+    const known = alive.has(proc.pid) ? memory.procs.get(proc.pid) : undefined
+    const before = known ? known.childCpuMs : 0
+    if (before === null) continue
+    const ms = proc.childCpuMs - before - (counted.get(proc.pid) ?? 0)
+    if (ms > 0) credit.set(proc.pid, ms)
+  }
+  return credit
+}
+
+/**
+ * The CPU each process used since the last snapshot: the difference of its cumulative time (a pid not seen before, or
+ * reused, counts its whole time), plus that of its children that ended since (`childCredit`). Null for every process at
+ * the first snapshot.
  */
 export function cpuSince(procs: readonly SnapshotProc[], memory: SnapshotMemory): Map<number, number | null> {
   const used = new Map<number, number | null>()
+  const credit = childCredit(procs, memory)
   for (const proc of procs) {
     if (memory.at === null || proc.cpuMs === null) {
       used.set(proc.pid, null)
       continue
     }
-    const before = memory.cpu.get(proc.pid)
-    used.set(proc.pid, before === undefined || before > proc.cpuMs ? proc.cpuMs : proc.cpuMs - before)
+    const before = memory.procs.get(proc.pid)?.cpuMs
+    const own = before === undefined || before === null || before > proc.cpuMs ? proc.cpuMs : proc.cpuMs - before
+    used.set(proc.pid, own + (credit.get(proc.pid) ?? 0))
   }
   return used
+}
+
+/** The busy CPU since the last snapshot, ms; null when either reading is missing or the host rebooted between. */
+export function busySince(busyMs: number | null, memory: SnapshotMemory): number | null {
+  return busyMs === null || memory.busyMs === null || busyMs < memory.busyMs ? null : busyMs - memory.busyMs
+}
+
+/** macOS hands pids out in order and starts over below this one. */
+const PID_MAX = 99_999
+
+/**
+ * Processes started per second since the last snapshot, from how far the pid counter moved (one wrap at most: over a
+ * thousand a second for a whole minute would be needed for more). Null when either reading is missing.
+ */
+export function startsPerSecond(newestPid: number | null, memory: SnapshotMemory, at: number): number | null {
+  if (newestPid === null || memory.newestPid === null || memory.at === null || at <= memory.at) return null
+  const started = (newestPid - memory.newestPid + PID_MAX) % PID_MAX
+  return Math.round((started / ((at - memory.at) / 1000)) * 10) / 10
+}
+
+/** The busy CPU the class rows do not hold, as its own row: what ran and ended unseen, and the kernel's own time. */
+export function unseenRow(rows: readonly ClassRow[], busyMs: number): ClassRow {
+  const held = rows.reduce((sum, row) => sum + (row.cpuMs ?? 0), 0)
+  return {
+    class: UNSEEN_CLASS,
+    repo: null,
+    tenant: null,
+    issue: null,
+    step: null,
+    footprintMib: 0,
+    cpuMs: Math.max(0, Math.round(busyMs - held)),
+    procs: 0,
+  }
 }
 
 const NOTABLE_TOP = 15
@@ -339,15 +439,20 @@ export function notableProcs(procs: readonly ClassedProc[], memory: SnapshotMemo
 }
 
 /** The memory after a snapshot: every pid's CPU time and its footprints within the growth window. */
-export function remember(procs: readonly SnapshotProc[], memory: SnapshotMemory, at: number): SnapshotMemory {
-  const cpu = new Map<number, number>()
+export function remember(
+  procs: readonly SnapshotProc[],
+  memory: SnapshotMemory,
+  at: number,
+  counters: HostCounters,
+): SnapshotMemory {
+  const seen = new Map<number, SeenProc>()
   const sizes = new Map<number, { at: number; kib: number }[]>()
   for (const proc of procs) {
-    if (proc.cpuMs !== null) cpu.set(proc.pid, proc.cpuMs)
+    seen.set(proc.pid, { ppid: proc.ppid, cpuMs: proc.cpuMs, childCpuMs: proc.childCpuMs })
     const before = (memory.sizes.get(proc.pid) ?? []).filter((size) => at - size.at < GROWTH_WINDOW_MS)
-    // a pid whose CPU time went down is a new process: its old sizes are someone else's
-    const reused = proc.cpuMs !== null && (memory.cpu.get(proc.pid) ?? 0) > proc.cpuMs
-    sizes.set(proc.pid, [...(reused ? [] : before), { at, kib: proc.footprintKib }])
+    // a reused pid's old sizes are someone else's
+    const fresh = reused(proc.cpuMs, memory.procs.get(proc.pid))
+    sizes.set(proc.pid, [...(fresh ? [] : before), { at, kib: proc.footprintKib }])
   }
-  return { at, cpu, sizes }
+  return { at, ...counters, procs: seen, sizes }
 }

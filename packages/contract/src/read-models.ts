@@ -2000,6 +2000,10 @@ export const ThroughputModel = z
         compressorMib: z.strictObject({ p50: nullableNumber, max: nullableNumber }),
         swapUsedPct: z.strictObject({ p50: nullableNumber, max: nullableNumber }),
         processes: z.strictObject({ p50: nullableNumber, max: nullableNumber }),
+        /** mean busy cores from the kernel's tick counters, over the minutes that read them; the classes' `cores` add up to it */
+        busyCores: nullableNumber,
+        /** processes started per second, from the pid counter */
+        processStartsPerSecond: z.strictObject({ p50: nullableNumber, max: nullableNumber }),
         /** free space of the swap volume: the smallest reading, and the newest */
         vmFreeGib: z.strictObject({ min: nullableNumber, last: nullableNumber }),
       }),
@@ -2012,7 +2016,10 @@ export const ThroughputModel = z
         /** `cpuSeconds` over `minutes * 60`: the share of one core; null when no minute was measured */
         coreShare: nullableNumber,
       }),
-      /** all seven classes (lead, step, tenant, factory, system, owner, other), zeros when absent, largest footprint first then by name */
+      /**
+       * all eight classes (lead, step, tenant, factory, system, owner, other, and `unseen`: the busy CPU no other holds,
+       * with no footprint), zeros when absent, largest footprint first then by name
+       */
       byCause: z.array(
         z.strictObject({
           class: z.string(),
@@ -2026,7 +2033,7 @@ export const ThroughputModel = z
           cores: z.number(),
           /** mean processes per minute, one decimal */
           procs: z.number(),
-          /** the class's part of the footprint of all seven classes together, 0 to 1, four decimals (0 with no footprint) */
+          /** the class's part of the footprint of all classes together, 0 to 1, four decimals (0 with no footprint) */
           share: z.number(),
         }),
       ),

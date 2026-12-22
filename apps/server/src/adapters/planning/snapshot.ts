@@ -2,6 +2,7 @@ import { statfs } from 'node:fs/promises'
 import { basename } from 'node:path'
 import type { SnapshotProc } from '../../domains/capacity/classes.ts'
 import type { HostSnapshotReader } from '../../domains/capacity/ports.ts'
+import type { CpuCounters } from './cpu.ts'
 import type { TextRunner } from './process.ts'
 import type { TopSnapshot } from './top.ts'
 
@@ -108,6 +109,8 @@ export function joinSnapshot(input: {
   labels: ReadonlyMap<number, string>
   cwds: ReadonlyMap<number, string>
   vms: ReadonlyMap<number, string>
+  /** per pid the CPU of its ended children (`CpuCounters`) */
+  childCpu: ReadonlyMap<number, number>
 }): SnapshotProc[] {
   const procs: SnapshotProc[] = []
   for (const [pid, row] of input.top.rows) {
@@ -117,6 +120,7 @@ export function joinSnapshot(input: {
       ppid: facts?.ppid ?? row.ppid ?? 0,
       footprintKib: row.kib,
       cpuMs: row.cpuMs,
+      childCpuMs: input.childCpu.get(pid) ?? null,
       name: facts?.name ?? (pid === 0 ? 'kernel_task' : '?'),
       user: facts?.user ?? null,
       exe: facts?.exe ?? null,
@@ -143,6 +147,21 @@ export interface HostSnapshotOptions {
   sysctlBin: string
   /** a path on the volume whose free space is a host signal (the swap volume) */
   vmVolume: string
+  cpu: CpuCounters
+  /** the server's pid: the `ps` it starts for this reading is the newest process it knows of */
+  selfPid: number
+}
+
+/**
+ * The pid of the `ps` this reading started, as that `ps` lists itself: where the host's pid counter stands. Read from
+ * the line itself: the environment `-E` appends can name an app bundle, which the executable's parse would take.
+ */
+function newestPid(psText: string, psBin: string, selfPid: number): number | null {
+  for (const line of psText.split('\n')) {
+    const match = PS_LINE.exec(line)
+    if (match && Number(match[2]) === selfPid && match[4]?.startsWith(`${psBin} -Eww `)) return Number(match[1])
+  }
+  return null
 }
 
 /**
@@ -185,6 +204,8 @@ export function hostSnapshot(options: HostSnapshotOptions): HostSnapshotReader {
           : await run([options.lsofBin, '-nP', '-p', vmPids.join(','), '-Fpn'], true)
       const [pressure, compressor, kernelFree] = (sysctlText ?? '').trim().split('\n').map(Number)
       return {
+        busyMs: options.cpu.busyMs(),
+        newestPid: psText === null ? null : newestPid(psText, options.psBin, options.selfPid),
         procs: complete
           ? joinSnapshot({
               top,
@@ -192,6 +213,7 @@ export function hostSnapshot(options: HostSnapshotOptions): HostSnapshotReader {
               labels: parseLaunchctl(launchctlText),
               cwds,
               vms: lsofText === null ? new Map() : parseLsofInstances(lsofText),
+              childCpu: options.cpu.childCpuMs(top.rows.keys()),
             })
           : null,
         processes: top.processes,

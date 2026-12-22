@@ -11,6 +11,7 @@ import { stallSwitch } from './adapters/loops/stall-switch.ts'
 import { ledgerQuotaReader } from './adapters/planning/accounts-source.ts'
 import { duSizer } from './adapters/planning/worktree-sizer.ts'
 import { hostReader } from './adapters/planning/host.ts'
+import { cpuCounters } from './adapters/planning/cpu.ts'
 import { hostWatch } from './adapters/planning/host-watch.ts'
 import { textRunner } from './adapters/planning/process.ts'
 import { processTable, sharedCwds } from './adapters/planning/processes.ts'
@@ -491,6 +492,8 @@ export function composeLoops(ctx: LoopContext) {
           lsofBin,
           sysctlBin: planningEnv.sysctlBin,
           vmVolume: planningEnv.vmVolume,
+          cpu: cpuCounters(),
+          selfPid: process.pid,
         }),
         memory: freshHostMemory(),
         // What each attempt's worktree takes on disk, measured by this loop; the times it was last measured live here between passes.

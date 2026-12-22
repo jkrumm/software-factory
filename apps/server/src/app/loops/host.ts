@@ -1,11 +1,14 @@
 import {
   assignClasses,
+  busySince,
   classRows,
   cpuSince,
   emptySnapshotMemory,
   notableProcs,
   remember,
+  startsPerSecond,
   stepNames,
+  unseenRow,
   type SnapshotMemory,
 } from '../../domains/capacity/classes.ts'
 import { dueWorktrees } from '../../domains/capacity/disk.ts'
@@ -78,6 +81,8 @@ const NO_SIGNALS: HostSignals = {
   cpuSysPct: null,
   vmFreeGib: null,
   collectorCpuMs: null,
+  cpuBusySeconds: null,
+  processStartsPerS: null,
 }
 
 export interface HostPass {
@@ -127,6 +132,10 @@ export async function hostPass(deps: HostPassDeps): Promise<Result<HostPass, Por
 
   let classes: ClassSampleRow[] | null = null
   let notable: ProcessSampleRow[] = []
+  let cpu: Pick<HostSignals, 'cpuBusySeconds' | 'processStartsPerS'> = {
+    cpuBusySeconds: null,
+    processStartsPerS: null,
+  }
   // a degraded snapshot (no procs) stores its signals only; the memory is kept, so the next minute's CPU covers both
   if (snapshot?.procs) {
     const memory = deps.memory.current
@@ -137,7 +146,13 @@ export async function hostPass(deps: HostPassDeps): Promise<Result<HostPass, Por
       factoryDirs: deps.self.dirs,
       cpuSince: cpuSince(snapshot.procs, memory),
     })
-    classes = classRows(procs)
+    const rows = classRows(procs)
+    const busyMs = busySince(snapshot.busyMs, memory)
+    classes = busyMs === null ? rows : [...rows, unseenRow(rows, busyMs)]
+    cpu = {
+      cpuBusySeconds: busyMs === null ? null : busyMs / 1000,
+      processStartsPerS: startsPerSecond(snapshot.newestPid, memory, at.getTime()),
+    }
     notable = notableProcs(procs, memory, at.getTime()).map((proc) => ({
       pid: proc.pid,
       ppid: proc.ppid,
@@ -151,12 +166,16 @@ export async function hostPass(deps: HostPassDeps): Promise<Result<HostPass, Por
       why: proc.why,
       grownMib: proc.grownMib,
     }))
-    deps.memory.current = remember(snapshot.procs, memory, at.getTime())
+    deps.memory.current = remember(snapshot.procs, memory, at.getTime(), {
+      busyMs: snapshot.busyMs,
+      newestPid: snapshot.newestPid,
+    })
   }
   const signals: HostSignals =
     snapshot === null
       ? NO_SIGNALS
       : {
+          ...cpu,
           pressureLevel: snapshot.pressureLevel,
           kernelFreePct: snapshot.kernelFreePct,
           compressorMib: snapshot.compressorMib,

@@ -143,7 +143,7 @@ const TOP_FLAKY = 20
  */
 const PAIR_RATE_MAX_HOURS = 24
 const TOP_FINDINGS = 50
-const CLASSES = ['lead', 'step', 'tenant', 'factory', 'system', 'owner', 'other'] as const
+const CLASSES = ['lead', 'step', 'tenant', 'factory', 'system', 'owner', 'other', 'unseen'] as const
 
 const num = z.coerce.number()
 const nullNum = z.coerce.number().nullable()
@@ -177,6 +177,9 @@ const Signals = z.object({
   vm_last: nullNum,
   collector_minutes: num,
   collector_ms: nullNum,
+  busy_cores: nullNum,
+  starts_p50: nullNum,
+  starts_max: nullNum,
 })
 const ClassRow = z.object({ class: z.string(), fp: num, peak: num, cpu: nullNum, procs: num })
 const RepoRow = z.object({ repo: z.string(), fp: num, peak: num, cpu: nullNum, lead: num, step: num })
@@ -370,7 +373,10 @@ export async function readThroughput(
         percentile_cont(0.5) WITHIN GROUP (ORDER BY processes)::float8 AS processes_p50, max(processes)::float8 AS processes_max,
         min(vm_free_gib)::float8 AS vm_min,
         (array_agg(vm_free_gib ORDER BY at DESC) FILTER (WHERE vm_free_gib IS NOT NULL))[1]::float8 AS vm_last,
-        count(collector_cpu_ms) AS collector_minutes, sum(collector_cpu_ms) AS collector_ms
+        count(collector_cpu_ms) AS collector_minutes, sum(collector_cpu_ms) AS collector_ms,
+        sum(cpu_busy_seconds)::float8 / nullif(count(cpu_busy_seconds) * 60, 0) AS busy_cores,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY process_starts_per_s)::float8 AS starts_p50,
+        max(process_starts_per_s)::float8 AS starts_max
       FROM m`
     const signals = Signals.parse(signalsRow)
 
@@ -663,6 +669,8 @@ export async function readThroughput(
           compressorMib: { p50: signals.compressor_p50, max: signals.compressor_max },
           swapUsedPct: { p50: signals.swap_p50, max: signals.swap_max },
           processes: { p50: signals.processes_p50, max: signals.processes_max },
+          busyCores: signals.busy_cores === null ? null : round(signals.busy_cores, 2),
+          processStartsPerSecond: { p50: signals.starts_p50, max: signals.starts_max },
           vmFreeGib: { min: signals.vm_min, last: signals.vm_last },
         },
         collector: {

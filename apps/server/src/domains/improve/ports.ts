@@ -87,6 +87,10 @@ export interface HostSignals {
   vmFreeGib: number | null
   /** the CPU the host loop's helper processes took since the last snapshot */
   collectorCpuMs: number | null
+  /** the busy core seconds since the last class snapshot (`migrations/1156_host_unseen.sql`) */
+  cpuBusySeconds: number | null
+  /** processes started per second since the last class snapshot */
+  processStartsPerS: number | null
 }
 
 /** One minute as stored: the reading, the capacity facts (`migrations/1010_lead_samples.sql`) and the host signals. */

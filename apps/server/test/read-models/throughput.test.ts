@@ -201,9 +201,18 @@ describe('readThroughput', () => {
     })
   })
 
-  test('byCause lists the seven classes, largest first', async () => {
+  test('byCause lists the eight classes, largest first', async () => {
     const { byCause } = (await read()).host
-    expect(byCause.map((c) => c.class)).toEqual(['system', 'lead', 'tenant', 'step', 'owner', 'other', 'factory'])
+    expect(byCause.map((c) => c.class)).toEqual([
+      'system',
+      'lead',
+      'tenant',
+      'step',
+      'owner',
+      'other',
+      'factory',
+      'unseen',
+    ])
     // lead: 1500 + 1200 + 800 + 66 over 4 minutes = 891.5, peak 1500, cpu 1.5 s over 240 s, 11 procs / 4
     expect(byCause.find((c) => c.class === 'lead')).toEqual({
       class: 'lead',
@@ -233,7 +242,7 @@ describe('readThroughput', () => {
       procs: 0,
       share: 0,
     })
-    // the shares of the seven classes add to one, each against plain SQL
+    // the shares of the eight classes add to one, each against plain SQL
     expect(byCause.reduce((sum, c) => sum + c.share, 0)).toBeCloseTo(1, 3)
     const total = await one(
       sql`SELECT sum(footprint_mib)::float8 AS fp FROM factory.host_class_samples WHERE at >= ${FROM} AND at < ${NOW}`,

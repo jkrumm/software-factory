@@ -12,7 +12,7 @@ export const windowName = (hours: number): string =>
   hours === 24 ? '24 hours' : hours % 24 === 0 ? `${hours / 24} days` : `${hours} hours`
 
 /** The host's process classes, in the order the page lists them when their figures tie, each with a fixed palette slot (its colour never depends on its rank). */
-const CLASS_ORDER = ['lead', 'step', 'tenant', 'factory', 'system', 'owner', 'other'] as const
+const CLASS_ORDER = ['lead', 'step', 'tenant', 'factory', 'system', 'owner', 'other', 'unseen'] as const
 export const CLASS_LABEL: Record<string, string> = {
   lead: 'Leads',
   step: 'Check steps',
@@ -21,6 +21,7 @@ export const CLASS_LABEL: Record<string, string> = {
   system: 'System',
   owner: 'Owner',
   other: 'Other',
+  unseen: 'Unseen',
 }
 
 /** The seven places a lead's wall time goes, in the order a lead lives them, each with a fixed palette slot. */

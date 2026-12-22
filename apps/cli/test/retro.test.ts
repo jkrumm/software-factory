@@ -100,6 +100,8 @@ beforeAll(() => {
           compressorMib: { p50: null, max: null },
           swapUsedPct: { p50: null, max: null },
           processes: { p50: null, max: null },
+          busyCores: null,
+          processStartsPerSecond: { p50: null, max: null },
           vmFreeGib: { min: null, last: null },
         },
         byCause: [],

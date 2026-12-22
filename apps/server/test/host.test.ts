@@ -179,7 +179,11 @@ test('hostSnapshot: a full reading joins every helper; a failed ps, launchctl or
     'top',
     `printf '%s\\n' 'Processes: 2 total' 'CPU usage: 1.0% user, 2.0% sys, 97.0% idle' 'PID PPID MEM TIME' '7  1  300M 00:01.00' '8  7  4096K 00:00.50'`,
   )
-  const ps = await fakeBin('ps', `printf '%s\\n' '7 1 me /opt/bin/worker' '8 7 me /opt/bin/child'`)
+  const ps = await fakeBin(
+    'ps',
+    // its own line, as the server's child, with an environment that names an app bundle
+    `printf '%s\\n' '7 1 me /opt/bin/worker' '8 7 me /opt/bin/child' "90 1 root $0 -Eww -Ao pid= PATH=/x/A.app/Contents/MacOS"`,
+  )
   const launchctl = await fakeBin('launchctl', `printf 'PID\\tStatus\\tLabel\\n7\\t0\\tcom.example.worker\\n'`)
   const sysctl = await fakeBin('sysctl', `printf '2\\n1073741824\\n57\\n'`)
   const failing = await fakeBin('fails', 'exit 1')
@@ -195,10 +199,15 @@ test('hostSnapshot: a full reading joins every helper; a failed ps, launchctl or
       lsofBin: failing,
       sysctlBin: sysctl,
       vmVolume: '/',
+      cpu: { busyMs: () => 5000, childCpuMs: () => new Map([[7, 30]]) },
+      selfPid: 1,
     })
   }
   const full = await reader({}).read()
+  expect(full?.procs?.map((p) => p.childCpuMs)).toEqual([30, null])
   expect(full).toMatchObject({
+    busyMs: 5000,
+    newestPid: 90,
     processes: 2,
     cpuIdlePct: 97,
     cpuUserPct: 1,
@@ -292,6 +301,7 @@ test('a pass writes one row and prunes what is older than 14 days', async () => 
 const snapProc = (pid: number, ppid: number, extra: Partial<SnapshotProc> = {}): SnapshotProc => ({
   pid,
   ppid,
+  childCpuMs: null,
   footprintKib: 1024,
   cpuMs: null,
   name: `p${pid}`,
@@ -341,6 +351,8 @@ test('a pass with a process table stores the facts and one row per lead, and pru
           snapProc(13, 12),
           snapProc(20, 1),
         ],
+        busyMs: null,
+        newestPid: null,
         processes: 5,
         cpuIdlePct: null,
         cpuUserPct: null,
@@ -453,6 +465,7 @@ test('a pass with a snapshot stores the signals, the class rows and the notable 
     ppid,
     footprintKib: mib * 1024,
     cpuMs: cpuS * 1000,
+    childCpuMs: null,
     name: `p${pid}`,
     user: 'me',
     exe: `/opt/bin/p${pid}`,
@@ -475,6 +488,7 @@ test('a pass with a snapshot stores the signals, the class rows and the notable 
     proc(301, 300, 60, cpuS),
   ]
   let next = snapshotAt(200, 10)
+  let counters = { busyMs: 1_000_000, newestPid: 500 }
   const deps = {
     uow,
     sampler: { sample: async () => ({ load: 3, swapoutMbPer300s: 0, ...NO_BYTES }) },
@@ -482,6 +496,7 @@ test('a pass with a snapshot stores the signals, the class rows and the notable 
     snapshot: {
       read: async () => ({
         procs: next,
+        ...counters,
         processes: 7,
         cpuIdlePct: 40.5,
         cpuUserPct: 35,
@@ -545,7 +560,15 @@ test('a pass with a snapshot stores the signals, the class rows and the notable 
   // a minute later the lead grew by 250 MiB and every process used 6 s more
   const t1 = new Date(t0.getTime() + 60_000)
   next = snapshotAt(450, 16)
-  expect(await hostPass({ ...deps, clock: { now: () => t1 } })).toMatchObject({ ok: true, value: { classRows: 5 } })
+  // 100 busy core seconds and 18000 processes in that minute
+  counters = { busyMs: 1_100_000, newestPid: 18_500 }
+  expect(await hostPass({ ...deps, clock: { now: () => t1 } })).toMatchObject({ ok: true, value: { classRows: 6 } })
+  const [counted] = await db.sql`
+    SELECT cpu_busy_seconds, process_starts_per_s FROM factory.host_samples WHERE at = ${t1}`
+  expect(counted).toEqual({ cpu_busy_seconds: 100, process_starts_per_s: 300 })
+  const classCpu = await classesAt(t1)
+  // the classes add up to the busy CPU
+  expect(classCpu.reduce((sum: number, row: { cpu_ms: number | null }) => sum + (row.cpu_ms ?? 0), 0)).toBe(100_000)
   const lead = (await classesAt(t1)).find((row: { class: string }) => row.class === 'lead')
   expect(lead).toMatchObject({ footprint_mib: 450, cpu_ms: 6000 })
   const processes = await db.sql`

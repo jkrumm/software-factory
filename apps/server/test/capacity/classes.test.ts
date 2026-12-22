@@ -3,12 +3,15 @@ import {
   assignClasses,
   type ClassedProc,
   classRows,
+  busySince,
   cpuSince,
   emptySnapshotMemory,
   notableProcs,
   remember,
   type SnapshotProc,
+  startsPerSecond,
   stepName,
+  unseenRow,
 } from '../../src/domains/capacity/classes.ts'
 import {
   exeOf,
@@ -119,6 +122,7 @@ test('joinSnapshot: top decides the process list; ps, labels, directories and VM
     labels: new Map([[7079, 'com.example.worker']]),
     cwds: new Map([[3423, '/data']]),
     vms: new Map([[10220, 'colima']]),
+    childCpu: new Map(),
   })
   expect(procs.map((p) => [p.pid, p.name, p.user, p.label, p.vm, p.cwd])).toEqual([
     [10220, 'com.apple.Virtualization.VirtualMachine', 'me', null, 'colima', null],
@@ -133,6 +137,7 @@ const p = (pid: number, ppid: number, extra: Partial<SnapshotProc> = {}): Snapsh
   pid,
   ppid,
   footprintKib: 1024,
+  childCpuMs: null,
   cpuMs: 0,
   name: `p${pid}`,
   user: 'me',
@@ -235,6 +240,40 @@ test('assignClasses: every class by its first rule', () => {
   expect(stepName('factory-12-3 make check')).toBe('make check')
 })
 
+const NO_COUNTERS = { busyMs: null, newestPid: null }
+
+test('cpuSince: ended children are credited to their living parent, less what was counted while they lived', () => {
+  // 1 is a shell, 2 its test run (seen once with 2 s of its own), 3 that run's child
+  const first = [
+    p(1, 0, { cpuMs: 1000, childCpuMs: 500 }),
+    p(2, 1, { cpuMs: 2000, childCpuMs: 0 }),
+    p(3, 2, { cpuMs: 300, childCpuMs: 0 }),
+  ]
+  const memory = remember(first, emptySnapshotMemory(), 0, NO_COUNTERS)
+  // 2 and 3 ended: the shell's children total grew by their whole 9 s, of which 2.3 s were counted before
+  const second = [p(1, 0, { cpuMs: 1100, childCpuMs: 9500 }), p(4, 1, { cpuMs: 10, childCpuMs: 40 })]
+  expect([...cpuSince(second, memory)]).toEqual([
+    [1, 100 + 9000 - 2300],
+    [4, 50],
+  ])
+  // an unreadable total before is no credit
+  const blind = remember([p(1, 0, { cpuMs: 1000 })], emptySnapshotMemory(), 0, NO_COUNTERS)
+  expect([...cpuSince([p(1, 0, { cpuMs: 1100, childCpuMs: 9000 })], blind)]).toEqual([[1, 100]])
+})
+
+test('busySince, startsPerSecond and unseenRow: the figures between two readings of the host counters', () => {
+  const memory = remember([], emptySnapshotMemory(), 1000, { busyMs: 100_000, newestPid: 99_000 })
+  expect(busySince(160_000, memory)).toBe(60_000)
+  expect(busySince(50, memory)).toBeNull()
+  expect(busySince(160_000, emptySnapshotMemory())).toBeNull()
+  // the pid counter started over: 999 to the wrap and 17001 after it, in 60 s
+  expect(startsPerSecond(17_001, memory, 61_000)).toBe(300)
+  expect(startsPerSecond(null, memory, 61_000)).toBeNull()
+  const held = { class: 'lead', repo: 'app', tenant: null, issue: 1, step: null, footprintMib: 1, procs: 1 } as const
+  expect(unseenRow([{ ...held, cpuMs: 4000 }], 10_000)).toMatchObject({ class: 'unseen', cpuMs: 6000, footprintMib: 0 })
+  expect(unseenRow([{ ...held, cpuMs: 4000 }], 3000).cpuMs).toBe(0)
+})
+
 test('cpuSince, remember and notableProcs: differences, reused pids, the growth window, the largest fifteen', () => {
   const first = [p(1, 0, { cpuMs: 1000 }), p(2, 1, { cpuMs: 5000 })]
   expect([...cpuSince(first, emptySnapshotMemory())]).toEqual([
@@ -242,7 +281,7 @@ test('cpuSince, remember and notableProcs: differences, reused pids, the growth 
     [2, null],
   ])
   const t0 = 1_000_000
-  const memory = remember(first, emptySnapshotMemory(), t0)
+  const memory = remember(first, emptySnapshotMemory(), t0, NO_COUNTERS)
   // pid 2 was reused (its time went down), pid 3 is new
   const second = [p(1, 0, { cpuMs: 1600 }), p(2, 1, { cpuMs: 200 }), p(3, 1, { cpuMs: 300 })]
   expect([...cpuSince(second, memory)]).toEqual([
@@ -252,8 +291,8 @@ test('cpuSince, remember and notableProcs: differences, reused pids, the growth 
   ])
 
   const grow = (kib: number) => [p(7, 1, { footprintKib: kib })]
-  let m = remember(grow(100 * 1024), emptySnapshotMemory(), t0)
-  m = remember(grow(150 * 1024), m, t0 + 5 * 60_000)
+  let m = remember(grow(100 * 1024), emptySnapshotMemory(), t0, NO_COUNTERS)
+  m = remember(grow(150 * 1024), m, t0 + 5 * 60_000, NO_COUNTERS)
   const classed = (kib: number) =>
     assignClasses({ procs: grow(kib), worktrees: [], selfPid: 99, factoryDirs: [], cpuSince: new Map() })
   // 9 min after the first reading: grown by 200 MiB from it
@@ -272,7 +311,7 @@ test('cpuSince, remember and notableProcs: differences, reused pids, the growth 
   expect(notable).toHaveLength(15)
   expect(notable[0]?.pid).toBe(119)
   // a remembered pid keeps only the readings within ten minutes
-  expect(remember(grow(1), m, t0 + 16 * 60_000).sizes.get(7)).toEqual([{ at: t0 + 16 * 60_000, kib: 1 }])
+  expect(remember(grow(1), m, t0 + 16 * 60_000, NO_COUNTERS).sizes.get(7)).toEqual([{ at: t0 + 16 * 60_000, kib: 1 }])
 })
 
 test('classRows: one cluster of a shared-memory program counts its mapping once, not once per process', () => {

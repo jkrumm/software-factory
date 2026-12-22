@@ -158,7 +158,7 @@ test('the queue detail lists each reason with its hours', async ({ page, apiUrl 
   else await expect(table(page, 'Lead time split')).toBeVisible()
 })
 
-test('the cost detail: the seven classes with the API figures, and a project opens its page', async ({
+test('the cost detail: the eight classes with the API figures, and a project opens its page', async ({
   page,
   apiUrl,
 }) => {
@@ -166,7 +166,7 @@ test('the cost detail: the seven classes with the API figures, and a project ope
   await page.goto('/factory')
   await open(page, /^Memory by class and tenant/)
   const classes = table(page, 'Footprint by process class').locator('tbody tr')
-  await expect(classes).toHaveCount(7)
+  await expect(classes).toHaveCount(8)
   for (const row of classRows(model)) {
     const line = classes.filter({ hasText: row.label })
     await expect(line.first()).toContainText(mibWords(row.footprintMib))
