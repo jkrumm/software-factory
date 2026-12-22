@@ -809,3 +809,9 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   inside their stretch never shortens it. Decided: the kernel's free share is no input (the blips at 40 % and more were followed
   as often as those at 25 %). A blip is stored as trouble that ended earlier, so no column is added. Revert: the one commit. Count after
   a week: no more swap-growth episodes than the week before, and fewer `aim` queued hours (1,634 in the 7 days before).
+- **NL80 The strong seat runs Opus at medium (owner, 2026-12-22).** It amends NL78, which left `strong` at high. On FrontierCode 2.0
+  Opus 5.6 scores the same at low, medium and high, and high costs about a third more than medium. In the first night on 5.6 the
+  row's planning sessions were the largest Claude cost of all. An Opus seat filed by hand names medium too. `lead` stays Sonnet at
+  medium: 70 of its first 73 watches passed (395 of 405 on Sonnet 5.5 at high in the days before) for 17 % less an Issue. No row
+  runs Sonnet at high: where medium is not enough, Opus at low is the better step, for the same to a third more a task. Revert: `config/roles.json` in
+  this commit. Count after a week in `factory read seats`: the lead row's first-pass rate and what a move-up to `strong` costs.

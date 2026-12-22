@@ -26,7 +26,7 @@ export type Tier = z.infer<typeof Tier>
 export const Effort = z.enum(EFFORTS)
 export type Effort = z.infer<typeof Effort>
 
-/** The role table's row above the lead row (opus, high): where a lead-row seat filed with `moveUp` goes when its lead struggles. */
+/** The role table's row above the lead row (opus, medium): where a lead-row seat filed with `moveUp` goes when its lead struggles. */
 export const STRONG_ROLE = 'strong'
 
 /** A role is a word: it ends up in a file name, a CLI argument and a column. */
