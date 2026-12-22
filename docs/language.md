@@ -119,7 +119,7 @@ Retired by the December design. A word joins the retired-word check only once no
 | **Test slot** | A lease on the host's test capacity that `factory slot run` takes for a `make check`, test or e2e step; it waits while the host is busy and records what the step cost | |
 | **Bench** | A step kept on the mini after a run off it was red where the mini was green: an hour, doubling with each repeat within a week up to seven days, halved by a green run off the mini (`kernel/remote-bench.ts`) | Hold, for this place (remote hold) |
 | **Reaper** | The loop that ends, by session key and worktree path, the processes a closed lead attempt left behind | |
-| **Class** | The group a host process works for: `lead`, `step`, `tenant`, `factory`, `system`, `owner`, `other` (Memory by class on the Factory page). The word's one sense in prose; a Decision's `class` is a field name only | Class, for a kind of finding (finder), a step one at a time host-wide (exclusive step), a refusal, error or heartbeat (kind), a lane (resource) |
+| **Class** | The group a host process works for: `lead`, `step`, `tenant`, `factory`, `system`, `owner`, `other`, and `unseen` for the busy CPU no process holds (Memory by class on the Factory page). The word's one sense in prose; a Decision's `class` is a field name only | Class, for a kind of finding (finder), a step one at a time host-wide (exclusive step), a refusal, error or heartbeat (kind), a lane (resource) |
 
 ## Where work stands
 

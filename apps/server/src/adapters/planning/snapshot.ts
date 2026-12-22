@@ -175,8 +175,9 @@ export function hostSnapshot(options: HostSnapshotOptions): HostSnapshotReader {
   return {
     async read() {
       // all asked at once: the shared top and lsof of the pass are joined, not repeated
-      const [top, psText, launchctlText, cwds, sysctlText, vmFreeGib] = await Promise.all([
-        options.top(),
+      const [{ top, childCpu }, psText, launchctlText, cwds, sysctlText, vmFreeGib] = await Promise.all([
+        // the ended-children totals are read the moment top answers, so few processes it listed have ended by then
+        options.top().then((top) => ({ top, childCpu: options.cpu.childCpuMs(top?.rows.keys() ?? []) })),
         run([options.psBin, '-Eww', '-Ao', 'pid=,ppid=,user=,command=']),
         run([options.launchctlBin, 'list']),
         options.cwds().catch(() => null),
@@ -213,7 +214,7 @@ export function hostSnapshot(options: HostSnapshotOptions): HostSnapshotReader {
               labels: parseLaunchctl(launchctlText),
               cwds,
               vms: lsofText === null ? new Map() : parseLsofInstances(lsofText),
-              childCpu: options.cpu.childCpuMs(top.rows.keys()),
+              childCpu,
             })
           : null,
         processes: top.processes,

@@ -256,6 +256,16 @@ test('cpuSince: ended children are credited to their living parent, less what wa
     [1, 100 + 9000 - 2300],
     [4, 50],
   ])
+  // 2 is still in top but ended before its total was read: the shell's total holds it, and it is subtracted once
+  const third = [p(1, 0, { cpuMs: 1000, childCpuMs: 500 }), p(2, 1, { cpuMs: 2000, childCpuMs: 0 })]
+  const before = remember(third, emptySnapshotMemory(), 0, NO_COUNTERS)
+  const exiting = [p(1, 0, { cpuMs: 1000, childCpuMs: 3000 }), p(2, 1, { cpuMs: 2400 })]
+  expect([...cpuSince(exiting, before)]).toEqual([
+    [1, 3000 - 500 - 2400],
+    [2, 400],
+  ])
+  const after = remember(exiting, before, 60_000, NO_COUNTERS)
+  expect([...cpuSince([p(1, 0, { cpuMs: 1000, childCpuMs: 3000 })], after)]).toEqual([[1, 0]])
   // an unreadable total before is no credit
   const blind = remember([p(1, 0, { cpuMs: 1000 })], emptySnapshotMemory(), 0, NO_COUNTERS)
   expect([...cpuSince([p(1, 0, { cpuMs: 1100, childCpuMs: 9000 })], blind)]).toEqual([[1, 100]])

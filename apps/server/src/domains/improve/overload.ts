@@ -314,7 +314,8 @@ const CPU_GROUPS = 6
  * Whose work the load is: the CPU of each class and repo over the host minutes of the window, as cores (CPU time over the
  * window). One parallel build is a dozen rows in the busiest-processes list but one group here, and a `lead` group is work
  * no test slot saw, a `step` group is one a slot admitted. The host loop samples once a minute and counts each process's CPU since
- * the previous sample (its whole time when first seen), so a process that starts and exits between two samples never shows, and
+ * the previous sample (its whole time when first seen) plus that of its children that ended since, so a process that starts and
+ * exits between two samples shows only through its parent, and
  * the kernel's time shows only as far as `top` prints a TIME for `kernel_task` (the system group): read the groups as a ranking,
  * not a total, and the second line (`cpuAccountingLine`) for how much of the load they leave out.
  */
@@ -334,8 +335,7 @@ function cpuLine(window: ClassCpuWindow | null): string {
 /**
  * The host's busy CPU against what the per-process groups account for, over the minutes that carry both: busy cores from the `top` header (100 minus idle,
  * of all cores), the user and system split, the cores the sampled processes took, and the remainder. The remainder is what
- * a once-a-minute sample cannot name (processes that start and exit inside a minute, such as a test run's children,
- * linters and compilers, and kernel time); a system share that dominates it points at the kernel, a user share at churn.
+ * a once-a-minute sample cannot name (processes that ended unseen and whose parent ended too, and kernel time); a system share that dominates it points at the kernel, a user share at churn.
  */
 export function cpuAccountingLine(window: ClassCpuWindow | null, cores: number | undefined): string {
   const host = window?.host
@@ -350,7 +350,7 @@ export function cpuAccountingLine(window: ClassCpuWindow | null, cores: number |
   const busy = (busyPct / 100) * cores
   const remainder = Math.max(0, busy - attributed)
   const share = busy > 0 ? Math.round((remainder / busy) * 100) : 0
-  return `- CPU accounting: ${split} = ${Math.round(busy * 10) / 10} of ${cores} cores; the sampled processes account for ${Math.round(attributed * 10) / 10} cores, ${Math.round(remainder * 10) / 10} cores (${share}%) are unattributed (processes that start and exit within a minute, kernel time)`
+  return `- CPU accounting: ${split} = ${Math.round(busy * 10) / 10} of ${cores} cores; the sampled processes account for ${Math.round(attributed * 10) / 10} cores, ${Math.round(remainder * 10) / 10} cores (${share}%) are unattributed (processes that ended unseen with their parents, kernel time)`
 }
 
 const SLOT_LINES_LISTED = 12
