@@ -23,10 +23,11 @@
  * is removed.
  *
  * Docker's own disk (`docker_disk`, the steps VM's on a runner-mode host, the home's on the VPS) is trimmed in the same
- * pass, and only of what carries the factory's label: a step image of an older `STEP_IMAGE_REVISION`, one of this revision
+ * pass. Images and volumes are only of what carries the factory's label: a step image of an older `STEP_IMAGE_REVISION`, one of this revision
  * no step used for `STEP_IMAGE_IDLE_DAYS` and a repo's own image none used for `REPO_IMAGE_IDLE_DAYS` (docker keeps no
  * last use: each run touches `<root>/.images/<tag>`, and an image without one is first seen now); the build cache over
- * `BUILD_CACHE_GB`, least recently used first; and a `node_modules` volume of a platform its copy no longer has. Over
+ * `BUILD_CACHE_GB`, least recently used first, and that is docker's whole build cache (unlabelled: every project's, the VPS's
+ * included, as the factory's own cache is its share); and a `node_modules` volume of a platform its copy no longer has. Over
  * `DISK_TRIM_PCT` percent of that disk the image ages drop to a day and the cache's ceiling to `PRESSURE_BUILD_CACHE_GB`.
  *
  * The closed-Issue sweep (`scratchScript`, `sweepScript`) comes before this script: the host's `~/vps/scripts/exp-sweep.sh`

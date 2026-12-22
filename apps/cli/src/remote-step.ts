@@ -417,7 +417,7 @@ export const hostGone = (after: { code: number; up: string }): boolean => after.
 const DISK_FULL = /\bENOSPC\b|no space left on device|\bEDQUOT\b/i
 
 /** A runner's line that names a test: its name may carry any of those words, and says nothing of the host. */
-const TEST_LINE = /^\s*(?:\((?:pass|fail|skip|todo)\)|[✓✗↓»])/
+const TEST_LINE = /^\s*(?:\((?:pass|fail|skip|todo)\)|[✓✗✘✖×↓»])/
 
 const saysDiskFull = (line: string): boolean => DISK_FULL.test(line) && !TEST_LINE.test(Bun.stripANSI(line))
 

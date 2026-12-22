@@ -5,4 +5,4 @@
 UPDATE factory.step_costs SET disagreed = false, placement_fault = true
 WHERE disagreed AND regexp_replace(
     concat_ws(E'\n', disagreement->>'firstError', disagreement->>'tail'), E'\x1b\\[[0-9;]*[A-Za-z]', '', 'g'
-  ) ~ '(?in)^(?!\s*\((pass|fail|skip|todo)\)|\s*[✓✗↓»]).*(ENOSPC|no space left on device|EDQUOT)';
+  ) ~ '(?in)^(?!\s*\((pass|fail|skip|todo)\)|\s*[✓✗✘✖×↓»]).*(ENOSPC|no space left on device|EDQUOT)';

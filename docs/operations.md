@@ -277,7 +277,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   cache is kept under 12 GiB, and what an install left in its `.tmp` goes after an hour. It walks the step directory once. Of
   what carries the factory's label it also removes step images of an older `STEP_IMAGE_REVISION`, this revision's unused for
   3 days (a bun or a platform) and a repo's own unused for 7 (`<root>/.images/<tag>` is touched by every run), a module
-  volume of a platform its copy no longer has, and build cache over 10 GB, least recently used first. Over 75 % of docker's
+  volume of a platform its copy no longer has, and build cache over 10 GB, least recently used first, the whole of docker's build cache (unlabelled: on the VPS every project's). Over 75 % of docker's
   disk the image ages are a day and the cache 5 GB, and the pass runs when the line is crossed (at most every 10 minutes),
   not at the next hour. The
   pass is waited for up to 30 minutes, and its last line (what it removed, what the host holds of the ceiling) is logged every time
