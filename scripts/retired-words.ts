@@ -53,7 +53,6 @@ export const RETIRED: Retired[] = [
     use: 'a member (docs/language.md Member row)',
   },
   { term: 'wave', pattern: 'waves?', use: 'plan (rows of docs/plan.yaml)' },
-  { term: 'initiative', pattern: 'initiatives?', use: 'plan' },
   { term: 'manifest', pattern: 'manifests?', use: 'project (project.yaml)' },
   { term: 'ticket', pattern: 'tickets?', use: 'Issue' },
   { term: 'linked issue', pattern: 'linked\\s+issues?', use: 'chain' },

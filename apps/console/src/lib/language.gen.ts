@@ -108,6 +108,8 @@ export const LANGUAGE = {
     "The Issues a lead began and has not shipped: one a lead works on now (Running), or one waiting on a named wait. Its reasons: on you (a Decision, a review, an Errand, or your own pause), on a timer, on another Issue (a dependency), on a reviewer (someone else's review of its pull request), stalled (the account's window, a lead that stopped without reporting, a block, a lost lead, a regression)",
   incident:
     "One root cause seen through many signals: the VPS is down, so HyperDX and Kuma all fire. Triage groups them under one Issue. Only a monitor or the owner makes an Issue an incident: issue new --source alert is an incident under the owner's token and a bug from the orchestrator, and a signal of agent trust is never one",
+  initiative:
+    'The ordered list of plans toward one outcome, in git beside the plans (docs/roadmap/<slug>.md in its home repo); its plans may span products (the file: docs/plan.md "An initiative")',
   intake:
     'The second group of Needs you: quarantined signals and long waits, with a count of its own (counts.intake). Nothing in it is yours to answer today',
   issue: "One unit of work: one repo, one branch, one ship. Warp's work item",

@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { PLAN_LIMITS, PlanGraphModel, repoRootsOf } from '@software-factory/contract'
@@ -28,6 +28,7 @@ import {
 import { freeAtLanding, liveGraph, planFolderGraph, planGraph, planSvg, rowSeat } from './plan-graph.ts'
 import { planNewVerb } from './plan-new.ts'
 import { type HostRepos, hostRepos, misplacedRows } from './plan-repos.ts'
+import { checkInitiatives } from './roadmap-check.ts'
 import {
   type Problem,
   positionOf,
@@ -253,8 +254,19 @@ async function checkFolderVerb(input: {
       .join(show(target.legacy)),
   })
   const folderProblems = folder.problems.map(at)
-  const folderWarnings = folder.warnings.map(at)
-  const problems = [...(legacy?.problems ?? []).map((p) => ({ file: legacyLabel, ...p })), ...folderProblems]
+  const initiatives = await checkInitiatives({
+    dir: join(dirname(target.root), 'roadmap'),
+    read,
+    project,
+    folderPlans: new Set(readdirSync(target.root).filter((name) => isDirectory(join(target.root, name)))),
+    host: reposBeside(target.legacy, io)(project),
+  })
+  const folderWarnings = [...folder.warnings, ...(target.plan === null ? initiatives.warnings : [])].map(at)
+  const problems = [
+    ...(legacy?.problems ?? []).map((p) => ({ file: legacyLabel, ...p })),
+    ...folderProblems,
+    ...initiatives.problems.map(at),
+  ]
   // the legacy file's warnings are no plan's, so a check of one plan leaves them out
   const legacyWarnings =
     target.plan === null ? (legacy?.warnings ?? []).map((w) => `${legacyLabel}: warning: ${w}`) : []

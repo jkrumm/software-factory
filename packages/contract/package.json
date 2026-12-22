@@ -9,7 +9,8 @@
     "./plan": "./src/plan-file.ts",
     "./plan-folder": "./src/plan-folder.ts",
     "./plan-template": "./src/plan-template.ts",
-    "./project": "./src/project-file.ts"
+    "./project": "./src/project-file.ts",
+    "./roadmap-file": "./src/roadmap-file.ts"
   },
   "dependencies": {
     "yaml": "2.9.1",
