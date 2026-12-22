@@ -51,3 +51,4 @@ apps/server/src/adapters/basalt/sources.ts manifest  # `.basalt/manifest.json` i
 scripts/charters.ts mandate  # the charter's first heading is "Mandate", fixed by the team design (D1) and checked by name
 docs/architecture.md mandate  # the charter's first heading is "Mandate", checked by name (scripts/charters.ts); the probe reads docs, the check does not
 apps/server/test/team/charters.test.ts mandate  # fixtures that swap the heading "Mandate" with another
+AGENTS.md manifest  # basalt-ui's managed block names `.basalt/manifest.json`, its own file name; the block is refreshed by `basalt-ui sync`, never hand-edited
