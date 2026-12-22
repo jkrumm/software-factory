@@ -155,7 +155,8 @@ export const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
         MAINTAINER,
       ).map((referral) => referral.key),
     latest: () => uow.run(async ({ basalt }) => ok(await basalt.latest())),
-    // the run and its wakes in one transaction: a shift takes every reason of the run, and none is lost between the two
+    // the run and its wakes in one transaction: a shift takes every reason of the run, and none is lost between the two.
+    // The stored hash means no later run says them again, so a parked Maintainer keeps them
     record: (run) =>
       uow.run(async ({ basalt, team }) => {
         await basalt.record(run)
@@ -167,6 +168,7 @@ export const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
             now: run.at,
             cap: wakesPerDay,
             ownerTyping: false,
+            keptWhileParked: true,
           })
         }
         return ok(undefined)
