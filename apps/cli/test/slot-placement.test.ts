@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { type RemoteGrant, SlotBody, STEP_IMAGE_REVISION, StepCost } from '@software-factory/contract'
@@ -158,6 +158,32 @@ describe('where factory slot run runs a command', () => {
     expect(asked.map((body) => body.remote)).not.toContain(true)
     expect(costs).toHaveLength(1)
     expect(onMini()).toHaveLength(1)
+  })
+
+  test("the owner's standard log redirect travels, and the mini writes the file from the output", async () => {
+    const run = await slotRun(['/bin/zsh', '-c', `make check > '${repo}'/.check.log 2>&1`], {
+      exit: 0,
+      output: 'all green',
+    })
+    expect(run.exitCode).toBe(0)
+    expect(asked[0]?.remote).toBe(true)
+    expect(readFileSync(join(repo, '.check.log'), 'utf8')).toContain('all green')
+    expect(run.stderr).not.toContain('all green')
+    asked.length = 0
+    // a target outside the worktree is written here too
+    const log = join(dir, 'outside.log')
+    await slotRun(['/bin/zsh', '-c', `make check > ${log} 2>&1`], { exit: 0, output: 'green again' })
+    expect(asked[0]?.remote).toBe(true)
+    expect(readFileSync(log, 'utf8')).toContain('green again')
+  })
+
+  test('a red run with a redirect is confirmed on the mini over an old log, and appends nothing of its own', async () => {
+    writeFileSync(join(repo, '.check.log'), 'left from an earlier run\n')
+    const red = await slotRun(['/bin/sh', '-c', 'echo mini > .check.log 2>&1'], { exit: 1, output: 'host red' })
+    expect(red.exitCode).toBe(0)
+    expect(onMini()[0]?.disagreed).toBe(true)
+    await slotRun(['/bin/sh', '-c', 'echo again >> .check.log 2>&1'], { exit: 1, output: 'host red' })
+    expect(readFileSync(join(repo, '.check.log'), 'utf8')).toBe('mini\nagain\n')
   })
 
   test('a package install is kept on the mini: a step host returns no node_modules, so its copy is the one installed', async () => {

@@ -1,7 +1,7 @@
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync, realpathSync, statSync, truncateSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { constants, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { send } from '@software-factory/client'
 import {
   DEFAULT_SLOT_RUN_MS,
@@ -32,6 +32,7 @@ import {
   treeWithout,
   worktreeTree,
 } from './remote-step.ts'
+import { splitRedirect } from './redirect.ts'
 import { restartPatience } from './restart-wait.ts'
 
 /** How long a caller waits for a slot before it gives up with `EX_TEMPFAIL` (`FACTORY_SLOT_WAIT_MS`). */
@@ -562,7 +563,8 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   const command = [program, ...args]
   const byName = portableCommand(command)
   const hostTool = byName.some((argument, i) => argument !== command[i])
-  const travelling = portableShell(byName)
+  // a redirect of the whole command is done here from what streams back, so its target is no path the step needs
+  const { command: travelling, redirect, kept } = splitRedirect(portableShell(byName))
   const installs = installsDependencies(command)
   const repoRoot = cwd === undefined ? null : await git(cwd, ['rev-parse', '--show-toplevel'])
   const outside = namesAbsolutePath(travelling) ? pathOutside(travelling, repoRoot) : null
@@ -573,6 +575,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   const keptHome = (): string | null => {
     if (cwd === undefined) return 'the caller has no working directory'
     if (outside !== null) return `the command names ${outside}, outside the worktree`
+    if (kept !== null) return `the command redirects a part of its line to ${kept}, which a step host does not return`
     if (installs) return 'an install writes node_modules into its tree, which a step host does not return'
     if (io.env.FACTORY_SLOT_REMOTE === '0') return 'the call sets FACTORY_SLOT_REMOTE=0'
     return miniOnly ? 'back on the mini after a run off it' : null
@@ -698,6 +701,10 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       Math.max(MIN_RENEW_MS, number(io.env.FACTORY_SLOT_RENEW_MS, DEFAULT_RENEW_MS)),
     )
     const startedAt = Date.now()
+    // what a `>>` target held before: the output of a run whose result does not count is cut off it again
+    const appendTo = redirect?.append && redirect.file !== null ? resolve(input.cwd, redirect.file) : null
+    const heldBytes = appendTo === null ? 0 : (statSync(appendTo, { throwIfNoEntry: false })?.size ?? 0)
+    let counted = false
     try {
       const result = await runRemoteStep({
         id,
@@ -705,6 +712,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         root,
         cwd: input.cwd,
         command: travelling,
+        redirect,
         env: io.env,
         junitDir,
         err: (line) => io.err(line),
@@ -752,20 +760,29 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           ...(tests.length === 0 ? {} : { tests }),
         },
       })
+      counted = true
       if (stopped) return { exit: 128 + (constants.signals[stopped] ?? 1) }
       // green, but a host returns no file: what a step the project did not declare remote wrote there is not on the mini
       const wrote = result.wrote ?? []
       // too much to return is the step's own failure: no other run would return less
       if (result.refused === true) return { exit: exitCode }
+      // the redirect's file is written here, and again by a run on the mini: like what a step returns, it is no code
+      const written = redirect?.file == null ? null : relative(root, resolve(input.cwd, redirect.file))
+      const log = written === null || written.startsWith('..') ? [] : [written]
+      const stepTree = result.codeTree === undefined ? result.tree : result.codeTree
       const ranOn = {
-        tree: result.codeTree === undefined ? result.tree : result.codeTree,
+        tree:
+          stepTree === null || log.length === 0
+            ? stepTree
+            : await treeWithout({ root, tree: stepTree, paths: log, env: io.env }),
         carry: input.grant.carry,
-        returns: input.grant.returns ?? [],
+        returns: [...(input.grant.returns ?? []), ...log],
       }
       if (exitCode === 0 && input.grant.learned === true && wrote.length > 0) {
         io.err(
           `factory: "${name}" wrote ${wrote.slice(0, 3).join(', ')}${wrote.length > 3 ? ', …' : ''} on ${label}, and a step host returns no file; running it again on the mini\n`,
         )
+        counted = false
         return {
           confirm: { tests: [], tail: `wrote files off the mini: ${wrote.join(', ')}`.slice(0, 8000), wrote },
           ...ranOn,
@@ -784,6 +801,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           ? `factory: "${name}" was red on ${label} (exit ${exitCode}); running it again on the mini to confirm\n`
           : `factory: "${name}" needs the network, which a step on ${label} gets only with needs: [network] and remote: true; running it again on the mini\n`,
       )
+      counted = false
       return {
         confirm: {
           ...red,
@@ -793,6 +811,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         ...ranOn,
       }
     } finally {
+      if (!counted && appendTo !== null && existsSync(appendTo)) truncateSync(appendTo, heldBytes)
       clearTimeout(limitTimer)
       clearInterval(renew)
       runningRemote = false

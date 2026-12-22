@@ -115,6 +115,27 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     ])
   })
 
+  test('a step found among the words of a typed label goes on trial as <project> <step>, never as remote: true', async () => {
+    // a declared `remote: true` step goes to the VPS with the mini free; the typed label's does not
+    expect(value(await step('fpp unit'))).toMatchObject({ granted: true, host: 'mini' })
+    value(await giveSlotBack(deps(), 'c'))
+    await fillMini()
+    const granted = value(await step('fpp unit'))
+    expect(granted).toMatchObject({ host: 'vps', remote: { learned: true, returns: ['apps/x/shots'] } })
+    const placed = await world.db.sql`SELECT name FROM factory.step_placements WHERE host = 'vps'`
+    expect(placed.map((row: { name: string }) => row.name)).toEqual(['p unit'])
+  })
+
+  test('a label naming a remote: false step stays home with that reason', async () => {
+    await fillMini()
+    value(await step('fpp lint rerun'))
+    const [row] = await world.db.sql`SELECT why FROM factory.step_placements WHERE name = 'p lint'`
+    value(await giveSlotBack(deps(), 'held'))
+    value(await step('fpp lint rerun'))
+    const [after] = await world.db.sql`SELECT why FROM factory.step_placements WHERE name = 'p lint'`
+    expect((row ?? after).why).toContain('declared remote: false')
+  })
+
   test('a step that needs the network gets it', async () => {
     await fillMini()
     expect(value(await step('p e2e')).remote?.network).toBe(true)

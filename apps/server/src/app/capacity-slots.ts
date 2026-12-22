@@ -8,6 +8,7 @@ import {
   namedProjectOf,
   SAMPLE_MAX_AGE_MS,
   stepKindOf,
+  looseStepName,
   stepNameOf,
   stepPrior,
 } from '../domains/capacity/costs.ts'
@@ -115,6 +116,19 @@ function stepOwnerIn<P extends { repo: string }>(
   return namedProjectOf(projects, name, cwd, held) ?? held
 }
 
+/**
+ * The steps a label may be read for: those of the project holding the caller's directory, none where the label names another
+ * project's own directory (`namedProjectOf`).
+ */
+function declaredFor(
+  projects: readonly { repo: string; project: ProjectFile }[],
+  name: string,
+  cwd: string | null | undefined,
+): ProjectFile['steps'] {
+  const held = ownerIn(projects, cwd ?? undefined)
+  return namedProjectOf(projects, name, cwd, held) ? {} : (held?.project.steps ?? {})
+}
+
 async function projectsOf(deps: PlanningDeps) {
   const found = await deps.uow.run(async ({ planning }) => ok(await planning.projects()))
   return found.ok ? found.value : []
@@ -202,6 +216,8 @@ const baselines = new WeakMap<object, { at: number; value: PressureBaseline | nu
  */
 interface Size {
   key: string
+  /** the name was found among the words of the caller's label (`looseStepName`) */
+  loose: boolean
   mib: number
   from: PeakFrom
   cores: number
@@ -386,8 +402,10 @@ export async function touchSlot(
     const projectSteps = new Map<string, Map<string, number | null>>()
     const sizeOf = async (name: string, cwd: string | null | undefined) => {
       const owner = ownerIn(projects, cwd ?? undefined)
-      const key = stepNameOf(name, cwd, owner?.name, Object.keys(owner?.project.steps ?? {}))
-      const cacheKey = `${owner?.repo ?? ''}\n${key}`
+      const declared = declaredFor(projects, name, cwd)
+      const key = stepNameOf(name, cwd, owner?.name, declared)
+      const loose = looseStepName(name, cwd, owner?.name, declared)
+      const cacheKey = `${owner?.repo ?? ''}\n${key}\n${loose}`
       const cached = sized.get(cacheKey)
       if (cached) return cached
       const runs = await runsOf(key)
@@ -410,7 +428,7 @@ export async function touchSlot(
         ),
       }
       let result: Size
-      if (learnedMib !== null) result = { key, mib: learnedMib, from: 'learned', ...measured }
+      if (learnedMib !== null) result = { key, loose, mib: learnedMib, from: 'learned', ...measured }
       else {
         let steps = owner ? projectSteps.get(owner.repo) : undefined
         if (owner && !steps) {
@@ -419,7 +437,7 @@ export async function touchSlot(
           projectSteps.set(owner.repo, steps)
         }
         const prior = stepPrior(key, steps ?? new Map())
-        result = { key, mib: prior.mib, from: prior.from, ...measured }
+        result = { key, loose, mib: prior.mib, from: prior.from, ...measured }
       }
       sized.set(cacheKey, result)
       return result
@@ -502,7 +520,7 @@ export async function touchSlot(
     let benchedOn = 0
     for (const host of hosts) {
       const name = nameOf(host)
-      const stated = declaredRemoteStep({ owner, key: mine.key, host, input })
+      const stated = declaredRemoteStep({ owner, key: mine.key, typed: mine.loose, host, input })
       if (stated === null) continue
       if (typeof stated === 'string') {
         stays.push({ name, why: stated })
@@ -743,10 +761,10 @@ export async function touchSlot(
     const provenWaiting = async (): Promise<boolean> => {
       for (const row of waiting) {
         if (row.id === input.id) continue
-        const { key } = await sizeOf(row.name, row.cwd)
+        const { key, loose } = await sizeOf(row.name, row.cwd)
         const other = ownerIn(projects, row.cwd ?? undefined)
         const kind = stepKindOf(key)
-        const step = other && stepRuleOf(other.name, other.project.steps, key)
+        const step = other && stepRuleOf(other.name, other.project.steps, key, loose)
         if (!other || !step || stayReason({ key, kind, step, pinnedHere: false }) !== null) continue
         // one that no host admits its project to, or that a bench or hold keeps off, would not take the host either
         if (!hosts.some((host) => host.projects.includes(other.name))) continue
@@ -758,7 +776,7 @@ export async function touchSlot(
     const remoteAllowed = options.length > 0
     // why a step stays off the mini's alternatives, as the wait line says it
     const [stay] = stays
-    const staysWhy = remoteAllowed || stay === undefined ? null : `not on ${hostLabel(stay.name)}: ${stay.why}`
+    const staysWhy = remoteAllowed || stay === undefined ? null : notOnWords(stays)
     // the mini has a slot free now: a step worth sending still goes off it when a host has room (an unlearned run there is
     // the mini's times the host's slowdown, so with the mini to spare a step never run there goes only when the mini makes
     // it wait, or the host is the faster one)
@@ -772,7 +790,7 @@ export async function touchSlot(
       if (touched.view.granted && input.holding !== true) {
         const placed = eligible
           ? keptWhy({ allBenched, stays, refused: refusedAway.get(input.id), freeSlot: beatsFreeSlot })
-          : neverWhy({ input, hosts: hosts.length, stay: stays[0]?.why })
+          : neverWhy({ input, hosts: hosts.length, stay: staysWords(stays) })
         await capacity.recordPlacement({ at: now, name: mine.key, host: MINI, ...placed })
         refusedAway.delete(input.id)
       }
@@ -814,7 +832,7 @@ export async function touchSlot(
             : ranked.some((h) => h.worth && !h.room.grant) || ranked.every((h) => !h.room.grant)
               ? 'no_room'
               : 'not_sooner',
-          why: [why, ...stays.map((s) => `not on ${hostLabel(s.name)}: ${s.why}`)].filter(Boolean).join('; '),
+          why: [why, stays.length > 0 ? notOnWords(stays) : ''].filter(Boolean).join('; '),
           at: now.getTime(),
         })
       if (touched) {
@@ -875,18 +893,31 @@ export async function touchSlot(
 /** Why a step a host could take was granted on the mini: held off by its record, the last refusal, or a free slot. */
 function keptWhy(input: {
   allBenched: boolean
-  stays: readonly { why: string }[]
+  stays: readonly Stay[]
   refused: { reason: PlacementReason; why: string } | undefined
   freeSlot: readonly { name: string; worth: boolean; room: ReturnType<typeof decideRemote> }[] | null
 }): { reason: PlacementReason; why: string } {
-  if (input.allBenched) return { reason: 'held', why: input.stays[0]?.why ?? 'held off every host' }
+  if (input.allBenched) return { reason: 'held', why: staysWords(input.stays) ?? 'held off every host' }
   if (input.refused) return { reason: input.refused.reason, why: input.refused.why }
   const full = (input.freeSlot ?? []).flatMap((h) =>
     h.worth && !h.room.grant ? [refusalWords(h.room.kind, h.name)] : [],
   )
+  const others = input.stays.length > 0 ? [notOnWords(input.stays)] : []
   return full.length > 0
-    ? { reason: 'no_room', why: full.join('; ') }
-    : { reason: 'free', why: 'the mini had a slot free and no host would finish it sooner' }
+    ? { reason: 'no_room', why: [...full, ...others].join('; ') }
+    : { reason: 'free', why: ['the mini had a slot free and no host would finish it sooner', ...others].join('; ') }
+}
+
+/** Why one host was asked and this step stays off it. */
+type Stay = { name: string; why: string }
+
+const notOnWords = (stays: readonly Stay[]): string =>
+  stays.map((stay) => `not on ${hostLabel(stay.name)}: ${stay.why}`).join('; ')
+
+/** Every host that was asked, in one reason: the words alone where they are the step's own and so the same for each. */
+function staysWords(stays: readonly Stay[]): string | undefined {
+  if (stays.length === 0) return undefined
+  return new Set(stays.map((stay) => stay.why)).size === 1 ? stays[0]?.why : notOnWords(stays)
 }
 
 /** Why a run granted on the mini was never weighed for a host. */
@@ -898,7 +929,7 @@ function neverWhy(input: {
     notOn?: readonly StepHost[] | undefined
   }
   hosts: number
-  /** the first host's word on why the step stays off it */
+  /** what every host asked said on why the step stays off it */
   stay: string | undefined
 }): { reason: PlacementReason; why: string } {
   const { remote, stays, pin, notOn } = input.input
@@ -984,6 +1015,8 @@ type RemoteStepSpec = Pick<
 function declaredRemoteStep(input: {
   owner: { name: string; project: ProjectFile } | undefined
   key: string
+  /** the step was found among the words of a typed label (`looseStepName`) */
+  typed: boolean
   host: StepHostDep
   input: {
     remote?: boolean | undefined
@@ -1004,7 +1037,7 @@ function declaredRemoteStep(input: {
   // an Apple step is the mini's (its simulators and signing keychain), whatever a file says
   if (exclusiveStepOf(key) === 'apple') return 'an apple step runs on the mini only'
   // a step the project does not name is learned like one that says nothing about `remote` (`unnamedStep` has its needs)
-  const step = stepRuleOf(owner.name, owner.project.steps, key)
+  const step = stepRuleOf(owner.name, owner.project.steps, key, input.typed)
   if (!step) return `${owner.name}'s step "${kind}" is not named \`<project> <step>\``
   const stays = stayReason({ key, kind, step, pinnedHere: pin === name })
   if (stays !== null) return stays
@@ -1184,7 +1217,7 @@ export async function recordStepCost(
   // the caller read its git state where it stands: under a project not holding it, that commit is not the step's
   const cost = held === owner ? { ...measured, commit, branch, dirty } : measured
   // a worktree's step is stored under its project's name, so every lead's run teaches the same step
-  const name = stepNameOf(cost.name, cwd, owner?.name, Object.keys(owner?.project.steps ?? {}))
+  const name = stepNameOf(cost.name, cwd, owner?.name, declaredFor(projects, cost.name, cwd))
   const stored = await deps.uow.run(async ({ capacity }) => {
     const at = deps.clock.now()
     await capacity.recordStepCost({ ...cost, name, at, repo, cwd: cwd ?? null })
