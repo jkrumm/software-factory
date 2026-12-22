@@ -13,8 +13,21 @@ const FiledTextRow = z.object({
 })
 
 /** Of these Issues, what each was filed with: its title and the factory's facts notes, oldest first, a plan commit's amends included. */
-export async function readFiledTexts(sql: SQL, ids: readonly IssueId[]): Promise<Map<IssueId, FiledText>> {
+export async function readFiledTexts(
+  sql: SQL,
+  all: readonly IssueId[],
+  /** the title each Issue's row has now: an Issue filed under that very title is no reused key (`reusesKey`), so its notes are not read */
+  titles?: ReadonlyMap<IssueId, string>,
+): Promise<Map<IssueId, FiledText>> {
   const out = new Map<IssueId, { title: string; notes: string[] }>()
+  let ids = all
+  if (titles && ids.length > 0) {
+    const named: { id: string; title: string | null }[] =
+      await sql`SELECT id, title FROM factory.issues WHERE id IN ${sql([...ids])}`
+    for (const { id, title } of named)
+      if (title !== null && titles.get(id as IssueId) === title) out.set(id as IssueId, { title, notes: [] })
+    ids = ids.filter((id) => !out.has(id))
+  }
   if (ids.length === 0) return out
   const rows: unknown[] = await sql`
     SELECT e.issue_id, e.kind, e.actor, e.payload->>'title' AS title, 

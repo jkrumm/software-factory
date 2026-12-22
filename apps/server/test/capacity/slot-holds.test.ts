@@ -66,3 +66,21 @@ test('a holder that stops renewing is closed at the end of its lease, and one th
     'held "unit" in factory-1-1 at 12:00:00-12:00:30 (lease ended), 12:02:00-still held',
   ])
 })
+
+test('a call writes the rows it changed and leaves the others as they are', async () => {
+  const row = async (id: string) =>
+    (await world.db.sql`SELECT xmin::text AS x, seen_at, leased_until FROM factory.capacity_slots WHERE id = ${id}`)[0]
+  await ask('a', 'lint')
+  await ask('b', 'unit')
+  await ask('c', 'e2e')
+  const [a, c] = [await row('a'), await row('c')]
+  world.clock.set(after(5))
+  await ask('c', 'e2e')
+  // the waiter's own time moved (a waiter not seen for 15 s is dropped); the holder's row was not written
+  expect(await row('c')).toMatchObject({ seen_at: after(5) })
+  expect((await row('c'))?.x).not.toBe(c?.x)
+  expect(await row('a')).toEqual(a)
+  world.clock.set(after(20))
+  await ask('a', 'lint', true)
+  expect(await row('a')).toMatchObject({ leased_until: new Date(after(20).getTime() + SLOT_LEASE_MS) })
+})

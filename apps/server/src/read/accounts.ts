@@ -20,9 +20,14 @@ const iso = (at: Date | null): string | null => at?.toISOString() ?? null
 /** The newest reading of each account, in the shape the cards carry. */
 export async function readAccounts(sql: SQL, now: Date): Promise<ReadAccountQuota[]> {
   const rows: ReadingRow[] = await sql`
-    SELECT DISTINCT ON (account) account, sampled_at, bulk_open, bulk_position, bulk_reason, five_hour_used, weekly_used,
-      five_hour_resets_at, weekly_resets_at, exhausted_until
-    FROM factory.capacity_readings ORDER BY account, id DESC`
+    WITH RECURSIVE newest AS (
+      (SELECT account, id FROM factory.capacity_readings ORDER BY account, id DESC LIMIT 1)
+      UNION ALL
+      SELECT n.account, n.id FROM newest m CROSS JOIN LATERAL (
+        SELECT r.account, r.id FROM factory.capacity_readings r WHERE r.account > m.account ORDER BY r.account, r.id DESC LIMIT 1) n)
+    SELECT r.account, r.sampled_at, r.bulk_open, r.bulk_position, r.bulk_reason, r.five_hour_used, r.weekly_used,
+      r.five_hour_resets_at, r.weekly_resets_at, r.exhausted_until
+    FROM newest JOIN factory.capacity_readings r ON r.id = newest.id ORDER BY r.account`
   const accounts = rows.map((row) => {
     // the capacity domain's `isFresh`, which `read/` may not import: it admits while the sample is not stale
     const tier = freshnessOf(row.sampled_at === null ? null : (now.getTime() - row.sampled_at.getTime()) / 1000)

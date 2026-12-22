@@ -16,6 +16,7 @@ import { knownBlobs } from '../../src/domains/planning/folder.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
+import { defaultProject } from '@software-factory/contract/project'
 import { startWorld, value } from './support.ts'
 
 const at = new Date('2026-12-06T10:00:00Z')
@@ -385,4 +386,49 @@ test('a plan stored without its title or about is read again once: its blob is n
   expect(knownBlobs([{ ...plan, title: null }], [])).toEqual(new Map())
   expect(knownBlobs([{ ...plan, about: null }], [])).toEqual(new Map())
   expect(knownBlobs([{ ...plan, name: null }], [])).toEqual(new Map([['docs/plan/change/plan.md', 'blob-1']]))
+})
+
+test('the kept plan rows and projects follow every write, and an unchanged project is written at most once a minute', async () => {
+  const db = await startTestCluster()
+  try {
+    await migrate(db.sql, await loadMigrations())
+    const store = postgresPlanningStore(db.sql)
+    expect(await store.planRows()).toEqual([])
+    await store.savePlanRow(row)
+    expect(await store.planRows()).toEqual([row])
+    // the same time, another blob: only the content tells the two apart
+    await store.savePlanRow({ ...row, blob: 'row-blob-2', facts: { why: 'since' } })
+    expect(await store.planRows()).toMatchObject([{ blob: 'row-blob-2', facts: { why: 'since' } }])
+    await store.removePlanRow({ project: 'sample', key: 'ch-one' })
+    expect(await store.planRows()).toEqual([])
+
+    const seed = {
+      name: 'sample',
+      repo: '/w/sample',
+      source: 'defaults' as const,
+      project: defaultProject('sample'),
+      projectSha: null,
+      projectError: null,
+      projectWarnings: [],
+      plan: null,
+      planSha: null,
+      planError: null,
+      planWarnings: [],
+      branch: 'main',
+      syncedAt: at,
+    }
+    const after = (ms: number) => new Date(at.getTime() + ms)
+    const written = async () => (await db.sql`SELECT xmin::text AS x, synced_at FROM factory.planning_projects`)[0]
+    await store.saveProject(seed)
+    const first = await written()
+    await store.saveProject({ ...seed, syncedAt: after(10_000) })
+    expect(await written()).toEqual(first)
+    expect(await store.projects()).toMatchObject([{ projectWarnings: [], syncedAt: at }])
+    await store.saveProject({ ...seed, projectWarnings: ['clamped'], syncedAt: after(20_000) })
+    expect(await store.projects()).toMatchObject([{ projectWarnings: ['clamped'] }])
+    await store.saveProject({ ...seed, projectWarnings: ['clamped'], syncedAt: after(90_000) })
+    expect((await store.projects())[0]?.syncedAt).toEqual(after(90_000))
+  } finally {
+    await db.stop()
+  }
 })

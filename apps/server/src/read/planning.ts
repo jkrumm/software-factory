@@ -96,7 +96,7 @@ export function readIssues(tx: SQL): IssueReads {
       )
     },
 
-    filedTextsOf: (ids) => readFiledTexts(tx, ids),
+    filedTextsOf: (ids, titles) => readFiledTexts(tx, ids, titles),
 
     async outcomesOf(ids) {
       if (ids.length === 0) return new Map()

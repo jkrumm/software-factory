@@ -155,7 +155,15 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
   const chunks = chunksOf(await stores.planning.plans())
   const named = new Set(plans.flatMap(({ project, plan }) => plan.rows.map((row) => `${project}:${row.key}`)))
   const filedClosed = [...filed].flatMap(([ref, id]) => (named.has(ref) && states.get(id) === 'closed' ? [id] : []))
-  const filedTexts = await stores.reads.filedTextsOf(filedClosed)
+  const titles = new Map(
+    plans.flatMap(({ project, plan }) =>
+      plan.rows.flatMap((row) => {
+        const id = filed.get(`${project}:${row.key}`)
+        return id ? [[id, row.title ?? row.key] as const] : []
+      }),
+    ),
+  )
+  const filedTexts = await stores.reads.filedTextsOf(filedClosed, titles)
   const statuses = rowStatuses({
     plans,
     projects: new Set(projects.map((p) => p.name)),

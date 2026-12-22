@@ -4,11 +4,18 @@ import * as z from 'zod'
 import { GateOption } from '@software-factory/contract'
 import { type Edge, type EdgeEvent, type EdgeSource, foldEdges } from '../../domains/planning/chain.ts'
 import { PlanFile } from '../../domains/planning/plan.ts'
-import { GATE_ANSWERERS, GATE_KINDS, PLAN_EVENT_KINDS, type PlanningGate } from '../../domains/planning/plan-tables.ts'
+import {
+  GATE_ANSWERERS,
+  GATE_KINDS,
+  PLAN_EVENT_KINDS,
+  type PlanningGate,
+  type PlanRowRecord,
+} from '../../domains/planning/plan-tables.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { StoredProjectFile } from '@software-factory/contract/project'
 import type { FileError, StoredProject } from '../../domains/planning/sync.ts'
 import { type IssueId, issueId } from '../../kernel/ids.ts'
+import { whileUnchanged } from './unchanged.ts'
 import { SPEC_APPROVED_SQL } from '../../kernel/spec-approval.ts'
 
 const FileErrorColumn = z.object({ message: z.string(), sha: z.string().nullable() })
@@ -168,12 +175,29 @@ const idOf = (text: string): IssueId => {
   return issueId(n)
 }
 
+async function planRowsOf(tx: SQL, project?: string, plan?: string): Promise<PlanRowRecord[]> {
+  const rows: unknown[] = await tx`
+      SELECT * FROM factory.plan_rows
+      WHERE ${project === undefined ? tx`true` : tx`project = ${project}`}
+        AND ${plan === undefined ? tx`true` : tx`plan = ${plan}`} ORDER BY project, key`
+  return rows.map((raw) => {
+    const { parse_error, synced_at, ...row } = PlanRowsRow.parse(raw)
+    return { ...row, parseError: parse_error, syncedAt: synced_at }
+  })
+}
+
+const everyPlanRow = whileUnchanged('factory.plan_rows', (tx) => planRowsOf(tx))
+
+const everyProject = whileUnchanged('factory.planning_projects', async (tx) => {
+  const rows: unknown[] = await tx`SELECT * FROM factory.planning_projects ORDER BY name`
+  return rows.map(projectOf)
+})
+
 /** Planning's tables on one transaction's connection. */
 export function postgresPlanningStore(tx: SQL): PlanningStore {
   return {
     async projects() {
-      const rows: unknown[] = await tx`SELECT * FROM factory.planning_projects ORDER BY name`
-      return rows.map(projectOf)
+      return everyProject(tx)
     },
 
     async saveProject(project) {
@@ -191,7 +215,13 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
           project_sha = EXCLUDED.project_sha, project_error = EXCLUDED.project_error, project_warnings = EXCLUDED.project_warnings,
           plan = EXCLUDED.plan,
           plan_sha = EXCLUDED.plan_sha, plan_error = EXCLUDED.plan_error, plan_warnings = EXCLUDED.plan_warnings,
-          branch = EXCLUDED.branch, synced_at = EXCLUDED.synced_at`
+          branch = EXCLUDED.branch, synced_at = EXCLUDED.synced_at
+        WHERE (planning_projects.repo, planning_projects.source, planning_projects.project, planning_projects.project_sha,
+            planning_projects.project_error, planning_projects.project_warnings, planning_projects.plan, planning_projects.plan_sha,
+            planning_projects.plan_error, planning_projects.plan_warnings, planning_projects.branch)
+          IS DISTINCT FROM (EXCLUDED.repo, EXCLUDED.source, EXCLUDED.project, EXCLUDED.project_sha, EXCLUDED.project_error,
+            EXCLUDED.project_warnings, EXCLUDED.plan, EXCLUDED.plan_sha, EXCLUDED.plan_error, EXCLUDED.plan_warnings, EXCLUDED.branch)
+          OR planning_projects.synced_at IS NULL OR planning_projects.synced_at <= EXCLUDED.synced_at - interval '1 minute'`
     },
 
     async removeProject(name) {
@@ -493,14 +523,7 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
     },
 
     async planRows(project, plan) {
-      const rows: unknown[] = await tx`
-        SELECT * FROM factory.plan_rows
-        WHERE ${project === undefined ? tx`true` : tx`project = ${project}`}
-          AND ${plan === undefined ? tx`true` : tx`plan = ${plan}`} ORDER BY project, key`
-      return rows.map((raw) => {
-        const { parse_error, synced_at, ...row } = PlanRowsRow.parse(raw)
-        return { ...row, parseError: parse_error, syncedAt: synced_at }
-      })
+      return project === undefined && plan === undefined ? everyPlanRow(tx) : planRowsOf(tx, project, plan)
     },
 
     async savePlanRow(row) {

@@ -122,6 +122,7 @@ async function reusedRows(
   const texts = await readFiledTexts(
     sql,
     closed.map((row) => row.id as IssueId),
+    new Map(mine.map(({ row, id }) => [id, row.title ?? row.key] as const)),
   )
   return new Set(
     mine.flatMap(({ ref, row, id }) => {
