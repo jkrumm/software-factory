@@ -45,6 +45,49 @@ interface Listed {
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 
+/** Blob texts kept in memory, by object id: a blob never changes under its id. */
+const MAX_KEPT_BLOBS = 512
+
+/** What git answered of a repo while its ref files stood as `stamp` says. Only answers are kept, never a failure. */
+interface SeenRepo {
+  stamp: string
+  branch?: Promise<{ branch: string | null; sure: boolean }>
+  commit?: string
+  /** `project.yaml` is on the default branch */
+  hasFile?: boolean
+  listed?: { commit: string; files: Listed[] }
+  ahead?: boolean
+}
+
+/** The files git rewrites when the default branch, or which branch is the default, changes: loose refs, `packed-refs`, a reftable's list. */
+const REF_FILES = [
+  'packed-refs',
+  'reftable/tables.list',
+  'refs/remotes/origin/HEAD',
+  'refs/remotes/origin/main',
+  'refs/remotes/origin/master',
+  'refs/heads/main',
+  'refs/heads/master',
+]
+
+/**
+ * Inode, size and change time of the ref files. Git replaces a ref file by a rename, so a moved ref is always a new inode.
+ * Null where none can be read (`.git` is a file, a bare repo): nothing would say that a ref moved, so nothing is kept.
+ */
+async function refStamp(repo: string, branch: string | null): Promise<string | null> {
+  const own = `refs/remotes/${branch}`
+  const files = branch === null || REF_FILES.includes(own) ? REF_FILES : [...REF_FILES, own]
+  const marks = await Promise.all(
+    files.map((file) =>
+      stat(join(repo, '.git', file), { bigint: true }).then(
+        (s) => `${s.ino}.${s.size}.${s.mtimeNs}`,
+        () => '-',
+      ),
+    ),
+  )
+  return marks.every((mark) => mark === '-') ? null : marks.join('|')
+}
+
 export { parseYamlText }
 
 /** The text of one blob a sync stored (a plan's `plan.md`), as the repo holds it. */
@@ -73,8 +116,22 @@ export const gitBlobText =
  * checked out, an edit not committed, or a checkout that is behind is not what the factory runs on.
  */
 export function gitProjectSource(options: GitProjectsOptions): ProjectSource & BranchProjectFiles {
-  /** Each repo's default branch, asked once per pass: discover() starts a pass, so every read after it sees the same answer. */
-  const branches = new Map<string, Promise<string | null>>()
+  /** What git said of each repo, for as long as its ref files are the same: an unchanged repo costs no process. */
+  const seen = new Map<string, SeenRepo>()
+  /** the default branch each repo had last, so its own ref file is in the stamp whatever its name is */
+  const lastBranch = new Map<string, string>()
+  const blobs = new Map<string, string>()
+
+  async function seenOf(repo: string): Promise<SeenRepo> {
+    // taken before git is asked: a ref that moves meanwhile leaves an old stamp, so the next pass asks again
+    const stamp = await refStamp(repo, lastBranch.get(repo) ?? null)
+    if (stamp === null) return { stamp: '' }
+    const kept = seen.get(repo)
+    if (kept?.stamp === stamp) return kept
+    const fresh: SeenRepo = { stamp }
+    seen.set(repo, fresh)
+    return fresh
+  }
 
   const git = async (
     repo: string,
@@ -104,10 +161,14 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
       `git ${what} in ${repo}: ${r.timedOut ? 'timed out' : firstLine(r.stderr)}`,
     )
 
-  /** `origin/HEAD`'s branch, else the first of main and master that exists on the remote, then locally. */
-  async function findDefaultBranch(repo: string): Promise<string | null> {
+  /**
+   * `origin/HEAD`'s branch, else the first of main and master that exists on the remote, then locally. Not `sure` when
+   * there is none or a call before it ran out of time: that answer serves this pass and is not kept.
+   */
+  async function findDefaultBranch(repo: string): Promise<{ branch: string | null; sure: boolean }> {
     const head = await git(repo, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
-    if (head.code === 0 && head.stdout.trim()) return head.stdout.trim()
+    if (head.code === 0 && head.stdout.trim()) return { branch: head.stdout.trim(), sure: true }
+    let sure = !head.timedOut
     for (const ref of [
       'refs/remotes/origin/main',
       'refs/remotes/origin/master',
@@ -115,17 +176,42 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
       'refs/heads/master',
     ]) {
       const found = await git(repo, ['rev-parse', '--verify', '--quiet', ref])
-      if (found.code === 0) return ref.replace(/^refs\/(remotes|heads)\//, '')
+      if (found.code === 0) return { branch: ref.replace(/^refs\/(remotes|heads)\//, ''), sure }
+      sure &&= !found.timedOut
     }
-    return null
+    return { branch: null, sure: false }
   }
 
-  function defaultBranch(repo: string): Promise<string | null> {
-    const known = branches.get(repo)
-    if (known) return known
-    const found = findDefaultBranch(repo)
-    branches.set(repo, found)
-    return found
+  async function defaultBranch(repo: string, at: SeenRepo): Promise<string | null> {
+    // a pass that was stopped rejects: that is no answer to keep
+    at.branch ??= findDefaultBranch(repo).catch((error: unknown) => {
+      delete at.branch
+      throw error
+    })
+    const { branch, sure } = await at.branch
+    if (!sure) {
+      delete at.branch
+      seen.delete(repo)
+    }
+    if (branch !== null && lastBranch.get(repo) !== branch) {
+      lastBranch.set(repo, branch)
+      if (!REF_FILES.includes(`refs/remotes/${branch}`)) seen.delete(repo)
+    }
+    return branch
+  }
+
+  async function blobText(
+    repo: string,
+    blob: string,
+  ): Promise<{ code: number; stdout: string; stderr: string; timedOut: boolean }> {
+    const kept = blobs.get(blob)
+    if (kept !== undefined) return { code: 0, stdout: kept, stderr: '', timedOut: false }
+    const done = await git(repo, ['cat-file', 'blob', blob])
+    if (done.code === 0) {
+      if (blobs.size >= MAX_KEPT_BLOBS) blobs.delete(blobs.keys().next().value ?? '')
+      blobs.set(blob, done.stdout)
+    }
+    return done
   }
 
   /**
@@ -166,7 +252,7 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
     if (Number(entry.size) > file.max) {
       return ok({ state: 'unreadable', sha: entry.blob, message: `${file.path} is larger than ${file.max} bytes` })
     }
-    const blob = await git(repo, ['cat-file', 'blob', entry.blob])
+    const blob = await blobText(repo, entry.blob)
     if (blob.code !== 0) return err(failure(repo, 'cat-file blob', blob))
     const sha = sha256(blob.stdout)
     const parsed = parseYamlText(blob.stdout)
@@ -195,7 +281,7 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
         const message = `${size} bytes, at most ${PLAN_LIMITS.maxRowFileBytes} per file`
         files.push({ ...file, state: 'unreadable', message })
       } else {
-        const text = await git(repo, ['cat-file', 'blob', blob])
+        const text = await blobText(repo, blob)
         if (text.code !== 0) return err(failure(repo, 'cat-file blob', text))
         files.push({ ...file, state: 'text', text: text.stdout })
       }
@@ -227,25 +313,33 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
 
   /**
    * Whether the repo is the one the server was built from and its `project.yaml` was last changed by a commit the
-   * running release does not hold. Any answer git cannot give is no.
+   * running release does not hold. Any answer git cannot give is no; null when git ran out of time, which says nothing to keep.
    */
-  async function aheadOfRelease(repo: string, branch: string): Promise<boolean> {
+  async function aheadOfRelease(repo: string, branch: string): Promise<boolean | null> {
     const release = options.release
     // a full sha only: `dev` (a server with no sha of its own) could name a branch
     if (!release || !/^[0-9a-f]{40}$/.test(release)) return false
-    if ((await git(repo, ['cat-file', '-e', `${release}^{commit}`])).code !== 0) return false
+    const held = await git(repo, ['cat-file', '-e', `${release}^{commit}`])
+    if (held.timedOut) return null
+    if (held.code !== 0) return false
     const changed = await git(repo, ['rev-list', '-1', branch, '--', PROJECT_FILE.path])
+    if (changed.timedOut) return null
     const sha = changed.stdout.trim()
     if (changed.code !== 0 || !sha) return false
-    return (await git(repo, ['merge-base', '--is-ancestor', sha, release])).code === 1
+    const ancestor = await git(repo, ['merge-base', '--is-ancestor', sha, release])
+    return ancestor.timedOut ? null : ancestor.code === 1
   }
 
   /** Whether a repo has a project file the factory reads: one committed on its default branch, or a host-local one. */
   async function hasProjectFile(path: string, directory: string): Promise<boolean> {
-    const branch = await defaultBranch(path)
+    const at = await seenOf(path)
+    const branch = await defaultBranch(path, at)
     if (branch) {
-      const file = await git(path, ['ls-tree', branch, '--', PROJECT_FILE.path])
-      if (file.code === 0 && file.stdout.trim()) return true
+      if (at.hasFile === undefined) {
+        const file = await git(path, ['ls-tree', branch, '--', PROJECT_FILE.path])
+        if (file.code === 0) at.hasFile = file.stdout.trim() !== ''
+      }
+      if (at.hasFile) return true
     }
     return (await readLocal(directory)).state !== 'absent'
   }
@@ -289,7 +383,6 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
     },
 
     async discover() {
-      branches.clear()
       const found: RepoRef[] = []
       for (const root of options.roots) {
         // By name: the directory order is the filesystem's, and every list the sync makes follows this one.
@@ -338,15 +431,23 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
 
     async read(repo, { fetch, known }) {
       if (fetch) await git(repo.path, ['fetch', '--quiet', 'origin'])
-      const branch = await defaultBranch(repo.path)
+      const at = await seenOf(repo.path)
+      const branch = await defaultBranch(repo.path, at)
       if (!branch)
         return err(portError('gone', `${repo.path}: no default branch to read (no origin/HEAD, main or master)`))
       // one commit and one listing for the three files: every read of this repo comes from the same tree
-      const head = await git(repo.path, ['rev-parse', '--verify', `${branch}^{commit}`])
-      if (head.code !== 0) return err(failure(repo.path, `rev-parse ${branch}`, head))
-      const commit = head.stdout.trim()
-      const listed = await listFiles(repo.path, commit, [PROJECT_FILE.path, PLAN_FILE.path, PLAN_FOLDER_PREFIX])
+      if (at.commit === undefined) {
+        const head = await git(repo.path, ['rev-parse', '--verify', `${branch}^{commit}`])
+        if (head.code !== 0) return err(failure(repo.path, `rev-parse ${branch}`, head))
+        at.commit = head.stdout.trim()
+      }
+      const commit = at.commit
+      const listed =
+        at.listed?.commit === commit
+          ? ok(at.listed.files)
+          : await listFiles(repo.path, commit, [PROJECT_FILE.path, PLAN_FILE.path, PLAN_FOLDER_PREFIX])
       if (!listed.ok) return listed
+      at.listed = { commit, files: listed.value }
       const project = await readListedFile(repo.path, listed.value, PROJECT_FILE)
       if (!project.ok) return project
       const plan = await readListedFile(repo.path, listed.value, PLAN_FILE)
@@ -359,7 +460,7 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
         hostFile: await readLocal(repo.directory),
         plan: plan.value,
         folder: folder.value,
-        ...(project.value.state !== 'absent' && (await aheadOfRelease(repo.path, branch))
+        ...(project.value.state !== 'absent' && (at.ahead ??= (await aheadOfRelease(repo.path, branch)) ?? undefined)
           ? { projectAheadOfRelease: true }
           : {}),
       }

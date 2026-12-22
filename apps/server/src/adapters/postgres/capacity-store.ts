@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { PLACES_MERGES } from '../../domains/capacity/places.ts'
@@ -225,13 +226,18 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       // An account the API-error path marked (a lead's turn ended on a 401) is not signed in whatever the picker says, until
       // the owner's login Errand closes: it takes no new lead, so `open` and `auth_ok` are false while the mark is open.
       const rows: unknown[] = await tx`
-        SELECT DISTINCT ON (r.account) r.account, r.read_at, r.sampled_at, r.enabled, r.auth_ok,
+        WITH RECURSIVE newest AS (
+          (SELECT account, id FROM factory.capacity_readings ORDER BY account, id DESC LIMIT 1)
+          UNION ALL
+          SELECT n.account, n.id FROM newest m CROSS JOIN LATERAL (
+            SELECT x.account, x.id FROM factory.capacity_readings x WHERE x.account > m.account ORDER BY x.account, x.id DESC LIMIT 1) n)
+        SELECT r.account, r.read_at, r.sampled_at, r.enabled, r.auth_ok,
           r.five_hour_used, r.weekly_used, r.five_hour_resets_at, r.weekly_resets_at, r.exhausted_until,
           r.bulk_open, r.bulk_position, r.bulk_reason, r.closed_why, r.opens_at, r.wall_reset_at,
           EXISTS (
             SELECT 1 FROM factory.account_auth_marks m WHERE m.account = r.account AND m.cleared_at IS NULL
           ) AS auth_marked
-        FROM factory.capacity_readings r ORDER BY r.account, r.id DESC`
+        FROM newest JOIN factory.capacity_readings r ON r.id = newest.id ORDER BY r.account`
       return rows.map((raw): AccountReading => {
         const r = ReadingRow.parse(raw)
         const open = r.bulk_open && !r.auth_marked
@@ -448,8 +454,19 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async saveSlots(rows, at) {
       // The table holds a handful of rows, all rewritten under the capacity lock.
-      await tx`DELETE FROM factory.capacity_slots`
+      const stored = new Map(
+        ((await tx`SELECT * FROM factory.capacity_slots`) as unknown[]).map((raw) => {
+          const r = SlotDbRow.parse(raw)
+          return [r.id, r] as const
+        }),
+      )
+      const kept = new Set(rows.map((r) => r.id))
+      const gone = [...stored.keys()].filter((id) => !kept.has(id))
+      if (gone.length > 0) await tx`DELETE FROM factory.capacity_slots WHERE id = ANY(${tx.array(gone, 'TEXT')})`
       for (const r of rows) {
+        const before = stored.get(r.id)
+        if (before && sameSlot(before, r)) continue
+        if (before) await tx`DELETE FROM factory.capacity_slots WHERE id = ${r.id}`
         await tx`
           INSERT INTO factory.capacity_slots (id, name, requested_at, seen_at, slot, leased_until, granted_at, run_ms, rss_mib,
              peak_rss_mib, why, cwd, passed_at, passed_by, why_kind, wait_split, host)
@@ -893,3 +910,44 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     },
   }
 }
+
+/** Whether the stored row already says what `row` says: a touch of one waiter leaves every other row alone. */
+const sameSlot = (stored: z.output<typeof SlotDbRow>, row: SlotRow): boolean =>
+  isDeepStrictEqual(
+    [
+      stored.name,
+      stored.requested_at,
+      stored.seen_at,
+      stored.slot,
+      stored.leased_until,
+      stored.granted_at,
+      stored.run_ms,
+      stored.rss_mib,
+      stored.peak_rss_mib,
+      stored.why,
+      stored.cwd,
+      stored.passed_at,
+      stored.passed_by,
+      stored.why_kind,
+      stored.wait_split,
+      stored.host,
+    ],
+    [
+      row.name,
+      row.requestedAt,
+      row.seenAt,
+      row.slot,
+      row.leasedUntil,
+      row.grantedAt,
+      row.runMs,
+      row.rssMib,
+      row.peakRssMib,
+      row.why,
+      row.cwd,
+      row.passedAt,
+      row.passedBy,
+      row.whyKind,
+      row.waitSplit,
+      row.host ?? null,
+    ],
+  )

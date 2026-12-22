@@ -124,6 +124,7 @@ export function composePlanning(input: {
     sysctlBin: settings.sysctlBin,
     minSampleMs: settings.memorySampleMs,
     minRateWindowMs: settings.memoryRateWindowMs,
+    loadKeepMs: 1_000,
   })
   const capacity = {
     ...writes,

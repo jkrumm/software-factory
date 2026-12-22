@@ -249,7 +249,7 @@ export interface IssueReads {
   /** of these Issues, which exist and which are closed */
   statesOf(ids: readonly IssueId[]): Promise<Map<IssueId, 'open' | 'closed'>>
   /** of these Issues, what each was filed with (`FiledText`); an unknown Issue is absent */
-  filedTextsOf(ids: readonly IssueId[]): Promise<Map<IssueId, FiledText>>
+  filedTextsOf(ids: readonly IssueId[], titles?: ReadonlyMap<IssueId, string>): Promise<Map<IssueId, FiledText>>
   /** of these Issues, how each closed: `done`, `healed`, `dropped` or `cancelled` (an Issue that is not closed is absent) */
   outcomesOf(ids: readonly IssueId[]): Promise<Map<IssueId, string>>
   /** of these Issues, when each closed (an Issue that is not closed is absent) */

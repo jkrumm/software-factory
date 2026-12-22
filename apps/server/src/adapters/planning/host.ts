@@ -18,6 +18,8 @@ export interface HostOptions {
   minSampleMs: number
   /** the rate is taken against the newest sample at least this old; absent or 0: against the last sample (the host loop's minute samples) */
   minRateWindowMs?: number
+  /** the load average is read again after this long (the kernel works it out every 5 s); absent or 0: on every call */
+  loadKeepMs?: number
   timeoutMs?: number
   now?: () => number
   /** a path on the volume the worktrees live on (disk is read there); absent: the home directory */
@@ -47,6 +49,9 @@ export function hostReader(options: HostOptions): HostReader {
   // the baseline of the rate (the newest sample at least minRateWindowMs old, or the last sample when that is 0) and the younger ones after it
   let history: SwapSample[] = []
   let reading: MemoryReading | null = null
+
+  let ram: number | null = null
+  let loadRead: { at: number; value: number } | null = null
 
   const sysctl = async (name: string): Promise<Result<string, PortError>> => {
     try {
@@ -100,11 +105,15 @@ export function hostReader(options: HostOptions): HostReader {
     },
 
     async ramMib() {
+      // the RAM of a running machine does not change
+      if (ram !== null) return ok(ram)
       const text = await sysctl('hw.memsize')
       if (!text.ok) return text
       const bytes = count('hw.memsize', text.value)
       if (!bytes.ok) return bytes
-      return bytes.value > 0 ? ok(Math.round(bytes.value / MIB)) : err(portError('unreadable', 'hw.memsize is 0'))
+      if (bytes.value <= 0) return err(portError('unreadable', 'hw.memsize is 0'))
+      ram = Math.round(bytes.value / MIB)
+      return ok(ram)
     },
 
     async uptimeMs() {
@@ -128,11 +137,15 @@ export function hostReader(options: HostOptions): HostReader {
     },
 
     async load() {
+      if (loadRead && now() - loadRead.at < (options.loadKeepMs ?? 0)) return ok(loadRead.value)
       // `vm.loadavg` is `{ 1.20 3.40 5.60 }`: read through the same tool as the memory, so a scenario's fake host
       // decides the load and the real machine's cannot make a test fail. Where sysctl has no such key, the OS call.
       const text = await sysctl('vm.loadavg')
       const one = text.ok ? Number(/\{?\s*([\d.]+)/.exec(text.value)?.[1]) : Number.NaN
-      if (Number.isFinite(one)) return ok(one)
+      if (Number.isFinite(one)) {
+        loadRead = { at: now(), value: one }
+        return ok(one)
+      }
       const fallback = loadavg()[0]
       return fallback === undefined ? err(portError('unreadable', 'no load average')) : ok(fallback)
     },

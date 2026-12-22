@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gitProjectSource } from '../../src/adapters/planning/git-projects.ts'
-import { runProcess, type Run } from '../../src/adapters/process.ts'
+import { EXIT_TIMEOUT, runProcess, type Run } from '../../src/adapters/process.ts'
 import { MAX_PROJECT_BYTES } from '@software-factory/contract/project'
 import { value } from './support.ts'
 
@@ -95,7 +95,7 @@ describe('git processes per pass', () => {
   /** A repo of this block's own root, so the shared root the other cases list is unchanged. */
   const countedRepo = (name: string, files: Record<string, string>) => repoAt(counts, name, files)
 
-  test('an unchanged repo costs at most 6 git processes for discover and read, and 4 for read once discover ran', async () => {
+  test('an unchanged repo costs no git process for discover and read', async () => {
     const path = await withOrigin(
       await countedRepo('counted', {
         'project.yaml': 'apiVersion: factory/v2\nname: counted\n',
@@ -121,9 +121,83 @@ describe('git processes per pass', () => {
     value(await source.read(repoRef, { fetch: false, known }))
     const reading = counter.calls.length
 
-    expect(discovering).toBeGreaterThan(0)
-    expect(reading).toBeLessThanOrEqual(4)
-    expect(discovering + reading).toBeLessThanOrEqual(6)
+    expect(discovering + reading).toBe(0)
+  })
+
+  test('a moved ref is read again: a loose ref, a packed one, a branch with another name, a new default branch', async () => {
+    const path = await withOrigin(await countedRepo('moved', { 'project.yaml': 'name: one\n' }))
+    const source = gitProjectSource({ roots: [], allow: [path], timeoutMs: 20_000 })
+    const repoRef = only(value(await source.discover()))
+    const nameNow = async () => {
+      value(await source.discover())
+      const { project } = value(await source.read(repoRef, { fetch: false }))
+      return project.state === 'text' ? project.value : project.state
+    }
+    const commit = async (name: string) => {
+      await writeFile(join(path, 'project.yaml'), `name: ${name}\n`)
+      await git(path, 'commit', '-qam', name)
+    }
+    expect(await nameNow()).toEqual({ name: 'one' })
+    await commit('two')
+    expect(await nameNow()).toEqual({ name: 'one' })
+    await git(path, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    expect(await nameNow()).toEqual({ name: 'two' })
+    // packed: the loose file goes and packed-refs holds the ref
+    await commit('six')
+    await git(path, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    await git(path, 'pack-refs', '--all')
+    expect(await nameNow()).toEqual({ name: 'six' })
+    // only packed-refs moves: the ref is rewritten in place, no loose file ever stands
+    await commit('ten')
+    // the local commit moved refs/heads/main alone: origin still says six, and that answer is the kept one
+    expect(await nameNow()).toEqual({ name: 'six' })
+    const packed = join(path, '.git', 'packed-refs')
+    const head = (await git(path, 'rev-parse', 'HEAD')).trim()
+    const text = await Bun.file(packed).text()
+    await writeFile(`${packed}.new`, text.replace(/^[0-9a-f]{40}(?= refs\/remotes\/origin\/main$)/m, head))
+    await rename(`${packed}.new`, packed)
+    expect(await nameNow()).toEqual({ name: 'ten' })
+    // the default branch is one with a name of its own, and moves
+    await git(path, 'update-ref', 'refs/remotes/origin/trunk', 'HEAD')
+    await git(path, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk')
+    expect(await nameNow()).toEqual({ name: 'ten' })
+    await commit('new')
+    await git(path, 'update-ref', 'refs/remotes/origin/trunk', 'HEAD')
+    expect(await nameNow()).toEqual({ name: 'new' })
+  })
+
+  test('a repo whose ref files cannot be read keeps nothing: a worktree of another repo is asked on every pass', async () => {
+    const main = await countedRepo('main-tree', { 'project.yaml': 'name: one\n' })
+    const path = join(counts, 'linked-tree')
+    await git(main, 'worktree', 'add', '-q', '-b', 'linked', path)
+    const source = gitProjectSource({ roots: [], allow: [path], timeoutMs: 20_000 })
+    const nameNow = async () => {
+      const { project } = value(await source.read({ directory: 'linked-tree', path }, { fetch: false }))
+      return project.state === 'text' ? project.value : project.state
+    }
+    expect(await nameNow()).toEqual({ name: 'one' })
+    await writeFile(join(main, 'project.yaml'), 'name: two\n')
+    await git(main, 'commit', '-qam', 'two')
+    expect(await nameNow()).toEqual({ name: 'two' })
+  })
+
+  test('a git call that ran out of time is no answer to keep', async () => {
+    const path = await withOrigin(await countedRepo('slow', { 'project.yaml': 'name: slow\n' }))
+    const release = (await git(path, 'rev-parse', 'HEAD')).trim()
+    await writeFile(join(path, 'project.yaml'), 'name: newer\n')
+    await git(path, 'commit', '-qam', 'newer')
+    await git(path, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    let slow = true
+    const run: Run = async (cmd, timeoutMs, options) => {
+      const done = await runProcess(cmd, timeoutMs, options)
+      return slow && cmd.includes('rev-list') ? { ...done, exitCode: EXIT_TIMEOUT } : done
+    }
+    const source = gitProjectSource({ roots: [], allow: [path], timeoutMs: 20_000, release, run })
+    const ahead = async () =>
+      value(await source.read({ directory: 'slow', path }, { fetch: false })).projectAheadOfRelease ?? false
+    expect(await ahead()).toBe(false)
+    slow = false
+    expect(await ahead()).toBe(true)
   })
 
   test('a plan folder blob the sync already holds costs no cat-file', async () => {
@@ -149,7 +223,9 @@ describe('git processes per pass', () => {
     value(await source.read(repoRef, { fetch: false, known }))
     const knownCount = counter.calls.length - mid
 
-    expect(knownCount).toBe(unknown - 1)
+    // the listing and the blobs are kept from the first read
+    expect(unknown).toBe(0)
+    expect(knownCount).toBe(0)
   })
 
   test('the refusals of project.yaml and docs/plan.yaml are the ones they were: too large, a symlink, and an absent plan', async () => {

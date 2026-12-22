@@ -139,6 +139,14 @@ async function plansOf(sql: SQL): Promise<Map<string, { done: number; total: num
   const filedTexts = await readFiledTexts(
     sql,
     filed.flatMap((row) => (row.state === 'closed' ? [row.issue_id as IssueId] : [])),
+    new Map(
+      plans.flatMap((p) =>
+        p.rows.flatMap((row) => {
+          const own = filedBy.get(`${p.name}:${row.key}`)
+          return own ? [[own.issue_id as IssueId, row.title ?? row.key] as const] : []
+        }),
+      ),
+    ),
   )
   const closed = new Set(
     adopted.length === 0
