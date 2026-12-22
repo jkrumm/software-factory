@@ -312,8 +312,9 @@ describe('a member files, notes and cancels as itself (row tm-member-policy)', (
     expect(answer.status).toBe(200)
     const id = await idOf(answer)
     expect((await api.call(`/issues/${id}/note`, MEMBER, { text: 'see the drain' })).status).toBe(200)
-    expect((await api.call(`/issues/${id}/cancel`, MEMBER, { reason: 'a duplicate' })).status).toBe(200)
-    expect(await actorsOf(id)).toEqual([
+    const keeper = await idOf(await api(TOKENS.owner, { repo: 'app', title: 'Fold the drain, again' }))
+    expect((await api.call(`/issues/${id}/cancel`, MEMBER, { by: keeper })).status).toBe(200)
+    expect((await actorsOf(id)).slice(0, 3)).toEqual([
       ['filed', 'team:queue-manager'],
       ['noted', 'team:queue-manager'],
       ['cancelled', 'team:queue-manager'],
@@ -321,6 +322,24 @@ describe('a member files, notes and cancels as itself (row tm-member-policy)', (
     const [note] = await world.db
       .sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'noted'`
     expect(note).toEqual({ text: '> see the drain' })
+  })
+
+  test('the Queue Manager cancels only what a newer Issue replaces', async () => {
+    const api = filing()
+    const older = await idOf(await api(TOKENS.owner, { repo: 'app', title: 'Bump x to 1' }))
+    const newer = await idOf(await api(TOKENS.owner, { repo: 'app', title: 'Bump x to 2' }))
+    for (const [issue, body] of [
+      [older, { reason: 'not needed' }],
+      [older, { reason: 'shipped', shippedElsewhere: true }],
+      [newer, { by: older }],
+    ] as const) {
+      const refused = await api.call(`/issues/${issue}/cancel`, MEMBER, body)
+      expect(refused.status).toBe(403)
+      expect(((await refused.json()) as { error: string }).error).toContain('newer Issue replaces')
+    }
+    expect((await api.call(`/issues/${newer}/cancel`, TOKENS.owner, { reason: 'dropped' })).status).toBe(200)
+    expect((await api.call(`/issues/${older}/cancel`, MEMBER, { by: newer })).status).toBe(403)
+    expect(await actorsOf(older)).toEqual([['filed', 'owner']])
   })
 
   test("a member's note with a wake is 403 and records nothing", async () => {
@@ -346,16 +365,16 @@ describe('a member files, notes and cancels as itself (row tm-member-policy)', (
       return filed.value.issue.id
     }
     const unshipped = await fromRow('tm-row')
-    const refused = await api.call(`/issues/${unshipped}/cancel`, MEMBER, { reason: 'not needed' })
+    const keeper = await fromRow('tm-keeper')
+    const refused = await api.call(`/issues/${unshipped}/cancel`, MEMBER, { by: keeper })
     expect(refused.status).toBe(403)
     const body = (await refused.json()) as { code: string; error: string }
     expect(body.code).toBe('forbidden')
     expect(body.error).toContain('plan row software-factory:tm-row')
     expect(await actorsOf(unshipped)).toEqual([['filed', 'owner']])
-    expect(
-      (await api.call(`/issues/${unshipped}/cancel`, MEMBER, { reason: 'shipped by issue_9', shippedElsewhere: true }))
-        .status,
-    ).toBe(200)
+    expect((await api.call(`/issues/${unshipped}/cancel`, MEMBER, { by: keeper, shippedElsewhere: true })).status).toBe(
+      200,
+    )
     // the owner and his delegate cancel a plan row's Issue as before
     const owners = await fromRow('tm-other')
     expect((await api.call(`/issues/${owners}/cancel`, TOKENS.orchestrator, { reason: 'dropped' })).status).toBe(200)

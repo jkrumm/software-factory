@@ -6,7 +6,7 @@ import type { UnitOfWork } from './unit-of-work.ts'
 import { fence } from '../domains/intake/rules.ts'
 import { replay } from '../domains/work/machine.ts'
 import { type CollabActor, isMemberActor, type MemberActor, type OwnerActor } from '../kernel/events.ts'
-import type { IssueId } from '../kernel/ids.ts'
+import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { resolveSeat, type SeatRefused, type SeatRoles } from './seat.ts'
@@ -28,6 +28,8 @@ export interface CancelInput {
   shippedElsewhere?: boolean | undefined
   call?: string | undefined
   filer?: Filer | undefined
+  /** the Issue that keeps the work (`cancel --by`); the supersede itself is `cancelBy`'s */
+  by?: IssueId | undefined
 }
 
 /**
@@ -56,6 +58,10 @@ export async function cancelIn(
     },
     actor: input.actor,
   } as const
+  if (input.actor === 'team:queue-manager') {
+    const refused = await replacementRefused(work, input.issueId, input.by)
+    if (refused) return err({ kind: 'forbidden', detail: refused })
+  }
   if (isMemberActor(input.actor) && !input.shippedElsewhere) {
     const history = await work.history(input.issueId)
     if (!history) return err({ kind: 'unknown_issue', issueId: input.issueId })
@@ -68,6 +74,21 @@ export async function cancelIn(
     }
   }
   return recordIn(work, deps, { issueId: input.issueId, key: eventKey, event })
+}
+
+/** The Queue Manager cancels only what a newer Issue replaces; null when `by` is one. */
+async function replacementRefused(work: WorkStore, issue: IssueId, by: IssueId | undefined): Promise<string | null> {
+  const rule = 'the Queue Manager cancels only what a newer Issue replaces'
+  const n = issueNumber(issue)
+  if (by === undefined) return `${rule}: name it, factory issue cancel ${n} --by <newer Issue>`
+  if (issueNumber(by) <= issueNumber(issue)) return `${rule}: ${by} is not newer than ${issue}`
+  const history = await work.history(by)
+  // an unknown Issue is the supersede's to refuse
+  if (!history) return null
+  const { state, outcome } = replay(by, history)
+  if (state === 'closed' && (outcome === 'dropped' || outcome === 'cancelled'))
+    return `${rule}: ${by} is closed ${outcome} and replaces nothing`
+  return null
 }
 
 /** The plan row that filed an Issue (`project:key`, from its `filed` event's filer), or null when no plan row did. */

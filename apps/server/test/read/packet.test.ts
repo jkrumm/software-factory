@@ -200,7 +200,7 @@ describe('the Queue Manager packet of a busy day', () => {
   test('stays under the cap, each section under its own, and a cut says so', async () => {
     const packet = await build()
     expect(tokensOf(packet.text)).toBeLessThanOrEqual(PACKET_TOKEN_CAP)
-    expect(packet.sections.map((section) => section.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    expect(packet.sections.map((section) => section.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
     expect(packet.sections.reduce((sum, section) => sum + section.cap, 0)).toBe(PACKET_TOKEN_CAP)
     for (const section of packet.sections) expect(section.tokens).toBeLessThanOrEqual(section.cap)
     expect(packet.sections.some((section) => section.cut > 0)).toBe(true)

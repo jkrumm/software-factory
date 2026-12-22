@@ -68,6 +68,8 @@ function world() {
     /** null: never; 'now': an Issue is ready */
     lastReady: 'now' as Date | 'now' | null,
     room: true,
+    /** leads running against a lead aim of 4 */
+    leads: 1,
   }
   const deps: TeamLoopDeps = {
     uow: {
@@ -76,6 +78,8 @@ function world() {
           team: store,
           capacity: {
             latestReadings: async () => [reading({ readAt: clock.now(), sampledAt: clock.now(), open: facts.room })],
+            leadAim: async () => ({ target: 4, since: null }),
+            claims: async () => Array.from({ length: facts.leads }, () => ({}) as never),
           },
         }),
       inTransaction: () => false,
@@ -356,15 +360,29 @@ describe('the sweep', () => {
     expect(w.wakes()).toHaveLength(1)
   })
 
-  test('ready at zero for 60 minutes wakes once while an account has room', async () => {
+  test('ready at zero for 60 minutes wakes once while an account and the host have room', async () => {
     const w = world()
     w.facts.lastReady = new Date(START.getTime() - 59 * MINUTE)
     await w.run(MINUTE)
     expect(w.wakes()).toEqual([])
     await w.run(5 * HOUR)
     expect(w.wakes().map((wake) => wake.reason)).toEqual([
-      'nothing has been ready for 60 minutes while an account has room',
+      'nothing has been ready for 60 minutes while an account and the host have room: end the shift with a referral to planning',
     ])
+  })
+
+  test('ready at zero wakes once a day however often the queue runs dry again, and never on a full host', async () => {
+    const w = world()
+    w.facts.lastReady = new Date(START.getTime() - 61 * MINUTE)
+    await w.run(MINUTE)
+    w.facts.lastReady = new Date(START.getTime() - 60 * MINUTE)
+    await w.run(3 * HOUR)
+    expect(w.wakes()).toHaveLength(1)
+    const full = world()
+    full.facts.lastReady = null
+    full.facts.leads = 4
+    await full.run(3 * HOUR)
+    expect(full.wakes()).toEqual([])
   })
 
   test('no room, no wake', async () => {

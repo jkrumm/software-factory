@@ -19,7 +19,7 @@ import type { UnitOfWork } from '../unit-of-work.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export interface TeamLoopDeps {
-  uow: UnitOfWork<{ team: TeamStore; capacity: Pick<CapacityStore, 'latestReadings'> }>
+  uow: UnitOfWork<{ team: TeamStore; capacity: Pick<CapacityStore, 'latestReadings' | 'claims' | 'leadAim'> }>
   clock: Clock
   /** `config/team.json`: shifts a member may begin in a host-local day */
   wakesPerDay: number
@@ -62,7 +62,10 @@ export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<
     const candidates = eventWakes({ events, repeats, episodeGapMs: EPISODE_GAP_MS, filed, now })
     if (swept) {
       const accountHasRoom = (await capacity.latestReadings()).some((reading) => hasRoom(reading, now))
-      candidates.push(...sweepWakes({ ...swept, accountHasRoom, now }))
+      const aim = await capacity.leadAim()
+      // no aim stored yet says nothing about the host
+      const hostHasRoom = aim === null || (await capacity.claims()).length < aim.target
+      candidates.push(...sweepWakes({ ...swept, accountHasRoom, hostHasRoom, now }))
     }
     let woke = 0
     for (const candidate of candidates) {

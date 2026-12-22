@@ -16,7 +16,7 @@ export const ERRAND_AGAIN_MS = 48 * 3_600_000
 /** This many Issues of one finder or repo within `BURST_MS` are a burst. */
 const BURST_MIN = 3
 export const BURST_MS = 30 * 60_000
-/** Nothing ready for this long, while an account has room, is the queue running dry. */
+/** Nothing ready for this long, while an account and the host have room, is the queue running dry. */
 const READY_ZERO_MS = 60 * 60_000
 /** How far back an owner note or a failed shift still wakes: a first run does not wake on the whole record. */
 const RECENT_MS = 24 * 3_600_000
@@ -164,6 +164,8 @@ export function sweepWakes(input: {
   /** the last instant an Issue was ready; null when none ever was */
   lastReadyAt: Date | null
   accountHasRoom: boolean
+  /** the leads running are under the lead aim */
+  hostHasRoom: boolean
   now: Date
 }): WakeCandidate[] {
   const day = localDay(input.now)
@@ -172,11 +174,12 @@ export function sweepWakes(input: {
     reason: `${issue} has waited ${hours} hours with no act`,
   }))
   const dry = input.lastReadyAt === null || input.now.getTime() - input.lastReadyAt.getTime() >= READY_ZERO_MS
-  if (dry && input.accountHasRoom) {
+  if (dry && input.accountHasRoom && input.hostHasRoom) {
     wakes.push({
-      // one wake a day for one dry spell; the queue filling and running dry again is another
-      wake: `ready-zero:${day}:${input.lastReadyAt?.toISOString() ?? 'never'}`,
-      reason: 'nothing has been ready for 60 minutes while an account has room',
+      // once a day, however often the queue fills and runs dry again
+      wake: `ready-zero:${day}`,
+      reason:
+        'nothing has been ready for 60 minutes while an account and the host have room: end the shift with a referral to planning',
     })
   }
   return wakes

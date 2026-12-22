@@ -368,7 +368,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: staleWaitsPlain,
   },
   'read.packet': {
-    help: "A Markdown text of twelve sections, each capped (7,400 tokens in all, 4 characters a token): wake, since your last shift, flow now, stale waits, the owner's list, repeated Errands, blocked chain, horizon, capacity, team, your acts of 24 hours (reversed, stood: its Issue closed, pending: still open), owner notes. Sections not built yet say so. --since is an earlier shift's number or an ISO instant. A work repo contributes counts and ids, no words. --format plain prints the text; --all prints it past 8 KB.",
+    help: "A Markdown text of thirteen sections, each capped (7,400 tokens in all, 4 characters a token): wake, since your last shift, flow now, stale waits, the owner's list, repeated Errands, blocked chain, horizon, capacity, team, your acts of 24 hours (reversed, stood: its Issue closed, pending: still open), owner notes, queued Issues that are superseded, duplicate, shelved or old. Sections not built yet say so. --since is an earlier shift's number or an ISO instant. A work repo contributes counts and ids, no words. --format plain prints the text; --all prints it past 8 KB.",
     plain: (data) => (data as { text: string }).text.trimEnd(),
   },
   'read.letter': {

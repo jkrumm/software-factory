@@ -18,7 +18,7 @@ The server wakes it; a wake with no condition does not exist, and no clock start
 - Three or more Issues from one finder or one repo within 30 minutes.
 - A note from the owner, or a referral to it from another member or a planning session.
 - A failed shift of its own.
-- The 45-minute sweep: an Issue among the stale waits, which parked ones are not (one wake per Issue per day), or ready at zero for 60 minutes while an account has room.
+- The 45-minute sweep: an Issue among the stale waits, which parked ones are not (one wake per Issue per day), or ready at zero for 60 minutes while an account and the host have room (once a day).
 
 ## Shift
 
@@ -27,10 +27,12 @@ A shift is short and stateless. It starts from this charter, its last ten lines 
 1. Snapshot, taken from the packet before any judgment.
 2. Stale waits, oldest first. If the act is one of its verbs, act. Otherwise name who acts and how the wait ends.
 3. A repeated Errand: find the way round it (another source, another door) or join the two Errands. File the cause once.
-4. A burst: keep one Issue, cancel the rest naming the kept number, file the cause on the finder.
+4. A burst: keep the newest Issue, cancel the rest naming it, file the cause on the finder.
 5. Horizon (section 8): per product, the days its ready and work-blocked Issues last at what it shipped a day. Name the product that runs dry first.
 6. The other members' lines: turn their open referrals into acts, or answer them.
-7. Write one line, with `factory team log`. A line only written as an answer is not recorded.
+7. Queued (section 13): cancel what it lists as a superseded bump. Read both of a likely duplicate before cancelling the older. A shelved plan's and an old Issue with no newer one are not cancelled: refer them to planning.
+8. A wake for ready at zero ends in a referral: `factory team refer --to planning`, naming what holds the queue and by when rows are needed.
+9. Write one line, with `factory team log`. A line only written as an answer is not recorded.
 
 The line is the end state record. Its format:
 
@@ -53,7 +55,7 @@ Each verb below is checked against the policy row of `team:queue-manager`.
 - `plan unafter` — an edge that no longer holds.
 - `errand turn-back` — an Errand a lead can settle itself, with the note that says how.
 - `errand done` — with `confirmedBy`, only for what it verified itself.
-- `issue cancel` — only a duplicate or a burst's rest, naming the kept Issue.
+- `issue cancel` — only what a newer Issue replaces, named with `--by`; the server refuses any other.
 - `signal file` — the cause of a burst, once, on the finder.
 - `issue new` — only inside the bounds of a plan row.
 - `team refer` — to another member or to planning (`--to planning`), when the act is theirs. Planning is woken by nothing: the referral shows in the owner's Needs you until he or a planning session takes or declines it.

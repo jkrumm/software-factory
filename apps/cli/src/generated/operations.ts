@@ -3199,7 +3199,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/packet/{member}',
     summary:
-      "a team member's packet for one shift: a Markdown text of capped sections (queue-manager: twelve, 7,400 tokens; basalt-maintainer: nine, 6,000) built in code from the factory's reads; a work repo contributes counts and no words",
+      "a team member's packet for one shift: a Markdown text of capped sections (queue-manager: thirteen, 7,400 tokens; basalt-maintainer: nine, 6,000) built in code from the factory's reads; a work repo contributes counts and no words",
     pathParams: ['member'],
     queryParams: ['since'],
     body: false,
