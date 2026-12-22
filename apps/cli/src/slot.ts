@@ -72,6 +72,11 @@ const DEFAULT_SLOT_POLL_MS = 1_000
 /** The server lets a waiter lapse after 15 s, so the poll stays well inside that. */
 const MIN_SLOT_POLL_MS = 100
 const MAX_SLOT_POLL_MS = 5_000
+/** A waiter behind the first one asks this much less often: each ask sizes the whole line behind the capacity lock. */
+const BEHIND_POLL_FACTOR = 5
+/** The next ask of a queued caller: at the poll while first in line, else up to the longest poll. */
+export const queuedPollMs = (pollMs: number, ahead: number): number =>
+  ahead === 0 ? pollMs : Math.min(MAX_SLOT_POLL_MS, pollMs * BEHIND_POLL_FACTOR)
 /** The server refuses a longer `stays` (`SlotBody`). */
 const MAX_STAYS = 300
 /** The server refuses a longer slot name (`SlotBody`). */
@@ -303,7 +308,7 @@ async function acquire(input: {
     }
     if (input.stopped()) return 'stopped'
     if (Date.now() >= deadline) break
-    await sleep(pollMs)
+    await sleep(queuedPollMs(pollMs, answer.slot.ahead))
   }
   if (open) {
     io.err(`factory: no test slot within ${seconds}s; running without one (FACTORY_SLOT_OPEN=1)\n`)
