@@ -678,6 +678,7 @@ for more members); `make deploy` restarts the server when that file changed. Its
 
 The second member (charter `team/basalt-maintainer.md`), a shift in a tab: it runs while `FACTORY_TEAM` names `basalt-maintainer` too. No clock starts it.
 The `basalt-drift` loop wakes it (once a day, only for what moved: a quiet night writes no shift), as do a referral and `factory team refer --to basalt-maintainer`.
+A run while its budget parks it keeps its reasons for the first shift after the park; while it is paused they are not kept.
 Its packet marks each consumer whose basalt diff is not empty `explore`, and the shift sends one Haiku Explore subagent into each.
 
 - **Read the tab:** `Basalt Maintainer` (`team-basalt-maintainer`) exists only while a shift runs; it is closed once the line is written and nothing is due. `factory read team` and `factory read packet basalt-maintainer` are the record.

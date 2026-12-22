@@ -3,7 +3,7 @@ import { teamWakes } from '../../src/app/team-wakes.ts'
 import { loadTeamConfig } from '../../src/adapters/team/config.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
 import type { TeamStore } from '../../src/domains/team/ports.ts'
-import { parseTeamConfig } from '../../src/domains/team/wakes.ts'
+import { decideWake, parseTeamConfig } from '../../src/domains/team/wakes.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { memoryTeamStore } from '../support/team-memory-store.ts'
@@ -64,6 +64,31 @@ describe('enqueue', () => {
         w.wakes.enqueue({ member: 'basalt-maintainer', wake: 'sweep:stale-72h:2026-12-07', reason: 'a sweep' }),
       ),
     ).toBe('queued')
+  })
+
+  test('a kept wake is taken during a budget park and refused during a pause', () => {
+    const now = local(7, 9)
+    const park = {
+      key: key('day-parked', 1),
+      member: MEMBER,
+      at: now,
+      kind: 'day_parked' as const,
+      payload: { day: '2026-12-07', spent: 6, allowance: 5, until: local(8, 0).toISOString() },
+    }
+    const input = { member: MEMBER, wake: 'drift:1:0', reason: 'r', now, cap: 12, ownerTyping: false }
+    expect(decideWake([park], input)).toEqual({ outcome: 'refused', why: 'parked' })
+    expect(decideWake([park], { ...input, keptWhileParked: true }).outcome).toBe('folded')
+    const pause = {
+      key: key('pause', 2),
+      member: 'planner',
+      at: now,
+      kind: 'paused' as const,
+      payload: { target: MEMBER, reason: 'noisy', by: 'owner' },
+    }
+    expect(decideWake([park, pause], { ...input, keptWhileParked: true })).toEqual({
+      outcome: 'refused',
+      why: 'paused',
+    })
   })
 
   test('a paused member queues nothing; resumed, it queues again', async () => {

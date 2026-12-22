@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { pinOf, pinsOf, waiversOf } from '../../src/adapters/basalt/sources.ts'
-import { basaltDriftPass, type BasaltDriftDeps, type DriftProject } from '../../src/app/loops/basalt-drift.ts'
+import {
+  basaltDriftPass,
+  type BasaltDriftDeps,
+  type BasaltDriftWiring,
+  type DriftProject,
+  driftDepsOf,
+} from '../../src/app/loops/basalt-drift.ts'
+import { teamWakes } from '../../src/app/team-wakes.ts'
 import {
   dayOf,
   diffOf,
@@ -8,12 +15,15 @@ import {
   driftDue,
   hashOf,
   type LibraryState,
+  MAINTAINER,
   WAITING_MS,
 } from '../../src/domains/basalt/drift.ts'
 import type { ConsumerRead } from '../../src/domains/basalt/ports.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
+import { key } from '../../src/kernel/keys.ts'
 import { err, ok, portError, type Result } from '../../src/kernel/result.ts'
 import type { OpenBasaltIssue } from '../../src/read/basalt-issues.ts'
+import { memoryTeamStore } from '../support/team-memory-store.ts'
 
 /** The state of 5 December 2026: basalt-ui 3.13.0 (the seventh release that day), basalt-server 1.7.0, consumers pinned at 1.5.0, 1.5.1 and 1.6.0, 73 untagged of 78 waivers. */
 const AT = new Date('2026-12-06T08:00:00')
@@ -274,6 +284,48 @@ describe('the drift hash', () => {
     }
     expect(hashOf(a)).toBe(hashOf(b))
     expect(diffOf(a, b).changes).toEqual([])
+  })
+})
+
+describe('a run while the Maintainer is parked', () => {
+  test('its reasons reach the first shift after the park, though the picture has not moved since', async () => {
+    const l = lab()
+    const team = memoryTeamStore()
+    const wiring = {
+      clock: l.clock,
+      wakesPerDay: 12,
+      uow: {
+        run: async (work) =>
+          work({
+            team,
+            basalt: {
+              latest: async () => l.stored.at(-1) ?? null,
+              record: async (run: DriftRecord) => void l.stored.push(run),
+            },
+          } as never),
+        inTransaction: () => false,
+      },
+    } as Partial<BasaltDriftWiring> as BasaltDriftWiring
+    const real = driftDepsOf(wiring)
+    l.deps = { ...l.deps, latest: () => real.latest(), record: (run) => real.record(run) }
+    await pass(l)
+    const until = new Date('2026-12-07T00:00:00')
+    await team.append({
+      key: key('day-parked', MAINTAINER),
+      member: MAINTAINER,
+      at: l.clock.now(),
+      kind: 'day_parked',
+      payload: { day: dayOf(AT), spent: 6, allowance: 5, until: until.toISOString() },
+    })
+    l.npm['basalt-ui'] = '3.14.0'
+    await pass(l)
+    const wakes = teamWakes({ uow: wiring.uow, clock: l.clock, wakesPerDay: 12 })
+    expect(await wakes.next(MAINTAINER)).toEqual(ok(null))
+
+    l.clock.advance(until.getTime() - l.clock.now().getTime())
+    expect((await pass(l)).changed).toBe(false)
+    const next = await wakes.open(MAINTAINER)
+    expect(next.ok && next.value?.wakes.map((wake) => wake.reason)).toEqual(['basalt-ui 3.13.0 -> 3.14.0 on npm'])
   })
 })
 

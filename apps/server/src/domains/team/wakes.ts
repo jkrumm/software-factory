@@ -8,7 +8,8 @@ import { BUDGET, pausedBy, pauseState, shiftRunning, shiftStarts, type TeamEvent
  * The wake queue of a team member (row tm-wake-queue), as rules over the team record: nothing is stored beside the
  * events, and no model is called. A wake is a key and a reason; the key makes it idempotent. Every wake that arrives is
  * pending until a shift takes it (`shift_started.wakes`), and a shift takes all that are pending, so reasons that arrive
- * while a shift runs, while the owner types or past the day's cap are listed together in the next shift's packet.
+ * while a shift runs, while the owner types or past the day's cap are listed together in the next shift's packet. A
+ * paused or budget-parked member takes none, bar a budget park's `keptWhileParked` wakes.
  */
 
 /** `config/team.json`. */
@@ -106,7 +107,7 @@ function memberWakes(events: readonly TeamEvent[], member: string, now: Date): M
 
 export type WakeDecision =
   | { outcome: 'duplicate' }
-  /** a paused or budget-parked member queues nothing, and the answer says which */
+  /** a paused or budget-parked member queues nothing (bar `keptWhileParked`), and the answer says which */
   | { outcome: 'refused'; why: 'paused' | 'parked' }
   | { outcome: 'queued' | 'folded' | 'capped'; event: TeamEvent }
 
@@ -120,6 +121,11 @@ export interface EnqueueInput {
   cap: number
   /** the owner pressed a key in the member's tab within `OWNER_TYPING_MS` */
   ownerTyping: boolean
+  /**
+   * the writer sends this wake only once (the drift run's, whose hash is stored with it): a budget park keeps it for the
+   * first shift after the park instead of refusing it; a pause still refuses
+   */
+  keptWhileParked?: boolean
 }
 
 /**
@@ -130,9 +136,11 @@ export function decideWake(events: readonly TeamEvent[], input: EnqueueInput): W
   const eventKey = wakeEventKey(input.member, input.wake)
   if (events.some((event) => event.key === eventKey)) return { outcome: 'duplicate' }
   const stop = pausedBy(pauseState(events, input.now), input.member)
-  if (stop) return { outcome: 'refused', why: stop.by === BUDGET ? 'parked' : 'paused' }
+  const parked = stop?.by === BUDGET
+  if (stop && !(parked && input.keptWhileParked)) return { outcome: 'refused', why: parked ? 'parked' : 'paused' }
   const state = memberWakes(events, input.member, input.now)
-  const folds = state.running || input.ownerTyping || heldForDay(input.wake, input.now)
+  // a kept wake of a parked member folds: `nextShift` starts nothing until the park ends
+  const folds = parked || state.running || input.ownerTyping || heldForDay(input.wake, input.now)
   const outcome = state.startedToday >= input.cap ? 'capped' : folds ? 'folded' : 'queued'
   const payload = { wake: input.wake, reason: input.reason }
   return {
