@@ -86,7 +86,7 @@ export const LANGUAGE = {
   filed:
     "An Issue that came into being: the owner's request, an agent's, or a signal triage turned into one. Work counts them once each and names where they came from",
   finder:
-    "A kind of finding a loop files Issues for: the loop plus the finding's first key segment (a probe, a kind of judgment, a friction pattern group; the plan-tidy finding, which comes back by design, is its whole key and is never gated; stored as loop_findings.class). Mostly dropped, cancelled or flat (the figure did not move 10 %) Issues mute it for 14 days; a finder with no closed Issue, or one just unmuted, is on probation, one Issue at a time; two Issues for one key in one repo within a week hold that subject (GET /v1/finders, Improve)",
+    "A kind of finding a loop files Issues for: the loop plus the finding's first key segment (a probe, a kind of judgment, a friction pattern group; the plan-tidy finding, which comes back by design, is its whole key and is never gated; stored as loop_findings.class). Mostly dropped, cancelled or flat (the figure did not move 10 %) Issues mute it for 14 days; a finder with no closed Issue, or one just unmuted, is on probation, one Issue at a time; two Issues for one key in one repo within a week hold that subject (GET /v1/finders, Improve). The host conditions (load_over_ceiling, swap_growth, capacity_lock) ignore dropped and cancelled Issues for both",
   'first verification pass':
     "A first watch (the window after an Issue's first ship) that ended passed, not regressed, with CI read. The share of those is a KPI; a pass with CI unread is counted apart",
   'fix commit':
