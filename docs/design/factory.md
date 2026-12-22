@@ -27,7 +27,7 @@ below say whether the factory gets better.
 Friction and Team stand side by side where the container is wide. No figure of pace appears anywhere on the page.
 
 **Data lines.** Accounts: row = account; week used against 100, login end, likely full (range of two paces), reset.
-Machines: row = machine; steps now of slots, CPU hours and share, red runs. The chart: row = hour or day; CPU hours per
+Machines: row = machine; steps running of slots, CPU hours and share, red runs. The chart: row = hour or day; CPU hours per
 machine, which add up. KPIs: row = KPI; value against its target over the
 window. Agents: row = agent; filed against what shipped. Friction: row = kind; count against the window before.
 

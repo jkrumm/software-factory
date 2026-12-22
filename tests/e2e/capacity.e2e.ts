@@ -89,7 +89,7 @@ test('three machines: the shares, the rows, the away stretch and what stays on t
   const shares = page.getByTestId('factory-shares')
   await expect(shares).toHaveText('Over 24 hours the mini did 60 % of the test work, vps 30 % and macbook 10 %.')
   const rows = card(page, 'Who does the work')
-  await expect(rows).toContainText('2 of 6 steps now · 1 red run')
+  await expect(rows).toContainText('2/6 steps · 1 red run')
   await expect(rows).toContainText('Away')
   await expect(rows).toContainText('seen 3 h ago')
   await expect(rows).toContainText('60 % share')
@@ -150,6 +150,8 @@ test('the machine reads say when they are empty and when they failed', async ({ 
   await expect(card(page, 'CPU hours by machine')).toContainText('No step ran in this window.')
   await expect(page.getByRole('main')).toContainText('No step ran on the mini in this window.')
   await page.route('**/v1/machine-use?**', (route) => route.fulfill({ status: 500, json: {} }))
+  // the snapshot of the empty answer would stand in for the failed one
+  await page.addInitScript(() => localStorage.clear())
   await page.reload()
   // the cards of one read share its Retry; each says it failed
   for (const name of ['Who does the work', 'CPU hours by machine', 'Still on the mini'])

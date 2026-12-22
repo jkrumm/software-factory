@@ -71,10 +71,11 @@ export function workRows(
   return machines.machines.map((machine) => {
     const own: MachineUse | undefined = use?.machines.find((m) => m.name === machine.name)
     const { running, slots } = machine.steps
+    // short, so the line stands whole on a phone beside the longest state word
     const steps =
       slots === null
-        ? `${running.length} ${running.length === 1 ? 'step' : 'steps'} now`
-        : `${running.length} of ${slots} steps now`
+        ? `${running.length} ${running.length === 1 ? 'step' : 'steps'}`
+        : `${running.length}/${slots} steps`
     const gone = machine.state === 'off'
     const seen = machine.lastContactAt === null ? 'never heard' : `seen ${ago(machine.lastContactAt)}`
     const failed = own === undefined ? null : `${own.redRuns} red ${own.redRuns === 1 ? 'run' : 'runs'}`
