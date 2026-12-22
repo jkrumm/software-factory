@@ -98,6 +98,15 @@ export function unnamedStep(steps: Record<string, StepRule>): ProjectFile['steps
   return { needs: browser ? ['browser'] : [], carry: [], unnamed: true }
 }
 
+/** The targets of `<project> make <targets>` (joined by a space or a `+`); null for any other name. */
+export const typedTargets = (project: string, key: string): string[] | null =>
+  key.startsWith(`${project} make `)
+    ? key
+        .slice(`${project} make `.length)
+        .split(/[+\s]+/)
+        .filter((word) => word !== '')
+    : null
+
 /**
  * The rule of a step by its name. `<project> <step>` is the entry the file has for it, else what stands for an unnamed one.
  * `<project> make <targets>` is a command somebody typed, which the test-slot hook named: it takes the needs and any
@@ -113,11 +122,8 @@ export function stepRuleOf(
   if (!key.startsWith(`${project} `)) return undefined
   const words = key.slice(project.length + 1)
   if (!words.includes(' ')) return steps[words] ?? unnamedStep(steps)
-  if (!words.startsWith('make ')) return undefined
-  const targets = words
-    .slice('make '.length)
-    .split(/[+\s]+/)
-    .filter((word) => word !== '')
+  const targets = typedTargets(project, key)
+  if (targets === null) return undefined
   const entries = Object.entries(steps)
   const named = targets.map((target) => entries.find(([name, step]) => (step.make ?? name) === target)?.[1])
   const rules = named.map((step) => step ?? unnamedStep(steps))

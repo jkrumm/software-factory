@@ -63,6 +63,7 @@ import {
   type StepHostConfig,
   stayReason,
   stepRuleOf,
+  typedTargets,
   stepRootOf,
 } from '../kernel/step-hosts.ts'
 import { SWAP_WINDOW, swapGrowing } from '../domains/capacity/slot-aim.ts'
@@ -1185,10 +1186,9 @@ export async function recordStepCost(
         signal: miniOnlySignal({
           ...at,
           until: stored.value.heldOnMini.until,
-          // `<project> make <target>` says its own target
-          make: stored.value.name.startsWith(`${owner.name} make `)
-            ? stepKindOf(stored.value.name)
-            : namedMake(owner.project.steps[stepKindOf(stored.value.name)], stepKindOf(stored.value.name)),
+          make:
+            typedTargets(owner.name, stored.value.name)?.join(' ') ??
+            namedMake(owner.project.steps[stepKindOf(stored.value.name)], stepKindOf(stored.value.name)),
           red: input.disagreement,
         }),
       })
