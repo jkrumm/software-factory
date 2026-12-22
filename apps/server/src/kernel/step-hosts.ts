@@ -102,6 +102,7 @@ export function unnamedStep(steps: Record<string, StepRule>): ProjectFile['steps
  * The rule of a step by its name. `<project> <step>` is the entry the file has for it, else what stands for an unnamed one.
  * `<project> make <targets>` is a command somebody typed, which the test-slot hook named: it takes the needs and any
  * `remote: false` of every entry whose make target it runs, never a `remote: true`, so a run that wrote files is noticed.
+ * A run of several targets merges their needs and what they carry, and stays on the mini when they name different images.
  * Undefined: another name, which no host is asked for. Placement, the cost ledger and the capacity-loop read ask this one rule.
  */
 export function stepRuleOf(
@@ -121,12 +122,13 @@ export function stepRuleOf(
   const named = targets.map((target) => entries.find(([name, step]) => (step.make ?? name) === target)?.[1])
   const rules = named.map((step) => step ?? unnamedStep(steps))
   const [first = unnamedStep(steps)] = rules
+  const images = new Set(rules.map((r) => r.dockerfile))
   const { remote: _, ...rule } = first
   return {
     ...rule,
     needs: [...new Set(rules.flatMap((r) => r.needs))],
     carry: [...new Set(rules.flatMap((r) => r.carry))],
-    ...(rules.some((r) => r.remote === false) ? { remote: false } : {}),
+    ...(rules.some((r) => r.remote === false) || images.size > 1 ? { remote: false } : {}),
   }
 }
 

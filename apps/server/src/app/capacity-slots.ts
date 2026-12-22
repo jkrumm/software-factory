@@ -1185,7 +1185,10 @@ export async function recordStepCost(
         signal: miniOnlySignal({
           ...at,
           until: stored.value.heldOnMini.until,
-          make: namedMake(owner.project.steps[stepKindOf(stored.value.name)], stepKindOf(stored.value.name)),
+          // `<project> make <target>` says its own target
+          make: stored.value.name.startsWith(`${owner.name} make `)
+            ? stepKindOf(stored.value.name)
+            : namedMake(owner.project.steps[stepKindOf(stored.value.name)], stepKindOf(stored.value.name)),
           red: input.disagreement,
         }),
       })
