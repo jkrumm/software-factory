@@ -98,8 +98,12 @@ export function loadCache(dir = cacheDir()): Cache {
       if (isNum(j.until) && isNum(j.step)) (c.backoff ??= {})[id] = { until: j.until, step: j.step }
     } else if (kind === 'reset') {
       if (isNum(j.at)) (c.resets ??= {})[id] = j as unknown as ObservedReset
-    } else if (kind === 'exhausted' && isNum(j.until)) c.exhausted[id] = j.until
-    else if (kind === 'auth' && j.failed === true) {
+    } else if (kind === 'exhausted') {
+      if (isNum(j.until) && j.until > 0) {
+        c.exhausted[id] = j.until
+        if (isNum(j.at)) (c.exhausted_at ??= {})[id] = j.at
+      }
+    } else if (kind === 'auth' && j.failed === true) {
       c.auth_failed[id] = true
       if (isNum(j.ts)) c.auth_failed_at[id] = j.ts
     }
@@ -241,10 +245,60 @@ export function endOverrides(cache: Cache, nowMs: number, o: { machine: string; 
   return ended
 }
 
-export function markExhausted(id: string, untilS: number, dir = cacheDir()): void {
-  const path = file(dir, id, 'exhausted.json')
-  const cur = (readJson(path) as { until?: number } | null)?.until ?? 0
-  writeAtomic(path, JSON.stringify({ until: Math.max(untilS, cur) }))
+/** `<id>.exhausted.json`: the mark and when it was made (`at`, epoch ms; absent in a file of an older version), or `until` 0 and when it was disproved. */
+interface ExhaustedFile {
+  until?: number
+  at?: number
+  disproved_at?: number
+}
+
+const readExhausted = (id: string, dir: string): ExhaustedFile =>
+  (readJson(file(dir, id, 'exhausted.json')) as ExhaustedFile | null) ?? {}
+
+/** The later end wins, and the later refusal: `disproveExhausted` counts from the last one. */
+export function markExhausted(id: string, untilS: number, dir = cacheDir(), atMs = Date.now()): void {
+  const { until = 0, at = 0 } = readExhausted(id, dir)
+  writeAtomic(
+    file(dir, id, 'exhausted.json'),
+    JSON.stringify({ until: Math.max(untilS, until), at: Math.max(atMs, at) }),
+  )
+}
+
+/**
+ * The peer's mark, unless this machine disproved it: the two machines import each other's marks, so a cleared one would come
+ * straight back. A mark the peer made after the proof counts; a peer of an older version sends no time, and its mark reads as the old one.
+ */
+export function importExhausted(
+  id: string,
+  untilS: number,
+  atMs: number | null,
+  dir = cacheDir(),
+  nowMs = Date.now(),
+): void {
+  const { until = 0, disproved_at: disproved } = readExhausted(id, dir)
+  if (disproved !== undefined && (atMs === null || atMs <= disproved)) return
+  // an undated copy of the standing mark is no new refusal
+  if (atMs === null && until >= untilS) return
+  markExhausted(id, untilS, dir, atMs ?? nowMs)
+}
+
+/** The usage endpoint may count a refused session late: only an answer this long after the mark argues with it. */
+const DISPROOF_AFTER_MS = 10 * 60_000
+/** Every window of the answer must stand below this: an account at a wall reads 100 there. */
+const DISPROOF_BELOW = 90
+
+/**
+ * Ends a limit mark the endpoint's own answer contradicts. A session refused for another reason (a throttle, or a stop booked
+ * on the account its lead had just left) marked an account at 58 % out for three days while it answered every prompt
+ * (2026-12-20). Only the endpoint counts here: a lagging session's statusline figure is what the mark is there to overrule.
+ */
+export function disproveExhausted(id: string, answer: Sample, nowMs: number, dir = cacheDir()): boolean {
+  const { until = 0, at = 0 } = readExhausted(id, dir)
+  if (until * 1000 <= nowMs || nowMs - at < DISPROOF_AFTER_MS) return false
+  const used = [answer.s, answer.w, ...(answer.limits ?? []).map((l) => l.percent)].filter(isNum)
+  if (used.length === 0 || used.some((percent) => percent >= DISPROOF_BELOW)) return false
+  writeAtomic(file(dir, id, 'exhausted.json'), JSON.stringify({ until: 0, disproved_at: nowMs }))
+  return true
 }
 
 /** When this machine last proved the account's login (a sample from its own token, or `loggedIn: true`); null = never. */

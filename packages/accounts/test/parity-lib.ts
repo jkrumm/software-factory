@@ -334,8 +334,10 @@ const ADDITIVE_ROW = [
   'blocked',
   'sampled_at',
   'freshness',
+  'exhausted_at',
 ]
 const ADDITIVE_SAMPLE = ['limits', 'scoped_shares', 'limits_ts', 'w_src', 'w_held']
+const ADDITIVE_MARK = ['at']
 const strip = (o: Record<string, unknown>, keys: string[]) => {
   for (const k of keys) delete o[k]
   return o
@@ -354,7 +356,11 @@ export function v1View(c: Case, r: Result): Result {
     Object.fromEntries(
       Object.entries(r.state).map(([f, body]) => [
         f,
-        f.endsWith('.sample.json') ? JSON.stringify(strip(JSON.parse(body), ADDITIVE_SAMPLE)) : body,
+        f.endsWith('.sample.json')
+          ? JSON.stringify(strip(JSON.parse(body), ADDITIVE_SAMPLE))
+          : f.endsWith('.exhausted.json')
+            ? JSON.stringify(strip(JSON.parse(body), ADDITIVE_MARK))
+            : body,
       ]),
     )
   return { ...r, out, ...(state ? { state } : {}) }
