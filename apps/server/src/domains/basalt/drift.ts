@@ -8,10 +8,9 @@ import { localDay, OWNER_DAY_HOUR } from '../../kernel/clock.ts'
  * parts and the diff, so the shift reads what moved, not a snapshot. Pure: the reads are ports (`ports.ts`).
  */
 
-/** The owner's three libraries; each is a project of the factory under the same name and an npm package. */
+/** The owner's three libraries, each an npm package; `libraryProject` names the project that publishes it. */
 export const LIBRARIES = ['basalt-ui', 'basalt-server', 'basalt-config'] as const
 export type Library = (typeof LIBRARIES)[number]
-export const isLibrary = (name: string): name is Library => (LIBRARIES as readonly string[]).includes(name)
 
 /** The team member the wake reasons are for (`team:basalt-maintainer` in the event log). */
 export const MAINTAINER = 'basalt-maintainer'
