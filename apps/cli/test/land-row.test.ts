@@ -2,67 +2,14 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { PlanRowView } from '@software-factory/contract'
 import { parse } from 'yaml'
 import { isRowMove } from '../src/land-row.ts'
-import {
-  BRANCH,
-  COVERED,
-  calls,
-  git,
-  land,
-  masterOf,
-  origin,
-  shipReads,
-  state,
-  useLandWorld,
-  work,
-} from './land-support.ts'
+import { BRANCH, COVERED, git, land, origin, state, useLandWorld, work } from './land-support.ts'
+import { OPEN, DONE, MOVE, row, moves } from './land-row-support.ts'
 
 /** `factory land` moves the landed Issue's row file to `done/` (land-row.ts), on the scratch repo of land-support.ts. */
 setDefaultTimeout(60_000)
 useLandWorld()
-
-const OPEN = 'docs/plan/demo/a.yaml'
-const DONE = 'docs/plan/demo/done/a.yaml'
-const MOVE = 'docs: move row a to done'
-
-const view = (over: Partial<PlanRowView>): PlanRowView => ({
-  key: 'a',
-  title: 'A row',
-  kind: null,
-  state: 'open',
-  issue: 'issue_7',
-  reason: null,
-  outcome: null,
-  closed: null,
-  target: 'app',
-  after: [],
-  what: null,
-  plan: 'demo',
-  path: OPEN,
-  error: null,
-  ...over,
-})
-
-/** Master holds the row file, the branch sits on it, and the server's plan names it as `over` says. */
-async function row(over: Partial<PlanRowView> = {}): Promise<void> {
-  await git(work, 'checkout', '--quiet', 'master')
-  await git(work, 'pull', '--quiet', 'origin', 'master')
-  await mkdir(join(work, 'docs/plan/demo'), { recursive: true })
-  await writeFile(join(work, OPEN), 'title: A row\nfacts:\n  why: because\n')
-  await git(work, 'add', '.')
-  await git(work, 'commit', '--quiet', '-m', 'docs(plan): the row')
-  await git(work, 'push', '--quiet', 'origin', 'master')
-  await git(work, 'checkout', '--quiet', BRANCH)
-  await git(work, 'rebase', '--quiet', 'master')
-  await git(work, 'push', '--quiet', '--force', 'origin', 'HEAD')
-  const plan = { project: 'app', sha: null, error: null, warnings: [], pruned: 0, chunks: {}, rows: [view(over)] }
-  await writeFile(join(state, 'plan-show'), JSON.stringify(plan))
-}
-
-const moves = async (range: string) =>
-  (await git(work, 'log', '--format=%s', range)).split('\n').filter((subject) => subject === MOVE)
 
 describe('factory land: the row of the landed Issue', () => {
   test('recognizes both current and previously written row-move commits', () => {
@@ -86,25 +33,6 @@ describe('factory land: the row of the landed Issue', () => {
     expect(existsSync(join(work, OPEN))).toBe(false)
     const moved = parse(await git(origin, 'show', `master:${DONE}`)) as Record<string, unknown>
     expect(moved).toMatchObject({ issue: 7, outcome: 'done' })
-  })
-
-  test('moves to done/ with issue and outcome inside the squashed commit, and the ship reads it as reviewed', async () => {
-    await row()
-    await writeFile(join(state, 'squash'), '')
-    const result = await land().done
-    expect(result.err).toContain(`land: row: moved ${OPEN} to done/ (issue_7), committed`)
-    expect(result.code).toBe(0)
-    const after = await masterOf()
-    const stat = await git(origin, 'show', '--stat=200', '--no-renames', '--format=', after)
-    for (const path of ['feature.txt', OPEN, DONE]) expect(stat).toContain(path)
-    const moved = parse(await git(origin, 'show', `${after}:${DONE}`)) as Record<string, unknown>
-    expect(moved).toMatchObject({ title: 'A row', issue: 7, outcome: 'done', facts: { why: 'because' } })
-    expect(await calls()).toContain('factory plan check docs/plan\n')
-
-    const base = await git(work, 'rev-parse', `${after}^`)
-    const reviewed = `${base}..${await git(work, 'rev-parse', 'HEAD')}`
-    const read = await shipReads({ base, head: after, reviewed, stale: () => true })
-    expect(read.status).toBe('covered')
   })
 
   for (const [name, over] of [
