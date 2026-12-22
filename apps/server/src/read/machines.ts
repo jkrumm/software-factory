@@ -2,7 +2,14 @@ import type { MachineEntry, MachinesModel } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { RemoteProbeAnswer } from '../domains/capacity/ports.ts'
-import { diskFullWhy, isStepHost, MINI, SAMPLE_MAX_AGE_MS, type StepHostKind, WAITER_TTL_MS } from '../kernel/step-hosts.ts'
+import {
+  diskFullWhy,
+  isStepHost,
+  MINI,
+  SAMPLE_MAX_AGE_MS,
+  type StepHostKind,
+  WAITER_TTL_MS,
+} from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { stepProject } from './throughput-redact.ts'
 import { isWorkRepo, type OpenProject } from './work.ts'

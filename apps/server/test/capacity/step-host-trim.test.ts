@@ -371,7 +371,9 @@ describe("the step host's docker disk", () => {
     writeFileSync(join(home, 'factory-steps/basalt-ui.git/factory-platform-1'), 'linux/arm64')
     const bin = join(home, 'bin')
     mkdirSync(bin, { recursive: true })
-    writeFileSync(join(bin, 'colima'), '#!/bin/sh\necho h; echo "/dev/vdb1 100 50 50 50% /var/lib/docker"\n', { mode: 0o755 })
+    writeFileSync(join(bin, 'colima'), '#!/bin/sh\necho h; echo "/dev/vdb1 100 50 50 50% /var/lib/docker"\n', {
+      mode: 0o755,
+    })
     const volumes = ['factory-modules.basalt-ui.1.linux-arm64', 'factory-modules.basalt-ui.1.linux-amd64']
     run(host([], volumes), trim({ volumes: true }))
     expect(calls()).toContain('volume rm factory-modules.basalt-ui.1.linux-amd64')

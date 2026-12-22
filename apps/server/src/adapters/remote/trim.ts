@@ -139,7 +139,7 @@ function imageLines(root: string): string[] {
     'images=0',
     `mkdir -p ${root}/.images`,
     `for line in $(docker images --filter label=factory.image=step --format '{{.ID}}|{{.Repository}}|{{.Tag}}'); do`,
-    '  id=${line%%|*}; rest=${line#*|}; repo=${rest%%|*}; tag=${rest#*|}',
+    `  id=\${line%%|*}; rest=\${line#*|}; repo=\${rest%%|*}; tag=\${rest#*|}`,
     // a rebuild under the same tag leaves the older image without one
     '  if [ "$tag" = "<none>" ]; then docker rmi "$id" >/dev/null 2>&1 && images=$((images + 1)); continue; fi',
     '  [ "$repo" = factory-step ] || continue',
@@ -181,7 +181,7 @@ function orphanVolumeLines(root: string): string[] {
     `  marker="${root}/\${copy%/*}.git/factory-platform-\${copy##*/}"`,
     '  if [ "$keep" = 1 ] && [ -f "$marker" ]; then',
     '    has=$(tr / - < "$marker")',
-    '    [ "${volume##*.}" = "${has:-native}" ] || keep=0',
+    `    [ "\${volume##*.}" = "\${has:-native}" ] || keep=0`,
     '  fi',
     '  [ "$keep" = 1 ] || docker volume rm "$volume" >/dev/null 2>&1 || echo "trim: volume $volume was not removed"',
     'done',

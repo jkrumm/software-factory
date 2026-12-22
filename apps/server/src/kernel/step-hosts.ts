@@ -50,7 +50,9 @@ export const diskPctOf = (reading: { diskUsedBytes: number; diskSizeBytes: numbe
 /** Why a host's disk keeps every step away, as `read machines` says it; null: it has room. */
 export const diskFullWhy = (reading: { diskUsedBytes: number; diskSizeBytes: number }): string | null => {
   const pct = diskPctOf(reading)
-  return pct > DISK_FULL_PCT ? `its docker disk is ${Math.round(pct)} % full, over ${DISK_FULL_PCT} %: it takes no step` : null
+  return pct > DISK_FULL_PCT
+    ? `its docker disk is ${Math.round(pct)} % full, over ${DISK_FULL_PCT} %: it takes no step`
+    : null
 }
 
 /** A waiter for a test slot that has not asked again within this long has given up and no longer holds up the ones behind it. */

@@ -242,7 +242,7 @@ describe('the probe of the MacBook', () => {
     expect(h.asked.filter((c) => !c.script.includes('runner-mode status')).some((c) => c.expected)).toBe(false)
   })
 
-  test("a steps VM whose docker disk is 93 % full gives a host that takes nothing, with the reason", async () => {
+  test('a steps VM whose docker disk is 93 % full gives a host that takes nothing, with the reason', async () => {
     const h = harness(JSON.stringify(status()), VM_OUT.replace('994662584320 583527256064', '100000000000 93000000000'))
     const answer = await h.ask()
     if (!answer) throw new Error('no answer')
