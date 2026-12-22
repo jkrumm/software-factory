@@ -57,7 +57,7 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
   a night of bursts is one shift, `domains/team/wakes.ts`); an
   owner's `team note`; a failed shift of its own (a shift only a failed one had woken wakes nothing more). `team refer` queues its wake itself.
   Every 45 minutes, the sweep: each Issue of `read stale-waits` once a day, and no Issue ready for 60 minutes (`queue_intervals`) while an
-  account has room, once a day per dry spell. A reason names ids, never a repo or an Issue's words. No condition, no wake, no shift.
+  account and the host (leads under the lead aim) have room, once a day. A reason names ids, never a repo or an Issue's words. No condition, no wake, no shift.
 - `shifts` (`app/loops/shifts.ts`, `app/team-shifts.ts`): every 10 s, one shift pass for each member of `FACTORY_TEAM`: start its tab on a
   due wake and type the shift, watch the running one, clear a full context, end a paused member's. Not composed while the setting is unset.
 - `digest` (`app/loops/digest.ts`): every 3 h, built in code from the Issues (`project_digests`). `throughput`: once a day; see The throughput loop.

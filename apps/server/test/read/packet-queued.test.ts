@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { PacketModel, PACKET_TOKEN_CAP } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { packetReader } from '../../src/compose-packet.ts'
-import { bumpOf, type QueuedIssue, queuedSection } from '../../src/read/packet-queued.ts'
+import { bumpOf, type QueuedIssue, queuedSection, readQueued } from '../../src/read/packet-queued.ts'
 import { reposOf } from '../../src/read/packet-team.ts'
 import { tokensOf } from '../../src/read/packet.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -90,6 +90,16 @@ describe('the packet with 150 queued Issues', () => {
     }
   })
   afterAll(() => db.stop())
+
+  test('an Issue whose row carries no plan finds it through its plan row, and a shelved one is marked', async () => {
+    await db.sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, synced_at)
+      VALUES ('app', 'old-row', 'later', 'docs/plan/later/old-row.yaml', true, 'b', 'c', ${NOW})`
+    await db.sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at)
+      VALUES ('app', 'old-row', 'issue_150', ${NOW})`
+    await db.sql`INSERT INTO factory.plan_events (plan_id, kind, actor, at) VALUES ('app/later', 'shelved', 'owner', ${NOW})`
+    const shelved = (await readQueued(db.sql)).filter((one) => one.shelved !== null)
+    expect(shelved.map((one) => [one.issue, one.shelved])).toEqual([['issue_150', 'app/later']])
+  })
 
   test('stays under its budget and the section says what it cut', async () => {
     const read = await packetReader({ sql: db.sql, now: () => NOW, cap: 12 })({ member: 'queue-manager' })
