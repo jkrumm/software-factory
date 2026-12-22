@@ -165,9 +165,13 @@ const PlanRow = z.object({ plan_id: z.string(), kind: z.string() })
 
 export async function readQueued(sql: SQL): Promise<QueuedIssue[]> {
   const raw: unknown[] = await sql`
-    SELECT i.id AS issue, i.repo, COALESCE(i.title, e.payload->>'title') AS title, i.plan, e.at AS filed_at
+    SELECT i.id AS issue, i.repo, COALESCE(i.title, e.payload->>'title') AS title,
+      COALESCE(i.plan, f.plan, r.project || '/' || r.plan) AS plan, e.at AS filed_at
     FROM factory.issues i
     JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.result = 'applied'
+    -- an Issue filed before the row carried its plan finds it through its plan row, as issuePlans does
+    LEFT JOIN factory.planning_filed_rows f ON f.issue_id = i.id
+    LEFT JOIN factory.plan_rows r ON r.project = f.project AND r.key = f.row_key AND r.plan <> ''
     WHERE i.state IN ('settling', 'queued')`
   const rows = raw.map((one) => Row.parse(one))
   const events = ((await sql`SELECT plan_id, kind FROM factory.plan_events ORDER BY id`) as unknown[]).map((one) =>

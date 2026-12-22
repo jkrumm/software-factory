@@ -16,7 +16,7 @@ export const ERRAND_AGAIN_MS = 48 * 3_600_000
 /** This many Issues of one finder or repo within `BURST_MS` are a burst. */
 const BURST_MIN = 3
 export const BURST_MS = 30 * 60_000
-/** Nothing ready for this long, while an account has room, is the queue running dry. */
+/** Nothing ready for this long, while an account and the host have room, is the queue running dry. */
 const READY_ZERO_MS = 60 * 60_000
 /** How far back an owner note or a failed shift still wakes: a first run does not wake on the whole record. */
 const RECENT_MS = 24 * 3_600_000

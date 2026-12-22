@@ -360,7 +360,7 @@ describe('the sweep', () => {
     expect(w.wakes()).toHaveLength(1)
   })
 
-  test('ready at zero for 60 minutes wakes once while an account has room', async () => {
+  test('ready at zero for 60 minutes wakes once while an account and the host have room', async () => {
     const w = world()
     w.facts.lastReady = new Date(START.getTime() - 59 * MINUTE)
     await w.run(MINUTE)

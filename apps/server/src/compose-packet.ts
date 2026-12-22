@@ -92,7 +92,7 @@ function capacityOf(state: CapacityState): PacketCapacity {
 }
 
 export function packetReader(deps: PacketDeps): PacketRead {
-  /** The Queue Manager's twelve sections, which also read what the running process holds. */
+  /** The Queue Manager's thirteen sections, which also read what the running process holds. */
   async function queueManager(now: Date, record: TeamRecord, team: PacketTeamFacts, queue: QueueReasons | null) {
     const [host, slots, capacity, stepHosts] = await Promise.all([
       deps.machine?.().catch(() => null),
