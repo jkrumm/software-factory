@@ -251,7 +251,7 @@ export const LANGUAGE = {
   'still-needed look':
     'The factory-errand-needed workflow reading a request that has no check, once a day from its first day: only a not_needed with a reason closes it. Closures by the check, the look, the expiry or a newer request are counted as closed without the owner',
   'strong seat':
-    "The role table's strong row (opus, high): where a lead-row seat filed with moveUp: true goes when its lead struggles, and the only seat above the lead row a plan names by role. An Issue starts above the lead row only with a stated reason (seat.why, one sentence of at most 300 characters): without it, any filer's seat there is stored as the lead row with moveUp",
+    "The role table's strong row (opus, medium): where a lead-row seat filed with moveUp: true goes when its lead struggles, and the only seat above the lead row a plan names by role. An Issue starts above the lead row only with a stated reason (seat.why, one sentence of at most 300 characters): without it, any filer's seat there is stored as the lead row with moveUp",
   subscription:
     "One Claude Code subscription as the leads use it. A lane is the kind of work asking (interactive, bulk, other) and a place is the account's turn in that lane. Fill first spends it before the others, Hold for a model keeps it for that model and Pause gives it no new lead; each ends by itself",
   surface: 'Console, Herdr, Iris, Argo, ntfy',

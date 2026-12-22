@@ -198,7 +198,7 @@ export const filingContract = () => ({ ...FILING, where: WHERE })
 const seatNotice = (data: unknown): string => (data as { seatNotice?: string }).seatNotice ?? ''
 
 const factsHint = `facts is one JSON object: ${factsShape} (markdown is not JSON); print the full contract with: ${POINTER}`
-const seatHint = `seat is one JSON object: {"role": "lead", "moveUp": true} or {"tier": "opus", "effort": "high", "why": "<one sentence>"} (without the why, a tier above the lead row's files as the lead row with moveUp), or none at all; print the full contract with: ${POINTER}`
+const seatHint = `seat is one JSON object: {"role": "lead", "moveUp": true} or {"tier": "opus", "effort": "medium", "why": "<one sentence>"} (without the why, a tier above the lead row's files as the lead row with moveUp), or none at all; print the full contract with: ${POINTER}`
 const pointerHint = `the filing contract (facts keys, flags, example): ${POINTER}`
 
 const amendHelp = [

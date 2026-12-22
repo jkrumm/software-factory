@@ -2,7 +2,7 @@
   "roles": {
     "lead": { "tier": "sonnet", "effort": "medium" },
     "light": { "tier": "haiku", "effort": "high" },
-    "strong": { "tier": "opus", "effort": "high" },
+    "strong": { "tier": "opus", "effort": "medium" },
     "implementer": { "tier": "sonnet", "effort": "low" },
     "verifier": { "tier": "haiku", "effort": "high" },
     "Explore": { "tier": "haiku", "effort": "high" },
