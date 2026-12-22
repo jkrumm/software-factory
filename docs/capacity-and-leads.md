@@ -101,7 +101,8 @@ one-place quick lane, with no grant and a 2 minute limit (`docs/operations.md` "
   quarters of the ceiling or under. While swap grows, only the first step runs; while the tripwire holds, one step starts every 5 minutes (`TRIPPED_STEP_MS`) up to the base. A step beyond the base also needs the load now,
   plus 8 for each step granted in the last minute (not in that reading yet, `FRESH_STEP_LOAD`), to be at or under the ceiling (NL72).
 - **Fit**: a step's peak is learned per project (`stepNameOf`, `domains/capacity/costs.ts`) as the p80 of its eight newest runs; a step with nothing
-  learned is sized by a prior and never refused (`stepPrior`).
+  learned is sized by a prior and never refused (`stepPrior`). Beyond the base the running steps' learned cores and the memory they still grow by count against it, and of
+  the parked ones (`isParked`: a minute in and under 32 MiB, so waiting on a lock) the largest alone (NL82).
 - **Order** (`lineOrder`): a small step passes a head that does not fit; a passed head's memory is reserved after ten minutes (`reservedStartMs`). An
   `apple` step (`exclusiveStepOf`) runs one at a time, whichever repo runs it.
 - **Aim** (`domains/capacity/slot-aim.ts`): once a minute the slot count moves AIMD on the kernel's pressure level and swap. Growing swap or swapouts over the ceiling

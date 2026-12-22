@@ -157,6 +157,23 @@ describe('a step is sized from its project', () => {
     expect(waits.why).toContain('needs 29.3 GiB (learned from the last runs)')
   })
 
+  test('steps parked on a lock leave their cores to the step that holds it; working ones do not', async () => {
+    await world.db.sql`
+      INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code)
+      VALUES (${AT}, 'p a', '/src/p', 100, 6, 1000, 0, 0), (${AT}, 'p b', '/src/p', 100, 6, 1000, 0, 0),
+             (${AT}, 'p lock', '/src/p', 100, 2, 1000, 0, 0)`
+    const ask = async (id: string, rssMib?: number) =>
+      value(await touchSlot(deps(), { id, name: `p ${id}`, cwd: '/src/p', rssMib, holding: rssMib !== undefined }))
+    for (const id of ['a', 'b']) expect((await ask(id)).granted).toBe(true)
+    for (const seconds of [20, 40, 61]) {
+      world.clock.set(new Date(AT.getTime() + seconds * 1000))
+      for (const id of ['a', 'b']) await ask(id, 500)
+    }
+    expect((await ask('lock')).why).toContain('waiting for cores')
+    for (const id of ['a', 'b']) await ask(id, 1)
+    expect((await ask('lock')).granted).toBe(true)
+  })
+
   test('a size is read from the ledger once a minute, however often the line asks', async () => {
     const server = deps()
     const ask = async () => value(await touchSlot(server, { id: 'c', name: 'factory-1-1 unit', cwd: WORKTREE }))

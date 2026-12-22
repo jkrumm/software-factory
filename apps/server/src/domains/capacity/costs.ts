@@ -45,6 +45,37 @@ export function growthMib(
   return holders.reduce((sum, h) => sum + Math.max(0, (learned.get(h.name) ?? 0) - (h.rssMib ?? 0)), 0)
 }
 
+/** A step that holds less than this once it runs is parked: its processes are shells and a lock wait, not a compiler or a test. */
+const PARKED_MIB = 32
+/** From this age on a small resident size says a step is parked; before, it is still starting. */
+const PARKED_AFTER_MS = 60_000
+
+/**
+ * Whether a running step only waits for something outside its slot. On 22 December 2026 six wrapped `make check` and
+ * `swift test` runs each held a slot at 1 MiB while they waited for the host's Apple lock; what they are learned to take
+ * filled the 12 cores, so the step that held that lock waited for cores, at load 5, until a 30 minute timeout freed one.
+ */
+export const isParked = (holder: { grantedAt: Date | null; rssMib: number | null }, now: Date): boolean =>
+  holder.rssMib !== null &&
+  holder.rssMib < PARKED_MIB &&
+  holder.grantedAt !== null &&
+  now.getTime() - holder.grantedAt.getTime() >= PARKED_AFTER_MS
+
+/**
+ * What the running steps are held to need: the cores and the memory still to come of every working one, and of the parked
+ * ones the largest alone. What parks a step is a lock most of the time, and a lock wakes one of them at a time.
+ */
+export function heldNeed(steps: readonly { cores: number; growthMib: number; parked: boolean }[]): {
+  cores: number
+  growthMib: number
+} {
+  const working = steps.filter((step) => !step.parked)
+  const parked = steps.filter((step) => step.parked)
+  const need = (of: 'cores' | 'growthMib'): number =>
+    working.reduce((sum, step) => sum + step[of], 0) + Math.max(0, ...parked.map((step) => step[of]))
+  return { cores: need('cores'), growthMib: need('growthMib') }
+}
+
 export { SAMPLE_MAX_AGE_MS }
 const MIB_HEADROOM_FLOOR = 2048
 const HEADROOM_SHARE = 0.08

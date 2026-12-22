@@ -1,6 +1,8 @@
 import {
   freeMibOf,
   growthMib,
+  heldNeed,
+  isParked,
   LEARNED_RUNS,
   learnedCores,
   learnedPeakMib,
@@ -451,12 +453,13 @@ export async function touchSlot(
       coresById.set(waiter.id, size.cores)
       runMsById.set(waiter.id, size.runMs)
     }
-    let heldCores = 0
-    for (const holder of holders) heldCores += (await sizeOf(holder.name, holder.cwd)).cores
-    const growth = growthMib(
-      await Promise.all(holders.map(async (h) => ({ name: (await sizeOf(h.name, h.cwd)).key, rssMib: h.rssMib }))),
-      learned,
-    )
+    const held: { cores: number; growthMib: number; parked: boolean }[] = []
+    for (const holder of holders) {
+      const { key: name, cores } = await sizeOf(holder.name, holder.cwd)
+      const growing = growthMib([{ name, rssMib: holder.rssMib }], learned)
+      held.push({ cores, growthMib: growing, parked: isParked(holder, now) })
+    }
+    const { cores: heldCores, growthMib: growth } = heldNeed(held)
     const hostSamples = await capacity.recentHostSamples(Math.max(SWAP_WINDOW, LOAD_TRIP_HISTORY_SAMPLES))
     const newestSample = hostSamples[0]
     const freeMib = freeMibOf(newestSample ?? null, ramMib, now)
