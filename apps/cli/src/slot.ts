@@ -881,7 +881,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           ? `back on the mini after a red on ${hostLabel(host)}`
           : ran === 'fault'
             ? `back on the mini after a placement fault on ${hostLabel(host)}`
-            : `back on the mini after ${hostLabel(host)} failed a step whose files it returns`
+            : `back on the mini after ${hostLabel(host)} could not take the step`
       remoteGrant = null
       remoteHost = null
       grantedRunMs = undefined

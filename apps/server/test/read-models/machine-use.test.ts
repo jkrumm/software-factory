@@ -153,7 +153,7 @@ test('the words a stay is stored with give their cause', () => {
   expect(miniCause('no_room', 'not on the VPS: it was red on the VPS')).toBe('no_room_or_away')
   expect(miniCause('back', 'back on the mini after a red on the VPS')).toBe('held_after_red')
   expect(miniCause('back', 'back on the mini after a placement fault on the VPS')).toBe('other')
-  expect(miniCause('back', 'back on the mini after the VPS failed a step whose files it returns')).toBe('other')
+  expect(miniCause('back', 'back on the mini after the VPS could not take the step')).toBe('other')
   expect(miniCause('back', 'back on the mini after a run off it')).toBe('other')
   expect(miniCause(null, null)).toBe('other')
 })
