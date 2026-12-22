@@ -8,6 +8,12 @@ import { describeTrip, type LoadTrip, sustainedSwapoutMb } from './host.ts'
  * without a new lowering (NL77).
  */
 export const LEAD_MEMORY_QUIET_MS = 30 * 60_000
+/**
+ * The same stretch after a level 2 that only took a test slot. Read from `factory.slot_shadow`, 8 to 22 December 2026: of 176
+ * such minutes 36 were followed by real trouble (swap growing, swapouts, level 4) within 30 minutes, 25 of them within 9;
+ * past 10 quiet minutes the rest is 7 %, what any half hour has (6 %) (NL79).
+ */
+export const LEAD_BLIP_QUIET_MS = 10 * 60_000
 /** How long the host stays at pressure level 1 with swap steady before the aim adds a slot. */
 export const AIM_QUIET_MS = 5 * 60_000
 /** Samples (one a minute, newest first) the swap in use is judged over. */
@@ -179,8 +185,8 @@ export interface LeadAim {
   /** the count before memory trouble lowered it, kept while the slot aim is below its earlier count and still keeps it; absent otherwise */
   returnTo?: number
   /**
-   * the memory episode: the leads running when it began, and the last minute that read trouble. Kept until memory has
-   * been quiet for `LEAD_MEMORY_QUIET_MS`; the aim stays under that count meanwhile. Absent: none.
+   * the memory episode: the leads running when it began, and the last minute that read trouble (a blip's is set back, so
+   * `LEAD_BLIP_QUIET_MS` end it). Kept until memory has been quiet for `LEAD_MEMORY_QUIET_MS`; the aim stays under that count meanwhile. Absent: none.
    */
   episode?: { began: number; last: Date }
 }
@@ -247,16 +253,21 @@ function pendingEpisode(state: LeadAim | null, at: Date): LeadAim['episode'] {
 
 /** The memory episode as of this minute: opened or renewed by trouble, over after the quiet stretch. */
 function episodeAt(state: LeadAim | null, signals: LeadAimSignals): LeadAim['episode'] {
-  const pending = pendingEpisode(state, signals.at)
-  if (memoryTrouble(signals.memory) === null) return pending
-  return { began: pending?.began ?? signals.running, last: signals.at }
+  const { at, memory } = signals
+  const pending = pendingEpisode(state, at)
+  if (memoryTrouble(memory) === null) return pending
+  const began = pending?.began ?? signals.running
+  if (memory?.pressureLevel === 4 || memory?.swapGrowing || memory?.swapouts) return { began, last: at }
+  // a blip is stored as trouble that ended earlier, so its quiet stretch is over sooner; it never shortens a real one
+  const blip = at.getTime() - (LEAD_MEMORY_QUIET_MS - LEAD_BLIP_QUIET_MS)
+  return { began, last: new Date(Math.max(pending?.last.getTime() ?? 0, blip)) }
 }
 
 /** Why the lead aim may not add a lead while a memory episode is pending: it stays under the count the episode began at. */
-function episodeHold(episode: LeadAim['episode'], target: number): string | null {
+function episodeHold(episode: LeadAim['episode'], target: number, at: Date): string | null {
   if (!episode || target + 1 < episode.began) return null
-  const minutes = LEAD_MEMORY_QUIET_MS / 60_000
-  return `memory trouble began at ${episode.began} leads, and the count stays under it until ${minutes} quiet minutes`
+  const minutes = Math.ceil((episode.last.getTime() + LEAD_MEMORY_QUIET_MS - at.getTime()) / 60_000)
+  return `memory trouble began at ${episode.began} leads, and the count stays under it for ${minutes} more quiet minutes`
 }
 
 /**
@@ -326,7 +337,7 @@ function leadAimMove(
   // No ceiling: the count only grows while as many leads run as it allows, so it stays within one of the leads that run.
   if (running < target) return { state: { target, since }, reason: `clear, ${running} of ${target} leads run` }
   if (signals.waiting === 0) return { state: { target, since }, reason: 'clear, no queued lead waits for the aim' }
-  const held = episodeHold(episode, target) ?? slotHold(signals.slots, target, state?.returnTo)
+  const held = episodeHold(episode, target, at) ?? slotHold(signals.slots, target, state?.returnTo)
   if (held) return { state: { target, since }, reason: `clear, but ${held}: held` }
   return {
     state: { target: target + 1, since: at },
