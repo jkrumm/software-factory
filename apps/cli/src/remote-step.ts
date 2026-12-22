@@ -6,6 +6,7 @@ import { basename, join, resolve } from 'node:path'
 import {
   FLUSH_ON_EXIT,
   type RemoteGrant,
+  RETURN_PATH,
   STEP_CACHE_VOLUME,
   STEP_COPY_LABEL,
   STEP_IMAGE_REVISION,
@@ -13,6 +14,7 @@ import {
   type StepPhases,
   type TestResult,
 } from '@software-factory/contract'
+import { returnFiles } from './returns.ts'
 
 /**
  * A step run off the mini (issue 1793, docs/architecture.md "Steps off the mini"). `factory slot run` was granted a slot
@@ -74,7 +76,7 @@ function stepDockerfile(): string {
     'FROM ubuntu:24.04',
     // the package's default cluster would be created at build time: no step reads it
     'RUN mkdir -p /etc/postgresql-common && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf',
-    `RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq libatomic1 make unzip postgresql-${POSTGRES_MAJOR} \\`,
+    `RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq libatomic1 make rsync unzip postgresql-${POSTGRES_MAJOR} \\`,
     ' && rm -rf /var/lib/apt/lists/*',
     `RUN ${pick({ amd64: 'x86_64', arm64: 'aarch64' }, SHELLCHECK.sha256)} \\`,
     ` && curl -fsSL -o /tmp/shellcheck.tar.gz "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK.version}/${shellcheck}.linux.$arch.tar.gz" \\`,
@@ -212,7 +214,9 @@ export function repoBunOf(root: string | null): string | null {
  * The shell the step's container runs: a sampler of the cgroup's anonymous memory (the RSS the mini measures, not the page
  * cache `memory.peak` counts), the step, and its CPU time at the end.
  */
-function stepWrapper(): string {
+function stepWrapper(returns: readonly string[]): string {
+  // what the step returns is copied back, so writing it is no file the mini misses
+  const returned = returns.map((path) => ` -o -path ./${path}`).join('')
   return [
     FLUSH_ON_EXIT,
     'root=$PWD',
@@ -226,7 +230,7 @@ function stepWrapper(): string {
     'rc=$?',
     'kill "$s" 2>/dev/null',
     // the files the step wrote in the worktree: not the install's `node_modules`, git's own files or what tools cache
-    '(cd "$root" && find . \\( -name node_modules -o -name .git -o -name .cache -o -name .turbo \\) -prune -o -type f -newer /factory/stamp ! -name \'*.tsbuildinfo\' ! -name .eslintcache -print 2>/dev/null | head -n 21 > /factory/wrote)',
+    `(cd "$root" && find . \\( -name node_modules -o -name .git -o -name .cache -o -name .turbo${returned} \\) -prune -o -type f -newer /factory/stamp ! -name '*.tsbuildinfo' ! -name .eslintcache -print 2>/dev/null | head -n 21 > /factory/wrote)`,
     "awk '/^usage_usec /{print $2}' /sys/fs/cgroup/cpu.stat > /factory/cpu 2>/dev/null",
     'exit "$rc"',
   ].join('\n')
@@ -283,6 +287,16 @@ export function remoteScript(input: {
     return value === undefined ? [] : ['-e', shq(`${key}=${value}`)]
   })
   const volumes = volumesOf(grant)
+  // the variables the step names, as the caller set them: make's own command-line assignments where the command is make,
+  // which beat a Makefile's, else the container's environment
+  const named = (grant.vars ?? []).flatMap((key) => {
+    const value = input.env[key]
+    return value === undefined ? [] : [{ key, value }]
+  })
+  const viaMake = basename(input.command[0] ?? '') === 'make'
+  // make expands a `$` in an assignment's value: doubled, it arrives as it was
+  const assigned = viaMake ? named.map(({ key, value }) => shq(`${key}=${value.replaceAll('$', () => '$$')}`)) : []
+  const exported = viaMake ? [] : named.flatMap(({ key, value }) => ['-e', shq(`${key}=${value}`)])
   const common = [
     '--rm --init',
     ...platformArgs(grant),
@@ -328,11 +342,13 @@ export function remoteScript(input: {
     `-e FACTORY_STEP_CORES=${grant.cores} -e FACTORY_STEP_MEM_MIB=${grant.memoryMib}`,
     `-e FACTORY_STEP_CWD=${shq(input.cwd)}`,
     ...passed,
+    ...exported,
     input.image,
     'sh -c',
-    shq(stepWrapper()),
+    shq(stepWrapper(grant.returns ?? [])),
     'sh',
     ...input.command.map(shq),
+    ...assigned,
   ]
     .filter((part) => part !== '')
     .join(' ')
@@ -632,6 +648,30 @@ export async function snapshot(input: {
   return { sha: commit.stdout.trim(), tree: written.tree }
 }
 
+/**
+ * `tree` with `paths` taken out: the code of a worktree apart from what a step returns into it, which the copy back and
+ * the mini's run both rewrite. `tree` as it is when there is nothing to take out; null when git cannot.
+ */
+export async function treeWithout(input: {
+  root: string
+  tree: string
+  paths: readonly string[]
+  env: Readonly<Record<string, string | undefined>>
+}): Promise<string | null> {
+  if (input.paths.length === 0) return input.tree
+  const index = join(tmpdir(), `factory-step-index-${process.pid}-${crypto.randomUUID()}`)
+  const env = { ...input.env, GIT_INDEX_FILE: index }
+  const git = (args: string[]) => collect(['git', '-C', input.root, ...args], { timeoutMs: 120_000, env })
+  try {
+    if ((await git(['read-tree', input.tree])).code !== 0) return null
+    if ((await git(['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ...input.paths])).code !== 0) return null
+    const written = await git(['write-tree'])
+    return written.code === 0 ? written.stdout.trim() : null
+  } finally {
+    await rm(index, { force: true }).catch(() => undefined)
+  }
+}
+
 /** What a remote run came to. `hostFailed`: the step host, not the step, failed; the step did not finish there. */
 export interface RemoteRun {
   exitCode: number
@@ -648,6 +688,10 @@ export interface RemoteRun {
   phases?: StepPhases
   /** the files the step wrote in its worktree (`MAX_WROTE` at most), which a step host does not return; absent: none */
   wrote?: string[]
+  /** `tree` without the step's `returns` (`treeWithout`) */
+  codeTree?: string | null
+  /** the step's files were not copied back for their size: the step failed, and no other run is asked for */
+  refused?: boolean
 }
 
 /** The written files kept to name: more than this is "many". */
@@ -864,6 +908,8 @@ export async function runRemoteStep(input: {
   junitDir: string | undefined
   err: (line: string) => void
   spawned: (proc: ReturnType<typeof Bun.spawn>) => void
+  /** asked after the run: false when it was ended (the run limit, a signal), and then nothing is copied back */
+  finished: () => boolean
 }): Promise<RemoteRun> {
   const { grant } = input
   const ssh = ['ssh', ...sshOptions()]
@@ -877,6 +923,8 @@ export async function runRemoteStep(input: {
     output: [],
     failedFiles: [],
   })
+  const returns = grant.returns ?? []
+  if (!returns.every((path) => RETURN_PATH.test(path))) return failed('the grant returns a path this CLI does not take')
   if (!isStepId(input.id) || !isHostPath(grant.repo) || !isHostPath(grant.dir) || !isHostPath(rootOf(grant)))
     return failed('the grant names a slot or a path this CLI does not take')
   const bun = grant.bun ?? repoBunOf(input.root)
@@ -906,7 +954,8 @@ export async function runRemoteStep(input: {
   if (prepared.stderr.trim() !== '') input.err(`${prepared.stderr.trim()}\n`)
   if (prepared.code !== 0) return failed(`the step host was not ready (exit ${prepared.code})`)
   const prepareMs = lap()
-  const snap = await snapshot({ root: input.root, carry: grant.carry, env: input.env })
+  // what the step returns travels there too, git-ignored or not: the mirror back then deletes only what the step removed
+  const snap = await snapshot({ root: input.root, carry: [...grant.carry, ...returns], env: input.env })
   if ('failed' in snap) return failed(snap.failed)
   const base = await collect(['git', '-C', input.root, 'rev-parse', '--abbrev-ref', 'origin/HEAD'], {
     timeoutMs: 10_000,
@@ -1021,5 +1070,27 @@ export async function runRemoteStep(input: {
       ...measured,
       exitCode: 255,
     }
-  return { exitCode, hostFailed: false, why: null, ...measured }
+  const finished = { exitCode, hostFailed: false, why: null, ...measured }
+  if (returns.length === 0 || !input.finished()) return finished
+  const codeTree = await treeWithout({ root: input.root, tree: snap.tree, paths: returns, env: input.env })
+  const returned = await returnFiles({
+    ssh,
+    remoteShell: ssh.map(shq).join(' '),
+    target: grant.target,
+    dir: grant.dir,
+    root: input.root,
+    tree: snap.tree,
+    returns,
+    green: exitCode === 0,
+    env: input.env,
+  })
+  if ('lost' in returned) return { ...failed(returned.lost), ...measured, exitCode: 255 }
+  if ('refused' in returned) {
+    input.err(`factory: ${returned.refused}\n`)
+    return { ...finished, exitCode: exitCode === 0 ? 1 : exitCode, refused: true }
+  }
+  for (const path of returned.kept)
+    input.err(`factory: kept ${path} as the worktree has it (changed since the step left, or not writable)\n`)
+  input.err(`factory: copied back ${returns.join(', ')}\n`)
+  return { ...finished, codeTree }
 }

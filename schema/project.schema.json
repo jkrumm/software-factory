@@ -379,6 +379,28 @@
               "maxLength": 300,
               "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.(?:\\/|$))[^\\0\\n]+$"
             }
+          },
+          "vars": {
+            "description": "names of variables the step reads: one set in the caller's environment reaches the step on a step host, as a make command-line assignment (any other command gets it in its environment). No other variable of the caller travels",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            }
+          },
+          "returns": {
+            "description": "files or directories the step writes that the caller reads: they travel to the step host and are copied back after the run. A directory is mirrored, deletions included, only after exit 0; a file the worktree changed meanwhile is kept",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "^(?!(?:.*\\/)?(?:\\.{1,2}|\\.[Gg][Ii][Tt]|node_modules)(?:\\/|$))[A-Za-z0-9._@+-]+(?:\\/[A-Za-z0-9._@+-]+)*$"
+            }
           }
         },
         "additionalProperties": false

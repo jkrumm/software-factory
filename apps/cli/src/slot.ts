@@ -29,6 +29,7 @@ import {
   portableShell,
   repoBunOf,
   runRemoteStep,
+  treeWithout,
   worktreeTree,
 } from './remote-step.ts'
 import { restartPatience } from './restart-wait.ts'
@@ -178,7 +179,7 @@ export async function stopCommand(
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-/** A package install writes `node_modules` into the tree it runs in, and a step host returns no files: it stays on the mini. A verb
+/** A package install writes `node_modules` into the tree it runs in, which no step returns from a host: it stays on the mini. A verb
  * anywhere after the program counts (a flag may come first); a word that only looks like one keeps the step on the mini. The
  * program may stand behind `env` words or inside a shell's line (`env A=1 /bin/zsh -c 'cd x && bun install'`). */
 const INSTALLERS = new Set(['bun', 'npm', 'pnpm', 'yarn'])
@@ -382,6 +383,8 @@ interface RedOnHost {
   confirm: StepDisagreement
   tree: string | null
   carry: readonly string[]
+  /** what the step copies back: left out of the trees compared, since the copy and the mini's run rewrite it */
+  returns: readonly string[]
 }
 
 /**
@@ -391,13 +394,14 @@ interface RedOnHost {
 async function treeOf(
   cwd: string | undefined,
   carry: readonly string[],
+  returns: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<string | null> {
   if (cwd === undefined) return null
   const root = await git(cwd, ['rev-parse', '--show-toplevel'])
   if (root === null) return null
-  const written = await worktreeTree({ root, carry, env })
-  return 'tree' in written ? written.tree : null
+  const written = await worktreeTree({ root, carry: [...carry, ...returns], env })
+  return 'tree' in written ? treeWithout({ root, tree: written.tree, paths: returns, env }) : null
 }
 
 /**
@@ -704,6 +708,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         env: io.env,
         junitDir,
         err: (line) => io.err(line),
+        finished: () => !limited && !stopped,
         spawned: (spawned) => {
           proc = spawned
           child = spawned
@@ -718,8 +723,12 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         return 'fault'
       }
       if (result.hostFailed && !limited && !stopped) {
-        io.err(`factory: ${label} failed the step (${result.why ?? 'unknown'}); back in the line\n`)
-        return 'lost'
+        // a step whose files the caller reads is not sent to another host: the mini writes them where they belong
+        const returns = (input.grant.returns ?? []).length > 0
+        io.err(
+          `factory: ${label} failed the step (${result.why ?? 'unknown'}); ${returns ? 'nothing is copied back, it runs on the mini' : 'back in the line'}\n`,
+        )
+        return returns ? 'home' : 'lost'
       }
       const exitCode = limited ? EX_RUN_LIMIT : result.exitCode
       if (exitCode === 137 && !stopped)
@@ -746,14 +755,20 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       if (stopped) return { exit: 128 + (constants.signals[stopped] ?? 1) }
       // green, but a host returns no file: what a step the project did not declare remote wrote there is not on the mini
       const wrote = result.wrote ?? []
+      // too much to return is the step's own failure: no other run would return less
+      if (result.refused === true) return { exit: exitCode }
+      const ranOn = {
+        tree: result.codeTree === undefined ? result.tree : result.codeTree,
+        carry: input.grant.carry,
+        returns: input.grant.returns ?? [],
+      }
       if (exitCode === 0 && input.grant.learned === true && wrote.length > 0) {
         io.err(
           `factory: "${name}" wrote ${wrote.slice(0, 3).join(', ')}${wrote.length > 3 ? ', …' : ''} on ${label}, and a step host returns no file; running it again on the mini\n`,
         )
         return {
           confirm: { tests: [], tail: `wrote files off the mini: ${wrote.join(', ')}`.slice(0, 8000), wrote },
-          tree: result.tree,
-          carry: input.grant.carry,
+          ...ranOn,
         }
       }
       if (exitCode === 0) return { exit: 0 }
@@ -775,8 +790,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           // the factory's own image judged it: the next revision of it lifts what this red holds
           ...(input.grant.dockerfile === null ? { imageRevision: STEP_IMAGE_REVISION } : {}),
         },
-        tree: result.tree,
-        carry: input.grant.carry,
+        ...ranOn,
       }
     } finally {
       clearTimeout(limitTimer)
@@ -861,7 +875,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     let startTree: string | null = null
     if (measured) {
       code = await codeOf(cwd)
-      if (confirming !== null) startTree = await treeOf(cwd, confirming.red.carry, io.env)
+      if (confirming !== null) startTree = await treeOf(cwd, confirming.red.carry, confirming.red.returns, io.env)
       junitDir = await mkdtemp(join(tmpdir(), 'factory-junit-')).catch(() => undefined)
     }
     io.err(`factory: "${name}" runs on ${ranOn}\n`)
@@ -1002,7 +1016,8 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         exitCode === 0 &&
         startTree !== null &&
         startTree === confirming.red.tree &&
-        (confirming.red.confirm.wrote !== undefined || (await treeOf(cwd, confirming.red.carry, io.env)) === startTree)
+        (confirming.red.confirm.wrote !== undefined ||
+          (await treeOf(cwd, confirming.red.carry, confirming.red.returns, io.env)) === startTree)
           ? confirming
           : null
       await reportCost({

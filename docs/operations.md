@@ -289,6 +289,13 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   (`step_costs.phases`, `StepPhases` in the contract): snapshot, host made ready, push, checkout of the slot's copy (and
   whether it was new, cleared for another platform or kept), the volumes' setup (only on a host with `volumes`), install, the step's container, results read back.
   `factory read capacity-loop` shows each host's median overhead against the same step's mini run and the parts by total.
+- **Variables and files** (`project.yaml` `vars`, `returns`; `apps/cli/src/returns.ts`): only a named variable of the
+  caller's environment travels, and no name with TOKEN, SECRET, PASSWORD, KEY or CREDENTIAL can be named. The returned
+  paths go into the snapshot, git-ignored or not, so what the host holds after the run differs from the mini's only by what
+  the step did. They are fetched into a directory first and applied only when all of them arrived: new and changed files
+  after any run, deletions inside a returned directory only after exit 0. A path the worktree changed since the snapshot is
+  kept and named on stderr. Links that leave the returned directory are not copied; over 500 MiB fails the step with the
+  sizes. A host that fails a step with `returns` sends it to the mini, not to another host.
 - **Results**: the exit code is the step's own. A host lost mid-step (ssh's 255, docker's 125, and a 126 or 127 with a failing test) goes into the
   call's `notOn` and the step rejoins the line at its old place, where any other host may take it. A red off the mini runs again on the mini, and only
   that result counts; a green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing).

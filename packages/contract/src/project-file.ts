@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { DEFAULT_SLOT_RUN_MS, STEP_PLATFORMS } from './capacity.ts'
+import { DEFAULT_SLOT_RUN_MS, RETURN_PATH, SECRET_NAME, STEP_PLATFORMS, STEP_VAR } from './capacity.ts'
 import { HYGIENE_DEFAULTS, ONLY_PROBES, SKIPPABLE_PROBES } from './hygiene-catalogue.ts'
 import { LaneName } from './lane.ts'
 import { CI_WORKFLOW, DEFAULT_CI_WORKFLOW } from './landing.ts'
@@ -269,6 +269,41 @@ const Step = z
           'git-ignored paths the step reads (build output such as `packages/x/dist`): they travel with the tracked and untracked files',
           STEPS,
           { shownDefault: [] },
+        ),
+      ),
+    // no schema default, like `platforms`
+    vars: z
+      .array(
+        z
+          .string()
+          .max(100)
+          .regex(STEP_VAR, 'a variable name like UI_SWEEP')
+          .refine(
+            (name) => !SECRET_NAME.test(name),
+            'a secret never reaches a step host: no TOKEN, SECRET, PASSWORD, KEY or CREDENTIAL in a name',
+          ),
+      )
+      .max(32)
+      .optional()
+      .meta(
+        about(
+          "names of variables the step reads: one set in the caller's environment reaches the step on a step host, as a make command-line assignment (any other command gets it in its environment). No other variable of the caller travels",
+          STEPS,
+        ),
+      ),
+    returns: z
+      .array(
+        z
+          .string()
+          .max(300)
+          .regex(RETURN_PATH, 'a path inside the repo, no leading or trailing /, no .., .git or node_modules'),
+      )
+      .max(32)
+      .optional()
+      .meta(
+        about(
+          'files or directories the step writes that the caller reads: they travel to the step host and are copied back after the run. A directory is mirrored, deletions included, only after exit 0; a file the worktree changed meanwhile is kept',
+          STEPS,
         ),
       ),
   })

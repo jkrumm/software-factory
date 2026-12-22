@@ -201,6 +201,30 @@ describe('project.yaml schema', () => {
     expect(step({ runs: ['vps'] }).success).toBe(false)
   })
 
+  test('a step returns only paths inside the worktree and never names a secret', () => {
+    const step = (value: unknown) =>
+      ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', steps: { s: value } })
+    expect(step({}).data?.steps.s).not.toHaveProperty('returns')
+    expect(step({}).data?.steps.s).not.toHaveProperty('vars')
+    expect(step({ vars: ['STATES', 'UI_SWEEP'], returns: ['apps/room/ui-shots', 'a/b.png'] }).success).toBe(true)
+    for (const name of ['NPM_TOKEN', 'db_password', 'API_KEY', 'Secret', 'CREDENTIALS', 'A-B', '1X', 'A=1'])
+      expect({ name, ok: step({ vars: [name] }).success }).toEqual({ name, ok: false })
+    for (const path of [
+      '/tmp/x',
+      '../x',
+      'a/../x',
+      '.git',
+      'a/.GIT/hooks',
+      '.',
+      './a',
+      'a/',
+      'a b',
+      'a/*',
+      'node_modules/x',
+    ])
+      expect({ path, ok: step({ returns: [path] }).success }).toEqual({ path, ok: false })
+  })
+
   test('a step stores no platforms unless the file names them', () => {
     const step = (value: unknown) =>
       ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', steps: { s: value } })
