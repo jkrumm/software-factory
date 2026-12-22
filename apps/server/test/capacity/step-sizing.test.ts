@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { giveSlotBack, recordStepCost, touchSlot } from '../../src/app/capacity-slots.ts'
 import {
   DEFAULT_PRIOR_MIB,
+  looseStepName,
   namedProjectOf,
   stepKindOf,
   stepNameOf,
@@ -27,11 +28,35 @@ describe('the name a step is learned under', () => {
   })
 
   test('a bare name the project declares becomes <project> <step>, its quick run too; an undeclared one stays', () => {
-    const declared = ['check-fast']
+    const declared = { 'check-fast': {} }
     expect(stepNameOf('check-fast', WORKTREE, 'p', declared)).toBe('p check-fast')
     expect(stepNameOf('check-fast quick', WORKTREE, 'p', declared)).toBe('p check-fast quick')
     expect(stepNameOf('red', WORKTREE, 'p', declared)).toBe('red')
     expect(stepNameOf('check-fast', '/src/p', 'p')).toBe('check-fast')
+  })
+
+  test('the one declared step named among the words of a label is the step, whatever the other words say', () => {
+    const declared = { site: {}, 'check-fast': {}, unit: { make: 'test' }, check: {} }
+    const name = (label: string) => stepNameOf(label, WORKTREE, 'p', declared)
+    for (const [label, step] of [
+      ['fpp site', 'p site'],
+      ['fpp check-fast', 'p check-fast'],
+      ['sf unit', 'p unit'],
+      ['agw check-fast 9273', 'p check-fast'],
+      ['argo check-fast rerun', 'p check-fast'],
+      ['weatherorb check-fast 3280', 'p check-fast'],
+      ['free-planning-poker make check-fast', 'p check-fast'],
+      ['p make test', 'p unit'],
+      ['fpp check-fast quick', 'p check-fast quick'],
+    ] as const) {
+      expect(name(label)).toBe(step)
+      expect(looseStepName(label, WORKTREE, 'p', declared)).toBe(true)
+    }
+    // two names, none, or several typed targets: as before
+    for (const label of ['fpp unit check', 'fpp red', 'p make lint+test']) expect(name(label)).toBe(label)
+    expect(name('make lint+test')).toBe('p make lint+test')
+    for (const label of ['p unit', 'check-fast', 'factory-1-1 unit'])
+      expect(looseStepName(label, WORKTREE, 'p', declared)).toBe(false)
   })
 
   test('a hook name of a run made in another directory names its project; any other name does not', () => {

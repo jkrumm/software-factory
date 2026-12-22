@@ -116,16 +116,24 @@ export const typedTargets = (project: string, key: string): string[] | null =>
  * `<project> make <targets>` is a command somebody typed, which the test-slot hook named: it takes the needs and any
  * `remote: false` of every entry whose make target it runs, never a `remote: true`, so a run that wrote files is noticed.
  * A run of several targets merges their needs and what they carry, and stays on the mini when they name different images.
+ * A step found among the words of a typed label (`typed`, `looseStepName`) is taken the same way: never a `remote: true`.
  * Undefined: another name, which no host is asked for. Placement, the cost ledger and the capacity-loop read ask this one rule.
  */
 export function stepRuleOf(
   project: string,
   steps: ProjectFile['steps'],
   key: string,
+  typed = false,
 ): (ProjectFile['steps'][string] & Pick<StepRule, 'mixedImages'> & { unnamed?: true }) | undefined {
   if (!key.startsWith(`${project} `)) return undefined
   const words = key.slice(project.length + 1)
-  if (!words.includes(' ')) return steps[words] ?? unnamedStep(steps)
+  if (!words.includes(' ')) {
+    const entry = steps[words]
+    if (entry === undefined) return unnamedStep(steps)
+    if (!typed || entry.remote !== true) return entry
+    const { remote: _, ...undeclared } = entry
+    return undeclared
+  }
   const targets = typedTargets(project, key)
   if (targets === null) return undefined
   const entries = Object.entries(steps)

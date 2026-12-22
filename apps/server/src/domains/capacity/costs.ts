@@ -80,18 +80,57 @@ export const DEFAULT_PRIOR_MIB = 2048
  * replaced by the project's name (`basalt-ui unit`), the way a repo is always stored as its project name. A run the caller
  * left unnamed around `make` arrives as `make <targets>` and takes the project's name in front, so one project's targets are
  * not learned as another's. A bare name the project declares as a step (`check-fast`, or its quick run `check-fast quick`) takes
- * the project's name too, the name the declared step is stored and placed under. Any other name stays.
+ * the project's name too, the name the declared step is stored and placed under.
+ *
+ * Any other label is read for one declared step: where exactly one step of the project of `cwd` is named among its words, by
+ * its name or its make target (`sf unit`, `p check-fast rerun`), that is the step, whatever the other words say. Two found,
+ * none, or a typed run of several make targets: the name stays. `looseStepName` says whether a name was found this way.
  */
 export function stepNameOf(
   name: string,
   cwd: string | null | undefined,
   project: string | null | undefined,
-  declared: readonly string[] = [],
+  declared: DeclaredSteps = {},
 ): string {
   if (!cwd || !project) return name
+  const exact = exactStepName(name, cwd, project, declared)
+  const quick = name.endsWith(QUICK) ? QUICK : ''
+  const bare = name.slice(0, name.length - quick.length)
+  const known = (step: string): boolean => Object.hasOwn(declared, step)
+  if (exact.startsWith(`${project} `) && known(exact.slice(project.length + 1, exact.length - quick.length)))
+    return exact
+  const words = bare.split(/[\s+]+/)
+  const make = words.indexOf('make')
+  if (make !== -1 && words.length - make > 2 && bare.includes('+')) return exact
+  const found = Object.entries(declared).filter(
+    ([step, entry]) => words.includes(step) || words.includes(entry.make ?? step),
+  )
+  const [only, ...others] = found
+  return only === undefined || others.length > 0 ? exact : `${project} ${only[0]}${quick}`
+}
+
+/**
+ * Whether `stepNameOf` found the step among the label's words. Such a run is one somebody typed: it takes the step's needs
+ * and its `remote: false`, never a `remote: true` (`stepRuleOf`).
+ */
+export const looseStepName = (
+  name: string,
+  cwd: string | null | undefined,
+  project: string | null | undefined,
+  declared: DeclaredSteps = {},
+): boolean =>
+  !!cwd && !!project && stepNameOf(name, cwd, project, declared) !== exactStepName(name, cwd, project, declared)
+
+/** A project's declared steps as far as a name needs them. */
+type DeclaredSteps = Readonly<Record<string, { make?: string | undefined }>>
+
+const QUICK = ' quick'
+
+/** The name as its own words say it, before any step is looked for among them. */
+function exactStepName(name: string, cwd: string, project: string, declared: DeclaredSteps): string {
   if (name.startsWith('make ')) return `${project} ${name}`
-  const bare = name.endsWith(' quick') ? name.slice(0, -' quick'.length) : name
-  if (!bare.includes(' ') && declared.includes(bare)) return `${project} ${name}`
+  const bare = name.endsWith(QUICK) ? name.slice(0, -QUICK.length) : name
+  if (!bare.includes(' ') && Object.hasOwn(declared, bare)) return `${project} ${name}`
   const space = name.indexOf(' ')
   const first = space === -1 ? name : name.slice(0, space)
   const parts = cwd.split('/')

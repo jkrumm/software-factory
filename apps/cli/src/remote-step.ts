@@ -15,6 +15,7 @@ import {
   type TestResult,
 } from '@software-factory/contract'
 import { collect } from './collect.ts'
+import { openSinks, type Redirect } from './redirect.ts'
 import { returnFiles } from './returns.ts'
 
 /**
@@ -472,14 +473,22 @@ export function redOf(
  */
 const WORD_BREAKS = /[\s=:;|&<>,(]+/
 
-/** The quotes around a word. `)` and an inner quote break nothing: in `$(pwd)/x` or `"$DIR"/x` the `/x` is no path of its own. */
-const WRAPPING = /^['"`]+|['"`)]+$/g
+/**
+ * The quotes of a word, wherever they stand: `'<root>'/x` is one path. A `)` at its end closes a `$(`; inside it breaks
+ * nothing, so in `$(pwd)/x` or `"$DIR"/x` the `/x` is no path of its own.
+ */
+const QUOTES = /\\?['"`]/g
 
 /** The absolute paths an argument names: its words that begin with one `/` (a short option or a `:-` default may be in front). */
 const absolutePathsIn = (argument: string): string[] =>
   argument
     .split(WORD_BREAKS)
-    .map((word) => word.replace(WRAPPING, '').replace(/^-[A-Za-z]?["']?(?=\/)/, ''))
+    .map((word) =>
+      word
+        .replace(QUOTES, '')
+        .replace(/\)+$/, '')
+        .replace(/^-[A-Za-z]?(?=\/)/, ''),
+    )
     .filter((word) => /^\/[^/]/.test(word) && !word.startsWith('/dev/'))
 
 /** make as this host's own Makefiles name it in `$(MAKE)`: Xcode's, the system's or Homebrew's. */
@@ -504,10 +513,12 @@ export const namesAbsolutePath = (command: readonly string[]): boolean =>
 /**
  * The first absolute path the command names outside the worktree at `root` (`/dev/` aside, which every host has): only the
  * worktree travels, so such a command runs on the mini. Null: it names none. A null `root` puts every path outside.
+ * A word with neither itself nor its first folder on this host is a route or a pattern (`/finance`, `/^##`), no path.
  */
 export function pathOutside(command: readonly string[], root: string | null): string | null {
   for (const path of command.flatMap(absolutePathsIn)) {
     const full = resolve(path)
+    if (!existsSync(full) && !existsSync(`/${full.split('/')[1]}`)) continue
     if (root === null || (full !== root && !full.startsWith(`${root}/`))) return path
   }
   return null
@@ -639,7 +650,8 @@ export async function treeWithout(input: {
   const git = (args: string[]) => collect(['git', '-C', input.root, ...args], { timeoutMs: 120_000, env })
   try {
     if ((await git(['read-tree', input.tree])).code !== 0) return null
-    if ((await git(['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ...input.paths])).code !== 0) return null
+    if ((await git(['rm', '-r', '-f', '-q', '--cached', '--ignore-unmatch', '--', ...input.paths])).code !== 0)
+      return null
     const written = await git(['write-tree'])
     return written.code === 0 ? written.stdout.trim() : null
   } finally {
@@ -883,6 +895,8 @@ export async function runRemoteStep(input: {
   junitDir: string | undefined
   err: (line: string) => void
   spawned: (proc: ReturnType<typeof Bun.spawn>) => void
+  /** the redirect taken off the command (`splitRedirect`): done here, from the output that streams back */
+  redirect?: Redirect | null | undefined
   /** asked after the run: false when it was ended (the run limit, a signal), and then nothing is copied back */
   finished: () => boolean
 }): Promise<RemoteRun> {
@@ -977,23 +991,16 @@ export async function runRemoteStep(input: {
   // the output reaches the caller as it comes; the last lines are kept to say what a red run failed on
   const output: string[] = []
   const failedFiles = new Set<string>()
+  // opened after the snapshot: the file is no part of what travelled
+  const sinks = openSinks(input.redirect ?? null, input.cwd, input.err)
   const copied = Promise.all([
-    tee(
-      proc.stdout as ReadableStream<Uint8Array> | undefined,
-      (chunk) => process.stdout.write(chunk),
-      output,
-      failedFiles,
-    ),
-    tee(
-      proc.stderr as ReadableStream<Uint8Array> | undefined,
-      (chunk) => process.stderr.write(chunk),
-      output,
-      failedFiles,
-    ),
+    tee(proc.stdout as ReadableStream<Uint8Array> | undefined, sinks.out, output, failedFiles),
+    tee(proc.stderr as ReadableStream<Uint8Array> | undefined, sinks.err, output, failedFiles),
   ]).catch(() => undefined)
   const exitCode = await proc.exited
   // a process that outlives ssh and holds its pipe open must not hold the result back
   await Promise.race([copied, new Promise((resolve) => setTimeout(resolve, 2000))])
+  sinks.close()
   lap() // the remote script ran; its own parts are timed on the host
   const stats = await collect(
     [

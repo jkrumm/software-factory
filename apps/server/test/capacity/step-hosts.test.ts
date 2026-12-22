@@ -144,6 +144,14 @@ describe('a list of step hosts', () => {
     })
   })
 
+  test('a run no host admits is recorded with every host that was asked', async () => {
+    hosts = hosts.map((host) => ({ ...host, projects: [] }))
+    value(await step())
+    const [row] = await world.db.sql`SELECT why FROM factory.step_placements`
+    expect(row.why).toContain('not on alpha: p is not admitted to alpha')
+    expect(row.why).toContain('not on beta: p is not admitted to beta')
+  })
+
   test('the sooner host without room leaves the step to the other', async () => {
     await ran('mini', 200_000)
     await ran('alpha', 300_000)

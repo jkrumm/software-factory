@@ -139,7 +139,8 @@ factory never edits another repo's file. The server also serves the schema it pa
   figures taken on the mini names `platforms: [linux/arm64]` alone (with its `dockerfile`): an amd64 host then never takes
   it, and a host of the mini's architecture still may. A red on the step host is run again on the mini before anyone sees it; a green there keeps the
   step home for a hold of 1 hour that doubles with each repeat, up to 7 days. Which host it ran on, its wait and its cost are in Capacity's "Steps by host".
-  `docs/architecture.md` "Steps off the mini".
+  `docs/architecture.md` "Steps off the mini". A run under another label that names one step among its words (by its name or
+  its `make` target) counts as that step, and takes its needs and `remote: false` but never its `remote: true`.
 - **`deploy.mode`** and **`hold`**: `make` when the lead's `make deploy` releases it and `make version` reads the live
   sha; `auto` when the push itself deploys (CI, Vercel, RollHook), so the Watch never asks for `make version`; `none`
   when nothing the factory can run deploys it. `hold` is how long the Watch keeps verifying before the Issue is done:

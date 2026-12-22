@@ -26,6 +26,7 @@ import {
   tee,
   viaSh,
 } from '../src/remote-step.ts'
+import { splitRedirect } from '../src/redirect.ts'
 
 const grant = (over: Partial<RemoteGrant> = {}): RemoteGrant => ({
   target: 'step-host',
@@ -198,7 +199,7 @@ describe('the MacBook as the step host', () => {
 
 describe('a command and the step host', () => {
   test('a path outside the worktree is found in an argument, a shell line and an option', () => {
-    const outside = (...command: string[]) => pathOutside(command, '/src/p')
+    const outside = (...command: string[]) => pathOutside(command, '/opt/p')
     expect(outside('sh', '/tmp/x.sh')).toBe('/tmp/x.sh')
     expect(outside('sh', '-c', "cd apps && sh '/tmp/x.sh'")).toBe('/tmp/x.sh')
     expect(outside('make', 'OUT=/tmp/out')).toBe('/tmp/out')
@@ -206,10 +207,50 @@ describe('a command and the step host', () => {
     expect(outside('cc', '-I/opt/include')).toBe('/opt/include')
     expect(outside('cc', '-I"/opt/include"')).toBe('/opt/include')
     expect(outside('sh', '-c', `bun test --preload \${PRELOAD:-/tmp/p}`)).toBe('/tmp/p}')
-    expect(outside('sh', '/src/p-other/x.sh')).toBe('/src/p-other/x.sh')
-    expect(outside('sh', '/src/p/../x.sh')).toBe('/src/p/../x.sh')
-    expect(outside('sh', '/src/p/x.sh', 'https://example.com/a', 'a/b', '$HOME/x')).toBeNull()
+    expect(outside('sh', '/opt/p-other/x.sh')).toBe('/opt/p-other/x.sh')
+    expect(outside('sh', '/opt/p/../x.sh')).toBe('/opt/p/../x.sh')
+    expect(outside('sh', '/opt/p/x.sh', 'https://example.com/a', 'a/b', '$HOME/x')).toBeNull()
     expect(outside('sh', '-c', 'cd "$(git rev-parse --show-toplevel)"/apps && $(pwd)/x.sh > /dev/null')).toBeNull()
+  })
+
+  test('a quoted path inside the worktree is one path inside it; a route or a pattern is none', () => {
+    const outside = (...command: string[]) => pathOutside(command, '/opt/p')
+    expect(outside('sh', '-c', "make -C /opt/p check > '/opt/p'/.check.log")).toBeNull()
+    expect(outside('sh', '-c', `cat "/opt/p"'/a.txt'`)).toBeNull()
+    expect(outside('rg', '/finance', '/draw', '/^##')).toBeNull()
+    expect(outside('cat', '/etc/hosts')).toBe('/etc/hosts')
+    expect(outside('sh', '/tmp/no-such-script.sh')).toBe('/tmp/no-such-script.sh')
+    expect(outside('tsc', '-p', '/usr/no-such-config.json')).toBe('/usr/no-such-config.json')
+  })
+
+  test('a redirect of the whole command is taken off the line; any other stays on it', () => {
+    const split = (line: string) => splitRedirect(['env', 'A=1', 'bash', '-c', line])
+    const off = (line: string) => {
+      const { command, redirect } = split(line)
+      return [command.at(-1), redirect]
+    }
+    expect(off('make check > /tmp/x.log 2>&1')).toEqual([
+      'make check',
+      { file: '/tmp/x.log', append: false, merged: true },
+    ])
+    expect(off("make -C d check >> '/opt/p'/.check.log")).toEqual([
+      'make -C d check',
+      { file: '/opt/p/.check.log', append: true, merged: false },
+    ])
+    expect(off('bun test &> out.log')).toEqual(['bun test', { file: 'out.log', append: false, merged: true }])
+    expect(off('bun test 2>&1')).toEqual(['bun test', { file: null, append: false, merged: true }])
+    for (const line of [
+      'make check > a.log 2>&1; echo rc=$?',
+      'a && b > c.log',
+      'a | tee > c.log',
+      'echo "> /tmp/x"',
+      'make check > "$OUT"',
+      'make check 2> e.log',
+      'make check > a.log --flag',
+    ])
+      expect(split(line)).toMatchObject({ redirect: null, command: ['env', 'A=1', 'bash', '-c', line] })
+    expect(split('a > /opt/p/a.log; b').kept).toBe('/opt/p/a.log')
+    expect(split('a > a.log; b > /dev/null').kept).toBeNull()
   })
 
   test('exit 2 is a placement fault only where dash cannot open a script and the run said nothing else', () => {
