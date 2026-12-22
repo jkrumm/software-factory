@@ -1393,7 +1393,7 @@ export function pollIds(reg: Registry, cache: Cache, nowMs: number): string[] {
   )
 }
 
-/** Enabled accounts whose sample is missing or has a window older than 10 min, or whose feed holds the weekly figure above the endpoint (the budget is checked at claim time). `manualRetry` (`refresh --ids`) bypasses the cooldown and the backoff. */
+/** Enabled accounts whose sample is missing or has a window older than 10 min, or whose feed holds the weekly figure above the endpoint, or whose limit mark stands (`markNeedsEndpoint`; the budget is checked at claim time). `manualRetry` (`refresh --ids`) bypasses the cooldown and the backoff. */
 export function dueIds(reg: Registry, cache0: Cache, nowMs: number, manualRetry = false): string[] {
   const cache = withoutSessionWindows(reg, cache0)
   // a reserve account is also due when its scoped sample (endpoint only) is older than SCOPED_FRESH_MS
