@@ -31,7 +31,6 @@ async function check(files: Record<string, string>, allow = '') {
 const FIXTURES: Record<string, { failing: string; passing: string }> = {
   mother: { failing: 'const motherSession = 1', passing: 'const leadSession = 1' },
   wave: { failing: "const name = 'wave 3'", passing: "const name = 'plan row 3' // microwave" },
-  initiative: { failing: '// the initiative', passing: '// the plan' },
   supervision: { failing: 'const supervision = 1', passing: 'const supervisor = 1' },
   tranche: { failing: '// one tranche of rows', passing: '// one trance of rows' },
   mandate: { failing: 'const mandate = 1', passing: 'const command = 1' },
@@ -152,7 +151,7 @@ describe('--files mode', () => {
   test('scans exactly the named files, docs included, and applies their exceptions', async () => {
     root = await mkdtemp('/tmp/factory-words-')
     await writeFile(join(root, 'a.md'), 'a wave\nmothers\n')
-    await writeFile(join(root, 'b.md'), 'the initiative\n')
+    await writeFile(join(root, 'b.md'), 'the tranche\n')
     expect(await checkRetiredWordsIn(root, ['a.md'], 'a.md mother  # history')).toEqual([
       'a.md:1: "wave" is retired (docs/language.md); say plan (rows of docs/plan.yaml)',
     ])

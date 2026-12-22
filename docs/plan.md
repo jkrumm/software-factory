@@ -369,6 +369,44 @@ is blocked by and what it blocks.
 - A row that asks the owner for a verdict on how something looks waits until enough is built to judge: place it `after`
   the last row that makes the thing whole.
 
+## An initiative
+
+An initiative is the ordered list of plans toward one outcome. It may span products, and it is a file in its home repo,
+beside the plans:
+
+```text
+docs/roadmap/<slug>.md
+```
+
+The slug is lowercase letters, digits and dashes. The file starts with a frontmatter between two `---` lines; the body
+is free text.
+
+| Field | What |
+|-|-|
+| `name` | required; one to three words, at most 40 characters |
+| `outcome` | required; one sentence, at most 200 characters |
+| `window` | optional; `{from, to?}`, months like `'2027-03'`: a target, never a gate |
+| `plans` | required; 2 to 12 plans as `<project>/<plan>`, first to last, each once |
+
+```markdown
+---
+name: Own roadmap
+outcome: The factory shows where every plan leads
+plans:
+  - software-factory/demo
+  - basalt-ui/charts
+---
+```
+
+`factory plan check` on a plan folder reads every `*.md` of `docs/roadmap/`. The schema is
+`packages/contract/src/roadmap-file.ts`.
+
+- **Errors**, printed for every check: a file that does not parse (an unknown field included), a file name that is no
+  slug, an `outcome` of more than one sentence.
+- **Warnings**, printed when the whole folder is checked: a plan of this project with no folder under `docs/plan/`, a
+  plan of a project with no repo on this host, a plan that two initiatives name. Whether another repo holds that plan is
+  not checked.
+
 ## Checking a plan
 
 Which open Issues and unfiled rows name the same files:
