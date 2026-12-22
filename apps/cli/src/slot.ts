@@ -179,12 +179,18 @@ export async function stopCommand(
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 /** A package install writes `node_modules` into the tree it runs in, and a step host returns no files: it stays on the mini. A verb
- * anywhere after the program counts (a flag may come first); a word that only looks like one keeps the step on the mini. */
+ * anywhere after the program counts (a flag may come first); a word that only looks like one keeps the step on the mini. The
+ * program may stand behind `env` words or inside a shell's line (`env A=1 /bin/zsh -c 'cd x && bun install'`). */
 const INSTALLERS = new Set(['bun', 'npm', 'pnpm', 'yarn'])
 const INSTALL_VERBS = new Set(['install', 'i', 'add', 'ci'])
 const installsDependencies = (command: readonly string[]): boolean => {
-  const [program = ''] = command
-  return INSTALLERS.has(program.split('/').pop() ?? program) && command.slice(1).some((word) => INSTALL_VERBS.has(word))
+  const calls = command.some((argument) => /\s/.test(argument))
+    ? command.flatMap((a) => a.split(/&&|\|\||[;|&\n()]/))
+    : []
+  return [command, ...calls.map((call) => call.split(/[\s'"`]+/))].some((words) => {
+    const program = words.findIndex((word) => INSTALLERS.has(word.split('/').pop() ?? word))
+    return program !== -1 && words.slice(program + 1).some((word) => INSTALL_VERBS.has(word))
+  })
 }
 
 /** The host a run ran on, as its start and end lines name it: the grant's host, or this machine when no server granted one. */

@@ -190,6 +190,10 @@ describe('where factory slot run runs a command', () => {
     expect(asked[0]?.remote).toBe(true)
     expect(asked[0]?.hostTool).toBeUndefined()
     asked.length = 0
+    // an install inside the wrapped line still stays: its node_modules would not come back
+    await slotRun(['env', 'A=1', '/bin/zsh', '-c', 'true && : bun install'])
+    expect(asked[0]?.stays).toBe('an install writes node_modules into its tree, which a step host does not return')
+    asked.length = 0
     await slotRun(['/bin/zsh', '-c', 'cat /opt/elsewhere/x'])
     expect(asked[0]?.stays).toBe('the command names /opt/elsewhere/x, outside the worktree')
   })

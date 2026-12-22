@@ -87,6 +87,8 @@ export interface StepRule {
   dockerfile?: string | undefined
   /** set by `unnamedStep`: the file does not name the step, and its `browser` need is taken from the other steps */
   unnamed?: boolean | undefined
+  /** a typed run of several targets whose steps name different images: no one image runs it */
+  mixedImages?: boolean | undefined
 }
 
 /**
@@ -118,15 +120,17 @@ export function stepRuleOf(
   project: string,
   steps: ProjectFile['steps'],
   key: string,
-): (ProjectFile['steps'][string] & { unnamed?: true }) | undefined {
+): (ProjectFile['steps'][string] & Pick<StepRule, 'mixedImages'> & { unnamed?: true }) | undefined {
   if (!key.startsWith(`${project} `)) return undefined
   const words = key.slice(project.length + 1)
   if (!words.includes(' ')) return steps[words] ?? unnamedStep(steps)
   const targets = typedTargets(project, key)
   if (targets === null) return undefined
   const entries = Object.entries(steps)
-  const named = targets.map((target) => entries.find(([name, step]) => (step.make ?? name) === target)?.[1])
-  const rules = named.map((step) => step ?? unnamedStep(steps))
+  const rules = targets.flatMap((target) => {
+    const running = entries.filter(([name, step]) => (step.make ?? name) === target).map(([, step]) => step)
+    return running.length === 0 ? [unnamedStep(steps)] : running
+  })
   const [first = unnamedStep(steps)] = rules
   const images = new Set(rules.map((r) => r.dockerfile))
   const { remote: _, ...rule } = first
@@ -134,7 +138,8 @@ export function stepRuleOf(
     ...rule,
     needs: [...new Set(rules.flatMap((r) => r.needs))],
     carry: [...new Set(rules.flatMap((r) => r.carry))],
-    ...(rules.some((r) => r.remote === false) || images.size > 1 ? { remote: false } : {}),
+    ...(rules.some((r) => r.remote === false) ? { remote: false } : {}),
+    ...(images.size > 1 ? { mixedImages: true } : {}),
   }
 }
 
@@ -150,6 +155,7 @@ export function stayReason(input: { key: string; kind: string; step: StepRule; p
   const held = step.needs.filter((need) => (MINI_ONLY_NEEDS as readonly string[]).includes(need))
   if (held.length > 0) return `the step "${kind}" needs ${held.join(', ')}, which only the mini has`
   if (step.remote === false && !input.pinnedHere) return `the step "${kind}" is declared remote: false`
+  if (step.mixedImages) return `the targets "${kind}" belong to steps with different images`
   if (step.unnamed && step.needs.includes('browser'))
     return `the step "${kind}" is not named in project.yaml steps, whose other steps need a browser`
   if (step.needs.includes('browser') && step.dockerfile === undefined)
