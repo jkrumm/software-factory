@@ -112,7 +112,7 @@ test('three machines, one away for half the window, as counted by hand', async (
   const [plain] = await sql`SELECT sum(cpu_seconds) / 3600 AS h FROM factory.step_costs WHERE at >= ${ago(1440)}`
   expect(model.machines.reduce((sum, m) => sum + m.cpuHours, 0)).toBeCloseTo(plain.h, 1)
   expect(model.series.bucket).toBe('hour')
-  expect(model.series.points.reduce((sum, point) => sum + (point.cpuHours['mini'] ?? 0), 0)).toBeCloseTo(3.1, 2)
+  expect(model.series.points.reduce((sum, point) => sum + (point.cpuHours.mini ?? 0), 0)).toBeCloseTo(3.1, 2)
   expect(model.miniCauses.map((c) => [c.cause, c.runs, c.cpuHours])).toEqual([
     ['needs_mini', 1, 2],
     ['mini_free', 1, 1],
