@@ -23,6 +23,8 @@ export interface LetterDeps {
   queuePauses(now: Date): Promise<QueuePause[]>
   /** the unopened Reports that ask for his comments (`read/comment-asks.ts`) */
   commentAsks(): Promise<LetterAsk[]>
+  /** the step-host health lines; absent: no step hosts */
+  hostLines?(now: Date): Promise<string[]>
   /** whether the owner's away record is active now: the away letter is then the only text (`app/away-letter.ts`) */
   awayActive?(): Promise<boolean>
 }
@@ -57,7 +59,8 @@ async function todaysLetter(deps: LetterDeps, now: Date): Promise<Result<Letter,
   const queuePauses = await deps.queuePauses(now)
   // names, titles and reasons are somebody's words: redacted as a page's are
   const commentAsks = await deps.commentAsks()
-  const text = letterOf({ now, headline, plans, events: events ?? [], queuePauses, commentAsks }, redact)
+  const hostLines = (await deps.hostLines?.(now).catch(() => [])) ?? []
+  const text = letterOf({ now, headline, plans, events: events ?? [], queuePauses, commentAsks, hostLines }, redact)
   return deps.uow.run(async ({ letters }) => ok(await letters.keep({ day, text, at: now })))
 }
 

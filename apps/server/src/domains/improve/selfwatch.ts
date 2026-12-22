@@ -1,4 +1,6 @@
+import { LOCK_SAMPLES, LOCK_WAITERS_MIN, lockJam } from '../../kernel/host-lines.ts'
 import {
+  type CapacityMinute,
   type Finding,
   type HeartbeatFact,
   type HostMinute,
@@ -271,6 +273,31 @@ export function processStormFindings(minutes: readonly HostMinute[], cap: number
       facts: [`the process count stayed over the cap of ${cap} for ${STORM_SAMPLES} samples in a row`],
       context: [`Now ${last.processes} processes at ${iso(last.at)}`, `Now: ${iso(now)}`],
       reproduce: 'factory read host; ps -A | wc -l',
+    },
+  ]
+}
+
+// ---- capacity_lock ----------------------------------------------------------------------------------------------------------
+
+/** 3 or more connections waited on the capacity lock in 10 minute samples in a row (`lockJam`, the health line's rule). */
+export function capacityLockFindings(minutes: readonly CapacityMinute[], now: Date): Finding[] {
+  const jam = lockJam(
+    minutes.map((minute) => ({ at: minute.at, waiters: minute.lockWaiters })),
+    now,
+  )
+  if (!jam) return []
+  return [
+    {
+      kind: 'capacity_lock',
+      subject: 'host',
+      figure: jam.waiters,
+      title: 'Self-watch: connections stand in line for the capacity lock',
+      facts: [
+        `${LOCK_WAITERS_MIN} or more connections waited on the capacity lock in ${LOCK_SAMPLES} minute samples in a row`,
+      ],
+      context: [`${jam.waiters} waiting now, since ${iso(jam.since)}`, `Now: ${iso(now)}`],
+      reproduce:
+        'factory read health; the holders of pg_advisory_xact_lock(LOCKS.capacity) in pg_locks and pg_stat_activity',
     },
   ]
 }

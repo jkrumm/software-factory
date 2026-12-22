@@ -36,6 +36,8 @@ export interface RemoteOffer {
   offered: number
   /** why it serves nothing, or how many it offers: the words a refusal carries */
   why: string
+  /** the host's own reason words (`mode-off`, `lid-closed`, `away`) */
+  reasons?: readonly string[]
 }
 
 /** A waiter for a test slot that has not asked again within this long has given up and no longer holds up the ones behind it. */

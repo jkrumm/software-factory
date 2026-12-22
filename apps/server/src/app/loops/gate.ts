@@ -1,4 +1,11 @@
-import { finderOf, mayFile, NEW_FINDER, verdictOf, type FindingLoop } from '../../domains/improve/finders.ts'
+import {
+  finderOf,
+  judgedIssues,
+  mayFile,
+  NEW_FINDER,
+  verdictOf,
+  type FindingLoop,
+} from '../../domains/improve/finders.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
@@ -30,7 +37,9 @@ export async function readGate(
 ): Promise<Result<FinderGate, PortError>> {
   const read = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.classIssues(input.loop)))
   if (!read.ok) return read
-  const verdicts = new Map(Object.entries(read.value).map(([name, issues]) => [name, verdictOf(issues, input.now)]))
+  const verdicts = new Map(
+    Object.entries(read.value).map(([name, issues]) => [name, verdictOf(judgedIssues(name, issues), input.now)]),
+  )
   const claimed = new Set<string>()
   return ok({
     allows(key, repo) {

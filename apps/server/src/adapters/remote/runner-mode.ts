@@ -66,13 +66,15 @@ export function offerOf(status: RunnerStatus): RemoteOffer {
       serving: false,
       offered: 0,
       why: `${status.state}${status.reasons.length > 0 ? ` (${status.reasons.join(', ')})` : ''}`,
+      reasons: status.reasons,
     }
   if (!status.vm.running || status.vm.docker === null)
-    return { serving: false, offered: 0, why: 'the steps VM is not running' }
+    return { serving: false, offered: 0, why: 'the steps VM is not running', reasons: [...status.reasons, 'vm-down'] }
   return {
     serving: true,
     offered: status.offered,
     why: `offers ${status.offered}${status.why ? `, ${status.why}` : ''}`,
+    reasons: status.reasons.length === 0 && status.offered === 0 && status.why ? [status.why] : status.reasons,
   }
 }
 

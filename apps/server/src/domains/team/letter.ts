@@ -59,6 +59,8 @@ export interface LetterFacts {
   /** the whole team record */
   events: readonly TeamEvent[]
   queuePauses: readonly QueuePause[]
+  /** the step hosts that give nothing while the mini waits (`read/host-lines.ts`): only he can open a lid */
+  hostLines?: readonly string[]
 }
 
 export interface LetterSection {
@@ -152,6 +154,7 @@ const LETTER_SECTIONS: readonly LetterSection[] = [
   { key: 'building', lines: buildingLines },
   { key: 'proving', lines: provingLines },
   { key: 'owner', lines: ownerLines },
+  { key: 'hosts', lines: ({ hostLines }) => [...(hostLines ?? [])] },
   { key: 'comments', lines: commentLines },
   // last: the one section with no bound of its own, so many drains push out nothing but each other
   { key: 'pauses', lines: pauseLines },

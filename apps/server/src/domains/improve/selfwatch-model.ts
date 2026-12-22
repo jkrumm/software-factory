@@ -9,7 +9,7 @@ export interface HungPass {
   drill?: true
 }
 
-/** The thirteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
+/** The fourteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
 export const FINDING_KINDS = [
   'wait_overdue',
   'inert_regression',
@@ -19,6 +19,7 @@ export const FINDING_KINDS = [
   'budget_breach',
   'load_over_ceiling',
   'slot_line',
+  'capacity_lock',
   'gates_passed',
   'pass_hung',
   'health_line',
@@ -171,6 +172,8 @@ export interface CapacityMinute {
   swapoutMbPer300s: number | null
   compressorMib: number | null
   pressureLevel: number | null
+  /** connections waiting on the capacity lock at the sample */
+  lockWaiters?: number | null
 }
 
 /** One minute of the test slots (`slot_shadow`): the base slots, the steps holding one and the callers waiting. */

@@ -1,6 +1,6 @@
 import type { Finder, FindersModel } from '@software-factory/contract'
 import { HYGIENE_CATALOGUE } from '@software-factory/contract'
-import { verdictOf, type FinderIssue } from '../../domains/improve/finders.ts'
+import { judgedIssues, verdictOf, type FinderIssue } from '../../domains/improve/finders.ts'
 import { figureName, READ_AFTER_DAYS } from '../../domains/improve/ledger.ts'
 import { recurs } from '../../kernel/recurring-findings.ts'
 import { FINDING_KINDS } from '../../domains/improve/selfwatch-model.ts'
@@ -49,7 +49,7 @@ export async function finders(
   const finders: Finder[] = []
   let priced = true
   for (const entry of all.filter((e) => exists(e.loop, e.class))) {
-    const judged = verdictOf(entry.issues, now)
+    const judged = verdictOf(judgedIssues(entry.class, entry.issues), now)
     const verdict =
       UNGATED.has(entry.loop) || recurs(entry.class)
         ? { ...judged, status: 'open' as const, mutedUntil: null, held: [] }

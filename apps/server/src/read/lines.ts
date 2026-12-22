@@ -4,6 +4,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { MainCheckoutLine } from '../domains/leads/checkout.ts'
 import { LINE_TEXT_MAX } from './asks.ts'
+import { readCapacityLockLines, readStepHostLines } from './host-lines.ts'
 import { loopHung } from './health.ts'
 import { loopReads } from './loops.ts'
 import { cut, fallbackWords } from './plain.ts'
@@ -74,7 +75,8 @@ const line = (input: {
 
 /**
  * What needs a look and is not a question for the owner: a door line (a refused or silent source, an unrouted monitor), an
- * account stopped at its limit, a loop whose last pass failed or whose pass in flight is hung (`loopHung`), a watch whose checkout stays blocked, a repo's main checkout off its branch or dirty under a live lead, a working Issue whose lead has no agent in its terminal (`lead-no-agent`, an open row of `lead_losses`). Derived at read.
+ * account stopped at its limit, a loop whose last pass failed or whose pass in flight is hung (`loopHung`), a watch whose checkout stays blocked, a repo's main checkout off its branch or dirty under a live lead, a working Issue whose lead has no agent in its terminal (`lead-no-agent`, an open row of `lead_losses`), a step host that has given
+ * nothing for 12 hours while the mini's steps wait (`step-host`, the owner's) and a jammed capacity lock (`capacity-lock`). Derived at read.
  */
 export async function readHealthLines(
   sql: SQL,
@@ -176,6 +178,8 @@ export async function readHealthLines(
       }),
     )
   }
+  const hostLines = [...(await readStepHostLines(sql, now)), ...(await readCapacityLockLines(sql, now))]
+  for (const found of hostLines) lines.push(line(found))
   const waiting = sources.macbookProbe ? 0 : await macbookErrandsOpen(sql, sources.maxRunTries)
   if (waiting > 0) {
     lines.push(

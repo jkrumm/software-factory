@@ -77,6 +77,15 @@ export function finderOf(loop: FindingLoop, key: string): string {
 
 const isNoise = isNoiseFinding
 
+/** Conditions that read the host itself: a dropped Issue says nothing of the host, so it neither mutes nor holds them. */
+const HOST_STATE_FINDERS: ReadonlySet<string> = new Set(['load_over_ceiling', 'swap_growth', 'capacity_lock'])
+
+/** The Issues a finder is judged by. */
+export const judgedIssues = (finder: string, issues: readonly FinderIssue[]): readonly FinderIssue[] =>
+  HOST_STATE_FINDERS.has(finder)
+    ? issues.filter((issue) => issue.outcome !== 'dropped' && issue.outcome !== 'cancelled')
+    : issues
+
 const noiseShare = (window: readonly FinderIssue[]): number | null => {
   const judged = window.slice(-FINDER_WINDOW)
   return judged.length === 0 ? null : judged.filter(isNoise).length / judged.length
