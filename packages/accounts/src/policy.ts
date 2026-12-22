@@ -404,6 +404,20 @@ function withHeld(x: Sample, held: HeldReading | undefined): Sample {
     : rest
 }
 
+/** The usage endpoint may count a refused session late: only an answer this long after a limit mark argues with it (`disproveExhausted`). */
+export const DISPROOF_AFTER_MS = 10 * 60_000
+
+/**
+ * A standing limit mark is put to the endpoint: only this machine's own answer ends a wrong one, and the peer's fresh samples
+ * would otherwise spare the question for as long as they come. Once a refresh interval, from `DISPROOF_AFTER_MS` after the refusal.
+ */
+export function markNeedsEndpoint(cache: Cache, id: string, nowMs: number): boolean {
+  const until = cache.exhausted[id]
+  if (!until || until * 1000 <= nowMs) return false
+  if (nowMs - (cache.exhausted_at?.[id] ?? 0) < DISPROOF_AFTER_MS) return false
+  return nowMs - (cache.endpoint?.[id]?.at ?? 0) > REFRESH_MIN_MS
+}
+
 /** The held-out reading the read model names, while it is recent; null when the sources agree. */
 export function weeklyDisagreement(
   x: Sample | undefined,
@@ -1379,7 +1393,7 @@ export function pollIds(reg: Registry, cache: Cache, nowMs: number): string[] {
   )
 }
 
-/** Enabled accounts whose sample is missing or has a window older than 10 min, or whose feed holds the weekly figure above the endpoint (the budget is checked at claim time). `manualRetry` (`refresh --ids`) bypasses the cooldown and the backoff. */
+/** Enabled accounts whose sample is missing or has a window older than 10 min, or whose feed holds the weekly figure above the endpoint, or whose limit mark stands (`markNeedsEndpoint`; the budget is checked at claim time). `manualRetry` (`refresh --ids`) bypasses the cooldown and the backoff. */
 export function dueIds(reg: Registry, cache0: Cache, nowMs: number, manualRetry = false): string[] {
   const cache = withoutSessionWindows(reg, cache0)
   // a reserve account is also due when its scoped sample (endpoint only) is older than SCOPED_FRESH_MS
@@ -1387,6 +1401,7 @@ export function dueIds(reg: Registry, cache0: Cache, nowMs: number, manualRetry 
     (id) =>
       sampleAge(cache.samples[id], nowMs) > FRESH_MS ||
       scopedDue(reg, cache, id, nowMs) ||
-      weeklyNeedsEndpoint(cache.samples[id], nowMs),
+      weeklyNeedsEndpoint(cache.samples[id], nowMs) ||
+      markNeedsEndpoint(cache, id, nowMs),
   )
 }

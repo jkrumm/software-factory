@@ -18,6 +18,7 @@ import {
   sampleAge,
   scopedDue,
   weeklyNeedsEndpoint,
+  markNeedsEndpoint,
   usable,
   dueIds,
   nextBackoff,
@@ -246,7 +247,8 @@ export async function runRefresh(d: RefreshDeps): Promise<Record<string, Refresh
       sampleAge(afterImport.samples[id], d.now()) < FRESH_MS &&
       !afterImport.blocked?.[id] && // a blocked account's closure ends only by this machine's own 200
       !scopedDue(d.reg, afterImport, id, d.now()) && // a reserve still needs its scoped limit, which only the endpoint gives
-      !weeklyNeedsEndpoint(afterImport.samples[id], d.now()) // a feed-held weekly figure is settled by the endpoint's read
+      !weeklyNeedsEndpoint(afterImport.samples[id], d.now()) && // a feed-held weekly figure is settled by the endpoint's read
+      !markNeedsEndpoint(afterImport, id, d.now()) // and so is a standing limit mark
     ) {
       // A fresh peer sample replaces the endpoint GET, but says nothing about THIS machine's login: the verdict still runs.
       const v = status()

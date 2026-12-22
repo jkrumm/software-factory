@@ -143,7 +143,8 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    at least 10 minutes after the last refusal with every window under 90 % (`disproveExhausted`), since the refusal then was a
    throttle or was booked on the wrong account (an account at 58 % stood marked out for two days while it answered every
    prompt, 2026-12-20). The proof is kept in the file (`disproved_at`), and the peer's copy of the mark is taken again only when
-   it is newer than that (`exhausted_at` of its `usage --json` row).
+   it is newer than that (`exhausted_at` of its `usage --json` row). A marked account is due for the endpoint every 5 minutes
+   from then on, whatever fresh sample the peer sends (`markNeedsEndpoint`).
 3. **Idle accounts:** `GET https://api.anthropic.com/api/oauth/usage` (headers `Authorization: Bearer`, `anthropic-beta:
    oauth-2025-04-20`, as in `fetch_usage.py`) with that account's own Keychain token: service `Claude Code-credentials`
    (default dir) or `Claude Code-credentials-<sha256(abs dir)[:8]>`, read with `security find-generic-password -s <svc> -w`
@@ -162,7 +163,7 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
    GET once; a second failure is plain "no sample". `claude auth status` no longer renews anything (seen 2026-11-24 on 2.1.331:
    `me` idle 8 h, every GET 401, the sample aged out and the keepalive went red hourly), so it stays the run's login verdict
    only (never run twice) and the auth mark logic is unchanged: only a verdict, a sample or a statusline record moves it, and no token reaches a log or a file. A refresh (a poller attempt and `--all` aside, §The poller) runs
-   only when an account's newest sample is older than 10 minutes, or a feed holds the weekly figure above the endpoint's last read, or a held-out reading newer than it (§One weekly figure), at most once every 5 minutes per account (the claim,
+   only when an account's newest sample is older than 10 minutes, or a feed holds the weekly figure above the endpoint's last read, or a held-out reading newer than it (§One weekly figure), or a limit mark stands since 10 minutes (`markNeedsEndpoint`, above), at most once every 5 minutes per account (the claim,
    unchanged), because the endpoint rate-limits per token. **HTTP 403** (the subscription cannot serve requests: a payment problem, a suspended plan; seen 2026-12-18 on `iu`, every GET 403 while `claude auth status` still passed and a peer sample kept the weekly figure fresh) closes the account: the refresh writes `<id>.blocked.json` (`{since, detail}`: the first 403's time and the excerpt) and the account is closed to every lane as `blocked` (§status) while its login verdict is ok (a failed login stays `auth`). Only this machine's own endpoint ends it: a 200 deletes the file; another answer (a 5xx, a 429, no answer) or a peer or statusline sample never does. A blocked account is not skipped for a fresh peer sample: its GET still runs, so the reopening is noticed, at the poller's cadence. A 401 is not this case (it renews the token, above) and a 429 never closes an account. The first 403 of a closure (not the repeats) runs the host block's `push` command once with the account and the excerpt. A 429 is remembered per account (`<id>.backoff.json`, `{until, step}`): no GET before `until`,
    which is the `Retry-After` (seconds or HTTP date, cut to 60 minutes) or, without one, 15, 30, then 60 minutes per consecutive 429; any 200 clears it. A backed-off
    account is not due, a `--all` run still imports the peer and asks `claude auth status`, and `refresh --ids` (the manual retry) asks anyway. `claude -p "/usage"` was the source until Claude
