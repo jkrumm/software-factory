@@ -31,7 +31,7 @@ No project describes the repo, the last attempt is still finishing, or the proje
 
 ## Red line
 
-The repo has an unsolved incident: a monitor alert, a red check on its default branch, or an Issue you filed as one. While that incident is queued or working, only fixes start in the repo.
+The repo has an unsolved incident: a monitor alert, a red check on its default branch, or an Issue you filed as one. While that incident is queued or working, only fixes start in the repo. Once every alert of a monitor's incident is up again, other work starts at once, while the fix and its watch go on; a new down or a reopening stops the line again. An Issue you filed as an incident holds until it closes or waits.
 
 ## Your switch
 

@@ -39,7 +39,7 @@ export type StoredQueueKind = (typeof STORED_QUEUE_KINDS)[number]
 /** What each queue reason means, for the generated table of `docs/language.md`: a `Record` over every stored kind, so a new one fails `tsc` until it has its line. */
 export const QUEUE_REASON_MEANS: Record<StoredQueueKind, string> = {
   chain: 'an Issue it is after has not closed yet',
-  line: "the repo's line is stopped by an unsolved incident: only its fix is admitted",
+  line: "the repo's line is stopped by an incident that is still red: only its fix is admitted",
   finalizing: 'the previous attempt is still being finalized',
   spec: 'history: a Spec filed with the Issue waited for the owner; no admission answers it any more',
   date: 'filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts',
