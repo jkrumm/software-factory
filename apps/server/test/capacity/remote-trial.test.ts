@@ -151,7 +151,7 @@ describe('placement of a step the project left undeclared', () => {
   })
 
   test('a make target somebody typed is learned under its own name, and keeps the remote: false of the step it names', async () => {
-    const steps = { ...PROJECT.steps, slow: { needs: [], remote: false } }
+    const steps = { ...PROJECT.steps, slow: { make: 'test-slow', needs: [], remote: false } }
     await world.db.sql`
       UPDATE factory.planning_projects SET project = ${JSON.stringify({ ...PROJECT, steps })}::text::jsonb`
     await fillMini()
@@ -159,7 +159,8 @@ describe('placement of a step the project left undeclared', () => {
     expect(typed).toMatchObject({ granted: true, host: 'vps' })
     expect(typed.remote?.learned).toBe(true)
     await giveSlotBack(world.deps, 'typed')
-    expect(value(await step('p make slow')).why).toContain('is declared remote: false')
+    expect(value(await step('p make test-slow')).why).toContain('is declared remote: false')
+    expect(value(await step('p make unit+test-slow', { id: 'both' })).why).toContain('is declared remote: false')
   })
 
   test('a step the project does not name stays home where another of its steps needs a browser', async () => {

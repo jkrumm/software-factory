@@ -2,7 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { CapacityLoopModel } from '@software-factory/contract'
 import { BENCH_LOOKBACK_MS, type LedgerEvent, standingOf } from '../kernel/remote-bench.ts'
-import { LEGACY_HOST, MINI, type RemoteOffer, stayReason, unnamedStep } from '../kernel/step-hosts.ts'
+import { LEGACY_HOST, MINI, type RemoteOffer, stayReason, stepRuleOf, unnamedStep } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { queuedHours } from './queue-time.ts'
 import { countedFrom, epochNote } from '../kernel/epoch.ts'
@@ -48,6 +48,8 @@ const DeclaredStep = z.object({
     needs: z.array(z.string()).default([]),
     remote: z.boolean().optional(),
     dockerfile: z.string().optional(),
+    make: z.string().optional(),
+    carry: z.array(z.string()).default([]),
   }),
 })
 const RanRow = z.object({ name: z.string(), project: z.string().nullable() })
@@ -107,6 +109,12 @@ async function standingsOf(
       return [row.name, row] as const
     }),
   )
+  const stepsOf = (project: string) =>
+    Object.fromEntries(
+      declared
+        .filter((row: z.infer<typeof DeclaredStep>) => row.project === project)
+        .map((row: z.infer<typeof DeclaredStep>) => [row.kind, row.step]),
+    )
   // by name: the declared steps, then the names that ran or have a ledger of their own
   const steps = new Map<string, { project: string; kind: string; step: z.infer<typeof DeclaredStep>['step'] }>(
     declared.map((row: z.infer<typeof DeclaredStep>) => [`${row.project} ${row.kind}`, row]),
@@ -120,13 +128,7 @@ async function standingsOf(
       steps.set(name, {
         project,
         kind: name.slice(name.lastIndexOf(' ') + 1),
-        step: unnamedStep(
-          Object.fromEntries(
-            declared
-              .filter((row: z.infer<typeof DeclaredStep>) => row.project === project)
-              .map((row: z.infer<typeof DeclaredStep>) => [row.kind, row.step]),
-          ),
-        ),
+        step: stepRuleOf(project, stepsOf(project), name) ?? unnamedStep(stepsOf(project)),
       })
   }
   return [...steps]
@@ -136,7 +138,7 @@ async function standingsOf(
       if (stays !== null) return { step: name, state: 'mini-only' as const, why: stays }
       const last = newest.get(name)
       if (last?.reason === 'stays') return { step: name, state: 'mini-only' as const, why: last.why ?? 'it never left' }
-      if (name !== `${row.project} ${row.kind}`)
+      if (stepRuleOf(row.project, stepsOf(row.project), name) === undefined)
         return {
           step: name,
           state: 'mini-only' as const,

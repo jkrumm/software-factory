@@ -99,6 +99,38 @@ export function unnamedStep(steps: Record<string, StepRule>): ProjectFile['steps
 }
 
 /**
+ * The rule of a step by its name. `<project> <step>` is the entry the file has for it, else what stands for an unnamed one.
+ * `<project> make <targets>` is a command somebody typed, which the test-slot hook named: it takes the needs and any
+ * `remote: false` of every entry whose make target it runs, never a `remote: true`, so a run that wrote files is noticed.
+ * Undefined: another name, which no host is asked for. Placement, the cost ledger and the capacity-loop read ask this one rule.
+ */
+export function stepRuleOf(
+  project: string,
+  steps: ProjectFile['steps'],
+  key: string,
+): (ProjectFile['steps'][string] & { unnamed?: true }) | undefined {
+  if (!key.startsWith(`${project} `)) return undefined
+  const words = key.slice(project.length + 1)
+  if (!words.includes(' ')) return steps[words] ?? unnamedStep(steps)
+  if (!words.startsWith('make ')) return undefined
+  const targets = words
+    .slice('make '.length)
+    .split(/[+\s]+/)
+    .filter((word) => word !== '')
+  const entries = Object.entries(steps)
+  const named = targets.map((target) => entries.find(([name, step]) => (step.make ?? name) === target)?.[1])
+  const rules = named.map((step) => step ?? unnamedStep(steps))
+  const [first = unnamedStep(steps)] = rules
+  const { remote: _, ...rule } = first
+  return {
+    ...rule,
+    needs: [...new Set(rules.flatMap((r) => r.needs))],
+    carry: [...new Set(rules.flatMap((r) => r.carry))],
+    ...(rules.some((r) => r.remote === false) ? { remote: false } : {}),
+  }
+}
+
+/**
  * Why a step stays on the mini whatever a host offers: an Apple step, a need only the mini has, the project's
  * `remote: false` (a pin to the host overrides that one word), a browser with no image that has one (assumed of a step the
  * file does not name beside browser steps). Null: it may try a
