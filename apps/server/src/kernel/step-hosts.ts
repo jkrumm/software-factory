@@ -40,6 +40,19 @@ export interface RemoteOffer {
   reasons?: readonly string[]
 }
 
+/** Over this share of its docker disk a step host takes no step, and it is a health line. */
+export const DISK_FULL_PCT = 92
+
+/** The share of a step host's docker disk that is used, percent. */
+export const diskPctOf = (reading: { diskUsedBytes: number; diskSizeBytes: number }): number =>
+  (reading.diskUsedBytes / reading.diskSizeBytes) * 100
+
+/** Why a host's disk keeps every step away, as `read machines` says it; null: it has room. */
+export const diskFullWhy = (reading: { diskUsedBytes: number; diskSizeBytes: number }): string | null => {
+  const pct = diskPctOf(reading)
+  return pct > DISK_FULL_PCT ? `its docker disk is ${Math.round(pct)} % full, over ${DISK_FULL_PCT} %: it takes no step` : null
+}
+
 /** A waiter for a test slot that has not asked again within this long has given up and no longer holds up the ones behind it. */
 export const WAITER_TTL_MS = 15_000
 

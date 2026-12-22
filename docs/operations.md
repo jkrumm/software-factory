@@ -266,9 +266,19 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   the home's `exp<n>` directories alone. A MacBook that closes, leaves or stops its VM mid-step drops the ssh (255, with a keepalive of 30 s) or its
   docker, and a red step on a host that does not answer is a host failure: the step goes back to the line with the host in `notOn`.
   `factory read capacity-loop` shows each host's steps running now, and for this one whether it serves and what it offers.
+- **Docker's disk** is what counts on a host with volumes: the probe reads `df /var/lib/docker` inside the steps VM, never
+  the Mac's volume (the VPS: the home's, the same disk). Over 92 % (`DISK_FULL_PCT`) the MacBook takes no step (the VPS
+  already stops at 85 %), `factory read machines` says why and the health line `step-host:<name>` stands at once. A red off
+  the mini whose output says `ENOSPC`, `no space left on device` or `EDQUOT` is a placement fault: it runs on the mini,
+  benches nothing and asks for a trim.
 - **Retention** (`adapters/remote/trim.ts`, hourly at most, only with no step running): a slot copy idle 7 days goes, one idle a day
   while the host's disk is over 75 %, and while the step directory is over 30 GiB copies go least recently used first; the bun
-  cache is kept under 12 GiB, and what an install left in its `.tmp` goes after an hour. It walks the step directory once. The
+  cache is kept under 12 GiB, and what an install left in its `.tmp` goes after an hour. It walks the step directory once. Of
+  what carries the factory's label it also removes step images of an older `STEP_IMAGE_REVISION`, this revision's unused for
+  3 days (a bun or a platform) and a repo's own unused for 7 (`<root>/.images/<tag>` is touched by every run), a module
+  volume of a platform its copy no longer has, and build cache over 10 GB, least recently used first. Over 75 % of docker's
+  disk the image ages are a day and the cache 5 GB, and the pass runs when the line is crossed (at most every 10 minutes),
+  not at the next hour. The
   pass is waited for up to 30 minutes, and its last line (what it removed, what the host holds of the ceiling) is logged every time
   as a `steps.retention` warning.
 - **Flush before a cgroup ends** (`FLUSH_ON_EXIT`, contract): both step containers, a run's ssh session and the retention
@@ -298,7 +308,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   sizes. A host that fails a step with `returns` sends it to the mini, not to another host.
 - **Results**: the exit code is the step's own. A host lost mid-step (ssh's 255, docker's 125, and a 126 or 127 with a failing test) goes into the
   call's `notOn` and the step rejoins the line at its old place, where any other host may take it. A red off the mini runs again on the mini, and only
-  that result counts; a green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing).
+  that result counts (a full disk is a placement fault, above); a green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing).
 - **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered a
   step host. Quotes are no part of a path, and a word whose path and first folder both do not exist on the mini (`/finance`, `/^##`) is none.
   A redirect of the whole line of a `<shell> -c` command (`> f`, `>> f`, `&> f`, `2>&1`; `apps/cli/src/redirect.ts`) is taken off and

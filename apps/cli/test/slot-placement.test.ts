@@ -254,6 +254,17 @@ describe('where factory slot run runs a command', () => {
     expect(onMini()[0]?.disagreed).toBeUndefined()
   })
 
+  test.each(['ENOSPC: mkdtemp', 'write: no space left on device', 'EDQUOT, write'])(
+    'a red that says "%s" is a placement fault that names the host to trim',
+    async (output) => {
+      const run = await slotRun(['sh', 'step.sh'], { exit: 1, output })
+      expect(run.exitCode).toBe(0)
+      expect(run.stderr).toContain('had no disk left')
+      expect(onMini()).toMatchObject([{ exitCode: 0, placementFault: true, diskFullOn: 'vps' }])
+      expect(onMini()[0]?.disagreed).toBeUndefined()
+    },
+  )
+
   test('a red off the mini that is green on the mini is still a disagreement', async () => {
     const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: '(fail) a test' })
     expect(run.exitCode).toBe(0)

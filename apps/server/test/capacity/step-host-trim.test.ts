@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { STEP_IMAGE_REVISION } from '@software-factory/contract'
 import { parseScratch, scratchScript, sweepScript, trimScript } from '../../src/adapters/remote/trim.ts'
 
 /** The retention script (issue 2035) run for real against a temporary home: what it removes, what it leaves. */
@@ -293,6 +294,89 @@ describe('the step host trim', () => {
   test('a host with no step directory is left alone', () => {
     rmSync(join(home, 'factory-steps'), { recursive: true, force: true })
     expect(run('exit 0').code).toBe(0)
+  })
+})
+
+describe("the step host's docker disk", () => {
+  const REV = STEP_IMAGE_REVISION
+  /** A docker that lists these step images and volumes, and logs every call. */
+  const host = (images: readonly string[], volumes: readonly string[] = []): string =>
+    [
+      `echo "$@" >> "$HOME/docker.log"`,
+      'case "$1 $2" in',
+      `  "images --filter") ${images.map((image, i) => `echo 'id${i}|${image.replace(':', '|')}'`).join('; ') || ':'} ;;`,
+      `  "volume ls") ${volumes.map((volume) => `echo ${volume}`).join('; ') || ':'} ;;`,
+      '  "volume inspect") echo basalt-ui/1 ;;',
+      `  "builder prune") printf 'Total:\\t1.2GB\\n' ;;`,
+      'esac',
+    ].join('\n')
+  const calls = (): string => readFileSync(join(home, 'docker.log'), 'utf8')
+  const used = (tag: string, days: number): void => {
+    mkdirSync(join(home, 'factory-steps/.images'), { recursive: true })
+    const marker = join(home, 'factory-steps/.images', tag)
+    writeFileSync(marker, '')
+    touch(marker, days)
+  }
+  const removed = (): string[] =>
+    calls()
+      .split('\n')
+      .filter((line) => line.startsWith('rmi '))
+      .map((line) => line.slice(4))
+
+  test('removes old revisions and idle images, keeps what was used lately and what is new to it', () => {
+    slot('basalt-ui', 1, 1)
+    const tags = {
+      older: `bun-1.5.0-r${REV - 1}`,
+      current: `bun-1.5.0-r${REV}`,
+      platform: `bun-1.5.0-r${REV}-linux-amd64`,
+      repo: 'repo-aaaa',
+      staleRepo: 'repo-bbbb',
+      unseen: 'repo-cccc',
+    }
+    used(tags.older, 0)
+    used(tags.current, 1)
+    used(tags.platform, 4)
+    used(tags.repo, 4)
+    used(tags.staleRepo, 8)
+    const images = [...Object.values(tags).map((tag) => `factory-step:${tag}`), 'ghcr.io/other/app:latest']
+    const result = run(host(images))
+    expect(removed().sort()).toEqual(
+      [`factory-step:${tags.older}`, `factory-step:${tags.platform}`, `factory-step:${tags.staleRepo}`].sort(),
+    )
+    expect(result.out).toContain('trim: removed 3 step images')
+    expect(calls()).toContain('images --filter label=factory.image=step')
+    expect(calls()).toContain('builder prune -f --max-used-space 10gb')
+    expect(result.out).toContain('trim: removed 1.2GB of build cache')
+    expect(existsSync(join(home, 'factory-steps/.images', tags.unseen))).toBe(true)
+  })
+
+  test('over the disk line an image idle a day goes and the build cache gets the lower ceiling', () => {
+    slot('basalt-ui', 1, 0.1)
+    used('repo-aaaa', 2)
+    used('repo-bbbb', 0.5)
+    run(host(['factory-step:repo-aaaa', 'factory-step:repo-bbbb']), trim({ diskPct: -1 }))
+    expect(removed()).toEqual(['factory-step:repo-aaaa'])
+    expect(calls()).toContain('--max-used-space 5gb')
+  })
+
+  test('removes nothing of it while a step runs', () => {
+    used('repo-aaaa', 30)
+    expect(run('echo abc123').out).toContain('a step is running')
+    expect(existsSync(join(home, 'factory-steps/.images/repo-aaaa'))).toBe(true)
+  })
+
+  test("removes the volume of a platform the slot's copy no longer has, keeps the one it has", () => {
+    slot('basalt-ui', 1, 0.1)
+    mkdirSync(join(home, 'factory-steps/basalt-ui.git'), { recursive: true })
+    writeFileSync(join(home, 'factory-steps/basalt-ui.git/factory-platform-1'), 'linux/arm64')
+    const bin = join(home, 'bin')
+    mkdirSync(bin, { recursive: true })
+    writeFileSync(join(bin, 'colima'), '#!/bin/sh\necho h; echo "/dev/vdb1 100 50 50 50% /var/lib/docker"\n', { mode: 0o755 })
+    const volumes = ['factory-modules.basalt-ui.1.linux-arm64', 'factory-modules.basalt-ui.1.linux-amd64']
+    run(host([], volumes), trim({ volumes: true }))
+    expect(calls()).toContain('volume rm factory-modules.basalt-ui.1.linux-amd64')
+    expect(calls()).not.toContain('volume rm factory-modules.basalt-ui.1.linux-arm64')
+    expect(calls()).toContain('volume ls -q --filter label=factory.copy')
   })
 })
 

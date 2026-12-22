@@ -7,7 +7,8 @@ import { hostReader } from './adapters/planning/host.ts'
 import { sshProbe } from './adapters/remote/probe.ts'
 import { pressureThreshold } from './kernel/remote-pressure.ts'
 import type { StepHostSample } from './kernel/host-lines.ts'
-import { REMOTE_READING_MAX_AGE_MS, type RemoteOffer } from './kernel/step-hosts.ts'
+import { DISK_FULL_REASON } from './kernel/host-lines.ts'
+import { diskFullWhy, REMOTE_READING_MAX_AGE_MS, type RemoteOffer } from './kernel/step-hosts.ts'
 import type { StepHostReading } from './read/machines.ts'
 import type { CapacityApi } from './api/capacity.ts'
 import type { PlanningApi } from './api/planning.ts'
@@ -285,12 +286,15 @@ export function composePlanning(input: {
       },
       touchSlot: (request) => touchSlot(slots, request),
       giveSlotBack: (id) => giveSlotBack(writes, id),
-      recordStepCost: (cost) =>
-        recordStepCost(
+      recordStepCost: ({ diskFullOn, ...cost }) => {
+        // a step found that host's disk full: its retention runs now, not at the next hour
+        slots.remote.find((entry) => entry.name === diskFullOn)?.probe.trim?.()
+        return recordStepCost(
           writes,
           cost,
           input.signals ? (body) => input.signals?.file?.(body) ?? Promise.resolve({ ok: false }) : undefined,
-        ),
+        )
+      },
       recordMergeWindow: (window) => recordMergeWindow(writes, window),
     },
     leads: capacityForLeads({ ...writes, limits }, (account, until) => desk.exhaust(account, until)),
@@ -329,11 +333,12 @@ export function composePlanning(input: {
           const answered =
             answer !== null && writes.clock.now().getTime() - answer.reading.at.getTime() <= REMOTE_READING_MAX_AGE_MS
           const offer = answered ? answer.offer : undefined
+          const full = answered && diskFullWhy(answer.reading) !== null
           return {
             host: entry.name,
-            offering: answered && (offer === undefined || (offer.serving && offer.offered > 0)),
+            offering: !full && answered && (offer === undefined || (offer.serving && offer.offered > 0)),
             answered,
-            reasons: offer?.reasons ?? [],
+            reasons: [...(offer?.reasons ?? []), ...(full ? [DISK_FULL_REASON] : [])],
           }
         }),
       ),

@@ -3,7 +3,7 @@
  * mini's steps wait, and connections standing in line for the capacity lock. Here because the read that shows them
  * (`read/host-lines.ts`) and the self-watch that files the second both ask these.
  */
-import { hostLabel } from './step-hosts.ts'
+import { DISK_FULL_PCT, hostLabel } from './step-hosts.ts'
 
 /** A step host that has offered nothing this long, while the mini's steps wait, is a line. */
 export const STEP_HOST_IDLE_MS = 12 * 3_600_000
@@ -13,6 +13,9 @@ const STEP_HOST_WAIT_MS = 30_000
 const SILENT_REASONS: readonly string[] = ['away', 'battery']
 /** A host state not written for this long is of a host that is no longer configured, or of a stopped host loop. */
 export const STEP_HOST_STATE_FRESH_MS = 10 * 60_000
+
+/** The reason a host's state carries while its docker disk is over `DISK_FULL_PCT`: a line at once. */
+export const DISK_FULL_REASON = 'disk-full'
 
 /** One step host at one minute: whether it gives a slot, whether it answered, and why it says it gives none. */
 export interface StepHostSample {
@@ -37,7 +40,10 @@ const minute = (date: Date): string => `${date.toISOString().slice(0, 16)}Z`
 
 export function stepHostLineText(state: StepHostState, miniWaitP50Ms: number | null, now: Date): string | null {
   const { idleSince, reasons, answered, host } = state
-  if (idleSince === null || now.getTime() - idleSince.getTime() < STEP_HOST_IDLE_MS) return null
+  if (idleSince === null) return null
+  if (answered && reasons.includes(DISK_FULL_REASON))
+    return `Step host ${hostLabel(host)}: its docker disk is over ${DISK_FULL_PCT} % full, it takes no step (since ${minute(idleSince)} it gave no slot)`
+  if (now.getTime() - idleSince.getTime() < STEP_HOST_IDLE_MS) return null
   if (miniWaitP50Ms === null || miniWaitP50Ms <= STEP_HOST_WAIT_MS) return null
   if (reasons.some((reason) => SILENT_REASONS.includes(reason))) return null
   const said = reasons.join(', ')

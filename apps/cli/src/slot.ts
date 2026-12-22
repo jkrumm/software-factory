@@ -21,6 +21,7 @@ import { cpuOfRun, lastTree, readProcesses, treeMeter, treeOf as processTreeOf }
 import { type LocalTry, localSlots, quickSlot } from './local-slots.ts'
 import {
   couldNotStart,
+  ranOutOfDisk,
   redOf,
   hostLabel,
   namesAbsolutePath,
@@ -660,6 +661,8 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   let confirming: { host: StepHost; red: RedOnHost } | null = null
   // the command could not start off the mini: the run on the mini records that, and no disagreement
   let placementFault = false
+  // the step host whose disk that fault found full
+  let diskFullOn: StepHost | undefined
 
   /**
    * The granted step on a step host: the lease renewed while it runs, the run limit and a signal end the ssh session that
@@ -724,6 +727,13 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         },
       })
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
+      if (!limited && !stopped && ranOutOfDisk(result)) {
+        io.err(
+          `factory: placement fault: ${label} had no disk left for "${name}" (exit ${result.exitCode}); it runs on the mini\n`,
+        )
+        diskFullOn = input.host
+        return 'fault'
+      }
       if (!limited && !stopped && couldNotStart({ ...result, tests })) {
         io.err(
           `factory: placement fault: "${name}" could not start on ${label} (exit ${result.exitCode}); back in the mini's line\n`,
@@ -1057,6 +1067,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
             ? {}
             : { disagreed: true, disagreement: confirmed.red.confirm, disagreedWith: confirmed.host }),
           ...(placementFault ? { placementFault } : {}),
+          ...(placementFault && diskFullOn !== undefined ? { diskFullOn } : {}),
           ...code,
           ...(tests.length === 0 ? {} : { tests }),
         },

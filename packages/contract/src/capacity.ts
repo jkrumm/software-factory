@@ -524,6 +524,8 @@ export const StepCost = z
     disagreement: StepDisagreement.optional(),
     /** a run on the mini after the command could not start off it (a placement fault): no disagreement, no bench */
     placementFault: z.boolean().optional(),
+    /** with `placementFault`: the step host whose disk the red run found full; the server trims it */
+    diskFullOn: StepHost.optional(),
     /** off the mini: where the run's time went */
     phases: StepPhases.optional(),
   })

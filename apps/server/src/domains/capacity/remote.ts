@@ -9,6 +9,7 @@
 import { type PressureThreshold } from '../../kernel/remote-pressure.ts'
 import {
   DEFAULT_SLOWDOWN,
+  DISK_FULL_PCT,
   hostLabel,
   LEGACY_HOST,
   REMOTE_READING_MAX_AGE_MS,
@@ -87,6 +88,19 @@ export const CACHE_IDLE_DAYS = 14
  */
 export const CACHE_CAP_GIB = 12
 
+/** A step image of this revision no step used for this many days is removed: the next step of its bun and platform builds it again. */
+export const STEP_IMAGE_IDLE_DAYS = 3
+
+/** A repo's own step image no step used for this many days is removed. */
+export const REPO_IMAGE_IDLE_DAYS = 7
+
+/** The build cache's ceiling in GB, and the one while the disk is over `DISK_TRIM_PCT`. */
+export const BUILD_CACHE_GB = 10
+export const PRESSURE_BUILD_CACHE_GB = 5
+
+/** The soonest a trim asked for out of turn (a disk that crossed `DISK_TRIM_PCT`, a step that found it full) follows the last. */
+export const TRIM_SOON_MS = 600_000
+
 /** How often the step host is trimmed at most: the copies a busy hour makes again can put it back over its ceiling. */
 export const TRIM_EVERY_MS = 3_600_000
 
@@ -150,7 +164,7 @@ export const refusalWords = (kind: RemoteRefusal, host: string): string => {
     away: `${label} is not serving steps now`,
     offered: `${label} offers no free slot`,
     pressure: `production on ${label} is under pressure, or its pressure is not readable`,
-    disk: `${label} disk is near the line its alert pages on`,
+    disk: `${label} disk has no room under its ceiling`,
     memory: `${label} has not enough free memory for it`,
     cores: `${label} has no idle cores for it`,
   }[kind]
@@ -208,11 +222,13 @@ export function decideRemote(input: {
     }
   const copy = input.copyExists ? 0 : COPY_BYTES
   const usedPct = ((reading.diskUsedBytes + copy) / reading.diskSizeBytes) * 100
-  if (usedPct > DISK_CEILING_PCT)
+  // a host that says what it offers (the MacBook) has its docker disk to itself and no alert on it
+  const ceiling = input.offer ? DISK_FULL_PCT : DISK_CEILING_PCT
+  if (usedPct > ceiling)
     return {
       grant: false,
       kind: 'disk',
-      why: `${label} disk would be ${Math.round(usedPct)} % full, over the ${DISK_CEILING_PCT} % its disk alert pages on`,
+      why: `${label} disk would be ${Math.round(usedPct)} % full, over its ceiling of ${ceiling} %`,
     }
   const held = input.holders.reduce((sum, h) => sum + h.peakMib, 0)
   const room = reading.availableMib - headroomMib(reading.ramMib)
