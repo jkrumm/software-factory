@@ -75,9 +75,11 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
     const blobs = new Map<string, ReadonlyMap<string, string>>()
     /** the repos whose plan folder the store holds something of */
     const planned = new Set<string>()
+    // one read of every row, kept until a row is written: a read per project was ten a second
+    const allRows = Map.groupBy(await planning.planRows(), (row) => row.project)
     for (const { name, repo } of projects) {
       const own = plans.filter((plan) => plan.project === name)
-      const rows = await planning.planRows(name)
+      const rows = allRows.get(name) ?? []
       blobs.set(repo, knownBlobs(own, rows))
       // a row that left the folder stays stored, closed, for good: it says nothing about a folder that is there now
       if (own.length > 0 || rows.some((row) => row.open || isDonePath(row.path))) planned.add(repo)

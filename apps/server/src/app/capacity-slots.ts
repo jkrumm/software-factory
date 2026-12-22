@@ -93,19 +93,6 @@ import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 
-/** The project whose repo is the caller's directory (the longest repo wins, so a worktree matches). */
-async function ownerOf(deps: PlanningDeps, cwd: string | undefined) {
-  if (cwd === undefined) return undefined
-  const found = await deps.uow.run(async ({ planning }) =>
-    ok(
-      (await planning.projects())
-        .filter((p) => cwd === p.repo || cwd.startsWith(`${p.repo}/`))
-        .sort((a, b) => b.repo.length - a.repo.length)[0],
-    ),
-  )
-  return found.ok ? found.value : undefined
-}
-
 /** The project a step counts under: the one its name names (`namedProjectOf`), else the one holding the caller. */
 function stepOwnerIn<P extends { repo: string }>(
   projects: readonly P[],
@@ -146,12 +133,12 @@ function ownerIn<P extends { repo: string }>(projects: readonly P[], cwd: string
 const PRIOR_WINDOW_MS = 14 * 86_400_000
 
 /** The run limit of a grant: the caller's own, else the `slots.run` of the project that owns the caller's directory, else the default. */
-async function runLimitMs(
-  deps: PlanningDeps,
+function runLimitMs(
+  projects: readonly { repo: string; project: Pick<ProjectFile, 'slots'> }[],
   input: { cwd?: string | undefined; limitMs?: number | undefined },
-): Promise<number> {
+): number {
   if (input.limitMs !== undefined) return input.limitMs
-  const run = (await ownerOf(deps, input.cwd))?.project.slots.run
+  const run = ownerIn(projects, input.cwd)?.project.slots.run
   return (run ? durationMs(run) : undefined) ?? DEFAULT_SLOT_RUN_MS
 }
 
@@ -310,8 +297,8 @@ export async function touchSlot(
     runningOn?: { host: StepHost; slot: number } | undefined
   },
 ): Promise<Result<SlotGrant, PortError>> {
-  const runMs = await runLimitMs(deps, input)
   const projects = await projectsOf(deps)
+  const runMs = runLimitMs(projects, input)
   const [ram, load] = await Promise.all([deps.host.ramMib(), deps.host.load()])
   const ramMib = ram.ok ? ram.value : null
   const hosts = hostsOf(deps.remote)
