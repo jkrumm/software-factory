@@ -348,7 +348,7 @@
             "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.(?:\\/|$))[^\\0\\n]+$"
           },
           "platforms": {
-            "description": "the docker platforms the step's image builds and runs for; unset: `linux/amd64` alone. A step host runs the step as the first platform of its own list that is named here, and the step stays off a host with none. `linux/arm64` needs a `dockerfile`: the factory's image is amd64 only",
+            "description": "the docker platforms the step's image builds and runs for; unset: both with the factory's image, `linux/amd64` alone with a `dockerfile`. A step host runs the step as the first platform of its own list that is named here, and the step stays off a host with none",
             "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
             "minItems": 1,
             "maxItems": 2,

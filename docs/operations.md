@@ -251,8 +251,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   free slot is not free: the step goes while the host's run is at most 1.7 times that, and so does a step whose run is unlearned on the mini or on
   that host. `mac`, `apple`,
   `secrets` and `services` steps never leave the mini, and a package install (`bun`, `npm`, `pnpm` or `yarn` with `install`, `i`, `ci` or `add` among its words) under `factory slot run` never does: its `node_modules` is not returned. A step runs as the first platform of the host entry's `platform` list that
-  its `platforms` names (default `linux/amd64`, all the factory's image is), so an arm64 machine listing `linux/arm64` first and
-  `linux/amd64` (emulated) second takes every step; a slot copy's `node_modules` is dropped when its platform changes.
+  its `platforms` names (default: both on the factory's image, `linux/amd64` alone on a repo's own `dockerfile`), so an arm64 machine listing `linux/arm64` first and
+  `linux/amd64` (emulated) second takes every step, and runs the factory's image natively; a slot copy's `node_modules` is dropped when its platform changes.
 - **The MacBook** (`kind: runner-mode`, `adapters/remote/runner-mode.ts`): it is a host that is not always there. The probe asks
   `ssh <target> runner-mode status --json --probe` (the contract of dotfiles `docs/macbook.md`, schema 2) and takes the VM's figures
   (`colima ssh -p steps`) only while `state` is `serving`. A host's own word wins over its reading: no new grant while it is not

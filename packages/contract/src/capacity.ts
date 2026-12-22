@@ -419,9 +419,9 @@ export type TestResult = z.infer<typeof TestResult>
  * keeping it, and a red recorded on an older revision holds its step off no host any more (`kernel/remote-bench.ts`).
  * 2: PostgreSQL server binaries and jq (the shell tests of the unit step read JSON with it). 3: shellcheck
  * (software-factory's `check-fast` step runs it). 4: shellcheck at `SHELLCHECK`'s version, not Ubuntu 24.04's.
- * 5: Node at `NODE`'s version (and the libatomic it links).
+ * 5: Node at `NODE`'s version (and the libatomic it links). 6: built for arm64 too, so the MacBook runs it natively.
  */
-export const STEP_IMAGE_REVISION = 5
+export const STEP_IMAGE_REVISION = 6
 
 /**
  * What a red run off the mini failed on: its failing tests (with the run's duration and the timeout its output names), else

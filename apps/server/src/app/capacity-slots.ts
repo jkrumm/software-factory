@@ -86,7 +86,7 @@ import {
   type Waited,
   WAITER_TTL_MS,
 } from '../domains/capacity/slots.ts'
-import type { RemoteGrant } from '@software-factory/contract'
+import { type RemoteGrant, STEP_PLATFORMS } from '@software-factory/contract'
 import { DEFAULT_SLOT_RUN_MS, durationMs, type ProjectFile } from '@software-factory/contract/project'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
@@ -1001,7 +1001,8 @@ function declaredRemoteStep(input: {
   // comes back from a host: only the project's own word sends such a step
   if (input.input.hostTool === true && step.remote !== true && pin !== name)
     return `the step "${kind}" calls make by its path on this host and is not declared remote: true`
-  const builds = step.platforms ?? ['linux/amd64']
+  // the factory's own image builds for every platform; a repo's Dockerfile for amd64 unless its step names more
+  const builds = step.platforms ?? (step.dockerfile === undefined ? STEP_PLATFORMS : ['linux/amd64'])
   const platform = platformOn(host.platforms ?? [], builds)
   if (platform === null)
     return `the step "${kind}" builds for ${builds.join(' and ')} only (project.yaml steps.${kind}.platforms)`
