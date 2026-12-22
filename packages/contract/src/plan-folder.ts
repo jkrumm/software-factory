@@ -251,18 +251,23 @@ export const PlanMdFront = z.strictObject({
 })
 export type PlanMdFront = z.output<typeof PlanMdFront>
 
-export type PlanMdParse = { ok: true; front: PlanMdFront; body: string } | { ok: false; message: string }
+export type FrontmatterParse<T> = { ok: true; front: T; body: string } | { ok: false; message: string }
 
-/** `plan.md`: YAML frontmatter between `---` lines, then the body. */
-export function parsePlanMd(text: string): PlanMdParse {
+/** YAML frontmatter between `---` lines, held to `schema`, then the body; `what` names the file in the refusal. */
+export function parseFrontmatter<T>(text: string, schema: z.ZodType<T>, what: string): FrontmatterParse<T> {
   const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n([\s\S]*))?$/.exec(text)
-  if (!match) return { ok: false, message: 'plan.md starts with a frontmatter between two --- lines' }
+  if (!match) return { ok: false, message: `${what} starts with a frontmatter between two --- lines` }
   const read = parseYamlText(match[1] ?? '')
   if (!read.ok) return { ok: false, message: read.message }
-  const parsed = PlanMdFront.safeParse(read.value)
+  const parsed = schema.safeParse(read.value)
   if (!parsed.success) return { ok: false, message: issuesMessage(parsed.error) }
   return { ok: true, front: parsed.data, body: match[2] ?? '' }
 }
+
+export type PlanMdParse = FrontmatterParse<PlanMdFront>
+
+/** `plan.md`: its frontmatter, then the body. */
+export const parsePlanMd = (text: string): PlanMdParse => parseFrontmatter(text, PlanMdFront, 'plan.md')
 
 export type PlanProblem = {
   file: string

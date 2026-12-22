@@ -1,10 +1,9 @@
 import * as z from 'zod'
-import { issuesMessage, parseYamlText } from './plan-file.ts'
-import { LaterWindow, PlanName, PlanRef } from './plan-folder.ts'
+import { type FrontmatterParse, LaterWindow, parseFrontmatter, PlanName, PlanRef } from './plan-folder.ts'
 
 /**
  * An initiative as a file: `docs/roadmap/<slug>.md` in its home repo, the ordered list of plans toward one outcome. A subpath
- * export (`@software-factory/contract/roadmap-file`), shared by the CLI's check and the server's reader.
+ * export (`@software-factory/contract/roadmap-file`); its one reader is the CLI's check.
  */
 
 /** The frontmatter of an initiative file; its body is free text. */
@@ -23,15 +22,8 @@ export const RoadmapFront = z.strictObject({
 })
 export type RoadmapFront = z.output<typeof RoadmapFront>
 
-export type RoadmapMdParse = { ok: true; front: RoadmapFront; body: string } | { ok: false; message: string }
+export type RoadmapMdParse = FrontmatterParse<RoadmapFront>
 
-/** An initiative file: YAML frontmatter between `---` lines, then the body. */
-export function parseRoadmapMd(text: string): RoadmapMdParse {
-  const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n([\s\S]*))?$/.exec(text)
-  if (!match) return { ok: false, message: 'an initiative file starts with a frontmatter between two --- lines' }
-  const read = parseYamlText(match[1] ?? '')
-  if (!read.ok) return { ok: false, message: read.message }
-  const parsed = RoadmapFront.safeParse(read.value)
-  if (!parsed.success) return { ok: false, message: issuesMessage(parsed.error) }
-  return { ok: true, front: parsed.data, body: match[2] ?? '' }
-}
+/** An initiative file: its frontmatter, then the body. */
+export const parseRoadmapMd = (text: string): RoadmapMdParse =>
+  parseFrontmatter(text, RoadmapFront, 'an initiative file')
