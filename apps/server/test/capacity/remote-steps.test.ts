@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { ok } from '../../src/kernel/result.ts'
-import { giveSlotBack, recordStepCost, type SignalFiler, touchSlot } from '../../src/app/capacity-slots.ts'
+import {
+  forgetStepReads,
+  giveSlotBack,
+  recordStepCost,
+  type SignalFiler,
+  touchSlot,
+} from '../../src/app/capacity-slots.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
 
@@ -391,6 +397,8 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     expect(value(await step('p unit', { id: 'free' })).host).toBe('mini')
     await giveSlotBack(world.deps, 'free')
     await world.db.sql`DELETE FROM factory.step_costs`
+    // the ledger was edited behind the server: its kept reads of the steps go with it
+    forgetStepReads(world.deps.uow)
     await fillMini()
     expect(value(await step('p unit', { id: 'vps' })).host).toBe('vps')
     await giveSlotBack(world.deps, 'vps')
@@ -406,6 +414,8 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
       VALUES (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, 60000, 0, 0, 'mini')`
     await slow(new Date(AT.getTime() - 3_600_000), 6_000_000, 5)
+    // the ledger was edited behind the server again: its kept reads of the steps go with it
+    forgetStepReads(world.deps.uow)
     await fillMini()
     expect(value(await step('p unit', { id: 'slow' })).granted).toBe(false)
     await giveSlotBack(world.deps, 'held')

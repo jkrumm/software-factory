@@ -5,6 +5,7 @@ import { postgresPlanningStore } from '../../src/adapters/postgres/planning-stor
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import type { CapacityDeps } from '../../src/app/capacity-admit.ts'
+import { forgetStepReads } from '../../src/app/capacity-slots.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import type { SyncDeps } from '../../src/app/planning-sync.ts'
 import type { AccountReading } from '../../src/domains/capacity/accounts.ts'
@@ -237,6 +238,7 @@ export async function startWorld(): Promise<World> {
     },
     async reset() {
       await resetMigrated(db.sql)
+      forgetStepReads(uow)
       source.repos.clear()
       source.reads = []
       host.loadValue = ok(1)

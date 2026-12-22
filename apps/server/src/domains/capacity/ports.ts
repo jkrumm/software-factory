@@ -88,16 +88,9 @@ export interface CapacityStore {
   recordMergeWindow(window: MergeWindowRow): Promise<void>
   /**
    * a step's runs, newest first (its peak, cores and run time), of the runs that did not end under host pressure (a pressure level
-   * above normal or a swapout rate above `swapoutCeilingMb` in the host sample around the end). `legacy` adds the rows a
-   * worktree's own step name left in that repo before steps were stored under the project's name (`factory-<n>-<a>` and
-   * the same words after it).
+   * above normal or a swapout rate above `swapoutCeilingMb` in the host sample around the end).
    */
-  recentRuns(
-    name: string,
-    limit: number,
-    swapoutCeilingMb: number,
-    legacy?: { repo: string; words: string },
-  ): Promise<StepRun[]>
+  recentRuns(name: string, limit: number, swapoutCeilingMb: number): Promise<StepRun[]>
   /** the step's disagreements with `host` (a run on the mini that found a red there green) and its green runs on it since `since`, any order */
   benchEvents(name: string, since: Date, host: string): Promise<BenchEvent[]>
   /** the same on every host: where each disagreement was red and each off-mini green run ran (issue 4653: what a step has shown) */
