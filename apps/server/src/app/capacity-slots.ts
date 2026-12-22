@@ -933,7 +933,7 @@ function neverWhy(input: {
   stay: string | undefined
 }): { reason: PlacementReason; why: string } {
   const { remote, stays, pin, notOn } = input.input
-  if ((notOn?.length ?? 0) > 0) return { reason: 'back', why: 'back on the mini after a run off it' }
+  if ((notOn?.length ?? 0) > 0) return { reason: 'back', why: stays ?? 'back on the mini after a run off it' }
   const why =
     remote !== true
       ? (stays ?? 'the caller did not offer to run it off the mini')

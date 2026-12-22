@@ -64,7 +64,7 @@ export function miniCause(reason: string | null, why: string | null): MiniCause 
   const says = (words: readonly string[]) => words.some((word) => why?.includes(word))
   if (reason === 'free' || reason === 'not_sooner') return 'mini_free'
   if (reason === 'no_room') return 'no_room_or_away'
-  if (reason === 'held' || reason === 'back' || says(['was red on'])) return 'held_after_red'
+  if (reason === 'held' || says(['was red on', 'after a red on'])) return 'held_after_red'
   if (says(['takes the quick lane'])) return 'quick_lane'
   if (says(NEEDS_MINI)) return 'needs_mini'
   if (says(NOT_RECOGNISED)) return 'not_recognised'
