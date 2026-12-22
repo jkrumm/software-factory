@@ -254,12 +254,12 @@ describe('a list of step hosts', () => {
   })
 
   describe('the platform a step runs as', () => {
-    const declare = async (platforms: string[] | undefined) => {
+    const declare = async (platforms: string[] | undefined, dockerfile: string | undefined = 'Dockerfile') => {
       const step = {
         make: 'test',
         remote: true,
         bun: '1.4.3',
-        dockerfile: 'Dockerfile',
+        ...(dockerfile && { dockerfile }),
         ...(platforms && { platforms }),
       }
       await world.db.sql`
@@ -282,6 +282,15 @@ describe('a list of step hosts', () => {
       const granted = value(await step())
       expect(granted.host).toBe('arm')
       expect(granted.remote?.platform).toBe(as)
+    })
+
+    test("a step on the factory's own image runs as the platform its host prefers", async () => {
+      await declare(undefined, '')
+      host(['linux/arm64', 'linux/amd64'])
+      await fillMini()
+      const granted = value(await step())
+      expect(granted.host).toBe('arm')
+      expect(granted.remote).toMatchObject({ dockerfile: null, platform: 'linux/arm64' })
     })
 
     test.each([

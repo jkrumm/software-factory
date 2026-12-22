@@ -252,8 +252,13 @@ describe('the image', () => {
     const factory = imageOf({ bun: '1.4.3', dockerfile: null }).dockerfile
     expect(factory).toContain('postgresql-16')
     // shellcheck is pinned by version and digest, never the distribution's: another version gives another verdict
-    expect(factory).toContain('/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.gz')
+    expect(factory).toContain('/releases/download/v0.11.0/shellcheck-v0.11.0.linux.$arch.tar.gz')
     expect(factory).toContain('| sha256sum -c -')
+    // every download has a binary of each platform: an emulated one cannot start tsgolint on the MacBook
+    expect(
+      factory.match(/amd64\) arch=\S+ (sum=[0-9a-f]{64} )?;; arm64\) arch=\S+ (sum=[0-9a-f]{64} )?;;/g),
+    ).toHaveLength(3)
+    expect(factory).not.toMatch(/linux[.-](x64|x86_64)\./)
     expect(factory).not.toContain('make shellcheck')
     expect(factory).toContain('ENV PG_BIN_DIR=/usr/lib/postgresql/16/bin')
     // another bun rebuilds only what stands after the argument: never apt or shellcheck

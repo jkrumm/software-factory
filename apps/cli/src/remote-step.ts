@@ -35,7 +35,10 @@ const POSTGRES_MAJOR = 16
  */
 const SHELLCHECK = {
   version: '0.11.0',
-  sha256: 'b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6',
+  sha256: {
+    amd64: 'b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6',
+    arm64: '68a8133197a50beb8803f8d42f9908d1af1c5540d4bb05fdfca8c1fa47decefc',
+  },
 }
 
 /**
@@ -45,40 +48,53 @@ const SHELLCHECK = {
  */
 const NODE = {
   version: '26.14.0',
-  sha256: 'a7fa9204c3f21869de0e3e6658ad8fbd119ade99de373d5791c3b72a7f34341c',
+  sha256: {
+    amd64: 'a7fa9204c3f21869de0e3e6658ad8fbd119ade99de373d5791c3b72a7f34341c',
+    arm64: '206121672327663b8b41d73a3a72bd412f4e5d336aad55cbdb3abe4af06787c7',
+  },
 }
 
 /**
  * The factory's step image (a change to it bumps `STEP_IMAGE_REVISION` in the contract): Ubuntu 24.04 as the VPS, git, jq, make, the pinned shellcheck, Node and bun, and the PostgreSQL
  * server binaries (`initdb`, `pg_ctl`, `postgres` on PATH, `PG_BIN_DIR` set) so a step can start a private cluster in its
  * container, as the mini's tests do. No cluster is created and none runs: the step starts and stops its own.
+ * It builds for amd64 and arm64, each with its own binaries: under Rosetta the MacBook could not start tsgolint
+ * ("Cannot allocate memory"), so every run of a type-aware lint was red there and held the step off it (2026-12-22).
  */
 function stepDockerfile(): string {
   const bin = `/usr/lib/postgresql/${POSTGRES_MAJOR}/bin`
   const shellcheck = `shellcheck-v${SHELLCHECK.version}`
-  const node = `node-v${NODE.version}-linux-x64`
+  const node = `node-v${NODE.version}-linux`
+  /** Shell words that set `arch` to the name a download gives the image's own architecture, and `sum` to its digest. */
+  const pick = (names: Record<'amd64' | 'arm64', string>, sums?: Record<'amd64' | 'arm64', string>): string => {
+    const arm = (key: 'amd64' | 'arm64') => `${key}) arch=${names[key]}${sums ? ` sum=${sums[key]}` : ''} ;;`
+    return `case "$(dpkg --print-architecture)" in ${arm('amd64')} ${arm('arm64')} *) exit 1 ;; esac`
+  }
   return [
     'FROM ubuntu:24.04',
     // the package's default cluster would be created at build time: no step reads it
     'RUN mkdir -p /etc/postgresql-common && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf',
     `RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq libatomic1 make unzip postgresql-${POSTGRES_MAJOR} \\`,
     ' && rm -rf /var/lib/apt/lists/*',
-    `RUN curl -fsSL -o /tmp/shellcheck.tar.gz "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK.version}/${shellcheck}.linux.x86_64.tar.gz" \\`,
-    ` && echo "${SHELLCHECK.sha256}  /tmp/shellcheck.tar.gz" | sha256sum -c - \\`,
+    `RUN ${pick({ amd64: 'x86_64', arm64: 'aarch64' }, SHELLCHECK.sha256)} \\`,
+    ` && curl -fsSL -o /tmp/shellcheck.tar.gz "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK.version}/${shellcheck}.linux.$arch.tar.gz" \\`,
+    ' && echo "$sum  /tmp/shellcheck.tar.gz" | sha256sum -c - \\',
     ` && tar -xzf /tmp/shellcheck.tar.gz -C /usr/local/bin --strip-components=1 ${shellcheck}/shellcheck \\`,
     ' && rm /tmp/shellcheck.tar.gz',
-    `RUN curl -fsSL -o /tmp/node.tar.gz "https://nodejs.org/dist/v${NODE.version}/${node}.tar.gz" \\`,
-    ` && echo "${NODE.sha256}  /tmp/node.tar.gz" | sha256sum -c - \\`,
-    ` && tar -xzf /tmp/node.tar.gz -C /usr/local/bin --strip-components=2 ${node}/bin/node \\`,
+    `RUN ${pick({ amd64: 'x64', arm64: 'arm64' }, NODE.sha256)} \\`,
+    ` && curl -fsSL -o /tmp/node.tar.gz "https://nodejs.org/dist/v${NODE.version}/${node}-$arch.tar.gz" \\`,
+    ' && echo "$sum  /tmp/node.tar.gz" | sha256sum -c - \\',
+    ` && tar -xzf /tmp/node.tar.gz -C /usr/local/bin --strip-components=2 "${node}-$arch/bin/node" \\`,
     ' && rm /tmp/node.tar.gz && node --version',
     `ENV PG_BIN_DIR=${bin}`,
     `ENV PATH=${bin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
     // declared here, not at the top: every layer after it is rebuilt for another bun, and those above (apt, shellcheck) are not
     'ARG BUN',
     // `$BUN` is the Dockerfile's build argument, not a template placeholder
-    'RUN curl -fsSL -o /tmp/bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v$BUN/bun-linux-x64.zip" \\',
-    ' && unzip -q /tmp/bun.zip -d /tmp && mv /tmp/bun-linux-x64/bun /usr/local/bin/bun && ln -s bun /usr/local/bin/bunx \\',
-    ' && rm -rf /tmp/bun.zip /tmp/bun-linux-x64',
+    `RUN ${pick({ amd64: 'x64', arm64: 'aarch64' })} \\`,
+    ' && curl -fsSL -o /tmp/bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v$BUN/bun-linux-$arch.zip" \\',
+    ' && unzip -q /tmp/bun.zip -d /tmp && mv "/tmp/bun-linux-$arch/bun" /usr/local/bin/bun && ln -s bun /usr/local/bin/bunx \\',
+    ' && rm -rf /tmp/bun.zip "/tmp/bun-linux-$arch"',
     '',
   ].join('\n')
 }
