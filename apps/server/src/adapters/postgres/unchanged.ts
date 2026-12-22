@@ -8,6 +8,23 @@ import type { SQL } from 'bun'
 const stampOf = (table: string): string => `
   SELECT concat_ws('|', pg_postmaster_start_time(), current_database(), count(*), sum(hashtextextended(xmin::text || ctid::text, 0))) AS stamp FROM ${table}`
 
+/**
+ * The cheap form for an append-only ledger too large to hash: the answer for one `key` is kept while the table's newest
+ * `id` is the same, so only an inserted row ends it. A read that also depends on the clock puts it into `key`.
+ */
+export function whileNoNewRow<T>(table: string): (tx: SQL, key: string, read: () => Promise<T>) => Promise<T> {
+  const kept = new Map<string, { newest: string; value: T }>()
+  return async (tx, key, read) => {
+    const [row]: { newest: string | null }[] = await tx.unsafe(`SELECT max(id)::text AS newest FROM ${table}`)
+    const newest = row?.newest ?? ''
+    const hit = kept.get(key)
+    if (hit?.newest === newest) return hit.value
+    const value = await read()
+    kept.set(key, { newest, value })
+    return value
+  }
+}
+
 export function whileUnchanged<T>(table: string, read: (tx: SQL) => Promise<T>): (tx: SQL) => Promise<T> {
   const stampSql = stampOf(table)
   let kept: { stamp: string; value: T } | null = null

@@ -1,0 +1,308 @@
+import { type MachineUse, type MachineUseModel, MINI_CAUSES, type MiniCause } from '@software-factory/contract'
+import type { SQL } from 'bun'
+import * as z from 'zod'
+import { whileNoNewRow } from '../adapters/postgres/unchanged.ts'
+import { MINI } from '../kernel/step-hosts.ts'
+import { boundedRead } from './bounded.ts'
+import { stepProject } from './throughput-redact.ts'
+import { isWorkRepo, type OpenProject } from './work.ts'
+
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+const TOP_STEPS = 5
+
+const Run = z.object({
+  name: z.string(),
+  host: z.string(),
+  at: z.date(),
+  duration_ms: z.coerce.number(),
+  cpu_seconds: z.number().nullable(),
+  exit_code: z.number(),
+  reason: z.string().nullable(),
+  why: z.string().nullable(),
+})
+
+interface Run {
+  name: string
+  host: string
+  start: number
+  end: number
+  cpuSeconds: number | null
+  red: boolean
+  /** null: a run off the mini */
+  cause: MiniCause | null
+}
+
+const Sample = z.object({
+  host: z.string(),
+  at: z.date(),
+  answered: z.boolean(),
+  offering: z.boolean(),
+  offered: z.number().nullable(),
+})
+
+const Seen = z.object({ host: z.string(), at: z.date() })
+
+/** The words `app/capacity-slots.ts` and `kernel/step-hosts.ts` write into `step_placements.why`. */
+const NEEDS_MINI = [
+  'an apple step runs on the mini only',
+  'which only the mini has',
+  'is declared remote: false',
+  'writes node_modules',
+]
+const NOT_RECOGNISED = [
+  'is not named',
+  'belongs to no project',
+  'outside the worktree',
+  'by its path on this host',
+  'names no bun',
+]
+
+/** The cause of a mini run from its placement row; null reason: no placement was stored for it. */
+export function miniCause(reason: string | null, why: string | null): MiniCause {
+  const says = (words: readonly string[]) => words.some((word) => why?.includes(word))
+  if (reason === 'free' || reason === 'not_sooner') return 'mini_free'
+  if (reason === 'no_room') return 'no_room_or_away'
+  if (reason === 'held' || reason === 'back' || says(['was red on'])) return 'held_after_red'
+  if (says(['takes the quick lane'])) return 'quick_lane'
+  if (says(NEEDS_MINI)) return 'needs_mini'
+  if (says(NOT_RECOGNISED)) return 'not_recognised'
+  if (says(['is not admitted to'])) return 'not_admitted'
+  return 'other'
+}
+
+const round = (n: number, places = 1): number => Math.round(n * 10 ** places) / 10 ** places
+const cpuHoursOf = (seconds: number): number => round(seconds / 3600, 2)
+
+/** The count of values at or below `t` in an ascending list. */
+function countUpTo(sorted: readonly number[], t: number): number {
+  let low = 0
+  let high = sorted.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if ((sorted[mid] as number) <= t) low = mid + 1
+    else high = mid
+  }
+  return low
+}
+
+function mostAtOnce(runs: readonly Run[]): number {
+  // an end at the same instant as a start goes first: the two runs did not overlap
+  const edges = runs
+    .flatMap((run) => [
+      { t: run.start, step: 1 },
+      { t: run.end, step: -1 },
+    ])
+    .sort((a, b) => a.t - b.t || a.step - b.step)
+  let running = 0
+  let most = 0
+  for (const edge of edges) {
+    running += edge.step
+    most = Math.max(most, running)
+  }
+  return most
+}
+
+const median = (values: number[]): number | null => {
+  if (values.length === 0) return null
+  values.sort((a, b) => a - b)
+  const mid = (values.length - 1) / 2
+  return ((values[Math.floor(mid)] as number) + (values[Math.ceil(mid)] as number)) / 2
+}
+
+/**
+ * The runs of the window with why each mini run stayed, kept while the ledger has no new row. A run's placement is the
+ * one written with it (the quick lane) or the newest of its name written before it started.
+ */
+function runsReader() {
+  const kept = whileNoNewRow<Run[]>('factory.step_costs')
+  return (tx: SQL, now: Date, hours: number): Promise<Run[]> =>
+    // the window slides with the clock, so a kept answer is at most a minute old
+    kept(tx, `${hours}|${Math.floor(now.getTime() / MINUTE_MS)}`, async () => {
+      const rows: unknown[] = await tx`
+        SELECT c.name, coalesce(c.host, ${MINI}) AS host, c.at, c.duration_ms, c.cpu_seconds, c.exit_code, p.reason, p.why
+        FROM factory.step_costs c
+        LEFT JOIN LATERAL (
+          SELECT reason, why FROM factory.step_placements p
+          WHERE coalesce(c.host, ${MINI}) = ${MINI} AND p.name = c.name AND p.at <= c.at
+            AND p.at >= c.at - c.duration_ms * interval '1 millisecond' - interval '10 minutes'
+            AND (p.at = c.at OR p.at <= c.at - c.duration_ms * interval '1 millisecond' + interval '5 seconds')
+          -- the one order of the index: a quick run's own row is written at its end, so it is the newest
+          ORDER BY p.at DESC LIMIT 1
+        ) p ON true
+        WHERE c.at >= ${new Date(now.getTime() - hours * HOUR_MS)} AND c.at <= ${now}`
+      return rows.map((raw) => {
+        const row = Run.parse(raw)
+        return {
+          name: row.name,
+          host: row.host,
+          start: row.at.getTime() - row.duration_ms,
+          end: row.at.getTime(),
+          cpuSeconds: row.cpu_seconds,
+          red: row.exit_code !== 0,
+          cause: row.host === MINI ? miniCause(row.reason, row.why) : null,
+        }
+      })
+    })
+}
+
+/**
+ * How much of the test work each machine took over the window, and what kept work on the mini. The mini's offered slots
+ * are each minute's slot aim (`slot_shadow`), a step host's its minute sample; a minute with none is unrecorded, never
+ * unused. One reader per server: it keeps the ledger's runs between calls.
+ */
+export function machineUseReader() {
+  const runsOf = runsReader()
+  return (
+    sql: SQL,
+    input: { now: Date; hours: number; hosts: readonly string[]; open: readonly OpenProject[] | null },
+  ): Promise<MachineUseModel> =>
+    boundedRead(sql, 5_000, async (tx) => {
+      const { now, hours } = input
+      const from = new Date(now.getTime() - hours * HOUR_MS)
+      const runs = await runsOf(tx, now, hours)
+      const rows: unknown[] = await tx`
+        SELECT ${MINI} AS host, at, true AS answered, true AS offering, coalesce(aim_slots, live_slots) AS offered
+        FROM factory.slot_shadow WHERE at > ${from} AND at <= ${now}
+        UNION ALL
+        SELECT host, at, answered, offering, offered FROM factory.step_host_samples WHERE at > ${from} AND at <= ${now}`
+      const samples = rows.map((raw) => Sample.parse(raw))
+      const contacts: unknown[] = await tx`
+        SELECT host, max(at) AS at FROM (
+          SELECT host, at FROM factory.remote_samples
+          UNION ALL SELECT host, at FROM factory.step_host_samples WHERE answered
+        ) heard GROUP BY host`
+      const lastSeen = new Map(contacts.map((raw) => Seen.parse(raw)).map((row) => [row.host, row.at]))
+
+      const names = [...new Set([MINI, ...input.hosts, ...runs.map((r) => r.host), ...samples.map((s) => s.host)])]
+      const totalCpu = runs.reduce((sum, run) => sum + (run.cpuSeconds ?? 0), 0)
+      const miniGreen = new Map<string, number[]>()
+      for (const run of runs)
+        if (run.host === MINI && !run.red) {
+          const list = miniGreen.get(run.name)
+          if (list) list.push(run.end - run.start)
+          else miniGreen.set(run.name, [run.end - run.start])
+        }
+      const miniMedian = new Map([...miniGreen].map(([name, list]) => [name, median(list) as number]))
+
+      const machines: MachineUse[] = names.map((name) => {
+        const own = runs.filter((run) => run.host === name)
+        const cpu = own.reduce((sum, run) => sum + (run.cpuSeconds ?? 0), 0)
+        const overheads = own.flatMap((run) => {
+          const base = name === MINI || run.red ? undefined : miniMedian.get(run.name)
+          return base === undefined ? [] : [run.end - run.start - base]
+        })
+        const overhead = median(overheads)
+        // a quick run takes no slot
+        const slotted = own.filter((run) => run.cause !== 'quick_lane')
+        const starts = slotted.map((run) => run.start).sort((a, b) => a - b)
+        const ends = slotted.map((run) => run.end).sort((a, b) => a - b)
+        const mine = samples.filter((sample) => sample.host === name)
+        let used = 0
+        let slots = 0
+        for (const sample of mine) {
+          if (!sample.offering || sample.offered === null) continue
+          const t = sample.at.getTime()
+          used += Math.min(countUpTo(starts, t) - countUpTo(ends, t), sample.offered)
+          slots += sample.offered
+        }
+        const minutes = (keep: (s: (typeof mine)[number]) => boolean) => mine.filter(keep).length
+        const offering = minutes((s) => s.offering)
+        const away = minutes((s) => !s.offering && s.answered)
+        const off = minutes((s) => !s.offering && !s.answered)
+        const last = name === MINI ? now : lastSeen.get(name)
+        return {
+          name,
+          runs: own.length,
+          unmeasuredRuns: own.filter((run) => run.cpuSeconds === null).length,
+          cpuHours: cpuHoursOf(cpu),
+          runHours: round(own.reduce((sum, run) => sum + run.end - run.start, 0) / HOUR_MS, 2),
+          cpuSharePct: totalCpu > 0 ? round((cpu / totalCpu) * 100) : null,
+          redRuns: own.filter((run) => run.red).length,
+          medianStartOverheadMs: overhead === null ? null : Math.round(overhead),
+          maxStepsAtOnce: mostAtOnce(own),
+          hoursOffered: round(offering / 60),
+          hoursAway: round(away / 60),
+          hoursOff: round(off / 60),
+          hoursUnrecorded: round(Math.max(0, hours * 60 - mine.length) / 60),
+          offeredSlotUsePct: slots > 0 ? round((used / slots) * 100) : null,
+          lastContactAt: last?.toISOString() ?? null,
+        }
+      })
+
+      return {
+        at: now.toISOString(),
+        hours,
+        from: from.toISOString(),
+        machines,
+        series: seriesOf(runs, names, from, now, hours),
+        miniCauses: causesOf(runs, input.open),
+      }
+    })
+}
+
+function seriesOf(
+  runs: readonly Run[],
+  names: readonly string[],
+  from: Date,
+  now: Date,
+  hours: number,
+): MachineUseModel['series'] {
+  const bucket = hours <= 24 ? 'hour' : 'day'
+  const size = bucket === 'hour' ? HOUR_MS : 24 * HOUR_MS
+  const sums = new Map<number, Map<string, number>>()
+  for (let t = Math.floor(from.getTime() / size) * size; t <= now.getTime(); t += size) sums.set(t, new Map())
+  for (const run of runs) {
+    const point = sums.get(Math.floor(run.end / size) * size)
+    point?.set(run.host, (point.get(run.host) ?? 0) + (run.cpuSeconds ?? 0))
+  }
+  return {
+    bucket,
+    points: [...sums].map(([t, sum]) => ({
+      at: new Date(t).toISOString(),
+      cpuHours: Object.fromEntries(names.map((name) => [name, cpuHoursOf(sum.get(name) ?? 0)])),
+    })),
+  }
+}
+
+/** `open` null: the caller reads every step's name; else a work repo's step is named only as one. */
+function causesOf(runs: readonly Run[], open: readonly OpenProject[] | null): MachineUseModel['miniCauses'] {
+  interface Sum {
+    runs: number
+    unmeasured: number
+    cpu: number
+  }
+  const add = <K>(map: Map<K, Sum>, key: K, run: Run) => {
+    const sum = map.get(key) ?? { runs: 0, unmeasured: 0, cpu: 0 }
+    sum.runs++
+    if (run.cpuSeconds === null) sum.unmeasured++
+    sum.cpu += run.cpuSeconds ?? 0
+    map.set(key, sum)
+  }
+  const causes = new Map<MiniCause, Sum>()
+  const steps = new Map<MiniCause, Map<string, Sum>>()
+  for (const run of runs) {
+    if (run.cause === null) continue
+    const name = open !== null && isWorkRepo(stepProject(run.name), open) ? 'a work step' : run.name
+    add(causes, run.cause, run)
+    const own = steps.get(run.cause) ?? new Map<string, Sum>()
+    add(own, name, run)
+    steps.set(run.cause, own)
+  }
+  return MINI_CAUSES.flatMap((cause) => {
+    const sum = causes.get(cause)
+    if (!sum) return []
+    return [
+      {
+        cause,
+        runs: sum.runs,
+        unmeasuredRuns: sum.unmeasured,
+        cpuHours: cpuHoursOf(sum.cpu),
+        topSteps: [...(steps.get(cause) ?? [])]
+          .sort(([an, a], [bn, b]) => b.cpu - a.cpu || an.localeCompare(bn))
+          .slice(0, TOP_STEPS)
+          .map(([name, step]) => ({ name, runs: step.runs, cpuHours: cpuHoursOf(step.cpu) })),
+      },
+    ]
+  }).sort((a, b) => b.cpuHours - a.cpuHours)
+}

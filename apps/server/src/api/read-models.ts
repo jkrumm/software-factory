@@ -35,6 +35,9 @@ import {
   TestFailuresQuery,
   MachineModel,
   MachinesModel,
+  MACHINE_USE_DEFAULT_HOURS,
+  MachineUseModel,
+  MachineUseQuery,
   PulseModel,
   PlanGraphModel,
   PlanGraphQuery,
@@ -102,6 +105,7 @@ import { readFollowUps } from '../read/follow-ups.ts'
 import { readFriction } from '../read/friction.ts'
 import { readGithubBudget } from '../read/github-budget.ts'
 import { readHostSamples } from '../read/host.ts'
+import { machineUseReader } from '../read/machine-use.ts'
 import { readMachines, redactMachines, type StepHostReading } from '../read/machines.ts'
 import { costOfIssues, type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
 import { readSeats } from '../read/seats-model.ts'
@@ -342,6 +346,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     },
     { keepMs: CAPACITY_FRESH_MS, staleMs: STALE_SERVE_MS },
   )
+  const machineUse = machineUseReader()
   const projectsRun = sharedRun(async (_key: string) => {
     if (!deps) return null
     const queue = await deps.queueReasons?.().catch(() => null)
@@ -685,6 +690,30 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
           operationId: 'read.machines',
           summary:
             'every machine that runs work, the mini first: state with its reason, CPU and memory with its pressure, load against its ceiling, swap, the test steps running and waiting, and the last contact',
+        },
+      },
+    )
+    .get(
+      '/machine-use',
+      async ({ query, request }) => {
+        if (!deps) return unavailable
+        const who = caller(request)
+        const full = who === 'owner' || who === 'orchestrator' || who === 'hermes'
+        const model = await machineUse(deps.sql, {
+          now: now(),
+          hours: Number(query.hours ?? MACHINE_USE_DEFAULT_HOURS),
+          hosts: deps.stepHosts?.map((host) => host.name) ?? [],
+          open: full ? null : await loadOpenProjects(deps.sql),
+        })
+        return Response.json(MachineUseModel.parse(model))
+      },
+      {
+        query: MachineUseQuery,
+        response: { 200: MachineUseModel, ...errorResponses(400, 503) },
+        detail: {
+          operationId: 'read.machine-use',
+          summary:
+            'how much of the test work each machine took over 24, 168 or 336 hours: runs, CPU hours and share, red runs, start overhead, offered slot use, hours away or off, CPU hours by hour or day, and why work stayed on the mini',
         },
       },
     )
