@@ -9,8 +9,8 @@ import { ageWords } from '@/lib/age'
 import { resourceReasons } from '@/lib/capacity'
 import { format } from '@/lib/format'
 import { LANGUAGE } from '@/lib/language.gen'
-import { CAUSE_WORDS, hoursText, machineColor, totalCpuHours, workRows } from '@/lib/machines'
-import { windowName } from '@/lib/throughput'
+import { CAUSE_WORDS, machineColor, totalCpuHours, workRows } from '@/lib/machines'
+import { hoursWords, windowName } from '@/lib/throughput'
 
 type Use = UseQueryResult<MachineUseModel>
 
@@ -73,7 +73,7 @@ export function WorkOverTime({ use }: { use: Use }) {
         title="CPU hours by machine"
         height="short"
         phase={use}
-        figure={{ value: hoursText(total), period: model ? `over ${windowName(model.hours)}` : '' }}
+        figure={{ value: hoursWords(total), period: model ? `over ${windowName(model.hours)}` : '' }}
         empty={{ cause: NO_STEP, when: () => total === 0 }}
         chart={(box) =>
           model && (
@@ -83,7 +83,7 @@ export function WorkOverTime({ use }: { use: Use }) {
               data={pointsOf(model)}
               table
               x={x}
-              y={{ format: (v: number) => hoursText(v) }}
+              y={{ format: (v: number) => hoursWords(v) }}
               series={names.map((name, i) => ({
                 mark: 'bar' as const,
                 key: name,
@@ -125,10 +125,10 @@ export function StaysOnMini({ use }: { use: Use }) {
     <div className="grid min-w-0 content-start gap-3">
       <BarList
         title="Still on the mini"
-        subtitle={use.data ? `${hoursText(total)} CPU over ${windowName(use.data.hours)}` : ''}
+        subtitle={use.data ? `${hoursWords(total)} CPU over ${windowName(use.data.hours)}` : ''}
         phase={use}
         empty={{ cause: 'No step ran on the mini in this window.', when: () => causes.length === 0 }}
-        format={hoursText}
+        format={hoursWords}
         bodyRows={Math.max(causes.length, 3)}
         items={causes.map((cause) => ({ label: CAUSE_WORDS[cause.cause], value: cause.cpuHours }))}
       />
@@ -141,7 +141,7 @@ export function StaysOnMini({ use }: { use: Use }) {
                 <Facts
                   rows={cause.topSteps.map((step) => ({
                     label: step.name,
-                    value: `${hoursText(step.cpuHours)}, ${step.runs} ${step.runs === 1 ? 'run' : 'runs'}`,
+                    value: `${hoursWords(step.cpuHours)}, ${step.runs} ${step.runs === 1 ? 'run' : 'runs'}`,
                   }))}
                 />
               </div>

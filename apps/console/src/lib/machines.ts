@@ -1,7 +1,7 @@
 import type { MachineEntry, MachinesModel, MachineUse, MachineUseModel, MiniCause } from '@software-factory/contract'
 import tokens from '../basalt.tokens.ts'
 import { STATE_TONES, STATE_WORDS } from './capacity.ts'
-import { windowName } from './throughput.ts'
+import { hoursWords, windowName } from './throughput.ts'
 
 // The words of the Machines section: who does the test work, how it moved and what still runs on the mini.
 
@@ -28,8 +28,6 @@ const COLORS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'] as const
 
 /** A machine's colour by its place in the list, the mini first: the same wherever the machine is drawn. */
 export const machineColor = (index: number) => tokens.series.console[COLORS[index % COLORS.length] ?? 's1']
-
-export const hoursText = (hours: number): string => `${hours >= 10 ? Math.round(hours) : Math.round(hours * 10) / 10} h`
 
 export const totalCpuHours = (model: MachineUseModel): number => model.machines.reduce((sum, m) => sum + m.cpuHours, 0)
 
@@ -64,7 +62,7 @@ function statusOf(machine: MachineEntry): WorkRow['status'] {
   return { tone, label: PRESENCE_WORDS[machine.presence] }
 }
 
-/** One row a machine: steps now of the slots offered, red runs and, when it takes none, when it last answered. */
+/** One row a machine: steps now of the slots offered, its red runs and when it takes none its last answer. */
 export function workRows(
   machines: MachinesModel,
   use: MachineUseModel | undefined,
@@ -79,13 +77,13 @@ export function workRows(
         : `${running.length} of ${slots} steps now`
     const gone = machine.state === 'off'
     const seen = machine.lastContactAt === null ? 'never heard' : `seen ${ago(machine.lastContactAt)}`
-    const red = own === undefined ? null : `${own.redRuns} red ${own.redRuns === 1 ? 'run' : 'runs'}`
+    const failed = own === undefined ? null : `${own.redRuns} red ${own.redRuns === 1 ? 'run' : 'runs'}`
     return {
       key: machine.name,
       label: machine.name,
-      detail: [gone ? seen : steps, red].filter((part) => part !== null).join(' · '),
+      detail: [gone ? seen : steps, failed].filter((part) => part !== null).join(' · '),
       status: statusOf(machine),
-      value: own === undefined ? '–' : `${hoursText(own.cpuHours)} CPU`,
+      value: own === undefined ? '–' : `${hoursWords(own.cpuHours)} CPU`,
       valueDetail: typeof own?.cpuSharePct === 'number' ? `${Math.round(own.cpuSharePct)} % share` : '–',
     }
   })

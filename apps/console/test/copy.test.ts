@@ -87,7 +87,7 @@ test('the cards of the host, an Issue, a project and Capacity hint a word that s
     openingTags(readFileSync(join(root, file), 'utf8'), 'StatCard').map(({ tag }) => /\shint="([^"]+)"/.exec(tag)?.[1]),
   )
   // Capacity's cards are basalt-ui's: their hints are `info` from the same glossary
-  const capacity = ['capacity/resources', 'capacity/machines', 'capacity/detail', 'factory/machines'].flatMap(
+  const capacity = ['capacity/machine-work', 'capacity/machines', 'capacity/detail', 'factory/machines'].flatMap(
     (name) => {
       const source = readFileSync(join(root, `src/components/${name}.tsx`), 'utf8')
       const direct = [
