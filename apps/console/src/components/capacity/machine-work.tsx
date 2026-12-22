@@ -6,10 +6,9 @@ import { Facts } from 'basalt-ui/page'
 import { Fold } from '@/components/kit'
 import { SERIES } from '@/components/kit/series'
 import { ageWords } from '@/lib/age'
-import { resourceReasons } from '@/lib/capacity'
 import { format } from '@/lib/format'
 import { LANGUAGE } from '@/lib/language.gen'
-import { CAUSE_WORDS, machineColor, totalCpuHours, workRows } from '@/lib/machines'
+import { CAUSE_WORDS, machineColor, machineWords, resourceReasons, totalCpuHours, workRows } from '@/lib/machines'
 import { hoursWords, windowName } from '@/lib/throughput'
 
 type Use = UseQueryResult<MachineUseModel>
@@ -61,8 +60,9 @@ const presenceStates = (color: ReturnType<typeof machineColor>) =>
   ] as const
 
 /** How it moved: the CPU hours of every machine stacked over the window, and under them when each other one was away. */
-export function WorkOverTime({ use }: { use: Use }) {
+export function WorkOverTime({ machines, use }: { machines: UseQueryResult<MachinesModel>; use: Use }) {
   const model = use.data
+  const word = machineWords(machines.data?.machines)
   const names = model?.machines.map((m) => m.name) ?? []
   const bucket = model?.series.bucket ?? 'day'
   const total = model ? totalCpuHours(model) : 0
@@ -72,7 +72,8 @@ export function WorkOverTime({ use }: { use: Use }) {
       <ChartCard
         title="CPU hours by machine"
         height="short"
-        phase={use}
+        // the names wait for the machines, so a settings name is not drawn first
+        phase={machines.isPending ? machines : use}
         figure={{ value: hoursWords(total), period: model ? `over ${windowName(model.hours)}` : '' }}
         empty={{ cause: NO_STEP, when: () => total === 0 }}
         chart={(box) =>
@@ -87,7 +88,7 @@ export function WorkOverTime({ use }: { use: Use }) {
               series={names.map((name, i) => ({
                 mark: 'bar' as const,
                 key: name,
-                label: name,
+                label: word(name),
                 color: machineColor(i),
                 y: (p: Point) => p.cpu[name] ?? 0,
               }))}
@@ -99,9 +100,9 @@ export function WorkOverTime({ use }: { use: Use }) {
         names.map((name, i) =>
           name === 'mini' ? null : (
             <div key={name} data-testid={`away-${name}`} className="grid min-w-0 gap-1">
-              <span className="text-sm text-muted-foreground">{name}: when it took steps</span>
+              <span className="text-sm text-muted-foreground">{word(name)}: when it took steps</span>
               <BandStrip
-                label={`When ${name} took steps or was away`}
+                label={`When ${word(name)} took steps or was away`}
                 height={48}
                 data={pointsOf(model)}
                 x={x}

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { MachineEntry, MachineUse, MachineUseModel } from '@software-factory/contract'
-import { shareSentence, workRows } from '../src/lib/machines.ts'
+import { machineWords, shareSentence, workRows } from '../src/lib/machines.ts'
 
 const AT = '2026-12-04T12:00:00.000Z'
 
@@ -29,10 +29,12 @@ const rows = (...machines: MachineEntry[]) =>
 
 describe('who does the work', () => {
   test('the shares read as one sentence', () => {
-    expect(shareSentence(use(used('mini', 9, 72), used('vps', 2, 20), used('mac', 1, 8)))).toBe(
-      'Over 7 days the mini did 72 % of the test work, vps 20 % and mac 8 %.',
+    const word = machineWords([machine({ name: 'book', role: 'runner-mode', presence: 'idle' })])
+    const model = use(used('mini', 9, 72), used('vps', 2, 20), used('book', 1, 8), used('spare', 0, 0))
+    expect(shareSentence(model, word)).toBe(
+      'Over 7 days the mini did 72 % of the test work, the VPS 20 %, the MacBook 8 % and spare 0 %.',
     )
-    expect(shareSentence(use(used('mini', 0, null)))).toBe('Over 7 days no test work was measured.')
+    expect(shareSentence(use(used('mini', 0, null)), word)).toBe('Over 7 days no test work was measured.')
   })
   test('a row says the steps now, the hours, the share and the red runs', () => {
     expect(rows(machine({}))[0]).toMatchObject({
@@ -49,6 +51,11 @@ describe('who does the work', () => {
     expect(mac('idle')?.status.label).toBe('Idle')
     expect(mac('away', 'off')).toMatchObject({ status: { label: 'Away' }, detail: 'seen 3 h ago · 0 red runs' })
     expect(mac('off', 'off')?.status.label).toBe('Off')
+  })
+  test('a row calls the machine by the owner’s word, an unknown one by its own name', () => {
+    expect(rows(machine({}))[0]?.label).toBe('VPS')
+    expect(rows(machine({ name: 'book', role: 'runner-mode', presence: 'idle' }))[0]?.label).toBe('MacBook')
+    expect(rows(machine({ name: 'spare' }))[0]?.label).toBe('spare')
   })
   test('a machine the use read does not know reads as a dash', () => {
     expect(rows(machine({ name: 'new' }))[0]).toMatchObject({ value: '–', valueDetail: '–' })

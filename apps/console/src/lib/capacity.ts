@@ -32,13 +32,6 @@ export const busyPct = (value: number | null): number | null => (value === null 
 
 export const pctWords = (value: number | null): string => (value === null ? '–' : `${Math.round(value)} %`)
 
-/** Why a machine is not simply available, whole: each constrained or off machine's reason. */
-export function resourceReasons(machines: readonly MachineEntry[]): { label: string; value: string }[] {
-  return machines.flatMap((m) =>
-    m.state === 'available' || m.reason === null ? [] : [{ label: m.name, value: m.reason }],
-  )
-}
-
 /** The figure of the limit card: the reason's name, or that nothing holds a ready Issue. */
 export const limitHeadline = (limit: PulseModel['limit']): string =>
   limit === null ? 'No limit' : limit.reasons.map(limitName).join(' and ')

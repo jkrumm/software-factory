@@ -22,7 +22,7 @@ export const Route = createFileRoute('/factory')({
 
 /**
  * The agents' side of the factory and the owner's account controls on one page: each account's week and login with
- * Pause and Fill first, the projects that need a look, the machines and what limits them, the six targets, what each agent filed and what came of it, the friction and the team's lines
+ * Pause and Fill first, the machines and what limits them, the projects that need a look, the six targets, what each agent filed and what came of it, the friction and the team's lines
  * (`docs/design/factory.md`). Each section reads and shows its own loading and failure, so one slow read holds up no other.
  */
 function Factory() {
@@ -38,8 +38,8 @@ function Factory() {
       <PageHeader title="Factory" {...(note ? { note } : {})} />
       <div className="grid min-w-0 gap-10 @container">
         <Subscriptions query={accounts} lane={chosen} now={now} />
-        <ProjectsSection now={now.getTime()} />
         <MachinesSection now={now} />
+        <ProjectsSection now={now.getTime()} />
         <TargetsSection />
         <AgentsSection />
         <div className="grid min-w-0 items-start gap-10 @wide:grid-cols-2">

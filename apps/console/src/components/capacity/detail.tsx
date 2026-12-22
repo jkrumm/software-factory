@@ -8,6 +8,7 @@ import { Fold, InfoHint, type InfoWord, Skeleton } from '@/components/kit'
 import { SERIES } from '@/components/kit/series'
 import { busyPct } from '@/lib/capacity'
 import { LANGUAGE } from '@/lib/language.gen'
+import { machineWords } from '@/lib/machines'
 import {
   CAPACITY_HINT,
   CLASS_LABEL,
@@ -28,6 +29,7 @@ import {
   stampWords,
   STATUS,
 } from '@/lib/throughput'
+import { useMachines } from '@/queries/figures'
 import { Records } from './records'
 
 // The Capacity page's details, one closed fold each: nothing in them is needed to read the page above.
@@ -378,6 +380,7 @@ function Scorecard({ model }: { model: Model }) {
 const utc = (iso: string): string => `${iso.slice(0, 16).replace('T', ' ')} UTC`
 
 type HostRunView = {
+  id: string
   host: string
   runs: number
   failed: number
@@ -499,8 +502,10 @@ function RemoteSteps({ model }: { model: Model }) {
 }
 
 function StepsByHost({ model }: { model: Model }) {
+  const word = machineWords(useMachines().data?.machines)
   const rows = model.tests.byHost.map((h) => ({
-    host: h.host,
+    id: h.host,
+    host: word(h.host),
     runs: h.runs,
     failed: h.failed,
     minutes: String(one(h.minutes)),
@@ -516,7 +521,7 @@ function StepsByHost({ model }: { model: Model }) {
         label="One row per host"
         columns={HOST_COLUMNS}
         rows={rows}
-        rowId={(r) => r.host}
+        rowId={(r) => r.id}
         empty={NO_STEP}
       />
       <RemoteSteps model={model} />

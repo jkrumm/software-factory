@@ -7,7 +7,7 @@ import { MiniChart } from '@/components/capacity/machines'
 import { InfoHint, Skeleton } from '@/components/kit'
 import { limitHeadline } from '@/lib/capacity'
 import { factoryFilters, hoursOf } from '@/lib/filters'
-import { shareSentence } from '@/lib/machines'
+import { machineWords, shareSentence } from '@/lib/machines'
 import { epochLine, windowName } from '@/lib/throughput'
 import { useCapacityLoop, useMachines, useMachineUse, useThroughput } from '@/queries/figures'
 import { usePulse } from '@/queries/pulse'
@@ -49,15 +49,15 @@ export function MachinesSection({ now }: { now: Date }) {
       controls={filterSlot([spec(factoryFilters.field.hours, 'Window', { as: 'segmented' })])}
     >
       <div className="grid min-w-0 gap-4 @container">
-        {use.data ? (
+        {use.data && !machines.isPending ? (
           <p data-testid="factory-shares" className="min-w-0 text-sm font-medium break-words">
-            {shareSentence(use.data)}
+            {shareSentence(use.data, machineWords(machines.data?.machines))}
           </p>
         ) : null}
         <LimitLine />
         <CardGrid min="regular">
           <WhoWorks machines={machines} use={use} now={now} />
-          <WorkOverTime use={use} />
+          <WorkOverTime machines={machines} use={use} />
           <StaysOnMini use={use} />
         </CardGrid>
       </div>
