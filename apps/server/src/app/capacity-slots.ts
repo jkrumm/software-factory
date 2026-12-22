@@ -1,7 +1,8 @@
 import {
   freeMibOf,
   growthMib,
-  heldNeed,
+  type HeldStep,
+  heldNeeds,
   isParked,
   LEARNED_RUNS,
   learnedCores,
@@ -439,7 +440,6 @@ export async function touchSlot(
     const heldRunMsById = new Map<string, number | null>()
     for (const holder of holders) {
       const size = await sizeOf(holder.name, holder.cwd)
-      heldPeakById.set(holder.id, size.mib)
       heldRunMsById.set(holder.id, size.runMs)
     }
     const peakById = new Map<string, number | null>()
@@ -453,13 +453,19 @@ export async function touchSlot(
       coresById.set(waiter.id, size.cores)
       runMsById.set(waiter.id, size.runMs)
     }
-    const held: { cores: number; growthMib: number; parked: boolean }[] = []
+    const sizedHolders: HeldStep[] = []
     for (const holder of holders) {
       const { key: name, cores } = await sizeOf(holder.name, holder.cwd)
       const growing = growthMib([{ name, rssMib: holder.rssMib }], learned)
-      held.push({ cores, growthMib: growing, parked: isParked(holder, now) })
+      sizedHolders.push({ id: holder.id, cores, growthMib: growing, parked: isParked(holder, now) })
     }
-    const { cores: heldCores, growthMib: growth } = heldNeed(held)
+    const held = heldNeeds(sizedHolders)
+    const heldCores = held.reduce((sum, step) => sum + step.cores, 0)
+    const growth = held.reduce((sum, step) => sum + step.growthMib, 0)
+    const parkedSteps = held.filter((step) => step.parked).length
+    // every rule that reads a holder's growth takes it from here, so a parked step weighs the same in all of them
+    for (const [at, holder] of holders.entries())
+      heldPeakById.set(holder.id, (holder.rssMib ?? 0) + (held[at]?.growthMib ?? 0))
     const hostSamples = await capacity.recentHostSamples(Math.max(SWAP_WINDOW, LOAD_TRIP_HISTORY_SAMPLES))
     const newestSample = hostSamples[0]
     const freeMib = freeMibOf(newestSample ?? null, ramMib, now)
@@ -613,6 +619,7 @@ export async function touchSlot(
               stepCores: mine.cores,
               coresById,
               heldCores,
+              parkedSteps,
               runMsById,
             },
           },

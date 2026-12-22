@@ -61,19 +61,27 @@ export const isParked = (holder: { grantedAt: Date | null; rssMib: number | null
   holder.grantedAt !== null &&
   now.getTime() - holder.grantedAt.getTime() >= PARKED_AFTER_MS
 
-/**
- * What the running steps are held to need: the cores and the memory still to come of every working one, and of the parked
- * ones the largest alone. What parks a step is a lock most of the time, and a lock wakes one of them at a time.
- */
-export function heldNeed(steps: readonly { cores: number; growthMib: number; parked: boolean }[]): {
+/** What one running step is held to need: its learned cores and the memory it is still to take on. */
+export interface HeldStep {
+  id: string
   cores: number
   growthMib: number
-} {
-  const working = steps.filter((step) => !step.parked)
+  parked: boolean
+}
+
+/**
+ * The running steps with what each is held to need: a working one all of it, and of the parked ones only the largest, each
+ * figure on its own. What parks a step is a lock most of the time, and a lock wakes one of them at a time.
+ */
+export function heldNeeds(steps: readonly HeldStep[]): HeldStep[] {
   const parked = steps.filter((step) => step.parked)
-  const need = (of: 'cores' | 'growthMib'): number =>
-    working.reduce((sum, step) => sum + step[of], 0) + Math.max(0, ...parked.map((step) => step[of]))
-  return { cores: need('cores'), growthMib: need('growthMib') }
+  const most = (of: 'cores' | 'growthMib') => parked.toSorted((a, b) => b[of] - a[of])[0]?.id
+  const [cores, growth] = [most('cores'), most('growthMib')]
+  return steps.map((step) =>
+    step.parked
+      ? { ...step, cores: step.id === cores ? step.cores : 0, growthMib: step.id === growth ? step.growthMib : 0 }
+      : step,
+  )
 }
 
 export { SAMPLE_MAX_AGE_MS }

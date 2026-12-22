@@ -133,7 +133,7 @@ export interface SlotFit {
   peakById?: ReadonlyMap<string, number | null>
   /** how each of those peaks was known; a missing id reads as learned */
   peakFromById?: ReadonlyMap<string, PeakFrom>
-  /** the learned peak of each holder's step by the holder's id (a missing id has none: its growth reads as 0) */
+  /** what each holder is held to reach, by its id: its size and the growth `heldNeeds` counts for it (a missing id has none: its growth reads as 0) */
   heldPeakById?: ReadonlyMap<string, number | null>
   freeMib: number | null
   /** what the running steps will still grow by */
@@ -169,6 +169,8 @@ export interface SlotFit {
   coresById?: ReadonlyMap<string, number>
   /** the cores the running steps are learned to take, summed */
   heldCores?: number
+  /** how many of the running steps wait on a lock (`isParked`), counted as one in every need; for the message */
+  parkedSteps?: number
   /** each waiter's learned run in ms by id, for the order of the line; a missing or null id has none learned */
   runMsById?: ReadonlyMap<string, number | null>
   /** the caller's step's learned run in ms (null or absent: none learned, so it never backfills ahead of a reserved head) */
@@ -294,7 +296,7 @@ function decide(
     return {
       grant: false,
       kind: 'cores',
-      why: `waiting for cores: needs ${cores(step.cores)}, the ${holders} running steps are learned to take ${cores(held)} of the ${fit.cores} cores`,
+      why: `waiting for cores: needs ${cores(step.cores)}, the ${holders} running steps are learned to take ${cores(held)} of the ${fit.cores} cores${(fit.parkedSteps ?? 0) > 1 ? ` (${fit.parkedSteps} wait on a lock and count as one)` : ''}`,
     }
   if (peakMib === null)
     return {
