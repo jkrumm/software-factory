@@ -94,7 +94,7 @@ test('three machines: the shares, the rows, the away stretch and what stays on t
   await expect(rows).toContainText('seen 3 h ago')
   await expect(rows).toContainText('60 % share')
   await expect(page.getByTestId('away-macbook')).toContainText('macbook: when it took steps')
-  await expect(page.getByTestId('away-macbook')).toContainText('Away or off')
+  await expect(page.getByTestId('away-macbook')).toContainText('Away, off or full')
   await expect(card(page, 'CPU hours by machine')).toContainText('over 24 hours')
   const stays = card(page, 'Still on the mini')
   await expect(stays).toContainText('Needs something only the mini has')

@@ -56,7 +56,7 @@ const stamp = (at: Date, bucket: 'hour' | 'day') =>
 const presenceStates = (color: ReturnType<typeof machineColor>) =>
   [
     { key: 'there', label: 'Takes steps', color },
-    { key: 'away', label: 'Away or off', color: SERIES.quiet },
+    { key: 'away', label: 'Away, off or full', color: SERIES.quiet },
     { key: 'unrecorded', label: 'Not recorded', color: SERIES.blank },
   ] as const
 
