@@ -119,6 +119,19 @@ describe('a step is sized from its project', () => {
     expect(waits.why).toContain('needs 29.3 GiB (learned from the last runs)')
   })
 
+  test('a size is read from the ledger once a minute, however often the line asks', async () => {
+    const server = deps()
+    const ask = async () => value(await touchSlot(server, { id: 'c', name: 'factory-1-1 unit', cwd: WORKTREE }))
+    await learn('p unit', 30_000)
+    await hold()
+    expect((await ask()).granted).toBe(false)
+    await world.db.sql`UPDATE factory.step_costs SET peak_rss_mib = 1000`
+    world.clock.set(new Date(AT.getTime() + 20_000))
+    expect((await ask()).why).toContain('needs 29.3 GiB')
+    world.clock.set(new Date(AT.getTime() + 61_000))
+    expect((await ask()).why ?? '').not.toContain('needs 29.3 GiB')
+  })
+
   test("the rows an old worktree name left in the repo seed the project's figure", async () => {
     await learn('factory-9-1 unit', 30_000)
     await learn('factory-9-1 unit', 30_000, '/src/other')
