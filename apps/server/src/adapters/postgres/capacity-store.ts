@@ -590,7 +590,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       return { merges: row.merges, waitMinutes: row.wait, holdMinutes: row.hold }
     },
 
-    async recentRuns(name, limit, swapoutCeilingMb, legacy) {
+    async recentRuns(name, limit, swapoutCeilingMb) {
       // A run that ended while the host was under pressure (level above normal, or swapout above the ceiling in a sample
       // within 90 s of its end) measured a thrashing host, not the step.
       // `limit` newest runs per host, so the VPS's few runs are not crowded out by the mini's many. The mini's pressure
@@ -599,9 +599,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         SELECT at, peak_rss_mib, cpu_seconds, duration_ms, host FROM (
           SELECT c.*, row_number() OVER (PARTITION BY coalesce(c.host, 'mini') ORDER BY c.at DESC, c.id DESC) AS rn
           FROM factory.step_costs c
-          WHERE (name = ${name}
-              OR (${legacy?.repo ?? null}::text IS NOT NULL AND repo = ${legacy?.repo ?? null} AND name ~ '^factory-[0-9]+-[0-9]+ '
-                  AND substr(name, strpos(name, ' ')) = ${legacy?.words ?? null}))
+          WHERE name = ${name}
             AND (coalesce(c.host, 'mini') <> 'mini' OR NOT EXISTS (
               SELECT 1 FROM factory.host_samples h
               WHERE h.at BETWEEN c.at - interval '90 seconds' AND c.at + interval '90 seconds'

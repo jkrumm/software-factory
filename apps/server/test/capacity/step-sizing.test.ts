@@ -103,6 +103,19 @@ describe('a step is sized from its project', () => {
   const hold = async () => {
     for (const id of ['a', 'b']) expect(value(await touchSlot(deps(), { id, name: id })).granted).toBe(true)
   }
+  const countReads = <T extends { recentRuns: (name: string, limit: number, ceiling: number) => Promise<unknown> }>(
+    capacity: T,
+    reads: string[],
+  ): T =>
+    new Proxy(capacity, {
+      get: (target, prop) => {
+        if (prop !== 'recentRuns') return Reflect.get(target, prop)
+        return (name: string, limit: number, ceiling: number) => {
+          reads.push(name)
+          return target.recentRuns(name, limit, ceiling)
+        }
+      },
+    })
   const worktreeStep = (id = 'c') => touchSlot(deps(), { id, name: 'factory-1-1 unit', cwd: WORKTREE })
 
   test("a worktree's step is granted beyond the base on its project's learned peak", async () => {
@@ -132,11 +145,44 @@ describe('a step is sized from its project', () => {
     expect((await ask()).why ?? '').not.toContain('needs 29.3 GiB')
   })
 
-  test("the rows an old worktree name left in the repo seed the project's figure", async () => {
-    await learn('factory-9-1 unit', 30_000)
-    await learn('factory-9-1 unit', 30_000, '/src/other')
+  test('a waiter reads a step from the ledger once a minute, and a run recorded for it reads it again', async () => {
+    await learn('p unit', 30_000)
+    const reads: string[] = []
+    const uow = world.deps.uow
+    const counting = {
+      run: (fn: Parameters<typeof uow.run>[0]) =>
+        uow.run((ctx) => fn({ ...ctx, capacity: countReads(ctx.capacity, reads) })),
+    } as unknown as typeof uow
+    const server = { ...deps(), uow: counting }
+    const ask = async () => value(await touchSlot(server, { id: 'c', name: 'factory-1-1 unit', cwd: WORKTREE }))
     await hold()
-    expect(value(await worktreeStep()).why).toContain('needs 29.3 GiB (learned from the last runs)')
+    for (let n = 0; n < 3; n++) await ask()
+    expect(reads).toContain('p unit')
+    expect(new Set(reads).size).toBe(reads.length)
+    reads.length = 0
+    value(
+      await recordStepCost(server, {
+        cwd: '/src/p',
+        commit: 'e5d497b',
+        branch: 'master',
+        dirty: false,
+        cpuSeconds: 1,
+        durationMs: 1000,
+        waitMs: 0,
+        exitCode: 0,
+        name: 'p unit',
+        peakRssMib: 1000,
+      }),
+    )
+    await ask()
+    expect(reads).toEqual(['p unit'])
+    reads.length = 0
+    world.clock.set(new Date(AT.getTime() + 20_000))
+    await ask()
+    expect(reads).toEqual([])
+    world.clock.set(new Date(AT.getTime() + 61_000))
+    await ask()
+    expect(reads).toContain('p unit')
   })
 
   test('a step nobody has run is granted beyond the base when its prior fits, and waits when it does not', async () => {

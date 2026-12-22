@@ -23,6 +23,7 @@ import type {
   PlacementReason,
   RemoteHostProbe,
   StepCostRow,
+  StepRun,
 } from '../domains/capacity/ports.ts'
 import {
   bareRepoOf,
@@ -196,7 +197,7 @@ const baselines = new WeakMap<object, { at: number; value: PressureBaseline | nu
 
 /**
  * The size of a step: what it is learned to peak at, else a prior from its project (`stepPrior`). A worktree's step is its
- * project's (`stepNameOf`), whose old rows under the worktree names seed the figure.
+ * project's (`stepNameOf`); old rows under the worktree names count only toward its prior (`projectPeaks`).
  * `runMs` is the mini's learned run (the line's order), `awayRunMs` each step host's; peak and cores are learned across hosts.
  */
 interface Size {
@@ -211,17 +212,40 @@ interface Size {
 }
 
 /**
- * The sizes read in the last minute, for the server's life. Every waiter asks once a second and each ask sizes the whole
- * line behind the capacity lock: read from the ledger each time, twelve waiters held the lock for more than a second each
- * second, and every other caller of it stood behind them (22 December 2026). A run that ends counts within the minute.
+ * The store's reads that size a step, kept for a minute for the server's life. Every waiter asks once a second and each
+ * ask sizes the whole line behind the capacity lock: read from the ledger each time, twelve waiters held the lock for more
+ * than a second each second (22 December 2026). Keyed on the unit of work, which every deps of the server shares (the slot
+ * calls and the cost writes are two objects over one). A run recorded through this server drops its entries at once
+ * (`dropStepReads`, from `recordStepCost`).
  */
-const SIZE_REREAD_MS = 60_000
-const keptSizes = new WeakMap<object, Map<string, { at: number; size: Size }>>()
-const sizesKept = (deps: object, now: Date) => {
-  const kept = keptSizes.get(deps) ?? new Map<string, { at: number; size: Size }>()
-  keptSizes.set(deps, kept)
-  for (const [key, { at }] of kept) if (now.getTime() - at >= SIZE_REREAD_MS) kept.delete(key)
+const READS_KEPT_MS = 60_000
+interface KeptReads {
+  /** a step's runs, by step name */
+  runs: Map<string, { at: number; runs: StepRun[] }>
+  /** a repo's peaks, by repo */
+  peaks: Map<string, { at: number; peaks: Map<string, (number | null)[]> }>
+}
+const keptReads = new WeakMap<object, KeptReads>()
+const readsOf = (uow: object): KeptReads => {
+  const kept = keptReads.get(uow) ?? { runs: new Map(), peaks: new Map() }
+  keptReads.set(uow, kept)
   return kept
+}
+/** a read is kept while its age is under the minute; a clock that went back reads it again */
+const fresh = (at: number, now: Date): boolean => {
+  const age = now.getTime() - at
+  return age >= 0 && age < READS_KEPT_MS
+}
+/** Drops what a run stored under `name` in `repo` changes: that step's runs and the repo's peaks. */
+function dropStepReads(uow: object, name: string, repo: string | null): void {
+  const kept = keptReads.get(uow)
+  if (kept === undefined) return
+  kept.runs.delete(name)
+  if (repo !== null) kept.peaks.delete(repo)
+}
+/** Forgets every kept read of the unit of work (a test that resets its ledger). */
+export function forgetStepReads(uow: object): void {
+  keptReads.delete(uow)
 }
 
 /** The slowdown each host learned from its runs, read at most as often. Keyed on the first host: one read serves all. */
@@ -343,22 +367,30 @@ export async function touchSlot(
     const waiting = rows.filter((row) => row.slot === null && row.seenAt.getTime() >= now.getTime() - WAITER_TTL_MS)
     const ceiling = deps.swapoutCeilingMb ?? DEFAULT_SWAPOUT_CEILING_MB
     const sized = new Map<string, Size>()
-    const kept = sizesKept(deps, now)
+    const reads = readsOf(deps.uow)
+    const runsOf = async (step: string): Promise<StepRun[]> => {
+      const hit = reads.runs.get(step)
+      if (hit && fresh(hit.at, now)) return hit.runs
+      const runs = await capacity.recentRuns(step, LEARNED_RUNS, ceiling)
+      reads.runs.set(step, { at: now.getTime(), runs })
+      return runs
+    }
+    const peaksOf = async (repo: string, project: string) => {
+      const hit = reads.peaks.get(repo)
+      if (hit && fresh(hit.at, now)) return hit.peaks
+      const since = new Date(now.getTime() - PRIOR_WINDOW_MS)
+      const peaks = await capacity.projectPeaks(repo, project, since, LEARNED_RUNS, ceiling)
+      reads.peaks.set(repo, { at: now.getTime(), peaks })
+      return peaks
+    }
     const projectSteps = new Map<string, Map<string, number | null>>()
     const sizeOf = async (name: string, cwd: string | null | undefined) => {
       const owner = ownerIn(projects, cwd ?? undefined)
       const key = stepNameOf(name, cwd, owner?.name, Object.keys(owner?.project.steps ?? {}))
       const cacheKey = `${owner?.repo ?? ''}\n${key}`
-      const cached = sized.get(cacheKey) ?? kept.get(cacheKey)?.size
-      if (cached) {
-        sized.set(cacheKey, cached)
-        return cached
-      }
-      const legacy =
-        owner && key.startsWith(`${owner.name} `)
-          ? { repo: owner.repo, words: key.slice(owner.name.length) }
-          : undefined
-      const runs = await capacity.recentRuns(key, LEARNED_RUNS, ceiling, legacy)
+      const cached = sized.get(cacheKey)
+      if (cached) return cached
+      const runs = await runsOf(key)
       const learnedMib = learnedPeakMib(runs.map((run) => run.peakRssMib))
       const weekRuns = runs.filter((run) => run.at.getTime() >= now.getTime() - PREFER_WINDOW_MS)
       const measured = {
@@ -382,8 +414,7 @@ export async function touchSlot(
       else {
         let steps = owner ? projectSteps.get(owner.repo) : undefined
         if (owner && !steps) {
-          const since = new Date(now.getTime() - PRIOR_WINDOW_MS)
-          const peaks = await capacity.projectPeaks(owner.repo, owner.name, since, LEARNED_RUNS, ceiling)
+          const peaks = await peaksOf(owner.repo, owner.name)
           steps = new Map([...peaks].map(([step, list]) => [step, learnedPeakMib(list)]))
           projectSteps.set(owner.repo, steps)
         }
@@ -391,7 +422,6 @@ export async function touchSlot(
         result = { key, mib: prior.mib, from: prior.from, ...measured }
       }
       sized.set(cacheKey, result)
-      kept.set(cacheKey, { at: now.getTime(), size: result })
       return result
     }
     const mine = await sizeOf(input.name, input.cwd)
@@ -1139,9 +1169,9 @@ export async function recordStepCost(
   const repo = owner?.repo ?? null
   // the caller read its git state where it stands: under a project not holding it, that commit is not the step's
   const cost = held === owner ? { ...measured, commit, branch, dirty } : measured
+  // a worktree's step is stored under its project's name, so every lead's run teaches the same step
+  const name = stepNameOf(cost.name, cwd, owner?.name, Object.keys(owner?.project.steps ?? {}))
   const stored = await deps.uow.run(async ({ capacity }) => {
-    // a worktree's step is stored under its project's name, so every lead's run teaches the same step
-    const name = stepNameOf(cost.name, cwd, owner?.name, Object.keys(owner?.project.steps ?? {}))
     const at = deps.clock.now()
     await capacity.recordStepCost({ ...cost, name, at, repo, cwd: cwd ?? null })
     // a quick run asks for no slot, so its placement row is written with its cost
@@ -1171,6 +1201,7 @@ export async function recordStepCost(
     return ok({ name, tests, files, heldOnMini })
   })
   if (!stored.ok) return stored
+  dropStepReads(deps.uow, stored.value.name, repo)
   if (file && owner) {
     const at = { project: owner.name, step: stored.value.name }
     const again: { what: string; signal: DisagreementSignal }[] = []
