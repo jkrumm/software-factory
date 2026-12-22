@@ -114,7 +114,7 @@ Retired by the December design. A word joins the retired-word check only once no
 | **Resource** | What the factory spends: the mini, a step host, the MacBook and the subscriptions. Available takes new work; Constrained takes less of it or makes it wait; Off takes none. A step is one test run a lead started | |
 | **Subscription** | One Claude Code subscription as the leads use it. A lane is the kind of work asking (interactive, bulk, other) and a place is the account's turn in that lane. Fill first spends it before the others, Hold for a model keeps it for that model and Pause gives it no new lead; each ends by itself | |
 | **Quota used at reset** | The capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, per week, from the reset ledger. What the accounts left unused shows as the rest | |
-| **Line** | Stop the line: while a repo's incident is unsolved, only its fix is admitted. Only a monitor or the owner opens one | |
+| **Line** | Stop the line: while a repo's incident is unsolved, only its fix is admitted. Only a monitor or the owner opens one. An incident a monitor opened lets the repo's other work start again once every alert of it is up, while its fix, lead and watch go on; a new down, or a reopening, stops the line again | |
 | **Seat** | The tier, effort and role a lead runs on: the role table's row, or the one a filer or the owner set (`factory issue seat`, the event `seated`) | Seat, for a count of leads (seat bonus, idle seat, seat-hours, a free seat); the retired figure of unused allowance (idle allowance, allowance-hours) |
 | **Test slot** | A lease on the host's test capacity that `factory slot run` takes for a `make check`, test or e2e step; it waits while the host is busy and records what the step cost | |
 | **Bench** | A step kept on the mini after a run off it was red where the mini was green: an hour, doubling with each repeat within a week up to seven days, halved by a green run off the mini (`kernel/remote-bench.ts`) | Hold, for this place (remote hold) |
@@ -146,7 +146,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | Queue reason | Means | Shown as | Count | Ended by |
 |-|-|-|-|-|
 | `chain` | an Issue it is after has not closed yet | on another Issue | Not started | machine |
-| `line` | the repo's line is stopped by an unsolved incident: only its fix is admitted | red line | Not started | machine |
+| `line` | the repo's line is stopped by an incident that is still red: only its fix is admitted | red line | Not started | machine |
 | `finalizing` | the previous attempt is still being finalized | cannot run here | Not started | machine |
 | `spec` | history: a Spec filed with the Issue waited for the owner; no admission answers it any more | on you | Not started | you |
 | `date` | filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts | not before a date | Not started | clock |

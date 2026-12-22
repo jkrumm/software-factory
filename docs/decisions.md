@@ -819,3 +819,10 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   medium: 70 of its first 73 watches passed (395 of 405 on Sonnet 5.5 at high in the days before) for 17 % less an Issue. No row
   runs Sonnet at high: where medium is not enough, Opus at low is the better step, for the same to a third more a task. Revert: `config/roles.json` in
   this commit. Count after a week in `factory read seats`: the lead row's first-pass rate and what a move-up to `strong` costs.
+- **NL81 A repo whose incident is green again takes new work at once (2026-12-22).** The line stayed stopped until the
+  incident Issue closed: over 7 days 133 of 392 held Issue-hours (34 %) had every alert up again, and of 70 incidents that
+  recovered while open 7 went down again. Decided: an incident a monitor filed, with every alerted subject up and no reopening
+  since the last recovery, holds no other Issue (`recovered`, read from `factory.intake_subjects`); its rank as a fix, its
+  lead and its Watch are unchanged, a down or a reopening stops the line again, and one the owner filed holds until it closes
+  or waits. No quiet period, because a new red stops the line again. Revert: the one commit. Count after a week: the
+  `line` hours in `factory.queue_intervals` and the incidents that went down again with another Issue's merge in between.

@@ -16,6 +16,7 @@ import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
 import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
 import { postgresOpenIssues } from '../../src/read/open-issues.ts'
 import { readIssues } from '../../src/read/planning.ts'
+import { orderQueue } from '../../src/domains/planning/queue.ts'
 import { githubPoller } from '../../src/adapters/intake/github.ts'
 import { createIntake, DEFAULT_INTAKE_SETTINGS, envelopeOfRequest, type Intake } from '../../src/app/intake.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
@@ -635,6 +636,83 @@ describe('a stateful source: one episode per subject', () => {
   ]
   const shipped: AnyIssueEvent = { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' }
   const upOf = async () => (await db.sql`SELECT up_at FROM factory.intake_subjects WHERE subject = 'api'`)[0]?.up_at
+
+  /** Whether Issue 2, filed by hand in the incident's repo, is held by its line. */
+  const held = async () => {
+    const open = await readIssues(db.sql).open()
+    const rows = orderQueue({
+      open: open.map((row) => ({ ...row, project: row.repo })),
+      edges: [],
+      prio: new Map(),
+    })
+    return rows.find((row) => row.issue.id === 'issue_2')?.reason?.kind === 'line'
+  }
+  const otherWork = () =>
+    fileIssue(
+      { uow, clock, ids },
+      {
+        key: key('filed', 'other'),
+        event: {
+          kind: 'filed',
+          payload: { repo: 'vps', title: 'other', kind: 'feature', origin: 'you' },
+          actor: 'owner',
+        },
+      },
+    ).then(() => send('issue_2' as IssueId, 'settled', { kind: 'settled', payload: {}, actor: 'factory' }))
+  const tick = () => clock.set(new Date(clock.now().getTime() + 60_000))
+
+  test('a recovered incident in work holds no other Issue, until a down or a reopening', async () => {
+    done(await intake.receive(down('kuma', 'api', 'e1')))
+    await start(...started)
+    await otherWork()
+    expect(await held()).toBe(true)
+    done(await intake.receive(down('kuma', 'web', 'w1')))
+    tick()
+    done(await intake.receive(up('kuma', 'api', 'e2')))
+    expect(await held()).toBe(true)
+    done(await intake.receive(up('kuma', 'web', 'w2')))
+    expect(await held()).toBe(false)
+    // within the hour of nothing noted: the down itself holds again
+    tick()
+    done(await intake.receive(down('kuma', 'api', 'e3')))
+    expect(await held()).toBe(true)
+    tick()
+    done(await intake.receive(up('kuma', 'api', 'e4')))
+    expect(await held()).toBe(false)
+    tick()
+    await send('issue_1' as IssueId, 'closed', {
+      kind: 'closed',
+      payload: { attempt: 1, outcome: 'dropped', reason: 'gone' },
+      actor: 'lead',
+    })
+    tick()
+    await send('issue_1' as IssueId, 'reopened', { kind: 'reopened', payload: { reason: 'again' }, actor: 'owner' })
+    // the finalizing attempt keeps the line open for a moment: the fact itself is what the reopening takes back
+    await db.sql`UPDATE factory.issue_effects SET done_at = ${clock.now()} WHERE kind = 'finalize'`
+    expect(await held()).toBe(true)
+  })
+
+  test('an owner-filed incident holds although an alert that joined it is up again', async () => {
+    await fileIssue(
+      { uow, clock, ids },
+      {
+        key: key('filed', 'owner'),
+        event: {
+          kind: 'filed',
+          payload: { repo: 'vps', title: 'red', kind: 'incident', origin: 'you' },
+          actor: 'owner',
+        },
+      },
+    )
+    await start({ kind: 'settled', payload: {}, actor: 'factory' })
+    await otherWork()
+    await db.sql`INSERT INTO factory.intake_subjects (source, subject, issue_id, filed_at, last_seen, up_at)
+      VALUES ('kuma', 'api', 'issue_1', ${clock.now()}, ${clock.now()}, ${clock.now()})`
+    await db.sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, title, text, fingerprint, state, received_at, issue_id, alert)
+      SELECT 'signal_99', 'kuma', 'alert', 'infrastructure', 'machine', 'vps', 'api', '', 'f', 'amended', ${clock.now()}, 'issue_1',
+        '{"status":"down","subject":"api"}'::jsonb`
+    expect(await held()).toBe(true)
+  })
 
   test('a recovery on a shipped Issue is recorded and typed into no lead', async () => {
     done(await intake.receive(down('kuma', 'api', 'e1')))

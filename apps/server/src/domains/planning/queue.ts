@@ -29,6 +29,8 @@ export interface OpenIssue {
   finalizing: boolean
   /** its landing was handed over (`handed_over`): the change is built and waits only to land */
   landing?: boolean | undefined
+  /** an incident an alert filed whose every alert is up again, none down and no reopening since: it holds no other Issue */
+  recovered?: boolean | undefined
   /** dated work (`issue new --not-before`): no candidate before this instant; absent or null: undated */
   notBefore?: Date | null | undefined
   /** its gates, passed or not (`planning_gates`): an open one keeps it out, and the latest pass counts as the day it began to wait for capacity; absent: none */
@@ -94,13 +96,13 @@ const heldUntil = (issue: OpenIssue, now: Date | undefined): Date | null =>
 
 /**
  * The projects whose line is stopped: while a project has an incident Issue queued or working that nothing blocks,
- * production there is red, and only fixes are admitted. A waiting or watching incident stops nothing (an owner
- * decision never freezes a repo), and a lead already running is never touched.
+ * production there is red, and only fixes are admitted. A recovered incident (`recovered`), a waiting and a watching one
+ * stop nothing (an owner decision never freezes a repo), and a lead already running is never touched.
  */
 export function stoppedProjects(open: readonly OpenIssue[], edges: readonly Edge[], now?: Date): Map<string, IssueId> {
   const stopped = new Map<string, IssueId>()
   for (const issue of open) {
-    if (!isFix(issue) || issue.project === null) continue
+    if (!isFix(issue) || issue.project === null || issue.recovered) continue
     if (issue.state !== 'queued' && issue.state !== 'working') continue
     if (issue.finalizing || openBlockers(edges, issue.id).length > 0 || (issue.pending?.length ?? 0) > 0) continue
     if (issue.state === 'queued' && (issue.planHold || heldUntil(issue, now) || openGates(issue).length > 0)) continue

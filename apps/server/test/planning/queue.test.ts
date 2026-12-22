@@ -268,6 +268,17 @@ describe('the queue order', () => {
     expect(rows.find((r) => r.issue.id === id(1))?.reason?.message).toContain('production of app is red')
   })
 
+  test('a recovered incident holds no other Issue of its project and still sorts first', () => {
+    const open = [issue(1), issue(2, { kind: 'incident', state: 'working' }), issue(3, { kind: 'incident' })]
+    expect(stoppedProjects(open, []).get('app')).toBe(id(2))
+    const recovered = open.map((i) => (i.kind === 'incident' ? { ...i, recovered: true } : i))
+    expect(stoppedProjects(recovered, []).size).toBe(0)
+    expect(order(recovered)).toEqual([
+      [3, null],
+      [1, null],
+    ])
+  })
+
   test('a waiting incident stops nothing, and neither does one a blocker holds', () => {
     const waiting = [issue(1), issue(2, { kind: 'incident', state: 'waiting', waitReason: 'decision' })]
     expect(stoppedProjects(waiting, []).size).toBe(0)
