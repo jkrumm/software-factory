@@ -197,7 +197,7 @@ const baselines = new WeakMap<object, { at: number; value: PressureBaseline | nu
 
 /**
  * The size of a step: what it is learned to peak at, else a prior from its project (`stepPrior`). A worktree's step is its
- * project's (`stepNameOf`), whose old rows under the worktree names seed the figure.
+ * project's (`stepNameOf`); old rows under the worktree names count only toward its prior (`projectPeaks`).
  * `runMs` is the mini's learned run (the line's order), `awayRunMs` each step host's; peak and cores are learned across hosts.
  */
 interface Size {
