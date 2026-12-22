@@ -69,7 +69,8 @@ export function readIssues(tx: SQL): IssueReads {
               h.kind IN ('handed_over', 'reopened', 'seated') OR (h.kind = 'moved_up' AND h.to_state = 'queued'))
             ORDER BY h.version DESC LIMIT 1), false) AS light_landing,
           -- the Issue's first subject is the alert that filed it (a request's or the owner's own never is), every alerted
-          -- subject is up again, and the last recovery is newer than the last reopening
+          -- subject is up again, and the last recovery is newer than the last reopening. The first two halves restate
+          -- filedByAlert (app/intake-kit.ts) and the stillDown rule of upIn (app/intake-alerts.ts): change them together
           EXISTS (
             SELECT 1 FROM (
               SELECT f.source, f.subject FROM factory.intake_subjects f WHERE f.issue_id = i.id ORDER BY f.id LIMIT 1) first

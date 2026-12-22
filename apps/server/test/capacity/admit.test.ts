@@ -575,6 +575,26 @@ describe('admission', () => {
     expect((await pass()).admitted.map((a) => a.issue)).toEqual([feature])
   })
 
+  test('a monitor incident whose alerts are up again is admitted beside the rest of its project', async () => {
+    world.accounts.rows = [account('a'), account('b')]
+    const other = await world.queued({ repo: 'app' })
+    const incident = await world.queued({ repo: 'app', kind: 'incident' })
+    const at = world.clock.now()
+    await world.db.sql`
+      UPDATE factory.issue_events SET payload = payload || '{"filer":{"source":"kuma"}}'::jsonb
+      WHERE issue_id = ${incident} AND kind = 'filed'`
+    await world.db.sql`
+      INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, title, text, fingerprint, state, received_at, issue_id, alert)
+      SELECT 'signal_1', 'kuma', 'alert', 'infrastructure', 'machine', 'app', 'api', '', 'f', 'filed', ${at}, ${incident},
+        '{"status":"down","subject":"api"}'::jsonb`
+    await world.db.sql`
+      INSERT INTO factory.intake_subjects (source, subject, issue_id, filed_at, last_seen)
+      VALUES ('kuma', 'api', ${incident}, ${at}, ${at})`
+    expect(reasons(value(await queueView(world.deps)) as never)[other]).toBe('line')
+    await world.db.sql`UPDATE factory.intake_subjects SET up_at = ${at}`
+    expect((await pass()).admitted.map((a) => a.issue)).toEqual([incident, other])
+  })
+
   test('an Issue with an open blocker is not admitted and says what it waits for', async () => {
     const blocker = await world.file({ repo: 'app' })
     const dependent = await world.file({ repo: 'app' })

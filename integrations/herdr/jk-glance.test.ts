@@ -602,7 +602,7 @@ test('parseFlow: the work counts of the columns and which projects are red', () 
     inWork: { running: 2 },
     checking: {},
   })
-  // The server's rule (stoppedProjects): an incident that is queued or working and that nothing blocks stops its line.
+  // The server's rule (stoppedProjects): an incident that is queued or working, not recovered and that nothing blocks stops its line.
   // weatherorb works one, argo and home queue one (a drain only holds the start); iris's incident waits for another
   // Issue (a chain), so it stops nothing.
   expect(f.red).toEqual([
