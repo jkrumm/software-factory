@@ -1382,6 +1382,78 @@ export const MachineModel = z
   .meta({ id: 'MachineModel' })
 export type MachineModel = z.infer<typeof MachineModel>
 
+// -- machine use ---------------------------------------------------------------------------------------------------------
+
+export const MACHINE_USE_HOURS = ['24', '168', '336'] as const
+export const MACHINE_USE_DEFAULT_HOURS = '168'
+export const MachineUseQuery = z.object({ hours: z.enum(MACHINE_USE_HOURS).optional() })
+export type MachineUseQuery = z.infer<typeof MachineUseQuery>
+
+/** Why a run of the window stayed on the mini, from the placement the step was stored with. */
+export const MINI_CAUSES = [
+  'needs_mini',
+  'not_recognised',
+  'not_admitted',
+  'no_room_or_away',
+  'held_after_red',
+  'quick_lane',
+  'mini_free',
+  'other',
+] as const
+export type MiniCause = (typeof MINI_CAUSES)[number]
+
+export const MachineUse = z
+  .strictObject({
+    name: z.string(),
+    /** runs whose end lies in the window */
+    runs: z.number().int(),
+    /** of them, runs that stored no CPU figure: counted as runs, in no CPU sum */
+    unmeasuredRuns: z.number().int(),
+    cpuHours: z.number(),
+    runHours: z.number(),
+    /** share of every machine's CPU hours, percent; null when no CPU was measured at all */
+    cpuSharePct: z.number().nullable(),
+    redRuns: z.number().int(),
+    /** median of a green run's duration minus the mini's median green duration of the same step; null for the mini, or with no shared step */
+    medianStartOverheadMs: z.number().int().nullable(),
+    maxStepsAtOnce: z.number().int(),
+    /** hours the minute samples say it offered slots, was up and offered none (away), did not answer (off), or has no sample */
+    hoursOffered: z.number(),
+    hoursAway: z.number(),
+    hoursOff: z.number(),
+    hoursUnrecorded: z.number(),
+    /** steps holding a slot as a share of the slots offered, over the offered samples that name a count; null with none */
+    offeredSlotUsePct: z.number().nullable(),
+    lastContactAt: at.nullable(),
+  })
+  .meta({ id: 'MachineUse' })
+export type MachineUse = z.infer<typeof MachineUse>
+
+export const MachineUseModel = z
+  .strictObject({
+    at,
+    hours: z.number().int(),
+    from: at,
+    machines: z.array(MachineUse),
+    /** CPU hours per machine by the hour a run ended in (24 h), or the UTC day (longer) */
+    series: z.strictObject({
+      bucket: z.enum(['hour', 'day']),
+      points: z.array(z.strictObject({ at, cpuHours: z.record(z.string(), z.number()) })),
+    }),
+    /** what stayed on the mini, by cause, most CPU hours first; the steps with the most CPU hours in each, five at most */
+    miniCauses: z.array(
+      z.strictObject({
+        cause: z.enum(MINI_CAUSES),
+        runs: z.number().int(),
+        unmeasuredRuns: z.number().int(),
+        cpuHours: z.number(),
+        topSteps: z.array(z.strictObject({ name: z.string(), runs: z.number().int(), cpuHours: z.number() })),
+      }),
+    ),
+  })
+  .meta({ id: 'MachineUseModel' })
+export type MachineUseModel = z.infer<typeof MachineUseModel>
+
 // -- machines ------------------------------------------------------------------------------------------------------------
 
 /** One machine that runs work: the mini (the factory host) first, then each configured step host. */

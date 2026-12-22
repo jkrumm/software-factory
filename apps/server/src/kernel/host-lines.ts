@@ -22,6 +22,8 @@ export interface StepHostSample {
   host: string
   offering: boolean
   answered: boolean
+  /** how many steps it takes at once; absent: no fixed count, or it did not answer */
+  offered?: number | undefined
   reasons: readonly string[]
 }
 

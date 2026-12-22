@@ -338,6 +338,7 @@ export function composePlanning(input: {
             host: entry.name,
             offering: !full && answered && (offer === undefined || (offer.serving && offer.offered > 0)),
             answered,
+            offered: offer?.offered,
             reasons: [...(offer?.reasons ?? []), ...(full ? [DISK_FULL_REASON] : [])],
           }
         }),

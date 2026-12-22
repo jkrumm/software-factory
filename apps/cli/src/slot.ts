@@ -557,6 +557,8 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   let runningRemote = false
   const notOn: StepHost[] = []
   // set once only the mini's result can answer (a red or a command that could not start off it)
+  // why the step must stay on the mini after a run off it: named by the kind of failure, read as its placement
+  let offWhy = 'back on the mini after a run off it'
   let miniOnly = false
   // `FACTORY_SLOT_HOST`: `mini` or a step host's name
   const pin = StepHost.safeParse(io.env.FACTORY_SLOT_HOST).data
@@ -579,7 +581,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     if (kept !== null) return `the command redirects a part of its line to ${kept}, which a step host does not return`
     if (installs) return 'an install writes node_modules into its tree, which a step host does not return'
     if (io.env.FACTORY_SLOT_REMOTE === '0') return 'the call sets FACTORY_SLOT_REMOTE=0'
-    return miniOnly ? 'back on the mini after a run off it' : null
+    return miniOnly ? offWhy : null
   }
   const ask = async (): Promise<Asked> => {
     const answer = await send({
@@ -874,6 +876,12 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       confirming = typeof ran === 'object' ? { host, red: ran } : null
       placementFault = ran === 'fault'
       miniOnly = ran !== 'lost'
+      offWhy =
+        typeof ran === 'object'
+          ? `back on the mini after a red on ${hostLabel(host)}`
+          : ran === 'fault'
+            ? `back on the mini after a placement fault on ${hostLabel(host)}`
+            : `back on the mini after ${hostLabel(host)} could not take the step`
       remoteGrant = null
       remoteHost = null
       grantedRunMs = undefined

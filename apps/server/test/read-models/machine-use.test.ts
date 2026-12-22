@@ -1,0 +1,159 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { MachineUseModel } from '@software-factory/contract'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import type { SQL } from 'bun'
+import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import { machineUseReader, miniCause } from '../../src/read/machine-use.ts'
+import { stayReason } from '../../src/kernel/step-hosts.ts'
+
+let db: TestCluster
+let sql: SQL
+const NOW = new Date('2026-11-07T12:00:00Z')
+const ago = (minutes: number): Date => new Date(NOW.getTime() - minutes * 60_000)
+
+beforeAll(async () => {
+  db = await startTestCluster()
+  sql = db.sql
+  await migrate(sql, await loadMigrations())
+})
+afterAll(() => db.stop())
+beforeEach(async () => {
+  await sql`DELETE FROM factory.step_costs`
+  await sql`DELETE FROM factory.step_placements`
+  await sql`DELETE FROM factory.slot_shadow`
+  await sql`DELETE FROM factory.step_host_samples`
+  await sql`DELETE FROM factory.remote_samples`
+})
+
+/** A run that ended `endedAgo` minutes ago after `minutes` of running. */
+const run = (
+  name: string,
+  host: string | null,
+  endedAgo: number,
+  minutes: number,
+  cpu: number | null,
+  exit: number | null = 0,
+) =>
+  sql`INSERT INTO factory.step_costs (at, name, repo, cpu_seconds, duration_ms, wait_ms, exit_code, host)
+    VALUES (${ago(endedAgo)}, ${name}, 'app', ${cpu}, ${minutes * 60_000}, 0, ${exit}, ${host})`
+
+const placed = (name: string, at: number, reason: string, why: string | null) =>
+  sql`INSERT INTO factory.step_placements (at, name, host, reason, why) VALUES (${ago(at)}, ${name}, 'mini', ${reason}, ${why})`
+
+/** One sample a minute for the minutes ago `(to, from]`. */
+const hostMinutes = (host: string, from: number, to: number, offering: boolean, offered: number | null) =>
+  sql`INSERT INTO factory.step_host_samples (host, at, answered, offering, offered)
+    SELECT ${host}, ${NOW}::timestamptz - make_interval(mins => m), true, ${offering}, ${offered}::integer
+    FROM generate_series(${to}::integer, ${from - 1}::integer) m`
+
+const miniMinutes = (slots: number) =>
+  sql`INSERT INTO factory.slot_shadow (at, live_slots, aim_slots, holders, waiters, swap_growing, reason)
+    SELECT ${NOW}::timestamptz - make_interval(mins => m), ${slots}, ${slots}, 0, 0, false, 'x'
+    FROM generate_series(0, 1439) m`
+
+async function seed() {
+  await miniMinutes(2)
+  await hostMinutes('vps', 1440, 0, true, null)
+  // away for the first half of the day, offering four slots since
+  await hostMinutes('mac', 1440, 720, false, 0)
+  await hostMinutes('mac', 720, 0, true, 4)
+
+  // mini: two overlapping runs of one hour each, then a quick one and one with no CPU figure
+  await placed('app unit', 161, 'free', 'the mini had a slot free and no host would finish it sooner')
+  await run('app unit', null, 100, 60, 3600)
+  await placed('app e2e', 150, 'stays', 'the step "e2e" needs secrets, which only the mini has')
+  await run('app e2e', null, 90, 60, 7200, 1)
+  await placed('bun quick', 80, 'stays', 'a quick run takes the quick lane, which is the mini only')
+  await run('bun quick', null, 80, 1, 360)
+  // killed, with no exit code: a run, neither red nor a baseline; and a newer off-mini grant of a mini step's name
+  await run('app lint', null, 70, 2, null, null)
+  await sql`INSERT INTO factory.step_placements (at, name, host, reason) VALUES (${ago(160)}, 'app unit', 'vps', 'vps')`
+  // vps: one run, a minute slower than the mini's green median of the same step
+  await run('app unit', 'vps', 200, 61, 3600)
+  // mac: two hours of one slot, inside its offering half
+  await run('app unit', 'mac', 300, 120, 1800)
+  // outside the window
+  await run('app unit', null, 2000, 60, 99_999)
+}
+
+const read = (open: { name: string; repo: string }[] | null = null) =>
+  machineUseReader()(sql, { now: NOW, hours: 24, hosts: ['vps', 'mac'], open })
+
+test('three machines, one away for half the window, as counted by hand', async () => {
+  await seed()
+  const model = MachineUseModel.parse(await read())
+  const [mini, vps, mac] = model.machines
+  // CPU: mini 3600 + 7200 + 360 = 11160 s, vps 3600 s, mac 1800 s: 16560 s in all
+  expect(mini).toMatchObject({
+    name: 'mini',
+    runs: 4,
+    unmeasuredRuns: 1,
+    cpuHours: 3.1,
+    runHours: 2.05,
+    cpuSharePct: 67.4,
+    redRuns: 1,
+    medianStartOverheadMs: null,
+    maxStepsAtOnce: 2,
+    hoursOffered: 24,
+    hoursAway: 0,
+    hoursUnrecorded: 0,
+  })
+  // slot use: both runs hold a slot for 60 min, overlapping 50, the lint for 2: 122 of 2880 slot minutes; quick holds none
+  expect(mini?.offeredSlotUsePct).toBe(4.2)
+  expect(vps).toMatchObject({
+    name: 'vps',
+    cpuHours: 1,
+    cpuSharePct: 21.7,
+    medianStartOverheadMs: 60_000,
+    hoursOffered: 24,
+    offeredSlotUsePct: null,
+  })
+  expect(mac).toMatchObject({
+    name: 'mac',
+    cpuHours: 0.5,
+    cpuSharePct: 10.9,
+    hoursOffered: 12,
+    hoursAway: 12,
+    hoursOff: 0,
+    // 120 minutes of one of four slots over 720 offered minutes
+    offeredSlotUsePct: 4.2,
+  })
+  const [plain] = await sql`SELECT sum(cpu_seconds) / 3600 AS h FROM factory.step_costs WHERE at >= ${ago(1440)}`
+  expect(model.machines.reduce((sum, m) => sum + m.cpuHours, 0)).toBeCloseTo(plain.h, 1)
+  expect(model.series.bucket).toBe('hour')
+  expect(model.series.points.reduce((sum, point) => sum + (point.cpuHours.mini ?? 0), 0)).toBeCloseTo(3.1, 2)
+  expect(model.miniCauses.map((c) => [c.cause, c.runs, c.cpuHours])).toEqual([
+    ['needs_mini', 1, 2],
+    ['mini_free', 1, 1],
+    ['quick_lane', 1, 0.1],
+    ['other', 1, 0],
+  ])
+  expect(model.miniCauses.at(-1)).toMatchObject({ unmeasuredRuns: 1, topSteps: [{ name: 'app lint', runs: 1 }] })
+})
+
+test('a work repo’s steps are named only as one, and a new run is read', async () => {
+  await seed()
+  const reader = machineUseReader()
+  const ask = () => reader(sql, { now: NOW, hours: 24, hosts: [], open: [] })
+  const first = await ask()
+  expect(first.miniCauses.flatMap((c) => c.topSteps.map((s) => s.name))).toEqual(Array(4).fill('a work step'))
+  await run('app unit', null, 10, 1, 3600)
+  expect((await ask()).machines.find((m) => m.name === 'mini')?.runs).toBe(5)
+})
+
+test('the words a stay is stored with give their cause', () => {
+  const stay = (key: string, step: { needs: string[]; remote?: boolean }) =>
+    stayReason({ key, kind: key.split(' ')[1] ?? key, step, pinnedHere: false })
+  expect(miniCause('stays', stay('app apple', { needs: [] }))).toBe('needs_mini')
+  expect(miniCause('stays', stay('app unit', { needs: ['secrets'] }))).toBe('needs_mini')
+  expect(miniCause('stays', stay('app unit', { needs: [], remote: false }))).toBe('needs_mini')
+  expect(miniCause('stays', 'argo\'s step "test" is not named `<project> <step>`')).toBe('not_recognised')
+  expect(miniCause('stays', 'the command names /bin/zsh, outside the worktree')).toBe('not_recognised')
+  expect(miniCause('stays', 'home is not admitted to the VPS (FACTORY_STEP_HOSTS)')).toBe('not_admitted')
+  expect(miniCause('no_room', 'not on the VPS: it was red on the VPS')).toBe('no_room_or_away')
+  expect(miniCause('back', 'back on the mini after a red on the VPS')).toBe('held_after_red')
+  expect(miniCause('back', 'back on the mini after a placement fault on the VPS')).toBe('other')
+  expect(miniCause('back', 'back on the mini after the VPS could not take the step')).toBe('other')
+  expect(miniCause('back', 'back on the mini after a run off it')).toBe('other')
+  expect(miniCause(null, null)).toBe('other')
+})

@@ -106,6 +106,10 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
     async recordStepHosts(at, hosts) {
       for (const h of hosts) {
         await tx`
+          INSERT INTO factory.step_host_samples (host, at, answered, offering, offered)
+          VALUES (${h.host}, ${at}, ${h.answered}, ${h.offering}, ${h.offered ?? null})
+          ON CONFLICT (host, at) DO NOTHING`
+        await tx`
           INSERT INTO factory.step_host_state AS s (host, idle_since, reasons, answered, at)
           VALUES (${h.host}, ${h.offering ? null : at}, ${JSON.stringify(h.reasons)}::text::jsonb, ${h.answered}, ${at})
           ON CONFLICT (host) DO UPDATE SET
@@ -117,6 +121,7 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
     },
 
     async pruneHostSamples(before) {
+      await tx`DELETE FROM factory.step_host_samples WHERE at < ${before}`
       const rows: unknown[] = await tx`DELETE FROM factory.host_samples WHERE at < ${before} RETURNING at`
       return rows.length
     },

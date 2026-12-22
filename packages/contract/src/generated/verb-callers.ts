@@ -109,6 +109,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'loop list': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
   'loop run': ['owner', 'orchestrator', 'hermes'],
   'read machine': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+  'read machine-use': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
   'read machines': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
   'mark list': ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
   'mark hold': ['owner', 'orchestrator'],
