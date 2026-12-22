@@ -191,6 +191,36 @@ const BASELINE_REREAD_MS = 5 * 60_000
 const LOAD_WAIT_WINDOW_MS = 10 * 60_000
 const baselines = new WeakMap<object, { at: number; value: PressureBaseline | null }>()
 
+/**
+ * The size of a step: what it is learned to peak at, else a prior from its project (`stepPrior`). A worktree's step is its
+ * project's (`stepNameOf`), whose old rows under the worktree names seed the figure.
+ * `runMs` is the mini's learned run (the line's order), `awayRunMs` each step host's; peak and cores are learned across hosts.
+ */
+interface Size {
+  key: string
+  mib: number
+  from: PeakFrom
+  cores: number
+  runMs: number | null
+  awayRunMs: ReadonlyMap<string, number | null>
+  /** the runs of the last `PREFER_WINDOW_MS`: the mini's median, and each host's count and median */
+  week: { miniRunMs: number | null; away: ReadonlyMap<string, { runs: number; runMs: number | null }> }
+}
+
+/**
+ * The sizes read in the last minute, for the server's life. Every waiter asks once a second and each ask sizes the whole
+ * line behind the capacity lock: read from the ledger each time, twelve waiters held the lock for more than a second each
+ * second, and every other caller of it stood behind them (22 December 2026). A run that ends counts within the minute.
+ */
+const SIZE_REREAD_MS = 60_000
+const keptSizes = new WeakMap<object, Map<string, { at: number; size: Size }>>()
+const sizesKept = (deps: object, now: Date) => {
+  const kept = keptSizes.get(deps) ?? new Map<string, { at: number; size: Size }>()
+  keptSizes.set(deps, kept)
+  for (const [key, { at }] of kept) if (now.getTime() - at >= SIZE_REREAD_MS) kept.delete(key)
+  return kept
+}
+
 /** The slowdown each host learned from its runs, read at most as often. Keyed on the first host: one read serves all. */
 const slowdowns = new WeakMap<object, { at: number; value: ReadonlyMap<string, number> }>()
 
@@ -309,27 +339,18 @@ export async function touchSlot(
     const holders = rows.filter((row) => row.slot !== null && (row.leasedUntil?.getTime() ?? 0) >= now.getTime())
     const waiting = rows.filter((row) => row.slot === null && row.seenAt.getTime() >= now.getTime() - WAITER_TTL_MS)
     const ceiling = deps.swapoutCeilingMb ?? DEFAULT_SWAPOUT_CEILING_MB
-    // The size of a step: what it is learned to peak at, else a prior from its project (`stepPrior`). A worktree's step is its
-    // project's (`stepNameOf`), whose old rows under the worktree names seed the figure.
-    // `runMs` is the mini's learned run (the line's order), `awayRunMs` each step host's; peak and cores are learned across hosts.
-    type Size = {
-      key: string
-      mib: number
-      from: PeakFrom
-      cores: number
-      runMs: number | null
-      awayRunMs: ReadonlyMap<string, number | null>
-      /** the runs of the last `PREFER_WINDOW_MS`: the mini's median, and each host's count and median */
-      week: { miniRunMs: number | null; away: ReadonlyMap<string, { runs: number; runMs: number | null }> }
-    }
     const sized = new Map<string, Size>()
+    const kept = sizesKept(deps, now)
     const projectSteps = new Map<string, Map<string, number | null>>()
     const sizeOf = async (name: string, cwd: string | null | undefined) => {
       const owner = ownerIn(projects, cwd ?? undefined)
       const key = stepNameOf(name, cwd, owner?.name, Object.keys(owner?.project.steps ?? {}))
       const cacheKey = `${owner?.repo ?? ''}\n${key}`
-      const cached = sized.get(cacheKey)
-      if (cached) return cached
+      const cached = sized.get(cacheKey) ?? kept.get(cacheKey)?.size
+      if (cached) {
+        sized.set(cacheKey, cached)
+        return cached
+      }
       const legacy =
         owner && key.startsWith(`${owner.name} `)
           ? { repo: owner.repo, words: key.slice(owner.name.length) }
@@ -367,6 +388,7 @@ export async function touchSlot(
         result = { key, mib: prior.mib, from: prior.from, ...measured }
       }
       sized.set(cacheKey, result)
+      kept.set(cacheKey, { at: now.getTime(), size: result })
       return result
     }
     const mine = await sizeOf(input.name, input.cwd)
