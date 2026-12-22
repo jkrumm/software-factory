@@ -188,6 +188,8 @@ export interface Cache {
   samples: Record<string, Sample>
   /** Exhausted marks: account id -> epoch seconds until which it is out. */
   exhausted: Record<string, number>
+  /** epoch ms each mark was made; absent for a mark of an older version */
+  exhausted_at?: Record<string, number>
   /** Accounts whose last refresh found no usable login. */
   auth_failed: Record<string, boolean>
   /** epoch ms of the last auth failure per id (the retry cooldown starts there) */

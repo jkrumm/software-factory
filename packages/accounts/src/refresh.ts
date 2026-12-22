@@ -30,7 +30,8 @@ import type { HistoryTarget } from './history-store.ts'
 import { accountDir } from './registry.ts'
 import {
   loadCache,
-  markExhausted,
+  disproveExhausted,
+  importExhausted,
   markVerified,
   clearBackoff,
   clearBlocked,
@@ -151,7 +152,7 @@ function unverified(d: RefreshDeps, id: string): RefreshResult {
  * Keychain access token expired gets 401 on every usage GET (and `claude auth status` no longer renews it, `claude mcp list` does), while the
  * peer, where the account is busy, has fresh numbers. Each locally registered, enabled row of the peer's `usage --json`
  * becomes a `peer` sample (window timestamps rebuilt from the row's ages, so the original age is never laundered) and a
- * future `exhausted_until` becomes a mark; `mergeSample` keeps whichever window is newer. Auth state is never imported:
+ * future `exhausted_until` becomes a mark unless this machine disproved it (`importExhausted`); `mergeSample` keeps whichever window is newer. Auth state is never imported:
  * logins are per machine. Returns the ids that received a sample. A peer that is unreachable or garbled is one log line.
  */
 async function importPeerSamples(d: RefreshDeps): Promise<Set<string>> {
@@ -196,7 +197,8 @@ async function importPeerSamples(d: RefreshDeps): Promise<Set<string>> {
       )
       imported.add(id)
     }
-    if (isNum(r.exhausted_until) && r.exhausted_until * 1000 > now) markExhausted(id, r.exhausted_until, d.dir)
+    if (isNum(r.exhausted_until) && r.exhausted_until * 1000 > now)
+      importExhausted(id, r.exhausted_until, isNum(r.exhausted_at) ? r.exhausted_at * 1000 : null, d.dir, now)
   }
   return imported
 }
@@ -268,6 +270,8 @@ export async function runRefresh(d: RefreshDeps): Promise<Record<string, Refresh
     recordEndpoint(id, call, d.dir)
     if (sample) {
       saveSample(id, sample, d.dir, hasSessionLimit(required(d.reg.accounts, id)), d.now(), d.history)
+      if (disproveExhausted(id, sample, d.now(), d.dir))
+        d.log?.(`refresh ${id}: the usage endpoint shows room in every window, its limit mark is ended`)
       setAuthFailed(id, false, d.now(), d.dir)
       markVerified(id, d.now(), d.dir)
       results[id] = 'fresh'

@@ -139,7 +139,11 @@ written into `~/.cache/claude-accounts/` as one small file per account and kind 
 2. **Limit events (instant):** the factory server marks the account exhausted (`markExhausted`, what `claude-account exhausted`
    does) until the reset of the window nearest its ceiling, or else of the fullest window at 50 % or more, the moment a lead is
    refused at its limit (a `limit_stop` hook line). The mark beats any sample that disagrees, so a lagging session's low figure
-   cannot reopen the account. No poll needed to learn about a wall.
+   cannot reopen the account. No poll needed to learn about a wall. One thing ends it early: the usage endpoint's own 200 answer
+   at least 10 minutes after the last refusal with every window under 90 % (`disproveExhausted`), since the refusal then was a
+   throttle or was booked on the wrong account (an account at 58 % stood marked out for two days while it answered every
+   prompt, 2026-12-20). The proof is kept in the file (`disproved_at`), and the peer's copy of the mark is taken again only when
+   it is newer than that (`exhausted_at` of its `usage --json` row).
 3. **Idle accounts:** `GET https://api.anthropic.com/api/oauth/usage` (headers `Authorization: Bearer`, `anthropic-beta:
    oauth-2025-04-20`, as in `fetch_usage.py`) with that account's own Keychain token: service `Claude Code-credentials`
    (default dir) or `Claude Code-credentials-<sha256(abs dir)[:8]>`, read with `security find-generic-password -s <svc> -w`
@@ -460,6 +464,7 @@ meaning and check (one account cannot be both).
 (the raw record, a tombstone included, or null), `limits` and `weekly_scoped_shares` (as the endpoint gave them, each with
 `age_s`, or null; the `weekly_all` entry also `in_force`: true when it is the `seven_day` figure, false when a newer or higher reading superseded it),
 `seven_day_source` (the feed the `seven_day` figure came from), `seven_day_disagreement` (§One weekly figure) and `endpoint` (`{outcome, status, age_s, detail?}` of this machine's last usage-endpoint call, or null; `detail` only when the body of a non-200 answer gave one). A row of a blocked account (§Quota sources) also carries `blocked` (`{since_s, detail}`); no other row has the key.
+`exhausted_at` (epoch seconds) is when the mark behind `exhausted_until` was made, null without one or for a mark of an older version.
 Rows also carry `sampled_at` (epoch seconds of the newest window, the instant `age_s` counts from; null with no window) and
 `freshness`, the one staleness rule for every reader, computed from the row's `age_s`: `fresh` up to 600 s (10 min), `aging` up to
 1800 s (30 min), `stale` beyond, `none` with no sample. It is not the picker's eligibility (6 h). `session_limit` is false for a

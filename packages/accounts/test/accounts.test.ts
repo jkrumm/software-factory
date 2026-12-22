@@ -20,6 +20,7 @@ import { fetchPeerUsageResilient, withPeerStreak } from '../src/owner.ts'
 import {
   type Cache,
   type HttpGet,
+  type RefreshDeps,
   type Registry,
   type Sample,
   type SpawnResult,
@@ -32,6 +33,7 @@ import {
   emptyCache,
   homeIds,
   loadCache,
+  importExhausted,
   markExhausted,
   mergeSample,
   weeklyRefused,
@@ -1929,16 +1931,19 @@ describe('runRefresh: peer sample import', () => {
       authResult?: SpawnResult
       keychain?: SpawnResult
       http?: HttpGet
+      files?: Record<string, unknown>
+      times?: number
     } = {},
   ) {
     const dir = tmp()
+    for (const [name, body] of Object.entries(o.files ?? {})) writeFileSync(join(dir, name), JSON.stringify(body))
     const ids = o.ids ?? ['me']
     const registry = o.registry ?? reg()
     if (o.seed) saveSample(o.seed[0], o.seed[1], dir)
     const calls: string[] = []
     const urls: string[] = []
     const logs: string[] = []
-    const results = await runRefresh({
+    const refresh: RefreshDeps = {
       modesPath: join(tmp(), 'modes.json'),
       reg: registry,
       claudeBin: 'claude',
@@ -1958,7 +1963,9 @@ describe('runRefresh: peer sample import', () => {
         urls.push(url)
         return (o.http ?? (async () => ({ status: 200, json: OAUTH_BODY })))(url, h, t)
       },
-    })
+    }
+    let results = await runRefresh(refresh)
+    for (let more = (o.times ?? 1) - 1; more > 0; more--) results = await runRefresh(refresh)
     const cache = loadCache(dir)
     const files = readdirSync(dir)
       .map((f) => readFileSync(join(dir, f), 'utf8'))
@@ -2069,6 +2076,57 @@ describe('runRefresh: peer sample import', () => {
     expect(future.cache.exhausted.me).toBe(NOW / 1000 + 600)
     const past = await run(() => ({ accounts: [peerRow('me', { exhausted_until: NOW / 1000 - 600 })] }))
     expect(past.cache.exhausted.me).toBeUndefined()
+  })
+  describe('a limit mark and the endpoint', () => {
+    const UNTIL = NOW / 1000 + 30 * H
+    const resets = new Date(UNTIL * 1000).toISOString()
+    const weekly =
+      (percent: number): HttpGet =>
+      async () => ({
+        status: 200,
+        json: { limits: [{ kind: 'weekly_all', group: 'weekly', percent, resets_at: resets }] },
+      })
+    /** The mark left after `times` refreshes with this file in the cache and the endpoint at `percent`. */
+    const markAfter = async (mark: object, percent: number, peer?: Record<string, unknown>, times = 1) => {
+      const row = peerRow('me', { five_hour: null, seven_day: null, exhausted_until: UNTIL, ...peer })
+      const h = await run(peer ? () => ({ accounts: [row] }) : undefined, {
+        files: { 'me.exhausted.json': mark },
+        http: weekly(percent),
+        times,
+      })
+      return h.cache.exhausted.me
+    }
+    const old = { until: UNTIL, at: NOW - 11 * 60_000 }
+    test('room in every window ends the mark, one without a time too', async () => {
+      expect(await markAfter(old, 67)).toBeUndefined()
+      expect(await markAfter({ until: UNTIL }, 67)).toBeUndefined()
+    })
+    test('a window near its end, or an answer within 10 minutes of the refusal, leaves it', async () => {
+      expect(await markAfter(old, 90)).toBe(UNTIL)
+      expect(await markAfter({ until: UNTIL, at: NOW - 9 * 60_000 }, 67)).toBe(UNTIL)
+    })
+    test("the peer's copy of an ended mark does not bring it back", async () => {
+      expect(await markAfter(old, 67, {}, 2)).toBeUndefined() // an older version sends no time
+      expect(await markAfter(old, 67, { exhausted_at: old.at / 1000 }, 2)).toBeUndefined()
+    })
+    test('a refusal after the proof counts again, here and at the peer', async () => {
+      const ended = { until: 0, disproved_at: NOW - 5 * 60_000 }
+      expect(await markAfter(ended, 67, { exhausted_at: NOW / 1000 - 60 })).toBe(UNTIL)
+      const dir = tmp()
+      writeFileSync(join(dir, 'me.exhausted.json'), JSON.stringify(ended))
+      markExhausted('me', UNTIL, dir, NOW)
+      expect(loadCache(dir).exhausted.me).toBe(UNTIL)
+      rmSync(dir, { recursive: true })
+    })
+    test('an undated copy from the peer does not renew the standing mark, a second refusal does', () => {
+      const dir = tmp()
+      markExhausted('me', UNTIL, dir, NOW)
+      importExhausted('me', UNTIL, null, dir, NOW + 60_000)
+      expect(loadCache(dir).exhausted_at?.me).toBe(NOW)
+      markExhausted('me', UNTIL - 9, dir, NOW + 60_000)
+      expect(loadCache(dir)).toMatchObject({ exhausted: { me: UNTIL }, exhausted_at: { me: NOW + 60_000 } })
+      rmSync(dir, { recursive: true })
+    })
   })
   test('an unreachable or garbled peer is one log line and the run goes on unchanged', async () => {
     const down = await run(() => {
@@ -2696,6 +2754,7 @@ describe('CLI (isolated HOME)', () => {
         'enabled',
         'endpoint',
         'exhausted_until',
+        'exhausted_at',
         'five_hour',
         'five_hour_age_s',
         'five_hour_resets_at',

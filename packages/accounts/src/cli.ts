@@ -401,6 +401,9 @@ function usage(reg0: Registry, json: boolean): void {
         ? { blocked: { since_s: Math.round((now - cache.blocked[id].since) / 1000), detail: cache.blocked[id].detail } }
         : {}),
       exhausted_until: until && until * 1000 > now ? until : null,
+      /** when that mark was made (epoch s), null without one or for a mark of an older version: the peer reads it */
+      exhausted_at:
+        until && until * 1000 > now && cache.exhausted_at?.[id] ? Math.round(cache.exhausted_at[id] / 1000) : null,
       // additive (registry v2): the mode in force, the raw override the peer imports, the endpoint's limits with their age
       mode: modeWithHold(views[id]),
       mode_override: views[id].override,
