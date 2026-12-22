@@ -40,6 +40,7 @@ import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
 import { readGate } from './gate.ts'
 import { settleClosed } from './ledger.ts'
 import {
+  capacityLockFindings,
   heartbeatFindings,
   inertRegressionFindings,
   passHungFindings,
@@ -391,9 +392,10 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
     ...loadOverCeilingFindings(capacity.value.minutes, rules, now),
     ...gatesPassedFindings(capacity.value.minutes, capacity.value.admissions, rules, now),
     ...slotLineFindings(capacity.value.slots, now),
+    ...capacityLockFindings(capacity.value.minutes, now),
   )
   if (!hostSampleIsFresh(capacity.value.minutes, now)) {
-    gathered.unread.add('load_over_ceiling').add('gates_passed')
+    gathered.unread.add('load_over_ceiling').add('gates_passed').add('capacity_lock')
     gathered.notes.push('host samples not fresh: load over the ceiling and gates passed not judged')
   }
   if (!hostSampleIsFresh(capacity.value.slots, now)) {
@@ -419,7 +421,7 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
 }
 
 /**
- * One tick of the self-watch loop: thirteen deterministic conditions (standing health lines, red doctors, waits, regressions, the heartbeat, lead starts failing for an hour, the host swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
+ * One tick of the self-watch loop: fourteen deterministic conditions (a jammed capacity lock, standing health lines, red doctors, waits, regressions, the heartbeat, lead starts failing for an hour, the host swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
  * the watched repo (a budget breach on its project, a start fault on the host's project or the one failing repo). A subject is filed once; while it stays open and its evidence is the same nothing is filed, a changed
  * evidence is filed again under the same key (intake amends the open Issue), and a subject that no longer holds is
  * cleared. At most `MAX_SIGNALS_PER_PASS` a pass, the rest on the next. A row is written only after intake took the signal, so a
@@ -568,7 +570,7 @@ export const SELFWATCH_LOOP = declareLoop({
 })
 
 /**
- * Thirteen deterministic conditions (a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, a start fault, and three of the
+ * Fourteen deterministic conditions (a jammed capacity lock, a standing health line and a red doctor, a project `budgets:` breach among them, filed on that project repo, a start fault, and three of the
  * factory's own capacity: load over the ceiling, the slot line, gates passed; and a hung pass the watchdog ended), filed once per subject as signals on
  * the factory's own repo unless the finding names its own (a budget breach, a health line, a red doctor, a start fault).
  */

@@ -6,6 +6,7 @@ import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { hostReader } from './adapters/planning/host.ts'
 import { sshProbe } from './adapters/remote/probe.ts'
 import { pressureThreshold } from './kernel/remote-pressure.ts'
+import type { StepHostSample } from './kernel/host-lines.ts'
 import { REMOTE_READING_MAX_AGE_MS, type RemoteOffer } from './kernel/step-hosts.ts'
 import type { StepHostReading } from './read/machines.ts'
 import type { CapacityApi } from './api/capacity.ts'
@@ -73,6 +74,8 @@ export interface PlanningComposition {
   /** what each step host that says so offers now, by name (the newest probe answer; none before the first or for an always-on host) */
   stepHostOffers: () => ReadonlyMap<string, RemoteOffer>
   stepHostReadings: () => Promise<readonly StepHostReading[]>
+  /** the host loop's port: what each step host gives now */
+  stepHostSamples: () => Promise<readonly StepHostSample[]>
   /** One pass of the planning loop: the planning pass, then admission. The loop runner schedules it. Answers what stands in the way. */
   pass(): Promise<string[]>
 }
@@ -316,6 +319,21 @@ export function composePlanning(input: {
           // the MacBook's pressure is 0 or 100: it has no line of its own
           const memoryPressureLine = entry.kind === 'server' ? await memoryLineOf(entry.name) : 0
           return { name: entry.name, kind: entry.kind, answer, memoryPressureLine }
+        }),
+      ),
+    stepHostSamples: () =>
+      Promise.all(
+        slots.remote.map(async (entry): Promise<StepHostSample> => {
+          const answer = (await entry.probe.look?.()) ?? null
+          const answered =
+            answer !== null && writes.clock.now().getTime() - answer.reading.at.getTime() <= REMOTE_READING_MAX_AGE_MS
+          const offer = answered ? answer.offer : undefined
+          return {
+            host: entry.name,
+            offering: answered && (offer === undefined || (offer.serving && offer.offered > 0)),
+            answered,
+            reasons: offer?.reasons ?? [],
+          }
         }),
       ),
     pass,

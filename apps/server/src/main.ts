@@ -119,6 +119,7 @@ import { readIdleFacts } from './read/health-idle.ts'
 import { startHealthProbe } from './read/health-probe.ts'
 import { hostRule, planningSettings } from './app/planning-settings.ts'
 import { queueMovedAt } from './read/queue.ts'
+import { readStepHostLines } from './read/host-lines.ts'
 import { type LineSources, readHealthLines } from './read/lines.ts'
 import { queueReasonMap } from './api/read-models.ts'
 import { loadEpoch } from './adapters/throughput-epoch.ts'
@@ -633,6 +634,7 @@ async function serve(booted: Booted): Promise<void> {
             slate: slateOf,
           }),
         ),
+      hostLines: async (now) => (await readStepHostLines(sql, now)).map((line) => line.text),
     },
     sql,
     roles,

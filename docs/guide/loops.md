@@ -54,7 +54,7 @@ Loops that read outcomes, find waste and file it as work.
 
 The **retro** is a review written by a lead: it reads the numbers and lead transcripts, writes a Report, files what the list calls for and states what each earlier finding did. A preference you showed twice becomes a rule in the repo's `AGENTS.md`.
 
-**A finder pays for what it files.** A finder is one kind of finding a loop files. A few days after its Issue closes, the figure it was filed against is read again: moved, flat or worse. When more than half of its ten newest decided Issues were dropped, cancelled, flat or worse, it is muted for 14 days, then runs one Issue at a time until one holds. `factory read finders` shows each yield.
+**A finder pays for what it files.** A finder is one kind of finding a loop files. A few days after its Issue closes, the figure it was filed against is read again: moved, flat or worse. When more than half of its ten newest decided Issues were dropped, cancelled, flat or worse, it is muted for 14 days, then runs one Issue at a time until one holds. For the host's own conditions (load, swap, the capacity lock) a dropped or cancelled Issue does not count. `factory read finders` shows each yield.
 
 Code: [`thresholds.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/thresholds.ts), [`friction.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/friction.ts), [`finders.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/finders.ts).
 

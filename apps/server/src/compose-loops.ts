@@ -132,7 +132,7 @@ export interface LoopContext {
     queueReasons: () => Promise<QueueReasons | null>
   }
   /** what the daily letter reads besides the record: the Pulse's headline line and the plans */
-  letter: Pick<LetterDeps, 'headline' | 'notifier' | 'plans'>
+  letter: Pick<LetterDeps, 'headline' | 'notifier' | 'plans' | 'hostLines'>
   /** the figures a retro finding names, read again (`readRetro`): built only when a closed retro finding is due */
   retroFigures: Parameters<typeof frictionLoop>[1]['retroFigures']
   sql: SQL
@@ -500,6 +500,7 @@ export function composeLoops(ctx: LoopContext) {
         sizer: { reader: duSizer(), measuredAt: new Map<string, number>() },
         self: { pid: process.pid, dirs: [process.cwd()] },
         facts: planning.capacityFacts,
+        stepHosts: planning.stepHostSamples,
       },
       () =>
         slotAimPass({
@@ -554,6 +555,7 @@ export function composeLoops(ctx: LoopContext) {
       link: ctx.checkpointSettings.line.consoleUrl,
       headline: ctx.letter.headline,
       plans: ctx.letter.plans,
+      hostLines: ctx.letter.hostLines,
       queuePauses: (now) => readQueuePauses(sql, now),
       commentAsks: () => readCommentAsks(sql),
       // while he is away the page queue sends the away letter instead

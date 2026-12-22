@@ -36,6 +36,11 @@ The line is the end state record. Its format:
 
 `Queue Manager - stale waits 28 to 3 - oldest: <issue>, <why>, waits on <root> - runs dry first: <product>, <days>`
 
+Two lines of `factory read health` are about the host. Neither is a lead's work to route.
+
+- `step-host`: a step host has given no slot for 12 hours while the mini's steps wait. It is in the owner's letter, because only he can open a lid or switch the mode. File nothing and refer nothing; if stale waits trace to the slot line, name the host in the shift line.
+- `capacity-lock`: connections stand in line for the capacity lock. The self-watch files that Issue itself. Do not file a second one; raise its `issue prio` if it holds the queue.
+
 ## Verbs
 
 Each verb below is checked against the policy row of `team:queue-manager`.

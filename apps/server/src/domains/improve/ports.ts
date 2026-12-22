@@ -1,3 +1,4 @@
+import type { StepHostSample } from '../../kernel/host-lines.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type {
   CapacityMinute,
@@ -242,6 +243,8 @@ export interface ImproveStore {
   recordDigest(record: DigestRecord): Promise<void>
   /** one sample at `at` with the lead rows of that minute; a second one at the same instant is ignored */
   recordHostSample(at: Date, sample: HostSampleRecord, leads: readonly LeadSampleRow[]): Promise<void>
+  /** keeps one row per step host: an idle one keeps the start of its idle spell, a silent one the last reasons it gave */
+  recordStepHosts(at: Date, hosts: readonly StepHostSample[]): Promise<void>
   /** drops the samples older than `before`; how many */
   pruneHostSamples(before: Date): Promise<number>
   /** one row per window of the reading at `at`, the calls on the newest one only */

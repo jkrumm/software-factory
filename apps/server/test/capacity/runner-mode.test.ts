@@ -31,14 +31,19 @@ describe('the status of runner mode', () => {
   test('serving offers what slots.offered says, with the VM socket', () => {
     const parsed = parseRunnerStatus(JSON.stringify(status()))
     expect(parsed).toMatchObject({ state: 'serving', offered: 4, vm: { running: true, cpus: 8, docker: DOCKER } })
-    expect(parsed && offerOf(parsed)).toEqual({ serving: true, offered: 4, why: 'offers 4, idle' })
+    expect(parsed && offerOf(parsed)).toEqual({ serving: true, offered: 4, why: 'offers 4, idle', reasons: [] })
   })
 
   test("a blocked or off host serves nothing and says why in the status's words", () => {
     const blocked = parseRunnerStatus(
       JSON.stringify(status({ state: 'blocked', reasons: ['lid-closed'] }, { offered: 0 })),
     )
-    expect(blocked && offerOf(blocked)).toEqual({ serving: false, offered: 0, why: 'blocked (lid-closed)' })
+    expect(blocked && offerOf(blocked)).toEqual({
+      serving: false,
+      offered: 0,
+      why: 'blocked (lid-closed)',
+      reasons: ['lid-closed'],
+    })
     const off = parseRunnerStatus(JSON.stringify(status({ state: 'off', reasons: ['mode-off'] }, { offered: 0 })))
     expect(off && offerOf(off).serving).toBe(false)
   })
@@ -193,7 +198,12 @@ describe('the probe of the MacBook', () => {
   test('a blocked host is answered from the status alone: no VM call, no trim', async () => {
     const h = harness(JSON.stringify(status({ state: 'blocked', reasons: ['lid-closed'] }, { offered: 0 })))
     const answer = await h.ask()
-    expect(answer?.offer).toEqual({ serving: false, offered: 0, why: 'blocked (lid-closed)' })
+    expect(answer?.offer).toEqual({
+      serving: false,
+      offered: 0,
+      why: 'blocked (lid-closed)',
+      reasons: ['lid-closed'],
+    })
     expect(h.calls).toHaveLength(1)
   })
 

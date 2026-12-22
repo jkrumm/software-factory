@@ -23,6 +23,7 @@ import type {
   ProcessSampleRow,
   WorktreeSizeRow,
 } from '../../domains/improve/ports.ts'
+import type { StepHostSample } from '../../kernel/host-lines.ts'
 import type { LoopStore } from './stores.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
@@ -48,6 +49,8 @@ export interface HostPassDeps {
   sizer?: { reader: WorktreeSizer; measuredAt: Map<string, number> }
   /** what the capacity layer holds now; an error is nulls in the sample */
   facts: () => Promise<Result<CapacityFacts, PortError>>
+  /** what each configured step host gives now; absent: no step hosts */
+  stepHosts?: () => Promise<readonly StepHostSample[]>
   /** the GitHub budget and the server's requests since the last pass (`githubMeter`); null when there is nothing new */
   github?: () => Promise<GithubSpend | null>
 }
@@ -106,12 +109,13 @@ export async function hostPass(deps: HostPassDeps): Promise<Result<HostPass, Por
     ok(await loops.attemptWorktrees(new Date(at.getTime() - ENDED_GRACE_MS))),
   )
   if (!known.ok) return known
-  const [reading, table, snapshot, facts, github] = await Promise.all([
+  const [reading, table, snapshot, facts, github, stepHosts] = await Promise.all([
     deps.sampler.sample(),
     deps.processes.read(),
     deps.snapshot.read().catch(() => null),
     deps.facts(),
     deps.github?.() ?? null,
+    deps.stepHosts?.().catch(() => []) ?? [],
   ])
   // A lead's cost leaves out what runs under a slot run (the slot grant weighs that on its own), told by the class
   // snapshot's holders and `FACTORY_SLOT_ACTIVE`; without that snapshot no minute can say which processes those are.
@@ -189,6 +193,7 @@ export async function hostPass(deps: HostPassDeps): Promise<Result<HostPass, Por
 
   return deps.uow.run(async ({ loops }) => {
     await loops.recordHostSample(at, { ...reading, ...(facts.ok ? facts.value : NO_FACTS), ...signals }, leads ?? [])
+    if (stepHosts.length > 0) await loops.recordStepHosts(at, stepHosts)
     if (classes !== null) await loops.recordClassSnapshot(at, classes, notable)
     if (github) await loops.recordGithubSpend(at, github)
     await loops.rollUpClassHours(at)

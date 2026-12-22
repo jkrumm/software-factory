@@ -4,6 +4,7 @@ import * as z from 'zod'
 import type { DigestAnswer } from '@software-factory/contract'
 import { THROUGHPUT_KPIS, type FindingRow } from '../../domains/improve/throughput.ts'
 import type { ImproveStore } from '../../domains/improve/ports.ts'
+import { LOCKS } from './locks.ts'
 
 const AttemptWorktreeRow = z.object({
   worktree_path: z.string(),
@@ -85,17 +86,33 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       await tx`
         INSERT INTO factory.host_samples (at, load, swapout_mb_per_300s, leads, queued,
           load_ceiling, pressure_level, kernel_free_pct, compressor_mib, processes, cpu_idle_pct, cpu_user_pct, cpu_sys_pct, vm_free_gib, collector_cpu_ms, cpu_busy_seconds, process_starts_per_s,
-          ram_bytes, memory_used_bytes, swap_used_bytes, swap_total_bytes)
+          ram_bytes, memory_used_bytes, swap_used_bytes, swap_total_bytes, capacity_lock_waiters)
         VALUES (${at}, ${sample.load}, ${sample.swapoutMbPer300s},
           ${sample.leads}, ${sample.queued}, ${sample.loadCeiling}, ${sample.pressureLevel},
           ${sample.kernelFreePct}, ${sample.compressorMib}, ${sample.processes}, ${sample.cpuIdlePct}, ${sample.cpuUserPct}, ${sample.cpuSysPct}, ${sample.vmFreeGib}, ${sample.collectorCpuMs}, ${sample.cpuBusySeconds}, ${sample.processStartsPerS},
-          ${sample.ramBytes}, ${sample.memoryUsedBytes}, ${sample.swapUsedBytes}, ${sample.swapTotalBytes})
+          ${sample.ramBytes}, ${sample.memoryUsedBytes}, ${sample.swapUsedBytes}, ${sample.swapTotalBytes},
+          (SELECT count(*)::int FROM pg_locks
+           WHERE locktype = 'advisory' AND NOT granted AND classid = 0 AND objid::bigint = ${LOCKS.capacity} AND objsubid = 1
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())))
         ON CONFLICT (at) DO NOTHING`
       for (const lead of leads) {
         await tx`
           INSERT INTO factory.lead_samples (at, worktree, repo, issue, attempt, rss_mib, footprint_mib, procs, outside_slots)
           VALUES (${at}, ${lead.worktree}, ${lead.repo}, ${lead.issue}, ${lead.attempt}, ${lead.rssMib}, ${lead.footprintMib}, ${lead.procs}, true)
           ON CONFLICT (at, worktree) DO NOTHING`
+      }
+    },
+
+    async recordStepHosts(at, hosts) {
+      for (const h of hosts) {
+        await tx`
+          INSERT INTO factory.step_host_state AS s (host, idle_since, reasons, answered, at)
+          VALUES (${h.host}, ${h.offering ? null : at}, ${JSON.stringify(h.reasons)}::text::jsonb, ${h.answered}, ${at})
+          ON CONFLICT (host) DO UPDATE SET
+            idle_since = CASE WHEN ${h.offering} THEN NULL ELSE coalesce(s.idle_since, excluded.idle_since) END,
+            reasons = CASE WHEN excluded.answered THEN excluded.reasons ELSE s.reasons END,
+            answered = excluded.answered,
+            at = excluded.at`
       }
     },
 
