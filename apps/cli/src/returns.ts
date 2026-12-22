@@ -2,6 +2,7 @@ import { chmodSync, copyFileSync, lstatSync, readdirSync, readlinkSync, realpath
 import { mkdir, mkdtemp, readFile, rm, rmdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, posix } from 'node:path'
+import { collect } from './collect.ts'
 
 /**
  * The way back of a step run off the mini: the files its `returns` names (project.yaml) are copied from the slot's copy on
@@ -21,30 +22,6 @@ interface Entry {
   sha: string
 }
 
-async function run(
-  command: string[],
-  options: { timeoutMs: number; stdin?: string; env?: Record<string, string | undefined> },
-): Promise<{ code: number; stdout: string; stderr: string }> {
-  try {
-    const proc = Bun.spawn(command, {
-      stdin: options.stdin === undefined ? 'ignore' : new Blob([options.stdin]),
-      stdout: 'pipe',
-      stderr: 'pipe',
-      ...(options.env === undefined ? {} : { env: options.env }),
-    })
-    const timer = setTimeout(() => proc.kill('SIGKILL'), options.timeoutMs)
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
-    clearTimeout(timer)
-    return { code, stdout, stderr }
-  } catch (error) {
-    return { code: 127, stdout: '', stderr: error instanceof Error ? error.message : String(error) }
-  }
-}
-
 const statOf = (path: string) => {
   try {
     return lstatSync(path)
@@ -57,13 +34,17 @@ const statOf = (path: string) => {
 const leaves = (path: string, target: string, top: string): boolean =>
   isAbsolute(target) || !posix.join(posix.dirname(path), target).startsWith(`${top}/`)
 
-/** The files and links under the fetched `path`, repo-relative; git's own files and `node_modules` are never returned. */
+/** Git's own files and installed packages are never returned, so their absence on the way back says nothing. */
+const neverReturned = (path: string): boolean =>
+  path.split('/').some((part) => part.toLowerCase() === '.git' || part === 'node_modules')
+
+/** The files and links under the fetched `path`, repo-relative. */
 function filesUnder(staging: string, path: string): string[] {
   const stat = statOf(join(staging, path))
   if (stat === null) return []
   if (!stat.isDirectory()) return [path]
   return readdirSync(join(staging, path))
-    .filter((name) => name.toLowerCase() !== '.git' && name !== 'node_modules')
+    .filter((name) => !neverReturned(name))
     .flatMap((name) => filesUnder(staging, `${path}/${name}`))
 }
 
@@ -94,7 +75,7 @@ export async function returnFiles(input: {
   // the paths are the contract's `isReturnPath`: no quote, space or glob, so they go into a shell line between quotes
   const words = input.returns.map((path) => `'${path}'`).join(' ')
   const list = `cd "$HOME"/'${input.dir}' || exit 1; for p in ${words}; do if [ -e "$p" ] || [ -L "$p" ]; then du -sk "$p" || exit 1; fi; done; echo end`
-  const listed = await run([...input.ssh, input.target, `sh -c '${list.replaceAll("'", `'\\''`)}'`], {
+  const listed = await collect([...input.ssh, input.target, `sh -c '${list.replaceAll("'", `'\\''`)}'`], {
     timeoutMs: LIST_TIMEOUT_MS,
   })
   const lines = listed.stdout.trim().split('\n')
@@ -109,7 +90,7 @@ export async function returnFiles(input: {
   try {
     for (const [, path = ''] of sizes) {
       await mkdir(join(staging, dirname(path)), { recursive: true })
-      const copied = await run(
+      const copied = await collect(
         [
           'rsync',
           '-a',
@@ -140,7 +121,7 @@ async function applyReturns(input: {
 }): Promise<{ kept: string[] } | { lost: string }> {
   const { root, staging } = input
   const git = (args: string[], stdin?: string) =>
-    run(['git', '-C', root, ...args], {
+    collect(['git', '-C', root, ...args], {
       timeoutMs: 120_000,
       env: input.env,
       ...(stdin === undefined ? {} : { stdin }),
@@ -151,7 +132,7 @@ async function applyReturns(input: {
   for (const record of listed.stdout.split('\0')) {
     const [meta = '', path] = record.split('\t')
     const [mode, , sha] = meta.split(' ')
-    if (path !== undefined && mode && sha) base.set(path, { mode, sha })
+    if (path !== undefined && mode && sha && !neverReturned(path)) base.set(path, { mode, sha })
   }
   const realRoot = realpathSync(root)
   /** Whether writing at `path` stays in the worktree: a link among its parents could lead out. */

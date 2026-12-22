@@ -175,6 +175,13 @@ describe("a step's vars and returns", () => {
     expect(has('shots/outer')).toBe(false)
   })
 
+  test('installed packages under a returned directory are left alone', async () => {
+    put('shots/node_modules/dep/index.js', 'installed\n')
+    put('.gitignore', 'out/\nnode_modules/\n')
+    await slot(0)
+    expect(read('shots/node_modules/dep/index.js')).toBe('installed\n')
+  })
+
   test('a red run copies files and deletes none', async () => {
     // the mini's run of the same target is the confirm: it must not run the step's deletions for this to be seen
     executable(join(dir, 'bin/make'), `case "$PWD" in "${repo}") exit 1 ;; esac\nexec ${Bun.which('make')} "$@"`)
