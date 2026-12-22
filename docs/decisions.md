@@ -793,10 +793,10 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   `lowered_at` column stays). Count after a day: whether `lead_aim` passes 15 on a quiet host, and no more swap-growth episodes
   than the day before.
 - **NL78 Leads run Sonnet at medium, implementers Sonnet at low (2026-12-21).** Sonnet 5.6 and Opus 5.6 took over the
-  `sonnet` and `opus` aliases at the 5.5 prices. On the Artificial Analysis index Sonnet 5.6 at medium scores 49 for $0.73 a task;
-  the old lead seat, Sonnet 5.5 at high, scored 38 for $1.98, and the old strong seat, Opus 5.5 at high, 48 for $4.17. So the
-  `lead` row and `member-basalt-maintainer` go from high to medium, `member-queue-manager` (Opus, 59 at medium) from high to medium, and
-  `implementer` from haiku high (26) to sonnet low (46). `strong` stays opus high (61), and `light` stays haiku high: it passed 98.8 % of
+  `sonnet` and `opus` aliases at the 5.5 prices. On third-party benchmarks Sonnet 5.6 at medium is ahead of both the old lead seat
+  (Sonnet 5.5 at high) and the old strong seat (Opus 5.5 at high) for less a task than either (modelpick `docs/decisions/claude-5-6.md`).
+  So the `lead` row and `member-basalt-maintainer` go from high to medium, `member-queue-manager` (Opus) from high to medium, and
+  `implementer` from haiku high to sonnet low. `strong` stays opus high, and `light` stays haiku high: it passed 98.8 % of
   its first watches over the 14 days before at $0.38 an Issue. Decided on a first-day benchmark, with no coding score yet. Revert:
   `config/roles.json` in this commit. Count after a week in `factory read seats`: the lead row's first-pass rate (98.5 % before),
   its regressions per Issue (2.0 %) and its cost per Issue ($1.66).
