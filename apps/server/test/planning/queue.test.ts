@@ -349,6 +349,18 @@ describe('the effective plan rank', () => {
     ).toEqual([4, 2, 3, 1])
   })
 
+  test('a plan behind upkeep gives way for 3 hours, then age decides; the top two plans stay ahead', () => {
+    const now = new Date('2026-12-22T00:00:00Z')
+    const aged = (hours: number) => new Date(now.getTime() - hours * 3_600_000)
+    const late = (hours: number) => [
+      issue(1, { project: 'lab', plan: 'app/third', since: aged(hours) }),
+      issue(2, { since: aged(1) }),
+      issue(3, { plan: 'app/first', since: aged(0) }),
+    ]
+    expect(sorted(late(2.9), { now })).toEqual([3, 2, 1])
+    expect(sorted(late(3), { now })).toEqual([3, 1, 2])
+  })
+
   test('a library Issue in no plan that a rank-1 Issue needs sorts as rank 1, through two hops', () => {
     const open = [
       issue(1, { plan: 'app/second' }),

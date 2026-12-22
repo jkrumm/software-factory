@@ -48,7 +48,7 @@ import type { CapacityFacts } from '../domains/improve/ports.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
 import { type ChainReason, isUrgent, type OpenIssue, orderQueue } from '../domains/planning/queue.ts'
-import { type PlanHold, planHolds, slateOf } from '../domains/planning/slate.ts'
+import { type PlanHold, planHolds, slateOf, UPKEEP_RANK } from '../domains/planning/slate.ts'
 import { projectOf, type StoredProject } from '../domains/planning/sync.ts'
 import { replay } from '../domains/work/machine.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
@@ -481,6 +481,20 @@ function wokenLeads(snap: Snapshot): Snapshot['issues'] {
   })
 }
 
+/** The refusals that say the same of every Issue: under one of them the queue's order decides who starts first. */
+const HOST_WIDE: ReadonlySet<QueueReasonKind> = new Set(['boot', 'load', 'memory', 'tests', 'aim'])
+
+/** "4 queued Issues go first (plan rank 1: 3, upkeep: 1)". */
+function aheadWords(ranks: readonly number[]): string {
+  const counts = new Map<number, number>()
+  for (const rank of ranks) counts.set(rank, (counts.get(rank) ?? 0) + 1)
+  const parts = [...counts]
+    .sort(([a], [b]) => a - b)
+    .map(([rank, n]) => `${rank === UPKEEP_RANK ? 'upkeep' : `plan rank ${rank}`}: ${n}`)
+  const first = ranks.length === 1 ? 'queued Issue goes' : 'queued Issues go'
+  return `${ranks.length} ${first} first (${parts.join(', ')})`
+}
+
 /**
  * Every queued Issue in queue order with the reason it stays queued, or nothing when it may be admitted. Each Issue is
  * decided as if the ones before it were admitted (they take a claim and an account), so the reasons of the later ones
@@ -610,6 +624,14 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     return verdictFor(issue, project, { leads: project.project.leads, counted: false }, true).admit
   }
 
+  /** The queued Issues looked at before this one that only the host or their turn keeps out, by plan rank. */
+  const ahead: number[] = []
+  /** The host's reason with the place in the queue in front, so a wait for the queue's order does not read as the host's. */
+  const placed = (reason: QueueReason): QueueReason =>
+    HOST_WIDE.has(reason.kind) && ahead.length > 0
+      ? { ...reason, message: `${aheadWords(ahead)}; ${reason.message}` }
+      : reason
+
   return ordered.map((row): QueueEntry => {
     const { issue } = row
     const base = {
@@ -633,7 +655,8 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     if (!project) return { ...base, reason: null, account: null }
     const verdict = verdictFor(issue, project)
     if (!verdict.admit) {
-      const refused = { ...base, reason: verdict.refusal, account: null }
+      const refused = { ...base, reason: placed(verdict.refusal), account: null }
+      if (HOST_WIDE.has(verdict.refusal.kind)) ahead.push(row.planRank)
       return wantsPlace(issue, project) ? { ...refused, wantsPlace: true } : refused
     }
     claims.push({
@@ -644,6 +667,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       takenAt: snap.now,
     })
     loaded.add(verdict.account.account)
+    ahead.push(row.planRank)
     lastAdmittedAt = snap.now
     return { ...base, reason: null, account: verdict.account.account }
   })
