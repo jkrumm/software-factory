@@ -14,8 +14,11 @@ import {
   masterOf,
   onMaster,
   origin,
+  reviewReads,
   sleepers,
+  stderrSays,
   state,
+  until,
   useLandWorld,
   work,
 } from './land-support.ts'
@@ -449,11 +452,11 @@ exec "$LAND_REAL_GIT" "$@"
     await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
     const seen = ledger()
     try {
-      const run = land([], { FACTORY_URL: seen.url, FACTORY_LAND_REBASE_POLL_MS: '0' })
-      while (((await calls()).match(/^gh pr checks/gm) ?? []).length < 2) await Bun.sleep(50)
-      await Bun.sleep(1_500)
+      const run = land([], { FACTORY_URL: seen.url, FACTORY_LAND_REBASE_POLL_MS: '0' }, work, true)
+      await stderrSays(run, 'place 1 in line')
+      const before = await reviewReads()
       await masterMoves('second.txt', 'second\n')
-      await Bun.sleep(1_500)
+      await until(async () => (await reviewReads()) > before)
       holder.kill()
       expect((await run.done).code).toBe(0)
     } finally {

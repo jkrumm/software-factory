@@ -2,9 +2,6 @@ import { afterAll, afterEach, beforeAll, beforeEach } from 'bun:test'
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ACCEPTED_DRIFT_SUFFIX, AcceptedReview, REVIEWED_TIP_DIR } from '@software-factory/contract'
-import { type Run, runProcess } from '../../server/src/adapters/process.ts'
-import { AgwReview } from '../../server/src/adapters/quality/review.ts'
-import { reviewOf } from '../../server/src/domains/quality/evidence.ts'
 
 export { pollGap } from '../src/land.ts'
 
@@ -261,42 +258,32 @@ export function land(args: string[] = [], env: Record<string, string> = {}, cwd 
   }
 }
 
-/**
- * The ship's review read of what landed as `base..head`, with an agw that covers `reviewed` and calls the landed commits
- * `stale` picks uncovered, as the ledger does after a land that rewrote them.
- */
-export async function shipReads(input: {
-  base: string
-  head: string
-  reviewed: string
-  stale: (subject: string) => boolean
-}) {
-  const { base, head, reviewed } = input
-  const landed = (await git(work, 'log', '--reverse', '--format=%H %s', `${base}..${head}`)).split('\n').map((line) => {
-    const [sha = '', ...subject] = line.split(' ')
-    return { sha, subject: subject.join(' '), required: 'standard', reason: 'stale' }
-  })
-  const stale = landed.filter(({ subject }) => input.stale(subject))
-  const run: Run = async (cmd, timeoutMs, options) => {
-    if (cmd[0] !== 'agw') return runProcess(cmd, timeoutMs, options)
-    if (cmd[2] === 'route') return { exitCode: 0, stdout: '{"tier":"standard"}' }
-    const answer = cmd.includes(reviewed)
-      ? { covered: true, commits: [{ sha: head, subject: '', required: 'standard', coveredBy: 'rv_1' }], uncovered: [] }
-      : { covered: false, commits: landed, uncovered: stale.map(({ sha }) => sha) }
-    return { exitCode: 0, stdout: JSON.stringify(answer) }
-  }
-  const ranges = [{ base, head }]
-  const read = await new AgwReview({ bin: 'agw', run }).read({ repo: work, ranges, issue: 7 })
-  return {
-    stale: stale.map(({ subject }) => subject),
-    status: reviewOf({ ranges, read: read.ok ? read.value : null, problem: null }).status,
-  }
-}
-
 /** The last review a land recorded for the ship's read. */
 export async function lastAccepted(): Promise<AcceptedReview> {
   const kept = await Bun.file(join(work, '.git', REVIEWED_TIP_DIR, `7${ACCEPTED_DRIFT_SUFFIX}`)).text()
   return AcceptedReview.parse(JSON.parse(kept.trim().split('\n').at(-1) ?? ''))
+}
+
+/** The reviews the land has read so far: each one is a poll of the wait for the window that found the default branch moved. */
+export const reviewReads = async (): Promise<number> => ((await calls()).match(/^agw review covered/gm) ?? []).length
+
+/** Resolves once `ready()` holds: the waits of these tests are on what the land and the fakes did, never on a delay. */
+export async function until(ready: () => Promise<boolean>): Promise<void> {
+  while (!(await ready())) await Bun.sleep(20)
+}
+
+/** Resolves once the stderr of a land run started with `observeStderr` says `text`: the land is at that step. */
+export async function stderrSays(run: ReturnType<typeof land>, text: string): Promise<void> {
+  if (!run.observedStderr) throw new Error('stderr observation was not enabled')
+  const reader = run.observedStderr.getReader()
+  const decoder = new TextDecoder()
+  let said = ''
+  while (!said.includes(text)) {
+    const chunk = await reader.read()
+    if (chunk.done) throw new Error(`the land ended before it said: ${text}`)
+    said += decoder.decode(chunk.value, { stream: true })
+  }
+  reader.releaseLock()
 }
 
 export const masterOf = () => git(origin, 'rev-parse', 'refs/heads/master')

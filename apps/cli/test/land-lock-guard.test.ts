@@ -11,6 +11,9 @@ import {
   masterOf,
   sleepers,
   state,
+  reviewReads,
+  stderrSays,
+  until,
   useLandWorld,
   work,
 } from './land-support.ts'
@@ -67,10 +70,11 @@ describe('factory land', () => {
     sleepers.push(holder)
     await mkdir(locks, { recursive: true })
     await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
-    const run = land([], { FACTORY_LAND_REBASE_POLL_MS: '0' })
-    await Bun.sleep(1_500)
+    const run = land([], { FACTORY_LAND_REBASE_POLL_MS: '0' }, work, true)
+    await stderrSays(run, 'place 1 in line')
+    const before = await reviewReads()
     await masterMoves('second.txt', 'second\n')
-    await Bun.sleep(1_500)
+    await until(async () => (await reviewReads()) > before)
     expect(run.proc.exitCode).toBeNull()
     await masterMoves('feature.txt', 'theirs\n')
     const result = await run.done
@@ -85,9 +89,8 @@ describe('factory land', () => {
     sleepers.push(holder)
     await mkdir(locks, { recursive: true })
     await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
-    const run = land([], { FACTORY_LAND_REBASE_POLL_MS: '0' })
-    while (((await calls()).match(/^gh pr checks/gm) ?? []).length < 2) await Bun.sleep(50)
-    await Bun.sleep(1_500)
+    const run = land([], { FACTORY_LAND_REBASE_POLL_MS: '0' }, work, true)
+    await stderrSays(run, 'place 1 in line')
     await writeFile(
       join(state, 'covered'),
       '{"covered":false,"commits":[{"sha":"abc1234def","subject":"feat: the feature","required":"standard","reason":"stale"}],"uncovered":["abc1234def"],"state":"uncovered"}',
@@ -106,15 +109,13 @@ describe('factory land', () => {
     sleepers.push(holder)
     await mkdir(locks, { recursive: true })
     await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
-    const run = land([], { FACTORY_LAND_REBASE_POLL_MS: '0' })
-    while (((await calls()).match(/^gh pr checks/gm) ?? []).length < 2) await Bun.sleep(50)
-    await Bun.sleep(1_500)
-    const reads = async () => (await calls()).match(/^agw review covered/gm)?.length ?? 0
-    const before = await reads()
+    const run = land([], { FACTORY_LAND_REBASE_POLL_MS: '0' }, work, true)
+    await stderrSays(run, 'place 1 in line')
+    const before = await reviewReads()
     await writeFile(join(state, 'covered'), 'not json')
     await masterMoves('second.txt', 'second\n')
     // read again and again with master standing still: a failed read leaves the new range unchecked
-    while ((await reads()) < before + 2) await Bun.sleep(50)
+    await until(async () => (await reviewReads()) >= before + 2)
     expect(run.proc.exitCode).toBeNull()
     await writeFile(join(state, 'covered'), COVERED)
     holder.kill()
@@ -126,10 +127,11 @@ describe('factory land', () => {
     sleepers.push(holder)
     await mkdir(locks, { recursive: true })
     await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
-    const run = land([], { FACTORY_LAND_REBASE_POLL_MS: '0' })
-    await Bun.sleep(1_500)
+    const run = land([], { FACTORY_LAND_REBASE_POLL_MS: '0' }, work, true)
+    await stderrSays(run, 'place 1 in line')
+    const before = await reviewReads()
     await masterMoves('second.txt', 'second\n')
-    await Bun.sleep(1_500)
+    await until(async () => (await reviewReads()) > before)
     holder.kill()
     const result = await run.done
     expect(result.code).toBe(0)
