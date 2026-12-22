@@ -426,46 +426,17 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       await tx`DELETE FROM factory.capacity_queue_states WHERE project = ${project} AND project <> ${WHOLE_QUEUE}`
     },
 
-    async slots() {
-      const rows: unknown[] = await tx`SELECT * FROM factory.capacity_slots`
-      return rows.map((raw): SlotRow => {
-        const r = SlotDbRow.parse(raw)
-        return {
-          id: r.id,
-          name: r.name,
-          requestedAt: r.requested_at,
-          seenAt: r.seen_at,
-          slot: r.slot,
-          leasedUntil: r.leased_until,
-          grantedAt: r.granted_at,
-          runMs: r.run_ms,
-          rssMib: r.rss_mib,
-          peakRssMib: r.peak_rss_mib,
-          why: r.why,
-          cwd: r.cwd,
-          passedAt: r.passed_at,
-          passedBy: r.passed_by,
-          whyKind: r.why_kind,
-          waitSplit: r.wait_split,
-          host: r.host,
-        }
-      })
-    },
+    slots: () => storedSlots(tx),
 
     async saveSlots(rows, at) {
-      // The table holds a handful of rows, all rewritten under the capacity lock.
-      const stored = new Map(
-        ((await tx`SELECT * FROM factory.capacity_slots`) as unknown[]).map((raw) => {
-          const r = SlotDbRow.parse(raw)
-          return [r.id, r] as const
-        }),
-      )
+      // A handful of rows, under the capacity lock: only those the call changed are written, a touch of one waiter leaves the rest.
+      const stored = new Map((await storedSlots(tx)).map((r) => [r.id, r]))
       const kept = new Set(rows.map((r) => r.id))
       const gone = [...stored.keys()].filter((id) => !kept.has(id))
       if (gone.length > 0) await tx`DELETE FROM factory.capacity_slots WHERE id = ANY(${tx.array(gone, 'TEXT')})`
       for (const r of rows) {
         const before = stored.get(r.id)
-        if (before && sameSlot(before, r)) continue
+        if (before && isDeepStrictEqual(before, { ...r, host: r.host ?? null })) continue
         if (before) await tx`DELETE FROM factory.capacity_slots WHERE id = ${r.id}`
         await tx`
           INSERT INTO factory.capacity_slots (id, name, requested_at, seen_at, slot, leased_until, granted_at, run_ms, rss_mib,
@@ -911,43 +882,28 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
   }
 }
 
-/** Whether the stored row already says what `row` says: a touch of one waiter leaves every other row alone. */
-const sameSlot = (stored: z.output<typeof SlotDbRow>, row: SlotRow): boolean =>
-  isDeepStrictEqual(
-    [
-      stored.name,
-      stored.requested_at,
-      stored.seen_at,
-      stored.slot,
-      stored.leased_until,
-      stored.granted_at,
-      stored.run_ms,
-      stored.rss_mib,
-      stored.peak_rss_mib,
-      stored.why,
-      stored.cwd,
-      stored.passed_at,
-      stored.passed_by,
-      stored.why_kind,
-      stored.wait_split,
-      stored.host,
-    ],
-    [
-      row.name,
-      row.requestedAt,
-      row.seenAt,
-      row.slot,
-      row.leasedUntil,
-      row.grantedAt,
-      row.runMs,
-      row.rssMib,
-      row.peakRssMib,
-      row.why,
-      row.cwd,
-      row.passedAt,
-      row.passedBy,
-      row.whyKind,
-      row.waitSplit,
-      row.host ?? null,
-    ],
-  )
+async function storedSlots(tx: SQL): Promise<SlotRow[]> {
+  const rows: unknown[] = await tx`SELECT * FROM factory.capacity_slots`
+  return rows.map((raw): SlotRow => {
+    const r = SlotDbRow.parse(raw)
+    return {
+      id: r.id,
+      name: r.name,
+      requestedAt: r.requested_at,
+      seenAt: r.seen_at,
+      slot: r.slot,
+      leasedUntil: r.leased_until,
+      grantedAt: r.granted_at,
+      runMs: r.run_ms,
+      rssMib: r.rss_mib,
+      peakRssMib: r.peak_rss_mib,
+      why: r.why,
+      cwd: r.cwd,
+      passedAt: r.passed_at,
+      passedBy: r.passed_by,
+      whyKind: r.why_kind,
+      waitSplit: r.wait_split,
+      host: r.host,
+    }
+  })
+}

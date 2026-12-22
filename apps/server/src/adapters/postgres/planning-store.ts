@@ -1,16 +1,21 @@
 import type { SQL } from 'bun'
-import { whileUnchanged } from './unchanged.ts'
 import { isDeepStrictEqual } from 'node:util'
 import * as z from 'zod'
 import { GateOption } from '@software-factory/contract'
 import { type Edge, type EdgeEvent, type EdgeSource, foldEdges } from '../../domains/planning/chain.ts'
 import { PlanFile } from '../../domains/planning/plan.ts'
-import { GATE_ANSWERERS, GATE_KINDS, PLAN_EVENT_KINDS, type PlanningGate } from '../../domains/planning/plan-tables.ts'
+import {
+  GATE_ANSWERERS,
+  GATE_KINDS,
+  PLAN_EVENT_KINDS,
+  type PlanningGate,
+  type PlanRowRecord,
+} from '../../domains/planning/plan-tables.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
-import type { PlanRowRecord } from '../../domains/planning/plan-tables.ts'
 import { StoredProjectFile } from '@software-factory/contract/project'
 import type { FileError, StoredProject } from '../../domains/planning/sync.ts'
 import { type IssueId, issueId } from '../../kernel/ids.ts'
+import { whileUnchanged } from './unchanged.ts'
 import { SPEC_APPROVED_SQL } from '../../kernel/spec-approval.ts'
 
 const FileErrorColumn = z.object({ message: z.string(), sha: z.string().nullable() })
