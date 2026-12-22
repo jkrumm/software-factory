@@ -55,6 +55,28 @@ const running = async (count: number) => {
   return issues
 }
 
+/** A running lead hands its landing over, and the finalize of its attempt is done: the Issue is queued for the light session. */
+const handOver = async (issue: IssueId) => {
+  await world.send(issue, 'handed_over', 'handed_over', { attempt: 1, why: 'the merge window', ask: 1 })
+  await world.db.sql`UPDATE factory.issue_effects SET done_at = now() WHERE issue_id = ${issue} AND done_at IS NULL`
+}
+
+/** `count` running leads above the light row. */
+const builders = async (count: number) => {
+  const issues = await queued(count)
+  for (let started = 0; started < count; started += LEAD_PACE_STARTS) {
+    await pass()
+    await later()
+  }
+  const seat = { tier: 'sonnet', effort: 'high', role: 'lead' } as const
+  for (const [n, issue] of issues.entries()) {
+    await world.send(issue, 'lead_started', 'lead_started', { attempt: 1, terminal: `t${n}`, seat })
+  }
+  return issues
+}
+
+const admitted = async () => (await pass()).admitted.map((a) => a.issue)
+
 const wake = async (issue: IssueId) => {
   const [row] = await world.db.sql`SELECT wait FROM factory.issues WHERE id = ${issue}`
   const wait = row?.wait as { since: number }
@@ -120,6 +142,40 @@ describe('a woken lead and the lead aim', () => {
     await later()
     expect(value(await resumeClaim(world.deps, second))).toEqual({ result: 'taken' })
     expect(value(await resumeClaim(world.deps, third))).toEqual({ result: 'taken' })
+  })
+})
+
+describe('a handed-over landing and the pace', () => {
+  test('two landings started within the window leave both starts to new leads, and two new leads still hold a third', async () => {
+    const landings = await builders(2)
+    for (const issue of landings) await handOver(issue)
+    expect(await admitted()).toEqual(landings)
+
+    const fresh = await queued(3)
+    expect(await admitted()).toEqual(fresh.slice(0, 2))
+    const held = value(await queueView(world.deps)).queue.find((e) => e.issue === fresh[2])
+    expect(held?.reason?.message).toContain("the lead aim's pace: 2 leads start in 2 minutes, 2 did")
+  })
+
+  test('a queued landing is admitted while two new leads started within the window', async () => {
+    const [landing] = (await builders(1)) as [IssueId]
+    const fresh = await queued(2)
+    expect(await admitted()).toEqual(fresh)
+    await handOver(landing)
+    expect(await admitted()).toEqual([landing])
+  })
+
+  test('a handed-back Issue counts as a start again', async () => {
+    const [issue] = (await builders(1)) as [IssueId]
+    await handOver(issue)
+    expect(await admitted()).toEqual([issue])
+    await world.send(issue, 'handed_back', 'handed_over', { attempt: 2, why: 'could not land', back: true })
+    await world.db.sql`UPDATE factory.issue_effects SET done_at = now() WHERE issue_id = ${issue} AND done_at IS NULL`
+    await later()
+    expect(await admitted()).toEqual([issue])
+
+    const fresh = await queued(2)
+    expect(await admitted()).toEqual(fresh.slice(0, 1))
   })
 })
 

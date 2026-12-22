@@ -18,6 +18,7 @@ const OpenRow = z.object({
   kind: z.string(),
   finalizing: z.boolean(),
   landing: z.boolean(),
+  light_landing: z.boolean(),
   not_before: z.string().nullable(),
   lane: z.string().nullable(),
   loop: z.string().nullable(),
@@ -60,6 +61,12 @@ export function readIssues(tx: SQL): IssueReads {
             SELECT 1 FROM factory.issue_events h
             WHERE h.issue_id = i.id AND h.kind = 'handed_over' AND h.result = 'applied' AND h.version > COALESCE(
               (SELECT max(r.version) FROM factory.issue_events r WHERE r.issue_id = i.id AND r.kind IN ('reopened', 'seated') AND r.result = 'applied'), 0)) AS landing,
+          -- the landing is with a light session now: the newest of these is a handover that was not handed back
+          COALESCE((
+            SELECT h.kind = 'handed_over' AND h.payload->>'back' IS NULL FROM factory.issue_events h
+            WHERE h.issue_id = i.id AND h.result = 'applied' AND (
+              h.kind IN ('handed_over', 'reopened', 'seated') OR (h.kind = 'moved_up' AND h.to_state = 'queued'))
+            ORDER BY h.version DESC LIMIT 1), false) AS light_landing,
           (SELECT e.payload->>'notBefore' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS not_before,
           (SELECT e.payload->>'lane' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS lane,
           (SELECT e.payload->>'loop' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS loop,
@@ -76,6 +83,7 @@ export function readIssues(tx: SQL): IssueReads {
           kind: row.kind,
           finalizing: row.finalizing,
           landing: row.landing,
+          lightLanding: row.light_landing,
           notBefore: row.not_before === null ? null : new Date(row.not_before),
           lane: row.lane,
           loop: row.loop,

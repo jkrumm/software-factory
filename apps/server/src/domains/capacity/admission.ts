@@ -115,6 +115,8 @@ export interface LeadAimGate {
   running: number
   /** woken leads waiting for their place ahead of the candidate: they count as running and as starting; absent: none */
   woken?: number
+  /** of `woken`, the handed-over landings: they count as running, never as starting; absent: none */
+  wokenLandings?: number
   /** when each lead that started or was woken lately did, one per Issue; absent: the pace is not judged */
   started?: readonly Date[]
   /** the starts the window takes; 0: unpaced; absent: `LEAD_PACE_STARTS` */
@@ -259,7 +261,7 @@ export function paceRefusal(aim: LeadAimGate, now: Date): { message: string; ope
     .map((at) => at.getTime())
     .filter((at) => now.getTime() - at < LEAD_PACE_WINDOW_MS)
     .sort((a, b) => b - a)
-  const woken = aim.woken ?? 0
+  const woken = (aim.woken ?? 0) - (aim.wokenLandings ?? 0)
   if (recent.length + woken < pace) return null
   const oldest = recent[pace - woken - 1]
   const ahead = woken > 0 ? ` and ${woken} woken lead(s) wait ahead` : ''

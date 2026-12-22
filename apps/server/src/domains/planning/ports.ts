@@ -204,6 +204,8 @@ export interface PlanningStore {
 /** An open Issue before its repo is resolved to a project. */
 export type OpenIssueRow = Omit<OpenIssue, 'project' | 'plan'> & {
   repo: string
+  /** a light session holds its landing now: handed over, not handed back or moved up since (`landing` stays set) */
+  lightLanding: boolean
   /** the resource it was filed in; null: none */
   lane: string | null
   /** when its newest applied event happened: for a lead working without a claim, the end of the wait that gave it up */

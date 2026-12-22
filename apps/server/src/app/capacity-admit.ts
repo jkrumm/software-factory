@@ -466,6 +466,10 @@ function loadedAccounts(snap: Snapshot): Set<string> {
   return loaded
 }
 
+/** The Issues whose landing a light session holds: their starts are outside the pace of lead starts (NL71). */
+const lightLandings = (snap: Snapshot): Set<IssueId> =>
+  new Set(snap.issues.filter((row) => row.lightLanding).map((row) => row.id))
+
 /**
  * The woken leads that wait for their place: a wait ended (working or watching, no claim), the note that says so is still to be
  * delivered, and nothing in their repo keeps them out (`resumeBlock`). They are a lead the host is about to carry, so the
@@ -540,7 +544,10 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       !taken.has(i.id) &&
       i.project !== null,
   )
-  const woken = wokenLeads(snap).length
+  const wokenRows = wokenLeads(snap)
+  const woken = wokenRows.length
+  const wokenLandings = wokenRows.filter((row) => row.lightLanding).length
+  const landings = lightLandings(snap)
   // The boot grace's gap: the newest admission of any lead, and each one this look admits in turn.
   let lastAdmittedAt: Date | null = snap.assignments.reduce<Date | null>(
     (newest, a) => (newest === null || a.assignedAt > newest ? a.assignedAt : newest),
@@ -601,8 +608,10 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
             ...host.leadAim,
             running: claims.length,
             woken,
-            started: leadStarts(claims, snap.assignments),
-            pace: limits.leadPace,
+            wokenLandings,
+            started: leadStarts(claims, snap.assignments, landings),
+            // A queued handed-over landing is not held by the pace: it works in the worktree its builder prepared.
+            pace: issue.state === 'queued' && landings.has(issue.id) ? 0 : limits.leadPace,
           }
         : null,
       accounts: snap.readings,
@@ -996,7 +1005,8 @@ async function wakeHold(
     target: aim.target,
     running: snap.claims.length,
     woken: ahead.length,
-    started: leadStarts(snap.claims, snap.assignments, row.id),
+    wokenLandings: ahead.filter((o) => o.lightLanding).length,
+    started: leadStarts(snap.claims, snap.assignments, lightLandings(snap).add(row.id)),
     pace,
   }
   const held = aimRefusal(gate, true) ?? paceRefusal(gate, snap.now)?.message
