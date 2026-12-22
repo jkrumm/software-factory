@@ -826,3 +826,11 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   lead and its Watch are unchanged, a down or a reopening stops the line again, and one the owner filed holds until it closes
   or waits. No quiet period, because a new red stops the line again. Revert: the one commit. Count after a week: the
   `line` hours in `factory.queue_intervals` and the incidents that went down again with another Issue's merge in between.
+- **NL82 Steps parked on a lock hold the cores of one, not of all (2026-12-22).** From 21:57Z to 22:39Z the mini ran at load 5 to 20
+  with 5 to 11 steps waiting: six of the seven slots were wrapped `make check` and `swift test` runs at 1 MiB, each waiting for the
+  host's Apple lock, and their learned cores filled the 12. The step that held the lock waited for cores, so only a 30 minute
+  lock timeout moved the line. Decided: a step a minute into its run that holds under 32 MiB is parked, and of the parked ones
+  only the largest need in cores and in memory still to grow counts, because a lock wakes one at a time. The slot itself stays
+  taken and counted. Not chosen: reading each step's CPU, which needs a new field from the CLI and a column. A step whose
+  sleepers all wake at once can pass the cores fit for a minute; the load rule and the memory pressure still hold. Revert:
+  the one commit. Count after a week: the `cores` share in `factory.slot_waits` while the load is under 20.

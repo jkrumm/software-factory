@@ -14,7 +14,7 @@ import {
 } from '../../src/domains/capacity/host.ts'
 import { hostRule, planningSettings } from '../../src/app/planning-settings.ts'
 import { laneRoom } from '../../src/domains/capacity/lanes.ts'
-import { growthMib, learnedPeakMib } from '../../src/domains/capacity/costs.ts'
+import { growthMib, heldNeeds, isParked, learnedPeakMib } from '../../src/domains/capacity/costs.ts'
 import {
   FRESH_STEP_MS,
   releaseSlot,
@@ -1244,6 +1244,32 @@ describe('test slots', () => {
         { name: 'a', rssMib: null },
       ]
       expect(growthMib(holders, learned)).toBe(5000 + 8000)
+    })
+
+    test('a step a minute into its run that holds almost nothing is parked; a starting, unread or working one is not', () => {
+      const holder = (ageMs: number, rssMib: number | null) => ({ grantedAt: new Date(now.getTime() - ageMs), rssMib })
+      expect(isParked(holder(60_000, 1), now)).toBe(true)
+      expect(isParked(holder(59_000, 1), now)).toBe(false)
+      expect(isParked(holder(60_000, 32), now)).toBe(false)
+      expect(isParked(holder(60_000, null), now)).toBe(false)
+      expect(isParked({ grantedAt: null, rssMib: 1 }, now)).toBe(false)
+    })
+
+    test('of the parked steps the largest alone is held against the host, each figure on its own', () => {
+      const step = (id: string, cores: number, growth: number, parked: boolean) => ({
+        id,
+        cores,
+        growthMib: growth,
+        parked,
+      })
+      const working = [step('a', 2, 1000, false), step('b', 3, 500, false)]
+      expect(heldNeeds([])).toEqual([])
+      expect(heldNeeds(working)).toEqual(working)
+      expect(heldNeeds([step('a', 1, 100, false), step('b', 3, 500, true), step('c', 2, 4000, true)])).toEqual([
+        step('a', 1, 100, false),
+        step('b', 3, 0, true),
+        step('c', 0, 4000, true),
+      ])
     })
   })
 

@@ -39,6 +39,8 @@ test('follow prints the hello and a filed Issue, and SIGTERM ends it with exit 0
   const reader = proc.stdout.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  // kept across turns: a read dropped when the sleep wins would take the next line with it, and a slow start loses the hello
+  let reading = reader.read()
   const next = async (match: (event: string) => boolean): Promise<void> => {
     const deadline = Date.now() + patient(15_000)
     for (;;) {
@@ -51,8 +53,9 @@ test('follow prints the hello and a filed Issue, and SIGTERM ends it with exit 0
         continue
       }
       if (Date.now() > deadline) throw new Error(`no matching line; got ${JSON.stringify(lines)}`)
-      const chunk = await Promise.race([reader.read(), Bun.sleep(500).then(() => null)])
+      const chunk = await Promise.race([reading, Bun.sleep(500).then(() => null)])
       if (chunk === null) continue
+      reading = reader.read()
       if (chunk.done) throw new Error(`follow ended early; got ${JSON.stringify(lines)}`)
       buffer += decoder.decode(chunk.value, { stream: true })
     }
