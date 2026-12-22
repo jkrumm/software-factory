@@ -80,7 +80,14 @@ const pct = (n: number | null) => (n === null ? '?' : `${Math.round(n * 10) / 10
 function closedWhy(
   code: (typeof CLOSED_CODES)[number],
   x: Sample | undefined,
-  a: { ceiling: number; model?: string | null; mode?: string; blocked?: string | null },
+  a: {
+    ceiling: number
+    model?: string | null
+    mode?: string
+    blocked?: string | null
+    /** the refusal that marked it out, as a short local time; null: the mark names none */
+    refusedAt?: string | null
+  },
 ): string {
   switch (code) {
     case 'disabled':
@@ -98,7 +105,7 @@ function closedWhy(
     case 'weekly-ceiling':
       return `weekly at ${pct(x?.w ?? null)} %, at its ceiling of ${a.ceiling} %${a.mode === 'drain' ? ' (drain)' : ''}`
     case 'exhausted':
-      return 'a limit hit marked it out until the window resets'
+      return `a limit hit${a.refusedAt ? ` at ${a.refusedAt}` : ''} marked it out until the window resets; the next quota answer ends it if it was wrong`
     case 'reserve-budget':
       return `holding the unused ${a.model ?? 'model'} allowance: weekly plus the allowance is at its ceiling of ${a.ceiling} %`
   }
@@ -204,6 +211,7 @@ export function buildStatus(i: StatusInput): Status {
       model: view.mode.for ?? null,
       mode: view.mode.kind,
       blocked: cache.blocked?.[id]?.detail ?? null,
+      refusedAt: cache.exhausted_at?.[id] ? shortTime(iso(cache.exhausted_at[id]), nowMs) : null,
     }
     const why = (code: (typeof CLOSED_CODES)[number]) => closedWhy(code, x, ctx)
     const until = cache.exhausted[id]

@@ -34,6 +34,7 @@ import {
   SeatsModel,
   MachineModel,
   MachinesModel,
+  MachineUseModel,
   MarkList,
   type MarkListState,
   NeedsModel,
@@ -203,6 +204,8 @@ export const fetchAccounts = (signal?: AbortSignal) => getJson('/v1/accounts', A
 export const fetchMachine = (signal?: AbortSignal) => getJson('/v1/machine', MachineModel, signal)
 /** Every machine that runs work, the mini first (`GET /v1/machines`). */
 export const fetchMachines = (signal?: AbortSignal) => getJson('/v1/machines', MachinesModel, signal)
+export const fetchMachineUse = (hours: number, signal?: AbortSignal) =>
+  getJson(`/v1/machine-use?hours=${hours}`, MachineUseModel, signal)
 /** Issue cards, newest activity first: every one, open and closed, for the command palette (`all`, 550 KB at 500 Issues); only the open ones (a twentieth of that) for a title lookup. */
 export const fetchIssueCards = (signal?: AbortSignal, scope: 'all' | 'open' = 'all') =>
   getJson(`/v1/issues?state=${scope}&limit=500`, ReadIssueCards, signal, POLL_HEADERS)

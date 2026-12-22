@@ -12,9 +12,11 @@ below say whether the factory gets better.
    (`?account=`).
 2. Projects: the projects that need a look (`docs/design/projects.md`), the worst first, each line with its Issues left, hygiene
    and production; the clean ones are one folded line.
-3. Machines: the likely limit in a line; each machine as available, constrained or off (the MacBook with its last contact)
-   beside the mini's CPU and memory together; closed folds with the host over time, the queue over time, the queue's
-   reasons, the cost and the capacity loop. The window (24 h, 7 d, 14 d) is in the section's head.
+3. Machines: one sentence with each machine's share of the test work and the likely limit in a line, then three parts
+   over the window (24 h, 7 d, 14 d, in the section's head): who does the work (a row a machine; the MacBook says in use,
+   idle, away or off), CPU hours by machine stacked over time with a strip per other machine for when it was away, and
+   what still runs on the mini by cause, each with its largest steps in a fold. Closed folds hold the host over time (with
+   the mini's CPU and memory together), the queue over time, the queue's reasons, the cost and the capacity loop.
 4. Targets: the six KPIs against their targets, compact, with the window (7, 30, 90 days) in the section's head; the seats,
    finders and judges in a closed fold.
 5. Agents: one row per loop and team member that filed in the last 14 days (filed, shipped, dropped, still open, noise,
@@ -25,7 +27,8 @@ below say whether the factory gets better.
 Friction and Team stand side by side where the container is wide. No figure of pace appears anywhere on the page.
 
 **Data lines.** Accounts: row = account; week used against 100, login end, likely full (range of two paces), reset.
-Machines: row = machine; CPU, memory, load, steps; reference = ceiling. KPIs: row = KPI; value against its target over the
+Machines: row = machine; steps now of slots, CPU hours and share, red runs. The chart: row = hour or day; CPU hours per
+machine, which add up. KPIs: row = KPI; value against its target over the
 window. Agents: row = agent; filed against what shipped. Friction: row = kind; count against the window before.
 
 **States.** Each section takes its own query's phase; a slow read holds up no other part. A detail with no rows says why.

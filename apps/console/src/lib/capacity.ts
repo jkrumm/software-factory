@@ -27,44 +27,10 @@ export const STATE_TONES: Record<ResourceState, 'good' | 'warn' | 'neutral'> = {
   off: 'neutral',
 }
 
-const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
-
-/** What a machine's state means for the work, short enough to stand whole on a phone's row. */
-export function machineMeaning(machine: MachineEntry): string {
-  const waiting = machine.steps.waiting.length
-  if (machine.role === 'factory') return machine.state === 'available' ? 'Takes new work.' : 'New work waits.'
-  if (machine.state === 'off') {
-    return waiting === 0 ? 'No step goes there.' : `${plural(waiting, 'step waits', 'steps wait')} for it.`
-  }
-  return machine.state === 'available' ? 'Takes test steps.' : 'Takes fewer steps.'
-}
-
 /** CPU busy as drawn: the sampler reads a hair over a whole host now and then, and busy is never more than all of it. */
 export const busyPct = (value: number | null): number | null => (value === null ? null : Math.min(value, 100))
 
 export const pctWords = (value: number | null): string => (value === null ? '–' : `${Math.round(value)} %`)
-
-/**
- * The two lines at a machine's row end, kept short so the row's words stand whole on a phone: the mini's load against
- * its ceiling (its running steps only where no ceiling is read), a step host's CPU and memory, the MacBook's (and an off host's) last contact.
- */
-export function machineFigure(machine: MachineEntry, contact: string): { value: string; detail: string } {
-  if (machine.role === 'factory') {
-    const load = machine.load === null ? null : Math.round(machine.load * 10) / 10
-    return {
-      value: load === null ? '–' : `load ${load}`,
-      detail:
-        machine.loadCeiling === null
-          ? plural(machine.steps.running.length, 'step', 'steps')
-          : `of ${machine.loadCeiling}`,
-    }
-  }
-  if (machine.role === 'runner-mode' || machine.state === 'off') return { value: contact, detail: 'last contact' }
-  return {
-    value: `CPU ${pctWords(busyPct(machine.usage.cpuBusyPct))}`,
-    detail: `mem ${pctWords(machine.usage.memoryUsedPct)}`,
-  }
-}
 
 /** Why a machine is not simply available, whole: each constrained or off machine's reason. */
 export function resourceReasons(machines: readonly MachineEntry[]): { label: string; value: string }[] {

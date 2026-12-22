@@ -1438,7 +1438,14 @@ export const MachineUseModel = z
     /** CPU hours per machine by the hour a run ended in (24 h), or the UTC day (longer) */
     series: z.strictObject({
       bucket: z.enum(['hour', 'day']),
-      points: z.array(z.strictObject({ at, cpuHours: z.record(z.string(), z.number()) })),
+      points: z.array(
+        z.strictObject({
+          at,
+          cpuHours: z.record(z.string(), z.number()),
+          /** `away`: it offered a slot in fewer than half of the recorded minutes; `unrecorded`: no minute was recorded */
+          states: z.record(z.string(), z.enum(['there', 'away', 'unrecorded'])),
+        }),
+      ),
     }),
     /** what stayed on the mini, by cause, most CPU hours first; the steps with the most CPU hours in each, five at most */
     miniCauses: z.array(
@@ -1488,6 +1495,8 @@ export const MachineEntry = z
     }),
     /** when it last answered; null: never read */
     lastContactAt: at.nullable(),
+    /** the MacBook's runner mode only: serving and in use or idle, away from home, or off; null for any other machine */
+    presence: z.enum(['in_use', 'idle', 'away', 'off']).nullable(),
   })
   .meta({ id: 'MachineEntry' })
 export type MachineEntry = z.infer<typeof MachineEntry>

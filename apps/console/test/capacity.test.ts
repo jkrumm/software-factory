@@ -1,15 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { AccountRow, MachineEntry, PulseModel } from '@software-factory/contract'
-import {
-  fullRange,
-  limitHeadline,
-  machineFigure,
-  machineMeaning,
-  resourceReasons,
-  weekTone,
-  miniSeries,
-  routingWords,
-} from '../src/lib/capacity.ts'
+import { fullRange, limitHeadline, resourceReasons, weekTone, miniSeries, routingWords } from '../src/lib/capacity.ts'
 
 const NOW = new Date('2026-12-04T12:00:00Z')
 
@@ -24,24 +15,8 @@ const machine = (patch: Partial<MachineEntry> = {}): MachineEntry => ({
   swapUsedPct: 4,
   steps: { running: [], waiting: [], slots: null },
   lastContactAt: NOW.toISOString(),
+  presence: null,
   ...patch,
-})
-
-describe('a machine as a resource', () => {
-  test('the factory host says whether new work waits', () => {
-    expect(machineMeaning(machine({ role: 'factory' }))).toBe('Takes new work.')
-    expect(
-      machineMeaning(machine({ role: 'factory', state: 'constrained', reason: 'load 40 is over its ceiling of 36' })),
-    ).toBe('New work waits.')
-  })
-  test('an off host says whether anything waits for it', () => {
-    expect(machineMeaning(machine({ role: 'runner-mode', state: 'off', reason: 'no answer for 40 min' }))).toBe(
-      'No step goes there.',
-    )
-    expect(
-      machineMeaning(machine({ state: 'off', reason: null, steps: { running: [], waiting: ['a'], slots: 0 } })),
-    ).toBe('1 step waits for it.')
-  })
 })
 
 const lane = (open: boolean, position: number | null, why: string | null = null) => ({
@@ -60,18 +35,6 @@ const account = (id: string, open: boolean): AccountRow =>
     lanes: { bulk: lane(open, open ? 1 : null, open ? null : 'weekly window full') },
     closed: null,
   }) as unknown as AccountRow
-
-test('a machine row ends in two short lines', () => {
-  expect(machineFigure(machine({ role: 'factory', load: 27.24, loadCeiling: 36 }), 'now')).toEqual({
-    value: 'load 27.2',
-    detail: 'of 36',
-  })
-  expect(machineFigure(machine(), 'now')).toEqual({ value: 'CPU 3 %', detail: 'mem 17 %' })
-  expect(machineFigure(machine({ role: 'runner-mode' }), '4 min ago')).toEqual({
-    value: '4 min ago',
-    detail: 'last contact',
-  })
-})
 
 describe('the subscriptions as a resource', () => {
   test('a machine names its reason when it is not available', () => {
