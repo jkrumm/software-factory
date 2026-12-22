@@ -478,6 +478,8 @@ export async function touchSlot(
     // the instant against the ceiling. A slot beyond the base reads the instant too, with the fresh grants (`slots.ts`).
     const trip = loadTrip(hostSamples, deps.loadCeiling, now, loadNow)
     const aimed = Math.max(1, (await capacity.slotAim())?.target ?? deps.slots)
+    // The base slots are for steps that work: those parked on a lock take one of them together, as they do in `heldNeeds`.
+    const baseSlots = Math.min(deps.slots, aimed) + Math.max(0, parkedSteps - 1)
     // The mini's load gate as a step asking now would meet it. A free slot whose load gate holds the step is not free: the
     // placement counts the mini short and its wait as the gate's current estimate (the load waits of the last minutes).
     const loadOk = trip === null ? loadNow !== null && loadNow <= deps.loadCeiling : !trip.tripped
@@ -485,7 +487,7 @@ export async function touchSlot(
     const freshOnMini = grantedWithin(miniHolders, FRESH_STEP_MS, now)
     const loadGated = loadGateOver({
       holders: miniHolders.length,
-      base: Math.min(deps.slots, aimed),
+      base: baseSlots,
       tripped: trip?.tripped === true,
       loadOk,
       // the reading `decide` compares: rounded to a tenth
@@ -589,7 +591,7 @@ export async function touchSlot(
           {
             id: input.id,
             name: input.name,
-            slots: Math.min(deps.slots, aimed),
+            slots: baseSlots,
             runMs,
             cwd: input.cwd,
             rssMib: input.rssMib,
