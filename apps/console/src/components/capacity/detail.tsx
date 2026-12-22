@@ -711,12 +711,22 @@ function Detail({ title, count, children }: { title: string; count?: number; chi
 }
 
 /** Everything behind the page's answers: the host over time, the queue, the cost, the capacity loop and its findings. */
-export function Details({ model, loop }: { model: Model; loop: CapacityLoopModel | undefined }) {
+export function Details({
+  model,
+  loop,
+  mini,
+}: {
+  model: Model
+  loop: CapacityLoopModel | undefined
+  /** The mini's CPU and memory together. */
+  mini: ReactNode
+}) {
   return (
     <Section title="History and cost">
       <div className="grid gap-2">
         <Detail title="Host history">
           <p className="text-sm text-muted-foreground">{model.answers.host.sentence}</p>
+          {mini}
           <Timeline model={model} />
           <Processes model={model} />
         </Detail>

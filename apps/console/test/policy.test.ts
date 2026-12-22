@@ -99,7 +99,7 @@ describe('affected', () => {
   })
 
   test('the readings the stream does not carry are not pushed, so no change can refetch them', () => {
-    for (const root of ['accounts', 'machine', 'machines', 'since', 'project-setup', 'host']) {
+    for (const root of ['accounts', 'machine', 'machines', 'machine-use', 'since', 'project-setup', 'host']) {
       expect(STREAM_ROOTS).not.toContain(root)
     }
   })

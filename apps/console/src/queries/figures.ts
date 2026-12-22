@@ -8,6 +8,7 @@ import {
   fetchJudgments,
   fetchKpis,
   fetchMachines,
+  fetchMachineUse,
   fetchSeats,
   fetchThroughput,
 } from '@/lib/api'
@@ -49,6 +50,17 @@ const throughputQuery = (hours: number) =>
 
 export function useThroughput(hours: number) {
   return useQuery(throughputQuery(hours))
+}
+
+/** Each machine's share of the test work over the last `hours` hours, and why work stayed on the mini. */
+const machineUseQuery = (hours: number) =>
+  liveQuery(
+    queryOptions({ queryKey: ['machine-use', hours], queryFn: ({ signal }) => fetchMachineUse(hours, signal) }),
+    polled,
+  )
+
+export function useMachineUse(hours: number) {
+  return useQuery(machineUseQuery(hours))
 }
 
 /** The friction counts of the last `days` days. */

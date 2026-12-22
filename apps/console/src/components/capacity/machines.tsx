@@ -26,7 +26,7 @@ export function MiniChart({ query }: { query: UseQueryResult<ThroughputModel> })
         unit: 'CPU busy',
         period: `memory ${pctWords(memory)} now`,
       }}
-      empty={points.length === 0 ? { cause: 'The host loop recorded no minute in this window.' } : null}
+      empty={{ cause: 'The host loop recorded no minute in this window.', when: () => points.length === 0 }}
       chart={(box) => (
         <Lines
           label="CPU busy and memory used on the mini, percent"

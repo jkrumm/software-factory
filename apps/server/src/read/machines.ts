@@ -55,6 +55,14 @@ const pct = (part: number, whole: number): number | null => (whole > 0 ? round((
 const miniPressure = (level: number | null): Pressure =>
   level === 1 ? 'normal' : level === 2 ? 'warning' : level === 4 ? 'critical' : null
 
+/** The MacBook's word: its runner status names the reason it serves nothing, and `in-use` when he works on it. */
+function presenceOf(offer: RemoteProbeAnswer['offer']): MachineEntry['presence'] {
+  if (!offer) return 'idle'
+  const reasons = offer.reasons ?? []
+  if (!offer.serving) return reasons.includes('away') ? 'away' : 'off'
+  return offer.why.includes('in-use') ? 'in_use' : 'idle'
+}
+
 /** The words for the lines a running machine is over; none: available. */
 function judged(input: { load: number | null; ceiling: number | null; pressure: Pressure; more?: string | null }) {
   const { load, ceiling, pressure } = input
@@ -84,6 +92,7 @@ function stepHostEntry(input: {
     name: host.name,
     role: host.kind === 'runner-mode' ? ('runner-mode' as const) : ('step-host' as const),
     lastContactAt: last?.toISOString() ?? null,
+    presence: host.kind === 'runner-mode' ? ('off' as const) : null,
   }
   const offered = answer?.offer?.offered ?? null
   const blank = {
@@ -100,7 +109,12 @@ function stepHostEntry(input: {
   if (age > MACHINE_SEEN_MS) return { ...blank, reason: `no answer for ${Math.round(age / 60_000)} min` }
   // a host that says it does not serve gives no figures of its load: the reading beside that word is a placeholder
   if (answer.offer && !answer.offer.serving)
-    return { ...blank, reason: `not serving steps: ${answer.offer.why}`, steps: { ...steps, slots: 0 } }
+    return {
+      ...blank,
+      presence: host.kind === 'runner-mode' ? presenceOf(answer.offer) : null,
+      reason: `not serving steps: ${answer.offer.why}`,
+      steps: { ...steps, slots: 0 },
+    }
   const { reading } = answer
   const stall = reading.memoryPressure
   // the MacBook's line is 0 or 100 (its kernel at critical): below that it says nothing of normal against warning
@@ -116,6 +130,7 @@ function stepHostEntry(input: {
           : 'normal'
   return {
     ...base,
+    presence: host.kind === 'runner-mode' ? presenceOf(answer.offer) : null,
     ...judged({
       load: reading.load1,
       ceiling: reading.cores,
@@ -199,6 +214,7 @@ export async function readMachines(
     steps: { ...stepsOn(MINI), slots: miniSlots },
     // this process answering is its contact
     lastContactAt: now.toISOString(),
+    presence: null,
   }
   return {
     at: now.toISOString(),

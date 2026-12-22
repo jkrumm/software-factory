@@ -237,7 +237,7 @@ export function machineUseReader() {
         hours,
         from: from.toISOString(),
         machines,
-        series: seriesOf(runs, names, from, now, hours),
+        series: seriesOf(runs, samples, names, from, now, hours),
         miniCauses: causesOf(runs, input.open),
       }
     })
@@ -245,6 +245,7 @@ export function machineUseReader() {
 
 function seriesOf(
   runs: readonly Run[],
+  samples: readonly z.infer<typeof Sample>[],
   names: readonly string[],
   from: Date,
   now: Date,
@@ -258,11 +259,26 @@ function seriesOf(
     const point = sums.get(Math.floor(run.end / size) * size)
     point?.set(run.host, (point.get(run.host) ?? 0) + (run.cpuSeconds ?? 0))
   }
+  // recorded and offering minutes of each machine in each bucket
+  const minutes = new Map<string, { all: number; offering: number }>()
+  for (const sample of samples) {
+    const key = `${Math.floor(sample.at.getTime() / size) * size} ${sample.host}`
+    const sum = minutes.get(key) ?? { all: 0, offering: 0 }
+    sum.all++
+    if (sample.offering) sum.offering++
+    minutes.set(key, sum)
+  }
+  const stateOf = (t: number, name: string) => {
+    const sum = minutes.get(`${t} ${name}`)
+    if (!sum) return 'unrecorded' as const
+    return sum.offering * 2 >= sum.all ? ('there' as const) : ('away' as const)
+  }
   return {
     bucket,
     points: [...sums].map(([t, sum]) => ({
       at: new Date(t).toISOString(),
       cpuHours: Object.fromEntries(names.map((name) => [name, cpuHoursOf(sum.get(name) ?? 0)])),
+      states: Object.fromEntries(names.map((name) => [name, stateOf(t, name)])),
     })),
   }
 }

@@ -146,6 +146,17 @@ test('a host that does not serve is off with its own words; one never asked keep
   ])
 })
 
+test('the MacBook is in use, idle, away or off by its runner status; a server host has no such word', async () => {
+  const mac = (offer: { serving: boolean; offered: number; why: string; reasons?: string[] }) =>
+    host({ name: 'macbook', kind: 'runner-mode', answer: { ...answer(ago(0)), offer } })
+  const word = async (offer: Parameters<typeof mac>[0]) => (await read([mac(offer)])).machines[1]?.presence
+  expect(await word({ serving: true, offered: 1, why: 'offers 1, in-use' })).toBe('in_use')
+  expect(await word({ serving: true, offered: 4, why: 'offers 4, idle' })).toBe('idle')
+  expect(await word({ serving: false, offered: 0, why: 'off (away)', reasons: ['away'] })).toBe('away')
+  expect(await word({ serving: false, offered: 0, why: 'off (battery)', reasons: ['battery'] })).toBe('off')
+  expect((await read([host({})])).machines[1]?.presence).toBeNull()
+})
+
 test('anyone but the owner reads no work step by its name', async () => {
   await slot('a', 'app unit', null, 1)
   await slot('b', 'hidden unit', null, null)

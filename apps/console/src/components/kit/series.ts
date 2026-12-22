@@ -1,4 +1,4 @@
-import { BASALT } from 'basalt-ui/tokens'
+import { alpha, BASALT } from 'basalt-ui/tokens'
 import tokens from '@/basalt.tokens'
 
 /** A token reference as a chart's series colour: the variable already follows the scheme. */
@@ -10,5 +10,7 @@ export const SERIES = {
   quiet: token(BASALT.inkMuted),
   ink: token(BASALT.ink),
   faint: token(BASALT.inkFaint),
+  /** nothing was measured: a band barely there */
+  blank: token(alpha(BASALT.inkMuted, 0.18)),
   warn: token(BASALT.warn),
 }

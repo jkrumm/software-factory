@@ -11,6 +11,7 @@ import { limitHeadline, STATE_WORDS } from '../../apps/console/src/lib/capacity.
 import { classRows, hoursWords, mibWords, windowName } from '../../apps/console/src/lib/throughput.ts'
 import { expect, test } from './fixtures.ts'
 import { expectAbout } from './hints.ts'
+import { machinesFixture, serveMachines } from './machines-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 
@@ -45,7 +46,7 @@ for (const viewport of [
       await page.goto('/factory')
       await settled(page)
       await expect(page.getByTestId('factory-limit')).toBeVisible()
-      await expect(page.getByRole('heading', { name: 'mini: CPU and memory', level: 3 })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'CPU hours by machine', level: 3 })).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Accounts', level: 2 })).toBeVisible()
       expect(await page.evaluate(OVERHANG)).toEqual([])
       await page.screenshot({
@@ -59,28 +60,11 @@ for (const viewport of [
 
 test('busy machines cut no row text on a phone, and say why under the list', async ({ page }) => {
   const reason = 'memory pressure is warning, and the swapout rate is over its ceiling'
-  const entry = (name: string, role: string, state: string, why: string | null) => ({
-    name,
-    role,
-    state,
-    reason: why,
-    usage: { cpuBusyPct: 100, memoryUsedPct: 100, memoryPressure: 'warning' },
-    load: 127.2,
-    loadCeiling: 36,
-    swapUsedPct: 12,
-    steps: { running: [], waiting: ['a step'], slots: 4 },
-    lastContactAt: new Date(Date.now() - 40 * 60_000).toISOString(),
-  })
+  const busy = machinesFixture()
+  await serveMachines(page)
   await page.route('**/v1/machines', (route) =>
     route.fulfill({
-      json: {
-        at: new Date().toISOString(),
-        machines: [
-          entry('mini', 'factory', 'constrained', reason),
-          entry('vps', 'step-host', 'constrained', 'load 14 is over its ceiling of 12'),
-          entry('macbook', 'runner-mode', 'off', 'no answer for 40 min'),
-        ],
-      },
+      json: { ...busy, machines: busy.machines.map((m) => ({ ...m, state: 'constrained', reason })) },
     }),
   )
   await page.setViewportSize({ width: 390, height: 844 })
@@ -91,23 +75,99 @@ test('busy machines cut no row text on a phone, and say why under the list', asy
     `[...document.querySelectorAll('[data-slot="row-list-label"], [data-slot="row-list-detail"], [data-slot="row-list-value"]')].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent)`,
   )
   expect(cut).toEqual([])
-  await page.screenshot({ path: join(OUT, 'factory-390-busy.png'), animations: 'disabled' })
 })
 
-test('each resource says available, constrained or off, and the likely limit is the pulse’s', async ({
+const card = (page: Page, name: string) =>
+  page.locator('[data-slot="card"]').filter({ has: page.getByRole('heading', { name, level: 3 }) })
+
+test('three machines: the shares, the rows, the away stretch and what stays on the mini, all in the window', async ({
   page,
-  apiUrl,
 }) => {
+  await serveMachines(page)
+  await page.goto('/factory')
+  await settled(page)
+  const shares = page.getByTestId('factory-shares')
+  await expect(shares).toHaveText('Over 24 hours the mini did 60 % of the test work, vps 30 % and macbook 10 %.')
+  const rows = card(page, 'Who does the work')
+  await expect(rows).toContainText('2/6 steps · 1 red run')
+  await expect(rows).toContainText('Away')
+  await expect(rows).toContainText('seen 3 h ago')
+  await expect(rows).toContainText('60 % share')
+  await expect(page.getByTestId('away-macbook')).toContainText('macbook: when it took steps')
+  await expect(page.getByTestId('away-macbook')).toContainText('Away, off or full')
+  await expect(card(page, 'CPU hours by machine')).toContainText('over 24 hours')
+  const stays = card(page, 'Still on the mini')
+  await expect(stays).toContainText('Needs something only the mini has')
+  await page.getByRole('button', { name: /^Largest steps of each/ }).click()
+  await expect(page.getByText('argo e2e')).toBeVisible()
+  await controls(page).getByRole('button', { name: '7 days', exact: true }).click()
+  await expect(shares).toContainText('the mini did 72 % of the test work')
+  await expect(rows).toContainText('72 % share')
+  await expect(card(page, 'CPU hours by machine')).toContainText('over 7 days')
+  await expect(stays).toContainText('CPU over 7 days')
+  expect(await page.locator('main').innerText()).not.toMatch(/placement|\bbench\b|slot aim/i)
+})
+
+for (const viewport of [
+  { width: 1800, height: 1200 },
+  { width: 1180, height: 820 },
+  { width: 390, height: 844 },
+]) {
+  for (const scheme of ['dark', 'light'] as const) {
+    test(`the machines of three read inside ${viewport.width}x${viewport.height}, ${scheme}`, async ({ page }) => {
+      await serveMachines(page)
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.setViewportSize(viewport)
+      await page.goto('/factory?hours=7d')
+      await settled(page)
+      expect(await page.evaluate(OVERHANG)).toEqual([])
+      const section = page
+        .locator('[data-slot="section"]')
+        .filter({ has: page.getByRole('heading', { name: 'Machines', level: 2 }) })
+        .first()
+      await section.screenshot({ path: join(OUT, `machines-${viewport.width}-${scheme}.png`), animations: 'disabled' })
+    })
+  }
+}
+
+test('the machine reads say when they are empty and when they failed', async ({ page }) => {
+  await serveMachines(page)
+  await page.route('**/v1/machine-use?**', (route) =>
+    route.fulfill({
+      json: {
+        at: new Date().toISOString(),
+        hours: 24,
+        from: new Date().toISOString(),
+        machines: [],
+        series: { bucket: 'hour', points: [] },
+        miniCauses: [],
+      },
+    }),
+  )
+  await page.goto('/factory')
+  await settled(page)
+  await expect(page.getByTestId('factory-shares')).toHaveText('Over 24 hours no test work was measured.')
+  await expect(card(page, 'CPU hours by machine')).toContainText('No step ran in this window.')
+  await expect(page.getByRole('main')).toContainText('No step ran on the mini in this window.')
+  await page.route('**/v1/machine-use?**', (route) => route.fulfill({ status: 500, json: {} }))
+  // the snapshot of the empty answer would stand in for the failed one
+  await page.addInitScript(() => localStorage.clear())
+  await page.reload()
+  // the cards of one read share its Retry; each says it failed
+  for (const name of ['Who does the work', 'CPU hours by machine', 'Still on the mini'])
+    await expect(page.getByText(`Could not load ${name}.`)).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('main').getByRole('button', { name: /retry/i }).first()).toBeVisible()
+})
+
+test('each machine says its state, and the likely limit is the pulse’s', async ({ page, apiUrl }) => {
   const machines = await api<MachinesModel>(apiUrl, '/v1/machines')
   const pulse = await api<PulseModel>(apiUrl, '/v1/pulse')
   await page.goto('/factory')
   await settled(page)
-  const resources = page
-    .locator('[data-slot="card"]')
-    .filter({ has: page.getByRole('heading', { name: 'Availability', level: 3 }) })
+  const rows = card(page, 'Who does the work')
   for (const machine of machines.machines) {
-    await expect(resources).toContainText(machine.name)
-    await expect(resources).toContainText(STATE_WORDS[machine.state])
+    await expect(rows).toContainText(machine.name)
+    await expect(rows).toContainText(STATE_WORDS[machine.state])
   }
   await expect(page.getByRole('main')).toContainText(limitHeadline(pulse.limit))
   expect(await page.locator('main').innerText()).not.toMatch(/issue_\d+|lead-\d+/)
@@ -120,6 +180,7 @@ test('the host detail holds the five charts and the largest processes, and opens
   const model = await read(apiUrl, 24)
   await page.goto('/factory')
   await open(page, /^Host history/)
+  await expect(page.getByRole('heading', { name: 'mini: CPU and memory', level: 3 })).toBeVisible()
   for (const name of ['CPU busy', 'Memory used', 'Swap used', 'Memory pressure', 'Load average'])
     await expect(page.getByRole('img', { name: new RegExp(`^${name}.*, last \\d+ h$`) })).toBeVisible()
   const processes = table(page, 'Notable processes')
