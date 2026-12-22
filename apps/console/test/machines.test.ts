@@ -38,7 +38,7 @@ describe('who does the work', () => {
     expect(rows(machine({}))[0]).toMatchObject({
       detail: '1 of 4 steps now · 2 red runs',
       status: { label: 'Available' },
-      value: '12 h CPU',
+      value: '12.3 h CPU',
       valueDetail: '72 % share',
     })
   })
