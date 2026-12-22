@@ -31,18 +31,43 @@ export const machineColor = (index: number) => tokens.series.console[COLORS[inde
 
 export const totalCpuHours = (model: MachineUseModel): number => model.machines.reduce((sum, m) => sum + m.cpuHours, 0)
 
-/** "Over 7 days the mini did 72 % of the test work, vps 20 % and macbook 8 %." */
-export function shareSentence(model: MachineUseModel): string {
+/** The owner's words for the machines: the one place a machine gets its name on screen. */
+const OWNER_WORDS: Partial<Record<string, string>> = { mini: 'mini', vps: 'VPS' }
+const MACBOOK = 'MacBook'
+const KNOWN_WORDS = new Set([...Object.values(OWNER_WORDS), MACBOOK])
+
+/**
+ * What a machine is called on screen. The one in runner mode (it alone has a presence) is his MacBook, whatever the
+ * settings call it; a machine neither rule knows keeps its own name.
+ */
+export function machineWords(machines: readonly MachineEntry[] = []): (name: string) => string {
+  const macbooks = new Set(machines.filter((m) => m.presence !== null).map((m) => m.name))
+  return (name) => (macbooks.has(name) ? MACBOOK : (OWNER_WORDS[name] ?? name))
+}
+
+/** "Over 7 days the mini did 72 % of the test work, the VPS 20 % and the MacBook 8 %." */
+export function shareSentence(model: MachineUseModel, word: (name: string) => string): string {
   const over = `Over ${windowName(model.hours)}`
   const parts = model.machines
     .filter((m) => m.cpuSharePct !== null)
-    .map((m) => ({ name: m.name === 'mini' ? 'the mini' : m.name, share: `${Math.round(m.cpuSharePct ?? 0)} %` }))
+    .map((m) => {
+      const name = word(m.name)
+      return { name: KNOWN_WORDS.has(name) ? `the ${name}` : name, share: `${Math.round(m.cpuSharePct ?? 0)} %` }
+    })
   const [first, ...rest] = parts
   if (!first) return `${over} no test work was measured.`
   const tail = rest.map((p) => `${p.name} ${p.share}`)
   const last = tail.pop()
   const others = last === undefined ? '' : tail.length === 0 ? ` and ${last}` : `, ${tail.join(', ')} and ${last}`
   return `${over} ${first.name} did ${first.share} of the test work${others}.`
+}
+
+/** Why a machine is not simply available, whole: each constrained or off machine's reason. */
+export function resourceReasons(machines: readonly MachineEntry[]): { label: string; value: string }[] {
+  const word = machineWords(machines)
+  return machines.flatMap((m) =>
+    m.state === 'available' || m.reason === null ? [] : [{ label: word(m.name), value: m.reason }],
+  )
 }
 
 export interface WorkRow {
@@ -68,6 +93,7 @@ export function workRows(
   use: MachineUseModel | undefined,
   ago: (at: string) => string,
 ): WorkRow[] {
+  const word = machineWords(machines.machines)
   return machines.machines.map((machine) => {
     const own: MachineUse | undefined = use?.machines.find((m) => m.name === machine.name)
     const { running, slots } = machine.steps
@@ -81,7 +107,7 @@ export function workRows(
     const failed = own === undefined ? null : `${own.redRuns} red ${own.redRuns === 1 ? 'run' : 'runs'}`
     return {
       key: machine.name,
-      label: machine.name,
+      label: word(machine.name),
       detail: [gone ? seen : steps, failed].filter((part) => part !== null).join(' · '),
       status: statusOf(machine),
       value: own === undefined ? '–' : `${hoursWords(own.cpuHours)} CPU`,

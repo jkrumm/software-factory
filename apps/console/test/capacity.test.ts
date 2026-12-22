@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AccountRow, MachineEntry, PulseModel } from '@software-factory/contract'
-import { fullRange, limitHeadline, resourceReasons, weekTone, miniSeries, routingWords } from '../src/lib/capacity.ts'
+import { fullRange, limitHeadline, weekTone, miniSeries, routingWords } from '../src/lib/capacity.ts'
+import { resourceReasons } from '../src/lib/machines.ts'
 
 const NOW = new Date('2026-12-04T12:00:00Z')
 
@@ -39,7 +40,7 @@ const account = (id: string, open: boolean): AccountRow =>
 describe('the subscriptions as a resource', () => {
   test('a machine names its reason when it is not available', () => {
     expect(resourceReasons([machine({ state: 'constrained', reason: 'memory pressure is warning' })])).toEqual([
-      { label: 'vps', value: 'memory pressure is warning' },
+      { label: 'VPS', value: 'memory pressure is warning' },
     ])
     expect(resourceReasons([machine()])).toEqual([])
   })

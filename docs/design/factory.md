@@ -10,13 +10,14 @@ below say whether the factory gets better.
 1. Accounts: one row per account (week used, when its login ends, likely full as a range, reset, routing, Fill first and
    Pause). A row opens its detail (logins, limits, lanes, last resets, all four intents) in a sheet; the URL names it
    (`?account=`).
-2. Projects: the projects that need a look (`docs/design/projects.md`), the worst first, each line with its Issues left, hygiene
-   and production; the clean ones are one folded line.
-3. Machines: one sentence with each machine's share of the test work and the likely limit in a line, then three parts
+2. Machines: one sentence with each machine's share of the test work and the likely limit in a line, then three parts
    over the window (24 h, 7 d, 14 d, in the section's head): who does the work (a row a machine; the MacBook says in use,
    idle, away or off), CPU hours by machine stacked over time with a strip per other machine for when it was away, and
-   what stays on the mini by cause, each with its largest steps in a fold. Closed folds hold the host over time (with
+   what stays on the mini by cause, each with its largest steps in a fold. Every part calls a machine by the owner's word
+   (mini, VPS, MacBook; `lib/machines.ts`), an unknown one by its own name. Closed folds hold the host over time (with
    the mini's CPU and memory together), the queue over time, the queue's reasons, the cost and the capacity loop.
+3. Projects: the projects that need a look (`docs/design/projects.md`), the worst first, each line with its Issues left, hygiene
+   and production; the clean ones are one folded line.
 4. Targets: the six KPIs against their targets, compact, with the window (7, 30, 90 days) in the section's head; the seats,
    finders and judges in a closed fold.
 5. Agents: one row per loop and team member that filed in the last 14 days (filed, shipped, dropped, still open, noise,
