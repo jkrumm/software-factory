@@ -187,7 +187,7 @@ describe('aboutRender: package files', () => {
     expect(result.differences.map((d) => d.message)).toEqual([
       'description is "old", it should be "Rolling zero-downtime Docker Compose deployments."',
       'homepage is missing, it should be "https://rollhook.com"',
-      'keywords is missing, it should be ["docker-compose","deployment"]',
+      'keywords is missing, it should be ["deployment","docker-compose"]',
     ])
     const file = result.files[0]
     expect(file?.path).toBe('packages/x/package.json')
@@ -201,6 +201,17 @@ describe('aboutRender: package files', () => {
     ])
     expect(file?.text.startsWith('{\n\t"name"')).toBe(true)
     expect(file?.text.endsWith('}\n')).toBe(true)
+  })
+
+  test('keywords are written sorted and compared as a set', () => {
+    const unsorted = '{"name":"rollhook","keywords":["docker-compose","deployment"]}'
+    const written = ok(withPackages([{ path: 'package.json', text: unsorted }])).files[0]?.text ?? ''
+    expect(JSON.parse(written).keywords).toEqual(['deployment', 'docker-compose'])
+    const reordered = written.replace(/"deployment",(\s*)"docker-compose"/, '"docker-compose",$1"deployment"')
+    expect(reordered).not.toBe(written)
+    for (const text of [written, reordered]) {
+      expect(ok(withPackages([{ path: 'package.json', text }])).differences).toEqual([])
+    }
   })
 
   test('the file with the fewest path segments, so a fixture copy stays untouched', () => {

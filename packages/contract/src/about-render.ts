@@ -136,6 +136,10 @@ const segments = (path: string): number => path.split('/').length
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
+/** `keywords` is a set: the formatter's package.json sort reorders it, so its order is no difference. */
+const sameField = (key: string, held: unknown, wanted: unknown): boolean =>
+  key === 'keywords' && Array.isArray(held) ? same([...new Set(held)].sort(), wanted) : same(held, wanted)
+
 /** The package file with `wanted` set in place; a missing key goes after `version`. Undefined when nothing differs. */
 function withFields(
   text: string,
@@ -144,7 +148,7 @@ function withFields(
   const data = JSON.parse(text) as Record<string, unknown>
   const differences = wanted.flatMap(([key, value]) => {
     if (!(key in data)) return [`${key} is missing, it should be ${JSON.stringify(value)}`]
-    return same(data[key], value)
+    return sameField(key, data[key], value)
       ? []
       : [`${key} is ${JSON.stringify(data[key])}, it should be ${JSON.stringify(value)}`]
   })
@@ -200,7 +204,7 @@ function packageParts(
     }
     const hasKeywords = 'keywords' in (JSON.parse(first.text) as Record<string, unknown>)
     const fields: [string, unknown][] =
-      about.topics.length > 0 || hasKeywords ? [...wanted, ['keywords', about.topics]] : wanted
+      about.topics.length > 0 || hasKeywords ? [...wanted, ['keywords', about.topics.toSorted()]] : wanted
     const changed = withFields(current.get(first.path) ?? first.text, fields)
     if (!changed) continue
     current.set(first.path, changed.text)
