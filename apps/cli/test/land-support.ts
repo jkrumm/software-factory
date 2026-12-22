@@ -1,5 +1,5 @@
-import { afterEach, beforeEach } from 'bun:test'
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { afterAll, afterEach, beforeAll, beforeEach } from 'bun:test'
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ACCEPTED_DRIFT_SUFFIX, AcceptedReview, REVIEWED_TIP_DIR } from '@software-factory/contract'
 import { type Run, runProcess } from '../../server/src/adapters/process.ts'
@@ -144,8 +144,53 @@ const GREEN =
   '[{"name":"ci","bucket":"pass","link":"https://github.com/o/app/actions/runs/1/job/1"},{"name":"lint","bucket":"skipping"}]'
 export const COVERED = '{"covered":true,"commits":[],"uncovered":[],"state":"covered"}'
 
+/** The scratch repo of every test as it starts: a bare origin, the lead's clone on its branch, and another clone master moved from. */
+async function makeRepos(root: string): Promise<void> {
+  const origin = join(root, 'origin.git')
+  const work = join(root, 'work')
+  await git(root, 'init', '--quiet', '--bare', '--initial-branch=master', origin)
+  await git(root, 'clone', '--quiet', origin, work)
+  await git(work, 'checkout', '--quiet', '-B', 'master')
+  await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\n')
+  await writeFile(join(work, 'README.md'), 'app\n')
+  // the check a push repo's land runs on a rebased head: it fails while the file `.fail-check` is on the head
+  await writeFile(join(work, 'Makefile'), 'check:\n\t@test ! -e .fail-check\n')
+  await git(work, 'add', '.')
+  await git(work, 'commit', '--quiet', '-m', 'init')
+  await git(work, 'push', '--quiet', 'origin', 'master')
+  await git(work, 'remote', 'set-head', 'origin', 'master')
+  await git(work, 'checkout', '--quiet', '-b', BRANCH)
+  await writeFile(join(work, 'feature.txt'), 'one\n')
+  await git(work, 'add', '.')
+  await git(work, 'commit', '--quiet', '-m', 'feat: the feature')
+  await git(work, 'push', '--quiet', 'origin', BRANCH)
+  // master moves after the branch was cut, so the land rebases
+  const other = join(root, 'other')
+  await git(root, 'clone', '--quiet', origin, other)
+  await writeFile(join(other, 'other.txt'), 'other\n')
+  await git(other, 'add', '.')
+  await git(other, 'commit', '--quiet', '-m', 'chore: someone else')
+  await git(other, 'push', '--quiet', 'origin', 'master')
+}
+
+/** The repos of `makeRepos`, made once per file and copied before each test: 17 git commands become two config lines. */
+let made = ''
+
+async function copyRepos(): Promise<void> {
+  for (const name of ['origin.git', 'work', 'other']) await cp(join(made, name), join(dir, name), { recursive: true })
+  for (const clone of [work, join(dir, 'other')]) {
+    const config = join(clone, '.git', 'config')
+    await writeFile(config, (await readFile(config, 'utf8')).replace(join(made, 'origin.git'), origin))
+  }
+}
+
 /** The scratch repo, its origin and the fakes are made before each test and removed after it. */
 export function useLandWorld(): void {
+  beforeAll(async () => {
+    made = await mkdtemp('/tmp/factory-land-made-')
+    await makeRepos(made)
+  })
+  afterAll(() => rm(made, { recursive: true, force: true }))
   beforeEach(async () => {
     dir = await mkdtemp('/tmp/factory-land-')
     origin = join(dir, 'origin.git')
@@ -173,29 +218,7 @@ export function useLandWorld(): void {
       '[{"status":"completed","conclusion":"success","url":"https://github.com/o/app/actions/runs/9"}]',
     )
 
-    await git(dir, 'init', '--quiet', '--bare', '--initial-branch=master', origin)
-    await git(dir, 'clone', '--quiet', origin, work)
-    await git(work, 'checkout', '--quiet', '-B', 'master')
-    await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\n')
-    await writeFile(join(work, 'README.md'), 'app\n')
-    // the check a push repo's land runs on a rebased head: it fails while the file `.fail-check` is on the head
-    await writeFile(join(work, 'Makefile'), 'check:\n\t@test ! -e .fail-check\n')
-    await git(work, 'add', '.')
-    await git(work, 'commit', '--quiet', '-m', 'init')
-    await git(work, 'push', '--quiet', 'origin', 'master')
-    await git(work, 'remote', 'set-head', 'origin', 'master')
-    await git(work, 'checkout', '--quiet', '-b', BRANCH)
-    await writeFile(join(work, 'feature.txt'), 'one\n')
-    await git(work, 'add', '.')
-    await git(work, 'commit', '--quiet', '-m', 'feat: the feature')
-    await git(work, 'push', '--quiet', 'origin', BRANCH)
-    // master moves after the branch was cut, so the land rebases
-    const other = join(dir, 'other')
-    await git(dir, 'clone', '--quiet', origin, other)
-    await writeFile(join(other, 'other.txt'), 'other\n')
-    await git(other, 'add', '.')
-    await git(other, 'commit', '--quiet', '-m', 'chore: someone else')
-    await git(other, 'push', '--quiet', 'origin', 'master')
+    await copyRepos()
   })
 
   afterEach(async () => {

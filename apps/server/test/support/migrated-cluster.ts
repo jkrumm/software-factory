@@ -24,16 +24,20 @@ export async function startMigratedCluster(options: Pick<TestClusterOptions, 'ow
 /**
  * The migrated schema with no rows, as a test's `beforeEach` wants it: every table emptied (`schema_migrations` keeps its
  * record; `startMigratedCluster` refuses a migration that seeds a row, which this would remove) and
- * every sequence back at its start, in the 10 ms that dropping the schema and applying the migrations again took 0.7 s.
+ * every sequence back at its start. Only what the last test wrote is touched: a TRUNCATE gives a table and each of its
+ * indexes a new file, and a test writes a few of the hundred tables. A table without a page has never held a row.
  */
 export async function resetMigrated(sql: SQL): Promise<void> {
   await sql`DO $$
     DECLARE tables text; seq record;
     BEGIN
       SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') INTO tables
-        FROM pg_tables WHERE schemaname = 'factory' AND tablename <> 'schema_migrations';
-      EXECUTE 'TRUNCATE ' || tables || ' RESTART IDENTITY CASCADE';
-      FOR seq IN SELECT schemaname, sequencename FROM pg_sequences WHERE schemaname = 'factory' LOOP
+        FROM pg_tables WHERE schemaname = 'factory' AND tablename <> 'schema_migrations'
+          AND pg_relation_size(format('%I.%I', schemaname, tablename)::regclass) > 0;
+      IF tables IS NOT NULL THEN
+        EXECUTE 'TRUNCATE ' || tables || ' RESTART IDENTITY CASCADE';
+      END IF;
+      FOR seq IN SELECT schemaname, sequencename FROM pg_sequences WHERE schemaname = 'factory' AND last_value IS NOT NULL LOOP
         EXECUTE format('ALTER SEQUENCE %I.%I RESTART', seq.schemaname, seq.sequencename);
       END LOOP;
     END $$`.simple()
