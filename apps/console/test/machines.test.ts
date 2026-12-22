@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { MachineEntry, MachinesModel, MachineUse, MachineUseModel } from '@software-factory/contract'
+import type { MachineEntry, MachineUse, MachineUseModel } from '@software-factory/contract'
 import { shareSentence, workRows } from '../src/lib/machines.ts'
 
 const AT = '2026-12-04T12:00:00.000Z'
@@ -25,11 +25,7 @@ const machine = (patch: Partial<MachineEntry>): MachineEntry => ({
 })
 
 const rows = (...machines: MachineEntry[]) =>
-  workRows(
-    { at: AT, machines } as MachinesModel,
-    use(used('vps', 12.34, 72.4, 2), used('mac', 0.5, 27.6)),
-    () => '3 h ago',
-  )
+  workRows({ at: AT, machines }, use(used('vps', 12.34, 72.4, 2), used('mac', 0.5, 27.6)), () => '3 h ago')
 
 describe('who does the work', () => {
   test('the shares read as one sentence', () => {

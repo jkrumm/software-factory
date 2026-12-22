@@ -96,7 +96,7 @@ test('three machines: the shares, the rows, the away stretch and what stays on t
   await expect(page.getByTestId('away-macbook')).toContainText('macbook: when it took steps')
   await expect(page.getByTestId('away-macbook')).toContainText('Away or off')
   await expect(card(page, 'CPU hours by machine')).toContainText('over 24 hours')
-  const stays = card(page, 'What still runs on the mini')
+  const stays = card(page, 'Still on the mini')
   await expect(stays).toContainText('Needs something only the mini has')
   await page.getByRole('button', { name: /^Largest steps of each/ }).click()
   await expect(page.getByText('argo e2e')).toBeVisible()
@@ -152,7 +152,7 @@ test('the machine reads say when they are empty and when they failed', async ({ 
   await page.route('**/v1/machine-use?**', (route) => route.fulfill({ status: 500, json: {} }))
   await page.reload()
   // the cards of one read share its Retry; each says it failed
-  for (const name of ['Who does the work', 'CPU hours by machine', 'What still runs on the mini'])
+  for (const name of ['Who does the work', 'CPU hours by machine', 'Still on the mini'])
     await expect(page.getByText(`Could not load ${name}.`)).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('main').getByRole('button', { name: /retry/i }).first()).toBeVisible()
 })

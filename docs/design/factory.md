@@ -15,7 +15,7 @@ below say whether the factory gets better.
 3. Machines: one sentence with each machine's share of the test work and the likely limit in a line, then three parts
    over the window (24 h, 7 d, 14 d, in the section's head): who does the work (a row a machine; the MacBook says in use,
    idle, away or off), CPU hours by machine stacked over time with a strip per other machine for when it was away, and
-   what still runs on the mini by cause, each with its largest steps in a fold. Closed folds hold the host over time (with
+   what stays on the mini by cause, each with its largest steps in a fold. Closed folds hold the host over time (with
    the mini's CPU and memory together), the queue over time, the queue's reasons, the cost and the capacity loop.
 4. Targets: the six KPIs against their targets, compact, with the window (7, 30, 90 days) in the section's head; the seats,
    finders and judges in a closed fold.

@@ -117,14 +117,14 @@ export function WorkOverTime({ use }: { use: Use }) {
   )
 }
 
-/** What still runs on the mini: CPU hours by cause ranked, and the largest steps of each in a fold. */
+/** Still on the mini: CPU hours by cause ranked, and the largest steps of each in a fold. */
 export function StaysOnMini({ use }: { use: Use }) {
   const causes = use.data?.miniCauses ?? []
   const total = causes.reduce((sum, cause) => sum + cause.cpuHours, 0)
   return (
     <div className="grid min-w-0 content-start gap-3">
       <BarList
-        title="What still runs on the mini"
+        title="Still on the mini"
         subtitle={use.data ? `${hoursText(total)} CPU over ${windowName(use.data.hours)}` : ''}
         phase={use}
         empty={{ cause: 'No step ran on the mini in this window.', when: () => causes.length === 0 }}

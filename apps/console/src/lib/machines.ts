@@ -5,7 +5,7 @@ import { windowName } from './throughput.ts'
 
 // The words of the Machines section: who does the test work, how it moved and what still runs on the mini.
 
-export const PRESENCE_WORDS: Record<NonNullable<MachineEntry['presence']>, string> = {
+const PRESENCE_WORDS: Record<NonNullable<MachineEntry['presence']>, string> = {
   in_use: 'In use',
   idle: 'Idle',
   away: 'Away',
@@ -59,7 +59,7 @@ export interface WorkRow {
 /** The MacBook says in use, idle, away or off; any other machine whether it is available. */
 function statusOf(machine: MachineEntry): WorkRow['status'] {
   if (machine.presence === null) return { tone: STATE_TONES[machine.state], label: STATE_WORDS[machine.state] }
-  const there = machine.presence === 'in_use' || machine.presence === 'idle'
+  const there = ['in_use', 'idle'].includes(machine.presence)
   const tone = !there ? 'neutral' : machine.state === 'constrained' ? 'warn' : 'good'
   return { tone, label: PRESENCE_WORDS[machine.presence] }
 }
@@ -86,7 +86,7 @@ export function workRows(
       detail: [gone ? seen : steps, red].filter((part) => part !== null).join(' · '),
       status: statusOf(machine),
       value: own === undefined ? '–' : `${hoursText(own.cpuHours)} CPU`,
-      valueDetail: own === undefined || own.cpuSharePct === null ? '–' : `${Math.round(own.cpuSharePct)} % share`,
+      valueDetail: typeof own?.cpuSharePct === 'number' ? `${Math.round(own.cpuSharePct)} % share` : '–',
     }
   })
 }
