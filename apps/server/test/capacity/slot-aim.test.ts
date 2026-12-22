@@ -415,6 +415,27 @@ describe('the aim pass and the grant', () => {
     expect(third.why).toContain('no recent free-memory reading')
   })
 
+  test('while the tripwire holds, a long step does not keep the line: one more starts every 5 minutes, up to the base', async () => {
+    const slotDeps = { ...world.deps, slots: 2, slotExtraLoad: 12, cores: 12, loadCeiling: 36 }
+    const minute = async (at: number) => {
+      for (let i = at - 4; i <= at; i++) await sample(i, { load: 60 })
+      world.clock.set(new Date(AT.getTime() + at * 60_000))
+      await world.db.sql`DELETE FROM factory.host_samples WHERE at < ${new Date(AT.getTime() + (at - 4) * 60_000)}`
+    }
+    world.host.loadValue = ok(60)
+    const ask = async (id: string, holding = false) =>
+      value(await touchSlot(slotDeps, { id, name: id, ...(holding ? { holding } : {}) })).granted
+    await minute(0)
+    expect(await ask('long')).toBe(true)
+    expect(await ask('b')).toBe(false)
+    // the lease lapses in the test's jump of the clock, so the running step says it still holds its slot
+    await world.db
+      .sql`UPDATE factory.capacity_slots SET leased_until = ${new Date(AT.getTime() + 3_600_000)} WHERE id = 'long'`
+    await minute(6)
+    expect(await ask('b')).toBe(true)
+    expect(await ask('c')).toBe(false)
+  })
+
   test('a refusal on load names where its number comes from: the tripwire, or the load ceiling with too few samples', async () => {
     const slotDeps = {
       ...world.deps,
@@ -438,9 +459,9 @@ describe('the aim pass and the grant', () => {
     // too few minute samples for the tripwire: the instant against the load ceiling
     expect((await wait(40)).why).toContain('the load now is over 36 (the load ceiling, too few minute samples')
     // five minutes on end over the ceiling: the tripwire
-    // (it holds a base slot too: one step at a time, so the second waits as the third does)
+    // (it holds a base slot too while the first step is new, so the second waits as the third does)
     expect((await wait(40, [41, 40, 39, 38, 37])).why).toContain(
-      'load over 36 in each of the last 5 minutes (37, 38, 39, 40, 41): one step at a time until it settles',
+      'load over 36 in each of the last 5 minutes (37, 38, 39, 40, 41): one new step every 5 minutes until it settles',
     )
     // one peak among quiet minutes trips nothing, so the base is granted; a slot beyond it reads the load now
     const peak = await wait(60, [10, 10, 10, 10, 60])

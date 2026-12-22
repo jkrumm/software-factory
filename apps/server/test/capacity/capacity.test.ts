@@ -801,7 +801,7 @@ describe('test slots', () => {
         why: 'headroom 2.6 GiB',
       },
       {
-        name: 'a tripped load tripwire holds the second base slot: one step at a time',
+        name: 'a tripped load tripwire holds the second base slot while the first is new',
         holders: 1,
         fit: {
           loadOk: false,
@@ -809,7 +809,7 @@ describe('test slots', () => {
           loadWhy: 'load over 36 in each of the last 5 minutes (61, 64, 66, 63, 62)',
         },
         granted: false,
-        why: 'one step at a time until it settles',
+        why: 'one new step every 5 minutes until it settles',
       },
       {
         name: 'a lone step is granted even while the tripwire is tripped',

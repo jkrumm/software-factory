@@ -77,8 +77,10 @@ import {
   type StepHost,
   exclusiveStepOf,
   FRESH_STEP_MS,
+  grantedWithin,
   loadGateOver,
   touchSlots,
+  TRIPPED_STEP_MS,
   type Waited,
   WAITER_TTL_MS,
 } from '../domains/capacity/slots.ts'
@@ -435,9 +437,7 @@ export async function touchSlot(
     // placement counts the mini short and its wait as the gate's current estimate (the load waits of the last minutes).
     const loadOk = trip === null ? loadNow !== null && loadNow <= deps.loadCeiling : !trip.tripped
     const miniHolders = holders.filter((row) => row.id !== input.id)
-    const freshOnMini = miniHolders.filter(
-      (row) => row.grantedAt !== null && now.getTime() - row.grantedAt.getTime() < FRESH_STEP_MS,
-    ).length
+    const freshOnMini = grantedWithin(miniHolders, FRESH_STEP_MS, now)
     const loadGated = loadGateOver({
       holders: miniHolders.length,
       base: Math.min(deps.slots, aimed),
@@ -447,6 +447,7 @@ export async function touchSlot(
       load: loadNow === null ? null : Math.round(loadNow * 10) / 10,
       ceiling: deps.loadCeiling,
       fresh: freshOnMini,
+      recent: grantedWithin(miniHolders, TRIPPED_STEP_MS, now),
     })
     const loadGateWhy = !loadGated
       ? null

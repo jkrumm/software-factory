@@ -412,7 +412,7 @@ describe('slowerThanMini', () => {
 })
 
 describe('loadGateOver', () => {
-  const gate = { holders: 1, base: 1, tripped: false, loadOk: true, load: 10, ceiling: 36, fresh: 0 }
+  const gate = { holders: 1, base: 1, tripped: false, loadOk: true, load: 10, ceiling: 36, fresh: 0, recent: 0 }
   test.each([
     { name: 'under the ceiling', over: {}, expected: false },
     {
@@ -425,7 +425,17 @@ describe('loadGateOver', () => {
     { name: 'fresh steps not yet in the reading push it over', over: { load: 30, fresh: 1 }, expected: true },
     {
       name: 'the tripwire holds even a base slot',
+      over: { holders: 1, base: 2, tripped: true, loadOk: false, recent: 1 },
+      expected: true,
+    },
+    {
+      name: 'the tripwire lets a base slot go once the running step is old',
       over: { holders: 1, base: 2, tripped: true, loadOk: false },
+      expected: false,
+    },
+    {
+      name: 'the tripwire holds every slot beyond the base',
+      over: { holders: 2, base: 2, tripped: true, loadOk: false },
       expected: true,
     },
     {
