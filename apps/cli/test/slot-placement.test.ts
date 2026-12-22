@@ -185,6 +185,19 @@ describe('where factory slot run runs a command', () => {
     expect(asked[0]?.stays).toBe('the command names /opt/elsewhere/x, outside the worktree')
   })
 
+  test('a shell named by its path, as the test-slot hook wraps a command, keeps nothing home', async () => {
+    await slotRun(['env', 'FACTORY_SLOT_ACTIVE=1', '/bin/zsh', '-c', 'exit 0'])
+    expect(asked[0]?.remote).toBe(true)
+    expect(asked[0]?.hostTool).toBeUndefined()
+    asked.length = 0
+    // an install inside the wrapped line still stays: its node_modules would not come back
+    await slotRun(['env', 'A=1', '/bin/zsh', '-c', 'true && : bun install'])
+    expect(asked[0]?.stays).toBe('an install writes node_modules into its tree, which a step host does not return')
+    asked.length = 0
+    await slotRun(['/bin/zsh', '-c', 'cat /opt/elsewhere/x'])
+    expect(asked[0]?.stays).toBe('the command names /opt/elsewhere/x, outside the worktree')
+  })
+
   test("the bun of the repo's package.json goes with the request; none is said as null", async () => {
     await slotRun(['sh', join(repo, 'step.sh')])
     expect(asked[0]?.repoBun).toBe('1.4.3')

@@ -62,7 +62,8 @@ import {
   MINI,
   type StepHostConfig,
   stayReason,
-  unnamedStep,
+  stepRuleOf,
+  typedTargets,
   stepRootOf,
 } from '../kernel/step-hosts.ts'
 import { SWAP_WINDOW, swapGrowing } from '../domains/capacity/slot-aim.ts'
@@ -77,8 +78,10 @@ import {
   type StepHost,
   exclusiveStepOf,
   FRESH_STEP_MS,
+  grantedWithin,
   loadGateOver,
   touchSlots,
+  TRIPPED_STEP_MS,
   type Waited,
   WAITER_TTL_MS,
 } from '../domains/capacity/slots.ts'
@@ -435,9 +438,7 @@ export async function touchSlot(
     // placement counts the mini short and its wait as the gate's current estimate (the load waits of the last minutes).
     const loadOk = trip === null ? loadNow !== null && loadNow <= deps.loadCeiling : !trip.tripped
     const miniHolders = holders.filter((row) => row.id !== input.id)
-    const freshOnMini = miniHolders.filter(
-      (row) => row.grantedAt !== null && now.getTime() - row.grantedAt.getTime() < FRESH_STEP_MS,
-    ).length
+    const freshOnMini = grantedWithin(miniHolders, FRESH_STEP_MS, now)
     const loadGated = loadGateOver({
       holders: miniHolders.length,
       base: Math.min(deps.slots, aimed),
@@ -447,6 +448,7 @@ export async function touchSlot(
       load: loadNow === null ? null : Math.round(loadNow * 10) / 10,
       ceiling: deps.loadCeiling,
       fresh: freshOnMini,
+      recent: grantedWithin(miniHolders, TRIPPED_STEP_MS, now),
     })
     const loadGateWhy = !loadGated
       ? null
@@ -714,10 +716,7 @@ export async function touchSlot(
         const { key } = await sizeOf(row.name, row.cwd)
         const other = ownerIn(projects, row.cwd ?? undefined)
         const kind = stepKindOf(key)
-        const step =
-          other && key === `${other.name} ${kind}`
-            ? (other.project.steps[kind] ?? unnamedStep(other.project.steps))
-            : undefined
+        const step = other && stepRuleOf(other.name, other.project.steps, key)
         if (!other || !step || stayReason({ key, kind, step, pinnedHere: false }) !== null) continue
         // one that no host admits its project to, or that a bench or hold keeps off, would not take the host either
         if (!hosts.some((host) => host.projects.includes(other.name))) continue
@@ -964,8 +963,7 @@ function declaredRemoteStep(input: {
   // an Apple step is the mini's (its simulators and signing keychain), whatever a file says
   if (exclusiveStepOf(key) === 'apple') return 'an apple step runs on the mini only'
   // a step the project does not name is learned like one that says nothing about `remote` (`unnamedStep` has its needs)
-  const step =
-    key === `${owner.name} ${kind}` ? (owner.project.steps[kind] ?? unnamedStep(owner.project.steps)) : undefined
+  const step = stepRuleOf(owner.name, owner.project.steps, key)
   if (!step) return `${owner.name}'s step "${kind}" is not named \`<project> <step>\``
   const stays = stayReason({ key, kind, step, pinnedHere: pin === name })
   if (stays !== null) return stays
@@ -1165,7 +1163,7 @@ export async function recordStepCost(
     let heldOnMini: { until: Date } | null = null
     if (cost.disagreed === true && owner) {
       const held = miniOnlyOf(await capacity.ledgerEvents(name, new Date(at.getTime() - BENCH_LOOKBACK_MS)))
-      const step = owner.project.steps[stepKindOf(name)]
+      const step = stepRuleOf(owner.name, owner.project.steps, name)
       // a hold that says why itself (files written off the mini, no network there) files no signal to the project
       const repeated = held !== null && held.wrote === undefined && held.offline === undefined
       if (held !== null && repeated && held.at.getTime() === at.getTime() && step?.remote !== true) heldOnMini = held
@@ -1188,7 +1186,9 @@ export async function recordStepCost(
         signal: miniOnlySignal({
           ...at,
           until: stored.value.heldOnMini.until,
-          make: namedMake(owner.project.steps[stepKindOf(stored.value.name)], stepKindOf(stored.value.name)),
+          make:
+            typedTargets(owner.name, stored.value.name)?.join(' ') ??
+            namedMake(owner.project.steps[stepKindOf(stored.value.name)], stepKindOf(stored.value.name)),
           red: input.disagreement,
         }),
       })

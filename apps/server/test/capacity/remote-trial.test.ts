@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { STEP_IMAGE_REVISION } from '@software-factory/contract'
-import { recordStepCost, type SignalFiler, touchSlot } from '../../src/app/capacity-slots.ts'
+import { giveSlotBack, recordStepCost, type SignalFiler, touchSlot } from '../../src/app/capacity-slots.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
 import { miniOnlyOf, provenOf, standingOf } from '../../src/kernel/remote-bench.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
@@ -148,6 +148,25 @@ describe('placement of a step the project left undeclared', () => {
     await fillMini()
     expect(value(await step('p scratch'))).toMatchObject({ granted: true, host: 'vps' })
     expect(value(await step('p ios-apple', { id: 'd' })).why).toContain('apple step runs on the mini only')
+  })
+
+  test('a make target somebody typed is learned under its own name, and keeps the remote: false of the step it names', async () => {
+    const steps = {
+      ...PROJECT.steps,
+      quick: { make: 'test-slow', needs: [] },
+      slow: { make: 'test-slow', needs: [], remote: false },
+      image: { needs: [], dockerfile: 'tools/Dockerfile' },
+    }
+    await world.db.sql`
+      UPDATE factory.planning_projects SET project = ${JSON.stringify({ ...PROJECT, steps })}::text::jsonb`
+    await fillMini()
+    const typed = value(await step('p make unit', { id: 'typed' }))
+    expect(typed).toMatchObject({ granted: true, host: 'vps' })
+    expect(typed.remote?.learned).toBe(true)
+    await giveSlotBack(world.deps, 'typed')
+    expect(value(await step('p make test-slow')).why).toContain('is declared remote: false')
+    expect(value(await step('p make unit+test-slow', { id: 'both' })).why).toContain('is declared remote: false')
+    expect(value(await step('p make unit+image', { id: 'images' })).why).toContain('steps with different images')
   })
 
   test('a step the project does not name stays home where another of its steps needs a browser', async () => {

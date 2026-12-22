@@ -75,6 +75,12 @@ export const DEFAULT_PASS_AFTER_MS = 10 * 60_000
 /** For how long a step just granted is not yet in the load reading: the average it is read from covers a minute. */
 export const FRESH_STEP_MS = 60_000
 /**
+ * While the load tripwire holds, one step starts in this time, up to the base slots. A step older than this is part of the
+ * load the samples show, not a burst still to come: counting it for its whole run let one compile that crawled for 58
+ * minutes on a loaded host keep 17 steps waiting (22 December 2026).
+ */
+export const TRIPPED_STEP_MS = 5 * 60_000
+/**
  * What one running step adds to the load average, in threads: the slope of the mini's minute samples over the steps held a
  * minute before, 7.8 on 11,764 minutes from 29 November to 7 December 2026 (intercept 5.5). Its learned cores are about 1,
  * so the cores fit cannot stand in for it.
@@ -83,7 +89,7 @@ const FRESH_STEP_LOAD = 8
 
 /**
  * Whether the mini's load gate would hold a step that asks now. The first step on an empty mini is always granted (`decide`),
- * whatever the load; then the tripwire holds even a base slot, and a slot beyond the base waits while the load is not ok, or
+ * whatever the load; then the tripwire holds even a base slot for `TRIPPED_STEP_MS` after the last grant, and a slot beyond the base waits while the load is not ok, or
  * the load now with the fresh grants (`FRESH_STEP_LOAD` each) is over the ceiling. The same tests `decide` makes, for the
  * placement to weigh before the step is refused.
  */
@@ -95,9 +101,11 @@ export function loadGateOver(input: {
   load: number | null
   ceiling: number
   fresh: number
+  /** the holders granted within `TRIPPED_STEP_MS` */
+  recent: number
 }): boolean {
   if (input.holders === 0) return false
-  if (input.tripped) return true
+  if (input.tripped) return input.holders >= input.base || input.recent > 0
   if (input.holders < input.base) return false
   if (!input.loadOk) return true
   return input.load !== null && input.load + input.fresh * FRESH_STEP_LOAD > input.ceiling
@@ -135,8 +143,9 @@ export interface SlotFit {
   /** whether the load tripwire (or, with too few samples for it, the reading now) allows a step beyond the base slots */
   loadOk: boolean
   /**
-   * The load tripwire is tripped (minutes on end over the ceiling, never one peak): no step starts beside a running one,
-   * a base slot included. The first step always starts, so the line moves one step at a time and never deadlocks.
+   * The load tripwire is tripped (minutes on end over the ceiling, never one peak): no step starts beside one granted within
+   * `TRIPPED_STEP_MS`, a base slot included, and none beyond the base. The first step always starts, so the line moves one
+   * step at a time and never stands behind one long step.
    */
   loadTripped?: boolean
   headroomMib: number
@@ -176,10 +185,11 @@ interface StepSize {
   cores: number
 }
 
-/** The slots taken: how many, how many of them within `FRESH_STEP_MS`, and how many of each exclusive group. */
+/** The slots taken: how many, how many of them within `FRESH_STEP_MS` and `TRIPPED_STEP_MS`, and how many of each exclusive group. */
 interface Taken {
   count: number
   fresh: number
+  recent: number
   groups: ReadonlyMap<string, number>
 }
 
@@ -208,6 +218,10 @@ export interface SlotView {
 const gib = (mib: number): string => `${(mib / 1024).toFixed(1)} GiB`
 
 const cores = (n: number): string => `${Math.round(n * 10) / 10}`
+
+/** How many of the holders were granted their slot within the last `ms`. */
+export const grantedWithin = (holders: readonly SlotRow[], ms: number, now: Date): number =>
+  holders.filter((row) => row.grantedAt !== null && now.getTime() - row.grantedAt.getTime() < ms).length
 
 /** Whether `step` gets a slot with `taken` held, and if not why. */
 function decide(
@@ -245,11 +259,11 @@ function decide(
     kind: 'memory',
     why: `waiting for memory: needs ${gib(peakMib ?? 0)} (${PEAK_SOURCE[step.peakFrom]}), ${gib(Math.max(0, (freeMib ?? 0) - fit.growthMib))} free after ${gib(fit.growthMib)} the running steps still grow${room === 0 ? ', no headroom for a base slot' : `, headroom ${gib(room)}`}`,
   })
-  if (holders < base && fit.loadTripped)
+  if (holders < base && fit.loadTripped && taken.recent > 0)
     return {
       grant: false,
       kind: 'load',
-      why: `${fit.loadWhy ?? 'load is too high'}: one step at a time until it settles`,
+      why: `${fit.loadWhy ?? 'load is too high'}: one new step every ${TRIPPED_STEP_MS / 60_000} minutes until it settles`,
     }
   if (holders < base) return !known || fits ? { grant: true } : memory()
   if (!fit.loadOk) {
@@ -474,10 +488,12 @@ export function touchSlots(
     const group = exclusiveStepOf(row.name)
     if (group !== null) groups.set(group, (groups.get(group) ?? 0) + 1)
   }
-  const fresh = held.filter(
-    (row) => row.grantedAt !== null && now.getTime() - row.grantedAt.getTime() < FRESH_STEP_MS,
-  ).length
-  const takenNow: Taken = { count: taken.size, fresh, groups }
+  const takenNow: Taken = {
+    count: taken.size,
+    fresh: grantedWithin(held, FRESH_STEP_MS, now),
+    recent: grantedWithin(held, TRIPPED_STEP_MS, now),
+    groups,
+  }
   const verdict = decide(takenNow, input.slots, input.fit, {
     name: input.name,
     peakMib: input.fit.peakMib,
