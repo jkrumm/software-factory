@@ -8,6 +8,26 @@ import { readHeldEdges } from './edge-need.ts'
 import { readFiledTexts } from './filed-text.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 
+/**
+ * Whether Issue `i` has recovered: its first subject is the alert that filed it (a request's or the owner's own never is),
+ * every alerted subject is up again, and the last recovery is newer than the last reopening. The first two halves restate
+ * filedByAlert (app/intake-kit.ts) and the stillDown rule of upIn (app/intake-alerts.ts): change them together. The line
+ * (domains/planning/queue.ts) and the flow read take it from here.
+ */
+export const RECOVERED_SQL = `(EXISTS (
+    SELECT 1 FROM (
+      SELECT f.source, f.subject FROM factory.intake_subjects f WHERE f.issue_id = i.id ORDER BY f.id LIMIT 1) first
+    JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.payload->'filer'->>'source' = first.source
+    JOIN factory.intake_signals d ON d.issue_id = i.id AND d.alert->>'status' = 'down' AND d.alert->>'subject' = first.subject
+  ) AND COALESCE((
+    SELECT bool_and(s.up_at IS NOT NULL) AND max(s.up_at) > COALESCE((
+      SELECT max(r.at) FROM factory.issue_events r WHERE r.issue_id = i.id AND r.kind = 'reopened' AND r.result = 'applied'), '-infinity')
+    FROM factory.intake_subjects s
+    WHERE s.issue_id = i.id AND EXISTS (
+      SELECT 1 FROM factory.intake_signals a
+      WHERE a.issue_id = i.id AND a.alert->>'status' = 'down' AND a.alert->>'subject' = s.subject)
+  ), false))`
+
 const idOf = (text: string): IssueId => issueId(Number(text.slice('issue_'.length)))
 
 const OpenRow = z.object({
@@ -40,7 +60,7 @@ const TimerRow = z.object({
 /**
  * What planning reads of the Issues, which the work domain owns. Read-only SQL on the work tables, on the caller's
  * transaction: the Issue row, its `filed` event (the kind), its open `finalize` effect and the wait its last applied
- * event made. `recovered` is read from intake's subjects: the alert that filed the Issue and every later one are up.
+ * event made. `recovered` is `RECOVERED_SQL`.
  */
 export function readIssues(tx: SQL): IssueReads {
   return {
@@ -68,22 +88,8 @@ export function readIssues(tx: SQL): IssueReads {
             WHERE h.issue_id = i.id AND h.result = 'applied' AND (
               h.kind IN ('handed_over', 'reopened', 'seated') OR (h.kind = 'moved_up' AND h.to_state = 'queued'))
             ORDER BY h.version DESC LIMIT 1), false) AS light_landing,
-          -- the Issue's first subject is the alert that filed it (a request's or the owner's own never is), every alerted
-          -- subject is up again, and the last recovery is newer than the last reopening. The first two halves restate
-          -- filedByAlert (app/intake-kit.ts) and the stillDown rule of upIn (app/intake-alerts.ts): change them together
-          EXISTS (
-            SELECT 1 FROM (
-              SELECT f.source, f.subject FROM factory.intake_subjects f WHERE f.issue_id = i.id ORDER BY f.id LIMIT 1) first
-            JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.payload->'filer'->>'source' = first.source
-            JOIN factory.intake_signals d ON d.issue_id = i.id AND d.alert->>'status' = 'down' AND d.alert->>'subject' = first.subject
-          ) AND COALESCE((
-            SELECT bool_and(s.up_at IS NOT NULL) AND max(s.up_at) > COALESCE((
-              SELECT max(r.at) FROM factory.issue_events r WHERE r.issue_id = i.id AND r.kind = 'reopened' AND r.result = 'applied'), '-infinity')
-            FROM factory.intake_subjects s
-            WHERE s.issue_id = i.id AND EXISTS (
-              SELECT 1 FROM factory.intake_signals a
-              WHERE a.issue_id = i.id AND a.alert->>'status' = 'down' AND a.alert->>'subject' = s.subject)
-          ), false) AS recovered,
+          -- every alert of an Issue an alert filed is up again (RECOVERED_SQL)
+          ${tx.unsafe(RECOVERED_SQL)} AS recovered,
           (SELECT e.payload->>'notBefore' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS not_before,
           (SELECT e.payload->>'lane' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS lane,
           (SELECT e.payload->>'loop' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS loop,

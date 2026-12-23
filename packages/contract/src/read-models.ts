@@ -224,6 +224,8 @@ export const FlowIssue = z
     queue: QueueReason.nullable(),
     /** the seat of its lead (`LeadSeat`); null when none is known */
     seat: LeadSeat.nullable(),
+    /** an incident whose alerts are all up again: it stops no line; absent otherwise */
+    recovered: z.literal(true).optional(),
   })
   .meta({ id: 'FlowIssue' })
 export type FlowIssue = z.infer<typeof FlowIssue>

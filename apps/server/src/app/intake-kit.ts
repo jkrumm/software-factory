@@ -183,7 +183,7 @@ export function closingReason(history: readonly { kind: string; payload: unknown
  * Whether an alert filed the Issue: its `filed` event names a source as the filer, and the Issue's first subject row is of
  * that source. A request's own fingerprint row matches too, but it never recovers, so no recovery closes that Issue. A
  * session's Issue names no source, so an alert that joins it later leaves it open for its lead. The admission read restates
- * this in SQL (`recovered`, read/planning.ts): change them together.
+ * this in SQL (`RECOVERED_SQL`, read/planning.ts): change them together.
  */
 export function filedByAlert(
   history: readonly { kind: string; payload: unknown }[],
