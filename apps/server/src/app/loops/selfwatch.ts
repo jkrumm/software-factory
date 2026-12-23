@@ -146,7 +146,7 @@ const ISSUE_LIMIT = 100
 
 /** The slot minutes and admissions the capacity conditions read: the longest of them needs fifteen, and a few more are a margin. */
 const OVERLOAD_LOOKBACK_MS = 20 * 60_000
-/** The host minutes are read this far back, so a load signal filed late (muted, deferred, failed) still starts where its run began. */
+/** The host minutes are read this far back: the load window, and where a long wait on the capacity lock began. */
 const LOAD_RUN_LOOKBACK_MS = 6 * 60 * 60_000
 /** The newest host sample the evidence block quotes is looked for this far back. */
 const EVIDENCE_HOST_MS = 10 * 60_000

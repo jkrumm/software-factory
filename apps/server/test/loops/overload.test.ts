@@ -3,7 +3,8 @@ import {
   type Admission,
   type AdmissionRules,
   gatesPassedFindings,
-  LOAD_SAMPLES,
+  LOAD_OVER_SAMPLES,
+  LOAD_WINDOW_MINUTES,
   loadOverCeilingFindings,
   OVERLOAD_KINDS,
   overloadEvidence,
@@ -49,36 +50,47 @@ const loads = (values: (number | null)[], ceiling: number | null = 60): Capacity
 
 // ---- load_over_ceiling ------------------------------------------------------------------------------------------------------
 
-test('load_over_ceiling: ten consecutive samples over the ceiling fire once, with the figures as context', () => {
-  const found = overCeiling(loads(Array(LOAD_SAMPLES).fill(200)), NOW)
+const sustained = (load = 200): number[] => Array(LOAD_WINDOW_MINUTES).fill(load)
+
+test('load_over_ceiling: a load over the ceiling for most of an hour files once, dips included', () => {
+  const found = overCeiling(loads(sustained()), NOW)
   expect(found).toHaveLength(1)
   expect(found[0]?.kind).toBe('load_over_ceiling')
   expect(found[0]?.subject).toBe('host')
-  expect(found[0]?.context.join('\n')).toContain('10 samples in a row')
-  expect(found[0]?.runSince).toEqual(ago(LOAD_SAMPLES - 1))
-  // a longer run is the same evidence: one signal until it clears
-  const longer = overCeiling(loads(Array(25).fill(150)), NOW)
-  expect(evidenceHash(longer[0] as Finding)).toBe(evidenceHash(found[0] as Finding))
+  expect(found[0]?.context.join('\n')).toContain('60 samples over in the last 60 minutes')
+  expect(found[0]?.runSince).toEqual(ago(LOAD_WINDOW_MINUTES - 1))
+  // dips, the newest sample among them, clear nothing while enough of the window is over: the same evidence
+  const dipped = sustained(150).map((load, i) => (i % 6 === 5 ? 20 : load))
+  const later = overCeiling(loads(dipped), NOW)
+  expect(evidenceHash(later[0] as Finding)).toBe(evidenceHash(found[0] as Finding))
 })
 
-test('load_over_ceiling: nine samples, a dip, a missing reading, a gap or a stale host do not fire (and a falling load clears)', () => {
-  expect(overCeiling(loads(Array(LOAD_SAMPLES - 1).fill(200)), NOW)).toEqual([])
-  // the ceiling is a strict bound: a load equal to it is not over it
-  expect(overCeiling(loads(Array(LOAD_SAMPLES).fill(60)), NOW)).toEqual([])
-  // one sample under the ceiling in the middle breaks the run; only the tail counts
-  const dip = Array(15).fill(200)
-  dip[8] = 20
-  expect(overCeiling(loads(dip), NOW)).toEqual([])
-  expect(overCeiling(loads(Array(20).fill(null)), NOW)).toEqual([])
-  expect(overCeiling(loads(Array(LOAD_SAMPLES).fill(200), null), NOW)).toEqual([])
-  const gap = loads(Array(LOAD_SAMPLES).fill(200)).map((m, i) =>
-    i < 5 ? { ...m, at: new Date(m.at.getTime() - 600_000) } : m,
+test('load_over_ceiling: a day of bursts that fall back within minutes files nothing, at any minute of it', () => {
+  // the longest burst of 2026-12-23 was 13 samples; more than half of the hour over still is no overload
+  const day = loads(
+    Array.from({ length: 600 }, (_, i) => (i % 22 < 13 ? 55 : 25)),
+    36,
   )
-  expect(overCeiling(gap, NOW)).toEqual([])
+  for (let i = 0; i < day.length; i++) {
+    const at = day[i]?.at as Date
+    expect(overCeiling(day.slice(0, i + 1), at)).toEqual([])
+  }
+})
+
+test('load_over_ceiling: too few samples over, missing readings or a stale host do not fire (and a calm load clears)', () => {
+  expect(overCeiling(loads(Array(LOAD_OVER_SAMPLES - 1).fill(200)), NOW)).toEqual([])
+  expect(overCeiling(loads(Array(LOAD_OVER_SAMPLES).fill(200)), NOW)).toHaveLength(1)
+  // the ceiling is a strict bound: a load equal to it is not over it
+  expect(overCeiling(loads(sustained(60)), NOW)).toEqual([])
+  expect(overCeiling(loads(Array(LOAD_WINDOW_MINUTES).fill(null)), NOW)).toEqual([])
+  expect(overCeiling(loads(sustained(), null), NOW)).toEqual([])
+  // samples from before the window do not count
+  const old = loads(sustained()).map((m, i) => (i < 30 ? { ...m, at: new Date(m.at.getTime() - 3_600_000) } : m))
+  expect(overCeiling(old, NOW)).toEqual([])
   // the host loop stopped: the newest sample is not now
-  expect(overCeiling(loads(Array(LOAD_SAMPLES).fill(200)), new Date(NOW.getTime() + 600_000))).toEqual([])
-  // cleared: the newest sample is back under the ceiling
-  expect(overCeiling(loads([...Array(12).fill(200), 30]), NOW)).toEqual([])
+  expect(overCeiling(loads(sustained()), new Date(NOW.getTime() + 600_000))).toEqual([])
+  // cleared: enough of the window is back under the ceiling
+  expect(overCeiling(loads([...sustained(), ...Array(13).fill(30)]), NOW)).toEqual([])
 })
 
 // ---- slot_line --------------------------------------------------------------------------------------------------------------
@@ -414,7 +426,7 @@ test('cpuAccountingLine: the remainder never goes negative, and an unknown core 
 })
 
 test('a signal carries the evidence block after the eight lines, which never move the evidence hash', () => {
-  const [found] = overCeiling(loads(Array(LOAD_SAMPLES).fill(200)), NOW)
+  const [found] = overCeiling(loads(Array(LOAD_WINDOW_MINUTES).fill(200)), NOW)
   const finding = found as Finding
   const withEvidence: Finding = { ...finding, evidence: ['Evidence at the time of filing:', '  a line'] }
   expect(evidenceHash(withEvidence)).toBe(evidenceHash(finding))
@@ -463,7 +475,7 @@ test('slotHoldLines: every hold that overlapped the window, with its grant and r
 
 test('the holds of a busy run all reach the signal text, which stays under its limit; past the bound the rest is counted', () => {
   const busy = Array.from({ length: 200 }, (_, i) => heldFor(`make step-${i % 12}`, 10 - i / 40, 9 - i / 40))
-  const finding = overCeiling(loads(Array(LOAD_SAMPLES).fill(200)), NOW)[0] as Finding
+  const finding = overCeiling(loads(Array(LOAD_WINDOW_MINUTES).fill(200)), NOW)[0] as Finding
   const text = (holdLines: string[]) =>
     signalText(
       {
