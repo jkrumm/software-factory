@@ -1098,7 +1098,7 @@ class Lander {
         'nothing to land: close the pull request, or commit the change',
       )
     await this.review(base)
-    await this.planChecks(head)
+    await this.planChecks(head, 'line')
     if (this.options.noCi) await this.check('--no-ci', 'line')
     await this.push(head)
     const pr = found ?? (await this.openPullRequest())
@@ -2117,7 +2117,7 @@ class Lander {
    * so `make docs-check` runs here too where the Makefile has it and the range holds Markdown. A problem refuses, naming
    * file and line.
    */
-  async planChecks(head: string): Promise<void> {
+  async planChecks(head: string, landing: Landing): Promise<void> {
     if (this.planChecked === head) return
     const { planOnly } = this.repo
     const step = planOnly ? 'plan-only' : 'plan'
@@ -2151,7 +2151,7 @@ class Lander {
       makefile &&
       /^docs-check:/m.test(readFileSync(join(this.repo.root, makefile), 'utf8'))
     ) {
-      const ran = await this.sh.run(['make', '-C', this.repo.root, 'docs-check'])
+      const ran = await this.sh.run(['make', '-C', this.repo.root, 'docs-check'], { env: { [LANDING]: landing } })
       if (ran.code !== 0)
         throw new Refused(
           'plan-only',
@@ -2943,7 +2943,7 @@ class Lander {
       )
     }
     await this.review(base)
-    await this.planChecks(head)
+    await this.planChecks(head, 'window')
     // from here the land behind can stand on this head
     const tree = await this.treeOf(head)
     if (tree) line?.publish({ base: this.repo.base, head, tree })
@@ -3189,7 +3189,7 @@ async function land(options: Options, io: Io): Promise<number> {
       pr = ready
     } else {
       await lander.review(rebased.base)
-      await lander.planChecks(rebased.head)
+      await lander.planChecks(rebased.head, 'line')
     }
     if (await lander.handOver()) return 1
     try {
