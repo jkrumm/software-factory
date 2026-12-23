@@ -140,6 +140,34 @@ describe('the places of a pull-request project', () => {
     expect(await count('app')).toBe(3)
   })
 
+  test('a slow push project starts at its running leads, steps down hourly and is freed once fast', async () => {
+    world.source.add('direct', project('direct', 'push', 5))
+    value(await syncProjects(world.deps, { fetch: false }))
+    for (let i = 0; i < 3; i++) await world.queued({ repo: 'direct' })
+    expect(await admit()).toHaveLength(3)
+    await merges(1, 1, 'direct')
+    await hourly()
+    expect(await count('direct')).toBeNull()
+
+    await world.db.sql`DELETE FROM factory.merge_windows`
+    await merges(20, 9, 'direct')
+    expect((await hourly()).join()).toContain('direct places starts at 3 (3 lead(s) running)')
+    const held = await world.queued({ repo: 'direct' })
+    expect(await admit(1)).toEqual([])
+    const view = value(await queueView(world.deps)).queue.find((e) => e.issue === held)
+    expect(view?.reason?.message).toContain('3 is its places count')
+
+    nextHour()
+    expect((await hourly()).join()).toContain('one less, 3 to 2')
+
+    await world.db.sql`DELETE FROM factory.merge_windows`
+    await merges(1, 4, 'direct')
+    nextHour()
+    expect((await hourly()).join()).toContain('direct places dropped')
+    expect(await count('direct')).toBeNull()
+    expect(await admit(1)).toEqual([held])
+  })
+
   test('a full host does not hide that the count keeps an Issue out', async () => {
     for (let i = 0; i < 3; i++) await world.queued({ repo: 'app' })
     expect(await admit()).toHaveLength(2)
