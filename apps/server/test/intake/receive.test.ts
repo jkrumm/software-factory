@@ -3308,10 +3308,7 @@ describe("a release's bump signals", () => {
   }
   const waits: [string, AnyIssueEvent | null][] = [
     ['in the merge line', null],
-    [
-      'on a timer',
-      { kind: 'deferred', payload: { attempt: 1, until: '2026-03-02T12:00:00Z' }, actor: 'lead' },
-    ],
+    ['on a timer', { kind: 'deferred', payload: { attempt: 1, until: '2026-03-02T12:00:00Z' }, actor: 'lead' }],
     ['on a decision', { kind: 'asked', payload: { attempt: 1, decision: 'decision_1' }, actor: 'lead' }],
   ]
   for (const [where, event] of waits)
@@ -3356,7 +3353,10 @@ describe("a release's bump signals", () => {
       'when the merge window cannot be read',
       async () => (windowHolder = () => err(portError('timeout', 'lsof did not answer in time'))),
     ],
-    ['that has shipped', (older) => send(older, 'shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' })],
+    [
+      'that has shipped',
+      (older) => send(older, 'shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' }),
+    ],
     [
       'whose merge window merged it before the ship',
       () => db.sql`

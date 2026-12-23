@@ -115,7 +115,9 @@ export async function replaceOlderBumps(
   if (free.length === 0) return ok([])
   return deps.uow.run<IssueId[], IssueWriteError | PlanningError>(async (stores) => {
     await stores.capacity.lock()
-    const bump = releaseBump((await filedIssue(stores, by))!)!
+    const newer = await filedIssue(stores, by)
+    const bump = newer && releaseBump(newer)
+    if (!bump) return ok([])
     const replaced: IssueId[] = []
     for (const asked of free) {
       // read again: it may have landed, shipped, been noted or got a new lead since the window was asked
