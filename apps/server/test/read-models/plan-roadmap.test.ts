@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type PlanGraphModel, type PlanGraphNode, PlanRoadmapModel } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
+import { letterPlansOf } from '../../src/app/loops/letter.ts'
 import {
   type GateFact,
   type PlanRoadmapFacts,
@@ -475,6 +476,57 @@ describe('GET /v1/plan-roadmap', () => {
     await sql`UPDATE factory.plans SET later = '{"when": "the gate passes"}'::jsonb WHERE id = 'app/tables'`
     expect(await entry()).toBeUndefined()
     await sql`UPDATE factory.plans SET later = NULL WHERE id = 'app/tables'`
+  })
+
+  test('a later plan is in `later` with its drafted rows, in no other list, and an initiative names its plans’ phases', async () => {
+    const { sql } = db
+    const block = { window: { from: '2027-07', to: '2027-12' }, when: 'the gate passes', after: ['app/tables'] }
+    await sql`INSERT INTO factory.plans (id, project, plan, product, title, later, blob, commit, synced_at)
+      VALUES ('app/next-year', 'app', 'next-year', 'app', 'Next year', ${JSON.stringify(block)}::text::jsonb, 'b', 'c', ${NOW})`
+    for (const key of ['ny-one-a', 'ny-one-b'])
+      await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at) VALUES
+        ('app', ${key}, 'next-year', ${`docs/plan/next-year/${key}.yaml`}, true, 'b', 'c',
+          ${JSON.stringify({ title: key })}::text::jsonb, '{}'::jsonb, ${NOW})`
+    await sql`INSERT INTO factory.initiatives (id, project, slug, name, outcome, "window", plans, blob, commit, synced_at) VALUES
+      ('app/growth', 'app', 'growth', 'Growth', 'It grows', NULL,
+        ARRAY['app/tables', 'app/next-year', 'app/unwritten', 'secret/hidden'], 'b', 'c', ${NOW})`
+    const model = PlanRoadmapModel.parse(await (await get(TOKENS.owner)).json())
+    expect(model.later).toEqual([
+      {
+        plan: 'app/next-year',
+        product: 'app',
+        name: 'Next year',
+        about: ['app'],
+        outcome: null,
+        window: { from: '2027-07', to: '2027-12' },
+        when: 'the gate passes',
+        after: ['app/tables'],
+        releasedBy: 'after',
+        rows: 2,
+        initiative: 'app/growth',
+      },
+    ])
+    expect(model.entries.map((entry) => [entry.plan, entry.initiative])).toEqual([['app/tables', 'app/growth']])
+    expect(model.recent.map((plan) => plan.plan)).not.toContain('app/next-year')
+    // the drafted rows of the later plan are planned nowhere: only the two rows of app/tables are
+    expect(model.planned.reduce((sum, one) => sum + one.rows, 0)).toBeLessThanOrEqual(3)
+    expect(model.initiatives).toEqual([
+      {
+        id: 'app/growth',
+        name: 'Growth',
+        outcome: 'It grows',
+        window: null,
+        plans: [
+          { plan: 'app/tables', name: 'Tables', phase: model.entries[0]?.phase ?? 'done' },
+          { plan: 'app/next-year', name: 'Next year', phase: 'later' },
+          { plan: 'app/unwritten', name: 'unwritten', phase: 'later' },
+        ],
+      },
+    ])
+    expect(letterPlansOf(model).map((plan) => plan.name)).not.toContain('Next year')
+    await sql`DELETE FROM factory.initiatives`
+    await sql`DELETE FROM factory.plan_rows WHERE plan = 'next-year'`
+    await sql`DELETE FROM factory.plans WHERE id = 'app/next-year'`
   })
 
   test('recent lists the active plans with no open row whose last Issue closed within 14 days', async () => {

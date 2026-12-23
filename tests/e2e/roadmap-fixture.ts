@@ -29,6 +29,7 @@ const plan = (
   estimateDays: null,
   pending: null,
   marks: [],
+  initiative: null,
   ...over,
 })
 
@@ -71,6 +72,8 @@ export const roadmapOf = (now: number) => ({
       at: new Date(now - 9 * DAY).toISOString(),
     },
   ],
+  later: [],
+  initiatives: [],
   entries: [
     plan({
       plan: 'alpha/launch',

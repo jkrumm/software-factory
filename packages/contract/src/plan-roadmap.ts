@@ -3,7 +3,7 @@ import { PLAN_GATE_KINDS } from './read-models.ts'
 
 /**
  * The roadmap by plan (`GET /v1/plan-roadmap`, `read plan-roadmap`, `readPlanRoadmap` of `apps/server/src/read/plan-roadmap.ts`):
- * one entry per plan that has an open row, with what it builds, its phase, where it stands, what it holds and what lies
+ * one entry per plan being built (not later) that has an open row, with what it builds, its phase, where it stands, what it holds and what lies
  * ahead. A work repo is on it for no caller.
  */
 
@@ -30,9 +30,10 @@ export type PlanRoadmapState = (typeof PLAN_ROADMAP_STATES)[number]
 /**
  * What a plan is at, derived and the first that fits: `paused` (the owner paused or shelved it, or every project it builds is
  * drained), `proving` (no build row is open: what is left reads what was built), `building`. `done` is a plan with no open
- * row; no entry has it while an entry needs an open row.
+ * row; no entry has it while an entry needs an open row. `later` (the plan.md says it is not being built yet) is no entry's
+ * either: those plans are in `later`.
  */
-export const PLAN_ROADMAP_PHASES = ['building', 'proving', 'paused', 'done'] as const
+export const PLAN_ROADMAP_PHASES = ['later', 'building', 'proving', 'paused', 'done'] as const
 export type PlanRoadmapPhase = (typeof PLAN_ROADMAP_PHASES)[number]
 
 /** One open read row of a plan: the figure it measures and when it is read. */
@@ -119,6 +120,8 @@ export const PlanRoadmapEntry = z.strictObject({
   pending: z.enum(['watch', 'date', 'programme']).nullable(),
   /** the gates and dates ahead, the dated ones first by date */
   marks: z.array(PlanRoadmapMark),
+  /** the id of the initiative that names the plan; null when none does */
+  initiative: z.string().nullable(),
 })
 export type PlanRoadmapEntry = z.infer<typeof PlanRoadmapEntry>
 
@@ -137,6 +140,46 @@ export const PlanRoadmapDone = z.strictObject({
 })
 export type PlanRoadmapDone = z.infer<typeof PlanRoadmapDone>
 
+/** The months aimed at (`YYYY-MM`): a target, never a gate. */
+export const PlanRoadmapWindow = z.strictObject({ from: z.string(), to: z.string().nullable() })
+export type PlanRoadmapWindow = z.infer<typeof PlanRoadmapWindow>
+
+/** A plan in phase later: its plan.md says it is not being built yet. It is in no entry and in no count. */
+export const PlanRoadmapLater = z.strictObject({
+  /** `<project>/<plan>` */
+  plan: z.string(),
+  product: z.string(),
+  /** the plan.md `name`, else its title cut to a line */
+  name: z.string(),
+  /** the projects the plan builds (`about` of plan.md, else its own project); a work project is left out */
+  about: z.array(z.string()),
+  outcome: z.string().nullable(),
+  window: PlanRoadmapWindow.nullable(),
+  /** what it waits for, in words */
+  when: z.string().nullable(),
+  /** the plans it waits for; a work project's is left out */
+  after: z.array(z.string()),
+  /** what ends the phase: `after` once those plans are built, else the owner takes the block out of plan.md */
+  releasedBy: z.enum(['after', 'owner']),
+  /** its open row files */
+  rows: z.number().int().min(0),
+  /** the id of the initiative that names it; null when none does */
+  initiative: z.string().nullable(),
+})
+export type PlanRoadmapLater = z.infer<typeof PlanRoadmapLater>
+
+/** An initiative (`docs/roadmap/<slug>.md`): the ordered plans toward one outcome, each with its phase. */
+export const PlanRoadmapInitiative = z.strictObject({
+  /** `<project>/<slug>` */
+  id: z.string(),
+  name: z.string(),
+  outcome: z.string(),
+  window: PlanRoadmapWindow.nullable(),
+  /** first to last; a work project's plan is left out */
+  plans: z.array(z.strictObject({ plan: z.string(), name: z.string(), phase: z.enum(PLAN_ROADMAP_PHASES) })),
+})
+export type PlanRoadmapInitiative = z.infer<typeof PlanRoadmapInitiative>
+
 export const PlanRoadmapModel = z
   .strictObject({
     at: z.string().describe('an ISO timestamp'),
@@ -151,6 +194,10 @@ export const PlanRoadmapModel = z
     planned: z.array(z.strictObject({ project: z.string(), rows: z.number().int().min(1) })),
     /** the plans with an open row, in the owner's order: the ranked plans first, then the rest by name */
     entries: z.array(PlanRoadmapEntry),
+    /** the plans in phase later, by their place in an initiative, then window, then name */
+    later: z.array(PlanRoadmapLater),
+    /** the initiatives, by id */
+    initiatives: z.array(PlanRoadmapInitiative),
     /** plans left out of `entries`; no plan is, so it is empty */
     folded: z.strictObject({
       count: z.number().int().min(0),
