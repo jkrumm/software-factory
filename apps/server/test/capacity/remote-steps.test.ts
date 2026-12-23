@@ -126,6 +126,51 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     expect(placed.map((row: { name: string }) => row.name)).toEqual(['p unit'])
   })
 
+  const make = (target: string, ...vars: string[]) => ({ make: { target, vars } })
+
+  test("a typed label around exactly a declared step's make call is that step in full, its ledger included", async () => {
+    // the mini is free: only a step declared remote: true leaves it
+    for (const label of ['fpp unit', 'site build']) {
+      const granted = value(await step(label, make('test', 'UI_SWEEP')))
+      expect(granted).toMatchObject({ host: 'vps', remote: { returns: ['apps/x/shots'], vars: ['UI_SWEEP'] } })
+      expect(granted.remote?.learned).toBeUndefined()
+      value(await giveSlotBack(deps(), 'c'))
+    }
+    await recordStepCost(world.deps, {
+      name: 'site build',
+      ...make('test'),
+      cwd: WORKTREE,
+      peakRssMib: 100,
+      cpuSeconds: 1,
+      durationMs: 1000,
+      waitMs: 0,
+      exitCode: 0,
+      host: 'vps',
+    })
+    const costs = await world.db.sql`SELECT name FROM factory.step_costs`
+    expect(costs.map((row: { name: string }) => row.name)).toEqual(['p unit'])
+  })
+
+  test('any other make call under a typed label is judged by the label', async () => {
+    // an assignment the step does not name, another target than the labelled step's, a target no step has
+    for (const [label, call] of [
+      ['fpp unit', make('test', 'EXTRA')],
+      ['fpp unit', make('e2e')],
+      ['site build', make('other')],
+    ] as const) {
+      expect(value(await step(label, call))).toMatchObject({ host: 'mini' })
+      value(await giveSlotBack(deps(), 'c'))
+    }
+  })
+
+  test('the make call of a remote: false step keeps it home under a label matching none', async () => {
+    value(await step('site build', make('lint')))
+    const rows = await world.db.sql`SELECT name, host, why FROM factory.step_placements`
+    expect(rows.map((row: { name: string; host: string; why: string }) => ({ ...row }))).toMatchObject([
+      { name: 'p lint', host: 'mini', why: 'the step "lint" is declared remote: false' },
+    ])
+  })
+
   test('a label naming a remote: false step stays home with that reason', async () => {
     await fillMini()
     value(await step('fpp lint rerun'))

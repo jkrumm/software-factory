@@ -291,6 +291,7 @@ export {
   STEP_COPY_LABEL,
   RETURN_PATH,
   Slot,
+  MakeCall,
   SlotBody,
   SlotRelease,
   StepCost,

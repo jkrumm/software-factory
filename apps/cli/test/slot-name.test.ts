@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { quickLimitMs, unnamedStep } from '../src/slot.ts'
+import { makeCallOf, quickLimitMs, unnamedStep } from '../src/slot.ts'
 
 test('an unnamed make step is named after its targets, any other program after itself', () => {
   expect(unnamedStep('make', ['check-fast'])).toBe('make check-fast')
@@ -18,4 +18,21 @@ test("a quick run is held to 2 min; the caller's limit only lowers it", () => {
   expect(quickLimitMs(undefined)).toBe(120_000)
   expect(quickLimitMs(30 * 60_000)).toBe(120_000)
   expect(quickLimitMs(300)).toBe(300)
+})
+
+test('only `make <target>` with assignments at most is said to be that make call', () => {
+  expect(makeCallOf(['make', 'site'])).toEqual({ target: 'site', vars: [] })
+  expect(makeCallOf(['make', 'UI_SWEEP=1', 'site', 'B='])).toEqual({ target: 'site', vars: ['UI_SWEEP', 'B'] })
+  for (const command of [
+    ['make'],
+    ['make', 'site', 'other'],
+    ['make', '-B', 'site'],
+    ['make', '-C', 'dir', 'site'],
+    ['make', 'site', '-j4'],
+    ['make', 'A:=1', 'site'],
+    ['sh', '-c', 'make site'],
+    ['env', 'A=1', 'make', 'site'],
+    ['gmake', 'site'],
+  ])
+    expect(makeCallOf(command)).toBeNull()
 })
