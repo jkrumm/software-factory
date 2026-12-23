@@ -86,7 +86,7 @@ function statusOf(machine: MachineEntry): WorkRow['status'] {
   return { tone, label: PRESENCE_WORDS[machine.presence] }
 }
 
-/** One row a machine: steps now of the slots offered, its red runs of the window and when it takes none its last answer. */
+/** One row a machine: steps now of the slots offered, its red runs and when it takes none its last answer. */
 export function workRows(
   machines: MachinesModel,
   use: MachineUseModel | undefined,
@@ -103,8 +103,7 @@ export function workRows(
         : `${running.length}/${slots} steps`
     const gone = machine.state === 'off'
     const seen = machine.lastContactAt === null ? 'never heard' : `seen ${ago(machine.lastContactAt)}`
-    // the window is the use read's own, so the count never stands beside "steps now" without one
-    const failed = use === undefined || own === undefined ? null : `${own.redRuns} red in ${windowName(use.hours)}`
+    const failed = own === undefined ? null : `${own.redRuns} red ${own.redRuns === 1 ? 'run' : 'runs'}`
     return {
       key: machine.name,
       label: word(machine.name),

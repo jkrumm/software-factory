@@ -28,6 +28,8 @@ export function WhoWorks({ machines, use, now }: { machines: UseQueryResult<Mach
     <div className="grid min-w-0 content-start gap-3">
       <RowList
         title="Who does the work"
+        // the period of the rows' CPU hours and red runs, once: a phone's row line has no room for it
+        subtitle={use.data ? `CPU and red runs over ${windowName(use.data.hours)}` : ''}
         info={LANGUAGE.resource}
         // the rows wait for both reads, and either one's failure is the card's
         phase={machines.data && !use.data ? use : machines}

@@ -97,7 +97,7 @@ test('three machines: the shares, the rows, the away stretch and what stays on t
   await page.screenshot({ path: join(OUT, 'factory-three-machines-1800.png'), animations: 'disabled' })
   // the machines' share of the work is in view without scrolling
   await expect(shares).toBeInViewport({ ratio: 1 })
-  await expect(rows).toContainText('2/6 steps · 1 red in 24 hours')
+  await expect(rows).toContainText('2/6 steps · 1 red run')
   // the shares stand once, in the sentence
   await expect(rows).not.toContainText('share')
   await expect(rows).toContainText('Away')
@@ -111,7 +111,7 @@ test('three machines: the shares, the rows, the away stretch and what stays on t
   await expect(page.getByText('argo e2e')).toBeVisible()
   await controls(page).getByRole('button', { name: '7 days', exact: true }).click()
   await expect(shares).toContainText('the mini did 72 % of the test work')
-  await expect(rows).toContainText('red in 7 days')
+  await expect(card(page, 'Who does the work')).toContainText('CPU and red runs over 7 days')
   await expect(card(page, 'CPU hours by machine')).toContainText('over 7 days')
   await expect(stays).toContainText('CPU over 7 days')
   expect(await page.locator('main').innerText()).not.toMatch(/placement|\bbench\b|slot aim/i)

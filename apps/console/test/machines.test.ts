@@ -36,9 +36,9 @@ describe('who does the work', () => {
     )
     expect(shareSentence(use(used('mini', 0, null)), word)).toBe('Over 7 days no test work was measured.')
   })
-  test('a row says the steps now, the hours and the red runs of the window', () => {
+  test('a row says the steps now, the hours and the red runs', () => {
     expect(rows(machine({}))[0]).toMatchObject({
-      detail: '1/4 steps · 2 red in 7 days',
+      detail: '1/4 steps · 2 red runs',
       status: { label: 'Available' },
       value: '12.3 h CPU',
     })
@@ -48,7 +48,7 @@ describe('who does the work', () => {
       rows(machine({ name: 'mac', role: 'runner-mode', presence, state }))[0]
     expect(mac('in_use')?.status.label).toBe('In use')
     expect(mac('idle')?.status.label).toBe('Idle')
-    expect(mac('away', 'off')).toMatchObject({ status: { label: 'Away' }, detail: 'seen 3 h ago · 0 red in 7 days' })
+    expect(mac('away', 'off')).toMatchObject({ status: { label: 'Away' }, detail: 'seen 3 h ago · 0 red runs' })
     expect(mac('off', 'off')?.status.label).toBe('Off')
   })
   test('a row calls the machine by the owner’s word, an unknown one by its own name', () => {
