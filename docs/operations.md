@@ -253,8 +253,8 @@ the owner's list ([settings](settings.md) `FACTORY_STEP_HOSTS`, one entry per ho
 number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACTORY_SLOT_REMOTE` pin one call (`apps/cli/src/slot.ts`).
 
 - **Typed labels**: the CLI says when a call is exactly `make <target>` with assignments at most (`makeCallOf`). Such a call
-  is the declared step the label names, or the one step with that target when it names none, in full and in its ledger
-  (`declaredMakeStep`). Any other command under a typed label is learned, never taken as `remote: true`.
+  is the declared step that runs its target (the one the label names when that step runs it, else the one step declared with that target), in full and in its ledger
+  (`declaredMakeStep`). A label naming a step that runs another target gives the call its own name, `<project> make <target>`, with no step's rule. Any other command under a typed label is learned, never taken as `remote: true`.
 - **Placement** (`app/capacity-slots.ts` `touchSlot`, `domains/capacity/remote.ts` `rankHosts`): the hosts with room now are ordered by expected
   finish, a step's learned run there, else the mini's run times the host's slowdown (the median ratio over the steps run on both, once three have
   been; until then the entry's `slowdown`, 1.7 by default). The soonest one takes the step when that is sooner than the expected mini wait (zero when
