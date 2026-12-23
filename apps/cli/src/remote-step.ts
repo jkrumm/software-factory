@@ -496,7 +496,8 @@ export function remoteUrl(command: readonly string[]): string | null {
   for (const argument of command) {
     for (const [url, authority = ''] of argument.matchAll(URL_AUTHORITY)) {
       const host = authority.slice(authority.lastIndexOf('@') + 1)
-      if (!host.startsWith('$') && !LOOPBACK.test(host)) return url
+      // the reason is stored and shown: never the user or password a URL carries
+      if (!host.startsWith('$') && !LOOPBACK.test(host)) return url.replace(authority, () => host)
     }
   }
   return null

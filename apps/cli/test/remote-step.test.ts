@@ -218,7 +218,7 @@ describe('a command and the step host', () => {
     const next = 'https://next.example.com'
     expect(remoteUrl(['make', 'e2e-beta', `E2E_BASE_URL=${next}`])).toBe(next)
     expect(remoteUrl(['bash', '-c', `curl -s "${next}/health" | head`])).toBe(next)
-    expect(remoteUrl(['x', 'http://user@localhost.example.com:80'])).not.toBeNull()
+    expect(remoteUrl(['x', 'http://u:pw@localhost.example.com:80'])).toBe('http://localhost.example.com:80')
     for (const local of ['http://localhost:3000', 'http://127.0.0.1', 'ws://[::1]:8/x', 'http://0.0.0.0:1'])
       expect(remoteUrl(['make', `URL=${local}`])).toBeNull()
     expect(remoteUrl(['sh', '-c', `curl "http://$HOST/x" "http://\${H:-x}"`])).toBeNull()
