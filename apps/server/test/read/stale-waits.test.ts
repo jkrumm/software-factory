@@ -219,7 +219,7 @@ describe('staleWaitsOf', () => {
   })
 
   test('a queued blocker whose hold is unread parks nothing', () => {
-    const blocker = held('chain', 200)
+    const blocker: PulseIssue = { ...held('chain', 200), queue: null }
     const behind = waiting('dependency', 100)
     const model = staleWaitsOf(
       facts([blocker, behind], {
