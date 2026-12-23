@@ -189,6 +189,8 @@ export const LANGUAGE = {
   'queue wait':
     'The time from an Issue filed or reopened to admitted (a lead started); settling and the chain are part of it, the time up to a date it was filed to wait for is not',
   queued: 'State: no lead has started it; shown as Not started with its queue reason',
+  'quiet window':
+    "One window the owner sets on the dev host (factory queue quiet --project <name> --at <time> --minutes <n>, --off clears it) to measure on an idle machine. From 30 minutes before the start no lead starts, no held note is told and no test slot on the mini is granted; a lead's turn that ends is not sent back or nudged, so it parks. In the window the named project alone runs, one lead at a time (its oldest claim). The step of a landing's merge window goes on. It does not stop a turn or a process already running. A planning session proposes one as a Decision; only the owner or the orchestrator sets it",
   'quota used at reset':
     'The capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, per week, from the reset ledger. What the accounts left unused shows as the rest',
   rank: "A plan's place on the slate",

@@ -6,6 +6,7 @@ import {
   type QueueStates,
   WHOLE_QUEUE,
 } from '../domains/capacity/queue-state.ts'
+import { QUIET_AHEAD_MAX_MS, type QuietWindow } from '../domains/capacity/quiet-window.ts'
 import type { OwnerActor } from '../kernel/events.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { PlanningDeps } from './planning-deps.ts'
@@ -49,6 +50,44 @@ export async function setQueueState(
     await capacity.lock()
     await capacity.setQueueState(input.project, input.state, { setAt: now, setBy: input.by, reason, until: end.value })
     return ok({ states: await capacity.queueStates(now), notice })
+  })
+}
+
+/**
+ * Sets the quiet window (it replaces the one before) or clears it (`window` null). It starts after now and at most
+ * `QUIET_AHEAD_MAX_MS` ahead, or now; the minutes are bounded by the contract.
+ */
+export async function setQuietWindow(
+  deps: PlanningDeps,
+  input: { window: { project: string; at: string; minutes: number; reason: string | null } | null; by: OwnerActor },
+): Promise<Result<QueueStates, PortError>> {
+  const now = deps.clock.now()
+  const asked = input.window
+  let window: QuietWindow | null = null
+  if (asked) {
+    const startsAt = new Date(asked.at)
+    const ahead = startsAt.getTime() - now.getTime()
+    // a minute of grace for "now" typed a moment ago
+    if (Number.isNaN(ahead) || ahead < -60_000 || ahead > QUIET_AHEAD_MAX_MS)
+      return err(
+        portError(
+          'refused',
+          `at must be an ISO time from now to 30 days ahead, such as ${new Date(now.getTime() + 3_600_000).toISOString()}`,
+        ),
+      )
+    window = {
+      project: asked.project,
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + asked.minutes * 60_000),
+      setAt: now,
+      setBy: input.by,
+      reason: asked.reason?.replace(/\s+/g, ' ').trim() || null,
+    }
+  }
+  return deps.uow.run(async ({ capacity }) => {
+    await capacity.lock()
+    await capacity.setQuietWindow(window)
+    return ok(await capacity.queueStates(now))
   })
 }
 

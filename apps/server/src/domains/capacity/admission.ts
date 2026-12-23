@@ -54,6 +54,8 @@ export interface AdmissionInputs {
   stateProject?: string | null
   /** who set that state, when and why; null or absent: nothing is recorded */
   stateSwitch?: QueueSwitch | null
+  /** why a quiet window keeps the candidate out (`quietLeadRefusal`); null or absent: none does */
+  quiet?: string | null
   /** why the project's own doctor says this host cannot run it (`doctor:` of its `project.yaml`); null or absent: it says nothing, or says it can */
   doctor?: string | null
   /** `leads: N` of the project, or its places count where that is lower (`places.ts`) */
@@ -155,6 +157,7 @@ export function checkAdmission(input: AdmissionInputs): Admission {
   // An incident passes its project's drain: the fix of a red line must not wait behind the drain it is in. The queue's drain
   // still starts nothing, and the other rules below still apply to the incident.
   const drained = input.state === 'drain' && !(input.candidate.urgent && input.stateProject)
+  if (input.quiet) return no('drain', input.quiet)
   if (drained) return no('drain', drainMessage(input.stateProject ?? null, input.stateSwitch ?? null))
   if (input.doctor) return no('doctor', input.doctor)
   const booting = input.boot ? bootRefusal(input.boot, input.now) : null

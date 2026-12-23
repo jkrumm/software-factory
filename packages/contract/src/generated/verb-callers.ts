@@ -38,6 +38,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'queue set': ['owner', 'orchestrator', 'hermes'],
   'queue order': ['owner', 'orchestrator', 'hermes'],
   'queue prio': ['owner', 'orchestrator', 'hermes'],
+  'queue quiet': ['owner', 'orchestrator', 'hermes'],
   'signal file': ['owner', 'orchestrator', 'hermes', 'agent', 'signal', 'member'],
   'signal dismiss': ['owner', 'orchestrator', 'hermes'],
   'signal promote': ['owner', 'orchestrator', 'hermes'],

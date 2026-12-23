@@ -202,6 +202,13 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
       'factory queue set drain --project software-factory --until 2026-12-08T06:00:00Z --reason "mini maintenance"',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'queue quiet': {
+    task: 'steer',
+    line: 'a quiet window: only one project runs on an idle host',
+    example:
+      'factory queue quiet --project basalt-native-lab --at 2026-12-27T01:00:00Z --minutes 240 --reason "campaign"',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'queue order': {
     task: 'read',
     line: 'the queued Issues in the order they are looked at, with why',

@@ -24,7 +24,7 @@ import {
 import { capacityForLeads } from './app/capacity-leads.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import { type AwayDeps, endAway, getAway, setAway } from './app/away.ts'
-import { getQueueStates, setProjectPrio, setQueueState, switchesFor } from './app/capacity-queue.ts'
+import { getQueueStates, setProjectPrio, setQueueState, setQuietWindow, switchesFor } from './app/capacity-queue.ts'
 import { hostMergeLine } from './adapters/selfwatch/merge-line.ts'
 import {
   giveSlotBack,
@@ -273,6 +273,7 @@ export function composePlanning(input: {
           projects: new Map(own ? [[name.value, own]] : []),
           switches: switchesFor(states.value, name.value),
           prios: prios([name.value]),
+          quiet: states.value.quiet,
         })
       },
       setProjectPrio: async (request) => {
@@ -288,6 +289,21 @@ export function composePlanning(input: {
             detail: `no project named ${name.value}: the factory has not read its project.yaml`,
           })
         return setProjectPrio(writes, { ...request, project: name.value })
+      },
+      setQuietWindow: async (request) => {
+        if (request.window === null) return setQuietWindow(writes, request)
+        const name = await projectName(request.window.project)
+        if (!name.ok) return name
+        const known = await writes.uow.run(async ({ planning }) =>
+          ok((await planning.projects()).some((p) => p.name === name.value)),
+        )
+        if (!known.ok) return known
+        if (!known.value)
+          return err({
+            kind: 'unknown_project' as const,
+            detail: `no project named ${name.value}: the factory has not read its project.yaml`,
+          })
+        return setQuietWindow(writes, { ...request, window: { ...request.window, project: name.value } })
       },
       setQueueState: async (request) => {
         if (request.project === null) return setQueueState(writes, request)

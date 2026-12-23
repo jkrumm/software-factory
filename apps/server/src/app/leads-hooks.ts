@@ -103,6 +103,8 @@ export async function stopCheck(
   const lead = parseLeadKey(session)
   const through: StopCheck = { sendBack: false, message: null }
   if (!lead) return ok(through)
+  // a lead a quiet window holds parks: its turn ends with nothing to report
+  if (await deps.claims.quiet?.(lead.issue)) return ok(through)
   const at = deps.clock.now()
   const checked = await deps.uow.run(async ({ work, leads }) => {
     const loaded = await loadIssue(work, lead.issue)

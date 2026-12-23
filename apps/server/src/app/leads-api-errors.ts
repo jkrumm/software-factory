@@ -218,6 +218,8 @@ function pendingOf(
 /** One `continue`: claimed first (the key is the delivery's, so a replay finds it), then typed into the lead's terminal. */
 async function resume(deps: LeadDeps, step: Extract<Step, { kind: 'resume' }>): Promise<boolean> {
   const { pending, key, text } = step
+  // A quiet window holds the `continue` too: it starts a turn.
+  if (await deps.claims.quiet?.(pending.issue)) return false
   const claimed = await deps.uow.run(async ({ leads }) =>
     ok(
       await leads.claimDelivery({

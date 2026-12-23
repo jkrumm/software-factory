@@ -75,6 +75,7 @@ import {
   typedTargets,
   stepRootOf,
 } from '../kernel/step-hosts.ts'
+import { quietStepRefusal } from '../domains/capacity/quiet-window.ts'
 import { SWAP_WINDOW, swapGrowing } from '../domains/capacity/slot-aim.ts'
 import {
   DEFAULT_PASS_AFTER_MS,
@@ -454,6 +455,19 @@ export async function touchSlot(
         rows: all.filter(alive),
         projectOf: (row) => ownerIn(projects, row.cwd ?? undefined)?.name,
       })
+    // A quiet window: no new step is granted and none joins the line (a held waiter would stand in front of the window
+    // project's own). A step that runs keeps its slot, and the step of a held merge window goes on (NL85).
+    const quiet =
+      input.holding === true || window
+        ? null
+        : quietStepRefusal((await capacity.queueStates(now)).quiet, now, ownerIn(projects, input.cwd)?.name)
+    if (quiet !== null) {
+      await capacity.saveSlots(
+        all.filter((row) => row.id !== input.id && alive(row)),
+        now,
+      )
+      return ok({ ...grantView(newWaiter(input, now), runMs), why: quiet, remote: null })
+    }
     const ceiling = deps.swapoutCeilingMb ?? DEFAULT_SWAPOUT_CEILING_MB
     const sized = new Map<string, Size>()
     const reads = readsOf(deps.uow)

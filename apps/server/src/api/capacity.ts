@@ -15,6 +15,7 @@ import {
   MergeWindow,
   QueueOrder,
   QueuePrioBody,
+  QueueQuietBody,
   type QUEUE_REASONS,
   QueueSetBody,
   QueueStatesView,
@@ -43,6 +44,7 @@ import type { SlotView } from '../domains/capacity/slots.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { ownerActorOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
+import { QUIET_LEAD_IN_MS } from '../domains/capacity/quiet-window.ts'
 
 /** The contract's list of reasons and the server's are one list: a reason added on one side fails `tsc` until it is on the other. */
 const queueReasonsMatch: [(typeof QUEUE_REASONS)[number]] extends [QueueReasonKind]
@@ -104,6 +106,11 @@ export interface CapacityApi {
   }): Promise<Result<{ states: QueueStates; notice: string | null }, PortError>>
   /** `project` is a name or a path inside a source root; the priority is -1000 to 1000, else `refused` */
   setProjectPrio(input: { project: string; prio: number }): Promise<Result<QueueStates, PortError | UnknownProject>>
+  /** sets or clears (`window` null) the quiet window; a bad time is `refused` */
+  setQuietWindow(input: {
+    window: { project: string; at: string; minutes: number; reason: string | null } | null
+    by: OwnerActor
+  }): Promise<Result<QueueStates, PortError | UnknownProject>>
   touchSlot(input: {
     id: string
     name: string
@@ -233,6 +240,16 @@ const statesView = (states: QueueStates, notice: string | null = null): QueueSta
         [...states.switches.keys()].filter((p) => p !== WHOLE_QUEUE).map((p) => [p, switchView(p)]),
       ),
     },
+    quiet: states.quiet
+      ? {
+          project: states.quiet.project,
+          from: states.quiet.startsAt.toISOString(),
+          until: states.quiet.endsAt.toISOString(),
+          closedFrom: new Date(states.quiet.startsAt.getTime() - QUIET_LEAD_IN_MS).toISOString(),
+          setBy: states.quiet.setBy,
+          reason: states.quiet.reason,
+        }
+      : null,
     notice,
   })
 }
@@ -535,6 +552,36 @@ export const capacityRoutes = (api?: CapacityApi) => {
           summary:
             'set the queue state of the whole queue or one project: run or drain; a drain takes until (an ISO time up to a year ahead, when it ends by itself) and a reason',
           'x-cli': { args: ['state'] },
+        },
+      },
+    )
+    .put(
+      '/queue/quiet',
+      async ({ body, request, status }) => {
+        if (!api) return status(503, unbound)
+        const { project, at, minutes, reason, off } = body
+        if (!off && (project === null || at === null || minutes === null))
+          return status(
+            422,
+            failure('a quiet window takes a project, --at and --minutes; --off clears it', 'quiet_window'),
+          )
+        const states = await api.setQuietWindow({
+          window: off ? null : { project: project as string, at: at as string, minutes: minutes as number, reason },
+          by: ownerActorOf(request),
+        })
+        if (states.ok) return status(200, statesView(states.value))
+        if (states.error.kind === 'unknown_project') return status(404, failure(states.error.detail, 'unknown_project'))
+        return states.error.kind === 'refused'
+          ? status(422, failure(states.error.detail, 'quiet_window'))
+          : status(503, unavailable(states.error))
+      },
+      {
+        body: QueueQuietBody,
+        response: { 200: QueueStatesView, ...errorResponses(400, 404, 422, 503) },
+        detail: {
+          operationId: 'queue.quiet',
+          summary:
+            'set the quiet window of the dev host: from 30 minutes before --at nothing new starts, and for --minutes only one lead of the project runs; --off clears it',
         },
       },
     )
