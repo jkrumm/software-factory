@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { LOOP_ACTORS } from '../kernel/events.ts'
 import { bumpOf, compareVersions, WORD_EVENTS } from '../kernel/bump-title.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { type PlanEventKind, planStatus } from '../kernel/plan-status.ts'
