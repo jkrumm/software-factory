@@ -829,6 +829,8 @@ test('github CI: a red is cleared by the last green run of the failed check work
     conclusion,
     html_url: 'https://github.com/o/app/actions/runs/7/job/1',
   })
+  const run = 'https://github.com/o/app/actions/runs'
+  const passed = { name: 'polish', head_sha: 'x', status: 'completed', conclusion: 'success', html_url: '' }
   const routes: Record<string, unknown> = {
     '/repos/o/app': { default_branch: 'master' },
     // the branch has moved on so far that the red commit is not in the pages read
@@ -856,6 +858,13 @@ test('github CI: a red is cleared by the last green run of the failed check work
   routes['/repos/o/app/compare/red...green'] = { status: 'ahead' }
   delete routes['/repos/o/app/commits/green/check-runs']
   expect(await cleared()).toMatchObject({ ok: false, error: { detail: 'github 404' } })
+  // a second failed check whose workflow cannot be read does not drop the first one's green run
+  routes['/repos/o/app/commits/green/check-runs'] = { check_runs: [check('success'), passed] }
+  routes['/repos/o/app/commits/red/check-runs'] = {
+    check_runs: [check('failure'), { ...passed, conclusion: 'failure', html_url: `${run}/8/job/2` }],
+  }
+  expect(await cleared()).toEqual({ ok: true, value: 'green' })
+  routes['/repos/o/app/commits/red/check-runs'] = { check_runs: [check('failure')] }
   delete routes['/repos/o/app/actions/workflows/9/runs']
   routes['/repos/o/app/commits'] = [{ sha: 'next', parents: [{ sha: 'red' }] }]
   routes['/repos/o/app/commits/next/check-runs'] = { check_runs: [check('success')] }

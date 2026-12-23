@@ -151,35 +151,39 @@ export function githubCi(options: GithubCiOptions): Ci {
     sha: string,
     red: CiLine[],
     base?: string,
-  ): Promise<Result<string[], PortError>> {
+  ): Promise<{ found: string[]; unread: PortError | null }> {
     const ids = new Set<string>()
     for (const line of red) {
       const id = conclusionVerdict(line.conclusion) === 'red' ? line.url?.match(/\/actions\/runs\/(\d+)/)?.[1] : null
       if (id) ids.add(id)
     }
-    if (ids.size === 0) return ok([])
+    const found = new Set<string>()
+    let unread: PortError | null = null
+    if (ids.size === 0) return { found: [], unread }
     let branch = base
     if (!branch) {
       const repository = await read(`${api}/repos/${slug}`, Repository)
-      if (!repository.ok) return repository
+      if (!repository.ok) return { found: [], unread: repository.error }
       branch = repository.value.default_branch
     }
     const workflows = new Set<number>()
     for (const id of ids) {
       const run = await read(`${api}/repos/${slug}/actions/runs/${id}`, RunWorkflow)
-      if (!run.ok) return run
-      workflows.add(run.value.workflow_id)
+      if (run.ok) workflows.add(run.value.workflow_id)
+      else unread = run.error
     }
-    const found = new Set<string>()
     for (const workflow of workflows) {
       const listed = await read(
         `${api}/repos/${slug}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&status=success&per_page=${PROVING_ASKED}`,
         Runs,
       )
-      if (!listed.ok) return listed
+      if (!listed.ok) {
+        unread = listed.error
+        continue
+      }
       for (const run of listed.value.workflow_runs) if (run.head_sha !== sha) found.add(run.head_sha)
     }
-    return ok([...found])
+    return { found: [...found], unread }
   }
 
   /** Whether `later` holds `sha` in its history. */
@@ -310,10 +314,9 @@ export function githubCi(options: GithubCiOptions): Ci {
       }
       // first where the failed check's own workflow last succeeded: found however far the branch has moved
       // a read that fails here leaves the window to be searched, and is the answer only where that clears nothing
-      let unread: PortError | null = null
       const proving = await provingCommits(slug.value, sha, red.value.lines, base)
-      if (!proving.ok) unread = proving.error
-      for (const candidate of proving.ok ? proving.value : []) {
+      let { unread } = proving
+      for (const candidate of proving.found) {
         if (Date.now() >= until) return late()
         const held = await holds(slug.value, candidate, sha)
         if (held.ok && !held.value) continue
