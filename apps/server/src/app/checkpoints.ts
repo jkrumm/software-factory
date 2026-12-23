@@ -1896,10 +1896,10 @@ export async function finishErrand(
     verdict === 'needed'
       ? `its check still says the step is needed: ${exitedNote(run.exit, run.output)}`
       : verdict === 'not_needed'
-      ? checkedNote(run)
-      : verdict === 'broken'
-        ? `${CHECK_BROKEN_NOTE}, so his done stands: ${brokenLine(run)}`
-        : ''
+        ? checkedNote(run)
+        : verdict === 'broken'
+          ? `${CHECK_BROKEN_NOTE}, so his done stands: ${brokenLine(run)}`
+          : ''
   return closeErrand(deps, {
     ...input,
     outcome,

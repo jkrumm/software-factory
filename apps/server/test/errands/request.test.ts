@@ -96,10 +96,22 @@ describe('a reachability probe', () => {
     expect(checkVerdict(said(127), true, probe)).toBe('broken')
   })
   test('only a command that does nothing but answer is one', () => {
-    for (const probe of ['ssh devbox true', 'ssh -q -o BatchMode=yes me@devbox exit 0', 'nc -z -w 3 devbox 22', 'ping -c 3 devbox >/dev/null 2>&1']) {
+    for (const probe of [
+      'ssh devbox true',
+      'ssh -q -o BatchMode=yes me@devbox exit 0',
+      'nc -z -w 3 devbox 22',
+      'ping -c 3 devbox >/dev/null 2>&1',
+    ]) {
       expect([probe, isReachabilityProbe(probe)]).toEqual([probe, true])
     }
-    for (const other of ['! ssh devbox true', 'ssh devbox test -f /tmp/x', "ssh devbox 'echo ok; false'", 'ssh devbox true && false', 'nc devbox 22', 'ping devbox']) {
+    for (const other of [
+      '! ssh devbox true',
+      'ssh devbox test -f /tmp/x',
+      "ssh devbox 'echo ok; false'",
+      'ssh devbox true && false',
+      'nc devbox 22',
+      'ping devbox',
+    ]) {
       expect([other, isReachabilityProbe(other)]).toEqual([other, false])
     }
   })
