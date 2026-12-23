@@ -28,6 +28,7 @@ import {
   namesAbsolutePath,
   pathOutside,
   remoteUrl,
+  makeRemoteUrl,
   portableCommand,
   portableShell,
   repoBunOf,
@@ -607,9 +608,14 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   const outside = namesAbsolutePath(travelling) ? pathOutside(travelling, repoRoot) : null
   if (outside !== null && pin !== undefined && pin !== 'mini')
     io.err(`factory: the command names ${outside}, outside the worktree; it runs on the mini\n`)
-  const url = remoteUrl(travelling)
+  // named in the command, or else what make would run against (the Makefile or the environment says so)
+  const url =
+    remoteUrl(travelling) ??
+    (cwd === undefined || pin === 'mini' || io.env.FACTORY_SLOT_REMOTE === '0'
+      ? null
+      : await makeRemoteUrl(travelling, cwd, io.env))
   if (url !== null && pin !== undefined && pin !== 'mini')
-    io.err(`factory: the command names ${url}, and a step off the mini has no network; it runs on the mini\n`)
+    io.err(`factory: the command reaches ${url}, and a step off the mini has no network; it runs on the mini\n`)
   // the server cannot see package.json: the bun a step that names none runs with off the mini; no worktree names none
   const repoBun = repoBunOf(repoRoot)
   // a hold for one branch's red is judged by the branch the step runs on
@@ -618,7 +624,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     if (cwd === undefined) return 'the caller has no working directory'
     if (outside !== null) return `the command names ${outside}, outside the worktree`
     if (kept !== null) return `the command redirects a part of its line to ${kept}, which a step host does not return`
-    if (url !== null) return `the command names ${url}, and a step off the mini has no network`
+    if (url !== null) return `the command reaches ${url}, and a step off the mini has no network`
     if (installs) return 'an install writes node_modules into its tree, which a step host does not return'
     if (io.env.FACTORY_SLOT_REMOTE === '0') return 'the call sets FACTORY_SLOT_REMOTE=0'
     return miniOnly ? offWhy : null

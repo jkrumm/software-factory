@@ -318,7 +318,10 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   step host. Quotes are no part of a path, and a word whose path and first folder both do not exist on the mini (`/finance`, `/^##`) is none.
   Nor is a command naming an `http(s)` or `ws(s)` URL of another host (`E2E_BASE_URL=https://…`; loopback and a host from a
   variable aside): the step's container has no network. `needs: [network]` does not lift it: the CLI decides before it
-  knows the step.
+  knows the step. A `make` call that names none (also inside the test-slot hook's `env … -c` wrapper) is read with
+  `make -n SHELL=/usr/bin/true` (no recipe line runs; the Makefile's own `$(shell …)` still does, outside the slot), so a URL from the Makefile or the environment keeps it on the mini too;
+  lines that only `echo` or `printf` are skipped (one with a command substitution is still judged). Not seen: a URL only an `export` or the program's own config names, or
+  one behind a recursive `$(MAKE)`.
   A redirect of the whole line of a `<shell> -c` command (`> f`, `>> f`, `&> f`, `2>&1`; `apps/cli/src/redirect.ts`) is taken off and
   written on the mini from the output that streams back, so its target keeps nothing home; a redirect of one part of a line to an
   absolute path does. A shell by its path as a word of its own (`/bin/zsh -c`, how the test-slot hook wraps a typed command) travels as `bash`, and `<project> make <target>`, the name that hook gives, goes on trial like an unnamed step (`stepRuleOf`).

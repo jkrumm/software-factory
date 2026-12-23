@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { type RemoteGrant, SlotBody, STEP_IMAGE_REVISION, StepCost } from '@software-factory/contract'
@@ -164,8 +173,52 @@ describe('where factory slot run runs a command', () => {
     const run = await slotRun(['sh', '-c', 'exit 0', 'E2E_BASE_URL=https://next.example.com'])
     expect(run.exitCode).toBe(0)
     expect(asked[0]?.remote).toBeUndefined()
-    expect(asked[0]?.stays).toBe('the command names https://next.example.com, and a step off the mini has no network')
+    expect(asked[0]?.stays).toBe('the command reaches https://next.example.com, and a step off the mini has no network')
     expect(onMini()).toHaveLength(1)
+  })
+
+  test('a make target whose URL comes from the Makefile or the environment is never offered the step host', async () => {
+    writeFileSync(
+      join(repo, 'Makefile'),
+      [
+        'E2E_BASE_URL ?= https://next.example.com',
+        'e2e:',
+        '\t@echo smoke against $(E2E_BASE_URL)',
+        '\t@true $(E2E_BASE_URL)',
+        'shell-env:',
+        '\t@true "$$BETA_URL"',
+        'nested:',
+        '\t@$(MAKE) e2e && touch dry-run-ran',
+        'chained:',
+        '\t@echo smoke && true $(E2E_BASE_URL)',
+        'substituted:',
+        '\t@echo "$$(true $(E2E_BASE_URL))"',
+        'docs:',
+        '\t@echo see https://docs.example.com',
+        '',
+      ].join('\n'),
+    )
+    const stays = (url: string) => `the command reaches ${url}, and a step off the mini has no network`
+    const fromMakefile = 'https://next.example.com'
+    const fromEnv = 'https://beta.example.com'
+    const cases: [string[], Record<string, string>, string | undefined][] = [
+      [['make', 'e2e'], {}, stays(fromMakefile)],
+      [['env', 'A=1', '/bin/zsh', '-c', 'make e2e'], {}, stays(fromMakefile)],
+      [['make', 'e2e'], { E2E_BASE_URL: fromEnv }, stays(fromEnv)],
+      [['make', 'shell-env'], { BETA_URL: fromEnv }, stays(fromEnv)],
+      [['make', 'chained'], {}, stays(fromMakefile)],
+      [['make', 'substituted'], {}, stays(fromMakefile)],
+      // a URL a recipe only prints keeps nothing home, and the dry run runs no line
+      [['make', 'docs'], {}, undefined],
+    ]
+    for (const [command, env, expected] of cases) {
+      asked.length = 0
+      await slotRun(command, undefined, env)
+      expect(asked[0]?.stays).toBe(expected)
+      expect(asked[0]?.remote).toBe(expected === undefined ? true : undefined)
+    }
+    await slotRun(['make', 'nested'], undefined, { FACTORY_SLOT_HOST: 'vps' })
+    expect(existsSync(join(repo, 'dry-run-ran'))).toBe(false)
   })
 
   test("the owner's standard log redirect travels, and the mini writes the file from the output", async () => {
