@@ -145,11 +145,12 @@ test('the stream resumes from a cursor with nothing lost and nothing doubled', a
 
   // more work while no client is connected, then resume with Last-Event-ID
   expect((await file('The nightly backup job fails on Sundays')).status).toBe(200)
-  await until('three Issues', async () => {
-    const list = ReadIssueCards.parse(await (await get('/v1/issues')).json())
-    return list.issues.length >= 3
+  // the triage loop settles each filed Issue a poll later and writes a change for it: the head is read once the frames the
+  // assertion counts are there, not when the Issues first list (the later frames came after the head under load)
+  const lastCursor = await until('more than three changes after the start', async () => {
+    const cursor = await headCursor()
+    return (await changesSince(start ?? '', cursor)).length > 3 ? cursor : null
   })
-  const lastCursor = await headCursor()
   const all = await changesSince(start ?? '', lastCursor)
   expect(all.length).toBeGreaterThan(3)
 
