@@ -130,7 +130,9 @@ describe('the procedure the finding carries', () => {
     for (const part of [
       'npm run deps:align-vite-plus',
       'npm run validate',
-      'gh pr merge <n> --rebase --admin --delete-branch',
+      'factory land --pr <n>',
+      'git diff origin/main -- package-lock.json',
+      'gh pr list --author app/dependabot --state open',
       'epx jira create',
       "epx jira transition <KEY> 'In Progress' --commit",
       '.github/dependabot.yml',
@@ -140,6 +142,7 @@ describe('the procedure the finding carries', () => {
     ]) {
       expect(text).toContain(part)
     }
+    expect(text).not.toContain('gh pr merge <n>')
   })
 })
 
