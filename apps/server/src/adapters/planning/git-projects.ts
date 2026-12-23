@@ -3,7 +3,7 @@ import { readdir, readFile as readHostFile, realpath, stat } from 'node:fs/promi
 import { basename, isAbsolute, join, sep } from 'node:path'
 import { firstLine, parseYamlText } from '@software-factory/contract/plan'
 import { PLAN_LIMITS } from '@software-factory/contract'
-import { PLAN_FOLDER, type PlanFolderFile, type PlanFolderRead } from '../../domains/planning/folder.ts'
+import { PLAN_FOLDER, type PlanFolderFile, type PlanFolderRead, ROADMAP_FOLDER } from '../../domains/planning/folder.ts'
 import { MAX_PLAN_BYTES } from '../../domains/planning/plan.ts'
 import type { ProjectSource, RepoRef } from '../../domains/planning/ports.ts'
 import { isProjectDirName, MAX_PROJECT_BYTES } from '@software-factory/contract/project'
@@ -29,6 +29,7 @@ export interface GitProjectsOptions {
 const PROJECT_FILE = { path: 'project.yaml', max: MAX_PROJECT_BYTES }
 const PLAN_FILE = { path: 'docs/plan.yaml', max: MAX_PLAN_BYTES }
 const PLAN_FOLDER_PREFIX = `${PLAN_FOLDER}/`
+const ROADMAP_FOLDER_PREFIX = `${ROADMAP_FOLDER}/`
 /** the modes a git file may have: a symlink (120000) and a submodule (160000) are not regular files */
 const REGULAR_MODES = new Set(['100644', '100755'])
 /** one `git ls-tree -l` line: mode, type, object, size (`-` for a non-blob), then the path */
@@ -42,6 +43,12 @@ interface Listed {
   size: string
   path: string
 }
+
+const isPlanFolderFile = (path: string): boolean =>
+  path.startsWith(PLAN_FOLDER_PREFIX) && /(\.ya?ml|\/plan\.md)$/.test(path)
+/** `docs/roadmap/<name>.md`; a file below a folder of it is none */
+const isInitiativeFile = (path: string): boolean =>
+  path.startsWith(ROADMAP_FOLDER_PREFIX) && /^[^/]+\.md$/.test(path.slice(ROADMAP_FOLDER_PREFIX.length))
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 
@@ -112,7 +119,7 @@ export const gitBlobText =
   }
 
 /**
- * Reads `project.yaml`, `docs/plan.yaml` and the `docs/plan/` folder from the default branch of git repos, as last fetched: a feature branch
+ * Reads `project.yaml`, `docs/plan.yaml`, the `docs/plan/` folder and `docs/roadmap/*.md` from the default branch of git repos, as last fetched: a feature branch
  * checked out, an edit not committed, or a checkout that is behind is not what the factory runs on.
  */
 export function gitProjectSource(options: GitProjectsOptions): ProjectSource & BranchProjectFiles {
@@ -262,18 +269,19 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
   }
 
   /**
-   * The row files and `plan.md`s of `docs/plan/` in a listing of the commit. A file whose blob `known` holds for its path is
-   * listed and not read.
+   * The files of a listing that `wanted` takes: the row files and `plan.md`s of `docs/plan/`, or the initiative files of
+   * `docs/roadmap/`. A file whose blob `known` holds for its path is listed and not read.
    */
   async function readFolder(
     repo: string,
     commit: string,
     listed: readonly Listed[],
     known: ReadonlyMap<string, string>,
+    wanted: (path: string) => boolean,
   ): Promise<Result<PlanFolderRead, PortError>> {
     const files: PlanFolderFile[] = []
     for (const { mode, blob, size, path } of listed) {
-      if (!path.startsWith(PLAN_FOLDER_PREFIX) || !/(\.ya?ml|\/plan\.md)$/.test(path)) continue
+      if (!wanted(path)) continue
       const file = { path, blob }
       if (known.get(path) === blob) files.push({ ...file, state: 'unchanged' })
       else if (!REGULAR_MODES.has(mode)) files.push({ ...file, state: 'unreadable', message: 'not a regular file' })
@@ -435,7 +443,7 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
       const branch = await defaultBranch(repo.path, at)
       if (!branch)
         return err(portError('gone', `${repo.path}: no default branch to read (no origin/HEAD, main or master)`))
-      // one commit and one listing for the three files: every read of this repo comes from the same tree
+      // one commit and one listing for all the files: every read of this repo comes from the same tree
       if (at.commit === undefined) {
         const head = await git(repo.path, ['rev-parse', '--verify', `${branch}^{commit}`])
         if (head.code !== 0) return err(failure(repo.path, `rev-parse ${branch}`, head))
@@ -445,21 +453,29 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
       const listed =
         at.listed?.commit === commit
           ? ok(at.listed.files)
-          : await listFiles(repo.path, commit, [PROJECT_FILE.path, PLAN_FILE.path, PLAN_FOLDER_PREFIX])
+          : await listFiles(repo.path, commit, [
+              PROJECT_FILE.path,
+              PLAN_FILE.path,
+              PLAN_FOLDER_PREFIX,
+              ROADMAP_FOLDER_PREFIX,
+            ])
       if (!listed.ok) return listed
       at.listed = { commit, files: listed.value }
       const project = await readListedFile(repo.path, listed.value, PROJECT_FILE)
       if (!project.ok) return project
       const plan = await readListedFile(repo.path, listed.value, PLAN_FILE)
       if (!plan.ok) return plan
-      const folder = await readFolder(repo.path, commit, listed.value, known ?? new Map())
+      const folder = await readFolder(repo.path, commit, listed.value, known ?? new Map(), isPlanFolderFile)
       if (!folder.ok) return folder
+      const initiatives = await readFolder(repo.path, commit, listed.value, known ?? new Map(), isInitiativeFile)
+      if (!initiatives.ok) return initiatives
       const read: RepoRead = {
         branch,
         project: project.value,
         hostFile: await readLocal(repo.directory),
         plan: plan.value,
         folder: folder.value,
+        initiatives: initiatives.value,
         ...(project.value.state !== 'absent' && (at.ahead ??= (await aheadOfRelease(repo.path, branch)) ?? undefined)
           ? { projectAheadOfRelease: true }
           : {}),

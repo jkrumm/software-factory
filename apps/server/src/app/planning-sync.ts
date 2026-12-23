@@ -2,6 +2,7 @@ import type { CapacityStore } from '../domains/capacity/ports.ts'
 import { isDonePath } from '@software-factory/contract/plan-folder'
 import { knownBlobs, planGone, syncedFolder } from '../domains/planning/folder.ts'
 import type { GatePorts } from '../domains/planning/gates.ts'
+import { syncedInitiatives } from '../domains/planning/initiatives.ts'
 import type { PlanningStore, ProjectSource, RepoRef } from '../domains/planning/ports.ts'
 import {
   projectName,
@@ -72,6 +73,7 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
   const known = await deps.uow.run(async ({ planning, reads }) => {
     const projects = await planning.projects()
     const plans = await planning.plans()
+    const initiatives = await planning.initiatives()
     const blobs = new Map<string, ReadonlyMap<string, string>>()
     /** the repos whose plan folder the store holds something of */
     const planned = new Set<string>()
@@ -80,7 +82,8 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
     for (const { name, repo } of projects) {
       const own = plans.filter((plan) => plan.project === name)
       const rows = allRows.get(name) ?? []
-      blobs.set(repo, knownBlobs(own, rows))
+      const roadmap = initiatives.filter((initiative) => initiative.project === name)
+      blobs.set(repo, knownBlobs(own, rows, roadmap))
       // a row that left the folder stays stored, closed, for good: it says nothing about a folder that is there now
       if (own.length > 0 || rows.some((row) => row.open || isDonePath(row.path))) planned.add(repo)
     }
@@ -139,6 +142,7 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
       })
       taken.set(files.name, files.repo)
       const next = await syncFolder(planning, { previous, next: files, folder: read.value.folder, now, changes })
+      await syncInitiatives(planning, { project: next.name, read: read.value.initiatives, now })
       await planning.saveProject(next)
       // every sync lists a plan that does not parse, not only the first to see it: a pass may have seen it already
       if (next.planError) {
@@ -201,6 +205,23 @@ async function syncFolder(
     ...found.deleted.map((row) => ({ ...at, previous: row, next: null })),
   )
   return found.bothLayouts ? refusedPlan(previous, next, found.bothLayouts) : next
+}
+
+/** Writes the initiatives of a repo's `docs/roadmap/`. */
+async function syncInitiatives(
+  planning: PlanningStore,
+  input: { project: string; read: RepoRead['initiatives']; now: Date },
+): Promise<void> {
+  const { project, read, now } = input
+  if (!read) return
+  const found = syncedInitiatives({
+    project,
+    files: read.files,
+    stored: await planning.initiatives(project),
+    stamp: { commit: read.commit, syncedAt: now },
+  })
+  for (const id of found.removed) await planning.removeInitiative(id)
+  for (const initiative of found.initiatives) await planning.saveInitiative(initiative)
 }
 
 /** A stored project whose repo is gone (a deleted checkout, a worktree) is retired: never read, never planned. */

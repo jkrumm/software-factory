@@ -11,7 +11,7 @@ import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { fileIssue } from '../../src/app/issues.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import type { ProjectSource } from '../../src/domains/planning/ports.ts'
-import type { PlanRecord, PlanRowRecord } from '../../src/domains/planning/plan-tables.ts'
+import type { InitiativeRecord, PlanRecord, PlanRowRecord } from '../../src/domains/planning/plan-tables.ts'
 import { knownBlobs } from '../../src/domains/planning/folder.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { sequentialIds } from '../../src/kernel/ids.ts'
@@ -77,6 +77,27 @@ test('each plan table round-trips through the store port and an unchanged blob w
     expect(await store.savePlan(plan)).toBe(true)
     expect(await store.savePlan({ ...plan, blob: 'blob-2', product: 'another', syncedAt: later })).toBe(true)
     expect(await store.plans('sample')).toMatchObject([{ blob: 'blob-2', product: 'another', syncedAt: later }])
+
+    const initiative: InitiativeRecord = {
+      id: 'sample/own',
+      project: 'sample',
+      slug: 'own',
+      name: 'Own',
+      outcome: 'It runs.',
+      window: { from: '2027-01' },
+      plans: ['sample/change', 'other/b'],
+      blob: 'blob-1',
+      commit: 'commit-1',
+      parseError: null,
+      syncedAt: at,
+    }
+    expect(await store.saveInitiative(initiative)).toBe(true)
+    expect(await store.saveInitiative({ ...initiative, commit: 'commit-2', syncedAt: later })).toBe(false)
+    expect(await store.initiatives()).toEqual([initiative])
+    expect(await store.initiatives('other')).toEqual([])
+    expect(await store.saveInitiative({ ...initiative, plans: ['other/b', 'sample/change'] })).toBe(true)
+    await store.removeInitiative(initiative.id)
+    expect(await store.initiatives('sample')).toEqual([])
 
     await store.appendPlanEvent({
       plan: plan.id,

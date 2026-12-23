@@ -8,7 +8,15 @@ import type { RepoRead, StoredProject } from './sync.ts'
 import type { CallLoop, CallOutcome, CallRow } from './calls.ts'
 import type { IssueKind, TriageCandidate } from '@software-factory/contract'
 import type { HeldEdge } from './edge-need.ts'
-import type { GateKind, PlanEvent, PlanRecord, PlanRowRecord, GateAnswerer, PlanningGate } from './plan-tables.ts'
+import type {
+  GateKind,
+  InitiativeRecord,
+  PlanEvent,
+  PlanRecord,
+  PlanRowRecord,
+  GateAnswerer,
+  PlanningGate,
+} from './plan-tables.ts'
 
 /** A repo the factory may read as a project. */
 export interface RepoRef {
@@ -131,6 +139,11 @@ export interface PlanningStore {
   /** false when the stored plan has this blob already: an unchanged sync writes nothing */
   savePlan(plan: PlanRecord): Promise<boolean>
   removePlan(id: string): Promise<void>
+  /** the stored initiatives by id: one home project's, or every project's */
+  initiatives(project?: string): Promise<InitiativeRecord[]>
+  /** false when all stored fields match, the commit and time of the read aside */
+  saveInitiative(initiative: InitiativeRecord): Promise<boolean>
+  removeInitiative(id: string): Promise<void>
   /** a plan's events oldest first, every plan's when `plan` is left out */
   planEvents(plan?: string): Promise<PlanEvent[]>
   /**

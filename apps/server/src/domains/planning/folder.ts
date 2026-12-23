@@ -6,7 +6,7 @@ import {
   parsePlanFolder,
   rowPlace,
 } from '@software-factory/contract/plan-folder'
-import type { PlanRecord, PlanRowRecord } from './plan-tables.ts'
+import type { InitiativeRecord, PlanRecord, PlanRowRecord } from './plan-tables.ts'
 
 /**
  * The plan folder (`docs/plan/<plan>/`) of a repo's default branch as the rows to store. Pure: the adapter lists the folder
@@ -15,6 +15,8 @@ import type { PlanRecord, PlanRowRecord } from './plan-tables.ts'
  */
 
 export const PLAN_FOLDER = 'docs/plan'
+/** the initiative files, `docs/roadmap/<slug>.md` (`initiatives.ts`) */
+export const ROADMAP_FOLDER = 'docs/roadmap'
 
 /** One file of the folder; `unchanged`: its blob is the one stored for this path, so it was not read. */
 export type PlanFolderFile = { path: string; blob: string } & (
@@ -37,8 +39,15 @@ export const planGone = (read: { folder?: PlanFolderRead; plan: { state: string 
  * The blob stored for each path of the folder: what the next read may skip. A file with a `parseError` is read again every
  * time: a newer release may take what this one refused, and a key in two files is no fault of either blob.
  */
-export function knownBlobs(plans: readonly PlanRecord[], rows: readonly PlanRowRecord[]): Map<string, string> {
+export function knownBlobs(
+  plans: readonly PlanRecord[],
+  rows: readonly PlanRowRecord[],
+  initiatives: readonly InitiativeRecord[] = [],
+): Map<string, string> {
   return new Map([
+    ...initiatives
+      .filter((one) => !one.parseError)
+      .map((one) => [`${ROADMAP_FOLDER}/${one.slug}.md`, one.blob] as const),
     // a plan stored before its title or `about` was is read again once
     ...plans
       .filter((plan) => !plan.parseError && plan.title !== null && plan.about !== null)
@@ -63,7 +72,7 @@ function placed(file: PlanFolderFile): Placed {
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 
-const cleanMessage = (message: string): string => message.replaceAll('\u0000', '').slice(0, 600).toWellFormed()
+export const cleanMessage = (message: string): string => message.replaceAll('\u0000', '').slice(0, 600).toWellFormed()
 
 type Parsed = { ok: true; folder: ReturnType<typeof parsePlanFolder> } | { ok: false; message: string }
 
@@ -71,7 +80,7 @@ type Parsed = { ok: true; folder: ReturnType<typeof parsePlanFolder> } | { ok: f
  * Why Postgres could not hold a parsed file, which would fail the whole sync's transaction: a YAML escape can write a NUL
  * or a lone surrogate, and an anchor can name itself.
  */
-function refusedByStore(value: unknown): string | null {
+export function refusedByStore(value: unknown): string | null {
   try {
     JSON.stringify(value)
   } catch {

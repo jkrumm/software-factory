@@ -38,6 +38,27 @@ export interface PlanRecord {
   syncedAt: Date
 }
 
+/**
+ * One initiative file (`docs/roadmap/<slug>.md`). A file that does not parse sets `parseError` and keeps the last good
+ * fields; they are null until a good read.
+ */
+export interface InitiativeRecord {
+  /** `<project>/<slug>` */
+  id: string
+  project: string
+  slug: string
+  name: string | null
+  outcome: string | null
+  window: unknown
+  /** its plans as `<project>/<plan>`, first to last */
+  plans: string[] | null
+  /** the git blob and the commit it was read at */
+  blob: string
+  commit: string
+  parseError: string | null
+  syncedAt: Date
+}
+
 export interface PlanEvent {
   id: bigint
   plan: string
