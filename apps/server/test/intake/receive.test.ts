@@ -14,7 +14,7 @@ import { postgresPlanningStore } from '../../src/adapters/postgres/planning-stor
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
 import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
-import { postgresOpenIssues } from '../../src/read/open-issues.ts'
+import { postgresBumpHistory, postgresOpenIssues } from '../../src/read/open-issues.ts'
 import { readFlow } from '../../src/read/flow.ts'
 import { readIssues } from '../../src/read/planning.ts'
 import { orderQueue } from '../../src/domains/planning/queue.ts'
@@ -159,6 +159,7 @@ beforeEach(async () => {
     openIssues: postgresOpenIssues(db.sql),
     triage,
     runbook,
+    bumps: postgresBumpHistory(db.sql),
     replaceBumps: async (issue) => {
       const window = { holding: (worktrees: readonly string[]) => Promise.resolve(windowHolder(worktrees)) }
       const replaced = await replaceOlderBumps({ uow: composeUow(db.sql), clock, ids, window }, issue)
@@ -3236,6 +3237,77 @@ describe("a release's bump signals", () => {
     const edges =
       await db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${dependent} AND satisfied_at IS NULL`
     expect(edges).toEqual([{ after_issue: newer }])
+  })
+
+  const notBefore = async (id: string) => {
+    const [row] = await db.sql`
+      SELECT payload->>'notBefore' AS at FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'filed'`
+    return row?.at ?? null
+  }
+  const ship = async (version: string) => {
+    const id = await file(version)
+    await send(id, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
+    await send(id, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+    await send(id, 'shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' })
+    return id
+  }
+  const DAY_LATER = '2026-03-02T12:00:00.000Z'
+  const later = () => clock.advance(2 * 3_600_000)
+  const dependOn = (issue: IssueId, after: IssueId) =>
+    uow.run(async (s) =>
+      ok(
+        await s.planning.addEdge({
+          issue,
+          after,
+          key: '',
+          kind: 'after',
+          source: 'verb',
+          actor: 'owner',
+          at: clock.now(),
+        }),
+      ),
+    )
+  const unrelated = () => {
+    const { signal } = bump('1')
+    return intake.receive({ signal: { ...signal, title: 'Draw the roadmap', fingerprint: 'roadmap' }, alert: null })
+  }
+
+  test('a second bump waits a day from the last ship, and a third one that replaces it keeps that start', async () => {
+    await ship('3.44.0')
+    later()
+    const second = await file('3.45.0')
+    expect(await notBefore(second)).toBe(DAY_LATER)
+    later()
+    const third = await file('3.46.0')
+    expect(await notBefore(third)).toBe(DAY_LATER)
+    expect((await outcomes()).at(-2)).toEqual([second, 'cancelled'])
+  })
+
+  test('a consumer with no bump shipped in the last day starts at once', async () => {
+    expect(await notBefore(await file('3.44.0'))).toBeNull()
+    await ship('3.45.0')
+    clock.advance(25 * 3_600_000)
+    expect(await notBefore(await file('3.46.0'))).toBeNull()
+  })
+
+  test("a bump that fixes the consumer's own ask starts at once", async () => {
+    await ship('3.44.0')
+    later()
+    const { signal } = bump('3.45.0')
+    const asks = { ...signal, text: 'why: basalt-ui 3.45.0 is relevant: fixes its own asks: issue_7.' }
+    const filed = done(await intake.receive({ signal: asks, alert: null })).issue as IssueId
+    expect(await notBefore(filed)).toBeNull()
+    // the next release replaces it: the ask still waits for no day
+    expect(await notBefore(await file('3.46.0'))).toBeNull()
+  })
+
+  test('a bump another Issue waits for starts at once', async () => {
+    await ship('3.44.0')
+    later()
+    const older = await file('3.45.0')
+    const dependent = done(await unrelated()).issue as IssueId
+    await dependOn(dependent, older)
+    expect(await notBefore(await file('3.46.0'))).toBeNull()
   })
 
   test("a lead's follow-up of the same shape cancels nothing", async () => {

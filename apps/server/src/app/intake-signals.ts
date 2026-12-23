@@ -103,8 +103,17 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
     return filed
   }
 
-  /** `filer`: the Issue whose lead filed this; only a new Issue follows it, a joined one is left as it is. */
-  async function humanIn(s: Stores, r: Received, decision: Decision, filer: IssueId | null): Out<Triaged> {
+  /**
+   * `filer`: the Issue whose lead filed this; only a new Issue follows it, a joined one is left as it is. `notBefore`: a
+   * new Issue starts no earlier.
+   */
+  async function humanIn(
+    s: Stores,
+    r: Received,
+    decision: Decision,
+    filer: IssueId | null,
+    notBefore: Date | null = null,
+  ): Out<Triaged> {
     const { signal } = r
     // The same words twice are one note (a replay); the same title with other text is a new one the lead must hear.
     const said = new Bun.CryptoHasher('sha256').update(signal.text).digest('hex').slice(0, 12)
@@ -141,7 +150,12 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
     }
     const id = ids.next('signal')
     const follows = signal.trust === 'agent' && filer ? await loadIssue(s.work, filer) : null
-    const filedOut = await fileNew(s, r, keyOf('filed', 'signal', id), { groupKey: null, stateKey: null, follows })
+    const filedOut = await fileNew(s, r, keyOf('filed', 'signal', id), {
+      groupKey: null,
+      stateKey: null,
+      follows,
+      notBefore,
+    })
     if (!filedOut.ok || filedOut.value.outcome !== 'filed') return filedOut
     // The two touch the same work: the new one waits for the started one.
     if (blocker && filedOut.value.issue) {

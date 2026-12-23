@@ -22,6 +22,8 @@ import {
 import { type IssueId } from '../kernel/ids.ts'
 import { type Key } from '../kernel/keys.ts'
 import { ok, type Result } from '../kernel/result.ts'
+import { kindAttrs, reportLine } from '../kernel/telemetry.ts'
+import { bumpNotBefore } from './bump-hold.ts'
 import {
   type Decision,
   dropped,
@@ -129,6 +131,15 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     return home.ok && home.value !== null
   }
 
+  /** A release's bump waits for its day; a read that fails files it unheld, as a filing is never lost to this. */
+  async function holdOf(signal: Signal): Promise<Date | null> {
+    if (!deps.bumps) return null
+    const held = await bumpNotBefore({ bumps: deps.bumps, openIssues: deps.openIssues, clock }, signal)
+    if (held.ok) return held.value
+    reportLine('warn', `bump hold of ${signal.repo} failed`, 'bump.hold_failed', kindAttrs(held.error))
+    return null
+  }
+
   async function receive(r: Received, filer: IssueId | null = null, finding: KeyedFinding | null = null): Out<Triaged> {
     const { signal, alert } = r
     if (signal.trust === 'outside') {
@@ -220,9 +231,10 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
         decision = (await askTriage(signal, ordered)) ?? decision
       }
     }
+    const notBefore = await holdOf(signal)
     const answer = await uow.run(async (s) => {
       await s.intake.lock(`human:${signal.source}:${signal.fingerprint}`)
-      return humanIn(s, r, decision, filer)
+      return humanIn(s, r, decision, filer, notBefore)
     })
     // a release's bump signal: after the filing committed, so a failure leaves the Issue filed and the packet lists it
     if (answer.ok && answer.value.outcome === 'filed' && answer.value.issue)

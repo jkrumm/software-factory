@@ -1,6 +1,7 @@
 import { NOT_SCREENED } from '../domains/intake/screen.ts'
 import { type Received, type Triaged } from '../domains/intake/model.ts'
 import {
+  type BumpHistory,
   type Dismissal,
   type IntakeStore,
   type IntakeTopology,
@@ -78,6 +79,8 @@ export interface IntakeDeps extends WriteDeps {
   openIssues: OpenIssues
   triage: TriageWorkflow
   runbook: Runbook
+  /** what holds a release's bump for a day (`app/bump-hold.ts`); absent: none is held */
+  bumps?: BumpHistory
   /** cancels the older queued bumps a newly filed one replaces (`app/bump-replace.ts`); it never fails a filing */
   replaceBumps?: (issue: IssueId) => Promise<void>
   settings: IntakeSettings

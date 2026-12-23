@@ -14,6 +14,9 @@ export function bumpOf(title: string): { pkg: string; version: string | null } |
   return null
 }
 
+/** The words a release's bump carries when it fixes an ask of the consumer itself (basalt-ui `scripts/bump-issues.ts`). */
+export const OWN_ASK = /fixes its own asks:|own asks, now fixed/i
+
 /** Versions part by part; one with no version is level with any. */
 export function compareVersions(a: string | null, b: string | null): number {
   if (a === null || b === null) return 0
