@@ -1,23 +1,23 @@
 {
-  "at": "2026-11-29T09:45:47.840Z",
+  "at": "2026-12-23T11:29:22.298Z",
   "window": {
-    "from": "2026-11-22T09:45:47.840Z",
-    "to": "2026-11-29T09:45:47.840Z"
+    "from": "2026-11-23T11:29:22.298Z",
+    "to": "2026-12-23T11:29:22.298Z"
   },
-  "filed": 577,
-  "loopFiled": 77,
-  "closed": 583,
+  "filed": 6820,
+  "loopFiled": 584,
+  "closed": 6841,
   "decisionsAnswered": {
-    "judge": 16,
-    "default": 1,
-    "owner": 4,
-    "orchestrator": 1
+    "judge": 14,
+    "default": 24,
+    "owner": 35,
+    "orchestrator": 7
   },
   "kpis": {
     "owner_acts": {
-      "value": 7.392996108949417,
-      "n": 514,
-      "count": 38,
+      "value": 2.235086026692394,
+      "n": 6219,
+      "count": 139,
       "target": {
         "kind": "at_most",
         "min": null,
@@ -25,9 +25,9 @@
       }
     },
     "errands_reached": {
-      "value": 12.571428571428571,
-      "n": 7,
-      "count": 88,
+      "value": 6.566666666666666,
+      "n": 30,
+      "count": 197,
       "target": {
         "kind": "at_most",
         "min": null,
@@ -35,9 +35,9 @@
       }
     },
     "first_verification_passes": {
-      "value": 0.9554140127388535,
-      "n": 471,
-      "count": 450,
+      "value": 0.9330842391304348,
+      "n": 5888,
+      "count": 5494,
       "target": {
         "kind": "at_least",
         "min": 0.9,
@@ -45,9 +45,9 @@
       }
     },
     "fix_follow_72h": {
-      "value": null,
-      "n": 0,
-      "count": 0,
+      "value": 0.046215673141326186,
+      "n": 4479,
+      "count": 207,
       "target": {
         "kind": "at_most",
         "min": null,
@@ -55,8 +55,8 @@
       }
     },
     "cycle_p50": {
-      "value": 3772527,
-      "n": 583,
+      "value": 6589462,
+      "n": 6296,
       "count": null,
       "target": {
         "kind": "at_most",
@@ -65,8 +65,8 @@
       }
     },
     "queue_wait_p90": {
-      "value": 8237508,
-      "n": 641,
+      "value": 21432477.8,
+      "n": 8718,
       "count": null,
       "target": {
         "kind": "at_most",

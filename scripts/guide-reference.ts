@@ -161,7 +161,7 @@ export function startSections(readme: string): string {
     .map((section, i) => {
       const title = /^## (.+)$/m.exec(section)?.[1] ?? ''
       const text = section.trim().replaceAll('"docs/pictures/', '"../pictures/')
-      return `${text}\n\n[Into ${title.charAt(0).toLowerCase()}${title.slice(1)} →](${README_PICTURES[i]}.md)`
+      return `${text}\n\n[Read more: ${title.charAt(0).toLowerCase()}${title.slice(1)} →](${README_PICTURES[i]}.md)`
     })
     .join('\n\n')
 }

@@ -26,7 +26,7 @@ describe('the generated guide text', () => {
     const readme =
       '## Where you come in\n\n<picture><img src="docs/pictures/a.light.svg"></picture>\n\nText.\n\n## Run it\n'
     expect(startSections(readme)).toBe(
-      '## Where you come in\n\n<picture><img src="../pictures/a.light.svg"></picture>\n\nText.\n\n[Into where you come in →](where-you-come-in.md)',
+      '## Where you come in\n\n<picture><img src="../pictures/a.light.svg"></picture>\n\nText.\n\n[Read more: where you come in →](where-you-come-in.md)',
     )
     expect(withSections('no markers', readme)).toBeNull()
   })
