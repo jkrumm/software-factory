@@ -494,7 +494,7 @@ export function redOf(
   return offline === null ? disagreementOf(input) : { tests: [], tail: offline, offline }
 }
 
-const URL_AUTHORITY = /\b(?:https?|wss?):\/\/([^/\s'"?#]+)/g
+const URL_AUTHORITY = /\b(?:https?|wss?):\/\/([^/\s'"?#)`;]+)/g
 const LOOPBACK = /^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1?\])(?::|$)/
 
 /**

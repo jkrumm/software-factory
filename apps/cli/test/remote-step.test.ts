@@ -241,6 +241,9 @@ describe('a command and the step host', () => {
     expect(remoteUrl(['x', 'http://u:pw@localhost.example.com:80'])).toBe('http://localhost.example.com:80')
     for (const local of ['http://localhost:3000', 'http://127.0.0.1', 'ws://[::1]:8/x', 'http://0.0.0.0:1'])
       expect(remoteUrl(['make', `URL=${local}`])).toBeNull()
+    // the end of a command substitution is no part of the host
+    expect(remoteUrl([`echo $(curl ${next})`])).toBe(next)
+    expect(remoteUrl(['echo `curl http://localhost`; true $(curl http://127.0.0.1)'])).toBeNull()
     expect(remoteUrl(['sh', '-c', `curl "http://$HOST/x" "http://\${H:-x}"`])).toBeNull()
   })
 
