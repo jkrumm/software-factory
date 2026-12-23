@@ -39,25 +39,25 @@ test('follow prints the hello and a filed Issue, and SIGTERM ends it with exit 0
   const reader = proc.stdout.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
-  // kept across turns: a read dropped when the sleep wins would take the next line with it, and a slow start loses the hello
-  let reading = reader.read()
+  // Each wait is on the line itself; past its limit the process is killed, which ends the pipe and so the wait.
   const next = async (match: (event: string) => boolean): Promise<void> => {
-    const deadline = Date.now() + patient(15_000)
-    for (;;) {
-      const end = buffer.indexOf('\n')
-      if (end >= 0) {
-        const line = buffer.slice(0, end)
-        buffer = buffer.slice(end + 1)
-        lines.push(line)
-        if (match((JSON.parse(line) as { event: string }).event)) return
-        continue
+    const limit = setTimeout(() => proc.kill('SIGKILL'), patient(15_000))
+    try {
+      for (;;) {
+        const end = buffer.indexOf('\n')
+        if (end >= 0) {
+          const line = buffer.slice(0, end)
+          buffer = buffer.slice(end + 1)
+          lines.push(line)
+          if (match((JSON.parse(line) as { event: string }).event)) return
+          continue
+        }
+        const chunk = await reader.read()
+        if (chunk.done) throw new Error(`no matching line; got ${JSON.stringify(lines)}, stderr ${await stderr}`)
+        buffer += decoder.decode(chunk.value, { stream: true })
       }
-      if (Date.now() > deadline) throw new Error(`no matching line; got ${JSON.stringify(lines)}`)
-      const chunk = await Promise.race([reading, Bun.sleep(500).then(() => null)])
-      if (chunk === null) continue
-      reading = reader.read()
-      if (chunk.done) throw new Error(`follow ended early; got ${JSON.stringify(lines)}`)
-      buffer += decoder.decode(chunk.value, { stream: true })
+    } finally {
+      clearTimeout(limit)
     }
   }
 
