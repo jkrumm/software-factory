@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { dependabotProcedure } from '../../../domains/hygiene/dependabot.ts'
+import { ESCALATED_LABEL, dependabotProcedure } from '../../../domains/hygiene/dependabot.ts'
 import { childEnv } from '../../process.ts'
 import { exec, gitTry, type Tools } from '../git.ts'
 import { type Outcome, clean, failed, finding, found } from './finding.ts'
@@ -18,6 +18,10 @@ const PullRequests = z.array(
     labels: z.array(z.looseObject({ name: z.string() })).default([]),
   }),
 )
+type PullRequest = z.infer<typeof PullRequests>[number]
+
+/** A pull request a person owns: escalated to Jira by the procedure, labelled so (`ESCALATED_LABEL`). It is held, not red. */
+const isHeld = (pr: PullRequest): boolean => pr.labels.some((label) => label.name === ESCALATED_LABEL)
 
 /** What the probe reads of the host: the `gh` account of a work repo (`FACTORY_GH_CONFIG_DIR_WORK`), absent for the owner's own. */
 export interface DependabotOptions {
@@ -26,7 +30,8 @@ export interface DependabotOptions {
 
 /**
  * The open Dependabot pull requests of the repo's `origin` on GitHub, read through `gh`: the answer is GitHub's, never the
- * checkout's. Open ones are red, a line each; none is green, so the Issue heals by the lifecycle. A `gh` that fails, answers
+ * checkout's. Open ones are red, a line each, unless they carry the `escalated` label: a held one is named in the run's detail and
+ * raises no finding, so when every open one is held the run is green and the Issue heals by the lifecycle. A `gh` that fails, answers
  * what cannot be read or finds no GitHub remote is a failed run, never green.
  */
 export async function dependabotProbe(tools: Tools, path: string, options: DependabotOptions = {}): Promise<Outcome> {
@@ -65,13 +70,19 @@ export async function dependabotProbe(tools: Tools, path: string, options: Depen
   }
   if (!parsed.success) return failed('gh pr list answered a shape the probe does not read')
   const more = parsed.data.length > MAX_LISTED
-  const open = [...parsed.data].sort((a, b) => a.number - b.number).slice(0, MAX_LISTED)
-  if (open.length === 0) return clean('no open Dependabot pull request')
+  const all = [...parsed.data].sort((a, b) => a.number - b.number)
+  const held = all.filter(isHeld).slice(0, MAX_LISTED)
+  const open = all.filter((pr) => !isHeld(pr)).slice(0, MAX_LISTED)
+  const heldNote = held.length
+    ? `; ${held.length} held as ${ESCALATED_LABEL}: ${held.map((pr) => `#${pr.number} (${pr.labels.map((label) => label.name).join(', ')})`).join(', ')}`
+    : ''
+  if (open.length === 0)
+    return clean(held.length ? `no open Dependabot pull request is red${heldNote}` : 'no open Dependabot pull request')
   const lines = open.map((pr) => {
     const labels = pr.labels.map((label) => label.name)
     return `#${pr.number} ${pr.title} (opened ${pr.createdAt.slice(0, 10)}${labels.length ? `, ${labels.join(', ')}` : ''}) ${pr.url}`
   })
-  return found(`${more ? `more than ${MAX_LISTED}` : open.length} open Dependabot pull request(s)`, [
+  return found(`${more ? `more than ${MAX_LISTED}` : open.length} open Dependabot pull request(s)${heldNote}`, [
     {
       ...finding('dependabot', 'dependabot', 'Dependabot pull requests are open', lines, open.length),
       reproduce: `gh pr list --repo ${slug} --author app/dependabot --state open`,

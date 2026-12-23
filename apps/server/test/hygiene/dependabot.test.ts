@@ -95,6 +95,46 @@ describe('the dependabot probe reads GitHub, not the checkout', () => {
     expect(config).toBe('/cfg/gh-work')
   })
 
+  test('an open pull request labelled escalated is held: named in the run, no finding, green when every open one is held', async () => {
+    const outcome = await dependabotProbe(
+      {
+        ...defaultTools(),
+        gh: fakeGh(
+          JSON.stringify([
+            pr(157, 'Bump a', ['dependencies', 'escalated']),
+            pr(158, 'Bump b', ['dependencies', 'escalated']),
+          ]),
+        ).gh,
+      },
+      repo(REMOTE),
+    )
+    expect(outcome).toMatchObject({ outcome: 'clean', findings: [] })
+    expect(outcome.detail).toBe(
+      'no open Dependabot pull request is red; 2 held as escalated: #157 (dependencies, escalated), #158 (dependencies, escalated)',
+    )
+  })
+
+  test('one unlabelled open pull request is red; the held one is named in the detail, not in the finding', async () => {
+    const outcome = await dependabotProbe(
+      {
+        ...defaultTools(),
+        gh: fakeGh(
+          JSON.stringify([pr(157, 'Bump a', ['dependencies', 'escalated']), pr(161, 'Bump zod from 4.1.0 to 4.1.1')]),
+        ).gh,
+      },
+      repo(REMOTE),
+    )
+    expect(outcome.outcome).toBe('found')
+    expect(outcome.detail).toBe(
+      '1 open Dependabot pull request(s); 1 held as escalated: #157 (dependencies, escalated)',
+    )
+    expect(outcome.findings).toHaveLength(1)
+    expect(outcome.findings[0]).toMatchObject({ probe: 'dependabot', key: 'dependabot', count: 1 })
+    expect(outcome.findings[0]?.lines).toEqual([
+      '#161 Bump zod from 4.1.0 to 4.1.1 (opened 2026-12-21, dependencies) https://github.com/example-org/work-repo-1/pull/161',
+    ])
+  })
+
   test('more open pull requests than the cap are counted as "more than" the cap, never as the cap', async () => {
     const many = Array.from({ length: 101 }, (_, i) => pr(i + 1, 'Bump x'))
     const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh(JSON.stringify(many)).gh }, repo(REMOTE))
@@ -131,6 +171,8 @@ describe('the procedure the finding carries', () => {
       'npm run deps:align-vite-plus',
       'npm run validate',
       'factory land --pr <n>',
+      'gh label create escalated --force',
+      'gh pr edit <n> --add-label escalated',
       'git diff origin/main -- package-lock.json',
       'gh pr list --author app/dependabot --state open',
       'epx jira create',
