@@ -141,6 +141,8 @@ export interface CapacityStore {
   /** the stored places counts, by project name (`places.ts`) */
   places(): Promise<Map<string, Places>>
   savePlaces(project: string, places: Places): Promise<void>
+  /** a push project whose merge windows are no longer slow has no count */
+  dropPlaces(project: string): Promise<void>
   /** marks the stored counts of these projects as wanted at `at`; a project with no row yet is left alone */
   notePlacesWanted(projects: readonly string[], at: Date): Promise<void>
   /** what the project's merged windows released at or after `since` measured */

@@ -3,7 +3,7 @@ import { admissionPass, queueView, resumeClaim } from '../../src/app/capacity-ad
 import { placesPass } from '../../src/app/capacity-places.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { LEAD_PACE_WINDOW_MS } from '../../src/domains/capacity/admission.ts'
-import { PLACES_EVERY_MS, placesStep } from '../../src/domains/capacity/places.ts'
+import { PLACES_EVERY_MS, placesStep, pushStart, slowPush } from '../../src/domains/capacity/places.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
@@ -28,6 +28,23 @@ describe('one hour of the places count', () => {
     expect(placesStep(8, figures)).toBeNull()
     expect(placesStep(6, { ...figures, leads: 4 })?.count).toBe(4)
     expect(placesStep(2, { ...figures, leads: 1 })).toBeNull()
+  })
+})
+
+describe('a push project and its slow windows', () => {
+  const figures = (merges: number, holdMinutes: number | null) => ({ merges, holdMinutes, waitMinutes: 1 })
+
+  test('slow from five merges in the week and a 24-hour mean hold of 5 minutes', () => {
+    expect(slowPush(figures(5, 9), figures(5, 9))).toBe(true)
+    expect(slowPush(figures(4, 9), figures(4, 9))).toBe(false)
+    expect(slowPush(figures(5, 4.9), figures(9, 9))).toBe(false)
+    expect(slowPush(figures(0, null))).toBe(false)
+  })
+
+  test('starts at the running leads, within 2 and leads', () => {
+    expect(pushStart(6, 8, figures(5, 9)).count).toBe(6)
+    expect(pushStart(0, 8, figures(5, 9)).count).toBe(2)
+    expect(pushStart(9, 4, figures(5, 9)).count).toBe(4)
   })
 })
 
@@ -72,17 +89,17 @@ describe('the places of a pull-request project', () => {
     const [row] = await world.db.sql`SELECT places FROM factory.repo_places WHERE project = ${name}`
     return row ? Number(row.places) : null
   }
-  const merges = async (waitMinutes: number, holdMinutes: number) => {
+  const merges = async (waitMinutes: number, holdMinutes: number, name = 'app') => {
     for (let i = 0; i < 5; i++) {
       const asked = new Date(world.clock.now().getTime() - (i + 1) * 3_600_000)
       const acquired = new Date(asked.getTime() + waitMinutes * 60_000)
       await world.db.sql`
         INSERT INTO factory.merge_windows (project, requested_at, acquired_at, released_at, exit_code)
-        VALUES ('app', ${asked}, ${acquired}, ${new Date(acquired.getTime() + holdMinutes * 60_000)}, 0)`
+        VALUES (${name}, ${asked}, ${acquired}, ${new Date(acquired.getTime() + holdMinutes * 60_000)}, 0)`
     }
   }
 
-  test('starts at 2, names the count in the refusal, takes a fix beyond it; a push project has none', async () => {
+  test('starts at 2, names the count in the refusal, takes a fix beyond it; a push project with no slow window has none', async () => {
     const app = [
       await world.queued({ repo: 'app' }),
       await world.queued({ repo: 'app' }),
@@ -121,6 +138,34 @@ describe('the places of a pull-request project', () => {
     nextHour()
     await hourly()
     expect(await count('app')).toBe(3)
+  })
+
+  test('a slow push project starts at its running leads, steps down hourly and is freed once fast', async () => {
+    world.source.add('direct', project('direct', 'push', 5))
+    value(await syncProjects(world.deps, { fetch: false }))
+    for (let i = 0; i < 3; i++) await world.queued({ repo: 'direct' })
+    expect(await admit()).toHaveLength(3)
+    await merges(1, 1, 'direct')
+    await hourly()
+    expect(await count('direct')).toBeNull()
+
+    await world.db.sql`DELETE FROM factory.merge_windows`
+    await merges(20, 9, 'direct')
+    expect((await hourly()).join()).toContain('direct places starts at 3 (3 lead(s) running)')
+    const held = await world.queued({ repo: 'direct' })
+    expect(await admit(1)).toEqual([])
+    const view = value(await queueView(world.deps)).queue.find((e) => e.issue === held)
+    expect(view?.reason?.message).toContain('3 is its places count')
+
+    nextHour()
+    expect((await hourly()).join()).toContain('one less, 3 to 2')
+
+    await world.db.sql`DELETE FROM factory.merge_windows`
+    await merges(1, 4, 'direct')
+    nextHour()
+    expect((await hourly()).join()).toContain('direct places dropped')
+    expect(await count('direct')).toBeNull()
+    expect(await admit(1)).toEqual([held])
   })
 
   test('a full host does not hide that the count keeps an Issue out', async () => {
