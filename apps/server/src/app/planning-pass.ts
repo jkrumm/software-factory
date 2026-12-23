@@ -35,7 +35,7 @@ import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 import { removeInferredEdge } from './planning-chain.ts'
 import { laterPlansOf } from './plan-later.ts'
 import { checkGates } from './planning-gates.ts'
-import { writeRowWaits } from './planning-rows.ts'
+import { reconcileGates, writeRowWaits } from './planning-rows.ts'
 import { type PlanView, planViews, rowIssues } from './planning-row-states.ts'
 import { resolveSeat } from './seat.ts'
 import { type SyncDeps, type SyncResult, syncProjects } from './planning-sync.ts'
@@ -590,6 +590,9 @@ export async function planningPass(
 
   const resent = await deps.uow.run((stores) => resendFacts(stores, deps))
   if (!resent.ok) errors.push(`facts: ${resent.error.detail}`)
+
+  const owed = await deps.uow.run((stores) => reconcileGates(stores, deps))
+  if (!owed.ok) errors.push(`gates: ${owed.error.detail}`)
 
   const gated = await checkGates(deps)
   if (!gated.ok) errors.push(`gates: ${gated.error.detail}`)
