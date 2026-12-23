@@ -270,7 +270,7 @@ export const LANGUAGE = {
   'taste pass':
     "The weekly retro's reading of the owner's verdict notes, comments and Decision answers in his own words: a judgment preference seen twice becomes a rule in the repo's AGENTS.md or DESIGN.md; a mechanical one becomes a check shown red once on its past case",
   'test slot':
-    "A lease on the host's test capacity that factory slot run takes for a make check, test or e2e step; it waits while the host is busy and records what the step cost",
+    "A lease on the host's test capacity that factory slot run takes for a make check, test or e2e step; it waits while the host is busy and records what the step cost. A step whose own runs show it is short does not wait in line or for the load",
   'test slot wait':
     'How long a step waited for a test slot before it ran: the median over the window and its 90th percentile. What to do: a 90th percentile past 10 minutes with the load low means the base slots are too few; raise them in the settings in force.',
   'tokens out':

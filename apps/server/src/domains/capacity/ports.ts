@@ -108,6 +108,8 @@ export interface CapacityStore {
    * above normal or a swapout rate above `swapoutCeilingMb` in the host sample around the end).
    */
   recentRuns(name: string, limit: number, swapoutCeilingMb: number): Promise<StepRun[]>
+  /** what every run of the step on the mini since `since` took, for `isShortStep`; null: not measured */
+  miniRunSizes(name: string, since: Date): Promise<{ cpuSeconds: number | null; peakRssMib: number | null }[]>
   /**
    * the step's disagreements (a run on the mini that found a red off it green) and off-mini green runs since `since`, any
    * order: where each ran and, for a disagreement, on which branch

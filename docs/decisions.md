@@ -932,3 +932,11 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   Not chosen: fewer calm minutes, which releases the whole line at once (54 of 148 early releases bounced within 3 minutes). Memory,
   swap and the cores fit hold a step as before. Revert: the one commit. Count after a day: held minutes at a load of 27 or less with
   a waiter, and the minutes over 36.
+- **NL92 A step learned as short does not queue (Issue 10169, 2026-12-23).** In the 48 hours to 23:20 on 23 December steps whose
+  name had a p90 of at most 30 CPU seconds waited 2,666 of 11,785 slot-wait minutes; a 2-second build of one name waited 266
+  minutes over 98 runs. Now a name with 5 runs on the mini in 7 days, a p90 of at most 30 CPU seconds and no peak over 2 GiB is
+  granted past the line, a full set of slots, the load gate and the cores fit, two such grants at once; memory and swap hold it
+  as before, and its holder takes no slot from another step and restarts no pace of the load trip. Replayed (judging each run by the runs before it): 1,221 minutes
+  freed in 48 hours over 450 runs that used 118 CPU minutes; 15 seconds frees 900, 60 frees 1,466 at half again the CPU.
+  Learned, not declared: no repo adds a flag. Revert: the one commit (the column stays, unread). Count after a day: waiting
+  minutes of such names, and the load trip minutes.

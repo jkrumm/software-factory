@@ -154,6 +154,22 @@ describe('a step is sized from its project', () => {
         }
       },
     })
+  test('a step learned as short from its runs on the mini passes a high load; one with 4 runs waits', async () => {
+    for (let n = 0; n < 5; n++) await learn('p lint', 300)
+    for (let n = 0; n < 4; n++) await learn('p types', 300)
+    const host: typeof world.deps.host = Object.create(world.deps.host, {
+      load: { value: async () => ({ ok: true, value: 40 }) },
+    })
+    const ask = async (id: string, name: string) =>
+      value(await touchSlot({ ...deps(), host }, { id, name, cwd: '/src/p' }))
+    await hold()
+    expect((await ask('types', 'p types')).granted).toBe(false)
+    expect((await ask('lint', 'p lint')).granted).toBe(true)
+    // the mark is stored with the row: the second takes the last short place, the third queues
+    expect((await ask('lint2', 'p lint')).granted).toBe(true)
+    expect((await ask('lint3', 'p lint')).granted).toBe(false)
+  })
+
   const worktreeStep = (id = 'c') => touchSlot(deps(), { id, name: 'factory-1-1 unit', cwd: WORKTREE })
 
   test("a worktree's step is granted beyond the base on its project's learned peak", async () => {

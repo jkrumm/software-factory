@@ -17,6 +17,7 @@ import { laneRoom } from '../../src/domains/capacity/lanes.ts'
 import { growthMib, heldNeeds, isParked, learnedPeakMib } from '../../src/domains/capacity/costs.ts'
 import {
   FRESH_STEP_MS,
+  isShortStep,
   releaseSlot,
   reservedStartMs,
   SLOT_LEASE_MS,
@@ -692,6 +693,72 @@ describe('test slots', () => {
       'the load now is over 36 for a slot beyond the first 3',
     )
     expect(ask(rows, 'e', later, { ...quiet, load: 30 }).view.granted).toBe(true)
+  })
+
+  describe('a step learned as short', () => {
+    const runs = (n: number, cpuSeconds = 2, peakRssMib = 300) =>
+      Array.from({ length: n }, () => ({ cpuSeconds, peakRssMib }))
+    // tripped: a base slot is taken, one was granted a moment ago, so every other step waits for the load
+    const tripped: SlotFit = { ...open, peakMib: 300, freeMib: 60_000, max: 4, loadOk: false, loadTripped: true }
+    const ask = (rows: SlotRow[], id: string, short: boolean, fit: SlotFit = tripped) =>
+      touchSlots(rows, { id, name: id, slots: 2, runMs: 1_800_000, fit, short }, now)
+
+    test('is learned from 5 runs, a p90 of at most 30 CPU seconds and no peak over 2 GiB, never an Apple step', () => {
+      expect(isShortStep('p unit', runs(5, 30, 2_048))).toBe(true)
+      expect(isShortStep('p unit', runs(4))).toBe(false)
+      expect(isShortStep('p unit', runs(5, 31))).toBe(false)
+      expect(isShortStep('p unit', [...runs(4), ...runs(1, 2, 2_049)])).toBe(false)
+      expect(isShortStep('p apple', runs(5))).toBe(false)
+      // an unmeasured run teaches nothing; one long run in ten is under the p90, two are not
+      expect(isShortStep('p unit', [...runs(4), { cpuSeconds: null, peakRssMib: 300 }])).toBe(false)
+      expect(isShortStep('p unit', [...runs(9), ...runs(1, 90)])).toBe(true)
+      expect(isShortStep('p unit', [...runs(8), ...runs(2, 90)])).toBe(false)
+    })
+
+    test('passes the load trip and the line; a third at once queues', () => {
+      let rows = ask([], 'long', false).rows
+      const waiter = ask(rows, 'waiter', false)
+      expect(waiter.view.granted).toBe(false)
+      rows = waiter.rows
+      for (const id of ['s1', 's2']) {
+        const short = ask(rows, id, true)
+        expect(short.view.granted).toBe(true)
+        rows = short.rows
+      }
+      expect(ask(rows, 's3', true).view.granted).toBe(false)
+      expect(rows.find((row) => row.id === 'waiter')?.passedAt).toBeNull()
+    })
+
+    test('waits for no slot, but for memory and swap as any step', () => {
+      const calm: SlotFit = { ...tripped, loadTripped: false, loadOk: true, max: 2 }
+      const rows = ask(ask([], 'a', false, calm).rows, 'b', false, calm).rows
+      expect(ask(rows, 's', true).view).toMatchObject({ granted: true, slot: 3 })
+      expect(ask(rows, 's', true, { ...tripped, freeMib: 200 }).view.granted).toBe(false)
+      expect(ask(rows, 's', true, { ...tripped, swapGrowing: true }).view.granted).toBe(false)
+    })
+
+    test('a host running short steps only is not empty: swap and memory still hold a long step', () => {
+      const rows = ask([], 's1', true).rows
+      expect(ask(rows, 'long', false, { ...tripped, swapGrowing: true }).view.granted).toBe(false)
+      expect(ask(rows, 'long', false, { ...tripped, freeMib: 200 }).view.granted).toBe(false)
+      expect(ask(rows, 'long', false).view.granted).toBe(true)
+    })
+
+    test('a lapsed lease taken back keeps the mark', () => {
+      const back = touchSlots(
+        [],
+        { id: 's1', name: 's1', slots: 2, runMs: 1_000, fit: tripped, short: true, holding: true },
+        now,
+      )
+      expect(back.rows[0]?.short).toBe(true)
+    })
+
+    test('its grant restarts no pace of the load trip', () => {
+      // the one long step was granted past the pacing window, so the next long one is due
+      const rows = ask([], 'long', false).rows.map((row) => ({ ...row, grantedAt: at(-600_000) }))
+      const short = ask(rows, 's1', true)
+      expect(ask(short.rows, 'next', false).view.granted).toBe(true)
+    })
   })
 
   test('a slot goes back, and the waiter first in line takes it on its next call', () => {

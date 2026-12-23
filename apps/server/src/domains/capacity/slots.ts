@@ -35,6 +35,8 @@ export interface SlotRow {
   host?: StepHost | null | undefined
   /** a step of the landing that holds its project's merge window, as the server believed it (`windowStepOf`, NL85) */
   window?: boolean | undefined
+  /** granted as a step learned to be short (`isShortStep`): no line, no load gate, and it paces neither */
+  short?: boolean | undefined
 }
 
 /** A host a step runs on: `mini` or a step host's name (the contract's `StepHost`: domains import no contract). */
@@ -59,6 +61,34 @@ export type WaitKind = (typeof WAIT_KINDS)[number]
  */
 export function exclusiveStepOf(name: string): string | null {
   return isAppleStep(name) ? 'apple' : null
+}
+
+/** A step is learned as short from at least this many runs of its name on the mini within `SHORT_STEP_WINDOW_MS`, */
+const SHORT_STEP_RUNS = 5
+export const SHORT_STEP_WINDOW_MS = 7 * 86_400_000
+/** with a 90th percentile of CPU seconds at most this (15 freed 900 waiting minutes in the replay of 23 December 2026, 30 freed 1,221), */
+const SHORT_STEP_CPU_S = 30
+/** and no peak over this. */
+const SHORT_STEP_PEAK_MIB = 2_048
+/** The most short grants held at once; a further one queues as any step. */
+const SHORT_STEP_GRANTS = 2
+
+/**
+ * Whether the runs of this name say the step is short, so it need not stand behind long builds. Learned, never declared:
+ * a long run of the name counts from then on, so a name that grows leaves the rule by itself. An exclusive step never is.
+ */
+export function isShortStep(
+  name: string,
+  runs: readonly { cpuSeconds: number | null; peakRssMib: number | null }[],
+): boolean {
+  if (exclusiveStepOf(name) !== null) return false
+  const measured = runs.flatMap((run) =>
+    run.cpuSeconds === null || run.peakRssMib === null ? [] : [{ cpu: run.cpuSeconds, mib: run.peakRssMib }],
+  )
+  if (measured.length < SHORT_STEP_RUNS) return false
+  const cpu = measured.map((run) => run.cpu).sort((a, b) => a - b)
+  const p90 = cpu[Math.ceil(cpu.length * 0.9) - 1] ?? Infinity
+  return p90 <= SHORT_STEP_CPU_S && measured.every((run) => run.mib <= SHORT_STEP_PEAK_MIB)
 }
 
 /**
@@ -88,6 +118,10 @@ export const TRIPPED_STEP_MS = 5 * 60_000
  * so the cores fit cannot stand in for it.
  */
 const FRESH_STEP_LOAD = 8
+
+/** Whether another short grant may be held beside those in `rows`. */
+export const shortPlaceFree = (rows: readonly SlotRow[]): boolean =>
+  rows.filter((row) => row.slot !== null && row.short === true).length < SHORT_STEP_GRANTS
 
 /**
  * Whether the mini's load gate would hold a step that asks now. The first step on an empty mini is always granted (`decide`),
@@ -199,6 +233,8 @@ interface StepSize {
 /** The slots taken: how many, how many of them within `FRESH_STEP_MS` and `TRIPPED_STEP_MS`, and how many of each exclusive group. */
 interface Taken {
   count: number
+  /** every holder, the short ones too: only a host with none has room nobody need check */
+  running: number
   fresh: number
   recent: number
   groups: ReadonlyMap<string, number>
@@ -250,9 +286,10 @@ export function windowStepOf(input: {
   return !input.rows.some((row) => row.id !== input.id && row.window === true && input.projectOf(row) === project)
 }
 
-/** How many of the holders were granted their slot within the last `ms`. */
+/** How many of the holders were granted their slot within the last `ms`; a short grant adds no load to wait for. */
 export const grantedWithin = (holders: readonly SlotRow[], ms: number, now: Date): number =>
-  holders.filter((row) => row.grantedAt !== null && now.getTime() - row.grantedAt.getTime() < ms).length
+  holders.filter((row) => row.short !== true && row.grantedAt !== null && now.getTime() - row.grantedAt.getTime() < ms)
+    .length
 
 /**
  * The holders of `grantedWithin` the tripwire paces: an exclusive step (NL84) and a merge window's step (NL85) pass it, so
@@ -282,7 +319,7 @@ function decide(
       kind: 'class',
       why: `an exclusive ${group} step holds a slot: one at a time, whichever repo runs it`,
     }
-  if (holders === 0) return { grant: true }
+  if (taken.running === 0) return { grant: true }
   // An exclusive step already holds its host lock when it asks (`scripts/apple-slot`), so a wait here stops every build behind
   // that lock too. It is one step, and memory, swap and the cores fit still hold it (NL84).
   // The step of the landing that holds the merge window keeps its repo's whole merge line waiting, the same way (NL85).
@@ -448,6 +485,8 @@ export function touchSlots(
     holding?: boolean | undefined
     /** the caller is believed to be the merge window's step (`windowStepOf`): first in line, no load gate */
     window?: boolean | undefined
+    /** the caller's step is learned to be short (`isShortStep`) */
+    short?: boolean | undefined
     /** how long a waiter may be passed before its memory is reserved for it */
     passAfterMs?: number | undefined
   },
@@ -518,6 +557,7 @@ export function touchSlots(
     const free = Array.from({ length: taken.size + 1 }, (_, i) => i + 1).find((n) => !taken.has(n)) ?? taken.size + 1
     const reclaimed: SlotRow = {
       ...mine,
+      short: input.short === true && shortPlaceFree(others),
       slot: free,
       leasedUntil: leaseEnd,
       grantedAt: now,
@@ -526,6 +566,25 @@ export function touchSlots(
       whyKind: null,
     }
     return { rows: [...others, reclaimed], view: view(reclaimed, 0) }
+  }
+  // A short step stands behind no line, waits for no slot and passes the load gate: it ends before any of them would let
+  // it in. Memory and swap hold it as any step, and it marks no waiter as passed.
+  const { peakMib, freeMib, growthMib, headroomMib } = input.fit
+  const fitsNow = peakMib === null || freeMib === null || peakMib + growthMib <= freeMib - headroomMib
+  if (input.short && shortPlaceFree(others) && fitsNow && !input.fit.swapGrowing) {
+    const free = Array.from({ length: taken.size + 1 }, (_, i) => i + 1).find((n) => !taken.has(n)) ?? taken.size + 1
+    const granted: SlotRow = {
+      ...mine,
+      short: true,
+      slot: free,
+      leasedUntil: leaseEnd,
+      grantedAt: now,
+      runMs: input.runMs,
+      why: null,
+      whyKind: null,
+    }
+    const ms = Object.values(split).reduce((sum, v) => sum + v, 0)
+    return { rows: [...others, granted], view: view(granted, 0), ...(existing ? { waited: { ms, split } } : {}) }
   }
   const line = lineOrder([...others.filter((row) => row.slot === null), mine], input.fit.runMsById)
   const ahead = line.findIndex((row) => row.id === input.id)
@@ -540,8 +599,11 @@ export function touchSlots(
     const group = exclusiveStepOf(row.name)
     if (group !== null) groups.set(group, (groups.get(group) ?? 0) + 1)
   }
+  // a short holder takes no slot from another step: its memory counts, its place does not
+  const shortHeld = held.filter((row) => row.short === true).length
   const takenNow: Taken = {
-    count: taken.size,
+    count: taken.size - shortHeld,
+    running: taken.size,
     fresh: grantedWithin(held, FRESH_STEP_MS, now),
     recent: pacedWithin(held, TRIPPED_STEP_MS, now),
     groups,
@@ -594,7 +656,7 @@ export function touchSlots(
     passed.push(waiter)
   }
   const max = Math.max(input.slots, input.fit.max)
-  const slot = Array.from({ length: max }, (_, i) => i + 1).find((n) => !taken.has(n))
+  const slot = Array.from({ length: max + shortHeld }, (_, i) => i + 1).find((n) => !taken.has(n))
   if (slot === undefined) return wait(`all ${max} slots are busy`, 'slots')
   const granted: SlotRow = {
     ...mine,
