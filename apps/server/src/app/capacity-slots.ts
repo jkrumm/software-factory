@@ -161,8 +161,8 @@ const GREEN_ANSWERS_MS = 24 * 3_600_000
 const OUTSIDE_THE_TREE: readonly string[] = ['mac', 'apple', 'secrets', 'services', 'network']
 
 /**
- * The run that already proved this call: the newest of the same step, command, directory and tree within a day, if it was
- * green. Null for a step that reads more than the tree (a need above, a git-ignored path it carries).
+ * The run that already proved this call: the newest of that step from that directory within a day, if it was green on the
+ * same command and tree. Null for a step that reads more than the tree (a need above, a git-ignored path it carries).
  */
 export async function greenStep(deps: PlanningDeps, input: GreenStepBody): Promise<Result<GreenStep, PortError>> {
   const projects = await projectsOf(deps)
@@ -176,9 +176,11 @@ export async function greenStep(deps: PlanningDeps, input: GreenStepBody): Promi
   const returns = rule?.returns ?? []
   return deps.uow.run(async ({ capacity }) => {
     const since = new Date(deps.clock.now().getTime() - GREEN_ANSWERS_MS)
-    const run = await capacity.latestRunOn({ name, cwd, commandKey: input.commandKey, tree: input.tree, since })
+    const run = await capacity.latestRun({ name, cwd, since })
+    // only the newest run answers: any later one (another tree, another command, a red) may have rewritten what it left
+    const proven = run?.exitCode === 0 && run.tree === input.tree && run.commandKey === input.commandKey
     const answer: GreenStep = {
-      green: run?.exitCode !== 0 ? null : { run: run.id, at: run.at.toISOString(), host: run.host, returns },
+      green: proven ? { run: run.id, at: run.at.toISOString(), host: run.host, returns } : null,
     }
     return ok(answer)
   })

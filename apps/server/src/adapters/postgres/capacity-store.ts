@@ -532,17 +532,25 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         ) AS u(suite, name, status, duration, file, attempts)`
     },
 
-    async latestRunOn({ name, cwd, commandKey, tree, since }) {
+    async latestRun({ name, cwd, since }) {
       const [row] = await tx`
-        SELECT id, at, exit_code, host FROM factory.step_costs
-        WHERE name = ${name} AND at >= ${since} AND cwd = ${cwd} AND command_key = ${commandKey} AND tree = ${tree}
+        SELECT id, at, exit_code, host, tree, command_key FROM factory.step_costs
+        WHERE name = ${name} AND at >= ${since} AND cwd = ${cwd}
         ORDER BY at DESC, id DESC
         LIMIT 1`
       if (row === undefined) return null
       const found = z
-        .object({ id: z.coerce.number(), at: z.date(), exit_code: z.number(), host: z.string().nullable() })
+        .object({
+          id: z.coerce.number(),
+          at: z.date(),
+          exit_code: z.number(),
+          host: z.string().nullable(),
+          tree: z.string().nullable(),
+          command_key: z.string().nullable(),
+        })
         .parse(row)
-      return { id: found.id, at: found.at, exitCode: found.exit_code, host: found.host }
+      const { id, at, host, tree } = found
+      return { id, at, exitCode: found.exit_code, host, tree, commandKey: found.command_key }
     },
 
     async recordStepAnswer(run, at) {

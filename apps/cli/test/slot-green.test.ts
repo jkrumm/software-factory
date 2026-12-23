@@ -6,7 +6,7 @@ import { GreenStepBody, type StepCost, StepCost as Cost } from '@software-factor
 
 /**
  * `factory slot run` against a server that answers `/slots/green` as the real one does: the newest recorded run of the
- * same name, directory, command and tree answers when it was green.
+ * name and directory answers when it was green on the same command and tree.
  */
 const CLI = resolve(import.meta.dir, '../bin/factory.ts')
 
@@ -47,11 +47,10 @@ beforeEach(() => {
       if (request.method === 'DELETE') return Response.json({ released: true })
       if (path === '/slots/green') {
         const body = GreenStepBody.parse(await request.json())
-        const at = costs.findLastIndex(
-          (c) => c.name === body.name && c.cwd === body.cwd && c.tree === body.tree && c.commandKey === body.commandKey,
-        )
+        const at = costs.findLastIndex((c) => c.name === body.name && c.cwd === body.cwd)
+        const last = costs[at]
         const green =
-          at >= 0 && costs[at]?.exitCode === 0
+          last?.exitCode === 0 && last.tree === body.tree && last.commandKey === body.commandKey
             ? { run: at + 1, at: '2026-12-23T09:00:00.000Z', host: null, returns: [] }
             : null
         return Response.json({ green })

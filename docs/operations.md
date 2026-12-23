@@ -182,9 +182,9 @@ told the flag. A server that does not answer is waited for like a restart (90 s)
 `FACTORY_SLOTS` (2) host-local slots (lock files in `~/.local/state/factory/local-slots`, `FACTORY_LOCAL_SLOT_DIR`): an
 outage never starts every waiting step at once.
 
-**Already green.** A green run of the last 24 hours answers a repeat of the same step, command, environment, directory and tree. One line names it, and the call exits 0 with no slot (`apps/cli/src/green.ts`, `greenStep` in `apps/server/src/app/capacity-slots.ts`). The tree is the tracked and untracked files as `.gitignore` leaves them. A green run that changed the tree answers nobody.
+**Already green.** A green run of the last 24 hours answers a repeat of the same step, command, environment, directory and tree. One line names it, and the call exits 0 with no slot (`apps/cli/src/green.ts`, `greenStep` in `apps/server/src/app/capacity-slots.ts`). The tree is the tracked and untracked files as `.gitignore` leaves them. Only the newest run of that step in that directory can answer, and a run that changed the tree answers nobody.
 
-A call always runs when the newest such run was red. It runs too when it redirects, names a URL or an outside path, installs packages or pins a host. So does an Apple step. So does a step that needs `mac`, `apple`, `secrets`, `services` or `network`, or one that carries git-ignored paths. A missing `returns` file makes it run.
+A call always runs when that run was red. It runs too when it redirects, names a URL or an outside path, installs packages or pins a host. So does an Apple step. So does a step that needs `mac`, `apple`, `secrets`, `services` or `network`, or one that carries git-ignored paths. A missing `returns` file makes it run.
 
 `--again` runs it anyway, for example to reproduce a flake. Documents count like code. Answers are counted in `factory.step_answers`.
 

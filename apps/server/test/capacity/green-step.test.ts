@@ -63,6 +63,28 @@ describe('a step already green on the same tree', () => {
     expect(await asked('p unit')).toBeNull()
   })
 
+  test('a later run on another tree, or one with no command recorded, ends the answering', async () => {
+    for (const [name, later] of [
+      ['p unit', { tree: 'c'.repeat(40), commandKey: KEY }],
+      ['p other', {}],
+    ] as const) {
+      world.clock.set(AT)
+      await ran(name, 0)
+      world.clock.set(new Date(AT.getTime() + HOUR))
+      await recordStepCost(world.deps, {
+        name,
+        cwd: '/src/p',
+        peakRssMib: 1,
+        cpuSeconds: 1,
+        durationMs: 1,
+        waitMs: 0,
+        exitCode: 0,
+        ...later,
+      })
+      expect(await asked(name)).toBeNull()
+    }
+  })
+
   test('another directory and a run older than a day do not answer', async () => {
     await ran('p unit', 0)
     expect(await asked('p unit', '/src/p/.claude/worktrees/factory-1-1')).toBeNull()
