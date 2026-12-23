@@ -2710,6 +2710,8 @@ class Lander {
       )
       return []
     }
+    // GitHub registers a push's run a moment late, so say when there is none to see
+    if (runs.length === 0) this.out(`ci: no run of ${short(head)} is listed: none is cancelled`)
     return runs.filter((run) => run.status !== 'completed').map((run) => run.databaseId)
   }
 
