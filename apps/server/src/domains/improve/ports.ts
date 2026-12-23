@@ -185,6 +185,8 @@ export type CiTimes = (
 export interface CiLedgerRun {
   runId: number
   workflow: string
+  /** the workflow file the run ran (`ci.yml`); null when the read gave none */
+  workflowFile: string | null
   event: string
   headBranch: string | null
   headSha: string

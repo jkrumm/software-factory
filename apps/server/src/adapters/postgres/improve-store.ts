@@ -240,11 +240,11 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       for (const r of runs)
         await tx`
           INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at,
-             finished_at, conclusion)
+             finished_at, conclusion, workflow_file)
           VALUES (${repo}, ${r.runId}, ${r.workflow}, ${r.event}, ${r.headBranch}, ${r.headSha}, ${r.runAttempt}, ${r.queuedAt},
-                  ${r.startedAt}, ${r.finishedAt}, ${r.conclusion})
+                  ${r.startedAt}, ${r.finishedAt}, ${r.conclusion}, ${r.workflowFile})
           ON CONFLICT (repo, run_id, run_attempt) DO UPDATE SET
-            workflow = excluded.workflow, event = excluded.event,
+            workflow = excluded.workflow, workflow_file = excluded.workflow_file, event = excluded.event,
             head_branch = excluded.head_branch, head_sha = excluded.head_sha,
             queued_at = excluded.queued_at, started_at = excluded.started_at, finished_at = excluded.finished_at,
             conclusion = excluded.conclusion`

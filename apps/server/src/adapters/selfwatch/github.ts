@@ -124,6 +124,7 @@ export function githubCiTimes(options: GithubCiOptions): CiTimes {
 const LedgerRun = z.looseObject({
   id: z.number().int(),
   name: z.string().nullish(),
+  path: z.string().nullish(),
   event: z.string(),
   head_branch: z.string().nullish(),
   head_sha: z.string(),
@@ -135,6 +136,10 @@ const LedgerRun = z.looseObject({
 })
 
 const LedgerRuns = z.looseObject({ workflow_runs: z.array(LedgerRun) })
+
+/** The workflow file a run ran, `ci.yml` of `.github/workflows/ci.yml` (a path may carry the ref after `@`); null when GitHub gives none. */
+const workflowFileOf = (path: string | null | undefined): string | null =>
+  path?.replace(/@.*$/, '').split('/').pop() || null
 
 /** A finished run as the ledger keeps it; null for one with no end or no start, or a time that does not read. */
 function ledgerRunOf(run: z.infer<typeof LedgerRun>, fallbackAttempt = 1): CiLedgerRun | null {
@@ -148,6 +153,7 @@ function ledgerRunOf(run: z.infer<typeof LedgerRun>, fallbackAttempt = 1): CiLed
   return {
     runId: run.id,
     workflow: run.name?.trim() || 'workflow',
+    workflowFile: workflowFileOf(run.path),
     event: run.event,
     headBranch: run.head_branch ?? null,
     headSha: run.head_sha,

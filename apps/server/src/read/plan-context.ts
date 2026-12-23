@@ -10,6 +10,7 @@ import {
   PLAN_CONTEXT_RECENT_DAYS,
   PLAN_CONTEXT_RECENT_MERGES,
   PLAN_CONTEXT_ROWS,
+  ciWorkflowAmong,
   PLAN_CONTEXT_TEXT,
   type ChainNode,
   type PlanContext,
@@ -472,17 +473,25 @@ async function readCloses(sql: SQL, to: Date): Promise<number[]> {
 const CiRow = z.object({ runs: z.coerce.number(), failed: z.coerce.number() })
 
 /** The CI ledger's counted runs of a repo's CI workflow on pull requests over the days before `to`: each run once as its newest attempt, every non-green attempt as a failure. */
-async function readCiRuns(
-  sql: SQL,
-  options: { repo: string; workflow: string; days: number; to: Date },
-): Promise<CiRuns> {
-  const { repo, workflow, days, to } = options
+async function readCiRuns(sql: SQL, options: { repo: string; named: string; days: number; to: Date }): Promise<CiRuns> {
+  const { repo, named, days, to } = options
   const from = new Date(to.getTime() - days * 86_400_000)
+  // the ledger names a run by its display name and keeps its workflow file: the file is the CI `ciWorkflowAmong` resolves
+  // from the files the repo's pull requests ran, as land resolves it from the checkout
+  const filed = (await sql`
+    SELECT DISTINCT workflow_file FROM factory.ci_runs
+    WHERE repo = ${repo} AND event = 'pull_request' AND workflow_file IS NOT NULL AND finished_at >= ${from} AND finished_at < ${to}`) as {
+    workflow_file: string
+  }[]
+  const workflow = ciWorkflowAmong(
+    filed.map((row) => row.workflow_file),
+    named,
+  )
   const [row] = (await sql`
     WITH counted AS (
       SELECT conclusion, ${sql.unsafe(newestAttempt('ci_runs'))} AS newest
       FROM factory.ci_runs
-      WHERE repo = ${repo} AND workflow = ${workflow} AND event = 'pull_request' AND ${sql.unsafe(COUNTED_RUN)} AND finished_at >= ${from} AND finished_at < ${to})
+      WHERE repo = ${repo} AND workflow_file = ${workflow} AND event = 'pull_request' AND ${sql.unsafe(COUNTED_RUN)} AND finished_at >= ${from} AND finished_at < ${to})
     SELECT count(*) FILTER (WHERE newest) AS runs, count(*) FILTER (WHERE conclusion <> 'success') AS failed FROM counted`) as unknown[]
   const parsed = CiRow.parse(row)
   return { runs: parsed.runs, failedRuns: parsed.failed }
@@ -544,8 +553,10 @@ export async function readPlanContext(
       slots: options.slots,
       redact: options.redact,
     }),
-    readCiRuns(sql, { repo: project.name, workflow: project.stored.ciWorkflow, days, to: options.now }),
-    readMergeWindows(sql, { project: project.name, to: options.now, days }),
+    readCiRuns(sql, { repo: project.name, named: project.stored.ciWorkflow, days, to: options.now }),
+    days === PLAN_CONTEXT_RECENT_DAYS
+      ? recent
+      : readMergeWindows(sql, { project: project.name, to: options.now, days }),
     readPlanContextRecord(sql, { now: options.now, project, projects, redact: options.redact }),
     readCloses(sql, options.now),
     readLater(sql),

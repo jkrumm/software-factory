@@ -117,11 +117,11 @@ describe('over the database', () => {
       id: number,
       attempt: number,
       conclusion: string,
-      workflow = 'ci.yml',
+      file = 'ci.yml',
       event = 'pull_request',
     ) =>
-      sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at, finished_at, conclusion)
-        VALUES (${repo}, ${id}, ${workflow}, ${event}, 'b', ${`sha${id}`}, ${attempt}, ${ago(30)}, ${ago(30)}, ${ago(29)}, ${conclusion})`
+      sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at, finished_at, conclusion, workflow_file)
+        VALUES (${repo}, ${id}, 'CI', ${event}, 'b', ${`sha${id}`}, ${attempt}, ${ago(30)}, ${ago(30)}, ${ago(29)}, ${conclusion}, ${file})`
     await run('app', 1, 1, 'success')
     await run('app', 2, 1, 'failure')
     await run('app', 2, 2, 'success')
@@ -195,11 +195,11 @@ describe('over the database', () => {
     id: number,
     at: Date,
     conclusion = 'success',
-    workflow = 'ci.yml',
+    file = 'ci.yml',
     event = 'pull_request',
   ) {
-    await db.sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at, finished_at, conclusion)
-      VALUES (${repo}, ${id}, ${workflow}, ${event}, 'b', ${`sha${id}`}, 1, ${at}, ${at}, ${at}, ${conclusion})`
+    await db.sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at, finished_at, conclusion, workflow_file)
+      VALUES (${repo}, ${id}, 'CI', ${event}, 'b', ${`sha${id}`}, 1, ${at}, ${at}, ${at}, ${conclusion}, ${file})`
   }
   async function mergeWindow(project: string, at: Date, exitCode: number) {
     await db.sql`INSERT INTO factory.merge_windows (project, requested_at, acquired_at, released_at, exit_code)
@@ -255,6 +255,13 @@ describe('over the database', () => {
     await closedAs('lone', 'issue_650', 'cancelled', ago(3))
     const mergePrice = await mergePriceOf('lone')
     expect(mergePrice).toMatchObject({ ahead: 4, landedPerDay: 2, daysAhead: 2 })
+  })
+
+  test("the merge price counts the repo's one CI workflow file when it is not ci.yml", async () => {
+    await seedRepo('solo', 'pr')
+    for (let i = 0; i < 2; i++) await ciRun('solo', 400 + i, ago(6 + i), 'success', 'build.yml')
+    const mergePrice = await mergePriceOf('solo')
+    expect(mergePrice.ci).toMatchObject({ runs: 2, failedRuns: 0, merges: 0, runsPerMerge: null })
   })
 
   test('a push repo with no places count and no landing reads null places, no landing rate and no days ahead', async () => {
