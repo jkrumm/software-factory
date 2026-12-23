@@ -843,8 +843,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         VALUES (${f.host}, ${f.at}, ${f.project}, ${f.error})`
     },
 
-    async clearHostStartFaults(host, began) {
-      await tx`DELETE FROM factory.step_host_start_faults WHERE host = ${host} AND at <= ${began}`
+    async clearHostStartFaults(host, started) {
+      await tx`DELETE FROM factory.step_host_start_faults WHERE host = ${host} AND at <= ${started}`
     },
 
     async stepMedianMs(since) {

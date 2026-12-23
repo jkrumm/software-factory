@@ -1186,8 +1186,8 @@ export async function runRemoteStep(input: {
   const phases: StepPhases = { snapshotMs, prepareMs, pushMs, ...parsePhases(marks), resultsMs: lap() }
   // the run directory's marks, this run's alone (a script that never ran leaves the last one's): an install that ended is
   // followed by the step's container
-  const reached =
-    fields.length >= 6 && marks.split(/\s+/).includes(input.id) ? phases.installMs !== undefined : undefined
+  const own = marks.split(/\s+/).includes(input.id)
+  const reached = fields.length >= 6 ? own && phases.installMs !== undefined : undefined
   const measured = {
     ...(reached === undefined ? {} : { started: reached }),
     ...(reached === false ? { startError: startErrorOf(output, `the step host answered ${exitCode}`) } : {}),

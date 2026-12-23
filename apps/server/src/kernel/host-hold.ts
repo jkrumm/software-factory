@@ -1,7 +1,7 @@
 /**
  * A step host whose runs end before the step starts (the install, the image, ssh, docker) is held: after `HOLD_AFTER_PROJECTS`
  * projects' runs ended so with none starting between, it gets no step for `HOLD_MS`, then one at a time as a trial. A run
- * that starts its command clears the count. Per host, and over different projects: one project's broken lockfile or
+ * that starts its command clears the faults up to that moment. Per host, and over different projects: one project's broken lockfile or
  * Dockerfile must not close the host for the others.
  */
 const HOLD_AFTER_PROJECTS = 2

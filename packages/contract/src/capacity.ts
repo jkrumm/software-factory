@@ -577,7 +577,7 @@ export const StepStart = z
     host: StepHost,
     cwd: z.string().min(1).max(4096),
     started: z.boolean(),
-    /** how long ago the run began: a start says nothing of the runs that failed after that */
+    /** how long ago the command started: a start says nothing of the runs that failed after that */
     agoMs: z.number().int().min(0).default(0),
     error: z.string().min(1).max(500).optional(),
   })
