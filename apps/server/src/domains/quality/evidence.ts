@@ -285,7 +285,7 @@ export type CiState = {
   url: string | null
   /** the failing check by name, or why there is nothing to read */
   reason: string | null
-  /** set on a `running` state whose unfinished checks only wait for a runner: one is queued and none is in progress */
+  /** set on a `running` state whose unfinished checks all only wait for a runner: every one is queued */
   queued?: boolean
   /** set where the commit was read against a green head of the same tree (`standingOnHead`) */
   byHead?: {
@@ -333,8 +333,7 @@ export function ciStateOf(lines: readonly CiLine[]): CiState {
   if (red) return { status: 'red', url: red.url, reason: `${red.name} ${red.conclusion}` }
   const running = lines.find((line) => line.status !== 'completed')
   if (running) {
-    const queued =
-      lines.some((line) => line.status === 'queued') && !lines.some((line) => line.status === 'in_progress')
+    const queued = lines.filter((line) => line.status !== 'completed').every((line) => line.status === 'queued')
     return {
       status: 'running',
       url: running.url,

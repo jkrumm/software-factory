@@ -190,7 +190,7 @@ test('checks only queued for a runner are blocked for four hours after the merge
   expect(outcomeOf([late])).toBe('red')
 })
 
-test('a check in progress keeps the hour, even with others queued; a pending commit status keeps it too', () => {
+test('a check in progress or a pending commit status keeps the hour, even beside queued checks', () => {
   const mixed = ciStateOf([line('a', 'in_progress', null), line('b', 'queued', null)])
   expect(mixed.queued).toBeUndefined()
   expect(ciCheck(mixed, when(minutesAfter(61)))).toMatchObject({
@@ -202,6 +202,10 @@ test('a check in progress keeps the hour, even with others queued; a pending com
   expect(pending.queued).toBeUndefined()
   expect(ciCheck(pending, when(minutesAfter(61))).blocked).toBeUndefined()
   expect(outcomeOf([ciCheck(pending, when(minutesAfter(61)))])).toBe('red')
+  const queuedBeside = ciStateOf([line('a', 'queued', null), line('b', 'pending', null)])
+  expect(queuedBeside.queued).toBeUndefined()
+  expect(ciCheck(queuedBeside, when(minutesAfter(61))).blocked).toBeUndefined()
+  expect(outcomeOf([ciCheck(queuedBeside, when(minutesAfter(61)))])).toBe('red')
 })
 
 test('no CI run is blocked for ten minutes after the merge, then passes: the repo may have none', () => {
