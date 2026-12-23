@@ -353,7 +353,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `secrets`, `services` and whose `project.yaml` entry does not say `remote: false` may try a step host without declaring `remote: true`. It is
   *proven* with two green runs off the mini since its last repo-wide disagreement (a declared step is proven by its word). Until then it is *on trial*:
   it goes off the mini only while the mini makes it wait (never to a free mini slot), to a host with nothing else running, and not while a proven
-  step waits in the mini's line. A red off the mini reruns on the mini and benches as below; a learned step with three repo-wide disagreements within a
+  step waits in the mini's line. A red off the mini reruns on the mini (unless it is a trusted red) and benches as below; a learned step with three repo-wide disagreements within a
   week (**Bench**, below) is *mini-only* for 30 days (any host), and a signal to the repo names the failing test (else the command and the end of its output).
   A learned step that writes files (any file in its worktree outside `node_modules`, `.git`, `.cache`, `.turbo`, `*.tsbuildinfo`, `.eslintcache`) on a host
   goes green there with nothing on the mini, so its run is repeated on the mini at once and the step is *mini-only* for 30 days (`disagreement.wrote`
