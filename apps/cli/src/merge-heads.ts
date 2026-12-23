@@ -33,6 +33,8 @@ export function lineOf(input: { queue: string; heads: string; entry: string }): 
     ahead: [],
     held: false,
     headOf(of) {
+      // a land that was killed leaves its head file until the next publish: its entry says whether it still stands in line
+      if (!existsSync(join(queue, of))) return undefined
       try {
         return StandingHead.safeParse(JSON.parse(readFileSync(join(heads, of), 'utf8'))).data
       } catch {

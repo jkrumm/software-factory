@@ -326,6 +326,25 @@ describe('factory land on top of the land ahead', () => {
     expect(greens(c.said())).toBe(2)
   })
 
+  test('the land ahead is killed: the one on top of it drops the proof and stands on the next', async () => {
+    const [first, second, third] = [await lead(8, 'one.txt'), await lead(9, 'two.txt'), await lead(10, 'three.txt')]
+    const a = await holding(first)
+    const b = second.start()
+    await b.says(ON_TOP)
+    const c = third.start()
+    await c.says(ON_TOP)
+    b.proc.kill('SIGKILL')
+    await b.done
+    await c.says('back on origin/master')
+    await until(async () => c.said().split(ON_TOP).length === 3)
+    await first.ci(GREEN)
+    expect((await a.done).code).toBe(0)
+    const result = await c.done
+    expect(result.err).toContain('land: ci: proven-tree:')
+    expect(result.code).toBe(0)
+    expect(await git(origin, 'ls-tree', '--name-only', 'master', 'two.txt')).toBe('')
+  })
+
   test('a base that requires a check on the merged head: nothing is proven before the window', async () => {
     const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
     await second.set('rules', '[{"type":"required_status_checks"}]')
@@ -362,6 +381,14 @@ describe('factory land on top of the land ahead', () => {
     await b.done
     await first.ci(RED)
     expect((await a.done).code).toBe(1)
+    const own = await git(second.tree, 'rev-parse', second.branch)
+    expect(await git(origin, 'rev-parse', second.branch)).not.toBe(own)
+    // refused before it pushes anything of its own: the pull request no longer holds the other change all the same
+    await second.set('covered', 'broken')
+    expect((await second.start().done).code).toBe(1)
+    expect(await git(second.tree, 'symbolic-ref', '--short', 'HEAD')).toBe(second.branch)
+    expect(await git(origin, 'rev-parse', second.branch)).toBe(own)
+    await cp(join(state, 'covered'), join(second.state, 'covered'))
     const again = await second.start().done
     expect(again.code).toBe(0)
     expect(await subjects(before)).toEqual(['feat: two.txt'])

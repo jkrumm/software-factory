@@ -102,6 +102,8 @@ const INSTALL_OWED = 'factory-install-owed'
 const CHECK_OWED = 'factory-check-owed'
 /** The file in the git dir that names the branch (and the head) a land took the work tree off, to stand on the land ahead. */
 const STANDING = 'factory-standing'
+/** The file in the git dir that says which head origin's branch had before heads on top of the land ahead were pushed over it. */
+const PUSHED_OVER = 'factory-pushed-over'
 /** How many lands may wait for the window with a run of their own: each run is thrown away when the land ahead fails. */
 const MAX_STANDING = 2
 
@@ -776,6 +778,52 @@ async function backToBranch(sh: Shell): Promise<void> {
   rmSync(file, { force: true })
 }
 
+/** The branch's head on origin before the standing ones, and every standing one pushed over it since. */
+interface PushedOver {
+  branch: string
+  was: string
+  heads: string[]
+}
+
+async function pushedOver(sh: Shell): Promise<{ file: string; over: PushedOver | null } | undefined> {
+  const path = await sh.read(['git', 'rev-parse', '--git-path', PUSHED_OVER])
+  if (path === null) return undefined
+  const file = resolve(sh.cwd, path)
+  return { file, over: existsSync(file) ? json<PushedOver>(readFileSync(file, 'utf8')) : null }
+}
+
+async function notePushedOver(sh: Shell, next: { branch: string; was: string; head: string }): Promise<void> {
+  const noted = await pushedOver(sh)
+  if (!noted) throw new Refused('push', 'the git dir cannot be read', 'git status, then factory land again')
+  const { was, heads } = noted.over ?? { was: next.was, heads: [] }
+  writeFileSync(noted.file, JSON.stringify({ branch: next.branch, was, heads: [...heads, next.head] }))
+}
+
+/** Takes the land ahead off origin's branch: back to the head it had, only while origin still holds one land pushed over it. */
+async function restoreOrigin(sh: Shell): Promise<void> {
+  const noted = await pushedOver(sh)
+  if (!noted?.over) return
+  const { branch, was, heads } = noted.over
+  const ref = `refs/heads/${branch}`
+  const now = (await sh.read(['git', 'ls-remote', 'origin', ref]))?.split(/\s/)[0]
+  if (now !== undefined && !heads.includes(now)) {
+    rmSync(noted.file, { force: true })
+    return
+  }
+  const ran =
+    now === undefined
+      ? { code: 1, out: '', err: 'git ls-remote origin failed' }
+      : await sh.run(['git', 'push', `--force-with-lease=${ref}:${now}`, 'origin', `${was}:${ref}`])
+  if (ran.code === 0) {
+    rmSync(noted.file, { force: true })
+    sh.io.err(`land: push: origin ${branch} is back on ${short(was)}, without the land ahead\n`)
+    return
+  }
+  sh.io.err(
+    `land: push: origin ${branch} still holds the land ahead (${lastLines(ran.err || ran.out)}): factory land again before anybody merges it\n`,
+  )
+}
+
 /** What gh prints when the repo was read and holds no such pull request (by branch, or by number). */
 const NO_PULL_REQUEST = /no pull requests? found|could not resolve to a pullrequest/i
 const NO_CHECKS = /no checks reported/i
@@ -934,8 +982,6 @@ class Lander {
   private readonly tried = new Set<string>()
   /** whether the base takes a merge on a proof of the tree (`takesTreeProof`), once read */
   private treeProof: boolean | undefined
-  /** the head the pull request had before a standing one was pushed over it */
-  private pushedOver: { was: string; now: string } | undefined
   private wake: (() => void) | undefined
   /** a rebase of this run moved the head: a push repo has no CI before its push, so the repo's check runs on the moved head */
   private rebaseMoved = false
@@ -1302,9 +1348,9 @@ class Lander {
     if (tree === null || tree === base.tree) return quit('nothing of the change is left there')
     writeFileSync(await this.owedPath(STANDING), `${this.repo.branch}\n${head}\n`)
     if (pr) {
-      if (line.headOf(on)?.tree !== base.tree) return this.offAhead(head, owed)
-      const was = this.pushedOver?.was ?? this.proven
-      if (was) this.pushedOver = { was, now: head }
+      if (this.proven === null || line.headOf(on)?.tree !== base.tree) return this.offAhead(head, owed)
+      // on disk before the push: a land killed after it leaves the next one to take the other change off origin
+      await notePushedOver(this.sh, { branch: this.repo.branch, was: this.proven, head })
       try {
         await this.push(head)
       } catch (error) {
@@ -1418,21 +1464,7 @@ class Lander {
       if (!(error instanceof Refused)) throw error
       reportRefusal(this.sh.io, error)
     }
-    const over = this.pushedOver
-    if (!over) return
-    const ref = `refs/heads/${this.repo.branch}`
-    const ran = await this.sh.run([
-      'git',
-      'push',
-      `--force-with-lease=${ref}:${over.now}`,
-      'origin',
-      `${over.was}:${ref}`,
-    ])
-    this.out(
-      ran.code === 0
-        ? `push: origin ${this.repo.branch} is back on ${short(over.was)}, without the land ahead`
-        : `push: origin ${this.repo.branch} still holds the land ahead (${lastLines(ran.err || ran.out)}): factory land again before anybody merges it`,
-    )
+    await restoreOrigin(this.sh)
   }
 
   /**
@@ -2018,7 +2050,9 @@ class Lander {
   }
 
   /** A file in the git dir that holds what a rebase owes, or where it left the work tree. */
-  private async owedPath(name: typeof INSTALL_OWED | typeof CHECK_OWED | typeof STANDING): Promise<string> {
+  private async owedPath(
+    name: typeof INSTALL_OWED | typeof CHECK_OWED | typeof STANDING | typeof PUSHED_OVER,
+  ): Promise<string> {
     const path = await this.sh.read(['git', 'rev-parse', '--git-path', name])
     if (path === null) throw new Refused('rebase', 'the git dir cannot be read', 'git status, then factory land again')
     return resolve(this.repo.root, path.trim())
@@ -2882,7 +2916,8 @@ class Lander {
     if (this.repo.mode === 'push' && !this.repo.planOnly) await this.gatePush(proven)
     else if (this.options.noCi && this.proven !== head) await this.check('--no-ci')
     await this.push(head)
-    this.pushedOver = undefined
+    // origin holds the lead's own range again
+    if (this.repo.mode === 'pr') rmSync(await this.owedPath(PUSHED_OVER), { force: true })
     // a plan-only range runs no check: pushed, it owes none
     if (this.repo.mode === 'push') rmSync(await this.owedPath(CHECK_OWED), { force: true })
     if (this.repo.mode === 'push' || !pr) {
@@ -3063,6 +3098,7 @@ async function land(options: Options, io: Io): Promise<number> {
     if (!top) throw new Refused('setup', 'not inside a git work tree', 'cd <your worktree>, then factory land again')
     const sh = new Shell(top, io)
     await backToBranch(sh)
+    await restoreOrigin(sh)
     await recordPartial(sh, options.partial)
     let repo = await readRepo(sh, options)
     let pr: PullRequest | null = null

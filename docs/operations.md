@@ -417,7 +417,8 @@ lead's commits alone; `factory-standing` in the git dir names the branch, so a l
 - In the window the branch is rebased onto the real default branch, which leaves the commits of the land ahead out, and the review
   check reads that range. The same tree as the proven one counts (`ci: proven-tree`); a run still going is waited for
   before anything is pushed over it. Another tree goes on as any moved head.
-- A land that ends without its merge puts its pull request's branch back on the head it had before.
+- A land that ends without its merge puts its pull request's branch back on the head it had before; after a kill the next land does
+  (`factory-pushed-over` in the git dir).
 
 The default branch's own run after the merge costs one job, not nine, when the merged tree is the head's: `land` merges only a head that contains the default branch and has a green `ci.yml` run, so `proven` stands on that run. `make merge-guard` on a branch rebased onto that commit reads the run's `success` and does not call the default branch red; a red default branch runs the full gate on the next push, and so does any commit with a tree its head did not have. A head merged by `make merge-disjoint` or on a proven tree has no finished run of its own, so the default branch runs the full gate; `ci.yml` cancels no default branch run, because that run is what judges such a merge.
 
