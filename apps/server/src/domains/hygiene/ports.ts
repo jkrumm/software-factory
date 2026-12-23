@@ -54,6 +54,12 @@ export interface HygieneStore {
     id: string,
     next: Pick<HygienePassRecord, 'judgment' | 'filed' | 'overBudget' | 'failed'>,
   ): Promise<void>
+  /** a scripted fix's start, stored before its check runs (`migrations/1166_hygiene_fix_starts.sql`); a repeat is a no-op */
+  startFix(repo: string, id: string, at: Date): Promise<void>
+  /** the scripted fix returned with no stop raised: its start is closed */
+  endFix(id: string, at: Date): Promise<void>
+  /** the scripted fix starts of one repo since `since` that never ended and came after the repo's newest end (an end clears the starts before it) */
+  openFixStarts(repo: string, since: Date): Promise<number>
   /** the shas of one repo's fix commits stored already (`migrations/0997_fix_commits.sql`) */
   storedFixShas(repo: string): Promise<Set<string>>
   /** a repeat is a no-op */

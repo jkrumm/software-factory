@@ -6,6 +6,14 @@ import type { FixEntry, Probe, ProbeFinding, SweepReport } from './hygiene-model
  * is once the fixed probes ran again. The probe that raised a finding is the proof the fix worked; nothing here trusts the script.
  */
 
+/** The starts of one repo's scripted fixes that the server's stop cut, read back in the window: a fix cut this many times is not run. */
+const FIX_CUT_LIMIT = 2
+/** How far back a cut start still counts: a fix is run again a day on. */
+export const FIX_CUT_WINDOW_MS = 24 * 3_600_000
+
+/** Cut: `FIX_CUT_LIMIT` starts or more open since the repo's last fix returned, so the stop ended each one. */
+export const fixCut = (open: number): boolean => open >= FIX_CUT_LIMIT
+
 const fixKeys = (probe: Probe): readonly string[] => catalogueEntry(probe)?.fix?.keys ?? []
 
 /** The red findings a fix covers: their key is one their probe's catalogue entry names under `fix.keys`. */
