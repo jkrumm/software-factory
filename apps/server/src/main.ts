@@ -401,7 +401,8 @@ async function serve(booted: Booted): Promise<void> {
     triage: agwAmend(agw),
     replaceBumps: async (issue) => {
       const replaced = await replaceOlderBumps(writes, issue)
-      if (!replaced.ok) console.warn(`bump replace of ${issue} failed: ${replaced.error.kind}`)
+      if (!replaced.ok)
+        reportLine('warn', `bump replace of ${issue} failed`, 'bump.replace_failed', { issue, ...kindAttrs(replaced.error) })
     },
   })
   disagreementSignals.file = (body) => intake.api.file(body, 'agent')
