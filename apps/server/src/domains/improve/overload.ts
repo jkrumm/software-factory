@@ -34,32 +34,43 @@ const freshRun = (run: readonly { at: Date }[], now: Date): boolean => {
 
 // ---- 11. load_over_ceiling --------------------------------------------------------------------------------------------------
 
-/** The one-minute load must stay over the load ceiling in this many consecutive host samples. */
-export const LOAD_SAMPLES = 10
+/**
+ * Bursts over the ceiling are the host's intended state (leads filled up to the aim, the load gate holding new steps): on
+ * 2026-12-23 it was over in a third of a day's samples, never longer than 13 in a row and at most 35 of any 60 minutes.
+ * A lead can act only on a load the gate and the aim do not bring down, so most of an hour must be over: a share of a window,
+ * so that up to 12 minutes of dips in a sustained overload clear nothing.
+ */
+export const LOAD_WINDOW_MINUTES = 60
+/** The minutes of that window that must be over; a sample that is missing or unread counts as not over. */
+export const LOAD_OVER_SAMPLES = 48
 
 export function loadOverCeilingFindings(
   minutes: readonly CapacityMinute[],
   rules: Pick<AdmissionRules, 'overLoad'>,
   now: Date,
 ): Finding[] {
-  const run = tailRun(
-    minutes,
-    (m) => m.load !== null && m.loadCeiling !== null && rules.overLoad(m.load, m.loadCeiling),
+  const ordered = byTime(minutes)
+  if (!freshRun(ordered, now)) return []
+  const since = now.getTime() - LOAD_WINDOW_MINUTES * 60_000
+  const over = ordered.filter(
+    (m) => m.at.getTime() > since && m.load !== null && m.loadCeiling !== null && rules.overLoad(m.load, m.loadCeiling),
   )
-  const first = run[0]
-  const last = run[run.length - 1]
-  if (!first || !last || run.length < LOAD_SAMPLES || !freshRun(run, now)) return []
-  const peak = Math.max(...run.map((m) => m.load ?? 0))
+  const first = over[0]
+  const newest = ordered[ordered.length - 1]
+  if (!first || !newest || over.length < LOAD_OVER_SAMPLES) return []
+  const peak = Math.max(...over.map((m) => m.load ?? 0))
   return [
     {
       kind: 'load_over_ceiling',
       subject: 'host',
       runSince: first.at,
       figure: Number(peak.toFixed(1)),
-      title: 'Self-watch: the one-minute load of the host has been over the load ceiling for ten samples in a row',
-      facts: [`the one-minute load stayed over the load ceiling in ${LOAD_SAMPLES} consecutive host samples`],
+      title: 'Self-watch: the one-minute load of the host has been over the load ceiling for most of an hour',
+      facts: [
+        `the one-minute load was over the load ceiling in at least ${LOAD_OVER_SAMPLES} host samples of ${LOAD_WINDOW_MINUTES} minutes`,
+      ],
       context: [
-        `${run.length} samples in a row since ${iso(first.at)}: load ${last.load?.toFixed(1)} now, ${peak.toFixed(1)} at most, ceiling ${last.loadCeiling}`,
+        `${over.length} samples over in the last ${LOAD_WINDOW_MINUTES} minutes, the first at ${iso(first.at)}: load ${newest.load?.toFixed(1) ?? 'unread'} now, ${peak.toFixed(1)} at most, ceiling ${newest.loadCeiling ?? 'unread'}`,
         `Now: ${iso(now)}`,
       ],
       reproduce: 'factory read host; factory read capacity-loop (minutes over the ceiling)',
@@ -359,7 +370,7 @@ export interface EvidenceInputs {
   now: Date
   /** `slotLines(rows, now)`: a held slot past half its limit, and a waiter with its reason */
   slotLines: readonly string[]
-  /** `slotHoldLines` over the run of over-ceiling samples; absent: no such run in this pass, or the ledger was not read */
+  /** `slotHoldLines` since the first over-ceiling sample of the load window; absent: no load finding in this pass, or the ledger was not read */
   holdLines?: readonly string[]
   queue: readonly QueueReasonCount[]
   /** `classCpu`: the CPU by class and repo over the newest host minutes; null: not read */
