@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import {
   chmodSync,
@@ -122,7 +122,10 @@ const cacheOf = (a?: Sample, b?: Sample): Cache => ({
   ...emptyCache(),
   samples: { ...(a ? { iu: a } : {}), ...(b ? { me: b } : {}) },
 })
-const tmp = () => mkdtempSync(join(tmpdir(), 'ca-'))
+// one root per file, removed when its tests end: no test dir outlives the run in TMPDIR
+const ROOT = mkdtempSync(join(tmpdir(), 'ca-'))
+afterAll(() => rmSync(ROOT, { recursive: true, force: true }))
+const tmp = () => mkdtempSync(join(ROOT, 'd-'))
 const staleA = () => cacheOf(sample(10, 10, { age: 11 * 60_000 }))
 
 describe('pick rule v1.1 pace guard', () => {

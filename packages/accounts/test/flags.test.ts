@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { VERBS, declaredFlags, unknownFlag } from '../src/cli.ts'
@@ -9,6 +9,7 @@ const verb = (name: string) => VERBS.find((v) => v.name === name)!
 
 /** A home with a registry that loads, so a verb that got past the check would answer and write. */
 const home = mkdtempSync(join(tmpdir(), 'ca-flags-'))
+afterAll(() => rmSync(home, { recursive: true, force: true }))
 const bin = join(home, 'bin')
 mkdirSync(bin)
 for (const b of ['claude', 'security', 'ssh', 'hc']) {
