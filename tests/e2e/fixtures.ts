@@ -16,9 +16,11 @@ function fromEnv(name: string): string {
  */
 export const test = base.extend<{ apiUrl: string; consoleUrl: string }>({
   // every page is followed from its first request, for `networkQuiet`
+  // and its routes are dropped before it closes: a handler still in `route.fetch` would fail the next test
   page: async ({ page }, use) => {
     watchNetwork(page)
     await use(page)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
   },
   // oxlint-disable-next-line eslint/no-empty-pattern -- Playwright reads the fixture's destructuring pattern; {} is the only form it accepts
   baseURL: async ({}, use) => use(fromEnv('E2E_CONSOLE_URL')),

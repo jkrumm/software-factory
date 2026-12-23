@@ -182,7 +182,8 @@ test('loading, failed, empty and filtered-to-nothing each keep the page and say 
   await expect(page.getByText('Nothing is moving.')).toBeVisible()
   await expect(page.getByTestId('work-summary')).not.toContainText('Limit')
   await shots('empty')
-  await page.unroute('**/v1/flow')
+  // not `unroute`: it forgets a handler still in flight, which the fixture can then no longer silence
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 
   await page.goto('/work?project=nowhere')
   await expect(rows(page)).toHaveCount(0)

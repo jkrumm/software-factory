@@ -96,8 +96,11 @@ async function send(page: Page): Promise<Sent> {
     '**/submit',
     async (route) => {
       const response = await route.fetch()
-      answered.resolve((await response.json()) as Sent)
-      await route.fulfill({ response })
+      const sent = (await response.json()) as Sent
+      // resolved last: a `times` handler leaves the list at once, so nothing else waits for it before the test ends
+      // and it swallows a failed fulfill, which from that handler could surface in the next test
+      await route.fulfill({ response }).catch(() => undefined)
+      answered.resolve(sent)
     },
     { times: 1 },
   )
