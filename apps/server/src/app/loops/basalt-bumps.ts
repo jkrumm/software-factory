@@ -52,7 +52,7 @@ const why = (what: string, error: PortError): string => `${what}: ${error.kind}:
 
 /**
  * One bump Issue per consumer at most a day, to the newest release within its major. An open one of the finder is amended to
- * a newer target and never doubled; a target an Issue of the finder carried once is not asked again, however it closed. One
+ * a newer target and never doubled, but one that waits for the owner holds nothing: a fresh one carries the newest; a target an Issue of the finder carried once is not asked again, however it closed. One
  * consumer's failure is a problem of the pass, and the next day asks again.
  */
 export async function basaltBumpPass(
@@ -74,6 +74,8 @@ export async function basaltBumpPass(
   const repoOf = new Map(input.projects.map((p) => [p.name, p.repo]))
   const releases = new Map<string, Result<ReleaseNotes, PortError>>()
   const ours = new Set(ledger.value.map((i) => i.issue))
+  // what waits for the owner is neither amended nor holds the consumer: he may be long, and over something else
+  const parked = new Set(input.open.filter((i) => i.waitingOnOwner).map((i) => i.id))
   // a plan row that already moves a pin that far: that step is no bump (an open bump Issue holds the consumer below)
   const { bumps } = planBumps(input.parts, input.rows)
 
@@ -84,10 +86,14 @@ export async function basaltBumpPass(
     const mine = ledger.value.filter((i) => i.repo === project)
     const asked = new Set(mine.flatMap((i) => i.keys))
     if (behind.steps.every((s) => asked.has(bumpKey(s.library, s.to)))) continue
-    const mineOpen = mine.find((i) => i.outcome === null)
+    const mineOpen = mine
+      .filter((i) => i.outcome === null && !parked.has(i.issue))
+      .sort((a, b) => b.filedAt.getTime() - a.filedAt.getTime())[0]
     let open = mineOpen?.issue
     if (!open) {
-      const other = input.open.find((i) => i.project === project && !ours.has(i.id) && BUMP_TITLE.test(i.title))
+      const other = input.open.find(
+        (i) => i.project === project && !ours.has(i.id) && !parked.has(i.id) && BUMP_TITLE.test(i.title),
+      )
       // the loop's own filing whose ledger row was lost is taken back; a bump filed by hand holds the consumer
       if (other && !other.filedKey?.startsWith(key('request', filingKey(project, '')))) {
         pass.held.push(project)
@@ -155,8 +161,8 @@ export async function basaltBumpPass(
         pass.problems.push(why(`${project}: filing`, filed.error))
         continue
       }
-      // today's Issue is closed already: one a day, the newer target waits for tomorrow
-      if (!filed.value.filed && !filed.value.open) continue
+      // today's Issue is closed or waits for the owner: one a day, the newer target waits for tomorrow
+      if (!filed.value.filed && (!filed.value.open || parked.has(filed.value.issue))) continue
       issue = filed.value.issue
       if (filed.value.filed) pass.filed.push(project)
     }

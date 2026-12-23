@@ -256,6 +256,22 @@ describe('5 December', () => {
     expect(await run(lab(), '3.13.0', [{ ...plan, filedKey }])).toMatchObject({ held: ['argo'], amended: [] })
   })
 
+  test('a bump that waits for the owner holds nothing: the next day files a fresh one with the newest version', async () => {
+    const l = lab()
+    await run(l)
+    const argo = l.filed.findIndex((f) => f.repo === 'argo')
+    const waiting = { id: `issue_${argo + 1}`, project: 'argo', state: 'waiting', title: 'Bump basalt-ui', since: AT }
+    const open = [{ ...waiting, waitingOnOwner: true }]
+    // the same day the filing key answers the waiting Issue: nothing is recorded on it
+    expect((await run(l, '3.14.0', open)).amended).not.toContain('argo')
+    l.clock.advance(24 * 3_600_000)
+    expect((await run(l, '3.14.0', open)).filed).toContain('argo')
+    expect((await run(l, '3.15.0', open)).amended).toContain('argo')
+    expect(l.amended.map((a) => a.issue)).not.toContain(waiting.id)
+    const hand = { ...waiting, id: 'issue_90', title: 'Bump basalt-ui to 3.13.0', waitingOnOwner: true }
+    expect((await run(lab(), '3.14.0', [hand])).filed).toContain('argo')
+  })
+
   test('a bump filed by hand holds the consumer; a shipped one of the finder is not amended', async () => {
     const l = lab()
     const hand = { id: 'issue_90', project: 'argo', state: 'queued', title: 'Bump basalt-ui to 3.13.0', since: AT }
@@ -415,6 +431,12 @@ describe('the filing path on Postgres', () => {
     // the reader's filing key is what tells the loop's own Issue from any other
     const open = value(await uow.run(async ({ basaltIssues }) => ok(await basaltIssues(['argo']))))
     expect(open[0]?.filedKey?.startsWith(key('request', 'basalt-bump:argo:'))).toBe(true)
+    expect(open[0]?.waitingOnOwner).toBe(false)
+    await world.db.sql`UPDATE factory.issues SET state = 'waiting', wait_reason = 'errand' WHERE id = ${id}`
+    const waits = value(await uow.run(async ({ basaltIssues }) => ok(await basaltIssues(['argo']))))
+    expect(waits[0]?.waitingOnOwner).toBe(true)
+    await world.db
+      .sql`UPDATE factory.issues SET state = ${open[0]?.state ?? 'settling'}, wait_reason = NULL WHERE id = ${id}`
 
     value(await cancelIssue(filing, { issueId: id, reason: 'no', actor: 'owner' }))
     expect(await pass('3.14.0')).toMatchObject({ filed: [], amended: [] })

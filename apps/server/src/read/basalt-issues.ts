@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import { PLAN_EVENT_KINDS, planStatus } from '../kernel/plan-status.ts'
 
 /** An open Issue of a repo and the time of its newest applied event: how long it has stood where it is. */
@@ -11,6 +12,8 @@ export interface OpenBasaltIssue {
   since: Date
   /** the key of its filing event: whose filing it was */
   filedKey?: string
+  /** waits for the owner: a wait of his, or an open Decision, Errand or owner gate */
+  waitingOnOwner?: boolean
 }
 
 const Row = z.object({
@@ -20,6 +23,8 @@ const Row = z.object({
   title: z.string(),
   since: z.date(),
   key: z.string(),
+  wait_reason: z.string().nullable(),
+  asking: z.boolean(),
 })
 
 /** The open Issues of the named projects (a read across the work domain's tables, so it lives here and writes nothing). */
@@ -27,7 +32,13 @@ export function basaltIssuesReader(tx: SQL) {
   return async (projects: readonly string[]): Promise<OpenBasaltIssue[]> => {
     if (projects.length === 0) return []
     const rows: unknown[] = await tx`
-      SELECT i.id, i.repo, i.state, COALESCE(e.payload->>'title', '') AS title, e.key,
+      SELECT i.id, i.repo, i.state, i.wait_reason,
+             (EXISTS (SELECT 1 FROM factory.decisions d
+                      WHERE d.issue_id = i.id AND d.answered_at IS NULL AND d.withdrawn_at IS NULL)
+              OR EXISTS (SELECT 1 FROM factory.errands r WHERE r.issue_id = i.id AND r.done_at IS NULL)
+              OR EXISTS (SELECT 1 FROM factory.planning_gates g
+                         WHERE g.issue_id = i.id AND g.kind = 'owner' AND g.passed_at IS NULL)) AS asking,
+             COALESCE(e.payload->>'title', '') AS title, e.key,
              (SELECT max(x.at) FROM factory.issue_events x WHERE x.issue_id = i.id AND x.result = 'applied') AS since
       FROM factory.issues i
       JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.version = 1
@@ -36,7 +47,8 @@ export function basaltIssuesReader(tx: SQL) {
     return rows.map((raw) => {
       const row = Row.parse(raw)
       const { id, repo: project, state, title, since, key: filedKey } = row
-      return { id, project, state, title, since, filedKey }
+      const waitingOnOwner = (state === 'waiting' && OWNER_WAITS.has(row.wait_reason ?? '')) || row.asking
+      return { id, project, state, title, since, filedKey, waitingOnOwner }
     })
   }
 }
