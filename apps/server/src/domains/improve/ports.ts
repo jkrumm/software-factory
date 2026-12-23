@@ -240,6 +240,11 @@ export interface MergeWindowHolder {
   holding(worktrees: readonly string[]): Promise<Result<boolean, PortError>>
 }
 
+/** The projects whose merge window a live call holds now (called outside any transaction). */
+export interface MergeWindowProjects {
+  heldProjects(): Promise<Result<ReadonlySet<string>, PortError>>
+}
+
 /** The tables of the loops that watch the factory itself, inside one transaction: digests, host samples, the CI ledger, friction passes, loop passes and the findings ledger. */
 export interface ImproveStore {
   /** the newest stored digest of each project, by project name */

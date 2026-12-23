@@ -1,7 +1,7 @@
 import { readdir, readFile, readlink, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX, QUEUE_ENTRY } from '@software-factory/contract'
-import type { MergeLine, MergeWindowHolder } from '../../domains/improve/ports.ts'
+import type { MergeLine, MergeWindowHolder, MergeWindowProjects } from '../../domains/improve/ports.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { parseLsofCwd } from '../planning/processes.ts'
 import { childEnv, runProcess } from '../process.ts'
@@ -15,6 +15,8 @@ const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).co
 interface Caller {
   pid: number
   start: string | undefined
+  /** the project of the window it holds; absent for a caller in line */
+  project?: string
 }
 
 async function entriesOf(path: string): Promise<string[]> {
@@ -33,7 +35,7 @@ async function callersHolding(dir: string): Promise<Caller[]> {
     locks.map(async (name): Promise<Caller[]> => {
       try {
         const [, pid, start] = /^([0-9]+)(?:@(.+))?$/.exec(await readlink(join(dir, name))) ?? []
-        return pid ? [{ pid: Number(pid), start }] : []
+        return pid ? [{ pid: Number(pid), start, project: name.slice(0, -MERGE_LOCK_SUFFIX.length) }] : []
       } catch (error) {
         // released since the directory was listed
         if (missing(error)) return []
@@ -91,24 +93,36 @@ async function startTimes(psBin: string, pids: readonly number[]): Promise<Map<n
  * by the lock's own rule: a dead one that nobody behind it removed yet, or whose pid the system has since given to another
  * process (another start time), counts for nobody.
  */
-export function hostMergeLine(options: { dir: string; lsofBin: string; psBin: string }): MergeLine & MergeWindowHolder {
+export function hostMergeLine(options: {
+  dir: string
+  lsofBin: string
+  psBin: string
+}): MergeLine & MergeWindowHolder & MergeWindowProjects {
+  /** The callers that still live: the pid runs, and it is the process that wrote the entry. */
+  async function alive(callers: readonly Caller[]): Promise<Result<Caller[], PortError>> {
+    if (callers.length === 0) return ok([])
+    const starts = await startTimes(
+      options.psBin,
+      callers.map((caller) => caller.pid),
+    )
+    if (!starts) return err(portError('timeout', 'ps did not answer in time'))
+    return ok(
+      callers.filter(({ pid, start }) => {
+        const now = starts.get(pid)
+        return now !== undefined && (start === undefined || start === now)
+      }),
+    )
+  }
+
   /** Whether one of the callers that still lives runs in or below one of `worktrees`. */
   async function anyIn(
     read: (dir: string) => Promise<Caller[]>,
     worktrees: readonly string[],
   ): Promise<Result<boolean, PortError>> {
     try {
-      const callers = await read(options.dir)
-      if (callers.length === 0) return ok(false)
-      const starts = await startTimes(
-        options.psBin,
-        callers.map((caller) => caller.pid),
-      )
-      if (!starts) return err(portError('timeout', 'ps did not answer in time'))
-      const pids = callers.flatMap(({ pid, start }) => {
-        const now = starts.get(pid)
-        return now !== undefined && (start === undefined || start === now) ? [pid] : []
-      })
+      const living = await alive(await read(options.dir))
+      if (!living.ok) return living
+      const pids = living.value.map((caller) => caller.pid)
       if (pids.length === 0) return ok(false)
       const out = await runProcess(
         [options.lsofBin, '-nP', '-a', '-d', 'cwd', '-Fpn', '-p', pids.join(',')],
@@ -128,5 +142,14 @@ export function hostMergeLine(options: { dir: string; lsofBin: string; psBin: st
   return {
     waiting: (worktree) => anyIn(callersInLine, [worktree]),
     holding: (worktrees) => anyIn(callersHolding, worktrees),
+    heldProjects: async () => {
+      try {
+        const living = await alive(await callersHolding(options.dir))
+        if (!living.ok) return living
+        return ok(new Set(living.value.flatMap((caller) => (caller.project === undefined ? [] : [caller.project]))))
+      } catch (error) {
+        return err(portError('unreadable', `the merge windows could not be read: ${String(error)}`))
+      }
+    },
   }
 }

@@ -393,6 +393,8 @@ export const SlotBody = z
      * there, never on the mini, where the step does not run.
      */
     runningOn: z.object({ host: StepHost, slot: z.number().int().min(1) }).optional(),
+    /** the caller runs inside its landing's merge window (`FACTORY_LANDING=window`); the server checks who holds it */
+    landing: z.literal('window').optional(),
   })
   .meta({ id: 'SlotBody' })
 

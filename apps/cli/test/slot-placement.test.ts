@@ -140,6 +140,12 @@ async function slotRun(
 const onMini = () => costs.filter((cost) => cost.host === undefined)
 
 describe('where factory slot run runs a command', () => {
+  test('only the step of the landing that holds the merge window says so: a land proving ahead says nothing', async () => {
+    for (const landing of ['window', 'line', ''])
+      await slotRun(['true'], undefined, { FACTORY_LANDING: landing, FACTORY_SLOT_REMOTE: '0' })
+    expect(asked.map((body) => body.landing)).toEqual(['window', undefined, undefined])
+  })
+
   test("a lead's wrapped make target that takes its own slot prints the fix", async () => {
     writeFileSync(join(repo, 'Makefile'), `slotted:\n\t@bun ${CLI} slot run -- true\nplain:\n\t@true\n`)
     const lead = { FACTORY_SESSION: 'lead-5744-1', FACTORY_SLOT_REMOTE: '0' }
