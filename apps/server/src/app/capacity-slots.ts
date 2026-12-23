@@ -86,6 +86,7 @@ import {
   FRESH_STEP_MS,
   grantedWithin,
   loadGateOver,
+  pacedWithin,
   touchSlots,
   TRIPPED_STEP_MS,
   type Waited,
@@ -508,7 +509,7 @@ export async function touchSlot(
       load: loadNow === null ? null : Math.round(loadNow * 10) / 10,
       ceiling: deps.loadCeiling,
       fresh: freshOnMini,
-      recent: grantedWithin(miniHolders, TRIPPED_STEP_MS, now),
+      recent: pacedWithin(miniHolders, TRIPPED_STEP_MS, now),
     })
     const loadGateWhy = !loadGated
       ? null

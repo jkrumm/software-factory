@@ -408,6 +408,11 @@ describe('the Apple build is one exclusive group', () => {
     expect(ask('basalt-ui unit', justOne).granted).toBe(false)
     expect(ask('iris-apple', justOne).granted).toBe(true)
     expect(ask('iris-apple', full, { loadOk: true, loadTripped: false, load: 36.1 }).granted).toBe(true)
+    // a waiter the load has held past the pass window reserves nothing against it, and its grant paces no other step
+    const passed = waiter('unsized', 12)
+    expect(ask('iris-apple', [...full, { ...passed, passedAt: ago(11), passedBy: 'iris-apple' }]).granted).toBe(true)
+    const appleFresh = [{ ...holder('shutterflow-apple', 1), grantedAt: T }]
+    expect(ask('basalt-ui unit', appleFresh).granted).toBe(true)
     expect(ask('iris-apple', full, { freeMib: 3_000 }).why).toContain('waiting for memory')
     expect(ask('iris-apple', full, { swapGrowing: true }).why).toContain('swap in use is growing')
     expect(ask('iris-apple', [...full, holder('shutterflow-apple', 3)]).why).toContain('an exclusive apple step')

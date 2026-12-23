@@ -225,6 +225,14 @@ const cores = (n: number): string => `${Math.round(n * 10) / 10}`
 export const grantedWithin = (holders: readonly SlotRow[], ms: number, now: Date): number =>
   holders.filter((row) => row.grantedAt !== null && now.getTime() - row.grantedAt.getTime() < ms).length
 
+/** The holders of `grantedWithin` the tripwire paces: an exclusive step passes it (NL84), so its grant restarts no wait of the others. */
+export const pacedWithin = (holders: readonly SlotRow[], ms: number, now: Date): number =>
+  grantedWithin(
+    holders.filter((row) => exclusiveStepOf(row.name) === null),
+    ms,
+    now,
+  )
+
 /** Whether `step` gets a slot with `taken` held, and if not why. */
 function decide(
   taken: Taken,
@@ -496,7 +504,7 @@ export function touchSlots(
   const takenNow: Taken = {
     count: taken.size,
     fresh: grantedWithin(held, FRESH_STEP_MS, now),
-    recent: grantedWithin(held, TRIPPED_STEP_MS, now),
+    recent: pacedWithin(held, TRIPPED_STEP_MS, now),
     groups,
   }
   const verdict = decide(takenNow, input.slots, input.fit, {
@@ -524,6 +532,8 @@ export function touchSlots(
       cores: input.fit.coresById?.get(waiter.id) ?? DEFAULT_STEP_CORES,
     })
     if (theirs.grant) return wait(`waiting for the ${ahead} ahead in line`, 'line')
+    // the load holds the waiter, not a slot an exclusive step would take from it: no reservation, and no passing to age (NL84)
+    if (theirs.kind === 'load' && exclusiveStepOf(input.name) !== null) continue
     if (
       theirs.kind !== 'class' &&
       waiter.passedAt !== null &&
