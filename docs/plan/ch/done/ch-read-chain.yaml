@@ -12,6 +12,8 @@ needs:
     days: 14
   - row: ch-plan-list-horizon
     days: 14
+issue: 9499
+outcome: done
 facts:
   why: "Five of this plan's rows claim a figure. A change counts when its figure moved: 4596 closed on 3 December and the figure it aimed at did not move, and nobody read it."
   what: apps/server/src/read/chain.ts, apps/server/src/read/kpis-flow.ts, docs/plan/ (the one follow-up row, if a figure did not move); read-only SQL on factory.issue_events, factory.edge_events and factory.planning_filed_rows (SELECT only, a five-second statement timeout, a LIMIT); git log of each repo's default branch for plan-only commits; a Report filed under software-factory (`factory artifact new --repo software-factory`).
