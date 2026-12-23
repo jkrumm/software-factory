@@ -39,6 +39,8 @@ export interface RemoteReading {
   cpuBusyPct?: number
   /** swap in use, MiB; absent: not read */
   swapUsedMib?: number
+  /** the host's swap, MiB; absent: not read, counted as none */
+  swapTotalMib?: number
 }
 
 /**
@@ -140,6 +142,17 @@ export const memoryCeilingMib = (peakMib: number): number => Math.max(MIN_CEILIN
 export interface RemoteStep {
   peakMib: number
   cores: number
+}
+
+/**
+ * Why a host is too small for a step whatever runs there (project.yaml `steps.<name>.minMemory`, against RAM plus swap;
+ * never the free memory: what fails is an allocation the kernel refuses on the whole host). Null: large enough, or no
+ * size stated. Such a host is no option at all, so a caller pinned to it joins the mini's line.
+ */
+export function tooSmallWhy(reading: RemoteReading, minMib: number | null, host: string): string | null {
+  const sizeAll = reading.ramMib + (reading.swapTotalMib ?? 0)
+  if (minMib === null || sizeAll >= minMib) return null
+  return `${hostLabel(host)} has ${gib(sizeAll)} of RAM and swap, the step needs ${gib(minMib)}`
 }
 
 /** A step holding a VPS slot: its learned peak and cores, and what its container holds now (unknown: its peak). */

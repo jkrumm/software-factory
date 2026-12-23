@@ -35,6 +35,7 @@ import {
   bareRepoOf,
   copyDirOf,
   platformOn,
+  tooSmallWhy,
   decideRemote,
   expectedMiniWaitMs,
   freeRemoteSlot,
@@ -102,7 +103,7 @@ import {
   type RemoteGrant,
   STEP_PLATFORMS,
 } from '@software-factory/contract'
-import { DEFAULT_SLOT_RUN_MS, durationMs, type ProjectFile } from '@software-factory/contract/project'
+import { DEFAULT_SLOT_RUN_MS, durationMs, type ProjectFile, sizeMib } from '@software-factory/contract/project'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import type { PlanningDeps } from './planning-deps.ts'
@@ -606,6 +607,13 @@ export async function touchSlot(
       if (stated === null) continue
       if (typeof stated === 'string') {
         stays.push({ name, why: stated })
+        continue
+      }
+      const probed = probes.get(name)
+      // a MacBook that does not serve reports no swap, and takes no step anyway
+      const small = probed && probed.offer?.serving !== false ? tooSmallWhy(probed.reading, stated.minMib, name) : null
+      if (small !== null) {
+        stays.push({ name, why: small })
         continue
       }
       eligible = true
@@ -1122,7 +1130,7 @@ function declaredRemoteStep(input: {
     pin?: StepHost | undefined
     notOn?: readonly StepHost[] | undefined
   }
-}): { step: RemoteStepSpec; learned: boolean } | string | null {
+}): { step: RemoteStepSpec; minMib: number | null; learned: boolean } | string | null {
   const { owner, key, host } = input
   const name = nameOf(host)
   const { remote, pin, notOn } = input.input
@@ -1154,6 +1162,7 @@ function declaredRemoteStep(input: {
   return {
     // a step the project did not declare remote is learned: it goes on trial (`standingOf`)
     learned: step.remote !== true,
+    minMib: sizeMib(step.minMemory),
     step: {
       target: host.target,
       bun: step.bun ?? input.input.repoBun ?? null,

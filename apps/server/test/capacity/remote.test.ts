@@ -10,6 +10,7 @@ import {
   memoryCeilingMib,
   type RemoteReading,
   slowerThanMini,
+  tooSmallWhy,
   worthTheVps,
 } from '../../src/domains/capacity/remote.ts'
 import { loadGateOver } from '../../src/domains/capacity/slots.ts'
@@ -38,6 +39,13 @@ describe('the VPS has room for a step', () => {
     expect(
       decideRemote({ reading: reading(), now: AT, holders: [], step, copyExists: false, pressure: AT_REST }),
     ).toEqual({ grant: true })
+  })
+
+  test('a 4 GB host is too small for a step that needs 8 GiB; its swap counts beside its RAM', () => {
+    const small = reading({ ramMib: 3900, swapTotalMib: 0 })
+    expect(tooSmallWhy(small, 8192, 'vps')).toBe('the VPS has 3.8 GiB of RAM and swap, the step needs 8.0 GiB')
+    expect(tooSmallWhy(reading({ ...small, swapTotalMib: 8192 }), 8192, 'vps')).toBeNull()
+    expect(tooSmallWhy(small, null, 'vps')).toBeNull()
   })
 
   test('no reading, or one older than 90 s, takes nothing', () => {
@@ -209,7 +217,7 @@ describe('the probe', () => {
       `${out}\nSwapTotal: 2097152 kB\nSwapFree: 1048576 kB\ncpu  100 0 100 700 100 0 0 0 0 0\ncpu  130 0 110 750 110 0 0 0 0 0`,
       AT,
     )
-    expect(parsed?.reading).toMatchObject({ cpuBusyPct: 40, swapUsedMib: 1024 })
+    expect(parsed?.reading).toMatchObject({ cpuBusyPct: 40, swapUsedMib: 1024, swapTotalMib: 2048 })
   })
 
   test('reads the figures, the copies and the step containers', () => {

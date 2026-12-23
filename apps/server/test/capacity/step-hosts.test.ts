@@ -4,6 +4,7 @@ import { planningSettings } from '../../src/app/planning-settings.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
 import { rankHosts } from '../../src/domains/capacity/remote.ts'
 import { slotCounts } from '../../src/domains/capacity/slots.ts'
+import { stepRuleOf } from '../../src/kernel/step-hosts.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
 
@@ -506,4 +507,9 @@ describe('the setting', () => {
   ])('a list the server cannot read refuses the start: %s', (text) => {
     expect(() => settings({ FACTORY_STEP_HOSTS: text })).toThrow('FACTORY_STEP_HOSTS')
   })
+})
+
+test('a typed run of several targets needs the largest host any of its steps does', () => {
+  const steps = { a: { needs: [], carry: [], minMemory: '900MiB' }, b: { needs: [], carry: [], minMemory: '8GiB' } }
+  expect(stepRuleOf('p', steps, 'p make a b')?.minMemory).toBe('8GiB')
 })

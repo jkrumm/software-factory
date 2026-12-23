@@ -339,6 +339,12 @@
             "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
             "type": "boolean"
           },
+          "minMemory": {
+            "description": "the least memory, RAM plus swap, a step host needs for the step (`8GiB`): a smaller one never takes it. For a step that asks for more than it uses (a large `mmap`) and so fails on a small host; the step's learned peak says what it uses",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "type": "string",
+            "pattern": "^(\\d+(?:\\.\\d+)?)(MiB|GiB)$"
+          },
           "dockerfile": {
             "description": "the repo's own image for the step off the mini (a Dockerfile in the repo, built on the step host once per content); unset: the factory's (Ubuntu 24.04, git, jq, make, shellcheck, Node, bun and the PostgreSQL server binaries). Required for `needs: [browser]` off the mini",
             "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
