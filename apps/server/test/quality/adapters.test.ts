@@ -820,6 +820,58 @@ test('github CI: a red commit is cleared by a later commit of the branch that co
   expect(await ciOfCommits(log, { red }).clearedBy(asked)).toMatchObject({ ok: false })
 })
 
+test('github CI: a red is cleared by the last green run of the failed check workflow, far past the commits read', async () => {
+  const repo = await withOrigin('https://github.com/o/app.git')
+  const check = (conclusion: string) => ({
+    name: 'lab-room',
+    head_sha: 'x',
+    status: 'completed',
+    conclusion,
+    html_url: 'https://github.com/o/app/actions/runs/7/job/1',
+  })
+  const run = 'https://github.com/o/app/actions/runs'
+  const passed = { name: 'polish', head_sha: 'x', status: 'completed', conclusion: 'success', html_url: '' }
+  const routes: Record<string, unknown> = {
+    '/repos/o/app': { default_branch: 'master' },
+    // the branch has moved on so far that the red commit is not in the pages read
+    '/repos/o/app/commits': [{ sha: 'tip', parents: [] }],
+    '/repos/o/app/actions/runs/7': { workflow_id: 9 },
+    '/repos/o/app/actions/workflows/9/runs': {
+      workflow_runs: [{ path: '.github/workflows/nightly.yml', head_sha: 'green' }],
+    },
+    '/repos/o/app/compare/red...green': { status: 'ahead' },
+    '/repos/o/app/commits/red/check-runs': { check_runs: [check('failure')] },
+    '/repos/o/app/commits/red/status': { sha: 'red', statuses: [] },
+    '/repos/o/app/commits/green/check-runs': { check_runs: [check('success')] },
+    '/repos/o/app/commits/green/status': { sha: 'green', statuses: [] },
+  }
+  const cleared = () =>
+    githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch: github(routes), log: () => {} }).clearedBy({
+      repo: repo.path,
+      sha: 'red',
+    })
+  expect(await cleared()).toEqual({ ok: true, value: 'green' })
+  // a green run on a commit that does not hold the red clears nothing
+  routes['/repos/o/app/compare/red...green'] = { status: 'diverged' }
+  expect(await cleared()).toEqual({ ok: true, value: null })
+  // a green run whose CI cannot be read is unread, never "still red"; the window is searched all the same
+  routes['/repos/o/app/compare/red...green'] = { status: 'ahead' }
+  delete routes['/repos/o/app/commits/green/check-runs']
+  expect(await cleared()).toMatchObject({ ok: false, error: { detail: 'github 404' } })
+  // a second failed check whose workflow cannot be read does not drop the first one's green run
+  routes['/repos/o/app/commits/green/check-runs'] = { check_runs: [check('success'), passed] }
+  routes['/repos/o/app/commits/red/check-runs'] = {
+    check_runs: [check('failure'), { ...passed, conclusion: 'failure', html_url: `${run}/8/job/2` }],
+  }
+  expect(await cleared()).toEqual({ ok: true, value: 'green' })
+  routes['/repos/o/app/commits/red/check-runs'] = { check_runs: [check('failure')] }
+  delete routes['/repos/o/app/actions/workflows/9/runs']
+  routes['/repos/o/app/commits'] = [{ sha: 'next', parents: [{ sha: 'red' }] }]
+  routes['/repos/o/app/commits/next/check-runs'] = { check_runs: [check('success')] }
+  routes['/repos/o/app/commits/next/status'] = { sha: 'next', statuses: [] }
+  expect(await cleared()).toEqual({ ok: true, value: 'next' })
+})
+
 test('agw review: only a covered commit at standard or deep makes a range with a light leftover reviewed', async () => {
   const sha = (c: string) => c.repeat(40)
   const statusOf = async (required: string) => {
