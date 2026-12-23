@@ -2,9 +2,10 @@
 // top of it (NL83), and the batch one run proves (NL89). One file per entry in `<project>.merge.heads` and one batch file
 // beside them; an entry's own text is read by CLIs and servers of other releases, which take nothing but a pid there.
 // All of it is a hint, never a proof: a reader checks the tree.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as z from 'zod'
+import { entryAlive } from './pid-lock.ts'
 
 const Sha = z.string().regex(/^[0-9a-f]{40,64}$/)
 const StandingHead = z.object({ base: z.string().min(1), head: Sha, tree: Sha, under: Sha.optional() })
@@ -51,7 +52,8 @@ export interface Line {
 export function lineOf(input: { queue: string; heads: string; entry: string }): Line {
   const { queue, heads, entry } = input
   const batchFile = `${heads}.batch`
-  const live = (of: string) => existsSync(join(queue, of))
+  /** A killed land's entry stays until someone behind it looks, so its process is asked. */
+  const live = (of: string) => entryAlive(queue, of)
   /** A land that was killed left its head behind. */
   const sweep = () => {
     for (const name of readdirSync(heads))
@@ -77,7 +79,7 @@ export function lineOf(input: { queue: string; heads: string; entry: string }): 
       try {
         // the names sort by when each asked, as `waitersAhead` reads them
         return readdirSync(queue)
-          .filter((name) => !name.startsWith('.') && name > entry)
+          .filter((name) => !name.startsWith('.') && name > entry && live(name))
           .toSorted()
       } catch {
         return []

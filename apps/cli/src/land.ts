@@ -1472,7 +1472,6 @@ class Lander {
 
   /** The top of a batch runs its standing head (push and CI, or the push repo's check) and writes what it found. */
   private async runAsTop(line: Line, standing: Standing, pr: PullRequest | null): Promise<void> {
-    if (standing.run) return
     const batch = line.batch()
     const top = batch?.members.at(-1)
     if (!batch || batch.verdict || batch.members.length < 2 || top?.entry !== line.entry || top.tree !== standing.tree)
@@ -1488,6 +1487,11 @@ class Lander {
         suspects: green ? now.suspects.filter((entry) => !members.has(entry)) : [...members],
         verdict: green ? 'green' : 'red',
       })
+    }
+    // this head already ran, for an earlier batch or while this one replaced it: the same tree, the same answer
+    if (standing.run) {
+      if (standing.run.green !== undefined) verdict(standing.run.green)
+      return
     }
     this.out(
       `ahead: top of ${batch.members.length} lands: ${short(standing.head)} is tested for all of them; ${pr ? 'its CI' : 'its check'} runs while this land waits`,
@@ -1721,6 +1725,13 @@ class Lander {
     return members.length >= 2
   }
 
+  /** Whether this window would run CI or the check on `head`: else there is nothing a batch could spare. */
+  private async needsRun(head: string): Promise<boolean> {
+    if (this.repo.mode === 'pr') return this.proven !== head
+    if (this.rebaseMoved) return true
+    return existsSync(await this.owedPath(CHECK_OWED)) || existsSync(await this.owedPath(INSTALL_OWED))
+  }
+
   /**
    * In the window, after its rebase: whether a run on top of this land has proven the tree it is about to merge into the
    * default branch with those behind it. Waits for the lands behind to stack and for the top's run. False: this land's own
@@ -1745,7 +1756,8 @@ class Lander {
           return true
         }
         // this land's own green run, or `make merge-disjoint`, already clears it
-        if (this.proven === head || (this.proven !== null && (await this.disjointRule(this.proven)))) return false
+        if (!(await this.needsRun(head)) || (this.proven !== null && (await this.disjointRule(this.proven))))
+          return false
         // its own run ended without a verdict, or never started: nobody else will write one
         if (top) return false
         if (!said) this.out(`ahead: ${short(head)} waits for the run on the top of ${batch.members.length} lands`)
@@ -1753,7 +1765,7 @@ class Lander {
         await sleep(this.pollBatchMs)
         continue
       }
-      if (this.proven === head) return false
+      if (!(await this.needsRun(head))) return false
       // a batch whose member left or restacked proves nothing: its file goes, and with it the order it set
       if (!batch && line.batch()?.members.some((member) => member.entry === line.entry)) line.setBatch(undefined)
       const { members, ready } = this.stackedOn(line, tree)

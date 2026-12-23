@@ -442,7 +442,7 @@ describe('factory land on top of the land ahead', () => {
    * Four lands, green before, wait for a window that another process holds; master then moves by hand, so none of the
    * four has a green run of the tree it will merge.
    */
-  async function four(breaks?: string) {
+  async function four(breaks?: string, hangTop = false) {
     const leads = [
       await lead(8, 'one.txt'),
       await lead(9, 'two.txt'),
@@ -472,6 +472,8 @@ describe('factory land on top of the land ahead', () => {
         await each.set('breaks', breaks)
       }
     }
+    // the top's run never ends; the run it made before the line has
+    if (hangTop) await (leads[3] as Lead).ci(PENDING)
     holder.kill()
     return { leads, runs, reports }
   }
@@ -490,15 +492,27 @@ describe('factory land on top of the land ahead', () => {
     )
   })
 
-  test('a red top finds the one breaking land and merges the other three', async () => {
-    const { runs } = await four('two.txt')
-    const codes: number[] = []
-    for (const run of runs) codes.push((await run.done).code)
-    expect(codes).toEqual([0, 1, 0, 0])
-    expect(runs[1]?.said()).toContain('land: ci: refused')
-    expect(await git(origin, 'ls-tree', '--name-only', 'master', 'two.txt')).toBe('')
-    for (const file of ['one.txt', 'three.txt', 'four.txt'])
+  for (const [place, broken] of ['two.txt', 'three.txt', 'four.txt'].entries())
+    test(`a red top finds the breaking land (${broken}) and merges the other three`, async () => {
+      const { runs } = await four(broken)
+      const codes: number[] = []
+      for (const run of runs) codes.push((await run.done).code)
+      expect(codes).toEqual([0, 1, 2, 3].map((at) => (at === place + 1 ? 1 : 0)))
+      expect(runs[place + 1]?.said()).toContain('land: ci: refused')
+      expect(await git(origin, 'ls-tree', '--name-only', 'master', broken)).toBe('')
+      for (const file of ['one.txt', 'two.txt', 'three.txt', 'four.txt'].filter((each) => each !== broken))
+        expect(await git(origin, 'show', `master:${file}`)).toBe(file)
+    })
+
+  test('the top is killed before its verdict: the holder stops waiting, and the rest still lands', async () => {
+    const { runs } = await four(undefined, true)
+    const top = runs[3] as Run
+    await top.says(ON_TOP)
+    top.proc.kill('SIGKILL')
+    for (const run of runs.slice(0, 3)) expect((await run.done).code).toBe(0)
+    for (const file of ['one.txt', 'two.txt', 'three.txt'])
       expect(await git(origin, 'show', `master:${file}`)).toBe(file)
+    expect(await git(origin, 'ls-tree', '--name-only', 'master', 'four.txt')).toBe('')
   })
 
   test('master moved by hand while the batch is merging: nothing more merges on the old proof', async () => {
