@@ -3257,13 +3257,17 @@ describe("a release's bump signals", () => {
 
   test('a bump the owner amended stays', async () => {
     const amended = await file('3.44.0')
-    await send(amended, 'amended', { kind: 'amended', payload: {
+    await send(amended, 'amended', {
+      kind: 'amended',
+      payload: {
         text: 'keep the old look',
         sheet: { body: '', facts: [{ name: 'why', value: 'keep the old look' }] },
         changed: [{ name: 'why', value: null }],
         replaces: [],
         reason: 'keep the old look',
-      }, actor: 'owner' })
+      },
+      actor: 'owner',
+    })
     const newer = await file('3.45.0')
     expect(await outcomes()).toEqual([
       [amended, null],
