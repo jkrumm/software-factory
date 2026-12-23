@@ -182,14 +182,11 @@ told the flag. A server that does not answer is waited for like a restart (90 s)
 `FACTORY_SLOTS` (2) host-local slots (lock files in `~/.local/state/factory/local-slots`, `FACTORY_LOCAL_SLOT_DIR`): an
 outage never starts every waiting step at once.
 
-**Already green.** A call that is proven is not run again: the same step, command, environment and directory on the same
-tree as a green run of the last 24 hours prints one line naming that run and exits 0 with no slot (`apps/cli/src/green.ts`,
-`greenStep` in `apps/server/src/app/capacity-slots.ts`). `--again` runs it. The tree is the worktree's tracked and untracked
-files as `.gitignore` leaves them, so what a step reads outside it decides: the newest such run was red, the run left the
-tree changed, the command redirects, names a URL or a path outside the worktree or installs packages, the call pins a host,
-the step is an Apple step, needs `mac`, `apple`, `secrets`, `services` or `network` or carries git-ignored paths, or a file it
-`returns` is gone: it runs. Documents count like code, since some checks read them. Answered calls are counted in
-`factory.step_answers`. A rerun to reproduce a flake takes `--again`.
+**Already green.** A green run of the last 24 hours answers a repeat of the same step, command, environment, directory and tree. One line names it, and the call exits 0 with no slot (`apps/cli/src/green.ts`, `greenStep` in `apps/server/src/app/capacity-slots.ts`). The tree is the tracked and untracked files as `.gitignore` leaves them. A green run that changed the tree answers nobody.
+
+A call always runs when the newest such run was red. It runs too when it redirects, names a URL or an outside path, installs packages or pins a host. So does an Apple step. So does a step that needs `mac`, `apple`, `secrets`, `services` or `network`, or one that carries git-ignored paths. A missing `returns` file makes it run.
+
+`--again` runs it anyway, for example to reproduce a flake. Documents count like code. Answers are counted in `factory.step_answers`.
 
 **Memory ceiling.** A step on the mini may hold 16 GiB of footprint (`phys_footprint`, so compressed and swapped pages
 count; `ps rss` misses them) over its whole process tree, read every 3 s (`apps/cli/src/footprint.ts`). Past it the tree
