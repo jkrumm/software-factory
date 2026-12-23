@@ -97,9 +97,12 @@ async function send(page: Page): Promise<Sent> {
     async (route) => {
       const response = await route.fetch()
       const sent = (await response.json()) as Sent
-      await route.fulfill({ response })
-      // last: a `times` handler leaves the list at once, so nothing else waits for it before the test ends
-      answered.resolve(sent)
+      // resolved last: a `times` handler leaves the list at once, so nothing else waits for it before the test ends
+      try {
+        await route.fulfill({ response })
+      } finally {
+        answered.resolve(sent)
+      }
     },
     { times: 1 },
   )
