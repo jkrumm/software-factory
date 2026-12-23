@@ -489,6 +489,25 @@ const SkippedProbe = z.strictObject({
     .meta(about('why: a probe is never switched off without one; the pass shows it', HYGIENE)),
 })
 
+const MAX_WAIVERS = 50
+
+const WaivedFinding = z.strictObject({
+  key: z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .regex(/^[^\0\r\n]*$/, 'one line, no NUL')
+    .refine((key) => key !== 'check', '`check` is not waived: set `hygiene.check: false`')
+    .meta(
+      about(
+        "the finding's exact key, as the Issue and the project page show it (`links:docs/a.md`, `probe:<name>`, `judgment:<kind>:<path>`)",
+        HYGIENE,
+      ),
+    ),
+  reason: z.string().trim().min(1).max(300).meta(about('why this one stays', HYGIENE)),
+})
+
 /** The most page globs a project may declare. */
 const MAX_PAGES = 8
 
@@ -643,6 +662,17 @@ const Hygiene = z
       .meta(
         about(
           "dependency versions the repo cannot take, each with its reason: held rows never count toward the `deps` bar and the scripted fix leaves them. A high advisory with a fixed version still files. An installed package's exact peer dependency holds without an entry",
+          HYGIENE,
+        ),
+      ),
+    waive: z
+      .array(WaivedFinding)
+      .max(MAX_WAIVERS)
+      .refine((list) => new Set(list.map((entry) => entry.key)).size === list.length, 'a key is named once')
+      .default([])
+      .meta(
+        about(
+          `single findings the repo keeps as they are, each with its reason, at most ${MAX_WAIVERS}: the pass neither files nor reopens that key, and no scripted fix touches it; removing the line lifts it`,
           HYGIENE,
         ),
       ),

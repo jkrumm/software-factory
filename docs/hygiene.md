@@ -347,6 +347,8 @@ One agent reads the living documents whose code moved on since they were last ed
 
 - **See what runs.** `factory read project-hygiene <name>` or the project's Health tab: each probe with its last run,
   the findings that stand and what became of each.
+- **Keep one finding** under `hygiene.waive` as `{ key, reason }`: the pass neither files, reopens nor lists that
+  exact key until the line is removed (`check` cannot be waived).
 - **Silence a probe** with its reason; the reason is required and the pass shows it:
 
 ```yaml

@@ -510,6 +510,7 @@
         "check": true,
         "pages": [],
         "holds": [],
+        "waive": [],
         "skip": [],
         "only": [],
         "probes": []
@@ -643,6 +644,38 @@
             "required": [
               "name",
               "version",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "waive": {
+          "default": [],
+          "description": "single findings the repo keeps as they are, each with its reason, at most 50: the pass neither files nor reopens that key, and no scripted fix touches it; removing the line lifts it",
+          "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)",
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "pattern": "^[^\\0\\r\\n]*$",
+                "description": "the finding's exact key, as the Issue and the project page show it (`links:docs/a.md`, `probe:<name>`, `judgment:<kind>:<path>`)",
+                "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "why this one stays",
+                "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)"
+              }
+            },
+            "required": [
+              "key",
               "reason"
             ],
             "additionalProperties": false

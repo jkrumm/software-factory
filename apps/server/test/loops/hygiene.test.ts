@@ -264,6 +264,7 @@ const project = (
     holds?: { name: string; version: string; reason: string; ecosystem: string }[]
     pages?: { glob: string; against?: string }[]
     only?: string[]
+    waive?: { key: string; reason: string }[]
   } = { check: true },
   signals?: { github?: { checks: boolean } },
 ) =>
@@ -325,6 +326,7 @@ function world(
       return [...newest.values()]
     },
     recordHygienePass: async (r: HygienePassRecord) => void rows.push(r),
+    updateHygieneJudgment: async (_id: string, r: HygienePassRecord) => void rows.push(r),
     recordFinding: async (f: { issue: string; class: string; key: string; repo: string; figure: number | null }) => {
       if (!recorded.some((r) => r.issue === f.issue && r.key === f.key)) recorded.push(f)
     },
@@ -1437,4 +1439,97 @@ test('a key whose Issue was filed and closed within a day is a repeat: not filed
   const plan = planLifecycle({ red: [link('links:a.md')], runs: [run('links')], issues: lately, now, swept: 'x' })
   expect(plan.steps).toEqual([])
   expect([...plan.suppress]).toEqual(['links:a.md'])
+})
+
+// ---- waivers ---------------------------------------------------------------------------------------------------------------
+
+const waiving = (...keys: string[]) => [
+  project('app', { check: true, waive: keys.map((key) => ({ key, reason: 'it stays' })) }),
+]
+const closedDone = { state: 'closed', outcome: 'done', closedAt: ago(2 * DAY) } as const
+
+test('a waived red key is neither filed, over budget, recorded nor fixed; the unwaived one beside it is', async () => {
+  const handed: string[][] = []
+  const keys = ['links:a.md', 'links:b.md', 'links:c.md', 'links:d.md', 'probe:smoke']
+  const w = world(['app'], new Set(), waiving('probe:smoke'), {
+    findings: keys.map((key) => finding(key.startsWith('probe') ? 'probe' : 'links', key, 1)),
+    fix: async (_checkout, report) => {
+      handed.push(report.findings.map((f) => f.key))
+      return { report, fixes: [] }
+    },
+  })
+  w.deps.fixes = true
+  await hygienePass(w.deps)
+  expect(handed).toEqual([['links:a.md', 'links:b.md', 'links:c.md', 'links:d.md']])
+  // the class is on probation here: one finding filed, the rest named as over budget
+  expect(w.rows[0]?.filed.map((f) => f.key)).toEqual(['links:a.md'])
+  expect(w.rows[0]?.overBudget.map((f) => f.key)).toEqual(['links:b.md', 'links:c.md', 'links:d.md'])
+  expect(w.rows[0]?.report.findings.map((f) => f.key)).not.toContain('probe:smoke')
+})
+
+test('a waived key whose Issue closed done is neither reopened, kept, judged nor filed anew', async () => {
+  for (const reopens of [0, 2]) {
+    const w = world(['app'], new Set(), waiving('links:a.md'), {
+      findings: [finding('links', 'links:a.md', 1)],
+      issues: [issueOf('links:a.md', { ...closedDone, reopens })],
+      runs: [run('links', 'found')],
+      closedFindings: [closedFinding({ key: 'links:a.md' })],
+    })
+    await hygienePass(w.deps)
+    expect(w.steps).toEqual([])
+    expect(w.filedBodies).toEqual([])
+    expect(w.verdicts).toEqual([])
+    expect(w.rows[0]).toMatchObject({ overBudget: [], lifecycle: [] })
+  }
+})
+
+test('an open Issue with a waived, still red key is not healed', async () => {
+  const w = world(['app'], new Set(), waiving('links:a.md'), {
+    findings: [finding('links', 'links:a.md', 1)],
+    issues: [issueOf('links:a.md')],
+    runs: [run('links', 'found')],
+  })
+  await hygienePass(w.deps)
+  expect(w.steps).toEqual([])
+})
+
+test('a waived judgment key is not filed, listed or judged', async () => {
+  const w = world(['app'], new Set(), waiving('judgment:stale:docs/x.md'), {
+    findings: [],
+    stale: [{ path: 'docs/x.md', why: 'behind' }],
+    closedFindings: [closedFinding({ key: 'judgment:stale:docs/x.md', figure: null })],
+  })
+  w.deps.agw = fakeAgw({
+    hygiene: async () =>
+      ok({
+        read: 1,
+        reason: 'read it',
+        findings: [{ kind: 'stale' as const, path: 'docs/x.md', title: 'behind', evidence: 'ev', fix: 'fx' }],
+      }),
+  })
+  await hygienePass(w.deps)
+  expect(w.filedBodies).toEqual([])
+  expect(w.verdicts).toEqual([])
+  expect(w.rows[0]).toMatchObject({ filed: [], overBudget: [], judgment: { outcome: 'answered', findings: [] } })
+})
+
+test('a waived judgment key is not filed by the retry of a failed judgment either', async () => {
+  const w = world(['app'], new Set(), waiving('judgment:stale:docs/x.md'), {
+    findings: [],
+    stale: [{ path: 'docs/x.md', why: 'behind' }],
+  })
+  await hygienePass(w.deps)
+  expect(w.rows[0]?.judgment.outcome).toBe('failed')
+  w.deps.agw = fakeAgw({
+    hygiene: async () =>
+      ok({
+        read: 1,
+        reason: 'read it',
+        findings: [{ kind: 'stale' as const, path: 'docs/x.md', title: 'behind', evidence: 'ev', fix: 'fx' }],
+      }),
+  })
+  w.advance(7 * HOUR)
+  const pass = await hygienePass(w.deps)
+  expect(pass.ok && pass.value.due && pass.value.mode).toBe('retry')
+  expect(w.filedBodies).toEqual([])
 })
