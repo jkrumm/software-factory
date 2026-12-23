@@ -1,43 +1,67 @@
 /* @generated basalt-ui — do not edit; regenerate with the command on the next line */
-/* basalt-ui 3.41.0 — `basalt-ui tokens:css --extra <file>` */
+/* basalt-ui 3.48.0 — `basalt-ui tokens:css --extra <file>` */
 :root,
 :root[data-theme='light'] {
   --basalt-console-s1: #2a78d6;
+  --basalt-console-s1-ink: #0061bc;
   --basalt-console-s2: #eb6834;
+  --basalt-console-s2-ink: #b13703;
   --basalt-console-s3: #1baf7a;
+  --basalt-console-s3-ink: #007045;
   --basalt-console-s4: #eda100;
+  --basalt-console-s4-ink: #8f5300;
   --basalt-console-s5: #e87ba4;
+  --basalt-console-s5-ink: #a33c67;
   --basalt-console-s6: #008300;
+  --basalt-console-s6-ink: #007200;
   --basalt-console-s7: #6250d6;
+  --basalt-console-s7-ink: #5d4cd2;
   --basalt-console-s8: #e34948;
+  --basalt-console-s8-ink: #bc222c;
 }
 @media not print {
   :root[data-theme='dark'] {
     --basalt-console-s1: #3987e5;
+    --basalt-console-s1-ink: #80afff;
     --basalt-console-s2: #d95926;
+    --basalt-console-s2-ink: #ff9165;
     --basalt-console-s3: #199e70;
+    --basalt-console-s3-ink: #4bc392;
     --basalt-console-s4: #c98500;
+    --basalt-console-s4-ink: #e9a02a;
     --basalt-console-s5: #d55181;
+    --basalt-console-s5-ink: #ff89af;
     --basalt-console-s6: #008300;
+    --basalt-console-s6-ink: #5ec44a;
     --basalt-console-s7: #9085e9;
+    --basalt-console-s7-ink: #b0a3ff;
     --basalt-console-s8: #e66767;
+    --basalt-console-s8-ink: #ff8e8a;
   }
 }
 @media not print {
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme]) {
       --basalt-console-s1: #3987e5;
+      --basalt-console-s1-ink: #80afff;
       --basalt-console-s2: #d95926;
+      --basalt-console-s2-ink: #ff9165;
       --basalt-console-s3: #199e70;
+      --basalt-console-s3-ink: #4bc392;
       --basalt-console-s4: #c98500;
+      --basalt-console-s4-ink: #e9a02a;
       --basalt-console-s5: #d55181;
+      --basalt-console-s5-ink: #ff89af;
       --basalt-console-s6: #008300;
+      --basalt-console-s6-ink: #5ec44a;
       --basalt-console-s7: #9085e9;
+      --basalt-console-s7-ink: #b0a3ff;
       --basalt-console-s8: #e66767;
+      --basalt-console-s8-ink: #ff8e8a;
     }
   }
 }
-:root {
+:root:root {
   --basalt-font-sans: 'Nunito Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --basalt-font-head: 'Nunito Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --basalt-font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;

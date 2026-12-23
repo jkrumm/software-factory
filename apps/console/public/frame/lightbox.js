@@ -34,7 +34,7 @@ dialog.factory-lightbox { position: fixed; inset: 0; width: 100%; height: 100%; 
   background: var(--lb-bg, #0c0c0e); color: var(--lb-fg, #e5e5e9); font: 14px/1.4 system-ui, sans-serif; cursor: default; overflow: hidden; }
 dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
 .factory-lightbox-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
-.factory-lightbox-count { margin-inline-end: auto; font-variant-numeric: tabular-nums; color: var(--lb-faint, #a7a7aa); }
+.factory-lightbox-count { margin-inline-end: auto; font-variant-numeric: tabular-nums; color: var(--lb-faint, #a1a1a5); }
 .factory-lightbox button { appearance: none; font: inherit; font-size: 20px; line-height: 1; min-width: 40px; height: 40px; padding: 0 12px; border-radius: 8px;
   border: 1px solid var(--lb-line, #444447); background: var(--lb-control, #2b2b2e); color: var(--lb-fg, #e5e5e9); cursor: pointer; }
 .factory-lightbox button:hover:not(:disabled) { background: var(--lb-hover, #323235); }
@@ -56,11 +56,11 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
 .factory-lightbox .factory-lightbox-pin:hover:not(:disabled), .factory-lightbox .factory-lightbox-pin[data-active] { background: #2563eb; outline: 2px solid #a2c3f0; outline-offset: 2px; }
 .factory-lightbox-side { flex: none; width: 300px; max-width: 40%; overflow: auto; margin: 0 14px 16px 0; padding: 8px 14px 16px; border: 1px solid var(--lb-line, #444447); border-radius: 8px; box-sizing: border-box; }
 .factory-lightbox-side[hidden] { display: none; }
-.factory-lightbox-side h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--lb-faint, #a7a7aa); }
+.factory-lightbox-side h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--lb-faint, #a1a1a5); }
 .factory-lightbox-side ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .factory-lightbox-side li { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--lb-line, #444447); background: var(--lb-control, #2b2b2e); cursor: pointer; }
 .factory-lightbox-side li[data-active] { border-color: #a2c3f0; }
-.factory-lightbox-side .who { display: block; font-size: 12px; color: var(--lb-faint, #a7a7aa); }
+.factory-lightbox-side .who { display: block; font-size: 12px; color: var(--lb-faint, #a1a1a5); }
 .factory-lightbox-side .text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 #factory-image-layer { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; }
 #factory-image-layer button { position: absolute; pointer-events: auto; appearance: none; display: flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 6px;
@@ -705,7 +705,7 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
       ? {
           bg: `rgb(${r} ${g} ${b})`,
           fg: '#e5e5e9',
-          faint: '#a7a7aa',
+          faint: '#a1a1a5',
           line: '#444447',
           control: '#2b2b2e',
           hover: '#323235',

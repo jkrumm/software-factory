@@ -364,10 +364,10 @@ describe('the reads of a consumer', () => {
     const lines = [
       'ref:a.tsx:3:// oxlint-disable-next-line basalt/x -- upstream:4586',
       'ref:b.tsx:9:// oxlint-disable-next-line basalt/y -- no basalt-ui gap',
-      'ref:c.css:1:/* stylelint-disable-next-line a -- upstream:issue_9625 */',
+      'ref:c.css:1:/* stylelint-disable-next-line a -- stale reason */',
       '',
     ]
-    expect(waiversOf(lines, ['Console palette', 'upstream:4700'])).toEqual({ total: 5, withUpstream: 3, noGap: 1 })
+    expect(waiversOf(lines, ['Console palette', 'upstream:4700'])).toEqual({ total: 5, withUpstream: 2, noGap: 1 })
   })
 
   test('a reason ending "no basalt-ui gap" counts apart from untagged, and an upstream mark wins over it', () => {

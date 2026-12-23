@@ -75,7 +75,7 @@ img[data-factory-wide], svg[data-factory-wide], video[data-factory-wide] { heigh
   const DARK_BASE_CSS = `
 :root {
   --fd-bg: #27272a; --fd-panel: #323235; --fd-subtle: #38383b; --fd-border: color-mix(in srgb, #e5e5e9 9%, transparent);
-  --fd-ink: #e5e5e9; --fd-faint: #a7a7aa; --fd-accent: #a2c3f0;
+  --fd-ink: #e5e5e9; --fd-faint: #a1a1a5; --fd-accent: #a2c3f0;
 }
 html, body { background-color: var(--fd-bg) !important; color: var(--fd-ink) !important; }
 a { color: var(--fd-accent); }

@@ -189,7 +189,7 @@ test('the machine reads say when they are empty and when they failed', async ({ 
   await page.reload()
   // the cards of one read share its Retry; each says it failed
   for (const name of ['Who does the work', 'CPU hours by machine', 'Still on the mini'])
-    await expect(page.getByText(`Could not load ${name}.`)).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText(`Could not load “${name}”.`)).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('main').getByRole('button', { name: /retry/i }).first()).toBeVisible()
 })
 
