@@ -15,6 +15,7 @@ import {
   offlineLine,
   redOf,
   pathOutside,
+  remoteUrl,
   isHostPath,
   isStepId,
   parsePhases,
@@ -213,6 +214,16 @@ describe('a command and the step host', () => {
     expect(outside('sh', '-c', 'cd "$(git rev-parse --show-toplevel)"/apps && $(pwd)/x.sh > /dev/null')).toBeNull()
   })
 
+  test('a URL of another host is found in an argument and a shell line; loopback and variables are none', () => {
+    const next = 'https://next.example.com'
+    expect(remoteUrl(['make', 'e2e-beta', `E2E_BASE_URL=${next}`])).toBe(next)
+    expect(remoteUrl(['bash', '-c', `curl -s "${next}/health" | head`])).toBe(next)
+    expect(remoteUrl(['x', 'http://user@localhost.example.com:80'])).not.toBeNull()
+    for (const local of ['http://localhost:3000', 'http://127.0.0.1', 'ws://[::1]:8/x', 'http://0.0.0.0:1'])
+      expect(remoteUrl(['make', `URL=${local}`])).toBeNull()
+    expect(remoteUrl(['sh', '-c', `curl "http://$HOST/x" "http://\${H:-x}"`])).toBeNull()
+  })
+
   test('a quoted path inside the worktree is one path inside it; a route or a pattern is none', () => {
     const outside = (...command: string[]) => pathOutside(command, '/opt/p')
     expect(outside('sh', '-c', "make -C /opt/p check > '/opt/p'/.check.log")).toBeNull()
@@ -268,6 +279,7 @@ describe('a command and the step host', () => {
     const line = 'Error: getaddrinfo EAI_AGAIN cdn.playwright.dev'
     expect(offlineLine(['Downloading', `\u001b[31m${line}\u001b[0m`])).toBe(line)
     expect(offlineLine(['curl: (6) Could not resolve host: example.com'])).not.toBeNull()
+    expect(offlineLine(['page.goto: net::ERR_INTERNET_DISCONNECTED at https://next.example.com/'])).not.toBeNull()
     expect(offlineLine(['getaddrinfo ENOTFOUND nope.invalid', 'connect ECONNREFUSED 127.0.0.1:5432'])).toBeNull()
   })
 
