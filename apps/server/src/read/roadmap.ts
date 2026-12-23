@@ -77,6 +77,8 @@ export interface RoadmapFacts {
   plans: readonly RoadmapPlan[]
   /** the plans in phase later, work repos' left out */
   later: readonly LaterPlanFacts[]
+  /** the plan each folder row is in, `<project>/<plan>` by `project:key` */
+  rowPlans?: ReadonlyMap<string, string>
   /** the product each plan row builds, by `project:key`; a row absent is the product of its plan's project */
   rowProducts?: ReadonlyMap<string, string>
   /** the open Issues by id */
@@ -426,6 +428,11 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
     start: `${PLAN_COMMAND} ${products.reposOf(product).find((repo) => !products.isWork(repo)) ?? product}`,
   })
   const laterOfProduct = Map.groupBy(facts.later, (plan) => plan.product)
+  const laterIds = new Set(facts.later.map((plan) => plan.plan))
+  // a later plan's rows wait in the strip and are no open work until it is promoted; one with an Issue already is
+  const onlyLater = (t: Tally | undefined): t is Tally =>
+    t !== undefined &&
+    t.open.every((row) => row.node.startsWith('row:') && laterIds.has(facts.rowPlans?.get(row.key) ?? ''))
   const release = (plan: LaterPlanFacts, health: 'later' | 'window', why: string): RoadmapToPlan => ({
     product: plan.product,
     health,
@@ -456,9 +463,11 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
     const entry = grouped.get(label)
     if (!entry) return []
     return [
-      ...[...entry.products]
-        .sort(slate)
-        .flatMap((p) => (p.health === 'runsDry' ? [toPlanOf(p.name, p.health, dryWhy(p))] : [])),
+      ...[...entry.products].sort(slate).flatMap((p) => {
+        const tally = tallies.get(p.name)
+        if (onlyLater(tally)) return unplanned(tally)
+        return p.health === 'runsDry' ? [toPlanOf(p.name, p.health, dryWhy(p))] : []
+      }),
       // a worked-off plan is `no plan`, unless a later plan waits or a switch of the owner's covers it
       ...entry.folded.toSorted((a, b) => a.name.localeCompare(b.name, 'en')).flatMap(unplanned),
       ...windows([...entry.products, ...entry.folded].map((p) => p.name)),
@@ -539,24 +548,30 @@ export async function readProductsFile(path: string, overlay: string = DEFAULT_P
   return { products: [...productsListOf(tracked), ...added] }
 }
 
-const AboutRow = z.object({ project: z.string(), key: z.string(), about: z.unknown() })
+const AboutRow = z.object({ project: z.string(), key: z.string(), plan: z.string(), about: z.unknown() })
 
-/** The product each plan row builds, by `project:key`: the plan's first stored `about` repo that is an open project, else its own project. */
+/**
+ * The product each folder row builds (the plan's first stored `about` repo that is an open project, else its own project)
+ * and the plan it is in, both by `project:key`.
+ */
 async function readRowProducts(
   sql: SQL,
   products: Products,
   open: ReadonlySet<string>,
-): Promise<ReadonlyMap<string, string>> {
+): Promise<Required<Pick<RoadmapFacts, 'rowProducts' | 'rowPlans'>>> {
   const rows: unknown[] = await sql`
-    SELECT r.project, r.key, p.about FROM factory.plan_rows r
+    SELECT r.project, r.key, r.plan, p.about FROM factory.plan_rows r
     JOIN factory.plans p ON p.id = r.project || '/' || r.plan WHERE r.plan <> ''`
-  return new Map(
-    rows.map((raw) => {
-      const row = AboutRow.parse(raw)
-      const built = productOfStored(products, { about: row.about, project: row.project, open })
-      return [`${row.project}:${row.key}`, built] as const
-    }),
-  )
+  const parsed = rows.map((raw) => AboutRow.parse(raw))
+  return {
+    rowProducts: new Map(
+      parsed.map((row) => [
+        `${row.project}:${row.key}`,
+        productOfStored(products, { about: row.about, project: row.project, open }),
+      ]),
+    ),
+    rowPlans: new Map(parsed.map((row) => [`${row.project}:${row.key}`, `${row.project}/${row.plan}`])),
+  }
 }
 
 /** The roadmap over the database, the plans the planning use case derived and the queue reasons. Read-only SQL. */
@@ -597,13 +612,14 @@ export async function readRoadmap(
   const kindOf = queueKindOf(options.queue ?? undefined)
   const products = productsOf(options.productsFile, options.groups, projects)
   const open = new Set(projects.filter((p) => !p.work).map((p) => p.name))
-  const rowProducts = await readRowProducts(sql, products, open)
+  const { rowProducts, rowPlans } = await readRowProducts(sql, products, open)
   return roadmapOf({
     now,
     projects,
     plans,
     later: await readLaterPlans(sql, { products, open }),
     rowProducts,
+    rowPlans,
     issues: new Map(
       issues.map((row) => [
         row.id,

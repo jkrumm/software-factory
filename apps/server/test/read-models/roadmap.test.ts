@@ -21,6 +21,7 @@ import {
   type RoadmapIssue,
   type RoadmapPlan,
   type RoadmapPlanRow,
+  readRoadmap,
   roadmapOf,
 } from '../../src/read/roadmap.ts'
 
@@ -539,6 +540,20 @@ test('a product whose only open work is a later plan says which to promote, and 
   expect(toPlanOfVps(later, { plans: [] }).map((entry) => entry.health)).toEqual(['later'])
 })
 
+test("a later plan's own waiting rows are no open work: the product still says which plan to promote", () => {
+  const rows = [row('n1', 'waiting', { reason: 'plan vps/return is later: its rows are not filed' })]
+  const rowPlans = new Map([['vps:n1', 'vps/return']])
+  const later = [laterPlan()]
+  const answer = toPlanOfVps(later, { plans: [{ project: 'vps', pruned: 7, rows }], rowPlans })
+  expect(answer.map((entry) => entry.health)).toEqual(['later'])
+  // a row of another plan is open work
+  const other = toPlanOfVps(later, {
+    plans: [{ project: 'vps', pruned: 7, rows: [...rows, row('o1', 'waiting', { reason: 'after x' })] }],
+    rowPlans,
+  })
+  expect(other.map((entry) => entry.health)).toEqual(['runsDry'])
+})
+
 test("an opened window is one entry and one planning line, for the month's first day and seven after", () => {
   const later = [laterPlan({ window: { from: '2026-12', to: null } })]
   const answer = toPlanOfVps(later, { now: new Date('2026-12-08T23:00:00Z') })
@@ -718,6 +733,18 @@ test('an opened window reaches the planning lines of Needs you', async () => {
     roadmap: { plans: async () => [], groups, productsFile: {} },
   })
   expect(needs.windows?.map((line) => line.product)).toEqual(['shop'])
+  // the plan's row waits for the promote: the product names the plan instead of running dry
+  await db.sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, synced_at) VALUES
+    ('shop', 'ny-one', 'next-year', 'docs/plan/next-year/ny-one.yaml', true, 'b', 'c', ${NOW})`
+  // the drain the suite set on shop would suppress the entry
+  await db.sql`DELETE FROM factory.capacity_queue_states`
+  const read = await readRoadmap(db.sql, {
+    now: new Date('2027-02-01T12:00:00Z'),
+    plans: async () => [{ project: 'shop', pruned: 0, rows: [row('ny-one', 'waiting', { reason: 'later' })] }],
+    groups,
+    productsFile: {},
+  })
+  expect(read.toPlan.map((entry) => entry.health)).toEqual(['later'])
   const { next } = needsModel(needs, { redact: true })
   expect(next.map((line) => line.words)).toContain(
     "shop: Next year's window opened: promote it, move the window or leave it, factory plan promote shop/next-year",
