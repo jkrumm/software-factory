@@ -86,6 +86,8 @@ export interface CapacityStore {
   recordSlotWait(wait: SlotWaitRow): Promise<void>
   /** appends one finished `factory merge-lock` call: its wait and its hold */
   recordMergeWindow(window: MergeWindowRow): Promise<void>
+  /** whether a recorded call from one of these worktrees held the window and ended 0: its change is merged */
+  mergedFrom(worktrees: readonly string[]): Promise<boolean>
   /**
    * a step's runs, newest first (its peak, cores and run time), of the runs that did not end under host pressure (a pressure level
    * above normal or a swapout rate above `swapoutCeilingMb` in the host sample around the end).

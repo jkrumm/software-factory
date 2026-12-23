@@ -27,6 +27,9 @@ export const planActor = (commit: string): PlanActor => `plan:${commit}`
 export const isPlanActor = (actor: string): actor is PlanActor => /^plan:[0-9a-zA-Z]+$/.test(actor)
 export type Actor = (typeof ACTORS)[number] | PlanActor
 
+/** The factory's own code and its loops: what they do to an Issue is no person's act or words. */
+export const LOOP_ACTORS = ['factory', 'steward', 'judge', 'plan-steward'] as const satisfies readonly Actor[]
+
 /**
  * The Production Analyst's actor. Its acts are the telemetry-review loop's filings into a product's upkeep plan: no tab and
  * no token, so it is no `MEMBER_NAMES` entry.

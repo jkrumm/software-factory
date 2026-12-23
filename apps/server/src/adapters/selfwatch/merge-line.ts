@@ -1,7 +1,7 @@
-import { readdir, readFile, realpath } from 'node:fs/promises'
+import { readdir, readFile, readlink, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { MERGE_QUEUE_SUFFIX, QUEUE_ENTRY } from '@software-factory/contract'
-import type { MergeLine } from '../../domains/improve/ports.ts'
+import { MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX, QUEUE_ENTRY } from '@software-factory/contract'
+import type { MergeLine, MergeWindowHolder } from '../../domains/improve/ports.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { parseLsofCwd } from '../planning/processes.ts'
 import { childEnv, runProcess } from '../process.ts'
@@ -17,16 +17,35 @@ interface Caller {
   start: string | undefined
 }
 
+async function entriesOf(path: string): Promise<string[]> {
+  try {
+    return await readdir(path)
+  } catch (error) {
+    if (missing(error)) return []
+    throw error
+  }
+}
+
+/** The callers that hold a project's window under `dir`: what each `<project>.merge.lock` symlink names. */
+async function callersHolding(dir: string): Promise<Caller[]> {
+  const locks = (await entriesOf(dir)).filter((name) => name.endsWith(MERGE_LOCK_SUFFIX))
+  const callers = await Promise.all(
+    locks.map(async (name): Promise<Caller[]> => {
+      try {
+        const [, pid, start] = /^([0-9]+)(?:@(.+))?$/.exec(await readlink(join(dir, name))) ?? []
+        return pid ? [{ pid: Number(pid), start }] : []
+      } catch (error) {
+        // released since the directory was listed
+        if (missing(error)) return []
+        throw error
+      }
+    }),
+  )
+  return callers.flat()
+}
+
 /** The callers with an entry in any project's line under `dir`; a directory that is not there holds none. */
 async function callersInLine(dir: string): Promise<Caller[]> {
-  const entriesOf = async (path: string) => {
-    try {
-      return await readdir(path)
-    } catch (error) {
-      if (missing(error)) return []
-      throw error
-    }
-  }
   const lines = (await entriesOf(dir)).filter((name) => name.endsWith(MERGE_QUEUE_SUFFIX))
   const callerOf = async (path: string, name: string): Promise<Caller[]> => {
     const pid = Number(QUEUE_ENTRY.exec(name)?.[2])
@@ -67,40 +86,47 @@ async function startTimes(psBin: string, pids: readonly number[]): Promise<Map<n
 
 /**
  * The merge window's line as the lead's own `factory land` left it: an entry per call, held from its asking until it gave
- * the window back, naming a pid. The call runs in the lead's worktree, so a waiter is the lead's when `lsof` puts its
- * directory there. An entry counts only while its caller lives, by the lock's own rule: a dead one that nobody behind it
- * removed yet, or whose pid the system has since given to another process (another start time), counts for nobody.
+ * the window back, naming a pid, and the lock naming the one call that holds the window. The call runs in the lead's
+ * worktree, so it is the lead's when `lsof` puts its directory there. An entry or lock counts only while its caller lives,
+ * by the lock's own rule: a dead one that nobody behind it removed yet, or whose pid the system has since given to another
+ * process (another start time), counts for nobody.
  */
-export function hostMergeLine(options: { dir: string; lsofBin: string; psBin: string }): MergeLine {
+export function hostMergeLine(options: { dir: string; lsofBin: string; psBin: string }): MergeLine & MergeWindowHolder {
+  /** Whether one of the callers that still lives runs in or below one of `worktrees`. */
+  async function anyIn(
+    read: (dir: string) => Promise<Caller[]>,
+    worktrees: readonly string[],
+  ): Promise<Result<boolean, PortError>> {
+    try {
+      const callers = await read(options.dir)
+      if (callers.length === 0) return ok(false)
+      const starts = await startTimes(
+        options.psBin,
+        callers.map((caller) => caller.pid),
+      )
+      if (!starts) return err(portError('timeout', 'ps did not answer in time'))
+      const pids = callers.flatMap(({ pid, start }) => {
+        const now = starts.get(pid)
+        return now !== undefined && (start === undefined || start === now) ? [pid] : []
+      })
+      if (pids.length === 0) return ok(false)
+      const out = await runProcess(
+        [options.lsofBin, '-nP', '-a', '-d', 'cwd', '-Fpn', '-p', pids.join(',')],
+        TOOL_TIMEOUT_MS,
+        { group: true },
+      )
+      // lsof exits 1 when one of the pids is gone, and still lists the rest
+      if (out.timedOut) return err(portError('timeout', 'lsof did not answer in time'))
+      // lsof prints resolved paths
+      const roots = await Promise.all(worktrees.map((path) => realpath(path).catch(() => path)))
+      const cwds = [...parseLsofCwd(out.stdout).values()]
+      return ok(cwds.some((cwd) => roots.some((root) => cwd === root || cwd.startsWith(`${root}/`))))
+    } catch (error) {
+      return err(portError('unreadable', `the merge line could not be read: ${String(error)}`))
+    }
+  }
   return {
-    async waiting(worktree): Promise<Result<boolean, PortError>> {
-      try {
-        const callers = await callersInLine(options.dir)
-        if (callers.length === 0) return ok(false)
-        const starts = await startTimes(
-          options.psBin,
-          callers.map((caller) => caller.pid),
-        )
-        if (!starts) return err(portError('timeout', 'ps did not answer in time'))
-        const pids = callers.flatMap(({ pid, start }) => {
-          const now = starts.get(pid)
-          return now !== undefined && (start === undefined || start === now) ? [pid] : []
-        })
-        if (pids.length === 0) return ok(false)
-        const out = await runProcess(
-          [options.lsofBin, '-nP', '-a', '-d', 'cwd', '-Fpn', '-p', pids.join(',')],
-          TOOL_TIMEOUT_MS,
-          { group: true },
-        )
-        // lsof exits 1 when one of the pids is gone, and still lists the rest
-        if (out.timedOut) return err(portError('timeout', 'lsof did not answer in time'))
-        // lsof prints resolved paths
-        const root = await realpath(worktree).catch(() => worktree)
-        const cwds = [...parseLsofCwd(out.stdout).values()]
-        return ok(cwds.some((cwd) => cwd === root || cwd.startsWith(`${root}/`)))
-      } catch (error) {
-        return err(portError('unreadable', `the merge line could not be read: ${String(error)}`))
-      }
-    },
+    waiting: (worktree) => anyIn(callersInLine, [worktree]),
+    holding: (worktrees) => anyIn(callersHolding, worktrees),
   }
 }

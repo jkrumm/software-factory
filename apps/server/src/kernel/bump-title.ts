@@ -1,3 +1,5 @@
+import { LOOP_ACTORS } from './events.ts'
+
 const BUMP_TITLES = [
   /^bump\s+(@?[\w./-]+?)(?:\s+to\s+v?(\d+(?:\.\d+)*).*|\s*)$/i,
   /^(?:upgrade|update)\s+(@?[\w./-]+?)\s+to\s+v?(\d+(?:\.\d+)*).*$/i,
@@ -23,8 +25,8 @@ export function compareVersions(a: string | null, b: string | null): number {
   return 0
 }
 
-/** The events that carry words; one under another actor than the factory is a person's, and such a bump is nobody's to drop unread. */
+/** The events that carry words; one under another actor than these is a person's, and such a bump is nobody's to drop unread. */
 export const WORD_EVENTS = ['noted', 'amended'] as const
 
 export const carriesWords = (event: { kind: string; actor: string }): boolean =>
-  (WORD_EVENTS as readonly string[]).includes(event.kind) && event.actor !== 'factory'
+  (WORD_EVENTS as readonly string[]).includes(event.kind) && !(LOOP_ACTORS as readonly string[]).includes(event.actor)

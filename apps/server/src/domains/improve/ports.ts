@@ -235,6 +235,11 @@ export interface MergeLine {
   waiting(worktree: string): Promise<Result<boolean, PortError>>
 }
 
+/** Whether a call started in one of these worktrees holds a project's merge window now (called outside any transaction). */
+export interface MergeWindowHolder {
+  holding(worktrees: readonly string[]): Promise<Result<boolean, PortError>>
+}
+
 /** The tables of the loops that watch the factory itself, inside one transaction: digests, host samples, the CI ledger, friction passes, loop passes and the findings ledger. */
 export interface ImproveStore {
   /** the newest stored digest of each project, by project name */

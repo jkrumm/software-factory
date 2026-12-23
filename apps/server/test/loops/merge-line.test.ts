@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { hostMergeLine } from '../../src/adapters/selfwatch/merge-line.ts'
@@ -177,6 +177,33 @@ describe('a lead in the merge line is waiting, not idle', () => {
   test('a line that cannot be asked about is an error, so the lead is judged by its clock', async () => {
     for (const broken of [{ lsofBin: join(root, 'no-lsof') }, { psBin: join(root, 'no-ps') }]) {
       expect((await hostLine(broken).waiting(worktree('factory-1-10'))).ok).toBe(false)
+    }
+  })
+})
+
+describe('who holds the merge window', () => {
+  const holding = (name: string) => hostLine().holding([worktree(name)])
+
+  test("the lock's live caller, not the waiter in line or a lock left behind", async () => {
+    const lock = join(locks, 'app.merge.lock')
+    // a call in line holds nothing
+    expect(await holding('factory-1-10')).toEqual(ok(false))
+    symlinkSync(`${LAND}@${STARTED}`, lock)
+    expect(await holding('factory-1-10')).toEqual(ok(true))
+    expect(await holding('factory-1-1')).toEqual(ok(false))
+    rmSync(lock)
+    symlinkSync(`${GONE}@${STARTED}`, lock)
+    expect(await holding('factory-1-10')).toEqual(ok(false))
+    rmSync(lock)
+  })
+
+  test('a lock that cannot be read is an error, never a free window', async () => {
+    const lock = join(locks, 'app.merge.lock')
+    writeFileSync(lock, 'not a symlink')
+    try {
+      expect((await holding('factory-1-10')).ok).toBe(false)
+    } finally {
+      rmSync(lock)
     }
   })
 })

@@ -63,6 +63,7 @@ const project = (repo: string, over: Partial<RepoSignals> = {}): RepoSignals => 
 
 const clock = fixedClock('2026-03-01T12:00:00Z')
 let projects: RepoSignals[]
+let windowHolder: (worktrees: readonly string[]) => Result<boolean>
 let runbooks: { repo: string }[]
 let runbookAnswer: () => Result<RunbookRun>
 let triageCalls: number
@@ -138,6 +139,7 @@ beforeEach(async () => {
     project('chat', { work: true }),
   ]
   checkout = []
+  windowHolder = () => ok(false)
   runbooks = []
   runbookAnswer = () => ok({ ran: true, exit: 0, tail: 'restarted' })
   triageCalls = 0
@@ -158,7 +160,8 @@ beforeEach(async () => {
     triage,
     runbook,
     replaceBumps: async (issue) => {
-      const replaced = await replaceOlderBumps({ uow: composeUow(db.sql), clock, ids }, issue)
+      const window = { holding: (worktrees: readonly string[]) => Promise.resolve(windowHolder(worktrees)) }
+      const replaced = await replaceOlderBumps({ uow: composeUow(db.sql), clock, ids, window }, issue)
       if (!replaced.ok) throw new Error(replaced.error.kind)
     },
     settings: { ...DEFAULT_INTAKE_SETTINGS, homeRepo: 'vps' },
@@ -3290,14 +3293,102 @@ describe("a release's bump signals", () => {
     ])
   })
 
-  test('a bump a lead has started stays', async () => {
-    const started = await file('3.44.0')
-    await send(started, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
-    await send(started, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+  const WORKTREE = '/src/argo/.claude/worktrees/factory-1-1'
+  /** an older bump whose lead works in `WORKTREE` */
+  const start = async () => {
+    const id = await file('3.44.0')
+    await send(id, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
+    await send(id, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+    await composeUow(db.sql).run(async ({ leads }) => {
+      await leads.tried(id, 1, 'factory/1-1', clock.now())
+      await leads.saveWorktree(id, 1, { account: 'a', repoPath: '/src/argo', worktreePath: WORKTREE, baseSha: 'abc' })
+      return ok(true)
+    })
+    return id
+  }
+  const waits: [string, AnyIssueEvent | null][] = [
+    ['in the merge line', null],
+    ['on a timer', { kind: 'deferred', payload: { attempt: 1, until: '2026-03-02T12:00:00Z' }, actor: 'lead' }],
+    [
+      'on a decision',
+      { kind: 'asked', payload: { attempt: 1, decision: { id: 'decision_1', summary: 'which look?' } }, actor: 'lead' },
+    ],
+  ]
+  for (const [where, event] of waits)
+    test(`a started bump that waits ${where} is replaced and its dependents move`, async () => {
+      const older = await start()
+      if (event) await send(older, 'wait', event)
+      const other = { ...bump('1'), signal: { ...bump('1').signal, title: 'Draw the roadmap', fingerprint: 'roadmap' } }
+      const dependent = done(await intake.receive(other)).issue as IssueId
+      await uow.run(async (s) =>
+        ok(
+          await s.planning.addEdge({
+            issue: dependent,
+            after: older,
+            key: '',
+            kind: 'after',
+            source: 'verb',
+            actor: 'owner',
+            at: clock.now(),
+          }),
+        ),
+      )
+      const asked: (readonly string[])[] = []
+      windowHolder = (worktrees) => {
+        asked.push(worktrees)
+        return ok(false)
+      }
+      const newer = await file('3.45.0')
+      expect(asked).toEqual([[WORKTREE]])
+      expect(await outcomes()).toEqual([
+        [older, 'cancelled'],
+        [dependent, null],
+        [newer, null],
+      ])
+      const edges =
+        await db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${dependent} AND satisfied_at IS NULL`
+      expect(edges).toEqual([{ after_issue: newer }])
+    })
+
+  test('a started bump only the steward noted is replaced', async () => {
+    const older = await start()
+    await send(older, 'nudged', { kind: 'noted', payload: { text: 'are you still there' }, actor: 'steward' })
     const newer = await file('3.45.0')
     expect(await outcomes()).toEqual([
-      [started, null],
+      [older, 'cancelled'],
       [newer, null],
     ])
   })
+
+  const keeps: [string, (older: IssueId) => Promise<unknown>][] = [
+    ['whose landing holds the merge window', async () => (windowHolder = () => ok(true))],
+    [
+      'when the merge window cannot be read',
+      async () => (windowHolder = () => err(portError('timeout', 'lsof did not answer in time'))),
+    ],
+    [
+      'that has shipped',
+      (older) => send(older, 'shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' }),
+    ],
+    [
+      'whose merge window merged it before the ship',
+      () => db.sql`
+        INSERT INTO factory.merge_windows (project, cwd, requested_at, acquired_at, released_at, exit_code)
+        VALUES ('argo', ${`${WORKTREE}/apps/x`}, ${clock.now()}, ${clock.now()}, ${clock.now()}, 0)`,
+    ],
+    [
+      'a person noted',
+      (older) => send(older, 'noted', { kind: 'noted', payload: { text: 'keep the old look' }, actor: 'owner' }),
+    ],
+  ]
+  for (const [which, arrange] of keeps)
+    test(`a started bump ${which} stays`, async () => {
+      const older = await start()
+      await arrange(older)
+      const newer = await file('3.45.0')
+      expect(await outcomes()).toEqual([
+        [older, null],
+        [newer, null],
+      ])
+    })
 })

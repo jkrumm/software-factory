@@ -9,6 +9,7 @@ import {
   type StaleWaitParked,
   type StaleWaitsModel,
 } from '@software-factory/contract'
+import { LOOP_ACTORS } from '../kernel/events.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { notBeforeMs } from './chain.ts'
 import { liveQueueRows, QueueRow, type QueueReasons, readOpenIssueRows, switchesOf } from './flow.ts'
@@ -17,9 +18,6 @@ import { isWorkRepo, loadOpenProjects, REDACTED_REPO } from './work.ts'
 
 const HOUR_MS = 3_600_000
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-/** The actors that are the factory's own loops: what they do to an Issue is no act. */
-const LOOP_ACTORS = ['factory', 'steward', 'judge', 'plan-steward']
 
 /** What the log records of one open Issue's wait: when it began, who began it and what it names. */
 export interface WaitFacts {
@@ -335,7 +333,7 @@ export async function readStaleWaits(
       FROM factory.issues i
       JOIN LATERAL (
         (SELECT x.at, x.actor, x.kind FROM factory.issue_events x
-          WHERE x.issue_id = i.id AND x.result = 'applied' AND x.actor NOT IN ${sql(LOOP_ACTORS)}
+          WHERE x.issue_id = i.id AND x.result = 'applied' AND x.actor NOT IN ${sql([...LOOP_ACTORS])}
             AND (x.actor NOT LIKE 'plan:%' OR x.kind = 'amended')
           ORDER BY x.version DESC LIMIT 1)
         UNION ALL

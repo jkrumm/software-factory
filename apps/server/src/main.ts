@@ -74,6 +74,7 @@ import { packetReader, shiftPacket } from './compose-packet.ts'
 import { composeRead } from './compose-read.ts'
 import { loadIntakeEnv } from './adapters/intake/settings.ts'
 import { replaceOlderBumps } from './app/bump-replace.ts'
+import { hostMergeLine } from './adapters/selfwatch/merge-line.ts'
 import { composeIssues } from './compose-issues.ts'
 import { allowOnly, rootedRepos } from './adapters/git/repos.ts'
 import { createDoctorReader } from './adapters/doctor/index.ts'
@@ -390,6 +391,11 @@ async function serve(booted: Booted): Promise<void> {
   const uptime = uptimePoller({ clock, url: uptimeEnv.url, token: uptimeEnv.token })
   // the server's own REST fetches with its token go through one meter, counted by caller; its `gh` subprocesses do not
   const githubSpend = githubMeter({ apiUrl: intakeEnv.github.apiUrl, token: intakeEnv.github.token })
+  const mergeWindow = hostMergeLine({
+    dir: planningEnv.deployLockDir,
+    lsofBin: planningEnv.lsofBin,
+    psBin: planningEnv.psBin,
+  })
   const intake = await composeIntake({
     githubMeter: githubSpend,
     sql,
@@ -400,7 +406,7 @@ async function serve(booted: Booted): Promise<void> {
     projects: planning.signals,
     triage: agwAmend(agw),
     replaceBumps: async (issue) => {
-      const replaced = await replaceOlderBumps(writes, issue)
+      const replaced = await replaceOlderBumps({ ...writes, window: mergeWindow }, issue)
       if (!replaced.ok)
         reportLine('warn', `bump replace of ${issue} failed`, 'bump.replace_failed', {
           issue,
