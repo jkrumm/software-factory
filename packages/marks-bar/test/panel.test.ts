@@ -4,6 +4,8 @@ import {
   cleanStorage,
   answerLine,
   pillText,
+  panelContent,
+  HELP_LINE,
   OFFLINE_LINE,
   readAnswers,
   isConnected,
@@ -59,8 +61,14 @@ describe('the build', () => {
 })
 
 describe('the words', () => {
-  test('the pill counts the answers', () => {
-    expect(pillText(3)).toBe('3 answered')
+  test('the pill invites a first mark, then counts the answers', () => {
+    expect(pillText(0)).toBe('Mark this page')
+    expect(pillText(2)).toBe('Mark this page · 2 answered')
+  })
+
+  test('the panel lists the help line first, then the answers', () => {
+    expect(panelContent([])).toEqual({ help: HELP_LINE, lines: [] })
+    expect(panelContent([answer()])).toEqual({ help: HELP_LINE, lines: [answerLine(answer())] })
   })
 
   test('the red line says the marks stay on the page', () => {

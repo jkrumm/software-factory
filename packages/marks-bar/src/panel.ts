@@ -26,7 +26,12 @@ export function verdictWord(disposition: Answer['disposition']): string {
   return 'kept for the next sitting'
 }
 
-export const pillText = (count: number): string => `${count} answered`
+/** The pill's label: the invitation while nothing is answered, then the count. */
+export const pillText = (count: number): string =>
+  count === 0 ? 'Mark this page' : `Mark this page · ${count} answered`
+
+/** The first line of the panel: what the pill's click leads to, before any answer. */
+export const HELP_LINE = 'Click the dark button bottom right, click what is wrong, write it, press Send.'
 
 /** One line of the list: what he wrote, what became of it, what is true now, and the Issue. */
 export interface AnswerLine {
@@ -44,6 +49,11 @@ export function answerLine(answer: Answer): AnswerLine {
     now: now ? now : null,
     issue: answer.issue === null ? null : `Issue ${answer.issue}`,
   }
+}
+
+/** What the panel lists: the help line first, then one line per answer. */
+export function panelContent(answers: Answer[]): { help: string; lines: AnswerLine[] } {
+  return { help: HELP_LINE, lines: answers.map(answerLine) }
 }
 
 /** The part of `Storage` the cleaner uses. */
@@ -116,12 +126,15 @@ const STYLE = `
 :host { all: initial }
 .box { position: fixed; left: 12px; bottom: 12px; z-index: 2147483000; display: flex; flex-direction: column;
   align-items: flex-start; gap: 6px; font: 12px/1.4 system-ui, sans-serif; color: ${COLORS.text} }
-.pill, .offline, .list { background: ${COLORS.ground}; color: ${COLORS.text}; border: 1px solid #ffffff22; border-radius: 8px; box-shadow: 0 2px 8px #0006 }
-.pill { padding: 4px 10px; cursor: pointer; font: inherit }
+.pill, .offline, .list { border-radius: 8px; box-shadow: 0 2px 8px #0006 }
+.pill { padding: 4px 10px; cursor: pointer; font: inherit; background: ${COLORS.text}; color: ${COLORS.ground}; border: 1px solid #00000022 }
+.offline, .list { background: ${COLORS.ground}; color: ${COLORS.text}; border: 1px solid #ffffff22 }
 .offline { padding: 4px 10px; border-color: ${COLORS.red}; color: ${COLORS.red} }
-.list { max-width: 360px; max-height: 50vh; overflow: auto; padding: 4px 0; margin: 0; list-style: none }
-.list li { padding: 8px 12px; border-top: 1px solid #ffffff14 }
-.list li:first-child { border-top: 0 }
+.list { max-width: 360px; max-height: 50vh; overflow: auto; padding: 4px 0 }
+.help { padding: 8px 12px; opacity: 0.75 }
+.answers { margin: 0; padding: 0; list-style: none }
+.answers li { padding: 8px 12px; border-top: 1px solid #ffffff14 }
+.answers li:first-child { border-top: 0 }
 .verdict { font-weight: 600 }
 .now, .issue { opacity: 0.75 }
 [hidden] { display: none !important }
@@ -150,13 +163,17 @@ export function mountPanel(input: { endpoint: string; pathname: string; document
   offline.className = 'offline'
   offline.textContent = OFFLINE_LINE
   offline.hidden = true
-  const list = doc.createElement('ul')
+  const list = doc.createElement('div')
   list.className = 'list'
   list.hidden = true
+  const help = doc.createElement('div')
+  help.className = 'help'
+  const answerList = doc.createElement('ul')
+  answerList.className = 'answers'
+  list.append(help, answerList)
   const pill = doc.createElement('button')
   pill.type = 'button'
   pill.className = 'pill'
-  pill.hidden = true
   pill.addEventListener('click', () => {
     list.hidden = !list.hidden
   })
@@ -164,12 +181,14 @@ export function mountPanel(input: { endpoint: string; pathname: string; document
   root.append(style, box)
   doc.body.append(host)
 
+  // the pill is always there while the panel is mounted: it invites a first mark and counts the answers after
   const show = (answers: Answer[]): void => {
-    pill.hidden = answers.length === 0
+    const content = panelContent(answers)
     pill.textContent = pillText(answers.length)
-    if (answers.length === 0) list.hidden = true
-    list.replaceChildren(...answers.map((answer) => item(doc, answerLine(answer))))
+    help.textContent = content.help
+    answerList.replaceChildren(...content.lines.map((line) => item(doc, line)))
   }
+  show([])
 
   return {
     async refresh() {
