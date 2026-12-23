@@ -361,7 +361,13 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
     const hold = holdOf.get(node.id)
     return (
       hold !== undefined &&
-      (hold.kind === 'date' || hold.setBy === 'owner' || (hold.kind === 'gate' && hold.release !== null))
+      (hold.kind === 'date' ||
+        hold.kind === 'plan_paused' ||
+        hold.kind === 'plan_shelved' ||
+        hold.kind === 'plan_later' ||
+        hold.setBy === 'owner' ||
+        hold.setBy === 'owner:hermes' ||
+        (hold.kind === 'gate' && hold.release !== null))
     )
   }
   const ahead = mine.filter(
