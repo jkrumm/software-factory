@@ -101,11 +101,24 @@ export function checkReadme(readme: string, exists: (path: string) => boolean): 
   return problems
 }
 
-/** The figures the opening states by hand (Issues filed, closed, median time) held against `docs/results.json`, so a refresh of the snapshot fails here until the line is edited. */
+/** A window as the opening writes it: "22 November to 29 December 2026", with the first year when it differs. */
+export function dateRange({ from, to }: Results['window']): string {
+  const part = (iso: string, parts: Intl.DateTimeFormatOptions): string =>
+    new Intl.DateTimeFormat('en-GB', { ...parts, timeZone: 'UTC' }).format(new Date(iso))
+  const day: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' }
+  const sameYear = from.slice(0, 4) === to.slice(0, 4)
+  return `${part(from, sameYear ? day : { ...day, year: 'numeric' })} to ${part(to, { ...day, year: 'numeric' })}`
+}
+
+/** The figures the opening states by hand (date range, Issues filed, closed, median time) held against `docs/results.json`, so a refresh of the snapshot fails here until the line is edited. */
 export function openingFigureProblems(readme: string, results: Results): string[] {
   const opening = openingOf(readme)
   const cycle = results.kpis.cycle_p50?.value ?? null
-  const wanted = [`${number(results.filed)} Issues filed`, `${number(results.closed)} closed`]
+  const wanted = [
+    dateRange(results.window),
+    `${number(results.filed)} Issues filed`,
+    `${number(results.closed)} closed`,
+  ]
   if (cycle !== null) {
     wanted.push(`median ${duration(cycle)}`)
   } else if (/\bmedian\b/.test(opening)) {

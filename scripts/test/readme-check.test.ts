@@ -88,6 +88,10 @@ describe('the result numbers', () => {
   test('the opening states the figures of docs/results.json, and a refreshed snapshot fails it', () => {
     expect(openingFigureProblems(README, results)).toEqual([])
     expect(openingFigureProblems(README, { ...results, filed: results.filed + 1 }).join('\n')).toContain('Issues filed')
+    const later = { from: '2027-01-02T00:00:00Z', to: '2027-02-01T00:00:00Z' }
+    expect(openingFigureProblems(README, { ...results, window: later }).join('\n')).toContain(
+      '2 January to 1 February 2027',
+    )
     const cycle = results.kpis.cycle_p50
     if (!cycle) throw new Error('docs/results.json has no cycle_p50')
     const withCycle = (value: number | null) => ({
@@ -113,6 +117,8 @@ describe('the result numbers', () => {
     expect(checkResults('README.md', readme.replace('<!-- results:start -->', ''), results).join('\n')).toContain(
       'no result block',
     )
+    const week = { from: '2026-11-22T00:00:00Z', to: '2026-11-29T00:00:00Z' }
+    expect(checkResults('README.md', readme, { ...results, window: week }).join('\n')).toContain('a window of 7 days')
     const { cycle_p50: _dropped, ...rest } = results.kpis
     expect(checkResults('README.md', readme, { ...results, kpis: rest }).join('\n')).toContain(
       'no figure for the KPI cycle_p50',

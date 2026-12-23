@@ -12,10 +12,10 @@ Built with [Basalt UI](https://basalt-ui.com).
 
 <img src="docs/brand/master-1024.png" width="96" height="96" alt="">
 
-AI agents take a plan, build, deploy and verify in production, and ask a person only to decide.
+You write the plan; AI agents build, deploy and verify it in production, asking you for decisions and occasional human-only chores, like password prompts.
 
 - One developer built and runs it; it builds itself through its own Issues.
-- 22 to 29 November 2026: 577 Issues filed, 583 closed, median 63 minutes.
+- 23 November to 23 December 2026: 6,820 Issues filed, 6,841 closed, median 110 minutes.
 - Needs an always-on host and one Claude Code account.
 - MIT licence, no support promised.
 
@@ -55,7 +55,7 @@ A plan is a file of rows. Each row is a brief: why, what to touch, the change, w
   <img src="docs/pictures/states.light.svg" alt="Settling to closed.">
 </picture>
 
-Only a recorded event moves an Issue. An Issue is settling, queued, working, watching or closed, and a regression in the watch sends it back to its lead. Every Issue in a count shows why it stands there and who ends that reason.
+Only a recorded event moves an Issue. An Issue is settling, queued, working, watching or closed, and a regression in the watch sends it back to its lead. Where the web console counts Issues, each one shows what it is waiting for and who can end that wait.
 
 ## What limits throughput
 
@@ -78,18 +78,18 @@ Four kinds of loop supervise the factory. Drive moves work along. Ask a model ca
 ## What it has done
 
 <!-- results:start -->
-From 2026-11-22 09:45 UTC to 2026-11-29 09:45 UTC, all projects. Read on 2026-11-29 with `factory read kpis` and `factory read friction`; `bun scripts/readme-results.ts --refresh` reads them again.
+From 2026-11-23 11:29 UTC to 2026-12-23 11:29 UTC, all projects. Read on 2026-12-23 with `factory read kpis` and `factory read friction`; `bun scripts/readme-results.ts --refresh` reads them again.
 
 | What | Result |
 |-|-|
-| Issues filed | 577, of which the factory's own loops filed 77 |
-| Issues closed | 583 |
-| Median time from filed to closed | 63 minutes (the target is at most 3.0 h) |
-| Queue wait, 90th percentile | 2.3 h (the target is at most 8.0 h) |
-| First verifications that passed | 95.5 % of 471 (the target is at least 90 %) |
-| Decisions answered | 22: the Judge 16, a default 1, the owner 4, his delegate 1 |
-| Acts of the owner on what the factory ran | 38 (7.4 per 100 Issues shipped; the target is at most 2) |
-| Errands that took the owner | 12.6 a day (88; the target is at most 1) |
+| Issues filed | 6,820, of which the factory's own loops filed 584 |
+| Issues closed | 6,841 |
+| Median time from filed to closed | 110 minutes (the target is at most 3.0 h) |
+| Queue wait, 90th percentile | 6.0 h (the target is at most 8.0 h) |
+| First verifications that passed | 93.3 % of 5,888 (the target is at least 90 %) |
+| Decisions answered | 80: the Judge 14, a default 24, the owner 35, his delegate 7 |
+| Acts of the owner on what the factory ran | 139 (2.2 per 100 Issues shipped; the target is at most 2) |
+| Errands that took the owner | 6.6 a day (197; the target is at most 1) |
 <!-- results:end -->
 
 ## Read on

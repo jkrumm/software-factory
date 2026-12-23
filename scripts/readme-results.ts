@@ -3,7 +3,7 @@
  * The result numbers of the README and the guide's start page. One dated snapshot, `docs/results.json`, holds what
  * `factory read kpis` and `factory read friction` said; both pages carry the same table, rendered from it between two
  * markers, and `scripts/readme-check.ts` fails when either page differs from it or a KPI of the catalog has no figure.
- * `bun scripts/readme-results.ts --refresh` reads the factory (7 days), rewrites the snapshot and both blocks; with no
+ * `bun scripts/readme-results.ts --refresh` reads the factory (30 days, the window jkrumm.com shows), rewrites the snapshot and both blocks; with no
  * flag it rewrites the blocks from the snapshot.
  */
 import { readFile, writeFile } from 'node:fs/promises'
@@ -34,6 +34,8 @@ export interface Results {
 }
 
 export const ROOT = join(import.meta.dir, '..')
+/** The days a refresh reads: `factory read kpis --days 30`, the window jkrumm.com shows. */
+export const WINDOW_DAYS = '30'
 /** The pages that carry the block, from the repo root. */
 export const RESULT_PAGES = ['README.md', 'docs/guide/README.md'] as const
 
@@ -117,6 +119,11 @@ export function checkResults(page: string, text: string, results: Results): stri
     return [
       `docs/results.json: no figure for the KPI ${missing.join(', ')}. Run \`bun scripts/readme-results.ts --refresh\`.`,
     ]
+  const days = Math.round((Date.parse(results.window.to) - Date.parse(results.window.from)) / 86_400_000)
+  if (days !== Number(WINDOW_DAYS))
+    return [
+      `docs/results.json: a window of ${days} days, the pages show ${WINDOW_DAYS}. Run \`bun scripts/readme-results.ts --refresh\`.`,
+    ]
   const next = withResults(text, renderResults(results))
   if (next === null) return [`${page}: no result block (${RESULTS_START} ... ${RESULTS_END}).`]
   if (next !== text)
@@ -131,9 +138,9 @@ const run = async (...cmd: string[]): Promise<unknown> => {
   return JSON.parse(out)
 }
 
-/** The snapshot from the factory's own reads over the last 7 days. */
+/** The snapshot from the factory's own reads over the window. */
 async function readResults(): Promise<Results> {
-  const kpis = (await run('factory', 'read', 'kpis', '--days', '7', '--format', 'json')) as {
+  const kpis = (await run('factory', 'read', 'kpis', '--days', WINDOW_DAYS, '--format', 'json')) as {
     at: string
     window: { from: string; to: string }
     kpis: {
@@ -145,7 +152,7 @@ async function readResults(): Promise<Results> {
       beside: { key: string; value: number }[]
     }[]
   }
-  const friction = (await run('factory', 'read', 'friction', '--days', '7', '--format', 'json')) as {
+  const friction = (await run('factory', 'read', 'friction', '--days', WINDOW_DAYS, '--format', 'json')) as {
     issues: number
     closed: number
     counts: { key: string; count: number }[]
