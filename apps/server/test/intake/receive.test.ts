@@ -3309,7 +3309,10 @@ describe("a release's bump signals", () => {
   const waits: [string, AnyIssueEvent | null][] = [
     ['in the merge line', null],
     ['on a timer', { kind: 'deferred', payload: { attempt: 1, until: '2026-03-02T12:00:00Z' }, actor: 'lead' }],
-    ['on a decision', { kind: 'asked', payload: { attempt: 1, decision: 'decision_1' }, actor: 'lead' }],
+    [
+      'on a decision',
+      { kind: 'asked', payload: { attempt: 1, decision: { id: 'decision_1', summary: 'which look?' } }, actor: 'lead' },
+    ],
   ]
   for (const [where, event] of waits)
     test(`a started bump that waits ${where} is replaced and its dependents move`, async () => {
