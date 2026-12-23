@@ -81,7 +81,10 @@ and no OpenAPI route.
 - `GET /marks/toolbar.js` (outside `/marks/r/`) is the one script that puts the toolbar on a page: `packages/marks-bar`'s `dist/toolbar.js`,
   built by `make marks-bar` and by `scripts/deploy.sh` into the release, never committed. It answers with an ETag (the file's sha-256),
   `no-cache` and 304, br or gzip, and 503 `the toolbar is not built` when the release has no build. The script's tag names the
-  project: `<script src="/marks/toolbar.js" data-repo="<project>">`.
+  project: `<script src="/marks/toolbar.js" data-repo="<project>">`. Beside the toolbar's button, bottom right,
+  it puts one label (`packages/marks-bar/src/panel.ts`): "Mark this page" opens the toolbar by its shortcut and "<n> answered"
+  lists the answers; the label hides while the toolbar is open, the offline line stays above it, and Astro's dev toolbar is
+  hidden on the page (never turned off: the marks read the source attributes it writes).
 - `POST submit` is Send: the page's drafts become one batch (`app/marks-send.ts`). Where a planning session holds the repo
   (`mark_holds`) it is typed one note (forced, so a working session queues it); with no live hold, a hold that is gone or a
   note that does not arrive, the factory files one Issue itself (actor `factory`, kind chore, lead seat, key `marks:<batch>`) with

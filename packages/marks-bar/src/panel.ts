@@ -1,4 +1,4 @@
-/** What the page shows besides the toolbar (plan marks D14): the pill of answered marks, the list behind it and the red line. */
+/** What the page shows besides the toolbar (plan marks D14): the label beside its button, the list of answered marks and the red line. */
 
 /** A closed mark as `GET answers` sends it (`MarkAnswers` of the contract; this package imports nothing of the factory). */
 export interface Answer {
@@ -26,12 +26,12 @@ export function verdictWord(disposition: Answer['disposition']): string {
   return 'kept for the next sitting'
 }
 
-/** The pill's label: the invitation while nothing is answered, then the count. */
-export const pillText = (count: number): string =>
-  count === 0 ? 'Mark this page' : `Mark this page · ${count} answered`
+/** The label beside the toolbar's button, and the second part that counts the answers (null while there are none). */
+export const LABEL = 'Mark this page'
+export const answeredText = (count: number): string | null => (count === 0 ? null : `${count} answered`)
 
-/** The first line of the panel: what the pill's click leads to, before any answer. */
-export const HELP_LINE = 'Click the dark button bottom right, click what is wrong, write it, press Send.'
+/** The toolbar's own documented shortcut: upstream has no call that opens it. */
+export const OPEN_SHORTCUT = { key: 'f', metaKey: true, shiftKey: true, bubbles: true } as const
 
 /** One line of the list: what he wrote, what became of it, what is true now, and the Issue. */
 export interface AnswerLine {
@@ -49,11 +49,6 @@ export function answerLine(answer: Answer): AnswerLine {
     now: now ? now : null,
     issue: answer.issue === null ? null : `Issue ${answer.issue}`,
   }
-}
-
-/** What the panel lists: the help line first, then one line per answer. */
-export function panelContent(answers: Answer[]): { help: string; lines: AnswerLine[] } {
-  return { help: HELP_LINE, lines: answers.map(answerLine) }
 }
 
 /** The part of `Storage` the cleaner uses. */
@@ -122,16 +117,24 @@ export async function isConnected(input: { endpoint: string; fetcher?: typeof fe
   }
 }
 
+/** Astro's own dev toolbar is hidden on the page, not turned off: the marks read `data-astro-source-file`, which Astro writes only while it is on. */
+const PAGE_STYLE = 'astro-dev-toolbar { display: none !important }'
+
+/** The toolbar's closed button is 44px, 1.25rem off the right and bottom edges; the label stands on the same line. */
 const STYLE = `
 :host { all: initial }
-.box { position: fixed; left: 12px; bottom: 12px; z-index: 2147483000; display: flex; flex-direction: column;
-  align-items: flex-start; gap: 6px; font: 12px/1.4 system-ui, sans-serif; color: ${COLORS.text} }
-.pill, .offline, .list { border-radius: 8px; box-shadow: 0 2px 8px #0006 }
-.pill { padding: 4px 10px; cursor: pointer; font: inherit; background: ${COLORS.text}; color: ${COLORS.ground}; border: 1px solid #00000022 }
-.offline, .list { background: ${COLORS.ground}; color: ${COLORS.text}; border: 1px solid #ffffff22 }
+.box { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 2147483000; display: flex; flex-direction: column;
+  align-items: flex-end; gap: 6px; pointer-events: none; font: 12px/1.4 system-ui, sans-serif; color: ${COLORS.text} }
+.box > * { pointer-events: auto }
+.label, .offline, .list { box-shadow: 0 2px 8px #0006 }
+.label { display: flex; height: 44px; margin-right: 52px; border-radius: 22px; overflow: hidden;
+  background: ${COLORS.text}; color: ${COLORS.ground}; border: 1px solid #00000022; box-sizing: border-box }
+.label button { padding: 0 14px; cursor: pointer; font: inherit; color: inherit; background: none; border: 0 }
+.label button + button { border-left: 1px solid #00000022 }
+.open .label { visibility: hidden }
+.offline, .list { border-radius: 8px; background: ${COLORS.ground}; color: ${COLORS.text}; border: 1px solid #ffffff22 }
 .offline { padding: 4px 10px; border-color: ${COLORS.red}; color: ${COLORS.red} }
 .list { max-width: 360px; max-height: 50vh; overflow: auto; padding: 4px 0 }
-.help { padding: 8px 12px; opacity: 0.75 }
 .answers { margin: 0; padding: 0; list-style: none }
 .answers li { padding: 8px 12px; border-top: 1px solid #ffffff14 }
 .answers li:first-child { border-top: 0 }
@@ -140,6 +143,31 @@ const STYLE = `
 [hidden] { display: none !important }
 `
 
+/**
+ * Calls `onChange` with whether the toolbar is open, on every change. The toolbar renders into a shadow root of its own
+ * after it mounts, and says it is closed by hiding its group of controls.
+ */
+function watchToolbar(doc: Document, onChange: (open: boolean) => void): void {
+  const watch = (): boolean => {
+    const root = doc.querySelector('agentation-toolbar')?.shadowRoot
+    if (!root) return false
+    const read = () => onChange(root.querySelector('[aria-label="Feedback controls"][aria-hidden="false"]') !== null)
+    new MutationObserver(read).observe(root, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['aria-hidden'],
+    })
+    read()
+    return true
+  }
+  if (watch()) return
+  const waiting = new MutationObserver(() => {
+    if (watch()) waiting.disconnect()
+  })
+  waiting.observe(doc.body, { subtree: true, childList: true })
+}
+
 export interface Panel {
   /** one read of the answers, now */
   refresh(): Promise<void>
@@ -147,7 +175,7 @@ export interface Panel {
   check(): Promise<void>
 }
 
-/** Our own element: one host with an open shadow root of its own, apart from the toolbar's, bottom left. */
+/** Our own element: one host with an open shadow root of its own, apart from the toolbar's, bottom right beside it. */
 export function mountPanel(input: { endpoint: string; pathname: string; document?: Document }): Panel {
   const { endpoint, pathname, document: doc = document } = input
   const host = doc.createElement('div')
@@ -166,27 +194,41 @@ export function mountPanel(input: { endpoint: string; pathname: string; document
   const list = doc.createElement('div')
   list.className = 'list'
   list.hidden = true
-  const help = doc.createElement('div')
-  help.className = 'help'
   const answerList = doc.createElement('ul')
   answerList.className = 'answers'
-  list.append(help, answerList)
-  const pill = doc.createElement('button')
-  pill.type = 'button'
-  pill.className = 'pill'
-  pill.addEventListener('click', () => {
+  list.append(answerList)
+  const label = doc.createElement('div')
+  label.className = 'label'
+  const invite = doc.createElement('button')
+  invite.type = 'button'
+  invite.textContent = LABEL
+  invite.addEventListener('click', () => {
+    doc.body.dispatchEvent(new KeyboardEvent('keydown', OPEN_SHORTCUT))
+  })
+  const answered = doc.createElement('button')
+  answered.type = 'button'
+  answered.addEventListener('click', () => {
     list.hidden = !list.hidden
   })
-  box.append(list, pill, offline)
+  label.append(invite, answered)
+  box.append(list, offline, label)
   root.append(style, box)
+  const pageStyle = doc.createElement('style')
+  pageStyle.textContent = PAGE_STYLE
+  doc.head.append(pageStyle)
   doc.body.append(host)
+  watchToolbar(doc, (open) => {
+    box.classList.toggle('open', open)
+    if (open) list.hidden = true
+  })
 
-  // the pill is always there while the panel is mounted: it invites a first mark and counts the answers after
+  // the label is always there while the panel is mounted: it invites a first mark and counts the answers after
   const show = (answers: Answer[]): void => {
-    const content = panelContent(answers)
-    pill.textContent = pillText(answers.length)
-    help.textContent = content.help
-    answerList.replaceChildren(...content.lines.map((line) => item(doc, line)))
+    const text = answeredText(answers.length)
+    answered.textContent = text
+    answered.hidden = text === null
+    if (text === null) list.hidden = true
+    answerList.replaceChildren(...answers.map((answer) => item(doc, answerLine(answer))))
   }
   show([])
 

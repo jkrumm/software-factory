@@ -3,9 +3,9 @@ import { buildToolbar, forceDevMode } from '../scripts/bundle.ts'
 import {
   cleanStorage,
   answerLine,
-  pillText,
-  panelContent,
-  HELP_LINE,
+  answeredText,
+  LABEL,
+  OPEN_SHORTCUT,
   OFFLINE_LINE,
   readAnswers,
   isConnected,
@@ -61,14 +61,14 @@ describe('the build', () => {
 })
 
 describe('the words', () => {
-  test('the pill invites a first mark, then counts the answers', () => {
-    expect(pillText(0)).toBe('Mark this page')
-    expect(pillText(2)).toBe('Mark this page · 2 answered')
+  test('the label invites a mark, and a second part counts the answers once there are any', () => {
+    expect(LABEL).toBe('Mark this page')
+    expect(answeredText(0)).toBeNull()
+    expect(answeredText(2)).toBe('2 answered')
   })
 
-  test('the panel lists the help line first, then the answers', () => {
-    expect(panelContent([])).toEqual({ help: HELP_LINE, lines: [] })
-    expect(panelContent([answer()])).toEqual({ help: HELP_LINE, lines: [answerLine(answer())] })
+  test("the label opens the toolbar by its own shortcut, bubbling to the document's listener", () => {
+    expect(OPEN_SHORTCUT).toEqual({ key: 'f', metaKey: true, shiftKey: true, bubbles: true })
   })
 
   test('the red line says the marks stay on the page', () => {
