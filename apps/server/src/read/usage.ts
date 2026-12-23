@@ -167,7 +167,7 @@ export async function loadUsage(
       if (sessions.length > 0 || spawned.length > 0) {
         const rows = Sums.array().parse(
           await tx`
-            SELECT coalesce(r.session_id::text, ${UNLINKED}::text || (r.lane_detail->>'session')) AS session, sum(r.input_tokens)::float8 AS input, sum(r.output_tokens)::float8 AS output,
+            SELECT coalesce(r.session_id::text, ${UNLINKED}::text || (r.lane_detail->>'session')) AS session, sum(r.input_tokens)::float8 AS input, sum(r.output_tokens + r.reasoning_tokens)::float8 AS output,
               sum(r.cache_read_tokens)::float8 AS cache_read,
               sum(r.cache_write_5m_tokens + r.cache_write_1h_tokens)::float8 AS cache_write,
               coalesce(sum(r.cost_usd), 0)::float8 AS cost,

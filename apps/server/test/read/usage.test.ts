@@ -18,7 +18,8 @@ let read: ReadApi
 const SESSIONS = `CREATE TABLE usage.sessions (id bigint PRIMARY KEY, source_session_id text, issue_id text)`
 const RECORDS = `CREATE TABLE usage.records_unique (
   session_id bigint, model text, input_tokens bigint, output_tokens bigint, cache_read_tokens bigint,
-  cache_write_5m_tokens bigint, cache_write_1h_tokens bigint, cost_usd numeric, source text, lane_detail jsonb)`
+  cache_write_5m_tokens bigint, cache_write_1h_tokens bigint, cost_usd numeric, source text, lane_detail jsonb,
+  reasoning_tokens bigint NOT NULL DEFAULT 0)`
 
 beforeAll(async () => {
   db = await startMigratedCluster()
@@ -135,6 +136,16 @@ describe('insights from the usage schema', () => {
     expect(after.insights.tokens.input).toBe(35)
     await sql`DELETE FROM usage.records_unique WHERE source = 'gateway'`
     await sql`DELETE FROM usage.sessions WHERE id = 7`
+  })
+
+  test('the output figure counts the reasoning split out of output_tokens', async () => {
+    const { sql } = db
+    await sql`INSERT INTO usage.sessions VALUES (8, 'claude-2', NULL)`
+    await sql`INSERT INTO usage.records_unique (session_id, input_tokens, output_tokens, cache_read_tokens,
+      cache_write_5m_tokens, cache_write_1h_tokens, cost_usd, reasoning_tokens) VALUES (8, 0, 230, 0, 0, 0, 0, 764)`
+    expect((await detail('issue_2')).insights.tokens.output).toBe(994)
+    await sql`DELETE FROM usage.records_unique WHERE session_id = 8`
+    await sql`DELETE FROM usage.sessions WHERE id = 8`
   })
 
   test('window points come with the Issue read, not with the list', async () => {

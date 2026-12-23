@@ -177,7 +177,7 @@ beforeAll(async () => {
   await db.sql`CREATE TABLE usage.records_unique (
     session_id bigint, model text, input_tokens bigint, output_tokens bigint, cache_read_tokens bigint,
     cache_write_5m_tokens bigint, cache_write_1h_tokens bigint, cost_usd numeric, source text, lane_detail jsonb,
-    ts timestamptz, billing text)`
+    ts timestamptz, billing text, reasoning_tokens bigint NOT NULL DEFAULT 0)`
   await seed()
 })
 afterAll(() => db.stop())
