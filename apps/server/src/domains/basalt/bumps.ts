@@ -1,3 +1,4 @@
+import { bumpOf } from '../../kernel/bump-title.ts'
 import { type DriftParts, type Library, LIBRARIES } from './drift.ts'
 
 /**
@@ -29,6 +30,17 @@ export const releasePath = (library: Library): string | null => {
   if (library === 'basalt-server') return 'packages/server'
   return library === 'basalt-config' ? 'packages/basalt-config' : null
 }
+
+/** The bump a library's own release asked for: its title and the signal source of the project that publishes it. */
+export function releaseBumpOf(title: string, source: string | null): { pkg: Library; version: string } | null {
+  const bump = bumpOf(title)
+  const library = LIBRARIES.find((one) => one === bump?.pkg)
+  if (!bump?.version || !library || source !== `agent:${libraryProject(library)}`) return null
+  return { pkg: library, version: bump.version }
+}
+
+/** A consumer takes at most one release bump of a package in this long after its last one shipped. */
+export const BUMP_GAP_MS = 24 * 60 * 60_000
 
 /** The git tag of a library's release. */
 export const releaseTag = (library: Library, version: string): string =>

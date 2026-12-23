@@ -1,6 +1,5 @@
-import { bumpOf, carriesWords, compareVersions } from '../kernel/bump-title.ts'
-import { libraryProject } from '../domains/basalt/bumps.ts'
-import { LIBRARIES } from '../domains/basalt/drift.ts'
+import { carriesWords, compareVersions } from '../kernel/bump-title.ts'
+import { releaseBumpOf } from '../domains/basalt/bumps.ts'
 import type { MergeWindowHolder } from '../domains/improve/ports.ts'
 import type { LeadStore } from '../domains/leads/ports.ts'
 import type { Issue } from '../domains/work/issue.ts'
@@ -25,13 +24,7 @@ interface Filed {
   touched: boolean
 }
 
-/** The bump a library's own release asked for: its title and the signal source of the project that publishes it. */
-function releaseBump(filed: Filed): { pkg: string; version: string } | null {
-  const bump = bumpOf(filed.issue.title)
-  const library = LIBRARIES.find((one) => one === bump?.pkg)
-  if (!bump?.version || !library || filed.source !== `agent:${libraryProject(library)}`) return null
-  return { pkg: library, version: bump.version }
-}
+const releaseBump = (filed: Filed) => releaseBumpOf(filed.issue.title, filed.source)
 
 async function filedIssue(stores: PlanningStores, id: IssueId): Promise<Filed | null> {
   const history = await stores.work.history(id)

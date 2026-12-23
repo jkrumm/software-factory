@@ -1,7 +1,8 @@
 import type { SQL } from 'bun'
 import type { ClosedIssue, OpenIssue } from '../domains/intake/model.ts'
-import type { OpenIssues } from '../domains/intake/ports.ts'
+import type { BumpHistory, OpenIssues } from '../domains/intake/ports.ts'
 import type { IssueId } from '../kernel/ids.ts'
+import { OWN_ASK } from '../kernel/bump-title.ts'
 import { err, ok, portError } from '../kernel/result.ts'
 
 /**
@@ -50,6 +51,44 @@ export function postgresOpenIssues(sql: SQL): OpenIssues {
             closedAt: row.closed_at,
           })),
         )
+      } catch (error) {
+        return err(portError('gone', error instanceof Error ? error.message : String(error)))
+      }
+    },
+  }
+}
+
+export function postgresBumpHistory(sql: SQL): BumpHistory {
+  return {
+    async shippedSince(repo, since) {
+      try {
+        const rows: { title: string; at: Date }[] = await sql`
+          SELECT e.payload->>'title' AS title, max(s.at) AS at
+          FROM factory.issues i
+          JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.version = 1
+          JOIN factory.issue_events s ON s.issue_id = i.id AND s.kind = 'shipped' AND s.result = 'applied'
+          WHERE i.repo = ${repo} AND s.at >= ${since}
+          GROUP BY i.id, e.payload->>'title'
+          ORDER BY at DESC`
+        return ok(rows.map(({ title, at }) => ({ title, at })))
+      } catch (error) {
+        return err(portError('gone', error instanceof Error ? error.message : String(error)))
+      }
+    },
+
+    async pressing(ids) {
+      if (ids.length === 0) return ok(false)
+      try {
+        const [row]: { pressing: boolean }[] = await sql`
+          SELECT EXISTS (
+            SELECT 1 FROM factory.planning_edges w
+            JOIN factory.issues i ON i.id = w.issue_id AND i.state <> 'closed'
+            WHERE w.after_issue IN ${sql([...ids])} AND w.satisfied_at IS NULL AND w.kind IN ('after', 'needs')
+          ) OR EXISTS (
+            SELECT 1 FROM factory.intake_signals n
+            WHERE n.issue_id IN ${sql([...ids])} AND n.text ~* ${OWN_ASK.source}
+          ) AS pressing`
+        return ok(row?.pressing === true)
       } catch (error) {
         return err(portError('gone', error instanceof Error ? error.message : String(error)))
       }

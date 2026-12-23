@@ -249,6 +249,14 @@ export interface OpenIssues {
   closedSince(repo: string, since: Date, limit: number): Promise<Result<ClosedIssue[]>>
 }
 
+/** What holding a release's bump reads (`app/bump-hold.ts`). */
+export interface BumpHistory {
+  /** the repo's Issues that shipped at or after `since`, newest ship first */
+  shippedSince(repo: string, since: Date): Promise<Result<{ title: string; at: Date }[]>>
+  /** whether one of these open Issues cannot wait: another open Issue waits for it, or it lists an ask of its consumer */
+  pressing(ids: readonly IssueId[]): Promise<Result<boolean>>
+}
+
 /** What the triage workflow decides when the deterministic match is unsure: amend one of the candidates, or file anew. */
 export interface TriageWorkflow {
   amendOrNew(input: {

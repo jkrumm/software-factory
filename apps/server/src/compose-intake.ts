@@ -14,7 +14,7 @@ import { createIntake, DEFAULT_INTAKE_SETTINGS, type IntakeWrites } from './app/
 import type { IntakeDeps } from './app/intake-kit.ts'
 import type { Clock } from './kernel/clock.ts'
 import type { IdSource } from './kernel/ids.ts'
-import { postgresOpenIssues } from './read/open-issues.ts'
+import { postgresBumpHistory, postgresOpenIssues } from './read/open-issues.ts'
 
 export interface ComposedIntake {
   /** the routes' use cases */
@@ -58,6 +58,7 @@ export async function composeIntake(input: {
     files: checkoutFiles({ sourceRoot: env.sourceRoot }),
     topology: infraTopology(infra),
     openIssues: postgresOpenIssues(input.sql),
+    bumps: postgresBumpHistory(input.sql),
     triage: input.triage,
     ...(input.replaceBumps ? { replaceBumps: input.replaceBumps } : {}),
     runbook: makeRestartRunbook({ sourceRoot: env.sourceRoot }),

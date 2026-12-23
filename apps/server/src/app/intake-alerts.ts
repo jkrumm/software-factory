@@ -212,6 +212,8 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       plan?: string
       /** who files it, when the loop acts under its own actor */
       actor?: Actor
+      /** no lead is admitted before it */
+      notBefore?: Date | null
     },
   ): Out<Triaged> {
     const now = clock.now()
@@ -226,6 +228,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
           kind: issueKindOf(r),
           origin: signal.origin,
           filer: { source: signal.source },
+          ...(options.notBefore ? { notBefore: options.notBefore.toISOString() } : {}),
           ...(options.loop ? { loop: options.loop } : {}),
           ...(options.follows?.plan ? { plan: options.follows.plan } : {}),
           ...(options.plan ? { plan: options.plan } : {}),
