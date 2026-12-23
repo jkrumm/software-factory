@@ -8,6 +8,8 @@ import { githubRepoOf } from './github-repo.ts'
 const LIST_TIMEOUT_MS = 60_000
 /** more open pull requests than this are a batch nobody reads in one Issue: the finding lists and counts this many and says "more than" */
 const MAX_LISTED = 100
+/** one listing reads this many open pull requests, held ones included: a full listing is never read as the whole, so held ones cannot hide an unheld one beyond the cap */
+const FETCH_LIMIT = 1000
 
 const PullRequests = z.array(
   z.looseObject({
@@ -52,7 +54,7 @@ export async function dependabotProbe(tools: Tools, path: string, options: Depen
       '--state',
       'open',
       '--limit',
-      String(MAX_LISTED + 1),
+      String(FETCH_LIMIT),
       '--json',
       'number,title,url,createdAt,labels',
     ],
@@ -69,20 +71,30 @@ export async function dependabotProbe(tools: Tools, path: string, options: Depen
     return failed('gh pr list answered something that is not JSON')
   }
   if (!parsed.success) return failed('gh pr list answered a shape the probe does not read')
-  const more = parsed.data.length > MAX_LISTED
   const all = [...parsed.data].sort((a, b) => a.number - b.number)
+  const more = all.length >= FETCH_LIMIT
   const held = all.filter(isHeld).slice(0, MAX_LISTED)
-  const open = all.filter((pr) => !isHeld(pr)).slice(0, MAX_LISTED)
+  const unheld = all.filter((pr) => !isHeld(pr))
+  const open = unheld.slice(0, MAX_LISTED)
   const heldNote = held.length
     ? `; ${held.length} held as ${ESCALATED_LABEL}: ${held.map((pr) => `#${pr.number} (${pr.labels.map((label) => label.name).join(', ')})`).join(', ')}`
     : ''
+  if (more && open.length === 0)
+    return failed(
+      `every one of the first ${FETCH_LIMIT} open Dependabot pull requests is held: the rest cannot be read`,
+    )
   if (open.length === 0)
     return clean(held.length ? `no open Dependabot pull request is red${heldNote}` : 'no open Dependabot pull request')
+  const countText = more
+    ? `more than ${FETCH_LIMIT}`
+    : unheld.length > MAX_LISTED
+      ? `more than ${MAX_LISTED}`
+      : `${open.length}`
   const lines = open.map((pr) => {
     const labels = pr.labels.map((label) => label.name)
     return `#${pr.number} ${pr.title} (opened ${pr.createdAt.slice(0, 10)}${labels.length ? `, ${labels.join(', ')}` : ''}) ${pr.url}`
   })
-  return found(`${more ? `more than ${MAX_LISTED}` : open.length} open Dependabot pull request(s)${heldNote}`, [
+  return found(`${countText} open Dependabot pull request(s)${heldNote}`, [
     {
       ...finding('dependabot', 'dependabot', 'Dependabot pull requests are open', lines, open.length),
       reproduce: `gh pr list --repo ${slug} --author app/dependabot --state open`,

@@ -135,6 +135,29 @@ describe('the dependabot probe reads GitHub, not the checkout', () => {
     ])
   })
 
+  test('held pull requests cannot hide an unheld one: the listing reads past the cap', async () => {
+    const held = Array.from({ length: 101 }, (_, i) => pr(i + 1, 'Bump x', ['dependencies', 'escalated']))
+    const outcome = await dependabotProbe(
+      { ...defaultTools(), gh: fakeGh(JSON.stringify([...held, pr(200, 'Bump zod')])).gh },
+      repo(REMOTE),
+    )
+    expect(outcome.outcome).toBe('found')
+    expect(outcome.findings[0]).toMatchObject({ count: 1 })
+  })
+
+  test('a full listing of held pull requests is failed, never green', async () => {
+    const held = Array.from({ length: 1000 }, (_, i) => pr(i + 1, 'Bump x', ['dependencies', 'escalated']))
+    const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh(JSON.stringify(held)).gh }, repo(REMOTE))
+    expect(outcome.outcome).toBe('failed')
+  })
+
+  test('a full listing of open pull requests says more than the listing', async () => {
+    const open = Array.from({ length: 1000 }, (_, i) => pr(i + 1, 'Bump x'))
+    const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh(JSON.stringify(open)).gh }, repo(REMOTE))
+    expect(outcome.detail).toBe('more than 1000 open Dependabot pull request(s)')
+    expect(outcome.findings[0]?.count).toBe(100)
+  })
+
   test('more open pull requests than the cap are counted as "more than" the cap, never as the cap', async () => {
     const many = Array.from({ length: 101 }, (_, i) => pr(i + 1, 'Bump x'))
     const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh(JSON.stringify(many)).gh }, repo(REMOTE))
