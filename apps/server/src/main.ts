@@ -402,7 +402,10 @@ async function serve(booted: Booted): Promise<void> {
     replaceBumps: async (issue) => {
       const replaced = await replaceOlderBumps(writes, issue)
       if (!replaced.ok)
-        reportLine('warn', `bump replace of ${issue} failed`, 'bump.replace_failed', { issue, ...kindAttrs(replaced.error) })
+        reportLine('warn', `bump replace of ${issue} failed`, 'bump.replace_failed', {
+          issue,
+          ...kindAttrs(replaced.error),
+        })
     },
   })
   disagreementSignals.file = (body) => intake.api.file(body, 'agent')

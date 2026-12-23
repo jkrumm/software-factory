@@ -24,7 +24,8 @@ type Deps = WriteDeps & { uow: IssueWrites }
 export interface CancelInput {
   issueId: IssueId
   reason: string
-  actor: CollabActor
+  /** `factory`: a newer release bump replaces this one (`app/bump-replace.ts`) */
+  actor: CollabActor | 'factory'
   shippedElsewhere?: boolean | undefined
   call?: string | undefined
   filer?: Filer | undefined
