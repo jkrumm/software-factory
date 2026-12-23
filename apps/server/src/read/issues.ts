@@ -13,12 +13,12 @@ import type {
 } from '@software-factory/contract'
 import { DEFAULT_PROGRAM, Filer, standingOf } from '@software-factory/contract'
 import { basename } from 'node:path'
-import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import type { SQL } from 'bun'
 import { DESK_EVERY_MS } from '../kernel/run.ts'
 import { filedByOf } from './filing-agent.ts'
 import { loadArtifacts, loadNotes, loadShipping, loadTriage } from './issue-history.ts'
 import { loadAtOwner } from './at-owner.ts'
+import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
 import type { QueueReasons } from './flow.ts'
 import { aboutOf, cut, firstSentence, plainText } from './plain.ts'
@@ -179,11 +179,7 @@ async function loadExtras(sql: SQL, ids: readonly string[]): Promise<Extras> {
     const reason = isRecord(row.payload) ? text(row.payload.reason) : null
     if (reason) closings.set(row.issue_id, reason)
   }
-  const open: { issue_id: string }[] = await sql`
-    SELECT issue_id FROM factory.decisions WHERE issue_id IN ${sql(ids)} AND answered_at IS NULL AND withdrawn_at IS NULL
-    UNION SELECT issue_id FROM factory.errands WHERE issue_id IN ${sql(ids)} AND done_at IS NULL
-    UNION SELECT issue_id FROM factory.planning_gates WHERE issue_id IN ${sql(ids)} AND kind = 'owner' AND passed_at IS NULL`
-  for (const row of open) asking.add(row.issue_id)
+  for (const id of await askingOf(sql, ids)) asking.add(id)
   const holders: { id: string; holder: string }[] = await sql`
     SELECT i.id, min(c.issue_id) AS holder FROM factory.issues i
     JOIN factory.capacity_claims c ON c.repo = i.repo AND c.issue_id <> i.id
@@ -276,7 +272,7 @@ function cardOf(input: {
     closedAt: row.closed_at?.toISOString() ?? null,
     heldBy: extras.heldBy.get(row.id) ?? null,
     waitingOnOwner:
-      open && ((row.state === 'waiting' && OWNER_WAITS.has(row.wait_reason ?? '')) || extras.asking.has(row.id)),
+      open && waitsOnOwner({ state: row.state, waitReason: row.wait_reason, asking: extras.asking.has(row.id) }),
     seat: seatOf(row.seat) ?? seatOf(row.filed?.seat),
     leadSeat: input.leadSeat,
     lane: text(row.filed?.lane),

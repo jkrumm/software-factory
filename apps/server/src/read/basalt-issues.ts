@@ -1,7 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import { PLAN_EVENT_KINDS, planStatus } from '../kernel/plan-status.ts'
+import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 
 /** An open Issue of a repo and the time of its newest applied event: how long it has stood where it is. */
 export interface OpenBasaltIssue {
@@ -24,7 +24,6 @@ const Row = z.object({
   since: z.date(),
   key: z.string(),
   wait_reason: z.string().nullable(),
-  asking: z.boolean(),
 })
 
 /** The open Issues of the named projects (a read across the work domain's tables, so it lives here and writes nothing). */
@@ -32,22 +31,20 @@ export function basaltIssuesReader(tx: SQL) {
   return async (projects: readonly string[]): Promise<OpenBasaltIssue[]> => {
     if (projects.length === 0) return []
     const rows: unknown[] = await tx`
-      SELECT i.id, i.repo, i.state, i.wait_reason,
-             (EXISTS (SELECT 1 FROM factory.decisions d
-                      WHERE d.issue_id = i.id AND d.answered_at IS NULL AND d.withdrawn_at IS NULL)
-              OR EXISTS (SELECT 1 FROM factory.errands r WHERE r.issue_id = i.id AND r.done_at IS NULL)
-              OR EXISTS (SELECT 1 FROM factory.planning_gates g
-                         WHERE g.issue_id = i.id AND g.kind = 'owner' AND g.passed_at IS NULL)) AS asking,
-             COALESCE(e.payload->>'title', '') AS title, e.key,
+      SELECT i.id, i.repo, i.state, i.wait_reason, COALESCE(e.payload->>'title', '') AS title, e.key,
              (SELECT max(x.at) FROM factory.issue_events x WHERE x.issue_id = i.id AND x.result = 'applied') AS since
       FROM factory.issues i
       JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.version = 1
       WHERE i.repo = ANY(${tx.array([...projects], 'TEXT')}) AND i.state <> 'closed'
       ORDER BY i.id`
-    return rows.map((raw) => {
-      const row = Row.parse(raw)
+    const parsed = rows.map((raw) => Row.parse(raw))
+    const asking = await askingOf(
+      tx,
+      parsed.map((row) => row.id),
+    )
+    return parsed.map((row) => {
       const { id, repo: project, state, title, since, key: filedKey } = row
-      const waitingOnOwner = (state === 'waiting' && OWNER_WAITS.has(row.wait_reason ?? '')) || row.asking
+      const waitingOnOwner = waitsOnOwner({ state, waitReason: row.wait_reason, asking: asking.has(id) })
       return { id, project, state, title, since, filedKey, waitingOnOwner }
     })
   }

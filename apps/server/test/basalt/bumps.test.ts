@@ -438,6 +438,14 @@ describe('the filing path on Postgres', () => {
     await world.db
       .sql`UPDATE factory.issues SET state = ${open[0]?.state ?? 'settling'}, wait_reason = NULL WHERE id = ${id}`
 
+    // an open Errand asks him too, whatever the Issue's state
+    await world.db.sql`
+      INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at)
+      VALUES ('errand_9', 'k9', ${id}, 1, 'Probe errand', ${AT})`
+    const asks = value(await uow.run(async ({ basaltIssues }) => ok(await basaltIssues(['argo']))))
+    expect(asks[0]?.waitingOnOwner).toBe(true)
+    await world.db.sql`DELETE FROM factory.errands WHERE id = 'errand_9'`
+
     value(await cancelIssue(filing, { issueId: id, reason: 'no', actor: 'owner' }))
     expect(await pass('3.14.0')).toMatchObject({ filed: [], amended: [] })
     // closed between the ledger read and the amend: the refusal is an error, so no target is recorded on it
