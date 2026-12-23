@@ -3255,6 +3255,28 @@ describe("a release's bump signals", () => {
     ])
   })
 
+  test('a bump the owner amended stays', async () => {
+    const amended = await file('3.44.0')
+    await send(amended, 'amended', { kind: 'amended', payload: { text: 'keep the old look' }, actor: 'owner' })
+    const newer = await file('3.45.0')
+    expect(await outcomes()).toEqual([
+      [amended, null],
+      [newer, null],
+    ])
+  })
+
+  test("a bump another source's signal joined stays", async () => {
+    const joined = await file('3.44.0')
+    const { signal } = bump('3.44.0')
+    const other = { ...signal, source: 'agent:argo', fingerprint: 'joined', text: 'and keep the old look' }
+    expect(done(await intake.receive({ signal: other, alert: null }))).toMatchObject({ outcome: 'amended' })
+    const newer = await file('3.45.0')
+    expect(await outcomes()).toEqual([
+      [joined, null],
+      [newer, null],
+    ])
+  })
+
   test('a bump a lead has started stays', async () => {
     const started = await file('3.44.0')
     await send(started, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })

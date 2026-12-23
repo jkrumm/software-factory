@@ -19,8 +19,8 @@ interface Filed {
   issue: Issue
   /** the signal source that filed it; null for any other filing */
   source: string | null
-  /** someone noted it under an actor of their own: the owner, his delegate or a member */
-  noted: boolean
+  /** someone noted or amended it under an actor of their own: the owner, his delegate or a member */
+  touched: boolean
 }
 
 /** The bump a library's own release asked for: its title and the signal source of the project that publishes it. */
@@ -37,8 +37,10 @@ async function filedIssue(stores: PlanningStores, id: IssueId): Promise<Filed | 
   const payload = history.find((event) => event.kind === 'filed')?.payload as
     | { filer?: { source?: string } }
     | undefined
-  const noted = history.some((event) => event.kind === 'noted' && event.actor !== 'factory')
-  return { issue: replay(id, history), source: payload?.filer?.source ?? null, noted }
+  const touched = history.some(
+    (event) => (event.kind === 'noted' || event.kind === 'amended') && event.actor !== 'factory',
+  )
+  return { issue: replay(id, history), source: payload?.filer?.source ?? null, touched }
 }
 
 /**
@@ -59,11 +61,11 @@ export function replaceOlderBumps(
     for (const row of await stores.reads.open()) {
       if (row.id === by || row.repo !== newer.issue.repo) continue
       const older = await filedIssue(stores, row.id)
-      if (!older || older.issue.attempt > 0 || older.noted) continue
+      if (!older || older.issue.attempt > 0 || older.touched) continue
       const old = releaseBump(older)
       if (!old || old.pkg !== bump.pkg || compareVersions(old.version, bump.version) >= 0) continue
       const signals = await stores.leads.signalsOf(row.id, MAX_SIGNALS)
-      if (signals.some((signal) => signal.source !== newer.source)) continue
+      if (signals.length >= MAX_SIGNALS || signals.some((signal) => signal.source !== newer.source)) continue
       const reason = `superseded bump: Issue ${issueNumber(by)} bumps ${bump.pkg} to ${bump.version}`
       const cancelled = await cancelIn(stores.work, deps, {
         issueId: row.id,
