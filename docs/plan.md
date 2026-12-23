@@ -213,7 +213,7 @@ A `later` block in a `plan.md` frontmatter says the plan is not being built yet.
 
 Every field is optional, so `later: {}` is a whole block. `factory plan check` requires `name`, `about` and `outcome` of a later plan, with or without an open row file. It refuses an `after` that names the plan itself or forms a cycle among the folder's plans, and warns about one of this project with no `plan.md` in the folder.
 
-While a plan is later the server files none of its rows (`plan show` says `plan <project>/<plan> is later: its rows are not filed`), gives it no rank, and tells an Issue that waits for one of its rows that the plan is later. It stays later until the block leaves its `plan.md`.
+While a plan is later the server files none of its rows (`plan show` says `plan <project>/<plan> is later: its rows are not filed`), gives it no rank, and tells an Issue that waits for one of its rows that the plan is later. An Issue filed into it (`issue new --plan`) is taken and held with the queue reason `plan_later` ("Later"); one already started runs on. No horizon, runway, KPI, roadmap, duplicate hint or telemetry review counts a later plan. It stays later until the block leaves its `plan.md`.
 
 A block with `after` is also released by its plans: once each is stored, not later itself, and closed or without an open build (an open row file that parses, is no read row and whose Issue has not closed). Plans that wait for each other stay later. A window releases nothing, and a closed plan stays closed.
 

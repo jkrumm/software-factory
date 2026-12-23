@@ -73,19 +73,25 @@ export function slateOf(
 /** What keeps a queued Issue of a plan out of the candidates. A closed plan holds nothing: its started Issues run on. */
 export interface PlanHold {
   plan: string
-  status: Extract<PlanStatus, 'paused' | 'shelved'>
-  /** who paused or shelved it, and when: the plan event that set the status */
+  status: Extract<PlanStatus, 'paused' | 'shelved' | 'later'>
+  /** who paused or shelved it, and when: the plan event that set the status; a later plan: `plan.md`, when it was last read */
   by: string
   since: Date
 }
 
-/** The hold of each Issue whose plan is paused or shelved. */
+/** The hold of each Issue whose plan is paused, shelved or later; later wins, as on the slate. */
 export function planHolds<Id>(
   planOf: ReadonlyMap<Id, string>,
   events: readonly Pick<PlanEvent, 'kind' | 'plan' | 'actor' | 'at'>[],
+  later: LaterSince,
 ): Map<Id, PlanHold> {
   const holds = new Map<Id, PlanHold>()
   for (const [issue, plan] of planOf) {
+    const since = later.get(plan)
+    if (since) {
+      holds.set(issue, { plan, status: 'later', by: 'plan.md', since })
+      continue
+    }
     const own = events.filter((event) => event.plan === plan)
     const status = planStatus(own)
     // the newest event that set a status: `ranked` sets none
@@ -103,7 +109,7 @@ export const UPKEEP_RANK = 2.5
 /**
  * The effective rank of every given open Issue (lower runs first): the best of its plan's rank and the effective rank of
  * each open Issue that waits on it through an unsatisfied `after` or `needs` edge, however many hops away. An Issue with
- * no rank of its own is upkeep. An Issue its paused or shelved plan holds hands on nothing of its own, only the better
+ * no rank of its own is upkeep. An Issue its paused, shelved or later plan holds hands on nothing of its own, only the better
  * rank something waiting on it gave it. Derived on every look, never stored.
  */
 export function effectiveRanks(

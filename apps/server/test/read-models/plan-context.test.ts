@@ -414,6 +414,7 @@ describe('the size of a packet', () => {
       project: projectOf('app'),
       plan: planOf('app', rows),
       foreign: [],
+      later: new Set(),
       chain: { nodes: [...issues, ...rowNodes], edges },
       holds,
       projects: [{ name: 'app', repo: '/src/app' }],
@@ -472,6 +473,7 @@ describe('likely duplicate chains', () => {
       project: projectOf('app'),
       plan: planOf('app', [rowOf('ag-entry', 'waiting', { what, target: 'lib' })]),
       foreign: [{ plan: 'brain', row: rowOf('be-standard', 'filable', { what, target: 'lib' }) }],
+      later: new Set(),
       chain: { nodes: [], edges: [] },
       holds: [],
       projects: [{ name: 'app', repo: '/src/app' }],
@@ -521,6 +523,7 @@ describe('the queue', () => {
       project: projectOf('app'),
       plan: planOf('app', []),
       foreign: [],
+      later: new Set(),
       chain: {
         nodes: [host('issue_1', 'app'), host('issue_2', 'app'), host('issue_3', 'web'), drained, closed],
         edges: [],

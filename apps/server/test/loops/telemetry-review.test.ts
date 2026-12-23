@@ -107,6 +107,7 @@ function world(
     /** the `plan.md` of each project that has an upkeep plan; default: every project of `projects`, budget 5 */
     plans?: Record<string, string>
     shelved?: string[]
+    later?: string[]
     /** the open rows of the repo's other plans */
     rows?: { paths: string[]; what: string }[]
     findings?: Finding[]
@@ -183,11 +184,21 @@ function world(
       plans: async (project?: string) =>
         Object.keys(plans)
           .filter((name) => project === undefined || name === project)
-          .map((name) => ({ id: `${name}/upkeep`, project: name, plan: 'upkeep', blob: name })),
+          .map((name) => ({
+            id: `${name}/upkeep`,
+            project: name,
+            plan: 'upkeep',
+            blob: name,
+            later: (options.later ?? []).includes(name) ? {} : null,
+            syncedAt: MONDAY,
+          })),
+      planRows: async () => [],
+      filedRows: async () => new Map(),
       planEvents: async (plan?: string) =>
         (options.shelved ?? []).some((name) => `${name}/upkeep` === plan) ? [{ kind: 'shelved' }] : [],
       projects: async () => projectNames.map((name) => ({ name, repo: `/src/${name}` })),
     },
+    reads: { statesOf: async () => new Map() },
     loopReads: {
       closedFindings: async (loop: string, repo?: string) =>
         (options.closedFindings ?? []).filter((row) => row.loop === loop && row.repo === repo),
@@ -495,6 +506,13 @@ test('a product with no plan.md is not reviewed, nor one whose upkeep plan is sh
   const pass = await run(w)
   expect(w.checkouts).toEqual(['argo'])
   expect(pass.notes).toEqual(['email-gateway/upkeep is shelved: not reviewed'])
+})
+
+test('a later upkeep plan is not reviewed', async () => {
+  const w = world({ projects: ['argo', 'email-gateway'], later: ['email-gateway'] })
+  const pass = await run(w)
+  expect(w.checkouts).toEqual(['argo'])
+  expect(pass.notes).toEqual(['email-gateway/upkeep is later: not reviewed'])
 })
 
 test('a plan whose bounds cannot be read is not reviewed and is a failed note', async () => {

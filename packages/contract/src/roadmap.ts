@@ -36,6 +36,7 @@ const REASON_CLASS: Record<ReasonKind, ReadyClass> = {
   drain: 'stranded',
   plan_paused: 'stranded',
   plan_shelved: 'stranded',
+  plan_later: 'stranded',
   chain: 'work',
   line: 'work',
   load: 'work',

@@ -3,7 +3,10 @@ import { laterPlans, type LaterSince, openBuildsOf } from '../kernel/plan-later.
 import type { PlanningStores } from './planning-deps.ts'
 
 /** The plans in phase later (`kernel/plan-later.ts`), read through the stores of the caller's transaction. */
-export async function laterPlansOf(stores: Pick<PlanningStores, 'planning' | 'reads'>): Promise<LaterSince> {
+export async function laterPlansOf(stores: {
+  planning: Pick<PlanningStores['planning'], 'plans' | 'planEvents' | 'planRows' | 'filedRows'>
+  reads: Pick<PlanningStores['reads'], 'statesOf'>
+}): Promise<LaterSince> {
   const plans = await stores.planning.plans()
   if (plans.every((plan) => plan.later === null)) return new Map()
   const events = Map.groupBy(await stores.planning.planEvents(), (event) => event.plan)

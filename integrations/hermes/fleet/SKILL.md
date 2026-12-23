@@ -46,6 +46,7 @@ The table is generated from the factory's contract: say its words, never the sto
 |-|-|-|
 | cannot run here | `settling`, `finalizing`, `unknown_project`, `doctor` | the machine |
 | your switch | `drain`, `plan_paused`, `plan_shelved` | you |
+| Later | `plan_later` | you |
 | on another Issue | `chain` | the machine |
 | red line | `line` | the machine |
 | the host | `load`, `memory`, `boot`, `disk`, `aim` | the machine |

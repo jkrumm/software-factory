@@ -46,6 +46,7 @@ export const REASON_WORDS: Record<ReasonKind, string> = {
   drain: 'Your drain',
   plan_paused: 'Plan paused',
   plan_shelved: 'Plan shelved',
+  plan_later: 'Later',
   chain: 'Behind another Issue',
   line: 'Red line',
   load: 'Host load',

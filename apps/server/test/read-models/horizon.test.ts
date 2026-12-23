@@ -157,6 +157,15 @@ describe('the horizon', () => {
     expect(await product('bare')).toMatchObject({ supply: 0, days: 0, why: 'no plan' })
   })
 
+  test('a later plan adds to no count of the horizon', async () => {
+    await db.sql`INSERT INTO factory.plans (id, project, plan, later, blob, commit, synced_at)
+      VALUES ('bare/next', 'bare', 'next', '{}'::jsonb, 'b', 'c', ${NOW})`
+    expect(await product('bare')).toMatchObject({ supply: 0, why: 'no plan' })
+    const { plans } = PlanListModel.parse(await get('plans'))
+    expect(plans.find((p) => p.plan === 'bare/next')).toMatchObject({ status: 'later', rank: null, supply: 0 })
+    await db.sql`DELETE FROM factory.plans WHERE id = 'bare/next'`
+  })
+
   test("a plan file's adopted Issue is supply, and its unfiled row is still a plan", async () => {
     expect(await product('adopt')).toMatchObject({ ready: 1, supply: 1 })
     expect(await product('dated')).toMatchObject({ supply: 0, why: 'no ready or work-blocked Issue' })

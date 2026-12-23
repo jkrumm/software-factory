@@ -149,7 +149,7 @@ export function holdOf(
   // a date's `opensAt` is its time, a gate's the next time the planning pass reads it
   if (kind === 'date' || kind === 'gate') return { ...base, until: issue.queue?.opensAt ?? null }
   if (kind === 'chain') return { ...base, after: facts.blockers.get(issue.id) ?? null }
-  if (kind === 'plan_paused' || kind === 'plan_shelved') {
+  if (kind === 'plan_paused' || kind === 'plan_shelved' || kind === 'plan_later') {
     // the plan hold's own fields beside the reason (`ChainReason`)
     const held = (issue.queue ?? {}) as { ref?: string; by?: string; since?: string }
     // a plan is `<project>/<plan>`: a hidden project's is never named
@@ -158,7 +158,11 @@ export function holdOf(
       ...base,
       since: held.since ?? base.since,
       setBy: held.by === 'owner' || held.by === 'orchestrator' || held.by === 'owner:hermes' ? held.by : null,
-      release: named ? `factory plan resume ${held.ref} --reason "..."` : null,
+      release: !named
+        ? null
+        : kind === 'plan_later'
+          ? `factory plan promote ${held.ref}`
+          : `factory plan resume ${held.ref} --reason "..."`,
     }
   }
   if (kind !== 'drain') return base

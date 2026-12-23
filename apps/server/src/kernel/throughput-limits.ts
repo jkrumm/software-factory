@@ -94,5 +94,6 @@ export const OWNED_ELSEWHERE_KINDS = [
   'gate',
   'plan_paused',
   'plan_shelved',
+  'plan_later',
   'unknown_project',
 ] as const
