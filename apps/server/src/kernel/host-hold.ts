@@ -4,7 +4,7 @@
  * that starts its command clears the count. Per host, and over different projects: one project's broken lockfile or
  * Dockerfile must not close the host for the others.
  */
-export const HOLD_AFTER_PROJECTS = 2
+const HOLD_AFTER_PROJECTS = 2
 export const HOLD_MS = 10 * 60_000
 /** A hold this old is a host somebody has to repair (the self-watch's finding). */
 export const HOLD_FINDING_MS = 30 * 60_000
