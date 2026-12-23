@@ -539,10 +539,12 @@ export function planStatsPlain(data: unknown): string {
 
 /**
  * `read plan-roadmap --format plain`: one line per plan, `<plan>\t<title>\t<state>\t<done/total rows>\t<in work>\t<waiting>\t<held>\t<critical path days or ->\t<next mark or ->`
- * (a shelved plan reads `shelved` for its state); then one `folded <count>\t<next date or ->\t<plans>` line for the plans that wait on a date alone.
+ * (a shelved plan reads `shelved` for its state); then one `folded <count>\t<next date or ->\t<plans>` line for the plans that wait on a date alone,
+ * one `later\t<plan>\t<name>\t<window, else when, else ->\t<releasedBy>\t<outcome or ->` line per later plan and one
+ * `initiative\t<id>\t<name>\t<plan names>` line per initiative.
  */
 export function planRoadmapPlain(data: unknown): string {
-  const { entries, folded } = data as PlanRoadmapModel
+  const { entries, folded, later, initiatives } = data as PlanRoadmapModel
   const markOf = (mark: PlanRoadmapMark): string => {
     const when = mark.at ? mark.at.slice(0, 10) : mark.days ? `${mark.days}d after its blocker` : '-'
     return `${mark.kind} ${mark.row ?? '-'} ${when}`
@@ -564,7 +566,15 @@ export function planRoadmapPlain(data: unknown): string {
     folded.count === 0
       ? []
       : [[`folded ${folded.count}`, folded.next?.slice(0, 10) ?? '-', folded.plans.join(', ')].join('\t')]
-  return [...lines, ...fold].join('\n')
+  const aimed = ({ window, when }: PlanRoadmapModel['later'][number]): string =>
+    window ? [window.from, window.to].filter(Boolean).join('..') : (when ?? '-')
+  const waiting = later.map((plan) =>
+    ['later', plan.plan, plan.name, aimed(plan), plan.releasedBy, plan.outcome ?? '-'].join('\t'),
+  )
+  const named = initiatives.map((one) =>
+    ['initiative', one.id, one.name, one.plans.map((plan) => plan.name).join(', ')].join('\t'),
+  )
+  return [...lines, ...fold, ...waiting, ...named].join('\n')
 }
 
 /**

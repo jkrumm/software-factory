@@ -3282,7 +3282,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/plan-roadmap',
     summary:
-      'the roadmap by plan: each plan with an open row (a shelved one flagged, a legacy plan file named by its product) with its name, what it builds (about, outcome, unknownAbout), its phase, build rows done (built of buildTotal), the measures of its open read rows and its proofDate, its state word, its rows done, in work, waiting and held, its chunks, the rows closed per UTC day of the last 14 days, the days of its critical path, and the gates and dates ahead. Work repos are never on it',
+      'the roadmap by plan: each plan with an open row (a shelved one flagged, a legacy plan file named by its product) with its name, what it builds (about, outcome, unknownAbout), its phase, build rows done (built of buildTotal), the measures of its open read rows and its proofDate, its state word, its rows done, in work, waiting and held, its chunks, the rows closed per UTC day of the last 14 days, the days of its critical path, and the gates and dates ahead; beside them the later plans (window, when, after, releasedBy, open rows) and the initiatives with the phase of each of their plans. Work repos are never on it',
     pathParams: [],
     queryParams: [],
     body: false,

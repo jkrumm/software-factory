@@ -7,6 +7,8 @@ import {
   type PlanGraphNode,
   type PlanRoadmapDone,
   type PlanRoadmapEntry,
+  type PlanRoadmapInitiative,
+  type PlanRoadmapLater,
   type PlanRoadmapMark,
   type PlanRoadmapMeasure,
   type PlanRoadmapModel,
@@ -19,14 +21,24 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { PlanStatus } from '../kernel/plan-status.ts'
 import { type HorizonOptions, pathDaysOf, type PathNode, readPlans, readSlate, type SlateOf } from './horizon.ts'
+import {
+  type InitiativeFacts,
+  type LaterPlanFacts,
+  projectOfRef,
+  readInitiatives,
+  readLaterPlans,
+} from './later-plans.ts'
 import { readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
 import { productOfAbout } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readDrains } from './roadmap.ts'
+import { shortNameOf } from './short-name.ts'
+
+export { shortNameOf }
 
 /**
  * The roadmap by plan (`read plan-roadmap`): each plan with an open row, read off the live chain (`readPlanGraph`): what it
- * builds and its phase, its rows by where they stand, its chunks, the rows it closed per day, the days of its critical path and the gates and dates ahead.
+ * builds and its phase (the later plans and the initiatives beside them), its rows by where they stand, its chunks, the rows it closed per day, the days of its critical path and the gates and dates ahead.
  * `planRoadmapOf` is pure over facts; `readPlanRoadmap` reads them. A work repo is on none of it.
  */
 
@@ -129,7 +141,7 @@ function progressOf(
 }
 
 /** The entry of a plan; null when it has no open row. */
-function entryOf(facts: PlanRoadmapFacts, now: Date): PlanRoadmapEntry | null {
+function entryOf(facts: PlanRoadmapFacts, now: Date): Omit<PlanRoadmapEntry, 'initiative'> | null {
   const { graph, closedAt, gates } = facts
   const legacy = facts.plan.endsWith('/plan.yaml')
   const byId = new Map(graph.nodes.map((node) => [node.id, node]))
@@ -307,22 +319,6 @@ function entryOf(facts: PlanRoadmapFacts, now: Date): PlanRoadmapEntry | null {
   }
 }
 
-/** The longest name a row of the roadmap shows on one line. */
-const NAME_MAX = 48
-
-/**
- * A plan with no `name:` is shown by its title when that is short, else by the title's first clause, else by its folder (a
- * project's plan.yaml passes its product): a sentence-long title wraps a table row over six lines. The whole title stays the
- * plan's `title`.
- */
-export function shortNameOf(title: string, folder: string): string {
-  if (title.length <= NAME_MAX) return title
-  const head = (title.split(/[:;,(]| - | – /)[0] ?? '').trim()
-  if (head.length >= 3 && head.length <= NAME_MAX) return head
-  const words = folder.replaceAll(/[-_]+/g, ' ').trim()
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
-
 /** The rows not filed yet of the active plans, by the project each builds; a paused, shelved or drained plan adds none. */
 export function plannedOf(plans: readonly PlanRoadmapFacts[]): PlanRoadmapModel['planned'] {
   const rows = new Map<string, number>()
@@ -336,19 +332,68 @@ export function plannedOf(plans: readonly PlanRoadmapFacts[]): PlanRoadmapModel[
     .sort((a, b) => a.project.localeCompare(b.project))
 }
 
+/** A plan that is neither later nor an entry, as an initiative names it. */
+export type OutsidePlan = Pick<PlanRoadmapInitiative['plans'][number], 'name' | 'phase'>
+
+/** Later plans by their place in the initiatives, then window (none last), then name. */
+function laterOf(plans: readonly LaterPlanFacts[], initiatives: readonly InitiativeFacts[]): PlanRoadmapLater[] {
+  const places = initiatives.flatMap((one) => one.plans.map((plan) => ({ plan, initiative: one.id })))
+  const placeOf = (plan: string): number => {
+    const found = places.findIndex((place) => place.plan === plan)
+    return found === -1 ? places.length : found
+  }
+  return plans
+    .map((plan) => ({ ...plan, initiative: places[placeOf(plan.plan)]?.initiative ?? null }))
+    .sort(
+      (a, b) =>
+        placeOf(a.plan) - placeOf(b.plan) ||
+        (a.window?.from ?? '9999').localeCompare(b.window?.from ?? '9999') ||
+        a.name.localeCompare(b.name, 'en'),
+    )
+}
+
 /** The roadmap of the plans given, in their order: an entry for each with an open row. */
 export function planRoadmapOf(input: {
   now: Date
   plans: readonly PlanRoadmapFacts[]
   /** the plans that finished lately, the latest first */
   recent: readonly PlanRoadmapDone[]
+  later?: readonly LaterPlanFacts[]
+  /** by id; a work project's and its plans are already left out */
+  initiatives?: readonly InitiativeFacts[]
+  /** the stored plans that are neither later nor an entry, by `<project>/<plan>` */
+  outside?: ReadonlyMap<string, OutsidePlan>
 }): PlanRoadmapModel {
+  const { initiatives = [], outside = new Map<string, OutsidePlan>() } = input
+  const later = laterOf(input.later ?? [], initiatives)
+  const entries = input.plans.flatMap((facts) => {
+    const entry = entryOf(facts, input.now)
+    const initiative = initiatives.find((one) => one.plans.includes(facts.plan))?.id ?? null
+    return entry ? [{ ...entry, initiative }] : []
+  })
+  const planned = (ref: string): PlanRoadmapInitiative['plans'][number] => {
+    const waiting = later.find((plan) => plan.plan === ref)
+    if (waiting) return { plan: ref, name: waiting.name, phase: 'later' }
+    const entry = entries.find((one) => one.plan === ref)
+    if (entry) return { plan: ref, name: entry.name, phase: entry.phase }
+    // a ref no stored plan has is still to be written
+    const { name, phase } = outside.get(ref) ?? { name: ref.slice(ref.indexOf('/') + 1), phase: 'later' as const }
+    return { plan: ref, name, phase }
+  }
   return {
     at: input.now.toISOString(),
     doneRecently: input.recent.length,
     recent: [...input.recent],
     planned: plannedOf(input.plans),
-    entries: input.plans.flatMap((facts) => entryOf(facts, input.now) ?? []),
+    entries,
+    later,
+    initiatives: initiatives.map(({ id, name, outcome, window, plans }) => ({
+      id,
+      name,
+      outcome,
+      window,
+      plans: plans.map(planned),
+    })),
     folded: { count: 0, items: [], next: null, plans: [] },
   }
 }
@@ -454,7 +499,8 @@ export async function readPlanRoadmap(
 ): Promise<PlanRoadmapModel> {
   const { now } = options
   const found = await readPlans(sql, options)
-  const slate = (await readSlate(sql, found, options.slate)).flatMap((entry) =>
+  const slated = await readSlate(sql, found, options.slate)
+  const slate = slated.flatMap((entry) =>
     entry.status === 'closed' || entry.status === 'later' ? [] : [{ ...entry, status: entry.status }],
   )
   const graphOptions = {
@@ -489,7 +535,7 @@ export async function readPlanRoadmap(
       graphs.flatMap(({ graph }) => [...graph.nodes.map((node) => node.id), ...graph.edges.map((edge) => edge.from)]),
     ),
   ].filter((id) => id.startsWith('issue_'))
-  const [planRows, projects, drains, gateRows, closeRows] = await Promise.all([
+  const [planRows, projects, drains, gateRows, closeRows, initiatives] = await Promise.all([
     sql`SELECT id, title, name, about, outcome FROM factory.plans` as Promise<unknown[]>,
     loadProjects(sql),
     readDrains(sql, now),
@@ -505,6 +551,7 @@ export async function readPlanRoadmap(
           JOIN factory.issues i ON i.id = e.issue_id AND i.state = 'closed'
           WHERE e.result = 'applied' AND e.to_state = 'closed' AND e.issue_id IN ${sql(issueIds)}
           GROUP BY e.issue_id` as Promise<unknown[]>),
+    readInitiatives(sql),
   ])
   const planOf = new Map(planRows.map((raw) => PlanRow.parse(raw)).map((row) => [row.id, row] as const))
   const workOf = new Map(projects.map((project) => [project.name, project.work] as const))
@@ -541,9 +588,29 @@ export async function readPlanRoadmap(
     ]
   })
 
+  const open = new Set(projects.filter((project) => !project.work).map((project) => project.name))
+  const paused = new Set(
+    slated.flatMap((entry) => (entry.status === 'paused' || entry.status === 'shelved' ? [entry.plan] : [])),
+  )
+  const outside = new Map(
+    [...planOf.values()].map((row): [string, OutsidePlan] => [
+      row.id,
+      {
+        name: row.name ?? shortNameOf(row.title ?? row.id, row.id.slice(row.id.indexOf('/') + 1)),
+        phase: paused.has(row.id) ? 'paused' : 'done',
+      },
+    ]),
+  )
+
   return planRoadmapOf({
     now,
     recent,
+    later: await readLaterPlans(sql, { products: found.read.products, open }),
+    // a work project's initiative and plans are on no caller's roadmap
+    initiatives: initiatives
+      .filter((one) => workOf.get(one.project) !== true)
+      .map((one) => ({ ...one, plans: one.plans.filter((ref) => workOf.get(projectOfRef(ref)) !== true) })),
+    outside,
     plans: graphs.map(({ plan, graph }) => {
       const [project = '', folder = ''] = plan.plan.split('/')
       const rows = shared.folderRows.get(project) ?? []

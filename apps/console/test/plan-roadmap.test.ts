@@ -39,6 +39,7 @@ const entry = (over: Partial<PlanRoadmapEntry> = {}): PlanRoadmapEntry => ({
   estimateDays: null,
   pending: null,
   marks: [],
+  initiative: null,
   ...over,
 })
 
@@ -48,6 +49,8 @@ const model = (entries: PlanRoadmapEntry[], recent: PlanRoadmapModel['recent'] =
   recent,
   planned: [],
   entries,
+  later: [],
+  initiatives: [],
   folded: { count: 0, items: [], next: null, plans: [] },
 })
 
