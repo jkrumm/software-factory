@@ -873,3 +873,18 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   status check on the merged head (free-planning-poker) proves nothing ahead, so its window holds that run, and
   `make merge-disjoint` judges a longer move, so it clears less often. Revert: the Issue's commit. Count over the first 20 landings:
   CI runs per landed pull request against 2.3.
+- **NL87 A queued landing is held by neither the places count nor the lead aim (Issue 9927, 2026-12-23).** The places count and the
+  lead aim stop new work piling up before a slow merge window; a landing takes work out of that line, and a light session mostly
+  waits, so holding it gains nothing. In the 3 days to 09:32Z on 23 December 698 landings were handed over and waited 94 hours in
+  all for their light session: 70 of them over 15 minutes (56 hours together), free-planning-poker 27 (1,271 min), basalt-ui 16
+  (725 min), software-factory 11 (487 min). Then issue_9405 (basalt-ui) had waited 63 minutes and issue_9706 32 for a claim, and
+  issue_9896 stood behind the lead aim. Now a queued landing takes its claim whatever the places count and the aim say. Until it has one, the aim counts it as
+  running unless its plan, chain or date holds it, or admission's refusal of the landing alone is its project's drain, its red
+  doctor, its repo's `leads:`, its lane or its accounts' windows: those leave the count to the rest. The host-wide refusals hold a new lead alike, so no
+  new lead starts in its stead.
+  The places count still counts it as owed, and its demand signal is unchanged: a landing the count refuses still marks it wanted.
+  A woken lead's aim gate is unchanged, so a queued landing does not hold back the place of a woken lead. Cost: a landing the aim
+  admits may take a place a woken lead was next for, once. Memory, disk, boot, a paused queue, the lane, the
+  account and `leads:` hold it as before; the load and the test line are not changed (the rule does not name them). Not changed:
+  how the places count and the aim are computed, and the merge line's order. Decided: the count and the aim guard new starts, and a
+  landing is no new start. Revert: the one commit. Count after a day: landings that waited over 15 minutes for their session.

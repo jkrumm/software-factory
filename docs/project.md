@@ -212,7 +212,7 @@ the repo's labelled GitHub issues). A repo with no CI files nothing. A work proj
 ## Places
 
 A project that lands by pull request (`ship: via: pr`) has a **places count**: admission and a resumed lead take the
-smaller of it and `leads:`, so the repo runs what its merge window clears. A push project has one only while its merge
+smaller of it and `leads:`, so the repo runs what its merge window clears. A queued landing with a light session is not held by it (NL87). A push project has one only while its merge
 windows are slow: at least five merged windows in the last seven days and a mean hold of 5 minutes or more over the last
 24 hours. It starts at the leads it runs then (never under 2 or above `leads:`) and is dropped once that 24 hour mean is
 under 5 minutes, or no window merged in that time.
