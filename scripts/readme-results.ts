@@ -119,6 +119,11 @@ export function checkResults(page: string, text: string, results: Results): stri
     return [
       `docs/results.json: no figure for the KPI ${missing.join(', ')}. Run \`bun scripts/readme-results.ts --refresh\`.`,
     ]
+  const days = Math.round((Date.parse(results.window.to) - Date.parse(results.window.from)) / 86_400_000)
+  if (days !== Number(WINDOW_DAYS))
+    return [
+      `docs/results.json: a window of ${days} days, the pages show ${WINDOW_DAYS}. Run \`bun scripts/readme-results.ts --refresh\`.`,
+    ]
   const next = withResults(text, renderResults(results))
   if (next === null) return [`${page}: no result block (${RESULTS_START} ... ${RESULTS_END}).`]
   if (next !== text)
