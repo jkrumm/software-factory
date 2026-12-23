@@ -241,7 +241,6 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/plans/rank', OWNER),
   rule('POST', '/v1/plans/pause', OWNER),
   rule('POST', '/v1/plans/resume', OWNER),
-  rule('POST', '/v1/plans/shelve', OWNER),
   rule('POST', '/v1/plans/close', OWNER),
   // the settings in force (an acceptance line names `factory capacity get`): a lead reads them, the read token does not
   rule('GET', '/capacity', SHARED),

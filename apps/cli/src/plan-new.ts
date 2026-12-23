@@ -37,10 +37,10 @@ interface PlanWords {
 }
 
 /** The `later` block the flags name; a bad window, `when` or `after` is refused. */
-export function laterBlockOf(values: { window?: string; when?: string; after?: string[] }): PlanLater {
+export function laterBlockOf(values: { window?: string; when?: string; after?: string[] }, line = USAGE): PlanLater {
   const { window, when, after } = values
   const [from, to, ...rest] = window?.split('..') ?? []
-  if (rest.length > 0) throw usage(`--window takes YYYY-MM or YYYY-MM..YYYY-MM, got: ${window}`, USAGE)
+  if (rest.length > 0) throw usage(`--window takes YYYY-MM or YYYY-MM..YYYY-MM, got: ${window}`, line)
   const block = PlanLater.safeParse({
     ...(window === undefined ? {} : { window: { from, ...(to === undefined ? {} : { to }) } }),
     ...(when === undefined ? {} : { when }),
@@ -48,7 +48,7 @@ export function laterBlockOf(values: { window?: string; when?: string; after?: s
   })
   if (!block.success) {
     const problems = block.error.issues.map((issue) => `--${String(issue.path[0])}: ${issue.message}`)
-    throw usage(problems.join('; '), USAGE)
+    throw usage(problems.join('; '), line)
   }
   return block.data
 }

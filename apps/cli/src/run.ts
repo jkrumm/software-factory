@@ -133,6 +133,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
     'end a later plan in this checkout: remove the later block from its plan.md, after the folder check passes on the result (else nothing is written), and print the commit, push and sync commands (offline)',
   ],
   [
+    'plan shelve <project>/<plan> [--window <months>] [--when <words>] [--after <project>/<plan> ...]',
+    'make a plan later in this checkout: write the later block into its plan.md, replacing one (--window YYYY-MM[..YYYY-MM]; no flags: `later: {}`), after the folder check passes on the result (else nothing is written), and print the commit, push and sync commands (offline)',
+  ],
+  [
     'plan check [path]',
     'check a plan file or folder (docs/plan, one plan docs/plan/<plan>; default docs/plan when it exists, else docs/plan.yaml; - is stdin) with line numbers; exit 2 on a problem (offline); a fragment file takes --home <plan.yaml> for the keys of the plan it joins',
   ],
@@ -629,7 +633,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'away' && argv[1] === 'check') return await awayCheckVerb(argv.slice(2), io)
     if (argv[0] === 'artifact' && argv[1] === 'check') return await artifactCheckVerb(argv.slice(2), io)
     if (argv[0] === 'mark' && argv[1] === 'doctor') return await markDoctorVerb(argv.slice(2), io)
-    if (argv[0] === 'plan' && ['schema', 'new', 'promote', 'check', 'graph'].includes(argv[1] ?? ''))
+    if (argv[0] === 'plan' && ['schema', 'new', 'promote', 'shelve', 'check', 'graph'].includes(argv[1] ?? ''))
       return await planVerb(argv.slice(1), io)
     if (argv[0] === 'plan' && argv[1] === 'split') return await planSplitVerb(argv.slice(2), io)
     if (argv[0] === 'plan' && argv[1] === 'tidy') return await planTidyVerb(argv.slice(2), io)

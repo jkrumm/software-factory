@@ -26,7 +26,7 @@ import {
   planTarget,
 } from './plan-folder-check.ts'
 import { freeAtLanding, liveGraph, planFolderGraph, planGraph, planSvg, rowSeat } from './plan-graph.ts'
-import { planPromoteVerb } from './plan-later.ts'
+import { planPromoteVerb, planShelveVerb } from './plan-later.ts'
 import { planNewVerb } from './plan-new.ts'
 import { type HostRepos, hostRepos, misplacedRows } from './plan-repos.ts'
 import { checkInitiatives } from './roadmap-check.ts'
@@ -552,15 +552,16 @@ function schemaVerb(argv: readonly string[], io: Io): number {
   return EXIT.ok
 }
 
-/** `factory plan schema | new | promote | check [path] | graph [file]`: the format page, a new or promoted plan, a check and a picture; no server, no token. */
+/** `factory plan schema | new | promote | shelve | check [path] | graph [file]`: the format page, a new, promoted or shelved plan, a check and a picture; no server, no token. */
 export async function planVerb(argv: readonly string[], io: Io): Promise<number> {
   if (argv[0] === 'schema') return schemaVerb(argv.slice(1), io)
   if (argv[0] === 'new') return await planNewVerb(argv.slice(1), io)
   if (argv[0] === 'promote') return await planPromoteVerb(argv.slice(1), io)
+  if (argv[0] === 'shelve') return await planShelveVerb(argv.slice(1), io)
   if (argv[0] === 'check') return await checkVerb(argv.slice(1), io)
   if (argv[0] === 'graph') return await graphVerb(argv.slice(1), io)
   throw usage(
-    'usage: plan schema | plan new <project>/<plan> | plan promote <project>/<plan> | plan check [path] | plan graph [file]',
+    'usage: plan schema | plan new <project>/<plan> | plan promote <project>/<plan> | plan shelve <project>/<plan> | plan check [path] | plan graph [file]',
     'factory plan schema; factory plan check docs/plan.yaml',
   )
 }

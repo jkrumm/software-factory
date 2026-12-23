@@ -242,11 +242,12 @@ function slateFailure(error: SlateError | PortError): Failure {
   return { status: 503, body: failure(`unavailable: ${error.detail}`, 'unavailable') }
 }
 
-const SLATE_SUMMARY: Record<SlateVerb, string> = {
+/** The slate verbs with a route: a plan is shelved by its `plan.md` (`factory plan shelve`), never here. */
+const SLATE_ROUTES = ['pause', 'resume', 'close'] as const
+
+const SLATE_SUMMARY: Record<(typeof SLATE_ROUTES)[number], string> = {
   pause: "pause a plan, the owner's: its queued Issues are not admitted until `plan resume`; running leads go on",
   resume: 'make a paused or shelved plan active again: its queued Issues are candidates',
-  shelve:
-    'shelve a plan: it leaves the rank order and the counts, and its queued Issues stay held (stranded) until `plan resume`',
   close: 'close a plan for good: cancels its Issues no lead has had; started ones run on',
 }
 
@@ -888,7 +889,7 @@ function slateRoutes(api: PlanningApi | undefined, unbound: ErrorBody) {
       },
     },
   )
-  for (const verb of ['pause', 'resume', 'shelve', 'close'] as const) {
+  for (const verb of SLATE_ROUTES) {
     routes.post(
       `/v1/plans/${verb}`,
       async ({ body, request, status }) => {

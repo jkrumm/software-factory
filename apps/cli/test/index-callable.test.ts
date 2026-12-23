@@ -10,7 +10,7 @@ import { parseFollow } from '../src/follow.ts'
 import { OPERATIONS } from '../src/generated/operations.ts'
 import { parseOptions as parseLand } from '../src/land.ts'
 import { parseMarkDoctor } from '../src/mark-doctor.ts'
-import { argumentsOf as parsePlanPromote } from '../src/plan-later.ts'
+import { argumentsOf as parsePlanPromote, shelveArgumentsOf as parsePlanShelve } from '../src/plan-later.ts'
 import { argumentsOf as parsePlanNew } from '../src/plan-new.ts'
 import { argumentsOf as parsePlanSplit } from '../src/plan-split.ts'
 import { parsePlanTidyArgs } from '../src/plan-tidy.ts'
@@ -44,6 +44,7 @@ const HAND_PARSERS: Readonly<Record<string, (words: string[]) => unknown>> = {
   'plan new': (words) => parsePlanNew(words.slice(2)),
   'plan promote': (words) => parsePlanPromote(words.slice(2)),
   'plan schema': (words) => parsePlanSchemaArgs(words.slice(2)),
+  'plan shelve': (words) => parsePlanShelve(words.slice(2)),
   'plan split': (words) => parsePlanSplit(words.slice(2)),
   'plan tidy': (words) => parsePlanTidyArgs(words.slice(2)),
   'project check': (words) => parseProjectCheck(words.slice(2)),
