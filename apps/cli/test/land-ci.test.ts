@@ -242,6 +242,54 @@ describe('factory land', () => {
     expect(await calls()).not.toContain('gh pr merge')
   })
 
+  test('time in the runner queue is no CI wait: a run queued past the CI minutes goes green and lands, never refused', async () => {
+    const green = {
+      checks: await Bun.file(join(state, 'checks')).text(),
+      runs: await Bun.file(join(state, 'head-runs')).text(),
+    }
+    await writeFile(join(state, 'checks'), '[{"name":"ci","bucket":"pending","state":"QUEUED"}]')
+    await writeFile(
+      join(state, 'head-runs'),
+      '[{"status":"queued","conclusion":"","url":"https://github.com/o/app/actions/runs/1"}]',
+    )
+    const running = land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' })
+    await Bun.sleep(3000)
+    await writeFile(join(state, 'head-runs'), green.runs)
+    await writeFile(join(state, 'checks'), green.checks)
+    const result = await running.done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('is queued')
+    expect(result.err).toContain('ci: green')
+    expect(await calls()).toContain('gh pr merge')
+  })
+
+  test('a queue that outlasts its own bound is refused', async () => {
+    await writeFile(join(state, 'checks'), '[{"name":"ci","bucket":"pending","state":"QUEUED"}]')
+    await writeFile(
+      join(state, 'head-runs'),
+      '[{"status":"queued","conclusion":"","url":"https://github.com/o/app/actions/runs/1"}]',
+    )
+    const env = { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_QUEUE_MINUTES: '0.04', FACTORY_LAND_POLL_MS: '10' }
+    const refused = await land([], env).done
+    expect(refused.code).toBe(1)
+    expect(refused.err).toContain('still waits for a runner after')
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
+  test('a check running beside a queued one spends the CI wait', async () => {
+    await writeFile(
+      join(state, 'checks'),
+      '[{"name":"core","bucket":"pending","state":"IN_PROGRESS"},{"name":"gate","bucket":"pending","state":"QUEUED"}]',
+    )
+    await writeFile(
+      join(state, 'head-runs'),
+      '[{"status":"in_progress","conclusion":"","url":"https://github.com/o/app/actions/runs/1"}]',
+    )
+    const result = await land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' }).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('still runs after')
+  })
+
   test('a CI run that finished red is refused even when the checks read green', async () => {
     await writeFile(
       join(state, 'head-runs'),

@@ -111,8 +111,10 @@ const MAX_STANDING = 2
 const DEFAULT_NO_RUN_MS = 3 * 60_000
 /** How often the wait for the merge window looks for a moved default branch (`FACTORY_LAND_REBASE_POLL_MS`). */
 const DEFAULT_REBASE_POLL_MS = 60_000
-/** The longest CI wait, the merge guard's own bound (`FACTORY_LAND_CI_MINUTES`). */
+/** The longest CI wait, the merge guard's own bound (`FACTORY_LAND_CI_MINUTES`); time in the runner's queue is not in it. */
 const DEFAULT_CI_MINUTES = 45
+/** The longest a head's CI may only queue for a runner, all polls added up (`FACTORY_LAND_QUEUE_MINUTES`). */
+const DEFAULT_QUEUE_MINUTES = 240
 
 interface Options {
   pr?: string
@@ -231,6 +233,8 @@ interface Check {
   name: string
   bucket: string
   link?: string
+  /** gh's word for where the check stands: `QUEUED`, `IN_PROGRESS`, or its conclusion */
+  state?: string
 }
 
 interface CoveredCommit {
@@ -845,13 +849,19 @@ async function pullRequest(sh: Shell, ref: string): Promise<PullRequest | null> 
 
 /** The checks of the head; a failed read with no JSON is a blip, unless gh says there are no checks. */
 async function checksOf(sh: Shell, ref: string, head: string): Promise<{ checks: Check[] } | { blip: string }> {
-  const ran = await sh.run(['gh', 'pr', 'checks', ref, '--json', 'name,bucket,link'])
+  const ran = await sh.run(['gh', 'pr', 'checks', ref, '--json', 'name,bucket,link,state'])
   const checks = json<Check[]>(ran.out)
   const said = ran.err.trim() || ran.out.trim()
   if (checks !== null || ran.code === 0 || NO_CHECKS.test(said)) return { checks: checks ?? [] }
   return {
     blip: `gh could not read the checks on ${short(head)}: ${lastLines(said) || `gh exited ${ran.code} with no output`}`,
   }
+}
+
+/** Whether what is left to do only waits for a runner: a check is queued and none is running. */
+const onlyQueued = (checks: readonly Check[]): boolean => {
+  const open = checks.filter((check) => check.bucket === 'pending')
+  return open.some((check) => check.state === 'QUEUED') && !open.some((check) => check.state === 'IN_PROGRESS')
 }
 
 /**
@@ -944,6 +954,7 @@ class Lander {
   private readonly pollMs: number
   private readonly noRunMs: number
   private readonly ciMs: number
+  private readonly queueMs: number
   private readonly rebasePollMs: number
   /** the default branch's sha the branch was last rebased onto, and when the wait last looked */
   private seen = ''
@@ -999,6 +1010,7 @@ class Lander {
     this.pollMs = number(sh.io.env.FACTORY_LAND_POLL_MS, DEFAULT_POLL_MS)
     this.noRunMs = number(sh.io.env.FACTORY_LAND_NO_RUN_MS, DEFAULT_NO_RUN_MS)
     this.ciMs = number(sh.io.env.FACTORY_LAND_CI_MINUTES, DEFAULT_CI_MINUTES) * 60_000
+    this.queueMs = number(sh.io.env.FACTORY_LAND_QUEUE_MINUTES, DEFAULT_QUEUE_MINUTES) * 60_000
     this.rebasePollMs = number(sh.io.env.FACTORY_LAND_REBASE_POLL_MS, DEFAULT_REBASE_POLL_MS)
     this.renamed = this.keptRenamed()
     this.regenerated = readRegenerated(this.regeneratedFile)
@@ -2227,6 +2239,10 @@ class Lander {
     let polls = 0
     /** since when every check has passed with no run of the CI workflow on the head */
     let unrunSince: number | null = null
+    /** what the wait spent with the checks only queued for a runner; the gap before a poll counts as the poll before it read */
+    let queuedMs = 0
+    let queued = false
+    let polledAt = started
     for (;;) {
       const stopped = this.stopped()
       if (stopped !== null) return stopped
@@ -2247,6 +2263,8 @@ class Lander {
       let state: string
       let anyCheck = false
       let workflowRan = false
+      // a failed read says nothing about the queue: it stays as last read
+      let queuedNow: boolean = queued
       if (view?.headRefOid !== head) {
         greens = 0
         state = `the pull request does not show ${short(head)} yet`
@@ -2288,6 +2306,7 @@ class Lander {
           )
         // a set that is all skipped (a path or `if` filter) is no CI at all, as the hygiene pass reads it
         anyCheck = reading.state !== 'none'
+        if (!blip) queuedNow = run?.status !== 'completed' && onlyQueued(finished)
         // green is CI's word alone: the newest run of the repo's CI workflow on the head, as make merge-guard reads it. Another service's status
         // (a Vercel one) or another workflow's run (PR Commenter) can pass before CI registers or finishes
         workflowRan = run !== undefined
@@ -2323,7 +2342,11 @@ class Lander {
         }
       }
       if (!blip) unread = ''
-      const waited = Date.now() - started
+      const now = Date.now()
+      if (queued) queuedMs += now - polledAt
+      polledAt = now
+      queued = queuedNow
+      const waited = now - started
       // the other workflows of the head have finished and the named one never registered: it is not this base's CI
       if (!blip && unrunSince !== null && Date.now() - unrunSince >= this.noRunMs)
         throw await this.noCiRun(head, Date.now() - unrunSince)
@@ -2334,11 +2357,13 @@ class Lander {
           `no CI check on ${short(head)} after ${Math.round(waited / 1000)}s`,
           "find why no run started; only when every workflow's paths filter skips this change: factory land --no-ci",
         )
-      if (waited >= this.ciMs)
+      if (waited - queuedMs >= this.ciMs || queuedMs >= this.queueMs)
         throw await ghRefused(
           this.sh,
           'ci',
-          `CI on ${short(head)} still runs after ${Math.round(waited / 60_000)} min`,
+          queuedMs >= this.queueMs
+            ? `CI on ${short(head)} still waits for a runner after ${Math.round(queuedMs / 60_000)} min in queue`
+            : `CI on ${short(head)} still runs after ${Math.round((waited - queuedMs) / 60_000)} min`,
           owed
             ? workflowRan
               ? 'factory land again once it finished'
