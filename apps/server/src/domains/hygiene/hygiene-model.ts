@@ -249,7 +249,7 @@ export interface FixEntry {
   output?: string[]
 }
 
-/** How a project's changes land (`project.yaml` `ship`): a fix pushes to the default branch where the repo ships by push and merges a pull request where it ships by pull request. */
+/** How a project's changes land (`project.yaml` `ship`): a fix pushes to the default branch where the repo ships by push and merges a pull request where it ships by pull request; the plan-only move of closed rows pushes to the default branch in both. */
 export type Landing = 'push' | 'pr'
 
 export interface FixOptions {
