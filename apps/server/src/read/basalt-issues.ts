@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { PLAN_EVENT_KINDS, planStatus } from '../kernel/plan-status.ts'
 
 /** An open Issue of a repo and the time of its newest applied event: how long it has stood where it is. */
 export interface OpenBasaltIssue {
@@ -40,17 +41,33 @@ export function basaltIssuesReader(tx: SQL) {
   }
 }
 
-const PlanRowText = z.object({ project: z.string(), text: z.string() })
+const PlanRowText = z.object({ plan_id: z.string(), project: z.string(), filed: z.boolean(), text: z.string() })
+const PlanEvent = z.object({ plan_id: z.string(), kind: z.enum(PLAN_EVENT_KINDS) })
 
-/** The words of the open plan rows of the named projects that say what a row does: its title, `what`, `change` and `acceptance`. */
+/**
+ * The words of the open plan rows that will move a pin of the named projects (a row's `repo`, else its plan's project):
+ * its title, `what`, `change` and `acceptance`. An unfiled row of a shelved or closed plan is filed by nobody, so it is
+ * left out.
+ */
 export function basaltRowsReader(tx: SQL) {
   return async (projects: readonly string[]): Promise<{ project: string; text: string }[]> => {
     if (projects.length === 0) return []
-    const rows: unknown[] = await tx`
-      SELECT project, concat_ws(E'\n', head->>'title', facts->>'what', facts->>'change', facts->>'acceptance') AS text
-      FROM factory.plan_rows
-      WHERE open AND project = ANY(${tx.array([...projects], 'TEXT')})
-      ORDER BY project, key`
-    return rows.map((raw) => PlanRowText.parse(raw))
+    const raw: unknown[] = await tx`
+      SELECT r.project || '/' || r.plan AS plan_id, COALESCE(r.head->>'repo', r.project) AS project,
+        EXISTS (SELECT 1 FROM factory.planning_filed_rows f WHERE f.project = r.project AND f.row_key = r.key) AS filed,
+        concat_ws(E'\\n', r.head->>'title', r.facts->>'what', r.facts->>'change', r.facts->>'acceptance') AS text
+      FROM factory.plan_rows r
+      WHERE r.open AND COALESCE(r.head->>'repo', r.project) = ANY(${tx.array([...projects], 'TEXT')})
+      ORDER BY r.project, r.key`
+    const events = ((await tx`SELECT plan_id, kind FROM factory.plan_events ORDER BY id`) as unknown[]).map((one) =>
+      PlanEvent.parse(one),
+    )
+    return raw
+      .map((one) => PlanRowText.parse(one))
+      .filter((row) => {
+        const status = planStatus(events.filter((event) => event.plan_id === row.plan_id))
+        return row.filed || (status !== 'shelved' && status !== 'closed')
+      })
+      .map(({ project, text }) => ({ project, text }))
   }
 }

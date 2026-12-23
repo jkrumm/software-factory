@@ -341,19 +341,24 @@ describe('the filing path on Postgres', () => {
   })
   afterAll(() => world.stop())
 
-  test('the words of open plan rows are read, those of done rows are not', async () => {
-    const head = { title: 'Adopt the new cards' }
+  test('open plan rows count for the repo they target; done rows and unfiled rows of a shelved plan do not', async () => {
     const facts = { why: 'behind basalt-ui 3.13.0', change: 'Bump basalt-ui to 3.13.0' }
-    for (const [name, open] of [
-      ['open-row', true],
-      ['done-row', false],
+    for (const [owner, name, plan, open, repo] of [
+      ['argo', 'open-row', 'p', true, null],
+      ['argo', 'done-row', 'p', false, null],
+      ['argo', 'later-row', 'later', true, null],
+      ['basalt-ui', 'cross-row', 'p', true, 'argo'],
+      ['argo', 'other-row', 'p', true, 'iris'],
     ] as const) {
       await world.db.sql`
         INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
-        VALUES ('argo', ${name}, 'p', ${`docs/plan/p/${name}.yaml`}, ${open}, 'b', 'c', ${head}, ${facts}, ${AT})`
+        VALUES (${owner}, ${name}, ${plan}, ${`docs/plan/${plan}/${name}.yaml`}, ${open}, 'b', 'c',
+          ${{ title: name, ...(repo ? { repo } : {}) }}, ${facts}, ${AT})`
     }
+    await world.db.sql`
+      INSERT INTO factory.plan_events (plan_id, at, kind, actor) VALUES ('argo/later', ${AT}, 'shelved', 'owner')`
     const rows = value(await composeUow(world.db.sql).run(async ({ basaltRows }) => ok(await basaltRows(['argo']))))
-    expect(rows).toEqual([{ project: 'argo', text: 'Adopt the new cards\nBump basalt-ui to 3.13.0' }])
+    expect(rows).toEqual(['open-row', 'cross-row'].map((name) => ({ project: 'argo', text: `${name}\nBump basalt-ui to 3.13.0` })))
     await world.db.sql`DELETE FROM factory.plan_rows`
   })
 
