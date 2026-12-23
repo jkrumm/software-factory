@@ -404,7 +404,8 @@ describe('the binary', () => {
     const keys = written.map((l) => l.key)
     const turns = keys.filter((key) => key.startsWith('s:turn_started:'))
     expect(turns).toHaveLength(4)
-    if (keys.every((key) => /^s:\w+:\d+(:\d+)?$/.test(key))) {
+    // Only a suffixed turn start moves the count, and a turn start's own key never carries an ordinal.
+    if (turns.every((key) => /^s:turn_started:\d+$/.test(key))) {
       expect(turns.sort()).toEqual(['s:turn_started:1', 's:turn_started:2', 's:turn_started:3', 's:turn_started:4'])
     }
     expect(existsSync(`${join(spoolDir(), spoolFileName('s'))}.lock`)).toBe(false)
