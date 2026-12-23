@@ -78,6 +78,14 @@ describe('factory land of a plan-only range', () => {
     expect(await calls()).not.toMatch(/gh (pr|run)/)
   })
 
+  test('the plan-only docs-check sees the landing it runs in', async () => {
+    await masterMoves('Makefile', 'docs-check:\n\t@echo "$(FACTORY_LANDING)" > "$(LAND_STATE)/docs-check"\n')
+    await branchWith({ 'docs/a.md': 'a\n', 'docs/b.md': 'b\n' })
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await readFile(join(state, 'docs-check'), 'utf8')).toBe('line\n')
+  })
+
   test('a failing make docs-check refuses before the push', async () => {
     await masterMoves('Makefile', 'docs-check:\n\t@echo "README.md: no pictures" >&2; exit 1\n')
     await branchWith({ 'README.md': 'x\n' })
