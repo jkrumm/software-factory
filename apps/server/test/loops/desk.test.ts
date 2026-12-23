@@ -573,6 +573,17 @@ describe('the desk pass', () => {
     expect(await issueRow(issueId)).toMatchObject({ state: 'working' })
   })
 
+  test('a wake probe that passes at the raise stays open for the desk pass, which tells the Issue', async () => {
+    const probe = 'ssh devbox true'
+    checks[probe] = { exit: 0, timedOut: false, output: '' }
+    const issueId = await workingIssue('example')
+    const raised = await raise(issueId, { summary: 'Wake the devbox: open its lid', check: probe })
+    expect(await errandRow(raised.errand.id)).toMatchObject({ done_at: null })
+    value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push, force: true }))
+    expect(await errandRow(raised.errand.id)).toMatchObject({ closed_kind: 'not_needed', closed_by: 'check' })
+    expect(await issueRow(issueId)).toMatchObject({ state: 'working' })
+  })
+
   test('an Errand whose Issue went on is closed with the reason, without him', async () => {
     const issueId = await workingIssue('example')
     const raised = await raise(issueId, { summary: 'Plug in the sensor' })
