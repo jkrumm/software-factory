@@ -3,7 +3,7 @@ import { offMiniStep } from '@software-factory/contract/project'
 
 /**
  * The full gate off the mini: `checks.offMini` of the default branch's project.yaml, run on the step hosts by `factory land`
- * for a head whose CI only queues (docs/operations.md "Merging"). Each step is `factory slot run --off-mini`, so none ever
+ * for a head with a CI job that waits for a runner (docs/operations.md "Merging"). Each step is `factory slot run --off-mini`, so none ever
  * runs on the mini; they run over a worktree of their own, detached on exactly the head.
  */
 

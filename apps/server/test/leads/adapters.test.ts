@@ -110,6 +110,8 @@ describe('the repo allowlist', () => {
     expect(loadLeadSettings({ HOME: '/home/x' }).openWhen).toBe('always')
     expect(loadLeadSettings({ HOME: '/home/x', FACTORY_OPEN_WHEN: 'claude-short' }).openWhen).toBe('claude-short')
     expect(() => loadLeadSettings({ HOME: '/home/x', FACTORY_OPEN_WHEN: 'never' })).toThrow(/FACTORY_OPEN_WHEN/)
+    expect(loadLeadSettings({ HOME: '/home/x' }).landingHandover).toBe(true)
+    expect(loadLeadSettings({ HOME: '/home/x', FACTORY_LANDING_HANDOVER: 'off' }).landingHandover).toBe(false)
     expect(loadLeadSettings({ HOME: '/home/x', FACTORY_REPO_ALLOW: '/a/one:/b/two' }).repoAllow).toEqual([
       '/a/one',
       '/b/two',

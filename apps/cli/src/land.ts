@@ -121,7 +121,7 @@ const DEFAULT_NO_RUN_MS = 3 * 60_000
 const DEFAULT_REBASE_POLL_MS = 60_000
 /** The longest CI wait, the merge guard's own bound (`FACTORY_LAND_CI_MINUTES`); time in the runner's queue is not in it. */
 const DEFAULT_CI_MINUTES = 45
-/** How long a head's CI may only queue before `checks.offMini` starts on the step hosts (`FACTORY_LAND_PROVE_AFTER_MS`). */
+/** How long a job of a head's CI may wait for a runner before `checks.offMini` starts on the step hosts (`FACTORY_LAND_PROVE_AFTER_MS`). */
 const DEFAULT_PROVE_AFTER_MS = 3 * 60_000
 /** The longest a head's CI may only queue for a runner, all polls added up (`FACTORY_LAND_QUEUE_MINUTES`). */
 const DEFAULT_QUEUE_MINUTES = 240
@@ -894,11 +894,13 @@ async function checksOf(sh: Shell, ref: string, head: string): Promise<{ checks:
   }
 }
 
+/** Whether a check of the head waits for a runner, whatever runs beside it: what the proof on the step hosts starts on. */
+const someQueued = (checks: readonly Check[]): boolean =>
+  checks.some((check) => check.bucket === 'pending' && check.state === 'QUEUED')
+
 /** Whether what is left to do only waits for a runner: a check is queued and none is running. */
-const onlyQueued = (checks: readonly Check[]): boolean => {
-  const open = checks.filter((check) => check.bucket === 'pending')
-  return open.some((check) => check.state === 'QUEUED') && !open.some((check) => check.state === 'IN_PROGRESS')
-}
+const onlyQueued = (checks: readonly Check[]): boolean =>
+  someQueued(checks) && !checks.some((check) => check.bucket === 'pending' && check.state === 'IN_PROGRESS')
 
 /**
  * The checks of a CI run that completed green are finished: GitHub can leave one of its jobs `in_progress` after the run succeeded,
@@ -992,7 +994,7 @@ class Lander {
   private readonly ciMs: number
   private readonly queueMs: number
   private readonly proveAfterMs: number
-  /** the tree the step hosts proved while its CI only queued */
+  /** the tree the step hosts proved while a job of its CI waited for a runner */
   private stepProven: string | null = null
   private readonly rebasePollMs: number
   /** the default branch's sha the branch was last rebased onto, and when the wait last looked */
@@ -2488,7 +2490,7 @@ class Lander {
     }
   }
 
-  /** Waits for CI on the head; where it only queues, `checks.offMini` runs beside it and the first green proof ends the wait. */
+  /** Waits for CI on the head; where a job of it queues, `checks.offMini` runs beside it and the first green proof ends the wait. */
   private async ciWait(pr: PullRequest, head: string, confirm: boolean, proof: OffMiniProof): Promise<number | null> {
     let provable = true
     let unproven = false
@@ -2504,6 +2506,9 @@ class Lander {
     /** what the wait spent with the checks only queued for a runner; the gap before a poll counts as the poll before it read */
     let queuedMs = 0
     let queued = false
+    /** the same for a wait with any check queued, one that runs beside it included: the clock of the proof on the step hosts */
+    let runnerlessMs = 0
+    let runnerless = false
     let polledAt = started
     for (;;) {
       const stopped = this.stopped()
@@ -2527,6 +2532,7 @@ class Lander {
       let workflowRan = false
       // a failed read says nothing about the queue: it stays as last read
       let queuedNow: boolean = queued
+      let runnerlessNow: boolean = runnerless
       if (view?.headRefOid !== head) {
         greens = 0
         state = `the pull request does not show ${short(head)} yet`
@@ -2568,7 +2574,10 @@ class Lander {
           )
         // a set that is all skipped (a path or `if` filter) is no CI at all, as the hygiene pass reads it
         anyCheck = reading.state !== 'none'
-        if (!blip) queuedNow = run?.status !== 'completed' && onlyQueued(finished)
+        if (!blip) {
+          queuedNow = run?.status !== 'completed' && onlyQueued(finished)
+          runnerlessNow = run?.status !== 'completed' && someQueued(finished)
+        }
         // green is CI's word alone: the newest run of the repo's CI workflow on the head, as make merge-guard reads it. Another service's status
         // (a Vercel one) or another workflow's run (PR Commenter) can pass before CI registers or finishes
         workflowRan = run !== undefined
@@ -2606,12 +2615,14 @@ class Lander {
       if (!blip) unread = ''
       const now = Date.now()
       if (queued) queuedMs += now - polledAt
+      if (runnerless) runnerlessMs += now - polledAt
       polledAt = now
       queued = queuedNow
+      runnerless = runnerlessNow
       const waited = now - started
       // a head moved in the window after a step-host proof: its merge line waits, so the steps start at the first queued read
       const after = this.entered && this.stepProven !== null ? 0 : this.proveAfterMs
-      if (provable && queued && queuedMs >= after) {
+      if (provable && runnerless && runnerlessMs >= after) {
         provable = false
         await this.startProof(proof, pr, head)
       }
@@ -2624,7 +2635,7 @@ class Lander {
         )
       if (verdict?.kind === 'green') {
         this.stepProven = await this.treeOf(head)
-        this.out(`ci: step-hosts: ${short(head)} is green on the step hosts while its CI run still queues`)
+        this.out(`ci: step-hosts: ${short(head)} is green on the step hosts while jobs of its CI run still queue`)
         return null
       }
       if (verdict?.kind === 'none' && !unproven) {
@@ -2677,7 +2688,7 @@ class Lander {
     const main = await mainCheckoutOf(this.sh)
     if (main === null) return
     this.out(
-      `ci: the run on ${short(head)} only queues: ${offMini.length} steps of checks.offMini start on the step hosts beside it`,
+      `ci: a job of the run on ${short(head)} still waits for a runner: ${offMini.length} steps of checks.offMini start on the step hosts beside it`,
     )
     await proof.start({
       root,

@@ -64,10 +64,11 @@ export const handBack = (
 /**
  * `factory land` is about to ask for the merge window (`issue hand-over`): when the calling lead is above the light row and
  * no landing was handed over before, the Issue goes to a light session and the caller stops. Asked again by the same
- * attempt it says yes again; anyone else is told no, and lands.
+ * attempt it says yes again; anyone else is told no, and lands. With `handsOver` false (`FACTORY_LANDING_HANDOVER=off`)
+ * no landing is handed over any more; one already handed over goes on as it began.
  */
 export async function handOverLanding(
-  deps: WriteDeps & { uow: UnitOfWork<{ work: WorkStore }>; roles: SeatRoles },
+  deps: WriteDeps & { uow: UnitOfWork<{ work: WorkStore }>; roles: SeatRoles; handsOver?: boolean },
   input: { issueId: IssueId; attempt: number },
 ): Promise<Result<HandOverAnswer, IssueWriteError | PortError>> {
   const { issueId, attempt } = input
@@ -82,6 +83,7 @@ export async function handOverLanding(
       return record.kind === 'handed_over' && payload.attempt === attempt && payload.back !== true
     })
     if (already) return ok({ handedOver: true, why: 'this landing was handed to a light session already' })
+    if (deps.handsOver === false) return stays('the handover of landings is off (FACTORY_LANDING_HANDOVER)')
     const issue = replay(issueId, history)
     if (issue.state !== 'working' || issue.attempt !== attempt) return stays('the caller is not the working lead')
     if (issue.landing) return stays('the landing was handed over once already')

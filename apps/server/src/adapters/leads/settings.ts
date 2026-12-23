@@ -54,6 +54,8 @@ const Env = z.object({
   FACTORY_API_DETECT_MS: z.coerce.number().int().min(0).optional(),
   /** how often a session's transcript is read for an API error, at most */
   FACTORY_API_PROBE_MS: z.coerce.number().int().min(0).optional(),
+  /** whether a landing goes to a light session before the merge window (`on`, the default); `off`: the lead that built it lands it */
+  FACTORY_LANDING_HANDOVER: z.enum(['on', 'off']).optional(),
   /** a waiting lead is dormant (its `claude` ended) after this long */
   FACTORY_QUIESCE_AFTER_MS: z.coerce.number().int().min(0).optional(),
 })
@@ -107,6 +109,8 @@ export interface LeadSettings {
   apiErrorDetectMs: number
   /** a session's transcript is read at most this often */
   apiErrorProbeMs: number
+  /** whether a landing goes to a light session (`FACTORY_LANDING_HANDOVER`) */
+  landingHandover: boolean
   /** how long a lead's Issue waits, quiet, before its `claude` is ended */
   quiesceAfterMs: number
   /** failed resumes of a dormant session after which its lead is called gone */
@@ -164,6 +168,7 @@ export function loadLeadSettings(env: Record<string, string | undefined>, api: L
     typeGapMs: e.FACTORY_TYPE_GAP_MS ?? TYPE_GAP_MS,
     apiErrorDetectMs: e.FACTORY_API_DETECT_MS ?? 45_000,
     apiErrorProbeMs: e.FACTORY_API_PROBE_MS ?? 20_000,
+    landingHandover: e.FACTORY_LANDING_HANDOVER !== 'off',
     quiesceAfterMs: e.FACTORY_QUIESCE_AFTER_MS ?? QUIESCE_AFTER_MS,
     maxReviveTries: MAX_REVIVE_TRIES,
     agentToken: api.agentToken,

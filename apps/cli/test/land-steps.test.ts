@@ -94,6 +94,18 @@ describe('factory land on the step hosts', () => {
     expect(await calls()).not.toContain('gh pr merge')
   })
 
+  test('one job runs and another waits for a runner: the steps start, and the unfinished run is cancelled after the merge', async () => {
+    await queued()
+    const job = (n: number, state: string) => ({ name: `job ${n}`, bucket: 'pending', state, link: `${RUN}/job/${n}` })
+    await set('checks', JSON.stringify([job(1, 'IN_PROGRESS'), job(2, 'QUEUED')]))
+    await set('head-runs', runOf('in_progress', null))
+    await set('pushed-runs', '[{"databaseId":21,"status":"in_progress"}]')
+    const result = await land([], soon).done
+    expect(result.err).toContain('land: ci: step-hosts:')
+    expect(result.code).toBe(0)
+    expect(await calls()).toContain('gh run cancel 21')
+  })
+
   test('CI running starts no step', async () => {
     await queued()
     await set('checks', checks('IN_PROGRESS'))

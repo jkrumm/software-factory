@@ -41,6 +41,7 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_INFRA_FILE` | `SHIPPED_INFRA` | the infra table; config/infra.json unless the owner names a copy | `apps/server/src/adapters/intake/settings.ts` |
 | `FACTORY_INTAKE_PROJECTS_FILE` | `null` | a JSON file of the projects and what each one hears, until the project list comes from project.yaml | `apps/server/src/adapters/intake/settings.ts` |
 | `FACTORY_IRIS_URL` | unset | Iris, where the owner's questions are put to him on his phone; unset (with IRIS_TOKEN), a question reaches him by ntfy only | `apps/server/src/adapters/iris/iris.ts` |
+| `FACTORY_LANDING_HANDOVER` | unset | whether a landing goes to a light session before the merge window (`on`, the default); `off`: the lead that built it lands it | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_LAUNCHCTL_BIN` | `'/bin/launchctl'` | the launchctl binary the host probe calls | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_LAUNCHD_POLL` | `5m` | how often the launchd jobs are read; off disables it | `apps/server/src/adapters/intake/settings.ts` |
 | `FACTORY_LEAD_PACE` | `LEAD_PACE_STARTS` | lead starts, new and woken, in any two minutes; 0 turns the pace off (a seeded world starts its leads at once) | `apps/server/src/app/planning-settings.ts` |

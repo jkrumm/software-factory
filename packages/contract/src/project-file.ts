@@ -491,7 +491,7 @@ const Checks = z.strictObject({
     .optional()
     .meta(
       about(
-        'the steps that together are the full gate off the mini: where a pull request head only queues for a hosted runner, `factory land` runs them on the step hosts and merges on whichever proof is green first. Each names an entry of `steps` with `remote: true`; unset: the land waits for CI',
+        'the steps that together are the full gate off the mini: where a CI job of a pull request head waits for a hosted runner, `factory land` runs them on the step hosts and merges on whichever proof is green first. Each names an entry of `steps` with `remote: true`; unset: the land waits for CI',
         '`factory land`',
       ),
     ),

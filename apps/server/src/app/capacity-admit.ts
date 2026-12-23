@@ -613,6 +613,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
         }
       : null
     const scope = effectiveScope(snap.states, project.name)
+    const landing = queuedLanding(issue)
     const inputs: AdmissionInputs = {
       quiet: quietLeadRefusal(snap.states.quiet, snap.now, {
         issue: issue.id,
@@ -640,16 +641,18 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
               load: host.load,
               loadCeiling: limits.loadCeiling,
             },
-      load: host.load,
+      // A queued landing starts no new work: its worktree is built and its own steps still queue for a slot, so the load, the
+      // disk fit and the test line do not hold it (NL90). Memory and the boot grace do.
+      load: landing ? null : host.load,
       loadCeiling: limits.loadCeiling,
-      loadTrip: host.loadTrip ?? null,
-      tests: host.tests ?? null,
+      loadTrip: landing ? null : (host.loadTrip ?? null),
+      tests: landing ? null : (host.tests ?? null),
       memory: host.memory,
       memoryCeilings: limits.memoryCeilings,
-      diskFit,
+      diskFit: landing ? null : diskFit,
       // A queued landing is held neither by the lead aim nor by its pace: it works in the worktree its builder prepared.
       leadAim:
-        host.leadAim && !queuedLanding(issue)
+        host.leadAim && !landing
           ? {
               ...host.leadAim,
               running: claims.length,
