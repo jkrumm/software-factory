@@ -25,6 +25,7 @@ import { capacityForLeads } from './app/capacity-leads.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import { type AwayDeps, endAway, getAway, setAway } from './app/away.ts'
 import { getQueueStates, setProjectPrio, setQueueState, setQuietWindow, switchesFor } from './app/capacity-queue.ts'
+import { type QuietDeps, watchQuiet } from './app/capacity-quiet.ts'
 import { hostMergeLine } from './adapters/selfwatch/merge-line.ts'
 import {
   giveSlotBack,
@@ -96,6 +97,8 @@ export interface PlanningComposition {
  */
 export function composePlanning(input: {
   writes: PlanningDeps
+  /** the unit of work with the lead store: what the quiet window reads turns from */
+  leadsUow: QuietDeps['uow']
   roles: SeatRoles
   /** the ports of the gates the planning pass reads beside the ones wired here (`pr`) */
   gates?: GatePorts
@@ -213,6 +216,8 @@ export function composePlanning(input: {
       problems.push(...planned.value.errors.map((e) => `planning pass: ${e}`))
     }
     throwIfStopping()
+    const watched = await watchQuiet({ uow: input.leadsUow, clock: writes.clock, host })
+    if (!watched.ok) problems.push(`quiet window: ${watched.error.detail}`)
     const admitted = await admissionPass(capacity)
     if (!admitted.ok) problems.push(`admission pass: ${admitted.error.detail}`)
     else problems.push(...admitted.value.notes.map((n) => `admission pass: ${n}`))

@@ -204,9 +204,19 @@ const QuietWindowRow = z
     set_at: z.date(),
     set_by: z.enum(['owner', 'orchestrator', 'owner:hermes']),
     reason: z.string().nullable(),
+    opened_at: z.date().nullable(),
+    quiet_since: z.date().nullable(),
+    ran_at: z.date().nullable(),
+    idle_since: z.date().nullable(),
+    ended_at: z.date().nullable(),
   })
   .transform((r) => ({
     project: r.project,
+    openedAt: r.opened_at,
+    quietSince: r.quiet_since,
+    ranAt: r.ran_at,
+    idleSince: r.idle_since,
+    endedAt: r.ended_at,
     startsAt: r.starts_at,
     endsAt: r.ends_at,
     setAt: r.set_at,
@@ -424,7 +434,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         ),
       }
       const quiet: unknown[] = await tx`
-        SELECT project, starts_at, ends_at, set_at, set_by, reason FROM factory.quiet_window WHERE ends_at > ${now}`
+        SELECT project, starts_at, ends_at, set_at, set_by, reason, opened_at, quiet_since, ran_at, idle_since, ended_at
+        FROM factory.quiet_window WHERE ends_at > ${now}`
       const [window] = quiet.map((raw) => QuietWindowRow.parse(raw))
       return { ...states, quiet: window ?? null }
     },
@@ -435,12 +446,17 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         return
       }
       const { project, startsAt, endsAt, setAt, setBy, reason } = window
+      const { openedAt, quietSince, ranAt, idleSince, endedAt } = window
       await tx`
-        INSERT INTO factory.quiet_window (project, starts_at, ends_at, set_at, set_by, reason)
-        VALUES (${project}, ${startsAt}, ${endsAt}, ${setAt}, ${setBy}, ${reason})
+        INSERT INTO factory.quiet_window
+          (project, starts_at, ends_at, set_at, set_by, reason, opened_at, quiet_since, ran_at, idle_since, ended_at)
+        VALUES (${project}, ${startsAt}, ${endsAt}, ${setAt}, ${setBy}, ${reason},
+          ${openedAt}, ${quietSince}, ${ranAt}, ${idleSince}, ${endedAt})
         ON CONFLICT (id) DO UPDATE
         SET project = EXCLUDED.project, starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
-          set_at = EXCLUDED.set_at, set_by = EXCLUDED.set_by, reason = EXCLUDED.reason`
+          set_at = EXCLUDED.set_at, set_by = EXCLUDED.set_by, reason = EXCLUDED.reason,
+          opened_at = EXCLUDED.opened_at, quiet_since = EXCLUDED.quiet_since, ran_at = EXCLUDED.ran_at,
+          idle_since = EXCLUDED.idle_since, ended_at = EXCLUDED.ended_at`
     },
 
     async setQueueState(project, state, { setAt, setBy, reason, until }) {

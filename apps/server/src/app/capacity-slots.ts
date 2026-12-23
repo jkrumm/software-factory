@@ -149,7 +149,7 @@ async function projectsOf(deps: PlanningDeps) {
 }
 
 /** The project whose repo is `cwd` or contains it (the longest repo wins, so a worktree matches). */
-function ownerIn<P extends { repo: string }>(projects: readonly P[], cwd: string | undefined): P | undefined {
+export function ownerIn<P extends { repo: string }>(projects: readonly P[], cwd: string | undefined): P | undefined {
   if (cwd === undefined) return undefined
   return projects
     .filter((p) => cwd === p.repo || cwd.startsWith(`${p.repo}/`))

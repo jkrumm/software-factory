@@ -44,7 +44,7 @@ import type { SlotView } from '../domains/capacity/slots.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { ownerActorOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
-import { QUIET_LEAD_IN_MS } from '../domains/capacity/quiet-window.ts'
+import { QUIET_LEAD_IN_MS, quietOpening } from '../domains/capacity/quiet-window.ts'
 
 /** The contract's list of reasons and the server's are one list: a reason added on one side fails `tsc` until it is on the other. */
 const queueReasonsMatch: [(typeof QUEUE_REASONS)[number]] extends [QueueReasonKind]
@@ -243,8 +243,10 @@ const statesView = (states: QueueStates, notice: string | null = null): QueueSta
     quiet: states.quiet
       ? {
           project: states.quiet.project,
-          from: states.quiet.startsAt.toISOString(),
+          from: quietOpening(states.quiet).toISOString(),
           until: states.quiet.endsAt.toISOString(),
+          askedFrom: states.quiet.startsAt.toISOString(),
+          endedAt: states.quiet.endedAt?.toISOString() ?? null,
           closedFrom: new Date(states.quiet.startsAt.getTime() - QUIET_LEAD_IN_MS).toISOString(),
           setBy: states.quiet.setBy,
           reason: states.quiet.reason,
@@ -581,7 +583,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
         detail: {
           operationId: 'queue.quiet',
           summary:
-            'set the quiet window of the dev host: from 30 minutes before --at nothing new starts, and for --minutes only one lead of the project runs; --off clears it',
+            'set the quiet window of the dev host: from up to 30 minutes before --at (an ISO time or now) nothing new starts; it opens once the host is quiet, runs one lead of the project for --minutes and ends once the project has nothing running; --off clears it',
         },
       },
     )
