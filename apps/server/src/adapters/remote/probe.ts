@@ -101,6 +101,7 @@ export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
     })
   const busy = cpuBusyPct(lines)
   const swapUsedMib = Math.round((kib('SwapTotal') - kib('SwapFree')) / 1024)
+  const swapTotalMib = Math.round(kib('SwapTotal') / 1024)
   const pressure = (key: string): number | null => {
     const match = /avg10=(\d+(?:\.\d+)?)/.exec(lines.find((l) => l.startsWith(`${key} `)) ?? '')
     return match ? Number(match[1]) : null
@@ -118,6 +119,7 @@ export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
       ioPressure: pressure('psi-io'),
       ...(busy === null ? {} : { cpuBusyPct: busy }),
       ...(Number.isFinite(swapUsedMib) ? { swapUsedMib } : {}),
+      ...(Number.isFinite(swapTotalMib) ? { swapTotalMib } : {}),
     },
     copies,
     steps,

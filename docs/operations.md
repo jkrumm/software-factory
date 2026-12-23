@@ -268,7 +268,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   that host. `mac`, `apple`,
   `secrets` and `services` steps never leave the mini, and a package install (`bun`, `npm`, `pnpm` or `yarn` with `install`, `i`, `ci` or `add` among its words) under `factory slot run` never does: its `node_modules` is not returned. A step runs as the first platform of the host entry's `platform` list that
   its `platforms` names (default: both on the factory's image, `linux/amd64` alone on a repo's own `dockerfile`), so an arm64 machine listing `linux/arm64` first and
-  `linux/amd64` (emulated) second takes every step, and runs the factory's image natively; a slot copy's `node_modules` is dropped when its platform changes.
+  `linux/amd64` (emulated) second takes every step, and runs the factory's image natively; a slot copy's `node_modules` is dropped when its platform changes. A step with `minMemory` goes to no host whose RAM plus swap (the probe's `MemTotal` and `SwapTotal`) is below it, pinned or not: it waits for the mini.
 - **This repo's suites** (`project.yaml` `steps.scenarios` and `steps.e2e`, Issue 9896): `factory slot run --name
   "software-factory scenarios" -- make test-scenarios SHARD=1/3` and `factory slot run --name "software-factory e2e" --
   make e2e E2E_SHARD=1/3` may run on a step host. `make test-scenarios` and `make e2e` called by themselves take the slot
@@ -523,6 +523,8 @@ proves a branch live before it is merged.
 - A rollback past the release that added step platforms: first give each `FACTORY_STEP_HOSTS` entry one `platform` string
   again and remove `steps.<name>.platforms` from every `project.yaml` that names it, then wait for the sync: the old
   release starts on neither.
+- A rollback past the release that added `steps.<name>.minMemory`: first take the key out of every `project.yaml` that
+  names it and wait for the sync: the earlier schema refuses it.
 - A rollback past the release that added `merge`, `accounts` and `rules` to the project file: first take the three keys out
   of every host-local project file and every `project.yaml` that names them, then wait for the sync: the earlier schema
   refuses a stored project that carries them (`StoredProjectFile` is strict).

@@ -1,5 +1,5 @@
 import type { StepPlatform } from '@software-factory/contract'
-import { MINI_ONLY_NEEDS, type ProjectFile } from '@software-factory/contract/project'
+import { MINI_ONLY_NEEDS, type ProjectFile, sizeMib } from '@software-factory/contract/project'
 
 /**
  * A step host: a machine beside the mini that runs declared steps (docs/architecture.md "Steps off the mini"). The list is
@@ -102,6 +102,7 @@ export interface StepRule {
   needs: readonly string[]
   remote?: boolean | undefined
   dockerfile?: string | undefined
+  minMemory?: string | undefined
   /** set by `unnamedStep`: the file does not name the step, and its `browser` need is taken from the other steps */
   unnamed?: boolean | undefined
   /** a typed run of several targets whose steps name different images: no one image runs it */
@@ -159,6 +160,8 @@ export function stepRuleOf(
   const [first = unnamedStep(steps)] = rules
   const images = new Set(rules.map((r) => r.dockerfile))
   const { remote: _, ...rule } = first
+  // of the targets' stated sizes, the largest: one host runs them all
+  const [largest] = rules.flatMap((r) => r.minMemory ?? []).sort((a, b) => (sizeMib(b) ?? 0) - (sizeMib(a) ?? 0))
   return {
     ...rule,
     needs: [...new Set(rules.flatMap((r) => r.needs))],
@@ -167,6 +170,7 @@ export function stepRuleOf(
     returns: [...new Set(rules.flatMap((r) => r.returns ?? []))],
     ...(rules.some((r) => r.remote === false) ? { remote: false } : {}),
     ...(images.size > 1 ? { mixedImages: true } : {}),
+    ...(largest === undefined ? {} : { minMemory: largest }),
   }
 }
 

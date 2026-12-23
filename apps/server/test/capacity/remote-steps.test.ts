@@ -47,6 +47,7 @@ const PROJECT = {
     e2e: { make: 'e2e', needs: ['network'], remote: true },
     lint: { make: 'lint', remote: false },
     sim: { make: 'sim', needs: ['apple'] },
+    big: { make: 'big', remote: true, bun: '1.4.3', minMemory: '32GiB' },
   },
 }
 
@@ -113,6 +114,14 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       ['c', 'vps'],
       ['held', null],
     ])
+  })
+
+  test('a step stating more memory than the host has stays on the mini, however much is free there', async () => {
+    expect(value(await step('p big'))).toMatchObject({ granted: true, host: 'mini' })
+    value(await giveSlotBack(deps(), 'c'))
+    // swap counts beside RAM
+    probed = answer({ swapTotalMib: 9000 })
+    expect(value(await step('p big'))).toMatchObject({ granted: true, host: 'vps' })
   })
 
   test('a step found among the words of a typed label goes on trial as <project> <step>, never as remote: true', async () => {

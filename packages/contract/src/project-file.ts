@@ -238,6 +238,17 @@ const Step = z
           STEPS,
         ),
       ),
+    // no schema default, like `platforms`
+    minMemory: z
+      .string()
+      .regex(/^(\d+(?:\.\d+)?)(MiB|GiB)$/, 'a size like 8GiB or 512MiB')
+      .optional()
+      .meta(
+        about(
+          "the least memory, RAM plus swap, a step host needs for the step (`8GiB`): a smaller one never takes it. For a step that asks for more than it uses (a large `mmap`) and so fails on a small host; the step's learned peak says what it uses",
+          STEPS,
+        ),
+      ),
     dockerfile: RepoPath.optional().meta(
       about(
         "the repo's own image for the step off the mini (a Dockerfile in the repo, built on the step host once per content); unset: the factory's (Ubuntu 24.04, git, jq, make, shellcheck, Node, bun and the PostgreSQL server binaries). Required for `needs: [browser]` off the mini",
@@ -338,6 +349,12 @@ const DOCUMENT_SIZE = /^(\d+(?:\.\d+)?)(KiB|MiB)$/
 const TRACKED_PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))[^\\]+$/
 const THROUGHPUT = 'the throughput loop (apps/server/src/app/loops/throughput.ts)'
 
+/** A `SIZE` in MiB; null: none stated. */
+export const sizeMib = (size: string | undefined): number | null => {
+  const match = size === undefined ? null : SIZE.exec(size)
+  return match ? Number(match[1]) * (match[2] === 'GiB' ? 1024 : 1) : null
+}
+
 const Budgets = z.strictObject({
   fast: Duration({ min: 1000 }, 'a duration like 90s or 2m')
     .optional()
@@ -405,12 +422,11 @@ export function budgetsOf(project: Pick<ProjectFile, 'budgets' | 'checks'>): {
   failShare: number | null
 } {
   const { fast, peak, fail } = project.budgets
-  const size = peak === undefined ? null : SIZE.exec(peak)
   const share = fail === undefined ? null : PERCENT.exec(fail)
   return {
     fastTarget: (project.checks?.fast ?? 'make check').split(' ').at(-1) ?? 'check',
     fastMs: fast === undefined ? null : (durationMs(fast) ?? null),
-    peakMib: size ? Number(size[1]) * (size[2] === 'GiB' ? 1024 : 1) : null,
+    peakMib: sizeMib(peak),
     failShare: share ? Number(share[1]) / 100 : null,
   }
 }
