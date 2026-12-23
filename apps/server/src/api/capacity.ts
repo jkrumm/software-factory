@@ -114,6 +114,7 @@ export interface CapacityApi {
     stays: string | undefined
     hostTool: boolean | undefined
     repoBun: string | null | undefined
+    branch: string | undefined
     pin: StepHost | undefined
     notOn: readonly StepHost[] | undefined
     runningOn: { host: StepHost; slot: number } | undefined
@@ -572,6 +573,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
           pin: body.pin,
           notOn: body.notOn,
           runningOn: body.runningOn,
+          branch: body.branch,
         })
         return touched.ok ? status(200, slotView(touched.value)) : status(503, unavailable(touched.error))
       },

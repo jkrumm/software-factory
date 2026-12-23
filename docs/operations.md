@@ -329,17 +329,21 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `placement_fault`, never `disagreed`.
 - **Trial** (`kernel/remote-bench.ts` `standingOf`, issue 4653): a step of an admitted project (named in `project.yaml` or not: a step it does not name has no declared need, except `browser` where another of its steps has one: the factory's image has no browser, so it stays on the mini) whose needs hold none of `mac`, `apple`,
   `secrets`, `services` and whose `project.yaml` entry does not say `remote: false` may try a step host without declaring `remote: true`. It is
-  *proven* with two green runs off the mini since its last disagreement (a declared step is proven by its word). Until then it is *on trial*:
+  *proven* with two green runs off the mini since its last repo-wide disagreement (a declared step is proven by its word). Until then it is *on trial*:
   it goes off the mini only while the mini makes it wait (never to a free mini slot), to a host with nothing else running, and not while a proven
-  step waits in the mini's line. A red off the mini reruns on the mini and benches as below; a learned step with three disagreements within a
-  week is *mini-only* for 30 days (any host), and a signal to the repo names the failing test (else the command and the end of its output).
+  step waits in the mini's line. A red off the mini reruns on the mini and benches as below; a learned step with three repo-wide disagreements within a
+  week (**Bench**, below) is *mini-only* for 30 days (any host), and a signal to the repo names the failing test (else the command and the end of its output).
   A learned step that writes files (any file in its worktree outside `node_modules`, `.git`, `.cache`, `.turbo`, `*.tsbuildinfo`, `.eslintcache`) on a host
   goes green there with nothing on the mini, so its run is repeated on the mini at once and the step is *mini-only* for 30 days (`disagreement.wrote`
   names the files, no signal is filed); `remote: true` is the project's word that nothing later reads them. A learned step that is red there with a failed name lookup in its output, in a container with no network, is *mini-only* the same way once its mini run is green (`disagreement.offline` keeps the line, no signal): a browser download or a call to a running host needs `needs: [network]`. A declared step is never held for 30 days, only benched. The mini's result stays the one that counts. `factory read capacity-loop` lists each
   step of the admitted projects (and every other name that ran in the window; one whose newest run was never weighed for a host reads mini-only with that run's reason) as `stepStandings`: proven, trial, benched or mini-only, with why. The step's tree match against green mini runs
   is not checked: the mini's runs do not record a tree, so two green runs off the mini stand for it.
-- **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only, for an hour, doubling up to seven days; the first green
-  run there halves it. A hold ends with the image it judged: a red on the factory's image records its revision
+- **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only. One on a branch other than
+  `master` or `main`, with no red on another branch (any host) in the week before it, holds runs of **that branch only** for
+  an hour (issue 9888: most such reds are the branch's own change). A second branch's red within the week, one on the default
+  branch, one whose row has no branch, or a run that wrote files or wanted the network is **repo-wide**: every branch is held
+  for an hour, doubling up to seven days, and only these count for the doubling, the mini-only hold and the reset of a learned
+  step's green runs; the first green run there halves it. A hold ends with the image it judged: a red on the factory's image records its revision
   (`disagreement.imageRevision`), and after `STEP_IMAGE_REVISION` is bumped it benches nothing and counts for no mini-only
   hold (a learned step goes back on trial). A red on a repo's own Dockerfile records none and ends by time only, as does a
   hold for written files.
