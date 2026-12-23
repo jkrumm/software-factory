@@ -143,7 +143,8 @@ triage outcome (`docs/language.md`).
   within its repeat window (24 h, or `LoopFinding.repeatWindowMs`) counts a repeat; else it files anew. Other signals that clearly overlap an
   open Issue's title amend it. One that states its own `acceptance:` and matches an Issue whose lead has started
   (`attempt` above 0) files its own Issue `after` that one instead (source `signal`). Otherwise `factory-triage` sees the open and day-recent Issues and answers amend, "already settled", or
-  neither. `POST /signals` waits for it at most `triageWaitMs` (8 s). A retro lead's finding (`--subject`) is a loop finding of loop `retro`: it passes the finder gate before intake and is matched by its key;
+  neither. A `down` alert (checks, deploy, Kuma) is shown open Issues only: no closed Issue covers it, so it files anew, its `before` naming
+  the subject's earlier Issues, unless an open Issue takes it or the quiet after a close without a change holds it. `POST /signals` waits for it at most `triageWaitMs` (8 s). A retro lead's finding (`--subject`) is a loop finding of loop `retro`: it passes the finder gate before intake and is matched by its key;
   `Drill: <case> failed` joins only an open Issue of its case. An agent's signal that names a CI run (`/actions/runs/<id>` or `run <id>`) an open
   checks Issue carries in an alert's `url` is a note on that Issue, acceptance or not (`coveringRun`), and the workflow is not asked.
 - **Follows.** A lead's signal that files a new Issue writes a `follows` edge (source `signal`, actor `lead`) to the lead's Issue and

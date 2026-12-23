@@ -17,6 +17,7 @@ import {
   triaged,
   type IntakeDeps,
   type Ledger,
+  MAX_DISMISS_REASON,
 } from './intake-kit.ts'
 import { type Alerts } from './intake-alerts.ts'
 
@@ -24,7 +25,16 @@ import { type Alerts } from './intake-alerts.ts'
 export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Alerts }) {
   const { uow, clock, ids, settings } = d.deps
   const { note, store } = d.ledger
-  const { fileNew, coveredBy } = d.alerts
+  const { fileNew } = d.alerts
+
+  /** The workflow found the ask already covered by a recently closed Issue: stored dismissed by triage, nothing filed. */
+  async function coveredBy(s: Stores, r: Received, decision: Decision): Out<Triaged> {
+    const id = decision.settled as IssueId
+    const head = `already covered by ${id}`
+    const reason = (decision.reason ? `${head} — ${decision.reason}` : head).slice(0, MAX_DISMISS_REASON)
+    const stored = await store(s, r, null, 'dismissed', null, { reason, by: 'triage', at: clock.now() })
+    return ok(triaged('dropped', 'settled', null, stored, head))
+  }
 
   /** A signal whose fingerprint an Issue still carries: not closed, or filed in the window. */
   async function repeatIn(
@@ -128,7 +138,7 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
           )
         : null
     if (repeat) return repeat
-    if (decision.settled) return coveredBy(s, r, decision, null)
+    if (decision.settled) return coveredBy(s, r, decision)
     // A lead at work reads a note as data and cannot tell whether new acceptance lines are its own: they are filed apart.
     let blocker: IssueId | null = null
     if (decision.amend) {

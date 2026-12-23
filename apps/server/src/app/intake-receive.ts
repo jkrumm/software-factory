@@ -69,29 +69,39 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
   }
 
   /**
-   * The workflow's call, outside any transaction: the open Issues and those closed in the last day; null when it did not answer.
+   * The workflow's call, outside any transaction: the open Issues and, for a `request`, those closed in the last day; null when
+   * it did not answer. An `alert` is shown none: a red that comes after a close is its own fault until a lead has looked.
    * A cancelled Issue is never shown (`closedSince`), and a settled verdict naming an Issue that was not shown files anew.
    */
-  async function askTriage(signal: Signal, open: readonly OpenIssue[]): Promise<Decision | null> {
-    const closed = signal.repo
-      ? await deps.openIssues.closedSince(signal.repo, new Date(clock.now().getTime() - SETTLED_WINDOW_MS), MAX_SETTLED)
-      : ok<ClosedIssue[]>([])
+  async function askTriage(
+    signal: Signal,
+    open: readonly OpenIssue[],
+    asked: 'request' | 'alert',
+  ): Promise<Decision | null> {
+    const closed =
+      asked === 'request' && signal.repo
+        ? await deps.openIssues.closedSince(
+            signal.repo,
+            new Date(clock.now().getTime() - SETTLED_WINDOW_MS),
+            MAX_SETTLED,
+          )
+        : ok<ClosedIssue[]>([])
     // A closed bump of another version covers nothing: the ask names a version the closed Issue does not.
     const settled = closed.ok ? closed.value.filter((issue) => sameVersions(signal.title, issue.title)) : []
     // An open one of another version is no candidate either, whichever road asked.
     const candidates = open.filter((issue) => sameVersions(signal.title, issue.title))
     if (candidates.length === 0 && settled.length === 0) return null
-    const asked = await withinWait(deps.triage.amendOrNew({ signal, candidates, settled }), settings.triageWaitMs)
-    if (!asked?.ok) return null
-    const { settled: covers, ...rest } = asked.value
+    const answer = await withinWait(deps.triage.amendOrNew({ signal, candidates, settled }), settings.triageWaitMs)
+    if (!answer?.ok) return null
+    const { settled: covers, ...rest } = answer.value
     // An answer that names an Issue it was not shown files anew, as the adapter does for the same refusal.
-    return covers && !settled.some((issue) => issue.id === covers) ? { ...rest, amend: null } : asked.value
+    return covers && !settled.some((issue) => issue.id === covers) ? { ...rest, amend: null } : answer.value
   }
 
   /**
    * A `down` that no fingerprint-free road already handles (a replayed event, a subject with an open Issue or one
    * quiet after a close without a change, an open incident of its host, an open Issue of its check's workflow) goes to
-   * the triage workflow, which may amend an open Issue or call it already covered.
+   * the triage workflow, which may amend an open Issue; a closed one never covers it.
    */
   async function decideDown(
     r: Received,
@@ -119,7 +129,7 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
     if (!open.ok) return open
     // The version filter runs before the cap, so the cap counts only the open Issues that agree on the version.
     const agreeing = open.value.filter((issue) => sameVersions(signal.title, issue.title))
-    return ok((await askTriage(signal, agreeing.slice(0, MAX_OPEN_SHOWN))) ?? undefined)
+    return ok((await askTriage(signal, agreeing.slice(0, MAX_OPEN_SHOWN), 'alert')) ?? undefined)
   }
 
   /** Whether an agent's signal comes from the lead of an Issue of a project the factory knows: the Issue's own repo is its source. */
@@ -228,7 +238,7 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
           .slice(0, MAX_OPEN_SHOWN)
           .map((entry) => entry.issue)
         // An unanswered workflow files anew: a duplicate costs a note, a lost request costs the work.
-        decision = (await askTriage(signal, ordered)) ?? decision
+        decision = (await askTriage(signal, ordered, 'request')) ?? decision
       }
     }
     const notBefore = await holdOf(signal)
