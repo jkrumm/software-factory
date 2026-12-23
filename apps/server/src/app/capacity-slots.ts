@@ -11,6 +11,7 @@ import {
   namedProjectOf,
   SAMPLE_MAX_AGE_MS,
   stepKindOf,
+  declaredMakeStep,
   looseStepName,
   stepNameOf,
   stepPrior,
@@ -90,7 +91,7 @@ import {
   type Waited,
   WAITER_TTL_MS,
 } from '../domains/capacity/slots.ts'
-import { type RemoteGrant, STEP_PLATFORMS } from '@software-factory/contract'
+import { type MakeCall, type RemoteGrant, STEP_PLATFORMS } from '@software-factory/contract'
 import { DEFAULT_SLOT_RUN_MS, durationMs, type ProjectFile } from '@software-factory/contract/project'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
@@ -117,6 +118,17 @@ function declaredFor(
 ): ProjectFile['steps'] {
   const held = ownerIn(projects, cwd ?? undefined)
   return namedProjectOf(projects, name, cwd, held) ? {} : (held?.project.steps ?? {})
+}
+
+/** A `make <target>` call of a declared step goes by that step's name from here on, whatever its label (`declaredMakeStep`). */
+function namedByMake<T extends { name: string; cwd?: string | undefined; make?: MakeCall | undefined }>(
+  projects: readonly { repo: string; name: string; project: ProjectFile }[],
+  input: T,
+): T {
+  const owner = ownerIn(projects, input.cwd)
+  const declared = declaredFor(projects, input.name, input.cwd)
+  const step = declaredMakeStep(input.name, input.cwd, owner?.name, declared, input.make)
+  return step === undefined ? input : { ...input, name: step }
 }
 
 async function projectsOf(deps: PlanningDeps) {
@@ -283,9 +295,10 @@ const away = (row: SlotRow): boolean => isStepHost(row.host)
  */
 export async function touchSlot(
   deps: SlotDeps,
-  input: {
+  request: {
     id: string
     name: string
+    make?: MakeCall | undefined
     cwd?: string | undefined
     limitMs?: number | undefined
     rssMib?: number | undefined
@@ -301,6 +314,7 @@ export async function touchSlot(
   },
 ): Promise<Result<SlotGrant, PortError>> {
   const projects = await projectsOf(deps)
+  const input = namedByMake(projects, request)
   const runMs = runLimitMs(projects, input)
   const [ram, load] = await Promise.all([deps.host.ramMib(), deps.host.load()])
   const ramMib = ram.ok ? ram.value : null
@@ -1205,11 +1219,11 @@ function miniOnlySignal(input: {
  */
 export async function recordStepCost(
   deps: PlanningDeps,
-  input: Omit<StepCostRow, 'at' | 'repo' | 'cwd'> & { cwd?: string | undefined },
+  input: Omit<StepCostRow, 'at' | 'repo' | 'cwd'> & { cwd?: string | undefined; make?: MakeCall | undefined },
   file?: SignalFiler,
 ): Promise<Result<true, PortError>> {
-  const { cwd, commit, branch, dirty, ...measured } = input
   const projects = await projectsOf(deps)
+  const { cwd, commit, branch, dirty, make: _, ...measured } = namedByMake(projects, input)
   const held = ownerIn(projects, cwd)
   const owner = stepOwnerIn(projects, measured.name, cwd)
   const repo = owner?.repo ?? null

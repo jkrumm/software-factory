@@ -5,6 +5,7 @@ import { join, relative, resolve } from 'node:path'
 import { send } from '@software-factory/client'
 import {
   DEFAULT_SLOT_RUN_MS,
+  MakeCall,
   type RemoteGrant,
   Slot,
   type StepCost,
@@ -505,6 +506,32 @@ export function unnamedStep(program: string, args: readonly string[]): string {
   return targets.length === 0 ? 'make' : `make ${targets.join('+')}`
 }
 
+/** A make target or a variable assignment as typed: what a call that is one declared step is made of. */
+const MAKE_TARGET = /^[\w.%+/:][\w.%+/:-]*$/
+const MAKE_ASSIGNMENT = /^([A-Za-z_]\w*)=/
+
+/**
+ * The call `make <target>` with variable assignments at most, nothing else: no flag, no second target, no shell, no `-C`.
+ * Said to the server, which runs it as the declared step of that target whatever the label says. Null for any other command:
+ * a guess would run another command's step off the mini and lose its files.
+ */
+export function makeCallOf(command: readonly string[]): MakeCall | null {
+  const [program, ...args] = command
+  if (program !== 'make') return null
+  const targets: string[] = []
+  const vars: string[] = []
+  for (const word of args) {
+    const assigned = MAKE_ASSIGNMENT.exec(word)?.[1]
+    if (assigned !== undefined) vars.push(assigned)
+    else if (MAKE_TARGET.test(word)) targets.push(word)
+    else return null
+  }
+  const [target, ...others] = targets
+  if (target === undefined || others.length > 0) return null
+  const parsed = MakeCall.safeParse({ target, vars })
+  return parsed.success ? parsed.data : null
+}
+
 /**
  * `factory slot run [--name <label>] -- <cmd> [args…]`: takes one of the host's test slots from the server, runs the
  * command with this process's own stdin, stdout and stderr, renews the lease while it runs and gives the slot back when
@@ -574,6 +601,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   // a redirect of the whole command is done here from what streams back, so its target is no path the step needs
   const { command: travelling, redirect, kept } = splitRedirect(portableShell(byName))
   const installs = installsDependencies(command)
+  const make = makeCallOf(byName) ?? undefined
   const repoRoot = cwd === undefined ? null : await git(cwd, ['rev-parse', '--show-toplevel'])
   const outside = namesAbsolutePath(travelling) ? pathOutside(travelling, repoRoot) : null
   if (outside !== null && pin !== undefined && pin !== 'mini')
@@ -595,6 +623,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       path,
       body: {
         name,
+        make,
         cwd,
         limitMs: envLimit,
         rssMib: meter?.rssMib ?? undefined,
@@ -1068,6 +1097,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         token,
         cost: {
           name: quickHeld ? `${name.slice(0, MAX_SLOT_NAME - QUICK_SUFFIX.length)}${QUICK_SUFFIX}` : name,
+          make,
           ...(cwd === undefined ? {} : { cwd }),
           ...(quickHeld ? { quick: true } : {}),
           peakRssMib: meter.peakRssMib,

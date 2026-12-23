@@ -340,9 +340,21 @@ export const RemoteGrant = z
   .meta({ id: 'RemoteGrant' })
 export type RemoteGrant = z.infer<typeof RemoteGrant>
 
+/**
+ * The call the command makes when the whole of it is `make <target>`, with variable assignments at most: the target and
+ * the assigned names. Absent for any other command.
+ */
+export const MakeCall = z.object({
+  target: z.string().min(1).max(200),
+  vars: z.array(z.string().min(1).max(200)).max(50),
+})
+export type MakeCall = z.infer<typeof MakeCall>
+
 export const SlotBody = z
   .object({
     name: z.string().min(1).max(200),
+    /** a `make <target>` call: under a typed label it runs as the declared step of that target (`declaredMakeStep`) */
+    make: MakeCall.optional(),
     cwd: z.string().min(1).max(4096).optional(),
     limitMs: z
       .number()
@@ -496,6 +508,8 @@ export type StepPhases = z.infer<typeof StepPhases>
 export const StepCost = z
   .object({
     name: z.string().min(1).max(200),
+    /** as on `SlotBody`: the run is stored under the declared step it was placed as */
+    make: MakeCall.optional(),
     cwd: z.string().min(1).max(4096).optional(),
     peakRssMib: z.number().int().min(0).nullable(),
     cpuSeconds: z.number().min(0).nullable(),

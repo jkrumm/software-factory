@@ -1,4 +1,5 @@
 import {
+  type MakeCall,
   AccountModeAnswer,
   AwayLetterQuery,
   AwayLetterView,
@@ -103,6 +104,7 @@ export interface CapacityApi {
   touchSlot(input: {
     id: string
     name: string
+    make: MakeCall | undefined
     cwd: string | undefined
     limitMs: number | undefined
     rssMib: number | undefined
@@ -557,6 +559,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
         const touched = await api.touchSlot({
           id: params.id,
           name: body.name,
+          make: body.make,
           cwd: body.cwd,
           limitMs: body.limitMs,
           rssMib: body.rssMib,

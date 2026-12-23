@@ -160,6 +160,30 @@ export const looseStepName = (
 ): boolean =>
   !!cwd && !!project && stepNameOf(name, cwd, project, declared) !== exactStepName(name, cwd, project, declared)
 
+/**
+ * The name a `make <target>` call takes as the declared step of that target, in full (`remote`, `returns`, `vars` and its
+ * ledger): the step the label names when that step's make target is the one called, or, where the label names none, the one
+ * declared step with it. Every assigned variable is one the step names. Undefined: the call is judged by its label alone.
+ */
+export function declaredMakeStep(
+  name: string,
+  cwd: string | null | undefined,
+  project: string | null | undefined,
+  declared: Readonly<Record<string, { make?: string | undefined; vars?: readonly string[] | undefined }>>,
+  make: { target: string; vars: readonly string[] } | undefined,
+): string | undefined {
+  if (!make || !cwd || !project) return undefined
+  const quick = name.endsWith(QUICK) ? QUICK : ''
+  const read = stepNameOf(name, cwd, project, declared)
+  const labelled = read.startsWith(`${project} `) ? read.slice(project.length + 1, read.length - quick.length) : ''
+  const runs = (step: string): boolean => (declared[step]?.make ?? step) === make.target
+  const matching = Object.hasOwn(declared, labelled) ? [labelled].filter(runs) : Object.keys(declared).filter(runs)
+  const [step, ...others] = matching
+  if (step === undefined || others.length > 0) return undefined
+  const named = declared[step]?.vars ?? []
+  return make.vars.every((variable) => named.includes(variable)) ? `${project} ${step}${quick}` : undefined
+}
+
 /** A project's declared steps as far as a name needs them. */
 type DeclaredSteps = Readonly<Record<string, { make?: string | undefined }>>
 

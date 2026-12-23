@@ -113,7 +113,9 @@ factory never edits another repo's file. The server also serves the schema it pa
   A work repo's lead also gets `GH_CONFIG_DIR` from the host's `FACTORY_GH_CONFIG_DIR_WORK`, so `gh` and `factory land`
   run as the work account; a `GH_CONFIG_DIR` of the project's own `env` wins.
 - **`steps`**: one entry per step the Makefile runs through `factory slot run --name "<project> <step>"`, keyed by
-  `<step>`: `{ make: test, needs: [git], remote: true, carry: [packages/x/dist] }`. `remote: true` lets the factory run
+  `<step>`. A lead's own label runs as the step in full where the whole command is `make <target>` with that step's
+  target and only assignments named in its `vars`; any other command under it is learned and never taken as `remote: true`.
+  Entry: `{ make: test, needs: [git], remote: true, carry: [packages/x/dist] }`. `remote: true` lets the factory run
   the step on its Linux step host first, even with a mini slot free: it stays on the mini only when no host has room, or its
   own runs of the last 7 days show the host more than a fifth slower, or more than 3 times while a queued Issue waits for the
   mini (median run, tree sync included, from at least 5 runs there; with fewer the host is tried); with the mini's line long, the host also takes it when that ends it sooner. A step that says nothing about `remote` and has
