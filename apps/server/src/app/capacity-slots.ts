@@ -70,6 +70,7 @@ import {
   type StepHostConfig,
   stayReason,
   stepRuleOf,
+  isAppleStep,
   typedTargets,
   stepRootOf,
 } from '../kernel/step-hosts.ts'
@@ -94,7 +95,13 @@ import {
   type Waited,
   WAITER_TTL_MS,
 } from '../domains/capacity/slots.ts'
-import { type MakeCall, type RemoteGrant, STEP_PLATFORMS } from '@software-factory/contract'
+import {
+  type GreenStep,
+  type GreenStepBody,
+  type MakeCall,
+  type RemoteGrant,
+  STEP_PLATFORMS,
+} from '@software-factory/contract'
 import { DEFAULT_SLOT_RUN_MS, durationMs, type ProjectFile } from '@software-factory/contract/project'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
@@ -145,6 +152,42 @@ function ownerIn<P extends { repo: string }>(projects: readonly P[], cwd: string
   return projects
     .filter((p) => cwd === p.repo || cwd.startsWith(`${p.repo}/`))
     .sort((a, b) => b.repo.length - a.repo.length)[0]
+}
+
+/** How long a green run answers for the same command on the same tree. */
+const GREEN_ANSWERS_MS = 24 * 3_600_000
+
+/** What a step reads that no tree holds: a run of it says nothing about the next one. */
+const OUTSIDE_THE_TREE: readonly string[] = ['mac', 'apple', 'secrets', 'services', 'network']
+
+/**
+ * The run that already proved this call: the newest of the same step, command, directory and tree within a day, if it was
+ * green. Null for a step that reads more than the tree (a need above, a git-ignored path it carries).
+ */
+export async function greenStep(deps: PlanningDeps, input: GreenStepBody): Promise<Result<GreenStep, PortError>> {
+  const projects = await projectsOf(deps)
+  const { cwd, name: label } = namedByMake(projects, input)
+  const owner = stepOwnerIn(projects, label, cwd)
+  const name = stepNameOf(label, cwd, owner?.name, declaredFor(projects, label, cwd))
+  const rule = owner && stepRuleOf(owner.name, owner.project.steps, name.replace(/ quick$/, ''))
+  if (cwd === undefined || isAppleStep(name) || rule?.needs.some((need) => OUTSIDE_THE_TREE.includes(need)))
+    return ok({ green: null })
+  if (rule?.carry.length) return ok({ green: null })
+  const returns = rule?.returns ?? []
+  return deps.uow.run(async ({ capacity }) => {
+    const since = new Date(deps.clock.now().getTime() - GREEN_ANSWERS_MS)
+    const run = await capacity.latestRunOn({ name, cwd, commandKey: input.commandKey, tree: input.tree, since })
+    const answer: GreenStep = {
+      green:
+        run === null || run.exitCode !== 0 ? null : { run: run.id, at: run.at.toISOString(), host: run.host, returns },
+    }
+    return ok(answer)
+  })
+}
+
+/** Counts a call answered instead of run. */
+export async function recordStepAnswer(deps: PlanningDeps, run: number): Promise<Result<boolean, PortError>> {
+  return deps.uow.run(async ({ capacity }) => ok(await capacity.recordStepAnswer(run, deps.clock.now())))
 }
 
 /** Only the runs of the last two weeks size a step that has none of its own. */

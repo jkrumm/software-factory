@@ -24,6 +24,9 @@ import {
   SlotBody,
   SlotRelease,
   StepCost,
+  GreenStep,
+  GreenStepBody,
+  StepAnswerBody,
   type StepHost,
   type AccountMode,
 } from '@software-factory/contract'
@@ -122,6 +125,8 @@ export interface CapacityApi {
   }): Promise<Result<SlotView & { remote: RemoteGrant | null }, PortError>>
   giveSlotBack(id: string): Promise<Result<boolean, PortError>>
   recordStepCost(cost: StepCost): Promise<Result<true, PortError>>
+  greenStep(input: GreenStepBody): Promise<Result<GreenStep, PortError>>
+  recordStepAnswer(run: number): Promise<Result<boolean, PortError>>
   recordMergeWindow(window: {
     project: string
     cwd?: string | undefined
@@ -615,6 +620,34 @@ export const capacityRoutes = (api?: CapacityApi) => {
         body: StepCost,
         response: { 200: SlotRelease, ...errorResponses(400, 503) },
         detail: { hide: true, operationId: 'slots.cost' },
+      },
+    )
+    .post(
+      '/slots/green',
+      async ({ body, status }) => {
+        if (!api) return status(503, unbound)
+        const found = await api.greenStep(body)
+        return found.ok ? status(200, GreenStep.parse(found.value)) : status(503, unavailable(found.error))
+      },
+      {
+        body: GreenStepBody,
+        response: { 200: GreenStep, ...errorResponses(400, 503) },
+        detail: { hide: true, operationId: 'slots.green' },
+      },
+    )
+    .post(
+      '/slots/answered',
+      async ({ body, status }) => {
+        if (!api) return status(503, unbound)
+        const recorded = await api.recordStepAnswer(body.run)
+        return recorded.ok
+          ? status(200, SlotRelease.parse({ released: recorded.value }))
+          : status(503, unavailable(recorded.error))
+      },
+      {
+        body: StepAnswerBody,
+        response: { 200: SlotRelease, ...errorResponses(400, 503) },
+        detail: { hide: true, operationId: 'slots.answered' },
       },
     )
     .post(

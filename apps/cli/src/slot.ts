@@ -37,6 +37,7 @@ import {
   worktreeTree,
 } from './remote-step.ts'
 import { splitRedirect } from './redirect.ts'
+import { answeredByGreen, commandKeyOf } from './green.ts'
 import { restartPatience } from './restart-wait.ts'
 
 /** How long a caller waits for a slot before it gives up with `EX_TEMPFAIL` (`FACTORY_SLOT_WAIT_MS`). */
@@ -65,7 +66,7 @@ const QUICK_HINT = `a run of a few test files need not queue: \`factory slot run
 const QUICK_SUFFIX = ' quick'
 /** The name of an Apple step (`<repo>-apple`, `<project> apple`): the server's `exclusiveStepOf`. */
 const APPLE_STEP = /(^|[\s-])apple$/
-const SLOT_USAGE = 'usage: slot run [--quick] [--name <label>] -- <cmd> [args…]'
+const SLOT_USAGE = 'usage: slot run [--quick] [--again] [--name <label>] -- <cmd> [args…]'
 /** The longest run limit the server takes. */
 const MAX_RUN_LIMIT_MS = 24 * 3_600_000
 /** How often the grace wait looks whether the group has ended. */
@@ -535,7 +536,7 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
 }
 
 /**
- * `factory slot run [--name <label>] -- <cmd> [args…]`: takes one of the host's test slots from the server, runs the
+ * `factory slot run [--again] [--name <label>] -- <cmd> [args…]`: takes one of the host's test slots from the server, runs the
  * command with this process's own stdin, stdout and stderr, renews the lease while it runs and gives the slot back when
  * it ends or this process is told to stop. The exit code is the command's. **An outage never opens the gate for everyone
  * at once.** A server that does not answer is waited for first, as every CLI call waits out a restart (90 s,
@@ -552,8 +553,13 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * count; `FACTORY_SLOT_MEMORY_MIB`, 16 GiB) is stopped the same way and exits 137.
  * `quick` (`--quick`) takes the quick lane's one place instead of a test slot: no line, no server grant, a run limit of
  * 2 min, and a cost recorded as the step `<name> quick` so the full step's learned size stays its own.
+ * **A step already green on the same tree answers at once:** the same step, command, environment and directory on the
+ * same tree as a green run of the last day prints one line naming that run and exits 0 with no slot. `--again` runs it.
  */
-async function slotRun(input: { name?: string; quick: boolean; command: string[] }, io: Io): Promise<number> {
+async function slotRun(
+  input: { name?: string; quick: boolean; again: boolean; command: string[] },
+  io: Io,
+): Promise<number> {
   const [program, ...args] = input.command
   if (!program) throw usage(SLOT_USAGE)
   // Inside a slot already (the whole `make check` runs in one): the steps below it are that slot's, they do not queue again.
@@ -628,6 +634,36 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     if (installs) return 'an install writes node_modules into its tree, which a step host does not return'
     if (io.env.FACTORY_SLOT_REMOTE === '0') return 'the call sets FACTORY_SLOT_REMOTE=0'
     return miniOnly ? offWhy : null
+  }
+  const recordedName = quick ? `${name.slice(0, MAX_SLOT_NAME - QUICK_SUFFIX.length)}${QUICK_SUFFIX}` : name
+  // only a call the worktree's tree fully describes is answered by an earlier run, or answers a later one
+  const answerable =
+    cwd !== undefined &&
+    repoRoot !== null &&
+    outside === null &&
+    url === null &&
+    redirect === null &&
+    kept === null &&
+    pin === undefined &&
+    !installs &&
+    !APPLE_STEP.test(name)
+  const commandKey = answerable ? commandKeyOf(command, io.env) : undefined
+  const treeNowOf = async (): Promise<string | null> => (answerable ? treeOf(cwd, [], [], io.env) : null)
+  if (commandKey !== undefined && !input.again && cwd !== undefined && repoRoot !== null) {
+    const tree = await treeNowOf()
+    const answered =
+      tree === null
+        ? null
+        : await answeredByGreen({ base, token, name: recordedName, make, cwd, root: repoRoot, tree, commandKey })
+    if (answered !== null) {
+      io.err(answered)
+      return 0
+    }
+  }
+  /** what a finished run records to answer by: a red stops the answering, a green answers only if it left the tree as it was */
+  const provedBy = async (tree: string | null, exitCode: number): Promise<{ tree?: string; commandKey?: string }> => {
+    if (tree === null || commandKey === undefined) return {}
+    return exitCode === 0 && (await treeNowOf()) !== tree ? { tree } : { tree, commandKey }
   }
   const ask = async (): Promise<Asked> => {
     const answer = await send({
@@ -803,12 +839,16 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
       const exitCode = limited ? EX_RUN_LIMIT : result.exitCode
       if (exitCode === 137 && !stopped)
         io.err(`factory: the step reached its memory ceiling of ${input.grant.memoryMib} MiB on ${label} (exit 137)\n`)
+      // a learned step that wrote files off the mini is not proven by that run: the mini runs it again
+      const unproven = exitCode === 0 && input.grant.learned === true && (result.wrote ?? []).length > 0
+      const proved = unproven ? {} : await provedBy(result.tree, exitCode)
       await reportCost({
         base,
         path,
         token,
         cost: {
           name,
+          make,
           cwd: input.cwd,
           peakRssMib: result.peakRssMib,
           cpuSeconds: result.cpuSeconds,
@@ -817,6 +857,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           exitCode,
           host: input.host,
           ...(result.tree === null ? {} : { tree: result.tree }),
+          ...proved,
           ...(result.phases === undefined ? {} : { phases: result.phases }),
           ...code,
           ...(tests.length === 0 ? {} : { tests }),
@@ -960,8 +1001,11 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     let code: Awaited<ReturnType<typeof codeOf>> = {}
     // the tree a confirm run starts on: its red is a disagreement only if this run saw that same tree (see the cost below)
     let startTree: string | null = null
+    // the tree the run is recorded on, read before the command (a step writes files)
+    let ranTree: string | null = null
     if (measured) {
       code = await codeOf(cwd)
+      ranTree = await treeNowOf()
       if (confirming !== null) startTree = await treeOf(cwd, confirming.red.carry, confirming.red.returns, io.env)
       junitDir = await mkdtemp(join(tmpdir(), 'factory-junit-')).catch(() => undefined)
     }
@@ -1107,12 +1151,13 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           (await treeOf(cwd, confirming.red.carry, confirming.red.returns, io.env)) === startTree)
           ? confirming
           : null
+      const proved = await provedBy(ranTree, exitCode)
       await reportCost({
         base,
         path,
         token,
         cost: {
-          name: quickHeld ? `${name.slice(0, MAX_SLOT_NAME - QUICK_SUFFIX.length)}${QUICK_SUFFIX}` : name,
+          name: recordedName,
           make,
           ...(cwd === undefined ? {} : { cwd }),
           ...(quickHeld ? { quick: true } : {}),
@@ -1128,6 +1173,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
           ...(placementFault ? { placementFault } : {}),
           ...(placementFault && diskFullOn !== undefined ? { diskFullOn } : {}),
           ...code,
+          ...proved,
           ...(tests.length === 0 ? {} : { tests }),
         },
       })
@@ -1142,7 +1188,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
   }
 }
 
-/** `slot run [--quick] [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
+/** `slot run [--quick] [--again] [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
 export async function slotVerb(words: readonly string[], io: Io): Promise<number> {
   // Called from a git hook, the checks run here would inherit the hook's repo: git sets it for hooks, and it wins over
   // `git -C` and the working directory, so a test's scratch repo commits into the checkout that is being pushed.
@@ -1151,7 +1197,12 @@ export async function slotVerb(words: readonly string[], io: Io): Promise<number
 }
 
 /** The flags and command of `slot run`, from the words after `slot`; an unknown one is a usage error. */
-export function slotArgs(words: readonly string[]): { name?: string; quick: boolean; command: string[] } {
+export function slotArgs(words: readonly string[]): {
+  name?: string
+  quick: boolean
+  again: boolean
+  command: string[]
+} {
   const [verb, ...rest] = words
   if (verb !== 'run') throw usage(SLOT_USAGE)
   const split = rest.indexOf('--')
@@ -1159,12 +1210,14 @@ export function slotArgs(words: readonly string[]): { name?: string; quick: bool
   const command = split === -1 ? [] : rest.slice(split + 1)
   let name: string | undefined
   let quick = false
+  let again = false
   for (let i = 0; i < options.length; i++) {
     const word = options[i]
     if (word === '--quick') quick = true
+    else if (word === '--again') again = true
     else if (word === '--name' && options[i + 1] !== undefined) name = options[++i]
     else if (word?.startsWith('--name=')) name = word.slice('--name='.length)
     else throw usage(`slot run: unknown argument ${word}`, SLOT_USAGE)
   }
-  return { ...(name === undefined ? {} : { name }), quick, command }
+  return { ...(name === undefined ? {} : { name }), quick, again, command }
 }

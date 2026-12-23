@@ -1,0 +1,80 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { greenStep, recordStepAnswer, recordStepCost } from '../../src/app/capacity-slots.ts'
+import { startWorld, value, type World } from '../planning/support.ts'
+
+/** Issue 9923: a call already green on the same tree is answered by that run. */
+
+const AT = new Date('2026-12-03T12:00:00Z')
+const TREE = 'a'.repeat(40)
+const KEY = 'b'.repeat(64)
+const HOUR = 3_600_000
+
+const PROJECT = {
+  apiVersion: 'factory/v2',
+  name: 'p',
+  steps: {
+    keys: { make: 'keys', needs: ['secrets'] },
+    built: { make: 'built', carry: ['dist'] },
+    build: { make: 'build', returns: ['out'] },
+  },
+}
+
+let world: World
+
+beforeAll(async () => {
+  world = await startWorld()
+})
+afterAll(() => world.stop())
+beforeEach(async () => {
+  await world.reset()
+  world.clock.set(AT)
+  await world.db.sql`
+    INSERT INTO factory.planning_projects (name, repo, source, project)
+    VALUES ('p', '/src/p', 'file', ${JSON.stringify(PROJECT)}::text::jsonb)`
+})
+
+const ran = (name: string, exitCode: number, cwd = '/src/p') =>
+  recordStepCost(world.deps, {
+    name,
+    cwd,
+    peakRssMib: 1,
+    cpuSeconds: 1,
+    durationMs: 1,
+    waitMs: 0,
+    exitCode,
+    tree: TREE,
+    commandKey: KEY,
+  })
+
+const asked = async (name: string, cwd = '/src/p') =>
+  value(await greenStep(world.deps, { name, cwd, tree: TREE, commandKey: KEY })).green
+
+describe('a step already green on the same tree', () => {
+  test('the newest run answers when green, and each answer is kept', async () => {
+    expect(await asked('p unit')).toBeNull()
+    await ran('p unit', 0)
+    const green = await asked('p unit')
+    expect(green?.at).toBe(AT.toISOString())
+    expect(value(await recordStepAnswer(world.deps, green?.run ?? 0))).toBe(true)
+    const [row] = await world.db.sql`SELECT name, step_cost_id::int AS run FROM factory.step_answers`
+    expect(row).toEqual({ name: 'p unit', run: green?.run })
+    world.clock.set(new Date(AT.getTime() + HOUR))
+    await ran('p unit', 1)
+    expect(await asked('p unit')).toBeNull()
+  })
+
+  test('another directory and a run older than a day do not answer', async () => {
+    await ran('p unit', 0)
+    expect(await asked('p unit', '/src/p/.claude/worktrees/factory-1-1')).toBeNull()
+    world.clock.set(new Date(AT.getTime() + 25 * HOUR))
+    expect(await asked('p unit')).toBeNull()
+  })
+
+  test('a step with secrets, carried paths or an Apple name always runs; returned files are named', async () => {
+    for (const name of ['p keys', 'p built', 'p apple', 'p build']) await ran(name, 0)
+    expect(await asked('p keys')).toBeNull()
+    expect(await asked('p built')).toBeNull()
+    expect(await asked('p apple')).toBeNull()
+    expect((await asked('p build'))?.returns).toEqual(['out'])
+  })
+})

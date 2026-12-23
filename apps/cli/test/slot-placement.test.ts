@@ -73,6 +73,7 @@ exit "$STEP_EXIT"`,
     port: 0,
     async fetch(request) {
       if (request.method === 'DELETE') return Response.json({ released: true })
+      if (new URL(request.url).pathname === '/slots/green') return Response.json({ green: null })
       if (request.method === 'POST') {
         costs.push(StepCost.parse(await request.json()))
         return Response.json({ released: true })

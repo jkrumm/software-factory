@@ -182,6 +182,15 @@ told the flag. A server that does not answer is waited for like a restart (90 s)
 `FACTORY_SLOTS` (2) host-local slots (lock files in `~/.local/state/factory/local-slots`, `FACTORY_LOCAL_SLOT_DIR`): an
 outage never starts every waiting step at once.
 
+**Already green.** A call that is proven is not run again: the same step, command, environment and directory on the same
+tree as a green run of the last 24 hours prints one line naming that run and exits 0 with no slot (`apps/cli/src/green.ts`,
+`greenStep` in `apps/server/src/app/capacity-slots.ts`). `--again` runs it. The tree is the worktree's tracked and untracked
+files as `.gitignore` leaves them, so what a step reads outside it decides: the newest such run was red, the run left the
+tree changed, the command redirects, names a URL or a path outside the worktree or installs packages, the call pins a host,
+the step is an Apple step, needs `mac`, `apple`, `secrets`, `services` or `network` or carries git-ignored paths, or a file it
+`returns` is gone: it runs. Documents count like code, since some checks read them. Answered calls are counted in
+`factory.step_answers`. A rerun to reproduce a flake takes `--again`.
+
 **Memory ceiling.** A step on the mini may hold 16 GiB of footprint (`phys_footprint`, so compressed and swapped pages
 count; `ps rss` misses them) over its whole process tree, read every 3 s (`apps/cli/src/footprint.ts`). Past it the tree
 is killed as at the run limit, stderr names the step, the figure and the ceiling, and the exit code is 137, not 124.

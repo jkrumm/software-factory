@@ -504,6 +504,9 @@ export const StepPhases = z.object({
 })
 export type StepPhases = z.infer<typeof StepPhases>
 
+/** A call's command and environment, hashed by the CLI. */
+const CommandKey = z.string().regex(/^[0-9a-f]{64}$/)
+
 /**
  * What a finished step cost: `POST /slots/:id/cost`, appended to the ledger the grant rule learns from. The JUnit results
  * the step wrote ride along (`tests`), with the commit they ran on (`vcs.ref.head.revision`) and whether the tree had
@@ -546,9 +549,44 @@ export const StepCost = z
     diskFullOn: StepHost.optional(),
     /** off the mini: where the run's time went */
     phases: StepPhases.optional(),
+    /**
+     * which command ran (arguments and environment, hashed), with `tree`: what a later call of the same command on the same
+     * tree is answered by. Absent: this run answers nobody (a green one that changed the tree, a step that always runs).
+     */
+    commandKey: CommandKey.optional(),
   })
   .meta({ id: 'StepCost' })
 export type StepCost = z.infer<typeof StepCost>
+
+/** `POST /slots/green`: is the call already proven, asked before any slot. */
+export const GreenStepBody = z
+  .object({
+    name: z.string().min(1).max(200),
+    make: MakeCall.optional(),
+    cwd: z.string().min(1).max(1000),
+    tree: z.string().regex(/^[0-9a-f]{40,64}$/),
+    commandKey: CommandKey,
+  })
+  .meta({ id: 'GreenStepBody' })
+export type GreenStepBody = z.infer<typeof GreenStepBody>
+
+/** The run that answers the call, or null: it runs. `returns`: the step's files, which must still be there. */
+export const GreenStep = z
+  .object({
+    green: z
+      .object({
+        run: z.number().int().positive(),
+        at: z.iso.datetime(),
+        host: StepHost.nullable(),
+        returns: z.array(z.string()),
+      })
+      .nullable(),
+  })
+  .meta({ id: 'GreenStep' })
+export type GreenStep = z.infer<typeof GreenStep>
+
+/** `POST /slots/answered`: the call was answered by run `run` and nothing ran. */
+export const StepAnswerBody = z.object({ run: z.number().int().positive() }).meta({ id: 'StepAnswerBody' })
 
 /**
  * One finished `factory merge-lock` call: `POST /merge-windows`. `requestedAt` is when it asked for the project's merge

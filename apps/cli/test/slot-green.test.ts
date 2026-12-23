@@ -1,0 +1,152 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { GreenStepBody, type StepCost, StepCost as Cost } from '@software-factory/contract'
+
+/**
+ * `factory slot run` against a server that answers `/slots/green` as the real one does: the newest recorded run of the
+ * same name, directory, command and tree answers when it was green.
+ */
+const CLI = resolve(import.meta.dir, '../bin/factory.ts')
+
+let dir: string
+let repo: string
+let costs: StepCost[]
+let slotsAsked: number
+let answered: number[]
+let server: ReturnType<typeof Bun.serve>
+
+const GIT_ENV = {
+  GIT_AUTHOR_NAME: 't',
+  GIT_AUTHOR_EMAIL: 't@example.com',
+  GIT_COMMITTER_NAME: 't',
+  GIT_COMMITTER_EMAIL: 't@example.com',
+}
+
+const git = (...args: string[]) => {
+  const result = Bun.spawnSync(['git', '-C', repo, ...args], { env: { ...process.env, ...GIT_ENV } })
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+}
+
+beforeEach(() => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'slot-green-')))
+  repo = join(dir, 'repo')
+  Bun.spawnSync(['mkdir', repo])
+  git('init', '-q')
+  writeFileSync(join(repo, 'step.sh'), 'echo ran >> ../runs; exit ${STEP_EXIT:-0}\n')
+  git('add', '-A')
+  git('commit', '-qm', 'base')
+  costs = []
+  answered = []
+  slotsAsked = 0
+  server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      const path = new URL(request.url).pathname
+      if (request.method === 'DELETE') return Response.json({ released: true })
+      if (path === '/slots/green') {
+        const body = GreenStepBody.parse(await request.json())
+        const at = costs.findLastIndex(
+          (c) => c.name === body.name && c.cwd === body.cwd && c.tree === body.tree && c.commandKey === body.commandKey,
+        )
+        const green =
+          at >= 0 && costs[at]?.exitCode === 0
+            ? { run: at + 1, at: '2026-12-23T09:00:00.000Z', host: null, returns: [] }
+            : null
+        return Response.json({ green })
+      }
+      if (path === '/slots/answered') {
+        answered.push(((await request.json()) as { run: number }).run)
+        return Response.json({ released: true })
+      }
+      if (request.method === 'POST') {
+        costs.push(Cost.parse(await request.json()))
+        return Response.json({ released: true })
+      }
+      slotsAsked++
+      return Response.json({
+        id: 'c',
+        name: 'n',
+        granted: true,
+        slot: 1,
+        leaseMs: 30_000,
+        ahead: 0,
+        runMs: 60_000,
+        why: null,
+        host: 'mini',
+        remote: null,
+      })
+    },
+  })
+})
+
+afterEach(async () => {
+  await server.stop(true)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+async function slotRun(command = ['sh', 'step.sh'], flags: string[] = [], env: Record<string, string> = {}) {
+  const proc = Bun.spawn(['bun', CLI, 'slot', 'run', ...flags, '--name', 'unit', '--', ...command], {
+    cwd: repo,
+    env: {
+      PATH: process.env.PATH,
+      HOME: dir,
+      FACTORY_URL: `http://127.0.0.1:${server.port}`,
+      FACTORY_TOKEN: 'test',
+      ...GIT_ENV,
+      ...env,
+    },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
+  return { stderr, exitCode }
+}
+
+const runs = () => readFileSync(join(dir, 'runs'), 'utf8').trim().split('\n').length
+
+describe('factory slot run on a tree already green', () => {
+  test('the same command on the same tree is answered with no slot asked', async () => {
+    await slotRun()
+    const again = await slotRun()
+    expect(again.exitCode).toBe(0)
+    expect(again.stderr).toContain('already ran green on this tree (run 1, 2026-12-23T09:00:00.000Z')
+    expect(runs()).toBe(1)
+    expect(slotsAsked).toBe(1)
+    expect(answered).toEqual([1])
+  })
+
+  test('--again runs it', async () => {
+    await slotRun()
+    await slotRun(undefined, ['--again'])
+    expect(runs()).toBe(2)
+  })
+
+  test('after a red it runs', async () => {
+    expect((await slotRun(undefined, [], { STEP_EXIT: '1' })).exitCode).toBe(1)
+    expect((await slotRun(undefined, [], { STEP_EXIT: '1' })).exitCode).toBe(1)
+    expect(runs()).toBe(2)
+  })
+
+  test('another command, another variable, a changed or an untracked file runs', async () => {
+    await slotRun()
+    await slotRun(['sh', 'step.sh', 'x'])
+    await slotRun(undefined, [], { ONLY: 'work' })
+    writeFileSync(join(repo, 'step.sh'), 'echo ran >> ../runs\n')
+    await slotRun()
+    writeFileSync(join(repo, 'new.txt'), 'new')
+    await slotRun()
+    expect(runs()).toBe(5)
+    expect(answered).toEqual([])
+  })
+
+  test('a green run that changed the tree answers nobody', async () => {
+    writeFileSync(join(repo, 'step.sh'), 'echo ran >> ../runs; date +%s%N >> out.txt\n')
+    await slotRun()
+    expect(costs[0]?.commandKey).toBeUndefined()
+    rmSync(join(repo, 'out.txt'))
+    await slotRun()
+    expect(runs()).toBe(2)
+  })
+})

@@ -488,11 +488,12 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       const [row] = await tx`
         INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code,
            vcs_ref_head_revision, dirty, cwd, host, tree, disagreed, disagreement,
-           placement_fault, disagreed_with, phases, branch)
+           placement_fault, disagreed_with, phases, branch, command_key)
         VALUES (${c.at}, ${c.name}, ${c.repo}, ${c.peakRssMib}, ${c.cpuSeconds}, ${c.durationMs}, ${c.waitMs}, ${c.exitCode},
            ${c.commit ?? null}, ${c.dirty ?? null}, ${c.cwd}, ${c.host ?? null}, ${c.tree ?? null}, ${c.disagreed ?? null},
            ${c.disagreement === undefined ? null : JSON.stringify(c.disagreement)}::text::jsonb, ${c.placementFault ?? null},
-           ${c.disagreedWith ?? null}, ${c.phases === undefined ? null : JSON.stringify(c.phases)}::text::jsonb, ${c.branch ?? null})
+           ${c.disagreedWith ?? null}, ${c.phases === undefined ? null : JSON.stringify(c.phases)}::text::jsonb, ${c.branch ?? null},
+           ${c.commandKey ?? null})
         RETURNING id`
       const tests = c.tests ?? []
       if (tests.length === 0) return
@@ -529,6 +530,27 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
             'INTEGER',
           )}
         ) AS u(suite, name, status, duration, file, attempts)`
+    },
+
+    async latestRunOn({ name, cwd, commandKey, tree, since }) {
+      const [row] = await tx`
+        SELECT id, at, exit_code, host FROM factory.step_costs
+        WHERE name = ${name} AND at >= ${since} AND cwd = ${cwd} AND command_key = ${commandKey} AND tree = ${tree}
+        ORDER BY at DESC, id DESC
+        LIMIT 1`
+      if (row === undefined) return null
+      const found = z
+        .object({ id: z.coerce.number(), at: z.date(), exit_code: z.number(), host: z.string().nullable() })
+        .parse(row)
+      return { id: found.id, at: found.at, exitCode: found.exit_code, host: found.host }
+    },
+
+    async recordStepAnswer(run, at) {
+      const rows = await tx`
+        INSERT INTO factory.step_answers (at, step_cost_id, name, repo, cwd)
+        SELECT ${at}, id, name, repo, cwd FROM factory.step_costs WHERE id = ${run}
+        RETURNING id`
+      return rows.length > 0
     },
 
     async recordMergeWindow(w) {
