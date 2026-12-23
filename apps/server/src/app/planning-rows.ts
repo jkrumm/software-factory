@@ -247,7 +247,7 @@ export async function reconcileGates(stores: PlanningStores, deps: SyncDeps): Pr
   for (const view of await planViews(stores, deps.clock.now())) {
     for (const status of view.rows) {
       const served = view.written.find((w) => w.row.key === status.key)
-      if (served?.row.checkpoint !== 'gate') continue
+      if (served?.row.checkpoint !== 'gate' || served.plan === null) continue
       const open = await openIssue(stores, status.issue ?? undefined)
       if (!open?.unstarted || open.gated) continue
       const stored = served.plan === null ? [] : await stores.planning.planRows(view.project, served.plan)
