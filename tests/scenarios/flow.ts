@@ -254,6 +254,18 @@ export async function hook(
 /** The lead's session name for an Issue's attempt, as the factory names it. */
 export const sessionOf = (issue: string, attempt = 1): string => `lead-${issue.slice('issue_'.length)}-${attempt}`
 
-/** The lead reports it hit the account's window (the `stop-failure` hook with a rate limit), which stalls the Issue as `wall`. */
-export const hitWall = (world: World, issue: string, attempt = 1) =>
-  hook(world, 'stop-failure', sessionOf(issue, attempt), { error: 'rate_limit' })
+/**
+ * The lead reports it hit the account's window (the `stop-failure` hook with a rate limit), which stalls the Issue as `wall`.
+ * The hook gives its post 300 ms and leaves a slower server to read the spool later, so a tick reads it before this returns.
+ */
+export const hitWall = async (flow: Flow, issue: string, attempt = 1) => {
+  const reported = await hook(
+    flow.world,
+    'stop-failure',
+    sessionOf(issue, attempt),
+    { error: 'rate_limit' },
+    { FACTORY_SOCKET: '/nonexistent' },
+  )
+  await tick(flow)
+  return reported
+}

@@ -90,7 +90,7 @@ test('every timer of packages 3 to 6 runs through the loop runner: twenty-six na
 test('a stalled Issue whose cause is gone is woken by the steward without agw', async () => {
   const issue = await working(lab, 'app', 'the account hit its window')
   // The lead's session reports the account's rate limit: the hook the factory reads as the window running out.
-  expect((await hitWall(lab.world, issue)).code).toBe(0)
+  expect((await hitWall(lab, issue)).code).toBe(0)
   expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'wall' })
 
   const ran = await runLoop(lab, 'steward')

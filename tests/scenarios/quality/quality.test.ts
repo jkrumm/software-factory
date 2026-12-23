@@ -17,8 +17,10 @@ import {
   workingIssue,
 } from './support.ts'
 
-// A lead starts through the leads' own tick (a worktree, a terminal) before each Issue ships: more than bun's 5 s default.
-setDefaultTimeout(120_000)
+// A lead starts through the leads' own tick (a worktree, a terminal) before each Issue ships. The timeout is above the longest
+// wait inside (`until`: 45 s, stretched up to 12 times by load), so a wait that never ends names itself: at bun's timeout the
+// server is killed as a dangling process, the report names nothing and every later test of the describe fails with it.
+setDefaultTimeout(600_000)
 
 const LONG = 60_000
 

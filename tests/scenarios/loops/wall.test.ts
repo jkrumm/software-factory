@@ -58,7 +58,7 @@ test('a lead whose account is exhausted waits for the reset: no lead_idle, no nu
   // the account's window fills (the picker says 100 %), then the lead hits the wall
   await lab.accounts([{ id: 'me', five_hour: 100, seven_day: 40 }])
   expect((await lab.cli(['capacity', 'refresh'])).code).toBe(0)
-  expect((await hitWall(lab.world, issue)).code).toBe(0)
+  expect((await hitWall(lab, issue)).code).toBe(0)
   expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'wall' })
 
   for (let pass = 0; pass < 3; pass++) {
@@ -84,6 +84,8 @@ test('a lead whose account is exhausted waits for the reset: no lead_idle, no nu
 }, 90_000)
 
 test('a lead whose account is exhausted moves to another open account: the same session starts again there', async () => {
+  // the test before marked `me` limit-hit; if it failed, the mark is still there and no lead would start
+  await lab.endExhaustion('me')
   await lab.accounts([{ id: 'me', five_hour: 30, seven_day: 40 }])
   expect((await lab.cli(['capacity', 'refresh'])).code).toBe(0)
   const issue = await working(lab, REPO, 'the account runs out and another has room')
@@ -99,7 +101,7 @@ test('a lead whose account is exhausted moves to another open account: the same 
     { id: 'other', five_hour: 20, seven_day: 30 },
   ])
   expect((await lab.cli(['capacity', 'refresh'])).code).toBe(0)
-  expect((await hitWall(lab.world, issue)).code).toBe(0)
+  expect((await hitWall(lab, issue)).code).toBe(0)
   expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'wall' })
 
   expect((await runLoop(lab, 'steward')).summary).toContain('woken 1')
