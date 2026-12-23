@@ -1711,6 +1711,22 @@ class Lander {
     return { members, ready: true }
   }
 
+  /** Whether a land a batch let go past still waits: no other batch passes it again, so the window goes to it first. */
+  private passedAhead(line: Line): boolean {
+    return line.passed().some((entry) => entry !== line.entry && line.live(entry))
+  }
+
+  /** The lands a batch of `members` lets go past: the older ones it does not hold, and the out ones stacked over. */
+  private passedBy(line: Line, members: readonly { entry: string }[]): string[] {
+    const behind = line.behind()
+    const last = members.at(-1)?.entry
+    const stackedOver = behind.slice(0, Math.max(0, behind.indexOf(last ?? '')))
+    const older = line.ahead.filter((entry) => !members.some((member) => member.entry === entry))
+    return [...older, ...stackedOver.filter((entry) => line.headOf(entry) === 'out')].filter((entry) =>
+      line.live(entry),
+    )
+  }
+
   /**
    * The holder of the window declares whom the next run proves: itself and the lands stacked on it, unless a batch is still
    * merging behind it. A red run halves the batch until the land that breaks it runs alone. True when one was declared.
@@ -1718,17 +1734,14 @@ class Lander {
   private declare(line: Line, tree: string): boolean {
     const standing = this.batchOf(line, tree)
     if (standing && standing.verdict !== 'red' && standing.members.at(-1)?.entry !== line.entry) return false
-    // the older lands a batch let go past wait for their window before another batch passes them: each is passed once
-    const passed = line.passed().filter((entry) => line.live(entry))
-    if (passed.length > 0 && standing?.verdict !== 'red') return false
+    // the lands a batch let go past wait for their window before another batch passes them: each is passed once
+    if (this.passedAhead(line) && standing?.verdict !== 'red') return false
     const suspects = (line.batch()?.suspects ?? []).filter((entry) => line.live(entry))
     const limit = suspects.includes(line.entry) ? Math.ceil(suspects.length / 2) : MAX_BATCH
     const members = [{ entry: line.entry, tree }, ...this.stackedOn(line, tree).members].slice(0, limit)
     if (members.length < 2 && suspects.length === 0) return false
     if (!line.setBatch({ base: this.repo.base, members, suspects })) return false
-    line.recordPassed(
-      line.ahead.filter((entry) => line.live(entry) && !members.some((member) => member.entry === entry)),
-    )
+    line.recordPassed(this.passedBy(line, members))
     return members.length >= 2
   }
 
@@ -1777,6 +1790,8 @@ class Lander {
       }
       // a batch whose member left or restacked proves nothing: its file goes, and with it the order it set
       if (!batch && line.batch()?.members.some((member) => member.entry === line.entry)) line.setBatch(undefined)
+      // the lands a batch let go past go first: no batch is gathered for a window that declare would refuse
+      if (batch?.verdict !== 'red' && this.passedAhead(line)) return false
       const { members, ready } = this.stackedOn(line, tree)
       const waiting = !ready && members.length < MAX_BATCH - 1 && Date.now() - asked < this.gatherMs
       if (waiting) continue
