@@ -976,6 +976,8 @@ class Lander {
   /** the merge line, once the window is asked for */
   private line: Line | undefined
   private standing: Standing | undefined
+  /** the newest run on top of a land ahead, whoever waits for it: `leave` ends it on every way out */
+  private run: Standing | undefined
   /** the remote-tracking name a rebase goes onto instead of the base's, while it goes onto the land ahead */
   private onto: string | undefined
   /** trees of lands ahead this change conflicted with or was red on */
@@ -1335,6 +1337,8 @@ class Lander {
     if (mode === 'pr' && !(await this.takesTreeProof())) return
     const own = await this.sh.read(['git', 'rev-parse', 'HEAD'])
     if (!own) return
+    // an edit made during the wait stays where it is: this is only a guess, and the window's rebase will say so
+    if (await this.sh.read(['git', 'status', '--porcelain', '--untracked-files=no'])) return
     const owed = existsSync(await this.owedPath(CHECK_OWED))
     const quit = async (why: string) => {
       this.tried.add(base.tree)
@@ -1392,6 +1396,7 @@ class Lander {
       if (!green && !cancelled) this.tried.add(of.base.tree)
       if (why && !cancelled) this.out(`ahead: ${why}`)
     }
+    this.run = standing
     standing.done = runner.prove(of.head, pr).then(
       (green) => settle(green),
       (error: unknown) =>
@@ -1464,6 +1469,9 @@ class Lander {
       if (!(error instanceof Refused)) throw error
       reportRefusal(this.sh.io, error)
     }
+    // a run the window took over and never came to use, else the process would live on with it
+    this.run?.cancel()
+    await this.run?.done
     await restoreOrigin(this.sh)
   }
 

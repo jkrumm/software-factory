@@ -172,6 +172,44 @@ describe('factory land on top of the land ahead', () => {
     expect(result.code).toBe(0)
   })
 
+  test('a refusal in the window ends the run it had taken over, and the land with it', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    const a = await holding(first)
+    const b = second.start()
+    await b.says('place 2 in line')
+    await second.ci(PENDING)
+    await b.says(ON_TOP)
+    await second.set('covered', 'broken')
+    await first.ci(GREEN)
+    expect((await a.done).code).toBe(0)
+    // its CI never ends: the land does all the same, with the pull request back on its own head
+    const result = await b.done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: review: refused')
+    expect(await git(origin, 'log', '--format=%s', '-1', second.branch)).toBe('feat: two.txt')
+    expect(await git(origin, 'ls-tree', '--name-only', second.branch, 'one.txt')).toBe('')
+  })
+
+  test('a tracked file edited during the wait stays as it is, and the land ahead is not stood on', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const a = first.start()
+    await a.says('place 1 in line')
+    const b = second.start()
+    await b.says('place 2 in line')
+    await writeFile(join(second.tree, 'two.txt'), 'edited\n')
+    await first.ci(PENDING)
+    holder.kill()
+    await a.says('lock: holding')
+    // a published head is looked at every 20 ms
+    await Bun.sleep(1000)
+    expect(b.said()).not.toContain('land: ahead:')
+    expect(await readFile(join(second.tree, 'two.txt'), 'utf8')).toBe('edited\n')
+  })
+
   test('the first turns red: the second falls back to master and runs in full', async () => {
     const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
     const before = await masterOf()
