@@ -997,6 +997,7 @@ class Lander {
   /** the ledger's word for a merge on a run that was not on this land's own head */
   private proofWord: 'proven-tree' | 'batch-tree' = 'proven-tree'
   private readonly gatherMs: number
+  private disjointAnswer?: { proven: string; head: string; clears: boolean }
   private readonly pollBatchMs: number
   /** the range as it stood before the first rebase of this run since a review check passed */
   private moved: { from: string; head: string } | undefined
@@ -1671,7 +1672,7 @@ class Lander {
   private async ownRun(run: Run, standing: Standing, head: string): Promise<void> {
     if ((await this.treeOf(head)) !== standing.tree) {
       this.out(`ahead: ${short(head)} is not the tree ${short(standing.head)} proved: it runs again`)
-    } else if (this.proven === null || !(await this.disjointRule(this.proven))) {
+    } else if (this.proven === null || !(await this.disjointOnce(this.proven, head))) {
       this.out(`ahead: ${short(head)} has the tree of ${short(standing.head)}: waiting for that run`)
       return this.settled(run)
     }
@@ -1717,6 +1718,14 @@ class Lander {
   private declare(line: Line, tree: string): boolean {
     const standing = this.batchOf(line, tree)
     if (standing && standing.verdict !== 'red' && standing.members.at(-1)?.entry !== line.entry) return false
+    // a batch passes an older land that is not in it once: the next one waits for that land, which then has the window
+    const passed = line.batch()
+    if (
+      passed &&
+      passed.verdict !== 'red' &&
+      line.ahead.some((entry) => line.live(entry) && !passed.members.some((member) => member.entry === entry))
+    )
+      return false
     const suspects = (line.batch()?.suspects ?? []).filter((entry) => line.live(entry))
     const limit = suspects.includes(line.entry) ? Math.ceil(suspects.length / 2) : MAX_BATCH
     const members = [{ entry: line.entry, tree }, ...this.stackedOn(line, tree).members].slice(0, limit)
@@ -1746,28 +1755,27 @@ class Lander {
     for (let pass = 0; this.stopped() === null; pass++) {
       if (pass > 0) await sleep(this.pollBatchMs)
       const batch = this.batchOf(line, tree)
-      if (batch && batch.verdict !== 'red' && batch.members.length >= 2) {
+      if (batch?.verdict === 'green' && batch.members.length >= 2) {
         const top = batch.members.at(-1)?.entry === line.entry
-        if (batch.verdict === 'green') {
-          this.proofWord = top ? 'proven-tree' : 'batch-tree'
-          this.out(
-            `ci: ${this.proofWord}: ${short(head)} is proven by the run on the last of ${batch.members.length} lands`,
-          )
-          // the next batch may start its run while this one merges
-          if (top) this.declare(line, tree)
-          return true
-        }
-        // this land's own green run, or `make merge-disjoint`, already clears it
-        if (!(await this.needsRun(head))) return false
-        disjoint ??= this.proven !== null && (await this.disjointRule(this.proven))
-        if (disjoint) return false
+        this.proofWord = top ? 'proven-tree' : 'batch-tree'
+        this.out(
+          `ci: ${this.proofWord}: ${short(head)} is proven by the run on the last of ${batch.members.length} lands`,
+        )
+        // the next batch may start its run while this one merges
+        if (top) this.declare(line, tree)
+        return true
+      }
+      if (!(await this.needsRun(head))) return false
+      // this land's own green run, or `make merge-disjoint`, already clears the head: no batch is declared for it
+      disjoint ??= this.proven !== null && (await this.disjointOnce(this.proven, head))
+      if (disjoint) return false
+      if (batch && batch.verdict !== 'red' && batch.members.length >= 2) {
         // its own run ended without a verdict, or never started: nobody else will write one
-        if (top) return false
+        if (batch.members.at(-1)?.entry === line.entry) return false
         if (!said) this.out(`ahead: ${short(head)} waits for the run on the top of ${batch.members.length} lands`)
         said = true
         continue
       }
-      if (!(await this.needsRun(head))) return false
       // a batch whose member left or restacked proves nothing: its file goes, and with it the order it set
       if (!batch && line.batch()?.members.some((member) => member.entry === line.entry)) line.setBatch(undefined)
       const { members, ready } = this.stackedOn(line, tree)
@@ -2901,10 +2909,19 @@ class Lander {
    */
   private async disjoint(pr: PullRequest, head: string): Promise<boolean> {
     if (this.proven === null || this.proven === head) return false
-    if (!(await this.disjointRule(this.proven))) return false
+    if (!(await this.disjointOnce(this.proven, head))) return false
     if (!(await this.shows(pr, head))) return false
     this.out(`ci: skipped-disjoint on ${short(head)} (green on ${short(this.proven)} before the rebase)`)
     return true
+  }
+
+  /** The `merge-disjoint` answer on `head`, asked once: the batch check and the merge read the same one. */
+  private async disjointOnce(proven: string, head: string): Promise<boolean> {
+    const asked = this.disjointAnswer
+    if (asked?.proven === proven && asked.head === head) return asked.clears
+    const clears = await this.disjointRule(proven)
+    this.disjointAnswer = { proven, head, clears }
+    return clears
   }
 
   /** The repo's `merge-disjoint` rule on HEAD, rebased since `proven` was green; false where it has none or may not skip. */
