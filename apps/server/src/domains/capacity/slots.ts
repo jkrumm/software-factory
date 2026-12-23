@@ -33,6 +33,8 @@ export interface SlotRow {
    * waits for that one alone (`FACTORY_SLOT_HOST=<name>`). Null is the mini, and a waiter any host may take.
    */
   host?: StepHost | null | undefined
+  /** a step of the landing that holds its project's merge window, as the server believed it (`windowStepOf`, NL85) */
+  window?: boolean | undefined
 }
 
 /** A host a step runs on: `mini` or a step host's name (the contract's `StepHost`: domains import no contract). */
@@ -185,6 +187,8 @@ interface StepSize {
   peakMib: number | null
   peakFrom: PeakFrom
   cores: number
+  /** believed to be the merge window's step (`windowStepOf`) */
+  window: boolean
 }
 
 /** The slots taken: how many, how many of them within `FRESH_STEP_MS` and `TRIPPED_STEP_MS`, and how many of each exclusive group. */
@@ -221,14 +225,35 @@ const gib = (mib: number): string => `${(mib / 1024).toFixed(1)} GiB`
 
 const cores = (n: number): string => `${Math.round(n * 10) / 10}`
 
+/**
+ * Whether a caller that says it runs inside its landing's merge window is believed (NL85): its project's window is held
+ * now, or nobody can tell who holds one (`held` null), and no other live step of that project is believed already.
+ */
+export function windowStepOf(input: {
+  id: string
+  /** the project of the caller's working directory */
+  project: string | undefined
+  held: ReadonlySet<string> | null
+  /** the live holders and waiters */
+  rows: readonly SlotRow[]
+  projectOf: (row: SlotRow) => string | undefined
+}): boolean {
+  const { project, held } = input
+  if (project === undefined || (held !== null && !held.has(project))) return false
+  return !input.rows.some((row) => row.id !== input.id && row.window === true && input.projectOf(row) === project)
+}
+
 /** How many of the holders were granted their slot within the last `ms`. */
 export const grantedWithin = (holders: readonly SlotRow[], ms: number, now: Date): number =>
   holders.filter((row) => row.grantedAt !== null && now.getTime() - row.grantedAt.getTime() < ms).length
 
-/** The holders of `grantedWithin` the tripwire paces: an exclusive step passes it (NL84), so its grant restarts no wait of the others. */
+/**
+ * The holders of `grantedWithin` the tripwire paces: an exclusive step (NL84) and a merge window's step (NL85) pass it, so
+ * their grants restart no wait of the others.
+ */
 export const pacedWithin = (holders: readonly SlotRow[], ms: number, now: Date): number =>
   grantedWithin(
-    holders.filter((row) => exclusiveStepOf(row.name) === null),
+    holders.filter((row) => exclusiveStepOf(row.name) === null && row.window !== true),
     ms,
     now,
   )
@@ -253,7 +278,8 @@ function decide(
   if (holders === 0) return { grant: true }
   // An exclusive step already holds its host lock when it asks (`scripts/apple-slot`), so a wait here stops every build behind
   // that lock too. It is one step, and memory, swap and the cores fit still hold it (NL84).
-  const loadGated = group === null
+  // The step of the landing that holds the merge window keeps its repo's whole merge line waiting, the same way (NL85).
+  const loadGated = group === null && !step.window
   if (fit.swapGrowing)
     return {
       grant: false,
@@ -411,6 +437,8 @@ export function touchSlots(
     peakRssMib?: number | undefined
     /** the caller's command is running under this slot: a lapsed lease is taken back whatever the fit says */
     holding?: boolean | undefined
+    /** the caller is believed to be the merge window's step (`windowStepOf`): first in line, no load gate */
+    window?: boolean | undefined
     /** how long a waiter may be passed before its memory is reserved for it */
     passAfterMs?: number | undefined
   },
@@ -429,7 +457,7 @@ export function touchSlots(
     const spent = Math.min(Math.max(0, now.getTime() - existing.seenAt.getTime()), WAITER_TTL_MS)
     split[existing.whyKind] = (split[existing.whyKind] ?? 0) + spent
   }
-  const mine: SlotRow = existing
+  const found: SlotRow = existing
     ? {
         ...existing,
         waitSplit: split,
@@ -458,6 +486,8 @@ export function touchSlots(
         waitSplit: {},
         host: null,
       }
+  // a holder keeps what it was granted with; a waiter is judged at each call, for the window may be given back meanwhile
+  const mine: SlotRow = found.slot === null ? { ...found, window: input.window === true } : found
   const others = kept.filter((row) => row.id !== input.id)
   const view = (row: SlotRow, ahead: number, why: string | null = null): SlotView => ({
     id: row.id,
@@ -512,6 +542,7 @@ export function touchSlots(
     peakMib: input.fit.peakMib,
     peakFrom: input.fit.peakFrom ?? 'learned',
     cores: input.fit.stepCores ?? DEFAULT_STEP_CORES,
+    window: mine.window === true,
   })
   const wait = (why: string, kind: WaitKind): { rows: SlotRow[]; view: SlotView } => ({
     rows: [...others, { ...mine, why, whyKind: kind }],
@@ -530,10 +561,11 @@ export function touchSlots(
       peakMib: input.fit.peakById?.get(waiter.id) ?? null,
       peakFrom: input.fit.peakFromById?.get(waiter.id) ?? 'learned',
       cores: input.fit.coresById?.get(waiter.id) ?? DEFAULT_STEP_CORES,
+      window: waiter.window === true,
     })
     if (theirs.grant) return wait(`waiting for the ${ahead} ahead in line`, 'line')
-    // the load holds the waiter, not a slot an exclusive step would take from it: no reservation, and no passing to age (NL84)
-    if (theirs.kind === 'load' && exclusiveStepOf(input.name) !== null) continue
+    // the load holds the waiter, not a slot an ungated step would take from it: no reservation, no passing to age (NL84, NL85)
+    if (theirs.kind === 'load' && (exclusiveStepOf(input.name) !== null || mine.window === true)) continue
     if (
       theirs.kind !== 'class' &&
       waiter.passedAt !== null &&
@@ -573,8 +605,8 @@ export function touchSlots(
 }
 
 /**
- * The line in the order slots go out: by the time a waiter asked plus the time its step is learned to run, so a short
- * step passes a long one that asked a little earlier (the mean wait falls), and the passing has its own ageing: a waiter's
+ * The line in the order slots go out: the merge windows' steps first (NL85), then by the time a waiter asked plus the
+ * time its step is learned to run, so a short step passes a long one that asked a little earlier (the mean wait falls), and the passing has its own ageing: a waiter's
  * place is fixed when it asks, so a step asking later passes it only by being shorter by more than the gap, and once the
  * clock is past its place nothing new passes it. A step with no learned run takes the median of the line's learned ones
  * (none learned: the order is the order of asking).
@@ -587,7 +619,11 @@ export function lineOrder(rows: readonly SlotRow[], runMsById?: ReadonlyMap<stri
   const median = known.length === 0 ? 0 : (known[Math.floor((known.length - 1) / 2)] ?? 0)
   const place = (row: SlotRow): number => row.requestedAt.getTime() + (runMsById?.get(row.id) ?? median)
   return [...rows].sort(
-    (a, b) => place(a) - place(b) || a.requestedAt.getTime() - b.requestedAt.getTime() || a.id.localeCompare(b.id),
+    (a, b) =>
+      Number(b.window === true) - Number(a.window === true) ||
+      place(a) - place(b) ||
+      a.requestedAt.getTime() - b.requestedAt.getTime() ||
+      a.id.localeCompare(b.id),
   )
 }
 

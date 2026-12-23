@@ -15,6 +15,7 @@ import {
   exclusiveStepOf,
   testLineOf,
   touchSlots,
+  windowStepOf,
 } from '../../src/domains/capacity/slots.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 
@@ -416,6 +417,72 @@ describe('the Apple build is one exclusive group', () => {
     expect(ask('iris-apple', full, { freeMib: 3_000 }).why).toContain('waiting for memory')
     expect(ask('iris-apple', full, { swapGrowing: true }).why).toContain('swap in use is growing')
     expect(ask('iris-apple', [...full, holder('shutterflow-apple', 3)]).why).toContain('an exclusive apple step')
+  })
+})
+
+describe("the merge window's step", () => {
+  const busy: SlotFit = {
+    peakMib: 2_048,
+    freeMib: 20_480,
+    growthMib: 0,
+    max: 8,
+    loadOk: false,
+    loadTripped: true,
+    load: 80,
+    extraLoad: 36,
+    headroomMib: 2_621,
+  }
+  const full = [holder('unit1', 1), holder('unit2', 2)]
+  const ask = (rows: SlotRow[], window: boolean, over: Partial<SlotFit> = {}) =>
+    touchSlots(rows, { id: 'mine', name: 'p check', slots: 2, runMs: 1_800_000, window, fit: { ...busy, ...over } }, T)
+
+  test('with the tripwire on and a load of 80 it is granted and an ordinary step is not', () => {
+    expect(ask(full, false).view.granted).toBe(false)
+    expect(ask(full, true).view.granted).toBe(true)
+  })
+
+  test('it goes to the front of the line, past two earlier waiters', () => {
+    const rows = [...full, waiter('q unit', 12), waiter('r unit', 5)]
+    const sized = {
+      peakById: new Map([
+        ['q unit', 512],
+        ['r unit', 512],
+      ]),
+    }
+    const ordinary = ask(rows, false, { loadOk: true, loadTripped: false, load: 1, ...sized })
+    expect(ordinary.view.why).toContain('2 ahead in line')
+    const mine = ask(rows, true)
+    expect(mine.view).toMatchObject({ granted: true, ahead: 0 })
+    expect(mine.rows.filter((row) => row.passedAt !== null)).toEqual([])
+  })
+
+  test('memory, swap, the cores and the slot count still hold it', () => {
+    expect(ask(full, true, { freeMib: 3_000, growthMib: 2_000 }).view.why).toContain('waiting for memory')
+    expect(ask(full, true, { swapGrowing: true }).view.why).toContain('swap in use is growing')
+    expect(ask(full, true, { cores: 12, heldCores: 12 }).view.why).toContain('waiting for cores')
+    expect(ask(full, true, { max: 2 }).view.why).toBe('all 2 slots are busy')
+  })
+
+  test('a waiter the load holds reserves nothing against it, and its grant paces no other step', () => {
+    const passed = { ...waiter('q unit', 12), passedAt: ago(11), passedBy: 'p check' }
+    expect(ask([...full, passed], true).view.granted).toBe(true)
+    const fresh = [{ ...holder('p check', 1), grantedAt: T, window: true }]
+    const other = touchSlots(fresh, { id: 'o', name: 'q unit', slots: 2, runMs: 1_800_000, fit: busy }, T)
+    expect(other.view.granted).toBe(true)
+  })
+
+  test('it is believed for one step of a project whose window is held, or of any when nobody can tell', () => {
+    const projectOf = (row: SlotRow) => row.name.split(' ')[0]
+    const believed = (held: ReadonlySet<string> | null, rows: SlotRow[] = []) =>
+      windowStepOf({ id: 'mine', project: 'p', held, rows, projectOf })
+    expect(believed(new Set(['p']))).toBe(true)
+    expect(believed(new Set(['q']))).toBe(false)
+    expect(believed(null)).toBe(true)
+    const first = { ...holder('p check', 1), window: true }
+    expect(believed(new Set(['p']), [first])).toBe(false)
+    expect(believed(null, [first])).toBe(false)
+    expect(believed(new Set(['p']), [{ ...first, name: 'q check' }])).toBe(true)
+    expect(windowStepOf({ id: 'mine', project: undefined, held: null, rows: [], projectOf })).toBe(false)
   })
 })
 

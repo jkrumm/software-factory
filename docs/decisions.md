@@ -857,3 +857,10 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   the cores fit and one at a time still do. Not chosen: asking for the slot first, which parks a slot for each waiting build
   (NL82), and a second lock, because the simulators and the keychain are the host's. Cost: one more step at a load over 36. Revert: the one
   commit. Count after a day: the `load` share of `-apple` steps in `factory.slot_waits` and landings an hour in basalt-native-lab.
+- **NL85 A landing that holds the merge window goes first for a test slot (2026-12-23).** Its step holds the whole merge line of
+  the repo while it waits. In the 24 hours to 06:30Z steps inside a held window waited 424 minutes for a slot (basalt-ui 222
+  beside 205 minutes running). `factory slot run` under `FACTORY_LANDING=window` says so; the server believes it for one step
+  per project whose window is held (any project's, when the lock cannot be read), puts it first and lifts the load gates as for
+  an Apple step (NL84). Memory, swap, the cores fit and the slot count still hold it. Not chosen: the same for lands proving
+  ahead in line, because up to two per repo run ahead and would take the host together. Cost: more steps at a load over 36, one
+  per repo. Revert: the one commit (the column stays). Count after a day: held-window slot wait under 100 minutes.

@@ -197,6 +197,17 @@ describe('who holds the merge window', () => {
     rmSync(lock)
   })
 
+  test('the projects held are those whose lock names a live caller', async () => {
+    symlinkSync(`${LAND}@${STARTED}`, join(locks, 'app.merge.lock'))
+    symlinkSync(`${GONE}@${STARTED}`, join(locks, 'other.merge.lock'))
+    try {
+      expect(await hostLine().heldProjects()).toEqual(ok(new Set(['app'])))
+    } finally {
+      rmSync(join(locks, 'app.merge.lock'))
+      rmSync(join(locks, 'other.merge.lock'))
+    }
+  })
+
   test('a lock that cannot be read is an error, never a free window', async () => {
     const lock = join(locks, 'app.merge.lock')
     writeFileSync(lock, 'not a symlink')

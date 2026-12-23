@@ -30,6 +30,7 @@ import type {
   StepCostRow,
   StepRun,
 } from '../domains/capacity/ports.ts'
+import type { MergeWindowProjects } from '../domains/improve/ports.ts'
 import {
   bareRepoOf,
   copyDirOf,
@@ -89,6 +90,7 @@ import {
   pacedWithin,
   touchSlots,
   TRIPPED_STEP_MS,
+  windowStepOf,
   type Waited,
   WAITER_TTL_MS,
 } from '../domains/capacity/slots.ts'
@@ -164,6 +166,8 @@ export interface SlotDeps extends PlanningDeps {
   /** `FACTORY_SLOT_EXTRA_LOAD`: no longer read (the load ceiling decides a step beyond the base slots); the setting is still accepted */
   slotExtraLoad: number
   host: HostReader
+  /** who holds a merge window now (NL85); absent: nobody can tell */
+  mergeWindows?: MergeWindowProjects | undefined
   /**
    * The slot aim (1 or more, `slot-aim.ts`) is the cap, the base stays `slots` (lowered to the aim when that is
    * less), and a slot beyond the base keeps its learned-peak fit, fits the learned cores of the running steps and its own
@@ -313,6 +317,8 @@ export async function touchSlot(
     notOn?: readonly StepHost[] | undefined
     runningOn?: { host: StepHost; slot: number } | undefined
     branch?: string | undefined
+    /** the caller says it runs inside its landing's merge window */
+    landing?: 'window' | undefined
   },
 ): Promise<Result<SlotGrant, PortError>> {
   const projects = await projectsOf(deps)
@@ -321,6 +327,9 @@ export async function touchSlot(
   const [ram, load] = await Promise.all([deps.host.ramMib(), deps.host.load()])
   const ramMib = ram.ok ? ram.value : null
   const hosts = hostsOf(deps.remote)
+  // read before the transaction; null: nobody can tell who holds a window
+  const windows = input.landing === 'window' ? await deps.mergeWindows?.heldProjects() : undefined
+  const heldWindows = windows?.ok === true ? windows.value : null
   // the holders of the last call: none read yet after a start is not "no holders", so nothing is reaped until then
   const probes = new Map(hosts.map((host) => [nameOf(host), host.probe.latest(liveOn.get(host) ?? null)]))
   return deps.uow.run(async ({ capacity }): Promise<Result<SlotGrant, PortError>> => {
@@ -387,6 +396,17 @@ export async function touchSlot(
     const rows = all.filter((row) => !away(row))
     const holders = rows.filter((row) => row.slot !== null && (row.leasedUntil?.getTime() ?? 0) >= now.getTime())
     const waiting = rows.filter((row) => row.slot === null && row.seenAt.getTime() >= now.getTime() - WAITER_TTL_MS)
+    const owner = ownerIn(projects, input.cwd)
+    const window =
+      input.landing === 'window' &&
+      windowStepOf({
+        id: input.id,
+        project: owner?.name,
+        // `factory land` names the lock from project.yaml's `name`, which may differ from the stored name
+        held: heldWindows?.has(owner?.project.name ?? '') ? new Set([...heldWindows, owner?.name ?? '']) : heldWindows,
+        rows: all.filter(alive),
+        projectOf: (row) => ownerIn(projects, row.cwd ?? undefined)?.name,
+      })
     const ceiling = deps.swapoutCeilingMb ?? DEFAULT_SWAPOUT_CEILING_MB
     const sized = new Map<string, Size>()
     const reads = readsOf(deps.uow)
@@ -501,23 +521,25 @@ export async function touchSlot(
     const loadOk = trip === null ? loadNow !== null && loadNow <= deps.loadCeiling : !trip.tripped
     const miniHolders = holders.filter((row) => row.id !== input.id)
     const freshOnMini = grantedWithin(miniHolders, FRESH_STEP_MS, now)
-    const loadGated = loadGateOver({
-      holders: miniHolders.length,
-      base: baseSlots,
-      tripped: trip?.tripped === true,
-      loadOk,
-      // the reading `decide` compares: rounded to a tenth
-      load: loadNow === null ? null : Math.round(loadNow * 10) / 10,
-      ceiling: deps.loadCeiling,
-      fresh: freshOnMini,
-      recent: pacedWithin(miniHolders, TRIPPED_STEP_MS, now),
-    })
+    // the mini's gate never holds the merge window's step (NL85)
+    const loadGated =
+      !window &&
+      loadGateOver({
+        holders: miniHolders.length,
+        base: baseSlots,
+        tripped: trip?.tripped === true,
+        loadOk,
+        // the reading `decide` compares: rounded to a tenth
+        load: loadNow === null ? null : Math.round(loadNow * 10) / 10,
+        ceiling: deps.loadCeiling,
+        fresh: freshOnMini,
+        recent: pacedWithin(miniHolders, TRIPPED_STEP_MS, now),
+      })
     const loadGateWhy = !loadGated
       ? null
       : trip?.tripped
         ? `the mini's load gate holds a step: ${describeTrip(trip, deps.loadCeiling)}`
         : `the mini's load gate holds a step: the load now ${loadNow === null ? 'is unread' : Math.round(loadNow * 10) / 10}${freshOnMini === 0 ? '' : ` plus ${freshOnMini} steps started in the last minute`} is over ${deps.loadCeiling}`
-    const owner = ownerIn(projects, input.cwd)
     // Per host: how its step runs there, or why this one stays off it. None at all when the caller cannot leave the mini.
     // `trial`: the project did not declare the step remote and it has not yet shown two green runs off the mini
     type Option = { host: StepHostDep; name: string; step: RemoteStepSpec; trial: boolean }
@@ -610,6 +632,7 @@ export async function touchSlot(
             rssMib: input.rssMib,
             peakRssMib: input.peakRssMib,
             holding: input.holding,
+            window,
             passAfterMs: deps.slotPassMs ?? DEFAULT_PASS_AFTER_MS,
             fit: {
               peakMib: mine.mib,
@@ -857,6 +880,7 @@ export async function touchSlot(
       const prior = all.find((row) => row.id === input.id)
       const waiter: SlotRow = {
         ...(prior ?? newWaiter(input, now)),
+        window,
         seenAt: now,
         why,
         whyKind: 'slots',
@@ -870,6 +894,7 @@ export async function touchSlot(
     const base = touched?.rows.find((row) => row.id === input.id) ?? prior ?? newWaiter(input, now)
     const granted: SlotRow = {
       ...base,
+      window,
       seenAt: now,
       slot: taker.slot,
       host: taker.name,

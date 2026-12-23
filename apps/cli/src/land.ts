@@ -1064,7 +1064,7 @@ class Lander {
     // it, for a row file the base brought only now
     this.sayPartial()
     await this.moveRow()
-    const rebased = await this.rebase()
+    const rebased = await this.rebase('line')
     this.seen = rebased.base
     await this.moveRow()
     const head = (await this.sh.read(['git', 'rev-parse', 'HEAD'])) ?? rebased.head
@@ -1443,7 +1443,7 @@ class Lander {
       const named = await this.sh.run(['git', 'update-ref', ref, ahead.head])
       if (named.code !== 0) return { failed: lastLines(named.err) }
       this.onto = onto
-      return { head: (await this.rebase(ahead.head)).head }
+      return { head: (await this.rebase('line', ahead.head)).head }
     } catch (error) {
       if (!(error instanceof Refused)) throw error
       return { failed: error.why }
@@ -1579,7 +1579,7 @@ class Lander {
     try {
       const sha = await this.fetch('wait')
       if (sha === this.seen) return undefined
-      const { base } = await this.rebase(sha)
+      const { base } = await this.rebase('line', sha)
       await this.review(base, 'wait')
       // set only once the range is checked, so a failed read is read again on the next look
       this.seen = base
@@ -1619,7 +1619,7 @@ class Lander {
   }
 
   /** Step 2: the branch on top of the default branch; the plan merge driver resolves an append-only plan file. */
-  private async rebase(fetched?: string): Promise<{ base: string; head: string }> {
+  private async rebase(landing: Landing, fetched?: string): Promise<{ base: string; head: string }> {
     const base = fetched ?? (await this.fetch('rebase'))
     if (await this.isAncestor(this.origin, 'HEAD')) {
       this.out(`rebase: already on ${this.origin} (${short(base)})`)
@@ -1675,7 +1675,7 @@ class Lander {
         const record =
           this.regenerated?.head === started ? this.regenerated : { from, tip: old, head: old, renames: [] }
         // the record is rewritten by the basalt-ui the rebased lockfile pins
-        if (rewritten.length > 0) await this.installLocked()
+        if (rewritten.length > 0) await this.installLocked(landing)
         const renames = this.renamed === renamedBefore ? [] : (this.renamed?.map ?? [])
         await this.regenerate(record, renames, { rule: regenerates, records: rewritten })
       }
@@ -2049,7 +2049,7 @@ class Lander {
   /** `--no-ci` and a push repo's moved head: the repo's check on the rebased head, before it is pushed. */
   private async check(why: string, landing: Landing, command = this.repo.fullCheck): Promise<void> {
     const { root } = this.repo
-    await this.installLocked()
+    await this.installLocked(landing)
     this.out(`check: ${command} on the rebased head (${why})`)
     for (const [program = '', ...args] of checkSteps(command)) {
       const step = [program, ...args].join(' ')
@@ -2087,7 +2087,7 @@ class Lander {
    * a check on node_modules from before the bump judges the bumped package by its old version. A repo with no lockfile
    * runs nothing.
    */
-  private async installLocked(): Promise<void> {
+  private async installLocked(landing: Landing): Promise<void> {
     const owed = await this.owedPath(INSTALL_OWED)
     const found = LOCKED_INSTALLS.find(([lockfile]) => existsSync(join(this.repo.root, lockfile)))
     if (found === undefined) {
@@ -2098,7 +2098,7 @@ class Lander {
     const argv = found[1]
     this.out(`install: ${argv.join(' ')}`)
     const slot = ['factory', 'slot', 'run', '--name', `${this.repo.project} install`, '--']
-    const ran = await this.sh.run([...slot, ...argv], { inherit: true })
+    const ran = await this.sh.run([...slot, ...argv], { inherit: true, env: { [LANDING]: landing } })
     if (ran.code !== 0)
       throw new Refused(
         'check',
@@ -2961,7 +2961,7 @@ class Lander {
     this.entered = true
     this.line = line
     const standing = await this.takeStanding()
-    const { base, head } = await this.rebase()
+    const { base, head } = await this.rebase('window')
     if (base === head) {
       if (this.repo.mode === 'push') {
         this.out(`nothing to land: HEAD is ${this.origin}`)

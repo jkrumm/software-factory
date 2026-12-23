@@ -650,6 +650,8 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         branch: branch || undefined,
         pin,
         notOn: notOn.length === 0 ? undefined : notOn,
+        // only the holder of the merge window stops others: a land proving ahead in line (`line`) says nothing
+        landing: io.env.FACTORY_LANDING === 'window' ? 'window' : undefined,
         // a lapsed lease is taken back where the step runs, not on the mini
         runningOn:
           runningRemote && remoteHost !== null && remoteSlot !== null

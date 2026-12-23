@@ -25,6 +25,7 @@ import { capacityForLeads } from './app/capacity-leads.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import { type AwayDeps, endAway, getAway, setAway } from './app/away.ts'
 import { getQueueStates, setProjectPrio, setQueueState, switchesFor } from './app/capacity-queue.ts'
+import { hostMergeLine } from './adapters/selfwatch/merge-line.ts'
 import { giveSlotBack, recordMergeWindow, recordStepCost, type SignalFiler, touchSlot } from './app/capacity-slots.ts'
 import { accountsView, clearAccountMode, setAccountMode } from './app/accounts-view.ts'
 import { capacityState, refreshState } from './app/capacity-view.ts'
@@ -162,6 +163,7 @@ export function composePlanning(input: {
     cores: settings.cores,
     loadCeiling: limits.loadCeiling,
     host,
+    mergeWindows: hostMergeLine({ dir: settings.deployLockDir, lsofBin: settings.lsofBin, psBin: settings.psBin }),
     remote: settings.stepHosts.map((entry) => ({
       ...entry,
       probe: sshProbe({
