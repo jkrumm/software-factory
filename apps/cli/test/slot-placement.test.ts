@@ -191,6 +191,8 @@ describe('where factory slot run runs a command', () => {
         '\t@$(MAKE) e2e && touch dry-run-ran',
         'chained:',
         '\t@echo smoke && true $(E2E_BASE_URL)',
+        'substituted:',
+        '\t@echo "$$(true $(E2E_BASE_URL))"',
         'docs:',
         '\t@echo see https://docs.example.com',
         '',
@@ -205,6 +207,7 @@ describe('where factory slot run runs a command', () => {
       [['make', 'e2e'], { E2E_BASE_URL: fromEnv }, stays(fromEnv)],
       [['make', 'shell-env'], { BETA_URL: fromEnv }, stays(fromEnv)],
       [['make', 'chained'], {}, stays(fromMakefile)],
+      [['make', 'substituted'], {}, stays(fromMakefile)],
       // a URL a recipe only prints keeps nothing home, and the dry run runs no line
       [['make', 'docs'], {}, undefined],
     ]
