@@ -9,9 +9,11 @@ import { EXIT, usage } from './exit.ts'
 import type { Io } from './operation.ts'
 import { render } from './output.ts'
 import { checkFolder } from './plan-folder-check.ts'
-import { refuseOtherProject, repoOf, targetOf } from './plan-new.ts'
+import { laterBlockOf, refuseOtherProject, repoOf, targetOf } from './plan-new.ts'
 
-const USAGE = 'factory plan promote <project>/<plan> [--format json|plain]'
+const PROMOTE_USAGE = 'factory plan promote <project>/<plan> [--format json|plain]'
+const SHELVE_USAGE =
+  'factory plan shelve <project>/<plan> [--window YYYY-MM[..YYYY-MM]] [--when <words>] [--after <project>/<plan> ...] [--format json|plain]'
 
 const FRONTMATTER = /^(---[ \t]*\r?\n)([\s\S]*?\r?\n)(---[ \t]*(?:\r?\n[\s\S]*)?)$/
 
@@ -44,14 +46,22 @@ async function legacyRows(file: string, io: Io) {
 }
 
 /**
- * `factory plan promote`: ends a later plan by removing the block from its `plan.md`, offline. The folder check runs on the
- * result first, and an error writes nothing.
+ * The offline edit of one plan's `later` block in this checkout: the folder check runs on the result first, an error or a
+ * result equal to the file writes nothing, and the answer is the commands for the plan-only commit.
  */
-export async function planPromoteVerb(argv: readonly string[], io: Io): Promise<number> {
-  const { values, positionals } = argumentsOf(argv)
-  const format = values.format ?? 'plain'
+async function writeLater(
+  io: Io,
+  input: {
+    verb: 'promote' | 'shelve'
+    positionals: readonly string[]
+    format: string
+    block: PlanLater | null
+    unchanged: string
+  },
+): Promise<number> {
+  const { verb, positionals, format, block } = input
   if (format !== 'json' && format !== 'plain') throw usage(`--format must be json or plain, got: ${format}`)
-  const { project, plan } = targetOf(positionals, USAGE)
+  const { project, plan } = targetOf(positionals, verb === 'promote' ? PROMOTE_USAGE : SHELVE_USAGE)
   const base = io.cwd?.() ?? process.cwd()
   const repo = repoOf(resolve(base))
   await refuseOtherProject(repo, project, io)
@@ -61,9 +71,9 @@ export async function planPromoteVerb(argv: readonly string[], io: Io): Promise<
   const refused = (message: string) => usage(message, '', `factory plan show ${project}/${plan}`)
   if (!existsSync(md)) throw refused(`no plan ${project}/${plan} here: ${show(md)} is not there`)
   const text = await io.readFile(md)
-  const next = setLater(text, null)
+  const next = setLater(text, block)
   if (next === null) throw refused(`${show(md)} has no frontmatter to edit`)
-  if (next === text) throw refused(`${project}/${plan} is not later: ${show(md)} has no later block`)
+  if (next === text) throw refused(`${project}/${plan} ${input.unchanged.replace('<file>', show(md))}`)
   const legacy = join(repo, 'docs', 'plan.yaml')
   const checked = await checkFolder({
     target: { root, plan: join(root, plan), legacy },
@@ -77,7 +87,7 @@ export async function planPromoteVerb(argv: readonly string[], io: Io): Promise<
   }
   await writeFile(md, next)
   const written = show(md)
-  const commit = `git commit -m 'docs(plan): promote ${project}/${plan}' -- ${written}`
+  const commit = `git commit -m 'docs(plan): ${verb} ${project}/${plan}' -- ${written}`
   const push = 'git push'
   const sync = 'factory project sync --fetch true'
   const lines = [`wrote: ${written}`, `commit: ${commit}`, `push: ${push}`, `sync: ${sync}`]
@@ -85,10 +95,52 @@ export async function planPromoteVerb(argv: readonly string[], io: Io): Promise<
   return EXIT.ok
 }
 
+/** `factory plan promote`: ends a later plan by removing the block from its `plan.md`, offline. */
+export async function planPromoteVerb(argv: readonly string[], io: Io): Promise<number> {
+  const { values, positionals } = argumentsOf(argv)
+  return await writeLater(io, {
+    verb: 'promote',
+    positionals,
+    format: values.format ?? 'plain',
+    block: null,
+    unchanged: 'is not later: <file> has no later block',
+  })
+}
+
+/** `factory plan shelve`: makes a plan later by writing the block into its `plan.md`, replacing one that is there, offline. */
+export async function planShelveVerb(argv: readonly string[], io: Io): Promise<number> {
+  const { values, positionals } = shelveArgumentsOf(argv)
+  const { window, when, after } = values
+  return await writeLater(io, {
+    verb: 'shelve',
+    positionals,
+    format: values.format ?? 'plain',
+    block: laterBlockOf({ window, when, after }, SHELVE_USAGE),
+    unchanged: 'is later with that block already: <file> would not change',
+  })
+}
+
 export function argumentsOf(argv: readonly string[]) {
   try {
     return parseArgs({ args: [...argv], options: { format: { type: 'string' } }, allowPositionals: true })
   } catch (error) {
-    throw usage(error instanceof Error ? error.message : String(error), USAGE)
+    throw usage(error instanceof Error ? error.message : String(error), PROMOTE_USAGE)
+  }
+}
+
+export function shelveArgumentsOf(argv: readonly string[]) {
+  try {
+    return parseArgs({
+      args: [...argv],
+      options: {
+        window: { type: 'string' },
+        when: { type: 'string' },
+        after: { type: 'string', multiple: true },
+        format: { type: 'string' },
+      },
+      allowPositionals: true,
+    })
+  } catch (error) {
+    throw usage(error instanceof Error ? error.message : String(error), SHELVE_USAGE)
   }
 }

@@ -37,7 +37,6 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'plan.pause',
   'plan.rank',
   'plan.resume',
-  'plan.shelve',
   'artifact.collection-new',
   'artifact.new',
   // a read mark is idempotent: a repeat moves nothing back

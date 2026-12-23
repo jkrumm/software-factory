@@ -168,6 +168,8 @@ commented prompts. `--later` writes the `later` block; `--window`, `--when` and 
 
 `factory plan promote <project>/<plan>` ends a later plan, offline: it removes the block from `plan.md`, leaving every other line, runs the folder check on the result (an error writes nothing) and prints the commands for the plan-only commit, the push and the sync. A plan with no block, or no folder, is refused (exit 2).
 
+`factory plan shelve <project>/<plan> [--window YYYY-MM[..YYYY-MM]] [--when <words>] [--after <project>/<plan> ...]` makes a plan later, offline: it writes the `later` block into `plan.md` from the flags, read as `plan new --later` reads them (no flags: `later: {}`), replacing a block that is there, and runs the folder check and prints the commands as `promote` does. No folder, or a block that would not change, is refused (exit 2).
+
 A key already used in the folder, `done/` or `docs/plan.yaml` gets the next free `-2` suffix, and the answer says so. Each row carries `template: <name>@<sha7>`, the first seven hex characters of the
 sha256 of the template's text, so a later change to a template reaches only later rows.
 

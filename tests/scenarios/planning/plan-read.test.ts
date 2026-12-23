@@ -169,8 +169,6 @@ describe('a split plan', () => {
       'docs/plan/live/done/gone.yaml': 'issue: 1\n',
       'docs/plan/live/broken.yaml': 'title: [\n',
       'docs/plan/live/gated.yaml': `${folderRow('gated')}gates: [{ release: v2 }]\n`,
-      'docs/plan/parked/plan.md': planMd('parked'),
-      'docs/plan/parked/parked-row.yaml': folderRow('parked'),
       'docs/plan/over/plan.md': planMd('over'),
       'docs/plan/over/over-row.yaml': folderRow('over'),
     })
@@ -179,7 +177,6 @@ describe('a split plan', () => {
     await rm(join(split.root, 'mixed', 'docs', 'plan', 'live', 'done', 'gone.yaml'))
     await split.commit('mixed', {})
     expect((await split.cli(['project', 'sync'])).code).toBe(0)
-    expect((await split.cli(['plan', 'shelve', 'mixed/parked', '--reason', 'later'])).code).toBe(0)
     expect((await split.cli(['plan', 'close', 'mixed/over', '--reason', 'done with it'])).code).toBe(0)
   })
 
@@ -226,7 +223,6 @@ describe('a split plan', () => {
       ['gated', 'live', 'docs/plan/live/gated.yaml', 'open'],
       ['good', 'live', 'docs/plan/live/good.yaml', 'open'],
       ['over-row', 'over', 'docs/plan/over/over-row.yaml', 'waiting'],
-      ['parked-row', 'parked', 'docs/plan/parked/parked-row.yaml', 'waiting'],
     ])
     const of = (key: string) => model.rows.find((r) => r.key === key)
     expect(of('broken')?.error).toBeTruthy()
@@ -237,10 +233,9 @@ describe('a split plan', () => {
       .sql`SELECT kind, ref FROM factory.planning_gates WHERE issue_id = ${of('gated')?.issue ?? ''}`
     expect(gate).toMatchObject({ kind: 'release', ref: 'v2' })
     expect(of('good')?.error).toBeNull()
-    // a shelved and a closed plan's rows are not filed
-    expect(of('parked-row')?.reason).toBe('plan mixed/parked is shelved: its rows are not filed')
+    // a closed plan's rows are not filed
     expect(of('over-row')?.reason).toBe('plan mixed/over is closed: its rows are not filed')
-    expect([of('parked-row')?.issue, of('over-row')?.issue]).toEqual([null, null])
+    expect(of('over-row')?.issue).toBeNull()
 
     const plain = await split.cli(['plan', 'show', 'mixed', '--format', 'plain'])
     expect(plain.out).toContain('\tlive\tdocs/plan/live/good.yaml')

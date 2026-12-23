@@ -111,6 +111,46 @@ describe('factory plan promote', () => {
   })
 })
 
+describe('factory plan shelve', () => {
+  const SHELVE = ['plan', 'shelve', 'software-factory/demo']
+
+  test('writes the block, replaces it on a re-shelve and prints the commit', async () => {
+    const at = await repo()
+    await cli(NEW, at)
+    const plain = await textOf(at)
+    const made = await cli([...SHELVE, '--window', '2027-03', '--after', 'dotfiles/base'], at)
+    expect(made.err).toBe('')
+    expect(made.out).toContain("commit: git commit -m 'docs(plan): shelve software-factory/demo'")
+    expect(made.out).toContain('sync: factory project sync --fetch true')
+    expect(await textOf(at)).toContain('later:\n  window:\n    from: 2027-03\n  after:\n    - dotfiles/base\n')
+    expect((await cli([...SHELVE, '--when', 'after v1'], at)).code).toBe(0)
+    expect(await textOf(at)).toContain('later:\n  when: after v1\n')
+    expect(await textOf(at)).not.toContain('window:')
+    expect((await cli(SHELVE, at)).code).toBe(0)
+    expect(await textOf(at)).toContain('later: {}\n')
+    const again = await cli(SHELVE, at)
+    expect(again.code).toBe(2)
+    expect(again.err).toContain('would not change')
+    await cli(PROMOTE, at)
+    expect(await textOf(at)).toBe(plain)
+  })
+
+  test('a missing plan, a bad window and a failing check write nothing', async () => {
+    const at = await repo()
+    await cli(NEW, at)
+    const before = await textOf(at)
+    const missing = await cli(['plan', 'shelve', 'software-factory/none'], at)
+    expect(missing.code).toBe(2)
+    expect(missing.err).toContain('no plan software-factory/none here')
+    expect((await cli([...SHELVE, '--window', '2027-13'], at)).err).toContain('factory plan shelve')
+    await writeFile(join(at, 'docs', 'plan', 'demo', 'demo-bad.yaml'), 'title: B\nnonsense: 1\nfacts: {}\n')
+    const refused = await cli(SHELVE, at)
+    expect(refused.code).toBe(2)
+    expect(refused.err).toContain('nothing was written')
+    expect(await textOf(at)).toBe(before)
+  })
+})
+
 describe('laterBlockOf', () => {
   test('builds only what is given, one month being a window with no end', () => {
     expect(laterBlockOf({})).toEqual({})

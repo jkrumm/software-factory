@@ -254,7 +254,7 @@ describe('a held plan', () => {
 test('a lead and a member get 403 on every slate verb', async () => {
   const tokens = { owner: 'owner-token-0123456789', agent: 'agent-token-0123456789' }
   const app = createApp({ tokens, health: { read: () => Promise.reject(new Error('unused')) }, log: () => {} })
-  for (const verb of ['rank', 'pause', 'resume', 'shelve', 'close']) {
+  for (const verb of ['rank', 'pause', 'resume', 'close']) {
     const response = await app.handle(
       new Request(`http://localhost/v1/plans/${verb}`, {
         method: 'POST',

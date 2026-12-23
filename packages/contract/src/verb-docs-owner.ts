@@ -161,9 +161,10 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'plan shelve': {
     task: 'plan',
-    line: 'take a plan out of the counts; its Issues stay held',
-    example: 'factory plan shelve argo/mail --reason "not this quarter"',
-    index: ['owner', 'orchestrator', 'hermes'],
+    line: "make a plan later: write plan.md's later block",
+    example: "factory plan shelve software-factory/demo --when 'after v1'",
+    callers: ['owner', 'orchestrator', 'agent'],
+    index: ['owner', 'orchestrator'],
   },
   'plan close': {
     task: 'plan',
