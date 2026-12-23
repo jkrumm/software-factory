@@ -15,8 +15,11 @@ export const PLAN_CONTEXT_LIST = 10
 export const PLAN_CONTEXT_ROWS = 60
 /** The whole packet as JSON is at most this many bytes. */
 export const PLAN_CONTEXT_BYTES = 24_000
-/** The days of CI runs and merges the merge price reads, and of the record. */
+/** The standard days of CI runs and merges the merge price reads when the recent days hold too few merges, and of the record. */
 export const PLAN_CONTEXT_DAYS = 14
+/** The days the merge price reads first, and the merges they must hold for it to read them; fewer, and it reads `PLAN_CONTEXT_DAYS`. */
+export const PLAN_CONTEXT_RECENT_DAYS = 3
+export const PLAN_CONTEXT_RECENT_MERGES = 10
 /** The days of Decided and Idea lines the record reads. */
 export const PLAN_CONTEXT_DECIDED_DAYS = 30
 /** The days the queue's closes count: one figure per day, oldest first. */
@@ -251,7 +254,7 @@ export const PlanContext = z
       lanes: z.record(z.string(), z.number().int()),
       ci: z.strictObject({
         days: z.number().int(),
-        /** finished CI runs counted once each (the newest attempt of a run) */
+        /** finished runs of the repo's CI workflow on pull requests, counted once each (the newest attempt of a run) */
         runs: z.number().int().min(0),
         /** every attempt that did not succeed */
         failedRuns: z.number().int().min(0),
@@ -259,8 +262,16 @@ export const PlanContext = z
         /** runs over merges; null: no merge in the days */
         runsPerMerge: z.number().nullable(),
       }),
-      /** the merge window over the same days: how long the repo's merges hold it and wait for it; null: none was held */
+      /** the merge window over the days the merge price reads: how long the repo's merges hold it and wait for it; null: none was held */
       window: ProjectMerge.nullable(),
+      /** the leads admission takes in the repo (the smaller of `leads:` and its places count); null: the repo has none (it pushes) */
+      places: z.number().int().min(0).nullable(),
+      /** queued and working Issues of the repo, less those that wait on a date or on the owner */
+      ahead: z.number().int().min(0),
+      /** Issues closed done per day over `PLAN_CONTEXT_RECENT_DAYS` */
+      landedPerDay: z.number().min(0),
+      /** `ahead` over `landedPerDay`, in days; null: no Issue landed in those days */
+      daysAhead: z.number().nullable(),
     }),
     work: z.strictObject({
       issues: z.strictObject({

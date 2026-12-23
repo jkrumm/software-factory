@@ -1,6 +1,7 @@
 import {
   BUILT_IN_PROBE_NAMES,
   catalogueEntry,
+  DEFAULT_CI_WORKFLOW,
   ciAfterPush,
   HYGIENE_ACTIONS,
   HYGIENE_FIX_OUTCOMES,
@@ -68,6 +69,7 @@ const StoredProject = z.object({
   slots: z.object({ run: z.string().optional() }).prefault({}),
   checks: z.object({ fast: z.string(), full: z.string(), ci: z.boolean() }).nullable().prefault(null),
   ship: z.array(z.object({ via: z.enum(['push', 'pr']) })).prefault([]),
+  ciWorkflow: z.string().prefault(DEFAULT_CI_WORKFLOW),
   doctor: z.string().nullable().prefault(null),
   signals: z.record(z.string(), z.unknown()).prefault({}),
   deploy: z

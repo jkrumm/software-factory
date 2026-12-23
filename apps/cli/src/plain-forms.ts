@@ -665,7 +665,7 @@ export function planContextPlain(data: unknown): string {
     `project ${project.name} source=${project.source} leads=${project.leads} ship=${project.ship.join('+') || '-'} deploy=${project.deploy.mode} targets=${project.deploy.targets.map((t) => t.name).join(',') || '-'} checks: ${checks}`,
     ...(project.projectError ? [`projectError: ${project.projectError}`] : []),
     ...(project.planError ? [`planError: ${project.planError}`] : []),
-    `merge via=${mergePrice.shipVia} fast=${mergePrice.fastCheck} budget=${mergePrice.fastBudgetMs === null ? '-' : `${mergePrice.fastBudgetMs}ms`} slot=${mergePrice.slotRunMinutes}m lanes: ${pairs(mergePrice.lanes)}`,
+    `merge via=${mergePrice.shipVia} fast=${mergePrice.fastCheck} budget=${mergePrice.fastBudgetMs === null ? '-' : `${mergePrice.fastBudgetMs}ms`} slot=${mergePrice.slotRunMinutes}m places=${mergePrice.places ?? '-'} ahead=${mergePrice.ahead} landedPerDay=${mergePrice.landedPerDay} daysAhead=${mergePrice.daysAhead ?? '-'} lanes: ${pairs(mergePrice.lanes)}`,
     `ci ${mergePrice.ci.days}d runs=${mergePrice.ci.runs} failed=${mergePrice.ci.failedRuns} merges=${mergePrice.ci.merges} perMerge=${mergePrice.ci.runsPerMerge ?? '-'}`,
     `issues open=${work.issues.open}: ${pairs(work.issues.byState)}`,
     `rows: ${pairs(work.rows.byState)}`,
