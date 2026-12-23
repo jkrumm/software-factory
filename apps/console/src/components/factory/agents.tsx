@@ -88,7 +88,7 @@ export function AgentsSection() {
         ) : (
           <div className="grid min-w-0 gap-2" data-testid="factory-agents" data-shot="factory-agents">
             {view.rows.length > 0 ? (
-              <PanelTable caption="Agents over the last 14 days" heads={HEADS}>
+              <PanelTable caption="Agents, last 14 days" heads={HEADS}>
                 {view.rows.map((line) => (
                   <Row key={line.agent} line={line} />
                 ))}
