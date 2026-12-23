@@ -101,6 +101,18 @@ describe('the first entry into the merge window', () => {
     expect(second?.prompt).not.toContain('## The previous attempt')
   })
 
+  test('switched off, a new landing stays with its lead; one handed over before the switch is still told yes', async () => {
+    const off = async (issue: IssueId) => {
+      const answer = await handOverLanding({ ...w.deps, handsOver: false }, { issueId: issue, attempt: 1 })
+      return answer.ok && answer.value.handedOver
+    }
+    const issue = await lead()
+    expect(await off(issue)).toBe(false)
+    expect(await events(issue)).toEqual([])
+    expect(await handOver(issue, 1)).toBe(true)
+    expect(await off(issue)).toBe(true)
+  })
+
   test('a second entry starts none: the same lead is told yes again, the light session no', async () => {
     const issue = await lead()
     expect(await handOver(issue, 1)).toBe(true)

@@ -411,7 +411,8 @@ ships anyway counts its row done, so what will not be landed goes into a new pla
 the merge window, it calls `factory issue hand-over` (only from a lead's session, for its own Issue; an answer it cannot get is
 a no). A yes ends the verb with exit 1: the Issue queues ahead of work still to build, the leaving lead writes its handover, and
 a session on the light row takes over the same worktree and branch, lands, deploys and ships (NL75). Once per Issue; a session
-that cannot land gives it back with `factory issue block --hand-back`.
+that cannot land gives it back with `factory issue block --hand-back`. `FACTORY_LANDING_HANDOVER=off` ends it: every lead lands
+its own work, which costs its tokens and saves the wait for the next session (NL90).
 
 Parallel leads share one master, so a lead lands its branch with `factory land` in its worktree
 (`apps/cli/src/land.ts`), started with `--log <file>`, which ends the file with `rc=<exit code>`. `make check` runs locally before the
@@ -444,7 +445,7 @@ a red default branch still refuses there.
 
 **Proven on the step hosts while CI queues (NL88).** A project may name its full gate as steps, `checks.offMini` in the default
 branch's `project.yaml` (each an entry of `steps` with `remote: true`, its variables after the name). Where the head's CI run has
-only queued for 3 minutes (`FACTORY_LAND_PROVE_AFTER_MS`: a check QUEUED, none IN_PROGRESS), `land` starts every step as
+had a job QUEUED for 3 minutes (`FACTORY_LAND_PROVE_AFTER_MS`; other jobs of it may run), `land` starts every step as
 `factory slot run --off-mini` in a worktree detached on the head (`.claude/worktrees/land-proof-*`, removed afterwards) and keeps
 watching CI. The first of the two that is complete and green ends the wait: green steps merge with `ci: step-hosts` and the queued
 run is cancelled; CI green first ends the steps. A red CI run or a red step refuses, with the step's last lines. A step no host

@@ -894,11 +894,13 @@ async function checksOf(sh: Shell, ref: string, head: string): Promise<{ checks:
   }
 }
 
+/** Whether a check of the head waits for a runner, whatever runs beside it: what the proof on the step hosts starts on. */
+const someQueued = (checks: readonly Check[]): boolean =>
+  checks.some((check) => check.bucket === 'pending' && check.state === 'QUEUED')
+
 /** Whether what is left to do only waits for a runner: a check is queued and none is running. */
-const onlyQueued = (checks: readonly Check[]): boolean => {
-  const open = checks.filter((check) => check.bucket === 'pending')
-  return open.some((check) => check.state === 'QUEUED') && !open.some((check) => check.state === 'IN_PROGRESS')
-}
+const onlyQueued = (checks: readonly Check[]): boolean =>
+  someQueued(checks) && !checks.some((check) => check.bucket === 'pending' && check.state === 'IN_PROGRESS')
 
 /**
  * The checks of a CI run that completed green are finished: GitHub can leave one of its jobs `in_progress` after the run succeeded,
@@ -2488,7 +2490,7 @@ class Lander {
     }
   }
 
-  /** Waits for CI on the head; where it only queues, `checks.offMini` runs beside it and the first green proof ends the wait. */
+  /** Waits for CI on the head; where a job of it queues, `checks.offMini` runs beside it and the first green proof ends the wait. */
   private async ciWait(pr: PullRequest, head: string, confirm: boolean, proof: OffMiniProof): Promise<number | null> {
     let provable = true
     let unproven = false
@@ -2504,6 +2506,9 @@ class Lander {
     /** what the wait spent with the checks only queued for a runner; the gap before a poll counts as the poll before it read */
     let queuedMs = 0
     let queued = false
+    /** the same for a wait with any check queued, one that runs beside it included: the clock of the proof on the step hosts */
+    let runnerlessMs = 0
+    let runnerless = false
     let polledAt = started
     for (;;) {
       const stopped = this.stopped()
@@ -2527,6 +2532,7 @@ class Lander {
       let workflowRan = false
       // a failed read says nothing about the queue: it stays as last read
       let queuedNow: boolean = queued
+      let runnerlessNow: boolean = runnerless
       if (view?.headRefOid !== head) {
         greens = 0
         state = `the pull request does not show ${short(head)} yet`
@@ -2568,7 +2574,10 @@ class Lander {
           )
         // a set that is all skipped (a path or `if` filter) is no CI at all, as the hygiene pass reads it
         anyCheck = reading.state !== 'none'
-        if (!blip) queuedNow = run?.status !== 'completed' && onlyQueued(finished)
+        if (!blip) {
+          queuedNow = run?.status !== 'completed' && onlyQueued(finished)
+          runnerlessNow = run?.status !== 'completed' && someQueued(finished)
+        }
         // green is CI's word alone: the newest run of the repo's CI workflow on the head, as make merge-guard reads it. Another service's status
         // (a Vercel one) or another workflow's run (PR Commenter) can pass before CI registers or finishes
         workflowRan = run !== undefined
@@ -2606,12 +2615,14 @@ class Lander {
       if (!blip) unread = ''
       const now = Date.now()
       if (queued) queuedMs += now - polledAt
+      if (runnerless) runnerlessMs += now - polledAt
       polledAt = now
       queued = queuedNow
+      runnerless = runnerlessNow
       const waited = now - started
       // a head moved in the window after a step-host proof: its merge line waits, so the steps start at the first queued read
       const after = this.entered && this.stepProven !== null ? 0 : this.proveAfterMs
-      if (provable && queued && queuedMs >= after) {
+      if (provable && runnerless && runnerlessMs >= after) {
         provable = false
         await this.startProof(proof, pr, head)
       }
@@ -2624,7 +2635,7 @@ class Lander {
         )
       if (verdict?.kind === 'green') {
         this.stepProven = await this.treeOf(head)
-        this.out(`ci: step-hosts: ${short(head)} is green on the step hosts while its CI run still queues`)
+        this.out(`ci: step-hosts: ${short(head)} is green on the step hosts while jobs of its CI run still queue`)
         return null
       }
       if (verdict?.kind === 'none' && !unproven) {

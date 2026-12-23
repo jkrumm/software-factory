@@ -911,3 +911,15 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   member that leaves between two merges can leave an untested tree on the default branch until the next run, and a red run costs
   up to two more runs than testing each alone would have shown at once. A base that requires a status check on the merged sha is
   left as it was. Revert: the Issue's commit. Count: `batch-tree` in `factory.merge_windows.ci` is a run saved.
+- **NL90 A finished change does not wait for the host to be calm (2026-12-23).** In the 4 days to 21:00Z on 23 December 922 landings
+  were handed to a light session and stood about 1,650 minutes a day between two sessions: the leaving lead's handover, then the
+  queue. NL87 had freed them from the places count and the lead aim; the load, the disk fit and the test line still held them,
+  about 500 minutes a day before and 123 in the 10 hours after. A landing starts no new work: its worktree is built, and its own
+  steps still queue for a slot. Now those three do not hold a queued landing; memory, the boot grace, a drain, the lane, `leads:`
+  and the accounts do. And the handover has a switch, `FACTORY_LANDING_HANDOVER` (`on` by default): it saves tokens (NL75) and
+  costs the wait, so it is off while tokens are plentiful and the host is the bound. Decided: a switch and no rule on the quota,
+  because the owner says when that is so. Third, a step-host proof (NL88) starts once any job of the head's CI has queued for
+  3 minutes: it asked that no job ran, and with nine jobs on a full account one always does, so it had not proven one merge in its
+  first day. Risk taken: a red of the step host refuses a head whose CI would pass. The CI wait's own clock is unchanged. Revert:
+  the one commit. Count after a day: no `load`, `tests` or `disk` interval on a queued landing, closed Issues an hour, and
+  `step-hosts` in `factory.merge_windows.ci`.

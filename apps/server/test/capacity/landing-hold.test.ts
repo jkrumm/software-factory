@@ -98,6 +98,16 @@ describe('a queued landing is held neither by the places count nor by the lead a
     expect(await claims()).toEqual([second, third, first])
   })
 
+  test('the load over its ceiling holds a new Issue and lets a queued landing start (NL90)', async () => {
+    const [issue] = (await running('many', 1)) as [IssueId]
+    await handOver(issue)
+    const [fresh] = await queued('many', 1)
+    world.host.loadValue = ok(75)
+    const result = await pass()
+    expect(result.admitted.map((a) => a.issue)).toEqual([issue])
+    expect(result.queue.find((e) => e.issue === fresh)?.reason?.kind).toBe('load')
+  })
+
   test('memory pressure and a paused queue still hold a queued landing', async () => {
     const [issue] = (await running('many', 1)) as [IssueId]
     await handOver(issue)

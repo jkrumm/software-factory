@@ -243,7 +243,8 @@ export function composeLeads(input: {
       close: (issue, body) => closeIssue(deps, issue, body),
       defer: (issue, body) => deferIssue(deps, issue, body),
       block: (issue, body) => blockIssue(deps, issue, body),
-      handOver: (issue, body) => handOverLanding(deps, { issueId: issue, attempt: body.attempt }),
+      handOver: (issue, body) =>
+        handOverLanding({ ...deps, handsOver: s.landingHandover }, { issueId: issue, attempt: body.attempt }),
       session: (issue) => leadSession(deps, issue),
     },
     tick,
