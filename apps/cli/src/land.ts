@@ -3137,8 +3137,10 @@ class Lander {
     }
     let without: WindowFacts['ci']
     if (proven && (await this.shows(pr, head))) {
-      // the repo's own guard reads CI on the exact sha, so the rule it stands for is held here
-      await this.guardHere()
+      // a repo naming checks.offMini has a guard that takes the proven tree for CI and holds its other rules (the migration
+      // numbers); any other guard reads CI on the exact sha, so the rule it stands for is held here
+      if (this.repo.offMini) await this.guard(false, tree ?? undefined)
+      else await this.guardHere()
       without = 'proven-tree'
     } else if (await this.stepProofStands(pr, head)) {
       await this.guard(false, this.stepProven ?? undefined)

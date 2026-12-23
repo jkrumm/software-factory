@@ -472,6 +472,9 @@ lead's commits alone; `factory-standing` in the git dir names the branch, so a l
 - In the window the branch is rebased onto the real default branch, which leaves the commits of the land ahead out, and the review
   check reads that range. The same tree as the proven one counts (`ci: proven-tree`); a run still going is waited for
   before anything is pushed over it. Another tree goes on as any moved head.
+- On `ci: proven-tree` a repo naming `checks.offMini` runs its `make merge-guard` with `MERGE_GUARD_PROVEN_TREE` set to that tree
+  (NL88 below), so the migration-number checks hold. In any other repo `land` does not run the guard, which would ask for CI on
+  the head's sha: it holds that the head contains the default branch, which is not red.
 - A land that ends without its merge puts its pull request's branch back on the head it had before; after a kill the next land does
   (`factory-pushed-over` in the git dir).
 

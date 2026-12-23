@@ -274,7 +274,8 @@ export function evaluate(
   const sha = ports.git(['rev-parse', 'HEAD'])
   if (sha === null) refusals.push('HEAD is unknown: not a git checkout')
   else if (options.proven !== undefined) refusals.push(...notDisjoint(ports, options.proven, sha))
-  // `factory land` proved this very tree on the step hosts (NL88): its CI may still queue, every other rule holds
+  // `factory land` proved this very tree, on the step hosts (NL88) or on top of the land ahead (NL83): its own CI may
+  // still queue, every other rule holds
   else if (options.provenTree === undefined || ports.git(['rev-parse', 'HEAD^{tree}']) !== options.provenTree) {
     const head = headRed(ports.headRuns(sha), sha)
     if (head) refusals.push(head)
@@ -424,6 +425,6 @@ if (import.meta.main) {
     process.exit(0)
   }
   console.log(
-    `merge-guard: clear (rebased on origin/${BASE}, migrations distinct, ${process.env.MERGE_GUARD_PROVEN_TREE ? 'the tree is proven on the step hosts' : "the head's CI is green"}); next free migration number ${verdict.nextMigration}`,
+    `merge-guard: clear (rebased on origin/${BASE}, migrations distinct, ${process.env.MERGE_GUARD_PROVEN_TREE ? 'the tree is proven' : "the head's CI is green"}); next free migration number ${verdict.nextMigration}`,
   )
 }
