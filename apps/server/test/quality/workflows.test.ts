@@ -130,3 +130,42 @@ test('an unproven line keeps the lines unstated and is cut at 500 characters', (
   expect(proven.unstated).toEqual([3])
   expect(proven.statements[0]?.text.length).toBe(500)
 })
+
+test('a line saying the workflow does not run is proven by no run of the named event on the head', () => {
+  const lines = [
+    'A push starts no demo-apps job',
+    'Live on f6eb6a68 (deployed, make version = merge sha, make verify ok): no push run of demo-apps for the merge sha; demo-apps runs only on schedule and dispatch.',
+    'demo-apps.yml does not run on a push',
+    'no run of demo-apps.yml for the merge sha, actionlint passes',
+  ]
+  for (const text of lines) {
+    const acceptance = { statements: [{ status: 'met' as const, text }] }
+    const prove = (runs: WorkflowRun[]) => proveWorkflows({ acceptance, workflows: [FLOW], runs, heads: [HEAD] })
+    expect(prove([])).toBe(acceptance)
+    expect(prove([run('skipped', { event: 'push' })])).toBe(acceptance)
+    const ran = prove([run('success', { event: 'push' })])
+    expect(ran.unproven).toEqual([1])
+    expect(ran.statements[0]?.text).toStartWith('a run of ')
+  }
+  const onPush = { statements: [{ status: 'met' as const, text: 'A push starts no demo-apps job' }] }
+  expect(
+    proveWorkflows({
+      acceptance: onPush,
+      workflows: [FLOW],
+      runs: [run('success', { event: 'schedule' })],
+      heads: [HEAD],
+    }),
+  ).toBe(onPush)
+})
+
+test('a "no run" phrase about outcomes, or beside a success claim of the workflow, still needs a successful run', () => {
+  for (const text of [
+    'no run of demo-apps failed',
+    'no demo-apps run was red',
+    'demo-apps never ran green',
+    'no push run of demo-apps; the dispatched demo-apps run is green',
+  ]) {
+    const acceptance = { statements: [{ status: 'met' as const, text }] }
+    expect(proveWorkflows({ acceptance, workflows: [FLOW], runs: [], heads: [HEAD] }).unproven).toEqual([1])
+  }
+})
