@@ -935,7 +935,7 @@ export const hygieneSummary = (pass: HygienePass): string => {
 
 /**
  * The watchdog's limit for a hygiene pass, above the sum of its own steps' limits: the sweep's probes (a `make check` of
- * 45 minutes among them), a scripted fix's check (100) and its landing (up to 75 waiting for the window and for CI).
+ * 45 minutes among them), a scripted fix's check (100) and its landing (up to 135: 30 waiting for the window, 45 for CI, 60 with its checks only queued for a runner).
  */
 const HYGIENE_HANG_MS = 5 * 3_600_000
 

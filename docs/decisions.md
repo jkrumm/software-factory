@@ -328,7 +328,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   After the check is green the pass takes the repo's merge window (`factory merge-lock`, the lock a lead's merge takes, held by
   a child that prints "held" and waits on its stdin, so it is let go when the pass closes the pipe or dies), rebases the commit
   onto the default branch's tip (a conflict is `deferred`: the next pass bumps from a fresh master), pushes
-  `factory/hygiene-deps`, opens the PR, waits for its CI (30 s polls, 3 min for a first check, 45 min at most), runs the repo's
+  `factory/hygiene-deps`, opens the PR, waits for its CI (30 s polls, 3 min for a first check, 45 min of run time at most, and up to 60 min more with its checks only queued for a runner, Issue 9833), runs the repo's
   `make merge-guard` (else: contains master, master's last finished run not red) and merges by the first method the repo allows
   (squash, rebase, merge; `gh repo view`). Anything that stops it after the PR exists closes the PR and deletes the branch, so a
   lead who gets the finding starts clean; a branch left by a pass that was cut short is closed by the next one. A red CI, no CI

@@ -674,7 +674,7 @@ describe('fixDeps across workspaces', () => {
 
 // ---- deps, by pull request -------------------------------------------------------------------------------------------------
 
-const FAST: CiWait = { everyMs: 5, noChecksMs: 100, maxMs: 1500 }
+const FAST: CiWait = { everyMs: 5, noChecksMs: 100, maxMs: 1500, queueMs: 60_000 }
 const GREEN = '[{"name":"ci","bucket":"pass"},{"name":"lint","bucket":"skipping"}]'
 const PASSTHROUGH = ['sh', '-c', 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"', 'sh']
 
@@ -684,7 +684,15 @@ const PASSTHROUGH = ['sh', '-c', 'while [ "$1" != -- ]; do shift; done; shift; e
  * deletes the branch. Every call is a line of `calls.log`.
  */
 function fakeGh(
-  options: { checks?: string; pending?: number; repoView?: string; runs?: string; merge?: string; view?: string } = {},
+  options: {
+    checks?: string
+    pending?: number
+    queued?: boolean
+    repoView?: string
+    runs?: string
+    merge?: string
+    view?: string
+  } = {},
 ): {
   gh: string
   dir: string
@@ -704,7 +712,7 @@ case "$1 $2" in
   "pr create") echo "https://github.com/o/r/pull/7" ;;
   "pr checks")
     n=$(cat "$d/pending")
-    if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$d/pending"; echo '[{"name":"ci","bucket":"pending"}]'; exit 8; fi
+    if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$d/pending"; echo '[{"name":"ci","bucket":"pending"${options.queued ? ',"state":"QUEUED"' : ''}}]'; exit 8; fi
     cat "$d/checks.json" ;;
   "run list") echo '${options.runs ?? '[{"status":"completed","conclusion":"success"}]'}' ;;
   "pr merge") ${options.merge ?? 'git push -q origin HEAD:refs/heads/master'} ;;
@@ -779,6 +787,26 @@ describe('fixDeps for a repo that ships by pull request', () => {
     expect(calls.match(/pr checks/g)).toHaveLength(4)
     expect(JSON.parse(git(f.origin, ['show', 'master:package.json'])).dependencies.hono).toBe('4.2.9')
     expect(remoteBranches(f.origin)).toEqual(['factory/hygiene-deps', 'master'])
+  })
+
+  test('checks that only queue for a runner past the CI wait are not abandoned', async () => {
+    const f = fixture(files)
+    const { gh, dir } = fakeGh({ pending: 10, queued: true })
+    const queuedWait: CiWait = { everyMs: 50, noChecksMs: 1e9, maxMs: 300, queueMs: 60_000 }
+    const [entry] = await fixDeps(byPr(gh), f.checkout, { ...prInput, wait: queuedWait })
+    expect(entry).toMatchObject({ outcome: 'fixed' })
+    expect(callsOf(dir)).toContain('pr merge 7 --squash --delete-branch')
+    expect(callsOf(dir)).not.toContain('pr close')
+  })
+
+  test('checks queued for a runner past the queue cap are abandoned', async () => {
+    const f = fixture(files)
+    const { gh, dir } = fakeGh({ pending: 1_000_000, queued: true })
+    const capped: CiWait = { everyMs: 50, noChecksMs: 1e9, maxMs: 1e9, queueMs: 300 }
+    const [entry] = await fixDeps(byPr(gh), f.checkout, { ...prInput, wait: capped })
+    expect(entry).not.toMatchObject({ outcome: 'fixed' })
+    expect(callsOf(dir)).not.toContain('pr merge')
+    expect(callsOf(dir)).toContain('pr close')
   })
 
   const GATEWAY = 'echo "HTTP 504: 504 Gateway Timeout" >&2; exit 1'
@@ -940,7 +968,11 @@ describe('fixDeps for a repo that ships by pull request', () => {
     const released = join(dir, 'released')
     const lock = ['sh', '-c', `while [ "$1" != -- ]; do shift; done; shift; "$@"; echo yes > ${released}`, 'sh']
     const took = await stopped(
-      () => fixDeps(byPr(gh, lock), f.checkout, { ...prInput, wait: { everyMs: 60_000, noChecksMs: 1, maxMs: 1e9 } }),
+      () =>
+        fixDeps(byPr(gh, lock), f.checkout, {
+          ...prInput,
+          wait: { everyMs: 60_000, noChecksMs: 1, maxMs: 1e9, queueMs: 1e9 },
+        }),
       () => existsSync(join(dir, 'calls.log')) && callsOf(dir).includes('pr checks'),
     )
     expect(took).toBeLessThan(5_000)

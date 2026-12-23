@@ -33,13 +33,30 @@ const WINDOW_GRACE_MS = 60_000
 const RELEASE_WAIT_MS = 10_000
 const STOP_RELEASE_WAIT_MS = 2_000
 
-/** How long the pass looks at the pull request's CI: a run that has not started, and one that has not finished. */
+/**
+ * How long the pass looks at the pull request's CI: a run that has not started, one that has not finished (`maxMs`), and the
+ * time its checks only queue for a runner (`queueMs`, not counted in `maxMs`).
+ */
 export interface CiWait {
   everyMs: number
   noChecksMs: number
   maxMs: number
+  queueMs: number
 }
-const CI_WAIT: CiWait = { everyMs: 30_000, noChecksMs: 3 * 60_000, maxMs: 45 * 60_000 }
+const CI_WAIT: CiWait = { everyMs: 30_000, noChecksMs: 3 * 60_000, maxMs: 45 * 60_000, queueMs: 60 * 60_000 }
+
+/** A check row as `gh pr checks --json name,bucket,state` lists it. */
+interface CheckState {
+  name?: string
+  bucket?: string
+  state?: string
+}
+
+/** Whether what is left only waits for a runner: a check is queued and none is running (`factory land` reads it the same way). */
+const onlyQueued = (rows: readonly CheckState[]): boolean => {
+  const open = rows.filter((row) => row.bucket === 'pending')
+  return open.some((row) => row.state === 'QUEUED') && !open.some((row) => row.state === 'IN_PROGRESS')
+}
 
 const tailOf = (text: string, lines = MAX_EVIDENCE_LINES): string[] =>
   text
@@ -125,35 +142,44 @@ async function inWindow<T>(tools: Tools, project: string, cwd: string, use: () =
 }
 
 /** `gh pr checks` as one word: its exit code says pending or failing, its JSON says which, so the JSON is what is read. */
-async function checksOf(tools: Tools, cwd: string, number: number): Promise<CiReading> {
+async function checksOf(tools: Tools, cwd: string, number: number): Promise<{ reading: CiReading; queued: boolean }> {
   const read = await exec(
-    [tools.gh, 'pr', 'checks', String(number), '--json', 'name,bucket'],
+    [tools.gh, 'pr', 'checks', String(number), '--json', 'name,bucket,state'],
     GH_TIMEOUT_MS,
     cwd,
   ).catch(() => undefined)
-  let rows: { name?: string; bucket?: string }[] = []
+  let rows: CheckState[] = []
   try {
     const parsed: unknown = JSON.parse(read?.stdout ?? '')
     if (Array.isArray(parsed)) rows = parsed as typeof rows
   } catch {
-    return { state: 'none', failed: [] }
+    return { reading: { state: 'none', failed: [] }, queued: false }
   }
-  return readChecks(rows)
+  return { reading: readChecks(rows), queued: onlyQueued(rows) }
 }
 
 async function waitForCi(tools: Tools, cwd: string, number: number, wait: CiWait): Promise<CiReading | 'timeout'> {
   const started = Date.now()
   let greens = 0
+  // the time the checks spent only queued for a runner, as the poll before each gap read it
+  let queuedMs = 0
+  let queued = false
+  let polledAt = started
   for (;;) {
-    const checks = await checksOf(tools, cwd, number)
+    const read = await checksOf(tools, cwd, number)
     // a read the stop ended says nothing about the run
     throwIfStopping()
+    const now = Date.now()
+    if (queued) queuedMs += now - polledAt
+    polledAt = now
+    queued = read.queued
+    const checks = read.reading
     if (checks.state === 'red') return checks
     greens = nextGreens(greens, checks)
     if (greens >= GREEN_READS) return checks
-    const elapsed = Date.now() - started
+    const elapsed = now - started
     if (checks.state === 'none' && elapsed >= wait.noChecksMs) return { state: 'none', failed: [] }
-    if (elapsed >= wait.maxMs) return 'timeout'
+    if (elapsed - queuedMs >= wait.maxMs || queuedMs >= wait.queueMs) return 'timeout'
     await pause(wait.everyMs)
   }
 }
