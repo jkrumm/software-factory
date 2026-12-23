@@ -579,6 +579,9 @@ function frames(response: Response) {
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  // one read stays outstanding across the timer's wake-ups: a read that lost the race to the timer and was then dropped
+  // would take the next chunk with it (the frames went missing under a loaded shard)
+  let pending: ReturnType<typeof reader.read> | null = null
   const seen: Frame[] = []
   return {
     seen,
@@ -601,8 +604,10 @@ function frames(response: Response) {
           continue
         }
         if (Date.now() > deadline) throw new Error(`timed out; frames so far: ${JSON.stringify(seen)}`)
-        const next = await Promise.race([reader.read(), Bun.sleep(500).then(() => null)])
+        pending ??= reader.read()
+        const next = await Promise.race([pending, Bun.sleep(500).then(() => null)])
         if (next === null) continue
+        pending = null
         if (next.done) throw new Error('the stream ended')
         buffer += decoder.decode(next.value, { stream: true })
       }
