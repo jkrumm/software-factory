@@ -114,7 +114,11 @@ export function dateRange({ from, to }: Results['window']): string {
 export function openingFigureProblems(readme: string, results: Results): string[] {
   const opening = openingOf(readme)
   const cycle = results.kpis.cycle_p50?.value ?? null
-  const wanted = [dateRange(results.window), `${number(results.filed)} Issues filed`, `${number(results.closed)} closed`]
+  const wanted = [
+    dateRange(results.window),
+    `${number(results.filed)} Issues filed`,
+    `${number(results.closed)} closed`,
+  ]
   if (cycle !== null) {
     wanted.push(`median ${duration(cycle)}`)
   } else if (/\bmedian\b/.test(opening)) {
