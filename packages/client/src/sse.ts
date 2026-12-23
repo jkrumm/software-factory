@@ -83,6 +83,7 @@ export async function* streamEvents(call: StreamCall): AsyncGenerator<SseEvent> 
     if (call.signal?.aborted) return
     throw new StreamError('unreachable', error instanceof Error ? error.message : String(error))
   }
+  process.stderr.write(`TRACE response ${response.status} ${performance.now()}\n`)
   if (!response.ok) {
     const text = await response.text().catch(() => '')
     throw new StreamError('refused', `HTTP ${response.status}`, response.status, jsonOf(text))
@@ -92,6 +93,7 @@ export async function* streamEvents(call: StreamCall): AsyncGenerator<SseEvent> 
   let buffer = ''
   try {
     for await (const chunk of response.body) {
+      process.stderr.write(`TRACE chunk ${chunk.length} ${performance.now()}\n`)
       buffer += decoder.decode(chunk, { stream: true }).replace(/\r\n?/g, '\n')
       for (let end = buffer.indexOf('\n\n'); end !== -1; end = buffer.indexOf('\n\n')) {
         const event = parseBlock(buffer.slice(0, end))

@@ -186,6 +186,7 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
           if (!read) return unavailable()
           const issue = query.issue === undefined ? undefined : issueRefOf(query.issue)
           if (issue === null) return failure(400, `${query.issue} is not an Issue (issue_12 or 12)`, 'invalid_request')
+          console.log('TRACE stream in', Date.now())
           const abort = new AbortController()
           request.signal.addEventListener('abort', () => abort.abort())
           try {
@@ -195,6 +196,7 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
               // the stream also ends at the server's stop: it would never answer by itself
               signal: draining ? AbortSignal.any([abort.signal, draining]) : abort.signal,
             })
+            console.log('TRACE stream resolved', Date.now())
             return streamResponse(events, abort, encodeFrame)
           } catch (error) {
             if (error instanceof CursorGone) return gone(error)

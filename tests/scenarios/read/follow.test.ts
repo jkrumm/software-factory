@@ -52,7 +52,15 @@ test('follow prints the hello and a filed Issue, and SIGTERM ends it with exit 0
         if (match((JSON.parse(line) as { event: string }).event)) return
         continue
       }
-      if (Date.now() > deadline) throw new Error(`no matching line; got ${JSON.stringify(lines)}`)
+      if (Date.now() > deadline) {
+        const raw = await fetch(`${server.url}/v1/stream`, { headers: bearer() }).then(async (r) => `${r.status} ${new TextDecoder().decode((await r.body!.getReader().read()).value)}`)
+        const ps = Bun.spawnSync(['ps', '-o', 'pid,ppid,stat,etime,time,command', '-p', String(proc.pid)]).stdout.toString()
+        const task = Bun.spawnSync(['sh', '-c', `for t in /proc/${proc.pid}/task/*; do echo "$(cat $t/comm) $(cat $t/wchan) $(grep State $t/status)"; done; ls -l /proc/${proc.pid}/fd; cat /proc/net/tcp | head -40`]).stdout.toString()
+        console.log('DIAG', { task, t: Date.now(), ps, raw, exit: proc.exitCode, cwd: process.cwd(), HOME: process.env.HOME, PATH: process.env.PATH, server: server.output().slice(-3000) })
+        proc.kill('SIGTERM')
+        console.log('DIAG stderr', await stderr)
+        throw new Error(`no matching line; got ${JSON.stringify(lines)}`)
+      }
       const chunk = await Promise.race([reading, Bun.sleep(500).then(() => null)])
       if (chunk === null) continue
       reading = reader.read()

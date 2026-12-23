@@ -119,6 +119,7 @@ export async function follow(
   let wait = backoff.firstMs
   let connected = false
   const credential = await credentialOf(io.env)
+  process.stderr.write(`TRACE cred ${performance.now()} ${base}\n`)
   while (!signal.aborted) {
     try {
       const events = streamEvents({
@@ -158,6 +159,7 @@ export async function follow(
 
 /** `factory follow [--issue <id>] [--since <cursor>] [--until-closed]`: SIGINT and SIGTERM end it with exit 0. */
 export async function followVerb(argv: readonly string[], io: Io): Promise<number> {
+  process.stderr.write(`TRACE verb ${performance.now()}\n`)
   let parsed: ReturnType<typeof parseFollow>
   try {
     parsed = parseFollow(argv)
