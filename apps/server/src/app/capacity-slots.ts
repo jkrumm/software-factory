@@ -317,7 +317,7 @@ export async function touchSlot(
     notOn?: readonly StepHost[] | undefined
     runningOn?: { host: StepHost; slot: number } | undefined
     branch?: string | undefined
-    /** the caller runs inside its landing's merge window, as it says (`FACTORY_LANDING=window`) */
+    /** the caller says it runs inside its landing's merge window */
     landing?: 'window' | undefined
   },
 ): Promise<Result<SlotGrant, PortError>> {
