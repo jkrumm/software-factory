@@ -132,6 +132,21 @@ test('next of needs: an opened window of a later plan is a planning line, at mos
   )
 })
 
+test('next of needs: opened windows never push his last act off the list', () => {
+  const asks = ['1', '2'].map((n) => ({
+    referral: `referral_${n}`,
+    from: 'queue-manager',
+    about: 'p',
+    ask: 'plan rows',
+    by: '2026-12-16T23:59:59.999Z',
+  }))
+  const windows = ['a', 'b'].map((product) => ({ product, words: product }))
+  const planning = { product: 'dry', words: 'dry' }
+  const items = [need('a', false, 'errand')]
+  const lines = nextOf({ items, planning, asks, windows })
+  expect(lines.map((line) => line.ref)).toEqual(['a', 'referral_1', 'referral_2', 'dry', 'a'])
+})
+
 test('the Queue Manager horizon section names a later plan and no longer lists its product as dry', () => {
   const figure = { days: 0, supply: 0, ready: 0, workBlocked: 0, shipped7d: 0, criticalPathDays: 0, why: 'no plan' }
   const later: LaterPlanFacts = {

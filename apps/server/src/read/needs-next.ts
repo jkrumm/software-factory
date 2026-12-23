@@ -80,7 +80,7 @@ export function windowsOf(roadmap: Pick<RoadmapModel, 'toPlan'>): Planning[] {
     .map((entry) => ({ product: entry.product, words: `${entry.product}: ${entry.why}, ${entry.start}` }))
 }
 
-/** How many opened windows get a line of their own. */
+/** How many opened windows get a line of their own, fewer where they would push the last act off the list. */
 const WINDOWS_MAX = 2
 
 const planningLine = ({ product, words }: Planning): NeedNext => ({
@@ -141,6 +141,7 @@ export function nextOf(input: {
   )
   const owed = askLines(input.asks ?? [], input.redact ?? false)
   if (input.planning) owed.push(planningLine(input.planning))
-  owed.push(...(input.windows ?? []).slice(0, WINDOWS_MAX).map(planningLine))
+  const room = NEEDS_NEXT_MAX - owed.length - Math.min(ranked.length, 1)
+  owed.push(...(input.windows ?? []).slice(0, Math.min(WINDOWS_MAX, room)).map(planningLine))
   return [...ranked.slice(0, NEEDS_NEXT_MAX - owed.length), ...owed]
 }

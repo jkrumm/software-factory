@@ -15,6 +15,7 @@ import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { createApp } from '../../src/api/app.ts'
 import type { ProjectGroups } from '../../src/read/project-groups.ts'
 import { productsOf } from '../../src/read/products.ts'
+import { needsModel, readNeeds } from '../../src/read/needs.ts'
 import {
   type RoadmapFacts,
   type RoadmapIssue,
@@ -707,6 +708,20 @@ test('the route answers the owner, the agent and the read token alike, and a wor
   // the drain on the project is the owner's switch
   expect(shop?.health).toBe('pausedByOwner')
   expect(JSON.stringify(models)).not.toContain('work-app')
+})
+
+test('an opened window reaches the planning lines of Needs you', async () => {
+  await db.sql`INSERT INTO factory.plans (id, project, plan, title, later, blob, commit, synced_at) VALUES
+    ('shop/next-year', 'shop', 'next-year', 'Next year', '{"window":{"from":"2026-12"}}'::jsonb, 'b', 'c', ${NOW})`
+  const needs = await readNeeds(db.sql, NOW, {
+    longWaitMs: 3_600_000,
+    roadmap: { plans: async () => [], groups, productsFile: {} },
+  })
+  expect(needs.windows?.map((line) => line.product)).toEqual(['shop'])
+  const { next } = needsModel(needs, { redact: true })
+  expect(next.map((line) => line.words)).toContain(
+    "shop: Next year's window opened: promote it, move the window or leave it, factory plan promote shop/next-year",
+  )
 })
 
 test('unbound, the route answers 503', async () => {
