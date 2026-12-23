@@ -456,7 +456,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       return ok(triaged('amended', 'matched', issue.id, stored))
     }
 
-    // The Issue closed before the alert did: record the up, so the next `down` is a new firing a closed Issue may cover.
+    // The Issue closed before the alert did: record the up, so the next `down` is a new firing.
     if (latest?.upAt === null) await s.intake.touchSubject(latest.id, { at: now, upAt: now })
 
     const pending = await s.intake.deletePending(signal.source, alert.subject)
