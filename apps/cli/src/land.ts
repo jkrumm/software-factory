@@ -69,8 +69,9 @@ import { CheckCommand, checkSteps, type Merger, MERGERS, projectMerger } from '@
 import { parse } from 'yaml'
 import { type Held, type WindowFacts, withLock } from './deploy-lock.ts'
 import { FactoryError, usage } from './exit.ts'
+import type { Line, StandingHead } from './merge-heads.ts'
 import type { Io } from './operation.ts'
-import { exitCodeOf } from './slot.ts'
+import { exitCodeOf, signalGroup } from './slot.ts'
 
 const USAGE =
   'usage: land [--pr <n>] [--base <branch>] [--method squash|rebase|merge] [--allow-red] [--no-ci] [--partial <line>] [--project <name>] [--log <file>]'
@@ -99,6 +100,12 @@ const LOCKFILES = LOCKED_INSTALLS.map(([lockfile]) => lockfile)
 const INSTALL_OWED = 'factory-install-owed'
 /** The file in the git dir where a push repo's rebase leaves the check it owes the moved head, until it passes or is pushed. */
 const CHECK_OWED = 'factory-check-owed'
+/** The file in the git dir that names the branch (and the head) a land took the work tree off, to stand on the land ahead. */
+const STANDING = 'factory-standing'
+/** The file in the git dir that says which head origin's branch had before heads on top of the land ahead were pushed over it. */
+const PUSHED_OVER = 'factory-pushed-over'
+/** How many lands may wait for the window with a run of their own: each run is thrown away when the land ahead fails. */
+const MAX_STANDING = 2
 
 /** A head with no check this long after its push has no CI coming, and neither has a CI workflow run still missing this long after every check passed (`FACTORY_LAND_NO_RUN_MS`). */
 const DEFAULT_NO_RUN_MS = 3 * 60_000
@@ -140,6 +147,24 @@ interface Ran {
   code: number
   out: string
   err: string
+}
+
+/**
+ * This land's change on top of the head the land ahead is testing, and the run that proves it. The branch itself never
+ * holds the other change: the work tree is on a detached HEAD while this stands.
+ */
+interface Standing {
+  /** the entry of the land ahead, and the head it had published */
+  on: string
+  base: StandingHead
+  head: string
+  tree: string
+  /** a push repo owed its check before this rebase too */
+  owed: boolean
+  /** the verdict of the run; undefined while it goes on */
+  green: boolean | undefined
+  done: Promise<void>
+  cancel(): void
 }
 
 /** What the verb knows about the repo before it takes the window. */
@@ -712,6 +737,93 @@ async function ghRefused(sh: Shell, step: string, why: string, next: string, sai
   return new Refused(step, why, next)
 }
 
+/**
+ * Puts the work tree back on its branch after it stood on the land ahead, also for a land that was killed there. Nothing is
+ * lost: changes to tracked files are kept as a stash commit, and a commit made on the detached HEAD refuses.
+ */
+async function backToBranch(sh: Shell): Promise<void> {
+  const path = await sh.read(['git', 'rev-parse', '--git-path', STANDING])
+  const file = path === null ? undefined : resolve(sh.cwd, path)
+  if (!file || !existsSync(file)) return
+  const [branch = '', head = ''] = readFileSync(file, 'utf8').split('\n')
+  // no head: killed while its rebase ran
+  if (!head) await sh.run(['git', 'rebase', '--abort'])
+  if ((await sh.read(['git', 'symbolic-ref', '-q', 'HEAD'])) === null) {
+    const now = await sh.read(['git', 'rev-parse', 'HEAD'])
+    if (head && now !== head)
+      throw new Refused(
+        'setup',
+        `land had HEAD on ${short(head)}, on top of the land ahead, and HEAD is ${now === null ? 'unreadable' : short(now)}: a commit was made there`,
+        `git log ${short(head)}..HEAD, git switch ${branch}, git cherry-pick what it names, then factory land again`,
+      )
+    if (await sh.read(['git', 'status', '--porcelain', '--untracked-files=no'])) {
+      const kept = await sh.read(['git', 'stash', 'create'])
+      if (!kept)
+        throw new Refused(
+          'setup',
+          'the work tree has changes that cannot be kept',
+          `git stash, git switch ${branch}, then factory land again`,
+        )
+      sh.io.err(`land: ahead: tracked files changed during the run; kept as ${short(kept)} (git stash apply ${kept})\n`)
+      await sh.run(['git', 'reset', '--hard', '--quiet'])
+    }
+    const back = await sh.run(['git', 'checkout', '--quiet', branch, '--'])
+    if (back.code !== 0)
+      throw new Refused(
+        'setup',
+        `git checkout ${branch} failed: ${lastLines(back.err || back.out)}`,
+        `git switch ${branch}, then factory land again`,
+      )
+  }
+  rmSync(file, { force: true })
+}
+
+/** The branch's head on origin before the standing ones, and every standing one pushed over it since. */
+interface PushedOver {
+  branch: string
+  was: string
+  heads: string[]
+}
+
+async function pushedOver(sh: Shell): Promise<{ file: string; over: PushedOver | null } | undefined> {
+  const path = await sh.read(['git', 'rev-parse', '--git-path', PUSHED_OVER])
+  if (path === null) return undefined
+  const file = resolve(sh.cwd, path)
+  return { file, over: existsSync(file) ? json<PushedOver>(readFileSync(file, 'utf8')) : null }
+}
+
+async function notePushedOver(sh: Shell, next: { branch: string; was: string; head: string }): Promise<void> {
+  const noted = await pushedOver(sh)
+  if (!noted) throw new Refused('push', 'the git dir cannot be read', 'git status, then factory land again')
+  const { was, heads } = noted.over ?? { was: next.was, heads: [] }
+  writeFileSync(noted.file, JSON.stringify({ branch: next.branch, was, heads: [...heads, next.head] }))
+}
+
+/** Takes the land ahead off origin's branch: back to the head it had, only while origin still holds one land pushed over it. */
+async function restoreOrigin(sh: Shell): Promise<void> {
+  const noted = await pushedOver(sh)
+  if (!noted?.over) return
+  const { branch, was, heads } = noted.over
+  const ref = `refs/heads/${branch}`
+  const now = (await sh.read(['git', 'ls-remote', 'origin', ref]))?.split(/\s/)[0]
+  if (now !== undefined && !heads.includes(now)) {
+    rmSync(noted.file, { force: true })
+    return
+  }
+  const ran =
+    now === undefined
+      ? { code: 1, out: '', err: 'git ls-remote origin failed' }
+      : await sh.run(['git', 'push', `--force-with-lease=${ref}:${now}`, 'origin', `${was}:${ref}`])
+  if (ran.code === 0) {
+    rmSync(noted.file, { force: true })
+    sh.io.err(`land: push: origin ${branch} is back on ${short(was)}, without the land ahead\n`)
+    return
+  }
+  sh.io.err(
+    `land: push: origin ${branch} still holds the land ahead (${lastLines(ran.err || ran.out)}): factory land again before anybody merges it\n`,
+  )
+}
+
 /** What gh prints when the repo was read and holds no such pull request (by branch, or by number). */
 const NO_PULL_REQUEST = /no pull requests? found|could not resolve to a pullrequest/i
 const NO_CHECKS = /no checks reported/i
@@ -859,8 +971,20 @@ class Lander {
   private proven: string | null = null
   /** the step that refused this land, once one did */
   private refusedStep: string | null = null
-  /** the merge that was made went without CI of its own on the head (`make merge-disjoint`) */
-  private skippedMerge = false
+  /** why the merge that was made went without CI of its own on the head: `make merge-disjoint`, or its tree was proven */
+  private mergedWithout: WindowFacts['ci']
+  /** the merge line, once the window is asked for */
+  private line: Line | undefined
+  private standing: Standing | undefined
+  /** the newest run on top of a land ahead, whoever waits for it: `leave` ends it on every way out */
+  private run: Standing | undefined
+  /** the remote-tracking name a rebase goes onto instead of the base's, while it goes onto the land ahead */
+  private onto: string | undefined
+  /** trees of lands ahead this change conflicted with or was red on */
+  private readonly tried = new Set<string>()
+  /** whether the base takes a merge on a proof of the tree (`takesTreeProof`), once read */
+  private treeProof: boolean | undefined
+  private wake: (() => void) | undefined
   /** a rebase of this run moved the head: a push repo has no CI before its push, so the repo's check runs on the moved head */
   private rebaseMoved = false
 
@@ -911,7 +1035,8 @@ class Lander {
   }
 
   private get regeneratedFile(): string | undefined {
-    return this.repo.tip ? `${this.repo.tip}.regenerated` : undefined
+    // what is made on top of the land ahead is thrown away: the records stay those of the branch
+    return this.repo.tip && !this.onto ? `${this.repo.tip}.regenerated` : undefined
   }
 
   /**
@@ -1142,7 +1267,7 @@ class Lander {
       noCi: this.options.noCi,
       // the reported head is the one that was green before the window was entered: a rebase inside or during the wait is not
       enteredGreen: this.entered && !this.options.noCi && this.proven !== null && this.proven === this.head,
-      ...(this.skippedMerge ? { ci: 'skipped-disjoint' as const } : {}),
+      ...(this.mergedWithout ? { ci: this.mergedWithout } : {}),
     }
   }
 
@@ -1152,11 +1277,287 @@ class Lander {
   }
 
   /**
-   * On every poll of the wait for the window: when the default branch moved, rebase again and check the new range's review.
+   * On every poll of the wait for the window: while this land stands on the one ahead, whether it still may; else the default
+   * branch is followed, and the land ahead stood on where it has published a head (NL83).
+   */
+  async whileWaiting(line: Line | undefined, pr: PullRequest | null): Promise<number | undefined> {
+    this.line = line
+    try {
+      if (this.standing) {
+        const why = await this.standsNoMore(this.standing)
+        if (why === undefined) return undefined
+        this.out(`ahead: ${why}; back on ${this.origin}`)
+        await this.standDown()
+      }
+      const ended = await this.followBase()
+      if (ended !== undefined || !line) return ended
+      await this.standOnAhead(line, pr)
+      return undefined
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error
+      this.noteRefusal(error)
+      reportRefusal(this.sh.io, error)
+      return 1
+    }
+  }
+
+  private treeOf(rev: string): Promise<string | null> {
+    return this.sh.read(['git', 'rev-parse', '-q', '--verify', `${rev}^{tree}`])
+  }
+
+  /** Why the proof on top of the land ahead is worth nothing any more; undefined while it holds. */
+  private async standsNoMore(standing: Standing): Promise<string | undefined> {
+    const { on, base } = standing
+    if (standing.green === false) return `the run on top of ${short(base.head)} proved nothing`
+    // the same tree under another sha is the same proof: the land ahead got the window and dropped the one before it
+    if (this.line?.headOf(on)?.tree === base.tree) return undefined
+    try {
+      // it has no head any more: landed, or gone
+      if ((await this.treeOf(await this.fetch('wait'))) === base.tree) return undefined
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error
+      return undefined
+    }
+    return `the land ahead no longer tests ${short(base.head)}`
+  }
+
+  /**
+   * Rebases the change onto the head the land directly ahead is testing and starts its run: the pull request's CI, or the
+   * check of a push repo. All of it is a guess: a conflict, a failed push or a red run leaves the land where it was.
+   */
+  private async standOnAhead(line: Line, pr: PullRequest | null): Promise<void> {
+    const { merger, planOnly, mode, base: branch } = this.repo
+    if (this.options.allowRed || this.options.noCi || planOnly || merger === 'person') return
+    const on = line.ahead.at(-1)
+    if (on === undefined || !line.held || line.ahead.length > MAX_STANDING) return
+    const base = line.headOf(on)
+    if (!base || base.base !== branch || this.tried.has(base.tree)) return
+    // a clone of its own has no such commit, and one behind the default branch is about to be rebased itself
+    if ((await this.treeOf(base.head)) !== base.tree || !(await this.isAncestor(this.origin, base.head))) return
+    if (mode === 'pr' && !(await this.takesTreeProof())) return
+    const own = await this.sh.read(['git', 'rev-parse', 'HEAD'])
+    if (!own) return
+    // an edit made during the wait stays where it is: this is only a guess, and the window's rebase will say so
+    if (await this.sh.read(['git', 'status', '--porcelain', '--untracked-files=no'])) return
+    const owed = existsSync(await this.owedPath(CHECK_OWED))
+    const quit = async (why: string) => {
+      this.tried.add(base.tree)
+      await this.offAhead(undefined, owed)
+      this.out(`ahead: not on top of ${short(base.head)}: ${why}; waiting on ${this.origin}`)
+    }
+    const made = await this.rebaseOnto(base, own)
+    if ('failed' in made) return quit(made.failed)
+    const { head } = made
+    const tree = await this.treeOf(head)
+    if (tree === null || tree === base.tree) return quit('nothing of the change is left there')
+    writeFileSync(await this.owedPath(STANDING), `${this.repo.branch}\n${head}\n`)
+    if (pr) {
+      if (this.proven === null || line.headOf(on)?.tree !== base.tree) return this.offAhead(head, owed)
+      // on disk before the push: a land killed after it leaves the next one to take the other change off origin
+      await notePushedOver(this.sh, { branch: this.repo.branch, was: this.proven, head })
+      try {
+        await this.push(head)
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error
+        return quit(error.why)
+      }
+    }
+    this.out(
+      `ahead: ${short(head)} is the change on top of ${short(base.head)}, which the land ahead tests; ${pr ? 'its CI' : 'its check'} runs while this land waits`,
+    )
+    this.standing = this.startRun({ on, base, head, tree, owed }, pr)
+    line.publish({ base: branch, head, tree })
+  }
+
+  /** The run of a standing head, beside the wait: its own shell, so it can be stopped alone. */
+  private startRun(of: Pick<Standing, 'on' | 'base' | 'head' | 'tree' | 'owed'>, pr: PullRequest | null): Standing {
+    let cancelled = false
+    let child: Parameters<Held['track']>[0]
+    const shell = new Shell(this.sh.cwd, this.sh.io)
+    shell.held = {
+      stopped: () => (cancelled ? 'SIGTERM' : undefined),
+      track: (next) => {
+        child = next
+      },
+    }
+    const runner = new Lander(shell, this.repo, this.options)
+    const standing: Standing = {
+      ...of,
+      green: undefined,
+      done: Promise.resolve(),
+      cancel: () => {
+        cancelled = true
+        if (child) signalGroup(child, 'SIGTERM')
+        runner.wake?.()
+      },
+    }
+    const settle = (green: boolean, why?: string) => {
+      standing.green = green && !cancelled
+      if (!green && !cancelled) this.tried.add(of.base.tree)
+      if (why && !cancelled) this.out(`ahead: ${why}`)
+    }
+    this.run = standing
+    standing.done = runner.prove(of.head, pr).then(
+      (green) => settle(green),
+      (error: unknown) =>
+        settle(false, error instanceof Refused ? error.why : error instanceof Error ? error.message : String(error)),
+    )
+    return standing
+  }
+
+  /** The run on a standing head: its CI for a pull request, else the check a moved head of a push repo owes. */
+  private async prove(head: string, pr: PullRequest | null): Promise<boolean> {
+    if (pr) return (await this.ci(pr, head)) === null
+    await this.checkMoved('on top of the land ahead')
+    // a check that changed tracked files, or an edit beside it: what it read is not the tree
+    return (await this.sh.read(['git', 'status', '--porcelain', '--untracked-files=no'])) === ''
+  }
+
+  /** The change of `own` replayed on the head ahead by the rebase of the window itself, on a detached HEAD, its records dropped after. */
+  private async rebaseOnto(ahead: StandingHead, own: string): Promise<{ head: string } | { failed: string }> {
+    writeFileSync(await this.owedPath(STANDING), `${this.repo.branch}\n`)
+    const off = await this.sh.run(['git', 'checkout', '--quiet', '--detach', own])
+    if (off.code !== 0) return { failed: lastLines(off.err || off.out) }
+    const { renamed, regenerated, keptByRegeneration, moved, rebaseMoved, head } = this
+    const before = { renamed, regenerated, keptByRegeneration, moved, rebaseMoved, head }
+    // a remote-tracking name: the repo's own `merge-renumber` reads `origin/<base>`
+    const onto = `factory-ahead-${process.pid}`
+    const ref = `refs/remotes/origin/${onto}`
+    try {
+      const named = await this.sh.run(['git', 'update-ref', ref, ahead.head])
+      if (named.code !== 0) return { failed: lastLines(named.err) }
+      this.onto = onto
+      return { head: (await this.rebase(ahead.head)).head }
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error
+      return { failed: error.why }
+    } finally {
+      this.onto = undefined
+      Object.assign(this, before)
+      await this.sh.run(['git', 'update-ref', '-d', ref])
+    }
+  }
+
+  /** The work tree back on the branch; `head` is the standing head it was on, when one was made. */
+  private async offAhead(head: string | undefined, owed: boolean): Promise<void> {
+    await backToBranch(this.sh)
+    if (!owed) rmSync(await this.owedPath(CHECK_OWED), { force: true })
+    // the check on that head may have installed its lockfile's packages
+    if (head && (await this.lockfileMovedSince(head))) writeFileSync(await this.owedPath(INSTALL_OWED), '')
+    this.lookedAt = 0
+  }
+
+  /** Drops the proof on top of the land ahead: its run is stopped and the branch stands on the default branch again. */
+  private async standDown(): Promise<void> {
+    const { standing } = this
+    if (!standing) return
+    this.standing = undefined
+    this.line?.publish(undefined)
+    standing.cancel()
+    await standing.done
+    await this.offAhead(standing.head, standing.owed)
+  }
+
+  /**
+   * After the wait or the window: nothing of the land ahead stays in the work tree, and none on the pull request that did not
+   * merge. Best effort: a rerun does both again.
+   */
+  async leave(): Promise<void> {
+    try {
+      await this.standDown()
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error
+      reportRefusal(this.sh.io, error)
+    }
+    // a run the window took over and never came to use, else the process would live on with it
+    this.run?.cancel()
+    await this.run?.done
+    await restoreOrigin(this.sh)
+  }
+
+  /**
+   * Whether the base takes a merge of a head with no checks of its own. A required status check is read on the head's sha,
+   * so a proof of its tree would be refused there and the run thrown away. Unreadable is no.
+   */
+  private async takesTreeProof(): Promise<boolean> {
+    if (this.treeProof !== undefined) return this.treeProof
+    const at = `repos/{owner}/{repo}`
+    const base = encodeURIComponent(this.repo.base)
+    const ruled = await this.sh.run(['gh', 'api', `${at}/rules/branches/${base}?per_page=100`])
+    const rules = ruled.code === 0 ? json<{ type?: string }[]>(ruled.out) : null
+    const branch = await this.sh.run(['gh', 'api', `${at}/branches/${base}`])
+    const read =
+      branch.code === 0
+        ? json<{ protection?: { required_status_checks?: { contexts?: string[]; enforcement_level?: string } } }>(
+            branch.out,
+          )
+        : null
+    const required = read?.protection?.required_status_checks
+    const known = (Array.isArray(rules) || NO_RULES_ON_PLAN.test(ruled.err + ruled.out)) && read !== null
+    this.treeProof =
+      known &&
+      !(Array.isArray(rules) && rules.some((rule) => rule.type === 'required_status_checks')) &&
+      !((required?.contexts?.length ?? 0) > 0 && required?.enforcement_level !== 'off')
+    if (!this.treeProof)
+      this.out(
+        `ahead: ${known ? `${this.repo.base} requires a status check on the merged head itself` : `the rules of ${this.repo.base} cannot be read`}: nothing is proven before the window`,
+      )
+    return this.treeProof
+  }
+
+  /**
+   * In the window, before its rebase: the proof made on top of the land ahead, when the default branch now has the tree it was
+   * made on. The branch is checked out again, so the rebase that follows drops the commits of the land ahead.
+   */
+  private async takeStanding(): Promise<Standing | undefined> {
+    const { standing } = this
+    if (!standing) return undefined
+    const landed = (await this.treeOf(await this.fetch('rebase'))) === standing.base.tree
+    if (!landed || standing.green === false) {
+      this.out(
+        `ahead: ${landed ? 'its run proved nothing' : `${this.origin} is not the tree ${short(standing.base.head)} had`}: the proof is dropped`,
+      )
+      await this.standDown()
+      return undefined
+    }
+    // a check runs in this work tree, so it ends before the branch comes back
+    if (this.repo.mode === 'push') await this.settled(standing)
+    this.standing = undefined
+    await this.offAhead(standing.head, standing.owed)
+    return standing
+  }
+
+  private async settled(standing: Standing): Promise<void> {
+    while (standing.green === undefined) {
+      if (this.stopped() !== null) standing.cancel()
+      await Promise.race([standing.done, sleep(500)])
+    }
+  }
+
+  /** Whether the head the window made has exactly the tree that was proven green on top of the land ahead. */
+  private async treeProven(standing: Standing, head: string): Promise<boolean> {
+    if ((await this.treeOf(head)) !== standing.tree) {
+      this.out(`ahead: ${short(head)} is not the tree ${short(standing.head)} proved: it runs again`)
+      standing.cancel()
+      return false
+    }
+    if (standing.green === undefined && this.proven !== null && (await this.disjointRule(this.proven))) {
+      standing.cancel()
+      return false
+    }
+    if (standing.green === undefined)
+      this.out(`ahead: ${short(head)} has the tree of ${short(standing.head)}: waiting for that run`)
+    await this.settled(standing)
+    if (standing.green) this.out(`ci: proven-tree: ${short(head)} has the tree ${short(standing.head)} was green on`)
+    return standing.green === true
+  }
+
+  /**
+   * When the default branch moved during the wait, rebase again and check the new range's review.
    * A conflict or a range that needs a review ends the wait at once (the lead answers it now, not after the rest of the
    * queue, and not while holding the window); a failed fetch or a failed review read is a blip and waits on.
    */
-  async whileWaiting(): Promise<number | undefined> {
+  private async followBase(): Promise<number | undefined> {
     if (Date.now() - this.lookedAt < this.rebasePollMs) return undefined
     this.lookedAt = Date.now()
     try {
@@ -1177,7 +1578,7 @@ class Lander {
   }
 
   private get origin() {
-    return `origin/${this.repo.base}`
+    return `origin/${this.onto ?? this.repo.base}`
   }
 
   private async fetch(step: string): Promise<string> {
@@ -1308,7 +1709,7 @@ class Lander {
    */
   private async renumber(range: string[]): Promise<void> {
     const ran = await this.sh.run(['make', '-C', this.repo.root, '-s', 'merge-renumber'], {
-      env: { LC_ALL: 'C', MERGE_GUARD_BASE: this.repo.base },
+      env: { LC_ALL: 'C', MERGE_GUARD_BASE: this.onto ?? this.repo.base },
     })
     if (ran.code !== 0) {
       if (!NO_RENUMBER_RULE.test(ran.err + ran.out))
@@ -1656,8 +2057,10 @@ class Lander {
     return ran.code !== 0
   }
 
-  /** A file in the git dir that holds what a rebase owes. */
-  private async owedPath(name: typeof INSTALL_OWED | typeof CHECK_OWED): Promise<string> {
+  /** A file in the git dir that holds what a rebase owes, or where it left the work tree. */
+  private async owedPath(
+    name: typeof INSTALL_OWED | typeof CHECK_OWED | typeof STANDING | typeof PUSHED_OVER,
+  ): Promise<string> {
     const path = await this.sh.read(['git', 'rev-parse', '--git-path', name])
     if (path === null) throw new Refused('rebase', 'the git dir cannot be read', 'git status, then factory land again')
     return resolve(this.repo.root, path.trim())
@@ -1946,8 +2349,20 @@ class Lander {
       if (state !== previous) this.out(`ci: ${state}`)
       previous = state
       polls += 1
-      await sleep(pollGap(this.pollMs, polls, said))
+      await this.pause(pollGap(this.pollMs, polls, said))
     }
+  }
+
+  /** A sleep that `wake` ends, so a run that is dropped keeps nothing waiting. */
+  private pause(ms: number): Promise<void> {
+    if (this.stopped() !== null) return Promise.resolve()
+    return new Promise((done) => {
+      const timer = setTimeout(done, ms)
+      this.wake = () => {
+        clearTimeout(timer)
+        done()
+      }
+    })
   }
 
   /**
@@ -2037,6 +2452,11 @@ class Lander {
       this.out(`guard: make merge-guard is clear${beforeWindow ? ' (before the window)' : ''}`)
       return
     }
+    await this.guardHere()
+  }
+
+  /** The rule every merge keeps: the head contains the default branch, which is not red. */
+  private async guardHere(): Promise<void> {
     await this.fetch('guard')
     if ((await this.sh.run(['git', 'merge-base', '--is-ancestor', this.origin, 'HEAD'])).code !== 0)
       throw new Refused('guard', `${this.origin} moved under the window`, 'factory land again')
@@ -2116,8 +2536,8 @@ class Lander {
     return existsSync(join(root, '.github', 'workflows', ciWorkflow)) ? fastCheck : undefined
   }
 
-  /** A push repo has no CI before its push: the default branch must not be red, and the head is checked when `--no-ci`, a rebase moved it, or an earlier run owed its check or install. */
-  private async gatePush(): Promise<void> {
+  /** A push repo has no CI before its push: the default branch must not be red, and the head is checked when `--no-ci`, a rebase moved it, or an earlier run owed its check or install. A head whose tree is `proven` owes neither. */
+  private async gatePush(proven: boolean): Promise<void> {
     // a remote that is a local path has no CI runs to read (setup refuses the other non-GitHub forges)
     const url = await this.sh.read(['git', 'remote', 'get-url', 'origin'])
     if (url === null)
@@ -2130,16 +2550,26 @@ class Lander {
     else this.out("guard: origin is a local path, so the default branch's CI runs are not read")
     const owed = await this.owedPath(CHECK_OWED)
     const install = await this.owedPath(INSTALL_OWED)
+    if (proven) {
+      // the run on that tree installed what it needed
+      for (const file of [owed, install]) rmSync(file, { force: true })
+      return
+    }
     if (!(this.options.noCi || this.rebaseMoved || existsSync(owed) || existsSync(install))) return
     const why = this.options.noCi
       ? '--no-ci'
       : this.rebaseMoved
         ? 'a rebase moved the head'
         : 'an earlier run owed its check'
+    await this.checkMoved(why)
+    rmSync(owed, { force: true })
+  }
+
+  /** The check of a push repo's moved head, in the tier it owes. */
+  private async checkMoved(why: string): Promise<void> {
     const fast = this.fastTier()
     if (fast === undefined) await this.check(why)
     else await this.check(`${why}; the fast tier: CI runs ${this.repo.fullCheck} on the push`, fast)
-    rmSync(owed, { force: true })
   }
 
   /** `merge: factory` written in the project file: the factory merges past a missing review, as an admin. */
@@ -2154,31 +2584,41 @@ class Lander {
    * that merge only ever sees a head with green CI. Any doubt is false, and the CI wait follows.
    */
   private async disjoint(pr: PullRequest, head: string): Promise<boolean> {
-    if (this.options.allowRed || this.adminMerges || this.proven === null || this.proven === head) return false
+    if (this.proven === null || this.proven === head) return false
+    if (!(await this.disjointRule(this.proven))) return false
+    if (!(await this.shows(pr, head))) return false
+    this.out(`ci: skipped-disjoint on ${short(head)} (green on ${short(this.proven)} before the rebase)`)
+    return true
+  }
+
+  /** The repo's `merge-disjoint` rule on HEAD, rebased since `proven` was green; false where it has none or may not skip. */
+  private async disjointRule(proven: string): Promise<boolean> {
+    if (this.options.allowRed || this.adminMerges) return false
     const name = makefileIn((candidate) => existsSync(join(this.repo.root, candidate)))
     if (!name || !/^merge-disjoint:/m.test(readFileSync(join(this.repo.root, name), 'utf8'))) return false
     const ran = await this.sh.run(['make', '-C', this.repo.root, 'merge-disjoint'], {
       inherit: true,
       env: {
-        MERGE_PROVEN_HEAD: this.proven,
+        MERGE_PROVEN_HEAD: proven,
         MERGE_GUARD_BASE: this.repo.base,
         MERGE_GUARD_WORKFLOW: this.repo.ciWorkflow,
       },
     })
     if (ran.code !== 0) {
-      this.out(`ci: make merge-disjoint does not clear ${short(head)}: waiting for its CI`)
+      this.out(`ci: make merge-disjoint does not clear ${short(this.head)}: waiting for its CI`)
       return false
     }
-    // GitHub reads a push a moment late, and a merge asked before that is refused
+    return true
+  }
+
+  /** Whether the pull request shows the head: GitHub reads a push a moment late, and a merge asked before that is refused. */
+  private async shows(pr: PullRequest, head: string): Promise<boolean> {
     for (let polls = 1; polls <= SHOWN_READS && this.stopped() === null; polls++) {
       const view = await pullRequest(this.sh, String(pr.number)).catch((error: unknown) => {
         if (!(error instanceof Refused)) throw error
         return null
       })
-      if (view?.headRefOid === head) {
-        this.out(`ci: skipped-disjoint on ${short(head)} (green on ${short(this.proven)} before the rebase)`)
-        return true
-      }
+      if (view?.headRefOid === head) return true
       await sleep(pollGap(this.pollMs, polls, ''))
     }
     return false
@@ -2411,7 +2851,7 @@ class Lander {
   }
 
   private keepRenamed(renamed: Renamed): void {
-    const file = this.repo.tip ? `${this.repo.tip}.renamed` : undefined
+    const file = this.repo.tip && !this.onto ? `${this.repo.tip}.renamed` : undefined
     if (!file) return
     try {
       mkdirSync(dirname(file), { recursive: true })
@@ -2453,11 +2893,14 @@ class Lander {
 
   /**
    * The window: rebase, review, (check), push, CI, guard, merge, report. A head read green before the window and unchanged by
-   * the rebase needs one confirming read; a default branch that moved during the wait is a new head and a full CI wait, unless the repo's `make merge-disjoint` clears it.
+   * the rebase needs one confirming read; a default branch that moved during the wait is a new head and a full CI wait, unless
+   * its tree was proven on top of the land ahead (NL83) or the repo's `make merge-disjoint` clears it.
    */
-  async land(pr: PullRequest | null): Promise<number> {
+  async land(pr: PullRequest | null, line?: Line): Promise<number> {
     this.out(`lock: holding the merge window of ${this.repo.project}`)
     this.entered = true
+    this.line = line
+    const standing = await this.takeStanding()
     const { base, head } = await this.rebase()
     if (base === head) {
       if (this.repo.mode === 'push') {
@@ -2472,25 +2915,39 @@ class Lander {
     }
     await this.review(base)
     await this.planChecks(head)
-    if (this.repo.mode === 'push' && !this.repo.planOnly) await this.gatePush()
+    // from here the land behind can stand on this head
+    const tree = await this.treeOf(head)
+    if (tree) line?.publish({ base: this.repo.base, head, tree })
+    const proven = standing !== undefined && (await this.treeProven(standing, head))
+    const signalled = this.stopped()
+    if (signalled !== null) return signalled
+    if (this.repo.mode === 'push' && !this.repo.planOnly) await this.gatePush(proven)
     else if (this.options.noCi && this.proven !== head) await this.check('--no-ci')
     await this.push(head)
+    // origin holds the lead's own range again
+    if (this.repo.mode === 'pr') rmSync(await this.owedPath(PUSHED_OVER), { force: true })
     // a plan-only range runs no check: pushed, it owes none
     if (this.repo.mode === 'push') rmSync(await this.owedPath(CHECK_OWED), { force: true })
     if (this.repo.mode === 'push' || !pr) {
+      if (proven) this.mergedWithout = 'proven-tree'
       this.dropPartial()
       this.landed(head)
       await this.report(base, head)
       return 0
     }
-    const skipped = !this.options.noCi && (await this.disjoint(pr, head))
-    if (!this.options.noCi && !skipped) {
+    let without: WindowFacts['ci']
+    if (proven && (await this.shows(pr, head))) {
+      // the repo's own guard reads CI on the exact sha, so the rule it stands for is held here
+      await this.guardHere()
+      without = 'proven-tree'
+    } else if (!this.options.noCi && (await this.disjoint(pr, head))) without = 'skipped-disjoint'
+    if (!this.options.noCi && !without) {
       const stopped = await this.ci(pr, head, this.proven === head)
       if (stopped !== null) return stopped
       await this.guard()
     }
     await this.merge(pr, head)
-    this.skippedMerge = skipped
+    this.mergedWithout = without
     this.dropPartial()
     this.landed(head)
     await this.report(base, head)
@@ -2648,6 +3105,8 @@ async function land(options: Options, io: Io): Promise<number> {
     const top = await new Shell(process.cwd(), io).read(['git', 'rev-parse', '--show-toplevel'])
     if (!top) throw new Refused('setup', 'not inside a git work tree', 'cd <your worktree>, then factory land again')
     const sh = new Shell(top, io)
+    await backToBranch(sh)
+    await restoreOrigin(sh)
     await recordPartial(sh, options.partial)
     let repo = await readRepo(sh, options)
     let pr: PullRequest | null = null
@@ -2704,22 +3163,26 @@ async function land(options: Options, io: Io): Promise<number> {
       await lander.planChecks(rebased.head)
     }
     if (await lander.handOver()) return 1
-    return withLock(
-      {
-        project: repo.project,
-        kind: 'merge',
-        whileWaiting: () => lander.whileWaiting(),
-        facts: () => lander.facts(),
-      },
-      io,
-      (held) => {
-        sh.held = held
-        return refusing(
-          io,
-          () => lander.land(pr),
-          (error) => lander.noteRefusal(error),
-        )
-      },
-    )
+    try {
+      return await withLock(
+        {
+          project: repo.project,
+          kind: 'merge',
+          whileWaiting: (line) => lander.whileWaiting(line, pr),
+          facts: () => lander.facts(),
+        },
+        io,
+        (held) => {
+          sh.held = held
+          return refusing(
+            io,
+            () => lander.land(pr, held.line),
+            (error) => lander.noteRefusal(error),
+          )
+        },
+      )
+    } finally {
+      await lander.leave()
+    }
   })
 }

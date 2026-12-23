@@ -835,3 +835,15 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   the Apple lock's holder counted as a step beyond it and waited for the load, 34 minutes in an hour with 19 minutes of Apple runs. Not chosen: reading each step's CPU, which needs a new field from the CLI and a column. A step whose
   sleepers all wake at once can pass the cores fit for a minute; the load rule and the memory pressure still hold. Revert:
   the one commit. Count after a week: the `cores` share in `factory.slot_waits` while the load is under 20.
+- **NL83 The next land in line is proven on top of the one ahead (Issue 9801, 2026-12-23).** NL29's window holds a whole CI run
+  whenever the default branch moved during the wait, so a repo landed one change per run. In the 7 days to 23 December basalt-ui held
+  its window 58.5 hours over 334 landings and its leads waited 87.6 hours in line, while 19 runs inside a window were red. Now a
+  waiting land runs on top of the head the land ahead is testing, and in the window that run counts when the rebased head has
+  exactly the tree it was green on (`docs/operations.md` "Merging"). NL28 holds for the tree instead of the sha; NL29 and NL66
+  stand: one window per repo, no merge queue service. Decided: the proof is the tree, not the files touched, since a style or token
+  change breaks other files' layout tests. The land ahead changing its sha but not its tree keeps the proof, or the second in line
+  would lose it each time the first one lands. Two lands at most run ahead of the lock. A base that requires a status check on the merged
+  sha is left as it was (free-planning-poker: `ci`, strict), because GitHub would refuse the merge. The work tree stands on a detached
+  HEAD, so a land killed there never leaves another lead's commits on the branch. Cost: a default branch whose own run is spared by the
+  pull request's green run (`scripts/ci-proven.ts`) runs in full after such a merge, as after NL66's. Revert: the land commits (the
+  dropped check of `merge_windows.ci` stays dropped). Count after a day: held minutes and hours waited per repo against the figures above.

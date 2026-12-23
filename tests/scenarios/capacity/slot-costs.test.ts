@@ -125,13 +125,24 @@ test('POST /merge-windows stores what refused a window, and nulls for a report w
     expect(response.status).toBe(200)
   }
   await report('refused', { step: 'ci', head: 'a'.repeat(40), allowRed: false, noCi: true, enteredGreen: false })
+  await report('proven', { exitCode: 0, step: null, enteredGreen: false, ci: 'proven-tree' })
   await report('silent', {})
   const rows = await sql()`
-    SELECT project, step, head, allow_red, no_ci, entered_green
-    FROM factory.merge_windows WHERE project IN ('refused', 'silent') ORDER BY project`
+    SELECT project, step, head, allow_red, no_ci, entered_green, ci
+    FROM factory.merge_windows WHERE project IN ('refused', 'proven', 'silent') ORDER BY project`
+  const silent = { step: null, head: null, allow_red: null, no_ci: null, entered_green: null, ci: null }
   expect([...rows]).toEqual([
-    { project: 'refused', step: 'ci', head: 'a'.repeat(40), allow_red: false, no_ci: true, entered_green: false },
-    { project: 'silent', step: null, head: null, allow_red: null, no_ci: null, entered_green: null },
+    { ...silent, project: 'proven', entered_green: false, ci: 'proven-tree' },
+    {
+      project: 'refused',
+      step: 'ci',
+      head: 'a'.repeat(40),
+      allow_red: false,
+      no_ci: true,
+      entered_green: false,
+      ci: null,
+    },
+    { ...silent, project: 'silent' },
   ])
 })
 

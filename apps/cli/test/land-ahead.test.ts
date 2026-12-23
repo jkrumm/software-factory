@@ -1,0 +1,434 @@
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { dir, git, land, locks, masterOf, origin, sleepers, state, until, useLandWorld, work } from './land-support.ts'
+
+/**
+ * Several `factory land` runs in one merge line (NL83): each lead has a worktree of one repo and its own fakes, so a test
+ * holds one lead's CI while the others go on.
+ */
+setDefaultTimeout(120_000)
+useLandWorld()
+
+const RUN = 'https://github.com/o/app/actions/runs/1'
+const GREEN = '[{"name":"ci","bucket":"pass","link":"https://github.com/o/app/actions/runs/1/job/1"}]'
+const PENDING = '[{"name":"ci","bucket":"pending","link":"https://github.com/o/app/actions/runs/1/job/1"}]'
+const RED = '[{"name":"ci","bucket":"fail","link":"https://github.com/o/app/actions/runs/1/job/1"}]'
+
+interface Lead {
+  tree: string
+  branch: string
+  state: string
+  start(env?: Record<string, string>): Run
+  set(name: string, text: string): Promise<void>
+  /** what its CI answers from now on: the checks, and the run they belong to */
+  ci(checks: string): Promise<void>
+  calls(): Promise<string>
+}
+interface Run {
+  proc: ReturnType<typeof land>['proc']
+  /** what it said on stderr so far */
+  said(): string
+  says(text: string): Promise<void>
+  done: ReturnType<typeof land>['done']
+}
+
+/** A lead with one commit that writes `file`, in a worktree cut from the first master. */
+async function lead(issue: number, file: string, text = `${file}\n`): Promise<Lead> {
+  const branch = `factory/${issue}-1`
+  const tree = join(dir, `lead-${issue}`)
+  const own = join(dir, `state-${issue}`)
+  await git(work, 'worktree', 'add', '--quiet', '-b', branch, tree, 'master')
+  await writeFile(join(tree, file), text)
+  await git(tree, 'add', '.')
+  await git(tree, 'commit', '--quiet', '-m', `feat: ${file}`)
+  await git(tree, 'push', '--quiet', 'origin', branch)
+  await cp(state, own, { recursive: true })
+  const set = (name: string, content: string) => writeFile(join(own, name), content)
+  await set('rules', '[]')
+  await set('number', String(issue))
+  return {
+    tree,
+    branch,
+    state: own,
+    set,
+    async ci(checks) {
+      const over = checks !== PENDING
+      const conclusion = checks === GREEN ? 'success' : 'failure'
+      const run = { status: over ? 'completed' : 'in_progress', conclusion: over ? conclusion : null, url: RUN }
+      // the run first: a pending check of a finished run counts as finished
+      await set('head-runs', JSON.stringify([run]))
+      await set('checks', checks)
+    },
+    calls: () => readFile(join(own, 'calls'), 'utf8'),
+    start(env = {}) {
+      const run = land([], { LAND_STATE: own, LAND_BRANCH: branch, ...env }, tree, true)
+      sleepers.push(run.proc)
+      let text = ''
+      const reading = (async () => {
+        const decoder = new TextDecoder()
+        if (run.observedStderr)
+          for await (const chunk of run.observedStderr) text += decoder.decode(chunk, { stream: true })
+      })()
+      const says = async (wanted: string) => {
+        await until(async () => text.includes(wanted) || run.proc.exitCode !== null)
+        if (run.proc.exitCode !== null) await reading
+        if (!text.includes(wanted)) throw new Error(`the land ended before it said "${wanted}":\n${text}`)
+      }
+      return { proc: run.proc, said: () => text, says, done: run.done }
+    },
+  }
+}
+
+/** Every merge-window report, by the branch's worktree. */
+function ledger() {
+  const bodies: Record<string, unknown>[] = []
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: async (request) => {
+      bodies.push((await request.json()) as Record<string, unknown>)
+      return Response.json({ released: true })
+    },
+  })
+  sleepers.push({ kill: () => void server.stop(true) } as unknown as (typeof sleepers)[number])
+  return { bodies, env: { FACTORY_URL: `http://127.0.0.1:${server.port}` } }
+}
+
+/** `first` holds the window with its CI still running. */
+async function holding(first: Lead): Promise<Run> {
+  const holder = Bun.spawn(['sleep', '60'])
+  sleepers.push(holder)
+  await mkdir(locks, { recursive: true })
+  await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+  const run = first.start()
+  await run.says('place 1 in line')
+  await first.ci(PENDING)
+  holder.kill()
+  await run.says('lock: holding')
+  return run
+}
+
+const ON_TOP = 'which the land ahead tests'
+const greens = (said: string) => said.match(/land: ci: green on [0-9a-f]+ \(/g)?.length ?? 0
+const subjects = async (from: string) =>
+  (await git(origin, 'log', '--reverse', '--format=%s', `${from}..master`)).split('\n')
+
+describe('factory land on top of the land ahead', () => {
+  for (const style of ['squash', 'rebase-merge'])
+    test(`the second land merges on the tree it proved when the first lands by ${style}`, async () => {
+      const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+      await writeFile(join(first.tree, 'more.txt'), 'more\n')
+      await git(first.tree, 'add', '.')
+      await git(first.tree, 'commit', '--quiet', '-m', 'feat: more')
+      await first.set(style, '')
+      await second.set(style, '')
+      const before = await masterOf()
+      const reports = ledger()
+      const a = await holding(first)
+      const b = second.start(reports.env)
+      await b.says(ON_TOP)
+      // the branch never holds the other change, the pull request does while its CI runs
+      expect(await git(second.tree, 'log', '--format=%s', `${before}..${second.branch}`)).toBe('feat: two.txt')
+      expect(await git(origin, 'log', '--format=%s', `${before}..${second.branch}`)).toBe(
+        'feat: two.txt\nfeat: more\nfeat: one.txt',
+      )
+      // green before the window: once for the branch, once for the head on top
+      await until(async () => greens(b.said()) === 2)
+      await first.ci(GREEN)
+      expect((await a.done).code).toBe(0)
+      const landed = await masterOf()
+      const result = await b.done
+      expect(result.err).toContain('land: ci: proven-tree:')
+      expect(result.code).toBe(0)
+      expect(greens(result.err)).toBe(2)
+      expect(await git(origin, 'show', 'master:one.txt')).toBe('one.txt')
+      expect((await subjects(landed)).length).toBe(1)
+      // the window's review is asked for the lead's own commit on the real master, never for the change ahead
+      expect(await git(second.tree, 'log', '--format=%s', `${landed}..HEAD`)).toBe('feat: two.txt')
+      expect(await second.calls()).toContain(`--range ${landed}..HEAD`)
+      expect(await git(second.tree, 'symbolic-ref', '--short', 'HEAD')).toBe(second.branch)
+      expect(reports.bodies[0]).toMatchObject({ exitCode: 0, step: null, ci: 'proven-tree', enteredGreen: false })
+    })
+
+  test('a run still going when the first lands is waited for in the window, not started again', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    await second.set('squash', '')
+    const a = await holding(first)
+    const b = second.start()
+    await b.says('place 2 in line')
+    await second.ci(PENDING)
+    await b.says(ON_TOP)
+    const pushed = await git(origin, 'rev-parse', second.branch)
+    await first.ci(GREEN)
+    expect((await a.done).code).toBe(0)
+    await b.says('waiting for that run')
+    // a push would have replaced the run
+    expect(await git(origin, 'rev-parse', second.branch)).toBe(pushed)
+    await second.ci(GREEN)
+    const result = await b.done
+    expect(result.err).toContain('land: ci: proven-tree:')
+    expect(result.code).toBe(0)
+  })
+
+  test('a refusal in the window ends the run it had taken over, and the land with it', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    const a = await holding(first)
+    const b = second.start()
+    await b.says('place 2 in line')
+    await second.ci(PENDING)
+    await b.says(ON_TOP)
+    await second.set('covered', 'broken')
+    await first.ci(GREEN)
+    expect((await a.done).code).toBe(0)
+    // its CI never ends: the land does all the same, with the pull request back on its own head
+    const result = await b.done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: review: refused')
+    expect(await git(origin, 'log', '--format=%s', '-1', second.branch)).toBe('feat: two.txt')
+    expect(await git(origin, 'ls-tree', '--name-only', second.branch, 'one.txt')).toBe('')
+  })
+
+  test('a tracked file edited during the wait stays as it is, and the land ahead is not stood on', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const a = first.start()
+    await a.says('place 1 in line')
+    const b = second.start()
+    await b.says('place 2 in line')
+    await writeFile(join(second.tree, 'two.txt'), 'edited\n')
+    await first.ci(PENDING)
+    holder.kill()
+    await a.says('lock: holding')
+    // a published head is looked at every 20 ms
+    await Bun.sleep(1000)
+    expect(b.said()).not.toContain('land: ahead:')
+    expect(await readFile(join(second.tree, 'two.txt'), 'utf8')).toBe('edited\n')
+  })
+
+  test('the first turns red: the second falls back to master and runs in full', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    const before = await masterOf()
+    const a = await holding(first)
+    const b = second.start()
+    await b.says(ON_TOP)
+    await until(async () => greens(b.said()) === 2)
+    await first.ci(RED)
+    expect((await a.done).code).toBe(1)
+    const result = await b.done
+    expect(result.err).not.toContain('proven-tree')
+    expect(result.code).toBe(0)
+    expect(greens(result.err)).toBe(3)
+    expect(await subjects(before)).toEqual(['feat: two.txt'])
+  })
+
+  test('a red run on top of the first is dropped, and the second runs in full once it has the window', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    const a = await holding(first)
+    const b = second.start()
+    await b.says('place 2 in line')
+    await second.ci(RED)
+    await b.says('back on origin/master')
+    await second.ci(GREEN)
+    await first.ci(GREEN)
+    expect((await a.done).code).toBe(0)
+    const result = await b.done
+    expect(result.err).not.toContain('proven-tree')
+    expect(result.code).toBe(0)
+  })
+
+  test('master takes a commit from outside in between: the second runs again', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    const other = join(dir, 'other')
+    await first.set(
+      'after-merge',
+      `cd "${other}" && git pull -q --rebase origin master && echo o > outside.txt && git add . && git commit -q -m 'chore: outside' && git push -q origin master\n`,
+    )
+    const a = await holding(first)
+    const b = second.start()
+    await b.says(ON_TOP)
+    await until(async () => greens(b.said()) === 2)
+    await first.ci(GREEN)
+    expect((await a.done).code).toBe(0)
+    const result = await b.done
+    expect(result.err).not.toContain('proven-tree')
+    expect(result.code).toBe(0)
+    expect(greens(result.err)).toBe(3)
+    expect(await git(origin, 'show', 'master:outside.txt')).toBe('o')
+    expect(await git(origin, 'show', 'master:two.txt')).toBe('two.txt')
+  })
+
+  test('a conflict with the change ahead does not end the wait', async () => {
+    const [first, second] = [await lead(8, 'same.txt', 'first\n'), await lead(9, 'same.txt', 'second\n')]
+    const a = await holding(first)
+    const b = second.start()
+    await b.says('land: ahead: not on top of')
+    expect(b.proc.exitCode).toBeNull()
+    expect(await git(second.tree, 'symbolic-ref', '--short', 'HEAD')).toBe(second.branch)
+    await first.ci(RED)
+    expect((await a.done).code).toBe(1)
+    const result = await b.done
+    expect(result.code).toBe(0)
+    expect(await git(origin, 'show', 'master:same.txt')).toBe('second')
+  })
+
+  test('a push repo runs its check on top of the first, and not again once the first is pushed', async () => {
+    const other = join(dir, 'other')
+    await writeFile(join(other, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
+    await writeFile(
+      join(other, 'Makefile'),
+      'check:\n\t@echo run >> $(LAND_STATE)/checked; while [ -e $(LAND_STATE)/hold ]; do sleep 0.05; done; test ! -e $(LAND_STATE)/fail\n',
+    )
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore: ships by push')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    await first.set('hold', '')
+    const reports = ledger()
+    const a = first.start()
+    await until(async () => existsSync(join(first.state, 'checked')))
+    const b = second.start(reports.env)
+    await b.says(ON_TOP)
+    await until(async () => existsSync(join(second.state, 'checked')))
+    await rm(join(first.state, 'hold'))
+    expect((await a.done).code).toBe(0)
+    const result = await b.done
+    expect(result.err).toContain('land: ci: proven-tree:')
+    expect(result.code).toBe(0)
+    expect(await readFile(join(second.state, 'checked'), 'utf8')).toBe('run\n')
+    expect(await masterOf()).toBe(await git(second.tree, 'rev-parse', second.branch))
+    expect(await git(origin, 'show', 'master:one.txt')).toBe('one.txt')
+    expect(reports.bodies[0]).toMatchObject({ exitCode: 0, ci: 'proven-tree' })
+  })
+
+  test('a push repo whose first fails stops the check on top of it and checks the head on master', async () => {
+    const other = join(dir, 'other')
+    await writeFile(join(other, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
+    await writeFile(
+      join(other, 'Makefile'),
+      'check:\n\t@ls one.txt two.txt 2>/dev/null | tr "\\n" " " >> $(LAND_STATE)/checked; echo >> $(LAND_STATE)/checked; while [ -e $(LAND_STATE)/hold ]; do sleep 0.05; done; test ! -e $(LAND_STATE)/fail\n',
+    )
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore: ships by push')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    await first.set('hold', '')
+    await first.set('fail', '')
+    await second.set('hold', '')
+    const a = first.start()
+    await until(async () => existsSync(join(first.state, 'checked')))
+    const b = second.start()
+    await until(async () => existsSync(join(second.state, 'checked')))
+    await rm(join(first.state, 'hold'))
+    expect((await a.done).code).toBe(1)
+    // the check on top is stopped, not waited for: it still holds when the one on master starts
+    await until(async () => (await readFile(join(second.state, 'checked'), 'utf8')).split('\n').length === 3)
+    await rm(join(second.state, 'hold'))
+    const result = await b.done
+    expect(result.code).toBe(0)
+    expect((await readFile(join(second.state, 'checked'), 'utf8')).split('\n').map((line) => line.trim())).toEqual([
+      'one.txt two.txt',
+      'two.txt',
+      '',
+    ])
+    expect(await git(origin, 'ls-tree', '--name-only', 'master', 'one.txt')).toBe('')
+  })
+
+  test('a third land stands on the second and keeps its proof when the second gets the window; a fourth waits', async () => {
+    const leads = [
+      await lead(8, 'one.txt'),
+      await lead(9, 'two.txt'),
+      await lead(10, 'three.txt'),
+      await lead(11, 'four.txt'),
+    ]
+    const [first, second, third, fourth] = leads as [Lead, Lead, Lead, Lead]
+    for (const each of leads) await each.set('squash', '')
+    const a = await holding(first)
+    const b = second.start()
+    await b.says(ON_TOP)
+    const c = third.start()
+    await c.says(ON_TOP)
+    await until(async () => greens(c.said()) === 2 && greens(b.said()) === 2)
+    const d = fourth.start()
+    await d.says('place 4 in line')
+    // two polls of its wait at least
+    await Bun.sleep(500)
+    expect(d.said()).not.toContain('land: ahead:')
+    await first.ci(GREEN)
+    for (const run of [a, b, c, d]) expect((await run.done).code).toBe(0)
+    for (const run of [b, c]) expect(run.said()).toContain('land: ci: proven-tree:')
+    expect(greens(c.said())).toBe(2)
+  })
+
+  test('the land ahead is killed: the one on top of it drops the proof and stands on the next', async () => {
+    const [first, second, third] = [await lead(8, 'one.txt'), await lead(9, 'two.txt'), await lead(10, 'three.txt')]
+    const a = await holding(first)
+    const b = second.start()
+    await b.says(ON_TOP)
+    const c = third.start()
+    await c.says(ON_TOP)
+    b.proc.kill('SIGKILL')
+    await b.done
+    await c.says('back on origin/master')
+    await until(async () => c.said().split(ON_TOP).length === 3)
+    await first.ci(GREEN)
+    expect((await a.done).code).toBe(0)
+    const result = await c.done
+    expect(result.err).toContain('land: ci: proven-tree:')
+    expect(result.code).toBe(0)
+    expect(await git(origin, 'ls-tree', '--name-only', 'master', 'two.txt')).toBe('')
+  })
+
+  test('a base that requires a check on the merged head: nothing is proven before the window', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    await second.set('rules', '[{"type":"required_status_checks"}]')
+    const a = await holding(first)
+    const b = second.start()
+    await b.says('requires a status check on the merged head itself')
+    await first.ci(GREEN)
+    expect((await a.done).code).toBe(0)
+    const result = await b.done
+    expect(result.code).toBe(0)
+    expect(result.err).not.toContain(ON_TOP)
+  })
+
+  test('a land stopped on top of the first leaves neither its branch nor its pull request holding the other change', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    await holding(first)
+    const b = second.start()
+    await b.says(ON_TOP)
+    b.proc.kill('SIGTERM')
+    expect((await b.done).code).toBe(143)
+    expect(await git(second.tree, 'symbolic-ref', '--short', 'HEAD')).toBe(second.branch)
+    const own = await git(second.tree, 'rev-parse', 'HEAD')
+    expect(await git(origin, 'rev-parse', second.branch)).toBe(own)
+    expect(await git(second.tree, 'ls-files', 'one.txt')).toBe('')
+  })
+
+  test('a land killed on top of the first is back on its branch when it runs again', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    const before = await masterOf()
+    const a = await holding(first)
+    const b = second.start()
+    await b.says(ON_TOP)
+    b.proc.kill('SIGKILL')
+    await b.done
+    await first.ci(RED)
+    expect((await a.done).code).toBe(1)
+    const own = await git(second.tree, 'rev-parse', second.branch)
+    expect(await git(origin, 'rev-parse', second.branch)).not.toBe(own)
+    // refused before it pushes anything of its own: the pull request no longer holds the other change all the same
+    await second.set('covered', 'broken')
+    expect((await second.start().done).code).toBe(1)
+    expect(await git(second.tree, 'symbolic-ref', '--short', 'HEAD')).toBe(second.branch)
+    expect(await git(origin, 'rev-parse', second.branch)).toBe(own)
+    await cp(join(state, 'covered'), join(second.state, 'covered'))
+    const again = await second.start().done
+    expect(again.code).toBe(0)
+    expect(await subjects(before)).toEqual(['feat: two.txt'])
+  })
+})

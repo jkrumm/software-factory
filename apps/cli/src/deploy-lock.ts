@@ -7,7 +7,8 @@ import { credentialOf } from './credentials.ts'
 import { usage } from './exit.ts'
 import { DEFAULT_URL, type Io } from './operation.ts'
 import { callerCwd, EX_TEMPFAIL, exitCodeOf, signalGroup } from './slot.ts'
-import { enterLine, leaveLine, reason, releaseLock, tryTake, waitersAhead } from './pid-lock.ts'
+import { type Line, lineOf } from './merge-heads.ts'
+import { enterLine, leaveLine, lockPid, reason, releaseLock, tryTake, waitersAhead } from './pid-lock.ts'
 
 const USAGE = 'usage: deploy-lock --project <name> -- <cmd> [args…]'
 const MERGE_USAGE = 'usage: merge-lock --project <name> -- <cmd> [args…]'
@@ -77,8 +78,8 @@ export interface WindowFacts {
   allowRed: boolean
   noCi: boolean
   enteredGreen: boolean
-  /** `skipped-disjoint`: merged without CI on the head */
-  ci?: 'skipped-disjoint'
+  /** `skipped-disjoint`: merged without CI on the head; `proven-tree`: its tree was proven on top of the land ahead */
+  ci?: 'skipped-disjoint' | 'proven-tree'
 }
 
 /** What a body run under a lock sees: the signal that asked it to stop, and the child that signal is passed on to. */
@@ -86,6 +87,8 @@ export interface Held {
   stopped(): NodeJS.Signals | undefined
   /** the child a SIGINT, SIGTERM or SIGHUP is passed on to (its process group: spawn it `detached`); undefined: none */
   track(child: { pid: number; kill: (signal: NodeJS.Signals) => void } | undefined): void
+  /** the merge line this call stands in; a deploy lock has none */
+  line?: Line
 }
 
 /**
@@ -100,7 +103,7 @@ export async function withLock(
   input: {
     project: string
     kind: LockKind
-    whileWaiting?: () => Promise<number | undefined>
+    whileWaiting?: (line?: Line) => Promise<number | undefined>
     facts?: () => WindowFacts
   },
   io: Io,
@@ -175,7 +178,7 @@ async function reportWindow(
 }
 
 async function holdAndRun(
-  input: { project: string; kind: LockKind; whileWaiting?: () => Promise<number | undefined> },
+  input: { project: string; kind: LockKind; whileWaiting?: (line?: Line) => Promise<number | undefined> },
   io: Io,
   timing: Timing,
   body: (held: Held) => Promise<number>,
@@ -206,6 +209,7 @@ async function holdAndRun(
   // The merge window is a line: a waiter's entry names when it asked, and only the oldest live entry may take the lock.
   const line = kind === 'merge' ? join(dir, `${input.project}${MERGE_QUEUE_SUFFIX}`) : undefined
   let entry: string | undefined
+  let view: Line | undefined
   let held = false
   try {
     try {
@@ -218,6 +222,7 @@ async function holdAndRun(
       const entered = enterLine(line, timing.requestedAt.getTime())
       if ('failed' in entered) return refuse(entered.failed)
       entry = entered.entry
+      view = lineOf({ queue: line, heads: join(dir, `${input.project}.merge.heads`), entry })
     }
     // The wait counts from the last time the line ahead moved: an entry ahead gone, or another holder in the window.
     let movedAt = Date.now()
@@ -273,7 +278,12 @@ async function holdAndRun(
         )
         return EX_TEMPFAIL
       }
-      const ended = await input.whileWaiting?.()
+      if (view) {
+        view.ahead = ahead
+        const holding = lockPid(lock)
+        view.held = holding !== undefined && holding === Number(ahead[0]?.split('-')[1])
+      }
+      const ended = await input.whileWaiting?.(view)
       if (ended !== undefined) return ended
       await sleep(pollMs)
     }
@@ -283,11 +293,13 @@ async function holdAndRun(
       track: (next) => {
         child = next
       },
+      ...(view ? { line: view } : {}),
     })
   } finally {
     for (const signal of signals) process.off(signal, onSignal)
     if (held) releaseLock(lock)
     if (line && entry) leaveLine(line, entry)
+    view?.publish(undefined)
   }
 }
 
