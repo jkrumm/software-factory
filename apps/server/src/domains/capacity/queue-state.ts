@@ -1,4 +1,5 @@
 import type { OwnerActor } from '../../kernel/events.ts'
+import type { QuietWindow } from './quiet-window.ts'
 
 /** `run`: admission decides. `drain`: no new lead (an incident passes a project's drain). */
 export const QUEUE_STATES = ['run', 'drain'] as const
@@ -36,6 +37,8 @@ export interface QueueStates {
   projects: ReadonlyMap<string, QueueState>
   prios: ReadonlyMap<string, number>
   switches: ReadonlyMap<string, QueueSwitch>
+  /** the quiet window that is set and not over (`quiet-window.ts`); null or absent: none */
+  quiet?: QuietWindow | null
 }
 
 /**

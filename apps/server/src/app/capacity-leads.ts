@@ -8,6 +8,7 @@ import {
   releaseClaim,
   type ResumeDeps,
   resumeClaim,
+  quietParked,
   spentOf,
   windowHit,
   windowOf,
@@ -42,6 +43,10 @@ export function capacityForLeads(
       moveSpent: ({ issue, attempt }) => moveSpent(deps, { issue, attempt }),
     },
     claims: {
+      quiet: async (issue) => {
+        const parked = await quietParked(deps, issue)
+        return parked.ok && parked.value
+      },
       release: async ({ issue }) => {
         const released = await releaseClaim(deps, issue)
         return released.ok ? { ok: true, value: undefined } : released

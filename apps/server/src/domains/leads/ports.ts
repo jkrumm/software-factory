@@ -362,6 +362,8 @@ export interface Claims {
    * take. Any error is a failure to retry, never a closed Issue.
    */
   resume(input: { issue: IssueId; attempt: number }): Promise<Result<'claimed' | 'closed'>>
+  /** whether a quiet window holds this Issue's lead: its turn may end with nothing reported. Absent or unreadable: no */
+  quiet?(issue: IssueId): Promise<boolean>
 }
 
 export interface Windows {

@@ -163,7 +163,7 @@ and no OpenAPI route.
     `capacity refresh`, `decision answer`, `decision take-default`,
     `desk push`, `door report`, `door route-remove`, `door route-set`, `errand approve`,
     `errand done`, `errand turn-back`, `issue link`, `issue unlink`, `plan after`, `plan pass`, `plan replan`, `plan settle`,
-    `plan unafter`, `project sync`, `queue prio`, `queue set`, `signal dismiss`,
+    `plan unafter`, `project sync`, `queue prio`, `queue quiet`, `queue set`, `signal dismiss`,
     `signal file`, `signal promote`, `team log`, `team note`, `team pause`, `team resume`.
 
 ## Check tiers

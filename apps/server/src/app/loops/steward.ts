@@ -93,6 +93,8 @@ export interface StewardDeps extends WriteDeps {
   resume?: ResumeRules
   /** a note refused for a claim this long while a claim is free for it is a stall */
   claimStallMs: number
+  /** whether a quiet window holds the Issue's lead: it is not nudged and no idle stall is counted; absent: never */
+  quietParked?(issue: IssueId): Promise<boolean>
   rules: StewardRules
   retryMs: number
   /** an Issue still settling this long after it was filed is settled with no edges */
@@ -943,6 +945,7 @@ async function nudgeIdle(deps: StewardDeps, id: IssueId, pass: StewardPass): Pro
   if (!loaded.ok) return tally(pass, id, loaded)
   const idle = loaded.value
   if (!idle) return
+  if (await deps.quietParked?.(id)) return
   pass.quiet++
   const now = deps.clock.now()
   // Live work is a wait like the background work its turn listed: the longer threshold, and once it ends the usual one.

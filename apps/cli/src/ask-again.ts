@@ -99,6 +99,7 @@ export const NEVER_ASKED_AGAIN: Readonly<Record<string, string>> = {
   'plan.unafter': NO_NAME,
   'project.sync': NO_NAME,
   'queue.prio': NO_NAME,
+  'queue.quiet': NO_NAME,
   'queue.set': NO_NAME,
   'signal.dismiss': NO_NAME,
   'signal.file': NO_NAME,

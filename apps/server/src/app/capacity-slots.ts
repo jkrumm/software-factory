@@ -75,6 +75,7 @@ import {
   typedTargets,
   stepRootOf,
 } from '../kernel/step-hosts.ts'
+import { quietStepRefusal } from '../domains/capacity/quiet-window.ts'
 import { SWAP_WINDOW, swapGrowing } from '../domains/capacity/slot-aim.ts'
 import {
   DEFAULT_PASS_AFTER_MS,
@@ -441,6 +442,19 @@ export async function touchSlot(
       return ok({ ...grantView(renewed, runMs), remote: null })
     }
     const rows = all.filter((row) => !away(row))
+    // A quiet window: no new step is granted and none joins the line (a held waiter would stand in front of the window
+    // project's own). A step that runs keeps its slot, and the merge window's step goes on (NL85).
+    const quiet =
+      input.holding === true || input.landing === 'window'
+        ? null
+        : quietStepRefusal((await capacity.queueStates(now)).quiet, now, ownerIn(projects, input.cwd)?.name)
+    if (quiet !== null) {
+      await capacity.saveSlots(
+        all.filter((row) => row.id !== input.id && alive(row)),
+        now,
+      )
+      return ok({ ...grantView(newWaiter(input, now), runMs), why: quiet, remote: null })
+    }
     const holders = rows.filter((row) => row.slot !== null && (row.leasedUntil?.getTime() ?? 0) >= now.getTime())
     const waiting = rows.filter((row) => row.slot === null && row.seenAt.getTime() >= now.getTime() - WAITER_TTL_MS)
     const owner = ownerIn(projects, input.cwd)

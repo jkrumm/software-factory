@@ -180,6 +180,18 @@ export const QueueStatesView = z
     switches: z
       .object({ queue: QueueSwitch.nullable(), projects: z.record(z.string(), QueueSwitch) })
       .default({ queue: null, projects: {} }),
+    /** the quiet window set and not over: from `closedFrom` nothing new starts, from `from` to `until` only one lead of `project` runs */
+    quiet: z
+      .object({
+        project: z.string(),
+        from: z.string(),
+        until: z.string(),
+        closedFrom: z.string(),
+        setBy: z.string(),
+        reason: z.string().nullable(),
+      })
+      .nullable()
+      .optional(),
     /** one line the answer of a set carries when the switch has no reason or no end; null otherwise */
     notice: z.string().nullable().optional(),
   })
@@ -197,6 +209,20 @@ export const QueueSetBody = z
     until: z.string().max(40).nullable().default(null),
   })
   .meta({ id: 'QueueSetBody' })
+
+export const QueueQuietBody = z
+  .object({
+    /** the one project that runs in the window; absent with `off` */
+    project: z.string().min(1).nullable().default(null),
+    /** when the window starts, an ISO time from now to 30 days ahead */
+    at: z.string().max(40).nullable().default(null),
+    /** its length in minutes, 5 to 720 */
+    minutes: z.number().int().min(5).max(720).nullable().default(null),
+    reason: z.string().max(QUEUE_REASON_MAX).nullable().default(null),
+    /** clears the window */
+    off: z.boolean().default(false),
+  })
+  .meta({ id: 'QueueQuietBody' })
 
 export const QueuePrioBody = z
   .object({

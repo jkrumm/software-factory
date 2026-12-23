@@ -196,6 +196,24 @@ const QueueStateRow = z.object({
   until: z.date().nullable(),
 })
 
+const QuietWindowRow = z
+  .object({
+    project: z.string(),
+    starts_at: z.date(),
+    ends_at: z.date(),
+    set_at: z.date(),
+    set_by: z.enum(['owner', 'orchestrator', 'owner:hermes']),
+    reason: z.string().nullable(),
+  })
+  .transform((r) => ({
+    project: r.project,
+    startsAt: r.starts_at,
+    endsAt: r.ends_at,
+    setAt: r.set_at,
+    setBy: r.set_by,
+    reason: r.reason,
+  }))
+
 /** Capacity's tables on one transaction's connection. */
 export function postgresCapacityStore(tx: SQL): CapacityStore {
   return {
@@ -405,7 +423,24 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
             ]),
         ),
       }
-      return states
+      const quiet: unknown[] = await tx`
+        SELECT project, starts_at, ends_at, set_at, set_by, reason FROM factory.quiet_window WHERE ends_at > ${now}`
+      const [window] = quiet.map((raw) => QuietWindowRow.parse(raw))
+      return { ...states, quiet: window ?? null }
+    },
+
+    async setQuietWindow(window) {
+      if (window === null) {
+        await tx`DELETE FROM factory.quiet_window`
+        return
+      }
+      const { project, startsAt, endsAt, setAt, setBy, reason } = window
+      await tx`
+        INSERT INTO factory.quiet_window (project, starts_at, ends_at, set_at, set_by, reason)
+        VALUES (${project}, ${startsAt}, ${endsAt}, ${setAt}, ${setBy}, ${reason})
+        ON CONFLICT (id) DO UPDATE
+        SET project = EXCLUDED.project, starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
+          set_at = EXCLUDED.set_at, set_by = EXCLUDED.set_by, reason = EXCLUDED.reason`
     },
 
     async setQueueState(project, state, { setAt, setBy, reason, until }) {

@@ -9,6 +9,7 @@ import type { SnapshotProc } from './classes.ts'
 import type { MemoryReading } from './host.ts'
 import type { ProcInfo } from './leadcost.ts'
 import type { QueueState, QueueStates, QueueSwitch } from './queue-state.ts'
+import type { QuietWindow } from './quiet-window.ts'
 import type { PressureBaseline } from '../../kernel/remote-pressure.ts'
 import type { RemoteOffer } from '../../kernel/step-hosts.ts'
 import type { RemoteReading } from './remote.ts'
@@ -70,6 +71,8 @@ export interface CapacityStore {
   /** a drain whose `until` has passed at `now` reads as `run`, its switch kept and `lapsed`; nothing is written */
   queueStates(now: Date): Promise<QueueStates>
   setQueueState(project: string | null, state: QueueState, set: Omit<QueueSwitch, 'lapsed'>): Promise<void>
+  /** sets the one quiet window, or clears it; `queueStates` reads it until it ends */
+  setQuietWindow(window: QuietWindow | null): Promise<void>
   /** sets a project's priority, leaving its state as it is */
   setProjectPrio(project: string, prio: number, at: Date): Promise<void>
   /** drops a project's state and priority; the global one stays */

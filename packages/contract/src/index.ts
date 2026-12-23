@@ -278,6 +278,7 @@ export {
   MergeWindow,
   QueuePrioBody,
   QueueSetBody,
+  QueueQuietBody,
   QueueStatesView,
   QueueSwitch,
   QUEUE_REASON_MAX,

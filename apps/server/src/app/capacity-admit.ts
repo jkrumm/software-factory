@@ -30,6 +30,7 @@ import { STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { type LaneInput, laneRoom } from '../domains/capacity/lanes.ts'
 import type { AccountDesk, AccountSource, Assignment, HostReader } from '../domains/capacity/ports.ts'
 import { effectiveScope, type QueueStates, WHOLE_QUEUE } from '../domains/capacity/queue-state.ts'
+import { quietLeadRefusal, quietPhase } from '../domains/capacity/quiet-window.ts'
 import {
   type Claim,
   type Claimant,
@@ -613,6 +614,11 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       : null
     const scope = effectiveScope(snap.states, project.name)
     const inputs: AdmissionInputs = {
+      quiet: quietLeadRefusal(snap.states.quiet, snap.now, {
+        issue: issue.id,
+        project: project.name,
+        holders: holdersOf(claims, project.repo),
+      }),
       lane: laneOf(issue.id, project, claims, owed, laneByIssue),
       now: snap.now,
       state: scope.state,
@@ -961,6 +967,20 @@ export async function claimQueued(deps: CapacityDeps): Promise<Result<{ issue: I
   return ok(viewed.value.filter((q) => q.reason?.kind === 'claim').map((q) => ({ issue: q.issue, repo: q.repo })))
 }
 
+/** The Issues holding a claim in `repo`, oldest claim first. */
+const holdersOf = (claims: readonly Claim[], repo: string): IssueId[] =>
+  claims
+    .filter((c) => c.repo === repo)
+    .toSorted((a, b) => a.takenAt.getTime() - b.takenAt.getTime())
+    .map((c) => c.issue)
+
+const quietBlock = (snap: Snapshot, issue: IssueId, project: StoredProject): string | null =>
+  quietLeadRefusal(snap.states.quiet, snap.now, {
+    issue,
+    project: project.name,
+    holders: holdersOf(snap.claims, project.repo),
+  })
+
 /**
  * What keeps a lead back from a wait out of its repo's claim, or null when it would take it now: its lane's cap, then
  * the repo's claims with the resumed leads served first (oldest wait first, then the lower Issue). The account is
@@ -969,6 +989,8 @@ export async function claimQueued(deps: CapacityDeps): Promise<Result<{ issue: I
  */
 function resumeBlock(snap: Snapshot, row: Snapshot['issues'][number], project: StoredProject): string | null {
   const issue = row.id
+  const quiet = quietBlock(snap, issue, project)
+  if (quiet) return quiet
   // A lead back from a wait gave its lane place up with its claim, so a lead of the lane may have started meanwhile.
   // Only the lane's claim holders count here: another owed lead of the lane would otherwise wait for this one.
   const laneFree = laneRoom({
@@ -1024,6 +1046,21 @@ export async function claimStalled(
       stalled.push({ issue, account: snap.owedAccounts.get(issue) ?? null })
     }
     return ok(stalled)
+  })
+}
+
+/**
+ * Whether a quiet window holds this Issue's lead: it is neither nudged nor sent back, so its turn ends and it stays parked.
+ */
+export async function quietParked(deps: PlanningDeps, issue: IssueId): Promise<Result<boolean, PortError>> {
+  return deps.uow.run(async (stores) => {
+    const now = deps.clock.now()
+    const states = await stores.capacity.queueStates(now)
+    if (quietPhase(states.quiet, now) === null) return ok(false)
+    const snap = await snapshotOf(stores, now)
+    const row = snap.issues.find((i) => i.id === issue)
+    const project = row && snap.projects.find((p) => p.name === row.project)
+    return ok(project !== undefined && quietBlock(snap, issue, project) !== null)
   })
 }
 
@@ -1091,8 +1128,11 @@ export async function resumeClaim(deps: ResumeDeps, issue: IssueId): Promise<Res
     const row = snap.issues.find((i) => i.id === issue)
     // Not an error: `gone` is what the unit of work answers for a lost database, and that one is retried.
     if (!row) return ok<ResumeClaim>({ result: 'closed' })
-    if (snap.claims.some((s) => s.issue === issue)) return ok<ResumeClaim>({ result: 'held' })
     const project = snap.projects.find((p) => p.name === row.project)
+    // A quiet window holds a note back from a lead that has its claim too: a note starts a turn.
+    const quiet = project ? quietBlock(snap, issue, project) : null
+    if (quiet) return err({ ...portError('refused', quiet), retryAfterMs: WAKE_RETRY_MS })
+    if (snap.claims.some((s) => s.issue === issue)) return ok<ResumeClaim>({ result: 'held' })
     // A repo that is no project any more has no claim to wait for.
     if (!project) return ok<ResumeClaim>({ result: 'held' })
     const block = resumeBlock(snap, row, project)
