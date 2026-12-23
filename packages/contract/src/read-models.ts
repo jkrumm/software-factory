@@ -3002,7 +3002,7 @@ export const STALE_WAIT_HOURS = 72
 export const STALE_WAIT_KINDS = ['drain', 'timer', 'gate', 'dependency', 'review', 'paused', 'stalled'] as const
 export type StaleWaitKind = (typeof STALE_WAIT_KINDS)[number]
 
-/** Whose act last touched an Issue: any applied event of an actor that is not one of the factory's own loops. */
+/** Whose act last touched an Issue: an applied event of an actor that is not one of the factory's own loops, a plan's facts amendment, or a new after edge (`edge_added`). */
 export const StaleWaitAct = z.strictObject({ at, actor: z.string(), kind: z.string() }).meta({ id: 'StaleWaitAct' })
 
 /** One Issue whose wait has run `hours` with no act. A work repo (read token) has its repo, project and root left out. */
@@ -3040,8 +3040,8 @@ export type StaleWaitGroup = z.infer<typeof StaleWaitGroup>
 
 /**
  * The Issues that would be stale but end by themselves or were stopped on purpose: a queue or project drain, a timer,
- * date or date gate still ahead, a pause of the Issue or its plan, or an edge or chain whose every open root is one of
- * these. They are in no `count`, `entries` or `groups`; `timer` also covers a date gate.
+ * date or date gate still ahead, a pause of the Issue or its plan, or edges whose every blocker is open and not stale
+ * itself. They are in no `count`, `entries` or `groups`; `timer` also covers a date gate.
  */
 export const StaleWaitParked = z
   .strictObject({

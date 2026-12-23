@@ -106,10 +106,13 @@ const setterOf = (actor: string | null): string => (actor === null || actor === 
 
 /**
  * Whether an Issue's wait ends by itself or was stopped on purpose: a drain, a timer, date or date gate still ahead, a
- * pause of it or its plan, or edges whose every open root is one of these. A wait with no stated end, a time that has
- * passed and a cycle are not.
+ * pause of it or its plan, or edges whose every blocker is open and not stale itself (`isStale`). A wait with no stated
+ * end, a time that has passed and a cycle are not.
  */
-function parkedBy(facts: StaleWaitFacts): (id: string) => boolean {
+function parkedBy(
+  facts: StaleWaitFacts,
+  isStale: (issue: PulseIssue, parked: () => boolean) => boolean,
+): (id: string) => boolean {
   const nowMs = facts.now.getTime()
   const issues = new Map(facts.issues.map((issue) => [issue.id, issue]))
   const ahead = (at: string | null | undefined): boolean => at != null && notBeforeMs(at) > nowMs
@@ -140,9 +143,14 @@ function parkedBy(facts: StaleWaitFacts): (id: string) => boolean {
     ends.push(...(waits?.gates ?? []).map((gate) => gate.kind === 'date' && ahead(gate.ref)))
     if (waits?.pending) ends.push(false)
     path.add(id)
-    ends.push(...behind.map((after) => parked(after, path)))
+    ends.push(...behind.map((after) => moving(after, path)))
     path.delete(id)
     return ends.length > 0 && ends.every(Boolean)
+  }
+  /** a blocker: open and not stale itself; a closed one and one already on the path (a cycle) are not */
+  const moving = (id: string, path: Set<string>): boolean => {
+    const issue = issues.get(id)
+    return issue !== undefined && !path.has(id) && !isStale(issue, () => parked(id, path))
   }
   return (id) => parked(id, new Set())
 }
@@ -164,20 +172,33 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
   const limit = STALE_WAIT_HOURS * HOUR_MS
   const nowMs = facts.now.getTime()
   const entries: StaleWaitEntry[] = []
-  const isParked = parkedBy(facts)
+  /** since when a waiting or held Issue has waited; null for one that neither waits nor is held */
+  const waitingSince = (issue: PulseIssue): Date | null => {
+    if (issue.state === 'waiting') return facts.waits.get(issue.id)?.began ?? issue.since
+    if (pulseStateOf({ state: issue.state, queueKind: issue.queue?.kind ?? null }) !== 'held') return null
+    // held since the later of the Issue's own move into the queue and the switch that holds it
+    return new Date(Math.max(issue.since.getTime(), Date.parse(holdOf(issue, facts).since)))
+  }
+  const quiet = (at: Date): boolean => nowMs - at.getTime() >= limit
+  const unacted = (id: string): boolean => {
+    const act = facts.lastActs.get(id)
+    return !act || quiet(act.at)
+  }
+  const isParked = parkedBy(facts, (issue, parked) => {
+    const since = waitingSince(issue)
+    return since !== null && quiet(since) && unacted(issue.id) && !parked()
+  })
   const parked = new Map<StaleWaitKind, number>()
   for (const issue of facts.issues) {
     const waiting = issue.state === 'waiting'
-    if (!waiting && pulseStateOf({ state: issue.state, queueKind: issue.queue?.kind ?? null }) !== 'held') continue
-    if (!waiting && issue.queue?.kind === 'plan_shelved') continue
+    const since = waitingSince(issue)
+    if (since === null || (!waiting && issue.queue?.kind === 'plan_shelved')) continue
     let kind: StaleWaitKind
-    let since: Date
     let setter: string
     let root: string | null
     if (waiting) {
       const wait = facts.waits.get(issue.id)
       kind = kindOfWait(issue.waitReason)
-      since = wait?.began ?? issue.since
       setter = setterOf(wait?.by ?? null)
       root =
         kind === 'timer'
@@ -193,16 +214,13 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
       const hold = holdOf(issue, facts)
       // an owner gate waits on the owner, not on a reviewer
       kind = issue.queue && 'gate' in issue.queue && issue.queue.gate === 'owner' ? 'gate' : kindOfHold(hold.kind)
-      // held since the later of the Issue's own move into the queue and the switch that holds it
-      since = new Date(Math.max(issue.since.getTime(), Date.parse(hold.since)))
       setter = setterOf(hold.setBy)
       // a drain is always parked, so its root is never shown
       root =
         hold.kind === 'date' ? hold.until : hold.kind === 'chain' ? hold.after : (issue.queue?.message ?? hold.kind)
     }
-    if (nowMs - since.getTime() < limit) continue
+    if (!quiet(since) || !unacted(issue.id)) continue
     const act = facts.lastActs.get(issue.id) ?? null
-    if (act && nowMs - act.at.getTime() < limit) continue
     if (isParked(issue.id)) {
       // a gate that is parked is a date gate: it waits for the clock
       const as = kind === 'gate' || kind === 'review' ? 'timer' : kind
@@ -311,9 +329,19 @@ export async function readStaleWaits(
       SELECT i.id, a.at, a.actor, a.kind
       FROM factory.issues i
       JOIN LATERAL (
-        SELECT x.at, x.actor, x.kind FROM factory.issue_events x
-        WHERE x.issue_id = i.id AND x.result = 'applied' AND x.actor NOT IN ${sql(LOOP_ACTORS)} AND x.actor NOT LIKE 'plan:%'
-        ORDER BY x.version DESC LIMIT 1
+        (SELECT x.at, x.actor, x.kind FROM factory.issue_events x
+          WHERE x.issue_id = i.id AND x.result = 'applied' AND x.actor NOT IN ${sql(LOOP_ACTORS)}
+            AND (x.actor NOT LIKE 'plan:%' OR x.kind = 'amended')
+          ORDER BY x.version DESC LIMIT 1)
+        UNION ALL
+        -- an edge someone wrote (a plan row's file or a verb), never one triage or the queue inferred
+        (SELECT g.at, CASE WHEN g.source LIKE 'file:%' THEN 'plan:' || substr(g.source, 6) ELSE g.actor END,
+            'edge_added'
+          FROM factory.edge_events g
+          WHERE g.issue_id = i.id AND g.op = 'added' AND g.kind IN ('after', 'needs')
+            AND (g.source LIKE 'file:%' OR g.source IN ('verb', 'owner'))
+          ORDER BY g.id DESC LIMIT 1)
+        ORDER BY 1 DESC LIMIT 1
       ) a ON true
       WHERE i.state IN ('waiting', 'queued', 'settling')` as Promise<unknown[]>,
     // every unsatisfied edge that holds: an open blocker, a days hold still running and a broken one

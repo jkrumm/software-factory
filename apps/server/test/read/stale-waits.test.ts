@@ -200,29 +200,44 @@ describe('staleWaitsOf', () => {
     expect(staleWaitsOf(chainOf('2026-12-05')).count).toBe(3)
   })
 
-  test('a chain ending in an undated review, a ready Issue, a broken edge or an unfiled row counts', () => {
+  test('a chain member is parked while what it waits on is open and not stale', () => {
+    const ready = held('aim', 100)
+    const fresh = waiting('external', 10)
+    const head = held('chain', 330)
+    const next = held('chain', 330)
+    const model = staleWaitsOf(
+      facts([ready, fresh, head, next], {
+        openWaits: new Map([
+          [head.id, after(ready.id, fresh.id)],
+          [next.id, after(head.id)],
+        ]),
+        lastActs: new Map([[head.id, { at: ago(10), actor: 'plan:abc', kind: 'amended' }]]),
+      }),
+    )
+    expect(model.count).toBe(0)
+    expect(model.parked.byKind).toEqual([{ kind: 'dependency', count: 1 }])
+  })
+
+  test('a chain ending in an undated review, a broken edge or an unfiled row counts', () => {
     const review = waiting('external', 100)
     const drainedRoot = held('drain', 100, 'weatherorb')
-    const ready = held('aim', 100)
     const behindReview = held('chain', 100)
     const behindBoth = held('chain', 100)
-    const behindReady = held('chain', 100)
     const broken = held('chain', 100)
     const pending = held('chain', 100)
     const model = staleWaitsOf(
-      facts([review, drainedRoot, ready, behindReview, behindBoth, behindReady, broken, pending], {
+      facts([review, drainedRoot, behindReview, behindBoth, broken, pending], {
         switches: drained('weatherorb'),
         openWaits: new Map([
           [behindReview.id, after(review.id)],
           [behindBoth.id, after(drainedRoot.id, review.id)],
-          [behindReady.id, after(ready.id)],
           [broken.id, open({ edges: [{ after: 'issue_0', until: null, broken: true }] })],
           [pending.id, { ...after(drainedRoot.id), pending: true }],
         ]),
       }),
     )
     expect(model.entries.map((e) => e.issue).sort()).toEqual(
-      [review.id, behindReview.id, behindBoth.id, behindReady.id, broken.id, pending.id].sort(),
+      [review.id, behindReview.id, behindBoth.id, broken.id, pending.id].sort(),
     )
     expect(model.parked.count).toBe(1)
   })
@@ -373,6 +388,26 @@ describe('readStaleWaits', () => {
       { kind: 'dependency', count: 2 },
       { kind: 'timer', count: 1 },
     ])
+  })
+
+  test("a plan's amendment and a new after edge are acts; a plan's seat and an inferred edge are not", async () => {
+    const { sql } = db
+    const root = await externalWait('alpha', 100)
+    const [amended, edged, seated, inferred] = [
+      await externalWait('alpha', 100),
+      await externalWait('alpha', 100),
+      await externalWait('alpha', 100),
+      await externalWait('alpha', 100),
+    ]
+    const wait = { reason: 'external', holds: { id: '#1241', summary: 'review' }, since: 2, told: 1 }
+    await event(amended, 3, 'amended', ago(5), 'waiting', 'plan:abc', { wait })
+    await event(seated, 3, 'seated', ago(5), 'waiting', 'plan:abc', { wait })
+    await sql`INSERT INTO factory.edge_events (issue_id, target, kind, op, source, actor, at)
+      VALUES (${edged}, ${root}, 'after', 'added', 'file:abc', 'factory', ${ago(5)}),
+        (${inferred}, ${root}, 'after', 'added', 'triage', 'factory', ${ago(5)})`
+
+    const model = await readStaleWaits(sql, { now: NOW, queue: new Map() })
+    expect(model.entries.map((e) => e.issue).sort()).toEqual([root, seated, inferred].sort())
   })
 
   test('without queue reasons the held Issues are unread and the model says so', async () => {
