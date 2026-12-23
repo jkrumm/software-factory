@@ -472,6 +472,9 @@ lead's commits alone; `factory-standing` in the git dir names the branch, so a l
 - In the window the branch is rebased onto the real default branch, which leaves the commits of the land ahead out, and the review
   check reads that range. The same tree as the proven one counts (`ci: proven-tree`); a run still going is waited for
   before anything is pushed over it. Another tree goes on as any moved head.
+- On `ci: proven-tree` a repo naming `checks.offMini` runs its `make merge-guard` with `MERGE_GUARD_PROVEN_TREE` set to that tree
+  (NL88 below), so the migration-number checks hold. In any other repo `land` does not run the guard, which would ask for CI on
+  the head's sha: it holds that the head contains the default branch, which is not red.
 - A land that ends without its merge puts its pull request's branch back on the head it had before; after a kill the next land does
   (`factory-pushed-over` in the git dir).
 
@@ -500,7 +503,7 @@ With several leads a CI run (5.3 min p50, 6.2 p90 over 167 runs from 2026-11-13,
 outlasts the gap between merges, so unserialised leads rebased against each other forever (NL29).
 
 The guard refuses, with the reason: a branch that does not contain `origin/master`, a new migration whose number master (or
-the branch) already uses or that sorts before master's newest (the migrator would refuse it at the deploy), a head with no finished green CI run on its exact sha (bar the tree `land` proved on the step hosts, `MERGE_GUARD_PROVEN_TREE`, NL88), and a master whose last finished CI run is
+the branch) already uses or that sorts before master's newest (the migrator would refuse it at the deploy), a head with no finished green CI run on its exact sha (bar the tree `land` proved, on the step hosts or on top of the land ahead, `MERGE_GUARD_PROVEN_TREE`, NL88 and NL83), and a master whose last finished CI run is
 red (a cancelled run was superseded and a skipped one judged nothing, so both are passed over, as is a red run none of
 whose open jobs reached a step, such as one no hosted runner took; the hygiene pass's landing and `factory land` read the red-run rule from `packages/contract/src/landing.ts`, and the workflow filter (a deleted workflow's run judges nothing) is on the hygiene landing now and reaches `factory land` with Issue 6215; an unreadable `gh` refuses too; a master run still running is not a
 refusal). `factory land --allow-red` (`MERGE_GUARD_ARGS=--allow-red`) is for the one change that fixes a red master and

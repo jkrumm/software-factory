@@ -156,6 +156,38 @@ describe('factory land on top of the land ahead', () => {
       expect(reports.bodies[0]).toMatchObject({ exitCode: 0, step: null, ci: 'proven-tree', enteredGreen: false })
     })
 
+  test('a repo naming checks.offMini runs its own merge guard on the proven tree, and a refusal stops the merge', async () => {
+    const other = join(dir, 'other')
+    await writeFile(
+      join(other, 'project.yaml'),
+      'name: app\nship:\n  - { via: pr }\nsteps:\n  unit: { make: test-unit, remote: true }\nchecks:\n  fast: make check\n  offMini: [unit]\n',
+    )
+    // refuses only when told a proven tree, as this repo's guard does on a migration number master uses
+    await writeFile(
+      join(other, 'Makefile'),
+      'merge-guard:\n\t@test -z "$$MERGE_GUARD_PROVEN_TREE" || { echo "$$MERGE_GUARD_PROVEN_TREE" > $(LAND_STATE)/guard-tree; exit 1; }\n',
+    )
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore: a guard')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    await second.set('squash', '')
+    const a = await holding(first)
+    const b = second.start()
+    await b.says(ON_TOP)
+    await until(async () => greens(b.said()) === 2)
+    await first.ci(GREEN)
+    expect((await a.done).code).toBe(0)
+    const result = await b.done
+    expect(result.err).toContain('land: ci: proven-tree:')
+    expect(result.err).toContain('land: guard: refused: make merge-guard refused')
+    expect(result.code).toBe(1)
+    expect((await readFile(join(second.state, 'guard-tree'), 'utf8')).trim()).toBe(
+      await git(second.tree, 'rev-parse', 'HEAD^{tree}'),
+    )
+    expect(await second.calls()).not.toContain('gh pr merge')
+  })
+
   test('a change already green takes its place unpushed and runs once, on top of the land ahead', async () => {
     const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt', undefined, true)]
     await second.set('squash', '')
