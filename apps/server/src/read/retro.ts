@@ -28,6 +28,7 @@ import { readRetroSettings } from './retro-settings.ts'
 import { readWaste } from './retro-waste.ts'
 import { readTaste } from './retro-taste.ts'
 import { readWorkers } from './retro-workers.ts'
+import { loadOpenProjects } from './work.ts'
 import { REGRESSION_CAUSES, regressionCause } from './kpis-flow.ts'
 import { windowOf } from './stats.ts'
 import { boundedRead } from './bounded.ts'
@@ -425,6 +426,7 @@ export async function readRetro(
     kpis,
     friction,
     sessions,
+    checkouts: (await loadOpenProjects(sql)).toSorted((a, b) => a.name.localeCompare(b.name)),
     samples: {
       regressed: await regressed(sql, w),
       stalled: await stalled(sql, w),
@@ -449,6 +451,7 @@ export async function readRetro(
   return {
     ...model,
     sessions: sessions.map((s) => ({ ...s, transcriptPath: null })),
+    checkouts: [],
     samples: {
       regressed: bare(model.samples.regressed),
       stalled: bare(model.samples.stalled),

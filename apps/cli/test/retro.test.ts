@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RetroModel } from '@software-factory/contract'
@@ -54,6 +54,7 @@ beforeAll(() => {
     ledger: [],
     taste: { verdicts: [], decisions: [], annotations: [] },
     capacity: null,
+    checkouts: [],
     toolErrors: null,
     build: { repos: [], unreadable: [], figures: [] },
     throughput: {
@@ -208,4 +209,59 @@ test('the plain retro is cut at the plain cap unless --all lifts it', () => {
   expect(retroPlainText(bundle, true)).toBe(retroPlain(bundle))
   const small = bundleOf(model, { transcripts: false })
   expect(retroPlainText(small, false)).toBe(retroPlain(small))
+})
+
+test('the sittings files hold what he typed in a checkout, and nothing a machine, a lead or a work project wrote', () => {
+  const home = join(dir, 'home')
+  const folder = join(home, '.claude', 'projects', 'p')
+  mkdirSync(folder, { recursive: true })
+  // a second account whose folder is a link to the first: each message counts once
+  mkdirSync(join(home, '.claude-me'))
+  symlinkSync(join(home, '.claude', 'projects'), join(home, '.claude-me', 'projects'))
+  const typed = (uuid: string, content: unknown, extra: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      type: 'user',
+      uuid,
+      sessionId: 's1',
+      timestamp: '2026-11-09T10:00:00.000Z',
+      cwd: '/src/app',
+      origin: { kind: 'human' },
+      message: { content },
+      ...extra,
+    })
+  const session = [
+    JSON.stringify({
+      type: 'assistant',
+      message: { content: [{ type: 'text', text: `${'x'.repeat(300)} I added a footer.` }] },
+    }),
+    typed('u1', [{ type: 'text', text: `no footer ${'y'.repeat(900)}` }]),
+    typed('u2', 'in a folder of the checkout', { cwd: '/src/app/apps/web' }),
+    typed('u3', 'meta record', { isMeta: true }),
+    typed('u4', 'task notification', { origin: { kind: 'task-notification' } }),
+    typed('u5', 'sidechain', { isSidechain: true }),
+    typed('u6', 'worktree', { cwd: '/src/app/.claude/worktrees/factory-1-1' }),
+    typed('u7', 'work project', { cwd: '/src/work-repo-1' }),
+    typed('u8', 'too old', { timestamp: '2026-10-01T10:00:00.000Z' }),
+  ].join('\n')
+  writeFileSync(join(folder, 's1.jsonl'), session)
+  // a forked session copies the history it came from
+  writeFileSync(join(folder, 's2.jsonl'), session)
+
+  const digestDir = join(dir, 'sitting-digests')
+  const withCheckout = {
+    ...model,
+    window: { from: '2026-11-03T12:00:00.000Z', to: '2026-11-10T12:00:00.000Z' },
+    checkouts: [{ name: 'app', repo: '/src/app' }],
+  }
+  const bundle = bundleOf(withCheckout, { transcripts: true, digestDir, home })
+  expect(bundle.sittings).toEqual([{ project: 'app', file: join(digestDir, 'sittings-app.txt') }])
+  const text = readFileSync(join(digestDir, 'sittings-app.txt'), 'utf8')
+  const typedLines = text.split('\n').filter((l) => l.startsWith('  typed: '))
+  expect(typedLines).toEqual([
+    `  typed: ${`no footer ${'y'.repeat(900)}`.slice(0, 800)}`,
+    '  typed: in a folder of the checkout',
+  ])
+  expect(text).toContain('2026-11-09T10:00:00.000Z session s1')
+  expect(text).toContain(`  before: ${`${'x'.repeat(300)} I added a footer.`.slice(-200)}\n`)
+  expect(bundleOf(withCheckout, { transcripts: false, digestDir, home }).sittings).toEqual([])
 })

@@ -2806,6 +2806,8 @@ export const RetroModel = z
     kpis: KpiModel,
     friction: FrictionModel,
     sessions: z.array(RetroSession),
+    /** the main checkouts of the projects that are not work: where the owner's sittings count; empty for the read token */
+    checkouts: z.array(z.strictObject({ name: z.string(), repo: z.string() })),
     samples: z.strictObject({
       regressed: z.array(RetroSample),
       stalled: z.array(RetroSample),
