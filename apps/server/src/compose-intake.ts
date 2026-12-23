@@ -11,6 +11,7 @@ import { infraTopology, loadInfra } from './adapters/intake/topology.ts'
 import type { ProjectSignals, TriageWorkflow } from './domains/intake/ports.ts'
 import type { IntakeApi } from './api/intake.ts'
 import { createIntake, DEFAULT_INTAKE_SETTINGS, type IntakeWrites } from './app/intake.ts'
+import type { IntakeDeps } from './app/intake-kit.ts'
 import type { Clock } from './kernel/clock.ts'
 import type { IdSource } from './kernel/ids.ts'
 import { postgresOpenIssues } from './read/open-issues.ts'
@@ -41,6 +42,7 @@ export async function composeIntake(input: {
   projects: ProjectSignals
   /** `factory-triage` in amend mode (the agw port's), asked when the deterministic match is unsure */
   triage: TriageWorkflow
+  replaceBumps?: IntakeDeps['replaceBumps']
   /** counts the poller's GitHub requests and says when it waits */
   githubMeter?: GithubMeter
 }): Promise<ComposedIntake> {
@@ -57,6 +59,7 @@ export async function composeIntake(input: {
     topology: infraTopology(infra),
     openIssues: postgresOpenIssues(input.sql),
     triage: input.triage,
+    ...(input.replaceBumps ? { replaceBumps: input.replaceBumps } : {}),
     runbook: makeRestartRunbook({ sourceRoot: env.sourceRoot }),
     settings: {
       incidentWindowMs: env.incidentWindowMs,

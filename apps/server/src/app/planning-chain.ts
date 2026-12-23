@@ -479,7 +479,7 @@ export interface SupersedeInput {
   issue: IssueId
   by: IssueId
   reason?: string | undefined
-  actor: CollabActor
+  actor: CollabActor | 'factory'
 }
 
 /**

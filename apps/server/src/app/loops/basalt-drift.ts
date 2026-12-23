@@ -45,6 +45,8 @@ export interface BasaltDriftDeps {
   projects(): Promise<DriftProject[]>
   /** the open Issues of these projects */
   issues(projects: readonly string[]): Promise<OpenBasaltIssue[]>
+  /** the words of the open plan rows of these projects */
+  rows(projects: readonly string[]): Promise<{ project: string; text: string }[]>
   /** the keys of the open referrals to the Basalt Maintainer */
   handoffs(now: Date): Promise<string[]>
   latest(): Promise<Result<DriftRecord | null, PortError>>
@@ -58,6 +60,7 @@ export interface BasaltDriftWiring {
     planning: PlanningStore
     basalt: DriftStore
     basaltIssues: (projects: readonly string[]) => Promise<OpenBasaltIssue[]>
+    basaltRows: (projects: readonly string[]) => Promise<{ project: string; text: string }[]>
     team: TeamStore
     loops: LoopStore
     loopReads: LoopReads
@@ -143,6 +146,11 @@ export const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
       read(
         'issues',
         uow.run(async ({ basaltIssues }) => ok(await basaltIssues(names))),
+      ),
+    rows: (names) =>
+      read(
+        'plan rows',
+        uow.run(async ({ basaltRows }) => ok(await basaltRows(names))),
       ),
     handoffs: async (now) =>
       openReferrals(
@@ -265,7 +273,8 @@ export async function basaltDriftPass(deps: BasaltDriftDeps): Promise<Result<Dri
 
   const parts = normalized({ npm, pins, basaltHead, waivers, libraries, issues, handoffs: await deps.handoffs(now) })
   const hash = hashOf(parts)
-  const bumps = await basaltBumpPass(deps.bumps, { projects, parts, open })
+  const rows = await deps.rows([...consumers])
+  const bumps = await basaltBumpPass(deps.bumps, { projects, parts, open, rows })
   problems.push(...bumps.problems)
   if (stored.value?.hash === hash) {
     return ok({ changed: false, first: false, changes: 0, reasons: 0, problems, bumps })

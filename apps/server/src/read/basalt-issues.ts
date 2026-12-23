@@ -39,3 +39,18 @@ export function basaltIssuesReader(tx: SQL) {
     })
   }
 }
+
+const PlanRowText = z.object({ project: z.string(), text: z.string() })
+
+/** The words of the open plan rows of the named projects that say what a row does: its title, `what`, `change` and `acceptance`. */
+export function basaltRowsReader(tx: SQL) {
+  return async (projects: readonly string[]): Promise<{ project: string; text: string }[]> => {
+    if (projects.length === 0) return []
+    const rows: unknown[] = await tx`
+      SELECT project, concat_ws(E'\n', head->>'title', facts->>'what', facts->>'change', facts->>'acceptance') AS text
+      FROM factory.plan_rows
+      WHERE open AND project = ANY(${tx.array([...projects], 'TEXT')})
+      ORDER BY project, key`
+    return rows.map((raw) => PlanRowText.parse(raw))
+  }
+}

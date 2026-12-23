@@ -88,6 +88,7 @@ function lab(): Lab {
     clock: state.clock,
     projects: async () => projects,
     issues: async (names) => state.issues.filter((i) => names.includes(i.project)),
+    rows: async () => [],
     handoffs: async () => state.handoffs,
     latest: async () => ok(stored.at(-1) ?? null),
     bumps: {

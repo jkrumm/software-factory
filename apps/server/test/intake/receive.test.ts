@@ -17,6 +17,8 @@ import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
 import { postgresOpenIssues } from '../../src/read/open-issues.ts'
 import { readIssues } from '../../src/read/planning.ts'
 import { orderQueue } from '../../src/domains/planning/queue.ts'
+import { replaceOlderBumps } from '../../src/app/bump-replace.ts'
+import { composeUow } from '../../src/compose-store.ts'
 import { githubPoller } from '../../src/adapters/intake/github.ts'
 import { createIntake, DEFAULT_INTAKE_SETTINGS, envelopeOfRequest, type Intake } from '../../src/app/intake.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
@@ -154,6 +156,10 @@ beforeEach(async () => {
     openIssues: postgresOpenIssues(db.sql),
     triage,
     runbook,
+    replaceBumps: async (issue) => {
+      const replaced = await replaceOlderBumps({ uow: composeUow(db.sql), clock, ids }, issue)
+      if (!replaced.ok) throw new Error(replaced.error.kind)
+    },
     settings: { ...DEFAULT_INTAKE_SETTINGS, homeRepo: 'vps' },
   })
 })
@@ -3178,5 +3184,60 @@ describe("a finding filed into a member's upkeep plan", () => {
     const rows: unknown[] = await db.sql`
       SELECT actor, payload->>'plan' AS plan FROM factory.issue_events WHERE issue_id = ${filed.issue} AND kind = 'filed'`
     expect(rows).toEqual([{ actor: 'team:production-analyst', plan: 'argo/upkeep' }])
+  })
+})
+
+describe("a release's bump signals", () => {
+  const bump = (version: string): Received => ({
+    signal: alertSignal({
+      source: 'agent:basalt-ui',
+      kind: 'request',
+      origin: 'factory',
+      trust: 'agent',
+      repo: 'argo',
+      title: `Bump basalt-ui to ${version}`,
+      fingerprint: `bump:${version}`,
+    }),
+    alert: null,
+  })
+  const file = async (version: string) => done(await intake.receive(bump(version))).issue as IssueId
+  const outcomes = async () => (await issues()).map((row: { id: string; outcome: string | null }) => [row.id, row.outcome])
+
+  test('a newer release replaces the queued bump and takes its dependents', async () => {
+    const older = await file('3.44.0')
+    const other = { ...bump('1'), signal: { ...bump('1').signal, title: 'Draw the roadmap', fingerprint: 'roadmap' } }
+    const dependent = done(await intake.receive(other)).issue as IssueId
+    await uow.run(async (s) =>
+      ok(
+        await s.planning.addEdge({
+          issue: dependent,
+          after: older,
+          key: '',
+          kind: 'after',
+          source: 'verb',
+          actor: 'owner',
+          at: clock.now(),
+        }),
+      ),
+    )
+    const newer = await file('3.45.0')
+    expect(await outcomes()).toEqual([
+      [older, 'cancelled'],
+      [dependent, null],
+      [newer, null],
+    ])
+    const edges = await db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${dependent} AND satisfied_at IS NULL`
+    expect(edges).toEqual([{ after_issue: newer }])
+  })
+
+  test('a bump a lead has started stays', async () => {
+    const started = await file('3.44.0')
+    await send(started, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
+    await send(started, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+    const newer = await file('3.45.0')
+    expect(await outcomes()).toEqual([
+      [started, null],
+      [newer, null],
+    ])
   })
 })

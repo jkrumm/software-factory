@@ -158,8 +158,8 @@ function lab(): Lab {
   return { deps, issues, filed, amended, clock }
 }
 
-const run = (l: Lab, newest?: string, open: OpenBasaltIssue[] = []) =>
-  basaltBumpPass(l.deps, { projects, parts: parts(newest), open })
+const run = (l: Lab, newest?: string, open: OpenBasaltIssue[] = [], rows: { project: string; text: string }[] = []) =>
+  basaltBumpPass(l.deps, { projects, parts: parts(newest), open, rows })
 
 const close = (l: Lab, project: string) => {
   for (const i of l.issues.filter((i) => i.repo === project)) {
@@ -169,6 +169,12 @@ const close = (l: Lab, project: string) => {
 }
 
 describe('5 December', () => {
+  test('an open plan row that bumps to the release files no Issue for that consumer', async () => {
+    const l = lab()
+    const rows = [{ project: 'argo', text: 'Bump basalt-ui to 3.13.0' }]
+    expect((await run(l, '3.13.0', [], rows)).filed).toEqual(['iris'])
+  })
+
   test('one bump each within the major with the rows from its pin, none when current, a line per major port', async () => {
     const l = lab()
     const pass = await run(l)
@@ -298,6 +304,26 @@ Start here.
       '- 3.13.0 token --basalt-shadow-card value a -> b',
     ])
     expect(breakingEntries(CHANGELOG, { from: '3.8.0', to: '3.13.0' })).toEqual(['3.13.0: * Cards draw no ring.'])
+  })
+
+  test('a row that takes a pin to the target or past it holds that step; an older target or no version does not', () => {
+    const argo = (text: string) =>
+      planBumps(parts(), [{ project: 'argo', text }]).bumps.map((b) => b.project)
+    for (const held of [
+      'Bump basalt-ui to 3.13.0',
+      'Pin exactly: basalt-ui 3.12.0 -> 3.14.0 in both package.json files.',
+      'Pin `basalt-ui` 3.13.0 or newer and delete the copies.',
+    ]) {
+      expect(argo(held)).toEqual(['iris'])
+    }
+    for (const open of [
+      'Bump basalt-ui to 3.12.5',
+      'Bump basalt-ui to the release that holds the profile',
+      'Pin basalt-ui-draw 3.13.0',
+      'argo ships basalt-ui 3.13.0',
+    ]) {
+      expect(argo(open)).toEqual(['argo', 'iris'])
+    }
   })
 
   test("a library's own workspace pins and a pin that is no version are no bump", () => {

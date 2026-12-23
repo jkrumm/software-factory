@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { bumpOf, compareVersions } from '../domains/basalt/bumps.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { type PlanEventKind, planStatus } from '../kernel/plan-status.ts'
 import { readFiledTexts } from './filed-text.ts'
@@ -35,30 +36,6 @@ const byNumber = (a: QueuedIssue, b: QueuedIssue): number => numberOf(a.issue) -
 
 const listed = (ids: readonly string[]): string =>
   ids.length > IDS_SHOWN ? `${ids.slice(0, IDS_SHOWN).join(', ')} +${ids.length - IDS_SHOWN}` : ids.join(', ')
-
-const BUMPS = [
-  /^bump\s+(@?[\w./-]+?)(?:\s+to\s+v?(\d+(?:\.\d+)*).*|\s*)$/i,
-  /^(?:upgrade|update)\s+(@?[\w./-]+?)\s+to\s+v?(\d+(?:\.\d+)*).*$/i,
-]
-
-export function bumpOf(title: string): { pkg: string; version: string | null } | null {
-  for (const pattern of BUMPS) {
-    const found = pattern.exec(title.trim())
-    if (found?.[1]) return { pkg: found[1].toLowerCase(), version: found[2] ?? null }
-  }
-  return null
-}
-
-/** Versions part by part; one with no version is level with any, and the Issue number decides. */
-function compareVersions(a: string | null, b: string | null): number {
-  if (a === null || b === null) return 0
-  const [x, y] = [a.split('.'), b.split('.')]
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    const diff = Number(x[i] ?? 0) - Number(y[i] ?? 0)
-    if (diff !== 0) return diff
-  }
-  return 0
-}
 
 const wordsIn = (title: string): Set<string> => new Set(title.toLowerCase().match(/[a-z0-9]+/g) ?? [])
 

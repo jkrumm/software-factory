@@ -78,6 +78,8 @@ export interface IntakeDeps extends WriteDeps {
   openIssues: OpenIssues
   triage: TriageWorkflow
   runbook: Runbook
+  /** cancels the older queued bumps a newly filed one replaces (`app/bump-replace.ts`); it never fails a filing */
+  replaceBumps?: (issue: IssueId) => Promise<void>
   settings: IntakeSettings
 }
 
