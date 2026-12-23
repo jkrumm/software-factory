@@ -250,12 +250,12 @@ test('swap_growth, process_storm: a swap rise and a process storm each file one 
   for (const key of ['swap_growth:host', 'process_storm:host']) expect((await rowOf(key))?.cleared_at).not.toBeNull()
 })
 
-test('load_over_ceiling: a host over the ceiling for ten samples files one incident with the evidence block, once, and clears', async () => {
+test('load_over_ceiling: a host over the ceiling for an hour files one incident with the evidence block, once, and clears', async () => {
   const db = sql()
   await db`DELETE FROM factory.host_samples`
   await db`
     INSERT INTO factory.host_samples (at, load, load_ceiling)
-    SELECT date_trunc('minute', now()) - (m || ' minutes')::interval, 200, 60 FROM generate_series(0, 9) AS m`
+    SELECT date_trunc('minute', now()) - (m || ' minutes')::interval, 200, 60 FROM generate_series(0, 59) AS m`
 
   await pass()
   const [filed, ...more] = await signalsOf('load_over_ceiling')
@@ -284,8 +284,8 @@ test('load_over_ceiling: a host over the ceiling for ten samples files one incid
   expect(await signalsOf('load_over_ceiling')).toHaveLength(1)
   expect((await rowOf('load_over_ceiling:host'))?.cleared_at).toBeNull()
 
-  // the newest samples fall under the ceiling: the row clears, and the evidence is read again only for a new incident
-  await db`UPDATE factory.host_samples SET load = 5 WHERE at >= date_trunc('minute', now()) - interval '2 minutes'`
+  // the newest twenty minutes fall under the ceiling: the row clears, and the evidence is read again only for a new incident
+  await db`UPDATE factory.host_samples SET load = 5 WHERE at >= date_trunc('minute', now()) - interval '20 minutes'`
   await pass()
   expect((await rowOf('load_over_ceiling:host'))?.cleared_at).not.toBeNull()
   expect(await signalsOf('load_over_ceiling')).toHaveLength(1)
