@@ -8,7 +8,6 @@ import {
   type PlanRoadmapDone,
   type PlanRoadmapEntry,
   type PlanRoadmapInitiative,
-  type PlanRoadmapLater,
   type PlanRoadmapMark,
   type PlanRoadmapMeasure,
   type PlanRoadmapModel,
@@ -25,6 +24,7 @@ import {
   type InitiativeFacts,
   type LaterPlanFacts,
   projectOfRef,
+  laterOf,
   readInitiatives,
   readLaterPlans,
 } from './later-plans.ts'
@@ -334,23 +334,6 @@ export function plannedOf(plans: readonly PlanRoadmapFacts[]): PlanRoadmapModel[
 
 /** A plan that is neither later nor an entry, as an initiative names it. */
 export type OutsidePlan = Pick<PlanRoadmapInitiative['plans'][number], 'name' | 'phase'>
-
-/** Later plans by their place in the initiatives, then window (none last), then name. */
-function laterOf(plans: readonly LaterPlanFacts[], initiatives: readonly InitiativeFacts[]): PlanRoadmapLater[] {
-  const places = initiatives.flatMap((one) => one.plans.map((plan) => ({ plan, initiative: one.id })))
-  const placeOf = (plan: string): number => {
-    const found = places.findIndex((place) => place.plan === plan)
-    return found === -1 ? places.length : found
-  }
-  return plans
-    .map((plan) => ({ ...plan, initiative: places[placeOf(plan.plan)]?.initiative ?? null }))
-    .sort(
-      (a, b) =>
-        placeOf(a.plan) - placeOf(b.plan) ||
-        (a.window?.from ?? '9999').localeCompare(b.window?.from ?? '9999') ||
-        a.name.localeCompare(b.name, 'en'),
-    )
-}
 
 /** The roadmap of the plans given, in their order: an entry for each with an open row. */
 export function planRoadmapOf(input: {

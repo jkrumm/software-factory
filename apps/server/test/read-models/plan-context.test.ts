@@ -180,6 +180,29 @@ describe('over the database', () => {
     expect(context.work.rows.filable.items.map((row) => [row.plan, row.key])).toEqual([['rb', 'own']])
   })
 
+  test('a later plan is one later item with its initiative, and its rows are no duplicate hint', async () => {
+    await seedRepo('app', 'pr')
+    await db.sql`INSERT INTO factory.plans (id, project, plan, title, name, later, blob, commit, synced_at)
+      VALUES ('app/next', 'app', 'next', 'Next', 'Next steps', '{"window": {"from": "2027-07"}}'::jsonb, 'b', 'c', ${NOW})`
+    await db.sql`INSERT INTO factory.initiatives (id, project, slug, name, outcome, plans, blob, commit, synced_at)
+      VALUES ('app/aim', 'app', 'aim', 'Aim', 'It is done', ARRAY['app/next'], 'b', 'c', ${NOW})`
+    const what = 'apps/server/src/read/a.ts apps/server/src/read/b.ts'
+    const rows = [
+      rowOf('now-a', 'filable', { what, target: 'app' }),
+      rowOf('soon-a', 'waiting', { what, target: 'app', plan: 'next' }),
+      rowOf('soon-b', 'waiting', { what, target: 'app', plan: 'next' }),
+    ]
+    const context = PlanContext.parse(
+      await readPlanContext(db.sql, { now: NOW, name: 'app', plan: () => planOf('app', rows) }),
+    )
+    expect(context.work.overlaps.items).toEqual([])
+    expect(context.work.rows.waiting.items.map((row) => row.key)).toEqual(['soon-a', 'soon-b'])
+    expect(context.later.items).toMatchObject([
+      { plan: 'app/next', name: 'Next steps', window: { from: '2027-07', to: null }, initiative: 'app/aim' },
+    ])
+    expect(context.initiatives.items).toMatchObject([{ id: 'app/aim', plans: ['app/next'] }])
+  })
+
   test("a work project's rows stay out of the read token's packet", async () => {
     const plan = await seedForeign(true)
     const context = await readPlanContext(db.sql, { now: NOW, name: 'rb', plan, redact: true })
@@ -512,6 +535,8 @@ describe('the size of a packet', () => {
       plan: planOf('app', rows),
       foreign: [],
       later: new Set(),
+      laterPlans: [],
+      initiatives: [],
       chain: { nodes: [...issues, ...rowNodes], edges },
       holds,
       projects: [{ name: 'app', repo: '/src/app' }],
@@ -574,6 +599,8 @@ describe('likely duplicate chains', () => {
       plan: planOf('app', [rowOf('ag-entry', 'waiting', { what, target: 'lib' })]),
       foreign: [{ plan: 'brain', row: rowOf('be-standard', 'filable', { what, target: 'lib', plan: 'next' }) }],
       later: new Set(['brain/next']),
+      laterPlans: [],
+      initiatives: [],
       chain: { nodes: [], edges: [] },
       holds: [],
       projects: [{ name: 'app', repo: '/src/app' }],
@@ -604,6 +631,8 @@ describe('likely duplicate chains', () => {
       plan: planOf('app', [rowOf('ag-entry', 'waiting', { what, target: 'lib' })]),
       foreign: [{ plan: 'brain', row: rowOf('be-standard', 'filable', { what, target: 'lib' }) }],
       later: new Set(),
+      laterPlans: [],
+      initiatives: [],
       chain: { nodes: [], edges: [] },
       holds: [],
       projects: [{ name: 'app', repo: '/src/app' }],
@@ -657,6 +686,8 @@ describe('the queue', () => {
       plan: planOf('app', []),
       foreign: [],
       later: new Set(),
+      laterPlans: [],
+      initiatives: [],
       chain: {
         nodes: [host('issue_1', 'app'), host('issue_2', 'app'), host('issue_3', 'web'), drained, closed],
         edges: [],
