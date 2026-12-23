@@ -699,6 +699,13 @@ export function parsePhases(marks: string): StepPhases {
 
 const lastLine = (text: string): string => text.trim().split('\n').at(-1) ?? ''
 
+/** What a run that never reached its command said went wrong, in one line. */
+function startErrorOf(output: readonly string[], fallback: string): string {
+  const lines = output.map((line) => Bun.stripANSI(line).trim()).filter((line) => line !== '')
+  const said = lines.find((line) => /\b(error|failed to|ENOTFOUND)\b/i.test(line) && !line.startsWith('factory:'))
+  return (said ?? lines.at(-1) ?? fallback).slice(0, 500)
+}
+
 /**
  * The worktree's tree as a step host gets it: a copy of the index (its stat cache spares the rehash), every change and
  * untracked file added as `.gitignore` leaves them, the `carry` paths forced in, written as a tree. Nothing is committed
@@ -798,6 +805,10 @@ export interface RemoteRun {
   output: string[]
   /** the test files the whole output reports a failure under (`fileScan`) */
   failedFiles: string[]
+  /** whether the step's command was reached; absent: nothing says (the caller's own failure, a host gone unread) */
+  started?: boolean
+  /** with `started` false: the host's last error, one line */
+  startError?: string
   /** where the run's time went; absent when the host failed before the step */
   phases?: StepPhases
   /** the files the step wrote in its worktree (`MAX_WROTE` at most), which a step host does not return; absent: none */
@@ -1076,7 +1087,13 @@ export async function runRemoteStep(input: {
     timeoutMs: PREPARE_TIMEOUT_MS,
   })
   if (prepared.stderr.trim() !== '') input.err(`${prepared.stderr.trim()}\n`)
-  if (prepared.code !== 0) return failed(`the step host was not ready (exit ${prepared.code})`)
+  // from here to the step's container every failure is the host's: it counts towards the host's hold
+  const unstarted = (why: string, said: string): RemoteRun => ({
+    ...failed(why),
+    started: false,
+    startError: startErrorOf(said.split('\n'), why),
+  })
+  if (prepared.code !== 0) return unstarted(`the step host was not ready (exit ${prepared.code})`, prepared.stderr)
   const prepareMs = lap()
   // what the step returns travels there too, git-ignored or not: the mirror back then deletes only what the step removed
   const snap = await snapshot({ root: input.root, carry: [...grant.carry, ...returns], env: input.env })
@@ -1098,7 +1115,7 @@ export async function runRemoteStep(input: {
       env: { ...input.env, GIT_SSH_COMMAND: ssh.map(shq).join(' ') },
     },
   )
-  if (pushed.code !== 0) return failed(`the snapshot push failed: ${lastLine(pushed.stderr)}`)
+  if (pushed.code !== 0) return unstarted(`the snapshot push failed: ${lastLine(pushed.stderr)}`, pushed.stderr)
   const pushMs = lap()
   input.err(`factory: the worktree reached the step host in ${((Date.now() - started) / 1000).toFixed(1)} s\n`)
   let proc: ReturnType<typeof Bun.spawn>
@@ -1167,7 +1184,11 @@ export async function runRemoteStep(input: {
       { timeoutMs: READ_TIMEOUT_MS },
     )
   const phases: StepPhases = { snapshotMs, prepareMs, pushMs, ...parsePhases(marks), resultsMs: lap() }
+  // the run directory's marks: an install that ended is followed by the step's container
+  const reached = fields.length >= 6 ? phases.installMs !== undefined : undefined
   const measured = {
+    ...(reached === undefined ? {} : { started: reached }),
+    ...(reached === false ? { startError: startErrorOf(output, `the step host answered ${exitCode}`) } : {}),
     ...parseStats(anon, cpu),
     phases,
     tree: snap.tree,

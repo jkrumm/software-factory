@@ -33,6 +33,7 @@ import {
   recordMergeWindow,
   recordStepAnswer,
   recordStepCost,
+  recordStepStart,
   type SignalFiler,
   touchSlot,
 } from './app/capacity-slots.ts'
@@ -319,6 +320,7 @@ export function composePlanning(input: {
       giveSlotBack: (id) => giveSlotBack(writes, id),
       greenStep: (input) => greenStep(writes, input),
       recordStepAnswer: (run) => recordStepAnswer(writes, run),
+      recordStepStart: (run) => recordStepStart(writes, run),
       recordStepCost: ({ diskFullOn, ...cost }) => {
         // a step found that host's disk full: its retention runs now, not at the next hour
         slots.remote.find((entry) => entry.name === diskFullOn)?.probe.trim?.()

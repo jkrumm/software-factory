@@ -127,6 +127,7 @@ export const POLICY: readonly Rule[] = [
   rule('PUT', '/slots/:id', LEAD),
   rule('DELETE', '/slots/:id', LEAD),
   rule('POST', '/slots/:id/cost', LEAD),
+  rule('POST', '/slots/:id/start', LEAD),
   rule('POST', '/slots/green', LEAD),
   rule('POST', '/slots/answered', LEAD),
   rule('POST', '/merge-windows', LEAD),

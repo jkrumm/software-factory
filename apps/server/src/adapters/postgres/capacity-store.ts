@@ -829,6 +829,24 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         VALUES (${p.at}, ${p.name}, ${p.host}, ${p.reason}, ${p.why ?? null})`
     },
 
+    async hostStartFaults() {
+      const rows = await tx`
+        SELECT host, at, project, error FROM factory.step_host_start_faults ORDER BY at, id`
+      return rows.map((raw: unknown) =>
+        z.object({ host: z.string(), at: z.date(), project: z.string(), error: z.string() }).parse(raw),
+      )
+    },
+
+    async recordHostStartFault(f) {
+      await tx`
+        INSERT INTO factory.step_host_start_faults (host, at, project, error)
+        VALUES (${f.host}, ${f.at}, ${f.project}, ${f.error})`
+    },
+
+    async clearHostStartFaults(host) {
+      await tx`DELETE FROM factory.step_host_start_faults WHERE host = ${host}`
+    },
+
     async stepMedianMs(since) {
       const [raw] = await tx`
         SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::float8 AS ms FROM factory.step_costs WHERE at >= ${since}`

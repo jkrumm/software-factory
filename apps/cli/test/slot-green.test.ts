@@ -59,6 +59,7 @@ beforeEach(() => {
         answered.push(((await request.json()) as { run: number }).run)
         return Response.json({ released: true })
       }
+      if (new URL(request.url).pathname.endsWith('/start')) return Response.json({ released: true })
       if (request.method === 'POST') {
         costs.push(Cost.parse(await request.json()))
         return Response.json({ released: true })

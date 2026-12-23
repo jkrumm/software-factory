@@ -3,6 +3,8 @@ import type { Claim } from '../domains/capacity/claims.ts'
 import type { MemoryReading } from '../domains/capacity/host.ts'
 import type { QueueStates } from '../domains/capacity/queue-state.ts'
 import { type SlotRow, slotLines } from '../domains/capacity/slots.ts'
+import { holdWords, type HostHold, hostHold, type HostStartFault } from '../kernel/host-hold.ts'
+import { hostLabel } from '../kernel/step-hosts.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { type CapacityDeps, pollIfDue, readHost, refreshAccounts } from './capacity-admit.ts'
 
@@ -46,6 +48,8 @@ export interface CapacityState {
   states: QueueStates
   slots: SlotRow[]
   slotLines: string[]
+  /** the step hosts held after runs that never started (`host-hold.ts`) */
+  holds: (HostHold & { reason: string })[]
 }
 
 const leadsOn = (reading: AccountReading, claims: readonly Claim[]): number =>
@@ -73,6 +77,12 @@ export async function refreshState(deps: CapacityDeps): Promise<Result<AccountSt
 }
 
 /** Accounts and their windows, the host, who holds which claim, the queue states and the test slots. Reads (and polls when the readings are old). */
+const holdsOf = (faults: readonly HostStartFault[], now: Date): CapacityState['holds'] =>
+  [...new Set(faults.map((fault) => fault.host))].flatMap((host) => {
+    const hold = hostHold(faults, host)
+    return hold === null ? [] : [{ ...hold, reason: holdWords(hold, hostLabel(host), now) }]
+  })
+
 export async function capacityState(deps: CapacityDeps): Promise<Result<CapacityState, PortError>> {
   const notes = await pollIfDue(deps)
   const host = await readHost(deps)
@@ -91,6 +101,7 @@ export async function capacityState(deps: CapacityDeps): Promise<Result<Capacity
       states: await capacity.queueStates(now),
       slots,
       slotLines: slotLines(slots, now),
+      holds: holdsOf(await capacity.hostStartFaults(), now),
     })
   })
 }

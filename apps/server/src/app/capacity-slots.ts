@@ -16,6 +16,7 @@ import {
   stepNameOf,
   stepPrior,
 } from '../domains/capacity/costs.ts'
+import { holdWords, hostHold, type HostStartFault } from '../kernel/host-hold.ts'
 import {
   DEFAULT_SWAPOUT_CEILING_MB,
   describeTrip,
@@ -104,6 +105,7 @@ import {
   type GreenStep,
   type GreenStepBody,
   type MakeCall,
+  type StepStart,
   type RemoteGrant,
   STEP_PLATFORMS,
   TRUST_AGREEMENTS,
@@ -785,6 +787,18 @@ export async function touchSlot(
     // even with a mini slot free; while queued Issues wait for the mini's load, memory or lead aim, one not much slower
     // goes too.
     const project = owner?.name ?? ''
+    let faults: HostStartFault[] | undefined
+    /**
+     * Why a host held after runs that never started takes no step now: none until the hold ends, then one at a time. A
+     * caller that holds its slot or is pinned to the host is not held.
+     */
+    const heldWhy = async (name: string): Promise<string | undefined> => {
+      if (input.holding === true || input.pin === name) return undefined
+      faults ??= await capacity.hostStartFaults()
+      const hold = hostHold(faults, name)
+      if (hold === null || (now >= hold.until && holdersOn(name).length === 0)) return undefined
+      return holdWords(hold, hostLabel(name), now)
+    }
     const lookAt = async (option: Option) => {
       const { host, name } = option
       const holding = holdersOn(name)
@@ -806,6 +820,7 @@ export async function touchSlot(
         step: { peakMib: mine.mib, cores: mine.cores },
         copyExists: probed?.copies.includes(dir) ?? false,
         offer: probed?.offer,
+        heldWhy: await heldWhy(name),
       })
       return { ...option, room, slot, dir, probed, slowdown: await slowdownOf(host) }
     }
@@ -945,7 +960,7 @@ export async function touchSlot(
             ? h.trialHeld
               ? `${hostLabel(h.name)} is kept for proven steps until this one has shown two green runs off the mini`
               : `${hostLabel(h.name)} would not finish it sooner than the mini`
-            : `not on ${hostLabel(h.name)}: ${refusalWords(h.room.kind, h.name)}`,
+            : `not on ${hostLabel(h.name)}: ${h.room.kind === 'held' ? h.room.why : refusalWords(h.room.kind, h.name)}`,
         )
         // by words, not by rank: a rank that moves would print the line again
         .sort()
@@ -1036,7 +1051,7 @@ function keptWhy(input: {
   if (input.allBenched) return { reason: 'held', why: staysWords(input.stays) ?? 'held off every host' }
   if (input.refused) return { reason: input.refused.reason, why: input.refused.why }
   const full = (input.freeSlot ?? []).flatMap((h) =>
-    h.worth && !h.room.grant ? [refusalWords(h.room.kind, h.name)] : [],
+    h.worth && !h.room.grant ? [h.room.kind === 'held' ? h.room.why : refusalWords(h.room.kind, h.name)] : [],
   )
   const others = input.stays.length > 0 ? [notOnWords(input.stays)] : []
   return full.length > 0
@@ -1333,6 +1348,22 @@ function miniOnlySignal(input: {
       "What passes on the mini and fails on a step host (Ubuntu 24.04 in the step image, a shared host) is the repo's to fix, or its project.yaml says `remote: false` for that step.",
     ],
   )
+}
+
+/** A run on a step host got to its step's command, or did not: what the host's hold is read from (`host-hold.ts`). */
+export async function recordStepStart(deps: PlanningDeps, input: StepStart): Promise<Result<true, PortError>> {
+  const projects = await projectsOf(deps)
+  return deps.uow.run(async ({ capacity }) => {
+    if (input.started) await capacity.clearHostStartFaults(input.host)
+    else
+      await capacity.recordHostStartFault({
+        host: input.host,
+        at: deps.clock.now(),
+        project: ownerIn(projects, input.cwd)?.name ?? input.cwd,
+        error: input.error ?? 'no error kept',
+      })
+    return ok(true as const)
+  })
 }
 
 /**

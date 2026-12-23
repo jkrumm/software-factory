@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { giveSlotBack, recordStepCost, type StepHostDep, touchSlot } from '../../src/app/capacity-slots.ts'
+import {
+  giveSlotBack,
+  recordStepCost,
+  recordStepStart,
+  type StepHostDep,
+  touchSlot,
+} from '../../src/app/capacity-slots.ts'
+import { capacityState } from '../../src/app/capacity-view.ts'
 import { planningSettings } from '../../src/app/planning-settings.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
 import { rankHosts } from '../../src/domains/capacity/remote.ts'
@@ -70,6 +77,51 @@ describe('a list of step hosts', () => {
     expect(value(await touchSlot(deps(), { id: 'held', name: 'q check' })).granted).toBe(true)
   const step = (extra: Partial<Parameters<typeof touchSlot>[1]> = {}) =>
     touchSlot(deps(), { id: 'c', name: 'p unit', cwd: WORKTREE, remote: true, ...extra })
+  describe('a host whose runs end before the step starts', () => {
+    const start = (started: boolean, cwd = WORKTREE, host = 'alpha') =>
+      recordStepStart(deps(), { host, cwd, started, ...(started ? {} : { error: 'error: DNSResolveFailed' }) })
+    const later = (ms: number) => {
+      world.clock.set(new Date(AT.getTime() + ms))
+      probed = { alpha: answer(world.clock.now()), beta: answer(world.clock.now()) }
+    }
+
+    beforeEach(async () => {
+      await world.db.sql`
+        INSERT INTO factory.planning_projects (name, repo, source, project)
+        VALUES ('q', '/src/q', 'file', ${JSON.stringify({ ...PROJECT, name: 'q' })}::text::jsonb)`
+    })
+    const twoEnds = async () => {
+      value(await start(false))
+      value(await start(false, '/src/q'))
+    }
+
+    test('two early ends of two projects hold it, and the placement says why', async () => {
+      await twoEnds()
+      expect(value(await step()).host).toBe('beta')
+      const state = value(await capacityState(deps()))
+      expect(state.holds).toMatchObject([{ host: 'alpha', ends: 2 }])
+      expect(state.holds[0]?.reason).toContain('DNSResolveFailed')
+    })
+
+    test('one project twice holds nothing, and a start clears the count', async () => {
+      value(await start(false))
+      value(await start(false))
+      expect(value(await step()).host).toBe('alpha')
+      value(await start(true))
+      value(await start(false, '/src/q'))
+      expect(value(await step({ id: 'd' })).host).toBe('alpha')
+    })
+
+    test('after ten minutes one step goes as a trial, the next not until it has started', async () => {
+      await twoEnds()
+      later(10 * 60_000)
+      expect(value(await step()).host).toBe('alpha')
+      expect(value(await step({ id: 'd' })).host).toBe('beta')
+      value(await start(true))
+      expect(value(await step({ id: 'e' })).host).toBe('alpha')
+    })
+  })
+
   test("a merge window's step is believed against the lock's project.yaml name, once per project, and stored", async () => {
     // a second checkout: the server stores it under another name than the lock `factory land` takes
     await world.db.sql`UPDATE factory.planning_projects SET name = 'p~2' WHERE name = 'p'`
