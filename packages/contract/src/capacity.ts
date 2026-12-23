@@ -644,6 +644,6 @@ export const MergeWindow = z
     allowRed: z.boolean().nullish(),
     noCi: z.boolean().nullish(),
     enteredGreen: z.boolean().nullish(),
-    ci: z.enum(['skipped-disjoint', 'proven-tree', 'step-hosts']).nullish(),
+    ci: z.enum(['skipped-disjoint', 'proven-tree', 'batch-tree', 'step-hosts']).nullish(),
   })
   .meta({ id: 'MergeWindow' })

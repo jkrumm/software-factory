@@ -147,7 +147,7 @@ export interface CapacityApi {
     allowRed: boolean | null
     noCi: boolean | null
     enteredGreen: boolean | null
-    ci: 'skipped-disjoint' | 'proven-tree' | 'step-hosts' | null
+    ci: 'skipped-disjoint' | 'proven-tree' | 'batch-tree' | 'step-hosts' | null
   }): Promise<Result<true, PortError>>
 }
 

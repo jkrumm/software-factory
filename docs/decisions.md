@@ -901,3 +901,13 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   host's image is not the hosted runner's, so a red there alone refuses a landing (`FACTORY_LAND_OFF_MINI=0` waits for CI).
   Revert: remove `checks.offMini` from `project.yaml`. Count over the first 20 landings: how many merged on `step-hosts`, and
   the minutes from push to merge.
+- **NL89 Several waiting lands are tested with one run (Issue 9922, 2026-12-23).** It amends NL83, which stacked two lands on the
+  one ahead and gave each a run of its own. In the 4 days to 09:05Z on 23 December, 301 runs (8,686 hosted job minutes, 21 % of
+  the pull request CI of software-factory, basalt-ui and free-planning-poker) were started inside a window for a change already
+  green whose diff had not changed, and 270 of 301 did not come back red. While hosted runners queue such a run takes 18 to 37
+  minutes and holds the whole line. Now up to four lands stack and only the top runs (`docs/operations.md` "Merging"); a red run
+  halves the batch. Decided: the lands do it themselves through the files beside the line, no merge queue service (as NL83); the
+  trees between are not tested one by one, since each change was green alone and the final tree is green together. Risk taken: a
+  member that leaves between two merges can leave an untested tree on the default branch until the next run, and a red run costs
+  up to two more runs than testing each alone would have shown at once. A base that requires a status check on the merged sha is
+  left as it was. Revert: the Issue's commit. Count: `batch-tree` in `factory.merge_windows.ci` is a run saved.

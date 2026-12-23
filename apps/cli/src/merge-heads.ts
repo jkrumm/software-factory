@@ -1,46 +1,91 @@
-// What the lands in one merge line tell each other: the rebased head each is testing, so the one behind proves its change on
-// top of it (NL83). One file per entry in `<project>.merge.heads`, beside the line: an entry's own text is read by CLIs and
-// servers of other releases, which take nothing but a pid there. It is a hint, never a proof: a reader checks the tree.
+// What the lands in one merge line tell each other: the rebased head each stands on, so the one behind stacks its change on
+// top of it (NL83), and the batch one run proves (NL89). One file per entry in `<project>.merge.heads` and one batch file
+// beside them; an entry's own text is read by CLIs and servers of other releases, which take nothing but a pid there.
+// All of it is a hint, never a proof: a reader checks the tree.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as z from 'zod'
 
 const Sha = z.string().regex(/^[0-9a-f]{40,64}$/)
-const StandingHead = z.object({ base: z.string().min(1), head: Sha, tree: Sha })
-/** The head a land is testing: the branch it lands on, the commit and its tree. */
+const StandingHead = z.object({ base: z.string().min(1), head: Sha, tree: Sha, under: Sha.optional() })
+/** The head a land stands on: the branch it lands on, the commit, its tree and the tree it was stacked on. */
 export type StandingHead = z.infer<typeof StandingHead>
+/** A land that takes no part in a stack (it conflicts, or may not merge on another's proof): the one behind passes it. */
+const OUT = 'out'
+const Published = z.union([StandingHead, z.literal(OUT)])
+export type Published = z.infer<typeof Published>
+
+const Batch = z.object({
+  base: z.string().min(1),
+  /** line order, the holder that declared it first; the last one's run proves the tree after all of them */
+  members: z.array(z.object({ entry: z.string(), tree: Sha })),
+  /** the entries a red run is still looking for its breaker among */
+  suspects: z.array(z.string()),
+  verdict: z.enum(['green', 'red']).optional(),
+})
+export type Batch = z.infer<typeof Batch>
 
 /** The merge line as one land in it sees it. */
 export interface Line {
-  /** the live entries before this one, oldest first; the last is the land directly ahead */
+  readonly entry: string
+  /** the live entries before this one, oldest first */
   ahead: readonly string[]
-  /** the oldest entry has the window, so the others are the ones waiting */
+  /** one of the entries ahead has the window, so the others are the ones waiting */
   held: boolean
-  headOf(entry: string): StandingHead | undefined
-  /** what this land is testing now; undefined: nothing another may stand on */
-  publish(head: StandingHead | undefined): void
+  /** the live entries after this one, oldest first */
+  behind(): string[]
+  live(entry: string): boolean
+  headOf(entry: string): Published | undefined
+  /** what this land stands on now; undefined: nothing another may stand on */
+  publish(head: Published | undefined): void
+  batch(): Batch | undefined
+  setBatch(batch: Batch | undefined): void
+  /**
+   * Whom this land waits for, given the entries older than it: while a batch is merging its members go in their order, past
+   * an older land that is not in it, and the others wait for them.
+   */
+  order(ahead: string[]): string[]
 }
 
 /** The heads of the line in `queue`, for the land whose entry is `entry`. A failed read or write only costs the time saved. */
 export function lineOf(input: { queue: string; heads: string; entry: string }): Line {
   const { queue, heads, entry } = input
+  const batchFile = `${heads}.batch`
+  const live = (of: string) => existsSync(join(queue, of))
   /** A land that was killed left its head behind. */
   const sweep = () => {
     for (const name of readdirSync(heads))
-      if (!existsSync(join(queue, name.replace(/^\./, '')))) rmSync(join(heads, name), { force: true })
+      if (!live(name.replace(/^\./, ''))) rmSync(join(heads, name), { force: true })
   }
-  return {
+  /** Renamed in, so a reader never sees half of one. */
+  const put = (file: string, part: string, value: unknown) => {
+    writeFileSync(part, JSON.stringify(value))
+    renameSync(part, file)
+  }
+  const read = <T>(file: string, schema: z.ZodType<T>): T | undefined => {
+    try {
+      return schema.safeParse(JSON.parse(readFileSync(file, 'utf8'))).data
+    } catch {
+      return undefined
+    }
+  }
+  const line: Line = {
+    entry,
     ahead: [],
     held: false,
-    headOf(of) {
-      // a land that was killed leaves its head file until the next publish: its entry says whether it still stands in line
-      if (!existsSync(join(queue, of))) return undefined
+    behind() {
       try {
-        return StandingHead.safeParse(JSON.parse(readFileSync(join(heads, of), 'utf8'))).data
+        // the names sort by when each asked, as `waitersAhead` reads them
+        return readdirSync(queue)
+          .filter((name) => !name.startsWith('.') && name > entry)
+          .toSorted()
       } catch {
-        return undefined
+        return []
       }
     },
+    live,
+    // a land that was killed leaves its head file until the next publish: its entry says whether it still stands in line
+    headOf: (of) => (live(of) ? read(join(heads, of), Published) : undefined),
     publish(head) {
       try {
         if (!head) {
@@ -49,12 +94,29 @@ export function lineOf(input: { queue: string; heads: string; entry: string }): 
         }
         mkdirSync(heads, { recursive: true })
         sweep()
-        // renamed in, so a reader never sees half of one
-        writeFileSync(join(heads, `.${entry}`), JSON.stringify(head))
-        renameSync(join(heads, `.${entry}`), join(heads, entry))
+        put(join(heads, entry), join(heads, `.${entry}`), head)
       } catch {
         // the land behind waits for its own run in the window, as it did before
       }
     },
+    batch: () => read(batchFile, Batch),
+    setBatch(batch) {
+      try {
+        if (batch) put(batchFile, `${batchFile}.${entry}`, batch)
+        else rmSync(batchFile, { force: true })
+      } catch {
+        // each land then proves its own head
+      }
+    },
+    order(ahead) {
+      const batch = line.batch()
+      if (!batch || batch.verdict === 'red') return ahead
+      const members = batch.members.map((member) => member.entry).filter(live)
+      const own = members.indexOf(entry)
+      return own === -1
+        ? [...new Set([...ahead, ...members.filter((other) => other !== entry)])]
+        : members.slice(0, own)
+    },
   }
+  return line
 }

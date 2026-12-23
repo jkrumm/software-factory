@@ -78,8 +78,12 @@ export interface WindowFacts {
   allowRed: boolean
   noCi: boolean
   enteredGreen: boolean
-  /** `skipped-disjoint`: merged without CI on the head; `proven-tree`: its tree was proven on top of the land ahead; `step-hosts`: its tree passed the project's `checks.offMini` steps while CI queued */
-  ci?: 'skipped-disjoint' | 'proven-tree' | 'step-hosts'
+  /**
+   * `skipped-disjoint`: merged without CI on the head; `proven-tree`: its own run on top of the lands ahead proved its
+   * tree; `batch-tree`: the run of the top of its batch did, so it had none (NL89); `step-hosts`: its tree passed the
+   * project's `checks.offMini` steps while CI queued
+   */
+  ci?: 'skipped-disjoint' | 'proven-tree' | 'batch-tree' | 'step-hosts'
 }
 
 /** What a body run under a lock sees: the signal that asked it to stop, and the child that signal is passed on to. */
@@ -237,6 +241,9 @@ async function holdAndRun(
         if ('failed' in waiting) return refuse(waiting.failed)
         ahead = waiting.ahead
       }
+      // the entries older than this one, for the line's view; `ahead` is whom it waits for, which a batch reorders
+      const older = ahead
+      if (view) ahead = view.order(ahead)
       if (ahead.length === 0) {
         const outcome = tryTake(lock)
         if (outcome === 'taken') {
@@ -279,9 +286,9 @@ async function holdAndRun(
         return EX_TEMPFAIL
       }
       if (view) {
-        view.ahead = ahead
+        view.ahead = older
         const holding = lockPid(lock)
-        view.held = holding !== undefined && holding === Number(ahead[0]?.split('-')[1])
+        view.held = holding !== undefined && older.some((other) => holding === Number(other.split('-')[1]))
       }
       const ended = await input.whileWaiting?.(view)
       if (ended !== undefined) return ended

@@ -65,7 +65,7 @@ case "$1 $2" in
     else
       printf '{"number":%s,"state":"OPEN","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":null}' "$number" "$number" "$head" "\${LAND_BASE:-master}"
     fi ;;
-  "pr checks") [ -f "$S/on-checks" ] && { sh "$S/on-checks" >/dev/null 2>&1; rm -f "$S/on-checks"; }; [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
+  "pr checks") [ -f "$S/breaks" ] && git cat-file -e "HEAD:$(cat "$S/breaks")" 2>/dev/null && { cat "$S/red"; exit 0; }; [ -f "$S/on-checks" ] && { sh "$S/on-checks" >/dev/null 2>&1; rm -f "$S/on-checks"; }; [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
   "pr merge")
     [ -f "$S/merge-refused" ] && ! { [ -f "$S/admin-ok" ] && case " $* " in *" --admin "*) true ;; *) false ;; esac; } && { echo "X Pull request o/app#7 is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; }
     sha=""; prev=""

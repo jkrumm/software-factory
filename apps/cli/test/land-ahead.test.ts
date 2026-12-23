@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { dir, git, land, locks, masterOf, origin, sleepers, state, until, useLandWorld, work } from './land-support.ts'
 
 /**
- * Several `factory land` runs in one merge line (NL83): each lead has a worktree of one repo and its own fakes, so a test
+ * Several `factory land` runs in one merge line (NL83, NL89): each lead has a worktree of one repo and its own fakes, so a test
  * holds one lead's CI while the others go on.
  */
 setDefaultTimeout(120_000)
@@ -111,7 +111,11 @@ async function holding(first: Lead): Promise<Run> {
   return run
 }
 
-const ON_TOP = 'which the land ahead tests'
+const STACKED = 'which the land ahead stands on'
+const ON_TOP = 'is tested for all of them'
+/** The pull request of `lead` holds the change ahead: the top of a batch has pushed. */
+const pushedOnTop = (lead: Lead) =>
+  until(async () => (await git(origin, 'ls-tree', '--name-only', lead.branch, 'one.txt')) === 'one.txt')
 const greens = (said: string) => said.match(/land: ci: green on [0-9a-f]+ \(/g)?.length ?? 0
 const subjects = async (from: string) =>
   (await git(origin, 'log', '--reverse', '--format=%s', `${from}..master`)).split('\n')
@@ -133,6 +137,8 @@ describe('factory land on top of the land ahead', () => {
       await b.says(ON_TOP)
       // the branch never holds the other change, the pull request does while its CI runs
       expect(await git(second.tree, 'log', '--format=%s', `${before}..${second.branch}`)).toBe('feat: two.txt')
+      await until(async () => (await git(origin, 'log', '--format=%s', `${before}..${second.branch}`)).includes('one'))
+      await until(async () => (await git(origin, 'log', '--format=%s', `${before}..${second.branch}`)).includes('one'))
       expect(await git(origin, 'log', '--format=%s', `${before}..${second.branch}`)).toBe(
         'feat: two.txt\nfeat: more\nfeat: one.txt',
       )
@@ -213,6 +219,7 @@ describe('factory land on top of the land ahead', () => {
     await b.says('place 2 in line')
     await second.ci(PENDING)
     await b.says(ON_TOP)
+    await pushedOnTop(second)
     const pushed = await git(origin, 'rev-parse', second.branch)
     await first.ci(GREEN)
     expect((await a.done).code).toBe(0)
@@ -285,7 +292,8 @@ describe('factory land on top of the land ahead', () => {
     const b = second.start()
     await b.says('place 2 in line')
     await second.ci(RED)
-    await b.says('back on origin/master')
+    await b.says(ON_TOP)
+    await b.says('land: ahead: CI on')
     await second.ci(GREEN)
     await first.ci(GREEN)
     expect((await a.done).code).toBe(0)
@@ -430,30 +438,81 @@ describe('factory land on top of the land ahead', () => {
     expect(await git(origin, 'ls-tree', '--name-only', 'master', 'one.txt')).toBe('')
   })
 
-  test('a third land stands on the second and keeps its proof when the second gets the window; a fourth waits', async () => {
+  /**
+   * Four lands, green before, wait for a window that another process holds; master then moves by hand, so none of the
+   * four has a green run of the tree it will merge.
+   */
+  async function four(breaks?: string) {
     const leads = [
       await lead(8, 'one.txt'),
       await lead(9, 'two.txt'),
       await lead(10, 'three.txt'),
       await lead(11, 'four.txt'),
     ]
-    const [first, second, third, fourth] = leads as [Lead, Lead, Lead, Lead]
     for (const each of leads) await each.set('squash', '')
-    const a = await holding(first)
-    const b = second.start()
-    await b.says(ON_TOP)
-    const c = third.start()
-    await c.says(ON_TOP)
-    await until(async () => greens(c.said()) === 2 && greens(b.said()) === 2)
-    const d = fourth.start()
-    await d.says('place 4 in line')
-    // two polls of its wait at least
-    await Bun.sleep(500)
-    expect(d.said()).not.toContain('land: ahead:')
-    await first.ci(GREEN)
-    for (const run of [a, b, c, d]) expect((await run.done).code).toBe(0)
-    for (const run of [b, c]) expect(run.said()).toContain('land: ci: proven-tree:')
-    expect(greens(c.said())).toBe(2)
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const reports = ledger()
+    const runs: Run[] = []
+    for (const each of leads) {
+      const run = each.start(reports.env)
+      await run.says(`place ${runs.length + 1} in line`)
+      runs.push(run)
+    }
+    const other = join(dir, 'other')
+    await writeFile(join(other, 'outside.txt'), 'o\n')
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore: outside')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    if (breaks) {
+      for (const each of leads) {
+        await each.set('red', RED)
+        await each.set('breaks', breaks)
+      }
+    }
+    holder.kill()
+    return { leads, runs, reports }
+  }
+  const batches = (runs: Run[]) =>
+    runs.flatMap((run) => [...run.said().matchAll(/ahead: top of ([0-9]+) lands/g)].map((found) => Number(found[1])))
+
+  test('four waiting green lands: one run, four merges, and the last gives the proven tree', async () => {
+    const { leads, runs, reports } = await four()
+    for (const run of runs) expect((await run.done).code).toBe(0)
+    expect(batches(runs)).toEqual([4])
+    const words = reports.bodies.map((body) => body.ci)
+    expect(words).toEqual(['batch-tree', 'batch-tree', 'batch-tree', 'proven-tree'])
+    const top = /ahead: top of 4 lands: ([0-9a-f]+)/.exec(runs[3]?.said() ?? '')?.[1] as string
+    expect(await git(origin, 'rev-parse', 'master^{tree}')).toBe(
+      await git(leads[3]?.tree as string, 'rev-parse', `${top}^{tree}`),
+    )
+  })
+
+  test('a red top finds the one breaking land and merges the other three', async () => {
+    const { runs } = await four('two.txt')
+    const codes: number[] = []
+    for (const run of runs) codes.push((await run.done).code)
+    expect(codes).toEqual([0, 1, 0, 0])
+    expect(runs[1]?.said()).toContain('land: ci: refused')
+    expect(await git(origin, 'ls-tree', '--name-only', 'master', 'two.txt')).toBe('')
+    for (const file of ['one.txt', 'three.txt', 'four.txt'])
+      expect(await git(origin, 'show', `master:${file}`)).toBe(file)
+  })
+
+  test('master moved by hand while the batch is merging: nothing more merges on the old proof', async () => {
+    const other = join(dir, 'other')
+    const { leads, runs } = await four()
+    await (leads[0] as Lead).set(
+      'after-merge',
+      `cd "${other}" && git pull -q --rebase origin master && echo h > hand.txt && git add . && git commit -q -m 'chore: hand' && git push -q origin master\n`,
+    )
+    for (const run of runs) expect((await run.done).code).toBe(0)
+    // the hand commit is in no proven tree: whoever holds the window next has a new run made
+    expect(batches(runs).length).toBeGreaterThan(1)
+    for (const file of ['one.txt', 'two.txt', 'three.txt', 'four.txt', 'hand.txt'])
+      expect(await git(origin, 'ls-tree', '--name-only', 'master', file)).toBe(file)
   })
 
   test('the land ahead is killed: the one on top of it drops the proof and stands on the next', async () => {
@@ -462,11 +521,11 @@ describe('factory land on top of the land ahead', () => {
     const b = second.start()
     await b.says(ON_TOP)
     const c = third.start()
-    await c.says(ON_TOP)
+    await c.says(STACKED)
     b.proc.kill('SIGKILL')
     await b.done
     await c.says('back on origin/master')
-    await until(async () => c.said().split(ON_TOP).length === 3)
+    await until(async () => c.said().split(STACKED).length === 3)
     await first.ci(GREEN)
     expect((await a.done).code).toBe(0)
     const result = await c.done
@@ -485,7 +544,7 @@ describe('factory land on top of the land ahead', () => {
     expect((await a.done).code).toBe(0)
     const result = await b.done
     expect(result.code).toBe(0)
-    expect(result.err).not.toContain(ON_TOP)
+    expect(result.err).not.toContain(STACKED)
   })
 
   test('a land stopped on top of the first leaves neither its branch nor its pull request holding the other change', async () => {
@@ -507,6 +566,7 @@ describe('factory land on top of the land ahead', () => {
     const a = await holding(first)
     const b = second.start()
     await b.says(ON_TOP)
+    await pushedOnTop(second)
     b.proc.kill('SIGKILL')
     await b.done
     await first.ci(RED)
