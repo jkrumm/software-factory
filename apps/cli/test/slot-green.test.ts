@@ -34,7 +34,7 @@ beforeEach(() => {
   repo = join(dir, 'repo')
   Bun.spawnSync(['mkdir', repo])
   git('init', '-q')
-  writeFileSync(join(repo, 'step.sh'), 'echo ran >> ../runs; exit ${STEP_EXIT:-0}\n')
+  writeFileSync(join(repo, 'step.sh'), `echo ran >> ../runs; exit \${STEP_EXIT:-0}\n`)
   git('add', '-A')
   git('commit', '-qm', 'base')
   costs = []

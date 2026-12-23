@@ -179,7 +179,7 @@ export async function greenStep(deps: PlanningDeps, input: GreenStepBody): Promi
     const run = await capacity.latestRunOn({ name, cwd, commandKey: input.commandKey, tree: input.tree, since })
     const answer: GreenStep = {
       green:
-        run === null || run.exitCode !== 0 ? null : { run: run.id, at: run.at.toISOString(), host: run.host, returns },
+        run?.exitCode !== 0 ? null : { run: run.id, at: run.at.toISOString(), host: run.host, returns },
     }
     return ok(answer)
   })
