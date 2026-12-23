@@ -456,7 +456,7 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
   `<project>/<slug>`): a broken file keeps its last fields under a `parse_error`, a deleted one is removed. Nothing reads it yet.
 - **The slate** (`domains/planning/slate.ts`, `app/planning-slate.ts`): `factory plan rank|pause|resume|shelve|close <project>/<plan> --reason`
   (owner and orchestrator) appends to `plan_events` under the capacity lock, nothing when the plan stands so already; status and
-  rank are the fold. A queued Issue of a paused or shelved plan is no candidate (reasons `plan_paused`, `plan_shelved`) and a
+  rank are the fold. A queued Issue of a paused, shelved or later plan is no candidate (reasons `plan_paused`, `plan_shelved`, `plan_later`) and a
   held incident stops no line. `close` is final and cancels, as the factory, the plan's open Issues no lead has had. Later, shelved and
   closed plans have no rank number. Status `later` is no event: `kernel/plan-later.ts` derives it from `plans.later` on every look
   (loaded by `app/plan-later.ts` for the use cases and `read/plan-later.ts` for the reads), and the planning pass files no row of

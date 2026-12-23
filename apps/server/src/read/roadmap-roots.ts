@@ -64,7 +64,7 @@ interface Head {
 }
 
 /** The reasons a switch of his holds an Issue under: it comes before any gate on the same Issue. */
-export const SWITCHES: ReadonlySet<ReasonKind> = new Set(['drain', 'plan_paused', 'plan_shelved'])
+export const SWITCHES: ReadonlySet<ReasonKind> = new Set(['drain', 'plan_paused', 'plan_shelved', 'plan_later'])
 
 export const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
 

@@ -43,6 +43,8 @@ import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
 import { WORKFLOWS, type WorkflowAnswer, type WorkflowRequest } from '../../kernel/workflows.ts'
 import type { IntakeError } from '../intake.ts'
+import { laterPlansOf } from '../plan-later.ts'
+import type { PlanningStores } from '../planning-deps.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { type Claimed, claimRound } from './claim.ts'
 import { type FinderGate, readGate } from './gate.ts'
@@ -60,7 +62,8 @@ export interface TelemetryReviewDeps {
   uow: UnitOfWork<{
     loops: LoopStore
     loopReads: LoopReads
-    planning: Pick<PlanningStore, 'projects' | 'plans' | 'planEvents'>
+    planning: Pick<PlanningStore, 'projects' | 'plans' | 'planEvents' | 'planRows' | 'filedRows'>
+    reads: Pick<PlanningStores['reads'], 'statesOf'>
   }>
   clock: Clock
   agw: AgwPort
@@ -131,7 +134,7 @@ const policyOf = (deps: TelemetryReviewDeps): CallPolicy => ({
  * the week, so a repeated pass of the week finds the claim or the answer and asks nothing). After that, a product whose Issue's
  * watch ended 24 to 48 hours ago is asked once more as a probe, at most once a day and never within 24 hours of a weekly call.
  * A call lists the product's open Issues but those asleep for a day; a finding's signal names them.
- * A product is a followed project with an upkeep plan that is not shelved or closed. A finding under one of the plan's
+ * A product is a followed project with an upkeep plan that is not later, shelved or closed. A finding under one of the plan's
  * no-gos, or past the week's budget, is an idea in the pass and no Issue. The others pass the
  * one finder gate and are filed through intake into the plan as `team:production-analyst`, each with its figure and direction in the ledger. A weekly
  * answer is also the second read of the closed findings (`judgeRaised`). A call that fails
@@ -165,7 +168,7 @@ export async function telemetryReviewPass(deps: TelemetryReviewDeps): Promise<Re
 
 /**
  * The upkeep plan of a project as the plans' sync stored it, its `plan.md` read by that blob; null when the project has none,
- * when the plan is shelved or closed, or when its bounds cannot be read (noted: nothing is filed without a bound).
+ * when the plan is later, shelved or closed, or when its bounds cannot be read (noted: nothing is filed without a bound).
  */
 async function upkeepOf(
   deps: TelemetryReviewDeps,
@@ -173,10 +176,11 @@ async function upkeepOf(
   pass: TelemetryReviewPass,
 ): Promise<Result<Upkeep | null, PortError>> {
   const id = upkeepPlanId(project.project)
-  const stored = await deps.uow.run(async ({ planning, loopReads }) => {
+  const stored = await deps.uow.run(async ({ planning, loopReads, reads }) => {
     const plan = (await planning.plans(project.project)).find((p) => p.id === id)
     if (!plan) return ok(null)
-    const status = planStatus(await planning.planEvents(id))
+    const later = await laterPlansOf({ planning, reads })
+    const status = later.has(id) ? 'later' : planStatus(await planning.planEvents(id))
     const repo = (await planning.projects()).find((p) => p.name === project.project)?.repo ?? project.repo
     const rows = await loopReads.openRowTexts(project.project, UPKEEP_PLAN)
     return ok({ blob: plan.blob, status, repo, rows })
@@ -184,7 +188,7 @@ async function upkeepOf(
   if (!stored.ok) return stored
   if (stored.value === null) return ok(null)
   const { blob, status, repo, rows } = stored.value
-  if (status === 'shelved' || status === 'closed') {
+  if (status === 'later' || status === 'shelved' || status === 'closed') {
     pass.notes.push(`${id} is ${status}: not reviewed`)
     return ok(null)
   }

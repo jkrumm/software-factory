@@ -395,7 +395,7 @@ export const ChainNode = z
     /** the gates of an open Issue (a release, a pull request, a date), passed or not; absent with none. A work repo's `ref` is dropped for the read token */
     gates: z.array(z.strictObject({ kind: z.string(), ref: z.string().nullable(), passed: z.boolean() })).optional(),
     /** why an unfiled folder row cannot be filed */
-    rowBlock: z.enum(['invalid', 'shelved', 'closed']).optional(),
+    rowBlock: z.enum(['invalid', 'later', 'shelved', 'closed']).optional(),
     /** with `paths=true`: the repo-relative file paths its facts name, at most 40; empty for a closed Issue and for work the reader may not see */
     paths: z.array(z.string()).optional(),
   })
@@ -2853,8 +2853,8 @@ export type RetroModel = z.infer<typeof RetroModel>
 export const PULSE_STATES = ['running', 'waiting', 'ready', 'held'] as const
 export type PulseState = (typeof PULSE_STATES)[number]
 
-/** Why an Issue is held on purpose: the queue or its project drains, a filed date, a gate outside the chain, another Issue, or its plan is paused or shelved. */
-export const HOLD_KINDS = ['drain', 'date', 'gate', 'chain', 'plan_paused', 'plan_shelved'] as const
+/** Why an Issue is held on purpose: the queue or its project drains, a filed date, a gate outside the chain, another Issue, or its plan is paused, shelved or later. */
+export const HOLD_KINDS = ['drain', 'date', 'gate', 'chain', 'plan_paused', 'plan_shelved', 'plan_later'] as const
 export type HoldKind = (typeof HOLD_KINDS)[number]
 
 const HELD_KINDS: ReadonlySet<string> = new Set<HoldKind>(HOLD_KINDS)

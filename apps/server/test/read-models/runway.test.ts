@@ -134,6 +134,18 @@ test("an Issue weighs its tier's median, and a date or owner wait is no work", a
   expect(of('row:idle:far')).toMatchObject({ kind: 'date', date: '2027-01-15T00:00:00.000Z' })
 })
 
+test('a row of a later plan adds to no runway count', async () => {
+  const before = await runway()
+  await db.sql`INSERT INTO factory.plans (id, project, plan, later, blob, commit, synced_at)
+    VALUES ('app/next', 'app', 'next', '{}'::jsonb, 'b', 'c', ${NOW})`
+  await db.sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, synced_at)
+    VALUES ('app', 'soon', 'next', 'docs/plan/next/soon.yaml', true, 'b', 'c',
+      '{"title": "soon", "gates": [{"owner": "which one"}]}'::jsonb, ${NOW})`
+  expect(await runway()).toEqual(before)
+  await db.sql`DELETE FROM factory.plan_rows WHERE plan = 'next'`
+  await db.sql`DELETE FROM factory.plans WHERE id = 'app/next'`
+})
+
 test('the two paces give the range and the weekday it runs dry', async () => {
   const app = await project('app')
   // 12 h in 7 days, 42 h in 14 days

@@ -47,11 +47,11 @@ export async function queuedHours(sql: SQL, w: QueueSpan): Promise<QueuedHours[]
 /**
  * Whether queued time is a wait: an Issue held for its filed date (`issue new --not-before`, kind `date`) is queued for as
  * long as its filer asked, one held by a gate (kind `gate`: a date or a pull request outside the chain) waits for the
- * world outside the factory, and one of a paused or shelved plan waits for its owner's word, so the KPI's parts and the
+ * world outside the factory, and one of a paused, shelved or later plan waits for its owner's word, so the KPI's parts and the
  * retro's waste leave them out.
  */
 export const isWait = (span: QueuedHours): boolean =>
-  !['date', 'gate', 'plan_paused', 'plan_shelved'].includes(span.kind)
+  !['date', 'gate', 'plan_paused', 'plan_shelved', 'plan_later'].includes(span.kind)
 
 const Admission = z.object({ repo: z.string(), at: z.date(), ms: z.coerce.number() })
 

@@ -28,6 +28,7 @@ import { readChain } from './chain.ts'
 import { holdsOf, nodeName, rootsOf } from './holds.ts'
 import { readMergeWindows } from './merge-windows.ts'
 import { type PlanContextRecord, readPlanContextRecord } from './plan-context-record.ts'
+import { readLater } from './plan-later.ts'
 import { duplicateChainsOf, type PlanRowIn } from './plan-overlaps.ts'
 import { type Project, loadProjects } from './project-page.ts'
 import { readPulse, type PulseHost, type SlotsReading } from './pulse.ts'
@@ -83,6 +84,8 @@ export interface PlanContextFacts {
   plan: ProjectPlanModel
   /** other projects' plan rows, each with the plan it is in; a work project's, for the read token, is left out */
   foreign: readonly PlanRowIn[]
+  /** the plans in phase later, as `<project>/<folder>`: their rows are no duplicate hint */
+  later: ReadonlySet<string>
   chain: Pick<Parameters<typeof rootsOf>[0], 'edges'> & { nodes: readonly ChainNode[] }
   /** the Pulse's holds, every repo's */
   holds: readonly PulseHold[]
@@ -241,7 +244,9 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
   const filable = listed('filable')
   const waiting = listed('waiting')
   const overlaps = duplicateChainsOf(
-    [...plan.rows.map((row) => ({ plan: project.name, row })), ...facts.foreign],
+    [...plan.rows.map((row) => ({ plan: project.name, row })), ...facts.foreign].filter(
+      (entry) => !facts.later.has(`${entry.plan}/${entry.row.plan}`),
+    ),
     project.name,
   )
 
@@ -260,7 +265,13 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
     const issuesBehind = new Set(downstream.flatMap((d) => d.issues.map((i) => i.issue)).filter((i) => !members.has(i)))
     const rowsBehind = new Set(downstream.flatMap((d) => d.rows.map((r) => r.row)))
     const heldPlan =
-      first.kind === 'plan_paused' ? 'a paused plan' : first.kind === 'plan_shelved' ? 'a shelved plan' : null
+      first.kind === 'plan_paused'
+        ? 'a paused plan'
+        : first.kind === 'plan_shelved'
+          ? 'a shelved plan'
+          : first.kind === 'plan_later'
+            ? 'a later plan'
+            : null
     const subject =
       heldPlan ??
       (first.kind === 'drain'
@@ -466,7 +477,7 @@ export async function readPlanContext(
   const projects = await loadProjects(sql)
   const project = projectOf(projects, options.name)
   if (!project || (options.redact && project.work)) return null
-  const [chain, pulse, ci, window, record, closes] = await Promise.all([
+  const [chain, pulse, ci, window, record, closes, later] = await Promise.all([
     readChain(sql, options.now, { redact: options.redact, queue: options.queue ?? undefined }),
     readPulse(sql, {
       now: options.now,
@@ -479,6 +490,7 @@ export async function readPlanContext(
     readMergeWindows(sql, { project: project.name, to: options.now, days: PLAN_CONTEXT_DAYS }),
     readPlanContextRecord(sql, { now: options.now, project, projects, redact: options.redact }),
     readCloses(sql, options.now),
+    readLater(sql),
   ])
   // the other projects' rows; a work project's stay with its reader (NL18)
   const foreign = projects
@@ -489,6 +501,7 @@ export async function readPlanContext(
     project,
     plan: options.plan(project),
     foreign,
+    later: new Set(later.keys()),
     chain,
     holds: pulse.holds,
     projects,

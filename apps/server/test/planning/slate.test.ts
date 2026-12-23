@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { REASONS } from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { admissionPass, capacityFacts, queueView } from '../../src/app/capacity-admit.ts'
@@ -191,6 +192,26 @@ describe('a held plan', () => {
     // a close is final, with a block too
     await store().savePlan({ ...plan, later: {}, blob: 'blob-4' })
     expect(value(await set('close', 'sample/a'))).toMatchObject({ status: 'closed', rank: null })
+  })
+
+  test('an Issue of a later plan is held as Later and counted nowhere, a started one runs on', async () => {
+    const started = await planned('sample/a')
+    expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([started])
+    const [plan] = await store().plans()
+    if (!plan) throw new Error('no plan is stored')
+    await store().savePlan({ ...plan, later: {}, blob: 'blob-2' })
+    const issue = await planned('sample/a')
+    expect((await entryOf(issue))?.reason).toMatchObject({
+      kind: 'plan_later',
+      message: 'plan sample/a is later: promote it',
+      by: 'plan.md',
+      since: world.clock.now().toISOString(),
+    })
+    expect(REASONS.plan_later).toMatchObject({ count: 'notStarted', word: 'Later', ends: 'you' })
+    expect(value(await capacityFacts(world.deps)).queued).toBe(0)
+    expect(value(await admissionPass(world.deps)).admitted).toEqual([])
+    expect(await stateOf(issue)).toBe('queued')
+    expect(await stateOf(started)).toBe('working')
   })
 
   test('a held plan whose folder is gone is still resumed', async () => {

@@ -51,7 +51,7 @@ export interface OpenIssue {
   loop?: string | null | undefined
   /** the plan it is in, as `plans.id`; absent: none */
   plan?: string | undefined
-  /** its plan is paused or shelved: no candidate until the owner resumes it; absent: neither */
+  /** its plan is paused, shelved or later: no candidate until the owner resumes or promotes it; absent: none of those */
   planHold?: PlanHold | undefined
   /** what its row file waits for that has no Issue yet (`PendingEdge`): each holds it, with why; absent: none */
   pending?: readonly PendingWait[] | undefined
@@ -61,9 +61,9 @@ export interface OpenIssue {
 export type ChainReason =
   | { kind: 'chain'; message: string; waitsFor: IssueId[] }
   | { kind: 'line'; message: string }
-  /** the owner paused or shelved its plan (`factory plan resume` ends either) */
+  /** the owner paused or shelved its plan (`factory plan resume` ends either), or its plan.md says it is later */
   | {
-      kind: 'plan_paused' | 'plan_shelved'
+      kind: 'plan_paused' | 'plan_shelved' | 'plan_later'
       message: string
       /** the plan */
       ref: string
@@ -256,7 +256,8 @@ function reasonOf(
   if (held) {
     const hold = { ref: held.plan, by: held.by, since: held.since.toISOString() }
     if (held.status === 'paused') return { kind: 'plan_paused', message: `plan ${held.plan} is paused`, ...hold }
-    return { kind: 'plan_shelved', message: `plan ${held.plan} is shelved`, ...hold }
+    if (held.status === 'shelved') return { kind: 'plan_shelved', message: `plan ${held.plan} is shelved`, ...hold }
+    return { kind: 'plan_later', message: `plan ${held.plan} is later: promote it`, ...hold }
   }
   const blockers = openBlockers(edges, issue.id)
   if (blockers.length > 0) {

@@ -174,6 +174,7 @@ const REASONS = {
   drain: ['notStarted', 'your switch'],
   plan_paused: ['notStarted', 'your switch'],
   plan_shelved: ['notStarted', 'your switch'],
+  plan_later: ['notStarted', 'Later'],
   chain: ['notStarted', 'on another Issue'],
   line: ['notStarted', 'red line'],
   load: ['notStarted', 'the host'],
@@ -421,6 +422,7 @@ const NOT_A_FIX_LINE = new Set([
   'unknown_project',
   'plan_paused',
   'plan_shelved',
+  'plan_later',
 ])
 const LINE_MESSAGE = /^production of (\S+) is red \(Issue (\d+)\)/
 

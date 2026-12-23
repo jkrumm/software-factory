@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { PLAN_EVENT_KINDS, planStatus } from '../kernel/plan-status.ts'
+import { readLater } from './plan-later.ts'
 import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 
 /** An open Issue of a repo and the time of its newest applied event: how long it has stood where it is. */
@@ -55,7 +56,7 @@ const PlanEvent = z.object({ plan_id: z.string(), kind: z.enum(PLAN_EVENT_KINDS)
 
 /**
  * The words of the open plan rows that will move a pin of the named projects (a row's `repo`, else its plan's project):
- * its title, `what`, `change` and `acceptance`. An unfiled row of a shelved or closed plan is filed by nobody, so it is
+ * its title, `what`, `change` and `acceptance`. An unfiled row of a later, shelved or closed plan is filed by nobody, so it is
  * left out.
  */
 export function basaltRowsReader(tx: SQL) {
@@ -71,11 +72,12 @@ export function basaltRowsReader(tx: SQL) {
     const events = ((await tx`SELECT plan_id, kind FROM factory.plan_events ORDER BY id`) as unknown[]).map((one) =>
       PlanEvent.parse(one),
     )
+    const later = await readLater(tx)
     return raw
       .map((one) => PlanRowText.parse(one))
       .filter((row) => {
         const status = planStatus(events.filter((event) => event.plan_id === row.plan_id))
-        return row.filed || (status !== 'shelved' && status !== 'closed')
+        return row.filed || (!later.has(row.plan_id) && status !== 'shelved' && status !== 'closed')
       })
       .map(({ project, text }) => ({ project, text }))
   }

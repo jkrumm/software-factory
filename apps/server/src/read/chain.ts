@@ -9,6 +9,7 @@ import { type PlanEventKind, planStatus } from '../kernel/plan-status.ts'
 import { reusesKey, storedRef } from '../kernel/row-facts.ts'
 import { overlapsOf } from './chain-paths.ts'
 import { readFiledTexts } from './filed-text.ts'
+import { readLater } from './plan-later.ts'
 import { readFolderRows } from './plan-rows.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import type { QueueReasons } from './flow.ts'
@@ -200,6 +201,7 @@ export async function readChain(
   const folderRows = await readFolderRows(sql)
   const planEvents: { plan_id: string; kind: PlanEventKind }[] = await sql`
     SELECT plan_id, kind FROM factory.plan_events ORDER BY id`
+  const later = await readLater(sql)
   const open = parse(IssueRow, openRows)
   const stored = parse(EdgeRow, storedRows)
   const waits = parse(WaitRow, waitRows)
@@ -235,9 +237,10 @@ export async function readChain(
     for (const { row } of folder) served.add(`${project.name}:${row.key}`)
     for (const { row, plan, error, file } of folder) {
       const ref = `${project.name}:${row.key}`
-      const status = planStatus(planEvents.filter((event) => event.plan_id === `${project.name}/${plan}`))
+      const id = `${project.name}/${plan}`
+      const status = later.has(id) ? 'later' : planStatus(planEvents.filter((event) => event.plan_id === id))
       if (error !== null) blocked.set(ref, 'invalid')
-      else if (status === 'shelved' || status === 'closed') blocked.set(ref, status)
+      else if (status === 'later' || status === 'shelved' || status === 'closed') blocked.set(ref, status)
       const gates = (file?.gates ?? []).flatMap((gate) => {
         if ('date' in gate) {
           const date = notBeforeMs(gate.date)

@@ -395,7 +395,9 @@ export async function readHorizonDated(
 ): Promise<{ model: HorizonModel; dated: ReadonlySet<string> }> {
   const found = await readPlans(sql, options)
   const { read, counted, paths, shipped, dated } = found
-  const plans = planIds(found)
+  // a later plan stays on the slate and is no plan in play here
+  const later = await readLater(sql)
+  const plans = planIds(found).filter((plan) => !later.has(plan))
   const names = [...new Set(read.open.map((p) => read.products.productOf(p.name)))].sort()
   const products = names.map((product) => {
     const own = plans.filter((plan) => productOfPlan(read, plan) === product)

@@ -268,12 +268,15 @@ describe('GET /v1/ready', () => {
       ['mixed', 'active', { gates: [{ date: '2026-12-20' }, { release: 'ui 4' }] }],
       ['owner', 'active', { gates: [{ owner: 'which one' }] }],
       ['shelved', 'shelved', {}],
+      ['next', 'next', {}],
       ['closed', 'closed', {}],
     ] as const) {
       await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, synced_at)
         VALUES ('app', ${key}, ${plan}, ${`docs/plan/${plan}/${key}.yaml`}, true, 'b', 'c',
           ${JSON.stringify({ title: key, ...head })}::text::jsonb, ${NOW})`
     }
+    await sql`INSERT INTO factory.plans (id, project, plan, later, blob, commit, synced_at)
+      VALUES ('app/next', 'app', 'next', '{}'::jsonb, 'b', 'c', ${NOW})`
     await sql`INSERT INTO factory.plan_events (plan_id, kind, actor, at) VALUES
       ('app/shelved', 'shelved', 'owner', ${NOW}), ('app/closed', 'closed', 'owner', ${NOW})`
     const chain = await readChain(sql, NOW)
@@ -283,6 +286,7 @@ describe('GET /v1/ready', () => {
       gates: [{ kind: 'release', ref: 'ui 4', passed: false }],
     })
     expect(rows.get('row:app:shelved')).toMatchObject({ state: 'waiting', rowBlock: 'shelved' })
+    expect(rows.get('row:app:next')).toMatchObject({ state: 'waiting', rowBlock: 'later' })
     expect(rows.get('row:app:mixed')).toMatchObject({
       state: 'filable',
       notBefore: null,
@@ -297,6 +301,7 @@ describe('GET /v1/ready', () => {
     expect(roots.get('row:app:mixed')).toMatchObject({ class: 'gate' })
     expect(roots.get('row:app:owner')).toMatchObject({ class: 'owner' })
     expect(roots.get('row:app:shelved')).toMatchObject({ class: 'stranded', why: 'its plan is shelved' })
+    expect(roots.get('row:app:next')).toMatchObject({ class: 'stranded', why: 'its plan is later' })
     expect(roots.get('row:app:closed')).toMatchObject({ class: 'stranded', why: 'its plan is closed' })
 
     await issue('issue_8', 'app', 'queued')

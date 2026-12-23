@@ -164,7 +164,7 @@ interface Snapshot {
   gates: Map<IssueId, PlanningGate[]>
   /** the Issues filed to fix a project's red doctor: it does not refuse them (a fix that cannot start fixes nothing) */
   doctorFixes: ReadonlySet<IssueId>
-  /** the Issues whose plan is paused or shelved (`slate.ts`) */
+  /** the Issues whose plan is paused, shelved or later (`slate.ts`) */
   planHolds: Map<IssueId, PlanHold>
   /** the plan of each open Issue that has one */
   planOf: ReadonlyMap<IssueId, string>
@@ -351,7 +351,7 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     waking: new Set(await stores.capacity.wakingIssues()),
     doctorFixes: new Set(await stores.reads.doctorFixIssues()),
     gates: gatesByIssue(await stores.planning.gates()),
-    planHolds: planHolds(planOf, planEvents),
+    planHolds: planHolds(planOf, planEvents, later),
     planOf,
     planRanks: await planRanksOf(stores.planning, planEvents, later),
     pending: pendingByIssue(await stores.planning.pendingEdges(), await laterRowsOf(stores.planning, projects, later)),
@@ -938,9 +938,9 @@ export async function capacityFacts(deps: CapacityDeps): Promise<Result<Capacity
     const snap = await snapshotOf(stores, deps.clock.now())
     return ok({
       leads: snap.claims.length,
-      // one held by its filed date or a gate waits for the world outside, not for capacity; a shelved plan's is counted out
+      // one held by its filed date or a gate waits for the world outside, not for capacity; a shelved or later plan's is counted out
       queued: evaluateQueue(snap, NO_HOST, deps.limits).filter(
-        (entry) => !['date', 'gate', 'plan_shelved'].includes(entry.reason?.kind ?? ''),
+        (entry) => !['date', 'gate', 'plan_shelved', 'plan_later'].includes(entry.reason?.kind ?? ''),
       ).length,
       loadCeiling: deps.limits.loadCeiling,
     })
