@@ -291,11 +291,20 @@ export function remoteScript(input: {
   const volumes = volumesOf(grant)
   // the variables the step names, as the caller set them: make's own command-line assignments where the command is make,
   // which beat a Makefile's, else the container's environment
+  const viaMake = basename(input.command[0] ?? '') === 'make'
+  // a name the command assigns itself (`make test UI_SWEEP=1`) keeps the command's value: appended after it, the caller's would win
+  const typed = new Set(
+    viaMake
+      ? input.command.flatMap((word) => {
+          const match = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word)
+          return match ? [match[1]] : []
+        })
+      : [],
+  )
   const named = (grant.vars ?? []).flatMap((key) => {
     const value = input.env[key]
-    return value === undefined ? [] : [{ key, value }]
+    return value === undefined || typed.has(key) ? [] : [{ key, value }]
   })
-  const viaMake = basename(input.command[0] ?? '') === 'make'
   // make expands a `$` in an assignment's value: doubled, it arrives as it was
   const assigned = viaMake ? named.map(({ key, value }) => shq(`${key}=${value.replaceAll('$', () => '$$')}`)) : []
   const exported = viaMake ? [] : named.flatMap(({ key, value }) => ['-e', shq(`${key}=${value}`)])

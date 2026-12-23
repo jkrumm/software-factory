@@ -64,6 +64,26 @@ describe('the step on the step host', () => {
     expect(script().split('\n')[0]).toContain("trap 'sync; docker rm -f ")
   })
 
+  test('a variable the make command assigns itself keeps its own value, not the exported one', () => {
+    const make = (command: string[]) =>
+      remoteScript({
+        id: '123-abc',
+        grant: grant({ vars: ['UI_SWEEP'] }),
+        sha: 'a'.repeat(40),
+        image: 'factory-step:bun-1.4.3',
+        root: '/src/p/.claude/worktrees/factory-1-1',
+        cwd: '/src/p/.claude/worktrees/factory-1-1/apps/x',
+        command,
+        env: { TERM: 'xterm-256color', UI_SWEEP: '0' },
+      })
+    // the caller exports UI_SWEEP=0 and types UI_SWEEP=1: the step runs with 1, so the appended 0 must not follow it
+    const typed = make(['make', 'test', 'UI_SWEEP=1'])
+    expect(typed).toContain("'make' 'test' 'UI_SWEEP=1'")
+    expect(typed).not.toContain("'UI_SWEEP=0'")
+    // a variable the command does not type still reaches make as an assignment of the caller's value
+    expect(make(['make', 'test'])).toContain("'make' 'test' 'UI_SWEEP=0'")
+  })
+
   test('a reused worktree drops its ignored files except node_modules', () => {
     expect(script()).toContain("git -C 'factory-steps/p/1' clean -q -fdx -e node_modules")
   })
