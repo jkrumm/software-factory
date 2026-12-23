@@ -10,6 +10,7 @@ import {
 } from '../domains/planning/chain.ts'
 import { sweepEdges } from '../domains/planning/edge-need.ts'
 import type { GateKind } from '../domains/planning/gates.ts'
+import { PLAN_SHIPPED_OUTCOMES } from '@software-factory/contract'
 import { type PlanRowFile, rowEdges } from '@software-factory/contract/plan-folder'
 import {
   changedFactsSheet,
@@ -28,7 +29,7 @@ import { key } from '../kernel/keys.ts'
 import { sheetText } from '../kernel/sheet.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
-import { fileIn, recordIn } from './issues.ts'
+import { fileIn, recordIn, type WriteDeps } from './issues.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 import { removeInferredEdge } from './planning-chain.ts'
 import { laterPlansOf } from './plan-later.ts'
@@ -331,22 +332,59 @@ async function closuresOfClosed(
 /**
  * Applies the closes seen to the open edges, once each (`judgeEdges`): an edge whose blocker closed in an outcome its
  * kind accepts is marked satisfied; a `needs` edge whose blocker closed without shipping is marked broken and holds its
- * Issue. Returns how many edges were satisfied.
+ * Issue. A release by a close that did not ship is noted on the dependent (`noteUnshippedBlockers`). Returns how many
+ * edges were satisfied.
  */
-export async function satisfyEdges(stores: PlanningStores, now: Date): Promise<number> {
+export async function satisfyEdges(stores: PlanningStores, deps: WriteDeps): Promise<Result<number, PortError>> {
+  const now = deps.clock.now()
   const open = (await stores.planning.edges()).filter((e) => !e.satisfied && holds(e))
-  if (open.length === 0) return 0
-  const verdict = judgeEdges(
-    open,
-    await closuresOfClosed(
-      stores,
-      open.map((e) => e.after),
-    ),
-    now,
+  if (open.length === 0) return ok(0)
+  const closures = await closuresOfClosed(
+    stores,
+    open.map((e) => e.after),
   )
+  const verdict = judgeEdges(open, closures, now)
   await stores.planning.markSatisfied(verdict.release, now)
   for (const { edge, reason } of verdict.broken) await stores.planning.markBroken(edge, reason, now)
-  return verdict.release.length
+  const noted = await noteUnshippedBlockers(stores, deps, verdict.release, closures)
+  if (!noted.ok) return noted
+  return ok(verdict.release.length)
+}
+
+/**
+ * Tells the Issue behind an edge released by a close that did not ship, so a lead starting later does not read a dropped
+ * blocker as shipped. Once per release. A lead waiting on that blocker is told by its wake instead (`wakeDependents`).
+ */
+async function noteUnshippedBlockers(
+  stores: PlanningStores,
+  deps: WriteDeps,
+  released: readonly Edge[],
+  closures: ReadonlyMap<IssueId, Closure>,
+): Promise<Result<void, PortError>> {
+  const unshipped = released.flatMap((edge) => {
+    const closure = closures.get(edge.after)
+    return closure && !PLAN_SHIPPED_OUTCOMES.includes(closure.outcome) ? [{ edge, closure }] : []
+  })
+  if (unshipped.length === 0) return ok(undefined)
+  const dependents = await stores.reads.statesOf(unshipped.map(({ edge }) => edge.issue))
+  const waits = await stores.reads.dependencyWaits()
+  for (const { edge, closure } of unshipped) {
+    if (dependents.get(edge.issue) !== 'open') continue
+    if (waits.some((w) => w.issue === edge.issue && w.after.includes(edge.after))) continue
+    const recorded = await recordIn(stores.work, deps, {
+      issueId: edge.issue,
+      key: key('edge', 'unshipped', edge.issue, edge.after, deps.clock.now().toISOString()),
+      event: {
+        kind: 'noted',
+        payload: {
+          text: `Issue ${issueNumber(edge.after)}, which this Issue waited for, ${closedText(closure)}. It did not ship.`,
+        },
+        actor: 'factory',
+      },
+    })
+    if (!recorded.ok) return err(portError('refused', JSON.stringify(recorded.error)))
+  }
+  return ok(undefined)
 }
 
 /**
@@ -554,7 +592,8 @@ export async function planningPass(
     await stores.capacity.lock()
     const pending = await resolvePendingEdges(stores, deps.clock.now())
     errors.push(...pending.errors)
-    const satisfied = await satisfyEdges(stores, deps.clock.now())
+    const satisfied = await satisfyEdges(stores, deps)
+    if (!satisfied.ok) return satisfied
     await retireAbandonedWaits(stores, deps.clock.now())
     const dependents = await wakeDependents(stores, deps)
     if (!dependents.ok) return dependents
@@ -562,7 +601,7 @@ export async function planningPass(
     if (!reopened.ok) return reopened
     const timers = await wakeTimers(stores, deps)
     if (!timers.ok) return timers
-    return ok({ satisfied, woken: [...dependents.value, ...timers.value] })
+    return ok({ satisfied: satisfied.value, woken: [...dependents.value, ...timers.value] })
   })
   throwIfStopping()
   errors.push(...(await sweepInferredEdges(deps)))

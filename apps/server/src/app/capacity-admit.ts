@@ -746,7 +746,8 @@ async function admitOne(
   return deps.uow.run(async (stores) => {
     await stores.capacity.lock()
     const now = deps.clock.now()
-    await satisfyEdges(stores, now)
+    const satisfied = await satisfyEdges(stores, deps)
+    if (!satisfied.ok) return satisfied
     const snap = await snapshotOf(stores, now)
     await sweepClaims(stores, snap)
     const queue = evaluateQueue(snap, host, deps.limits)
