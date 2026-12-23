@@ -557,6 +557,22 @@ describe('the desk pass', () => {
     expect(await errandRow(asked.errand.id)).toMatchObject({ done_at: null, screen_wait: null })
   })
 
+  test('a wake probe: not turned back while the host comes up, closed with its Issue told once it answers', async () => {
+    const probe = 'ssh -o ConnectTimeout=10 devbox true'
+    checks[probe] = { exit: 255, timedOut: false, output: '' }
+    const issueId = await workingIssue('example')
+    const raised = await raise(issueId, { summary: 'Wake the devbox: open its lid', check: probe })
+    value(await screenErrands(deps))
+    value(await finishErrand(deps, { errandId: raised.errand.id, note: null, run: { status: 'done', exit: 0 } }))
+    value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push, force: true }))
+    expect(await errandRow(raised.errand.id)).toMatchObject({ done_at: null })
+
+    checks[probe] = { exit: 0, timedOut: false, output: '' }
+    value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push, force: true }))
+    expect(await errandRow(raised.errand.id)).toMatchObject({ closed_kind: 'not_needed', closed_by: 'check' })
+    expect(await issueRow(issueId)).toMatchObject({ state: 'working' })
+  })
+
   test('an Errand whose Issue went on is closed with the reason, without him', async () => {
     const issueId = await workingIssue('example')
     const raised = await raise(issueId, { summary: 'Plug in the sensor' })

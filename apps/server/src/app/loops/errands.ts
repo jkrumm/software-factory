@@ -109,7 +109,7 @@ export async function runCheck(
   if (verdict === 'needed') {
     pass.kept++
     // an owner's done that the check overruled keeps saying so until the Errand closes
-    const kept = errand.checkNote?.startsWith(STILL_NEEDED_NOTE) ? errand.checkNote : 'the check exited 0: still needed'
+    const kept = errand.checkNote?.startsWith(STILL_NEEDED_NOTE) ? errand.checkNote : `the check exited ${run.exit}: still needed`
     await noteCheck(deps, errand, kept, 0, true)
     deps.stillNeeded?.(errand, run)
     return
@@ -212,7 +212,7 @@ async function lookAt(
  * - past its expiry: closed `expired` (an Errand with no check and no expiry of its own got 7 days at intake);
  * - with a check: the check runs (30 s, 20 a pass); exit 0 keeps it, exit 1..125 closes it `not_needed` with the output once
  *   the check has exited 0 before (until then the exit marks it broken), a check that could not run (missing command,
- *   timeout, signal) leaves it open with a note;
+ *   timeout, signal) leaves it open with a note; a bare reachability probe is read the other way (passing closes it);
  * - with no check, after a day and again every day: the `factory-errand-needed` workflow reads the request and what the
  *   factory holds about the source's other requests; only a `not_needed` with a reason closes it (5 looks a pass).
  *
