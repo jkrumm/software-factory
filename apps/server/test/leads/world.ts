@@ -98,6 +98,9 @@ class FakeTerminals implements Terminals {
     this.typed.push(input)
     return this.typeAnswers.shift() ?? ok('typed' as const)
   }
+  async hears() {
+    return ok(undefined)
+  }
   async screen() {
     return ok('')
   }

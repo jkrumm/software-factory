@@ -137,9 +137,14 @@ ok "the Console on $console_url answers 200 to GET /health, serves the app, and 
 
 # 7. the marks path, walked with a probe mark: the toolbar fails silently, so a broken path looks like a quiet page
 marks_port=$(setting FACTORY_MARKS_PORT 7796)
-doctor=$(FACTORY_MARKS_PORT="$marks_port" secrets-run run --env-file="$ROOT/current/.env.tpl" -- factory mark doctor 2>&1) \
-  || fail "factory mark doctor: $(grep -m1 ': FAIL ' <<<"$doctor" || tail -n 1 <<<"$doctor")"
-ok "factory mark doctor: 7 steps"
+# The holder step is the last and says how a session holds marks right now, not how the release behaves: it never fails a deploy.
+if doctor=$(FACTORY_MARKS_PORT="$marks_port" secrets-run run --env-file="$ROOT/current/.env.tpl" -- factory mark doctor 2>&1); then
+  ok "factory mark doctor: 8 steps"
+elif grep -q '^holder: FAIL ' <<<"$doctor"; then
+  ok "factory mark doctor: the marks path; $(grep -m1 '^holder: FAIL ' <<<"$doctor")"
+else
+  fail "factory mark doctor: $(grep -m1 ': FAIL ' <<<"$doctor" || tail -n 1 <<<"$doctor")"
+fi
 
 # 8. the views: each file of config/views is one artifact of the format view, filed once and revised when the file changes
 #    (the script of the live release, under the owner's token like step 7)

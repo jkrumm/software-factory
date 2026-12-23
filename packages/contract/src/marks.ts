@@ -190,6 +190,12 @@ export const MarkHoldView = z
   .meta({ id: 'MarkHoldView' })
 export type MarkHoldView = z.infer<typeof MarkHoldView>
 
+/** The repo's live hold (null: none) and why a note would not reach its terminal now (null: it would). */
+export const MarkHolderView = z
+  .object({ hold: MarkHoldView.nullable(), unreachable: z.string().nullable() })
+  .meta({ id: 'MarkHolderView' })
+export type MarkHolderView = z.infer<typeof MarkHolderView>
+
 /** `released` is false when the repo had no live hold. */
 export const MarkReleaseReply = z.object({ repo: z.string(), released: z.boolean() }).meta({ id: 'MarkReleaseReply' })
 export type MarkReleaseReply = z.infer<typeof MarkReleaseReply>

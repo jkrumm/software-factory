@@ -179,6 +179,8 @@ export interface Terminals {
     /** how long the core may hold the text for a draft the owner is typing (its `draft_wait`) before it answers */
     holdMs?: number
   }): Promise<Result<'typed' | 'busy'>>
+  /** whether an agent in the terminal would hear typed text, by the check `type` makes; the error says why not. Types nothing */
+  hears(terminal: string): Promise<Result<void>>
   /** what the terminal's screen shows now */
   screen(terminal: string): Promise<Result<string>>
   /** presses the terminal's stop key (`hc interrupt`); `still_working`: the program went on */

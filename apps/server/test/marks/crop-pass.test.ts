@@ -189,7 +189,7 @@ describe('GET /v1/marks/:id/crops/:which', () => {
     createApp({
       tokens: TOKENS,
       health: { read: async () => ({ ok: true, reasons: [] }) as never },
-      marks: marksVerbs({ uow: composeUow(db.sql), clock: fixedClock(T0) }),
+      marks: marksVerbs({ uow: composeUow(db.sql), clock: fixedClock(T0), hears: async () => ok(undefined) }),
       log: () => {},
     })
   const get = (path: string, who: keyof typeof TOKENS = 'owner') =>

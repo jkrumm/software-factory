@@ -6,7 +6,7 @@ export interface FakeTerminal {
   address: string
   labels: Record<string, string>
   state: 'live' | 'finished'
-  status: { state: string } | null
+  status: { state: string; app?: string } | null
   reported: boolean
   turn: number
   exit_code: number | null

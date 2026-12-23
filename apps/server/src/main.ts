@@ -823,7 +823,7 @@ async function serve(booted: Booted): Promise<void> {
     routes,
     refusals: postgresRefusalSink(sql, (message) => reportLine('error', message, 'refusals.not_counted')),
     planning: planning.planning,
-    marks: marksVerbs(writes),
+    marks: marksVerbs({ ...writes, hears: leads.hears }),
     team,
     issues: composeIssues({
       writes,

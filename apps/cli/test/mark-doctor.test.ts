@@ -12,6 +12,8 @@ interface Fault {
   twice?: 'sessions' | 'annotations'
   /** the event stream opens and never says anything about the mark */
   silent?: boolean
+  /** a hold is live on a terminal that hears nothing */
+  deaf?: boolean
 }
 
 /** The marks listener and the two API calls, as far as the doctor asks them. */
@@ -71,6 +73,13 @@ function factory(fault: Fault = {}) {
       init.signal?.addEventListener('abort', () => events?.error(new Error('aborted')))
       return new Response(stream)
     }
+    if (pathname === '/v1/marks/holds') {
+      const iso = NOW.toISOString()
+      const hold = { repo: 'software-factory', terminal: 't9', since: iso, expiresAt: iso }
+      return Response.json(
+        fault.deaf ? { hold, unreachable: 't9 runs /bin/zsh, not the agent' } : { hold: null, unreachable: null },
+      )
+    }
     if (pathname === '/v1/marks/mark_7') return Response.json(mark({}))
     if (pathname === '/v1/marks/mark_7/reply') {
       if (!fault.silent) {
@@ -122,7 +131,7 @@ async function doctor(fault: Fault = {}, argv: string[] = []) {
 const stateOf = (line: string): string => line.split(' ').slice(0, 2).join(' ')
 
 describe('factory mark doctor', () => {
-  test('seven steps ok: seven lines and exit 0; only the API calls carry the token', async () => {
+  test('eight steps ok: eight lines and exit 0; only the API calls carry the token', async () => {
     const { code, lines, seen } = await doctor()
     expect(lines.map(stateOf)).toEqual([
       'session: ok',
@@ -132,6 +141,7 @@ describe('factory mark doctor', () => {
       'reply: ok',
       'event: ok',
       'answers: ok',
+      'holder: ok',
     ])
     expect(code).toBe(0)
     for (const call of seen) {
@@ -151,6 +161,7 @@ describe('factory mark doctor', () => {
       'reply: skipped',
       'event: skipped',
       'answers: skipped',
+      'holder: skipped',
     ])
     expect(code).toBe(1)
   })
@@ -166,6 +177,12 @@ describe('factory mark doctor', () => {
     const { code, lines } = await doctor({ silent: true })
     expect(lines[5]).toContain('event: FAIL no annotation.updated frame with status resolved for mark_7 within 10 s')
     expect(stateOf(lines[6] ?? '')).toBe('answers: skipped')
+    expect(code).toBe(1)
+  })
+
+  test('a live hold on a terminal that hears nothing fails the holder step', async () => {
+    const { code, lines } = await doctor({ deaf: true })
+    expect(lines[7]).toBe('holder: FAIL a hold is live but a Send files an Issue: t9 runs /bin/zsh, not the agent')
     expect(code).toBe(1)
   })
 

@@ -49,7 +49,7 @@ const MAX_SUBMIT_PRESSES = 3
 /** Claude Code's resume under another account asks two questions; the rest of the answers is room for a screen that redraws between them. */
 const MAX_START_ANSWERS = 4
 
-const Status = z.object({ state: z.string() }).loose()
+const Status = z.object({ state: z.string(), app: z.string().optional() }).loose()
 const Screen = z.object({ text: z.string() }).loose()
 const Terminal = z
   .object({
@@ -146,6 +146,9 @@ const infoOf = (terminal: Terminal, agent: boolean): TerminalInfo => ({
   space: terminal.labels['herdr.space'] ?? null,
 })
 
+/** A login or plain shell, as a terminal's first argument. */
+const SHELL = /(^|\/)-?(sh|bash|zsh|fish|dash|ksh|nu)$/
+
 /**
  * Starts a lead's program in a herdr-core terminal and types into running ones, over `hc connect`. The prompt is the
  * program's last argument, so there is nothing to type and nothing to type twice. What only the program knows (its
@@ -181,6 +184,44 @@ export class HcTerminals implements Terminals {
   /** What runs in the terminal is its program, not the shell the core put in its place. */
   private isAgent(terminal: Terminal): boolean {
     return this.programOf(terminal)?.runs(terminal.argv) ?? false
+  }
+
+  /**
+   * The program that hears text typed into the terminal; undefined: nothing does, and the text would run as a command. Its
+   * program as the command, else a shell the owner started Claude Code in by hand (no `factory.program` label, and the core
+   * names the app that reports from it: it names none once that ended).
+   */
+  private listener(terminal: Terminal): LeadProgram | undefined {
+    const program = this.programOf(terminal)
+    if (program?.runs(terminal.argv)) return program
+    const byHand =
+      terminal.labels[PROGRAM_LABEL] === undefined &&
+      SHELL.test(terminal.argv[0] ?? '') &&
+      terminal.status?.app === DEFAULT_PROGRAM
+    return byHand ? program : undefined
+  }
+
+  /** The live terminal and the program that hears it, else why nothing may be typed. */
+  private async listening(
+    address: string,
+    budget: Budget,
+  ): Promise<Result<{ terminal: Terminal; program: LeadProgram }>> {
+    const terminal = await this.rpc('terminal.get', { terminal: address }, Terminal, budget)
+    if (terminal.state !== 'live') return err(portError('gone', `${address} has finished; nothing was typed`))
+    // A terminal the core brought back as a login shell has no agent to hear it.
+    const program = this.listener(terminal)
+    if (program) return ok({ terminal, program })
+    const runs = terminal.argv[0] ?? 'no program'
+    return err(portError('refused', `${address} runs ${runs}, not the agent; nothing was typed`))
+  }
+
+  async hears(terminal: string): Promise<Result<void>> {
+    try {
+      const found = await this.listening(terminal, this.budget())
+      return found.ok ? ok(undefined) : found
+    } catch (error) {
+      return err(asPortError(error))
+    }
   }
 
   private info(terminal: Terminal): TerminalInfo {
@@ -268,18 +309,9 @@ export class HcTerminals implements Terminals {
   }): Promise<Result<'typed' | 'busy'>> {
     const budget = this.budget()
     try {
-      const terminal = await this.rpc('terminal.get', { terminal: input.terminal }, Terminal, budget)
-      if (terminal.state !== 'live') return err(portError('gone', `${input.terminal} has finished; nothing was typed`))
-      // A terminal the core brought back as a login shell has no agent to hear it: text typed there runs as a command.
-      const program = this.programOf(terminal)
-      if (!program?.runs(terminal.argv)) {
-        return err(
-          portError(
-            'refused',
-            `${input.terminal} runs ${terminal.argv[0] ?? 'no program'}, not the agent; nothing was typed`,
-          ),
-        )
-      }
+      const found = await this.listening(input.terminal, budget)
+      if (!found.ok) return found
+      const { terminal, program } = found.value
       const status = terminal.status?.state
       // Only an agent at its prompt takes text: a working one queues it (typed anyway when forced), a blocked one reads it as the answer to its dialog.
       const forced = input.force && status === 'working'

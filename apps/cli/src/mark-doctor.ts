@@ -1,4 +1,4 @@
-import { MarkAnswers, MarkSubmitAnswer, MarkView } from '@software-factory/contract'
+import { MarkAnswers, MarkHolderView, MarkSubmitAnswer, MarkView } from '@software-factory/contract'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import * as z from 'zod'
@@ -11,7 +11,7 @@ import { type Format, render } from './output.ts'
  * The marks path walked over HTTP with a probe mark, one line per step (plan marks D15). The toolbar falls back to local
  * storage on any failure, so a broken path looks like a quiet page: this says which step broke.
  */
-const STEPS = ['session', 'annotation', 'submit', 'no-issue', 'reply', 'event', 'answers'] as const
+const STEPS = ['session', 'annotation', 'submit', 'no-issue', 'reply', 'event', 'answers', 'holder'] as const
 type DoctorStep = (typeof STEPS)[number]
 
 interface DoctorResult {
@@ -142,7 +142,7 @@ async function awaitResolved(
   }
 }
 
-/** The seven steps in order; a failed one stops the run and the ones after it are skipped. */
+/** The eight steps in order; a failed one stops the run and the ones after it are skipped. */
 async function doctorMarks(context: DoctorContext): Promise<DoctorResult[]> {
   const listener = `${context.marks}/marks/r/${encodeURIComponent(context.repo)}`
   const stream = new AbortController()
@@ -230,6 +230,14 @@ async function doctorMarks(context: DoctorContext): Promise<DoctorResult[]> {
       }
       return `${mark} ${ANSWER.disposition}`
     },
+    // a probe mark is never typed to a holder, so the way to it is asked for
+    holder: async () => {
+      const url = `${context.api}/v1/marks/holds?repo=${encodeURIComponent(context.repo)}`
+      const { hold, unreachable } = await call(context, MarkHolderView, url, { token: await context.credential() })
+      if (hold === null) return 'no live hold: a Send files an Issue'
+      if (unreachable !== null) throw new Error(`a hold is live but a Send files an Issue: ${unreachable}`)
+      return `${hold.terminal} hears a note, held until ${hold.expiresAt}`
+    },
   }
 
   const results: DoctorResult[] = []
@@ -267,7 +275,7 @@ export function parseMarkDoctor(argv: readonly string[]) {
   })
 }
 
-/** `factory mark doctor`: seven lines, exit 0 when every step is ok, 1 when one failed, 2 on a usage error. */
+/** `factory mark doctor`: eight lines, exit 0 when every step is ok, 1 when one failed, 2 on a usage error. */
 export async function markDoctorVerb(
   argv: readonly string[],
   io: Io,
