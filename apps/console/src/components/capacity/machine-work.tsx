@@ -16,7 +16,7 @@ type Use = UseQueryResult<MachineUseModel>
 
 const NO_STEP = 'No step ran in this window. Choose a longer window above.'
 
-/** Who does the work: one row a machine with its state, steps now, CPU hours and share over the window and red runs. */
+/** Who does the work: one row a machine with its state, steps now, and over the window its CPU hours and red runs. */
 export function WhoWorks({ machines, use, now }: { machines: UseQueryResult<MachinesModel>; use: Use; now: Date }) {
   const items = machines.data ? workRows(machines.data, use.data, (at) => ageWords(now.getTime() - Date.parse(at))) : []
   // a row's second line never wraps, so a reason stands under the card, whole
