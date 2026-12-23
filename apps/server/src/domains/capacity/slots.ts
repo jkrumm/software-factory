@@ -567,10 +567,7 @@ export function touchSlots(
   // A short step stands behind no line, waits for no slot and passes the load gate: it ends before any of them would let
   // it in. Memory and swap hold it as any step, and it marks no waiter as passed.
   const { peakMib, freeMib, growthMib, headroomMib } = input.fit
-  const fitsNow =
-    peakMib === null ||
-    freeMib === null ||
-    peakMib + growthMib <= freeMib - headroomMib
+  const fitsNow = peakMib === null || freeMib === null || peakMib + growthMib <= freeMib - headroomMib
   if (input.short && shortPlaceFree(others) && fitsNow && !input.fit.swapGrowing) {
     const free = Array.from({ length: taken.size + 1 }, (_, i) => i + 1).find((n) => !taken.has(n)) ?? taken.size + 1
     const granted: SlotRow = {

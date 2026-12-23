@@ -489,7 +489,10 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       if (gone.length > 0) await tx`DELETE FROM factory.capacity_slots WHERE id = ANY(${tx.array(gone, 'TEXT')})`
       for (const r of rows) {
         const before = stored.get(r.id)
-        if (before && isDeepStrictEqual(before, { ...r, host: r.host ?? null, window: r.window ?? false, short: r.short ?? false }))
+        if (
+          before &&
+          isDeepStrictEqual(before, { ...r, host: r.host ?? null, window: r.window ?? false, short: r.short ?? false })
+        )
           continue
         if (before) await tx`DELETE FROM factory.capacity_slots WHERE id = ${r.id}`
         await tx`
