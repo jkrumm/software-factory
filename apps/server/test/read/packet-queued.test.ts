@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { PacketModel, PACKET_TOKEN_CAP } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { packetReader } from '../../src/compose-packet.ts'
-import { bumpOf, type QueuedIssue, queuedSection, readQueued } from '../../src/read/packet-queued.ts'
+import { bumpOf } from '../../src/kernel/bump-title.ts'
+import { type QueuedIssue, queuedSection, readQueued } from '../../src/read/packet-queued.ts'
 import { reposOf } from '../../src/read/packet-team.ts'
 import { tokensOf } from '../../src/read/packet.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -26,6 +27,17 @@ describe('the queued section', () => {
     expect(
       queuedSection([queued(1, 'Bump basalt-ui to 3.42.0 (x)'), queued(2, 'Bump basalt-ui to 3.43.0')], repos, NOW),
     ).toEqual(['- superseded bump, app, basalt-ui: issue_1 by issue_2: factory issue cancel 1 --by 2'])
+  })
+
+  test("an older bump with a person's words gets no cancel line", () => {
+    const lines = queuedSection(
+      [queued(1, 'Bump basalt-ui to 3.42.0', { worded: true }), queued(2, 'Bump basalt-ui to 3.43.0')],
+      repos,
+      NOW,
+    )
+    expect(lines).toEqual([
+      "- likely duplicate, app: issue_2, issue_1 (a newer bump, but issue_1 carries a person's words: read them first)",
+    ])
   })
 
   test('a higher version filed earlier is no superseded Issue to cancel', () => {

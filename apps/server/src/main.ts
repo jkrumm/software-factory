@@ -73,6 +73,7 @@ import { createBasaltSources } from './adapters/basalt/sources.ts'
 import { packetReader, shiftPacket } from './compose-packet.ts'
 import { composeRead } from './compose-read.ts'
 import { loadIntakeEnv } from './adapters/intake/settings.ts'
+import { replaceOlderBumps } from './app/bump-replace.ts'
 import { composeIssues } from './compose-issues.ts'
 import { allowOnly, rootedRepos } from './adapters/git/repos.ts'
 import { createDoctorReader } from './adapters/doctor/index.ts'
@@ -398,6 +399,14 @@ async function serve(booted: Booted): Promise<void> {
     ids: systemIds,
     projects: planning.signals,
     triage: agwAmend(agw),
+    replaceBumps: async (issue) => {
+      const replaced = await replaceOlderBumps(writes, issue)
+      if (!replaced.ok)
+        reportLine('warn', `bump replace of ${issue} failed`, 'bump.replace_failed', {
+          issue,
+          ...kindAttrs(replaced.error),
+        })
+    },
   })
   disagreementSignals.file = (body) => intake.api.file(body, 'agent')
   const checkpointSettings = loadCheckpointSettings(env, { home: leadSettings.home })

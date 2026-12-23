@@ -103,8 +103,36 @@ export interface MajorLine {
   line: string
 }
 
-/** Who is behind npm's newest release, from the stored drift parts: bumps within a major, lines across one. */
-export function planBumps(parts: Pick<DriftParts, 'npm' | 'pins'>): { bumps: Behind[]; majors: MajorLine[] } {
+/** The words of an open plan row of a project: what may already be moving one of its pins. */
+export interface Claim {
+  project: string
+  text: string
+}
+
+/**
+ * Whether the text bumps `library` to `to` or newer: a bump verb, the library, then the target (`to`, `->`, `@` or nothing
+ * between them; an old version before it is stepped over). A row that names no version claims nothing.
+ */
+function claims(text: string, library: Library, to: Triple): boolean {
+  const version = String.raw`v?\d+\.\d+\.\d+`
+  const named = new RegExp(
+    String.raw`\b(?:bump|pin|upgrade|update)\w*[^\n]{0,40}?(?<![\w-])${library}(?![\w-])(?:\s+(?:exactly|from\s+${version}|${version}(?=\s*(?:->|→|to\b))))*\s*(?:to\b|->|→|@)?\s*v?(\d+\.\d+\.\d+)`,
+    'gi',
+  )
+  return [...text.replaceAll('`', '').matchAll(named)].some((found) => {
+    const target = triple(found[1] ?? '')
+    return target !== null && order(target, to) >= 0
+  })
+}
+
+/**
+ * Who is behind npm's newest release, from the stored drift parts: bumps within a major, lines across one. A step an open
+ * plan row of the consumer already takes that far is no bump.
+ */
+export function planBumps(
+  parts: Pick<DriftParts, 'npm' | 'pins'>,
+  taken: readonly Claim[] = [],
+): { bumps: Behind[]; majors: MajorLine[] } {
   const bumps: Behind[] = []
   const majors: MajorLine[] = []
   for (const project of Object.keys(parts.pins).toSorted()) {
@@ -127,7 +155,9 @@ export function planBumps(parts: Pick<DriftParts, 'npm' | 'pins'>): { bumps: Beh
         majors.push({ project, library, line: `${project} pins ${library} ${at}, npm has ${to}: a major port` })
       }
       const behind = pins.find((p) => p.v[0] === target[0] && order(p.v, target) < 0)
-      if (behind) steps.push({ library, from: behind.pin, to })
+      if (behind && !taken.some((c) => c.project === project && claims(c.text, library, target))) {
+        steps.push({ library, from: behind.pin, to })
+      }
     }
     if (steps.length > 0) bumps.push({ project, steps })
   }

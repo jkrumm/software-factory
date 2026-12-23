@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { bumpOf, compareVersions, WORD_EVENTS } from '../kernel/bump-title.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { type PlanEventKind, planStatus } from '../kernel/plan-status.ts'
 import { readFiledTexts } from './filed-text.ts'
@@ -28,6 +29,8 @@ export interface QueuedIssue {
   /** `<project>/<plan>` when its plan is shelved; null otherwise */
   shelved: string | null
   filedAt: Date
+  /** someone noted or amended it under an actor of their own */
+  worded?: boolean
 }
 
 const numberOf = (id: string): number => Number(id.slice(id.indexOf('_') + 1))
@@ -35,30 +38,6 @@ const byNumber = (a: QueuedIssue, b: QueuedIssue): number => numberOf(a.issue) -
 
 const listed = (ids: readonly string[]): string =>
   ids.length > IDS_SHOWN ? `${ids.slice(0, IDS_SHOWN).join(', ')} +${ids.length - IDS_SHOWN}` : ids.join(', ')
-
-const BUMPS = [
-  /^bump\s+(@?[\w./-]+?)(?:\s+to\s+v?(\d+(?:\.\d+)*).*|\s*)$/i,
-  /^(?:upgrade|update)\s+(@?[\w./-]+?)\s+to\s+v?(\d+(?:\.\d+)*).*$/i,
-]
-
-export function bumpOf(title: string): { pkg: string; version: string | null } | null {
-  for (const pattern of BUMPS) {
-    const found = pattern.exec(title.trim())
-    if (found?.[1]) return { pkg: found[1].toLowerCase(), version: found[2] ?? null }
-  }
-  return null
-}
-
-/** Versions part by part; one with no version is level with any, and the Issue number decides. */
-function compareVersions(a: string | null, b: string | null): number {
-  if (a === null || b === null) return 0
-  const [x, y] = [a.split('.'), b.split('.')]
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    const diff = Number(x[i] ?? 0) - Number(y[i] ?? 0)
-    if (diff !== 0) return diff
-  }
-  return 0
-}
 
 const wordsIn = (title: string): Set<string> => new Set(title.toLowerCase().match(/[a-z0-9]+/g) ?? [])
 
@@ -98,6 +77,11 @@ export function queuedSection(queued: readonly QueuedIssue[], repos: Repos, now:
         // a higher version filed before this one is no newer Issue: it reads as a duplicate to look at
         if (numberOf(one.issue) > numberOf(keeper.issue)) {
           duplicates.push(`- likely duplicate, ${name}: ${keeper.issue}, ${one.issue} (two bumps, the newer is lower)`)
+        } else if (one.worded) {
+          // no cancel line: its words would go with it
+          duplicates.push(
+            `- likely duplicate, ${name}: ${keeper.issue}, ${one.issue} (a newer bump, but ${one.issue} carries a person's words: read them first)`,
+          )
         } else {
           superseded.push(
             `- superseded bump, ${name}${open ? `, ${pkg}` : ''}: ${one.issue} by ${keeper.issue}: factory issue cancel ${numberOf(one.issue)} --by ${numberOf(keeper.issue)}`,
@@ -159,6 +143,7 @@ const Row = z.object({
   title: z.string().nullable(),
   plan: z.string().nullable(),
   filed_at: z.date(),
+  worded: z.boolean(),
 })
 
 const PlanRow = z.object({ plan_id: z.string(), kind: z.string() })
@@ -166,7 +151,9 @@ const PlanRow = z.object({ plan_id: z.string(), kind: z.string() })
 export async function readQueued(sql: SQL): Promise<QueuedIssue[]> {
   const raw: unknown[] = await sql`
     SELECT i.id AS issue, i.repo, COALESCE(i.title, e.payload->>'title') AS title,
-      COALESCE(i.plan, f.plan, r.project || '/' || r.plan) AS plan, e.at AS filed_at
+      COALESCE(i.plan, f.plan, r.project || '/' || r.plan) AS plan, e.at AS filed_at,
+      EXISTS (SELECT 1 FROM factory.issue_events w
+        WHERE w.issue_id = i.id AND w.kind = ANY(${sql.array([...WORD_EVENTS], 'TEXT')}) AND w.actor <> 'factory') AS worded
     FROM factory.issues i
     JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.result = 'applied'
     -- an Issue filed before the row carried its plan finds it through its plan row, as issuePlans does
@@ -192,5 +179,6 @@ export async function readQueued(sql: SQL): Promise<QueuedIssue[]> {
         ? row.plan
         : null,
     filedAt: row.filed_at,
+    worded: row.worded,
   }))
 }

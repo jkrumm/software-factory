@@ -382,7 +382,13 @@ async function unstartedIn(stores: PlanningStores, issue: IssueId): Promise<Resu
 }
 
 /** The note an Issue gets when a verb takes an edge from it or moves one. */
-const noteEdges = (stores: PlanningStores, deps: PlanningDeps, issue: IssueId, actor: CollabActor, text: string) =>
+const noteEdges = (
+  stores: PlanningStores,
+  deps: PlanningDeps,
+  issue: IssueId,
+  actor: CollabActor | 'factory',
+  text: string,
+) =>
   recordIn(stores.work, deps, {
     issueId: issue,
     key: key('unafter', deps.ids.next('unafter')),
@@ -479,7 +485,7 @@ export interface SupersedeInput {
   issue: IssueId
   by: IssueId
   reason?: string | undefined
-  actor: CollabActor
+  actor: CollabActor | 'factory'
 }
 
 /**

@@ -3,6 +3,7 @@ import {
   bumpKey,
   bumpSheet,
   type BumpSheet,
+  type Claim,
   libraryProject,
   planBumps,
   type ReleaseNotes,
@@ -60,17 +61,21 @@ export async function basaltBumpPass(
     projects: readonly { name: string; repo: string }[]
     parts: Pick<DriftParts, 'npm' | 'pins'>
     open: readonly OpenBasaltIssue[]
+    /** the words of the consumers' open plan rows */
+    rows?: readonly Claim[]
   },
 ): Promise<BumpPass> {
-  const { bumps, majors } = planBumps(input.parts)
+  const { bumps: behindAll, majors } = planBumps(input.parts)
   const pass: BumpPass = { ...NO_BUMPS, filed: [], amended: [], held: [], problems: [], majors: majors.length }
-  if (bumps.length === 0) return pass
+  if (behindAll.length === 0) return pass
   const ledger = await deps.filed()
   if (!ledger.ok) return { ...pass, problems: [why('bump ledger', ledger.error)] }
   const day = dayOf(deps.clock.now())
   const repoOf = new Map(input.projects.map((p) => [p.name, p.repo]))
   const releases = new Map<string, Result<ReleaseNotes, PortError>>()
   const ours = new Set(ledger.value.map((i) => i.issue))
+  // a plan row that already moves a pin that far: that step is no bump (an open bump Issue holds the consumer below)
+  const { bumps } = planBumps(input.parts, input.rows)
 
   for (let behind of bumps) {
     const { project } = behind

@@ -158,8 +158,8 @@ function lab(): Lab {
   return { deps, issues, filed, amended, clock }
 }
 
-const run = (l: Lab, newest?: string, open: OpenBasaltIssue[] = []) =>
-  basaltBumpPass(l.deps, { projects, parts: parts(newest), open })
+const run = (l: Lab, newest?: string, open: OpenBasaltIssue[] = [], rows: { project: string; text: string }[] = []) =>
+  basaltBumpPass(l.deps, { projects, parts: parts(newest), open, rows })
 
 const close = (l: Lab, project: string) => {
   for (const i of l.issues.filter((i) => i.repo === project)) {
@@ -169,6 +169,12 @@ const close = (l: Lab, project: string) => {
 }
 
 describe('5 December', () => {
+  test('an open plan row that bumps to the release files no Issue for that consumer', async () => {
+    const l = lab()
+    const rows = [{ project: 'argo', text: 'Bump basalt-ui to 3.13.0' }]
+    expect((await run(l, '3.13.0', [], rows)).filed).toEqual(['iris'])
+  })
+
   test('one bump each within the major with the rows from its pin, none when current, a line per major port', async () => {
     const l = lab()
     const pass = await run(l)
@@ -300,6 +306,25 @@ Start here.
     expect(breakingEntries(CHANGELOG, { from: '3.8.0', to: '3.13.0' })).toEqual(['3.13.0: * Cards draw no ring.'])
   })
 
+  test('a row that takes a pin to the target or past it holds that step; an older target or no version does not', () => {
+    const argo = (text: string) => planBumps(parts(), [{ project: 'argo', text }]).bumps.map((b) => b.project)
+    for (const held of [
+      'Bump basalt-ui to 3.13.0',
+      'Pin exactly: basalt-ui 3.12.0 -> 3.14.0 in both package.json files.',
+      'Pin `basalt-ui` 3.13.0 or newer and delete the copies.',
+    ]) {
+      expect(argo(held)).toEqual(['iris'])
+    }
+    for (const open of [
+      'Bump basalt-ui to 3.12.5',
+      'Bump basalt-ui to the release that holds the profile',
+      'Pin basalt-ui-draw 3.13.0',
+      'argo ships basalt-ui 3.13.0',
+    ]) {
+      expect(argo(open)).toEqual(['argo', 'iris'])
+    }
+  })
+
   test("a library's own workspace pins and a pin that is no version are no bump", () => {
     const plan = planBumps({
       npm: { 'basalt-server': '1.7.0', 'basalt-config': '1.1.1' },
@@ -315,6 +340,40 @@ describe('the filing path on Postgres', () => {
     world = await startWorld()
   })
   afterAll(() => world.stop())
+
+  test('open plan rows count for the repo they target; done rows and unfiled rows of a shelved plan do not', async () => {
+    const facts = { why: 'behind basalt-ui 3.13.0', change: 'Bump basalt-ui to 3.13.0' }
+    for (const [owner, name, plan, open, repo] of [
+      ['lab', 'open-row', 'p', true, null],
+      ['lab', 'done-row', 'p', false, null],
+      ['lab', 'later-row', 'later', true, null],
+      ['basalt-ui', 'cross-row', 'p', true, 'lab'],
+      ['lab', 'other-row', 'p', true, 'iris'],
+    ] as const) {
+      await world.db.sql`
+        INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
+        VALUES (${owner}, ${name}, ${plan}, ${`docs/plan/${plan}/${name}.yaml`}, ${open}, 'b', 'c',
+          ${{ title: name, ...(repo ? { repo } : {}) }}, ${facts}, ${AT})`
+    }
+    await world.db.sql`
+      INSERT INTO factory.plan_events (plan_id, at, kind, actor) VALUES ('lab/later', ${AT}, 'shelved', 'owner')`
+    // a row of the shelved plan that was filed before still has its Issue: it counts
+    await world.db.sql`
+      INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
+      VALUES ('lab', 'filed-row', 'later', 'docs/plan/later/filed-row.yaml', true, 'b', 'c', ${{ title: 'filed-row' }}, ${facts}, ${AT})`
+    const filedAs = await world.file({ repo: 'lab' })
+    await world.db.sql`
+      INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('lab', 'filed-row', ${filedAs}, ${AT})`
+    const rows = value(await composeUow(world.db.sql).run(async ({ basaltRows }) => ok(await basaltRows(['lab']))))
+    expect(rows).toEqual(
+      ['cross-row', 'filed-row', 'open-row'].map((name) => ({
+        project: 'lab',
+        text: `${name}\nBump basalt-ui to 3.13.0`,
+      })),
+    )
+    await world.db.sql`DELETE FROM factory.plan_rows`
+    await world.db.sql`DELETE FROM factory.planning_filed_rows`
+  })
 
   test('files a Haiku chore of the factory under the finder, amends it to a newer release, and files no second one', async () => {
     const uow = composeUow(world.db.sql)
