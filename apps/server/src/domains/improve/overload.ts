@@ -38,7 +38,7 @@ const freshRun = (run: readonly { at: Date }[], now: Date): boolean => {
  * Bursts over the ceiling are the host's intended state (leads filled up to the aim, the load gate holding new steps): on
  * 2026-12-23 it was over in a third of a day's samples, never longer than 13 in a row and at most 35 of any 60 minutes.
  * A lead can act only on a load the gate and the aim do not bring down, so most of an hour must be over: a share of a window,
- * since one dip in a sustained overload clears nothing.
+ * so that up to 12 minutes of dips in a sustained overload clear nothing.
  */
 export const LOAD_WINDOW_MINUTES = 60
 /** The minutes of that window that must be over; a sample that is missing or unread counts as not over. */
