@@ -266,7 +266,7 @@ export const PlanContext = z
       window: ProjectMerge.nullable(),
       /** the leads admission takes in the repo (the smaller of `leads:` and its places count); null: the repo has none (it pushes) */
       places: z.number().int().min(0).nullable(),
-      /** queued and working Issues of the repo, less those that wait on a date or on the owner */
+      /** queued and working Issues of the repo, less those that wait on a date, on the owner, or on a later, paused or shelved plan */
       ahead: z.number().int().min(0),
       /** Issues closed done per day over `PLAN_CONTEXT_RECENT_DAYS` */
       landedPerDay: z.number().min(0),

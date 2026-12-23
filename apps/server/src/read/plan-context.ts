@@ -355,7 +355,7 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
   const lanes = Object.fromEntries(Object.entries(stored.lanes).map(([lane, { leads }]) => [lane, leads]))
   const slotMs = (stored.slots.run === undefined ? undefined : durationMs(stored.slots.run)) ?? DEFAULT_SLOT_RUN_MS
   const merges = facts.window?.merges ?? 0
-  // a queued or working Issue that waits on a date or on the owner is not ahead of the repo's landings
+  // a queued or working Issue that waits on a date, on the owner, or on a later, paused or shelved plan is not ahead of the repo's landings
   const waitsOnDateOrOwner = (node: ChainNode): boolean => {
     if (node.notBefore !== null && Date.parse(node.notBefore) > facts.now.getTime()) return true
     const hold = holdOf.get(node.id)
