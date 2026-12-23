@@ -399,10 +399,11 @@ describe('the binary', () => {
     const written = lines('s')
     expect(written).toHaveLength(8)
     expect(new Set(written.map((l) => l.key)).size).toBe(8)
+    // A hook that waited out its lock budget writes a key with a random suffix (hook.ts): the turn number still counts once.
     expect(
       written
         .filter((l) => l.kind === 'turn_started')
-        .map((l) => l.key)
+        .map((l) => l.key.replace(/^(s:turn_started:\d+)(:[a-z0-9]+)?$/, '$1'))
         .sort(),
     ).toEqual(['s:turn_started:1', 's:turn_started:2', 's:turn_started:3', 's:turn_started:4'])
     expect(existsSync(`${join(spoolDir(), spoolFileName('s'))}.lock`)).toBe(false)
