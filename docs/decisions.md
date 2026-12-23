@@ -845,5 +845,5 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   would lose it each time the first one lands. Two lands at most run ahead of the lock. A base that requires a status check on the merged
   sha is left as it was (free-planning-poker: `ci`, strict), because GitHub would refuse the merge. The work tree stands on a detached
   HEAD, so a land killed there never leaves another lead's commits on the branch. Cost: a default branch whose own run is spared by the
-  pull request's green run (`scripts/ci-proven.ts`) runs in full after such a merge, as after NL66's. Revert: the one commit (the
-  `ci` word stays in the check of the column). Count after a day: held minutes and hours waited per repo against the figures above.
+  pull request's green run (`scripts/ci-proven.ts`) runs in full after such a merge, as after NL66's. Revert: the land commits (the
+  dropped check of `merge_windows.ci` stays dropped). Count after a day: held minutes and hours waited per repo against the figures above.
