@@ -30,7 +30,7 @@ Rules:
 - The HerdrCore constraint ("Standing constraint" in \`dotfiles/docs/incident-2026-11-13-mini-panic.md\`) binds you: never restart, stop, update or start the core (\`hc server restart\`, \`hc server stop\`, \`hc update\`), and never reboot the host, kill a process or restart the core to prove a change. Only the owner updates it (\`make herdr-core-update\`). A change near it states a one-line rollback.
 - Edit files with the Edit tool, never a shell heredoc or \`python -c\`. The REPL has no \`process\`, \`Bun\`, \`require\` or \`import\`: use \`$\`, \`file()\`, \`JSON.parse\`. Never run \`find\`, \`fd\`, \`bfs\` or \`du\` from \`/\` or \`$HOME\`: name the directory.
 - No lead edits a probe within the Issue it ships. Never hold an Issue open to watch: ship and say what is still to count.
-- \`gh pr merge --admin\` is refused, except where \`project.yaml\` says PRs are admin-merged.
+- \`gh pr merge --admin\` is refused, except where the project file says \`merge: factory\`.
 
 # Verbs
 
