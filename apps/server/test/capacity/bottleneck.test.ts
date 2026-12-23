@@ -6,7 +6,7 @@ import {
   type TestLine,
 } from '../../src/domains/capacity/admission.ts'
 import { learnedCores, learnedRunMs } from '../../src/domains/capacity/costs.ts'
-import { loadTrip, tripEases } from '../../src/domains/capacity/host.ts'
+import { type LoadTrip, loadTrip, tripEases } from '../../src/domains/capacity/host.ts'
 import {
   loadGateOver,
   lineOrder,
@@ -455,7 +455,7 @@ describe('a held trip with the load back at its release line (NL91)', () => {
   })
 
   test('it eases only a held trip at the release line', () => {
-    const trip = { tripped: true, loads: [20], held: true } as const
+    const trip: LoadTrip = { tripped: true, loads: [20], held: true }
     expect(tripEases(trip, 27, 36)).toBe(true)
     expect(tripEases(trip, 28, 36)).toBe(false)
     expect(tripEases(trip, null, 36)).toBe(false)
