@@ -160,6 +160,14 @@ describe('where factory slot run runs a command', () => {
     expect(onMini()).toHaveLength(1)
   })
 
+  test('a command naming a URL of another host stays on the mini: a step off it has no network', async () => {
+    const run = await slotRun(['sh', '-c', 'exit 0', 'E2E_BASE_URL=https://next.example.com'])
+    expect(run.exitCode).toBe(0)
+    expect(asked[0]?.remote).toBeUndefined()
+    expect(asked[0]?.stays).toBe('the command names https://next.example.com, and a step off the mini has no network')
+    expect(onMini()).toHaveLength(1)
+  })
+
   test("the owner's standard log redirect travels, and the mini writes the file from the output", async () => {
     const run = await slotRun(['/bin/zsh', '-c', `make check > '${repo}'/.check.log 2>&1`], {
       exit: 0,

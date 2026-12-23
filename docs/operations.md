@@ -315,6 +315,9 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   that result counts (a full disk is a placement fault, above); a green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing).
 - **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered a
   step host. Quotes are no part of a path, and a word whose path and first folder both do not exist on the mini (`/finance`, `/^##`) is none.
+  Nor is a command naming an `http(s)` or `ws(s)` URL of another host (`E2E_BASE_URL=https://…`; loopback and a host from a
+  variable aside): the step's container has no network. `needs: [network]` does not lift it: the CLI decides before it
+  knows the step.
   A redirect of the whole line of a `<shell> -c` command (`> f`, `>> f`, `&> f`, `2>&1`; `apps/cli/src/redirect.ts`) is taken off and
   written on the mini from the output that streams back, so its target keeps nothing home; a redirect of one part of a line to an
   absolute path does. A shell by its path as a word of its own (`/bin/zsh -c`, how the test-slot hook wraps a typed command) travels as `bash`, and `<project> make <target>`, the name that hook gives, goes on trial like an unnamed step (`stepRuleOf`).

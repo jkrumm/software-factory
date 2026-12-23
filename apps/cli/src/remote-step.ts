@@ -458,10 +458,11 @@ export function couldNotStart(input: {
 }
 
 /**
- * A name lookup with no resolver to ask, as node, curl, git and the C library word it. Not node's `ENOTFOUND`: a resolver
- * answered it, and tests print it on purpose.
+ * A name lookup with no resolver to ask, as node, curl, git and the C library word it, or a browser with no network at all
+ * (Chromium). Not node's `ENOTFOUND`: a resolver answered it, and tests print it on purpose.
  */
-const NO_NAME_LOOKUP = /getaddrinfo EAI_AGAIN|Could not resolve host|Temporary failure in name resolution/
+const NO_NAME_LOOKUP =
+  /getaddrinfo EAI_AGAIN|Could not resolve host|Temporary failure in name resolution|net::ERR_INTERNET_DISCONNECTED/
 
 /**
  * The first output line of a red step that says a name could not be looked up, else null. In a container with no network
@@ -482,6 +483,24 @@ export function redOf(
 ): StepDisagreement {
   const offline = input.learned && !input.network ? offlineLine(input.output) : null
   return offline === null ? disagreementOf(input) : { tests: [], tail: offline, offline }
+}
+
+const URL_AUTHORITY = /\b(?:https?|wss?):\/\/([^/\s'"?#]+)/g
+const LOOPBACK = /^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1?\])(?::|$)/
+
+/**
+ * The first URL of a host other than this one that the command names, else null: a step off the mini has no network, so a
+ * run against a live host (`E2E_BASE_URL=https://…`) cannot pass there. A host or port from a variable is not judged.
+ */
+export function remoteUrl(command: readonly string[]): string | null {
+  for (const argument of command) {
+    for (const [url, authority = ''] of argument.matchAll(URL_AUTHORITY)) {
+      const host = authority.slice(authority.lastIndexOf('@') + 1)
+      // the reason is stored and shown: never the user or password a URL carries
+      if (!host.startsWith('$') && !LOOPBACK.test(host)) return url.replace(authority, () => host)
+    }
+  }
+  return null
 }
 
 /**
