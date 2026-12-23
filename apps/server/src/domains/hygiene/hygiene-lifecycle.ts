@@ -12,15 +12,15 @@ import type { ProbeFinding, ProbeRun } from './hygiene-model.ts'
  *   the Issue healed, the Issue is closed as healed if no lead has started (the machine closes `healed` only then); a lead
  *   already on it is told once. While one key is still red the Issue stays open and is told which keys healed;
  * - a key is red again and its Issue closed done: the Issue is reopened with the evidence of its red keys (the machine
- *   allows this for 30 days) instead of a second Issue being filed beside it; twice is enough, then the finding is left to
- *   a person.
+ *   allows this for 30 days) instead of a second Issue being filed beside it; twice is enough, then the finding is left for
+ *   the weekly round (`hygiene-parked.ts`).
  */
 
 const DAY_MS = 86_400_000
 
 /** The machine refuses a reopen 30 days after the close; a day's margin keeps the pass from asking at the edge. */
 export const REOPEN_WINDOW_MS = 29 * DAY_MS
-/** A finding is reopened at most this often: a lead that closed it done twice and found it red again needs a person. */
+/** A finding is reopened at most this often: after that it waits for the weekly round. */
 const MAX_REOPENS = 2
 /** A daily pass becomes a full one when this many commits landed since the last full pass... */
 const BUSY_COMMITS = 30
@@ -60,7 +60,7 @@ export interface LifecycleStep {
 
 export interface LifecyclePlan {
   steps: LifecycleStep[]
-  /** red keys that must not be filed: their Issue is open, was reopened, is left to a person, or was filed lately and closed */
+  /** red keys that must not be filed: their Issue is open, was reopened, is left for the weekly round, or was filed lately and closed */
   suppress: Set<string>
 }
 
@@ -159,7 +159,7 @@ export function planLifecycle(input: {
           key: keys[0] ?? first.key,
           keys,
           issue,
-          why: `closed done and found red again after ${first.reopens} reopens: left to a person, no new Issue`,
+          why: `closed done and found red again after ${first.reopens} reopens: left for the weekly round, no new Issue`,
         })
         continue
       }

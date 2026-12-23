@@ -80,6 +80,18 @@ test('a judgment update stores objects and arrays too', async () => {
   })
 })
 
+test('the left-out keys of the passes up to a date read back with when one first did', async () => {
+  const store = postgresHygieneStore(db.sql)
+  const leftOut = (id: string, at: Date, key: string) => ({
+    ...pass(id, at, 'full'),
+    overBudget: [{ key, title: key }],
+  })
+  await store.recordHygienePass(leftOut('hygiene_old', ago(20 * DAY), 'links:a.md'))
+  await store.recordHygienePass(leftOut('hygiene_mid', ago(15 * DAY), 'links:a.md'))
+  await store.recordHygienePass(leftOut('hygiene_new', ago(DAY), 'links:b.md'))
+  expect(await store.leftOutSince('a', ago(14 * DAY))).toEqual(new Map([['links:a.md', ago(20 * DAY)]]))
+})
+
 test('a friction pass keeps its lists as arrays', async () => {
   await postgresImproveStore(db.sql).recordFrictionPass({
     id: 'friction_1',

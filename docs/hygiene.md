@@ -64,7 +64,7 @@ those Issues and from the next pass's verdict, never stored.
 | red | none, or closed healed, dropped or cancelled | files a section of the pass's Issue (a new Issue when none is open) |
 | red | open | nothing: the Issue is the finding's life |
 | red | closed done, within 29 days | reopens that Issue with the evidence of its red keys; no second Issue |
-| red | closed done and already reopened twice | leaves it to a person, and says so on the Health tab |
+| red | closed done and already reopened twice | leaves it for the weekly round (below), and says so on the Health tab |
 | green (ran, did not raise the key), every key of the Issue | queued or settling: no lead has started | closes it as healed, with the probe's run as the reason |
 | green, every key of the Issue | a lead is working or waiting | tells the lead once; the lead decides |
 | green, some keys; others still red | open | tells the Issue which keys are green and which are not; it stays open |
@@ -78,6 +78,12 @@ listed on the Health tab (`fixes` of `factory read project-hygiene <name>`).
 
 A run that was skipped or failed says nothing about a key, so it never heals. The document judgment never heals: it reads a
 few documents, and absence proves nothing. Every action is recorded on the pass and listed on the Health tab.
+
+**The weekly round.** Two kinds of finding would otherwise stay red for good: a kept one (reopened twice) and one left out
+(the cap, a muted finder) by this pass and by a pass 14 days or older. A full pass collects them into one Issue per repo,
+under the one key `parked:findings`: at most 15, oldest first, none waived. Each ends fixed until its probe is green, or
+listed under `hygiene.waive` with the reason. No round is filed while the last one is open or younger than 7 days, or when
+nothing is left over.
 
 ## A probe that finds many things
 
