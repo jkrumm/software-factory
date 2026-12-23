@@ -1088,7 +1088,8 @@ class Lander {
   /**
    * Pull-request repos, before the window is asked for: the review check, the push, the pull request (opened here when the
    * branch has none), the CI wait on the pushed head and the repo's merge guard, so a refusal here holds nobody up and a
-   * branch gets its first full CI run while no other lead waits. Returns the pull request, or the exit code of a stop.
+   * branch gets its first full CI run while no other lead waits. A change that was green already and only had the default
+   * branch move under it is neither pushed nor waited for (`greenEarlier`). Returns the pull request, or the exit code of a stop.
    */
   async beforeLock(found: PullRequest | null, base: string, head: string): Promise<PullRequest | number> {
     if (base === head)
@@ -1100,6 +1101,16 @@ class Lander {
     await this.review(base)
     await this.planChecks(head, 'line')
     if (this.options.noCi) await this.check('--no-ci', 'line')
+    const green = found ? await this.greenEarlier(found, base, head) : null
+    if (found && green) {
+      this.out(
+        `line: on the green run ${green.run} of ${short(green.head)}: ${short(head)} is that change on ${this.origin} with no edit, so it is not pushed now and the window proves it`,
+      )
+      this.proven = green.head
+      // the repo's guard reads CI on the exact head, which has none: of its rules only the red default branch is read early
+      await this.defaultBranchNotRed()
+      return found
+    }
     await this.push(head)
     const pr = found ?? (await this.openPullRequest())
     if (this.options.noCi) {
@@ -1111,6 +1122,38 @@ class Lander {
     this.proven = head
     await this.guardBeforeWindow()
     return (await this.awaitApproval(pr)) ?? pr
+  }
+
+  /**
+   * The pull request's pushed head, when CI is green on it and `head` is that same change on `base`: git replays it there
+   * with no conflict and no merge driver and gets exactly `head`'s tree, so no resolution, renumbered migration, regenerated
+   * file or later commit is in it (NL86). A run on `head` before the line would prove a base that has usually moved again by
+   * the window, which proves the tree it merges anyway. Never for `--no-ci`, nor for `merge: person`, where the push in the
+   * window could dismiss the approval. Null in any doubt: the head is pushed and proven before the line.
+   */
+  private async greenEarlier(
+    pr: PullRequest,
+    base: string,
+    head: string,
+  ): Promise<{ head: string; run: string } | null> {
+    if (this.options.noCi || this.repo.merger === 'person') return null
+    const listed = await this.sh.read(['git', 'ls-remote', 'origin', `refs/heads/${this.repo.branch}`])
+    const tip = listed?.split(/\s/)[0]
+    if (!tip || tip === head || pr.headRefOid !== tip) return null
+    // a commit this clone does not have (another one pushed it) reads as no merge base
+    const from = await this.sh.read(['git', 'merge-base', base, tip])
+    if (!from) return null
+    const replayed = await this.sh.read(['git', 'merge-tree', '--write-tree', `--merge-base=${from}`, base, tip])
+    if (replayed === null || replayed !== (await this.treeOf(head))) return null
+    const read = await checksOf(this.sh, String(pr.number), tip)
+    if ('blip' in read) return null
+    const links = read.checks.map((check) => check.link)
+    const found = await headCiRun(this.sh, this.repo.ciWorkflow, tip, links)
+    const run = 'run' in found ? found.run : undefined
+    if (run?.status !== 'completed' || run.conclusion !== 'success') return null
+    return readChecks(settledBy(read.checks, run)).state === 'green'
+      ? { head: tip, run: run.url ?? 'read by its check link' }
+      : null
   }
 
   /**
@@ -3070,7 +3113,8 @@ async function refusing(io: Io, body: () => Promise<number>, noted?: (error: Ref
  * GitHub's rules for the base branch demand one): before the lock is asked
  * for, a rebase on origin's default branch (a conflict shows before the wait, and the wait rebases again whenever the branch
  * moves), the review check (`agw review covered`), the push, the pull request (opened here when the branch has none), the
- * head's CI by check bucket and the repo's own `make merge-guard`, so a refusal holds no window (a rebase during the wait for
+ * head's CI by check bucket and the repo's own `make merge-guard`, so a refusal holds no window (a change already green, whose
+ * rebase edits nothing, skips that push, wait and guard, NL86; a rebase during the wait for
  * the lock checks the review again; a rebased head `make merge-disjoint` clears takes no CI read and no guard); then, for a
  * lead above the light row on its first entry, the landing is handed to a light session and the verb stops (`issue
  * hand-over`); then the merge lock, rebase on origin's default branch, review, push (when the rebase moved the head), CI (one confirming read when the head is the

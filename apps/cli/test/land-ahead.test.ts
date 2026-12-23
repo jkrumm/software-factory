@@ -35,7 +35,7 @@ interface Run {
 }
 
 /** A lead with one commit that writes `file`, in a worktree cut from the first master. */
-async function lead(issue: number, file: string, text = `${file}\n`): Promise<Lead> {
+async function lead(issue: number, file: string, text = `${file}\n`, pushed = false): Promise<Lead> {
   const branch = `factory/${issue}-1`
   const tree = join(dir, `lead-${issue}`)
   const own = join(dir, `state-${issue}`)
@@ -43,7 +43,8 @@ async function lead(issue: number, file: string, text = `${file}\n`): Promise<Le
   await writeFile(join(tree, file), text)
   await git(tree, 'add', '.')
   await git(tree, 'commit', '--quiet', '-m', `feat: ${file}`)
-  await git(tree, 'push', '--quiet', 'origin', branch)
+  // unpushed, the head was never green, so it is proven before the line
+  if (pushed) await git(tree, 'push', '--quiet', 'origin', branch)
   await cp(state, own, { recursive: true })
   const set = (name: string, content: string) => writeFile(join(own, name), content)
   await set('rules', '[]')
@@ -154,6 +155,23 @@ describe('factory land on top of the land ahead', () => {
       expect(await git(second.tree, 'symbolic-ref', '--short', 'HEAD')).toBe(second.branch)
       expect(reports.bodies[0]).toMatchObject({ exitCode: 0, step: null, ci: 'proven-tree', enteredGreen: false })
     })
+
+  test('a change already green takes its place unpushed and runs once, on top of the land ahead', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt', undefined, true)]
+    await second.set('squash', '')
+    const a = await holding(first)
+    const b = second.start()
+    await b.says(ON_TOP)
+    expect(b.said()).toContain('land: line: on the green run')
+    await until(async () => greens(b.said()) === 1)
+    await first.ci(GREEN)
+    expect((await a.done).code).toBe(0)
+    const result = await b.done
+    expect(result.err).toContain('land: ci: proven-tree:')
+    expect(result.code).toBe(0)
+    expect(greens(result.err)).toBe(1)
+    expect(result.err.match(/land: push: /g)).toHaveLength(2)
+  })
 
   test('a run still going when the first lands is waited for in the window, not started again', async () => {
     const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
