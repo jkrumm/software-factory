@@ -129,6 +129,29 @@ export interface CheckRun {
   output: string
 }
 
+/** `ssh`'s own exit when it never got as far as the remote command. */
+const SSH_UNREACHED = 255
+
+/** A command whose only effect is to answer: what a probe may ask a host to run. */
+const NOTHING = `(?:true|:|exit(?: 0)?|echo (?:ok|'ok'|"ok"))`
+const PROBES: readonly RegExp[] = [
+  // ssh [-o Key=value]... host <nothing>
+  new RegExp(
+    `^ssh(?: +-(?:o +[A-Za-z]+=[\\w./-]+|[46qTn]))* +[\\w.@-]+ +(?:${NOTHING}|'(?:true|exit 0|echo ok)'|"(?:true|exit 0|echo ok)")$`,
+  ),
+  /^ping(?: +-(?:[cWt] +\d+|[oq]))+ +[\w.-]+$/,
+  /^nc +(?=(?:-\S+ +(?:\d+ +)?)*-[v]*z)(?:-(?:[zv]+|[wG] +\d+) +)+[\w.-]+ +\d+$/,
+]
+
+/**
+ * A check that only asks whether a host answers: `ssh <host> true`, `ping -c 1 <host>`, `nc -z <host> <port>`, alone, with
+ * output thrown away or not. Anything chained, negated or piped is an ordinary check.
+ */
+export function isReachabilityProbe(command: string): boolean {
+  const bare = command.trim().replace(/(?: +(?:2>&1|(?:1|2|&)?> ?\/dev\/null))+$/, '')
+  return PROBES.some((probe) => probe.test(bare))
+}
+
 /** A shell's own line for a missing command: `sh: sysctl: command not found`, `sh: 1: sysctl: not found`. */
 const NOT_FOUND = /(?:^|\n)[^\n]*\b[\w.+-]+: (?:command )?not found[^\n]*(?:\n|$)/
 
@@ -143,10 +166,17 @@ const saysNotFound = (run: CheckRun): boolean =>
  *
  * `proven`: the check has once exited 0, so it can say the step is missing. Only such a check closes an Errand when it
  * answers non-zero. One that never did may be prose or the success test the wrong way round: it is `broken` too.
+ *
+ * A `command` that is a bare reachability probe (`isReachabilityProbe`) is read the other way: it passes once the host
+ * answers, so exit 0 closes and exit 1..125 or ssh's 255 keep the Errand open.
  */
-export function checkVerdict(run: CheckRun, proven: boolean): CheckVerdict {
+export function checkVerdict(run: CheckRun, proven: boolean, command: string): CheckVerdict {
   if (run.timedOut || run.exit === null) return 'unrunnable'
   if (saysNotFound(run)) return 'broken'
+  if (isReachabilityProbe(command)) {
+    if (run.exit === 0) return 'not_needed'
+    return run.exit < 126 || run.exit === SSH_UNREACHED ? 'needed' : 'unrunnable'
+  }
   if (run.exit === 0) return 'needed'
   if (run.exit >= 126) return 'unrunnable'
   return proven ? 'not_needed' : 'broken'

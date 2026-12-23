@@ -553,7 +553,7 @@ describe('the desk pass', () => {
     screen = 'locked'
     await tick()
     expect(await errandRow(asked.errand.id)).toMatchObject({ screen_wait: 'locked' })
-    value(await finishErrand(deps, { errandId: asked.errand.id, note: 'ran it' }))
+    value(await finishErrand(deps, { errandId: asked.errand.id, note: 'answered on the MacBook (exit 0): ran it' }))
     expect(await errandRow(asked.errand.id)).toMatchObject({ done_at: null, screen_wait: null })
   })
 

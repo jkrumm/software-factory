@@ -1568,6 +1568,8 @@ async function firstCheck(
       uow: deps.uow,
       clock: deps.clock,
       checks: { run: async (line) => (ran = await deps.checks.run(line)) },
+      // a probe that answers at the raise ends nothing here: closing also has to tell the Issue, which the desk pass does
+      ...(stored.issueId ? { resolve: async () => false } : {}),
       broken: async (errand, line) => {
         await tellCheckBroken(deps, errand, line)
       },
@@ -1592,7 +1594,7 @@ async function firstCheck(
   const errand = (after.ok ? after.value : null) ?? stored
   // read through a call: the assignment happens inside the runner, which the compiler does not follow
   const run = ((): CheckRun | null => ran)()
-  if (run === null || checkVerdict(run, false) === 'needed') return { errand, check: null }
+  if (run === null || checkVerdict(run, false, command) === 'needed') return { errand, check: null }
   return { errand, check: { exit: run.exit, output: run.output, next: checkNext(stored.id) } }
 }
 
@@ -1799,8 +1801,8 @@ const isDelegate = (by: ErrandCloser | undefined): boolean =>
 
 /**
  * Marks an Errand done, unless it is not: a run that came back unsuccessful (a non-zero exit, a timeout, still running)
- * leaves it open with the run recorded, and a request whose check still says it is needed is reopened. Only then does
- * `closeErrand` end it.
+ * leaves it open with the run recorded, and so does a check that still says it is needed, when what says done is a
+ * command's report or a delegate. The owner's own done closes it and notes the disagreement.
  *
  * The check runs outside any transaction; each outcome is written in a transaction of its own that finds the Errand open
  * or answers as a replay.
@@ -1880,16 +1882,20 @@ export async function finishErrand(
   if (checkCommand === null) return closeErrand(deps, { ...input, outcome })
 
   const run = await deps.checks.run(checkCommand)
-  const verdict = checkVerdict(run, (found.value?.checkNeededAt ?? null) !== null)
-  if (verdict === 'needed')
+  const verdict = checkVerdict(run, (found.value?.checkNeededAt ?? null) !== null, checkCommand)
+  // a report of what a command did is not his word: the check decides that one
+  const report = input.run !== undefined || runSuccessOf({ note: input.note?.trim() || null }) !== null
+  if (verdict === 'needed' && (delegate || report))
     return keepOpen(deps, input.errandId, {
       kind: 'still_needed',
       ran: runSuccessOf({ run: input.run, note: input.note?.trim() || null }),
     })
   const said = input.note?.trim() ?? ''
-  // a check that could not answer (missing command, timeout) never overrules his done: it is said in the note
+  // his own done closes it whatever the check says, and the note says where they disagree (or that it could not answer)
   const checked =
-    verdict === 'not_needed'
+    verdict === 'needed'
+      ? `its check still says the step is needed: ${exitedNote(run.exit, run.output)}`
+      : verdict === 'not_needed'
       ? checkedNote(run)
       : verdict === 'broken'
         ? `${CHECK_BROKEN_NOTE}, so his done stands: ${brokenLine(run)}`

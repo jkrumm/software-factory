@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   checkVerdict,
+  isReachabilityProbe,
   DEFAULT_EXPIRY_MS,
   evidenceLines,
   hostOf,
@@ -64,23 +65,43 @@ describe('a request for the owner’s hands', () => {
 describe('what a check’s exit says', () => {
   const run = (exit: number | null, timedOut = false) => ({ exit, timedOut, output: '' })
   test('0 is needed, 1..125 is not needed, and a check that could not answer says nothing', () => {
-    expect(checkVerdict(run(0), true)).toBe('needed')
-    expect(checkVerdict(run(1), true)).toBe('not_needed')
-    expect(checkVerdict(run(2), true)).toBe('not_needed')
-    expect(checkVerdict(run(125), true)).toBe('not_needed')
-    expect(checkVerdict(run(126), true)).toBe('unrunnable')
+    expect(checkVerdict(run(0), true, 'x')).toBe('needed')
+    expect(checkVerdict(run(1), true, 'x')).toBe('not_needed')
+    expect(checkVerdict(run(2), true, 'x')).toBe('not_needed')
+    expect(checkVerdict(run(125), true, 'x')).toBe('not_needed')
+    expect(checkVerdict(run(126), true, 'x')).toBe('unrunnable')
     // a command that is not found is a broken check, not a check that answered
-    expect(checkVerdict(run(127), true)).toBe('broken')
-    expect(checkVerdict(run(137), true)).toBe('unrunnable')
-    expect(checkVerdict(run(null), true)).toBe('unrunnable')
-    expect(checkVerdict(run(1, true), true)).toBe('unrunnable')
+    expect(checkVerdict(run(127), true, 'x')).toBe('broken')
+    expect(checkVerdict(run(137), true, 'x')).toBe('unrunnable')
+    expect(checkVerdict(run(null), true, 'x')).toBe('unrunnable')
+    expect(checkVerdict(run(1, true), true, 'x')).toBe('unrunnable')
   })
   test('a check that has never exited 0 proves nothing by a non-zero exit', () => {
-    expect(checkVerdict(run(0), false)).toBe('needed')
-    expect(checkVerdict(run(1), false)).toBe('broken')
-    expect(checkVerdict(run(125), false)).toBe('broken')
-    expect(checkVerdict(run(126), false)).toBe('unrunnable')
-    expect(checkVerdict(run(1, true), false)).toBe('unrunnable')
+    expect(checkVerdict(run(0), false, 'x')).toBe('needed')
+    expect(checkVerdict(run(1), false, 'x')).toBe('broken')
+    expect(checkVerdict(run(125), false, 'x')).toBe('broken')
+    expect(checkVerdict(run(126), false, 'x')).toBe('unrunnable')
+    expect(checkVerdict(run(1, true), false, 'x')).toBe('unrunnable')
+  })
+})
+
+describe('a reachability probe', () => {
+  const said = (exit: number | null) => ({ exit, timedOut: false, output: '' })
+  test('it closes once the host answers, and keeps the Errand while it does not', () => {
+    const probe = "ssh -o ConnectTimeout=10 devbox 'echo ok'"
+    expect(checkVerdict(said(0), false, probe)).toBe('not_needed')
+    expect(checkVerdict(said(255), false, probe)).toBe('needed')
+    expect(checkVerdict(said(2), false, 'ping -c 1 -W 2 devbox')).toBe('needed')
+    expect(checkVerdict(said(137), true, probe)).toBe('unrunnable')
+    expect(checkVerdict(said(127), true, probe)).toBe('broken')
+  })
+  test('only a command that does nothing but answer is one', () => {
+    for (const probe of ['ssh devbox true', 'ssh -q -o BatchMode=yes me@devbox exit 0', 'nc -z -w 3 devbox 22', 'ping -c 3 devbox >/dev/null 2>&1']) {
+      expect([probe, isReachabilityProbe(probe)]).toEqual([probe, true])
+    }
+    for (const other of ['! ssh devbox true', 'ssh devbox test -f /tmp/x', "ssh devbox 'echo ok; false'", 'ssh devbox true && false', 'nc devbox 22', 'ping devbox']) {
+      expect([other, isReachabilityProbe(other)]).toEqual([other, false])
+    }
   })
 })
 

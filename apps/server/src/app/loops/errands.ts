@@ -105,7 +105,7 @@ export async function runCheck(
   pass: Pick<ErrandsPass, 'kept' | 'checkedOut' | 'unrunnable' | 'problems'>,
 ): Promise<void> {
   const run = await deps.checks.run(command)
-  const verdict = checkVerdict(run, errand.checkNeededAt !== null)
+  const verdict = checkVerdict(run, errand.checkNeededAt !== null, command)
   if (verdict === 'needed') {
     pass.kept++
     // an owner's done that the check overruled keeps saying so until the Errand closes
