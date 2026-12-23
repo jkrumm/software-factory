@@ -23,6 +23,8 @@ const Batch = z.object({
   /** the entries a red run is still looking for its breaker among */
   suspects: z.array(z.string()),
   verdict: z.enum(['green', 'red']).optional(),
+  /** where a green verdict's proof came from: the top's own run, or the step hosts beside its queued CI (absent: the run) */
+  proof: z.enum(['run', 'step-hosts']).optional(),
 })
 export type Batch = z.infer<typeof Batch>
 

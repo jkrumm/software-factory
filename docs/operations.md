@@ -469,7 +469,8 @@ takes part, and pushes nothing. The work tree is on a detached HEAD meanwhile an
   proven it merges, and lands that stack during its own run are declared beside it.
 - **Green** proves the tree the default branch has after all of them. They merge in line order: each rebases in its window, and
   where the tree is the one it stacked and every later member still stands where it did, it merges with no run of its own
-  (`ci: batch-tree`; the top, which ran, reports `ci: proven-tree`). The trees between are not tested one by one.
+  (`ci: batch-tree`; the top, which ran, reports `ci: proven-tree`). Where the batch's green came from the step hosts beside a queued
+  CI, all of them report `ci: step-hosts`. The trees between are not tested one by one.
 - **Red** halves the batch: the holder declares the first half of the suspects, whose top runs, until the land that breaks it
   runs alone and is refused with the output. The others keep their place.
 - While a batch merges, its members go in their order past an older land that is not in it, and the others wait for them.
