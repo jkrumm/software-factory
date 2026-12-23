@@ -87,7 +87,7 @@ Changes land through a pull request (`project.yaml` `ship:`), conventional commi
 
 Update this file with the code it describes; a detail in the code or in `docs/` is deleted here.
 
-<!-- basalt:begin 3.49.0 -->
+<!-- basalt:begin 3.50.0 -->
 
 ## basalt-ui (managed — do not hand-edit)
 
