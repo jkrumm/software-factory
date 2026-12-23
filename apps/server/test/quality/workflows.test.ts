@@ -163,6 +163,7 @@ test('a named event is read in its inflected forms, and a green check beside an 
     ['no scheduled demo-apps run for the merge sha', 'workflow_dispatch'],
     ['no dispatched demo-apps run for the merge sha', 'push'],
     ['no push run of demo-apps.yml for merge sha f6eb6a68; check green', 'schedule'],
+    ['no push run of demo-apps; the nightly lint is green', 'schedule'],
   ] as const) {
     const acceptance = { statements: [{ status: 'met' as const, text }] }
     const runs = [run('success', { event })]
@@ -177,6 +178,8 @@ test('a "no run" phrase about outcomes, or beside a success claim of the workflo
     'demo-apps never ran green',
     'no push run of demo-apps; the dispatched demo-apps run is green',
     'no push run of demo-apps, the dispatched run is green',
+    'no push run of demo-apps; the run is green',
+    'no push run of demo-apps; the demo-apps run for the merge sha, which is green',
   ]) {
     const acceptance = { statements: [{ status: 'met' as const, text }] }
     expect(proveWorkflows({ acceptance, workflows: [FLOW], runs: [], heads: [HEAD] }).unproven).toEqual([1])
