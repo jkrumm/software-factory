@@ -38,7 +38,9 @@ const textOf = (record: Json): string => {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return ''
   return content
-    .flatMap((block) => (isObject(block) && block.type === 'text' && typeof block.text === 'string' ? [block.text] : []))
+    .flatMap((block) =>
+      isObject(block) && block.type === 'text' && typeof block.text === 'string' ? [block.text] : [],
+    )
     .join('\n')
 }
 
@@ -122,7 +124,7 @@ export function writeSittings(options: {
       }
       if (!line.includes('"origin"')) continue
       const record = parsed(line)
-      if (!record || record.type !== 'user' || record.isMeta || record.isSidechain) continue
+      if (record?.type !== 'user' || record.isMeta || record.isSidechain) continue
       if (!isObject(record.origin) || record.origin.kind !== 'human') continue
       const { cwd, timestamp, uuid, sessionId } = record
       if (typeof cwd !== 'string' || typeof timestamp !== 'string') continue
