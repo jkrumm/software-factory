@@ -166,8 +166,8 @@ test('a named event is read in its inflected forms, and a green check beside an 
     ['no push run of demo-apps; the nightly lint is green', 'schedule'],
   ] as const) {
     const acceptance = { statements: [{ status: 'met' as const, text }] }
-    const runs = [run('success', { event })]
-    expect(proveWorkflows({ acceptance, workflows: [FLOW], runs, heads: [HEAD] })).toBe(acceptance)
+    for (const runs of [[run('success', { event })], []])
+      expect(proveWorkflows({ acceptance, workflows: [FLOW], runs, heads: [HEAD] })).toBe(acceptance)
   }
 })
 
