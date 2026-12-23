@@ -629,7 +629,7 @@ export const StepAnswerBody = z.object({ run: z.number().int().positive() }).met
  * `cwd` is the directory the call ran in: the lead whose worktree holds it waited. What refused the window is optional
  * (absent or null: not reported): `step` is the step that refused (null when none did), `head` the sha the window was for,
  * `allowRed` and `noCi` how the call was made, `enteredGreen` whether that head had green CI when it entered,
- * `ci` why it merged without CI on that head: the repo's `merge-disjoint` rule, or its tree proven on top of the land ahead.
+ * `ci` why it merged without CI on that head: the repo's `merge-disjoint` rule, its tree proven on top of the land ahead, or by the run of its batch's top.
  */
 export const MergeWindow = z
   .object({
@@ -644,6 +644,6 @@ export const MergeWindow = z
     allowRed: z.boolean().nullish(),
     noCi: z.boolean().nullish(),
     enteredGreen: z.boolean().nullish(),
-    ci: z.enum(['skipped-disjoint', 'proven-tree', 'step-hosts']).nullish(),
+    ci: z.enum(['skipped-disjoint', 'proven-tree', 'batch-tree', 'step-hosts']).nullish(),
   })
   .meta({ id: 'MergeWindow' })

@@ -270,6 +270,16 @@ export function waitersAhead(dir: string, entry: string): { ahead: string[] } | 
   return found ? { ahead } : { failed: `our entry ${entry} is gone from ${dir}` }
 }
 
+/** Whether the entry `name` of the line in `dir` is there and its process still runs; nothing is removed. */
+export function entryAlive(dir: string, name: string): boolean {
+  try {
+    const identity = parseIdentity(readFileSync(join(dir, name), 'utf8'))
+    return identity !== undefined && identityAlive(identity)
+  } catch {
+    return false
+  }
+}
+
 function removeStaleTmp(path: string): void {
   try {
     if (Date.now() - statSync(path).mtimeMs >= STALE_TMP_MS) rmSync(path, { force: true })

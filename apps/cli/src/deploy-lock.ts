@@ -41,7 +41,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * so leads rebase, wait for CI and merge one at a time instead of rebasing against each other's merges forever. It waits
  * up to `FACTORY_MERGE_LOCK_WAIT_MS` (90 min) from the last time the line ahead moved, and is a queue: each waiter leaves a
  * entry in `<project>.merge.queue` naming when it asked, and only the oldest live entry takes the lock, so nobody
- * overtakes; one that waited says when it got the window. What the caller read before the wait may be stale by then, so
+ * overtakes, but a batch of lands in one line may pass the older entries that are not in it, once (NL89); one that waited says when it got the window. What the caller read before the wait may be stale by then, so
  * the command reads the head itself. A lock names its holder by pid and start time, so a pid the system gave to another process is a dead holder.
  * A finished merge-lock call is also reported to the server (`POST /merge-windows`:
  * when it asked, when it got the window, when it gave it back), after the command and the release, best effort: a server
@@ -78,8 +78,12 @@ export interface WindowFacts {
   allowRed: boolean
   noCi: boolean
   enteredGreen: boolean
-  /** `skipped-disjoint`: merged without CI on the head; `proven-tree`: its tree was proven on top of the land ahead; `step-hosts`: its tree passed the project's `checks.offMini` steps while CI queued */
-  ci?: 'skipped-disjoint' | 'proven-tree' | 'step-hosts'
+  /**
+   * `skipped-disjoint`: merged without CI on the head; `proven-tree`: its own run on top of the lands ahead proved its
+   * tree; `batch-tree`: the run of the top of its batch did, so it had none (NL89); `step-hosts`: its tree passed the
+   * project's `checks.offMini` steps while CI queued
+   */
+  ci?: 'skipped-disjoint' | 'proven-tree' | 'batch-tree' | 'step-hosts'
 }
 
 /** What a body run under a lock sees: the signal that asked it to stop, and the child that signal is passed on to. */
@@ -206,7 +210,7 @@ async function holdAndRun(
     io.err(`factory: ${kind} lock for ${input.project}: ${why}; not running\n`)
     return EX_TEMPFAIL
   }
-  // The merge window is a line: a waiter's entry names when it asked, and only the oldest live entry may take the lock.
+  // The merge window is a line: a waiter's entry names when it asked, and only the oldest live entry may take the lock (a batch's members may pass the older entries that are not in it, once: lineOf).
   const line = kind === 'merge' ? join(dir, `${input.project}${MERGE_QUEUE_SUFFIX}`) : undefined
   let entry: string | undefined
   let view: Line | undefined
@@ -237,6 +241,9 @@ async function holdAndRun(
         if ('failed' in waiting) return refuse(waiting.failed)
         ahead = waiting.ahead
       }
+      // the entries older than this one, for the line's view; `ahead` is whom it waits for, which a batch reorders
+      const older = ahead
+      if (view) ahead = view.order(ahead)
       if (ahead.length === 0) {
         const outcome = tryTake(lock)
         if (outcome === 'taken') {
@@ -279,9 +286,9 @@ async function holdAndRun(
         return EX_TEMPFAIL
       }
       if (view) {
-        view.ahead = ahead
+        view.ahead = older
         const holding = lockPid(lock)
-        view.held = holding !== undefined && holding === Number(ahead[0]?.split('-')[1])
+        view.held = holding !== undefined && older.some((other) => holding === Number(other.split('-')[1]))
       }
       const ended = await input.whileWaiting?.(view)
       if (ended !== undefined) return ended
