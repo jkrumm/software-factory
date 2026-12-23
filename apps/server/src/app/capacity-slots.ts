@@ -396,12 +396,14 @@ export async function touchSlot(
     const rows = all.filter((row) => !away(row))
     const holders = rows.filter((row) => row.slot !== null && (row.leasedUntil?.getTime() ?? 0) >= now.getTime())
     const waiting = rows.filter((row) => row.slot === null && row.seenAt.getTime() >= now.getTime() - WAITER_TTL_MS)
+    const owner = ownerIn(projects, input.cwd)
     const window =
       input.landing === 'window' &&
       windowStepOf({
         id: input.id,
-        project: ownerIn(projects, input.cwd)?.name,
-        held: heldWindows,
+        project: owner?.name,
+        // `factory land` names the lock from project.yaml's `name`, which may differ from the stored name
+        held: heldWindows?.has(owner?.project.name ?? '') ? new Set([...heldWindows, owner?.name ?? '']) : heldWindows,
         rows: all.filter(alive),
         projectOf: (row) => ownerIn(projects, row.cwd ?? undefined)?.name,
       })
@@ -538,7 +540,6 @@ export async function touchSlot(
       : trip?.tripped
         ? `the mini's load gate holds a step: ${describeTrip(trip, deps.loadCeiling)}`
         : `the mini's load gate holds a step: the load now ${loadNow === null ? 'is unread' : Math.round(loadNow * 10) / 10}${freshOnMini === 0 ? '' : ` plus ${freshOnMini} steps started in the last minute`} is over ${deps.loadCeiling}`
-    const owner = ownerIn(projects, input.cwd)
     // Per host: how its step runs there, or why this one stays off it. None at all when the caller cannot leave the mini.
     // `trial`: the project did not declare the step remote and it has not yet shown two green runs off the mini
     type Option = { host: StepHostDep; name: string; step: RemoteStepSpec; trial: boolean }
