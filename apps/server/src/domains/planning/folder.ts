@@ -45,7 +45,9 @@ export function knownBlobs(
   initiatives: readonly InitiativeRecord[] = [],
 ): Map<string, string> {
   return new Map([
-    ...initiatives.filter((one) => !one.parseError).map((one) => [`${ROADMAP_FOLDER}/${one.slug}.md`, one.blob] as const),
+    ...initiatives
+      .filter((one) => !one.parseError)
+      .map((one) => [`${ROADMAP_FOLDER}/${one.slug}.md`, one.blob] as const),
     // a plan stored before its title or `about` was is read again once
     ...plans
       .filter((plan) => !plan.parseError && plan.title !== null && plan.about !== null)

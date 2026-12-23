@@ -8,7 +8,6 @@ import {
   GATE_ANSWERERS,
   GATE_KINDS,
   PLAN_EVENT_KINDS,
-  type InitiativeRecord,
   type PlanningGate,
   type PlanRowRecord,
 } from '../../domains/planning/plan-tables.ts'
