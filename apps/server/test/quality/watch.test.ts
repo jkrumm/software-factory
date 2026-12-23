@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { deploys, isInert } from '../../src/domains/quality/evidence.ts'
+import { ciStateOf, deploys, isInert } from '../../src/domains/quality/evidence.ts'
 import { globMatches } from '../../src/kernel/glob.ts'
 import {
   type AlertState,
@@ -170,6 +170,38 @@ test('CI still running is blocked (neither a pass nor a regression) until an hou
   expect(late.blocked).toBeUndefined()
   expect(late).toMatchObject({ ok: false, detail: expect.stringContaining('CI did not finish') })
   expect(outcomeOf([late])).toBe('red')
+})
+
+const line = (name: string, status: string, conclusion: string | null = null) => ({
+  name,
+  status,
+  conclusion,
+  url: null,
+})
+
+test('checks only queued for a runner are blocked for four hours after the merge, then red with the runner text', () => {
+  const queued = ciStateOf([line('a', 'completed', 'success'), line('b', 'queued', null)])
+  expect(queued).toMatchObject({ status: 'running', queued: true })
+  expect(ciCheck(queued, when(minutesAfter(61)))).toMatchObject({ ok: false, blocked: true })
+  expect(outcomeOf([ciCheck(queued, when(minutesAfter(61)))])).toBe('blocked')
+  const late = ciCheck(queued, when(minutesAfter(241)))
+  expect(late).toMatchObject({ ok: false, detail: expect.stringContaining('never got a runner') })
+  expect(late.blocked).toBeUndefined()
+  expect(outcomeOf([late])).toBe('red')
+})
+
+test('a check in progress keeps the hour, even with others queued; a pending commit status keeps it too', () => {
+  const mixed = ciStateOf([line('a', 'in_progress', null), line('b', 'queued', null)])
+  expect(mixed.queued).toBeUndefined()
+  expect(ciCheck(mixed, when(minutesAfter(61)))).toMatchObject({
+    ok: false,
+    detail: expect.stringContaining('CI did not finish'),
+  })
+  expect(outcomeOf([ciCheck(mixed, when(minutesAfter(61)))])).toBe('red')
+  const pending = ciStateOf([line('a', 'pending', null)])
+  expect(pending.queued).toBeUndefined()
+  expect(ciCheck(pending, when(minutesAfter(61))).blocked).toBeUndefined()
+  expect(outcomeOf([ciCheck(pending, when(minutesAfter(61)))])).toBe('red')
 })
 
 test('no CI run is blocked for ten minutes after the merge, then passes: the repo may have none', () => {
