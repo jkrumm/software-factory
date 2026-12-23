@@ -47,7 +47,7 @@ async function filedIssue(stores: PlanningStores, id: IssueId): Promise<Filed | 
  * `issue cancel --by` does. A bump a lead has started stays. Returns the Issues it cancelled.
  */
 export function replaceOlderBumps(
-  deps: PlanningDeps & { uow: UnitOfWork<PlanningStores & { leads: LeadStore }> },
+  deps: Omit<PlanningDeps, 'uow'> & { uow: UnitOfWork<PlanningStores & { leads: LeadStore }> },
   by: IssueId,
 ): Promise<Result<IssueId[], IssueWriteError | PlanningError | PortError>> {
   return deps.uow.run<IssueId[], IssueWriteError | PlanningError>(async (stores) => {

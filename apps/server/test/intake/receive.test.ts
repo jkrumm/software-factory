@@ -3245,7 +3245,7 @@ describe("a release's bump signals", () => {
     ])
   })
 
-  test("a bump the owner noted stays", async () => {
+  test('a bump the owner noted stays', async () => {
     const noted = await file('3.44.0')
     await send(noted, 'noted', { kind: 'noted', payload: { text: 'keep the old look' }, actor: 'owner' })
     const newer = await file('3.45.0')
