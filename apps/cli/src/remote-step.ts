@@ -512,6 +512,70 @@ export function remoteUrl(command: readonly string[]): string | null {
   return null
 }
 
+const ASSIGNMENT = /^([A-Za-z_]\w*)=(.*)$/s
+const SHELL_PROGRAM = /(^|\/)(sh|bash|zsh)$/
+/** Anything a shell would do more with than split words: such a line is not read as one make call. */
+const SHELL_SYNTAX = /[;|&<>$`'"\\()\n]/
+
+/**
+ * The one `make` call a command is, past an `env A=b` prefix and a plain `sh -c` line (how the test-slot hook wraps a
+ * typed command), with the variables set in front of it. Null: it is something else.
+ */
+function makeCommandOf(command: readonly string[]): { args: string[]; env: Record<string, string> } | null {
+  const env: Record<string, string> = {}
+  const assign = (words: string[]): string[] => {
+    let i = 0
+    for (let match = ASSIGNMENT.exec(words[0] ?? ''); match; match = ASSIGNMENT.exec(words[++i] ?? ''))
+      env[match[1] as string] = match[2] as string
+    return words.slice(i)
+  }
+  let words = [...command]
+  if (words[0] === 'env') words = assign(words.slice(1))
+  const [shell = '', flag, line] = words
+  if (SHELL_PROGRAM.test(shell) && flag === '-c' && words.length === 3 && line && !SHELL_SYNTAX.test(line))
+    words = assign(line.trim().split(/\s+/))
+  const [program, ...args] = words
+  return program === 'make' && args.every((word) => !word.startsWith('-')) ? { args, env } : null
+}
+
+/** A recipe line that only prints: a URL in it is text, not a host the step reaches. */
+const PRINT_LINE = /^\s*(echo|printf)\s/
+/** A shell variable in a recipe, filled from the environment the step would run with. */
+const SHELL_VARIABLE = /\$\{?([A-Za-z_]\w*)\}?/g
+const DRY_RUN_MS = 10_000
+
+/**
+ * The URL of another host a `make` call reaches without naming it: from the Makefile or the environment. Read off
+ * `make -n`, with `true` as make's shell so that nothing runs (make runs a `$(MAKE)` line even in a dry run). Null: it
+ * reaches none, is no make call, or make cannot say.
+ */
+export async function makeRemoteUrl(
+  command: readonly string[],
+  cwd: string,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<string | null> {
+  const call = makeCommandOf(command)
+  if (call === null) return null
+  const runEnv = { ...env, ...call.env }
+  try {
+    const dry = Bun.spawn(['make', '-n', 'SHELL=/usr/bin/true', ...call.args], {
+      cwd,
+      env: runEnv,
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'ignore',
+      timeout: DRY_RUN_MS,
+    })
+    const lines = (await new Response(dry.stdout).text())
+      .split('\n')
+      .filter((line) => !PRINT_LINE.test(line))
+      .map((line) => line.replace(SHELL_VARIABLE, (text, name: string) => runEnv[name] ?? text))
+    return remoteUrl(lines)
+  } catch {
+    return null
+  }
+}
+
 /**
  * What separates the words inside one argument: a shell line given to `sh -c`, `--out=<path>`, a `PATH`-like list. `(`
  * does, so a path that opens a `$(` is found.
