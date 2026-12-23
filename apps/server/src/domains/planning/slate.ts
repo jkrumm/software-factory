@@ -1,11 +1,12 @@
 import type { IssueId } from '../../kernel/ids.ts'
+import type { LaterSince } from '../../kernel/plan-later.ts'
 import { type PlanStatus, planStatus, STATUS_AFTER } from '../../kernel/plan-status.ts'
 import { type Edge, holds } from './chain.ts'
 import type { PlanEvent } from './plan-tables.ts'
 
 /**
  * The slate: every plan's status and the one rank order across all repos, both the fold of `plan_events`, oldest first.
- * Neither is a field of a plan or of its `plan.md`.
+ * Neither is a field of a plan or of its `plan.md`, but a plan in phase later (`kernel/plan-later.ts`) reads `later`.
  */
 
 export { planStatus, type PlanStatus }
@@ -23,7 +24,7 @@ const placed = (order: readonly string[], { plan, above }: Placement): string[] 
   return rest
 }
 
-/** The ranked plans, first first; a shelved, closed or removed one keeps its place here and gets no number (`slateOf`). */
+/** The ranked plans, first first; a later, shelved, closed or removed one keeps its place here and gets no number (`slateOf`). */
 export const rankOrder = (events: readonly Pick<PlanEvent, 'kind' | 'plan' | 'above'>[]): string[] =>
   events.reduce<string[]>((order, event) => (event.kind === 'ranked' ? placed(order, event) : order), [])
 
@@ -47,7 +48,7 @@ export function placements(order: readonly string[], plan: string, to: RankTarge
 export interface SlateEntry {
   plan: string
   status: PlanStatus
-  /** 1 is first; null: never ranked, or shelved or closed and so out of the count */
+  /** 1 is first; null: never ranked, or later, shelved or closed and so out of the count */
   rank: number | null
 }
 
@@ -55,8 +56,11 @@ export interface SlateEntry {
 export function slateOf(
   plans: readonly string[],
   events: readonly Pick<PlanEvent, 'kind' | 'plan' | 'above'>[],
+  later: LaterSince,
 ): SlateEntry[] {
-  const status = new Map(plans.map((plan) => [plan, planStatus(events.filter((event) => event.plan === plan))]))
+  const statusOf = (plan: string): PlanStatus =>
+    later.has(plan) ? 'later' : planStatus(events.filter((event) => event.plan === plan))
+  const status = new Map(plans.map((plan) => [plan, statusOf(plan)]))
   const counted = (plan: string) => status.get(plan) === 'active' || status.get(plan) === 'paused'
   const ranked = rankOrder(events).filter(counted)
   const rest = plans.filter((plan) => !ranked.includes(plan)).sort()

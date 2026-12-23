@@ -3,11 +3,13 @@ import { createApp } from '../../src/api/app.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { admissionPass, capacityFacts, queueView } from '../../src/app/capacity-admit.ts'
 import { fileIssue } from '../../src/app/issues.ts'
+import { laterPlansOf } from '../../src/app/plan-later.ts'
 import { rankPlan, setPlanStatus, type SlateVerb } from '../../src/app/planning-slate.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { placements, rankOrder, type RankTarget, slateOf } from '../../src/domains/planning/slate.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
+import { ok } from '../../src/kernel/result.ts'
 import { account, startWorld, value, type World } from './support.ts'
 
 /** The slate through its use cases, the real queue and Postgres. */
@@ -53,7 +55,8 @@ beforeEach(async () => {
 
 const store = () => postgresPlanningStore(world.db.sql)
 const events = () => store().planEvents()
-const slate = async () => slateOf(FIVE, await events())
+const slate = async () =>
+  slateOf(FIVE, await events(), value(await world.deps.uow.run(async (stores) => ok(await laterPlansOf(stores)))))
 const ranked = async () => (await slate()).flatMap((e) => (e.rank === null ? [] : [e.plan.slice('sample/'.length)]))
 
 const rank = async (plan: string, to: RankTarget) =>
@@ -111,7 +114,7 @@ describe('the rank order', () => {
     expect(await events()).toEqual(log)
     // and the folds read a log that holds an event twice the same way
     const twice = log.flatMap((event) => [event, event])
-    expect(slateOf(FIVE, twice)).toEqual(slateOf(FIVE, log))
+    expect(slateOf(FIVE, twice, new Map())).toEqual(slateOf(FIVE, log, new Map()))
     expect(placements(rankOrder(twice), 'sample/a', { kind: 'top' })).toEqual([])
   })
 
@@ -169,6 +172,25 @@ describe('a held plan', () => {
     expect(value(await capacityFacts(world.deps)).queued).toBe(0)
     expect(value(await admissionPass(world.deps)).admitted).toEqual([])
     expect(await stateOf(issue)).toBe('queued')
+  })
+
+  test('a later plan has no rank, whatever its events say, and the others renumber', async () => {
+    await rank('sample/a', { kind: 'top' })
+    await rank('sample/b', { kind: 'below', other: 'sample/a' })
+    const [plan] = await store().plans()
+    if (!plan) throw new Error('no plan is stored')
+    await store().savePlan({ ...plan, later: { when: 'the gate passes' }, blob: 'blob-2' })
+    expect((await slate()).map((e) => [e.plan, e.status, e.rank]).slice(0, 2)).toEqual([
+      ['sample/b', 'active', 1],
+      ['sample/a', 'later', null],
+    ])
+    expect(await rank('sample/a', { kind: 'top' })).toMatchObject({ status: 'later', rank: null, changed: false })
+    // its place is kept: the block gone, it stands where it stood
+    await store().savePlan({ ...plan, later: null, blob: 'blob-3' })
+    expect(await ranked()).toEqual(['a', 'b'])
+    // a close is final, with a block too
+    await store().savePlan({ ...plan, later: {}, blob: 'blob-4' })
+    expect(value(await set('close', 'sample/a'))).toMatchObject({ status: 'closed', rank: null })
   })
 
   test('a held plan whose folder is gone is still resumed', async () => {

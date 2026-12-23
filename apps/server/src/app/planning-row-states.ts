@@ -11,6 +11,8 @@ import type { PlanEvent, PlanRecord, PlanRowRecord } from '../domains/planning/p
 import { planStatus } from '../domains/planning/slate.ts'
 import type { StoredProject } from '../domains/planning/sync.ts'
 import type { IssueId } from '../kernel/ids.ts'
+import type { LaterSince } from '../kernel/plan-later.ts'
+import { laterPlansOf } from './plan-later.ts'
 import type { PlanningStores } from './planning-deps.ts'
 
 /** The plans as stored, and each row's state: what the planning pass files from and a row file's change is read against. */
@@ -107,18 +109,22 @@ function throughSplits(plans: ServedPlan[], splits: ReadonlyMap<string, string[]
   })
 }
 
-/** The folder rows nothing is filed for, with why: a broken row file, or a plan shelved or closed on the slate. */
-function blockedRows(plans: readonly ServedPlan[], events: readonly PlanEvent[]): Map<string, string> {
+/** The folder rows nothing is filed for, with why: a broken row file, or a plan later, shelved or closed on the slate. */
+function blockedRows(
+  plans: readonly ServedPlan[],
+  events: readonly PlanEvent[],
+  later: LaterSince,
+): Map<string, string> {
   return new Map(
     plans.flatMap(({ project, written }) =>
       written.flatMap(({ row, plan, error }) => {
         if (plan === null) return []
         const id = `${project}/${plan}`
-        const status = planStatus(events.filter((event) => event.plan === id))
+        const status = later.has(id) ? 'later' : planStatus(events.filter((event) => event.plan === id))
         const why =
           error !== null
             ? `broken row file: ${error}`
-            : status === 'shelved' || status === 'closed'
+            : status === 'later' || status === 'shelved' || status === 'closed'
               ? `plan ${id} is ${status}: its rows are not filed`
               : null
         return why === null ? [] : [[`${project}:${row.key}`, why] as const]
@@ -172,7 +178,7 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
     outcomes,
     closedAt,
     filedTexts,
-    blocked: blockedRows(plans, await stores.planning.planEvents()),
+    blocked: blockedRows(plans, await stores.planning.planEvents(), await laterPlansOf(stores)),
     merged: mergedRows(plans),
     now,
   })

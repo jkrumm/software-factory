@@ -12,10 +12,12 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { SlateEntry } from '../domains/planning/slate.ts'
 import { issueId } from '../kernel/ids.ts'
+import type { LaterSince } from '../kernel/plan-later.ts'
 import type { PlanEventKind } from '../kernel/plan-status.ts'
 import { readChain } from './chain.ts'
 import type { QueueReasons } from './flow.ts'
 import { costOfIssueAttempts } from './kpis-seats.ts'
+import { readLater } from './plan-later.ts'
 import { readFolderRows } from './plan-rows.ts'
 import { productOfStored, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -435,6 +437,7 @@ export function appetitesOf(plans: Reading['read']['plans']): Map<string, number
 export type SlateOf = (
   plans: readonly string[],
   events: readonly { kind: PlanEventKind; plan: string; above: string | null }[],
+  later: LaterSince,
 ) => SlateEntry[]
 
 /** The plans in play as the slate: each with its status, the ranked ones first in rank order. */
@@ -444,7 +447,7 @@ export async function readSlate(sql: SQL, found: Reading, slate: SlateOf): Promi
     const row = PlanEventRow.parse(raw)
     return { plan: row.plan_id, kind: row.kind as PlanEventKind, above: row.above }
   })
-  return slate(planIds(found), events)
+  return slate(planIds(found), events, await readLater(sql))
 }
 
 /** The slate as a table: one line per plan in rank order, the unranked after them. */
