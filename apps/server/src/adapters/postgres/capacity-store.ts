@@ -539,12 +539,12 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       const [row] = await tx`
         INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code,
            vcs_ref_head_revision, dirty, cwd, host, tree, disagreed, disagreement,
-           placement_fault, disagreed_with, phases, branch, command_key)
+           placement_fault, disagreed_with, phases, branch, command_key, red_trusted)
         VALUES (${c.at}, ${c.name}, ${c.repo}, ${c.peakRssMib}, ${c.cpuSeconds}, ${c.durationMs}, ${c.waitMs}, ${c.exitCode},
            ${c.commit ?? null}, ${c.dirty ?? null}, ${c.cwd}, ${c.host ?? null}, ${c.tree ?? null}, ${c.disagreed ?? null},
            ${c.disagreement === undefined ? null : JSON.stringify(c.disagreement)}::text::jsonb, ${c.placementFault ?? null},
            ${c.disagreedWith ?? null}, ${c.phases === undefined ? null : JSON.stringify(c.phases)}::text::jsonb, ${c.branch ?? null},
-           ${c.commandKey ?? null})
+           ${c.commandKey ?? null}, ${c.redTrusted ?? null})
         RETURNING id`
       const tests = c.tests ?? []
       if (tests.length === 0) return
@@ -733,6 +733,21 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           ...(r.image_revision === null ? {} : { imageRevision: r.image_revision }),
         }
       })
+    },
+
+    async redRecord({ name, host, since, limit }) {
+      // a run that only wrote files (`wrote`) was green off the mini: it judges no red
+      const rows: unknown[] = await tx`
+        SELECT at, disagreed FROM factory.step_costs
+        WHERE name = ${name} AND at >= ${since} AND disagreed IS NOT NULL
+          AND coalesce(disagreed_with, ${LEGACY_HOST}) = ${host} AND disagreement->'wrote' IS NULL
+        ORDER BY at DESC, id DESC
+        LIMIT ${limit}`
+      const judged = rows.map((raw) => z.object({ at: z.date(), disagreed: z.boolean() }).parse(raw))
+      const [count] = await tx`
+        SELECT count(*) AS n FROM factory.step_costs
+        WHERE name = ${name} AND at >= ${judged[0]?.at ?? since} AND host = ${host} AND red_trusted`
+      return { agreed: judged.map((r) => !r.disagreed), unconfirmed: z.object({ n: z.coerce.number() }).parse(count).n }
     },
 
     async hostSlowdowns(since, minSteps) {

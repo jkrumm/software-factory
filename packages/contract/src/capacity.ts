@@ -321,6 +321,9 @@ export const RETURN_PATH =
   /^(?!(?:.*\/)?(?:\.{1,2}|\.[Gg][Ii][Tt]|node_modules)(?:\/|$))[A-Za-z0-9._@+-]+(?:\/[A-Za-z0-9._@+-]+)*$/
 /** A variable a step names (`steps.<name>.vars`). */
 export const STEP_VAR = /^[A-Za-z_][A-Za-z0-9_]*$/
+/** Judged reds of one step on one host, all red on the mini too, before a red there is the answer (`redCounts`). */
+export const TRUST_AGREEMENTS = 8
+
 /** A name that looks like a secret's: such a variable never reaches a step host. */
 export const SECRET_NAME = /TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL/i
 
@@ -370,6 +373,11 @@ export const RemoteGrant = z
      * file, so a run that wrote files there is run again on the mini, which holds the step (`StepDisagreement.wrote`).
      */
     learned: z.boolean().optional(),
+    /**
+     * The last judged reds of this step on this host were all red on the mini too: a red there is the answer and is not
+     * run again (`kernel/remote-bench.ts` `redTrusted`); a red that looks like the host's own still is.
+     */
+    redCounts: z.boolean().optional(),
   })
   .meta({ id: 'RemoteGrant' })
 export type RemoteGrant = z.infer<typeof RemoteGrant>
@@ -578,9 +586,14 @@ export const StepCost = z
       .string()
       .regex(/^[0-9a-f]{40,64}$/)
       .optional(),
-    /** a run on the mini that confirmed a red off the mini as green: the step was red on a step host, green here */
+    /** off the mini: the red was the answer by the grant's `redCounts`, and no run on the mini followed */
+    redTrusted: z.boolean().optional(),
+    /**
+     * a run on the mini that judged a red off the mini. true: green here, the step was red on a step host. false: red
+     * here too (the record `redCounts` is read from)
+     */
     disagreed: z.boolean().optional(),
-    /** with `disagreed`: the step host it was red on; absent (an older CLI): `vps` */
+    /** with `disagreed` (true or false): the step host it was red on; absent (an older CLI): `vps` */
     disagreedWith: StepHost.optional(),
     /** with `disagreed`: what the red run off the mini failed on */
     disagreement: StepDisagreement.optional(),

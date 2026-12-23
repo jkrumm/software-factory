@@ -330,7 +330,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
-| `factory slot run [--quick \| --off-mini] [--again] [--name <label>] -- <cmd>` | run &lt;cmd> in one of the host's test slots; a call already green on the same tree answers at once, --again runs it (exit 75: no slot in time; a server that is down is waited for, then a host-local slot); --quick: a run of a few test files skips that line in a one-place lane and is stopped after 2 min (exit 124). The failed tests of a repo's red runs: factory read test-failures --repo &lt;name>. A typecheck, lint, build or pack test is a step too: slot each standalone command separately, as --name '&lt;project> static' -- bun run lint, so its size is learned. Run a make target that takes its own slots directly, without wrapping it |
+| `factory slot run [--quick \| --off-mini] [--again] [--confirm] [--name <label>] -- <cmd>` | run &lt;cmd> in one of the host's test slots; a call already green on the same tree answers at once, --again runs it; a red off the mini is run again on it unless that step's reds there have proven true, --confirm runs it anyway (exit 75: no slot in time; a server that is down is waited for, then a host-local slot); --quick: a run of a few test files skips that line in a one-place lane and is stopped after 2 min (exit 124). The failed tests of a repo's red runs: factory read test-failures --repo &lt;name>. A typecheck, lint, build or pack test is a step too: slot each standalone command separately, as --name '&lt;project> static' -- bun run lint, so its size is learned. Run a make target that takes its own slots directly, without wrapping it |
 
 ## team
 

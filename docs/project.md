@@ -139,7 +139,7 @@ factory never edits another repo's file. The server also serves the schema it pa
   is what such a condition tests instead of `$(CI)`. A step on the mini keeps
   the caller's environment, where a lead has no `CI`. A step that compares screenshots or times an animation against
   figures taken on the mini names `platforms: [linux/arm64]` alone (with its `dockerfile`): an amd64 host then never takes
-  it, and a host of the mini's architecture still may. A red on the step host is run again on the mini before anyone sees it; a green there keeps the
+  it, and a host of the mini's architecture still may. A red on the step host is run again on the mini before anyone sees it, unless the step's last 8 judged reds there were red on the mini too (`operations.md` "Trusted red"; `slot run --confirm` runs it anyway); a green there keeps the
   step home for a hold of 1 hour that doubles with each repeat, up to 7 days. Which host it ran on, its wait and its cost are in Capacity's "Steps by host".
   `docs/architecture.md` "Steps off the mini". A run under another label that names one step among its words (by its name or
   its `make` target) counts as that step, and takes its needs and `remote: false` but never its `remote: true` (a `make <target>` call is judged as above).

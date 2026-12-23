@@ -8,6 +8,7 @@ import {
   benchWords,
   MAX_BENCH_MS,
   NO_BENCH,
+  redTrusted,
 } from '../../src/kernel/remote-bench.ts'
 import {
   aboveP99,
@@ -128,5 +129,22 @@ describe('the pressure line from the baseline', () => {
   test('the line never passes the old flat ten', () => {
     expect(aboveP99(30)).toBe(MAX_PRESSURE_PCT)
     expect(pressureThreshold({ ...day, ioP99: 40 }).io).toBe(MAX_PRESSURE_PCT)
+  })
+})
+
+describe('when a red on a step host is the answer', () => {
+  const agreeing = (n: number) => Array.from({ length: n }, () => true)
+
+  test('seven agreements confirm, eight trust, a disagreement ends it until eight new ones', () => {
+    expect(redTrusted({ agreed: agreeing(7), unconfirmed: 0 })).toBe(false)
+    expect(redTrusted({ agreed: agreeing(8), unconfirmed: 0 })).toBe(true)
+    expect(redTrusted({ agreed: [false, ...agreeing(7)], unconfirmed: 0 })).toBe(false)
+    expect(redTrusted({ agreed: [...agreeing(7), false], unconfirmed: 0 })).toBe(false)
+    expect(redTrusted({ agreed: [...agreeing(8), false], unconfirmed: 0 })).toBe(true)
+  })
+
+  test('every tenth trusted red is confirmed', () => {
+    expect(redTrusted({ agreed: agreeing(8), unconfirmed: 8 })).toBe(true)
+    expect(redTrusted({ agreed: agreeing(8), unconfirmed: 9 })).toBe(false)
   })
 })

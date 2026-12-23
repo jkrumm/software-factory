@@ -484,6 +484,21 @@ export function offlineLine(output: readonly string[]): string | null {
   return line === undefined ? null : line.slice(0, 600)
 }
 
+/** Exit codes a host gives a step it failed itself: docker (125) and the kill at the memory ceiling (137). */
+const HOSTS_OWN_EXITS = new Set([125, 137])
+
+/**
+ * Whether a red off the mini looks like the host's fault (offline, a full disk, out of memory, docker): such a red is run
+ * again on the mini however often the host's reds have proven true, and a red there too teaches no trust.
+ */
+export const looksLikeHostsRed = (run: {
+  exitCode: number
+  output: readonly string[]
+  full?: boolean
+  oomKilled?: boolean
+}): boolean =>
+  HOSTS_OWN_EXITS.has(run.exitCode) || run.oomKilled === true || ranOutOfDisk(run) || offlineLine(run.output) !== null
+
 /**
  * What the red of a step run off the mini records. A step the project did not declare remote, in a container with no
  * network, that could not look up a name needs one: its record names no test or file (they say nothing about the step,

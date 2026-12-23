@@ -25,6 +25,7 @@ let repo: string
 let asked: ReturnType<typeof SlotBody.parse>[]
 let costs: StepCost[]
 let server: ReturnType<typeof Bun.serve>
+let redCounts: boolean
 
 const executable = (path: string, script: string) => {
   writeFileSync(path, `#!/bin/sh\n${script}\n`)
@@ -69,6 +70,7 @@ exit "$STEP_EXIT"`,
   git('commit', '-qm', 'base')
   asked = []
   costs = []
+  redCounts = false
   server = Bun.serve({
     port: 0,
     async fetch(request) {
@@ -91,6 +93,7 @@ exit "$STEP_EXIT"`,
         network: false,
         memoryMib: 1024,
         cores: 2,
+        ...(redCounts ? { redCounts: true } : {}),
       }
       return Response.json({
         id: 'c',
@@ -117,8 +120,9 @@ async function slotRun(
   command: string[],
   step: { exit: number; output: string; touch?: string } = { exit: 0, output: '' },
   extraEnv: Record<string, string> = {},
+  flags: readonly string[] = [],
 ) {
-  const proc = Bun.spawn(['bun', CLI, 'slot', 'run', '--name', 'layout-fast', '--', ...command], {
+  const proc = Bun.spawn(['bun', CLI, 'slot', 'run', ...flags, '--name', 'layout-fast', '--', ...command], {
     cwd: repo,
     env: {
       PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
@@ -348,6 +352,44 @@ describe('where factory slot run runs a command', () => {
       { exitCode: 0, disagreed: true, disagreement: { tests: [], imageRevision: STEP_IMAGE_REVISION } },
     ])
     expect(onMini()[0]?.placementFault).toBeUndefined()
+  })
+
+  test('a red on the mini too is recorded as an agreement', async () => {
+    writeFileSync(join(repo, 'step.sh'), 'exit 3\n')
+    const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: '(fail) a test' })
+    expect(run.exitCode).toBe(3)
+    expect(onMini()).toMatchObject([{ exitCode: 3, disagreed: false, disagreedWith: 'vps' }])
+  })
+
+  test('a red whose host is trusted is the answer, with no run on the mini', async () => {
+    redCounts = true
+    const run = await slotRun(['sh', 'step.sh'], { exit: 3, output: '(fail) a test' })
+    expect(run.exitCode).toBe(3)
+    expect(run.stderr).toContain('is not run again')
+    expect(costs).toMatchObject([{ host: 'vps', exitCode: 3, redTrusted: true }])
+    expect(costs).toHaveLength(1)
+  })
+
+  test.each([
+    { flags: ['--confirm'], env: {} as Record<string, string> },
+    { flags: [], env: { FACTORY_SLOT_CONFIRM: '1' } as Record<string, string> },
+  ])('a trusted red is still confirmed when the caller asks ($flags$env)', async ({ flags, env }) => {
+    redCounts = true
+    const run = await slotRun(['sh', 'step.sh'], { exit: 3, output: '(fail) a test' }, env, flags)
+    expect(run.exitCode).toBe(0)
+    expect(run.stderr).toContain('to confirm')
+  })
+
+  test.each([
+    { exit: 1, output: 'curl: (6) Could not resolve host: example.com' },
+    { exit: 137, output: 'killed' },
+    { exit: 125, output: 'docker: error' },
+  ])("a trusted host's red that looks like its own fault (exit $exit) is run again", async (step) => {
+    redCounts = true
+    const run = await slotRun(['sh', 'step.sh'], step)
+    expect(run.exitCode).toBe(0)
+    expect(costs.some((cost) => cost.redTrusted === true)).toBe(false)
+    expect(onMini()).toHaveLength(1)
   })
 
   test('a red off the mini, then a green run on a tree that changed since the red, is no disagreement', async () => {
