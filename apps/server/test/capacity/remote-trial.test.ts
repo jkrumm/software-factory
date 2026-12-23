@@ -109,6 +109,7 @@ describe('a red on one branch', () => {
     expect(standingOf({ declared: false, events, now: AT, branch: 'factory/a' }).state).toBe('benched')
     expect(standingOf({ declared: false, events, now: AT, branch: 'factory/b' }).state).toBe('proven')
     expect(heldFor([red(-2 * 3_600_000, 'factory/a')], 'factory/a')).toBe(false)
+    expect(standingOf({ declared: false, events, now: AT, branch: null }).state).toBe('proven')
   })
 
   test('a second branch within a week holds the step, on whichever host it was red', () => {

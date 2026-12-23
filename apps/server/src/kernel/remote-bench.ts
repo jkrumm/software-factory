@@ -154,12 +154,13 @@ function scopedOf(events: readonly LedgerEvent[]): (LedgerEvent & { branchOnly: 
 }
 
 /**
- * The bench of one host for a run on `branch` (undefined: the caller names none, so any branch's hold counts): the
+ * The bench of one host for a run on `branch` (undefined: the caller names none, so any branch's hold counts; null:
+ * the repo-wide chain alone, for a question about other runs): the
  * repo-wide chain, or the hold a branch's own red set, whichever ends later. `branch` on the answer: it is such a hold.
  */
 export function hostBenchOf(
   events: readonly LedgerEvent[],
-  input: { host: string; branch?: string | undefined; now: Date },
+  input: { host: string; branch?: string | null | undefined; now: Date },
 ): BenchState & { branch?: string } {
   const here = scopedOf(events).filter((e) => e.host === input.host)
   const wide = benchOf(here)
@@ -241,7 +242,7 @@ export function standingOf(input: {
   declared: boolean
   events: readonly LedgerEvent[]
   now: Date
-  branch?: string | undefined
+  branch?: string | null | undefined
 }): {
   state: StepState
   why: string

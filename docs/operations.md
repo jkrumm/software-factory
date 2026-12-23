@@ -329,7 +329,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `placement_fault`, never `disagreed`.
 - **Trial** (`kernel/remote-bench.ts` `standingOf`, issue 4653): a step of an admitted project (named in `project.yaml` or not: a step it does not name has no declared need, except `browser` where another of its steps has one: the factory's image has no browser, so it stays on the mini) whose needs hold none of `mac`, `apple`,
   `secrets`, `services` and whose `project.yaml` entry does not say `remote: false` may try a step host without declaring `remote: true`. It is
-  *proven* with two green runs off the mini since its last disagreement (a declared step is proven by its word). Until then it is *on trial*:
+  *proven* with two green runs off the mini since its last repo-wide disagreement (a declared step is proven by its word). Until then it is *on trial*:
   it goes off the mini only while the mini makes it wait (never to a free mini slot), to a host with nothing else running, and not while a proven
   step waits in the mini's line. A red off the mini reruns on the mini and benches as below; a learned step with three repo-wide disagreements within a
   week (**Bench**, below) is *mini-only* for 30 days (any host), and a signal to the repo names the failing test (else the command and the end of its output).

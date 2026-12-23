@@ -780,7 +780,8 @@ export async function touchSlot(
         if (!other || !step || stayReason({ key, kind, step, pinnedHere: false }) !== null) continue
         // one that no host admits its project to, or that a bench or hold keeps off, would not take the host either
         if (!hosts.some((host) => host.projects.includes(other.name))) continue
-        const standing = standingOf({ declared: step.remote === true, events: await ledgerOf(key), now })
+        // a waiter's row holds no branch: one branch's hold says nothing of it
+        const standing = standingOf({ declared: step.remote === true, events: await ledgerOf(key), now, branch: null })
         if (standing.state === 'proven') return true
       }
       return false
