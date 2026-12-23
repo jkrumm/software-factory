@@ -147,10 +147,15 @@ function parkedBy(
     path.delete(id)
     return ends.length > 0 && ends.every(Boolean)
   }
-  /** a blocker: open and not stale itself; a closed one and one already on the path (a cycle) are not */
+  /**
+   * A blocker that moves: open and not stale itself. A closed one and one already on the path (a cycle) do not, nor a
+   * queued one whose hold is unread.
+   */
   const moving = (id: string, path: Set<string>): boolean => {
     const issue = issues.get(id)
-    return issue !== undefined && !path.has(id) && !isStale(issue, () => parked(id, path))
+    if (issue === undefined || path.has(id)) return false
+    if (!facts.queueRead && (issue.state === 'queued' || issue.state === 'settling')) return false
+    return !isStale(issue, () => parked(id, path))
   }
   return (id) => parked(id, new Set())
 }

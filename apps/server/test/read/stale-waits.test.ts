@@ -218,6 +218,18 @@ describe('staleWaitsOf', () => {
     expect(model.parked.byKind).toEqual([{ kind: 'dependency', count: 1 }])
   })
 
+  test('a queued blocker whose hold is unread parks nothing', () => {
+    const blocker = held('chain', 200)
+    const behind = waiting('dependency', 100)
+    const model = staleWaitsOf(
+      facts([blocker, behind], {
+        queueRead: false,
+        waits: new Map([[behind.id, dependsOn(blocker.id)]]),
+      }),
+    )
+    expect(model.entries.map((e) => e.issue)).toContain(behind.id)
+  })
+
   test('a chain ending in an undated review, a broken edge or an unfiled row counts', () => {
     const review = waiting('external', 100)
     const drainedRoot = held('drain', 100, 'weatherorb')
