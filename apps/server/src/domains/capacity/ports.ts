@@ -82,6 +82,17 @@ export interface CapacityStore {
   slotHolds(since: Date): Promise<SlotHold[]>
   /** appends one finished step to the cost ledger */
   recordStepCost(cost: StepCostRow): Promise<void>
+  /** the newest run of this step from this directory since `since`, whatever it ran and however it ended; null: none */
+  latestRun(input: { name: string; cwd: string; since: Date }): Promise<{
+    id: number
+    at: Date
+    exitCode: number
+    host: StepHost | null
+    tree: string | null
+    commandKey: string | null
+  } | null>
+  /** appends one call answered by the run `run` instead of running; false: no such run */
+  recordStepAnswer(run: number, at: Date): Promise<boolean>
   /** appends one finished wait for a slot */
   recordSlotWait(wait: SlotWaitRow): Promise<void>
   /** appends one finished `factory merge-lock` call: its wait and its hold */
@@ -213,6 +224,8 @@ export interface StepRun {
 
 /** One row of the cost ledger (`factory.step_costs`). */
 export interface StepCostRow {
+  /** which command ran, hashed; with `tree` what a later call is answered by */
+  commandKey?: string | undefined
   /** a `--quick` run (no slot, no grant) */
   quick?: boolean | undefined
   at: Date

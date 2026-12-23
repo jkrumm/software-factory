@@ -39,6 +39,8 @@ async function routes(): Promise<{ method: string; route: string }[]> {
     { method: 'PUT', route: '/slots/:id' },
     { method: 'DELETE', route: '/slots/:id' },
     { method: 'POST', route: '/slots/:id/cost' },
+    { method: 'POST', route: '/slots/green' },
+    { method: 'POST', route: '/slots/answered' },
     { method: 'POST', route: '/merge-windows' },
   ]
 }

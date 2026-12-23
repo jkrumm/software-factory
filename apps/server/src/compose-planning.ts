@@ -26,7 +26,15 @@ import { readSpend } from './adapters/leads/spend.ts'
 import { type AwayDeps, endAway, getAway, setAway } from './app/away.ts'
 import { getQueueStates, setProjectPrio, setQueueState, switchesFor } from './app/capacity-queue.ts'
 import { hostMergeLine } from './adapters/selfwatch/merge-line.ts'
-import { giveSlotBack, recordMergeWindow, recordStepCost, type SignalFiler, touchSlot } from './app/capacity-slots.ts'
+import {
+  giveSlotBack,
+  greenStep,
+  recordMergeWindow,
+  recordStepAnswer,
+  recordStepCost,
+  type SignalFiler,
+  touchSlot,
+} from './app/capacity-slots.ts'
 import { accountsView, clearAccountMode, setAccountMode } from './app/accounts-view.ts'
 import { capacityState, refreshState } from './app/capacity-view.ts'
 import {
@@ -288,6 +296,8 @@ export function composePlanning(input: {
       },
       touchSlot: (request) => touchSlot(slots, request),
       giveSlotBack: (id) => giveSlotBack(writes, id),
+      greenStep: (input) => greenStep(writes, input),
+      recordStepAnswer: (run) => recordStepAnswer(writes, run),
       recordStepCost: ({ diskFullOn, ...cost }) => {
         // a step found that host's disk full: its retention runs now, not at the next hour
         slots.remote.find((entry) => entry.name === diskFullOn)?.probe.trim?.()
