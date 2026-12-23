@@ -183,7 +183,7 @@ test('an older workflow’s raise_decision is a timed wait and no Decision; the 
     { match: 'zxcvb', answer: answerOf('raise_decision', { decision: { question: 'Wait or drop?' } }) },
   ])
   const waits: number[] = []
-  for (let rung = 0; rung < 5; rung++) {
+  for (let rung = 0; rung < 3; rung++) {
     expect((await runLoop(lab, 'steward')).summary).toContain('deferred 1')
     expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'timer' })
     expect((await eventsOf(lab, issue)).slice(-1)).toEqual([{ kind: 'deferred', actor: 'steward' }])
@@ -192,7 +192,7 @@ test('an older workflow’s raise_decision is a timed wait and no Decision; the 
     expect(await state(lab, issue)).toMatchObject({ state: 'working' })
     await block(lab, issue, 'the vendor release zxcvb is not out')
   }
-  expect(waits).toEqual([1, 2, 4, 8, 12])
+  expect(waits).toEqual([1, 6, 12])
   expect(await askedEvents(issue)).toEqual([])
 
   expect((await runLoop(lab, 'steward')).summary).toContain('dropped 1')
@@ -206,7 +206,7 @@ test('an older workflow’s raise_decision is a timed wait and no Decision; the 
   const [note] = await lab.world.db
     .sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'noted' ORDER BY version DESC LIMIT 1`
   expect(note.text).toContain('the vendor release zxcvb is not out')
-  expect(note.text).toContain('5 backoff(s)')
+  expect(note.text).toContain('3 backoff(s)')
   const signals = async () =>
     lab.world.db
       .sql`SELECT title, repo, issue_id FROM factory.intake_signals WHERE title LIKE 'Left undone: waits on the vendor release%'`
@@ -225,8 +225,8 @@ test('an older workflow’s raise_decision is a timed wait and no Decision; the 
   )
   const [stored] = await lab.world.db
     .sql`SELECT count(*)::int AS n FROM factory.loop_calls WHERE loop = 'steward' AND outcome = 'answered' AND answer->>'action' = 'raise_decision'`
-  expect(stored.n).toBe(6)
-  expect(steward?.answers).toBeGreaterThanOrEqual(6)
+  expect(stored.n).toBe(4)
+  expect(steward?.answers).toBeGreaterThanOrEqual(4)
 })
 
 const errandAnswer = (summary: string, command: string) =>

@@ -1,18 +1,16 @@
 /**
  * A backoff: the steward's "wait for it" about a stall. The factory turns it into a timed wait instead of waking the lead,
- * who would only find the same cause and stall again. The first backoff waits `BACKOFF_BASE_MS`; each later one of the same
- * attempt waits twice as long, up to `BACKOFF_MAX_MS`, the last rung (`BACKOFF_RUNGS`): past it, with the cause
- * unchanged, a backoff is a drop. Events from before the steward stopped asking carry one under the payload key `hold`.
+ * who would only find the same cause and stall again. Each backoff of the same attempt takes the next rung of `LADDER_MS`;
+ * past the last (`BACKOFF_RUNGS`), with the cause unchanged, a backoff is a drop. Events from before the steward stopped
+ * asking carry one under the payload key `hold`.
  */
-const BACKOFF_BASE_MS = 60 * 60_000
-const BACKOFF_MAX_MS = 12 * 60 * 60_000
-
-/** The rungs of the ladder: one, two, four, eight and twelve hours. */
-export const BACKOFF_RUNGS = Math.ceil(Math.log2(BACKOFF_MAX_MS / BACKOFF_BASE_MS)) + 1
+/** The rungs of the ladder: one hour, which a red run that clears by itself needs, then six and twelve. */
+const HOUR_MS = 60 * 60_000
+const LADDER_MS = [HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS] as const
+export const BACKOFF_RUNGS = LADDER_MS.length
 
 /** How long the next backoff waits, given the backoffs this attempt already had. */
-const backoffFor = (prior: number): number =>
-  Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** Math.min(Math.max(0, prior), 16))
+const backoffFor = (prior: number): number => LADDER_MS[Math.min(Math.max(0, prior), BACKOFF_RUNGS - 1)] ?? 12 * HOUR_MS
 
 /** The time the next backoff ends. */
 export const backoffUntil = (now: Date, prior: number): string =>

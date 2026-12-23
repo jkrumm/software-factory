@@ -1,5 +1,7 @@
 title: The steward waits a blocked stall out on three rungs, one, six and twelve hours
 kind: chore
+issue: 9849
+outcome: done
 facts:
   why: "Read of 8 to 22 December 2026 (ch-read-chain): 7 Issues were deferred five times or more in 14 days (13 in the 30 days before, expected 0). Six of them sat on the steward's backoff ladder for a blocked stall (30 of their 47 deferrals are steward rungs of 1, 2, 4, 8 and 12 hours), so a wait with no event to end it costs five deferrals and five lead wakes."
   what: apps/server/src/kernel/backoff.ts, apps/server/test/loops/backoff.test.ts, docs/language.md (the "Backoff" row).
