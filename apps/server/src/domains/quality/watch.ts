@@ -135,8 +135,8 @@ function redBefore(state: CiState, parent: CiState | null): boolean {
  * What the default branch's CI says of the landed commit, as a check named `ci`. Green is a pass and red names the
  * failing check; a run still going, or none visible in the first ten minutes, is `blocked` (looked at again, no
  * regression); one still going after an hour is red, and none after ten minutes passes `unread` (the repo may have no CI), unless
- * the unfinished checks only wait for a runner (`queued`): those stay `blocked` until four hours after the merge, then red, unless
- * a later commit that contains it (`coveredBy`) has a green run, which then stands in. With
+ * a later commit that contains it (`coveredBy`) has a green run, which then stands in. Checks that only wait for a runner
+ * (`queued`) stay `blocked` until four hours after the merge, then red. With
  * no merge time the commit is taken as old enough for both. A red whose first failing check was red the same way in
  * `parent` (CI of the default branch before the commit landed) is `inherited`: it was there before the change, so the
  * watch passes on it. A parent that is not red, or not read (null), leaves the red the change's. Only the first failing
