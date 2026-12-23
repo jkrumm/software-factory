@@ -31,7 +31,7 @@ export interface SlotAimDeps extends PlanningDeps {
  * One minute of the slot aim, run by the host loop after it stored the sample: the aim moves by `aimStep` on the newest
  * host samples, and the minute's decision is stored beside the base slots (`slot_shadow`, which the self-watch's
  * `slot_line` and the capacity loop read). The count governs the grants of `app/capacity-slots.ts`; a step already running is
- * never touched. The minute pass also gives each pull-request project's places count its hourly judgment (`placesPass`).
+ * never touched. The minute pass also gives each project's places count its hourly judgment (`placesPass`).
  */
 export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, PortError>> {
   // read outside the transaction: it is a look at the queue, which opens its own

@@ -567,6 +567,10 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           stepped_at = EXCLUDED.stepped_at, reason = EXCLUDED.reason`
     },
 
+    async dropPlaces(project) {
+      await tx`DELETE FROM factory.repo_places WHERE project = ${project}`
+    },
+
     async notePlacesWanted(projects, at) {
       if (projects.length === 0) return
       await tx`UPDATE factory.repo_places SET wanted_at = ${at} WHERE project IN ${tx([...new Set(projects)])}`

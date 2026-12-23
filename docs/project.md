@@ -98,7 +98,7 @@ factory never edits another repo's file. The server also serves the schema it pa
   worktree, build output included, against the free disk), "it is a small repo" (a lead kept out of a host with room costs more than a rebase).
   `factory project check` warns on those comments (a merge window only where a change lands by `ship: via: pr`) and on "no reason was recorded". The cap is the owner's setting:
   no loop files a signal to change it. While it keeps Issues queued, the weekly retro lists it
-  under "Owner's settings" in its Report (NL57). In a `ship: via: pr` repo it is the ceiling of the places count
+  under "Owner's settings" in its Report (NL57). Where the repo has a places count, it is the ceiling of it
   ("Places" below).
 - **`lanes`**: for a kind of row that is heavier than the rest of the repo. `{apple: 1}` lets one Apple row run beside
   any number of others. A row or Issue names its lane (`lane: apple`); an undeclared lane limits nothing. "Lanes" below
@@ -212,9 +212,12 @@ the repo's labelled GitHub issues). A repo with no CI files nothing. A work proj
 ## Places
 
 A project that lands by pull request (`ship: via: pr`) has a **places count**: admission and a resumed lead take the
-smaller of it and `leads:`, so the repo runs what its merge window clears. A push project has none.
+smaller of it and `leads:`, so the repo runs what its merge window clears. A push project has one only while its merge
+windows are slow: at least five merged windows in the last seven days and a mean hold of 5 minutes or more over the last
+24 hours. It starts at the leads it runs then (never under 2 or above `leads:`) and is dropped once that 24 hour mean is
+under 5 minutes, or no window merged in that time.
 
-It starts at 2 and is judged once an hour on the merge windows of the last seven days: the median wait (request to
+A pull-request project's count starts at 2. Every count is judged once an hour on the merge windows of the last seven days: the median wait (request to
 acquire) of the last five merged windows against the mean hold of all merged ones (a hold takes seconds or a CI run, so
 a median would flip between the two).
 
@@ -232,7 +235,7 @@ names it.
 ## Lanes
 
 `leads: N` caps the leads in a repo; a repo that states none has no cap beyond the host (64, the bound), because memory,
-load and the accounts already decide what runs; a pull-request repo also has its places count below that ("Places"). State `leads` only for a shared resource the repo's merge window or its
+load and the accounts already decide what runs; a pull-request repo, or a push repo with slow merge windows, also has its places count below that ("Places"). State `leads` only for a shared resource the repo's merge window or its
 files cannot serve in parallel (one merge at a time, rebase conflicts on a ratchet file), with the reason in a comment
 beside it (NL32). Work inside one repo is also not equally heavy: server rows are cheap, an Apple row
 runs xcodebuild and a simulator on the one mini. Give each kind of row a `lane` and cap the heavy lane in the repo's

@@ -168,7 +168,7 @@ export const ProjectMerge = z
   .meta({ id: 'ProjectMerge' })
 export type ProjectMerge = z.infer<typeof ProjectMerge>
 
-/** The places of a project that lands by pull request: how many of its leads work at once, following its merge window. */
+/** The places of a project (by pull request, or by push while its merge windows are slow): how many of its leads work at once, following its merge window. */
 export const ProjectPlaces = z
   .strictObject({
     /** what admission takes: the smaller of `leads:` and the stored count */
@@ -199,7 +199,7 @@ export const ProjectPageModel = z
     queue: ProjectQueue,
     /** the last 7 days of the merge window; null: no window was held */
     merge: ProjectMerge.nullable(),
-    /** null: the project ships by push and has no count */
+    /** null: the project ships by push, its merge windows are not slow, and it has no count */
     places: ProjectPlaces.nullable(),
     shipped: z.strictObject({
       /** Issues closed done or healed per day, oldest first, the last day ending at `at` */
