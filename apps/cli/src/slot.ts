@@ -554,7 +554,8 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * `quick` (`--quick`) takes the quick lane's one place instead of a test slot: no line, no server grant, a run limit of
  * 2 min, and a cost recorded as the step `<name> quick` so the full step's learned size stays its own.
  * **A step already green on the same tree answers at once:** the same step, command, environment and directory on the
- * same tree as a green run of the last day prints one line naming that run and exits 0 with no slot. `--again` runs it.
+ * same tree as the newest run of that step in that directory, if it was green in the last day, prints one line naming that
+ * run and exits 0 with no slot. `--again` runs it.
  */
 async function slotRun(
   input: { name?: string; quick: boolean; again: boolean; command: string[] },
