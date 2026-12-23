@@ -417,6 +417,13 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     callers: ['owner', 'orchestrator', 'agent'],
     index: ['owner', 'orchestrator', 'agent'],
   },
+  'plan promote': {
+    task: 'plan',
+    line: "end a later plan: drop plan.md's later block",
+    example: 'factory plan promote software-factory/demo',
+    callers: ['owner', 'orchestrator', 'agent'],
+    index: ['owner', 'orchestrator'],
+  },
   'plan split': {
     task: 'plan',
     line: 'turn docs/plan.yaml into a plan folder',

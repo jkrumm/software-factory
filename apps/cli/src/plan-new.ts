@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { PlanKey, PROJECT_NAME, parseYamlText } from '@software-factory/contract/plan'
-import { parsePlanFolder, parsePlanMd, ROW_FIELD_ORDER } from '@software-factory/contract/plan-folder'
+import { parsePlanFolder, parsePlanMd, PlanLater, ROW_FIELD_ORDER } from '@software-factory/contract/plan-folder'
 import { instantiate, parseTemplate } from '@software-factory/contract/plan-template'
 import { stringify } from 'yaml'
 import cutoverTemplate from '../../../templates/cutover.yaml' with { type: 'text' }
@@ -16,7 +16,7 @@ import { render } from './output.ts'
 import { isDirectory, oneSentence } from './plan-folder-check.ts'
 
 const USAGE =
-  'factory plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--template <name> --var k=v ...] [--format json|plain]'
+  'factory plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--later [--window YYYY-MM[..YYYY-MM]] [--when <words>] [--after <project>/<plan> ...]] [--template <name> --var k=v ...] [--format json|plain]'
 
 /** The templates this CLI carries, as the text its stamp is taken from. */
 export const TEMPLATES: Readonly<Record<string, string>> = {
@@ -33,13 +33,38 @@ interface PlanWords {
   name?: string
   outcome?: string
   about?: string[]
+  later?: PlanLater
+}
+
+/** The `later` block the flags name; a bad window, `when` or `after` is refused. */
+export function laterBlockOf(values: { window?: string; when?: string; after?: string[] }): PlanLater {
+  const { window, when, after } = values
+  const [from, to, ...rest] = window?.split('..') ?? []
+  if (rest.length > 0) throw usage(`--window takes YYYY-MM or YYYY-MM..YYYY-MM, got: ${window}`, USAGE)
+  const block = PlanLater.safeParse({
+    ...(window === undefined ? {} : { window: { from, ...(to === undefined ? {} : { to }) } }),
+    ...(when === undefined ? {} : { when }),
+    ...(after === undefined ? {} : { after }),
+  })
+  if (!block.success) {
+    const problems = block.error.issues.map((issue) => `--${String(issue.path[0])}: ${issue.message}`)
+    throw usage(problems.join('; '), USAGE)
+  }
+  return block.data
 }
 
 /** A new plan's `plan.md`: what it cannot know is a prompt in a comment, so the file passes the check as written. */
-function planMd(project: string, { name, outcome, about = [project] }: PlanWords): string {
+function planMd(project: string, { name, outcome, about = [project], later }: PlanWords): string {
   if (name === undefined || outcome === undefined)
     throw usage('a new plan needs --name <one to three words> and --outcome <one sentence>', USAGE)
-  const front = { product: project, name, about: [...new Set(about)], outcome, title: outcome }
+  const front = {
+    product: project,
+    name,
+    about: [...new Set(about)],
+    outcome,
+    title: outcome,
+    ...(later ? { later } : {}),
+  }
   const text = `---
 ${stringify(front, { lineWidth: 0 })}# appetite: {usd: <dollars>, days: <days>}
 # decided:
@@ -71,7 +96,7 @@ export const repoOf = (from: string): string => {
 }
 
 /** Refuses to write one project's plan into another's checkout; a repo that names no project takes any. */
-async function refuseOtherProject(repo: string, project: string, io: Io): Promise<void> {
+export async function refuseOtherProject(repo: string, project: string, io: Io): Promise<void> {
   const path = join(repo, 'project.yaml')
   if (!existsSync(path)) return
   const read = parseYamlText(await io.readFile(path))
@@ -109,6 +134,10 @@ export function argumentsOf(argv: readonly string[]) {
         about: { type: 'string', multiple: true },
         template: { type: 'string' },
         var: { type: 'string', multiple: true },
+        later: { type: 'boolean' },
+        window: { type: 'string' },
+        when: { type: 'string' },
+        after: { type: 'string', multiple: true },
         format: { type: 'string' },
       },
       allowPositionals: true,
@@ -118,10 +147,10 @@ export function argumentsOf(argv: readonly string[]) {
   }
 }
 
-function targetOf(positionals: readonly string[]): { project: string; plan: string } {
+export function targetOf(positionals: readonly string[], line = USAGE): { project: string; plan: string } {
   const [project = '', plan = '', ...rest] = (positionals[0] ?? '').split('/')
   const named = PROJECT_NAME.test(project) && plan !== 'done' && PlanKey.safeParse(plan).success
-  if (positionals.length !== 1 || rest.length > 0 || !named) throw usage(`usage: ${USAGE}`, USAGE)
+  if (positionals.length !== 1 || rest.length > 0 || !named) throw usage(`usage: ${line}`, line)
   return { project, plan }
 }
 
@@ -171,6 +200,10 @@ export async function planNewVerb(argv: readonly string[], io: Io): Promise<numb
   const { project, plan } = targetOf(positionals)
   const vars = varsOf(values.var ?? [])
   if (values.template === undefined && vars.length > 0) throw usage('--var needs --template', USAGE)
+  const { name, outcome, about, window, when, after } = values
+  if (!values.later && [window, when, after].some((value) => value !== undefined))
+    throw usage('--window, --when and --after need --later', USAGE)
+  const later = values.later ? laterBlockOf({ window, when, after }) : undefined
   const base = io.cwd?.() ?? process.cwd()
   const repo = repoOf(resolve(base))
   await refuseOtherProject(repo, project, io)
@@ -180,11 +213,13 @@ export async function planNewVerb(argv: readonly string[], io: Io): Promise<numb
   const show = (path: string) => relative(base, path)
   if (made === null && existsSync(md))
     throw usage(`${show(md)} is there already; add rows with --template <name>`, USAGE)
-  const { name, outcome, about } = values
-  if (existsSync(md) && [name, outcome, about].some((value) => value !== undefined))
-    throw usage(`${show(md)} is there already: --name, --outcome and --about are for a new plan, edit the file`, USAGE)
+  if (existsSync(md) && [name, outcome, about, later].some((value) => value !== undefined))
+    throw usage(
+      `${show(md)} is there already: --name, --outcome, --about and --later are for a new plan, edit the file`,
+      USAGE,
+    )
   const files = new Map([
-    ...(existsSync(md) ? [] : [[md, planMd(project, { name, outcome, about })] as const]),
+    ...(existsSync(md) ? [] : [[md, planMd(project, { name, outcome, about, later })] as const]),
     ...(made?.files ?? []),
   ])
   await mkdir(join(folder.root, plan), { recursive: true })

@@ -125,8 +125,12 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ],
   ['plan schema', "the plan file's format page, docs/plan.md (offline)"],
   [
-    'plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--template <name> --var k=v ...]',
-    'write docs/plan/<plan>/plan.md in this checkout (a new one needs --name and --outcome, one that is there takes none of the three) and, with a template (read, library-release, expand-contract, cutover), its row files, stamped <name>@<sha7>; --var repeats for a list; a taken key gets a -2 suffix and says so; run `factory plan check` after (offline)',
+    'plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--later [--window <months>] [--when <words>] [--after <plan> ...]] [--template <name> --var k=v ...]',
+    'write docs/plan/<plan>/plan.md in this checkout (a new one needs --name and --outcome, one that is there takes none of the three) and, with a template (read, library-release, expand-contract, cutover), its row files, stamped <name>@<sha7>; --var repeats for a list; a taken key gets a -2 suffix and says so; --later files none of its rows until plan promote (--window YYYY-MM[..YYYY-MM], --after <project>/<plan>); run `factory plan check` after (offline)',
+  ],
+  [
+    'plan promote <project>/<plan>',
+    'end a later plan in this checkout: remove the later block from its plan.md, after the folder check passes on the result (else nothing is written), and print the commit, push and sync commands (offline)',
   ],
   [
     'plan check [path]',
@@ -625,7 +629,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'away' && argv[1] === 'check') return await awayCheckVerb(argv.slice(2), io)
     if (argv[0] === 'artifact' && argv[1] === 'check') return await artifactCheckVerb(argv.slice(2), io)
     if (argv[0] === 'mark' && argv[1] === 'doctor') return await markDoctorVerb(argv.slice(2), io)
-    if (argv[0] === 'plan' && ['schema', 'new', 'check', 'graph'].includes(argv[1] ?? ''))
+    if (argv[0] === 'plan' && ['schema', 'new', 'promote', 'check', 'graph'].includes(argv[1] ?? ''))
       return await planVerb(argv.slice(1), io)
     if (argv[0] === 'plan' && argv[1] === 'split') return await planSplitVerb(argv.slice(2), io)
     if (argv[0] === 'plan' && argv[1] === 'tidy') return await planTidyVerb(argv.slice(2), io)
