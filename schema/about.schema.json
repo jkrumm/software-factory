@@ -205,7 +205,7 @@
         "description": "the licence its LICENSE file names; null when none is judged"
       },
       "release": {
-        "description": "the newest version of `.changes/`; null when it has none",
+        "description": "the newest version of `.changes/`, else under `--figures` the latest version of the first npm package; null when neither gives one",
         "type": [
           "string",
           "null"

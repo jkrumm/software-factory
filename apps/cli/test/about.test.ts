@@ -233,6 +233,36 @@ describe('factory about list', () => {
     ])
   })
 
+  test('--figures fills a null release from npm; a .changes/ release is not fetched, a 404 is null with a line', async () => {
+    const root = join(dir, 'release')
+    const npm = (name: string) => ['  packages:', `    - { registry: npm, name: '${name}' }`]
+    await repo(root, 'lib', about('Lib', npm('@scope/lib')))
+    await repo(root, 'own', about('Own', npm('own')), { '.changes/2.0.0.md': 'x' })
+    await repo(root, 'none', about('None', npm('none')))
+    const calls: string[] = []
+    const fetcher = async (url: string) => {
+      calls.push(url)
+      return url.includes('/none/')
+        ? { ok: false, status: 404, json: async () => ({}) }
+        : { ok: true, status: 200, json: async () => ({ version: '3.41.0' }) }
+    }
+    const releases = async (argv: string[]) => {
+      const { io: handle, result } = io(root)
+      expect(await aboutVerb(['list', '--format', 'json', ...argv], handle, fetcher)).toBe(0)
+      const list = JSON.parse(result.out) as { id: string; release: string | null }[]
+      return { release: Object.fromEntries(list.map((e) => [e.id, e.release])), err: result.err }
+    }
+    expect((await releases([])).release).toEqual({ lib: null, own: '2.0.0', none: null })
+    expect(calls).toEqual([])
+    const figures = await releases(['--figures'])
+    expect(figures.release).toEqual({ lib: '3.41.0', own: '2.0.0', none: null })
+    expect(calls.sort()).toEqual([
+      'https://registry.npmjs.org/@scope/lib/latest',
+      'https://registry.npmjs.org/none/latest',
+    ])
+    expect(figures.err).toBe('about: none: release of "none": https://registry.npmjs.org/none/latest answered 404\n')
+  })
+
   test('--figures fetches a url shared by two figures once and both read its number', async () => {
     const root = join(dir, 'figure-shared')
     const figure = (label: string, url: string) =>
