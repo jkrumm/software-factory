@@ -266,6 +266,8 @@ interface Target {
   deps?: DepsThresholds
   /** the versions the project records as not taken (`hygiene.holds`) */
   holds?: readonly DependencyHold[]
+  /** the finding keys the project keeps as they are (`hygiene.waive`); absent: none */
+  waived?: ReadonlySet<string>
   /** the project's own `hygiene.idleAfterDays`; absent is the catalogue's */
   idleAfterDays?: number
   /** `hygiene.readme`: the repo sells, so its README is asked for a picture before the first command */
@@ -365,7 +367,10 @@ async function judge(
     }
     sections.push(judgmentSection(finding, swept))
   }
-  for (const finding of checked.overBudget) added.overBudget.push({ key: judgmentKey(finding), title: finding.title })
+  for (const finding of checked.overBudget) {
+    if (target.waived?.has(judgmentKey(finding))) continue
+    added.overBudget.push({ key: judgmentKey(finding), title: finding.title })
+  }
   for (const dropped of checked.rejected) {
     added.failed.push({ key: 'judgment', reason: `dropped "${dropped.title}": ${dropped.why}`.slice(0, 300) })
   }
@@ -374,7 +379,7 @@ async function judge(
     attempts: input.attempt,
     judgedAt,
     reason: asked.value.reason,
-    findings: checked.findings,
+    findings: checked.findings.filter((finding) => !target.waived?.has(judgmentKey(finding))),
   }
 }
 
@@ -421,6 +426,10 @@ async function readAgain(
     ),
   }
 }
+
+/** The report less the findings of the keys the project waives. */
+const withoutWaived = (report: SweepReport, waived: ReadonlySet<string> | undefined): SweepReport =>
+  waived?.size ? { ...report, findings: report.findings.filter((finding) => !waived.has(finding.key)) } : report
 
 /**
  * One sweep of one project: `planned` is how much of the catalogue the clock asks for, and a daily pass becomes a full one when
@@ -476,13 +485,15 @@ async function sweepPass(
     throwIfStopping()
     // A finding with a script is fixed before anything is filed; the probe, run again, says what is still red.
     if (deps.fixes && deps.checker.fix) {
-      const fixed = await deps.checker.fix(checkout, report, {
+      // no script acts on a waived finding; it is put back afterwards, so the lifecycle still reads it as red
+      const kept = report.findings.filter((finding) => target.waived?.has(finding.key))
+      const fixed = await deps.checker.fix(checkout, withoutWaived(report, target.waived), {
         sweep: sweepOptions,
         landing: target.landing ?? 'push',
         project: target.name,
         ciWorkflow: target.ciWorkflow,
       })
-      report = fixed.report
+      report = { ...fixed.report, findings: [...withoutWaived(fixed.report, target.waived).findings, ...kept] }
       fixes.push(...fixed.fixes.map((entry) => ({ ...entry, at: now })))
     }
     report = await readAgain(deps, target, sweepOptions, checkout, report)
@@ -498,6 +509,7 @@ async function sweepPass(
       issues: known.value,
       now,
       swept: `${target.name} @ ${checkout.ref.slice(0, 7)}`,
+      waived: target.waived,
     })
     // A fix that could not start now (no test slot in time) holds its finding back one pass: the next pass asks again. Its key
     // stays red for the lifecycle (green would heal its Issue), but a closed Issue is not reopened for a lead meanwhile.
@@ -511,7 +523,13 @@ async function sweepPass(
       loop: 'hygiene',
       repo: target.repoText,
       now,
-      read: (row) => (reopened.has(row.key) ? undefined : recurs(row.key) ? null : figureNow(report, row.key)),
+      // a waived finding gets no verdict: the repo keeps it on purpose, which says nothing of the finder
+      read: (row) =>
+        reopened.has(row.key) || target.waived?.has(row.key)
+          ? undefined
+          : recurs(row.key)
+            ? null
+            : figureNow(report, row.key),
       // a finding with no figure (a document judgment) waits for the next full pass: its verdict is settled after the judgment below
       again: () => undefined,
     })
@@ -530,7 +548,8 @@ async function sweepPass(
         loop: 'hygiene',
         repo,
         now,
-        read: (row) => (row.key.startsWith('probe:') ? figureNow(report, row.key) : undefined),
+        read: (row) =>
+          row.key.startsWith('probe:') && !target.waived?.has(row.key) ? figureNow(report, row.key) : undefined,
         // a judgment finding of that repo is settled by its own full pass
         again: () => undefined,
       })
@@ -596,7 +615,8 @@ async function sweepPass(
         repo: target.repoText,
         now,
         read: () => undefined,
-        again: (row) => (row.key.startsWith('judgment:') ? found.has(row.key) : undefined),
+        again: (row) =>
+          row.key.startsWith('judgment:') && !target.waived?.has(row.key) ? found.has(row.key) : undefined,
       })
       if (!judged.ok)
         added.failed.push({ key: 'ledger', reason: `${judged.error.kind}: ${judged.error.detail}`.slice(0, 300) })
@@ -608,7 +628,8 @@ async function sweepPass(
       const name = target.owners?.get(repoText)?.name ?? repoText
       await fileBatch(deps, gate, { repoText, name, via: target.name, ref: report.ref, sections: owned }, added)
     }
-    return { report, judgment }
+    // the record holds nothing of a waived finding: it is not listed either
+    return { report: withoutWaived(report, target.waived), judgment }
   })
   // A failure at a stop is the stop's: only a pass that finished is recorded.
   if (!swept.ok) throwIfStopping()
@@ -770,6 +791,9 @@ async function redDoctor(deps: HygieneDeps, project: StoredProject): Promise<str
   return reading && !reading.ok ? doctorMessage(project.name, reading) : undefined
 }
 
+const waivedKeys = (project: StoredProject): ReadonlySet<string> =>
+  new Set((project.project.hygiene.waive ?? []).map((entry) => entry.key))
+
 /**
  * Whether the pass sweeps a project: a committed one that is not work, as before, and any project whose file names probes under
  * `hygiene.only` (NL78). That file is the owner's own, so it is the signal that admits a work or host-local repo, for those
@@ -831,6 +855,7 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
         passId: work.row.id,
         ciWorkflow: project.project.ciWorkflow,
         readable,
+        waived: waivedKeys(project),
       },
       work.row,
     )
@@ -863,6 +888,7 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
       pages: hygiene.pages,
       skip: hygiene.skip,
       holds: hygiene.holds,
+      waived: waivedKeys(project),
       deps: {
         runtimeStaleDays: hygiene.deps?.runtimeStaleDays ?? HYGIENE_DEFAULTS.deps.runtimeStaleDays,
         behindRows: hygiene.deps?.behindRows ?? HYGIENE_DEFAULTS.deps.behindRows,

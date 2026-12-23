@@ -125,6 +125,8 @@ export function planLifecycle(input: {
   issues: readonly FindingIssue[]
   now: Date
   swept: string
+  /** the keys the project waives (`hygiene.waive`): never filed or reopened; a red one still counts as red, so it heals nothing */
+  waived?: ReadonlySet<string>
 }): LifecyclePlan {
   const redByKey = new Map(input.red.map((finding) => [finding.key, finding]))
   const steps: LifecycleStep[] = []
@@ -134,6 +136,7 @@ export function planLifecycle(input: {
     byIssue.set(entry.issue, [...(byIssue.get(entry.issue) ?? []), entry])
   }
   for (const heldKey of heldJudgments(input.issues, input.now)) suppress.add(heldKey)
+  for (const waivedKey of input.waived ?? []) suppress.add(waivedKey)
   for (const [issue, entries] of byIssue) {
     const [first] = entries
     if (!first) continue
@@ -146,7 +149,7 @@ export function planLifecycle(input: {
       if (first.outcome !== 'done' || first.closedAt === null) continue
       if (input.now.getTime() - first.closedAt.getTime() > REOPEN_WINDOW_MS) continue
       // a recurring finding is filed anew instead (the repeat window above holds it to one a day)
-      const back = redKeys.filter((entry) => !recurs(entry.key))
+      const back = redKeys.filter((entry) => !recurs(entry.key) && !input.waived?.has(entry.key))
       if (back.length === 0) continue
       for (const entry of back) suppress.add(entry.key)
       const keys = back.map((entry) => entry.key).sort()
