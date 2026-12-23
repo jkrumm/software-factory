@@ -237,7 +237,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory queue get` | the queue state per scope: run or drain, with who set it, when and why |
 | `factory queue order` | the queued Issues in the order they are looked at, each with the reason it stays queued |
 | `factory queue prio <prio>` | set a project's priority, the owner's: among queued Issues of one plan rank and Issue priority, a higher project starts first |
-| `factory queue quiet` | set the quiet window of the dev host: from up to 30 minutes before --at (an ISO time or now) nothing new starts; it opens once the host is quiet, runs one lead of the project for --minutes and ends once the project has nothing running; --off clears it |
+| `factory queue quiet` | set the quiet window of the dev host: from up to 30 minutes before --at (an ISO time or now) nothing new starts; it opens once the host is quiet (--at now opens at once), runs one lead of the project for --minutes and ends once the project has nothing running; --off clears it |
 | `factory queue set <state>` | set the queue state of the whole queue or one project: run or drain; a drain takes until (an ISO time up to a year ahead, when it ends by itself) and a reason |
 
 ## read
