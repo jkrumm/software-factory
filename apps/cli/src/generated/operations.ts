@@ -1155,7 +1155,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'off', flag: 'off', kind: 'boolean', repeatable: false, required: false, untyped: false },
     ],
-    args: ['project'],
+    args: [],
     callers: ['owner', 'orchestrator', 'hermes'],
     bodySchema: QueueQuietBody,
     responses: {

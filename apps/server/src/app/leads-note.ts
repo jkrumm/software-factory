@@ -132,6 +132,15 @@ export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Resu
     return leadGone(deps, issue, attempt, 'its terminal was gone when a note arrived')
   }
 
+  // A quiet window holds every note, whatever the Issue waits on: a typed note starts a turn.
+  if (await deps.claims.quiet?.(issue)) {
+    await deps.uow.run(async ({ leads }) => {
+      await leads.unclaimDelivery(deliveryKey)
+      return ok(undefined)
+    })
+    return err({ ...portError('refused', 'a quiet window holds the note until it ends'), retryAfterMs: WAKE_RETRY_MS })
+  }
+
   // A note held back since before this wait (a woken lead the lead aim kept out, then paused again) starts nothing: the
   // lead would run with no place. It keeps its words and is delivered when the wait ends.
   if (asleepIn && dormant && !live) {

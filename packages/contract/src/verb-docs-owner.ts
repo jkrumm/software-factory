@@ -205,7 +205,8 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   'queue quiet': {
     task: 'steer',
     line: 'a quiet window: only one project runs on an idle host',
-    example: 'factory queue quiet basalt-native-lab --at 2026-12-27T01:00:00Z --minutes 240 --reason "campaign"',
+    example:
+      'factory queue quiet --project basalt-native-lab --at 2026-12-27T01:00:00Z --minutes 240 --reason "campaign"',
     index: ['owner', 'orchestrator', 'hermes'],
   },
   'queue order': {

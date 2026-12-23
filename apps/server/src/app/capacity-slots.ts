@@ -442,19 +442,6 @@ export async function touchSlot(
       return ok({ ...grantView(renewed, runMs), remote: null })
     }
     const rows = all.filter((row) => !away(row))
-    // A quiet window: no new step is granted and none joins the line (a held waiter would stand in front of the window
-    // project's own). A step that runs keeps its slot, and the merge window's step goes on (NL85).
-    const quiet =
-      input.holding === true || input.landing === 'window'
-        ? null
-        : quietStepRefusal((await capacity.queueStates(now)).quiet, now, ownerIn(projects, input.cwd)?.name)
-    if (quiet !== null) {
-      await capacity.saveSlots(
-        all.filter((row) => row.id !== input.id && alive(row)),
-        now,
-      )
-      return ok({ ...grantView(newWaiter(input, now), runMs), why: quiet, remote: null })
-    }
     const holders = rows.filter((row) => row.slot !== null && (row.leasedUntil?.getTime() ?? 0) >= now.getTime())
     const waiting = rows.filter((row) => row.slot === null && row.seenAt.getTime() >= now.getTime() - WAITER_TTL_MS)
     const owner = ownerIn(projects, input.cwd)
@@ -468,6 +455,19 @@ export async function touchSlot(
         rows: all.filter(alive),
         projectOf: (row) => ownerIn(projects, row.cwd ?? undefined)?.name,
       })
+    // A quiet window: no new step is granted and none joins the line (a held waiter would stand in front of the window
+    // project's own). A step that runs keeps its slot, and the step of a held merge window goes on (NL85).
+    const quiet =
+      input.holding === true || window
+        ? null
+        : quietStepRefusal((await capacity.queueStates(now)).quiet, now, ownerIn(projects, input.cwd)?.name)
+    if (quiet !== null) {
+      await capacity.saveSlots(
+        all.filter((row) => row.id !== input.id && alive(row)),
+        now,
+      )
+      return ok({ ...grantView(newWaiter(input, now), runMs), why: quiet, remote: null })
+    }
     const ceiling = deps.swapoutCeilingMb ?? DEFAULT_SWAPOUT_CEILING_MB
     const sized = new Map<string, Size>()
     const reads = readsOf(deps.uow)

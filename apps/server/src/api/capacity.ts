@@ -582,7 +582,6 @@ export const capacityRoutes = (api?: CapacityApi) => {
           operationId: 'queue.quiet',
           summary:
             'set the quiet window of the dev host: from 30 minutes before --at nothing new starts, and for --minutes only one lead of the project runs; --off clears it',
-          'x-cli': { args: ['project'] },
         },
       },
     )

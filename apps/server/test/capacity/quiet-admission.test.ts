@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { OPERATIONS } from '../../../cli/src/generated/operations.ts'
+import { createApp } from '../../src/api/app.ts'
+import type { CapacityApi } from '../../src/api/capacity.ts'
 import { admissionPass } from '../../src/app/capacity-admit.ts'
 import { setQuietWindow } from '../../src/app/capacity-queue.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
@@ -6,6 +9,7 @@ import { account, startWorld, value, type World } from '../planning/support.ts'
 
 /** A quiet window through the real store and the admission pass. */
 const NOW = new Date('2026-12-27T00:50:00Z')
+const OWNER = 'owner-token-0123456789'
 
 let world: World
 
@@ -47,7 +51,24 @@ describe('a quiet window', () => {
     expect(during.queue.find((entry) => entry.issue === other)?.reason?.message).toStartWith('quiet window of lab')
     expect(during.queue.find((entry) => entry.issue === second)?.reason?.kind).toBe('drain')
 
-    value(await setQuietWindow(world.deps, { window: null, by: 'owner' }))
+    const app_ = createApp({
+      tokens: { owner: OWNER },
+      health: { read: () => Promise.reject(new Error('unused')) },
+      capacity: {
+        setQuietWindow: (input: Parameters<CapacityApi['setQuietWindow']>[0]) => setQuietWindow(world.deps, input),
+      } as unknown as CapacityApi,
+    })
+    const off = await app_.handle(
+      new Request('http://localhost/queue/quiet', {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${OWNER}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ off: true }),
+      }),
+    )
+    expect(off.status).toBe(200)
+    // `--off` takes no project: the command has no positional
+    expect(OPERATIONS.find((op) => op.operationId === 'queue.quiet')?.args).toEqual([])
+
     const after = value(await admissionPass(world.deps))
     expect(after.admitted.map((a) => a.issue)).toContain(other)
   })
