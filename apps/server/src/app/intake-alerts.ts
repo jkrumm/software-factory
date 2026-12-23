@@ -11,7 +11,6 @@ import { type SubjectRow } from '../domains/intake/ports.ts'
 import { closedWithoutChange, QUIET_RULE, quietUntil } from '../domains/intake/quiet.ts'
 import { groupOf, issueKindOf, monitorOf, type Topology, workflowGroupOf } from '../domains/intake/rules.ts'
 import { type Issue } from '../domains/work/issue.ts'
-import { type IssueId } from '../kernel/ids.ts'
 import { type Actor } from '../kernel/events.ts'
 import { type Key, key as keyOf } from '../kernel/keys.ts'
 import { ok } from '../kernel/result.ts'
@@ -25,7 +24,6 @@ import {
   isOpen,
   joinableIncident,
   loadIssue,
-  MAX_DISMISS_REASON,
   noteText,
   filedByAlert,
   openOfWorkflow,
@@ -185,15 +183,6 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     return ok(triaged('incident', 'joined', issue.id, signal))
   }
 
-  /** The workflow found the ask already covered by a recently closed Issue: stored dismissed by triage, nothing filed. */
-  async function coveredBy(s: Stores, r: Received, decision: Decision, stateKey: Key | null): Out<Triaged> {
-    const id = decision.settled as IssueId
-    const head = `already covered by ${id}`
-    const reason = (decision.reason ? `${head} — ${decision.reason}` : head).slice(0, MAX_DISMISS_REASON)
-    const stored = await store(s, r, stateKey, 'dismissed', null, { reason, by: 'triage', at: clock.now() })
-    return ok(triaged('dropped', 'settled', null, stored, head))
-  }
-
   async function fileNew(
     s: Stores,
     r: Received,
@@ -330,7 +319,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       return ok(dropped('repeat', 'an open Issue or an up answered it since the quiet began'))
     if (latest && isOpen(before)) return amendOpen(s, r, alert, before, latest)
     // An alert that never reported up since its last Issue was filed is the same one still firing: that Issue closing did not
-    // clear it, so a closed Issue never covers it (on the first live read 36 of 37 such dismissals came back as an Issue of their own).
+    // clear it.
     const stillFiring = latest?.upAt === null
 
     // Its Issue closed without a change less than a day ago: nothing files until the day is over or it reports up.
@@ -359,7 +348,6 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       if (issue) return join(s, r, alert, issue, { host: null, workflow: workflowKey, sibling: true, stateKey })
     }
 
-    if (ctx.decision?.settled && !stillFiring) return coveredBy(s, r, ctx.decision, evKey)
     if (ctx.decision?.amend) {
       const issue = await loadIssue(s.work, ctx.decision.amend)
       if (isOpen(issue)) return join(s, r, alert, issue, { host: groupKey, workflow: workflowKey })
@@ -481,7 +469,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     return ok(dropped('quiet', 'it is up and nothing of it is open'))
   }
 
-  return { downIn, upIn, fileNew, coveredBy, causeOwner }
+  return { downIn, upIn, fileNew, causeOwner }
 }
 
 export type Alerts = ReturnType<typeof createAlerts>

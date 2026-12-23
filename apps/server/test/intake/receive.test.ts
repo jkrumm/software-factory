@@ -1763,47 +1763,46 @@ describe("a person's or an agent's signal", () => {
     expect(await issues()).toHaveLength(42)
   })
 
-  test('a down alert for a subject whose Issue closed goes to the workflow and can be dropped as settled', async () => {
-    done(await intake.receive(down('kuma', 'api', 'e1')))
-    done(await intake.receive(up('kuma', 'api', 'e2')))
-    expect(await issues()).toEqual([{ id: 'issue_1', repo: 'vps', state: 'closed', outcome: 'healed' }])
+  const closeAsDone = (id: string) =>
+    send(id as IssueId, 'closed', {
+      kind: 'closed',
+      payload: { attempt: null, outcome: 'healed', reason: 'dead code removed' },
+      actor: 'factory',
+    })
+
+  test('a failing check after its Issue closed and it went green again files a new Issue that names the closed one', async () => {
+    projects[1] = project('argo', { sources: ['checks'] })
+    done(await intake.receive(down('checks', 'o/r:ci', 'down@a', 'argo')))
+    await closeAsDone('issue_1')
+    done(await intake.receive(up('checks', 'o/r:ci', 'up@b', 'argo')))
     clock.advance(6 * 3_600_000)
-    triageAnswer = () => ok({ amend: null, settled: 'issue_1' as IssueId, reason: 'a false alarm' })
-    const out = done(await intake.receive(down('kuma', 'api', 'e3')))
-    expect(triageSettled).toMatchObject([{ id: 'issue_1' }])
-    expect(out).toMatchObject({ outcome: 'dropped', detail: 'settled' })
-    expect(await issues()).toHaveLength(1)
+    triageAnswer = () => ok({ amend: null, settled: 'issue_1' as IssueId, reason: 'already covered' })
+    const out = done(await intake.receive(down('checks', 'o/r:ci', 'down@c', 'argo')))
+    expect(out).toMatchObject({ outcome: 'filed', detail: 'new', issue: 'issue_2' })
+    const [signal] = await db.sql`SELECT alert FROM factory.intake_signals WHERE id = ${out.signal}`
+    expect(JSON.stringify(signal?.alert)).toContain('"issue":"issue_1"')
   })
 
-  test('a down alert that never reported up is not covered by its closed Issue: it is still firing, so it files', async () => {
-    done(await intake.receive(down('kuma', 'api', 'e1')))
-    await send('issue_1' as IssueId, 'closed', {
-      kind: 'closed',
-      payload: { attempt: null, outcome: 'healed', reason: 'a documented baseline' },
-      actor: 'factory',
-    })
-    clock.advance(5 * 60_000)
-    triageAnswer = () => ok({ amend: null, settled: 'issue_1' as IssueId, reason: 'a documented baseline' })
-    const out = done(await intake.receive(down('kuma', 'api', 'e2')))
-    expect(out).toMatchObject({ outcome: 'filed', detail: 'new' })
+  test('a failing check whose only match is a closed Issue is not asked about it, and files', async () => {
+    projects[1] = project('argo', { sources: ['checks'] })
+    done(await intake.receive(down('checks', 'o/r:ci', 'down@a', 'argo')))
+    await closeAsDone('issue_1')
+    triageAnswer = () => ok({ amend: null, settled: 'issue_1' as IssueId, reason: 'already covered' })
+    const out = done(await intake.receive(down('checks', 'o/r:format', 'down@c', 'argo')))
+    expect(out).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+    expect(triageCalls).toBe(0)
+  })
+
+  test('a failing check still amends the open Issue the workflow names, and the closed one is not shown', async () => {
+    projects[1] = project('argo', { sources: ['checks'] })
+    done(await intake.receive(down('checks', 'o/r:ci', 'down@a', 'argo')))
+    await closeAsDone('issue_1')
+    done(await intake.receive(down('checks', 'o/r:format', 'down@b', 'argo')))
+    triageAnswer = () => ok({ amend: 'issue_2' as IssueId })
+    const out = done(await intake.receive(down('checks', 'o/r:lint', 'down@c', 'argo')))
+    expect(out).toMatchObject({ outcome: 'amended', issue: 'issue_2' })
+    expect(triageSettled).toEqual([])
     expect(await issues()).toHaveLength(2)
-  })
-
-  test('a down alert that came up after its Issue closed is covered by that Issue again', async () => {
-    done(await intake.receive(down('kuma', 'api', 'e1')))
-    await send('issue_1' as IssueId, 'closed', {
-      kind: 'closed',
-      payload: { attempt: null, outcome: 'healed', reason: 'a documented baseline' },
-      actor: 'factory',
-    })
-    expect(done(await intake.receive(up('kuma', 'api', 'e2')))).toMatchObject({ outcome: 'dropped', detail: 'quiet' })
-    clock.advance(5 * 60_000)
-    triageAnswer = () => ok({ amend: null, settled: 'issue_1' as IssueId, reason: 'a documented baseline' })
-    expect(done(await intake.receive(down('kuma', 'api', 'e3')))).toMatchObject({
-      outcome: 'dropped',
-      detail: 'settled',
-    })
-    expect(await issues()).toHaveLength(1)
   })
 
   test('a down alert whose subject Issue is open does not call the workflow', async () => {
