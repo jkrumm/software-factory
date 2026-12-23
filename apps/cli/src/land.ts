@@ -1718,19 +1718,18 @@ class Lander {
   private declare(line: Line, tree: string): boolean {
     const standing = this.batchOf(line, tree)
     if (standing && standing.verdict !== 'red' && standing.members.at(-1)?.entry !== line.entry) return false
-    // a batch passes an older land that is not in it once: the next one waits for that land, which then has the window
-    const passed = line.batch()
-    if (
-      passed &&
-      passed.verdict !== 'red' &&
-      line.ahead.some((entry) => line.live(entry) && !passed.members.some((member) => member.entry === entry))
-    )
-      return false
+    // the older lands a batch let go past wait for their window before another batch passes them: each is passed once
+    const passed = line.passed().filter((entry) => line.live(entry))
+    if (passed.length > 0 && standing?.verdict !== 'red') return false
     const suspects = (line.batch()?.suspects ?? []).filter((entry) => line.live(entry))
     const limit = suspects.includes(line.entry) ? Math.ceil(suspects.length / 2) : MAX_BATCH
     const members = [{ entry: line.entry, tree }, ...this.stackedOn(line, tree).members].slice(0, limit)
     if (members.length < 2 && suspects.length === 0) return false
-    return line.setBatch({ base: this.repo.base, members, suspects }) && members.length >= 2
+    if (!line.setBatch({ base: this.repo.base, members, suspects })) return false
+    line.recordPassed(
+      line.ahead.filter((entry) => line.live(entry) && !members.some((member) => member.entry === entry)),
+    )
+    return members.length >= 2
   }
 
   /** Whether this window would run CI or the check on `head`: else there is nothing a batch could spare. */

@@ -40,6 +40,10 @@ export interface Line {
   /** what this land stands on now; undefined: nothing another may stand on */
   publish(head: Published | undefined): void
   batch(): Batch | undefined
+  /** The older lands a batch let go past, which the next batch waits for: a land is passed once. */
+  passed(): string[]
+  /** Records the lands a batch has just let go past. A failed write only lets a later batch pass them again. */
+  recordPassed(entries: string[]): void
   /** False: the write failed, so nothing was declared or answered. */
   setBatch(batch: Batch | undefined): boolean
   /**
@@ -53,6 +57,7 @@ export interface Line {
 export function lineOf(input: { queue: string; heads: string; entry: string }): Line {
   const { queue, heads, entry } = input
   const batchFile = `${heads}.batch`
+  const passedFile = `${heads}.passed`
   /** A killed land's entry stays until someone behind it looks, so its process is asked. */
   const live = (of: string) => entryAlive(queue, of)
   /** A land that was killed left its head behind. */
@@ -103,6 +108,16 @@ export function lineOf(input: { queue: string; heads: string; entry: string }): 
       }
     },
     batch: () => read(batchFile, Batch),
+    passed: () => read(passedFile, z.array(z.string())) ?? [],
+    recordPassed(entries) {
+      if (entries.length === 0) return
+      try {
+        const known = read(passedFile, z.array(z.string())) ?? []
+        put(passedFile, `${passedFile}.${entry}`, [...new Set([...known, ...entries])])
+      } catch {
+        // a later batch may pass them again
+      }
+    },
     setBatch(batch) {
       try {
         if (batch) put(batchFile, `${batchFile}.${entry}`, batch)

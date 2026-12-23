@@ -41,7 +41,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * so leads rebase, wait for CI and merge one at a time instead of rebasing against each other's merges forever. It waits
  * up to `FACTORY_MERGE_LOCK_WAIT_MS` (90 min) from the last time the line ahead moved, and is a queue: each waiter leaves a
  * entry in `<project>.merge.queue` naming when it asked, and only the oldest live entry takes the lock, so nobody
- * overtakes, but a batch of lands in one line may pass an older entry that is not in it, once (NL89); one that waited says when it got the window. What the caller read before the wait may be stale by then, so
+ * overtakes, but a batch of lands in one line may pass the older entries that are not in it, once (NL89); one that waited says when it got the window. What the caller read before the wait may be stale by then, so
  * the command reads the head itself. A lock names its holder by pid and start time, so a pid the system gave to another process is a dead holder.
  * A finished merge-lock call is also reported to the server (`POST /merge-windows`:
  * when it asked, when it got the window, when it gave it back), after the command and the release, best effort: a server
@@ -210,7 +210,7 @@ async function holdAndRun(
     io.err(`factory: ${kind} lock for ${input.project}: ${why}; not running\n`)
     return EX_TEMPFAIL
   }
-  // The merge window is a line: a waiter's entry names when it asked, and only the oldest live entry may take the lock (a batch's members may pass one older entry that is not in it, once: lineOf).
+  // The merge window is a line: a waiter's entry names when it asked, and only the oldest live entry may take the lock (a batch's members may pass the older entries that are not in it, once: lineOf).
   const line = kind === 'merge' ? join(dir, `${input.project}${MERGE_QUEUE_SUFFIX}`) : undefined
   let entry: string | undefined
   let view: Line | undefined
