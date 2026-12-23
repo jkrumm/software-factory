@@ -142,8 +142,17 @@ export const memoryCeilingMib = (peakMib: number): number => Math.max(MIN_CEILIN
 export interface RemoteStep {
   peakMib: number
   cores: number
-  /** project.yaml `steps.<name>.minMemory`: the least RAM plus swap its host needs; absent: any */
-  minMib?: number | null
+}
+
+/**
+ * Why a host is too small for a step whatever runs there (project.yaml `steps.<name>.minMemory`, against RAM plus swap;
+ * never the free memory: what fails is an allocation the kernel refuses on the whole host). Null: large enough, or no
+ * size stated. Such a host is no option at all, so a caller pinned to it joins the mini's line.
+ */
+export function tooSmallWhy(reading: RemoteReading, minMib: number | null, host: string): string | null {
+  const sizeAll = reading.ramMib + (reading.swapTotalMib ?? 0)
+  if (minMib === null || sizeAll >= minMib) return null
+  return `${hostLabel(host)} has ${gib(sizeAll)} of RAM and swap, the step needs ${gib(minMib)}`
 }
 
 /** A step holding a VPS slot: its learned peak and cores, and what its container holds now (unknown: its peak). */
@@ -155,7 +164,7 @@ export interface RemoteHolder {
 const gib = (mib: number): string => `${(mib / 1024).toFixed(1)} GiB`
 
 /** Why the VPS takes no step now. `away`: the host says it does not serve. `offered`: it serves, and every slot it offers is taken. */
-export type RemoteRefusal = 'probe' | 'away' | 'offered' | 'pressure' | 'disk' | 'small' | 'memory' | 'cores'
+export type RemoteRefusal = 'probe' | 'away' | 'offered' | 'pressure' | 'disk' | 'memory' | 'cores'
 
 /**
  * The refusal as a waiter's reason says it: no figures, because `factory slot run` prints a line each time the reason
@@ -169,7 +178,6 @@ export const refusalWords = (kind: RemoteRefusal, host: string): string => {
     offered: `${label} offers no free slot`,
     pressure: `production on ${label} is under pressure, or its pressure is not readable`,
     disk: `${label} disk has no room under its ceiling`,
-    small: `${label} has less memory than it needs`,
     memory: `${label} has not enough free memory for it`,
     cores: `${label} has no idle cores for it`,
   }[kind]
@@ -209,14 +217,6 @@ export function decideRemote(input: {
       grant: false,
       kind: 'offered',
       why: `${label} offers ${input.offer.offered} slots and ${input.holders.length} are taken`,
-    }
-  // by the host's size, never its free memory: what fails here is an allocation the kernel refuses on the whole host
-  const sizeAll = reading.ramMib + (reading.swapTotalMib ?? 0)
-  if (step.minMib != null && sizeAll < step.minMib)
-    return {
-      grant: false,
-      kind: 'small',
-      why: `${label} has ${gib(sizeAll)} of RAM and swap, the step needs ${gib(step.minMib)}`,
     }
   // the tripwire fails closed: a host whose production pressure cannot be read takes no step
   if (reading.memoryPressure === null || reading.ioPressure === null)

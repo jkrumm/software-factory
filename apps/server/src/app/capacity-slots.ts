@@ -35,6 +35,7 @@ import {
   bareRepoOf,
   copyDirOf,
   platformOn,
+  tooSmallWhy,
   decideRemote,
   expectedMiniWaitMs,
   freeRemoteSlot,
@@ -588,7 +589,7 @@ export async function touchSlot(
         : `the mini's load gate holds a step: the load now ${loadNow === null ? 'is unread' : Math.round(loadNow * 10) / 10}${freshOnMini === 0 ? '' : ` plus ${freshOnMini} steps started in the last minute`} is over ${deps.loadCeiling}`
     // Per host: how its step runs there, or why this one stays off it. None at all when the caller cannot leave the mini.
     // `trial`: the project did not declare the step remote and it has not yet shown two green runs off the mini
-    type Option = { host: StepHostDep; name: string; step: RemoteStepSpec; minMib: number | null; trial: boolean }
+    type Option = { host: StepHostDep; name: string; step: RemoteStepSpec; trial: boolean }
     const options: Option[] = []
     const stays: { name: string; why: string }[] = []
     // what the step has shown on every host, read once and only for a step its project did not declare remote
@@ -606,6 +607,13 @@ export async function touchSlot(
       if (stated === null) continue
       if (typeof stated === 'string') {
         stays.push({ name, why: stated })
+        continue
+      }
+      const probed = probes.get(name)
+      // a MacBook that does not serve reports no swap, and takes no step anyway
+      const small = probed && probed.offer?.serving !== false ? tooSmallWhy(probed.reading, stated.minMib, name) : null
+      if (small !== null) {
+        stays.push({ name, why: small })
         continue
       }
       eligible = true
@@ -628,7 +636,7 @@ export async function touchSlot(
       const hold =
         input.holding === true ? null : hostBenchOf(await ledgerOf(), { host: name, branch: input.branch, now })
       const benched = hold === null ? null : activeBench(hold, now)
-      if (benched === null) options.push({ host, name, step: stated.step, minMib: stated.minMib, trial })
+      if (benched === null) options.push({ host, name, step: stated.step, trial })
       else {
         benchedOn++
         stays.push({
@@ -773,7 +781,7 @@ export async function touchSlot(
         reading: probed?.reading ?? null,
         now,
         holders: sizes.map((size) => ({ peakMib: size.mib, cores: size.cores })),
-        step: { peakMib: mine.mib, cores: mine.cores, minMib: option.minMib },
+        step: { peakMib: mine.mib, cores: mine.cores },
         copyExists: probed?.copies.includes(dir) ?? false,
         offer: probed?.offer,
       })

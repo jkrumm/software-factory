@@ -119,6 +119,10 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
   test('a step stating more memory than the host has stays on the mini, however much is free there', async () => {
     expect(value(await step('p big'))).toMatchObject({ granted: true, host: 'mini' })
     value(await giveSlotBack(deps(), 'c'))
+    value(await giveSlotBack(deps(), 'c'))
+    // pinned to it, the call is not left waiting for it
+    expect(value(await step('p big', { pin: 'vps' }))).toMatchObject({ granted: true, host: 'mini' })
+    value(await giveSlotBack(deps(), 'c'))
     // swap counts beside RAM
     probed = answer({ swapTotalMib: 9000 })
     expect(value(await step('p big'))).toMatchObject({ granted: true, host: 'vps' })

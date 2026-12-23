@@ -10,6 +10,7 @@ import {
   memoryCeilingMib,
   type RemoteReading,
   slowerThanMini,
+  tooSmallWhy,
   worthTheVps,
 } from '../../src/domains/capacity/remote.ts'
 import { loadGateOver } from '../../src/domains/capacity/slots.ts'
@@ -40,17 +41,11 @@ describe('the VPS has room for a step', () => {
     ).toEqual({ grant: true })
   })
 
-  test('a step that needs 8 GiB is not placed on a 4 GB host; its swap counts beside its RAM', () => {
-    const needs = { ...step, peakMib: 1000, minMib: 8192 }
-    const small = reading({ ramMib: 3900, availableMib: 3500, swapTotalMib: 0 })
-    const ask = (from: RemoteReading) =>
-      decideRemote({ reading: from, now: AT, holders: [], step: needs, copyExists: true, pressure: AT_REST })
-    expect(ask(small)).toEqual({
-      grant: false,
-      kind: 'small',
-      why: 'the VPS has 3.8 GiB of RAM and swap, the step needs 8.0 GiB',
-    })
-    expect(ask(reading({ ...small, swapTotalMib: 8192 })).grant).toBe(true)
+  test('a 4 GB host is too small for a step that needs 8 GiB; its swap counts beside its RAM', () => {
+    const small = reading({ ramMib: 3900, swapTotalMib: 0 })
+    expect(tooSmallWhy(small, 8192, 'vps')).toBe('the VPS has 3.8 GiB of RAM and swap, the step needs 8.0 GiB')
+    expect(tooSmallWhy(reading({ ...small, swapTotalMib: 8192 }), 8192, 'vps')).toBeNull()
+    expect(tooSmallWhy(small, null, 'vps')).toBeNull()
   })
 
   test('no reading, or one older than 90 s, takes nothing', () => {
