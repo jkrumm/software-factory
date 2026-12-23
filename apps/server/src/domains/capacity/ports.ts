@@ -13,7 +13,7 @@ import type { QuietWindow } from './quiet-window.ts'
 import type { PressureBaseline } from '../../kernel/remote-pressure.ts'
 import type { RemoteOffer } from '../../kernel/step-hosts.ts'
 import type { RemoteReading } from './remote.ts'
-import type { LedgerEvent } from '../../kernel/remote-bench.ts'
+import type { LedgerEvent, RedRecord } from '../../kernel/remote-bench.ts'
 import type { AimState, LeadAim } from './slot-aim.ts'
 import type { SlotHold, SlotRow, StepHost, WaitKind } from './slots.ts'
 import type { OpenWait, WaitPlan } from './waits.ts'
@@ -112,6 +112,8 @@ export interface CapacityStore {
    * order: where each ran and, for a disagreement, on which branch
    */
   ledgerEvents(name: string, since: Date): Promise<LedgerEvent[]>
+  /** the step's judged reds on `host` since `since` (a red the mini also ran), newest first, at most `limit` */
+  redRecord(input: { name: string; host: string; since: Date; limit: number }): Promise<RedRecord>
   /**
    * how many times slower than the mini each step host ran the steps both ran green since `since`: the median over steps of
    * its median run over the mini's. A host with fewer than `minSteps` such steps is absent.
@@ -256,7 +258,9 @@ export interface StepCostRow {
   disagreed?: boolean | undefined
   /** with `disagreed`: what the red run off the mini failed on */
   disagreement?: Disagreement | undefined
-  /** with `disagreed`: the step host it was red on; absent: `vps` */
+  /** a red on a step host that was the answer, not run again on the mini */
+  redTrusted?: boolean | undefined
+  /** with `disagreed`: the step host it was red on; absent: `vps`. With `disagreed: false`: that red was red here too */
   disagreedWith?: StepHost | undefined
   /** a run on the mini after the command could not start off it */
   placementFault?: boolean | undefined

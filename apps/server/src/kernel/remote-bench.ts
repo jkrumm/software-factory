@@ -11,7 +11,7 @@
  * or the red is the default branch's, it holds the step for that branch only (`scopedOf`). Only the others, the
  * repo-wide ones, make the chain, the mini-only hold and the count of green runs.
  */
-import { STEP_IMAGE_REVISION } from '@software-factory/contract'
+import { STEP_IMAGE_REVISION, TRUST_AGREEMENTS } from '@software-factory/contract'
 
 export const FIRST_BENCH_MS = 3_600_000
 export const MAX_BENCH_MS = 7 * 86_400_000
@@ -285,3 +285,22 @@ function showedOf(events: readonly LedgerEvent[]): { greens: number; sinceRed: b
 
 /** Whether a learned step has shown enough to rank with the declared ones. */
 export const provenOf = (events: readonly LedgerEvent[]): boolean => showedOf(events).greens >= PROVEN_GREENS
+
+/** How old a judged red may be to count towards the trust. */
+export const TRUST_WINDOW_MS = 14 * 86_400_000
+/** Every this many reds of a trusted step is still run again on the mini, so the record stays alive. */
+const TRUST_CONFIRM_EVERY = 10
+
+/** A step's judged reds on one host. */
+export interface RedRecord {
+  /** the newest judged reds within the window, newest first: true where the mini was red too */
+  agreed: readonly boolean[]
+  /** reds taken as the answer since the newest judged one */
+  unconfirmed: number
+}
+
+/** Whether the next red of the step on that host is the answer: one disagreement ends it until enough new ones agree. */
+export const redTrusted = ({ agreed, unconfirmed }: RedRecord): boolean =>
+  agreed.length >= TRUST_AGREEMENTS &&
+  agreed.slice(0, TRUST_AGREEMENTS).every(Boolean) &&
+  unconfirmed < TRUST_CONFIRM_EVERY - 1

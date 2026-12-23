@@ -12,6 +12,7 @@ import {
   STEP_IMAGE_REVISION,
   type StepDisagreement,
   StepHost,
+  TRUST_AGREEMENTS,
 } from '@software-factory/contract'
 import { usage } from './exit.ts'
 import { credentialOf } from './credentials.ts'
@@ -22,6 +23,7 @@ import { cpuOfRun, lastTree, readProcesses, treeMeter, treeOf as processTreeOf }
 import { type LocalTry, localSlots, quickSlot } from './local-slots.ts'
 import {
   couldNotStart,
+  looksLikeHostsRed,
   ranOutOfDisk,
   redOf,
   hostLabel,
@@ -66,7 +68,7 @@ const QUICK_HINT = `a run of a few test files need not queue: \`factory slot run
 const QUICK_SUFFIX = ' quick'
 /** The name of an Apple step (`<repo>-apple`, `<project> apple`): the server's `exclusiveStepOf`. */
 const APPLE_STEP = /(^|[\s-])apple$/
-const SLOT_USAGE = 'usage: slot run [--quick | --off-mini] [--again] [--name <label>] -- <cmd> [args…]'
+const SLOT_USAGE = 'usage: slot run [--quick | --off-mini] [--again] [--confirm] [--name <label>] -- <cmd> [args…]'
 /** The longest run limit the server takes. */
 const MAX_RUN_LIMIT_MS = 24 * 3_600_000
 /** How often the grace wait looks whether the group has ended. */
@@ -402,6 +404,8 @@ async function git(cwd: string, args: string[]): Promise<string | null> {
 /** A red run on a step host: what it failed on, and the tree it ran on (the snapshot's tree, the carried paths in it). */
 interface RedOnHost {
   confirm: StepDisagreement
+  /** a red the mini can agree with: one that is not the host's own fault, and no run that only wrote files */
+  judged: boolean
   tree: string | null
   carry: readonly string[]
   /** what the step copies back: left out of the trees compared, since the copy and the mini's run rewrite it */
@@ -566,13 +570,16 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * **A step already green on the same tree answers at once:** the same step, command, environment and directory on the
  * same tree as the newest run of that step in that directory, if it was green in the last day, prints one line naming that
  * run and exits 0 with no slot. `--again` runs it.
+ * **A red off the mini is run again on the mini,** unless the grant says the step's reds on that host have proven true
+ * (`redCounts`): `--confirm` or `FACTORY_SLOT_CONFIRM=1` runs it anyway.
  */
 async function slotRun(
-  input: { name?: string; quick: boolean; again: boolean; offMini: boolean; command: string[] },
+  input: { name?: string; quick: boolean; again: boolean; confirm: boolean; offMini: boolean; command: string[] },
   io: Io,
 ): Promise<number> {
   const [program, ...args] = input.command
   if (!program) throw usage(SLOT_USAGE)
+  const forceConfirm = input.confirm || io.env.FACTORY_SLOT_CONFIRM === '1'
   // `--off-mini`: a step host or nothing. Exit 75 says no host judged the command, whatever the cause.
   const { offMini } = input
   const notOffMini = (why: string): number => {
@@ -867,6 +874,17 @@ async function slotRun(
       // a learned step that wrote files off the mini is not proven by that run: the mini runs it again
       const unproven = exitCode === 0 && input.grant.learned === true && (result.wrote ?? []).length > 0
       const proved = unproven ? {} : await provedBy(result.tree, exitCode)
+      const hostsRed = looksLikeHostsRed({ ...result, exitCode })
+      // the grant's word that a red here is the answer; a limit's kill, a stop and the host's own fault are no red of the step
+      const trusted =
+        exitCode !== 0 &&
+        input.grant.redCounts === true &&
+        !forceConfirm &&
+        !offMini &&
+        !limited &&
+        !stopped &&
+        result.refused !== true &&
+        !hostsRed
       await reportCost({
         base,
         path,
@@ -881,6 +899,7 @@ async function slotRun(
           waitMs: input.waitedMs,
           exitCode,
           host: input.host,
+          ...(trusted ? { redTrusted: true } : {}),
           ...(result.tree === null ? {} : { tree: result.tree }),
           ...proved,
           ...(result.phases === undefined ? {} : { phases: result.phases }),
@@ -913,12 +932,19 @@ async function slotRun(
         counted = false
         return {
           confirm: { tests: [], tail: `wrote files off the mini: ${wrote.join(', ')}`.slice(0, 8000), wrote },
+          judged: false,
           ...ranOn,
         }
       }
       if (exitCode === 0) return { exit: 0 }
       // nothing confirms it on the mini: a red off the mini is the answer, a limit's kill is no judgement
       if (offMini) return { exit: limited || exitCode === 137 || result.oomKilled === true ? EX_TEMPFAIL : exitCode }
+      if (trusted) {
+        io.err(
+          `factory: "${name}" was red on ${label} (exit ${exitCode}); the last ${TRUST_AGREEMENTS} judged reds of this step there were red on the mini too, so this red is the answer and is not run again (--confirm or FACTORY_SLOT_CONFIRM=1 runs it on the mini)\n`,
+        )
+        return { exit: exitCode }
+      }
       const red = redOf({
         tests,
         output: result.output,
@@ -933,6 +959,7 @@ async function slotRun(
       )
       counted = false
       return {
+        judged: !hostsRed,
         confirm: {
           ...red,
           // the factory's own image judged it: the next revision of it lifts what this red holds
@@ -1177,15 +1204,17 @@ async function slotRun(
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
       // a confirm run counts only on the tree its red ran on: the same before it starts and after it ends
       // (a run that wrote files changes the tree itself: it counts on the tree it started on)
-      const confirmed =
+      const sameTree =
         confirming !== null &&
-        exitCode === 0 &&
         startTree !== null &&
         startTree === confirming.red.tree &&
         (confirming.red.confirm.wrote !== undefined ||
           (await treeOf(cwd, confirming.red.carry, confirming.red.returns, io.env)) === startTree)
           ? confirming
           : null
+      const confirmed = exitCode === 0 ? sameTree : null
+      // red on the mini too: the record that lets a later red of this step there be the answer
+      const agreed = exitCode !== 0 && !limited && overMib === undefined && !stopped && sameTree?.red.judged === true
       const proved = await provedBy(ranTree, exitCode)
       await reportCost({
         base,
@@ -1205,6 +1234,7 @@ async function slotRun(
           ...(confirmed === null
             ? {}
             : { disagreed: true, disagreement: confirmed.red.confirm, disagreedWith: confirmed.host }),
+          ...(agreed && sameTree !== null ? { disagreed: false, disagreedWith: sameTree.host } : {}),
           ...(placementFault ? { placementFault } : {}),
           ...(placementFault && diskFullOn !== undefined ? { diskFullOn } : {}),
           ...code,
@@ -1223,7 +1253,7 @@ async function slotRun(
   }
 }
 
-/** `slot run [--quick | --off-mini] [--again] [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
+/** `slot run [--quick | --off-mini] [--again] [--confirm] [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
 export async function slotVerb(words: readonly string[], io: Io): Promise<number> {
   // Called from a git hook, the checks run here would inherit the hook's repo: git sets it for hooks, and it wins over
   // `git -C` and the working directory, so a test's scratch repo commits into the checkout that is being pushed.
@@ -1236,6 +1266,7 @@ export function slotArgs(words: readonly string[]): {
   name?: string
   quick: boolean
   again: boolean
+  confirm: boolean
   offMini: boolean
   command: string[]
 } {
@@ -1247,16 +1278,18 @@ export function slotArgs(words: readonly string[]): {
   let name: string | undefined
   let quick = false
   let again = false
+  let confirm = false
   let offMini = false
   for (let i = 0; i < options.length; i++) {
     const word = options[i]
     if (word === '--quick') quick = true
     else if (word === '--again') again = true
+    else if (word === '--confirm') confirm = true
     else if (word === '--off-mini') offMini = true
     else if (word === '--name' && options[i + 1] !== undefined) name = options[++i]
     else if (word?.startsWith('--name=')) name = word.slice('--name='.length)
     else throw usage(`slot run: unknown argument ${word}`, SLOT_USAGE)
   }
   if (quick && offMini) throw usage('slot run: --quick runs on this host, --off-mini never does', SLOT_USAGE)
-  return { ...(name === undefined ? {} : { name }), quick, again, offMini, command }
+  return { ...(name === undefined ? {} : { name }), quick, again, confirm, offMini, command }
 }

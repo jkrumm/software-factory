@@ -62,6 +62,8 @@ import {
   miniOnlyOf,
   provenOf,
   standingOf,
+  redTrusted,
+  TRUST_WINDOW_MS,
 } from '../kernel/remote-bench.ts'
 import {
   DEFAULT_SLOWDOWN,
@@ -104,6 +106,7 @@ import {
   type MakeCall,
   type RemoteGrant,
   STEP_PLATFORMS,
+  TRUST_AGREEMENTS,
 } from '@software-factory/contract'
 import { DEFAULT_SLOT_RUN_MS, durationMs, type ProjectFile, sizeMib } from '@software-factory/contract/project'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
@@ -1000,9 +1003,18 @@ export async function touchSlot(
       ...(loadGateWhy === null ? {} : { why: loadGateWhy }),
     })
     refusedAway.delete(input.id)
+    const trusted = redTrusted(
+      await capacity.redRecord({
+        name: mine.key,
+        host: taker.name,
+        since: new Date(now.getTime() - TRUST_WINDOW_MS),
+        limit: TRUST_AGREEMENTS,
+      }),
+    )
     return ok({
       ...grantView(granted, runMs),
       remote: {
+        ...(trusted ? { redCounts: true } : {}),
         ...taker.step,
         repo: bareRepoOf(project, rootOf(taker.host)),
         dir: taker.dir,

@@ -900,3 +900,80 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     )
   })
 })
+
+describe("a step host's red that needs no second run", () => {
+  let world: World
+  beforeAll(async () => {
+    world = await startWorld()
+  })
+  afterAll(async () => {
+    await world.stop()
+  })
+  beforeEach(async () => {
+    await world.reset()
+    world.clock.set(AT)
+    await world.db.sql`UPDATE factory.slot_aim SET target = 1 WHERE id = 1`
+    await world.db.sql`
+      INSERT INTO factory.planning_projects (name, repo, source, project)
+      VALUES ('p', '/src/p', 'file', ${JSON.stringify(PROJECT)}::text::jsonb)`
+    await world.db.sql`
+      INSERT INTO factory.host_samples (at, load, ram_bytes, memory_used_bytes, swap_used_bytes, swapout_mb_per_300s, pressure_level)
+      VALUES (${AT}, 5, 1000, 400, 300, 0, 1)`
+  })
+
+  const deps = () => ({
+    ...world.deps,
+    slots: 1,
+    slotExtraLoad: 12,
+    cores: 12,
+    loadCeiling: 36,
+    remote: { target: 'step-host', projects: ['p'], probe: { latest: () => answer() } },
+  })
+  let at = 0
+  const ran = async (extra: { exitCode: number; host?: string; disagreed?: boolean; redTrusted?: boolean }) => {
+    world.clock.set(new Date(AT.getTime() - 2 * 86_400_000 + at++ * 1000))
+    value(
+      await recordStepCost(deps(), {
+        name: 'p unit',
+        cwd: WORKTREE,
+        peakRssMib: 1000,
+        cpuSeconds: 10,
+        durationMs: 10_000,
+        waitMs: 0,
+        ...(extra.disagreed === undefined ? {} : { disagreedWith: 'vps' }),
+        ...extra,
+      }),
+    )
+  }
+  const agreements = async (n: number) => {
+    for (let i = 0; i < n; i++) await ran({ exitCode: 1, disagreed: false })
+  }
+  /** the grant of one call for the step, with the mini's one slot taken; the slot is given back */
+  const granted = async (): Promise<boolean> => {
+    world.clock.set(AT)
+    value(await touchSlot(deps(), { id: 'held', name: 'q check' }))
+    const grant = value(await touchSlot(deps(), { id: 'c', name: 'p unit', cwd: WORKTREE, remote: true }))
+    expect(grant.host).toBe('vps')
+    value(await giveSlotBack(deps(), 'c'))
+    return grant.remote?.redCounts === true
+  }
+
+  test('seven agreements confirm, eight trust, a disagreement ends it', async () => {
+    await agreements(7)
+    expect(await granted()).toBe(false)
+    await agreements(1)
+    expect(await granted()).toBe(true)
+    await ran({ exitCode: 0, disagreed: true })
+    expect(await granted()).toBe(false)
+    await agreements(8)
+    expect(await granted()).toBe(true)
+  })
+
+  test('after nine trusted reds the next is confirmed, and its agreement starts the count again', async () => {
+    await agreements(8)
+    for (let i = 0; i < 9; i++) await ran({ exitCode: 1, host: 'vps', redTrusted: true })
+    expect(await granted()).toBe(false)
+    await agreements(1)
+    expect(await granted()).toBe(true)
+  })
+})
