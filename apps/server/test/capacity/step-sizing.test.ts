@@ -174,6 +174,23 @@ describe('a step is sized from its project', () => {
     expect((await ask('lock')).granted).toBe(true)
   })
 
+  test('steps parked on a lock take one base slot together, so the lock holder starts under a high load', async () => {
+    const host: typeof world.deps.host = Object.create(world.deps.host, {
+      load: { value: async () => ({ ok: true, value: 40 }) },
+    })
+    const ask = async (id: string, rssMib?: number) =>
+      value(await touchSlot({ ...deps(), host }, { id, name: id, rssMib, holding: rssMib !== undefined }))
+    for (const id of ['a', 'b']) expect((await ask(id)).granted).toBe(true)
+    for (const seconds of [20, 40, 61]) {
+      world.clock.set(new Date(AT.getTime() + seconds * 1000))
+      for (const id of ['a', 'b']) await ask(id, 500)
+    }
+    expect((await ask('lock')).why).toContain('for a slot beyond the first 2')
+    for (const id of ['a', 'b']) await ask(id, 1)
+    expect((await ask('lock')).granted).toBe(true)
+    expect((await ask('next')).why).toContain('for a slot beyond the first 3')
+  })
+
   test('a size is read from the ledger once a minute, however often the line asks', async () => {
     const server = deps()
     const ask = async () => value(await touchSlot(server, { id: 'c', name: 'factory-1-1 unit', cwd: WORKTREE }))

@@ -831,6 +831,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   host's Apple lock, and their learned cores filled the 12. The step that held the lock waited for cores, so only a 30 minute
   lock timeout moved the line. Decided: a step a minute into its run that holds under 32 MiB is parked, and of the parked ones
   only the largest need in cores and in memory still to grow counts, because a lock wakes one at a time. The slot itself stays
-  taken and counted. Not chosen: reading each step's CPU, which needs a new field from the CLI and a column. A step whose
+  taken and counted, but the parked ones take one base slot together (added on 23 December): six of them filled the base of three, so
+  the Apple lock's holder counted as a step beyond it and waited for the load, 34 minutes in an hour with 19 minutes of Apple runs. Not chosen: reading each step's CPU, which needs a new field from the CLI and a column. A step whose
   sleepers all wake at once can pass the cores fit for a minute; the load rule and the memory pressure still hold. Revert:
   the one commit. Count after a week: the `cores` share in `factory.slot_waits` while the load is under 20.
