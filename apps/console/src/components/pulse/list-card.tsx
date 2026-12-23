@@ -4,7 +4,7 @@ import { QueryState, type SizeClass } from 'basalt-ui/page'
 import { Card, CardBand, CardPhase, Inset } from 'basalt-ui/ui/card'
 import type { ReactNode } from 'react'
 
-export const LINK =
+const LINK =
   'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** A link whose hit area is its whole row (the row is `relative`). */
