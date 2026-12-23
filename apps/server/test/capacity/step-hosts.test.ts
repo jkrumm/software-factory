@@ -4,6 +4,7 @@ import { planningSettings } from '../../src/app/planning-settings.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
 import { rankHosts } from '../../src/domains/capacity/remote.ts'
 import { slotCounts } from '../../src/domains/capacity/slots.ts'
+import { ok } from '../../src/kernel/result.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
 
 const AT = new Date('2026-11-17T12:00:00Z')
@@ -68,6 +69,22 @@ describe('a list of step hosts', () => {
     expect(value(await touchSlot(deps(), { id: 'held', name: 'q check' })).granted).toBe(true)
   const step = (extra: Partial<Parameters<typeof touchSlot>[1]> = {}) =>
     touchSlot(deps(), { id: 'c', name: 'p unit', cwd: WORKTREE, remote: true, ...extra })
+  test("a merge window's step is believed against the lock's project.yaml name, once per project, and stored", async () => {
+    // a second checkout: the server stores it under another name than the lock `factory land` takes
+    await world.db.sql`UPDATE factory.planning_projects SET name = 'p~2' WHERE name = 'p'`
+    const held = { heldProjects: async () => ok(new Set(['p'])) }
+    const ask = (id: string, landing?: 'window') =>
+      touchSlot(
+        { ...deps(), remote: [], mergeWindows: held },
+        { id, name: 'p unit', cwd: WORKTREE, ...(landing ? { landing } : {}) },
+      )
+    await fillMini()
+    expect(value(await ask('earlier'))).toMatchObject({ granted: false, ahead: 0 })
+    expect(value(await ask('first', 'window'))).toMatchObject({ granted: false, ahead: 0 })
+    expect(value(await ask('earlier'))).toMatchObject({ ahead: 1 })
+    expect(value(await ask('second', 'window'))).toMatchObject({ granted: false, ahead: 2 })
+  })
+
   const ran = (host: string, ms: number, name = 'p unit') =>
     world.db.sql`
       INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
