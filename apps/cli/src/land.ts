@@ -100,6 +100,9 @@ const LOCKFILES = LOCKED_INSTALLS.map(([lockfile]) => lockfile)
 const INSTALL_OWED = 'factory-install-owed'
 /** The file in the git dir where a push repo's rebase leaves the check it owes the moved head, until it passes or is pushed. */
 const CHECK_OWED = 'factory-check-owed'
+/** The env name `land` sets on the checks it runs itself: `window` while it holds the merge window, `line` while it proves its head in line. */
+const LANDING = 'FACTORY_LANDING'
+type Landing = 'window' | 'line'
 /** The file in the git dir that names the branch (and the head) a land took the work tree off, to stand on the land ahead. */
 const STANDING = 'factory-standing'
 /** The file in the git dir that says which head origin's branch had before heads on top of the land ahead were pushed over it. */
@@ -282,7 +285,8 @@ class Shell {
     try {
       child = Bun.spawn(cmd, {
         cwd: this.cwd,
-        env: { ...this.io.env, ...options.env },
+        // only check() sets LANDING: a value the land itself inherited stays out of every other step
+        env: { ...Object.fromEntries(Object.entries(this.io.env).filter(([key]) => key !== LANDING)), ...options.env },
         stdin: 'ignore',
         // a command whose output is shown (make) writes it to stderr: stdout carries the landed commits alone
         stdout: options.inherit && !tee ? 2 : 'pipe',
@@ -1094,8 +1098,8 @@ class Lander {
         'nothing to land: close the pull request, or commit the change',
       )
     await this.review(base)
-    await this.planChecks(head)
-    if (this.options.noCi) await this.check('--no-ci')
+    await this.planChecks(head, 'line')
+    if (this.options.noCi) await this.check('--no-ci', 'line')
     await this.push(head)
     const pr = found ?? (await this.openPullRequest())
     if (this.options.noCi) {
@@ -1420,7 +1424,7 @@ class Lander {
   /** The run on a standing head: its CI for a pull request, else the check a moved head of a push repo owes. */
   private async prove(head: string, pr: PullRequest | null): Promise<boolean> {
     if (pr) return (await this.ci(pr, head)) === null
-    await this.checkMoved('on top of the land ahead')
+    await this.checkMoved('on top of the land ahead', 'line')
     // a check that changed tracked files, or an edit beside it: what it read is not the tree
     return (await this.sh.read(['git', 'status', '--porcelain', '--untracked-files=no'])) === ''
   }
@@ -2043,7 +2047,7 @@ class Lander {
   }
 
   /** `--no-ci` and a push repo's moved head: the repo's check on the rebased head, before it is pushed. */
-  private async check(why: string, command = this.repo.fullCheck): Promise<void> {
+  private async check(why: string, landing: Landing, command = this.repo.fullCheck): Promise<void> {
     const { root } = this.repo
     await this.installLocked()
     this.out(`check: ${command} on the rebased head (${why})`)
@@ -2052,7 +2056,7 @@ class Lander {
       // a Makefile takes its own test slots; a package script cannot, so its step takes one here
       const slot = ['factory', 'slot', 'run', '--name', `${this.repo.project} ${args.at(-1)}`, '--']
       const argv = program === 'make' ? [program, '-C', root, ...args] : [...slot, program, ...args]
-      const ran = await this.sh.run(argv, { inherit: true })
+      const ran = await this.sh.run(argv, { inherit: true, env: { [LANDING]: landing } })
       if (ran.code !== 0)
         throw new Refused(
           'check',
@@ -2113,7 +2117,7 @@ class Lander {
    * so `make docs-check` runs here too where the Makefile has it and the range holds Markdown. A problem refuses, naming
    * file and line.
    */
-  async planChecks(head: string): Promise<void> {
+  async planChecks(head: string, landing: Landing): Promise<void> {
     if (this.planChecked === head) return
     const { planOnly } = this.repo
     const step = planOnly ? 'plan-only' : 'plan'
@@ -2147,7 +2151,7 @@ class Lander {
       makefile &&
       /^docs-check:/m.test(readFileSync(join(this.repo.root, makefile), 'utf8'))
     ) {
-      const ran = await this.sh.run(['make', '-C', this.repo.root, 'docs-check'])
+      const ran = await this.sh.run(['make', '-C', this.repo.root, 'docs-check'], { env: { [LANDING]: landing } })
       if (ran.code !== 0)
         throw new Refused(
           'plan-only',
@@ -2586,15 +2590,15 @@ class Lander {
       : this.rebaseMoved
         ? 'a rebase moved the head'
         : 'an earlier run owed its check'
-    await this.checkMoved(why)
+    await this.checkMoved(why, 'window')
     rmSync(owed, { force: true })
   }
 
   /** The check of a push repo's moved head, in the tier it owes. */
-  private async checkMoved(why: string): Promise<void> {
+  private async checkMoved(why: string, landing: Landing): Promise<void> {
     const fast = this.fastTier()
-    if (fast === undefined) await this.check(why)
-    else await this.check(`${why}; the fast tier: CI runs ${this.repo.fullCheck} on the push`, fast)
+    if (fast === undefined) await this.check(why, landing)
+    else await this.check(`${why}; the fast tier: CI runs ${this.repo.fullCheck} on the push`, landing, fast)
   }
 
   /** `merge: factory` written in the project file: the factory merges past a missing review, as an admin. */
@@ -2939,7 +2943,7 @@ class Lander {
       )
     }
     await this.review(base)
-    await this.planChecks(head)
+    await this.planChecks(head, 'window')
     // from here the land behind can stand on this head
     const tree = await this.treeOf(head)
     if (tree) line?.publish({ base: this.repo.base, head, tree })
@@ -2947,7 +2951,7 @@ class Lander {
     const signalled = this.stopped()
     if (signalled !== null) return signalled
     if (this.repo.mode === 'push' && !this.repo.planOnly) await this.gatePush(proven)
-    else if (this.options.noCi && this.proven !== head) await this.check('--no-ci')
+    else if (this.options.noCi && this.proven !== head) await this.check('--no-ci', 'window')
     await this.push(head)
     // origin holds the lead's own range again
     if (this.repo.mode === 'pr') rmSync(await this.owedPath(PUSHED_OVER), { force: true })
@@ -3185,7 +3189,7 @@ async function land(options: Options, io: Io): Promise<number> {
       pr = ready
     } else {
       await lander.review(rebased.base)
-      await lander.planChecks(rebased.head)
+      await lander.planChecks(rebased.head, 'line')
     }
     if (await lander.handOver()) return 1
     try {

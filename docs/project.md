@@ -300,6 +300,7 @@ checks: { fast: make check-fast, full: make check, ci: true }
 - **A gate needs a pull request.** With `ci: true` and no `via: pr` ship rule, CI runs after the push and gates
   nothing: `factory project check` warns (never refuses, and the hygiene pass files nothing for it), and the project's
   page and `factory project show` say "CI after the push, no gate". A red result is filed by the watch above.
+- **A lock script sees the landing.** `factory land` sets `FACTORY_LANDING` (`window` or `line`) on the check it runs itself, while it holds the merge window or proves its head in line; a repo's lock script may let that run go first. A check a lead starts by hand has no value.
 - **Slots.** The slot name is the step (`software-factory check-fast` beside `software-factory check`), so the ledger
   learns the fast tier's peak apart from the whole gate's.
 - **Test results.** `factory slot run` sets `FACTORY_JUNIT_DIR` (a fresh directory) for the command and posts the `*.xml` JUnit

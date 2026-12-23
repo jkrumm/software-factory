@@ -281,7 +281,7 @@ describe('factory land on top of the land ahead', () => {
     await writeFile(join(other, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
     await writeFile(
       join(other, 'Makefile'),
-      'check:\n\t@echo run >> $(LAND_STATE)/checked; while [ -e $(LAND_STATE)/hold ]; do sleep 0.05; done; test ! -e $(LAND_STATE)/fail\n',
+      'check:\n\t@echo run >> $(LAND_STATE)/checked; echo "$(FACTORY_LANDING)" >> $(LAND_STATE)/landing; while [ -e $(LAND_STATE)/hold ]; do sleep 0.05; done; test ! -e $(LAND_STATE)/fail\n',
     )
     await git(other, 'add', '.')
     await git(other, 'commit', '--quiet', '-m', 'chore: ships by push')
@@ -300,9 +300,48 @@ describe('factory land on top of the land ahead', () => {
     expect(result.err).toContain('land: ci: proven-tree:')
     expect(result.code).toBe(0)
     expect(await readFile(join(second.state, 'checked'), 'utf8')).toBe('run\n')
+    expect(await readFile(join(second.state, 'landing'), 'utf8')).toBe('line\n')
     expect(await masterOf()).toBe(await git(second.tree, 'rev-parse', second.branch))
     expect(await git(origin, 'show', 'master:one.txt')).toBe('one.txt')
     expect(reports.bodies[0]).toMatchObject({ exitCode: 0, ci: 'proven-tree' })
+  })
+
+  test('a check the window runs sees FACTORY_LANDING=window, not the value the land was started with', async () => {
+    const other = join(dir, 'other')
+    await writeFile(join(other, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
+    await writeFile(join(other, 'Makefile'), 'check:\n\t@echo "$(FACTORY_LANDING)" >> $(LAND_STATE)/checked\n')
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore: ships by push')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    const lone = await lead(10, 'ten.txt')
+    const reports = ledger()
+    const run = land(
+      ['--no-ci'],
+      { LAND_STATE: lone.state, LAND_BRANCH: lone.branch, FACTORY_LANDING: 'leak', ...reports.env },
+      lone.tree,
+    )
+    expect((await run.done).code).toBe(0)
+    expect(await readFile(join(lone.state, 'checked'), 'utf8')).toBe('window\n')
+  })
+
+  test('the merge guard sees no FACTORY_LANDING, not even the value the land was started with', async () => {
+    const other = join(dir, 'other')
+    await writeFile(join(other, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\n')
+    await writeFile(join(other, 'Makefile'), 'merge-guard:\n\t@echo "$(FACTORY_LANDING)" >> $(LAND_STATE)/guard\n')
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore: ships by pull request')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    const lone = await lead(11, 'eleven.txt')
+    await lone.ci(GREEN)
+    const reports = ledger()
+    const run = land(
+      [],
+      { LAND_STATE: lone.state, LAND_BRANCH: lone.branch, FACTORY_LANDING: 'leak', ...reports.env },
+      lone.tree,
+    )
+    expect((await run.done).code).toBe(0)
+    // the guard runs before the window and again in it: every run sees an empty value
+    expect((await readFile(join(lone.state, 'guard'), 'utf8')).trim()).toBe('')
   })
 
   test('a push repo whose first fails stops the check on top of it and checks the head on master', async () => {
