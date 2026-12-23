@@ -571,6 +571,8 @@ describe('the desk pass', () => {
     value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push, force: true }))
     expect(await errandRow(raised.errand.id)).toMatchObject({ closed_kind: 'not_needed', closed_by: 'check' })
     expect(await issueRow(issueId)).toMatchObject({ state: 'working' })
+    const told = await db.sql`SELECT 1 FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'errand_done'`
+    expect(told).toHaveLength(1)
   })
 
   test('a wake probe that passes at the raise stays open for the desk pass, which tells the Issue', async () => {
@@ -582,6 +584,8 @@ describe('the desk pass', () => {
     value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push, force: true }))
     expect(await errandRow(raised.errand.id)).toMatchObject({ closed_kind: 'not_needed', closed_by: 'check' })
     expect(await issueRow(issueId)).toMatchObject({ state: 'working' })
+    const told = await db.sql`SELECT 1 FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'errand_done'`
+    expect(told).toHaveLength(1)
   })
 
   test('an Errand whose Issue went on is closed with the reason, without him', async () => {
