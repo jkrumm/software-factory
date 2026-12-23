@@ -121,7 +121,7 @@ const DEFAULT_NO_RUN_MS = 3 * 60_000
 const DEFAULT_REBASE_POLL_MS = 60_000
 /** The longest CI wait, the merge guard's own bound (`FACTORY_LAND_CI_MINUTES`); time in the runner's queue is not in it. */
 const DEFAULT_CI_MINUTES = 45
-/** How long a head's CI may only queue before `checks.offMini` starts on the step hosts (`FACTORY_LAND_PROVE_AFTER_MS`). */
+/** How long a job of a head's CI may wait for a runner before `checks.offMini` starts on the step hosts (`FACTORY_LAND_PROVE_AFTER_MS`). */
 const DEFAULT_PROVE_AFTER_MS = 3 * 60_000
 /** The longest a head's CI may only queue for a runner, all polls added up (`FACTORY_LAND_QUEUE_MINUTES`). */
 const DEFAULT_QUEUE_MINUTES = 240
@@ -994,7 +994,7 @@ class Lander {
   private readonly ciMs: number
   private readonly queueMs: number
   private readonly proveAfterMs: number
-  /** the tree the step hosts proved while its CI only queued */
+  /** the tree the step hosts proved while a job of its CI waited for a runner */
   private stepProven: string | null = null
   private readonly rebasePollMs: number
   /** the default branch's sha the branch was last rebased onto, and when the wait last looked */
@@ -2688,7 +2688,7 @@ class Lander {
     const main = await mainCheckoutOf(this.sh)
     if (main === null) return
     this.out(
-      `ci: the run on ${short(head)} only queues: ${offMini.length} steps of checks.offMini start on the step hosts beside it`,
+      `ci: a job of the run on ${short(head)} still waits for a runner: ${offMini.length} steps of checks.offMini start on the step hosts beside it`,
     )
     await proof.start({
       root,
