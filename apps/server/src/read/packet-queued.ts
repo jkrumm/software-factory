@@ -1,6 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { bumpOf, compareVersions, MACHINE_ACTORS, WORD_EVENTS } from '../kernel/bump-title.ts'
+import { bumpOf, compareVersions, WORD_EVENTS } from '../kernel/bump-title.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { type PlanEventKind, planStatus } from '../kernel/plan-status.ts'
 import { readFiledTexts } from './filed-text.ts'
@@ -153,7 +153,7 @@ export async function readQueued(sql: SQL): Promise<QueuedIssue[]> {
     SELECT i.id AS issue, i.repo, COALESCE(i.title, e.payload->>'title') AS title,
       COALESCE(i.plan, f.plan, r.project || '/' || r.plan) AS plan, e.at AS filed_at,
       EXISTS (SELECT 1 FROM factory.issue_events w
-        WHERE w.issue_id = i.id AND w.kind = ANY(${sql.array([...WORD_EVENTS], 'TEXT')}) AND w.actor <> ALL(${sql.array([...MACHINE_ACTORS], 'TEXT')})) AS worded
+        WHERE w.issue_id = i.id AND w.kind = ANY(${sql.array([...WORD_EVENTS], 'TEXT')}) AND w.actor <> ALL(${sql.array([...LOOP_ACTORS], 'TEXT')})) AS worded
     FROM factory.issues i
     JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.result = 'applied'
     -- an Issue filed before the row carried its plan finds it through its plan row, as issuePlans does
