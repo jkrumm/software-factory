@@ -38,6 +38,15 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
+/**
+ * The lead hits the wall. The hook gives the server 300 ms and exits 0 either way, so on a loaded host the stall may not
+ * be recorded yet when it returns: a pass of the leads' loop replays the spool, and the stall is there once it has run.
+ */
+const walled = async (issue: string) => {
+  expect((await hitWall(lab.world, issue)).code).toBe(0)
+  await tick(lab)
+}
+
 const noteCount = async (issue: string) => {
   const rows = await lab.world.db
     .sql`SELECT count(*)::int AS n FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'noted' AND result = 'applied'`
@@ -58,7 +67,7 @@ test('a lead whose account is exhausted waits for the reset: no lead_idle, no nu
   // the account's window fills (the picker says 100 %), then the lead hits the wall
   await lab.accounts([{ id: 'me', five_hour: 100, seven_day: 40 }])
   expect((await lab.cli(['capacity', 'refresh'])).code).toBe(0)
-  expect((await hitWall(lab.world, issue)).code).toBe(0)
+  await walled(issue)
   expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'wall' })
 
   for (let pass = 0; pass < 3; pass++) {
@@ -99,7 +108,7 @@ test('a lead whose account is exhausted moves to another open account: the same 
     { id: 'other', five_hour: 20, seven_day: 30 },
   ])
   expect((await lab.cli(['capacity', 'refresh'])).code).toBe(0)
-  expect((await hitWall(lab.world, issue)).code).toBe(0)
+  await walled(issue)
   expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'wall' })
 
   expect((await runLoop(lab, 'steward')).summary).toContain('woken 1')
