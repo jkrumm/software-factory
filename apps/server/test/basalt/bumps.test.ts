@@ -357,11 +357,19 @@ describe('the filing path on Postgres', () => {
     }
     await world.db.sql`
       INSERT INTO factory.plan_events (plan_id, at, kind, actor) VALUES ('argo/later', ${AT}, 'shelved', 'owner')`
+    // a row of the shelved plan that was filed before still has its Issue: it counts
+    await world.db.sql`
+      INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
+      VALUES ('argo', 'filed-row', 'later', 'docs/plan/later/filed-row.yaml', true, 'b', 'c', ${{ title: 'filed-row' }}, ${facts}, ${AT})`
+    const filedAs = await world.file({ repo: 'argo' })
+    await world.db.sql`
+      INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('argo', 'filed-row', ${filedAs}, ${AT})`
     const rows = value(await composeUow(world.db.sql).run(async ({ basaltRows }) => ok(await basaltRows(['argo']))))
     expect(rows).toEqual(
-      ['open-row', 'cross-row'].map((name) => ({ project: 'argo', text: `${name}\nBump basalt-ui to 3.13.0` })),
+      ['filed-row', 'open-row', 'cross-row'].map((name) => ({ project: 'argo', text: `${name}\nBump basalt-ui to 3.13.0` })),
     )
     await world.db.sql`DELETE FROM factory.plan_rows`
+    await world.db.sql`DELETE FROM factory.planning_filed_rows`
   })
 
   test('files a Haiku chore of the factory under the finder, amends it to a newer release, and files no second one', async () => {
