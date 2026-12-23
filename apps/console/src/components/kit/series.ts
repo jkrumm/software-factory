@@ -10,6 +10,8 @@ export const SERIES = {
   quiet: token(BASALT.inkMuted),
   ink: token(BASALT.ink),
   faint: token(BASALT.inkFaint),
+  /** a state that is not the answer (away, off, full): the same quiet grey in both schemes, under the ink's weight */
+  idle: token(alpha(BASALT.inkMuted, 0.5)),
   /** nothing was measured: a band barely there */
   blank: token(alpha(BASALT.inkMuted, 0.18)),
   warn: token(BASALT.warn),

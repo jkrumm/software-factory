@@ -52,7 +52,7 @@ export function shareSentence(model: MachineUseModel, word: (name: string) => st
     .filter((m) => m.cpuSharePct !== null)
     .map((m) => {
       const name = word(m.name)
-      return { name: KNOWN_WORDS.has(name) ? `the ${name}` : name, share: `${Math.round(m.cpuSharePct ?? 0)} %` }
+      return { name: KNOWN_WORDS.has(name) ? `the ${name}` : name, share: `${Math.round(m.cpuSharePct ?? 0)}\u00a0%` }
     })
   const [first, ...rest] = parts
   if (!first) return `${over} no test work was measured.`
@@ -76,7 +76,6 @@ export interface WorkRow {
   detail: string
   status: { tone: 'good' | 'warn' | 'neutral'; label: string }
   value: string
-  valueDetail: string
 }
 
 /** The MacBook says in use, idle, away or off; any other machine whether it is available. */
@@ -87,7 +86,7 @@ function statusOf(machine: MachineEntry): WorkRow['status'] {
   return { tone, label: PRESENCE_WORDS[machine.presence] }
 }
 
-/** One row a machine: steps now of the slots offered, its red runs and when it takes none its last answer. */
+/** One row a machine: steps now of the slots offered, its red runs of the window and when it takes none its last answer. */
 export function workRows(
   machines: MachinesModel,
   use: MachineUseModel | undefined,
@@ -104,14 +103,14 @@ export function workRows(
         : `${running.length}/${slots} steps`
     const gone = machine.state === 'off'
     const seen = machine.lastContactAt === null ? 'never heard' : `seen ${ago(machine.lastContactAt)}`
-    const failed = own === undefined ? null : `${own.redRuns} red ${own.redRuns === 1 ? 'run' : 'runs'}`
+    // the window is the use read's own, so the count never stands beside "steps now" without one
+    const failed = use === undefined || own === undefined ? null : `${own.redRuns} red in ${windowName(use.hours)}`
     return {
       key: machine.name,
       label: word(machine.name),
       detail: [gone ? seen : steps, failed].filter((part) => part !== null).join(' · '),
       status: statusOf(machine),
       value: own === undefined ? '–' : `${hoursWords(own.cpuHours)} CPU`,
-      valueDetail: typeof own?.cpuSharePct === 'number' ? `${Math.round(own.cpuSharePct)} % share` : '–',
     }
   })
 }

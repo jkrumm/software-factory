@@ -97,11 +97,11 @@ test('three machines: the shares, the rows, the away stretch and what stays on t
   await page.screenshot({ path: join(OUT, 'factory-three-machines-1800.png'), animations: 'disabled' })
   // the machines' share of the work is in view without scrolling
   await expect(shares).toBeInViewport({ ratio: 1 })
-  await expect(rows.getByText('60 % share')).toBeInViewport()
-  await expect(rows).toContainText('2/6 steps · 1 red run')
+  await expect(rows).toContainText('2/6 steps · 1 red in 24 hours')
+  // the shares stand once, in the sentence
+  await expect(rows).not.toContainText('share')
   await expect(rows).toContainText('Away')
   await expect(rows).toContainText('seen 3 h ago')
-  await expect(rows).toContainText('60 % share')
   await expect(page.getByTestId('away-macbook')).toContainText('MacBook: when it took steps')
   await expect(page.getByTestId('away-macbook')).toContainText('Away, off or full')
   await expect(card(page, 'CPU hours by machine')).toContainText('over 24 hours')
@@ -111,7 +111,7 @@ test('three machines: the shares, the rows, the away stretch and what stays on t
   await expect(page.getByText('argo e2e')).toBeVisible()
   await controls(page).getByRole('button', { name: '7 days', exact: true }).click()
   await expect(shares).toContainText('the mini did 72 % of the test work')
-  await expect(rows).toContainText('72 % share')
+  await expect(rows).toContainText('red in 7 days')
   await expect(card(page, 'CPU hours by machine')).toContainText('over 7 days')
   await expect(stays).toContainText('CPU over 7 days')
   expect(await page.locator('main').innerText()).not.toMatch(/placement|\bbench\b|slot aim/i)
@@ -134,6 +134,30 @@ for (const viewport of [
         .locator('[data-slot="section"]')
         .filter({ has: page.getByRole('heading', { name: 'Machines', level: 2 }) })
         .first()
+      // every strip starts and ends where the chart's plot does: one time axis
+      const extents = await section.evaluate((root) => {
+        const card = [...root.querySelectorAll('[data-slot="chart-card"]')].at(0) as HTMLElement
+        return [...card.querySelectorAll('[data-basalt-chart]')].map((chart) => {
+          const rects = [...chart.querySelectorAll('svg line, svg rect, svg path')].map((n) =>
+            n.getBoundingClientRect(),
+          )
+          const wide = rects.filter((r) => r.width > 0)
+          const c = chart.getBoundingClientRect()
+          return {
+            left: Math.round(Math.min(...wide.map((r) => r.left)) - c.left),
+            right: Math.round(c.right - Math.max(...wide.map((r) => r.right))),
+            x: Math.round(c.left),
+            w: Math.round(c.width),
+          }
+        })
+      })
+      // the strips leave the bars their room
+      expect((await section.locator('[data-slot="chart-card"] svg').first().boundingBox())?.height).toBeGreaterThan(100)
+      const [chart, ...strips] = extents.map((e) => ({ from: e.x + e.left, to: e.x + e.w - e.right }))
+      for (const strip of strips) {
+        expect(Math.abs(strip.from - (chart?.from ?? 0))).toBeLessThanOrEqual(2)
+        expect(Math.abs(strip.to - (chart?.to ?? 0))).toBeLessThanOrEqual(2)
+      }
       await section.screenshot({ path: join(OUT, `machines-${viewport.width}-${scheme}.png`), animations: 'disabled' })
     })
   }

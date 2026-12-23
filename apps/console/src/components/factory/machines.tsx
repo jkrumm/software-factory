@@ -1,5 +1,6 @@
 import { useControl } from 'basalt-ui'
 import { filterSlot, spec } from 'basalt-ui/controls'
+import { shotState } from 'basalt-ui/data'
 import { CardGrid, Section } from 'basalt-ui/page'
 import { Details } from '@/components/capacity/detail'
 import { StaysOnMini, WhoWorks, WorkOverTime } from '@/components/capacity/machine-work'
@@ -39,8 +40,8 @@ export function MachinesSection({ now }: { now: Date }) {
   const [window] = useControl(factoryFilters.field.hours)
   const hours = hoursOf(window)
   const throughput = useThroughput(hours)
-  const machines = useMachines()
-  const use = useMachineUse(hours)
+  const machines = shotState(useMachines())
+  const use = shotState(useMachineUse(hours))
   const model = throughput.data
   return (
     <Section

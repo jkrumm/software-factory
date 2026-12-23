@@ -32,16 +32,15 @@ describe('who does the work', () => {
     const word = machineWords([machine({ name: 'book', role: 'runner-mode', presence: 'idle' })])
     const model = use(used('mini', 9, 72), used('vps', 2, 20), used('book', 1, 8), used('spare', 0, 0))
     expect(shareSentence(model, word)).toBe(
-      'Over 7 days the mini did 72 % of the test work, the VPS 20 %, the MacBook 8 % and spare 0 %.',
+      'Over 7 days the mini did 72\u00a0% of the test work, the VPS 20\u00a0%, the MacBook 8\u00a0% and spare 0\u00a0%.',
     )
     expect(shareSentence(use(used('mini', 0, null)), word)).toBe('Over 7 days no test work was measured.')
   })
-  test('a row says the steps now, the hours, the share and the red runs', () => {
+  test('a row says the steps now, the hours and the red runs of the window', () => {
     expect(rows(machine({}))[0]).toMatchObject({
-      detail: '1/4 steps · 2 red runs',
+      detail: '1/4 steps · 2 red in 7 days',
       status: { label: 'Available' },
       value: '12.3 h CPU',
-      valueDetail: '72 % share',
     })
   })
   test('the MacBook says in use, idle, away or off, with its last contact once it takes none', () => {
@@ -49,7 +48,7 @@ describe('who does the work', () => {
       rows(machine({ name: 'mac', role: 'runner-mode', presence, state }))[0]
     expect(mac('in_use')?.status.label).toBe('In use')
     expect(mac('idle')?.status.label).toBe('Idle')
-    expect(mac('away', 'off')).toMatchObject({ status: { label: 'Away' }, detail: 'seen 3 h ago · 0 red runs' })
+    expect(mac('away', 'off')).toMatchObject({ status: { label: 'Away' }, detail: 'seen 3 h ago · 0 red in 7 days' })
     expect(mac('off', 'off')?.status.label).toBe('Off')
   })
   test('a row calls the machine by the owner’s word, an unknown one by its own name', () => {
@@ -58,6 +57,6 @@ describe('who does the work', () => {
     expect(rows(machine({ name: 'spare' }))[0]?.label).toBe('spare')
   })
   test('a machine the use read does not know reads as a dash', () => {
-    expect(rows(machine({ name: 'new' }))[0]).toMatchObject({ value: '–', valueDetail: '–' })
+    expect(rows(machine({ name: 'new' }))[0]).toMatchObject({ value: '–' })
   })
 })
