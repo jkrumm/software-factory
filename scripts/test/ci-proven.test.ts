@@ -22,6 +22,7 @@ function ports(over: Partial<ProvenPorts> = {}): ProvenPorts {
     commit: (sha) => (sha === SHA ? { tree: 'T', parents: [PARENT] } : { tree: 'T', parents: [PARENT] }),
     contains: () => true,
     runsOn: () => [green(50, 'pull_request')],
+    pullRuns: () => [],
     ...over,
   }
 }
@@ -52,6 +53,29 @@ describe('judge', () => {
     ]
     expect(judge({ ports: ports({ runsOn: () => none }), sha: SHA })).toMatchObject({ stands: false })
     expect(judge({ ports: ports({ runsOn: () => [] }), sha: SHA })).toMatchObject({ stands: false })
+  })
+
+  test('a head whose own run never finished stands on a green run of another commit with the same tree', () => {
+    const other = { ...green(60, 'pull_request'), headSha: 'e'.repeat(40), tree: 'T' }
+    const cancelled = [{ ...green(50, 'pull_request'), conclusion: 'cancelled' }]
+    expect(judge({ ports: ports({ runsOn: () => cancelled, pullRuns: () => [other] }), sha: SHA })).toEqual({
+      stands: true,
+      run: other,
+      head: other.headSha,
+      pull: 7,
+    })
+  })
+
+  test('a red, missing or other-tree run of another commit runs the full gate, as does a red run of the head', () => {
+    const other = { ...green(60, 'pull_request'), headSha: 'e'.repeat(40), tree: 'T' }
+    const red = { ...other, id: 61, conclusion: 'failure' }
+    for (const recent of [[red, other], [], [{ ...other, tree: 'T2' }]]) {
+      const verdict = judge({ ports: ports({ runsOn: () => [], pullRuns: () => recent }), sha: SHA })
+      expect(verdict).toMatchObject({ stands: false })
+    }
+    const own = [{ ...green(50, 'pull_request'), conclusion: 'failure' }]
+    const verdict = judge({ ports: ports({ runsOn: () => own, pullRuns: () => [other] }), sha: SHA })
+    expect(verdict).toMatchObject({ stands: false })
   })
 
   test('no merged pull request runs the full gate', () => {
@@ -85,6 +109,9 @@ describe('judge', () => {
 
   test('a lookup that failed runs the full gate and never throws', () => {
     const failed: (keyof ProvenPorts)[] = ['branchRuns', 'pullsOf', 'commit', 'contains', 'runsOn']
+    expect(judge({ ports: ports({ runsOn: () => [], pullRuns: () => null }), sha: SHA })).toMatchObject({
+      stands: false,
+    })
     for (const name of failed) {
       const verdict = judge({ ports: ports({ [name]: () => null }), sha: SHA })
       expect(verdict).toMatchObject({ stands: false })

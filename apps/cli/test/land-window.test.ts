@@ -366,6 +366,10 @@ exec "$LAND_REAL_GIT" "$@"
 
   test('a disjoint rebase in the window merges without a CI wait on the rebased head, and the report says so', async () => {
     await movedUnderDisjointRule('moved.txt')
+    await writeFile(
+      join(state, 'pushed-runs'),
+      '[{"databaseId":11,"status":"queued"},{"databaseId":12,"status":"completed"},{"databaseId":13,"status":"in_progress"}]',
+    )
     const seen = ledger()
     try {
       const result = await land([], { FACTORY_URL: seen.url }).done
@@ -379,6 +383,21 @@ exec "$LAND_REAL_GIT" "$@"
     const head = await git(work, 'rev-parse', 'HEAD')
     expect(await masterOf()).toBe(head)
     expect(seen.bodies[0]).toMatchObject({ exitCode: 0, head, enteredGreen: false, ci: 'skipped-disjoint' })
+    // only the unfinished runs of the pushed head, cancelled after the merge
+    const made = await calls()
+    expect(made).toContain(`gh run list --commit ${head} --event pull_request`)
+    expect(made.match(/gh run cancel \d+/g)).toEqual(['gh run cancel 11', 'gh run cancel 13'])
+    expect(made.indexOf('gh run cancel')).toBeGreaterThan(made.indexOf('gh pr merge'))
+  })
+
+  test('a run that cannot be cancelled is a line, and the land still lands', async () => {
+    await movedUnderDisjointRule('moved.txt')
+    await writeFile(join(state, 'pushed-runs'), '[{"databaseId":11,"status":"queued"}]')
+    await writeFile(join(state, 'cancel-fails'), '')
+    const result = await land().done
+    expect(result.err).toContain('land: ci: run 11 is not cancelled: HTTP 409')
+    expect(result.code).toBe(0)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
   test('an overlapping rebase in the window still waits for CI on the rebased head', async () => {
