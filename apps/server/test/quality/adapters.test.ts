@@ -852,6 +852,15 @@ test('github CI: a red is cleared by the last green run of the failed check work
   // a green run on a commit that does not hold the red clears nothing
   routes['/repos/o/app/compare/red...green'] = { status: 'diverged' }
   expect(await cleared()).toEqual({ ok: true, value: null })
+  // a green run whose CI cannot be read is unread, never "still red"; the window is searched all the same
+  routes['/repos/o/app/compare/red...green'] = { status: 'ahead' }
+  delete routes['/repos/o/app/commits/green/check-runs']
+  expect(await cleared()).toMatchObject({ ok: false, error: { detail: 'github 404' } })
+  delete routes['/repos/o/app/actions/workflows/9/runs']
+  routes['/repos/o/app/commits'] = [{ sha: 'next', parents: [{ sha: 'red' }] }]
+  routes['/repos/o/app/commits/next/check-runs'] = { check_runs: [check('success')] }
+  routes['/repos/o/app/commits/next/status'] = { sha: 'next', statuses: [] }
+  expect(await cleared()).toEqual({ ok: true, value: 'next' })
 })
 
 test('agw review: only a covered commit at standard or deep makes a range with a light leftover reviewed', async () => {

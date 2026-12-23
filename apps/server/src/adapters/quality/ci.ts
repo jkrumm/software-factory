@@ -144,29 +144,30 @@ export function githubCi(options: GithubCiOptions): Ci {
   /**
    * The commits of the newest successful runs, on the branch, of the workflows that ran a failed check: a scheduled or
    * dispatched workflow (a nightly) may prove a red far outside the window of later commits. Whether each contains the
-   * red commit is the caller's to ask. A read that fails finds none, and the window is searched all the same.
+   * red commit is the caller's to ask.
    */
-  async function provingCommits(slug: string, sha: string, red: CiLine[], base?: string): Promise<string[]> {
+  async function provingCommits(
+    slug: string,
+    sha: string,
+    red: CiLine[],
+    base?: string,
+  ): Promise<Result<string[], PortError>> {
     const ids = new Set<string>()
     for (const line of red) {
       const id = conclusionVerdict(line.conclusion) === 'red' ? line.url?.match(/\/actions\/runs\/(\d+)/)?.[1] : null
       if (id) ids.add(id)
     }
-    if (ids.size === 0) return []
-    const unread = (error: PortError): string[] => {
-      log(`github ci: ${slug} the failed check's workflow runs were not read: ${error.detail}`)
-      return []
-    }
+    if (ids.size === 0) return ok([])
     let branch = base
     if (!branch) {
       const repository = await read(`${api}/repos/${slug}`, Repository)
-      if (!repository.ok) return unread(repository.error)
+      if (!repository.ok) return repository
       branch = repository.value.default_branch
     }
     const workflows = new Set<number>()
     for (const id of ids) {
       const run = await read(`${api}/repos/${slug}/actions/runs/${id}`, RunWorkflow)
-      if (!run.ok) return unread(run.error)
+      if (!run.ok) return run
       workflows.add(run.value.workflow_id)
     }
     const found = new Set<string>()
@@ -175,19 +176,19 @@ export function githubCi(options: GithubCiOptions): Ci {
         `${api}/repos/${slug}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&status=success&per_page=${PROVING_ASKED}`,
         Runs,
       )
-      if (!listed.ok) return unread(listed.error)
+      if (!listed.ok) return listed
       for (const run of listed.value.workflow_runs) if (run.head_sha !== sha) found.add(run.head_sha)
     }
-    return [...found]
+    return ok([...found])
   }
 
-  /** Whether `later` holds `sha` in its history; false where GitHub could not say. */
-  async function holds(slug: string, later: string, sha: string): Promise<boolean> {
+  /** Whether `later` holds `sha` in its history. */
+  async function holds(slug: string, later: string, sha: string): Promise<Result<boolean, PortError>> {
     const compared = await read(
       `${api}/repos/${slug}/compare/${encodeURIComponent(sha)}...${encodeURIComponent(later)}?per_page=1`,
       Compared,
     )
-    return compared.ok && compared.value.status === 'ahead'
+    return compared.ok ? ok(compared.value.status === 'ahead') : compared
   }
 
   /**
@@ -298,19 +299,27 @@ export function githubCi(options: GithubCiOptions): Ci {
       const red = await checksOf(slug.value, sha)
       if (!red.ok) return red
       const read: { sha: string; lines: CiLine[] }[] = []
+      const late = () => err(portError('timeout', 'the later commits were not all read in time'))
       /** Reads one later commit's CI; the commit that clears the red once one does. */
       const ask = async (candidate: string): Promise<Result<string | null, PortError>> => {
-        if (Date.now() >= until) return err(portError('timeout', 'the later commits were not all read in time'))
+        if (Date.now() >= until) return late()
         const lines = await checksOf(slug.value, candidate)
         if (!lines.ok) return lines
         read.push({ sha: candidate, lines: lines.value.lines })
         return ok(clearingCommit(red.value.lines, read))
       }
       // first where the failed check's own workflow last succeeded: found however far the branch has moved
-      for (const candidate of await provingCommits(slug.value, sha, red.value.lines, base)) {
-        if (!(await holds(slug.value, candidate, sha))) continue
-        const cleared = await ask(candidate)
-        if (!cleared.ok || cleared.value) return cleared
+      // a read that fails here leaves the window to be searched, and is the answer only where that clears nothing
+      let unread: PortError | null = null
+      const proving = await provingCommits(slug.value, sha, red.value.lines, base)
+      if (!proving.ok) unread = proving.error
+      for (const candidate of proving.ok ? proving.value : []) {
+        if (Date.now() >= until) return late()
+        const held = await holds(slug.value, candidate, sha)
+        if (held.ok && !held.value) continue
+        const cleared = held.ok ? await ask(candidate) : held
+        if (!cleared.ok) unread = cleared.error
+        else if (cleared.value) return ok(cleared.value)
       }
       const later = await containing(slug.value, sha, base)
       if (!later.ok) return later
@@ -323,7 +332,7 @@ export function githubCi(options: GithubCiOptions): Ci {
         const cleared = await ask(candidate)
         if (!cleared.ok || cleared.value) return cleared
       }
-      return ok(null)
+      return unread ? err(unread) : ok(null)
     },
 
     async coveredBy({ repo, sha, base }): Promise<Result<string | null>> {
