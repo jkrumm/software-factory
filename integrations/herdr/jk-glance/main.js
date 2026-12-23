@@ -426,8 +426,8 @@ const LINE_MESSAGE = /^production of (\S+) is red \(Issue (\d+)\)/
 
 // From the board's columns: the projects whose production is red (`red`: the incident that stops the line). Words of an
 // Issue never leave this function. A project is red while an incident Issue is queued or working, nothing blocks it and
-// its alerts are not all up again (the
-// server's own rule, domains/planning/queue.ts); the queued Issues held by that line carry the same project and incident.
+// it has not recovered (the server's own rule, domains/planning/queue.ts); the queued Issues held by that line carry
+// the same project and incident.
 function queueReasons(column) {
   const red = new Map()
   const put = (project, n) => {
