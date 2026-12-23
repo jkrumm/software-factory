@@ -539,14 +539,15 @@ function makeCommandOf(command: readonly string[]): { args: string[]; env: Recor
 }
 
 /** A recipe line that only prints: a URL in it is text, not a host the step reaches. */
-const PRINT_LINE = /^\s*(echo|printf)\s/
+const PRINT_LINE = /^\s*(echo|printf)\s[^;|&]*$/
 /** A shell variable in a recipe, filled from the environment the step would run with. */
 const SHELL_VARIABLE = /\$\{?([A-Za-z_]\w*)\}?/g
 const DRY_RUN_MS = 10_000
 
 /**
  * The URL of another host a `make` call reaches without naming it: from the Makefile or the environment. Read off
- * `make -n`, with `true` as make's shell so that nothing runs (make runs a `$(MAKE)` line even in a dry run). Null: it
+ * `make -n`, with `true` as make's shell so that no recipe line runs (make runs a `$(MAKE)` line even in a dry run);
+ * make still expands the Makefile's own `$(shell …)` while it reads it, as in the run itself. Null: it
  * reaches none, is no make call, or make cannot say.
  */
 export async function makeRemoteUrl(
