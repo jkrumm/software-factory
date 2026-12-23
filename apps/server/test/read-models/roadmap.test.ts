@@ -9,11 +9,13 @@ import {
   type ShipSplitModel,
 } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
-import { planningOf } from '../../src/read/needs-next.ts'
+import type { LaterPlanFacts } from '../../src/read/later-plans.ts'
+import { planningOf, windowsOf } from '../../src/read/needs-next.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { createApp } from '../../src/api/app.ts'
 import type { ProjectGroups } from '../../src/read/project-groups.ts'
 import { productsOf } from '../../src/read/products.ts'
+import { needsModel, readNeeds } from '../../src/read/needs.ts'
 import {
   type RoadmapFacts,
   type RoadmapIssue,
@@ -181,6 +183,7 @@ const facts = (extra: Partial<RoadmapFacts> = {}): RoadmapFacts => ({
   now: NOW,
   projects,
   plans,
+  later: [],
   issues,
   products,
   groups,
@@ -506,6 +509,54 @@ test('to plan lists what runs dry and what has no plan, and not a product on tra
   ])
 })
 
+const laterPlan = (extra: Partial<LaterPlanFacts> = {}): LaterPlanFacts => ({
+  plan: 'vps/return',
+  product: 'vps',
+  name: 'Return',
+  about: ['vps'],
+  outcome: null,
+  window: null,
+  when: null,
+  after: [],
+  releasedBy: 'owner',
+  rows: 3,
+  ...extra,
+})
+const toPlanOfVps = (later: LaterPlanFacts[], extra: Partial<RoadmapFacts> = {}) =>
+  roadmapOf(
+    facts({ plans: [{ project: 'vps', pruned: 7, rows: [] }], later, drains: new Map(), ...extra }),
+  ).toPlan.filter((entry) => entry.product === 'vps')
+
+test('a product whose only open work is a later plan says which to promote, and does not lack a plan', () => {
+  const later = [
+    laterPlan({ plan: 'vps/b', name: 'Bee' }),
+    laterPlan({ plan: 'vps/z', name: 'Zed', window: { from: '2027-03', to: null } }),
+  ]
+  expect(toPlanOfVps(later)).toEqual([
+    { product: 'vps', health: 'later', why: 'next: Zed', start: 'factory plan promote vps/z' },
+  ])
+  // no plan of its own at all, ever: the later plan still is what comes next
+  expect(toPlanOfVps(later, { plans: [] }).map((entry) => entry.health)).toEqual(['later'])
+})
+
+test("an opened window is one entry and one planning line, for the month's first day and seven after", () => {
+  const later = [laterPlan({ window: { from: '2026-12', to: null } })]
+  const answer = toPlanOfVps(later, { now: new Date('2026-12-08T23:00:00Z') })
+  expect(answer).toEqual([
+    {
+      product: 'vps',
+      health: 'window',
+      why: "Return's window opened: promote it, move the window or leave it",
+      start: 'factory plan promote vps/return',
+    },
+  ])
+  expect(windowsOf({ toPlan: answer })).toHaveLength(1)
+  expect(toPlanOfVps(later, { now: new Date('2026-12-09T00:00:00Z') }).map((entry) => entry.health)).toEqual(['later'])
+  // a later plan that is not the named one has an entry beside the product's
+  const two = [laterPlan({ plan: 'vps/old', name: 'Old', window: { from: '2026-10', to: null } }), ...later]
+  expect(toPlanOfVps(two).map((entry) => entry.health)).toEqual(['later', 'window'])
+})
+
 test('a product whose open rows all wait on a date is still dry; its dated rows are counted apart', () => {
   const dated = (key: string) =>
     node(`row:software-factory:${key}`, 'software-factory', { notBefore: '2026-12-11T00:00:00Z' })
@@ -657,6 +708,20 @@ test('the route answers the owner, the agent and the read token alike, and a wor
   // the drain on the project is the owner's switch
   expect(shop?.health).toBe('pausedByOwner')
   expect(JSON.stringify(models)).not.toContain('work-app')
+})
+
+test('an opened window reaches the planning lines of Needs you', async () => {
+  await db.sql`INSERT INTO factory.plans (id, project, plan, title, later, blob, commit, synced_at) VALUES
+    ('shop/next-year', 'shop', 'next-year', 'Next year', '{"window":{"from":"2026-12"}}'::jsonb, 'b', 'c', ${NOW})`
+  const needs = await readNeeds(db.sql, NOW, {
+    longWaitMs: 3_600_000,
+    roadmap: { plans: async () => [], groups, productsFile: {} },
+  })
+  expect(needs.windows?.map((line) => line.product)).toEqual(['shop'])
+  const { next } = needsModel(needs, { redact: true })
+  expect(next.map((line) => line.words)).toContain(
+    "shop: Next year's window opened: promote it, move the window or leave it, factory plan promote shop/next-year",
+  )
 })
 
 test('unbound, the route answers 503', async () => {

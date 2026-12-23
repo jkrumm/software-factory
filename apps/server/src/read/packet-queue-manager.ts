@@ -4,7 +4,8 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { readChain } from './chain.ts'
 import type { QueueReasons } from './flow.ts'
-import { readHorizon } from './horizon.ts'
+import { readHorizonDated } from './horizon.ts'
+import { type LaterPlanFacts, namedLater, readLaterPlans } from './later-plans.ts'
 import { readMachines, type StepHostReading } from './machines.ts'
 import { needsModel, readNeeds } from './needs.ts'
 import { chainSection, staleSection } from './packet-chain.ts'
@@ -118,16 +119,22 @@ function sinceSection(since: SinceModel, repos: Repos): string[] {
   return [`- ${total}`, ...items]
 }
 
-/** Days per product, the driest first among those with a plan, then the products with none in one line. */
-function horizonSection(horizon: HorizonModel): string[] {
+/** Days per product, the driest first among those with a plan, then those with a later plan and the rest with none. */
+export function horizonSection(horizon: HorizonModel, later: readonly LaterPlanFacts[]): string[] {
   const { all } = horizon
   const planned = horizon.products.filter((p) => p.why !== 'no plan').sort((a, b) => a.days - b.days)
-  const bare = horizon.products.filter((p) => p.why === 'no plan').map((p) => p.product)
+  const unplanned = horizon.products.filter((p) => p.why === 'no plan').map((p) => p.product)
+  const waiting = Map.groupBy(later, (plan) => plan.product)
+  const bare = unplanned.filter((product) => !waiting.has(product))
   const [first] = planned
   return [
     `- in all ${all.days} d: ${all.supply} supply, ${all.shipped7d} shipped in 7 days`,
     first ? `- first to run dry: ${first.product}, ${first.days} d` : '- no product has a plan',
     ...planned.map((p) => `- ${p.product} ${p.days} d (${p.supply} supply)`),
+    ...unplanned.flatMap((product) => {
+      const next = namedLater(waiting.get(product) ?? [])
+      return next ? [`- later: ${product} (${next.name}, promote with factory plan promote ${next.plan})`] : []
+    }),
     ...(bare.length > 0 ? [`- no plan: ${bare.join(', ')}`] : []),
     ...(horizon.queueRead ? [] : ['- queue reasons unread: a held Issue may count as ready']),
   ]
@@ -275,6 +282,13 @@ export async function readQueueManagerPacket(
   })
   const chain = await readChain(sql, now, { redact: true, queue: facts.queue ?? undefined })
   const record = teamSections(team, await namedIssues(sql, team), repos, await workNames(sql, repos))
+  const horizon = await readHorizonDated(sql, {
+    now,
+    queue: facts.queue,
+    productsFile: input.productsFile,
+    seatTable: input.seatTable,
+  })
+  const later = await readLaterPlans(sql, { products: horizon.products, open: new Set(open.map((p) => p.name)) })
   const entries: readonly (readonly string[])[] = [
     wakeSection(team),
     sinceSection(since, repos),
@@ -283,14 +297,7 @@ export async function readQueueManagerPacket(
     ownerSection(needs.items, repos),
     await repeatedErrands(sql, now, repos, input.groupKeyOf),
     chainSection(chain, now),
-    horizonSection(
-      await readHorizon(sql, {
-        now,
-        queue: facts.queue,
-        productsFile: input.productsFile,
-        seatTable: input.seatTable,
-      }),
-    ),
+    horizonSection(horizon.model, later),
     capacitySection(facts, machines.machines, repos),
     record.team,
     record.acts,

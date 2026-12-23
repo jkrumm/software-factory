@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test'
 import type { DoThis, StoredSignal } from '@software-factory/contract'
 import type { ScopedSetting } from '../../src/read/set-by-you.ts'
-import { nextOf } from '../../src/read/needs-next.ts'
+import { nextOf, windowsOf } from '../../src/read/needs-next.ts'
+import type { LaterPlanFacts } from '../../src/read/later-plans.ts'
+import { horizonSection } from '../../src/read/packet-queue-manager.ts'
 import { isWorkRepo, needsModel, REDACTED_SUMMARY, REDACTED_TITLE, type ScopedNeed } from '../../src/read/needs.ts'
 import { REDACTED_DO_THIS } from '../../src/read/do-this.ts'
 import { redactSignals } from '../../src/read/signals.ts'
@@ -107,6 +109,73 @@ test('next of needs: open referrals to planning are its last lines, two and a co
     'queue-manager asks planning, by 16 Dec',
     'queue-manager asks planning, by 16 Dec; 1 more',
   ])
+})
+
+test('next of needs: an opened window of a later plan is a planning line, at most two', () => {
+  const window = (product: string) => ({
+    product,
+    health: 'window' as const,
+    why: "Next year's window opened: promote it, move the window or leave it",
+    start: `factory plan promote ${product}/next-year`,
+  })
+  const toPlan = [
+    { product: 'z', health: 'later' as const, why: 'next: x', start: 'factory plan promote z/x' },
+    ...['a', 'b', 'c'].map(window),
+  ]
+  const lines = nextOf({ items: [], planning: null, windows: windowsOf({ toPlan }) })
+  expect(lines.map((line) => [line.kind, line.ref])).toEqual([
+    ['planning', 'a'],
+    ['planning', 'b'],
+  ])
+  expect(lines[0]?.words).toBe(
+    "a: Next year's window opened: promote it, move the window or leave it, factory plan promote a/next-year",
+  )
+})
+
+test('next of needs: opened windows never push his last act off the list', () => {
+  const asks = ['1', '2'].map((n) => ({
+    referral: `referral_${n}`,
+    from: 'queue-manager',
+    about: 'p',
+    ask: 'plan rows',
+    by: '2026-12-16T23:59:59.999Z',
+  }))
+  const windows = ['a', 'b'].map((product) => ({ product, words: product }))
+  const planning = { product: 'dry', words: 'dry' }
+  const items = [{ ...need('a', false, 'errand'), redacted: false }]
+  const lines = nextOf({ items, planning, asks, windows })
+  expect(lines.map((line) => line.ref)).toEqual(['a', 'referral_1', 'referral_2', 'dry', 'a'])
+})
+
+test('the Queue Manager horizon section names a later plan and no longer lists its product as dry', () => {
+  const figure = { days: 0, supply: 0, ready: 0, workBlocked: 0, shipped7d: 0, criticalPathDays: 0, why: 'no plan' }
+  const later: LaterPlanFacts = {
+    plan: 'weatherorb/return',
+    product: 'weatherorb',
+    name: 'Return',
+    about: ['weatherorb'],
+    outcome: null,
+    window: null,
+    when: null,
+    after: [],
+    releasedBy: 'owner',
+    rows: 3,
+  }
+  const text = horizonSection(
+    {
+      at: '2026-12-06T12:00:00.000Z',
+      queueRead: true,
+      all: figure,
+      products: [
+        { product: 'weatherorb', ...figure },
+        { product: 'bare', ...figure },
+      ],
+    },
+    [later],
+  ).join('\n')
+  expect(text).toContain('- later: weatherorb (Return, promote with factory plan promote weatherorb/return)')
+  expect(text).toContain('- no plan: bare')
+  expect(text).not.toContain('no plan: weatherorb')
 })
 
 test('needsModel under the read token: work-repo words are replaced, ids, kinds and times stay, counts are per kind', () => {

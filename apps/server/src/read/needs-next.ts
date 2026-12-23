@@ -11,7 +11,7 @@ import { gateWords, plural } from './roadmap-roots.ts'
 
 /** `next` of the owner's list: his acts by what they free, then the planning he owes. */
 
-/** The product that runs dry first, as one line. The roadmap has no work repo on it, so every caller may read it. */
+/** A planning line of one product. The roadmap has no work repo on it, so every caller may read it. */
 export interface Planning {
   product: string
   words: string
@@ -58,7 +58,8 @@ export function planningOf(roadmap: Pick<RoadmapModel, 'groups' | 'toPlan'>): Pl
   const [driest] = roadmap.toPlan
     .filter((entry) => entry.health === 'runsDry')
     .sort((a, b) => runnableOf(a.product) - runnableOf(b.product))
-  const entry = driest ?? roadmap.toPlan[0]
+  // a later plan waits for its release, not for planning
+  const entry = driest ?? roadmap.toPlan.find((one) => one.health === 'noPlan')
   if (!entry) return null
   if (!driest) return { product: entry.product, words: `plan ${entry.product}, no open row, ${entry.start}` }
   const dated = products.get(entry.product)?.dated
@@ -72,6 +73,25 @@ export function planningOf(roadmap: Pick<RoadmapModel, 'groups' | 'toPlan'>): Pl
   }
 }
 
+/** The later plans whose window has opened, a line each. */
+export function windowsOf(roadmap: Pick<RoadmapModel, 'toPlan'>): Planning[] {
+  return roadmap.toPlan
+    .filter((entry) => entry.health === 'window')
+    .map((entry) => ({ product: entry.product, words: `${entry.product}: ${entry.why}, ${entry.start}` }))
+}
+
+/** How many opened windows get a line of their own, fewer where they would push the last act off the list. */
+const WINDOWS_MAX = 2
+
+const planningLine = ({ product, words }: Planning): NeedNext => ({
+  kind: 'planning',
+  ref: product,
+  words,
+  holds: { rows: 0, issues: 0 },
+  since: null,
+  tried: null,
+})
+
 const yours: ReadonlySet<string> = new Set(YOURS_KINDS)
 const weightOf = (line: NeedNext): number => line.holds.rows + line.holds.issues
 const rankOf = (kind: NeedNextKind): number => NEED_NEXT_KINDS.indexOf(kind)
@@ -83,6 +103,8 @@ const rankOf = (kind: NeedNextKind): number => NEED_NEXT_KINDS.indexOf(kind)
 export function nextOf(input: {
   items: readonly NeedItem[]
   planning: Planning | null
+  /** opened windows of later plans */
+  windows?: readonly Planning[]
   /** open referrals to planning, oldest first */
   asks?: readonly PlanningAsk[]
   redact?: boolean
@@ -118,15 +140,8 @@ export function nextOf(input: {
       weightOf(b) - weightOf(a) || rankOf(a.kind) - rankOf(b.kind) || (a.since ?? '').localeCompare(b.since ?? ''),
   )
   const owed = askLines(input.asks ?? [], input.redact ?? false)
-  if (input.planning) {
-    owed.push({
-      kind: 'planning',
-      ref: input.planning.product,
-      words: input.planning.words,
-      holds: { rows: 0, issues: 0 },
-      since: null,
-      tried: null,
-    })
-  }
+  if (input.planning) owed.push(planningLine(input.planning))
+  const room = NEEDS_NEXT_MAX - owed.length - Math.min(ranked.length, 1)
+  owed.push(...(input.windows ?? []).slice(0, Math.min(WINDOWS_MAX, room)).map(planningLine))
   return [...ranked.slice(0, NEEDS_NEXT_MAX - owed.length), ...owed]
 }

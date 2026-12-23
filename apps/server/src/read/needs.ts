@@ -13,7 +13,7 @@ import { readChain } from './chain.ts'
 import { doThisOf, gateCommand, REDACTED_DO_THIS } from './do-this.ts'
 import { type CommentAsk, readCommentAsks } from './comment-asks.ts'
 import { holdsOf, nodeName } from './holds.ts'
-import { nextOf, type Planning, type PlanningAsk, planningOf } from './needs-next.ts'
+import { nextOf, type Planning, type PlanningAsk, planningOf, windowsOf } from './needs-next.ts'
 import { readOwnerLoad } from './kpis.ts'
 import {
   CHECK_BROKEN_NOTE,
@@ -56,6 +56,8 @@ export interface ScopedNeeds {
   defaulted: ScopedDefaulted[]
   setByYou: ScopedSetting[]
   planning: Planning | null
+  /** opened windows of later plans; absent without a roadmap */
+  windows?: readonly Planning[]
   /** open referrals to planning, oldest first */
   planningAsks?: readonly PlanningAsk[]
 }
@@ -119,6 +121,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
     next: nextOf({
       items,
       planning: needs.planning,
+      windows: needs.windows,
       asks: needs.planningAsks,
       redact: options.redact,
     }),
@@ -633,6 +636,9 @@ export async function readNeeds(
   const weight = (item: ScopedNeed): number => item.holds.issues.length + item.holds.rows
   // stable: within a kind and an equal weight, the SQL's order stands (newest first; owner gates oldest first, never by weight)
   const setByYou = await readSetByYou(sql, open, now)
+  const roadmap = options.roadmap
+    ? await readRoadmap(sql, { ...options.roadmap, now, queue: options.queue, seatTable: options.seatTable })
+    : null
   return {
     at: now,
     defaulted: defaultedRows.map((raw): ScopedDefaulted => {
@@ -650,11 +656,8 @@ export async function readNeeds(
     load: await readOwnerLoad(sql, now, options.epoch ?? null),
     setByYou,
     planningAsks: await readPlanningAsks(sql),
-    planning: options.roadmap
-      ? planningOf(
-          await readRoadmap(sql, { ...options.roadmap, now, queue: options.queue, seatTable: options.seatTable }),
-        )
-      : null,
+    planning: roadmap ? planningOf(roadmap) : null,
+    windows: roadmap ? windowsOf(roadmap) : [],
     items: items.sort(
       (a, b) =>
         KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || (a.kind === 'gate' ? 0 : weight(b) - weight(a)),
