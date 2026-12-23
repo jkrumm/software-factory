@@ -16,6 +16,7 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
   minimum sample of 10, or a bare count for the serious patterns (a lead that stopped reporting, a lost lead, an undelivered note); a regression is 0.05 per
   Issue closed from 3. Every 4xx is a row of `api_refusals` (`api/refusals.ts`). The pass files no finding for a pattern, a KPI off target, a judge over its line or an Errand repeat (a need that reached the owner twice in
   14 days, `domains/improve/errand-repeats.ts`): they are the retro's reading list, and it files nothing but the retro signal (`domains/improve/retro.ts`), when none went in 7 days, with that list in its text; the
+  retro also reads what the owner typed in his own sittings (`apps/cli/src/retro-sittings.ts`, part 2g) and files the corrections made in two of them. The
   retro's Report names the three largest sources of waste (`read/retro-waste.ts`; the queue hours of a drain are a line of their own, `drain`, not waste). The retro lead files each fix as a finding (`signal file --subject <figure key> --figure <n> --direction`,
   `app/retro-findings.ts`): a finder named for the subject, the same gate and ledger as every finder, read again 7 days after its Issue closes (`READ_AFTER_DAYS.retro`).
 - `hygiene` (`app/loops/hygiene.ts`, `domains/hygiene/`): one project a tick, a throwaway checkout of its default branch swept by the probes of

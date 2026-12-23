@@ -1,4 +1,5 @@
 import { existsSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { sendPatient } from '@software-factory/client'
@@ -9,6 +10,7 @@ import { DEFAULT_URL, type Io, LONG_OPERATION_TIMEOUT_MS } from './operation.ts'
 import { capPlain, type Format, PLAIN_LIMIT, plain, render } from './output.ts'
 import { restartPatience } from './restart-wait.ts'
 import { type CliReport, cliPlain } from './retro-cli.ts'
+import { type SittingsFile, writeSittings } from './retro-sittings.ts'
 import { type TranscriptReport, transcriptPass } from './retro-transcripts.ts'
 
 const USAGE = 'usage: retro [--days <1-90>] [--digests <dir>] [--no-transcripts] [--format json|plain] [--all]'
@@ -23,6 +25,8 @@ export interface RetroBundle extends RetroModel {
     | null
   /** every `factory <noun> <verb>` the leads ran, counted from their tool calls; null when the transcripts were skipped */
   cli: CliReport | null
+  /** what the owner typed in his own sittings, one file per project; empty without `--digests` or `transcripts` */
+  sittings: SittingsFile[]
 }
 
 /** The Issues of every sample: the ones whose transcripts are worth a digest. */
@@ -34,8 +38,19 @@ export const sampledIssues = (samples: RetroModel['samples']): string[] => [
  * The server's retro model (the database half) plus the transcript pass (the files half) as one bundle. A session whose
  * hook reported no transcript is counted, never guessed at. No model is called: every figure is a count over the data.
  */
-export function bundleOf(model: RetroModel, options: { transcripts: boolean; digestDir?: string }): RetroBundle {
-  if (!options.transcripts) return { ...model, transcripts: null, cli: null }
+export function bundleOf(
+  model: RetroModel,
+  options: { transcripts: boolean; digestDir?: string; home?: string },
+): RetroBundle {
+  if (!options.transcripts) return { ...model, transcripts: null, cli: null, sittings: [] }
+  const sittings = options.digestDir
+    ? writeSittings({
+        home: options.home || homedir(),
+        checkouts: model.checkouts,
+        window: model.window,
+        digestDir: options.digestDir,
+      })
+    : []
   const sessions = model.sessions.flatMap((s) =>
     s.transcriptPath === null ? [] : [{ ...s, transcriptPath: s.transcriptPath }],
   )
@@ -54,6 +69,7 @@ export function bundleOf(model: RetroModel, options: { transcripts: boolean; dig
     ...model,
     transcripts: { ...report, read: true, withoutTranscript: model.sessions.length - sessions.length, digests },
     cli,
+    sittings,
   }
 }
 
@@ -85,7 +101,7 @@ export async function retroVerb(argv: readonly string[], io: Io): Promise<number
   const { values, positionals } = parsed
   if (values.help) {
     io.out(
-      `${USAGE}\n\nThe weekly retro's bundle: GET /v1/retro (KPIs with history, friction, sessions, samples, the ledger of earlier retro signals) plus a pass over every lead transcript of the window (tool calls by category, the model's thinking and idle seconds, idle gaps, make check runs; cli: calls, help reads, refusals, notices and result bytes per factory verb, three figures on top, the ten costliest refusals in --format plain). --digests <dir> writes one text digest per sampled Issue. --no-transcripts skips the pass. The bundle's toolErrors come from the usage side and survive --no-transcripts. No model is called.\n`,
+      `${USAGE}\n\nThe weekly retro's bundle: GET /v1/retro (KPIs with history, friction, sessions, samples, the ledger of earlier retro signals) plus a pass over every lead transcript of the window (tool calls by category, the model's thinking and idle seconds, idle gaps, make check runs; cli: calls, help reads, refusals, notices and result bytes per factory verb, three figures on top, the ten costliest refusals in --format plain). --digests <dir> writes one text digest per sampled Issue and, per project that is not work, what the owner typed in its checkout (this host's sessions only). --no-transcripts skips the pass. The bundle's toolErrors come from the usage side and survive --no-transcripts. No model is called.\n`,
     )
     return EXIT.ok
   }
@@ -129,7 +145,11 @@ export async function retroVerb(argv: readonly string[], io: Io): Promise<number
       },
     )
   }
-  const bundle = bundleOf(model.data, { transcripts: values['no-transcripts'] !== true, digestDir: values.digests })
+  const bundle = bundleOf(model.data, {
+    transcripts: values['no-transcripts'] !== true,
+    digestDir: values.digests,
+    home: io.env.HOME,
+  })
   io.out(render(format, bundle, retroPlainText(bundle, values.all === true)))
   return EXIT.ok
 }

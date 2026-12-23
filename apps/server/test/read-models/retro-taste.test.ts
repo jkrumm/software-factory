@@ -76,6 +76,19 @@ describe('the retro bundle carries the owner’s taste', () => {
     expect(share?.value).toBeCloseTo(2 / 3, 9)
   })
 
+  test('checkouts are the projects that are not work, and the read token gets none', async () => {
+    for (const [name, source, project] of [
+      ['app', 'file', {}],
+      ['client', 'file', { work: true }],
+      ['bare', 'defaults', {}],
+    ] as const)
+      await sql`INSERT INTO factory.planning_projects (name, repo, source, project, synced_at)
+        VALUES (${name}, ${`/src/${name}`}, ${source}, ${project}::jsonb, ${NOW})`
+    const model = RetroModel.parse(await readRetro(sql, { now: NOW, days: 7 }))
+    expect(model.checkouts).toEqual([{ name: 'app', repo: '/src/app' }])
+    expect(RetroModel.parse(await readRetro(sql, { now: NOW, days: 7, redact: true })).checkouts).toEqual([])
+  })
+
   test('the read token gets the shape without the words', async () => {
     const model = RetroModel.parse(await readRetro(sql, { now: NOW, days: 7, redact: true }))
     expect(model.taste.verdicts).toHaveLength(2)
@@ -85,6 +98,13 @@ describe('the retro bundle carries the owner’s taste', () => {
 })
 
 describe('the retro text', () => {
+  test('part 2g files the corrections typed in two sittings', () => {
+    const text = retroText({ to: NOW.toISOString(), days: 7 })
+    expect(text).toContain('2g. What he corrects in his own sittings')
+    expect(text).toContain('at least two sittings')
+    expect(text).toContain('every correction part 2g finds')
+  })
+
   test('part 2d groups the taste into preferences and files the recurring ones with the verdict KPI', () => {
     const text = retroText({ to: NOW.toISOString(), days: 7 })
     expect(text).toContain('2d. The owner')
