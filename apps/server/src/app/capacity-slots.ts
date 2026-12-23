@@ -158,7 +158,7 @@ function ownerIn<P extends { repo: string }>(projects: readonly P[], cwd: string
 const GREEN_ANSWERS_MS = 24 * 3_600_000
 
 /** What a step reads that no tree holds: a run of it says nothing about the next one. */
-const OUTSIDE_THE_TREE: readonly string[] = ['mac', 'apple', 'secrets', 'services', 'network']
+const OUTSIDE_THE_TREE: readonly string[] = ['mac', 'apple', 'secrets', 'services', 'network', 'git']
 
 /**
  * The run that already proved this call: the newest of that step from that directory within a day, if it was green on the

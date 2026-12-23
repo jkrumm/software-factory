@@ -14,6 +14,7 @@ const PROJECT = {
   name: 'p',
   steps: {
     keys: { make: 'keys', needs: ['secrets'] },
+    history: { make: 'history', needs: ['git'] },
     built: { make: 'built', carry: ['dist'] },
     build: { make: 'build', returns: ['out'] },
   },
@@ -92,9 +93,10 @@ describe('a step already green on the same tree', () => {
     expect(await asked('p unit')).toBeNull()
   })
 
-  test('a step with secrets, carried paths or an Apple name always runs; returned files are named', async () => {
-    for (const name of ['p keys', 'p built', 'p apple', 'p build']) await ran(name, 0)
+  test('a step with secrets, git history, carried paths or an Apple name always runs; returned files are named', async () => {
+    for (const name of ['p keys', 'p history', 'p built', 'p apple', 'p build']) await ran(name, 0)
     expect(await asked('p keys')).toBeNull()
+    expect(await asked('p history')).toBeNull()
     expect(await asked('p built')).toBeNull()
     expect(await asked('p apple')).toBeNull()
     expect((await asked('p build'))?.returns).toEqual(['out'])
