@@ -147,6 +147,30 @@ test("the toolbar mounts, and says so when its repo is not the factory's", async
   await expect(page.getByText(OFFLINE)).toBeHidden()
 })
 
+const panelPart = (page: Page, css: string) => page.locator(`#factory-marks-panel ${css}`)
+
+test('one control bottom right: the label opens the toolbar and is gone while it is open', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${fixture.url}/control`)
+  const label = page.getByRole('button', { name: 'Mark this page' })
+  const start = page.getByRole('button', { name: 'Start feedback mode' })
+  await expect(start).toBeVisible()
+  await expect(label).toBeVisible()
+  await expect(panelPart(page, '.label button:visible')).toHaveCount(1)
+  const [beside, button] = [await panelPart(page, '.label').boundingBox(), await start.boundingBox()]
+  if (!beside || !button) throw new Error('the control is not on screen')
+  expect(beside.x).toBeGreaterThan(720)
+  expect(beside.x + beside.width).toBeLessThanOrEqual(button.x)
+  expect(Math.abs(beside.y + beside.height / 2 - (button.y + button.height / 2))).toBeLessThanOrEqual(2)
+
+  await label.click()
+  const exit = page.getByRole('button', { name: 'Exit' })
+  await expect(exit).toBeVisible()
+  await expect(label).toBeHidden()
+  await exit.click()
+  await expect(label).toBeVisible()
+})
+
 test('a held repo: one note to the holder, and each answered marker leaves the page', async ({ page, apiUrl }) => {
   const holder = await hold(apiUrl)
   const heard = () => terminals().find(([id]) => id === holder)?.[1].sent ?? []
@@ -170,16 +194,22 @@ test('a held repo: one note to the holder, and each answered marker leaves the p
   await reply(apiUrl, intro.id, 'deferred', 'for the next sitting')
   await expect(markers(page)).toHaveCount(0)
 
-  // the pill reads the answers on its beat and when the window is focused again
+  // the label reads the answers on its beat and when the window is focused again
   await page.evaluate(() => dispatchEvent(new Event('focus')))
-  const pill = page.getByRole('button', { name: '2 answered' })
-  await pill.click()
+  const answered = page.getByRole('button', { name: '2 answered' })
+  // the toolbar may still be open, and the label hidden with it
+  const exit = page.getByRole('button', { name: 'Exit' })
+  if (await exit.isVisible()) await exit.click()
+  await answered.click()
   const list = page.locator('#factory-marks-panel').getByRole('listitem')
   await expect(list.filter({ hasText: HELD.heading })).toContainText('applied')
   await expect(list.filter({ hasText: HELD.intro })).toContainText('kept for the next sitting')
 
   await page.reload()
-  await expect(pill).toBeVisible()
+  const start = page.getByRole('button', { name: 'Start feedback mode' })
+  await expect(start.or(exit)).toBeVisible()
+  if (await exit.isVisible()) await exit.click()
+  await expect(answered).toBeVisible()
   await openToolbar(page)
   await expect(markers(page)).toHaveCount(0)
   await api(apiUrl, '/v1/marks/holds/release', { repo: PAGE_REPO })
