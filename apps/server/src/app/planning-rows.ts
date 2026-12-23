@@ -238,6 +238,34 @@ async function openIssue(stores: PlanningStores, issue: IssueId | undefined) {
   return { issue, unstarted, gated: replayed.checkpoint === 'gate' }
 }
 
+/**
+ * Gives the Issue of a filed row the gate its row file already carries, while no lead has started it. A row stored with
+ * `checkpoint: gate` before `edited` carried it is never a change again, so this reads the rows as they stand. Keyed by
+ * the commit that stored the gate, as `edited` keys it, so a replayed pass records nothing twice.
+ */
+export async function reconcileGates(stores: PlanningStores, deps: SyncDeps): Promise<Result<void, PortError>> {
+  for (const view of await planViews(stores, deps.clock.now())) {
+    for (const status of view.rows) {
+      const served = view.written.find((w) => w.row.key === status.key)
+      if (served?.row.checkpoint !== 'gate' || served.plan === null) continue
+      const open = await openIssue(stores, status.issue ?? undefined)
+      if (!open?.unstarted || open.gated) continue
+      const stored = await stores.planning.planRows(view.project, served.plan)
+      const commit = stored.find((r) => r.key === status.key)?.commit ?? 'unknown'
+      const amended = await amendFromPlan(stores.work, deps, {
+        issueId: open.issue,
+        key: key('plan', view.project, status.key, 'amended', commit),
+        actor: planActor(commit),
+        reason: `plan row ${status.key} changed in ${commit}`,
+        set: [],
+        checkpoint: 'gate',
+      })
+      if (!amended.ok) return err(portError('refused', JSON.stringify(amended.error)))
+    }
+  }
+  return ok(undefined)
+}
+
 /** What one change adds once every change of the sync has taken its waits back: a swapped pair is no cycle. */
 type Later = () => Promise<string[]>
 
