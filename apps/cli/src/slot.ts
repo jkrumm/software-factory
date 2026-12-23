@@ -871,6 +871,7 @@ async function slotRun(
             host: input.host,
             cwd: input.cwd,
             started: result.started,
+            agoMs: Date.now() - startedAt,
             ...(result.startError === undefined ? {} : { error: result.startError }),
           },
         })

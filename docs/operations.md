@@ -334,8 +334,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   call's `notOn` and the step rejoins the line at its old place, where any other host may take it. A red off the mini runs again on the mini, and only
   that result counts (bar `slot run --off-mini`, which has no mini run: "Merging", NL88; a full disk is a placement fault, above; and bar a trusted red, below); a green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing).
 - **Held host** (`kernel/host-hold.ts`): `factory slot run` tells the server whether a run on a step host reached its step's command
-  (`POST /slots/:id/start`). One that did not (ssh, the image, the push, the install) is kept in `step_host_start_faults` until a
-  run on that host starts one. Once the runs of 2 projects ended so, the host gets no step for 10 minutes, then one at a time as a
+  (`POST /slots/:id/start`). One that did not (ssh, the image, the push, the install) is kept (its error scrubbed) in
+  `step_host_start_faults` until a run on that host that began after it starts one. Once the runs of 2 projects ended so, the host gets no step for 10 minutes, then one at a time as a
   trial; every further failed one holds it 10 more. A caller pinned to the host is not held. The reason stands in the waiter's line,
   in `step_placements.why` and in `factory capacity get --format json` (`slots.holds`); over 30 minutes the self-watch files it once.
 - **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered a

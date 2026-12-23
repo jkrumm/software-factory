@@ -135,8 +135,8 @@ export interface CapacityStore {
   /** the runs each step host ended before the step started, since it last started one, oldest first */
   hostStartFaults(): Promise<HostStartFault[]>
   recordHostStartFault(fault: HostStartFault): Promise<void>
-  /** a run started its command on the host: its faults are over */
-  clearHostStartFaults(host: string): Promise<void>
+  /** a run that began at `began` started its command on the host: the faults up to then are over */
+  clearHostStartFaults(host: string, began: Date): Promise<void>
   /** the median run of every step that ended since `since`, in ms; null when none did */
   stepMedianMs(since: Date): Promise<number | null>
   /** the same for every step of a repo (its absolute path): each name, the worktree names of old rows read as `project`'s, with its newest peaks, of the runs since `since` */

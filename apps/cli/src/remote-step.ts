@@ -377,7 +377,7 @@ export function remoteScript(input: {
     `trap 'sync; docker rm -f ${name}-install ${name} >/dev/null 2>&1; git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null; sync' EXIT HUP INT TERM`,
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
-    `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit || exit 125`,
+    `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit && echo "run ${id}" > ${dir}.run/phases || exit 125`,
     // milliseconds by perl, which both hosts have: the MacBook's `date` knows no %N
     `ms() { perl -MTime::HiRes=time -e 'printf "%.0f", time * 1000' 2>/dev/null || echo 0; }`,
     `phase() { now=$(ms); echo "$1 $((now - at))" >> ${phases}; at=$now; }`,
@@ -1184,8 +1184,10 @@ export async function runRemoteStep(input: {
       { timeoutMs: READ_TIMEOUT_MS },
     )
   const phases: StepPhases = { snapshotMs, prepareMs, pushMs, ...parsePhases(marks), resultsMs: lap() }
-  // the run directory's marks: an install that ended is followed by the step's container
-  const reached = fields.length >= 6 ? phases.installMs !== undefined : undefined
+  // the run directory's marks, this run's alone (a script that never ran leaves the last one's): an install that ended is
+  // followed by the step's container
+  const reached =
+    fields.length >= 6 && marks.split(/\s+/).includes(input.id) ? phases.installMs !== undefined : undefined
   const measured = {
     ...(reached === undefined ? {} : { started: reached }),
     ...(reached === false ? { startError: startErrorOf(output, `the step host answered ${exitCode}`) } : {}),

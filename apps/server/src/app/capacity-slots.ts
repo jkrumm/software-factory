@@ -114,6 +114,7 @@ import { DEFAULT_SLOT_RUN_MS, durationMs, type ProjectFile, sizeMib } from '@sof
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import type { PlanningDeps } from './planning-deps.ts'
+import { scrub } from '../kernel/scrub.ts'
 
 /** The project a step counts under: the one its name names (`namedProjectOf`), else the one holding the caller. */
 function stepOwnerIn<P extends { repo: string }>(
@@ -1354,13 +1355,15 @@ function miniOnlySignal(input: {
 export async function recordStepStart(deps: PlanningDeps, input: StepStart): Promise<Result<true, PortError>> {
   const projects = await projectsOf(deps)
   return deps.uow.run(async ({ capacity }) => {
-    if (input.started) await capacity.clearHostStartFaults(input.host)
+    if (input.started)
+      await capacity.clearHostStartFaults(input.host, new Date(deps.clock.now().getTime() - input.agoMs))
     else
       await capacity.recordHostStartFault({
         host: input.host,
         at: deps.clock.now(),
         project: ownerIn(projects, input.cwd)?.name ?? input.cwd,
-        error: input.error ?? 'no error kept',
+        // a host's install output: credentials out before it is stored
+        error: scrub(input.error ?? 'no error kept'),
       })
     return ok(true as const)
   })

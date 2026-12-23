@@ -78,8 +78,8 @@ describe('a list of step hosts', () => {
   const step = (extra: Partial<Parameters<typeof touchSlot>[1]> = {}) =>
     touchSlot(deps(), { id: 'c', name: 'p unit', cwd: WORKTREE, remote: true, ...extra })
   describe('a host whose runs end before the step starts', () => {
-    const start = (started: boolean, cwd = WORKTREE, host = 'alpha') =>
-      recordStepStart(deps(), { host, cwd, started, ...(started ? {} : { error: 'error: DNSResolveFailed' }) })
+    const start = (started: boolean, cwd = WORKTREE, host = 'alpha', agoMs = 0) =>
+      recordStepStart(deps(), { host, cwd, started, agoMs, ...(started ? {} : { error: 'error: DNSResolveFailed' }) })
     const later = (ms: number) => {
       world.clock.set(new Date(AT.getTime() + ms))
       probed = { alpha: answer(world.clock.now()), beta: answer(world.clock.now()) }
@@ -110,6 +110,25 @@ describe('a list of step hosts', () => {
       value(await start(true))
       value(await start(false, '/src/q'))
       expect(value(await step({ id: 'd' })).host).toBe('alpha')
+    })
+
+    test('a run that began before the fault does not clear it, and credentials are not kept', async () => {
+      later(60_000)
+      value(
+        await recordStepStart(deps(), {
+          host: 'alpha',
+          cwd: WORKTREE,
+          started: false,
+          agoMs: 0,
+          error: 'error: https://u:hunter22@example.com/x',
+        }),
+      )
+      value(await start(false, '/src/q'))
+      value(await start(true, WORKTREE, 'alpha', 5000))
+      expect(value(await step()).host).toBe('beta')
+      expect(value(await capacityState(deps())).holds[0]?.ends).toBe(2)
+      const rows = await world.db.sql`SELECT error FROM factory.step_host_start_faults`
+      expect(JSON.stringify(rows)).not.toContain('hunter22')
     })
 
     test('after ten minutes one step goes as a trial, the next not until it has started', async () => {

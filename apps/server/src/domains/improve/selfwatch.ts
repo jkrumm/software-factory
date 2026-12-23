@@ -318,7 +318,8 @@ export function stepHostHoldFindings(faults: readonly HostStartFault[], now: Dat
         facts: [
           `runs on step host ${host} have ended before their step started since ${iso(hold.since)}, over ${HOLD_FINDING_MS / 60_000} minutes: somebody has to repair the host`,
         ],
-        context: [`${hold.ends} runs so far; last error: ${hold.error}`, `Now: ${iso(now)}`],
+        // the error stays in `capacity get`: an install's output may name what a filed Issue must not
+        context: [`${hold.ends} runs so far`, `Now: ${iso(now)}`],
         reproduce: `factory capacity get --format json (slots.holds); run a step pinned there: FACTORY_SLOT_HOST=${host} make check-fast`,
       },
     ]
