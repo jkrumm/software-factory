@@ -3,7 +3,9 @@ import { OPERATIONS } from '../../../cli/src/generated/operations.ts'
 import { createApp } from '../../src/api/app.ts'
 import type { CapacityApi } from '../../src/api/capacity.ts'
 import { admissionPass } from '../../src/app/capacity-admit.ts'
-import { setQuietWindow } from '../../src/app/capacity-queue.ts'
+import { getQueueStates, setQuietWindow } from '../../src/app/capacity-queue.ts'
+import { watchQuiet } from '../../src/app/capacity-quiet.ts'
+import { ok } from '../../src/kernel/result.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
@@ -71,5 +73,27 @@ describe('a quiet window', () => {
 
     const after = value(await admissionPass(world.deps))
     expect(after.admitted.map((a) => a.issue)).toContain(other)
+  })
+})
+
+describe('a quiet window watched', () => {
+  test('opens early on a quiet host and admits its project', async () => {
+    const window = { project: 'lab', at: '2026-12-27T01:00:00Z', minutes: 60, reason: null }
+    value(await setQuietWindow(world.deps, { window, by: 'owner' }))
+    const first = await world.queued({ repo: 'lab' })
+    world.host.loadValue = ok(3)
+    const quiet = { uow: world.leadsUow, clock: world.clock, host: world.host }
+    const look = async (at: string) => {
+      world.clock.set(new Date(at))
+      value(await watchQuiet(quiet))
+      return value(await getQueueStates(world.deps)).quiet
+    }
+
+    await look('2026-12-27T00:50:00Z')
+    const opened = await look('2026-12-27T00:52:00Z')
+    expect(opened?.openedAt).toEqual(new Date('2026-12-27T00:52:00Z'))
+    expect(opened?.endsAt).toEqual(new Date('2026-12-27T01:52:00Z'))
+    world.accounts.rows = [account('a')]
+    expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([first])
   })
 })

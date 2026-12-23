@@ -368,6 +368,7 @@ async function serve(booted: Booted): Promise<void> {
   const disagreementSignals: { file?: SignalFiler } = {}
   const planning = composePlanning({
     writes,
+    leadsUow: uow,
     roles,
     gates: { pr: prGatePort(prReview({ workGhConfigDir: loopSettings.ghConfigDirWork })) },
     settings: planningEnv,

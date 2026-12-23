@@ -180,13 +180,19 @@ export const QueueStatesView = z
     switches: z
       .object({ queue: QueueSwitch.nullable(), projects: z.record(z.string(), QueueSwitch) })
       .default({ queue: null, projects: {} }),
-    /** the quiet window set and not over: from `closedFrom` nothing new starts, from `from` to `until` only one lead of `project` runs */
+    /**
+     * the quiet window set and not over: from `closedFrom` nothing new starts, from `from` to `until` only one lead of
+     * `project` runs. `from` is the real opening once it opened early (before that the latest one), `until` the expected
+     * end, `endedAt` set when it ended by itself
+     */
     quiet: z
       .object({
         project: z.string(),
         from: z.string(),
         until: z.string(),
         closedFrom: z.string(),
+        askedFrom: z.string().optional(),
+        endedAt: z.string().nullable().optional(),
         setBy: z.string(),
         reason: z.string().nullable(),
       })
@@ -214,7 +220,7 @@ export const QueueQuietBody = z
   .object({
     /** the one project that runs in the window; absent with `off` */
     project: z.string().min(1).nullable().default(null),
-    /** when the window starts, an ISO time from now to 30 days ahead */
+    /** when the window starts at the latest: `now`, or an ISO time up to 30 days ahead */
     at: z.string().max(40).nullable().default(null),
     /** its length in minutes, 5 to 720 */
     minutes: z.number().int().min(5).max(720).nullable().default(null),

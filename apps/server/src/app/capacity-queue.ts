@@ -65,14 +65,14 @@ export async function setQuietWindow(
   const asked = input.window
   let window: QuietWindow | null = null
   if (asked) {
-    const startsAt = new Date(asked.at)
+    const startsAt = asked.at === 'now' ? now : new Date(asked.at)
     const ahead = startsAt.getTime() - now.getTime()
     // a minute of grace for "now" typed a moment ago
     if (Number.isNaN(ahead) || ahead < -60_000 || ahead > QUIET_AHEAD_MAX_MS)
       return err(
         portError(
           'refused',
-          `at must be an ISO time from now to 30 days ahead, such as ${new Date(now.getTime() + 3_600_000).toISOString()}`,
+          `at must be now or an ISO time up to 30 days ahead, such as ${new Date(now.getTime() + 3_600_000).toISOString()}`,
         ),
       )
     window = {
@@ -82,6 +82,11 @@ export async function setQuietWindow(
       setAt: now,
       setBy: input.by,
       reason: asked.reason?.replace(/\s+/g, ' ').trim() || null,
+      openedAt: null,
+      quietSince: null,
+      ranAt: null,
+      idleSince: null,
+      endedAt: null,
     }
   }
   return deps.uow.run(async ({ capacity }) => {

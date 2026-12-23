@@ -1,9 +1,11 @@
 import { type TestCluster } from '@software-factory/tests/pg'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
+import { postgresLeadStore } from '../../src/adapters/leads/store.ts'
 import { postgresCapacityStore } from '../../src/adapters/postgres/capacity-store.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
+import type { QuietDeps } from '../../src/app/capacity-quiet.ts'
 import type { CapacityDeps } from '../../src/app/capacity-admit.ts'
 import { forgetStepReads } from '../../src/app/capacity-slots.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
@@ -183,6 +185,8 @@ export interface World {
   host: FakeHost
   accounts: FakeAccounts
   deps: CapacityDeps & SyncDeps
+  /** the same unit of work with the lead store */
+  leadsUow: QuietDeps['uow']
   reset(): Promise<void>
   /**
    * The lead aim gates every admission (it is always on): a roomy count and a pressure level read one second before the
@@ -218,8 +222,10 @@ export async function startWorld(): Promise<World> {
     planning: postgresPlanningStore(tx),
     capacity: postgresCapacityStore(tx),
     reads: readIssues(tx),
+    leads: postgresLeadStore(tx),
   }))
   const world: World = {
+    leadsUow: uow,
     db,
     clock,
     source,
