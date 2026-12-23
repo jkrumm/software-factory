@@ -15,6 +15,7 @@ import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
 import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
 import { postgresOpenIssues } from '../../src/read/open-issues.ts'
+import { readFlow } from '../../src/read/flow.ts'
 import { readIssues } from '../../src/read/planning.ts'
 import { orderQueue } from '../../src/domains/planning/queue.ts'
 import { replaceOlderBumps } from '../../src/app/bump-replace.ts'
@@ -678,6 +679,8 @@ describe('a stateful source: one episode per subject', () => {
     expect(await held()).toBe(true)
     done(await intake.receive(up('kuma', 'web', 'w2')))
     expect(await held()).toBe(false)
+    const flow = await readFlow(db.sql, { now: clock.now() })
+    expect(flow.states.working.issues.find((i) => i.id === 'issue_1')?.recovered).toBe(true)
     // within the hour of nothing noted: the down itself holds again
     tick()
     done(await intake.receive(down('kuma', 'api', 'e3')))

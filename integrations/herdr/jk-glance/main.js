@@ -425,8 +425,9 @@ const NOT_A_FIX_LINE = new Set([
 const LINE_MESSAGE = /^production of (\S+) is red \(Issue (\d+)\)/
 
 // From the board's columns: the projects whose production is red (`red`: the incident that stops the line). Words of an
-// Issue never leave this function. A project is red while an incident Issue is queued or working and nothing blocks it (the
-// server's own rule, domains/planning/queue.ts); the queued Issues held by that line carry the same project and incident.
+// Issue never leave this function. A project is red while an incident Issue is queued or working, nothing blocks it and
+// it has not recovered (the server's own rule, domains/planning/queue.ts); the queued Issues held by that line carry
+// the same project and incident.
 function queueReasons(column) {
   const red = new Map()
   const put = (project, n) => {
@@ -441,7 +442,8 @@ function queueReasons(column) {
       if (!i || typeof i !== 'object') continue
       const repo = typeof i.repo === 'string' ? clip(i.repo, 40) : null
       const kind = typeof i.queue?.kind === 'string' ? i.queue.kind.slice(0, 24) : null
-      if (i.kind === 'incident' && !(kind && NOT_A_FIX_LINE.has(kind))) put(repo, numberOf(i.id))
+      if (i.kind === 'incident' && i.recovered !== true && !(kind && NOT_A_FIX_LINE.has(kind)))
+        put(repo, numberOf(i.id))
       if (kind === 'line') {
         const m = LINE_MESSAGE.exec(String(i.queue.message ?? ''))
         if (m) put(clip(m[1], 40), Number(m[2]))

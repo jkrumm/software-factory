@@ -602,7 +602,7 @@ test('parseFlow: the work counts of the columns and which projects are red', () 
     inWork: { running: 2 },
     checking: {},
   })
-  // The bar's rule: an incident that is queued or working and that nothing blocks is red (a recovered one too; the server's line is not).
+  // The bar's rule: an incident that is queued or working and that nothing blocks is red (a recovered one is not).
   // weatherorb works one, argo and home queue one (a drain only holds the start); iris's incident waits for another
   // Issue (a chain), so it stops nothing.
   expect(f.red).toEqual([
@@ -619,6 +619,22 @@ test('parseFlow: the work counts of the columns and which projects are red', () 
     notStarted: 1,
     reasons: { 'the accounts': 1 },
   })
+})
+
+test('parseFlow: a recovered incident shows its project green, one with an alert still down red', () => {
+  const incident = (id, repo, recovered) => ({
+    id,
+    repo,
+    kind: 'incident',
+    queue: null,
+    ...(recovered && { recovered }),
+  })
+  const f = lib.parseFlow(
+    JSON.stringify({
+      states: { queued: { issues: [incident('issue_1', 'iris', true), incident('issue_2', 'argo')] } },
+    }),
+  )
+  expect(f.red).toEqual([{ project: 'argo', n: 2 }])
 })
 
 test('parseFlow: a red line is read from a queued Issue even when the incident is not on the board', () => {

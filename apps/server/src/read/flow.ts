@@ -13,6 +13,7 @@ import {
   type FlowModel,
   type QueueReason as QueueReasonSchema,
 } from '@software-factory/contract'
+import { RECOVERED_SQL } from './planning.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO, REDACTED_TITLE } from './work.ts'
@@ -35,6 +36,7 @@ const Open = z.object({
   origin: z.enum(ISSUE_ORIGINS),
   kind: z.string().nullable(),
   since: z.date(),
+  recovered: z.boolean(),
 })
 
 const Closed = z.object({
@@ -107,7 +109,8 @@ export async function readOpenIssueRows(sql: SQL): Promise<OpenRow[]> {
   const rows: unknown[] = await sql`
     SELECT i.id, i.repo, i.state, i.wait_reason, f.payload->>'title' AS title,
       f.payload->>'origin' AS origin,
-      COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, COALESCE(s.at, f.at) AS since
+      COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, COALESCE(s.at, f.at) AS since,
+      ${sql.unsafe(RECOVERED_SQL)} AS recovered
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
     LEFT JOIN LATERAL (
@@ -245,6 +248,7 @@ export async function readFlow(
       waitReason: row.wait_reason,
       queue: row.state === 'queued' && !hidden(row.repo) ? (options.queue?.get(row.id) ?? null) : null,
       seat: seats.get(row.id) ?? null,
+      ...(row.recovered && kindOf(row.kind) === 'incident' ? { recovered: true as const } : {}),
     }
     const column = columns[row.state]
     column.count++
