@@ -246,12 +246,12 @@ async function openIssue(stores: PlanningStores, issue: IssueId | undefined) {
 export async function reconcileGates(stores: PlanningStores, deps: SyncDeps): Promise<Result<void, PortError>> {
   for (const view of await planViews(stores, deps.clock.now())) {
     for (const status of view.rows) {
-      const written = view.written.find((w) => w.row.key === status.key)?.row
-      if (written?.checkpoint !== 'gate') continue
+      const served = view.written.find((w) => w.row.key === status.key)
+      if (served?.row.checkpoint !== 'gate') continue
       const open = await openIssue(stores, status.issue ?? undefined)
       if (!open?.unstarted || open.gated) continue
-      const commit = (await stores.planning.planRows(view.project, view.name)).find((r) => r.key === status.key)?.commit
-      if (!commit) continue
+      const stored = served.plan === null ? [] : await stores.planning.planRows(view.project, served.plan)
+      const commit = stored.find((r) => r.key === status.key)?.commit ?? 'unknown'
       const amended = await amendFromPlan(stores.work, deps, {
         issueId: open.issue,
         key: key('plan', view.project, status.key, 'amended', commit),
