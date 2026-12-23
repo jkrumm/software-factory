@@ -29,6 +29,17 @@ describe('the queued section', () => {
     ).toEqual(['- superseded bump, app, basalt-ui: issue_1 by issue_2: factory issue cancel 1 --by 2'])
   })
 
+  test("an older bump with a person's words gets no cancel line", () => {
+    const lines = queuedSection(
+      [queued(1, 'Bump basalt-ui to 3.42.0', { worded: true }), queued(2, 'Bump basalt-ui to 3.43.0')],
+      repos,
+      NOW,
+    )
+    expect(lines).toEqual([
+      "- likely duplicate, app: issue_2, issue_1 (a newer bump, but issue_1 carries a person's words: read them first)",
+    ])
+  })
+
   test('a higher version filed earlier is no superseded Issue to cancel', () => {
     const lines = queuedSection([queued(1, 'Bump x to 3'), queued(2, 'Bump x to 2')], repos, NOW)
     expect(lines).toEqual(['- likely duplicate, app: issue_1, issue_2 (two bumps, the newer is lower)'])

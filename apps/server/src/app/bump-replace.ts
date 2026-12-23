@@ -1,4 +1,4 @@
-import { bumpOf, compareVersions } from '../kernel/bump-title.ts'
+import { bumpOf, carriesWords, compareVersions } from '../kernel/bump-title.ts'
 import { libraryProject } from '../domains/basalt/bumps.ts'
 import { LIBRARIES } from '../domains/basalt/drift.ts'
 import type { LeadStore } from '../domains/leads/ports.ts'
@@ -12,7 +12,7 @@ import { supersedeIn } from './planning-chain.ts'
 import type { PlanningDeps, PlanningError, PlanningStores } from './planning-deps.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
-/** The most signals of an Issue looked at: one with more was never a release's alone. */
+/** The most signals of an Issue looked at: one with this many or more was never a release's alone. */
 const MAX_SIGNALS = 200
 
 interface Filed {
@@ -37,10 +37,7 @@ async function filedIssue(stores: PlanningStores, id: IssueId): Promise<Filed | 
   const payload = history.find((event) => event.kind === 'filed')?.payload as
     | { filer?: { source?: string } }
     | undefined
-  const touched = history.some(
-    (event) => (event.kind === 'noted' || event.kind === 'amended') && event.actor !== 'factory',
-  )
-  return { issue: replay(id, history), source: payload?.filer?.source ?? null, touched }
+  return { issue: replay(id, history), source: payload?.filer?.source ?? null, touched: history.some(carriesWords) }
 }
 
 /**
