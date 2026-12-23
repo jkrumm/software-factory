@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { HealthTab } from '@/components/project/health'
 import { ProjectTabSkeleton } from '@/components/skeletons'
-import { useNow } from '@/lib/now'
+import { useNow } from 'basalt-ui'
 import { prefetchProjectTab, useProjectHygiene, useProjectPage } from '@/queries/projects'
 
 /** Health: production and the checks, and what is wrong with either. Reads the page and the hygiene. */

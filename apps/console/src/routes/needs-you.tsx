@@ -1,6 +1,6 @@
 import { INTAKE_KINDS, NEED_KINDS, type NeedItem } from '@software-factory/contract'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useControl } from 'basalt-ui'
+import { useControl, useNow } from 'basalt-ui'
 import { filterSlot, spec } from 'basalt-ui/controls'
 import { Section, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
@@ -27,7 +27,6 @@ import {
   visibleSettings,
 } from '@/lib/needs'
 import { needsFilters } from '@/lib/filters'
-import { useNow } from '@/lib/now'
 import { keptLine } from '@/lib/marks'
 import { useKeptMarks } from '@/queries/marks'
 import { useOpenIssueCards, useNeeds, useVisitMark } from '@/queries/needs'

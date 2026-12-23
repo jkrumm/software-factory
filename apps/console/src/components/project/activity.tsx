@@ -2,7 +2,7 @@ import { useFormat } from 'basalt-ui'
 import { Link } from '@tanstack/react-router'
 import type { PlanRowView, ProjectPageModel } from '@software-factory/contract'
 import { Lozenge, Section } from '@/components/kit'
-import { MeterBar } from '@/components/kit/meter-bar'
+import { Meter } from 'basalt-ui/ui/meter'
 import type { Tone } from '@/components/kit/tone'
 import { numberOf } from '@/lib/flow'
 import { PLAN_ROW_WORDS, planSummary, planWhy } from '@/lib/project'
@@ -64,7 +64,14 @@ export function PlanTable({
         ) : (
           <>
             <div className="grid gap-2">
-              <MeterBar value={(summary.done ?? 0) / summary.total} tone="good" />
+              <Meter
+                bare
+                aria-hidden="true"
+                sentence="Share of the plan that is done"
+                value={(summary.done ?? 0) / summary.total}
+                max={1}
+                tone="good"
+              />
               <p className="text-sm text-muted-foreground tabular-nums">{progress}</p>
             </div>
             <Table

@@ -7,7 +7,7 @@ import { TableCell, TableHead, TableRow } from 'basalt-ui/ui/table'
 import { Fold } from '@/components/kit/fold'
 import { InfoHint } from '@/components/kit/info-hint'
 import { Lozenge } from '@/components/kit/lozenge'
-import { MeterBar } from '@/components/kit/meter-bar'
+import { Meter } from 'basalt-ui/ui/meter'
 import { orNone } from '@/components/kit/or-none'
 import { Section } from '@/components/kit/section'
 import { StatCard } from '@/components/kit/stat-card'
@@ -225,7 +225,16 @@ function WeeklyQuota({ quota, now }: { quota: NonNullable<Issue['quota']>; now: 
           {meter.note ? ` (${meter.note})` : ''}
         </span>
       </p>
-      {meter.weeklyPct === null ? null : <MeterBar value={meter.weeklyPct / 100} tone={meter.tone} />}
+      {meter.weeklyPct === null ? null : (
+        <Meter
+          bare
+          aria-hidden="true"
+          sentence="Share of the weekly quota used"
+          value={Math.min(1, meter.weeklyPct / 100)}
+          max={1}
+          tone={meter.tone}
+        />
+      )}
     </div>
   )
 }

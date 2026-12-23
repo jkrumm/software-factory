@@ -8,10 +8,9 @@ import { TargetsSection, FrictionPanel } from '@/components/factory/targets'
 import { TeamSection } from '@/components/factory/team'
 import { Page, PageHeader } from '@/components/page'
 import { factoryFilters } from '@/lib/filters'
-import { useNow } from '@/lib/now'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { useAccounts } from '@/queries/figures'
-import { useControl } from 'basalt-ui'
+import { useControl, useNow } from 'basalt-ui'
 
 export const Route = createFileRoute('/factory')({
   /** `lane` and `account` are the accounts' view, `hours` the machines' window, `days` the targets'. */

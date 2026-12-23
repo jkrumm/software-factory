@@ -2,7 +2,7 @@ import { format } from '@/lib/format'
 import { CircleIcon, type Icon, WarningCircleIcon } from '@phosphor-icons/react'
 import { cn } from 'basalt-ui/core/cn'
 import { DividedItem, DividedList } from 'basalt-ui/page'
-import { MeterBar } from './meter-bar'
+import { Meter } from 'basalt-ui/ui/meter'
 import { TONE_TEXT } from './tone'
 
 export interface Step {
@@ -66,7 +66,14 @@ export function StepRail({ steps, className, wrap, longestMs }: StepRailProps) {
                 {step.durationMs === undefined ? null : (
                   <span className={cn('hidden shrink-0 items-center gap-2 @regular:flex', wrap ? 'w-36' : 'w-64')}>
                     <span className="min-w-0 flex-1">
-                      <MeterBar value={step.durationMs / longest} tone={step.failed ? 'bad' : 'neutral'} />
+                      <Meter
+                        bare
+                        aria-hidden="true"
+                        sentence="Share of the longest step"
+                        value={step.durationMs / longest}
+                        max={1}
+                        tone={step.failed ? 'bad' : 'neutral'}
+                      />
                     </span>
                     <span className="w-14 shrink-0 text-right font-mono text-xs tabular-nums">
                       {stepSpanWords(step.durationMs)}

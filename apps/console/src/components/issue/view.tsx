@@ -11,7 +11,7 @@ import { Tabs, TabsList, TabsContent as TabsPanel, TabsTrigger as TabsTab } from
 import { ApiError } from '@/lib/api'
 import { useScreen } from '@/lib/screen'
 import { checkpointTally, TAB_KEYS, TAB_LABEL, type TabKey, tabCounts, tabOf } from '@/lib/issue-page'
-import { useNow } from '@/lib/now'
+import { useNow } from 'basalt-ui'
 import { useIssue } from '@/queries/detail'
 import { cn } from 'basalt-ui/core/cn'
 

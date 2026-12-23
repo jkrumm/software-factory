@@ -32,7 +32,7 @@ import { GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/art
 import { createDrafts } from '@/lib/drafts'
 import { useWidth } from '@/lib/width'
 import { type ReadingSize, setReadingSize, useReadingSize } from '@/lib/reading'
-import { useNow } from '@/lib/now'
+import { useNow } from 'basalt-ui'
 import { useScreen } from '@/lib/screen'
 import { issueNumber } from '@/lib/policy'
 import { markArtifactRead } from '@/lib/api'
