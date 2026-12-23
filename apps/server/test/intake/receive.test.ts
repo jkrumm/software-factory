@@ -3232,6 +3232,29 @@ describe("a release's bump signals", () => {
     expect(edges).toEqual([{ after_issue: newer }])
   })
 
+  test("a lead's follow-up of the same shape cancels nothing", async () => {
+    const own = (version: string): Received => {
+      const { signal } = bump(version)
+      return { signal: { ...signal, source: 'agent:argo' }, alert: null }
+    }
+    const older = done(await intake.receive(own('3.44.0'))).issue as IssueId
+    const newer = done(await intake.receive(own('3.45.0'))).issue as IssueId
+    expect(await outcomes()).toEqual([
+      [older, null],
+      [newer, null],
+    ])
+  })
+
+  test("a bump the owner noted stays", async () => {
+    const noted = await file('3.44.0')
+    await send(noted, 'noted', { kind: 'noted', payload: { text: 'keep the old look' }, actor: 'owner' })
+    const newer = await file('3.45.0')
+    expect(await outcomes()).toEqual([
+      [noted, null],
+      [newer, null],
+    ])
+  })
+
   test('a bump a lead has started stays', async () => {
     const started = await file('3.44.0')
     await send(started, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
