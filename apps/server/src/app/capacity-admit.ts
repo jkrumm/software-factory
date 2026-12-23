@@ -583,6 +583,9 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
   const woken = wokenRows.length
   const wokenLandings = wokenRows.filter((row) => row.lightLanding).length
   const landings = lightLandings(snap)
+  const queuedLanding = (issue: OpenIssue): boolean => issue.state === 'queued' && landings.has(issue.id)
+  const roomFor = (issue: OpenIssue, project: StoredProject) =>
+    queuedLanding(issue) ? { leads: project.project.leads, counted: false } : roomOf(snap, project)
   // The boot grace's gap: the newest admission of any lead, and each one this look admits in turn.
   let lastAdmittedAt: Date | null = snap.assignments.reduce<Date | null>(
     (newest, a) => (newest === null || a.assignedAt > newest ? a.assignedAt : newest),
@@ -594,7 +597,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
    * rules that read the host's room: boot, load, memory, disk, the test line and the lead aim. A project's red doctor
    * stays: its lead could not run.
    */
-  const verdictFor = (issue: OpenIssue, project: StoredProject, room = roomOf(snap, project), hostless = false) => {
+  const verdictFor = (issue: OpenIssue, project: StoredProject, room = roomFor(issue, project), hostless = false) => {
     const leadsByAccount = leadsOnAccounts(claims, owed, snap.owedAccounts)
     const worktree = host.worktrees?.get(project.name)
     const diskFit: DiskFit | null = host.disk
@@ -638,17 +641,19 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       memory: host.memory,
       memoryCeilings: limits.memoryCeilings,
       diskFit,
-      leadAim: host.leadAim
-        ? {
-            ...host.leadAim,
-            running: claims.length,
-            woken,
-            wokenLandings,
-            started: leadStarts(claims, snap.assignments, landings),
-            // A queued handed-over landing is not held by the pace: it works in the worktree its builder prepared.
-            pace: issue.state === 'queued' && landings.has(issue.id) ? 0 : limits.leadPace,
-          }
-        : null,
+      // A queued landing is held neither by the lead aim nor by its pace: it works in the worktree its builder prepared.
+      leadAim:
+        host.leadAim && !queuedLanding(issue)
+          ? {
+              ...host.leadAim,
+              running: claims.length,
+              waiting: waitingLandings.size,
+              woken,
+              wokenLandings,
+              started: leadStarts(claims, snap.assignments, landings),
+              pace: limits.leadPace,
+            }
+          : null,
       accounts: snap.readings,
       allowed: project.project.accounts ?? null,
       loaded,
@@ -657,6 +662,18 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     if (!hostless) return checkAdmission(inputs)
     const unread = { boot: null, load: null, loadTrip: null, memory: null, diskFit: null, tests: null, leadAim: null }
     return checkAdmission({ ...inputs, ...unread })
+  }
+
+  // A queued landing counts as running for the aim until its claim, unless a drain or a red doctor of its project, or its repo's
+  // `leads:`, its lane or its accounts, holds it: those keep back only its own repo's leads, so no other repo's lead waits for them.
+  const waitingLandings = new Set<IssueId>()
+  for (const row of ordered) {
+    const { issue } = row
+    const project = issue.project === null ? undefined : projectByName.get(issue.project)
+    if (row.reason !== null || project === undefined || taken.has(issue.id) || !queuedLanding(issue)) continue
+    const held = verdictFor(issue, project, roomFor(issue, project), true)
+    if (held.admit || !['drain', 'doctor', 'claim', 'lane', 'window'].includes(held.refusal.kind))
+      waitingLandings.add(issue.id)
   }
 
   /** The places count keeps it out and the file's `leads:` would let it in, whatever the host reads this look. */
@@ -710,6 +727,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       account: verdict.account.account,
       takenAt: snap.now,
     })
+    waitingLandings.delete(issue.id)
     loaded.add(verdict.account.account)
     ahead.push(row.planRank)
     lastAdmittedAt = snap.now
