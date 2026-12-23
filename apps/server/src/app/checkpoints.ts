@@ -67,6 +67,7 @@ import {
   CHECK_BROKEN_NOTE,
   type CheckRun,
   checkVerdict,
+  isReachabilityProbe,
   readRequest,
   SCREENED_SOURCES,
 } from '../domains/errands/request.ts'
@@ -1511,6 +1512,10 @@ export interface FirstCheck {
   next: string
 }
 
+/** The answer for a bare reachability probe that passes at the raise: the desk pass closes it and tells its Issue, so the lead does nothing. */
+const PROBE_PASSES_NEXT =
+  'The check passes, so this Errand closes on the desk pass, which tells its Issue. Nothing to do.'
+
 /** How long a raise or a request waits for its check's first run before it answers: under the callers' timeouts (the CLI's 10 s). */
 const FIRST_CHECK_ANSWER_MS = 8_000
 
@@ -1594,8 +1599,12 @@ async function firstCheck(
   const errand = (after.ok ? after.value : null) ?? stored
   // read through a call: the assignment happens inside the runner, which the compiler does not follow
   const run = ((): CheckRun | null => ran)()
-  if (run === null || checkVerdict(run, false, command) === 'needed') return { errand, check: null }
-  return { errand, check: { exit: run.exit, output: run.output, next: checkNext(stored.id) } }
+  if (run === null) return { errand, check: null }
+  const verdict = checkVerdict(run, false, command)
+  if (verdict === 'needed') return { errand, check: null }
+  // a bare probe that passes is not a check to close and raise again: the desk pass closes its Errand and tells the Issue
+  const next = isReachabilityProbe(command) && verdict === 'not_needed' ? PROBE_PASSES_NEXT : checkNext(stored.id)
+  return { errand, check: { exit: run.exit, output: run.output, next } }
 }
 
 export interface ErrandRaising {
