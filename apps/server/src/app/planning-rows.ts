@@ -247,14 +247,14 @@ export async function reconcileGates(stores: PlanningStores, deps: SyncDeps): Pr
   for (const view of await planViews(stores, deps.clock.now())) {
     for (const status of view.rows) {
       const served = view.written.find((w) => w.row.key === status.key)
-      if (served?.row.checkpoint !== 'gate' || served.plan === null) continue
+      if (served?.row.checkpoint !== 'gate' || served.plan === null || served.error !== null) continue
       const open = await openIssue(stores, status.issue ?? undefined)
       if (!open?.unstarted || open.gated) continue
       const stored = await stores.planning.planRows(view.project, served.plan)
       const commit = stored.find((r) => r.key === status.key)?.commit ?? 'unknown'
       const amended = await amendFromPlan(stores.work, deps, {
         issueId: open.issue,
-        key: key('plan', view.project, status.key, 'amended', commit),
+        key: key('plan', view.project, status.key, 'checkpoint', commit),
         actor: planActor(commit),
         reason: `plan row ${status.key} changed in ${commit}`,
         set: [],
