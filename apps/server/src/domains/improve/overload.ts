@@ -370,7 +370,7 @@ export interface EvidenceInputs {
   now: Date
   /** `slotLines(rows, now)`: a held slot past half its limit, and a waiter with its reason */
   slotLines: readonly string[]
-  /** `slotHoldLines` over the run of over-ceiling samples; absent: no such run in this pass, or the ledger was not read */
+  /** `slotHoldLines` since the first over-ceiling sample of the load window; absent: no load finding in this pass, or the ledger was not read */
   holdLines?: readonly string[]
   queue: readonly QueueReasonCount[]
   /** `classCpu`: the CPU by class and repo over the newest host minutes; null: not read */

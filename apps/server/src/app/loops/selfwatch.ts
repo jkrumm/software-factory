@@ -156,7 +156,7 @@ const DEPLOY_LINES = 6
 /**
  * The evidence block of a capacity incident: the slot lines with their reasons, the queue by reason, the host's memory,
  * compressor and swap, the busiest processes with their scheduling priority, the priority of the server, the door and Postgres
- * against a lead's, the last deploy lines and, with a run of over-ceiling load (`loadSince`), every test slot hold during it. Read once for a pass, and only when a capacity signal is about to be filed:
+ * against a lead's, the last deploy lines and, with a load finding (`loadSince`, the first over-ceiling sample of its window), every test slot hold since then. Read once for a pass, and only when a capacity signal is about to be filed:
  * the database reads in one transaction, the process list and the log outside it.
  */
 async function overloadLines(
