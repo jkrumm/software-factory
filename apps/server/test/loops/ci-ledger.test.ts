@@ -72,6 +72,7 @@ const githubAttempt = (answer: unknown, calls: string[] = []) =>
 const run = (id: number, over: Record<string, unknown> = {}) => ({
   id,
   name: ' CI ',
+  path: '.github/workflows/ci.yml',
   event: 'pull_request',
   head_branch: 'factory/1-1',
   head_sha: 'abc123',
@@ -108,6 +109,7 @@ describe('githubCiLedger', () => {
     ])
     expect(read.value[0]).toMatchObject({
       workflow: 'CI',
+      workflowFile: 'ci.yml',
       headBranch: 'factory/1-1',
       headSha: 'abc123',
       conclusion: 'success',

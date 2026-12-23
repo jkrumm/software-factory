@@ -7,7 +7,10 @@ import {
   PLAN_CONTEXT_HANDOVERS,
   PLAN_CONTEXT_LINES,
   PLAN_CONTEXT_LIST,
+  PLAN_CONTEXT_RECENT_DAYS,
+  PLAN_CONTEXT_RECENT_MERGES,
   PLAN_CONTEXT_ROWS,
+  ciWorkflowAmong,
   PLAN_CONTEXT_TEXT,
   type ChainNode,
   type PlanContext,
@@ -19,10 +22,11 @@ import {
   type ProjectPlanModel,
   type PulseHold,
 } from '@software-factory/contract'
-import { budgetsOf, DEFAULT_SLOT_RUN_MS, durationMs } from '@software-factory/contract/project'
+import { budgetsOf, DEFAULT_LEADS, DEFAULT_SLOT_RUN_MS, durationMs } from '@software-factory/contract/project'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { projectOf } from '../kernel/project-of.ts'
+import { placesOf } from '../kernel/places.ts'
 import { COUNTED_RUN, newestAttempt } from './ci-attempts.ts'
 import { readChain } from './chain.ts'
 import { holdsOf, nodeName, rootsOf } from './holds.ts'
@@ -94,8 +98,14 @@ export interface PlanContextFacts {
   ci: CiRuns
   /** the Issues closed per day over `PLAN_CONTEXT_CLOSE_DAYS`, oldest first, across the whole factory */
   closes: readonly number[]
-  /** the merge window over the same days; null: none was held */
+  /** the merge window over the days the merge price reads; null: none was held */
   window: ProjectMerge | null
+  /** the days the merge price reads: `PLAN_CONTEXT_RECENT_DAYS`, or `PLAN_CONTEXT_DAYS` when those hold too few merges */
+  days: number
+  /** the repo's places count in force (`placesOf`); null: the repo has none */
+  places: number | null
+  /** the Issues the repo closed done over `PLAN_CONTEXT_RECENT_DAYS` */
+  landed: number
   record: PlanContextRecord
 }
 
@@ -345,6 +355,27 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
   const lanes = Object.fromEntries(Object.entries(stored.lanes).map(([lane, { leads }]) => [lane, leads]))
   const slotMs = (stored.slots.run === undefined ? undefined : durationMs(stored.slots.run)) ?? DEFAULT_SLOT_RUN_MS
   const merges = facts.window?.merges ?? 0
+  // a queued or working Issue that waits on a date, on the owner, or on a later, paused or shelved plan is not ahead of the repo's landings
+  const waitsOnDateOrOwner = (node: ChainNode): boolean => {
+    if (node.notBefore !== null && Date.parse(node.notBefore) > facts.now.getTime()) return true
+    const hold = holdOf.get(node.id)
+    return (
+      hold !== undefined &&
+      (hold.kind === 'date' ||
+        hold.kind === 'plan_paused' ||
+        hold.kind === 'plan_shelved' ||
+        hold.kind === 'plan_later' ||
+        hold.setBy === 'owner' ||
+        hold.setBy === 'owner:hermes' ||
+        (hold.kind === 'gate' && hold.release !== null))
+    )
+  }
+  const ahead = mine.filter(
+    (node) => (node.state === 'queued' || node.state === 'working') && !waitsOnDateOrOwner(node),
+  ).length
+  const landedPerDay = Math.round((facts.landed / PLAN_CONTEXT_RECENT_DAYS) * 10) / 10
+  const daysAhead =
+    facts.landed === 0 ? null : Math.round(((ahead * PLAN_CONTEXT_RECENT_DAYS) / facts.landed) * 10) / 10
 
   const build = (cap: number, record: Parameters<typeof recordOf>[1]): PlanContext => ({
     ...recordOf(facts.record, record),
@@ -377,13 +408,17 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
       slotRunMinutes: Math.round((slotMs / 60_000) * 10) / 10,
       lanes,
       ci: {
-        days: PLAN_CONTEXT_DAYS,
+        days: facts.days,
         runs: facts.ci.runs,
         failedRuns: facts.ci.failedRuns,
         merges,
         runsPerMerge: merges === 0 ? null : Math.round((facts.ci.runs / merges) * 10) / 10,
       },
       window: facts.window,
+      places: facts.places,
+      ahead,
+      landedPerDay,
+      daysAhead,
     },
     work: {
       issues: {
@@ -443,17 +478,52 @@ async function readCloses(sql: SQL, to: Date): Promise<number[]> {
 
 const CiRow = z.object({ runs: z.coerce.number(), failed: z.coerce.number() })
 
-/** The CI ledger's counted runs of a repo over the days before `to`: each run once as its newest attempt, every non-green attempt as a failure. */
-async function readCiRuns(sql: SQL, repo: string, to: Date): Promise<CiRuns> {
-  const from = new Date(to.getTime() - PLAN_CONTEXT_DAYS * 86_400_000)
+/** The CI ledger's counted runs of a repo's CI workflow on pull requests over the days before `to`: each run once as its newest attempt, every non-green attempt as a failure. */
+async function readCiRuns(sql: SQL, options: { repo: string; named: string; days: number; to: Date }): Promise<CiRuns> {
+  const { repo, named, days, to } = options
+  const from = new Date(to.getTime() - days * 86_400_000)
+  // the ledger names a run by its display name and keeps its workflow file: the file is the CI `ciWorkflowAmong` resolves
+  // from the files the repo's pull requests ran, as land resolves it from the checkout
+  const filed = (await sql`
+    SELECT DISTINCT workflow_file FROM factory.ci_runs
+    WHERE repo = ${repo} AND event = 'pull_request' AND workflow_file IS NOT NULL AND finished_at >= ${from} AND finished_at < ${to}`) as {
+    workflow_file: string
+  }[]
+  const workflow = ciWorkflowAmong(
+    filed.map((row) => row.workflow_file),
+    named,
+  )
   const [row] = (await sql`
     WITH counted AS (
       SELECT conclusion, ${sql.unsafe(newestAttempt('ci_runs'))} AS newest
       FROM factory.ci_runs
-      WHERE repo = ${repo} AND ${sql.unsafe(COUNTED_RUN)} AND finished_at >= ${from} AND finished_at < ${to})
+      WHERE repo = ${repo} AND workflow_file = ${workflow} AND event = 'pull_request' AND ${sql.unsafe(COUNTED_RUN)} AND finished_at >= ${from} AND finished_at < ${to})
     SELECT count(*) FILTER (WHERE newest) AS runs, count(*) FILTER (WHERE conclusion <> 'success') AS failed FROM counted`) as unknown[]
   const parsed = CiRow.parse(row)
   return { runs: parsed.runs, failedRuns: parsed.failed }
+}
+
+const PlacesRow = z.object({ places: z.coerce.number() })
+
+/** The places count in force for the repo: the smaller of `leads:` and its stored count; null: the repo has none. */
+async function readPlaces(sql: SQL, project: Project): Promise<number | null> {
+  const rows: unknown[] = await sql`SELECT places FROM factory.repo_places WHERE project = ${project.name}`
+  const row = rows[0] === undefined ? undefined : PlacesRow.parse(rows[0])
+  const { ship, leads } = project.stored
+  return placesOf({ ship, leads: leads || DEFAULT_LEADS }, row ? { count: row.places } : undefined)
+}
+
+const LandedRow = z.object({ landed: z.coerce.number() })
+
+/** The Issues the repo closed done over the days before `to`, each once: a close that reopened and closed again counts once. */
+async function readLanded(sql: SQL, repo: string, to: Date): Promise<number> {
+  const from = new Date(to.getTime() - PLAN_CONTEXT_RECENT_DAYS * 86_400_000)
+  const [row] = (await sql`
+    SELECT count(DISTINCT e.issue_id)::int AS landed
+    FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
+    WHERE i.repo = ${repo} AND i.outcome = 'done' AND e.result = 'applied' AND e.to_state = 'closed'
+      AND e.from_state IS DISTINCT FROM 'closed' AND e.at >= ${from} AND e.at < ${to}`) as unknown[]
+  return LandedRow.parse(row).landed
 }
 
 /**
@@ -477,7 +547,10 @@ export async function readPlanContext(
   const projects = await loadProjects(sql)
   const project = projectOf(projects, options.name)
   if (!project || (options.redact && project.work)) return null
-  const [chain, pulse, ci, window, record, closes, later] = await Promise.all([
+  // the merge price reads the recent days when they hold enough merges, else the standard days
+  const recent = await readMergeWindows(sql, { project: project.name, to: options.now, days: PLAN_CONTEXT_RECENT_DAYS })
+  const days = (recent?.merges ?? 0) >= PLAN_CONTEXT_RECENT_MERGES ? PLAN_CONTEXT_RECENT_DAYS : PLAN_CONTEXT_DAYS
+  const [chain, pulse, ci, window, record, closes, later, places, landed] = await Promise.all([
     readChain(sql, options.now, { redact: options.redact, queue: options.queue ?? undefined }),
     readPulse(sql, {
       now: options.now,
@@ -486,11 +559,15 @@ export async function readPlanContext(
       slots: options.slots,
       redact: options.redact,
     }),
-    readCiRuns(sql, project.name, options.now),
-    readMergeWindows(sql, { project: project.name, to: options.now, days: PLAN_CONTEXT_DAYS }),
+    readCiRuns(sql, { repo: project.name, named: project.stored.ciWorkflow, days, to: options.now }),
+    days === PLAN_CONTEXT_RECENT_DAYS
+      ? recent
+      : readMergeWindows(sql, { project: project.name, to: options.now, days }),
     readPlanContextRecord(sql, { now: options.now, project, projects, redact: options.redact }),
     readCloses(sql, options.now),
     readLater(sql),
+    readPlaces(sql, project),
+    readLanded(sql, project.name, options.now),
   ])
   // the other projects' rows; a work project's stay with its reader (NL18)
   const foreign = projects
@@ -507,6 +584,9 @@ export async function readPlanContext(
     projects,
     ci,
     window,
+    days,
+    places,
+    landed,
     record,
     closes,
   })

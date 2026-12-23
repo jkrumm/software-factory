@@ -60,6 +60,8 @@ export function githubCiLive(options: GithubCiOptions): CiLive {
 const TIMES_PAGE_SIZE = 100
 /** At most this many pages of runs are read for a repo: 300 runs of the window. */
 const TIMES_MAX_PAGES = 3
+/** The CI ledger's pages of runs a pass reads: GitHub lists at most 1000 runs a query (10 pages); a steady pass reads one. */
+const LEDGER_MAX_PAGES = 10
 const MINUTE_MS = 60_000
 
 const TimedRuns = z.looseObject({
@@ -124,6 +126,7 @@ export function githubCiTimes(options: GithubCiOptions): CiTimes {
 const LedgerRun = z.looseObject({
   id: z.number().int(),
   name: z.string().nullish(),
+  path: z.string().nullish(),
   event: z.string(),
   head_branch: z.string().nullish(),
   head_sha: z.string(),
@@ -135,6 +138,10 @@ const LedgerRun = z.looseObject({
 })
 
 const LedgerRuns = z.looseObject({ workflow_runs: z.array(LedgerRun) })
+
+/** The workflow file a run ran, `ci.yml` of `.github/workflows/ci.yml` (a path may carry the ref after `@`); null when GitHub gives none. */
+const workflowFileOf = (path: string | null | undefined): string | null =>
+  path?.replace(/@.*$/, '').split('/').pop() || null
 
 /** A finished run as the ledger keeps it; null for one with no end or no start, or a time that does not read. */
 function ledgerRunOf(run: z.infer<typeof LedgerRun>, fallbackAttempt = 1): CiLedgerRun | null {
@@ -148,6 +155,7 @@ function ledgerRunOf(run: z.infer<typeof LedgerRun>, fallbackAttempt = 1): CiLed
   return {
     runId: run.id,
     workflow: run.name?.trim() || 'workflow',
+    workflowFile: workflowFileOf(run.path),
     event: run.event,
     headBranch: run.head_branch ?? null,
     headSha: run.head_sha,
@@ -160,7 +168,7 @@ function ledgerRunOf(run: z.infer<typeof LedgerRun>, fallbackAttempt = 1): CiLed
 }
 
 /**
- * The finished workflow runs of the repo created since a date, newest first, at most three pages (300 runs), for the CI
+ * The finished workflow runs of the repo created since a date, newest first, at most 10 pages (1000 runs, GitHub's cap a query), for the CI
  * ledger: every conclusion (a cancelled run held its head's pull request waiting too), with when it was queued, started
  * and finished. Each run is its latest attempt; the earlier ones are `githubCiAttempt`'s. A rerun is queued at its latest
  * attempt's start, not at the first attempt's creation. Reads only; errors are `githubReader`'s.
@@ -172,7 +180,7 @@ export function githubCiLedger(options: GithubCiOptions): CiLedgerRuns {
     const found = await slugOf(repo)
     if (!found.ok) return found
     const runs: CiLedgerRun[] = []
-    for (let page = 1; page <= TIMES_MAX_PAGES; page++) {
+    for (let page = 1; page <= LEDGER_MAX_PAGES; page++) {
       const answer = await read(
         `${api}/repos/${found.value}/actions/runs?status=completed&created=%3E%3D${since.toISOString().slice(0, 10)}&per_page=${TIMES_PAGE_SIZE}&page=${page}`,
         LedgerRuns,

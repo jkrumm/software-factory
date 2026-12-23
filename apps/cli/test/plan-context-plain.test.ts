@@ -38,4 +38,26 @@ describe('plan context --format plain', () => {
     expect(lines).toContain('overlap\tlib\tapp:ag-entry\tbrain:be-standard +2\tsrc/effect')
     expect(lines).toContain('cut: overlaps=2')
   })
+
+  test('the merge line states places, Issues ahead, landings a day and days ahead', () => {
+    const lines = planContextPlain({
+      project: { name: 'basalt-ui', ship: [], deploy: { targets: [] }, checks: null },
+      mergePrice: { lanes: {}, ci: {}, fastBudgetMs: null, places: 2, ahead: 4, landedPerDay: 2, daysAhead: 2 },
+      work: {
+        issues: { open: 0, byState: {}, oldestWait: null, list: none },
+        rows: { byState: {}, filable: none, waiting: none },
+        overlaps: none,
+      },
+      queue: { waitingOnHost: { issues: 0, repos: none }, closeDays: 7, closesPerDay: [] },
+      holds: none,
+      seats: { seats: [] },
+      fixFollow: {},
+      followUps: { list: none },
+      handovers: none,
+      redSteps: [],
+      decided: none,
+      ideas: none,
+    }).split('\n')
+    expect(lines.find((line) => line.startsWith('merge '))).toContain(' places=2 ahead=4 landedPerDay=2 daysAhead=2 ')
+  })
 })

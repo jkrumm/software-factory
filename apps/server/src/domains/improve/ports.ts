@@ -185,6 +185,8 @@ export type CiTimes = (
 export interface CiLedgerRun {
   runId: number
   workflow: string
+  /** the workflow file the run ran (`ci.yml`); null when the read gave none */
+  workflowFile: string | null
   event: string
   headBranch: string | null
   headSha: string
@@ -280,7 +282,7 @@ export interface ImproveStore {
   pruneClassSamples(before: Date): Promise<number>
   /** drops the hourly rollups older than `before`; how many */
   pruneClassHours(before: Date): Promise<number>
-  /** when the newest run of the repo in the ledger finished, null for a repo with none */
+  /** when the newest run of the repo in the ledger that keeps its workflow file finished, null for a repo with none */
   newestCiRun(repo: string): Promise<Date | null>
   /**
    * stores the runs, one row per attempt (the primary key is repo, run id and attempt); an attempt already stored is

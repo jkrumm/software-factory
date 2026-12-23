@@ -31,6 +31,7 @@ const stored: Project['stored'] = {
   slots: { run: '45m' },
   checks: { fast: 'make check-fast', full: 'make check', ci: true },
   ship: [{ via: 'pr' }],
+  ciWorkflow: 'ci.yml',
   doctor: null,
   signals: { github: {} },
   deploy: { mode: 'make', hold: '30m', targets: [{ name: 'prod', verify: 'make verify' }], probes: [] },
@@ -111,13 +112,23 @@ describe('over the database', () => {
     await sql`INSERT INTO factory.capacity_queue_states (project, state, prio, set_at, set_by, reason)
       VALUES ('app', 'drain', 0, ${ago(24 * 14)}, ${setBy}, ${setBy === null ? null : 'migration'})`
     // CI: run 1 green; run 2 red on its first attempt and green on its second (two runs, one failure); another repo's run is not counted
-    const run = (repo: string, id: number, attempt: number, conclusion: string) =>
-      sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at, finished_at, conclusion)
-        VALUES (${repo}, ${id}, 'ci', 'pull_request', 'b', ${`sha${id}`}, ${attempt}, ${ago(30)}, ${ago(30)}, ${ago(29)}, ${conclusion})`
+    const run = (
+      repo: string,
+      id: number,
+      attempt: number,
+      conclusion: string,
+      file = 'ci.yml',
+      event = 'pull_request',
+    ) =>
+      sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at, finished_at, conclusion, workflow_file)
+        VALUES (${repo}, ${id}, 'CI', ${event}, 'b', ${`sha${id}`}, ${attempt}, ${ago(30)}, ${ago(30)}, ${ago(29)}, ${conclusion}, ${file})`
     await run('app', 1, 1, 'success')
     await run('app', 2, 1, 'failure')
     await run('app', 2, 2, 'success')
     await run('other', 9, 1, 'success')
+    // another workflow's run and a push run are not the merge price's CI
+    await run('app', 3, 1, 'failure', 'lint.yml')
+    await run('app', 4, 1, 'failure', 'ci.yml', 'push')
     const window = (exitCode: number) =>
       sql`INSERT INTO factory.merge_windows (project, requested_at, acquired_at, released_at, exit_code)
         VALUES ('app', ${ago(30)}, ${ago(29.9)}, ${ago(29.8)}, ${exitCode})`
@@ -173,6 +184,92 @@ describe('over the database', () => {
     const plan = await seedForeign(true)
     const context = await readPlanContext(db.sql, { now: NOW, name: 'rb', plan, redact: true })
     expect(context?.work.rows.waiting.items).toEqual([])
+  })
+
+  async function seedRepo(name: string, ship: 'pr' | 'push') {
+    await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project, plan, branch, synced_at)
+      VALUES (${name}, ${`/src/${name}`}, 'file', ${JSON.stringify({ ...stored, ship: [{ via: ship }], budgets: { fast: '4m' } })}::text::jsonb, ${JSON.stringify({ version: 1, rows: [] })}::text::jsonb, 'master', ${ago(1)})`
+  }
+  async function ciRun(
+    repo: string,
+    id: number,
+    at: Date,
+    conclusion = 'success',
+    file = 'ci.yml',
+    event = 'pull_request',
+  ) {
+    await db.sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at, finished_at, conclusion, workflow_file)
+      VALUES (${repo}, ${id}, 'CI', ${event}, 'b', ${`sha${id}`}, 1, ${at}, ${at}, ${at}, ${conclusion}, ${file})`
+  }
+  async function mergeWindow(project: string, at: Date, exitCode: number) {
+    await db.sql`INSERT INTO factory.merge_windows (project, requested_at, acquired_at, released_at, exit_code)
+      VALUES (${project}, ${at}, ${at}, ${at}, ${exitCode})`
+  }
+  async function closedAs(repo: string, id: string, outcome: string, at: Date) {
+    await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES (${id}, ${repo}, 'closed', ${outcome}, 1)`
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+      VALUES (${`ev_${++keys}`}, ${id}, ${`k_${keys}`}, 'closed', '{}'::jsonb, 'factory', ${at}, 'applied', 1, 'working', 'closed')`
+  }
+  const mergePriceOf = async (name: string) =>
+    PlanContext.parse(await readPlanContext(db.sql, { now: NOW, name, plan: () => planOf(name, []) })).mergePrice
+
+  test('the merge price reads the last 3 days when they hold 10 merges, and the places count in force', async () => {
+    await seedRepo('lone', 'pr')
+    await db.sql`INSERT INTO factory.repo_places (project, places, checked_at, stepped_at, reason) VALUES ('lone', 2, ${ago(1)}, ${ago(1)}, 'test')`
+    for (let i = 0; i < 10; i++) {
+      await mergeWindow('lone', ago(6 + i), 0)
+      await ciRun('lone', 100 + i, ago(6 + i))
+    }
+    // a merge and a run older than the 3 days, a lint run and a push run: none is in the price
+    await mergeWindow('lone', ago(24 * 5), 0)
+    await ciRun('lone', 200, ago(24 * 5))
+    await ciRun('lone', 201, ago(6), 'success', 'lint.yml')
+    await ciRun('lone', 202, ago(6), 'success', 'ci.yml', 'push')
+    const mergePrice = await mergePriceOf('lone')
+    expect(mergePrice.places).toBe(2)
+    expect(mergePrice.ci).toEqual({ days: 3, runs: 10, failedRuns: 0, merges: 10, runsPerMerge: 1 })
+    expect(mergePrice.window).toMatchObject({ days: 3, windows: 10, merges: 10 })
+  })
+
+  test('the merge price reads 14 days when the last 3 hold fewer than 10 merges', async () => {
+    await seedRepo('lone', 'pr')
+    for (const hours of [6, 30, 50]) {
+      await mergeWindow('lone', ago(hours), 0)
+      await ciRun('lone', 10 + hours, ago(hours))
+    }
+    await mergeWindow('lone', ago(24 * 5), 1)
+    await ciRun('lone', 300, ago(24 * 5), 'failure')
+    const mergePrice = await mergePriceOf('lone')
+    expect(mergePrice.ci).toEqual({ days: 14, runs: 4, failedRuns: 1, merges: 3, runsPerMerge: 1.3 })
+    expect(mergePrice.window).toMatchObject({ days: 14, windows: 4, merges: 3 })
+  })
+
+  test('ahead counts the queued and working Issues; landed per day counts the Issues closed done in the 3 days', async () => {
+    await seedRepo('lone', 'pr')
+    await issue('issue_701', 'lone', 'queued', ago(10))
+    await issue('issue_702', 'lone', 'queued', ago(9))
+    await issue('issue_703', 'lone', 'working', ago(8))
+    await issue('issue_704', 'lone', 'working', ago(7))
+    for (let i = 0; i < 6; i++) await closedAs('lone', `issue_${620 + i}`, 'done', ago(2 + i))
+    await closedAs('lone', 'issue_640', 'done', ago(24 * 5))
+    await closedAs('lone', 'issue_650', 'cancelled', ago(3))
+    const mergePrice = await mergePriceOf('lone')
+    expect(mergePrice).toMatchObject({ ahead: 4, landedPerDay: 2, daysAhead: 2 })
+  })
+
+  test("the merge price counts the repo's one CI workflow file when it is not ci.yml", async () => {
+    await seedRepo('solo', 'pr')
+    for (let i = 0; i < 2; i++) await ciRun('solo', 400 + i, ago(6 + i), 'success', 'build.yml')
+    const mergePrice = await mergePriceOf('solo')
+    expect(mergePrice.ci).toMatchObject({ runs: 2, failedRuns: 0, merges: 0, runsPerMerge: null })
+  })
+
+  test('a push repo with no places count and no landing reads null places, no landing rate and no days ahead', async () => {
+    await seedRepo('pushy', 'push')
+    await issue('issue_711', 'pushy', 'queued', ago(5))
+    await issue('issue_712', 'pushy', 'queued', ago(4))
+    const mergePrice = await mergePriceOf('pushy')
+    expect(mergePrice).toMatchObject({ places: null, ahead: 2, landedPerDay: 0, daysAhead: null })
   })
 
   test('a drained hold, a waiting row and three open Issues are each in the packet', async () => {
@@ -420,6 +517,9 @@ describe('the size of a packet', () => {
       projects: [{ name: 'app', repo: '/src/app' }],
       ci: { runs: 0, failedRuns: 0 },
       window: null,
+      days: 14,
+      places: null,
+      landed: 0,
       closes: [0, 0, 0, 0, 0, 0, 0],
       record: {
         seats: seatsOf([], null),
@@ -479,6 +579,9 @@ describe('likely duplicate chains', () => {
       projects: [{ name: 'app', repo: '/src/app' }],
       ci: { runs: 0, failedRuns: 0 },
       window: null,
+      days: 14,
+      places: null,
+      landed: 0,
       closes: [0, 0, 0, 0, 0, 0, 0],
       record: {
         seats: seatsOf([], null),
@@ -506,6 +609,9 @@ describe('likely duplicate chains', () => {
       projects: [{ name: 'app', repo: '/src/app' }],
       ci: { runs: 0, failedRuns: 0 },
       window: null,
+      days: 14,
+      places: null,
+      landed: 0,
       closes: [0, 0, 0, 0, 0, 0, 0],
       record: {
         seats: seatsOf([], null),
@@ -559,6 +665,9 @@ describe('the queue', () => {
       projects: [{ name: 'app', repo: '/src/app' }],
       ci: { runs: 0, failedRuns: 0 },
       window: null,
+      days: 14,
+      places: null,
+      landed: 0,
       closes: [0, 1, 0, 2, 0, 0, 3],
       record: {
         seats: seatsOf([], null),
