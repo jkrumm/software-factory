@@ -52,8 +52,9 @@ const why = (what: string, error: PortError): string => `${what}: ${error.kind}:
 
 /**
  * One bump Issue per consumer at most a day, to the newest release within its major. An open one of the finder is amended to
- * a newer target and never doubled, but one that waits for the owner holds nothing: a fresh one carries the newest; a target an Issue of the finder carried once is not asked again, however it closed. One
- * consumer's failure is a problem of the pass, and the next day asks again.
+ * a newer target and never doubled, but one that waits for the owner holds nothing: a fresh one carries the newest. A target
+ * an Issue of the finder carried once is not asked again, however it closed. One consumer's failure is a problem of the
+ * pass, and the next day asks again.
  */
 export async function basaltBumpPass(
   deps: BumpDeps,
