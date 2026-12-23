@@ -64,14 +64,14 @@ export function exclusiveStepOf(name: string): string | null {
 }
 
 /** A step is learned as short from at least this many runs of its name on the mini within `SHORT_STEP_WINDOW_MS`, */
-export const SHORT_STEP_RUNS = 5
+const SHORT_STEP_RUNS = 5
 export const SHORT_STEP_WINDOW_MS = 7 * 86_400_000
 /** with a 90th percentile of CPU seconds at most this (15 freed 900 waiting minutes in the replay of 23 December 2026, 30 freed 1,221), */
-export const SHORT_STEP_CPU_S = 30
+const SHORT_STEP_CPU_S = 30
 /** and no peak over this. */
-export const SHORT_STEP_PEAK_MIB = 2_048
+const SHORT_STEP_PEAK_MIB = 2_048
 /** The most short grants held at once; a further one queues as any step. */
-export const SHORT_STEP_GRANTS = 2
+const SHORT_STEP_GRANTS = 2
 
 /**
  * Whether the runs of this name say the step is short, so it need not stand behind long builds. Learned, never declared:
