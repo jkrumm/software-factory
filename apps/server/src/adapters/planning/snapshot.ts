@@ -26,9 +26,10 @@ const SLOT_ACTIVE = /(?:^|\s)FACTORY_SLOT_ACTIVE=1(?=\s+[A-Za-z_][A-Za-z0-9_]*=|
 // the program itself, run as `factory slot run ...` or `bun <path>/factory slot run ...`: never a shell or a prompt quoting it
 const SLOT_HOLDER =
   /^(?:\S*bun\s+)?(?:\S*\/)?factory slot run(?:\s+--quick)?(?:\s+--name\s+(.+?))?(?:\s+--quick)?\s+--\s/
-// a bundle's executable keeps its spaces (`Google Chrome Helper (Renderer)`) up to the first option or, with no option,
-// the first word of the environment `-E` appends (`NAME=value`)
-const BUNDLE_EXE = /^(\/.*?\.app\/Contents\/MacOS\/[^/]+?)(?=\s+-|\s+[A-Za-z_][A-Za-z0-9_]*=|\s*$)/
+// a bundle's executable keeps its spaces (`Google Chrome Helper (Renderer)`) up to the first option, absolute path or
+// `NAME=value` word: the match never crosses such a word, so a bundle path in the environment `-E` appends is not the program
+const WORD_BREAK = '(?!\\s+(?:-|\\/|[A-Za-z_][A-Za-z0-9_]*=))'
+const BUNDLE_EXE = new RegExp(`^(\\/(?:${WORD_BREAK}.)*?\\.app\\/Contents\\/MacOS\\/(?:${WORD_BREAK}.)+)`)
 const LIMA = /\/_lima\/(?!_)([^/\s]+)\//
 const LIMA_NETWORK = /\/_lima\/_networks\//
 
@@ -41,7 +42,7 @@ export function limaInstance(text: string): string | null {
 
 /** The executable a command line starts with: a bundle path with its spaces, else the first word. */
 export function exeOf(command: string): string {
-  return BUNDLE_EXE.exec(command)?.[1] ?? command.split(/\s+/)[0] ?? ''
+  return BUNDLE_EXE.exec(command)?.[1]?.trimEnd() ?? command.split(/\s+/)[0] ?? ''
 }
 
 /**
