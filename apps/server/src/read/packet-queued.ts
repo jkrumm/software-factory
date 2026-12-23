@@ -1,6 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { bumpOf, compareVersions } from '../domains/basalt/bumps.ts'
+import { bumpOf, compareVersions } from '../kernel/bump-title.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { type PlanEventKind, planStatus } from '../kernel/plan-status.ts'
 import { readFiledTexts } from './filed-text.ts'

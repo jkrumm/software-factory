@@ -1,4 +1,4 @@
-import { bumpOf, compareVersions } from '../domains/basalt/bumps.ts'
+import { bumpOf, compareVersions } from '../kernel/bump-title.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
@@ -17,7 +17,9 @@ interface Filed {
 async function filedIssue(stores: PlanningStores, id: IssueId): Promise<Filed | null> {
   const history = await stores.work.history(id)
   if (!history) return null
-  const payload = history.find((event) => event.kind === 'filed')?.payload as { filer?: { source?: string } } | undefined
+  const payload = history.find((event) => event.kind === 'filed')?.payload as
+    | { filer?: { source?: string } }
+    | undefined
   return { issue: replay(id, history), source: payload?.filer?.source ?? null }
 }
 

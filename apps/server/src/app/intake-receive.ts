@@ -225,7 +225,8 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
       return humanIn(s, r, decision, filer)
     })
     // a release's bump signal: after the filing committed, so a failure leaves the Issue filed and the packet lists it
-    if (answer.ok && answer.value.outcome === 'filed' && answer.value.issue) await deps.replaceBumps?.(answer.value.issue)
+    if (answer.ok && answer.value.outcome === 'filed' && answer.value.issue)
+      await deps.replaceBumps?.(answer.value.issue)
     return answer
   }
 

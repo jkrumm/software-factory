@@ -307,8 +307,7 @@ Start here.
   })
 
   test('a row that takes a pin to the target or past it holds that step; an older target or no version does not', () => {
-    const argo = (text: string) =>
-      planBumps(parts(), [{ project: 'argo', text }]).bumps.map((b) => b.project)
+    const argo = (text: string) => planBumps(parts(), [{ project: 'argo', text }]).bumps.map((b) => b.project)
     for (const held of [
       'Bump basalt-ui to 3.13.0',
       'Pin exactly: basalt-ui 3.12.0 -> 3.14.0 in both package.json files.',

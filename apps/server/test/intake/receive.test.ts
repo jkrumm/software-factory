@@ -3201,7 +3201,8 @@ describe("a release's bump signals", () => {
     alert: null,
   })
   const file = async (version: string) => done(await intake.receive(bump(version))).issue as IssueId
-  const outcomes = async () => (await issues()).map((row: { id: string; outcome: string | null }) => [row.id, row.outcome])
+  const outcomes = async () =>
+    (await issues()).map((row: { id: string; outcome: string | null }) => [row.id, row.outcome])
 
   test('a newer release replaces the queued bump and takes its dependents', async () => {
     const older = await file('3.44.0')
@@ -3226,7 +3227,8 @@ describe("a release's bump signals", () => {
       [dependent, null],
       [newer, null],
     ])
-    const edges = await db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${dependent} AND satisfied_at IS NULL`
+    const edges =
+      await db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${dependent} AND satisfied_at IS NULL`
     expect(edges).toEqual([{ after_issue: newer }])
   })
 
