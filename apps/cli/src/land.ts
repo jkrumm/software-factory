@@ -176,9 +176,13 @@ interface Standing {
   run?: Run
 }
 
+/** What proved a standing head: its own CI or check, or the step hosts beside its queued CI. */
+type ProofSource = 'run' | 'step-hosts'
+
 /** The run that proves a standing head; `green` is undefined while it goes on. */
 interface Run {
   green: boolean | undefined
+  proof?: ProofSource
   done: Promise<void>
   cancel(): void
 }
@@ -995,7 +999,7 @@ class Lander {
   private seen = ''
   private lookedAt = 0
   /** the ledger's word for a merge on a run that was not on this land's own head */
-  private proofWord: 'proven-tree' | 'batch-tree' = 'proven-tree'
+  private proofWord: 'proven-tree' | 'batch-tree' | 'step-hosts' = 'proven-tree'
   private readonly gatherMs: number
   private disjointAnswer?: { proven: string; head: string; clears: boolean }
   private readonly pollBatchMs: number
@@ -1477,7 +1481,7 @@ class Lander {
     const top = batch?.members.at(-1)
     if (!batch || batch.verdict || batch.members.length < 2 || top?.entry !== line.entry || top.tree !== standing.tree)
       return
-    const verdict = (green: boolean) => {
+    const verdict = (green: boolean, proof?: ProofSource) => {
       const now = line.batch()
       // another batch since: this run answers no question any more
       if (!now || now.verdict || now.members.at(-1)?.entry !== line.entry || now.members.at(-1)?.tree !== standing.tree)
@@ -1487,11 +1491,12 @@ class Lander {
         ...now,
         suspects: green ? now.suspects.filter((entry) => !members.has(entry)) : [...members],
         verdict: green ? 'green' : 'red',
+        proof: green ? proof : undefined,
       })
     }
     // this head already ran, for an earlier batch or while this one replaced it: the same tree, the same answer
     if (standing.run) {
-      if (standing.run.green !== undefined) verdict(standing.run.green)
+      if (standing.run.green !== undefined) verdict(standing.run.green, standing.run.proof)
       return
     }
     this.out(
@@ -1512,7 +1517,11 @@ class Lander {
   }
 
   /** The run of a standing head, beside the wait: its own shell, so it can be stopped alone. */
-  private startRun(standing: Standing, pr: PullRequest | null, verdict: (green: boolean) => void): Run {
+  private startRun(
+    standing: Standing,
+    pr: PullRequest | null,
+    verdict: (green: boolean, proof?: ProofSource) => void,
+  ): Run {
     let cancelled = false
     let child: Parameters<Held['track']>[0]
     const shell = new Shell(this.sh.cwd, this.sh.io)
@@ -1532,27 +1541,31 @@ class Lander {
         runner.wake?.()
       },
     }
-    const settle = (green: boolean, why?: string) => {
-      run.green = green && !cancelled
+    const settle = (proof: ProofSource | null, why?: string) => {
+      run.green = proof !== null && !cancelled
+      run.proof = proof ?? undefined
       if (cancelled) return
       if (why) this.out(`ahead: ${why}`)
-      verdict(run.green)
+      verdict(run.green, run.proof)
     }
     this.run = run
     run.done = runner.prove(standing.head, pr).then(
-      (green) => settle(green),
+      (proof) => settle(proof),
       (error: unknown) =>
-        settle(false, error instanceof Refused ? error.why : error instanceof Error ? error.message : String(error)),
+        settle(null, error instanceof Refused ? error.why : error instanceof Error ? error.message : String(error)),
     )
     return run
   }
 
   /** The run on a standing head: its CI for a pull request, else the check a moved head of a push repo owes. */
-  private async prove(head: string, pr: PullRequest | null): Promise<boolean> {
-    if (pr) return (await this.ci(pr, head)) === null
+  private async prove(head: string, pr: PullRequest | null): Promise<ProofSource | null> {
+    if (pr) {
+      if ((await this.ci(pr, head)) !== null) return null
+      return (await this.provenOnHosts(head)) ? 'step-hosts' : 'run'
+    }
     await this.checkMoved('on top of the land ahead', 'line')
     // a check that changed tracked files, or an edit beside it: what it read is not the tree
-    return (await this.sh.read(['git', 'status', '--porcelain', '--untracked-files=no'])) === ''
+    return (await this.sh.read(['git', 'status', '--porcelain', '--untracked-files=no'])) === '' ? 'run' : null
   }
 
   /** The change of `own` replayed on the head ahead by the rebase of the window itself, on a detached HEAD, its records dropped after. */
@@ -1769,9 +1782,10 @@ class Lander {
       const batch = this.batchOf(line, tree)
       if (batch?.verdict === 'green' && batch.members.length >= 2) {
         const top = batch.members.at(-1)?.entry === line.entry
-        this.proofWord = top ? 'proven-tree' : 'batch-tree'
+        const via = batch.proof === 'step-hosts' ? 'the step hosts' : 'the run'
+        this.proofWord = batch.proof === 'step-hosts' ? 'step-hosts' : top ? 'proven-tree' : 'batch-tree'
         this.out(
-          `ci: ${this.proofWord}: ${short(head)} is proven by the run on the last of ${batch.members.length} lands`,
+          `ci: ${this.proofWord}: ${short(head)} is proven by ${via} on the last of ${batch.members.length} lands`,
         )
         // the next batch may start its run while this one merges
         if (top) this.declare(line, tree)
