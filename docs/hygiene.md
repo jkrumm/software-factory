@@ -79,11 +79,7 @@ listed on the Health tab (`fixes` of `factory read project-hygiene <name>`).
 A run that was skipped or failed says nothing about a key, so it never heals. The document judgment never heals: it reads a
 few documents, and absence proves nothing. Every action is recorded on the pass and listed on the Health tab.
 
-**The weekly round.** Two kinds of finding would otherwise stay red for good: a kept one (reopened twice) and one left out
-(the cap, a muted finder) by this pass and by a pass 14 days or older. A full pass collects them into one Issue per repo,
-under the one key `parked:findings`: at most 15, oldest first, none waived. Each ends fixed until its probe is green, or
-listed under `hygiene.waive` with the reason. No round is filed while the last one is open or younger than 7 days, or when
-nothing is left over.
+**The weekly round.** Findings that would stay red for good go into one Issue per repo, where each ends fixed until its probe is green, or listed under `hygiene.waive` with the reason. It holds kept findings (reopened twice and red again) and findings left out (cap or muted finder) by this full pass and also by a pass 14 days or older. A full pass files it under `parked:findings`: at most 15, oldest first, waived ones excluded. No round starts while the last Issue is open or was filed less than 7 days ago, or when nothing is left over.
 
 ## A probe that finds many things
 
