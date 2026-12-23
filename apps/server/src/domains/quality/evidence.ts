@@ -363,10 +363,16 @@ export function standingOnHead(
 /** A check's name without a shard suffix: a reshuffle or another shard count keeps the family. */
 const familyOf = (name: string): string => shardFamilyOf(name) ?? name
 
-/** Whether the checks of the red line's family all ran in `lines` and passed; null when none of the family is there. */
+/**
+ * Whether the checks of the red line's family that ran in `lines` all passed; null when none of the family is there. A
+ * skipped one says nothing beside one that ran (two workflows may name a job alike, one of them skipping it), and a
+ * family that was only skipped did not pass.
+ */
 function familyPassed(red: CiLine, lines: readonly CiLine[]): boolean | null {
   const family = lines.filter((one) => familyOf(one.name) === familyOf(red.name))
-  return family.length > 0 ? family.every((one) => conclusionVerdict(one.conclusion) === 'green') : null
+  if (family.length === 0) return null
+  const ran = family.filter((one) => one.conclusion !== 'skipped')
+  return ran.length > 0 && ran.every((one) => conclusionVerdict(one.conclusion) === 'green')
 }
 
 /**

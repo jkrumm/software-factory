@@ -801,6 +801,9 @@ test('github CI: a red commit is cleared by a later commit of the branch that co
     c4: [],
   }
   expect(await ciOfCommits(log, unrelated).clearedBy(asked)).toEqual({ ok: true, value: null })
+  // two workflows name a job alike: the one that skipped it does not undo the one that ran it green
+  const both = { red, c2: [run('matrix', 'skipped'), run('matrix (7/8)', 'success')], c3: [], c4: [] }
+  expect(await ciOfCommits(log, both).clearedBy(asked)).toEqual({ ok: true, value: 'c2' })
   // a search past its time is unread, never "none cleared it"
   const late = githubCi({
     token: 't',
