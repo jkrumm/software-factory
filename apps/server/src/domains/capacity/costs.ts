@@ -163,7 +163,9 @@ export const looseStepName = (
 /**
  * The name a `make <target>` call takes as the declared step of that target, in full (`remote`, `returns`, `vars` and its
  * ledger): the step the label names when that step's make target is the one called, or, where the label names none, the one
- * declared step with it. Every assigned variable is one the step names. Undefined: the call is judged by its label alone.
+ * declared step with it. Every assigned variable is one the step names. A label naming a declared step that runs another
+ * target, with no declared step running this one, names the call by its own target (`<project> make <target>`), so that
+ * step's name and rule never stand for it. Undefined: the call is judged by its label alone.
  */
 export function declaredMakeStep(
   name: string,
@@ -177,11 +179,14 @@ export function declaredMakeStep(
   const read = stepNameOf(name, cwd, project, declared)
   const labelled = read.startsWith(`${project} `) ? read.slice(project.length + 1, read.length - quick.length) : ''
   const runs = (step: string): boolean => (declared[step]?.make ?? step) === make.target
-  const matching = Object.hasOwn(declared, labelled) ? [labelled].filter(runs) : Object.keys(declared).filter(runs)
+  const matching = Object.hasOwn(declared, labelled) && runs(labelled) ? [labelled] : Object.keys(declared).filter(runs)
   const [step, ...others] = matching
-  if (step === undefined || others.length > 0) return undefined
-  const named = declared[step]?.vars ?? []
-  return make.vars.every((variable) => named.includes(variable)) ? `${project} ${step}${quick}` : undefined
+  if (step !== undefined && others.length === 0) {
+    const named = declared[step]?.vars ?? []
+    if (make.vars.every((variable) => named.includes(variable))) return `${project} ${step}${quick}`
+  }
+  const labelsOtherStep = Object.hasOwn(declared, labelled) && !runs(labelled)
+  return labelsOtherStep ? `${project} make ${make.target}${quick}` : undefined
 }
 
 /** A project's declared steps as far as a name needs them. */

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { giveSlotBack, recordStepCost, touchSlot } from '../../src/app/capacity-slots.ts'
 import {
   DEFAULT_PRIOR_MIB,
+  declaredMakeStep,
   looseStepName,
   namedProjectOf,
   stepKindOf,
@@ -25,6 +26,18 @@ describe('the name a step is learned under', () => {
     expect(stepNameOf('factory-1-1 unit', '/src/p', 'p')).toBe('factory-1-1 unit')
     expect(stepNameOf('factory-1-1 unit', WORKTREE, undefined)).toBe('factory-1-1 unit')
     expect(stepNameOf('factory-1-1 unit', undefined, 'p')).toBe('factory-1-1 unit')
+  })
+
+  test('a make call under a label naming a step of another target is named by its own target; a declared step of the target still names it', () => {
+    const declared = { e2e: { make: 'e2e' }, unit: { make: 'test' } }
+    const make = (target: string, vars: string[] = []) => ({ target, vars })
+    expect(declaredMakeStep('e2e beta', WORKTREE, 'p', declared, make('e2e-beta'))).toBe('p make e2e-beta')
+    expect(declaredMakeStep('e2e beta quick', WORKTREE, 'p', declared, make('e2e-beta'))).toBe('p make e2e-beta quick')
+    expect(
+      declaredMakeStep('e2e beta', WORKTREE, 'p', { ...declared, beta: { make: 'e2e-beta' } }, make('e2e-beta')),
+    ).toBe('p beta')
+    expect(declaredMakeStep('fpp e2e', WORKTREE, 'p', declared, make('e2e'))).toBe('p e2e')
+    expect(declaredMakeStep('red', WORKTREE, 'p', declared, make('e2e-beta'))).toBeUndefined()
   })
 
   test('a bare name the project declares becomes <project> <step>, its quick run too; an undeclared one stays', () => {

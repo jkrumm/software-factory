@@ -114,7 +114,7 @@ factory never edits another repo's file. The server also serves the schema it pa
   run as the work account; a `GH_CONFIG_DIR` of the project's own `env` wins.
 - **`steps`**: one entry per step the Makefile runs through `factory slot run --name "<project> <step>"`, keyed by
   `<step>`. A lead's own label runs as the step in full where the whole command is `make <target>` with that step's
-  target and only assignments named in its `vars`; any other command under it is learned and never taken as `remote: true`.
+  target and only assignments named in its `vars`; any other command under it is learned and never taken as `remote: true`. Where the label names a step that runs another target, the call is the step declared with its target, else `<project> make <target>` with no step's rule.
   Entry: `{ make: test, needs: [git], remote: true, carry: [packages/x/dist] }`. `remote: true` lets the factory run
   the step on its Linux step host first, even with a mini slot free: it stays on the mini only when no host has room, or its
   own runs of the last 7 days show the host more than a fifth slower, or more than 3 times while a queued Issue waits for the
@@ -142,7 +142,7 @@ factory never edits another repo's file. The server also serves the schema it pa
   it, and a host of the mini's architecture still may. A red on the step host is run again on the mini before anyone sees it; a green there keeps the
   step home for a hold of 1 hour that doubles with each repeat, up to 7 days. Which host it ran on, its wait and its cost are in Capacity's "Steps by host".
   `docs/architecture.md` "Steps off the mini". A run under another label that names one step among its words (by its name or
-  its `make` target) counts as that step, and takes its needs and `remote: false` but never its `remote: true`.
+  its `make` target) counts as that step, and takes its needs and `remote: false` but never its `remote: true` (a `make <target>` call is judged as above).
 - **`deploy.mode`** and **`hold`**: `make` when the lead's `make deploy` releases it and `make version` reads the live
   sha; `auto` when the push itself deploys (CI, Vercel, RollHook), so the Watch never asks for `make version`; `none`
   when nothing the factory can run deploys it. `hold` is how long the Watch keeps verifying before the Issue is done:
