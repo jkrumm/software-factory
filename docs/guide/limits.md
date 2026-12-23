@@ -52,7 +52,7 @@ Code: [`host.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/se
 
 ### Test slots
 
-A **test slot** is a lease on the host's test capacity that `factory slot run` takes for a check, a test or an end-to-end step. A step is sized by what its name used before. The first two start on memory alone; more need the load under its ceiling and room in the cores. A short step may pass a long one in the line, and a step passed for ten minutes has its memory reserved. A run of a few test files (`--quick`) takes no slot.
+A **test slot** is a lease on the host's test capacity that `factory slot run` takes for a check, a test or an end-to-end step. A step is sized by what its name used before. The first two start on memory alone; more need the load under its ceiling (an Apple step does not: it already holds the lock other builds wait for) and room in the cores. A short step may pass a long one in the line, and a step passed for ten minutes has its memory reserved. A run of a few test files (`--quick`) takes no slot.
 
 Code: [`slots.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts).
 
