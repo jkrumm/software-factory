@@ -294,7 +294,7 @@ test('CI is red with any failure, running with any unfinished check, green with 
   expect(ciStateOf([line('a', 'in_progress', null), line('b', 'completed', 'timed_out')]).status).toBe('red')
   expect(ciStateOf([line('a', 'completed', 'success'), line('b', 'queued', null)])).toMatchObject({
     status: 'running',
-    reason: 'b is still running',
+    reason: 'b is queued for a runner',
   })
   expect(ciStateOf([line('a', 'completed', 'success'), line('b', 'completed', 'skipped')]).status).toBe('green')
 })

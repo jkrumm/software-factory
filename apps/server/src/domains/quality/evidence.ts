@@ -334,12 +334,8 @@ export function ciStateOf(lines: readonly CiLine[]): CiState {
   const running = lines.find((line) => line.status !== 'completed')
   if (running) {
     const queued = lines.filter((line) => line.status !== 'completed').every((line) => line.status === 'queued')
-    return {
-      status: 'running',
-      url: running.url,
-      reason: `${running.name} is still running`,
-      ...(queued ? { queued } : {}),
-    }
+    const reason = queued ? `${running.name} is queued for a runner` : `${running.name} is still running`
+    return { status: 'running', url: running.url, reason, ...(queued ? { queued } : {}) }
   }
   if (lines.some((line) => conclusionVerdict(line.conclusion) === 'green'))
     return { status: 'green', url: null, reason: null }
