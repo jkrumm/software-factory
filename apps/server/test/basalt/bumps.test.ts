@@ -358,7 +358,9 @@ describe('the filing path on Postgres', () => {
     await world.db.sql`
       INSERT INTO factory.plan_events (plan_id, at, kind, actor) VALUES ('argo/later', ${AT}, 'shelved', 'owner')`
     const rows = value(await composeUow(world.db.sql).run(async ({ basaltRows }) => ok(await basaltRows(['argo']))))
-    expect(rows).toEqual(['open-row', 'cross-row'].map((name) => ({ project: 'argo', text: `${name}\nBump basalt-ui to 3.13.0` })))
+    expect(rows).toEqual(
+      ['open-row', 'cross-row'].map((name) => ({ project: 'argo', text: `${name}\nBump basalt-ui to 3.13.0` })),
+    )
     await world.db.sql`DELETE FROM factory.plan_rows`
   })
 
