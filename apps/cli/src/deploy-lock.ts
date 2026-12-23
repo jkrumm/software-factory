@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { constants, homedir } from 'node:os'
 import { join } from 'node:path'
 import { send } from '@software-factory/client'
-import { DEPLOY_LOCK_HOME_DIR, MERGE_QUEUE_SUFFIX } from '@software-factory/contract'
+import { DEPLOY_LOCK_HOME_DIR, MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX } from '@software-factory/contract'
 import { credentialOf } from './credentials.ts'
 import { usage } from './exit.ts'
 import { DEFAULT_URL, type Io } from './operation.ts'
@@ -191,7 +191,7 @@ async function holdAndRun(
       ? number(io.env.FACTORY_MERGE_LOCK_WAIT_MS, DEFAULT_MERGE_WAIT_MS)
       : number(io.env.FACTORY_DEPLOY_LOCK_WAIT_MS, DEFAULT_WAIT_MS)
   const pollMs = number(io.env.FACTORY_DEPLOY_LOCK_POLL_MS, DEFAULT_POLL_MS)
-  const lock = join(dir, kind === 'merge' ? `${input.project}.merge.lock` : `${input.project}.lock`)
+  const lock = join(dir, kind === 'merge' ? `${input.project}${MERGE_LOCK_SUFFIX}` : `${input.project}.lock`)
 
   let child: { pid: number; kill: (signal: NodeJS.Signals) => void } | undefined
   let stopped: NodeJS.Signals | undefined
