@@ -384,6 +384,11 @@ export const SlotBody = z
       .regex(/^\d+\.\d+\.\d+$/)
       .nullable()
       .optional(),
+    /**
+     * `slot run --off-mini`: the step runs on a step host or not at all. It waits out of the mini's line, and where no host
+     * would ever take it the answer says `never`.
+     */
+    offMini: z.boolean().optional(),
     /** `FACTORY_SLOT_HOST`: the one host this step may run on, whatever the placement prefers */
     pin: StepHost.optional(),
     /** hosts that failed this caller (unreachable, the sync or the container failed): it is not placed there again */
@@ -416,6 +421,8 @@ export const Slot = z
     host: StepHost.default('mini'),
     /** set when `host` is not the mini: how to run the step there */
     remote: RemoteGrant.nullable().default(null),
+    /** an `offMini` call that no step host would take: nothing is waited for */
+    never: z.boolean().optional(),
   })
   .meta({ id: 'Slot' })
 export type Slot = z.infer<typeof Slot>
@@ -609,6 +616,6 @@ export const MergeWindow = z
     allowRed: z.boolean().nullish(),
     noCi: z.boolean().nullish(),
     enteredGreen: z.boolean().nullish(),
-    ci: z.enum(['skipped-disjoint', 'proven-tree']).nullish(),
+    ci: z.enum(['skipped-disjoint', 'proven-tree', 'step-hosts']).nullish(),
   })
   .meta({ id: 'MergeWindow' })

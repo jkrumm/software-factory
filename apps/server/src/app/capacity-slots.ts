@@ -359,6 +359,8 @@ export async function touchSlot(
     repoBun?: string | null | undefined
     pin?: StepHost | undefined
     notOn?: readonly StepHost[] | undefined
+    /** `slot run --off-mini`: a step host or nothing, never a place in the mini's line */
+    offMini?: boolean | undefined
     runningOn?: { host: StepHost; slot: number } | undefined
     branch?: string | undefined
     /** the caller says it runs inside its landing's merge window */
@@ -663,7 +665,14 @@ export async function touchSlot(
     // A caller pinned to a step host (with a step that can run there) stays out of the mini's line, as a waiter of it.
     const pinned = options.find((option) => option.name === input.pin)
     const keep = all.filter((row) => away(row) && alive(row) && row.id !== input.id)
-    const touched = pinned
+    // `--off-mini`: the mini's line is not joined either; where no host would ever take the step, the caller is told so
+    const offMini = input.offMini === true ? (pinned ?? options[0]) : undefined
+    if (input.offMini === true && offMini === undefined) {
+      const why = staysWords(stays) ?? neverWhy({ input, hosts: hosts.length, stay: undefined }).why
+      return ok({ ...grantView(newWaiter(input, now), runMs), why, never: true, remote: null })
+    }
+    const outOfLine = pinned ?? offMini
+    const touched = outOfLine
       ? null
       : touchSlots(
           rows,
@@ -825,12 +834,18 @@ export async function touchSlot(
       const trialYields = looked.some((l) => l.trial && l.room.grant) ? await provenWaiting() : false
       const trialMayGo = (l: (typeof looked)[number]) =>
         !l.trial ||
-        pinned?.name === l.name ||
+        outOfLine?.name === l.name ||
+        offMini !== undefined ||
         (touched?.view.granted !== true && holdersOn(l.name).length === 0 && !trialYields)
       outlook = ranked.flatMap(({ name, worth }) =>
         looked
           .filter((l) => l.name === name)
-          .map((l) => ({ ...l, worth: pinned ? l.name === pinned.name : worth, trialHeld: !trialMayGo(l) })),
+          // an `--off-mini` step takes any host with room: there is no mini run to compare with
+          .map((l) => ({
+            ...l,
+            worth: pinned ? l.name === pinned.name : offMini !== undefined || worth,
+            trialHeld: !trialMayGo(l),
+          })),
       )
       return outlook
     }
@@ -928,7 +943,7 @@ export async function touchSlot(
         seenAt: now,
         why,
         whyKind: 'slots',
-        host: pinned?.name ?? null,
+        host: outOfLine?.name ?? null,
       }
       await capacity.saveSlots([...miniRows, ...keep, waiter], now)
       return ok({ ...grantView(waiter, runMs), why, remote: null })

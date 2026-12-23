@@ -50,6 +50,8 @@ HOME="${join(dir, 'host')}"; export HOME; cd "$HOME" && exec sh -c "$*"`,
     `[ "$1" = run ] || exit 0
 case "$*" in *-install*|*"--entrypoint cat"*) exit 0 ;; esac
 { printf '%s' "$TARGET \${DOCKER_HOST:-default} $*" | tr '\\n' ' '; echo; } >> "${join(dir, 'runs')}"
+# a step whose child the memory ceiling killed: the cgroup's count lands in the run directory beside its exit code
+if [ -n "$OOM" ]; then for word in "$@"; do case "$word" in *:/factory) echo 1 > "\${word%:/factory}/oom" ;; esac; done; fi
 case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac`,
   )
   git('init', '-q')
@@ -107,8 +109,8 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-async function slotRun(exits: { alpha: number; beta: number }) {
-  const proc = Bun.spawn(['bun', CLI, 'slot', 'run', '--name', 'layout-fast', '--', 'sh', 'step.sh'], {
+async function slotRun(exits: { alpha: number; beta: number }, flags: string[] = [], oom = '') {
+  const proc = Bun.spawn(['bun', CLI, 'slot', 'run', ...flags, '--name', 'layout-fast', '--', 'sh', 'step.sh'], {
     cwd: repo,
     env: {
       PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
@@ -117,6 +119,7 @@ async function slotRun(exits: { alpha: number; beta: number }) {
       FACTORY_TOKEN: 'test',
       ALPHA_EXIT: String(exits.alpha),
       BETA_EXIT: String(exits.beta),
+      OOM: oom,
       ...GIT_ENV,
     },
     stdout: 'pipe',
@@ -165,5 +168,30 @@ describe('factory slot run with two step hosts', () => {
     expect(asked.at(-1)?.remote).toBeUndefined()
     expect(runs()).toHaveLength(1)
     expect(costs.at(-1)).toMatchObject({ exitCode: 0, disagreed: true, disagreedWith: 'alpha' })
+  })
+})
+
+describe('factory slot run --off-mini', () => {
+  test('a red on a host is the answer: the mini runs nothing', async () => {
+    const run = await slotRun({ alpha: 1, beta: 0 }, ['--off-mini'])
+    expect(run.exitCode).toBe(1)
+    expect(asked.at(0)).toMatchObject({ offMini: true })
+    expect(runs()).toHaveLength(1)
+    expect(costs).toMatchObject([{ host: 'alpha', exitCode: 1 }])
+    expect(run.stderr).not.toContain('runs on mini')
+  })
+
+  test('a child killed at the memory ceiling judges nothing, though make exits 2', async () => {
+    const run = await slotRun({ alpha: 2, beta: 0 }, ['--off-mini'], '1')
+    expect(run.exitCode).toBe(75)
+    // the step's container writes that count: the fake only stands in for the kernel's number
+    expect(runs().at(-1)).toContain('/sys/fs/cgroup/memory.events > /factory/oom')
+  })
+
+  test('both hosts lost and a server that then grants the mini: exit 75, the command never runs here', async () => {
+    const run = await slotRun({ alpha: 255, beta: 125 }, ['--off-mini'])
+    expect(run.exitCode).toBe(75)
+    expect(run.stderr).toContain('the server granted the mini')
+    expect(run.stderr).not.toContain('runs on mini')
   })
 })

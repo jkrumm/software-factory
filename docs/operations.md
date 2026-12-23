@@ -327,7 +327,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   sizes. A host that fails a step with `returns` sends it to the mini, not to another host.
 - **Results**: the exit code is the step's own. A host lost mid-step (ssh's 255, docker's 125, and a 126 or 127 with a failing test) goes into the
   call's `notOn` and the step rejoins the line at its old place, where any other host may take it. A red off the mini runs again on the mini, and only
-  that result counts (a full disk is a placement fault, above); a green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing).
+  that result counts (bar `slot run --off-mini`, which has no mini run: "Merging", NL88; a full disk is a placement fault, above); a green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing).
 - **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered a
   step host. Quotes are no part of a path, and a word whose path and first folder both do not exist on the mini (`/finance`, `/^##`) is none.
   Nor is a command naming an `http(s)` or `ws(s)` URL of another host (`E2E_BASE_URL=https://…`; loopback and a host from a
@@ -437,6 +437,21 @@ and merges it only on a green run of its own tree, `proven-tree` or `skipped-dis
 since that earlier green head. The repo's `make merge-guard` does not run before the lock, since the unpushed head has no run;
 a red default branch still refuses there.
 
+**Proven on the step hosts while CI queues (NL88).** A project may name its full gate as steps, `checks.offMini` in the default
+branch's `project.yaml` (each an entry of `steps` with `remote: true`, its variables after the name). Where the head's CI run has
+only queued for 3 minutes (`FACTORY_LAND_PROVE_AFTER_MS`: a check QUEUED, none IN_PROGRESS), `land` starts every step as
+`factory slot run --off-mini` in a worktree detached on the head (`.claude/worktrees/land-proof-*`, removed afterwards) and keeps
+watching CI. The first of the two that is complete and green ends the wait: green steps merge with `ci: step-hosts` and the queued
+run is cancelled; CI green first ends the steps. A red CI run or a red step refuses, with the step's last lines. A step no host
+judged (none would take it, the host failed it, its memory or run limit, no slot within the wait) leaves the land waiting for CI
+alone, as before; `--off-mini` never runs on the mini and exits 75 there. No step starts for a fork's head, under `--allow-red` or
+`--no-ci`, where a person merges or the factory merges as admin, or where the base requires a status check on the merged head.
+`make merge-disjoint` asks for green CI on the earlier head, which this proof has not: a head the window moved is proven again,
+and the steps then start at the first queued read. The repo's `make merge-guard` runs as ever, told the proven tree in `MERGE_GUARD_PROVEN_TREE`: this repo's guard then asks for
+no CI on a head with that tree and holds its other rules, the migration numbers among them. A repo naming `checks.offMini` has a
+guard that reads the variable, or none (`land` then holds that the head contains the default branch, which is not red); one that
+does not read it refuses such a head. `FACTORY_LAND_OFF_MINI=0` turns it off for one call.
+
 **Proven on top of the land ahead (NL83).** A land in the window writes the rebased head it is testing (branch, commit, tree) to
 `<project>.merge.heads/<entry>` beside the line (`apps/cli/src/merge-heads.ts`), and so does a waiting land with a run of its
 own. Every 2 s a waiting land reads the entry directly ahead and, where that one has a head on the same base branch that contains
@@ -455,9 +470,9 @@ lead's commits alone; `factory-standing` in the git dir names the branch, so a l
 - A land that ends without its merge puts its pull request's branch back on the head it had before; after a kill the next land does
   (`factory-pushed-over` in the git dir).
 
-After a merge that took no CI from the head pushed last (`ci: proven-tree`, `ci: skipped-disjoint`), `land` cancels the `pull_request` runs of exactly that sha that were unfinished just before the merge (`gh run cancel`), so they hold no hosted runner; a run the merge itself starts is not among them, and a failed list or cancel is one line, never a refusal.
+After a merge that took no CI from the head pushed last (`ci: proven-tree`, `ci: skipped-disjoint`, `ci: step-hosts`), `land` cancels the `pull_request` runs of exactly that sha that were unfinished just before the merge (`gh run cancel`), so they hold no hosted runner; a run the merge itself starts is not among them, and a failed list or cancel is one line, never a refusal.
 
-The default branch's own run after the merge costs one job, not nine, when the merged tree is the head's: `land` merges only a head that contains the default branch and has a green `ci.yml` run, or one whose tree is green, so `proven` stands on that run. `make merge-guard` on a branch rebased onto that commit reads the run's `success` and does not call the default branch red; a red default branch runs the full gate on the next push, and so does any commit with a tree its head did not have. A head merged on a proven tree has no finished run of its own, and `proven` then stands on the green run of the commit that proved the tree. A head merged by `make merge-disjoint` has no green run of its tree, so the default branch runs the full gate; `ci.yml` cancels no default branch run, because that run is what judges such a merge.
+The default branch's own run after the merge costs one job, not nine, when the merged tree is the head's: `land` merges only a head that contains the default branch and has a green `ci.yml` run, or one whose tree is green, so `proven` stands on that run. `make merge-guard` on a branch rebased onto that commit reads the run's `success` and does not call the default branch red; a red default branch runs the full gate on the next push, and so does any commit with a tree its head did not have. A head merged on a proven tree has no finished run of its own, and `proven` then stands on the green run of the commit that proved the tree. A head merged by `make merge-disjoint` or on the step hosts (`ci: step-hosts`, NL88) has no green run of its tree, so the default branch runs the full gate; `ci.yml` cancels no default branch run, because that run is what judges such a merge.
 
 A fix for a branch that is not the default (production runs from `v1` until a cutover) lands where its pull request is aimed: the base is `--base <branch>`, else the pull request's base, else origin's default, and the rebase, the CI guard and `make merge-guard` (`MERGE_GUARD_BASE`) all read it. `land` prints `factory issue ship <id> --base <branch>` when the base is not the default: the ship reads the landed commits, review ranges and `landedAt` against `origin/<branch>`, records the base on its commits evidence, and the Watch's checkout sync and scratch worktree follow it. The Watch's window, targets and probes (and the ship gate's deploy mode, paths and CI) come from `origin/<branch>`'s own committed `project.yaml`, so a base is never asked for a target only the default branch's `project.yaml` names; a ship whose base file git cannot read is refused; a base with no file that parses is read like the default branch. Unset, everything reads the default branch as before.
 
@@ -475,12 +490,12 @@ not GitHub is refused with the by-hand steps. `FACTORY_LAND_POLL_MS` (15 s), `FA
 
 The lock is `factory merge-lock --project <repo> -- <cmd>`'s (`apps/cli/src/deploy-lock.ts`, the deploy lock's mechanism
 under `<project>.merge.lock`, closed, and a queue: a waiter leaves an entry in `<project>.merge.queue` beside it (a file named by its request time and pid, holding its pid and start time, written under a dot name and renamed in), takes the lock only when no live entry is older, prints its place in line and, once it has the window after a wait, the time it got it (until then others merge, so a command reads the head inside the window), and an entry whose process is dead is removed by whoever sees it; the 90 minutes (`FACTORY_MERGE_LOCK_WAIT_MS`) count from the last time the line ahead moved or the window changed hands, so a waiter behind a moving line is never given up on; an unreadable line directory or entry is exit 75; the finished window is reported to `POST /merge-windows` afterwards, best effort, and
-never changes the lock or the exit code; `land`'s report also names `step` (what refused it, `lock` for a window never held, else null), `head`, `allowRed`, `noCi` and `enteredGreen`, and `ci: skipped-disjoint` or `ci: proven-tree` after a merge that took no CI run on its own head; a refusal before the lock holds no window and is not reported; a server without those fields only loses them); `merge-lock` stays for a pass that lands by its own steps (the hygiene fix).
+never changes the lock or the exit code; `land`'s report also names `step` (what refused it, `lock` for a window never held, else null), `head`, `allowRed`, `noCi` and `enteredGreen`, and `ci: skipped-disjoint`, `ci: proven-tree` or `ci: step-hosts` after a merge that took no CI run on its own head; a refusal before the lock holds no window and is not reported; a server without those fields only loses them); `merge-lock` stays for a pass that lands by its own steps (the hygiene fix).
 With several leads a CI run (5.3 min p50, 6.2 p90 over 167 runs from 2026-11-13, before the shards were rebalanced)
 outlasts the gap between merges, so unserialised leads rebased against each other forever (NL29).
 
 The guard refuses, with the reason: a branch that does not contain `origin/master`, a new migration whose number master (or
-the branch) already uses or that sorts before master's newest (the migrator would refuse it at the deploy), a head with no finished green CI run on its exact sha, and a master whose last finished CI run is
+the branch) already uses or that sorts before master's newest (the migrator would refuse it at the deploy), a head with no finished green CI run on its exact sha (bar the tree `land` proved on the step hosts, `MERGE_GUARD_PROVEN_TREE`, NL88), and a master whose last finished CI run is
 red (a cancelled run was superseded and a skipped one judged nothing, so both are passed over, as is a red run none of
 whose open jobs reached a step, such as one no hosted runner took; the hygiene pass's landing and `factory land` read the red-run rule from `packages/contract/src/landing.ts`, and the workflow filter (a deleted workflow's run judges nothing) is on the hygiene landing now and reaches `factory land` with Issue 6215; an unreadable `gh` refuses too; a master run still running is not a
 refusal). `factory land --allow-red` (`MERGE_GUARD_ARGS=--allow-red`) is for the one change that fixes a red master and

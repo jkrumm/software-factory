@@ -219,6 +219,8 @@ export interface SlotView {
   why: string | null
   /** where the granted step runs */
   host: StepHost
+  /** an `offMini` call no step host would take */
+  never?: boolean
 }
 
 const gib = (mib: number): string => `${(mib / 1024).toFixed(1)} GiB`

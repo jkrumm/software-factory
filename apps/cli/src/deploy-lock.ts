@@ -78,8 +78,8 @@ export interface WindowFacts {
   allowRed: boolean
   noCi: boolean
   enteredGreen: boolean
-  /** `skipped-disjoint`: merged without CI on the head; `proven-tree`: its tree was proven on top of the land ahead */
-  ci?: 'skipped-disjoint' | 'proven-tree'
+  /** `skipped-disjoint`: merged without CI on the head; `proven-tree`: its tree was proven on top of the land ahead; `step-hosts`: its tree passed the project's `checks.offMini` steps while CI queued */
+  ci?: 'skipped-disjoint' | 'proven-tree' | 'step-hosts'
 }
 
 /** What a body run under a lock sees: the signal that asked it to stop, and the child that signal is passed on to. */

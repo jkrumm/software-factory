@@ -75,6 +75,12 @@ const MakeCommand = z.string().regex(/^make [A-Za-z0-9][A-Za-z0-9_.-]*$/, '`make
 const CHECK_STEP = '(?:make [A-Za-z0-9][A-Za-z0-9_.-]*|npm test|(?:npm|bun|pnpm|yarn) run [A-Za-z0-9][A-Za-z0-9_.:-]*)'
 
 /** The form a check tier takes: steps joined by ` && `, so the brief quotes data and never a free shell line. */
+/** One entry of `checks.offMini`: the step it names and the `VAR=value` words for its make call. */
+export const offMiniStep = (entry: string): { step: string; vars: string[] } => {
+  const [step = '', ...vars] = entry.split(' ')
+  return { step, vars }
+}
+
 export const CheckCommand = z
   .string()
   .regex(
@@ -453,6 +459,24 @@ const Checks = z.strictObject({
       about(
         "`true`: CI runs `full` on the pull request head (a push repo: on the pushed head), so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green; a push repo's `factory land` checks a rebased head with `fast`)",
         'the brief and `factory land`',
+      ),
+    ),
+  offMini: z
+    .array(
+      z
+        .string()
+        .regex(
+          /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?: [A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./-]+)*$/,
+          'a step name, its variables after it (`e2e E2E_SHARD=1/3`)',
+        ),
+    )
+    .min(1)
+    .max(32)
+    .optional()
+    .meta(
+      about(
+        'the steps that together are the full gate off the mini: where a pull request head only queues for a hosted runner, `factory land` runs them on the step hosts and merges on whichever proof is green first. Each names an entry of `steps` with `remote: true`; unset: the land waits for CI',
+        '`factory land`',
       ),
     ),
 })
@@ -1205,6 +1229,16 @@ const projectObject = () =>
         ),
       jobs: z.unknown().optional().meta(retired('Retired with the old core; accepted and dropped. Remove it.')),
       ticktick: z.unknown().optional().meta(retired('Retired with the old core; accepted and dropped. Remove it.')),
+    })
+    .superRefine((project, ctx) => {
+      project.checks?.offMini?.forEach((entry, i) => {
+        const refuse = (message: string) => ctx.addIssue({ code: 'custom', path: ['checks', 'offMini', i], message })
+        const { step: name, vars } = offMiniStep(entry)
+        const step = project.steps[name]
+        if (step?.remote !== true) return refuse(`"${name}" names no step of \`steps\` with \`remote: true\``)
+        const unknown = vars.map((word) => word.split('=')[0]).filter((word) => !step.vars?.includes(word ?? ''))
+        if (unknown.length > 0) refuse(`step "${name}" declares no \`vars\` ${unknown.join(', ')}`)
+      })
     })
     .superRefine((project, ctx) => {
       if (project.about === undefined) return

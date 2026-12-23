@@ -22,7 +22,9 @@ describe('project.yaml', () => {
     expect(parsed.project.ship).toEqual([{ via: 'pr' }])
     expect(parsed.project.signals.github?.author).toBe('jkrumm')
     expect(parsed.project.deploy.targets[0]?.verify).toBe('make verify')
-    expect(parsed.project.checks).toEqual({ fast: 'make check-fast', full: 'make check', ci: true })
+    expect(parsed.project.checks).toMatchObject({ fast: 'make check-fast', full: 'make check', ci: true })
+    // the gate's entries are held to CI's matrix (apps/cli/test/off-mini-gate.test.ts)
+    expect(parsed.project.checks?.offMini).toBeDefined()
   })
 
   test('deploy.paths: empty by default, globs accepted, an empty or non-string entry refused', () => {

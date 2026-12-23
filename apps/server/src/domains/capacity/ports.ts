@@ -335,7 +335,7 @@ export interface MergeWindowRow {
   allowRed: boolean | null
   noCi: boolean | null
   enteredGreen: boolean | null
-  ci: 'skipped-disjoint' | 'proven-tree' | null
+  ci: 'skipped-disjoint' | 'proven-tree' | 'step-hosts' | null
 }
 
 /** The machine the server runs on. Every reading may fail; admission then goes on without it. */

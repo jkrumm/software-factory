@@ -51,6 +51,7 @@ S="$LAND_STATE"
 echo "gh $*" >> "$S/calls"
 case "$1 $2" in
   "pr view")
+    case "$*" in *isCrossRepository*) if [ -f "$S/fork" ]; then echo '{"isCrossRepository":true}'; else echo '{"isCrossRepository":false}'; fi; exit 0 ;; esac
     case "$*" in *reviewDecision*) [ -f "$S/decision-fails" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; printf '{"reviewDecision":"%s","author":{"login":"lead"},"reviews":%s}' "$(cat "$S/review-decision" 2>/dev/null)" "$(cat "$S/reviews" 2>/dev/null || echo '[]')"; exit 0 ;; esac
     [ -f "$S/no-pr" ] && { echo "no pull requests found" >&2; exit 1; }
     [ -f "$S/blip" ] && [ "$(grep -c '^gh pr view' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }
@@ -124,6 +125,7 @@ case "$*" in "plan show"*) [ -f "$LAND_STATE/plan-show" ] && cat "$LAND_STATE/pl
 case "$*" in "issue hand-over"*) [ -f "$LAND_STATE/hand-over" ] && cat "$LAND_STATE/hand-over" ;; esac
 case "$*" in "issue show"*) [ -f "$LAND_STATE/issue-show" ] && cat "$LAND_STATE/issue-show" ;; esac
 case "$*" in "plan check"*) [ -f "$LAND_STATE/plan-check-fails" ] && { echo "$3:3:1: the row has no id" >&2; exit 1; } ;; esac
+case "$*" in "slot run --off-mini"*) [ -f "$LAND_STATE/off-mini" ] && exec sh "$LAND_STATE/off-mini" "$@"; exit 0 ;; esac
 case "$*" in "slot run"*) while [ "$1" != "--" ]; do shift; done; shift; exec "$@" ;; esac
 [ -f "$LAND_STATE/defer-fails" ] && { echo "factory: no such Issue" >&2; exit 1; }
 exit 0

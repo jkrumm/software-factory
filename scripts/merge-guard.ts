@@ -251,7 +251,10 @@ export function renumberPlan(ports: GuardPorts): { from: string; to: string }[] 
   }))
 }
 
-export function evaluate(ports: GuardPorts, options: { allowRed?: boolean; proven?: string } = {}): Verdict {
+export function evaluate(
+  ports: GuardPorts,
+  options: { allowRed?: boolean; proven?: string; provenTree?: string | undefined } = {},
+): Verdict {
   const refusals: string[] = []
   const next = nextFree(ports)
 
@@ -271,7 +274,8 @@ export function evaluate(ports: GuardPorts, options: { allowRed?: boolean; prove
   const sha = ports.git(['rev-parse', 'HEAD'])
   if (sha === null) refusals.push('HEAD is unknown: not a git checkout')
   else if (options.proven !== undefined) refusals.push(...notDisjoint(ports, options.proven, sha))
-  else {
+  // `factory land` proved this very tree on the step hosts (NL88): its CI may still queue, every other rule holds
+  else if (options.provenTree === undefined || ports.git(['rev-parse', 'HEAD^{tree}']) !== options.provenTree) {
     const head = headRed(ports.headRuns(sha), sha)
     if (head) refusals.push(head)
   }
@@ -405,7 +409,10 @@ if (import.meta.main) {
     console.error('merge-guard: --disjoint needs MERGE_PROVEN_HEAD, the full sha of the head that was green')
     process.exit(2)
   }
-  const verdict = evaluate(ports, disjoint ? { proven } : { allowRed: rest.includes('--allow-red') })
+  const verdict = evaluate(
+    ports,
+    disjoint ? { proven } : { allowRed: rest.includes('--allow-red'), provenTree: process.env.MERGE_GUARD_PROVEN_TREE },
+  )
   if (verdict.refusals.length > 0) {
     for (const reason of verdict.refusals) console.error(`merge-guard: refused: ${reason}`)
     process.exit(1)
@@ -417,6 +424,6 @@ if (import.meta.main) {
     process.exit(0)
   }
   console.log(
-    `merge-guard: clear (rebased on origin/${BASE}, migrations distinct, the head's CI is green); next free migration number ${verdict.nextMigration}`,
+    `merge-guard: clear (rebased on origin/${BASE}, migrations distinct, ${process.env.MERGE_GUARD_PROVEN_TREE ? 'the tree is proven on the step hosts' : "the head's CI is green"}); next free migration number ${verdict.nextMigration}`,
   )
 }
