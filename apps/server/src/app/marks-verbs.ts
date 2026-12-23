@@ -8,6 +8,7 @@ import type { Clock } from '../kernel/clock.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { issueOf } from './checkpoints.ts'
+import { FINISHED } from './marks-send.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 /** How many marks one list answers, newest first. */
@@ -50,7 +51,7 @@ export function marksVerbs({ uow, clock, hears }: MarksVerbsDeps) {
     const heard = await hears(terminal)
     if (heard.ok) return ok(null)
     const { kind, detail } = heard.error
-    return kind === 'refused' || /\bhas finished\b/.test(detail) ? ok(detail) : heard
+    return kind === 'refused' || FINISHED.test(detail) ? ok(detail) : heard
   }
 
   return {

@@ -168,7 +168,7 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ],
   [
     'mark doctor [--repo <name>] [--format json|plain]',
-    'walk the marks path over HTTP with a probe mark, one line per step: session, annotation, submit, no-issue, reply, event, answers; "<step>: ok <detail>", "<step>: FAIL <why>" or skipped; exit 0 when all seven are ok, 1 when one failed; --repo defaults to software-factory; run it on the factory\'s host',
+    'walk the marks path over HTTP with a probe mark, one line per step: session, annotation, submit, no-issue, reply, event, answers, holder (a live hold\'s terminal would hear a note); "<step>: ok <detail>", "<step>: FAIL <why>" or skipped; exit 0 when all eight are ok, 1 when one failed; --repo defaults to software-factory; run it on the factory\'s host',
   ],
   ['hook <event>', 'the Claude Code hook (reads FACTORY_SESSION; never fails the session)'],
 ]

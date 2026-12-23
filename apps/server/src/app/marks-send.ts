@@ -14,7 +14,7 @@ import type { UnitOfWork } from './unit-of-work.ts'
 /** How long a sent batch may wait with no Issue and no holder before `routeUnrouted` takes it: the Send's own routing is under way. */
 const UNROUTED_GRACE_MS = 60_000
 /** What `Terminals.type` says of a terminal that has finished (adapters/hc/terminals.ts: "<terminal> has finished; nothing was typed"). */
-const FINISHED = /\bhas finished\b/
+export const FINISHED = /\bhas finished\b/
 /** How many marks a look reads at once. */
 const LOOK_LIMIT = 1_000
 
