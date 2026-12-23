@@ -50,6 +50,7 @@ HOME="${join(dir, 'host')}"; export HOME; cd "$HOME" && exec sh -c "$*"`,
     join(dir, 'bin/docker'),
     `[ "$1" = run ] || exit 0
 case "$*" in *-install*) if [ -n "$BROKEN_INSTALL" ] && [ "$TARGET" = alpha-host ]; then echo "error: failed to download x@1.0.0: DNSResolveFailed" >&2; exit 125; fi; exit 0 ;; *"--entrypoint cat"*) exit 0 ;; esac
+echo factory:step-started >&2
 { printf '%s' "$TARGET \${DOCKER_HOST:-default} $*" | tr '\\n' ' '; echo; } >> "${join(dir, 'runs')}"
 # a step whose child the memory ceiling killed: the cgroup's count lands in the run directory beside its exit code
 if [ -n "$OOM" ]; then for word in "$@"; do case "$word" in *:/factory) echo 1 > "\${word%:/factory}/oom" ;; esac; done; fi

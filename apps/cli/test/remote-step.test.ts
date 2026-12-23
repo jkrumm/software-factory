@@ -24,6 +24,8 @@ import {
   remoteScript,
   shq,
   snapshot,
+  cutStartMark,
+  STEP_STARTED_MARK,
   tee,
   viaSh,
 } from '../src/remote-step.ts'
@@ -685,4 +687,21 @@ describe('the command another host runs', () => {
     for (const kept of ['/opt/tools/make', '/usr/bin/makefile', './usr/bin/make', '/src/p/bin/make'])
       expect(portableCommand([kept])).toEqual([kept])
   })
+})
+
+test('the start mark is cut out of the stream, also when a chunk splits it', async () => {
+  const bytes = new TextEncoder().encode(`before\n${STEP_STARTED_MARK}\nafter factory:step`)
+  for (const at of [1, 10, 20, bytes.length]) {
+    let started = 0
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, at))
+        controller.enqueue(bytes.slice(at))
+        controller.close()
+      },
+    })
+    const cut = stream.pipeThrough(cutStartMark(() => started++))
+    expect(await new Response(cut).text()).toBe('before\nafter factory:step')
+    expect(started).toBe(1)
+  }
 })

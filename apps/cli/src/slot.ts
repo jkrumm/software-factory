@@ -871,11 +871,7 @@ async function slotRun(
             host: input.host,
             cwd: input.cwd,
             started: result.started,
-            // since the command started: the step's own time and the reading of its results, else the whole run
-            agoMs:
-              result.phases?.stepMs === undefined
-                ? Date.now() - startedAt
-                : result.phases.stepMs + (result.phases.resultsMs ?? 0),
+            agoMs: result.startedAt === undefined ? 0 : Date.now() - result.startedAt,
             ...(result.startError === undefined ? {} : { error: result.startError }),
           },
         })
