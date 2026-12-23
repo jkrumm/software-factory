@@ -10,8 +10,11 @@ import type { Section } from './hygiene.ts'
  */
 
 const DAY_MS = 86_400_000
-/** A round follows the last one this long at the earliest. */
-const ROUND_EVERY_MS = 7 * DAY_MS
+/**
+ * A round follows the last one this long at the earliest: 7 days less a sweep's length. The full pass runs weekly and the
+ * Issue is filed at the end of one, so a flat 7 days would skip to the pass after whenever the next one ran a little faster.
+ */
+const ROUND_EVERY_MS = 7 * DAY_MS - 6 * 3_600_000
 /** A key left out now counts when a pass this old left it out too. */
 export const LEFT_OUT_MS = 14 * DAY_MS
 /** The rest come the next round. */

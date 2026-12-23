@@ -1013,6 +1013,10 @@ test('a finding left out for 3 days is not in the round', async () => {
 test('no second round while one is open or within 7 days of it; a week on, the next is filed', async () => {
   const round = (over: Partial<FindingIssue>) => issueOf('parked:findings', { issue: 'issue_5', ...over })
   const closed = { state: 'closed', outcome: 'done', closedAt: ago(DAY) } as const
+  // a full pass a week later that reached its filing sooner than the last one did still files
+  const early = roundWorld([keptIssue, round({ ...closed, filedAt: ago(7 * DAY - HOUR) })], 15)
+  await hygienePass(early.deps)
+  expect(roundText(early)).toContain('- links:z.md')
   for (const last of [
     round({ state: 'working', filedAt: ago(30 * DAY) }),
     round({ ...closed, filedAt: ago(6 * DAY) }),
