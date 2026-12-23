@@ -8,6 +8,7 @@ import {
   GATE_ANSWERERS,
   GATE_KINDS,
   PLAN_EVENT_KINDS,
+  type InitiativeRecord,
   type PlanningGate,
   type PlanRowRecord,
 } from '../../domains/planning/plan-tables.ts'
@@ -127,6 +128,19 @@ const PlanRow = z.object({
   parse_error: z.string().nullable(),
   synced_at: z.date(),
 })
+const InitiativeRow = z.object({
+  id: z.string(),
+  project: z.string(),
+  slug: z.string(),
+  name: z.string().nullable(),
+  outcome: z.string().nullable(),
+  window: z.unknown(),
+  plans: z.array(z.string()).nullable(),
+  blob: z.string(),
+  commit: z.string(),
+  parse_error: z.string().nullable(),
+  synced_at: z.date(),
+})
 const PlanEventRow = z.object({
   id: z.string().transform(BigInt),
   plan_id: z.string(),
@@ -229,6 +243,7 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
       // the folder's plans and rows are a copy of the repo: they go with the project and are read again when it returns
       await tx`DELETE FROM factory.plan_rows WHERE project = ${name}`
       await tx`DELETE FROM factory.plans WHERE project = ${name}`
+      await tx`DELETE FROM factory.initiatives WHERE project = ${name}`
       await tx`DELETE FROM factory.planning_projects WHERE name = ${name}`
     },
 
@@ -489,6 +504,35 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
 
     async removePlan(id) {
       await tx`DELETE FROM factory.plans WHERE id = ${id}`
+    },
+
+    async initiatives(project) {
+      const rows: unknown[] = await tx`
+        SELECT * FROM factory.initiatives WHERE ${project === undefined ? tx`true` : tx`project = ${project}`} ORDER BY id`
+      return rows.map((raw) => {
+        const { parse_error, synced_at, ...row } = InitiativeRow.parse(raw)
+        return { ...row, parseError: parse_error, syncedAt: synced_at }
+      })
+    },
+
+    async saveInitiative(one) {
+      const plans = one.plans === null ? null : tx.array(one.plans, 'TEXT')
+      const rows: unknown[] = await tx`
+        INSERT INTO factory.initiatives (id, project, slug, name, outcome, "window", plans, blob, commit, parse_error, synced_at)
+        VALUES (${one.id}, ${one.project}, ${one.slug}, ${one.name}, ${one.outcome}, ${jsonOf(one.window)}::text::jsonb, ${plans},
+          ${one.blob}, ${one.commit}, ${one.parseError}, ${one.syncedAt})
+        ON CONFLICT (id) DO UPDATE SET
+          name = EXCLUDED.name, outcome = EXCLUDED.outcome, "window" = EXCLUDED."window", plans = EXCLUDED.plans,
+          blob = EXCLUDED.blob, commit = EXCLUDED.commit, parse_error = EXCLUDED.parse_error, synced_at = EXCLUDED.synced_at
+        WHERE (factory.initiatives.name, factory.initiatives.outcome, factory.initiatives."window", factory.initiatives.plans,
+          factory.initiatives.blob, factory.initiatives.parse_error) IS DISTINCT FROM
+          (EXCLUDED.name, EXCLUDED.outcome, EXCLUDED."window", EXCLUDED.plans, EXCLUDED.blob, EXCLUDED.parse_error)
+        RETURNING id`
+      return rows.length === 1
+    },
+
+    async removeInitiative(id) {
+      await tx`DELETE FROM factory.initiatives WHERE id = ${id}`
     },
 
     async planEvents(plan) {

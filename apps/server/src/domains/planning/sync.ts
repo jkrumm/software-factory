@@ -24,6 +24,8 @@ export interface RepoRead {
   plan: FileRead
   /** `docs/plan/`; absent: not listed, and what is stored of it stays */
   folder?: PlanFolderRead
+  /** `docs/roadmap/*.md`; absent: not listed, and what is stored of it stays */
+  initiatives?: PlanFolderRead
 }
 
 export interface FileError {

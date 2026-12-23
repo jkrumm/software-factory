@@ -3,7 +3,7 @@ import { type FrontmatterParse, LaterWindow, parseFrontmatter, PlanName, PlanRef
 
 /**
  * An initiative as a file: `docs/roadmap/<slug>.md` in its home repo, the ordered list of plans toward one outcome. A subpath
- * export (`@software-factory/contract/roadmap-file`); its one reader is the CLI's check.
+ * export (`@software-factory/contract/roadmap-file`); its readers are the CLI's check and the server's sync.
  */
 
 /** The frontmatter of an initiative file; its body is free text. */
