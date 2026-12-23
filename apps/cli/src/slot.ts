@@ -862,7 +862,8 @@ async function slotRun(
         },
       })
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
-      if (!limited && !stopped && result.started !== undefined)
+      // a start counts however the run ended; a run the caller or the limit ended before it says nothing of the host
+      if (result.started === true || (result.started === false && !limited && !stopped))
         await reportStart({
           base,
           path,

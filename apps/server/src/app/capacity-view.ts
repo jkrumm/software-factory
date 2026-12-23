@@ -76,13 +76,13 @@ export async function refreshState(deps: CapacityDeps): Promise<Result<AccountSt
   return ok(seen.value.readings.map((reading) => accountState(reading, now, leadsOn(reading, seen.value.claims))))
 }
 
-/** Accounts and their windows, the host, who holds which claim, the queue states and the test slots. Reads (and polls when the readings are old). */
 const holdsOf = (faults: readonly HostStartFault[], now: Date): CapacityState['holds'] =>
   [...new Set(faults.map((fault) => fault.host))].flatMap((host) => {
     const hold = hostHold(faults, host)
     return hold === null ? [] : [{ ...hold, reason: holdWords(hold, hostLabel(host), now) }]
   })
 
+/** Accounts and their windows, the host, who holds which claim, the queue states and the test slots. Reads (and polls when the readings are old). */
 export async function capacityState(deps: CapacityDeps): Promise<Result<CapacityState, PortError>> {
   const notes = await pollIfDue(deps)
   const host = await readHost(deps)
