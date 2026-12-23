@@ -737,6 +737,22 @@ describe('test slots', () => {
       expect(ask(rows, 's', true, { ...tripped, swapGrowing: true }).view.granted).toBe(false)
     })
 
+    test('a host running short steps only is not empty: swap and memory still hold a long step', () => {
+      const rows = ask([], 's1', true).rows
+      expect(ask(rows, 'long', false, { ...tripped, swapGrowing: true }).view.granted).toBe(false)
+      expect(ask(rows, 'long', false, { ...tripped, freeMib: 200 }).view.granted).toBe(false)
+      expect(ask(rows, 'long', false).view.granted).toBe(true)
+    })
+
+    test('a lapsed lease taken back keeps the mark', () => {
+      const back = touchSlots(
+        [],
+        { id: 's1', name: 's1', slots: 2, runMs: 1_000, fit: tripped, short: true, holding: true },
+        now,
+      )
+      expect(back.rows[0]?.short).toBe(true)
+    })
+
     test('its grant restarts no pace of the load trip', () => {
       // the one long step was granted past the pacing window, so the next long one is due
       const rows = ask([], 'long', false).rows.map((row) => ({ ...row, grantedAt: at(-600_000) }))

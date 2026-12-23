@@ -233,6 +233,8 @@ interface StepSize {
 /** The slots taken: how many, how many of them within `FRESH_STEP_MS` and `TRIPPED_STEP_MS`, and how many of each exclusive group. */
 interface Taken {
   count: number
+  /** every holder, the short ones too: only a host with none has room nobody need check */
+  running: number
   fresh: number
   recent: number
   groups: ReadonlyMap<string, number>
@@ -317,7 +319,7 @@ function decide(
       kind: 'class',
       why: `an exclusive ${group} step holds a slot: one at a time, whichever repo runs it`,
     }
-  if (holders === 0) return { grant: true }
+  if (taken.running === 0) return { grant: true }
   // An exclusive step already holds its host lock when it asks (`scripts/apple-slot`), so a wait here stops every build behind
   // that lock too. It is one step, and memory, swap and the cores fit still hold it (NL84).
   // The step of the landing that holds the merge window keeps its repo's whole merge line waiting, the same way (NL85).
@@ -555,6 +557,7 @@ export function touchSlots(
     const free = Array.from({ length: taken.size + 1 }, (_, i) => i + 1).find((n) => !taken.has(n)) ?? taken.size + 1
     const reclaimed: SlotRow = {
       ...mine,
+      short: input.short === true && shortPlaceFree(others),
       slot: free,
       leasedUntil: leaseEnd,
       grantedAt: now,
@@ -600,6 +603,7 @@ export function touchSlots(
   const shortHeld = held.filter((row) => row.short === true).length
   const takenNow: Taken = {
     count: taken.size - shortHeld,
+    running: taken.size,
     fresh: grantedWithin(held, FRESH_STEP_MS, now),
     recent: pacedWithin(held, TRIPPED_STEP_MS, now),
     groups,

@@ -551,7 +551,7 @@ export async function touchSlot(
       reads.short.set(mine.key, { at: now.getTime(), short })
       return short
     }
-    const short = input.holding !== true && (await learnedShort())
+    const short = await learnedShort()
     const learned = new Map<string, number | null>()
     for (const holder of holders)
       learned.set((await sizeOf(holder.name, holder.cwd)).key, (await sizeOf(holder.name, holder.cwd)).mib)
