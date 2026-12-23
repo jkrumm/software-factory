@@ -320,7 +320,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   variable aside): the step's container has no network. `needs: [network]` does not lift it: the CLI decides before it
   knows the step. A `make` call that names none (also inside the test-slot hook's `env … -c` wrapper) is read with
   `make -n SHELL=/usr/bin/true` (no recipe line runs; the Makefile's own `$(shell …)` still does, outside the slot), so a URL from the Makefile or the environment keeps it on the mini too;
-  lines that only `echo` or `printf` are skipped. Not seen: a URL only an `export` or the program's own config names, or
+  lines that only `echo` or `printf` are skipped (one with a command substitution is still judged). Not seen: a URL only an `export` or the program's own config names, or
   one behind a recursive `$(MAKE)`.
   A redirect of the whole line of a `<shell> -c` command (`> f`, `>> f`, `&> f`, `2>&1`; `apps/cli/src/redirect.ts`) is taken off and
   written on the mini from the output that streams back, so its target keeps nothing home; a redirect of one part of a line to an
