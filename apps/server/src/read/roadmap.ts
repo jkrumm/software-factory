@@ -431,8 +431,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
   const laterIds = new Set(facts.later.map((plan) => plan.plan))
   // a later plan's rows wait in the strip and are no open work until it is promoted; one with an Issue already is
   const onlyLater = (t: Tally | undefined): t is Tally =>
-    t !== undefined &&
-    t.open.every((row) => row.node.startsWith('row:') && laterIds.has(facts.rowPlans?.get(row.key) ?? ''))
+    !!t?.open.every((row) => row.node.startsWith('row:') && laterIds.has(facts.rowPlans?.get(row.key) ?? ''))
   const release = (plan: LaterPlanFacts, health: 'later' | 'window', why: string): RoadmapToPlan => ({
     product: plan.product,
     health,
