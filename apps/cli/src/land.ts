@@ -1721,8 +1721,7 @@ class Lander {
     const limit = suspects.includes(line.entry) ? Math.ceil(suspects.length / 2) : MAX_BATCH
     const members = [{ entry: line.entry, tree }, ...this.stackedOn(line, tree).members].slice(0, limit)
     if (members.length < 2 && suspects.length === 0) return false
-    line.setBatch({ base: this.repo.base, members, suspects })
-    return members.length >= 2
+    return line.setBatch({ base: this.repo.base, members, suspects }) && members.length >= 2
   }
 
   /** Whether this window would run CI or the check on `head`: else there is nothing a batch could spare. */
@@ -1742,7 +1741,10 @@ class Lander {
     if (!tree || !(await this.joins())) return false
     const asked = Date.now()
     let said = false
-    while (this.stopped() === null) {
+    // the rule reads git and gh, so it is asked once; every pass after the first sleeps, whatever brought it round
+    let disjoint: boolean | undefined
+    for (let pass = 0; this.stopped() === null; pass++) {
+      if (pass > 0) await sleep(this.pollBatchMs)
       const batch = this.batchOf(line, tree)
       if (batch && batch.verdict !== 'red' && batch.members.length >= 2) {
         const top = batch.members.at(-1)?.entry === line.entry
@@ -1756,13 +1758,13 @@ class Lander {
           return true
         }
         // this land's own green run, or `make merge-disjoint`, already clears it
-        if (!(await this.needsRun(head)) || (this.proven !== null && (await this.disjointRule(this.proven))))
-          return false
+        if (!(await this.needsRun(head))) return false
+        disjoint ??= this.proven !== null && (await this.disjointRule(this.proven))
+        if (disjoint) return false
         // its own run ended without a verdict, or never started: nobody else will write one
         if (top) return false
         if (!said) this.out(`ahead: ${short(head)} waits for the run on the top of ${batch.members.length} lands`)
         said = true
-        await sleep(this.pollBatchMs)
         continue
       }
       if (!(await this.needsRun(head))) return false
@@ -1770,10 +1772,7 @@ class Lander {
       if (!batch && line.batch()?.members.some((member) => member.entry === line.entry)) line.setBatch(undefined)
       const { members, ready } = this.stackedOn(line, tree)
       const waiting = !ready && members.length < MAX_BATCH - 1 && Date.now() - asked < this.gatherMs
-      if (waiting) {
-        await sleep(this.pollBatchMs)
-        continue
-      }
+      if (waiting) continue
       if (!this.declare(line, tree)) return false
     }
     return false

@@ -40,7 +40,8 @@ export interface Line {
   /** what this land stands on now; undefined: nothing another may stand on */
   publish(head: Published | undefined): void
   batch(): Batch | undefined
-  setBatch(batch: Batch | undefined): void
+  /** False: the write failed, so nothing was declared or answered. */
+  setBatch(batch: Batch | undefined): boolean
   /**
    * Whom this land waits for, given the entries older than it: while a batch is merging its members go in their order, past
    * an older land that is not in it, and the others wait for them.
@@ -106,8 +107,10 @@ export function lineOf(input: { queue: string; heads: string; entry: string }): 
       try {
         if (batch) put(batchFile, `${batchFile}.${entry}`, batch)
         else rmSync(batchFile, { force: true })
+        return true
       } catch {
         // each land then proves its own head
+        return false
       }
     },
     order(ahead) {
