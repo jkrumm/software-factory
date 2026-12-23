@@ -1,5 +1,5 @@
 import { parseRoadmapMd } from '@software-factory/contract/roadmap-file'
-import { cleanMessage, type PlanFolderFile, refusedByStore } from './folder.ts'
+import { cleanMessage, type PlanFolderFile, refusedByStore, ROADMAP_FOLDER } from './folder.ts'
 import type { InitiativeRecord } from './plan-tables.ts'
 
 /**
@@ -7,12 +7,8 @@ import type { InitiativeRecord } from './plan-tables.ts'
  * each file is parsed alone, so a broken one marks its own row and nothing else.
  */
 
-export const ROADMAP_FOLDER = 'docs/roadmap'
-
 /** A file name that is an initiative's; any other `.md` there has no row (`factory plan check` refuses it). */
 const SLUG_FILE = /^([a-z0-9][a-z0-9-]*)\.md$/
-
-export const initiativePath = (slug: string): string => `${ROADMAP_FOLDER}/${slug}.md`
 
 export function syncedInitiatives(input: {
   project: string

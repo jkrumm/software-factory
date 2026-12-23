@@ -6,7 +6,6 @@ import {
   parsePlanFolder,
   rowPlace,
 } from '@software-factory/contract/plan-folder'
-import { initiativePath } from './initiatives.ts'
 import type { InitiativeRecord, PlanRecord, PlanRowRecord } from './plan-tables.ts'
 
 /**
@@ -16,6 +15,8 @@ import type { InitiativeRecord, PlanRecord, PlanRowRecord } from './plan-tables.
  */
 
 export const PLAN_FOLDER = 'docs/plan'
+/** the initiative files, `docs/roadmap/<slug>.md` (`initiatives.ts`) */
+export const ROADMAP_FOLDER = 'docs/roadmap'
 
 /** One file of the folder; `unchanged`: its blob is the one stored for this path, so it was not read. */
 export type PlanFolderFile = { path: string; blob: string } & (
@@ -44,7 +45,7 @@ export function knownBlobs(
   initiatives: readonly InitiativeRecord[] = [],
 ): Map<string, string> {
   return new Map([
-    ...initiatives.filter((one) => !one.parseError).map((one) => [initiativePath(one.slug), one.blob] as const),
+    ...initiatives.filter((one) => !one.parseError).map((one) => [`${ROADMAP_FOLDER}/${one.slug}.md`, one.blob] as const),
     // a plan stored before its title or `about` was is read again once
     ...plans
       .filter((plan) => !plan.parseError && plan.title !== null && plan.about !== null)
