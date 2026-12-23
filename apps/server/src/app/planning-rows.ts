@@ -231,10 +231,11 @@ async function openIssue(stores: PlanningStores, issue: IssueId | undefined) {
   if (!issue) return null
   const history = await stores.work.history(issue)
   if (!history) return null
-  const { state, attempt } = replay(issue, history)
+  const replayed = replay(issue, history)
+  const { state, attempt } = replayed
   if (state === 'closed') return null
   const unstarted = attempt === 0 && (UNSTARTED_ISSUE_STATES as readonly string[]).includes(state)
-  return { issue, unstarted }
+  return { issue, unstarted, gated: replayed.checkpoint === 'gate' }
 }
 
 /** What one change adds once every change of the sync has taken its waits back: a swapped pair is no cycle. */
@@ -275,7 +276,7 @@ async function edited(
     })
   }
   const warnings: string[] = []
-  if (edit.checkpointLowered) {
+  if (edit.checkpointLowered && open.gated) {
     warnings.push(
       `${ref}: the gate was taken off in ${commit}, not carried over: ${open.issue} keeps the gate it was filed with`,
     )
