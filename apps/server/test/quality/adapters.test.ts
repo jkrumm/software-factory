@@ -820,6 +820,40 @@ test('github CI: a red commit is cleared by a later commit of the branch that co
   expect(await ciOfCommits(log, { red }).clearedBy(asked)).toMatchObject({ ok: false })
 })
 
+test('github CI: a red is cleared by the last green run of the failed check workflow, far past the commits read', async () => {
+  const repo = await withOrigin('https://github.com/o/app.git')
+  const check = (conclusion: string) => ({
+    name: 'lab-room',
+    head_sha: 'x',
+    status: 'completed',
+    conclusion,
+    html_url: 'https://github.com/o/app/actions/runs/7/job/1',
+  })
+  const routes: Record<string, unknown> = {
+    '/repos/o/app': { default_branch: 'master' },
+    // the branch has moved on so far that the red commit is not in the pages read
+    '/repos/o/app/commits': [{ sha: 'tip', parents: [] }],
+    '/repos/o/app/actions/runs/7': { workflow_id: 9 },
+    '/repos/o/app/actions/workflows/9/runs': {
+      workflow_runs: [{ path: '.github/workflows/nightly.yml', head_sha: 'green' }],
+    },
+    '/repos/o/app/compare/red...green': { status: 'ahead' },
+    '/repos/o/app/commits/red/check-runs': { check_runs: [check('failure')] },
+    '/repos/o/app/commits/red/status': { sha: 'red', statuses: [] },
+    '/repos/o/app/commits/green/check-runs': { check_runs: [check('success')] },
+    '/repos/o/app/commits/green/status': { sha: 'green', statuses: [] },
+  }
+  const cleared = () =>
+    githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch: github(routes), log: () => {} }).clearedBy({
+      repo: repo.path,
+      sha: 'red',
+    })
+  expect(await cleared()).toEqual({ ok: true, value: 'green' })
+  // a green run on a commit that does not hold the red clears nothing
+  routes['/repos/o/app/compare/red...green'] = { status: 'diverged' }
+  expect(await cleared()).toEqual({ ok: true, value: null })
+})
+
 test('agw review: only a covered commit at standard or deep makes a range with a light leftover reviewed', async () => {
   const sha = (c: string) => c.repeat(40)
   const statusOf = async (required: string) => {

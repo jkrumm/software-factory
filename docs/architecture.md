@@ -205,7 +205,8 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
 - **Inherited reds**: a `make` target that failed the same way before the ship, or in another Issue's regressed watch in the last day, counts green and
   is never retried (one red, one owner). A CI red whose merged commit's first parent was red on the same check is inherited the same way. The watch of a `--repo` ship takes and gives no verify baseline.
 - **A cleared CI red** (`Ci.clearedBy`): a later commit containing a red commit that is green, with each failed check passing there, clears it
-  (`clearingCommit`). Only the oldest 20 and the newest 10 later commits are read.
+  (`clearingCommit`). Read first: the commits of the newest 3 successful runs, on the branch, of each workflow that ran a
+  failed check (a nightly proves a red however far the branch has moved); then the oldest 20 and the newest 10 later commits.
 - **CI of a pull-request repo** (`ship: via: pr`): Verify reads the default branch's CI for the exact merged commit (`mergedSha`). Running or not yet
   visible is looked at again after `FACTORY_VERIFY_RECHECK_MS`; running past an hour is red; none after 10 min passes with that said. A pass whose CI
   could not be read is marked `unread` and counted apart (`read/ci-unread.ts`). A pending CI wins over a red `make verify` until it settles.
