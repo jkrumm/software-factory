@@ -149,6 +149,9 @@ const GREEN =
   '[{"name":"ci","bucket":"pass","link":"https://github.com/o/app/actions/runs/1/job/1"},{"name":"lint","bucket":"skipping"}]'
 export const COVERED = '{"covered":true,"commits":[],"uncovered":[],"state":"covered"}'
 
+/** A commit origin has not seen: the branch's content is not the one CI was green on, so the head is proven before the line. */
+export const notPushedYet = () => commitFile('more.txt', 'feat: more, not on origin yet')
+
 /** The scratch repo of every test as it starts: a bare origin, the lead's clone on its branch, and another clone master moved from. */
 async function makeRepos(root: string): Promise<void> {
   const origin = join(root, 'origin.git')

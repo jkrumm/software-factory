@@ -864,3 +864,12 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   an Apple step (NL84). Memory, swap, the cores fit and the slot count still hold it. Not chosen: the same for lands proving
   ahead in line, because up to two per repo run ahead and would take the host together. Cost: more steps at a load over 36, one
   per repo. Revert: the one commit (the column stays). Count after a day: held-window slot wait under 100 minutes.
+- **NL86 A change already green gets in line without another run (Issue 9921, 2026-12-23).** In the 4 days to 09:05Z on 23 December
+  39 % of the hosted job minutes of software-factory, basalt-ui and free-planning-poker repeated a run for a change that was green and
+  whose own diff had not changed; 260 of those runs started before the land held the window, which tests the change again. The owner:
+  CI shall not run several times without need. Now `land` asks for the window on the earlier green head where the rebase is that change
+  replayed with no edit (`docs/operations.md` "Merging"). Every merge is still proven on its real tree. Risk taken: a clean rebase
+  that breaks a change shows in the window instead of before it (13 of the 260, some of them flakes). Cost: a base that requires a
+  status check on the merged head (free-planning-poker) proves nothing ahead, so its window holds that run, and
+  `make merge-disjoint` judges a longer move, so it clears less often. Revert: the Issue's commit. Count over the first 20 landings:
+  CI runs per landed pull request against 2.3.

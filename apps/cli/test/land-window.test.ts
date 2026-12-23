@@ -21,6 +21,7 @@ import {
   until,
   useLandWorld,
   work,
+  notPushedYet,
 } from './land-support.ts'
 
 /** `factory land` against a scratch repo (land-support.ts). A land spawns bun, git and the fakes many times: seconds each on a loaded host. */
@@ -266,6 +267,7 @@ exec "$LAND_REAL_GIT" "$@"
   })
 
   test('CI is awaited while another lead holds the window, and a green head merges after one confirming read', async () => {
+    await notPushedYet()
     const holder = Bun.spawn(['sleep', '60'])
     sleepers.push(holder)
     await mkdir(locks, { recursive: true })
@@ -320,6 +322,7 @@ exec "$LAND_REAL_GIT" "$@"
   })
 
   test('the window report carries the step, head, allowRed, noCi and enteredGreen', async () => {
+    await notPushedYet()
     const seen = ledger()
     try {
       const result = await land([], { FACTORY_URL: seen.url }).done
@@ -345,6 +348,7 @@ exec "$LAND_REAL_GIT" "$@"
    * by `file` during the CI wait, so the window rebases onto it.
    */
   async function movedUnderDisjointRule(moved: string): Promise<void> {
+    await notPushedYet()
     const guard = join(import.meta.dir, '..', '..', '..', 'scripts', 'merge-guard.ts')
     const other = join(dir, 'other')
     await writeFile(
@@ -422,6 +426,7 @@ exec "$LAND_REAL_GIT" "$@"
   })
 
   test('a refusal inside the window is reported with its step, the head was still entered green', async () => {
+    await notPushedYet()
     await writeFile(join(state, 'master-runs'), '[{"status":"completed","conclusion":"failure","url":"https://ci/m"}]')
     const seen = ledger()
     try {
