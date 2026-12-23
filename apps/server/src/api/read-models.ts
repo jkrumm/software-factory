@@ -251,6 +251,9 @@ const AGENTS_FRESH_MS = 120_000
  */
 const STALE_SERVE_MS = 300_000
 
+/** `GET /v1/seats` reads the window's Issues twice (the seat table and the tripwire's longer window): a finished answer is reused this long per window. */
+const SEATS_FRESH_MS = 120_000
+
 /** `GET /v1/capacity-loop` scans days of host samples (2 to 5 s at a load of 20) and the Console asks every minute or so. */
 const CAPACITY_FRESH_MS = 60_000
 
@@ -320,6 +323,20 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       )
     },
     { keepMs: FINDERS_FRESH_MS, staleMs: STALE_SERVE_MS },
+  )
+  const seatsRun = sharedRun(
+    async (key: string) => {
+      if (!deps) return null
+      return SeatsModel.parse(
+        await readSeats(deps.sql, {
+          now: now(),
+          days: Number(key),
+          epoch: deps.epoch ?? null,
+          open: (await deps.openState?.().catch(() => null)) ?? { when: 'always', claudeShort: null },
+        }),
+      )
+    },
+    { keepMs: SEATS_FRESH_MS, staleMs: STALE_SERVE_MS },
   )
   const agentsRun = sharedRun(
     async (key: string) => {
@@ -1034,16 +1051,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       '/seats',
       async ({ query }) => {
         if (!deps) return unavailable
-        return Response.json(
-          SeatsModel.parse(
-            await readSeats(deps.sql, {
-              now: now(),
-              days: days(query),
-              epoch: deps.epoch ?? null,
-              open: (await deps.openState?.().catch(() => null)) ?? { when: 'always', claudeShort: null },
-            }),
-          ),
-        )
+        return Response.json(await seatsRun(String(days(query))))
       },
       {
         query: DaysQuery,

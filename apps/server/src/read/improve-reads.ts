@@ -178,20 +178,26 @@ export function improveReads(tx: SQL): ImproveReads {
 
   return {
     async digestIssues(since) {
-      // an open Issue's `at` is when it entered its state, a closed one's when it closed; the kind is the settled one, else the filed one
+      // An Issue's `at` is when it entered its state, a closed one's its `closed_at` (the applied event that closed it). The row's `kind`
+      // and `closed_at` are read where the projection set them; a row without them takes the events' values, which is the same answer.
+      // A closed Issue that closed before `since` is cut by its `closed_at`, so no lateral runs over the closed history.
       const rows: unknown[] = await tx`
-        SELECT i.id, i.repo, i.state, f.payload->>'title' AS title, i.wait_reason, i.outcome,
-          COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind,
-          COALESCE(s.at, f.at) AS at,
+        SELECT i.id, i.repo, i.state,
+          (SELECT f.payload->>'title' FROM factory.issue_events f WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1) AS title,
+          i.wait_reason, i.outcome,
+          COALESCE(i.kind, (SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1),
+            (SELECT f.payload->>'kind' FROM factory.issue_events f WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1)) AS kind,
+          CASE WHEN i.state = 'closed' AND i.closed_at IS NOT NULL THEN i.closed_at
+            ELSE COALESCE(s.at, (SELECT f.at FROM factory.issue_events f WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1)) END AS at,
           COALESCE((SELECT array_agg(e.after_issue ORDER BY e.after_issue) FROM factory.planning_edges e WHERE e.issue_id = i.id AND e.satisfied_at IS NULL AND e.kind IN ('after', 'needs')), '{}') AS after
         FROM factory.issues i
-        JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
         LEFT JOIN LATERAL (
           SELECT x.at FROM factory.issue_events x
-          WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state IS DISTINCT FROM x.from_state
+          WHERE (i.state <> 'closed' OR i.closed_at IS NULL) AND x.issue_id = i.id AND x.result = 'applied' AND x.to_state IS DISTINCT FROM x.from_state
           ORDER BY x.version DESC LIMIT 1
         ) s ON true
-        WHERE i.state <> 'closed' OR COALESCE(s.at, f.at) >= ${since}
+        WHERE (i.state <> 'closed' OR COALESCE(i.closed_at, s.at, (SELECT f.at FROM factory.issue_events f WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1)) >= ${since})
+          AND EXISTS (SELECT 1 FROM factory.issue_events f WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1)
         ORDER BY i.id`
       return rows.map((raw): DigestIssue => {
         const row = DigestRow.parse(raw)
