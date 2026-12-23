@@ -73,18 +73,23 @@ export async function dependabotProbe(tools: Tools, path: string, options: Depen
   if (!parsed.success) return failed('gh pr list answered a shape the probe does not read')
   const all = [...parsed.data].sort((a, b) => a.number - b.number)
   const more = all.length >= FETCH_LIMIT
-  const held = all.filter(isHeld).slice(0, MAX_LISTED)
+  const heldAll = all.filter(isHeld)
   const unheld = all.filter((pr) => !isHeld(pr))
   const open = unheld.slice(0, MAX_LISTED)
-  const heldNote = held.length
-    ? `; ${held.length} held as ${ESCALATED_LABEL}: ${held.map((pr) => `#${pr.number} (${pr.labels.map((label) => label.name).join(', ')})`).join(', ')}`
+  const heldNote = heldAll.length
+    ? `; ${heldAll.length} held as ${ESCALATED_LABEL}: ${heldAll
+        .slice(0, MAX_LISTED)
+        .map((pr) => `#${pr.number} (${pr.labels.map((label) => label.name).join(', ')})`)
+        .join(', ')}${heldAll.length > MAX_LISTED ? ', and more' : ''}`
     : ''
   if (more && open.length === 0)
     return failed(
       `every one of the first ${FETCH_LIMIT} open Dependabot pull requests is held: the rest cannot be read`,
     )
   if (open.length === 0)
-    return clean(held.length ? `no open Dependabot pull request is red${heldNote}` : 'no open Dependabot pull request')
+    return clean(
+      heldAll.length ? `no open Dependabot pull request is red${heldNote}` : 'no open Dependabot pull request',
+    )
   const countText = more
     ? `more than ${FETCH_LIMIT}`
     : unheld.length > MAX_LISTED

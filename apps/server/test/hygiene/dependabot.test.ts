@@ -158,6 +158,20 @@ describe('the dependabot probe reads GitHub, not the checkout', () => {
     expect(outcome.findings[0]?.count).toBe(100)
   })
 
+  test('the listing asks gh for the whole read window, not the cap', async () => {
+    const fake = fakeGh('[]')
+    await dependabotProbe({ ...defaultTools(), gh: fake.gh }, repo(REMOTE))
+    expect(fake.seen().args).toContain('--limit 1000')
+  })
+
+  test('every held pull request is counted, though only the first 100 are named', async () => {
+    const held = Array.from({ length: 101 }, (_, i) => pr(i + 1, 'Bump x', ['dependencies', 'escalated']))
+    const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh(JSON.stringify(held)).gh }, repo(REMOTE))
+    expect(outcome.outcome).toBe('clean')
+    expect(outcome.detail).toContain('101 held as escalated: #1 (dependencies, escalated)')
+    expect(outcome.detail).toContain(', and more')
+  })
+
   test('more open pull requests than the cap are counted as "more than" the cap, never as the cap', async () => {
     const many = Array.from({ length: 101 }, (_, i) => pr(i + 1, 'Bump x'))
     const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh(JSON.stringify(many)).gh }, repo(REMOTE))
