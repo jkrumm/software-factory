@@ -50,7 +50,10 @@ export const AboutEntry = z.strictObject({
     .enum(ABOUT_LICENCES)
     .nullable()
     .meta({ description: 'the licence its LICENSE file names; null when none is judged' }),
-  release: Address.meta({ description: 'the newest version of `.changes/`; null when it has none' }),
+  release: Address.meta({
+    description:
+      'the newest version of `.changes/`, else under `--figures` the latest version of the first npm package; null when neither gives one',
+  }),
 })
 export type AboutEntry = z.output<typeof AboutEntry>
 

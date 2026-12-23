@@ -149,6 +149,29 @@ async function withFigures(entries: AboutEntry[], io: Io, fetcher: Fetcher): Pro
 const cell = (text: string | null | undefined): string =>
   text === null || text === undefined || text === '' ? '-' : text
 
+/** A null `release` takes the latest version of the entry's first npm package; a failure leaves null and says why on stderr. */
+async function withReleases(entries: AboutEntry[], io: Io, fetcher: Fetcher): Promise<AboutEntry[]> {
+  return await Promise.all(
+    entries.map(async (entry) => {
+      const name = entry.packages.find((pkg) => pkg.registry === 'npm')?.name
+      if (entry.release !== null || name === undefined) return entry
+      const failed = (why: string) => {
+        io.err(`about: ${entry.id}: release of "${name}": ${why}\n`)
+        return entry
+      }
+      const url = `https://registry.npmjs.org/${name}/latest`
+      try {
+        const response = await fetchWithRetry(url, fetcher)
+        if (!response.ok) return failed(`${url} answered ${response.status}`)
+        const version = (response.body as { version?: unknown } | null)?.version
+        return typeof version === 'string' && version !== '' ? { ...entry, release: version } : failed('no version')
+      } catch (error) {
+        return failed(error instanceof Error ? error.message : String(error))
+      }
+    }),
+  )
+}
+
 /** One tab-separated line an entry: id, group, state, title, repo, licence, release, used by, figures. */
 const plainLine = (entry: AboutEntry): string =>
   [
@@ -183,7 +206,9 @@ async function listVerb(argv: readonly string[], io: Io, fetcher: Fetcher): Prom
       'run factory project check in the repo named; a parent and a use must name a project whose about has show: true',
     )
   }
-  const entries = values.figures ? await withFigures(result.entries, io, fetcher) : result.entries
+  const entries = values.figures
+    ? await withReleases(await withFigures(result.entries, io, fetcher), io, fetcher)
+    : result.entries
   const lines = entries.map(plainLine).join('\n')
   io.out(render(format, entries, values.all ? lines : capPlain(lines)))
   return EXIT.ok
