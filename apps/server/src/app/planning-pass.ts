@@ -30,6 +30,7 @@ import { sheetText } from '../kernel/sheet.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { fileIn, recordIn, type WriteDeps } from './issues.ts'
+import type { DependencyWait } from '../domains/planning/ports.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 import { removeInferredEdge } from './planning-chain.ts'
 import { laterPlansOf } from './plan-later.ts'
@@ -353,7 +354,8 @@ export async function satisfyEdges(stores: PlanningStores, deps: WriteDeps): Pro
 
 /**
  * Tells the Issue behind an edge released by a close that did not ship, so a lead starting later does not read a dropped
- * blocker as shipped. Once per release. A lead waiting on that blocker is told by its wake instead (`wakeDependents`).
+ * blocker as shipped. Once per release. A lead whose whole wait is over is told by its wake instead (`wakeDependents`);
+ * one still waiting on something else holds the note, since an early wake would not tell it.
  */
 async function noteUnshippedBlockers(
   stores: PlanningStores,
@@ -368,9 +370,16 @@ async function noteUnshippedBlockers(
   if (unshipped.length === 0) return ok(undefined)
   const dependents = await stores.reads.statesOf(unshipped.map(({ edge }) => edge.issue))
   const waits = await stores.reads.dependencyWaits()
+  const states = await stores.reads.statesOf(waits.flatMap((w) => w.after))
+  const edges = await stores.planning.edges()
+  const gates = await stores.planning.gates()
+  const wakes = (w: DependencyWait) =>
+    w.after.every(
+      (id) => states.get(id) === 'closed' && !edges.some((e) => e.issue === w.issue && e.after === id && !e.satisfied),
+    ) && w.gates.every((name) => gates.some((g) => g.issue === w.issue && `${g.kind}:${g.ref}` === name && g.passedAt))
   for (const { edge, closure } of unshipped) {
     if (dependents.get(edge.issue) !== 'open') continue
-    if (waits.some((w) => w.issue === edge.issue && w.after.includes(edge.after))) continue
+    if (waits.some((w) => w.issue === edge.issue && w.after.includes(edge.after) && wakes(w))) continue
     const recorded = await recordIn(stores.work, deps, {
       issueId: edge.issue,
       key: key('edge', 'unshipped', edge.issue, edge.after, deps.clock.now().toISOString()),

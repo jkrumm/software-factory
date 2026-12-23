@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { noteIssue } from '../../src/app/issue-owner.ts'
 import { chainEdges, planningPass } from '../../src/app/planning-pass.ts'
 import { getQueueStates, setQueueState } from '../../src/app/capacity-queue.ts'
-import { queueView } from '../../src/app/capacity-admit.ts'
+import { admissionPass, queueView } from '../../src/app/capacity-admit.ts'
 import { addAfter, removeAfter, setPrio, settleIssue } from '../../src/app/planning-chain.ts'
 import { projectSignals } from '../../src/app/planning-signals.ts'
 import { projectStates } from '../../src/app/planning-views.ts'
@@ -607,6 +608,45 @@ describe('the chain', () => {
       `Issue ${issueNumber(dropped)}, which this Issue waited for, closed cancelled: no longer wanted. It did not ship.`,
     ])
     expect(await notes(waiting)).toEqual([])
+  })
+
+  const notesOf = async (id: IssueId) =>
+    (
+      await world.db
+        .sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'noted' AND result = 'applied'`
+    ).map((n: { text: string }) => n.text)
+
+  test('capacity admission tells an unstarted dependent of a dropped blocker once', async () => {
+    world.source.add('x', { project: PROJECT('x') })
+    const dropped = await world.file({ repo: 'x' })
+    const dependent = await world.queued({ repo: 'x' })
+    value(await addAfter(world.deps, { issue: dependent, after: [dropped] }))
+    await world.send(dropped, 'cancelled', 'cancelled', { reason: 'no longer wanted' }, 'owner')
+    value(await admissionPass(world.deps))
+    value(await admissionPass(world.deps))
+    value(await planningPass(world.deps))
+    expect(await notesOf(dependent)).toEqual([
+      `Issue ${issueNumber(dropped)}, which this Issue waited for, closed cancelled: no longer wanted. It did not ship.`,
+    ])
+  })
+
+  test('a lead still waiting on a second blocker holds the note of a dropped one through an early wake', async () => {
+    world.source.add('x', { project: PROJECT('x') })
+    const dropped = await world.file({ repo: 'x' })
+    const open = await world.file({ repo: 'x' })
+    const waiting = await world.queued({ repo: 'x' })
+    value(await addAfter(world.deps, { issue: waiting, after: [dropped, open] }))
+    await world.send(waiting, 'admitted', 'admitted', {})
+    await world.send(waiting, 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })
+    await world.send(waiting, 'deferred', 'deferred', { attempt: 1, after: [dropped, open] }, 'lead')
+    value(await planningPass(world.deps))
+    await world.send(dropped, 'cancelled', 'cancelled', { reason: 'no longer wanted' }, 'owner')
+    value(await planningPass(world.deps))
+    value(await noteIssue(world.deps, { issueId: waiting, text: 'look now', actor: 'owner', call: 'c1', wake: true }))
+    value(await planningPass(world.deps))
+    expect((await notesOf(waiting)).filter((t: string) => t.includes('It did not ship.'))).toEqual([
+      `Issue ${issueNumber(dropped)}, which this Issue waited for, closed cancelled: no longer wanted. It did not ship.`,
+    ])
   })
 
   describe('an edge by kind', () => {
