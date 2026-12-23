@@ -208,7 +208,7 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
   (`clearingCommit`). Read first: the commits of the newest 3 successful runs, on the branch, of each workflow that ran a
   failed check (a nightly proves a red however far the branch has moved); then the oldest 20 and the newest 10 later commits.
 - **CI of a pull-request repo** (`ship: via: pr`): Verify reads the default branch's CI for the exact merged commit (`mergedSha`). Running or not yet
-  visible is looked at again after `FACTORY_VERIFY_RECHECK_MS`; running past an hour is red; none after 10 min passes with that said. A pass whose CI
+  visible is looked at again after `FACTORY_VERIFY_RECHECK_MS`; running past an hour is red (queued for a runner only: past four hours); none after 10 min passes with that said. A pass whose CI
   could not be read is marked `unread` and counted apart (`read/ci-unread.ts`). A pending CI wins over a red `make verify` until it settles.
 - **The head's run stands** where the ship found the merged commit's tree equal to the pull request head's (compared once, stored as `head` on the
   commits evidence) and the head reads green: a check of the merged commit that the head ran green under the same name counts as green, and a check the

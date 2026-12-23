@@ -118,6 +118,8 @@ export type UnreadCode = 'read_error' | 'no_run' | 'no_token'
 const CI_VISIBLE_MS = 10 * 60_000
 /** CI still running this long after the merge did not finish. */
 const CI_RUNNING_MAX_MS = 60 * 60_000
+/** CI still only queued for a runner this long after the merge never got one: `factory land`'s queue bound, four hours. */
+const CI_QUEUED_MAX_MS = 4 * 60 * 60_000
 
 /** The failing check's name: `CiState.reason` is "<name> <conclusion>", the conclusion being one word. */
 const failingCheck = (state: CiState): string | null => state.reason?.replace(/\s+\S+$/, '') || null
@@ -133,7 +135,8 @@ function redBefore(state: CiState, parent: CiState | null): boolean {
  * What the default branch's CI says of the landed commit, as a check named `ci`. Green is a pass and red names the
  * failing check; a run still going, or none visible in the first ten minutes, is `blocked` (looked at again, no
  * regression); one still going after an hour is red, and none after ten minutes passes `unread` (the repo may have no CI), unless
- * a later commit that contains it (`coveredBy`) has a green run, which then stands in. With
+ * a later commit that contains it (`coveredBy`) has a green run, which then stands in. Checks that only wait for a runner
+ * (`queued`) stay `blocked` until four hours after the merge, then red. With
  * no merge time the commit is taken as old enough for both. A red whose first failing check was red the same way in
  * `parent` (CI of the default branch before the commit landed) is `inherited`: it was there before the change, so the
  * watch passes on it. A parent that is not red, or not read (null), leaves the red the change's. Only the first failing
@@ -186,6 +189,15 @@ export function ciCheck(
         }
       return { name, ok: false, detail: `${state.reason ?? 'a check failed'} for ${short}${link}` }
     case 'running':
+      if (state.queued) {
+        if (age > CI_QUEUED_MAX_MS)
+          return {
+            name,
+            ok: false,
+            detail: `CI never got a runner for ${short}${link}: ${state.reason ?? 'still queued'}`,
+          }
+        return { name, ok: false, blocked: true, detail: `CI is queued for a runner for ${short}${link}` }
+      }
       if (age > CI_RUNNING_MAX_MS)
         return { name, ok: false, detail: `CI did not finish: ${state.reason ?? 'still running'} for ${short}${link}` }
       return { name, ok: false, blocked: true, detail: `CI is still running for ${short}${link}` }
