@@ -12,7 +12,7 @@ import type { QueueState, QueueStates, QueueSwitch } from './queue-state.ts'
 import type { PressureBaseline } from '../../kernel/remote-pressure.ts'
 import type { RemoteOffer } from '../../kernel/step-hosts.ts'
 import type { RemoteReading } from './remote.ts'
-import type { BenchEvent, LedgerEvent } from '../../kernel/remote-bench.ts'
+import type { LedgerEvent } from '../../kernel/remote-bench.ts'
 import type { AimState, LeadAim } from './slot-aim.ts'
 import type { SlotHold, SlotRow, StepHost, WaitKind } from './slots.ts'
 import type { OpenWait, WaitPlan } from './waits.ts'
@@ -93,9 +93,10 @@ export interface CapacityStore {
    * above normal or a swapout rate above `swapoutCeilingMb` in the host sample around the end).
    */
   recentRuns(name: string, limit: number, swapoutCeilingMb: number): Promise<StepRun[]>
-  /** the step's disagreements with `host` (a run on the mini that found a red there green) and its green runs on it since `since`, any order */
-  benchEvents(name: string, since: Date, host: string): Promise<BenchEvent[]>
-  /** the same on every host: where each disagreement was red and each off-mini green run ran (issue 4653: what a step has shown) */
+  /**
+   * the step's disagreements (a run on the mini that found a red off it green) and off-mini green runs since `since`, any
+   * order: where each ran and, for a disagreement, on which branch
+   */
   ledgerEvents(name: string, since: Date): Promise<LedgerEvent[]>
   /**
    * how many times slower than the mini each step host ran the steps both ran green since `since`: the median over steps of

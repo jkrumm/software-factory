@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { STEP_IMAGE_REVISION } from '@software-factory/contract'
 import { giveSlotBack, recordStepCost, type SignalFiler, touchSlot } from '../../src/app/capacity-slots.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
-import { miniOnlyOf, provenOf, standingOf } from '../../src/kernel/remote-bench.ts'
+import { hostBenchOf, miniOnlyOf, provenOf, standingOf } from '../../src/kernel/remote-bench.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
 
 /** Issue 4653: a step its project did not declare remote may try a step host, on trial until it has shown two green runs. */
@@ -91,6 +91,43 @@ describe('what a step has shown off the mini', () => {
   test('declared is proven, a bench shows as benched', () => {
     expect(standingOf({ declared: true, events: [], now: AT })).toMatchObject({ state: 'proven' })
     expect(standingOf({ declared: false, events: [event(-60_000, 'vps', 'disagreed')], now: AT }).state).toBe('benched')
+  })
+})
+
+describe('a red on one branch', () => {
+  const red = (ms: number, branch: string, host = 'vps') => ({ ...event(ms, host, 'disagreed'), branch })
+  const heldFor = (events: ReturnType<typeof red>[], branch: string, host = 'vps') => {
+    const { until } = hostBenchOf(events, { host, branch, now: AT })
+    return until !== null && until > AT
+  }
+
+  test('holds that branch only, for an hour, and leaves the step proven for the others', () => {
+    const events = [event(-3000, 'vps', 'green'), event(-2000, 'vps', 'green'), red(-1000, 'factory/a')]
+    expect(heldFor(events as never, 'factory/a')).toBe(true)
+    expect(heldFor(events as never, 'factory/b')).toBe(false)
+    expect(provenOf(events)).toBe(true)
+    expect(standingOf({ declared: false, events, now: AT, branch: 'factory/a' }).state).toBe('benched')
+    expect(standingOf({ declared: false, events, now: AT, branch: 'factory/b' }).state).toBe('proven')
+    expect(heldFor([red(-2 * 3_600_000, 'factory/a')], 'factory/a')).toBe(false)
+  })
+
+  test('a second branch within a week holds the step, on whichever host it was red', () => {
+    const events = [red(-2 * DAY, 'factory/a', 'mac'), red(-1000, 'factory/b')]
+    expect(heldFor(events, 'factory/c')).toBe(true)
+    expect(heldFor([red(-8 * DAY, 'factory/a'), red(-1000, 'factory/b')], 'factory/c')).toBe(false)
+  })
+
+  test('the default branch, a row with no branch, written files and a missing network hold every branch at once', () => {
+    expect(heldFor([red(-1000, 'master')], 'factory/b')).toBe(true)
+    expect(heldFor([event(-1000, 'vps', 'disagreed') as never], 'factory/b')).toBe(true)
+    expect(heldFor([{ ...red(-1000, 'factory/a'), wrote: ['x'] } as never], 'factory/b')).toBe(true)
+    expect(heldFor([{ ...red(-1000, 'factory/a'), offline: 'EAI_AGAIN' } as never], 'factory/b')).toBe(true)
+  })
+
+  test("one branch's reds do not add up to the 30 days, three repo-wide ones do", () => {
+    const alone = [-3 * DAY, -2 * DAY, -DAY].map((ms) => red(ms, 'factory/a'))
+    expect(miniOnlyOf(alone)).toBeNull()
+    expect(miniOnlyOf([-3 * DAY, -2 * DAY, -DAY].map((ms) => red(ms, 'master')))).not.toBeNull()
   })
 })
 

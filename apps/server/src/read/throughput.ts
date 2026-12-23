@@ -11,7 +11,7 @@ import { readAccount } from './throughput-account.ts'
 import { answersOf, readAnswerFacts } from './throughput-answers.ts'
 import { readSeries } from './throughput-series.ts'
 import { BASELINE_WINDOW_MS, pressureThreshold } from '../kernel/remote-pressure.ts'
-import { activeBench, BENCH_LOOKBACK_MS, benchOf, NO_BENCH } from '../kernel/remote-bench.ts'
+import { activeBench, BENCH_LOOKBACK_MS, hostBenchOf, type LedgerEvent, NO_BENCH } from '../kernel/remote-bench.ts'
 import { LEGACY_HOST, MINI, MINI_PLACEMENT_REASONS } from '../kernel/step-hosts.ts'
 
 /** Whether a placement went off the mini: its reason is then the step host's name. */
@@ -19,20 +19,19 @@ const isAway = (reason: string): boolean => !MINI_PLACEMENT_REASONS.includes(rea
 
 /**
  * The bench of a step that ends last among the hosts' benches (a bench holds a step off the host it disagreed on only);
- * the one bench when there is one host.
+ * the one bench when there is one host. A branch's own hold counts as a bench.
  */
-function latestBench(events: readonly z.infer<typeof HoldRow>[]): ReturnType<typeof benchOf> {
-  const states = [...new Set(events.map((e) => e.host))].map((host) =>
-    benchOf(
-      events
-        .filter((e) => e.host === host)
-        .map((e) => ({
-          at: e.at,
-          kind: e.disagreed ? ('disagreed' as const) : ('green' as const),
-          ...(e.image_revision === null ? {} : { imageRevision: e.image_revision }),
-        })),
-    ),
-  )
+function latestBench(rows: readonly z.infer<typeof HoldRow>[], now: Date): ReturnType<typeof hostBenchOf> {
+  const events: LedgerEvent[] = rows.map((e) => ({
+    at: e.at,
+    host: e.host,
+    kind: e.disagreed ? 'disagreed' : 'green',
+    ...(e.image_revision === null ? {} : { imageRevision: e.image_revision }),
+    ...(e.wrote ? { wrote: e.wrote } : {}),
+    ...(e.offline ? { offline: e.offline } : {}),
+    ...(e.branch ? { branch: e.branch } : {}),
+  }))
+  const states = [...new Set(events.map((e) => e.host))].map((host) => hostBenchOf(events, { host, now }))
   return states.sort((a, b) => (b.until?.getTime() ?? 0) - (a.until?.getTime() ?? 0))[0] ?? NO_BENCH
 }
 
@@ -102,7 +101,10 @@ function remoteOf(input: {
     steps: names.map((step) => {
       const runs = (host: string) => input.runs.find((r) => r.name === step && r.host === host)?.runs ?? 0
       const placed = (reason: string) => input.placements.find((p) => p.name === step && p.reason === reason)?.n ?? 0
-      const state = latestBench(input.events.filter((e) => e.name === step))
+      const state = latestBench(
+        input.events.filter((e) => e.name === step),
+        now,
+      )
       const running = activeBench(state, now)
       const last = input.last.find((d) => d.name === step)
       return {
@@ -225,6 +227,9 @@ const HoldRow = z.object({
   disagreed: z.boolean(),
   host: z.string(),
   image_revision: nullNum,
+  wrote: z.array(z.string()).nullish(),
+  offline: z.string().nullish(),
+  branch: z.string().nullish(),
 })
 const DisagreementRow = z.object({
   name: z.string(),
@@ -490,7 +495,10 @@ export async function readThroughput(
     const holdRows: unknown[] = await tx`
       SELECT name, at, coalesce(disagreed, false) AS disagreed,
         CASE WHEN disagreed THEN coalesce(disagreed_with, ${LEGACY_HOST}) ELSE host END AS host,
-        CASE WHEN disagreed THEN (disagreement->>'imageRevision')::int END AS image_revision
+        CASE WHEN disagreed THEN (disagreement->>'imageRevision')::int END AS image_revision,
+        CASE WHEN disagreed THEN disagreement->'wrote' END AS wrote,
+        CASE WHEN disagreed THEN disagreement->>'offline' END AS offline,
+        CASE WHEN disagreed THEN branch END AS branch
       FROM factory.step_costs
       WHERE at >= ${new Date(to.getTime() - BENCH_LOOKBACK_MS)} AND at < ${to}
         AND (disagreed OR (host <> ${MINI} AND exit_code = 0))`

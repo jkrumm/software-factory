@@ -371,6 +371,8 @@ export const SlotBody = z
     remote: z.boolean().optional(),
     /** without `remote`: why the caller keeps the step on the mini (a path outside the worktree, its own setting) */
     stays: z.string().max(300).optional(),
+    /** the branch HEAD of `cwd` is on, which a hold for one branch is judged by; absent: detached, or an older CLI */
+    branch: z.string().min(1).max(255).optional(),
     /** the command calls a tool by its path on this host (make's `$(MAKE)`): only a step declared `remote: true` leaves */
     hostTool: z.boolean().optional(),
     /**

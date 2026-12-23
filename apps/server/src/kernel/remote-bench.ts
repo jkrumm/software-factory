@@ -6,6 +6,10 @@
  *
  * A hold ends with what it judged: a red recorded on an older revision of the factory's step image benches the step off
  * no host and counts for no mini-only hold (issue 4854). A learned step still shows its green runs again after it.
+ *
+ * A red on one branch is most often that branch's own change (issue 9888): until a second branch is red within a week,
+ * or the red is the default branch's, it holds the step for that branch only (`scopedOf`). Only the others, the
+ * repo-wide ones, make the chain, the mini-only hold and the count of green runs.
  */
 import { STEP_IMAGE_REVISION } from '@software-factory/contract'
 
@@ -25,6 +29,8 @@ export interface BenchEvent {
   kind: 'disagreed' | 'green'
   /** with `disagreed`: the factory's step image the red ran on; absent: none recorded, so no image change ends its hold */
   imageRevision?: number | undefined
+  /** with `disagreed`: set by `scopedOf`: it holds its own branch only, so no chain counts it */
+  branchOnly?: boolean | undefined
 }
 
 const onOldImage = (event: { imageRevision?: number | undefined }): boolean =>
@@ -55,7 +61,7 @@ export const NO_BENCH: BenchState = {
 export function benchOf(events: readonly BenchEvent[]): BenchState {
   let state = NO_BENCH
   const ordered = events
-    .filter((e) => e.kind !== 'disagreed' || !onOldImage(e))
+    .filter((e) => e.kind !== 'disagreed' || (!onOldImage(e) && e.branchOnly !== true))
     .sort((a, b) => a.at.getTime() - b.at.getTime())
   for (const event of ordered) {
     if (event.kind === 'disagreed') {
@@ -116,6 +122,61 @@ export interface LedgerEvent {
   offline?: string | undefined
   /** as in `BenchEvent` */
   imageRevision?: number | undefined
+  /** with `disagreed`: the branch the red ran on; absent (detached, not the step's project): it counts as repo-wide */
+  branch?: string | undefined
+}
+
+const DEFAULT_BRANCHES: readonly string[] = ['master', 'main']
+/** How far back a disagreement on another branch makes the next one the step's own. */
+const SECOND_BRANCH_MS = 7 * 86_400_000
+
+/** A run that says why the step cannot leave: its red is the step's nature, whatever the branch. */
+const atOnce = (e: LedgerEvent): boolean => (e.wrote?.length ?? 0) > 0 || e.offline !== undefined
+
+/**
+ * The ledger with each disagreement that holds its own branch only marked: a named branch, not the default one, with no
+ * red on another branch in the week before it, of a run that neither wrote files nor wanted the network.
+ */
+function scopedOf(events: readonly LedgerEvent[]): (LedgerEvent & { branchOnly: boolean })[] {
+  const proofs = events.filter((e) => e.kind === 'disagreed' && e.branch !== undefined && !onOldImage(e))
+  return events.map((e) => ({
+    ...e,
+    branchOnly:
+      e.kind === 'disagreed' &&
+      e.branch !== undefined &&
+      !DEFAULT_BRANCHES.includes(e.branch) &&
+      !atOnce(e) &&
+      !proofs.some((other) => {
+        const gap = e.at.getTime() - other.at.getTime()
+        return other.branch !== e.branch && gap >= 0 && gap <= SECOND_BRANCH_MS
+      }),
+  }))
+}
+
+/**
+ * The bench of one host for a run on `branch` (undefined: the caller names none, so any branch's hold counts): the
+ * repo-wide chain, or the hold a branch's own red set, whichever ends later. `branch` on the answer: it is such a hold.
+ */
+export function hostBenchOf(
+  events: readonly LedgerEvent[],
+  input: { host: string; branch?: string | undefined; now: Date },
+): BenchState & { branch?: string } {
+  const here = scopedOf(events).filter((e) => e.host === input.host)
+  const wide = benchOf(here)
+  const own = here
+    .filter((e) => e.branchOnly && !onOldImage(e) && (input.branch === undefined || e.branch === input.branch))
+    .sort((a, b) => b.at.getTime() - a.at.getTime())[0]
+  if (own?.branch === undefined) return wide
+  const until = new Date(own.at.getTime() + FIRST_BENCH_MS)
+  if (wide.until !== null && wide.until >= until) return wide
+  return {
+    benchMs: FIRST_BENCH_MS,
+    lastDisagreementAt: own.at,
+    until,
+    disagreements: 1,
+    eased: false,
+    branch: own.branch,
+  }
 }
 
 /** Why a learned step is held on the mini; neither field: it disagreed too often. */
@@ -133,13 +194,14 @@ export interface MiniOnly {
  * ledger. A later one moves the hold on.
  */
 export function miniOnlyOf(events: readonly LedgerEvent[]): MiniOnly | null {
-  const disagreed = events.filter((e) => e.kind === 'disagreed')
-  const atOnce = (e: LedgerEvent): boolean => (e.wrote?.length ?? 0) > 0 || e.offline !== undefined
+  const disagreed = scopedOf(events).filter((e) => e.kind === 'disagreed')
   // a red of an older image holds nothing; a run that only wrote files judged no image
   const single = disagreed
     .filter((e) => atOnce(e) && !(e.offline !== undefined && onOldImage(e)))
     .sort((a, b) => b.at.getTime() - a.at.getTime())[0]
-  const red = disagreed.filter((e) => !atOnce(e) && !onOldImage(e)).sort((a, b) => a.at.getTime() - b.at.getTime())
+  const red = disagreed
+    .filter((e) => !atOnce(e) && !onOldImage(e) && !e.branchOnly)
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
   let found: MiniOnly | null = null
   for (let i = MINI_ONLY_DISAGREEMENTS - 1; i < red.length; i++) {
     const first = red[i - (MINI_ONLY_DISAGREEMENTS - 1)]
@@ -173,9 +235,14 @@ export type StepState = 'proven' | 'trial' | 'benched' | 'mini-only'
  * Where a step stands off the mini, from its ledger alone. A step the project declares remote is proven by that word
  * (its bench still holds it off a host); a learned one is mini-only while its 30 days run, proven once it has
  * `PROVEN_GREENS` green runs off the mini since its last disagreement, else on trial. Benched: a bench of a host runs
- * (the step may still go to another).
+ * (the step may still go to another). `branch`: the run's own, as in `hostBenchOf`.
  */
-export function standingOf(input: { declared: boolean; events: readonly LedgerEvent[]; now: Date }): {
+export function standingOf(input: {
+  declared: boolean
+  events: readonly LedgerEvent[]
+  now: Date
+  branch?: string | undefined
+}): {
   state: StepState
   why: string
 } {
@@ -186,14 +253,15 @@ export function standingOf(input: { declared: boolean; events: readonly LedgerEv
   }
   const hosts = [...new Set(events.map((e) => e.host))]
   const benches = hosts.flatMap((host) => {
-    const active = activeBench(benchOf(events.filter((e) => e.host === host)), now)
-    return active === null ? [] : [{ host, ...active }]
+    const held = hostBenchOf(events, { host, branch: input.branch, now })
+    const active = activeBench(held, now)
+    return active === null ? [] : [{ host, ...active, branch: held.branch }]
   })
   const bench = benches.sort((a, b) => b.until.getTime() - a.until.getTime())[0]
   if (bench)
     return {
       state: 'benched',
-      why: `red on ${bench.host} and green on the mini; held off it until ${bench.until.toISOString()}`,
+      why: `red on ${bench.host} and green on the mini; ${bench.branch === undefined ? '' : `branch ${bench.branch} is `}held off it until ${bench.until.toISOString()}`,
     }
   if (declared) return { state: 'proven', why: 'the project declares it remote: true' }
   const { greens, sinceRed } = showedOf(events)
@@ -203,10 +271,10 @@ export function standingOf(input: { declared: boolean; events: readonly LedgerEv
     : { state: 'trial', why: `${greens} of ${PROVEN_GREENS} green runs off the mini${since}` }
 }
 
-/** The green runs off the mini a learned step has shown since its last disagreement (all of them when it has none). */
+/** The green runs off the mini a learned step has shown since its last repo-wide disagreement (all when it has none). */
 function showedOf(events: readonly LedgerEvent[]): { greens: number; sinceRed: boolean } {
-  const lastRed = events
-    .filter((e) => e.kind === 'disagreed')
+  const lastRed = scopedOf(events)
+    .filter((e) => e.kind === 'disagreed' && !e.branchOnly)
     .reduce<Date | null>((newest, e) => (newest === null || e.at > newest ? e.at : newest), null)
   return {
     greens: events.filter((e) => e.kind === 'green' && (lastRed === null || e.at > lastRed)).length,

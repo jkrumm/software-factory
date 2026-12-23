@@ -612,6 +612,8 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
     io.err(`factory: the command names ${url}, and a step off the mini has no network; it runs on the mini\n`)
   // the server cannot see package.json: the bun a step that names none runs with off the mini; no worktree names none
   const repoBun = repoBunOf(repoRoot)
+  // a hold for one branch's red is judged by the branch the step runs on
+  const branch = cwd === undefined ? null : await git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD'])
   const keptHome = (): string | null => {
     if (cwd === undefined) return 'the caller has no working directory'
     if (outside !== null) return `the command names ${outside}, outside the worktree`
@@ -639,6 +641,7 @@ async function slotRun(input: { name?: string; quick: boolean; command: string[]
         ...(keptHome() === null ? { remote: true } : { stays: keptHome()?.slice(0, MAX_STAYS) }),
         hostTool: hostTool ? true : undefined,
         repoBun,
+        branch: branch || undefined,
         pin,
         notOn: notOn.length === 0 ? undefined : notOn,
         // a lapsed lease is taken back where the step runs, not on the mini

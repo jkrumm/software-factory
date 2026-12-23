@@ -51,7 +51,7 @@ import { type PressureBaseline, pressureThreshold } from '../kernel/remote-press
 import {
   activeBench,
   BENCH_LOOKBACK_MS,
-  benchOf,
+  hostBenchOf,
   benchWords,
   type LedgerEvent,
   MINI_ONLY_DISAGREEMENTS,
@@ -312,6 +312,7 @@ export async function touchSlot(
     pin?: StepHost | undefined
     notOn?: readonly StepHost[] | undefined
     runningOn?: { host: StepHost; slot: number } | undefined
+    branch?: string | undefined
   },
 ): Promise<Result<SlotGrant, PortError>> {
   const projects = await projectsOf(deps)
@@ -545,7 +546,7 @@ export async function touchSlot(
       let trial = false
       if (stated.learned && input.holding !== true && input.pin !== name) {
         const events = await ledgerOf()
-        const standing = standingOf({ declared: false, events, now })
+        const standing = standingOf({ declared: false, events, now, branch: input.branch })
         if (standing.state === 'mini-only') {
           benchedOn++
           stays.push({ name, why: standing.why })
@@ -553,21 +554,18 @@ export async function touchSlot(
         }
         trial = !provenOf(events)
       }
-      // red there and green on the mini: the step stays off that host on a bench that doubles with each repeat within a
-      // week and halves after a green run off the mini (`benchOf`)
-      const benched =
-        input.holding === true
-          ? null
-          : activeBench(
-              benchOf(await capacity.benchEvents(mine.key, new Date(now.getTime() - BENCH_LOOKBACK_MS), name)),
-              now,
-            )
+      // red there and green on the mini: the step stays off that host. One branch's red holds that branch for an hour;
+      // the step's own (`hostBenchOf`) holds all of them on a bench that doubles with each repeat within a week and
+      // halves after a green run off the mini
+      const hold =
+        input.holding === true ? null : hostBenchOf(await ledgerOf(), { host: name, branch: input.branch, now })
+      const benched = hold === null ? null : activeBench(hold, now)
       if (benched === null) options.push({ host, name, step: stated.step, trial })
       else {
         benchedOn++
         stays.push({
           name,
-          why: `it was red on ${hostLabel(name)} and green on the mini; it stays on the mini for ${benchWords(benched.benchMs)}, until ${benched.until.toISOString()}`,
+          why: `it was red on ${hostLabel(name)} and green on the mini${hold?.branch === undefined ? '' : ` (branch ${hold.branch} only)`}; it stays on the mini for ${benchWords(benched.benchMs)}, until ${benched.until.toISOString()}`,
         })
       }
     }
