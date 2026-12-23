@@ -151,11 +151,30 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     expect(costs.map((row: { name: string }) => row.name)).toEqual(['p unit'])
   })
 
+  test('a make call of a target no declared step runs is stored by that target under a label naming another step', async () => {
+    await recordStepCost(world.deps, {
+      name: 'e2e beta',
+      ...make('e2e-beta'),
+      cwd: WORKTREE,
+      peakRssMib: 100,
+      cpuSeconds: 1,
+      durationMs: 1000,
+      waitMs: 0,
+      exitCode: 0,
+      host: 'mini',
+    })
+    const costs = await world.db.sql`SELECT name FROM factory.step_costs`
+    expect(costs.map((row: { name: string }) => row.name)).toEqual(['p make e2e-beta'])
+  })
+
+  test('a make call under a label naming another step is the declared step of its target when one runs it', async () => {
+    expect(value(await step('fpp unit', make('e2e')))).toMatchObject({ granted: true, host: 'vps', name: 'p e2e' })
+  })
+
   test('any other make call under a typed label is judged by the label', async () => {
-    // an assignment the step does not name, another target than the labelled step's, a target no step has
+    // an assignment the step does not name, or a target no step has
     for (const [label, call] of [
       ['fpp unit', make('test', 'EXTRA')],
-      ['fpp unit', make('e2e')],
       ['site build', make('other')],
     ] as const) {
       expect(value(await step(label, call))).toMatchObject({ host: 'mini' })
