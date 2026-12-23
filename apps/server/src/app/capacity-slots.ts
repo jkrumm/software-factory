@@ -94,6 +94,9 @@ import {
   FRESH_STEP_MS,
   grantedWithin,
   loadGateOver,
+  isShortStep,
+  SHORT_STEP_WINDOW_MS,
+  shortPlaceFree,
   pacedWithin,
   touchSlots,
   TRIPPED_STEP_MS,
@@ -300,10 +303,12 @@ interface KeptReads {
   runs: Map<string, { at: number; runs: StepRun[] }>
   /** a repo's peaks, by repo */
   peaks: Map<string, { at: number; peaks: Map<string, (number | null)[]> }>
+  /** whether a step is learned to be short, by step name */
+  short: Map<string, { at: number; short: boolean }>
 }
 const keptReads = new WeakMap<object, KeptReads>()
 const readsOf = (uow: object): KeptReads => {
-  const kept = keptReads.get(uow) ?? { runs: new Map(), peaks: new Map() }
+  const kept = keptReads.get(uow) ?? { runs: new Map(), peaks: new Map(), short: new Map() }
   keptReads.set(uow, kept)
   return kept
 }
@@ -317,6 +322,7 @@ function dropStepReads(uow: object, name: string, repo: string | null): void {
   const kept = keptReads.get(uow)
   if (kept === undefined) return
   kept.runs.delete(name)
+  kept.short.delete(name)
   if (repo !== null) kept.peaks.delete(repo)
 }
 /** Forgets every kept read of the unit of work (a test that resets its ledger). */
@@ -537,6 +543,15 @@ export async function touchSlot(
       return result
     }
     const mine = await sizeOf(input.name, input.cwd)
+    const learnedShort = async (): Promise<boolean> => {
+      const hit = reads.short.get(mine.key)
+      if (hit && fresh(hit.at, now)) return hit.short
+      const since = new Date(now.getTime() - SHORT_STEP_WINDOW_MS)
+      const short = isShortStep(mine.key, await capacity.miniRunSizes(mine.key, since))
+      reads.short.set(mine.key, { at: now.getTime(), short })
+      return short
+    }
+    const short = input.holding !== true && (await learnedShort())
     const learned = new Map<string, number | null>()
     for (const holder of holders)
       learned.set((await sizeOf(holder.name, holder.cwd)).key, (await sizeOf(holder.name, holder.cwd)).mib)
@@ -589,12 +604,15 @@ export async function touchSlot(
     const loadOk = trip === null ? loadNow !== null && loadNow <= deps.loadCeiling : !trip.tripped
     const easing = tripEases(trip, loadNow, deps.loadCeiling)
     const miniHolders = holders.filter((row) => row.id !== input.id)
+    // the slots as the gate counts them: a short holder takes none
+    const slotHolders = miniHolders.filter((row) => row.short !== true)
     const freshOnMini = grantedWithin(miniHolders, FRESH_STEP_MS, now)
     // the mini's gate never holds the merge window's step (NL85)
     const loadGated =
       !window &&
+      !(short && shortPlaceFree(miniHolders)) &&
       loadGateOver({
-        holders: miniHolders.length,
+        holders: slotHolders.length,
         base: baseSlots,
         tripped: trip?.tripped === true,
         easing,
@@ -717,6 +735,7 @@ export async function touchSlot(
             peakRssMib: input.peakRssMib,
             holding: input.holding,
             window,
+            short,
             passAfterMs: deps.slotPassMs ?? DEFAULT_PASS_AFTER_MS,
             fit: {
               peakMib: mine.mib,
@@ -1000,6 +1019,8 @@ export async function touchSlot(
     const granted: SlotRow = {
       ...base,
       window,
+      // a place on a step host is no short grant of the mini
+      short: false,
       seenAt: now,
       slot: taker.slot,
       host: taker.name,

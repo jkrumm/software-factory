@@ -115,6 +115,7 @@ const SlotDbRow = z.object({
   cwd: z.string().nullable(),
   passed_at: z.date().nullable(),
   window_step: z.boolean(),
+  short_step: z.boolean(),
   passed_by: z.string().nullable(),
   why_kind: z.enum(WAIT_KINDS).nullable(),
   // the driver hands jsonb back as text
@@ -488,14 +489,16 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       if (gone.length > 0) await tx`DELETE FROM factory.capacity_slots WHERE id = ANY(${tx.array(gone, 'TEXT')})`
       for (const r of rows) {
         const before = stored.get(r.id)
-        if (before && isDeepStrictEqual(before, { ...r, host: r.host ?? null, window: r.window ?? false })) continue
+        if (before && isDeepStrictEqual(before, { ...r, host: r.host ?? null, window: r.window ?? false, short: r.short ?? false }))
+          continue
         if (before) await tx`DELETE FROM factory.capacity_slots WHERE id = ${r.id}`
         await tx`
           INSERT INTO factory.capacity_slots (id, name, requested_at, seen_at, slot, leased_until, granted_at, run_ms, rss_mib,
-             peak_rss_mib, why, cwd, passed_at, passed_by, why_kind, wait_split, host, window_step)
+             peak_rss_mib, why, cwd, passed_at, passed_by, why_kind, wait_split, host, window_step, short_step)
           VALUES (${r.id}, ${r.name}, ${r.requestedAt}, ${r.seenAt}, ${r.slot}, ${r.leasedUntil}, ${r.grantedAt}, ${r.runMs},
                   ${r.rssMib}, ${r.peakRssMib}, ${r.why}, ${r.cwd}, ${r.passedAt}, ${r.passedBy}, ${r.whyKind},
-                  ${JSON.stringify(r.waitSplit)}::text::jsonb, ${r.host}, ${r.window ?? false})`
+                  ${JSON.stringify(r.waitSplit)}::text::jsonb, ${r.host}, ${r.window ?? false},
+                  ${r.short ?? false})`
         if (r.slot === null || r.grantedAt === null || r.leasedUntil === null) continue
         await tx`
           INSERT INTO factory.slot_holds (slot_id, granted_at, name, cwd, host, leased_until)
@@ -698,6 +701,16 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           host: row.host ?? 'mini',
           at: row.at,
         }
+      })
+    },
+
+    async miniRunSizes(name, since) {
+      const rows: unknown[] = await tx`
+        SELECT cpu_seconds, peak_rss_mib FROM factory.step_costs
+        WHERE name = ${name} AND at >= ${since} AND coalesce(host, 'mini') = 'mini'`
+      return rows.map((raw) => {
+        const row = RunRow.pick({ cpu_seconds: true, peak_rss_mib: true }).parse(raw)
+        return { cpuSeconds: row.cpu_seconds, peakRssMib: row.peak_rss_mib }
       })
     },
 
@@ -1014,6 +1027,7 @@ async function storedSlots(tx: SQL): Promise<SlotRow[]> {
       why: r.why,
       cwd: r.cwd,
       window: r.window_step,
+      short: r.short_step,
       passedAt: r.passed_at,
       passedBy: r.passed_by,
       whyKind: r.why_kind,

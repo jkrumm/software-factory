@@ -187,6 +187,11 @@ told the flag. A server that does not answer is waited for like a restart (90 s)
 `FACTORY_SLOTS` (2) host-local slots (lock files in `~/.local/state/factory/local-slots`, `FACTORY_LOCAL_SLOT_DIR`): an
 outage never starts every waiting step at once.
 
+**Short steps.** A step learned as short (`isShortStep`: 5 runs of its name on the mini in 7 days, a 90th percentile of at
+most 30 CPU seconds, no peak over 2 GiB; never an Apple step) stands behind no line, waits for no slot and passes the load
+gate and the cores fit; memory and swap hold it as any step. Two such grants are held at once (`capacity_slots.short_step`),
+a third queues. Such a holder takes no slot from another step and paces no load trip; its memory counts as any. A run that turns out long keeps its slot and counts from then on (NL92).
+
 **Already green.** A green run of the last 24 hours answers a repeat of the same step, command, environment, directory and tree. One line names it, and the call exits 0 with no slot (`apps/cli/src/green.ts`, `greenStep` in `apps/server/src/app/capacity-slots.ts`). The tree is the tracked and untracked files as `.gitignore` leaves them. Only the newest run of that step in that directory can answer, and a run that changed the tree answers nobody.
 
 A call always runs when that run was red. It runs too when it redirects, names a URL or an outside path, installs packages or pins a host. So does an Apple step. So does a step that needs `mac`, `apple`, `secrets`, `services`, `network` or `git` (its history is outside the tree), or one that carries git-ignored paths. A missing `returns` file makes it run.
