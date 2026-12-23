@@ -227,6 +227,7 @@ The `project.yaml` itself, linted like `factory project check`: keys nothing rea
 - **Default:** on when detection finds what it reads: the repo has a `project.yaml`.
 - **Runs:** in the daily pass and the weekly one; reads tracked files.
 - **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
+- **Scripted fix:** Closed rows still among a plan folder's open ones are moved to `done/` by `factory plan tidy` and read by `factory plan check`. The other `project` findings are a lead's. On a green check, a `chore(plan)` commit pushed straight to the default branch, in a pull-request repo too (it changes plan files only). A push the branch moved under is asked again at the next pass; a red check or any other failure pushes nothing and goes to a lead with the output.
 
 ### deps
 
