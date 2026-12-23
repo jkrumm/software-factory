@@ -326,6 +326,7 @@ function world(
       return [...newest.values()]
     },
     recordHygienePass: async (r: HygienePassRecord) => void rows.push(r),
+    updateHygieneJudgment: async (_id: string, r: HygienePassRecord) => void rows.push(r),
     recordFinding: async (f: { issue: string; class: string; key: string; repo: string; figure: number | null }) => {
       if (!recorded.some((r) => r.issue === f.issue && r.key === f.key)) recorded.push(f)
     },
@@ -1510,4 +1511,25 @@ test('a waived judgment key is not filed, listed or judged', async () => {
   expect(w.filedBodies).toEqual([])
   expect(w.verdicts).toEqual([])
   expect(w.rows[0]).toMatchObject({ filed: [], overBudget: [], judgment: { outcome: 'answered', findings: [] } })
+})
+
+test('a waived judgment key is not filed by the retry of a failed judgment either', async () => {
+  const w = world(['app'], new Set(), waiving('judgment:stale:docs/x.md'), {
+    findings: [],
+    stale: [{ path: 'docs/x.md', why: 'behind' }],
+  })
+  await hygienePass(w.deps)
+  expect(w.rows[0]?.judgment.outcome).toBe('failed')
+  w.deps.agw = fakeAgw({
+    hygiene: async () =>
+      ok({
+        read: 1,
+        reason: 'read it',
+        findings: [{ kind: 'stale' as const, path: 'docs/x.md', title: 'behind', evidence: 'ev', fix: 'fx' }],
+      }),
+  })
+  w.advance(7 * HOUR)
+  const pass = await hygienePass(w.deps)
+  expect(pass.ok && pass.value.due && pass.value.mode).toBe('retry')
+  expect(w.filedBodies).toEqual([])
 })

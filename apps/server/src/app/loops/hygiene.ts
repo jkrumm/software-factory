@@ -359,7 +359,7 @@ async function judge(
   const swept: Swept = { repo: target.name, ref: checkout.ref }
   for (const finding of checked.findings) {
     // A document whose finding is an open Issue (or closed lately) is that Issue's life: not filed again.
-    if (input.held.has(judgmentKey(finding))) continue
+    if (input.held.has(judgmentKey(finding)) || target.waived?.has(judgmentKey(finding))) continue
     // The model was asked already; a finding of a muted finder is named, not filed.
     if (!gate.allows(judgmentKey(finding), target.repoText)) {
       added.overBudget.push({ key: judgmentKey(finding), title: finding.title })
