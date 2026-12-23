@@ -125,7 +125,7 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ],
   ['plan schema', "the plan file's format page, docs/plan.md (offline)"],
   [
-    'plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--later [--window <months>] [--when <words>] [--after <plan> ...]] [--template <name> --var k=v ...]',
+    'plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--later [--window <months>] [--when <words>] [--after <project>/<plan> ...]] [--template <name> --var k=v ...]',
     'write docs/plan/<plan>/plan.md in this checkout (a new one needs --name and --outcome, one that is there takes none of the three) and, with a template (read, library-release, expand-contract, cutover), its row files, stamped <name>@<sha7>; --var repeats for a list; a taken key gets a -2 suffix and says so; --later files none of its rows until plan promote (--window YYYY-MM[..YYYY-MM], --after <project>/<plan>); run `factory plan check` after (offline)',
   ],
   [
