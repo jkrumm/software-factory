@@ -63,6 +63,23 @@ export function postgresHygieneStore(tx: SQL): HygieneStore {
       return rows.map(hygieneOf)
     },
 
+    async leftOutSince(repo, before) {
+      const rows: unknown[] = await tx`
+        SELECT e.entry->>'key' AS key, min(p.at) AS at
+        FROM factory.hygiene_passes p
+        CROSS JOIN LATERAL jsonb_array_elements(
+          CASE WHEN jsonb_typeof(p.over_budget) = 'string' THEN (p.over_budget #>> '{}')::jsonb ELSE p.over_budget END
+        ) AS e(entry)
+        WHERE p.repo = ${repo} AND p.at <= ${before}
+        GROUP BY 1`
+      return new Map(
+        rows.map((raw) => {
+          const row = z.object({ key: z.string(), at: z.date() }).parse(raw)
+          return [row.key, row.at]
+        }),
+      )
+    },
+
     async recordHygienePass(pass) {
       // `::text::jsonb`: a bare `::jsonb` over a text parameter stores a jsonb string, which `report->>'scope'` reads as null
       await tx`

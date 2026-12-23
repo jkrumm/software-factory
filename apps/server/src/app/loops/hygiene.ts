@@ -32,6 +32,7 @@ import {
   type Swept,
 } from '../../domains/hygiene/hygiene.ts'
 import { applyFixes } from '../../domains/hygiene/hygiene-fixes.ts'
+import { LEFT_OUT_MS, parkedSection, roundDue, type ParkedInput } from '../../domains/hygiene/hygiene-parked.ts'
 import { REREAD_PROBES } from '../../domains/hygiene/hygiene-model.ts'
 import { recurs } from '../../kernel/recurring-findings.ts'
 import type {
@@ -431,6 +432,30 @@ async function readAgain(
 const withoutWaived = (report: SweepReport, waived: ReadonlySet<string> | undefined): SweepReport =>
   waived?.size ? { ...report, findings: report.findings.filter((finding) => !waived.has(finding.key)) } : report
 
+/** Files the weekly round of the repo (`hygiene-parked.ts`) when one is due and something is left over. */
+async function fileRound(
+  deps: HygieneDeps,
+  gate: FinderGate,
+  target: Target,
+  ref: string,
+  input: Omit<ParkedInput, 'leftOutSince'>,
+  added: Added,
+): Promise<void> {
+  const now = deps.clock.now()
+  if (!roundDue(input.issues, now)) return
+  const read = await deps.uow.run(async ({ loops }) =>
+    ok(
+      input.overBudget.length
+        ? await loops.leftOutSince(target.repoText, new Date(now.getTime() - LEFT_OUT_MS))
+        : new Map<string, Date>(),
+    ),
+  )
+  // a history that could not be read costs the left-out keys of this round, never the kept ones
+  if (!read.ok) added.failed.push({ key: 'parked', reason: `${read.error.kind}: ${read.error.detail}`.slice(0, 300) })
+  const section = parkedSection({ ...input, leftOutSince: read.ok ? read.value : new Map() })
+  if (section) await fileBatch(deps, gate, { ...target, ref, sections: [section] }, added)
+}
+
 /**
  * One sweep of one project: `planned` is how much of the catalogue the clock asks for, and a daily pass becomes a full one when
  * the repo is busy (`isBusy`). The findings already filed are looked at first (`planLifecycle`): a probe that ran green closes
@@ -627,6 +652,18 @@ async function sweepPass(
     for (const [repoText, owned] of elsewhere) {
       const name = target.owners?.get(repoText)?.name ?? repoText
       await fileBatch(deps, gate, { repoText, name, via: target.name, ref: report.ref, sections: owned }, added)
+    }
+    if ((report.scope ?? scope) === 'full') {
+      const judged = judgment.findings.map((finding) => ({ ...finding, key: judgmentKey(finding) }))
+      const left = {
+        steps: plan.steps,
+        issues: known.value,
+        overBudget: added.overBudget,
+        red: report.findings,
+        judged,
+        waived: target.waived,
+      }
+      await fileRound(deps, gate, target, report.ref, left, added)
     }
     // the record holds nothing of a waived finding: it is not listed either
     return { report: withoutWaived(report, target.waived), judgment }

@@ -46,6 +46,8 @@ export interface FixCommitReader {
 export interface HygieneStore {
   /** the newest hygiene pass of each repo */
   hygienePasses(): Promise<HygienePassRecord[]>
+  /** the keys a repo's passes up to `before` left out (`overBudget`), each with when one first did */
+  leftOutSince(repo: string, before: Date): Promise<Map<string, Date>>
   recordHygienePass(pass: HygienePassRecord): Promise<void>
   /** a judgment retry: the pass's judgment and the lists it extended, as the whole new values */
   updateHygieneJudgment(

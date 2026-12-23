@@ -327,6 +327,12 @@ function world(
     },
     recordHygienePass: async (r: HygienePassRecord) => void rows.push(r),
     updateHygieneJudgment: async (_id: string, r: HygienePassRecord) => void rows.push(r),
+    leftOutSince: async (repo: string, before: Date) => {
+      const since = new Map<string, Date>()
+      for (const r of rows.filter((entry) => entry.repo === repo && entry.at <= before))
+        for (const { key } of r.overBudget) if (!since.has(key)) since.set(key, r.at)
+      return since
+    },
     recordFinding: async (f: { issue: string; class: string; key: string; repo: string; figure: number | null }) => {
       if (!recorded.some((r) => r.issue === f.issue && r.key === f.key)) recorded.push(f)
     },
@@ -954,6 +960,82 @@ test('a pass heals the finding whose probe ran green and files nothing', async (
   expect(w.filedBodies).toEqual([])
   expect(w.rows[0]?.lifecycle[0]).toMatchObject({ key: 'links:a.md', issue: 'issue_7', action: 'healed' })
   expect(pass.ok && pass.value.due && hygieneSummary(pass.value)).toMatch(/; healed 1$/)
+})
+
+// ---- the weekly round --------------------------------------------------------------------------------------------------------
+
+// links:a.md was reopened twice and is red again (kept); the three larger links findings take the probe slots, links:z.md is left out
+const roundFindings = [
+  finding('links', 'links:a.md', 1),
+  finding('links', 'links:b.md', 9),
+  finding('links', 'links:c.md', 8),
+  finding('links', 'links:d.md', 7),
+  finding('links', 'links:z.md', 2),
+]
+const keptIssue = issueOf('links:a.md', {
+  issue: 'issue_9',
+  state: 'closed',
+  outcome: 'done',
+  closedAt: ago(2 * DAY),
+  filedAt: ago(20 * DAY),
+  reopens: 2,
+})
+const roundWorld = (issues: FindingIssue[], leftOutDaysAgo?: number) => {
+  const w = world(['app'], new Set(), undefined, { findings: roundFindings, issues, runs: [run('links', 'found')] })
+  if (leftOutDaysAgo !== undefined)
+    w.rows.push({
+      ...row('app', ago(leftOutDaysAgo * DAY)),
+      // a daily pass, so the full one is still due
+      report: { ...row('app', ago(0)).report, scope: 'daily' },
+      overBudget: [{ key: 'links:z.md', title: 'title of links:z.md' }],
+    })
+  return w
+}
+const roundText = (w: ReturnType<typeof world>) =>
+  w.filedTexts.find((text) => text.includes('## 1 of 1: parked:findings'))
+
+test('a kept finding and one left out for 15 days are one Issue, under one key that leaves theirs alone', async () => {
+  const w = roundWorld([keptIssue], 15)
+  await hygienePass(w.deps)
+  expect(w.filedBodies).toContain('Hygiene: 2 finding(s) left for the weekly round')
+  expect(roundText(w)).toMatch(/- links:a\.md: title of links:a\.md\n {4}a line\n- links:z\.md: title of links:z\.md/)
+  expect(w.recorded.filter((entry) => ['links:a.md', 'links:z.md'].includes(entry.key))).toEqual([])
+  expect(w.recorded.filter((entry) => entry.key === 'parked:findings')).toHaveLength(1)
+})
+
+test('a finding left out for 3 days is not in the round', async () => {
+  const w = roundWorld([keptIssue], 3)
+  await hygienePass(w.deps)
+  expect(roundText(w)).toContain('- links:a.md')
+  expect(roundText(w)).not.toContain('links:z.md')
+})
+
+test('no second round while one is open or within 7 days of it; a week on, the next is filed', async () => {
+  const round = (over: Partial<FindingIssue>) => issueOf('parked:findings', { issue: 'issue_5', ...over })
+  const closed = { state: 'closed', outcome: 'done', closedAt: ago(DAY) } as const
+  // a full pass a week later that reached its filing sooner than the last one did still files
+  const early = roundWorld([keptIssue, round({ ...closed, filedAt: ago(7 * DAY - HOUR) })], 15)
+  await hygienePass(early.deps)
+  expect(roundText(early)).toContain('- links:z.md')
+  for (const last of [
+    round({ state: 'working', filedAt: ago(30 * DAY) }),
+    round({ ...closed, filedAt: ago(6 * DAY) }),
+  ]) {
+    const w = roundWorld([keptIssue, last], 15)
+    await hygienePass(w.deps)
+    expect(roundText(w)).toBeUndefined()
+  }
+  const w = roundWorld([keptIssue, round({ ...closed, filedAt: ago(8 * DAY) })], 15)
+  await hygienePass(w.deps)
+  expect(roundText(w)).toContain('- links:z.md')
+  // the round's own closed Issue is never reopened
+  expect(w.steps.map((step) => step.issue)).toEqual(['issue_9'])
+})
+
+test('nothing kept and nothing left out for long files no round', async () => {
+  const w = roundWorld([])
+  await hygienePass(w.deps)
+  expect(roundText(w)).toBeUndefined()
 })
 
 // ---- the ledger ------------------------------------------------------------------------------------------------------------

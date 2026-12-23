@@ -62,6 +62,7 @@ function world(input: {
     recordHygienePass: async (row: HygienePassRecord) => void rows.push(row),
     recordFinding: async (f: { key: string; repo: string; issue: string }) => void recorded.push(f),
     recordVerdicts: async () => {},
+    leftOutSince: async () => new Map(),
   } as unknown as LoopStore
   const loopReads = {
     // the finder is established (one Issue closed done): a new finder files one Issue at a time

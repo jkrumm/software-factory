@@ -8,6 +8,7 @@ import {
   HYGIENE_DEFAULTS,
 } from '@software-factory/contract'
 import type { HygieneJudgment, HygienePassRecord } from './ports.ts'
+import { PARKED_KEY } from '../../kernel/recurring-findings.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
 import {
@@ -109,7 +110,7 @@ export const judgmentBudget = (probeFiled: number): number =>
 
 /** The probe signals in a record's `filed` (a judgment finding's key carries the prefix). */
 export const probeFiledCount = (record: Pick<HygienePassRecord, 'filed'>): number =>
-  record.filed.filter((entry) => !entry.key.startsWith(JUDGMENT_PREFIX)).length
+  record.filed.filter((entry) => !entry.key.startsWith(JUDGMENT_PREFIX) && entry.key !== PARKED_KEY).length
 
 const MAX_CANDIDATES = 20
 
