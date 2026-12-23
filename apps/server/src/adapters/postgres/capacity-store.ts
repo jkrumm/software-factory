@@ -541,8 +541,9 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     async mergedFrom(worktrees) {
       if (worktrees.length === 0) return false
       const rows: unknown[] = await tx`
-        SELECT 1 FROM factory.merge_windows
-        WHERE cwd IN ${tx([...worktrees])} AND exit_code = 0 AND acquired_at IS NOT NULL LIMIT 1`
+        SELECT 1 FROM factory.merge_windows m, unnest(${tx.array([...worktrees], 'TEXT')}) AS w(root)
+        WHERE (m.cwd = w.root OR starts_with(m.cwd, w.root || '/')) AND m.exit_code = 0 AND m.acquired_at IS NOT NULL
+        LIMIT 1`
       return rows.length > 0
     },
 

@@ -3350,6 +3350,16 @@ describe("a release's bump signals", () => {
       expect(edges).toEqual([{ after_issue: newer }])
     })
 
+  test('a started bump only the steward noted is replaced', async () => {
+    const older = await start()
+    await send(older, 'nudged', { kind: 'noted', payload: { text: 'are you still there' }, actor: 'steward' })
+    const newer = await file('3.45.0')
+    expect(await outcomes()).toEqual([
+      [older, 'cancelled'],
+      [newer, null],
+    ])
+  })
+
   const keeps: [string, (older: IssueId) => Promise<unknown>][] = [
     ['whose landing holds the merge window', async () => (windowHolder = () => ok(true))],
     [
@@ -3364,7 +3374,7 @@ describe("a release's bump signals", () => {
       'whose merge window merged it before the ship',
       () => db.sql`
         INSERT INTO factory.merge_windows (project, cwd, requested_at, acquired_at, released_at, exit_code)
-        VALUES ('argo', ${WORKTREE}, ${clock.now()}, ${clock.now()}, ${clock.now()}, 0)`,
+        VALUES ('argo', ${`${WORKTREE}/apps/x`}, ${clock.now()}, ${clock.now()}, ${clock.now()}, 0)`,
     ],
     [
       'a person noted',

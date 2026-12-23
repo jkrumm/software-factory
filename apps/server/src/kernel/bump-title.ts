@@ -23,8 +23,11 @@ export function compareVersions(a: string | null, b: string | null): number {
   return 0
 }
 
-/** The events that carry words; one under another actor than the factory is a person's, and such a bump is nobody's to drop unread. */
+/** The events that carry words; one under another actor than these is a person's, and such a bump is nobody's to drop unread. */
 export const WORD_EVENTS = ['noted', 'amended'] as const
+/** The factory's own code and the loops that nudge a lead: their notes are not a person's words. */
+export const MACHINE_ACTORS = ['factory', 'steward', 'judge'] as const
 
 export const carriesWords = (event: { kind: string; actor: string }): boolean =>
-  (WORD_EVENTS as readonly string[]).includes(event.kind) && event.actor !== 'factory'
+  (WORD_EVENTS as readonly string[]).includes(event.kind) &&
+  !(MACHINE_ACTORS as readonly string[]).includes(event.actor)
