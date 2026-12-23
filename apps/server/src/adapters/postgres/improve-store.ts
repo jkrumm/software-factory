@@ -232,7 +232,9 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
     },
 
     async newestCiRun(repo) {
-      const [row] = await tx`SELECT max(finished_at) AS at FROM factory.ci_runs WHERE repo = ${repo}`
+      // a run stored before its workflow file was kept (migration 1167) is read again: the first pass after it re-reads the first-read window
+      const [row] =
+        await tx`SELECT max(finished_at) AS at FROM factory.ci_runs WHERE repo = ${repo} AND workflow_file IS NOT NULL`
       return z.object({ at: z.date().nullable() }).parse(row).at
     },
 
