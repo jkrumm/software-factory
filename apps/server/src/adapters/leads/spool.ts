@@ -12,6 +12,21 @@ import {
 import { parseLeadKey } from '../../domains/leads/names.ts'
 import { reportLine } from '../../kernel/telemetry.ts'
 
+/** The sessions a spool directory holds, as the database names them: a file is its session, encoded. */
+function sessionsOf(files: readonly string[]): string[] {
+  const sessions: string[] = []
+  for (const file of files) {
+    const match = /^(.+)\.jsonl(\.retired)?$/.exec(file)
+    if (!match?.[1]) continue
+    try {
+      sessions.push(decodeURIComponent(match[1]))
+    } catch {
+      // Not a name a hook wrote: its lines are not skipped, they go to the sink as before.
+    }
+  }
+  return sessions
+}
+
 /** An acknowledged spool larger than this is rotated once its session has been quiet for `QUIET_MS`. */
 const ROTATE_BYTES = 64 * 1024
 const QUIET_MS = 60_000
@@ -48,12 +63,15 @@ function isDataError(error: unknown): boolean {
  * could not reach the server (or ran while it was down) lost nothing: its line is here. The unique key makes the
  * live post and the replay of the same line one event.
  *
- * "Acknowledged" is a byte offset per file, in memory: a restart starts again from zero and posts the lot, which the
- * keys make harmless, and rotation keeps what is re-read small. A rotated file leaves `<file>.base` behind, the
+ * "Acknowledged" is a byte offset per file, in memory: a restart starts again from zero, and its first pass skips the lines
+ * whose keys the database already holds (one read of them, `knownKeys`). Rotation keeps what is re-read small. A rotated file leaves `<file>.base` behind, the
  * hook's count of turns and of the current turn's events, so numbering carries on where it was.
  */
 export class SpoolReplayer {
   private readonly acked = new Map<string, number>()
+  /** the keys the database held when the first pass began; null after that pass, and when none was asked for */
+  private known: ReadonlySet<string> | null = null
+  private primed = false
   private expiredAt = 0
 
   /** `sink` stores a batch of lines and throws if it could not: the offset only moves past lines it took. */
@@ -61,6 +79,8 @@ export class SpoolReplayer {
     private readonly options: {
       dir: string
       sink: (lines: SpoolLine[]) => Promise<void>
+      /** the keys stored for these sessions: read once, by the first pass after a start; it throws when it cannot read */
+      knownKeys?: (sessions: string[]) => Promise<ReadonlySet<string>>
       now: () => Date
       rotateBytes?: number
       quietMs?: number
@@ -70,15 +90,22 @@ export class SpoolReplayer {
   async replay(): Promise<ReplayResult> {
     const result: ReplayResult = { lines: 0, rejected: 0, rotated: [], expired: [] }
     const files = await readdir(this.options.dir).catch(() => [] as string[])
-    // A rotation that died between moving the file and storing its tail leaves `.retired`: store it, then let it go.
-    for (const left of files.filter((f) => f.endsWith('.jsonl.retired'))) await this.recover(left, result)
-    for (const file of files.filter((f) => f.endsWith('.jsonl')).sort()) {
-      try {
-        await this.replayFile(file, result)
-      } catch (error) {
-        // One unreadable file must not hold up the others.
-        console.error('spool replay failed', { file, error: error instanceof Error ? error.message : String(error) })
+    // A failed read leaves the first pass for the next one: nothing has been replayed yet.
+    if (!this.primed) this.known = this.options.knownKeys ? await this.options.knownKeys(sessionsOf(files)) : null
+    try {
+      // A rotation that died between moving the file and storing its tail leaves `.retired`: store it, then let it go.
+      for (const left of files.filter((f) => f.endsWith('.jsonl.retired'))) await this.recover(left, result)
+      for (const file of files.filter((f) => f.endsWith('.jsonl')).sort()) {
+        try {
+          await this.replayFile(file, result)
+        } catch (error) {
+          // One unreadable file must not hold up the others.
+          console.error('spool replay failed', { file, error: error instanceof Error ? error.message : String(error) })
+        }
       }
+    } finally {
+      this.known = null
+      this.primed = true
     }
     await this.expireIfDue(result)
     return result
@@ -167,6 +194,8 @@ export class SpoolReplayer {
         continue
       }
       result.lines++
+      // The first pass: a key the database holds is an event stored already, so the sink would store nothing.
+      if (this.known?.has(event.key)) continue
       try {
         await this.options.sink([event])
       } catch (error) {

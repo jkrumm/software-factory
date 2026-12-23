@@ -212,6 +212,90 @@ describe('the spool replay', () => {
     expect(await replayer.replay()).toMatchObject({ lines: 0, rejected: 0 })
   })
 
+  test('a first pass skips the lines the database holds: one read of their keys, only the rest reach the sink', async () => {
+    const dir = dirOf()
+    const file = join(dir, spoolFileName('lead-1-1'))
+    const stored = new Set<string>()
+    for (let i = 0; i < 2000; i++) {
+      const key = `lead-1-1:turn_started:${i}`
+      stored.add(key)
+      appendFileSync(
+        file,
+        `${JSON.stringify({ key, session: 'lead-1-1', kind: 'turn_started', at: '2026-11-07T10:00:00.000Z' })}\n`,
+      )
+    }
+    const reads: string[][] = []
+    const seen: string[] = []
+    const replayer = new SpoolReplayer({
+      dir,
+      now: () => new Date(),
+      sink: async (lines) => void seen.push(...lines.map((l) => l.key)),
+      knownKeys: async (sessions) => {
+        reads.push(sessions)
+        return stored
+      },
+    })
+    expect((await replayer.replay()).lines).toBe(2000)
+    expect(seen).toEqual([])
+    const fresh = [
+      append(dir, 'lead-1-1', 'turn_ended'),
+      append(dir, 'lead-1-1', 'turn_started'),
+      append(dir, 'lead-1-1', 'api_error'),
+    ].map((line) => line.key)
+    expect(await replayer.replay()).toMatchObject({ lines: 3, rejected: 0 })
+    expect(seen).toEqual(fresh)
+    expect(reads).toEqual([['lead-1-1']])
+  })
+
+  test('a line the database refused as data is still counted as read, and a line written during the first pass is not lost', async () => {
+    const dir = dirOf()
+    const seen: string[] = []
+    const file = join(dir, spoolFileName('lead-1-1'))
+    append(dir, 'lead-1-1', 'session_started')
+    append(dir, 'lead-1-1', 'turn_ended')
+    const replayer = new SpoolReplayer({
+      dir,
+      now: () => new Date(),
+      sink: async (lines) => {
+        for (const l of lines) {
+          if (l.kind === 'turn_ended') throw Object.assign(new Error('unicode'), { errno: '22P05' })
+          seen.push(l.key)
+        }
+      },
+      knownKeys: async () => {
+        // a hook writes while the first pass is reading the keys: the line is not in the set, so it is read and stored
+        appendFileSync(
+          file,
+          `${JSON.stringify({ key: 'lead-1-1:api_error:2', session: 'lead-1-1', kind: 'api_error', at: '2026-11-07T10:00:00.000Z' })}\n`,
+        )
+        return new Set(['lead-1-1:session_started:0'])
+      },
+    })
+    expect(await replayer.replay()).toMatchObject({ lines: 3, rejected: 1 })
+    expect(seen).toEqual(['lead-1-1:api_error:2'])
+  })
+
+  test('a failed key read leaves the first pass for the next one', async () => {
+    const dir = dirOf()
+    const seen: string[] = []
+    let down = true
+    const replayer = new SpoolReplayer({
+      dir,
+      now: () => new Date(),
+      sink: async (lines) => void seen.push(...lines.map((l) => l.key)),
+      knownKeys: async () => {
+        if (down) throw new Error('the database is down')
+        return new Set(['lead-1-1:session_started:0'])
+      },
+    })
+    append(dir, 'lead-1-1', 'session_started')
+    await expect(replayer.replay()).rejects.toThrow('the database is down')
+    expect(seen).toEqual([])
+    down = false
+    expect((await replayer.replay()).lines).toBe(1)
+    expect(seen).toEqual([])
+  })
+
   test('a quiet, read, large file is rotated and the numbering carries on from its sums', async () => {
     const dir = dirOf()
     const replayer = new SpoolReplayer({

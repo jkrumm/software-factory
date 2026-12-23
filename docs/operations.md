@@ -494,6 +494,9 @@ it there:
 - **The spool** loses a session's lines 30 days after their last write (`adapters/leads/spool.ts`), once the database has
   them. A lead's turn count (`.base`) goes too: its name is one attempt's, and Claude Code has deleted the transcript a
   resume would need. Any other name is used again, so its count stays.
+- **A restart** starts the offsets at zero. Its first pass reads once which keys the database holds for the spool's
+  sessions and skips those lines (`knownKeys`), so a restart stores nothing twice; the sessions' lines are no longer posted
+  one transaction each.
 - **One-off material** (`spikes/`, `snapshots/`, or any new measurement or export) is kept compressed, one `.tar.zst` per
   directory, never as loose files: nothing bounds it by itself. Read one back with
   `zstd -dc <name>.tar.zst | tar -xf - -C <an empty directory>`.
