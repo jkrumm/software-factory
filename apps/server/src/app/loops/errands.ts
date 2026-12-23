@@ -109,7 +109,9 @@ export async function runCheck(
   if (verdict === 'needed') {
     pass.kept++
     // an owner's done that the check overruled keeps saying so until the Errand closes
-    const kept = errand.checkNote?.startsWith(STILL_NEEDED_NOTE) ? errand.checkNote : `the check exited ${run.exit}: still needed`
+    const kept = errand.checkNote?.startsWith(STILL_NEEDED_NOTE)
+      ? errand.checkNote
+      : `the check exited ${run.exit}: still needed`
     await noteCheck(deps, errand, kept, 0, true)
     deps.stillNeeded?.(errand, run)
     return
