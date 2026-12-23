@@ -19,6 +19,7 @@ import {
 import {
   DEFAULT_SWAPOUT_CEILING_MB,
   describeTrip,
+  tripEases,
   LOAD_TRIP_HISTORY_SAMPLES,
   loadTrip,
 } from '../domains/capacity/host.ts'
@@ -580,6 +581,7 @@ export async function touchSlot(
     // The mini's load gate as a step asking now would meet it. A free slot whose load gate holds the step is not free: the
     // placement counts the mini short and its wait as the gate's current estimate (the load waits of the last minutes).
     const loadOk = trip === null ? loadNow !== null && loadNow <= deps.loadCeiling : !trip.tripped
+    const easing = tripEases(trip, loadNow, deps.loadCeiling)
     const miniHolders = holders.filter((row) => row.id !== input.id)
     const freshOnMini = grantedWithin(miniHolders, FRESH_STEP_MS, now)
     // the mini's gate never holds the merge window's step (NL85)
@@ -589,6 +591,7 @@ export async function touchSlot(
         holders: miniHolders.length,
         base: baseSlots,
         tripped: trip?.tripped === true,
+        easing,
         loadOk,
         // the reading `decide` compares: rounded to a tenth
         load: loadNow === null ? null : Math.round(loadNow * 10) / 10,
@@ -721,7 +724,9 @@ export async function touchSlot(
               growthMib: growth,
               max: aimed,
               loadOk,
-              ...(trip?.tripped ? { loadTripped: true, loadWhy: describeTrip(trip, deps.loadCeiling) } : {}),
+              ...(trip?.tripped
+                ? { loadTripped: true, loadEasing: easing, loadWhy: describeTrip(trip, deps.loadCeiling) }
+                : {}),
               // the pressure level is the margin: the fit refuses a step only when its peak and the growth of the running ones exceed the free memory
               headroomMib: 0,
               swapGrowing: swapRising,

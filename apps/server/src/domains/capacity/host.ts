@@ -125,6 +125,13 @@ export function loadTrip(
   return tripsOver(run.reverse(), ceiling) ? { tripped: true, loads: newest, held: true } : { tripped: false }
 }
 
+/**
+ * Whether a held trip lets one step a minute start (NL91): the load is back at the release line now, and only the calm minutes are
+ * still counted. The gate then drains its line one by one instead of all at once when it clears.
+ */
+export const tripEases = (trip: LoadTrip, loadNow: number | null, ceiling: number): boolean =>
+  trip?.tripped === true && trip.held === true && loadNow !== null && loadNow <= ceiling * LOAD_RELEASE_SHARE
+
 /** The tripwire's words: `load over 36 in each of the last 5 minutes (41.2, 38, …)`, or, held, what it waits for. */
 export const describeTrip = (trip: { loads: readonly number[]; held?: true }, ceiling: number): string =>
   trip.held

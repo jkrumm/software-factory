@@ -99,6 +99,8 @@ export function loadGateOver(input: {
   holders: number
   base: number
   tripped: boolean
+  /** the trip is held and the load is back at its release line (`tripEases`) */
+  easing?: boolean
   loadOk: boolean
   load: number | null
   ceiling: number
@@ -107,6 +109,7 @@ export function loadGateOver(input: {
   recent: number
 }): boolean {
   if (input.holders === 0) return false
+  if (input.easing && input.fresh === 0) return false
   if (input.tripped) return input.holders >= input.base || input.recent > 0
   if (input.holders < input.base) return false
   if (!input.loadOk) return true
@@ -150,6 +153,8 @@ export interface SlotFit {
    * step at a time and never stands behind one long step.
    */
   loadTripped?: boolean
+  /** the tripwire is only held and the load is back at its release line (`tripEases`): one step starts in any `FRESH_STEP_MS`, beyond the base too (NL91) */
+  loadEasing?: boolean
   headroomMib: number
   /** swap in use rose over the newest host samples (`swapGrowing`): a second step would page the first one's memory out */
   swapGrowing?: boolean
@@ -281,7 +286,9 @@ function decide(
   // An exclusive step already holds its host lock when it asks (`scripts/apple-slot`), so a wait here stops every build behind
   // that lock too. It is one step, and memory, swap and the cores fit still hold it (NL84).
   // The step of the landing that holds the merge window keeps its repo's whole merge line waiting, the same way (NL85).
+  // A held trip whose load is back at the release line lets one step a minute start, base or not (NL91).
   const loadGated = group === null && !step.window
+  const drips = fit.loadEasing === true && taken.fresh === 0
   if (fit.swapGrowing)
     return {
       grant: false,
@@ -300,14 +307,14 @@ function decide(
     kind: 'memory',
     why: `waiting for memory: needs ${gib(peakMib ?? 0)} (${PEAK_SOURCE[step.peakFrom]}), ${gib(Math.max(0, (freeMib ?? 0) - fit.growthMib))} free after ${gib(fit.growthMib)} the running steps still grow${room === 0 ? ', no headroom for a base slot' : `, headroom ${gib(room)}`}`,
   })
-  if (loadGated && holders < base && fit.loadTripped && taken.recent > 0)
+  if (loadGated && !drips && holders < base && fit.loadTripped && taken.recent > 0)
     return {
       grant: false,
       kind: 'load',
       why: `${fit.loadWhy ?? 'load is too high'}: one new step every ${TRIPPED_STEP_MS / 60_000} minutes until it settles`,
     }
   if (holders < base) return !known || fits ? { grant: true } : memory()
-  if (loadGated && !fit.loadOk) {
+  if (loadGated && !drips && !fit.loadOk) {
     const over =
       fit.loadWhy ??
       (fit.load != null && fit.extraLoad !== undefined

@@ -923,3 +923,12 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   first day. Risk taken: a red of the step host refuses a head whose CI would pass. The CI wait's own clock is unchanged. Revert:
   the one commit. Count after a day: no `load`, `tests` or `disk` interval on a queued landing, closed Issues an hour, and
   `step-hosts` in `factory.merge_windows.ci`.
+- **NL91 A held load trip lets one step a minute start (Issue 10143, 2026-12-23).** The trip clears after three calm minutes, and
+  until then nothing beyond the base starts, and in the base one step in five minutes. In the 7 days to 21:10Z on 23 December the
+  trip was held with a load of 27 or less and a step waiting in 273 minutes, with 5.7 steps waiting and 2.3 running; the CPU stood
+  idle 17 to 38 % in such minutes. Now one step a minute starts while the load reads at the release line or under; leads and the
+  lead aim still wait for the three minutes. Replayed, with its limits: after such a minute the load was over 36 again within five
+  minutes in 56 % of the 154 with no new step and 65 % of the 119 with one, so most of that comes from what runs already.
+  Not chosen: fewer calm minutes, which releases the whole line at once (54 of 148 early releases bounced within 3 minutes). Memory,
+  swap and the cores fit hold a step as before. Revert: the one commit. Count after a day: held minutes at a load of 27 or less with
+  a waiter, and the minutes over 36.

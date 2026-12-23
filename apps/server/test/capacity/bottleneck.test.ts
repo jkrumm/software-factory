@@ -6,8 +6,9 @@ import {
   type TestLine,
 } from '../../src/domains/capacity/admission.ts'
 import { learnedCores, learnedRunMs } from '../../src/domains/capacity/costs.ts'
-import { loadTrip } from '../../src/domains/capacity/host.ts'
+import { loadTrip, tripEases } from '../../src/domains/capacity/host.ts'
 import {
+  loadGateOver,
   lineOrder,
   releaseSlot,
   type SlotFit,
@@ -417,6 +418,56 @@ describe('the Apple build is one exclusive group', () => {
     expect(ask('iris-apple', full, { freeMib: 3_000 }).why).toContain('waiting for memory')
     expect(ask('iris-apple', full, { swapGrowing: true }).why).toContain('swap in use is growing')
     expect(ask('iris-apple', [...full, holder('shutterflow-apple', 3)]).why).toContain('an exclusive apple step')
+  })
+})
+
+describe('a held trip with the load back at its release line (NL91)', () => {
+  const held: SlotFit = {
+    peakMib: 512,
+    freeMib: 20_480,
+    growthMib: 0,
+    max: 8,
+    loadOk: false,
+    loadTripped: true,
+    loadEasing: true,
+    load: 20,
+    extraLoad: 36,
+    headroomMib: 0,
+  }
+  const full = [holder('unit1', 1), holder('unit2', 2)]
+  const ask = (rows: SlotRow[], over: Partial<SlotFit> = {}) =>
+    touchSlots(rows, { id: 'mine', name: 'p check', slots: 2, runMs: 1_800_000, fit: { ...held, ...over } }, T).view
+
+  test('one step a minute starts beyond the base; a second one waits', () => {
+    expect(ask(full).granted).toBe(true)
+    expect(ask([...full, { ...holder('unit3', 3), grantedAt: T }])).toMatchObject({ granted: false })
+    expect(ask([...full, { ...holder('unit3', 3), grantedAt: ago(2) }]).granted).toBe(true)
+  })
+
+  test('a base slot too, though another step started in the last five minutes', () => {
+    const one = [{ ...holder('unit1', 1), grantedAt: ago(2) }]
+    expect(ask(one).granted).toBe(true)
+    expect(ask(one, { loadEasing: false }).granted).toBe(false)
+  })
+
+  test('the memory still holds it', () => {
+    expect(ask(full, { freeMib: 256 }).why).toContain('waiting for memory')
+  })
+
+  test('it eases only a held trip at the release line', () => {
+    const trip = { tripped: true, loads: [20], held: true } as const
+    expect(tripEases(trip, 27, 36)).toBe(true)
+    expect(tripEases(trip, 28, 36)).toBe(false)
+    expect(tripEases(trip, null, 36)).toBe(false)
+    expect(tripEases({ tripped: true, loads: [40] }, 20, 36)).toBe(false)
+    expect(tripEases({ tripped: false }, 20, 36)).toBe(false)
+  })
+
+  test('the placement reads the same gate', () => {
+    const gate = { holders: 3, base: 2, tripped: true, loadOk: false, load: 20, ceiling: 36, recent: 1 }
+    expect(loadGateOver({ ...gate, easing: true, fresh: 0 })).toBe(false)
+    expect(loadGateOver({ ...gate, easing: true, fresh: 1 })).toBe(true)
+    expect(loadGateOver({ ...gate, fresh: 0 })).toBe(true)
   })
 })
 
