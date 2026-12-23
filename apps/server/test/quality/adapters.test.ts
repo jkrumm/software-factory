@@ -360,6 +360,7 @@ test('github CI: the Actions runs of the commits, each with its workflow file wi
           status: 'completed',
           conclusion: 'cancelled',
           head_sha: 'm1',
+          event: 'push',
         },
         { path: '.github/workflows/ci.yml', status: 'in_progress', conclusion: null, head_sha: 'm1' },
       ],
@@ -369,7 +370,7 @@ test('github CI: the Actions runs of the commits, each with its workflow file wi
   expect(await ci.workflowRuns({ repo: repo.path, shas: ['m1'] })).toEqual({
     ok: true,
     value: [
-      { path: '.github/workflows/demo.yml', status: 'completed', conclusion: 'cancelled', sha: 'm1' },
+      { path: '.github/workflows/demo.yml', status: 'completed', conclusion: 'cancelled', sha: 'm1', event: 'push' },
       { path: '.github/workflows/ci.yml', status: 'in_progress', conclusion: null, sha: 'm1' },
     ],
   })

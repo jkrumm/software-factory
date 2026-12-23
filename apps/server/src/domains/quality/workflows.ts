@@ -59,11 +59,14 @@ export function isStaticCheck(text: string, workflows: readonly string[]): boole
 const EVENTS: readonly [RegExp, string][] = [
   [/(?<![\w-])push(?:es|ed)?(?![\w-])/i, 'push'],
   [/(?<![\w-])pull[ _-]requests?(?![\w-])/i, 'pull_request'],
-  [/(?<![\w-])schedule(?![\w-])/i, 'schedule'],
-  [/(?<![\w-])(?:workflow[_-])?dispatch(?![\w-])/i, 'workflow_dispatch'],
+  [/(?<![\w-])schedule[sd]?(?![\w-])/i, 'schedule'],
+  [/(?<![\w-])(?:workflow[_-])?dispatch(?:ed|es)?(?![\w-])/i, 'workflow_dispatch'],
 ]
 
 const SUCCESS_CLAIM = /(?<![\w.-])(?:green|succe(?:ss|ed|eds|eded|ssful|ssfully)|pass(?:es|ed|ing)?)(?![\w-])/i
+
+/** A part of a line that speaks of a run started another way, so its success claim is the workflow's without its name. */
+const OTHER_RUN = /(?<![\w-])(?:dispatch\w*|schedul\w*|nightly|manual\w*)(?![\w-])/i
 
 /** After a "no run" phrase, a word that makes it about how runs ended (no run failed, never ran green), not that none ran. */
 const OUTCOME = /(?<![\w-])(?:fail\w*|red|cancel\w*|skip\w*|errors?|green|succe\w*|pass\w*|timed out)(?![\w-])/i
@@ -85,7 +88,7 @@ function absencePhrases(path: string): RegExp[] {
 
 /**
  * What a line says of one workflow's absence: null when it says no such thing, else the events it names beside it (empty:
- * any event) and whether another part of the line still claims the workflow succeeded. Clauses end at `;` or a full stop.
+ * any event) and whether another part of the line still claims a run of it succeeded. Clauses end at `;` or a full stop.
  */
 function absenceClaim(text: string, path: string): { events: string[]; alsoRan: boolean } | null {
   const phrases = absencePhrases(path)
@@ -101,7 +104,9 @@ function absenceClaim(text: string, path: string): { events: string[]; alsoRan: 
       for (const [word, event] of EVENTS) if (word.test(clause)) events.add(event)
       rest = rest.replace(phrase, ' ')
     }
-    if (namesWorkflow(rest, path) && SUCCESS_CLAIM.test(rest)) alsoRan = true
+    alsoRan ||= rest
+      .split(',')
+      .some((part) => SUCCESS_CLAIM.test(part) && (namesWorkflow(part, path) || OTHER_RUN.test(part)))
   }
   return absent ? { events: [...events], alsoRan } : null
 }
