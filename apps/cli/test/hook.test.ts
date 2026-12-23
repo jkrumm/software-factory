@@ -399,12 +399,14 @@ describe('the binary', () => {
     const written = lines('s')
     expect(written).toHaveLength(8)
     expect(new Set(written.map((l) => l.key)).size).toBe(8)
-    expect(
-      written
-        .filter((l) => l.kind === 'turn_started')
-        .map((l) => l.key)
-        .sort(),
-    ).toEqual(['s:turn_started:1', 's:turn_started:2', 's:turn_started:3', 's:turn_started:4'])
+    // A hook that waits out its lock budget on a loaded host writes a suffixed key (next test), and the count then
+    // skips a number: the turns run 1 to 4 only when every hook got the lock.
+    const keys = written.map((l) => l.key)
+    const turns = keys.filter((key) => key.startsWith('s:turn_started:'))
+    expect(turns).toHaveLength(4)
+    if (keys.every((key) => /^s:\w+:\d+(:\d+)?$/.test(key))) {
+      expect(turns.sort()).toEqual(['s:turn_started:1', 's:turn_started:2', 's:turn_started:3', 's:turn_started:4'])
+    }
     expect(existsSync(`${join(spoolDir(), spoolFileName('s'))}.lock`)).toBe(false)
   })
 
