@@ -1072,3 +1072,87 @@ describe('exact peer pins and recorded holds', () => {
     expect(fixes).toEqual([])
   })
 })
+
+describe('fixPlan', () => {
+  const ROW = 'docs/plan/demo/shut.yaml'
+  const DONE = 'docs/plan/demo/done/shut.yaml'
+  const key = 'project:docs/plan'
+  const report = (
+    f: ReturnType<typeof fixture>,
+    findings = [{ probe: 'project' as const, key, title: 't', lines: [], count: 1 }],
+  ) => ({
+    ref: f.checkout.ref,
+    scope: 'full' as const,
+    runs: findings.length
+      ? []
+      : [{ probe: 'project' as const, outcome: 'clean' as const, detail: 'ok', covers: 'project' }],
+    findings,
+    stale: [],
+    slop: [],
+  })
+
+  function script(body: string): string {
+    const path = join(base, `plan-tool-${++counter}`)
+    writeFileSync(path, `#!/bin/sh\n${body}\n`)
+    chmodSync(path, 0o755)
+    return path
+  }
+
+  const tidy = () => [script(`mkdir -p ${dirname(DONE)} && git mv ${ROW} ${DONE}`)]
+  const green = () => [script('exit 0')]
+
+  async function run(f: ReturnType<typeof fixture>, extra: Partial<Tools>) {
+    return runFixes({
+      tools: { ...tools, tidy: tidy(), planCheck: green(), ...extra },
+      checkout: f.checkout,
+      report: report(f),
+      options: { sweep: { holds: [] }, landing: 'pr', project: 'demo', ciWorkflow: 'ci.yml' },
+      released: released(30),
+      now: NOW,
+      sweepAgain: async () => ({ ...report(f, []), runs: report(f, []).runs }),
+    })
+  }
+
+  const head = (origin: string): string => git(origin, ['rev-parse', 'master']).trim()
+
+  test('moves the closed rows, commits, pushes to the default branch and the rerun finding is gone', async () => {
+    const f = fixture({ [ROW]: 'title: shut\n' })
+    const result = await run(f, {})
+    expect(result.fixes).toEqual([
+      { key, outcome: 'fixed', detail: expect.stringContaining('moved 1 closed row to done/') },
+    ])
+    expect(result.report.findings).toEqual([])
+    expect(git(f.origin, ['log', '-1', '--format=%s', 'master']).trim()).toBe('chore(plan): move closed rows to done/')
+    expect(git(f.origin, ['ls-tree', '-r', '--name-only', 'master']).trim()).toBe(DONE)
+  })
+
+  test('a red plan check pushes nothing, keeps the finding with the output and takes the move back', async () => {
+    const f = fixture({ [ROW]: 'title: shut\n' })
+    const before = head(f.origin)
+    const result = await run(f, { planCheck: [script('echo boom-in-plan >&2; exit 1')] })
+    expect(result.fixes).toMatchObject([{ key, outcome: 'failed' }])
+    expect(result.report.findings[0]?.plan?.join('\n')).toContain('boom-in-plan')
+    expect(head(f.origin)).toBe(before)
+    expect(git(f.throwaway, ['status', '--porcelain'])).toBe('')
+    expect(existsSync(join(f.throwaway, ROW))).toBe(true)
+  })
+
+  test('a push the branch moved under is deferred, and the commit leaves the checkout', async () => {
+    const f = fixture({ [ROW]: 'title: shut\n' })
+    git(f.work, ['commit', '-q', '--allow-empty', '-m', 'newer'])
+    git(f.work, ['push', '-q', 'origin', 'master'])
+    const before = head(f.origin)
+    const result = await run(f, {})
+    expect(result.fixes).toMatchObject([{ key, outcome: 'deferred' }])
+    expect(head(f.origin)).toBe(before)
+    expect(git(f.throwaway, ['rev-parse', 'HEAD']).trim()).toBe(f.checkout.ref)
+  })
+
+  test('nothing to move makes no commit and no entry', async () => {
+    const f = fixture({ [ROW]: 'title: shut\n' })
+    const before = head(f.origin)
+    const result = await run(f, { tidy: green() })
+    expect(result.fixes).toEqual([])
+    expect(head(f.origin)).toBe(before)
+  })
+})

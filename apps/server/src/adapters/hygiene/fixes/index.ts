@@ -10,6 +10,7 @@ import type {
 import type { Tools } from '../git.ts'
 import type { Released } from '../probes/deps.ts'
 import { fixDeps } from './deps.ts'
+import { fixPlan } from './plan.ts'
 import { fixStale } from './stale.ts'
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, 200)
@@ -49,6 +50,12 @@ export async function runFixes(input: {
     const entries = await guarded(keys, () => fixStale(tools, checkout, new Set(keys)))
     fixes.push(...entries)
     if (entries.length) acted.add('stale')
+  }
+  // Before `deps`, which commits onto the same checkout: what this one pushes, that one builds on.
+  if (probesOf(todo).includes('project')) {
+    const entries = await guarded(keysOf('project'), () => fixPlan(tools, checkout, options.project))
+    fixes.push(...entries)
+    if (entries.some((entry) => entry.outcome === 'fixed')) acted.add('project')
   }
   if (probesOf(todo).includes('deps')) {
     const entries = await guarded(keysOf('deps'), () =>

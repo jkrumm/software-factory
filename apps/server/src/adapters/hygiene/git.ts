@@ -17,6 +17,10 @@ export interface Tools {
   slot: string[]
   /** the command that takes a project's merge window around what follows `--project <name> --` (`factory merge-lock`); empty: no fix lands a pull request */
   mergeLock: string[]
+  /** `factory plan tidy`: moves the closed rows of the checkout's plan folder to `done/`, staged */
+  tidy: string[]
+  /** `factory plan check`: what the moved plan folder passes before it is committed */
+  planCheck: string[]
 }
 
 /** The tools of the sweep by their PATH names; `HygieneCheckerOptions` and the tests replace single ones. */
@@ -29,6 +33,8 @@ export const defaultTools = (git = 'git'): Tools => ({
   gh: 'gh',
   slot: ['factory', 'slot', 'run', '--name', 'hygiene-fix', '--'],
   mergeLock: ['factory', 'merge-lock'],
+  tidy: ['factory', 'plan', 'tidy'],
+  planCheck: ['factory', 'plan', 'check'],
 })
 
 const GIT_TIMEOUT_MS = 60_000
