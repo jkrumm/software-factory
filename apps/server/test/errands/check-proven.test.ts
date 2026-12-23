@@ -76,7 +76,7 @@ async function workingIssue(): Promise<IssueId> {
   return id
 }
 
-const raise = async (issueId: IssueId, call?: string) =>
+const raise = async (issueId: IssueId, call?: string, check = 'drive-missing') =>
   value(
     await raiseErrand(deps, {
       issueId,
@@ -87,7 +87,7 @@ const raise = async (issueId: IssueId, call?: string) =>
         host: 'iphone',
         tried: 'looked for a route: none',
         summary: 'Plug in the drive',
-        check: 'drive-missing',
+        check,
       },
     }),
   )
@@ -120,6 +120,22 @@ describe("an Errand's check", () => {
       expect(done.errand).toMatchObject({ closedKind: 'done', closedBy: 'owner' })
     })
   }
+
+  test('a bare reachability probe that passes at the raise: no re-raise instruction, the desk pass closes it and tells the Issue', async () => {
+    answer = exit(0, 'ok')
+    const issueId = await workingIssue()
+    const raised = await raise(issueId, undefined, 'ssh example.com true')
+    expect(raised.check).toMatchObject({ exit: 0, output: 'ok' })
+    expect(raised.check?.next).toContain('closes on the desk pass')
+    expect(raised.check?.next).not.toContain('raise it again')
+    expect(raised.check?.next).not.toContain('--call')
+    expect(await row(raised.errand.id)).toMatchObject({ done_at: null })
+    expect(value(await checkErrandNow(deps, { errandId: raised.errand.id })).outcome).toBe('closed')
+    expect(await row(raised.errand.id)).toMatchObject({ closed_kind: 'not_needed', closed_by: 'check' })
+    const told = await db.sql`SELECT count(*)::int AS n FROM factory.issue_events
+      WHERE issue_id = ${issueId} AND kind = 'errand_done'`
+    expect(told[0]).toMatchObject({ n: 1 })
+  })
 
   test('exit 0 and later 1 closes it as not needed', async () => {
     const issueId = await workingIssue()
