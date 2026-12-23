@@ -26,6 +26,7 @@ import { projectOf } from '../kernel/project-of.ts'
 import { readChain } from './chain.ts'
 import { QueueRow, liveQueueRows, queueKindOf, type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { readHorizonDated } from './horizon.ts'
+import { type LaterPlanFacts, namedLater, readLaterPlans } from './later-plans.ts'
 import { loadProjects } from './project-page.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import type { SeatTable } from './seats.ts'
@@ -40,6 +41,8 @@ import { readShipSplit } from './ship-split.ts'
  */
 
 const WEEK_DAYS = 7
+/** How long after its month's first day a later plan's opened window is still said. */
+const WINDOW_GRACE_DAYS = 7
 
 /** A plan row as the roadmap needs it: the planning use case's `RowStatus` (`app/roadmap-plans.ts` maps it). */
 export interface RoadmapPlanRow {
@@ -72,6 +75,8 @@ export interface RoadmapFacts {
   now: Date
   projects: readonly ProductProject[]
   plans: readonly RoadmapPlan[]
+  /** the plans in phase later, work repos' left out */
+  later: readonly LaterPlanFacts[]
   /** the product each plan row builds, by `project:key`; a row absent is the product of its plan's project */
   rowProducts?: ReadonlyMap<string, string>
   /** the open Issues by id */
@@ -210,6 +215,10 @@ const noPlanWhy = (ships: { planned: number; shipped: number }): string => {
   if (ships.shipped === 0) return 'no open row, nothing shipped'
   return `no open row, ${ships.shipped} shipped, ${ships.planned === 0 ? 'all upkeep' : `${ships.planned} planned`}`
 }
+
+/** A window opens on its month's first day and is said for `WINDOW_GRACE_DAYS` after it (UTC). */
+const windowOpened = ({ window }: LaterPlanFacts, now: Date): boolean =>
+  window?.from === now.toISOString().slice(0, 'YYYY-MM'.length) && now.getUTCDate() <= 1 + WINDOW_GRACE_DAYS
 
 /**
  * The nodes that wait on a date, each with the earliest date ahead it waits for (null: the horizon holds it on a date the
@@ -416,6 +425,33 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
     why,
     start: `${PLAN_COMMAND} ${products.reposOf(product).find((repo) => !products.isWork(repo)) ?? product}`,
   })
+  const laterOfProduct = Map.groupBy(facts.later, (plan) => plan.product)
+  const release = (plan: LaterPlanFacts, health: 'later' | 'window', why: string): RoadmapToPlan => ({
+    product: plan.product,
+    health,
+    why,
+    start: `factory plan promote ${plan.plan}`,
+  })
+  // a product with no open row: its later plan is what comes next, so it never lacks a plan
+  const unplanned = (t: Tally): RoadmapToPlan[] => {
+    if (drained(t.projects)) return []
+    const next = namedLater(laterOfProduct.get(t.name) ?? [])
+    // an opened window says it instead
+    if (next) return windowOpened(next, now) ? [] : [release(next, 'later', `next: ${next.name}`)]
+    if (t.rows === 0 && t.pruned === 0) return []
+    return [toPlanOf(t.name, 'noPlan', noPlanWhy(shipFigures(t.projects)))]
+  }
+  const windows = (names: readonly string[]): RoadmapToPlan[] =>
+    names
+      .toSorted((a, b) => a.localeCompare(b, 'en'))
+      .flatMap((name) =>
+        (laterOfProduct.get(name) ?? [])
+          .filter((plan) => windowOpened(plan, now))
+          .toSorted((a, b) => a.name.localeCompare(b.name, 'en'))
+          .map((plan) =>
+            release(plan, 'window', `${plan.name}'s window opened: promote it, move the window or leave it`),
+          ),
+      )
   const toPlan = groups.order.flatMap((label) => {
     const entry = grouped.get(label)
     if (!entry) return []
@@ -423,14 +459,9 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
       ...[...entry.products]
         .sort(slate)
         .flatMap((p) => (p.health === 'runsDry' ? [toPlanOf(p.name, p.health, dryWhy(p))] : [])),
-      // a worked-off plan is `no plan`, unless a switch of the owner's covers it
-      ...[...entry.folded]
-        .sort((a, b) => a.name.localeCompare(b.name, 'en'))
-        .flatMap((t) =>
-          !drained(t.projects) && (t.rows > 0 || t.pruned > 0)
-            ? [toPlanOf(t.name, 'noPlan', noPlanWhy(shipFigures(t.projects)))]
-            : [],
-        ),
+      // a worked-off plan is `no plan`, unless a later plan waits or a switch of the owner's covers it
+      ...entry.folded.toSorted((a, b) => a.name.localeCompare(b.name, 'en')).flatMap(unplanned),
+      ...windows([...entry.products, ...entry.folded].map((p) => p.name)),
     ]
   })
   return {
@@ -565,11 +596,13 @@ export async function readRoadmap(
   ])
   const kindOf = queueKindOf(options.queue ?? undefined)
   const products = productsOf(options.productsFile, options.groups, projects)
-  const rowProducts = await readRowProducts(sql, products, new Set(projects.filter((p) => !p.work).map((p) => p.name)))
+  const open = new Set(projects.filter((p) => !p.work).map((p) => p.name))
+  const rowProducts = await readRowProducts(sql, products, open)
   return roadmapOf({
     now,
     projects,
     plans,
+    later: await readLaterPlans(sql, { products, open }),
     rowProducts,
     issues: new Map(
       issues.map((row) => [

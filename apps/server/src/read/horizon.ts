@@ -19,7 +19,7 @@ import type { QueueReasons } from './flow.ts'
 import { costOfIssueAttempts } from './kpis-seats.ts'
 import { readLater } from './plan-later.ts'
 import { readFolderRows } from './plan-rows.ts'
-import { productOfStored, productsOf } from './products.ts'
+import { productOfStored, type Products, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readReady, type ReadyOptions } from './ready.ts'
 import { readLeadSeats, type SeatTable } from './seats.ts'
@@ -388,11 +388,11 @@ export async function readHorizon(sql: SQL, options: HorizonOptions): Promise<Ho
   return (await readHorizonDated(sql, options)).model
 }
 
-/** `readHorizon`, and the Issues that wait on a date: the roadmap counts those apart from its runnable days. */
+/** `readHorizon`, the Issues that wait on a date (the roadmap counts those apart from its runnable days) and the products. */
 export async function readHorizonDated(
   sql: SQL,
   options: HorizonOptions,
-): Promise<{ model: HorizonModel; dated: ReadonlySet<string> }> {
+): Promise<{ model: HorizonModel; dated: ReadonlySet<string>; products: Products }> {
   const found = await readPlans(sql, options)
   const { read, counted, paths, shipped, dated } = found
   // a later plan stays on the slate and is no plan in play here
@@ -422,7 +422,7 @@ export async function readHorizonDated(
     }),
     products,
   }
-  return { model, dated }
+  return { model, dated, products: read.products }
 }
 
 /** `appetite.usd` of each plan that states one. */

@@ -42,7 +42,8 @@ export function waitsLines({ next, items }: Pick<NeedsModel, 'next' | 'items'>):
   return next
     .filter((line) => !HIS_SWITCHES.has(line.kind))
     .map((line) => ({
-      key: `${line.kind}:${line.ref}`,
+      // a product may hold its planning line and an opened window's: the words tell them apart
+      key: line.kind === 'planning' ? `${line.kind}:${line.ref}:${line.words}` : `${line.kind}:${line.ref}`,
       kind: line.kind,
       words: questions.get(line.ref) ?? line.words,
       acts: WAITS_ON_HIM.has(line.kind),

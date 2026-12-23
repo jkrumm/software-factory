@@ -18,6 +18,12 @@ const windowOf = (value: unknown): PlanRoadmapWindow | null => {
   return parsed.success ? { from: parsed.data.from, to: parsed.data.to ?? null } : null
 }
 
+/** The later plan a product takes up next: the earliest window, else the first by name. */
+export function namedLater(plans: readonly LaterPlanFacts[]): LaterPlanFacts | undefined {
+  const from = (plan: LaterPlanFacts): string => plan.window?.from ?? '9999'
+  return plans.toSorted((a, b) => from(a).localeCompare(from(b)) || a.name.localeCompare(b.name, 'en'))[0]
+}
+
 /** The project of a plan ref `<project>/<plan>`. */
 export const projectOfRef = (ref: string): string => ref.slice(0, ref.indexOf('/'))
 

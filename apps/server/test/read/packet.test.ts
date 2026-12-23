@@ -255,6 +255,18 @@ describe('the Queue Manager packet of a busy day', () => {
     expect(sinceAfter('member')).toEqual(ago(2))
   })
 
+  test('a product with a later plan and no open row reads as later, not as without a plan', async () => {
+    await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+      VALUES ('orb', '/src/orb', 'file', '{}'::jsonb)`
+    await db.sql`INSERT INTO factory.plans (id, project, plan, title, later, blob, commit, synced_at)
+      VALUES ('orb/return', 'orb', 'return', 'Return', '{}'::jsonb, 'b', 'c', ${NOW})`
+    const { text } = await build()
+    await db.sql`DELETE FROM factory.plans WHERE id = 'orb/return'`
+    await db.sql`DELETE FROM factory.planning_projects WHERE name = 'orb'`
+    expect(text).toContain('- later: orb (Return, promote with factory plan promote orb/return)')
+    expect(text).not.toMatch(/- no plan:.*orb/)
+  })
+
   test('counts a need raised again as a join', async () => {
     expect((await build()).text).toMatch(/- x2 since 12-06 14:00, 1 open, app: errand_31: Title 31/)
   })

@@ -107,13 +107,16 @@ export const RoadmapNext = z.strictObject({
 })
 export type RoadmapNext = z.infer<typeof RoadmapNext>
 
-/** A product that needs planning: it runs dry, or its plan has no open row. */
+/**
+ * A product that needs planning: it runs dry (`runsDry`), its plan has no open row (`noPlan`), its next work is a later
+ * plan (`later`), or a later plan's window has opened (`window`).
+ */
 export const RoadmapToPlan = z.strictObject({
   product: z.string(),
-  health: z.enum(['runsDry', 'noPlan']),
+  health: z.enum(['runsDry', 'noPlan', 'later', 'window']),
   /** the figure that says why */
   why: z.string(),
-  /** the line that starts planning it */
+  /** the line that starts planning it; for a later plan the line that releases it */
   start: z.string(),
 })
 export type RoadmapToPlan = z.infer<typeof RoadmapToPlan>
