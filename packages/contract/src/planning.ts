@@ -341,8 +341,9 @@ export const PlanRankBody = z
 export const PlanSlateAnswer = z
   .object({
     plan: z.string(),
-    status: z.enum(['active', 'paused', 'shelved', 'closed']),
-    /** its place among all plans, 1 first; null: unranked, shelved or closed */
+    /** `later`: its plan.md says so (a `later` block nothing has released yet) */
+    status: z.enum(['later', 'active', 'paused', 'shelved', 'closed']),
+    /** its place among all plans, 1 first; null: unranked, later, shelved or closed */
     rank: z.number().int().positive().nullable(),
     /** false when the plan stood so already: nothing was recorded */
     changed: z.boolean(),

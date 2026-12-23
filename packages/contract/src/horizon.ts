@@ -56,7 +56,7 @@ export const PlanListEntry = z.strictObject({
   /** `<project>/<plan>`; `<project>/plan.yaml` is the project's plan file */
   plan: z.string(),
   product: z.string(),
-  status: z.enum(['active', 'paused', 'shelved', 'closed']),
+  status: z.enum(['later', 'active', 'paused', 'shelved', 'closed']),
   /** 1 is first; null: unranked */
   rank: z.number().int().positive().nullable(),
   /** this plan's days of supply at its product's shipped rate */

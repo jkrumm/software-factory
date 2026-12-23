@@ -62,7 +62,7 @@ export interface PlanRoadmapFacts {
   drained: boolean
   /** the read rows by key: the figure the row names, null when only its template says it reads */
   measures: ReadonlyMap<string, string | null>
-  status: Exclude<PlanStatus, 'closed'>
+  status: Exclude<PlanStatus, 'closed' | 'later'>
   graph: PlanGraphModel
   /** when each closed Issue closed, the plan's and those its rows wait for */
   closedAt: ReadonlyMap<string, Date>
@@ -445,7 +445,7 @@ async function readFinished(
 }
 
 /**
- * The roadmap over the database: the plans of the slate that are not closed and hold an open row or Issue, each read off the
+ * The roadmap over the database: the plans of the slate that are not later or closed and hold an open row or Issue, each read off the
  * live chain. Plans are named by `plan.md` `name`, else title; a legacy `plan.yaml` by its product. Read-only SQL.
  */
 export async function readPlanRoadmap(
@@ -455,7 +455,7 @@ export async function readPlanRoadmap(
   const { now } = options
   const found = await readPlans(sql, options)
   const slate = (await readSlate(sql, found, options.slate)).flatMap((entry) =>
-    entry.status === 'closed' ? [] : [{ ...entry, status: entry.status }],
+    entry.status === 'closed' || entry.status === 'later' ? [] : [{ ...entry, status: entry.status }],
   )
   const graphOptions = {
     now,

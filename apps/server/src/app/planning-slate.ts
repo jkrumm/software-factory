@@ -15,6 +15,7 @@ import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
+import { laterPlansOf } from './plan-later.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 
 /**
@@ -50,7 +51,7 @@ interface SlateInput {
 const KIND_OF = { pause: 'paused', resume: 'resumed', shelve: 'shelved', close: 'closed' } as const
 const STATUS_OF = { pause: 'paused', resume: 'active', shelve: 'shelved', close: 'closed' } as const
 
-type Stores = Pick<PlanningStores, 'work' | 'planning' | 'capacity'>
+type Stores = Pick<PlanningStores, 'work' | 'planning' | 'capacity' | 'reads'>
 
 /**
  * The plan's status, or unknown. A plan whose folder is gone is still known by its events for a status verb: its hold
@@ -76,7 +77,7 @@ async function answer(
   done: { changed: boolean; cancelled?: IssueId[] },
 ): Promise<Slated> {
   const events = await stores.planning.planEvents()
-  const entry = slateOf(ids, events).find((e) => e.plan === plan)
+  const entry = slateOf(ids, events, await laterPlansOf(stores)).find((e) => e.plan === plan)
   return {
     plan,
     status: entry?.status ?? planStatus(events.filter((e) => e.plan === plan)),

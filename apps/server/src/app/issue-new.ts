@@ -10,6 +10,7 @@ import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { fileIn, type IssueWriteError, recordIn } from './issues.ts'
 import { attachReport, type FiledReportDeps, type StoredReport, storeReportBlob } from './filed-report.ts'
+import { laterPlansOf } from './plan-later.ts'
 import { addEdges } from './planning-chain.ts'
 import { setupBlocker, type SetupPolicy } from './issue-setup.ts'
 import type { PlanningDeps, PlanningError, PlanningStores } from './planning-deps.ts'
@@ -121,9 +122,10 @@ export async function planRefusal(
 }
 
 /** The plan's place on the slate, null when unranked. */
-async function rankIn(planning: PlanningStores['planning'], id: string): Promise<number | null> {
-  const ids = (await planning.plans()).map((plan) => plan.id)
-  return slateOf(ids, await planning.planEvents()).find((entry) => entry.plan === id)?.rank ?? null
+async function rankIn(stores: Pick<PlanningStores, 'planning' | 'reads'>, id: string): Promise<number | null> {
+  const ids = (await stores.planning.plans()).map((plan) => plan.id)
+  const slate = slateOf(ids, await stores.planning.planEvents(), await laterPlansOf(stores))
+  return slate.find((entry) => entry.plan === id)?.rank ?? null
 }
 
 /**
@@ -202,7 +204,7 @@ export async function fileNewIssue(
         : {}
     // the stored Issue's plan, not the request's: a replayed key answers for what was filed
     const planned = filed.value.issue.plan
-    const ranked = planned ? { planRank: await rankIn(stores.planning, planned) } : {}
+    const ranked = planned ? { planRank: await rankIn(stores, planned) } : {}
     if (filed.value.result === 'replayed') return ok({ issue: filed.value.issue, filed: false, ...notice, ...ranked })
     const issue = filed.value.issue
     // after the replay answer, so a key filed before its plan was shelved still answers; an error rolls the filing back

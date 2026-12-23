@@ -47,15 +47,18 @@ import { type Edge, holds, type PendingEdge } from '../domains/planning/chain.ts
 import type { CapacityFacts } from '../domains/improve/ports.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
-import { type ChainReason, isUrgent, type OpenIssue, orderQueue } from '../domains/planning/queue.ts'
+import { type ChainReason, isUrgent, type OpenIssue, orderQueue, type PendingWait } from '../domains/planning/queue.ts'
 import { type PlanHold, planHolds, slateOf, UPKEEP_RANK } from '../domains/planning/slate.ts'
 import { projectOf, type StoredProject } from '../domains/planning/sync.ts'
 import { replay } from '../domains/work/machine.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
+import type { LaterSince } from '../kernel/plan-later.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
+import { isWorkRepo, openProjectsOf } from '../read/work.ts'
 import { recordIn } from './issues.ts'
+import { laterPlansOf } from './plan-later.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 import { chainEdges, satisfyEdges } from './planning-pass.ts'
 
@@ -168,7 +171,7 @@ interface Snapshot {
   /** the slate order: the rank of each ranked plan */
   planRanks: ReadonlyMap<string, number>
   /** the holding pending edges of each Issue: a row file's wait on a target with no Issue yet */
-  pending: ReadonlyMap<IssueId, { target: string; reason: string | null }[]>
+  pending: ReadonlyMap<IssueId, PendingWait[]>
   /** the stored places counts, by project (`places.ts`) */
   places: ReadonlyMap<string, Places>
 }
@@ -315,10 +318,12 @@ function gatesByIssue(gates: readonly PlanningGate[]): Map<IssueId, PlanningGate
 async function planRanksOf(
   planning: PlanningStores['planning'],
   events: Parameters<typeof slateOf>[1],
+  later: LaterSince,
 ): Promise<Map<string, number>> {
   const slate = slateOf(
     (await planning.plans()).map((plan) => plan.id),
     events,
+    later,
   )
   return new Map(slate.flatMap((e) => (e.rank === null ? [] : [[e.plan, e.rank] as const])))
 }
@@ -331,6 +336,7 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
   const owedIds = rows.filter((row) => holdsClaim(row.state, row.waitReason) && !taken.has(row.id)).map((row) => row.id)
   const planOf = await stores.planning.issuePlans()
   const planEvents = await stores.planning.planEvents()
+  const later = await laterPlansOf(stores)
   return {
     now,
     projects,
@@ -347,8 +353,8 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     gates: gatesByIssue(await stores.planning.gates()),
     planHolds: planHolds(planOf, planEvents),
     planOf,
-    planRanks: await planRanksOf(stores.planning, planEvents),
-    pending: pendingByIssue(await stores.planning.pendingEdges()),
+    planRanks: await planRanksOf(stores.planning, planEvents, later),
+    pending: pendingByIssue(await stores.planning.pendingEdges(), await laterRowsOf(stores.planning, projects, later)),
     places: await stores.capacity.places(),
   }
 }
@@ -360,11 +366,39 @@ function roomOf(snap: Snapshot, project: StoredProject): { leads: number; counte
   return { leads: counted ? count : project.project.leads, counted }
 }
 
+/**
+ * The rows of the later plans, as `project:key`, each with its plan's name. A work repo's plan is named by its id: its
+ * words stay out of a queue reason, which the read token sees.
+ */
+async function laterRowsOf(
+  planning: PlanningStores['planning'],
+  projects: readonly StoredProject[],
+  later: LaterSince,
+): Promise<Map<string, string>> {
+  if (later.size === 0) return new Map()
+  const open = openProjectsOf(projects)
+  const names = new Map(
+    (await planning.plans()).map((plan) => [
+      plan.id,
+      isWorkRepo(plan.project, open) ? plan.id : (plan.name ?? plan.id),
+    ]),
+  )
+  return new Map(
+    (await planning.planRows()).flatMap(({ project, key: row, plan }) => {
+      const id = `${project}/${plan}`
+      return later.has(id) ? [[`${project}:${row}`, names.get(id) ?? id] as const] : []
+    }),
+  )
+}
+
 /** The pending edges that hold, by Issue (`follows` and `supersedes` hold nothing). */
-function pendingByIssue(edges: readonly PendingEdge[]): Map<IssueId, { target: string; reason: string | null }[]> {
-  const out = new Map<IssueId, { target: string; reason: string | null }[]>()
-  for (const edge of edges)
-    if (holds(edge)) out.set(edge.issue, [...(out.get(edge.issue) ?? []), { target: edge.target, reason: edge.reason }])
+function pendingByIssue(
+  edges: readonly PendingEdge[],
+  laterRows: ReadonlyMap<string, string>,
+): Map<IssueId, PendingWait[]> {
+  const out = new Map<IssueId, PendingWait[]>()
+  for (const { issue, target, reason } of edges.filter(holds))
+    out.set(issue, [...(out.get(issue) ?? []), { target, reason, later: laterRows.get(target) }])
   return out
 }
 

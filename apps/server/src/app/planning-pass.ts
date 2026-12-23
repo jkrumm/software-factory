@@ -20,6 +20,7 @@ import {
   filable,
   type PlanRow,
 } from '../domains/planning/plan.ts'
+import { planStatus } from '../domains/planning/slate.ts'
 import { repoTextOf, type StoredProject } from '../domains/planning/sync.ts'
 import { type IssueId, issueId, issueNumber } from '../kernel/ids.ts'
 import { storedRef } from '../kernel/row-facts.ts'
@@ -30,6 +31,7 @@ import { err, ok, portError, type PortError, type Result } from '../kernel/resul
 import { fileIn, recordIn } from './issues.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 import { removeInferredEdge } from './planning-chain.ts'
+import { laterPlansOf } from './plan-later.ts'
 import { checkGates } from './planning-gates.ts'
 import { writeRowWaits } from './planning-rows.ts'
 import { type PlanView, planViews, rowIssues } from './planning-row-states.ts'
@@ -278,6 +280,32 @@ function dueRows(views: readonly PlanView[]): { rows: { project: string; row: st
   return { rows: fileOrder(rows).flatMap((ref) => byRef.get(ref) ?? []), cycles: [...cycles] }
 }
 
+/**
+ * Ends the pause or shelving of a plan that is later now, whenever it was set: nothing of the plan runs, and its promotion
+ * must not bring the hold back. The fold
+ * is its own guard: a plan that reads `active` gets no event, so a replayed pass appends nothing. A plan its `after`
+ * plans released keeps its pause: that one is the owner's switch over live work.
+ */
+async function resumeLaterPlans(stores: PlanningStores, now: Date): Promise<void> {
+  // the slate's verbs append under this lock
+  await stores.capacity.lock()
+  const later = await laterPlansOf(stores)
+  if (later.size === 0) return
+  for (const plan of await stores.planning.plans()) {
+    if (!later.has(plan.id)) continue
+    const status = planStatus(await stores.planning.planEvents(plan.id))
+    if (status !== 'paused' && status !== 'shelved') continue
+    await stores.planning.appendPlanEvent({
+      plan: plan.id,
+      kind: 'resumed',
+      above: null,
+      actor: 'factory',
+      reason: `moved to later in plan.md at ${plan.commit.slice(0, 7)}`,
+      at: now,
+    })
+  }
+}
+
 export interface PassResult {
   sync: SyncResult | null
   /** rows filed as Issues by this pass */
@@ -485,7 +513,7 @@ async function sweepInferredEdges(deps: PlanningDeps): Promise<string[]> {
 }
 
 /**
- * The planning part of a tick: read the projects, file the plan rows whose `after` rows have closed, mark the chain's
+ * The planning part of a tick: read the projects, end the pause of a plan that is later now, file the plan rows whose `after` rows have closed, mark the chain's
  * satisfied edges, read the gates that hold Issues (`checkGates`), take back the factory's edges that no longer hold, tell a lead of a row whose facts changed and wake the leads that waited on them or on a time. Every step is replay-safe, so a pass run twice does nothing
  * twice. A row held by `after_needs: shipped` stays `waiting` with its `held:` reason until a person or a planning session settles it. A failing step is an entry in `errors`; the others still go.
  */
@@ -497,6 +525,9 @@ export async function planningPass(
   const synced = await syncProjects(deps, options)
   if (!synced.ok) errors.push(`sync: ${synced.error.detail}`)
   else errors.push(...synced.value.warnings)
+
+  const resumed = await deps.uow.run(async (stores) => ok(await resumeLaterPlans(stores, deps.clock.now())))
+  if (!resumed.ok) errors.push(`later plans: ${resumed.error.detail}`)
 
   const due = await deps.uow.run(async (stores) => ok(dueRows(await planViews(stores, deps.clock.now()))))
   if (!due.ok) return due

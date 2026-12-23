@@ -16,6 +16,14 @@ const REPAIR_KINDS: readonly string[] = [FIX_KIND, 'bug']
 /** How long a loop's Issue queues behind the others of its project and prio; from then on it sorts like any other. */
 const LOOP_BEHIND_MS = 24 * 3_600_000
 
+/** What an Issue waits for that has no Issue yet, and why it has none. */
+export interface PendingWait {
+  target: string
+  reason: string | null
+  /** the target is a row of a later plan, which files nothing until it is promoted: the plan's name */
+  later?: string | undefined
+}
+
 /** An Issue that is not closed, as the queue sees it. */
 export interface OpenIssue {
   id: IssueId
@@ -46,7 +54,7 @@ export interface OpenIssue {
   /** its plan is paused or shelved: no candidate until the owner resumes it; absent: neither */
   planHold?: PlanHold | undefined
   /** what its row file waits for that has no Issue yet (`PendingEdge`): each holds it, with why; absent: none */
-  pending?: readonly { target: string; reason: string | null }[] | undefined
+  pending?: readonly PendingWait[] | undefined
 }
 
 /** Why a queued Issue is not a candidate this round, in the words of the chain. */
@@ -233,7 +241,10 @@ export function orderQueue(input: {
 
 /** What an Issue's pending edges say: the row or Issue each waits for, and why it has no Issue yet. */
 const pendingWords = (issue: OpenIssue): string[] =>
-  (issue.pending ?? []).map((p) => `waits for ${p.target} to be filed${p.reason ? ` (${p.reason})` : ''}`)
+  (issue.pending ?? []).map((p) => {
+    const later = p.later === undefined ? '' : ` (${p.later} is later: promote it)`
+    return `waits for ${p.target} to be filed${p.reason ? ` (${p.reason})` : ''}${later}`
+  })
 
 function reasonOf(
   issue: OpenIssue,

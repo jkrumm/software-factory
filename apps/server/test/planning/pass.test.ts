@@ -1101,6 +1101,88 @@ describe('filing at merge', () => {
   })
 })
 
+describe('a later plan', () => {
+  const planMd = (...lines: string[]) => ['---', 'product: app', 'title: ui', ...lines, '---', ''].join('\n')
+  const files = (commit: string, ...later: string[]) => ({
+    folder: folder(commit, {
+      'docs/plan/ui/plan.md': planMd('name: New UI', ...later),
+      'docs/plan/ui/page.yaml': rowFile('Page'),
+      'docs/plan/live/plan.md': planMd(),
+      'docs/plan/live/after-page.yaml': rowFile('After page', 'after: [page]'),
+    }),
+  })
+  const MERGE = PROJECT('app', '{"plan":{"filing":"merge"}}')
+  const rowOf = async (key: string) => (await states())[0]?.plan?.rows.find((r) => r.key === key)
+  const statusEvents = async () => {
+    const found: { kind: string; actor: string; reason: string }[] = await world.db
+      .sql`SELECT kind, actor, reason FROM factory.plan_events WHERE plan_id = 'app/ui' ORDER BY id`
+    return found.map((e) => `${e.kind} ${e.actor}: ${e.reason}`)
+  }
+
+  test('files no row and says why; a wait for its row says to promote it; the block gone, the row files', async () => {
+    world.source.add('app', { project: MERGE, ...files('c1', 'later: { when: the gate passes }') })
+    expect(value(await planningPass(world.deps)).filed.map((f) => f.row)).toEqual(['after-page'])
+    expect(value(await planningPass(world.deps)).filed).toEqual([])
+    expect(await rowOf('page')).toMatchObject({
+      state: 'waiting',
+      issue: null,
+      reason: 'plan app/ui is later: its rows are not filed',
+    })
+    const waiting = await filedIssue('app', 'after-page')
+    await world.send(waiting, 'settled', 'settled', {})
+    const reasonOf = async () =>
+      value(await queueView(world.deps)).queue.find((entry) => entry.issue === waiting)?.reason?.message
+    expect(await reasonOf()).toBe(
+      'waits for app:page to be filed (row app:page has no Issue yet) (New UI is later: promote it)',
+    )
+
+    world.source.set('app', files('c2'))
+    expect(value(await planningPass(world.deps)).filed.map((f) => f.row)).toEqual(['page'])
+    expect(await reasonOf()).toBe(`waits for Issue ${issueNumber(await filedIssue('app', 'page'))} to close`)
+  })
+
+  test('a wait for a work repo’s later plan names the plan by its id, never by its words', async () => {
+    world.source.add('app', {
+      project: PROJECT('app', '{"plan":{"filing":"merge"},"work":true}'),
+      ...files('c1', 'later: {}'),
+    })
+    value(await planningPass(world.deps))
+    const waiting = await filedIssue('app', 'after-page')
+    await world.send(waiting, 'settled', 'settled', {})
+    const reason = value(await queueView(world.deps)).queue.find((entry) => entry.issue === waiting)?.reason
+    expect(reason?.message).toContain('(app/ui is later: promote it)')
+  })
+
+  test('a pause from before the block ends once, as the factory, so the promoted plan runs', async () => {
+    world.source.add('app', { project: PROJECT('app') })
+    value(await syncProjects(world.deps, { fetch: false }))
+    await world.db.sql`
+      INSERT INTO factory.plan_events (plan_id, kind, actor, reason, at)
+      VALUES ('app/ui', 'paused', 'owner', 'not now', ${world.clock.now()})`
+    world.source.set('app', files('c1abcdef99', 'later: {}'))
+    value(await planningPass(world.deps))
+    value(await planningPass(world.deps))
+    const once = ['paused owner: not now', 'resumed factory: moved to later in plan.md at c1abcde']
+    expect(await statusEvents()).toEqual(once)
+    world.source.set('app', files('c2'))
+    expect(value(await planningPass(world.deps)).filed.map((f) => f.row)).toEqual(['page'])
+    expect(await statusEvents()).toEqual(once)
+  })
+
+  test('a plan its `after` plans released keeps the pause the owner sets on it', async () => {
+    world.source.add('app', { project: PROJECT('app'), ...files('c1', 'later: { after: [app/built] }') })
+    const built = { 'docs/plan/built/plan.md': planMd() }
+    const { folder: ui } = files('c1', 'later: { after: [app/built] }')
+    world.source.set('app', { folder: { commit: 'c1', files: [...ui.files, ...folder('c1', built).files] } })
+    expect(value(await planningPass(world.deps)).filed.map((f) => f.row)).toEqual(['page'])
+    await world.db.sql`
+      INSERT INTO factory.plan_events (plan_id, kind, actor, reason, at)
+      VALUES ('app/ui', 'paused', 'owner', 'not now', ${world.clock.now()})`
+    value(await planningPass(world.deps))
+    expect(await statusEvents()).toEqual(['paused owner: not now'])
+  })
+})
+
 describe('a row file changed after its Issue was filed', () => {
   const MERGE = PROJECT('app', '{"plan":{"filing":"merge"}}')
   const planMd = { 'docs/plan/edit/plan.md': '---\nproduct: app\ntitle: edit\n---\n' }

@@ -471,6 +471,10 @@ describe('GET /v1/plan-roadmap', () => {
     await sql`INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by)
       VALUES ('x', 'drain', ${NOW}, 'owner')`
     expect((await entry())?.phase).toBe('paused')
+    // a later plan is not being built and nobody paused it: no entry
+    await sql`UPDATE factory.plans SET later = '{"when": "the gate passes"}'::jsonb WHERE id = 'app/tables'`
+    expect(await entry()).toBeUndefined()
+    await sql`UPDATE factory.plans SET later = NULL WHERE id = 'app/tables'`
   })
 
   test('recent lists the active plans with no open row whose last Issue closed within 14 days', async () => {
@@ -495,6 +499,9 @@ describe('GET /v1/plan-roadmap', () => {
       { plan: 'app/fresh', product: 'app', name: 'app/fresh', outcome: null, shipped: 1, at: days(3).toISOString() },
     ])
     await done('app/parked', 'issue_9003', days(2), 'shelved')
+    expect(await count()).toBe(1)
+    await done('app/some-day', 'issue_9005', days(2))
+    await sql`UPDATE factory.plans SET later = '{}'::jsonb WHERE id = 'app/some-day'`
     expect(await count()).toBe(1)
     // a plan with an open row is an entry, not a finished plan, whatever closed lately
     await done('app/busy', 'issue_9004', days(1))
