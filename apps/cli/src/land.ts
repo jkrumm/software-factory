@@ -213,6 +213,8 @@ interface Repo {
   fastCheck?: string
   /** the default branch's `checks.offMini`: the full gate as steps a step host runs */
   offMini?: GateStep[]
+  /** the default branch names `checks.offMini`, so its merge guard takes `MERGE_GUARD_PROVEN_TREE`; true of a stale copy too */
+  guardTakesTree?: boolean
 }
 
 /** The migration renames a land made: the head before, the head after and the `[from, to]` paths. */
@@ -689,6 +691,8 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     fullCheck: project.fullCheck,
     ...(fastCheck ? { fastCheck } : {}),
     ...(onBase.offMini && !onBase.stale ? { offMini: onBase.offMini } : {}),
+    // a stale copy starts no step, but must not drop the guard's own rules
+    ...(onBase.offMini ? { guardTakesTree: true } : {}),
     base,
     ...(defaultBase ? { defaultBase } : {}),
     branch,
@@ -3139,7 +3143,7 @@ class Lander {
     if (proven && (await this.shows(pr, head))) {
       // a repo naming checks.offMini has a guard that takes the proven tree for CI and holds its other rules (the migration
       // numbers); any other guard reads CI on the exact sha, so the rule it stands for is held here
-      if (this.repo.offMini) await this.guard(false, tree ?? undefined)
+      if (this.repo.guardTakesTree) await this.guard(false, tree ?? undefined)
       else await this.guardHere()
       without = 'proven-tree'
     } else if (await this.stepProofStands(pr, head)) {
