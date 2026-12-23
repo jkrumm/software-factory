@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { ErrorBody, MarkHoldView, MarkList, MarkReleaseReply, MarkView } from '@software-factory/contract'
+import {
+  ErrorBody,
+  MarkHolderView,
+  MarkHoldView,
+  MarkList,
+  MarkReleaseReply,
+  MarkView,
+} from '@software-factory/contract'
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresMarkStore } from '../../src/adapters/postgres/mark-store.ts'
@@ -14,7 +21,7 @@ import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { type FixedClock, fixedClock } from '../../src/kernel/clock.ts'
 import { type IssueId, issueNumber, sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
-import type { Result } from '../../src/kernel/result.ts'
+import { err, ok, portError, type Result } from '../../src/kernel/result.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
 const REPO = 'software-factory'
@@ -34,6 +41,12 @@ let store: MarkStore
 let clock: FixedClock
 let app: ReturnType<typeof createApp>
 let ids: ReturnType<typeof sequentialIds>
+/** the terminals no note reaches */
+let deaf: Set<string>
+const hears = async (terminal: string) =>
+  deaf.has(terminal)
+    ? err(portError('refused', `${terminal} runs /bin/zsh, not the agent; nothing was typed`))
+    : ok(undefined)
 
 beforeAll(async () => {
   db = await startMigratedCluster()
@@ -62,10 +75,11 @@ beforeEach(async () => {
   })
   clock = fixedClock(T0)
   ids = sequentialIds()
+  deaf = new Set()
   app = createApp({
     tokens: TOKENS,
     health: { read: async () => ({ ok: true, reasons: [] }) as never },
-    marks: marksVerbs({ uow: composeUow(db.sql), clock }),
+    marks: marksVerbs({ uow: composeUow(db.sql), clock, hears }),
     log: () => {},
   })
 })
@@ -261,5 +275,20 @@ describe('mark hold and release', () => {
     expect((await call('agent', '/v1/marks/holds/release', { repo: REPO })).status).toBe(403)
     const unknown = await call('owner', '/v1/marks/holds', { repo: 'nowhere', terminal: 't1' })
     expect(await refusal(unknown, 422)).toContain('nowhere')
+  })
+
+  test('a terminal no note reaches takes no hold, and a held one that stops hearing is told', async () => {
+    deaf.add('t9')
+    const refused = await call('owner', '/v1/marks/holds', { repo: REPO, terminal: 't9' })
+    expect(await refusal(refused, 422)).toContain('no hold: t9 runs /bin/zsh')
+    expect(await store.liveHold(REPO, clock.now())).toBeNull()
+
+    const holder = async () =>
+      MarkHolderView.parse(await (await call('orchestrator', `/v1/marks/holds?repo=${REPO}`)).json())
+    expect(await holder()).toEqual({ hold: null, unreachable: null })
+    await call('owner', '/v1/marks/holds', { repo: REPO, terminal: 't1' })
+    expect((await holder()).unreachable).toBeNull()
+    deaf.add('t1')
+    expect(await holder()).toMatchObject({ hold: { terminal: 't1' }, unreachable: expect.stringContaining('t1 runs') })
   })
 })

@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { TestCluster } from '@software-factory/tests/pg'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { HcTerminals } from '../../src/adapters/hc/terminals.ts'
+import { claudeCode } from '../../src/adapters/programs/claude-code.ts'
+import type { Terminals } from '../../src/domains/leads/ports.ts'
+import { statePathOf, readState, withState } from '../../../../tests/scenarios/fakes/hc-state.ts'
 import { marksSend } from '../../src/app/marks-send.ts'
 import type { NewIssueInput } from '../../src/app/issue-new.ts'
 import { composeUow } from '../../src/compose-store.ts'
@@ -23,6 +30,8 @@ let clock: FixedClock
 let filed: NewIssueInput[]
 let typed: { terminal: string; text: string; force: boolean }[]
 let typing: () => Result<'typed' | 'busy'>
+/** set by a test that types through the real adapter */
+let deliver: Terminals['type'] | undefined
 let send: ReturnType<typeof marksSend>
 let refusing: boolean
 
@@ -46,6 +55,7 @@ beforeEach(async () => {
   typed = []
   typing = () => ok('typed')
   refusing = false
+  deliver = undefined
   const issues = new Map<string, IssueId>()
   send = marksSend({
     uow: composeUow(db.sql),
@@ -64,7 +74,7 @@ beforeEach(async () => {
     },
     type: async (input) => {
       typed.push({ terminal: input.terminal, text: input.text, force: input.force })
-      return typing()
+      return deliver ? deliver(input) : typing()
     },
   })
 })
@@ -194,6 +204,49 @@ describe('a Send with a hold', () => {
     expect(filed).toEqual([])
     for (const mark of [one, two])
       expect(must(await store.get(must(mark).n))).toMatchObject({ holder: 'terminal-1', issueId: null })
+  })
+
+  test('a session the owner started in a shell holds: the mark has a holder and no Issue', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'held-shell-'))
+    try {
+      const calls = join(dir, 'calls.jsonl')
+      const fake = resolve(import.meta.dir, '../../../../tests/scenarios/fakes/hc.ts')
+      writeFileSync(
+        join(dir, 'hc'),
+        `#!/bin/sh\nFACTORY_FAKE_LOG='${calls}' exec '${process.execPath}' '${fake}' "$@"\n`,
+      )
+      chmodSync(join(dir, 'hc'), 0o755)
+      await withState(statePathOf(calls), (state) => {
+        state.terminals.t14 = {
+          address: 't14',
+          labels: {},
+          state: 'live',
+          status: { state: 'idle', app: 'claude-code' },
+          reported: true,
+          turn: 1,
+          exit_code: null,
+          argv: ['/bin/zsh', '-l'],
+          cwd: dir,
+          env: {},
+          name: 'plan',
+          screen: '',
+          sent: [],
+        }
+      })
+      const hc = new HcTerminals({
+        bin: join(dir, 'hc'),
+        programs: [claudeCode({ accountsFile: join(dir, 'none.json'), home: dir })],
+      })
+      deliver = (input) => hc.type(input)
+      await store.hold({ repo: REPO, terminal: 't14', at: T0 })
+      const [mark] = await draftsOn('/imprint', 'make it smaller')
+      expect(value(await submit('/imprint'))).toMatchObject({ routed: 'holder', issue: null })
+      expect(must(await store.get(must(mark).n))).toMatchObject({ holder: 't14', issueId: null })
+      expect(filed).toEqual([])
+      expect(readState(statePathOf(calls)).terminals.t14?.sent).toHaveLength(1)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   test('a terminal that is gone ends the hold and the Issue is filed', async () => {

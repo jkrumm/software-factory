@@ -1,6 +1,7 @@
 import {
   ErrorBody,
   HoldBody,
+  MarkHolderView,
   MarkHoldView,
   MarkList,
   MarkListQuery,
@@ -35,6 +36,8 @@ function refused(error: MarkVerbError | PortError): Response {
       return failure(409, `${markId(error.n)} is closed: the page was told its answer`, 'refused')
     case 'attempt':
       return failure(422, error.detail, 'invalid_request')
+    case 'deaf':
+      return failure(422, `no hold: ${error.detail}`, 'invalid_request')
     default:
       return failure(503, error.detail, 'unavailable')
   }
@@ -53,6 +56,12 @@ function numberOf(id: string): number | null {
 
 const noMark = (id: string): Response => failure(404, `no mark ${id}`, 'not_found')
 const Id = z.object({ id: z.string() })
+const holdView = (hold: { repo: string; terminal: string; since: Date; expiresAt: Date }) => ({
+  repo: hold.repo,
+  terminal: hold.terminal,
+  since: hold.since.toISOString(),
+  expiresAt: hold.expiresAt.toISOString(),
+})
 
 /** The `factory mark` verbs over HTTP; unbound (the OpenAPI document alone), the routes answer 503. */
 export const markVerbRoutes = (marks: MarksVerbs | undefined) =>
@@ -119,19 +128,27 @@ export const markVerbRoutes = (marks: MarksVerbs | undefined) =>
         },
       },
     )
-    .post(
+    .get(
       '/marks/holds',
-      ({ body }) =>
+      ({ query }) =>
         marks
-          ? answer(marks.hold(body), (hold) =>
-              MarkHoldView.parse({
-                repo: hold.repo,
-                terminal: hold.terminal,
-                since: hold.since.toISOString(),
-                expiresAt: hold.expiresAt.toISOString(),
-              }),
+          ? answer(marks.holder(query.repo), ({ hold, unreachable }) =>
+              MarkHolderView.parse({ hold: hold && holdView(hold), unreachable }),
             )
           : unwired(),
+      {
+        query: ReleaseBody,
+        response: { 200: MarkHolderView, ...errorResponses(422, 503) },
+        detail: {
+          operationId: 'mark.holder',
+          summary: "a repo's live hold on marks and whether a note would reach its terminal",
+          'x-cli': { hidden: true },
+        },
+      },
+    )
+    .post(
+      '/marks/holds',
+      ({ body }) => (marks ? answer(marks.hold(body), (hold) => MarkHoldView.parse(holdView(hold))) : unwired()),
       {
         body: HoldBody,
         response: { 200: MarkHoldView, ...errorResponses(422, 503) },

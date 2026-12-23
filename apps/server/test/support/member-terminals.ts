@@ -39,6 +39,7 @@ export function fakeTerminals() {
       if (answer.ok && answer.value === 'typed') fake.typed.push(input.text)
       return answer
     },
+    hears: async () => ok(undefined),
     put: async (input: { name: string }) => ok(`/beside/${input.name}`),
     nameTab: async () => {},
     holdsDraft: async () => ok(false),

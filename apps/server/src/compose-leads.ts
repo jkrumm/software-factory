@@ -90,6 +90,8 @@ export interface LeadsComposition {
   tick(signal?: AbortSignal): Promise<Result<TickAnswer, PortError>>
   /** types text into a terminal (the note a planning session that holds a repo's marks is sent) */
   type: LeadDeps['terminals']['type']
+  /** whether an agent in a terminal would hear typed text (a hold on marks asks before it answers held) */
+  hears: LeadDeps['terminals']['hears']
   /** whether a lead's terminal holds text in its input box that was never submitted (the steward's idle rule) */
   holdsDraft(lead: string): Promise<Result<boolean, PortError>>
   /** whether the background work a lead's last turn listed is gone without waking it (the steward's idle rule) */
@@ -246,6 +248,7 @@ export function composeLeads(input: {
     },
     tick,
     type: (typing) => deps.terminals.type(typing),
+    hears: (terminal) => deps.terminals.hears(terminal),
     holdsDraft: (lead) => deps.terminals.holdsDraft(lead),
     backgroundEnded: (lead) => backgroundEnded(deps, lead),
     /** One pass over the transcript archive (retention, compression, finished projects), for the boot: finalize runs its own. */

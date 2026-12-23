@@ -341,3 +341,41 @@ describe('an owner plan session on an API error', () => {
     expect(sent('tdraft')).toEqual([])
   })
 })
+
+describe('a session the owner started by hand', () => {
+  async function shell(name: string, status: { state: string; app?: string } | null): Promise<void> {
+    await withState(statePath, (state) => {
+      state.terminals[name] = {
+        address: name,
+        labels: {},
+        state: 'live',
+        status,
+        reported: status !== null,
+        turn: 0,
+        exit_code: null,
+        argv: ['/bin/zsh', '-l'],
+        cwd: dir,
+        env: {},
+        name: `own-${name}`,
+        screen: '',
+        sent: [],
+      }
+    })
+  }
+
+  test('a shell with Claude Code running in it gets the note, one whose Claude ended or never ran gets nothing', async () => {
+    await shell('trun', { state: 'idle', app: 'claude-code' })
+    await shell('tended', null)
+    await shell('tother', { state: 'idle' })
+    const hc = terminals()
+    expect(await hc.hears('trun')).toEqual(ok(undefined))
+    expect(await hc.type({ terminal: 'trun', text: 'a note', force: true })).toEqual(ok('typed'))
+    for (const name of ['tended', 'tother']) {
+      const typed = await hc.type({ terminal: name, text: 'a note', force: true })
+      expect(!typed.ok && typed.error.detail).toBe(`${name} runs /bin/zsh, not the agent; nothing was typed`)
+      expect((await hc.hears(name)).ok).toBe(false)
+      expect(readState(statePath).terminals[name]?.sent).toEqual([])
+    }
+    expect(readState(statePath).terminals.trun?.sent).toEqual(['a note'])
+  })
+})
