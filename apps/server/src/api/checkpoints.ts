@@ -895,7 +895,7 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
         detail: {
           operationId: 'errand.check',
           summary:
-            "run the Errand's check now instead of at the desk pass: exit 0 keeps it, exit 1..125 closes it and ends the wait if the check has exited 0 before",
+            "run the Errand's check now instead of at the desk pass: exit 0 keeps it, exit 1..125 closes it and ends the wait if the check has exited 0 before (a reachability probe: passing closes it)",
         },
       },
     )

@@ -9,6 +9,7 @@ import {
   SPEC_VISIBLE_MAX,
   statedAcceptance,
 } from '@software-factory/contract'
+import { noticeLine } from './exit.ts'
 import { commandLine, shellWord } from './fix.ts'
 import type { FixContext, OperationExtension } from './operation.ts'
 import {
@@ -42,6 +43,17 @@ import {
 } from './plain-forms.ts'
 
 const POINTER = 'factory issue schema'
+
+/** A done the server answered without closing the Errand: what a command reported, or a delegate's word, against its check. */
+function keptOpenNotice(data: unknown): string {
+  const { errand } = data as { errand: { id: string; doneAt: string | null; checkNote?: string | null } }
+  if (errand.doneAt !== null) return ''
+  return noticeLine({
+    kind: 'correction',
+    message: `${errand.id} is still open: ${errand.checkNote ?? 'the run it was closed with did not succeed'}. The owner's plain done, with no --run, closes it whatever its check says`,
+    fix: `factory errand done ${errand.id} --outcome done`,
+  })
+}
 
 const READY_HELP =
   'The ready Issues in queue order, narrowed by --plan <project>/<plan>, --repo or --product. --explain adds every other open Issue under its root: the most stuck of the nodes down its open waits that wait on nothing and of the gates and holds on the way, classed work (running or ready), gate (its kind and next check), owner (an owner gate, Decision, Spec or Errand), held (a broken edge, a stall, a cycle) or stranded (a drain, a paused or shelved plan), and the critical path.'
@@ -248,8 +260,8 @@ const errandHelp = [
   "A step on the owner's MacBook that needs him (a sudo prompt, a Touch ID, a click in a dialog): `--cmd '<the command he runs>' --host macbook`. The factory pushes it to the MacBook as a dialog as soon as it reaches him, one at a time, and the answer closes the Errand. The dialog has no terminal: `ssh -t` and `sudo` without `-S` are refused (pipe the password into `sudo -S`). Never queue an `ask-human.sh` request beside an Errand: an Errand with no command beside your queued request is refused.",
   "The Errand's need is set from its shape, not from your wording: a command addressed to the mini (`ssh <the mini's alias> '...'`) or the deploy gate's release is an `approval` (Needs you shows an Approve button, the server runs it, no MacBook dialog); a secret word (1Password, a biometric, sudo) is a `secret`; another MacBook command with no secret is a `place` (shown to copy; a dialog only on his button); the rest is `hands`. An open Errand with the same command or check, or the same one-line `summary`, or (with no command) the same URL with a path in the `detail`, or the same `needKey` (your own short lowercase name for the need, e.g. `census-ua-contact`, a field of the `--body` JSON), in any repo, as yours is joined: you wait on that one, he is paged once, and you hear the one answer. State a `needKey` when the same need may be worded differently by another Issue. An Errand reaches him only when he can do it at that moment: one whose words name a next build, a release, a time or a notification he is to tap that has not come is refused (or turned back by the screen): defer the Issue until it has happened, then raise it. A command that came back unsuccessful twice ends the Errand with a note: raise it again with a corrected command and a new `--call` id. A secret or hands Errand with no command is refused unless --host is portal or iphone.",
   'Raise the Errand as the last step of a turn and end the turn: `ship`, `defer` and `close` are taken again after the note that it is done.',
-  'The Errand\'s `--cmd` must be idempotent (look before create): the owner clicks Run, and a second click repeats it. A command that ran and exited 0 is never pushed again; if its check still says needed, the Errand is turned back to its lead with the check\'s output. The `--check` exits 0 only on positive evidence that the step is missing, never `! <cmd>`: that reads any error (a duplicate, a timeout, a missing tool) as "needed".',
-  "A `--check` runs on the mini, where the factory runs: a check about the MacBook cannot see it, so on a MacBook step leave `--check` off, unless it is exactly one of the MacBook's fixed read-only reports (`mount | grep smbfs`, `ntfy-mac update --check`), which runs there through the gate with its own exit; a new report is a row of dotfiles `config/macbook-reports.tsv` (a signal on dotfiles). The `--check` runs once at the raise; if it does not exit 0 then, the answer says so under `check`: close that Errand as not_needed and raise it again with a working check under a new `--call`. An Errand with a `--check` closes itself when the check exits 1..125 after it has once exited 0 (at the owner's return or every 6 hours); one that never exited 0 never closes it. `factory errand check <id>` runs it now, and `factory issue show` lists `errands` with when it last ran and runs next.",
+  'The Errand\'s `--cmd` must be idempotent (look before create): the owner clicks Run, and a second click repeats it. A command that ran and exited 0 is never pushed again; if its check still says needed, the Errand is turned back to its lead with the check\'s output (a reachability probe is not: it stays open until it passes). The `--check` exits 0 only on positive evidence that the step is missing, never `! <cmd>`: that reads any error (a duplicate, a timeout, a missing tool) as "needed".',
+  "A `--check` runs on the mini, where the factory runs: a check about the MacBook cannot see it, so on a MacBook step leave `--check` off, unless it is exactly one of the MacBook's fixed read-only reports (`mount | grep smbfs`, `ntfy-mac update --check`), which runs there through the gate with its own exit; a new report is a row of dotfiles `config/macbook-reports.tsv` (a signal on dotfiles). The `--check` runs once at the raise; if it does not exit 0 then (a reachability probe: if it already passes or cannot run), the answer says so under `check`: close that Errand as not_needed and raise it again with a working check under a new `--call`. An Errand with a `--check` closes itself when the check exits 1..125 after it has once exited 0 (at the owner's return or every 6 hours); one that never exited 0 never closes it. A bare reachability probe (`ssh <host> true`, `ssh <host> 'echo ok'`, `ping -c 1 <host>`, `nc -z <host> <port>`; nothing chained or negated) is the one check read the other way: it closes the Errand once it passes, which is the check for waking a host. `factory errand check <id>` runs it now, and `factory issue show` lists `errands` with when it last ran and runs next.",
 ].join('\n')
 
 const htmlHelp =
@@ -312,8 +324,9 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'errand.approve': {
     help: "The owner's yes on an `approval` Errand: an Errand whose command runs on the mini and asks only for his yes (the deploy gate's release of a colleague's commit is the example). The server runs the command itself, with its secrets left out, and records what it came to like a pushed run: exit 0 goes through his done, so the Errand's check decides whether it closes; a failure leaves it open, and the second failure ends it with a note that the command must be corrected. Answers at once (`started`); read the outcome on the Errand. The orchestrator gives it when the owner tells it to (recorded as relayed by it); an agent's token is refused. Needs you shows the same command with an Approve button.",
   },
+  'errand.done': { notice: keptOpenNotice },
   'errand.check': {
-    help: "Runs the Errand's own check now (the shell command given to `errand raise --check`) instead of waiting for the desk pass. Exit 1..125 of a check that has exited 0 before closes the Errand and ends the Issue's wait (you hear it as a note); exit 0 keeps it (`outcome: needed`); a check that could not run says why (`unrunnable`), and one whose command was not found, or that exits non-zero having never exited 0, is `broken` (its exit says nothing; the owner's done still closes the Errand). An Errand with no check answers `no_check`; one closed already answers `already_closed`.",
+    help: "Runs the Errand's own check now (the shell command given to `errand raise --check`) instead of waiting for the desk pass. Exit 1..125 of a check that has exited 0 before closes the Errand and ends the Issue's wait (you hear it as a note); exit 0 keeps it (`outcome: needed`); a bare reachability probe is read the other way (passing closes it); a check that could not run says why (`unrunnable`), and one whose command was not found, or that exits non-zero having never exited 0, is `broken` (its exit says nothing; the owner's done still closes the Errand). An Errand with no check answers `no_check`; one closed already answers `already_closed`.",
   },
   'issue.list': { plain: issueListPlain, narrow: '--repo or --limit' },
   'read.flow': { plain: flowPlain, narrow: '--repo' },

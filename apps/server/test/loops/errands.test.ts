@@ -422,24 +422,35 @@ describe('done', () => {
     expect(result.errand).toMatchObject({ closedKind: 'done', closedBy: 'owner' })
   })
 
-  test('done with a check that still says needed leaves it open and says why; the hourly pass keeps the note', async () => {
+  test('a report of a command keeps it open against its check; the owner’s own done closes it and says so', async () => {
     const made = await request({ text: 'Remove the sudoers file', check: 'test ! -f /etc/sudoers.d/x' })
     checks['test ! -f /etc/sudoers.d/x'] = { exit: 0, timedOut: false, output: '' }
-    const result = await done(made.errand.id, { note: 'clicked by mistake' })
-    expect(result.errand).toMatchObject({
+    const reported = await done(made.errand.id, { run: { status: 'done', exit: 0 } })
+    expect(reported.errand).toMatchObject({
       doneAt: null,
       checkNote: 'marked done but the check says still needed',
     })
-    // once at the request's intake, once at his done
+    // once at the request's intake, once at the report
     expect(checkCalls).toEqual(['test ! -f /etc/sudoers.d/x', 'test ! -f /etc/sudoers.d/x'])
     expect(needsModel(await readNeeds(db.sql, clock.now()), { redact: false }).items).toMatchObject([
-      { id: made.errand.id, tried: 'marked done but the check says still needed' },
+      { id: made.errand.id, tried: 'tried, ran (exit 0) and its check still says it is needed' },
     ])
     await pass()
     expect((await errandRow(made.errand.id))?.check_note).toBe('marked done but the check says still needed')
-    // once the check agrees, done closes it
-    checks['test ! -f /etc/sudoers.d/x'] = { exit: 1, timedOut: false, output: '' }
-    expect((await done(made.errand.id, { note: 'removed it' })).errand).toMatchObject({ closedKind: 'done' })
+    const closed = await done(made.errand.id, { note: 'removed it' })
+    expect(closed.errand).toMatchObject({ closedKind: 'done', closedBy: 'owner' })
+    expect(closed.errand.doneNote).toBe('removed it · its check still says the step is needed: its check exited 0')
+  })
+
+  test('a wake-the-host probe keeps the request while the host is silent and closes it once it answers', async () => {
+    const probe = "ssh -o ConnectTimeout=10 devbox 'echo ok'"
+    checks[probe] = { exit: 255, timedOut: false, output: 'ssh: connect to host devbox port 22: Operation timed out' }
+    const made = await request({ text: 'Wake the devbox: open its lid', check: probe })
+    await pass()
+    expect((await errandRow(made.errand.id))?.done_at).toBeNull()
+    checks[probe] = { exit: 0, timedOut: false, output: 'ok' }
+    await pass()
+    expect(await errandRow(made.errand.id)).toMatchObject({ closed_kind: 'not_needed', closed_by: 'check' })
   })
 
   test('done with a check that exits 1 closes it and keeps the check’s head and tail in the note', async () => {

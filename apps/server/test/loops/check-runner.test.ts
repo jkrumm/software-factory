@@ -6,7 +6,7 @@ import { checkVerdict } from '../../src/domains/errands/request.ts'
 
 /** The real shell: what a check's exit and output come to. Short commands only. */
 const runner = shellCheckRunner(undefined, 5_000)
-const verdictOf = async (command: string) => checkVerdict(await runner.run(command), true)
+const verdictOf = async (command: string) => checkVerdict(await runner.run(command), true, 'x')
 
 test('exit 0 is needed, exit 1 not needed, with stderr folded into the output', async () => {
   expect(await runner.run('true')).toMatchObject({ exit: 0, timedOut: false })
@@ -15,7 +15,7 @@ test('exit 0 is needed, exit 1 not needed, with stderr folded into the output', 
   expect(failed.exit).toBe(1)
   expect(failed.output).toContain('out')
   expect(failed.output).toContain('err')
-  expect(checkVerdict(failed, true)).toBe('not_needed')
+  expect(checkVerdict(failed, true, 'x')).toBe('not_needed')
 })
 
 test('a trailing comment does not break the check, and one that does not parse never closes a request', async () => {
@@ -31,7 +31,7 @@ test('a credential the command prints does not leave the runner', async () => {
 test('a missing command is a broken check, and a timeout says nothing about the need', async () => {
   expect(await verdictOf('a-command-that-does-not-exist-967')).toBe('broken')
   const slow = shellCheckRunner(undefined, 300)
-  expect(checkVerdict(await slow.run('sleep 5'), true)).toBe('unrunnable')
+  expect(checkVerdict(await slow.run('sleep 5'), true, 'x')).toBe('unrunnable')
 })
 
 test('a huge output keeps both its ends, and what is quoted of it is its first and last lines', async () => {
@@ -55,7 +55,7 @@ test.skipIf(!hasSysctl)(
     try {
       const run = await shellCheckRunner(undefined, 5_000).run('command -v sysctl')
       expect(run.output).toMatch(/\/sysctl$/)
-      expect(checkVerdict(run, true)).toBe('needed')
+      expect(checkVerdict(run, true, 'x')).toBe('needed')
     } finally {
       process.env.PATH = before
     }
@@ -64,9 +64,9 @@ test.skipIf(!hasSysctl)(
 
 test('a not-found line in the output of a check that exited 0 or 1 is a broken check, never "still needed"', () => {
   // `[ "$(sysctl -n kern.maxvnodes)" != 526336 ]` with no sysctl on the PATH: an empty string, exit 0
-  expect(checkVerdict({ exit: 0, timedOut: false, output: 'sh: sysctl: command not found' }, true)).toBe('broken')
-  expect(checkVerdict({ exit: 1, timedOut: false, output: 'sh: 1: sysctl: not found' }, true)).toBe('broken')
-  expect(checkVerdict({ exit: 0, timedOut: false, output: 'all accessories respond' }, true)).toBe('needed')
+  expect(checkVerdict({ exit: 0, timedOut: false, output: 'sh: sysctl: command not found' }, true, 'x')).toBe('broken')
+  expect(checkVerdict({ exit: 1, timedOut: false, output: 'sh: 1: sysctl: not found' }, true, 'x')).toBe('broken')
+  expect(checkVerdict({ exit: 0, timedOut: false, output: 'all accessories respond' }, true, 'x')).toBe('needed')
   expect(checkPath('/usr/bin:/bin')).toBe('/usr/bin:/bin:/usr/sbin:/sbin')
   expect(checkPath('/usr/bin:/usr/sbin')).toBe('/usr/bin:/usr/sbin:/sbin')
 })

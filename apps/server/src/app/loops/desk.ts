@@ -13,6 +13,7 @@ import {
 } from '../../domains/errands/desk.ts'
 import type { ErrandId } from '../../domains/errands/errand.ts'
 import type { CheckRun } from '../../domains/errands/request.ts'
+import { isReachabilityProbe } from '../../domains/errands/request.ts'
 import { exitedNote } from '../../kernel/run.ts'
 import { MAX_RUN_TRIES } from '../../domains/errands/need.ts'
 import type { DeskStore, ErrandRecord, PushPort, SyncPort } from '../../domains/errands/ports.ts'
@@ -180,7 +181,8 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
     // its command ran and exited 0, and the check this pass just ran still says the step is needed: it is not pushed again,
     // and whoever raised it is told once with what the check printed
     const seen = stillNeeded.get(errand.id)
-    if (errand.runStatus === 'done' && seen) {
+    // a wake probe that does not answer yet after its command ran is a host still coming up, not a command that did nothing
+    if (errand.runStatus === 'done' && seen && !isReachabilityProbe(errand.checkCommand ?? '')) {
       const back = await turnBackRan(checkpoints, errand.id, exitedNote(seen.exit, seen.output))
       if (!back.ok) pass.problems.push(`${errand.id}: ${JSON.stringify(back.error)}`.slice(0, 300))
       else if (back.value) {
