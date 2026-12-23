@@ -30,6 +30,7 @@ interface EventRow {
   version: number
   payload: unknown
   state: string
+  checkpoint: string | null
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -96,7 +97,7 @@ export async function readLeadSeats(
   const seats = new Map<string, LeadSeat>()
   if (ids.length === 0) return seats
   const rows: EventRow[] = await sql`
-    SELECT DISTINCT ON (e.issue_id, e.kind) e.issue_id, e.kind, e.version, e.payload, i.state
+    SELECT DISTINCT ON (e.issue_id, e.kind) e.issue_id, e.kind, e.version, e.payload, i.state, i.checkpoint
     FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
     WHERE e.issue_id IN ${sql(ids)} AND e.result = 'applied' AND e.kind IN ('filed', 'seated', 'admitted', 'lead_started', 'moved_up')
     ORDER BY e.issue_id, e.kind, e.version DESC`
@@ -151,7 +152,7 @@ export async function readLeadSeats(
         ? light?.rule({
             kind: row.settled_kind ?? (typeof fields.kind === 'string' ? fields.kind : 'feature'),
             size,
-            gate: fields.checkpoint === 'gate',
+            gate: byIssue.get(id)?.get('filed')?.checkpoint === 'gate',
             hygieneKey: row.hygiene_key,
             unroutedMonitor: row.unrouted,
             movedUp: row.moved_up,

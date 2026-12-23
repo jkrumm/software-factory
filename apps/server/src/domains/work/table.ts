@@ -217,8 +217,8 @@ const noteWatching = (ctx: Ctx<'noted'>): Cell => ({
 const changing =
   (cell: (ctx: Ctx<'amended'>) => Cell) =>
   (ctx: Ctx<'amended'>): Cell => {
-    const { changed, body, title } = ctx.event.payload
-    return changed.length === 0 && body === undefined && title === undefined
+    const { changed, body, title, checkpoint } = ctx.event.payload
+    return changed.length === 0 && body === undefined && title === undefined && checkpoint === undefined
       ? ignore('nothing changed: the facts read so already')
       : cell(ctx)
   }

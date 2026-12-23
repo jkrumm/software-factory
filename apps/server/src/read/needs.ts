@@ -292,7 +292,7 @@ async function readYoursRows(sql: SQL): Promise<{
     SELECT i.id AS issue_id, i.repo, e.wait->'holds'->>'id' AS artifact_id, a.title, a.kind,
       e.wait->'holds'->>'summary' AS summary, e.at,
       (SELECT f.payload->>'origin' FROM factory.issue_events f WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1) AS origin,
-      EXISTS (SELECT 1 FROM factory.issue_events g WHERE g.issue_id = i.id AND g.kind = 'filed' AND g.version = 1 AND g.payload->>'checkpoint' = 'gate') AS gate
+      COALESCE(i.checkpoint = 'gate', false) AS gate
     FROM factory.issues i
     JOIN LATERAL (
       SELECT x.wait, x.at FROM factory.issue_events x

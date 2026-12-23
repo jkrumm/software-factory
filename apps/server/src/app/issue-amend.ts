@@ -99,6 +99,7 @@ async function amendIn(
     filer?: Filer | undefined
     title?: string | undefined
     planNote?: string | undefined
+    checkpoint?: 'gate' | undefined
   },
 ): Promise<Result<Recorded, IssueWriteError>> {
   const history = await work.history(input.issueId)
@@ -121,6 +122,7 @@ async function amendIn(
         ...(input.filer ? { filer: input.filer } : {}),
         ...(input.title === undefined ? {} : { title: input.title }),
         ...(input.planNote === undefined ? {} : { planNote: input.planNote }),
+        ...(input.checkpoint === undefined ? {} : { checkpoint: input.checkpoint }),
       },
       actor: input.actor,
     },
@@ -139,6 +141,7 @@ export function amendFromPlan(
     set: Fact[]
     title?: string | undefined
     planNote?: string | undefined
+    checkpoint?: 'gate' | undefined
   },
 ): Promise<Result<Recorded, IssueWriteError>> {
   const { set, ...rest } = input

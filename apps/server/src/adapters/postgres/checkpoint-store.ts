@@ -782,9 +782,8 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
               AND e.payload->>'checkpoint' = 'spec'
           ) AS triaged,
           EXISTS (
-            SELECT 1 FROM factory.issue_events e
-            WHERE e.issue_id = ${artifact.issueId} AND e.kind = 'filed' AND e.result = 'applied'
-              AND e.payload->>'checkpoint' = 'gate'
+            SELECT 1 FROM factory.issues gi
+            WHERE gi.id = ${artifact.issueId} AND gi.checkpoint = 'gate'
           ) AS gate`
       const facts = z.object({ replan: z.boolean(), triaged: z.boolean(), gate: z.boolean() }).parse(origin)
       const gateRows = await replanGateRows(tx, artifact.issueId)
@@ -874,9 +873,8 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
             SELECT 1 FROM factory.spec_paths s WHERE s.artifact_id = a.id AND s.revision = r.n AND s.outcome = 'settled')
           -- an owner gate waits for his own verdict: no default after the hours (it is looked at only once it is closed)
           AND NOT EXISTS (
-            SELECT 1 FROM factory.issues gi JOIN factory.issue_events ge ON ge.issue_id = gi.id
-            WHERE gi.id = a.issue_id AND gi.state <> 'closed'
-              AND ge.kind = 'filed' AND ge.version = 1 AND ge.payload->>'checkpoint' = 'gate')
+            SELECT 1 FROM factory.issues gi
+            WHERE gi.id = a.issue_id AND gi.state <> 'closed' AND gi.checkpoint = 'gate')
         ORDER BY r.created_at, a.id LIMIT ${limit}`
       return rows.map((raw) => {
         const row = StaleReviewRow.parse(raw)

@@ -1325,6 +1325,31 @@ describe('a row file changed after its Issue was filed', () => {
     expect([...gates]).toEqual([{ outcome: 'no', default_answer: 'no', answers: [{ answer: 'no', does: 'it waits' }] }])
   })
 
+  test('a gate a row gains reaches its unstarted Issue once; a gate it loses is named and not carried; a started lead keeps its filed gate', async () => {
+    await start({ a: rowFile('A'), b: rowFile('B') })
+    const a = await filedIssue('app', 'a')
+    const b = await filedIssue('app', 'b')
+    const checkpointOf = async (issue: IssueId) =>
+      (await world.db.sql`SELECT checkpoint FROM factory.issues WHERE id = ${issue}`)[0]?.checkpoint
+    const gained = await land('c2', { a: rowFile('A', 'checkpoint: gate'), b: rowFile('B') })
+    expect(gained.errors).toEqual([])
+    expect(await checkpointOf(a)).toBe('gate')
+    expect((await events(a, 'amended')).map((e) => e.payload.checkpoint)).toEqual(['gate'])
+    expect(value(await planningPass(world.deps)).errors).toEqual([])
+    expect((await events(a, 'amended')).length).toBe(1)
+    const lowered = await land('c3', { a: rowFile('A'), b: rowFile('B') })
+    expect(lowered.errors).toEqual([
+      `app:a: the gate was taken off in c3, not carried over: ${a} keeps the gate it was filed with`,
+    ])
+    expect(await checkpointOf(a)).toBe('gate')
+    expect((await events(a, 'amended')).length).toBe(1)
+    await lead(b)
+    const started = await land('c4', { a: rowFile('A'), b: rowFile('B', 'checkpoint: gate') })
+    expect(started.errors).toEqual([`app:b: its lead has started, so the changed checkpoint of ${b} are ignored`])
+    expect(await checkpointOf(b)).toBeNull()
+    expect(await events(b, 'amended')).toEqual([])
+  })
+
   test('a changed seat that names no role warns and leaves the rest of the sync alone', async () => {
     await start({ a: rowFile('A') })
     const a = await filedIssue('app', 'a')
