@@ -385,6 +385,33 @@ describe('the Apple build is one exclusive group', () => {
     )
     expect(after.view.granted).toBe(true)
   })
+
+  test('an Apple step holds the host lock while it asks, so the load holds it nowhere; memory, swap and a second one still do', () => {
+    const busy: SlotFit = {
+      peakMib: 2_048,
+      freeMib: 20_480,
+      growthMib: 0,
+      max: 8,
+      loadOk: false,
+      loadTripped: true,
+      load: 80,
+      extraLoad: 36,
+      headroomMib: 2_621,
+    }
+    const ask = (name: string, rows: SlotRow[], over: Partial<SlotFit> = {}) =>
+      touchSlots(rows, { id: name, name, slots: 2, runMs: 1_800_000, fit: { ...busy, ...over } }, T).view
+    const full = [holder('unit1', 1), holder('unit2', 2)]
+    expect(ask('basalt-ui unit', full)).toMatchObject({ granted: false })
+    expect(ask('iris-apple', full).granted).toBe(true)
+    const justOne = [{ ...holder('unit1', 1), grantedAt: T }]
+    // below the base while the tripwire holds, and on a load just under it with fresh steps not read yet
+    expect(ask('basalt-ui unit', justOne).granted).toBe(false)
+    expect(ask('iris-apple', justOne).granted).toBe(true)
+    expect(ask('iris-apple', full, { loadOk: true, loadTripped: false, load: 36.1 }).granted).toBe(true)
+    expect(ask('iris-apple', full, { freeMib: 3_000 }).why).toContain('waiting for memory')
+    expect(ask('iris-apple', full, { swapGrowing: true }).why).toContain('swap in use is growing')
+    expect(ask('iris-apple', [...full, holder('shutterflow-apple', 3)]).why).toContain('an exclusive apple step')
+  })
 })
 
 describe('the line is ordered for throughput', () => {

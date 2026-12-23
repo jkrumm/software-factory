@@ -243,6 +243,9 @@ function decide(
       why: `an exclusive ${group} step holds a slot: one at a time, whichever repo runs it`,
     }
   if (holders === 0) return { grant: true }
+  // An exclusive step already holds its host lock when it asks (`scripts/apple-slot`), so a wait here stops every build behind
+  // that lock too. It is one step, and memory, swap and the cores fit still hold it (NL84).
+  const loadGated = group === null
   if (fit.swapGrowing)
     return {
       grant: false,
@@ -261,14 +264,14 @@ function decide(
     kind: 'memory',
     why: `waiting for memory: needs ${gib(peakMib ?? 0)} (${PEAK_SOURCE[step.peakFrom]}), ${gib(Math.max(0, (freeMib ?? 0) - fit.growthMib))} free after ${gib(fit.growthMib)} the running steps still grow${room === 0 ? ', no headroom for a base slot' : `, headroom ${gib(room)}`}`,
   })
-  if (holders < base && fit.loadTripped && taken.recent > 0)
+  if (loadGated && holders < base && fit.loadTripped && taken.recent > 0)
     return {
       grant: false,
       kind: 'load',
       why: `${fit.loadWhy ?? 'load is too high'}: one new step every ${TRIPPED_STEP_MS / 60_000} minutes until it settles`,
     }
   if (holders < base) return !known || fits ? { grant: true } : memory()
-  if (!fit.loadOk) {
+  if (loadGated && !fit.loadOk) {
     const over =
       fit.loadWhy ??
       (fit.load != null && fit.extraLoad !== undefined
@@ -279,7 +282,7 @@ function decide(
   // The load of a step shows a minute after its grant, so a whole line let in on one low reading arrives at once: on
   // 7 December 2026 six steps went within 3 s of the tripwire clearing and the load ran from 8 to 109.
   const { load, extraLoad } = fit
-  if (load != null && extraLoad !== undefined && load + taken.fresh * FRESH_STEP_LOAD > extraLoad) {
+  if (loadGated && load != null && extraLoad !== undefined && load + taken.fresh * FRESH_STEP_LOAD > extraLoad) {
     // no load figure in the words: the caller prints a line whenever they change
     const unread =
       taken.fresh === 0

@@ -847,3 +847,10 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   HEAD, so a land killed there never leaves another lead's commits on the branch. Cost: a default branch whose own run is spared by the
   pull request's green run (`scripts/ci-proven.ts`) runs in full after such a merge, as after NL66's. Revert: the land commits (the
   dropped check of `merge_windows.ci` stays dropped). Count after a day: held minutes and hours waited per repo against the figures above.
+- **NL84 The load gates never hold an Apple step (2026-12-23).** An Apple build takes the host's one Apple lock first and asks for a
+  slot second, so a refusal idles every build behind the lock. In the 24 hours to 05:30Z the steps named `-apple` ran 502 minutes and
+  held the lock 411 more waiting for a slot, 393 of them for the load; basalt-native-lab, with 15 leads, landed one change in 87
+  minutes. They take 0.7 cores on average. Now neither the tripwire nor the load of the instant refuses an exclusive step. Memory, swap,
+  the cores fit and one at a time still do. Not chosen: asking for the slot first, which parks a slot for each waiting build
+  (NL82), and a second lock, because the simulators and the keychain are the host's. Cost: one more step at a load over 36. Revert: the one
+  commit. Count after a day: the `load` share of `-apple` steps in `factory.slot_waits` and landings an hour in basalt-native-lab.
