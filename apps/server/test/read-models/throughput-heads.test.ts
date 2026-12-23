@@ -151,16 +151,31 @@ describe('a head whose run was run again', () => {
     await sql`DELETE FROM factory.ci_runs WHERE repo = 'rerun'`
   })
 
-  test('spans the newest attempt of each run, not the failed one before it', async () => {
-    const attempt = (n: number, start: string, end: string, conclusion: string) =>
+  test('a head is timed by its first attempt; a rerun 20 hours later is one rerun, not part of the head', async () => {
+    const attempt = (n: number, start: string, end: string, conclusion: string, day: string) =>
       sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at, finished_at, conclusion)
-        VALUES ('rerun', 777, 'CI', 'pull_request', 'b', 'sha777', ${n}, ${t(start)}, ${t(start)}, ${t(end)}, ${conclusion})`
-    await attempt(1, '05:00:00', '05:30:00', 'failure')
-    await attempt(2, '06:00:00', '06:10:00', 'success')
+        VALUES ('rerun', 777, 'CI', 'pull_request', 'b', 'sha777', ${n}, ${t(start, day)}, ${t(start, day)}, ${t(end, day)}, ${conclusion})`
+    await attempt(1, '14:00:00', '14:30:00', 'failure', '11-06')
+    // 20 hours after the first attempt started, and it ran 10 minutes
+    await attempt(2, '10:00:00', '10:10:00', 'success', '11-07')
     try {
       const { ci } = projectOf(await read(), 'rerun')
       expect(ci.heads).toBe(1)
-      expect(ci.headP50Minutes).toBeCloseTo(10, 6)
+      expect(ci.headP50Minutes).toBeCloseTo(30, 6)
+      expect(ci.reruns).toBe(1)
+    } finally {
+      await sql`DELETE FROM factory.ci_runs WHERE repo = 'rerun'`
+    }
+  })
+
+  test('a head whose first attempt the ledger never stored is left out; its rerun is not its time', async () => {
+    await sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at, finished_at, conclusion)
+      VALUES ('rerun', 778, 'CI', 'pull_request', 'b', 'sha778', 2, ${t('10:00:00', '11-07')}, ${t('10:00:00', '11-07')}, ${t('10:10:00', '11-07')}, 'success')`
+    try {
+      const { ci } = projectOf(await read(), 'rerun')
+      expect(ci.heads).toBe(0)
+      expect(ci.headP50Minutes).toBeNull()
+      expect(ci.reruns).toBe(1)
     } finally {
       await sql`DELETE FROM factory.ci_runs WHERE repo = 'rerun'`
     }
