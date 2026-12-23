@@ -309,6 +309,13 @@ export function postgresLeadStore(tx: SQL): LeadStore {
       return rows.length === 1
     },
 
+    async hookKeys(sessions) {
+      if (sessions.length === 0) return new Set()
+      const rows: unknown[] = await tx`
+        SELECT key FROM factory.lead_hook_events WHERE session = ANY(${tx.array(sessions, 'TEXT')})`
+      return new Set(rows.map((raw) => z.object({ key: z.string() }).parse(raw).key))
+    },
+
     async hookFacts(session) {
       const rows: unknown[] = await tx`
         SELECT key, kind, at, seq, payload FROM factory.lead_hook_events WHERE session = ${session} ORDER BY at, seq`

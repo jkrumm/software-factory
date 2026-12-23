@@ -40,7 +40,7 @@ import { type ShiftPacket, teamShifts, type TeamShifts } from './app/team-shifts
 import type { TeamUses } from './app/team.ts'
 import type { TeamWakes } from './app/team-wakes.ts'
 import type { ArchiveTidy } from './kernel/transcript-archive.ts'
-import type { PortError, Result } from './kernel/result.ts'
+import { ok, type PortError, type Result } from './kernel/result.ts'
 
 /** linewatch's status on this host (loopback): whether the line is up, which an offline API incident waits for. */
 const LINEWATCH_STATUS_URL = 'http://127.0.0.1:7731/api/status'
@@ -217,6 +217,11 @@ export function composeLeads(input: {
     now: () => input.clock.now(),
     sink: async (lines) => {
       await replayLines(deps, lines)
+    },
+    knownKeys: async (sessions) => {
+      const stored = await deps.uow.run(async ({ leads }) => ok(await leads.hookKeys(sessions)))
+      if (!stored.ok) throw new Error(`spool keys: ${stored.error.detail}`)
+      return stored.value
     },
   })
   const memory = apiErrorMemory()

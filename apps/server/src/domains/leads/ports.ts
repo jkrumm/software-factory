@@ -634,6 +634,8 @@ export interface LeadStore {
     receivedAt: Date
   }): Promise<boolean>
   hookFacts(session: string): Promise<HookFact[]>
+  /** the keys of the hook events stored for these sessions: one read, for the spool's first pass after a start */
+  hookKeys(sessions: string[]): Promise<Set<string>>
 
   /** the `continue` deliveries of an attempt, oldest first */
   resumesOf(issue: IssueId, attempt: number): Promise<Delivery[]>
