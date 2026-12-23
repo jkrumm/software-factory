@@ -160,11 +160,13 @@ file is left with `rows: []`. It compares every row read back with the file befo
 The file is left as it was when the folder does not pass `factory plan check` (what the run added
 is removed), and when `--out` names another folder than the one beside the file: a trial run. A plan with open rows needs its `plan.md` written first with `name`, `about` and `outcome`: the split keeps that file and refuses the run without it, since the folder would not pass the check.
 
-`factory plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--template <name> --var k=v ...]`
+`factory plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--later [--window YYYY-MM[..YYYY-MM]] [--when <words>] [--after <project>/<plan> ...]] [--template <name> --var k=v ...]`
 writes into the checkout it runs in, offline: `docs/plan/<plan>/plan.md` and, with a template, its row files. A new
 `plan.md` needs `--name` (one to three words) and `--outcome` (one sentence, also written as `title`); `--about` names the
 projects the plan builds, and defaults to the plan's own; `product` is the project, `appetite` and `decided` are
-commented prompts. A `plan.md` that is there is kept, and the three flags are then refused.
+commented prompts. `--later` writes the `later` block; `--window`, `--when` and `--after` (repeatable) fill it and need it. A `plan.md` that is there is kept, and these flags are then refused.
+
+`factory plan promote <project>/<plan>` ends a later plan, offline: it removes the block from `plan.md`, leaving every other line, runs the folder check on the result (an error writes nothing) and prints the commands for the plan-only commit, the push and the sync. A plan with no block, or no folder, is refused (exit 2).
 
 A key already used in the folder, `done/` or `docs/plan.yaml` gets the next free `-2` suffix, and the answer says so. Each row carries `template: <name>@<sha7>`, the first seven hex characters of the
 sha256 of the template's text, so a later change to a template reaches only later rows.
