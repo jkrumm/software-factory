@@ -242,6 +242,7 @@ test('the sittings files hold what he typed in a checkout, and nothing a machine
     typed('u6', 'worktree', { cwd: '/src/app/.claude/worktrees/factory-1-1' }),
     typed('u7', 'work project', { cwd: '/src/work-repo-1' }),
     typed('u8', 'too old', { timestamp: '2026-10-01T10:00:00.000Z' }),
+    typed('u9', 'in a checkout under a worktrees folder', { cwd: '/src/worktrees/lib' }),
   ].join('\n')
   writeFileSync(join(folder, 's1.jsonl'), session)
   // a forked session copies the history it came from
@@ -251,10 +252,16 @@ test('the sittings files hold what he typed in a checkout, and nothing a machine
   const withCheckout = {
     ...model,
     window: { from: '2026-11-03T12:00:00.000Z', to: '2026-11-10T12:00:00.000Z' },
-    checkouts: [{ name: 'app', repo: '/src/app' }],
+    checkouts: [
+      { name: 'app', repo: '/src/app' },
+      { name: 'lib', repo: '/src/worktrees/lib' },
+    ],
   }
   const bundle = bundleOf(withCheckout, { transcripts: true, digestDir, home })
-  expect(bundle.sittings).toEqual([{ project: 'app', file: join(digestDir, 'sittings-app.txt') }])
+  expect(bundle.sittings).toEqual([
+    { project: 'app', file: join(digestDir, 'sittings-app.txt') },
+    { project: 'lib', file: join(digestDir, 'sittings-lib.txt') },
+  ])
   const text = readFileSync(join(digestDir, 'sittings-app.txt'), 'utf8')
   const typedLines = text.split('\n').filter((l) => l.startsWith('  typed: '))
   expect(typedLines).toEqual([

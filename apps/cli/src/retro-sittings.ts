@@ -48,10 +48,11 @@ const oneLine = (text: string): string => text.replaceAll(/\s+/g, ' ').trim()
 
 /** The checkout the directory is or lies in, the longest one; none for a worktree, which is a lead's place. */
 const checkoutOf = (checkouts: readonly Checkout[], cwd: string): Checkout | undefined => {
-  if (cwd.split('/').includes('worktrees')) return undefined
-  return checkouts
+  const checkout = checkouts
     .filter((c) => cwd === c.repo || cwd.startsWith(`${c.repo}/`))
     .toSorted((a, b) => b.repo.length - a.repo.length)[0]
+  // below the checkout only: a checkout that itself lies under a `worktrees` folder still counts
+  return checkout && !cwd.slice(checkout.repo.length).split('/').includes('worktrees') ? checkout : undefined
 }
 
 const entries = (dir: string): string[] => {
