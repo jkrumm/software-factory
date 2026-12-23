@@ -91,6 +91,8 @@ test('a stalled Issue whose cause is gone is woken by the steward without agw', 
   const issue = await working(lab, 'app', 'the account hit its window')
   // The lead's session reports the account's rate limit: the hook the factory reads as the window running out.
   expect((await hitWall(lab.world, issue)).code).toBe(0)
+  // the hook posts with a short timeout and spools the event: one leads pass reads the spool before the state is asserted
+  await tick(lab)
   expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'wall' })
 
   const ran = await runLoop(lab, 'steward')
