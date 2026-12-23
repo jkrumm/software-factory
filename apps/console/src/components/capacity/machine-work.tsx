@@ -2,6 +2,7 @@ import type { MachinesModel, MachineUseModel } from '@software-factory/contract'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { BarList, RowList } from 'basalt-ui/cards'
 import { BandStrip, Bars, ChartCard } from 'basalt-ui/charts'
+import { cn } from 'basalt-ui/core/cn'
 import { Facts } from 'basalt-ui/page'
 import { Fold } from '@/components/kit'
 import { SERIES } from '@/components/kit/series'
@@ -15,7 +16,7 @@ type Use = UseQueryResult<MachineUseModel>
 
 const NO_STEP = 'No step ran in this window. Choose a longer window above.'
 
-/** Who does the work: one row a machine with its state, steps now, CPU hours and share over the window and red runs. */
+/** Who does the work: one row a machine with its state, steps now, and over the window its CPU hours and red runs. */
 export function WhoWorks({ machines, use, now }: { machines: UseQueryResult<MachinesModel>; use: Use; now: Date }) {
   const items = machines.data ? workRows(machines.data, use.data, (at) => ageWords(now.getTime() - Date.parse(at))) : []
   // a row's second line never wraps, so a reason stands under the card, whole
@@ -27,6 +28,8 @@ export function WhoWorks({ machines, use, now }: { machines: UseQueryResult<Mach
     <div className="grid min-w-0 content-start gap-3">
       <RowList
         title="Who does the work"
+        // the period of the rows' CPU hours and red runs, once: a phone's row line has no room for it
+        subtitle={use.data ? `CPU, red runs: ${windowName(use.data.hours)}` : ''}
         info={LANGUAGE.resource}
         // the rows wait for both reads, and either one's failure is the card's
         phase={machines.data && !use.data ? use : machines}
@@ -54,10 +57,16 @@ const stamp = (at: Date, bucket: 'hour' | 'day') =>
 /** The strip of one machine: its own colour while it took steps, grey while it was away or off. */
 const presenceStates = (color: ReturnType<typeof machineColor>) =>
   [
-    { key: 'there', label: 'Takes steps', color },
-    { key: 'away', label: 'Away, off or full', color: SERIES.quiet },
+    // no legend entry: its colour is the machine's, which the chart's legend names
+    { key: 'there', label: 'Takes steps', color, legend: false },
+    { key: 'away', label: 'Away, off or full', color: SERIES.idle },
     { key: 'unrecorded', label: 'Not recorded', color: SERIES.blank },
   ] as const
+
+/** The chart's fixed y gutter, px, and the padding that starts the strips where its plot does: the gutter less the 4 px a strip keeps of its own. */
+const Y_GUTTER = 48
+const STRIP_INSET = 'pl-11'
+const STRIP_HEIGHT = 28
 
 /** How it moved: the CPU hours of every machine stacked over the window, and under them when each other one was away. */
 export function WorkOverTime({ machines, use }: { machines: UseQueryResult<MachinesModel>; use: Use }) {
@@ -71,49 +80,59 @@ export function WorkOverTime({ machines, use }: { machines: UseQueryResult<Machi
     <div className="grid min-w-0 content-start gap-3">
       <ChartCard
         title="CPU hours by machine"
-        height="short"
+        height="tall"
         // the names wait for the machines, so a settings name is not drawn first
         phase={machines.isPending ? machines : use}
         figure={{ value: hoursWords(total), period: model ? `over ${windowName(model.hours)}` : '' }}
         empty={{ cause: NO_STEP, when: () => total === 0 }}
         chart={(box) =>
           model && (
-            <Bars
-              label={`CPU hours by machine for each ${bucket}`}
-              height={box.height}
-              data={pointsOf(model)}
-              table
-              x={x}
-              y={{ format: (v: number) => hoursWords(v) }}
-              series={names.map((name, i) => ({
-                mark: 'bar' as const,
-                key: name,
-                label: word(name),
-                color: machineColor(i),
-                y: (p: Point) => p.cpu[name] ?? 0,
-              }))}
-            />
+            // one box for the chart and the strips: one width, one inset and one x axis, the chart's
+            <div className="flex h-full min-h-0 flex-col gap-2">
+              <div className="min-h-32 flex-1">
+                <Bars
+                  label={`CPU hours by machine for each ${bucket}`}
+                  height={box.height}
+                  data={pointsOf(model)}
+                  table
+                  x={x}
+                  y={{ format: (v: number) => hoursWords(v), gutter: Y_GUTTER }}
+                  series={names.map((name, i) => ({
+                    mark: 'bar' as const,
+                    key: name,
+                    label: word(name),
+                    color: machineColor(i),
+                    y: (p: Point) => p.cpu[name] ?? 0,
+                  }))}
+                />
+              </div>
+              {names.map((name, i) =>
+                name === 'mini' ? null : (
+                  <div key={name} data-testid={`away-${name}`} className="grid min-w-0 shrink-0 gap-1">
+                    <span className="text-sm text-muted-foreground">{word(name)}: when it took steps</span>
+                    <div className={cn(STRIP_INSET, 'strip-crisp')}>
+                      <BandStrip
+                        label={`When ${word(name)} took steps or was away`}
+                        height={STRIP_HEIGHT}
+                        data={pointsOf(model)}
+                        x={{ ...x, ticks: [] }}
+                        states={presenceStates(machineColor(i))}
+                        absentState="unrecorded"
+                        tooltip={false}
+                        // a cursor of its own: the chart's hover would mark the strip with a number that means nothing
+                        cursor={`strip-${name}`}
+                        // one legend for every strip, under the last
+                        {...(i === names.length - 1 ? {} : { legend: false as const })}
+                        getBand={(p) => ({ state: p.states[name] ?? 'unrecorded' })}
+                      />
+                    </div>
+                  </div>
+                ),
+              )}
+            </div>
           )
         }
       />
-      {model &&
-        names.map((name, i) =>
-          name === 'mini' ? null : (
-            <div key={name} data-testid={`away-${name}`} className="grid min-w-0 gap-1">
-              <span className="text-sm text-muted-foreground">{word(name)}: when it took steps</span>
-              <BandStrip
-                label={`When ${word(name)} took steps or was away`}
-                height={48}
-                data={pointsOf(model)}
-                x={x}
-                states={presenceStates(machineColor(i))}
-                absentState="unrecorded"
-                tooltip={false}
-                getBand={(p) => ({ state: p.states[name] ?? 'unrecorded' })}
-              />
-            </div>
-          ),
-        )}
     </div>
   )
 }
@@ -121,12 +140,12 @@ export function WorkOverTime({ machines, use }: { machines: UseQueryResult<Machi
 /** Still on the mini: CPU hours by cause ranked, and the largest steps of each in a fold. */
 export function StaysOnMini({ use }: { use: Use }) {
   const causes = use.data?.miniCauses ?? []
-  const total = causes.reduce((sum, cause) => sum + cause.cpuHours, 0)
   return (
     <div className="grid min-w-0 content-start gap-3">
       <BarList
         title="Still on the mini"
-        subtitle={use.data ? `${hoursWords(total)} CPU over ${windowName(use.data.hours)}` : ''}
+        // the mini's total is its row's figure; this card says what it is made of
+        subtitle={use.data ? `CPU over ${windowName(use.data.hours)}` : ''}
         phase={use}
         empty={{ cause: 'No step ran on the mini in this window.', when: () => causes.length === 0 }}
         format={hoursWords}

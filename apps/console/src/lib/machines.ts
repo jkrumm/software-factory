@@ -52,7 +52,7 @@ export function shareSentence(model: MachineUseModel, word: (name: string) => st
     .filter((m) => m.cpuSharePct !== null)
     .map((m) => {
       const name = word(m.name)
-      return { name: KNOWN_WORDS.has(name) ? `the ${name}` : name, share: `${Math.round(m.cpuSharePct ?? 0)} %` }
+      return { name: KNOWN_WORDS.has(name) ? `the ${name}` : name, share: `${Math.round(m.cpuSharePct ?? 0)}\u00a0%` }
     })
   const [first, ...rest] = parts
   if (!first) return `${over} no test work was measured.`
@@ -76,7 +76,6 @@ export interface WorkRow {
   detail: string
   status: { tone: 'good' | 'warn' | 'neutral'; label: string }
   value: string
-  valueDetail: string
 }
 
 /** The MacBook says in use, idle, away or off; any other machine whether it is available. */
@@ -111,7 +110,6 @@ export function workRows(
       detail: [gone ? seen : steps, failed].filter((part) => part !== null).join(' · '),
       status: statusOf(machine),
       value: own === undefined ? '–' : `${hoursWords(own.cpuHours)} CPU`,
-      valueDetail: typeof own?.cpuSharePct === 'number' ? `${Math.round(own.cpuSharePct)} % share` : '–',
     }
   })
 }

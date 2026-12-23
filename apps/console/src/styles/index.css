@@ -201,3 +201,10 @@
   --pele-font-mono: var(--font-mono);
   --pele-radius: var(--basalt-radius-ctrl);
 }
+
+/* A presence strip's days are whole pixels: antialiased seams between bands drew some day borders and not others. */
+@utility strip-crisp {
+  & svg {
+    shape-rendering: crispEdges;
+  }
+}
