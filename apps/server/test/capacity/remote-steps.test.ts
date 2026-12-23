@@ -211,6 +211,20 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     expect(granted.remote).not.toBeNull()
   })
 
+  test('offMini: a host or nothing, never a place on the mini', async () => {
+    // a calm VPS takes it, the mini free or full
+    expect(value(await step('p unit', { offMini: true }))).toMatchObject({ granted: true, host: 'vps' })
+    value(await giveSlotBack(deps(), 'c'))
+    // no room now: it waits out of the mini's line, though the mini has a slot free
+    probed = null
+    expect(value(await step('p unit', { offMini: true }))).toMatchObject({ granted: false })
+    expect(value(await touchSlot(deps(), { id: 'other', name: 'q check' }))).toMatchObject({ granted: true, ahead: 0 })
+    value(await giveSlotBack(deps(), 'c'))
+    // no host would ever take it
+    expect(value(await step('p lint', { offMini: true }))).toMatchObject({ granted: false, never: true })
+    expect(value(await step('p sim', { offMini: true }))).toMatchObject({ granted: false, never: true })
+  })
+
   test('the mini free and no VPS with room: the step runs on the mini', async () => {
     probed = null
     expect(value(await step('p unit'))).toMatchObject({ granted: true, host: 'mini', remote: null })

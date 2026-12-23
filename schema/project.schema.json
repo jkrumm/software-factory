@@ -472,6 +472,17 @@
               "description": "`true`: CI runs `full` on the pull request head (a push repo: on the pushed head), so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green; a push repo's `factory land` checks a rebased head with `fast`)",
               "consumer": "the brief and `factory land`",
               "type": "boolean"
+            },
+            "offMini": {
+              "description": "the steps that together are the full gate off the mini: where a pull request head only queues for a hosted runner, `factory land` runs them on the step hosts and merges on whichever proof is green first. Each names an entry of `steps` with `remote: true`; unset: the land waits for CI",
+              "consumer": "`factory land`",
+              "minItems": 1,
+              "maxItems": 32,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?: [A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./-]+)*$"
+              }
             }
           },
           "required": [

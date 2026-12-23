@@ -1,0 +1,32 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { parse } from 'yaml'
+import { gateOf } from '../src/land-steps.ts'
+
+/**
+ * This repo's `checks.offMini` stands for CI's whole matrix where a landing is proven on the step hosts, so a job added to
+ * ci.yml without its step fails here.
+ */
+const root = resolve(import.meta.dir, '../../..')
+const read = (path: string): unknown => parse(readFileSync(resolve(root, path), 'utf8'))
+
+describe('checks.offMini of this repo', () => {
+  test("covers every job of CI's matrix", () => {
+    const gate = (gateOf(read('project.yaml')) ?? []).map(({ make, vars }) => [make, ...vars].join(' '))
+    const ci = read('.github/workflows/ci.yml') as {
+      jobs: { ci: { strategy: { matrix: { include: { make: string }[] } } } }
+    }
+    const jobs = ci.jobs.ci.strategy.matrix.include.map((job) => job.make)
+    expect(jobs.length).toBeGreaterThan(0)
+    for (const job of jobs) {
+      // `static` runs the quick and static checks beside the first shard of the unit tests: off the mini two steps, the unit one whole
+      const needed = job.startsWith('check-fast ')
+        ? ['check-static', 'test-unit']
+        : job.startsWith('test-unit ')
+          ? ['test-unit']
+          : [job]
+      for (const command of needed) expect(gate).toContain(command)
+    }
+  })
+})

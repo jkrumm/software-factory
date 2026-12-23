@@ -888,3 +888,16 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   account and `leads:` hold it as before; the load and the test line are not changed (the rule does not name them). Not changed:
   how the places count and the aim are computed, and the merge line's order. Decided: the count and the aim guard new starts, and a
   landing is no new start. Revert: the one commit. Count after a day: landings that waited over 15 minutes for their session.
+- **NL88 A head whose CI only queues is proven on the step hosts (Issue 9897, 2026-12-23).** With the account's 20 hosted jobs
+  full (95 queued at 08:31 CET on 23 December, 47 of them this repo's) a head waited 10 to 25 minutes for a CI run of 5, and
+  basalt-ui's median pull request run went from 7 to 30 minutes within a day, while the VPS and the MacBook stood idle. A project
+  names its full gate as steps (`checks.offMini`); after 3 minutes of queueing `land` runs them on the step hosts over the exact
+  pushed head, and whichever of them and CI is complete and green first is the proof (`ci: step-hosts`). The same commands on the
+  exact tree on the factory's own hosts, for its own leads' branches only, so no GitHub event can start one and the rule against
+  self-hosted runners for a public repo is untouched. Never on the mini, whose load is the other bound. The queued run is
+  cancelled after the merge; the default branch's run stays full and is the backstop, as after NL66 and NL83.
+  `make merge-disjoint` asks for green CI on the earlier head, which this proof has not, so a head moved in the window is proven
+  again there (the steps then start at the first queued read). Risk taken: a step
+  host's image is not the hosted runner's, so a red there alone refuses a landing (`FACTORY_LAND_OFF_MINI=0` waits for CI).
+  Revert: remove `checks.offMini` from `project.yaml`. Count over the first 20 landings: how many merged on `step-hosts`, and
+  the minutes from push to merge.

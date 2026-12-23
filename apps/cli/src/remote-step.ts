@@ -234,6 +234,8 @@ function stepWrapper(returns: readonly string[]): string {
     // the files the step wrote in the worktree: not the install's `node_modules`, git's own files or what tools cache
     `(cd "$root" && find . \\( -name node_modules -o -name .git -o -name .cache -o -name .turbo${returned} \\) -prune -o -type f -newer /factory/stamp ! -name '*.tsbuildinfo' ! -name .eslintcache -print 2>/dev/null | head -n 21 > /factory/wrote)`,
     "awk '/^usage_usec /{print $2}' /sys/fs/cgroup/cpu.stat > /factory/cpu 2>/dev/null",
+    // a child the memory ceiling killed ends a `make` with exit 2, as a red does: the cgroup's count says which it was
+    "awk '/^oom_kill /{print $2}' /sys/fs/cgroup/memory.events > /factory/oom 2>/dev/null",
     'exit "$rc"',
   ].join('\n')
 }
@@ -785,6 +787,8 @@ export interface RemoteRun {
   phases?: StepPhases
   /** the files the step wrote in its worktree (`MAX_WROTE` at most), which a step host does not return; absent: none */
   wrote?: string[]
+  /** the memory ceiling killed a process of the step, whatever exit code it ended with */
+  oomKilled?: boolean
   /** `tree` without the step's `returns` (`treeWithout`) */
   codeTree?: string | null
   /** the step's files were not copied back for their size: the step failed, and no other run is asked for */
@@ -1133,14 +1137,14 @@ export async function runRemoteStep(input: {
           // flushed first: a container this removes ends without its own flush (`FLUSH_ON_EXIT`)
           `sync; docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
           `git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
-          `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s|%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)" "$(cat phases 2>/dev/null | tr '\\n' ' ')" "$(cat wrote 2>/dev/null | tr '\\n' '\\t')"); printf '%s' "$up"`,
+          `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s|%s|%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)" "$(cat phases 2>/dev/null | tr '\\n' ' ')" "$(cat wrote 2>/dev/null | tr '\\n' '\\t')" "$(cat oom 2>/dev/null)"); printf '%s' "$up"`,
       ),
     ],
     { timeoutMs: READ_TIMEOUT_MS },
   )
   // without the run directory the output is the `up` word alone
   const fields = stats.stdout.split('|')
-  const [anon = '', cpu = '', marks = '', wroteRaw = ''] = fields.length >= 5 ? fields : []
+  const [anon = '', cpu = '', marks = '', wroteRaw = '', oom = ''] = fields.length >= 6 ? fields : []
   const up = fields.at(-1) ?? ''
   if (input.junitDir !== undefined)
     await collect(
@@ -1156,6 +1160,7 @@ export async function runRemoteStep(input: {
     failedFiles: [...failedFiles],
     full: disk.full,
     wrote: parseWrote(wroteRaw),
+    ...(Number(oom) > 0 ? { oomKilled: true } : {}),
   }
   if (isHostFailure(exitCode))
     return {

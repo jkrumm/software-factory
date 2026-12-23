@@ -24,6 +24,7 @@ import {
   writeRegenerated,
 } from './land-regenerate.ts'
 import { isRowMove, moveLandedRow } from './land-row.ts'
+import { type GateStep, gateOf, OffMiniProof } from './land-steps.ts'
 import {
   ACCEPTED_DRIFT_SUFFIX,
   BRANCH_NAME,
@@ -116,6 +117,8 @@ const DEFAULT_NO_RUN_MS = 3 * 60_000
 const DEFAULT_REBASE_POLL_MS = 60_000
 /** The longest CI wait, the merge guard's own bound (`FACTORY_LAND_CI_MINUTES`); time in the runner's queue is not in it. */
 const DEFAULT_CI_MINUTES = 45
+/** How long a head's CI may only queue before `checks.offMini` starts on the step hosts (`FACTORY_LAND_PROVE_AFTER_MS`). */
+const DEFAULT_PROVE_AFTER_MS = 3 * 60_000
 /** The longest a head's CI may only queue for a runner, all polls added up (`FACTORY_LAND_QUEUE_MINUTES`). */
 const DEFAULT_QUEUE_MINUTES = 240
 
@@ -208,6 +211,8 @@ interface Repo {
   fullCheck: string
   /** the default branch's `checks.fast` where it states `checks.ci: true`: CI runs the full gate, so a push repo's moved head takes this tier */
   fastCheck?: string
+  /** the default branch's `checks.offMini`: the full gate as steps a step host runs */
+  offMini?: GateStep[]
 }
 
 /** The migration renames a land made: the head before, the head after and the `[from, to]` paths. */
@@ -433,7 +438,15 @@ interface Project {
 async function projectOnBase(
   sh: Shell,
   base: string,
-): Promise<{ file: boolean; merge?: Merger; ship?: Ship; fastCheck?: string; stale: boolean; staleWhy?: string }> {
+): Promise<{
+  file: boolean
+  merge?: Merger
+  ship?: Ship
+  fastCheck?: string
+  offMini?: GateStep[]
+  stale: boolean
+  staleWhy?: string
+}> {
   // one failed fetch of a busy checkout is transient: three tries, a pause between each, before the read counts as stale
   const pause = number(sh.io.env.FACTORY_LAND_FETCH_PAUSE_MS, DEFAULT_FETCH_PAUSE_MS)
   let fetched = await sh.run(['git', 'fetch', '--quiet', 'origin', base])
@@ -457,8 +470,10 @@ async function projectOnBase(
   const merge = mergeOf(doc?.merge, ref)
   const ship = shipOf(doc?.ship, ref)
   const fastCheck = fastCheckOf(doc?.checks, ref)
+  const offMini = gateOf(doc)
   return {
     file: true,
+    ...(offMini ? { offMini } : {}),
     ...(merge ? { merge } : {}),
     ...(ship ? { ship } : {}),
     ...(fastCheck ? { fastCheck } : {}),
@@ -673,6 +688,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     ciWorkflow: project.ciWorkflow,
     fullCheck: project.fullCheck,
     ...(fastCheck ? { fastCheck } : {}),
+    ...(onBase.offMini && !onBase.stale ? { offMini: onBase.offMini } : {}),
     base,
     ...(defaultBase ? { defaultBase } : {}),
     branch,
@@ -959,6 +975,9 @@ class Lander {
   private readonly noRunMs: number
   private readonly ciMs: number
   private readonly queueMs: number
+  private readonly proveAfterMs: number
+  /** the tree the step hosts proved while its CI only queued */
+  private stepProven: string | null = null
   private readonly rebasePollMs: number
   /** the default branch's sha the branch was last rebased onto, and when the wait last looked */
   private seen = ''
@@ -1015,6 +1034,7 @@ class Lander {
     this.noRunMs = number(sh.io.env.FACTORY_LAND_NO_RUN_MS, DEFAULT_NO_RUN_MS)
     this.ciMs = number(sh.io.env.FACTORY_LAND_CI_MINUTES, DEFAULT_CI_MINUTES) * 60_000
     this.queueMs = number(sh.io.env.FACTORY_LAND_QUEUE_MINUTES, DEFAULT_QUEUE_MINUTES) * 60_000
+    this.proveAfterMs = number(sh.io.env.FACTORY_LAND_PROVE_AFTER_MS, DEFAULT_PROVE_AFTER_MS)
     this.rebasePollMs = number(sh.io.env.FACTORY_LAND_REBASE_POLL_MS, DEFAULT_REBASE_POLL_MS)
     this.renamed = this.keptRenamed()
     this.regenerated = readRegenerated(this.regeneratedFile)
@@ -1247,7 +1267,7 @@ class Lander {
       this.out(`guard: ${this.origin} moved during the CI wait; the window rebases onto it and the guard runs there`)
       return
     }
-    await this.guard(true)
+    await this.guard(true, (await this.provenOnHosts('HEAD')) ? (this.stepProven ?? undefined) : undefined)
   }
 
   /** `gh pr create` for the pushed branch, titled by `pullRequestText` (the Issue's title for several commits, see `pullRequestText`; a single commit keeps `--fill`), named with `--head`: gh finds no remote for a branch with no upstream, or in a repo whose two remotes share one URL. A pull request that appeared meanwhile is used as it is. */
@@ -2277,6 +2297,18 @@ class Lander {
    * head was read green before the window, so one more green read settles it.
    */
   private async ci(pr: PullRequest, head: string, confirm = false): Promise<number | null> {
+    const proof = new OffMiniProof()
+    try {
+      return await this.ciWait(pr, head, confirm, proof)
+    } finally {
+      await proof.stop()
+    }
+  }
+
+  /** Waits for CI on the head; where it only queues, `checks.offMini` runs beside it and the first green proof ends the wait. */
+  private async ciWait(pr: PullRequest, head: string, confirm: boolean, proof: OffMiniProof): Promise<number | null> {
+    let provable = true
+    let unproven = false
     const owed = await this.ciOwed(head)
     if (!owed) this.out(`ci: none owed on ${short(head)}: ship: via push, and the head holds no workflow file`)
     const started = Date.now()
@@ -2394,6 +2426,28 @@ class Lander {
       polledAt = now
       queued = queuedNow
       const waited = now - started
+      // a head moved in the window after a step-host proof: its merge line waits, so the steps start at the first queued read
+      const after = this.entered && this.stepProven !== null ? 0 : this.proveAfterMs
+      if (provable && queued && queuedMs >= after) {
+        provable = false
+        await this.startProof(proof, pr, head)
+      }
+      const { verdict } = proof
+      if (verdict?.kind === 'red')
+        throw new Refused(
+          'ci',
+          `step ${verdict.step} is red on ${short(head)} on the step hosts (exit ${verdict.code}):\n${verdict.tail}`,
+          'fix it and commit, then factory land again (a red of the step host alone: FACTORY_LAND_OFF_MINI=0 factory land waits for CI)',
+        )
+      if (verdict?.kind === 'green') {
+        this.stepProven = await this.treeOf(head)
+        this.out(`ci: step-hosts: ${short(head)} is green on the step hosts while its CI run still queues`)
+        return null
+      }
+      if (verdict?.kind === 'none' && !unproven) {
+        unproven = true
+        this.out(`ci: no proof on the step hosts, waiting for CI: ${verdict.why}`)
+      }
       // the other workflows of the head have finished and the named one never registered: it is not this base's CI
       if (!blip && unrunSince !== null && Date.now() - unrunSince >= this.noRunMs)
         throw await this.noCiRun(head, Date.now() - unrunSince)
@@ -2423,6 +2477,47 @@ class Lander {
       polls += 1
       await this.pause(pollGap(this.pollMs, polls, said))
     }
+  }
+
+  /**
+   * Starts `checks.offMini` on the head, where it may stand for CI: the factory's own lead's branch of this repo (never a
+   * fork's), no `--allow-red`, a repo the factory merges without an admin override, and a base that requires no status
+   * check on the merged head (`takesTreeProof`).
+   */
+  private async startProof(proof: OffMiniProof, pr: PullRequest, head: string): Promise<void> {
+    const { offMini, issue, merger, root, project } = this.repo
+    if (!offMini || !issue || merger !== 'factory' || this.adminMerges || this.options.allowRed) return
+    if (this.sh.io.env.FACTORY_LAND_OFF_MINI === '0') return
+    const view = await this.sh.run(['gh', 'pr', 'view', String(pr.number), '--json', 'isCrossRepository'])
+    if (view.code !== 0 || json<{ isCrossRepository?: boolean }>(view.out)?.isCrossRepository !== false) return
+    if (!(await this.takesTreeProof())) return
+    const main = await mainCheckoutOf(this.sh)
+    if (main === null) return
+    this.out(
+      `ci: the run on ${short(head)} only queues: ${offMini.length} steps of checks.offMini start on the step hosts beside it`,
+    )
+    await proof.start({
+      root,
+      main,
+      name: `land-proof-${issue}-${short(head)}`,
+      head,
+      project,
+      gate: offMini,
+      env: { ...this.sh.io.env, [LANDING]: this.entered ? 'window' : 'line' },
+      settled: () => this.wake?.(),
+    })
+  }
+
+  /** Whether the step hosts proved the tree of `head`. */
+  private async provenOnHosts(head: string): Promise<boolean> {
+    return this.stepProven !== null && (await this.treeOf(head)) === this.stepProven
+  }
+
+  /** The step hosts' proof still holds for a merge: the head is theirs and no CI check on it has turned red. */
+  private async stepProofStands(pr: PullRequest, head: string): Promise<boolean> {
+    if (!(await this.provenOnHosts(head)) || !(await this.shows(pr, head))) return false
+    const read = await checksOf(this.sh, String(pr.number), head)
+    return !('blip' in read) && readChecks(read.checks).state !== 'red'
   }
 
   /** A sleep that `wake` ends, so a run that is dropped keeps nothing waiting. */
@@ -2502,7 +2597,7 @@ class Lander {
   }
 
   /** Step 6: the repo's `make merge-guard`, or the same rule held here when it has none (`beforeWindow`: only the repo's own). */
-  private async guard(beforeWindow = false): Promise<void> {
+  private async guard(beforeWindow = false, provenTree?: string): Promise<void> {
     const has = await this.hasGuard()
     if (beforeWindow && !has) return
     if (has) {
@@ -2511,6 +2606,8 @@ class Lander {
         env: {
           MERGE_GUARD_BASE: this.repo.base,
           MERGE_GUARD_WORKFLOW: this.repo.ciWorkflow,
+          // set only for a tree the step hosts proved: the guard then asks for no CI on the head, and holds its other rules
+          MERGE_GUARD_PROVEN_TREE: provenTree ?? '',
           ...(this.options.allowRed ? { MERGE_GUARD_ARGS: '--allow-red' } : {}),
         },
       })
@@ -3043,11 +3140,17 @@ class Lander {
       // the repo's own guard reads CI on the exact sha, so the rule it stands for is held here
       await this.guardHere()
       without = 'proven-tree'
+    } else if (await this.stepProofStands(pr, head)) {
+      await this.guard(false, this.stepProven ?? undefined)
+      without = 'step-hosts'
     } else if (!this.options.noCi && (await this.disjoint(pr, head))) without = 'skipped-disjoint'
     if (!this.options.noCi && !without) {
       const stopped = await this.ci(pr, head, this.proven === head)
       if (stopped !== null) return stopped
-      await this.guard()
+      if (await this.provenOnHosts(head)) {
+        await this.guard(false, this.stepProven ?? undefined)
+        without = 'step-hosts'
+      } else await this.guard()
     }
     // listed before the merge, so a run the merge itself starts (`pull_request: closed`) is never among them
     const idle = without ? await this.pushedRuns(head) : []

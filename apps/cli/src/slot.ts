@@ -66,7 +66,7 @@ const QUICK_HINT = `a run of a few test files need not queue: \`factory slot run
 const QUICK_SUFFIX = ' quick'
 /** The name of an Apple step (`<repo>-apple`, `<project> apple`): the server's `exclusiveStepOf`. */
 const APPLE_STEP = /(^|[\s-])apple$/
-const SLOT_USAGE = 'usage: slot run [--quick] [--again] [--name <label>] -- <cmd> [args…]'
+const SLOT_USAGE = 'usage: slot run [--quick | --off-mini] [--again] [--name <label>] -- <cmd> [args…]'
 /** The longest run limit the server takes. */
 const MAX_RUN_LIMIT_MS = 24 * 3_600_000
 /** How often the grace wait looks whether the group has ended. */
@@ -229,7 +229,11 @@ export function exitCodeOf(proc: { exitCode: number | null; signalCode: NodeJS.S
  * there (unreachable, timed out, a 5xx), which a restart explains and a caller waits out; otherwise it answered with
  * something this CLI cannot use (a refused token, a body it does not know), and waiting would change nothing.
  */
-type Asked = { kind: 'slot'; slot: Slot } | { kind: 'outage'; why: string; away: boolean }
+type Asked =
+  | { kind: 'slot'; slot: Slot }
+  | { kind: 'outage'; why: string; away: boolean }
+  /** `--off-mini` only: nothing will ever grant it */
+  | { kind: 'never'; why: string }
 
 /**
  * Asks until the slot is granted. `granted`: it is ours. `open`: run without one (the wait ran out under
@@ -252,6 +256,8 @@ async function acquire(input: {
   takeLocal: () => LocalTry
   engage: () => void
   stopped: () => boolean
+  /** `--off-mini`: no server means no run, a host-local slot is the mini's */
+  offMini: boolean
 }): Promise<'granted' | 'open' | 'stopped' | { outage: string; onHost: boolean } | number> {
   const { ask, io, waitMs, pollMs, open } = input
   const started = Date.now()
@@ -265,6 +271,10 @@ async function acquire(input: {
   for (;;) {
     input.engage()
     const answer = await ask()
+    if (answer.kind === 'never' || (input.offMini && answer.kind === 'outage')) {
+      io.err(`factory: no step off the mini: ${answer.why}\n`)
+      return EX_TEMPFAIL
+    }
     if (answer.kind === 'outage') {
       awaySince ??= Date.now()
       if (answer.away && Date.now() - awaySince + pollMs <= input.restartWaitMs()) {
@@ -558,11 +568,18 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * run and exits 0 with no slot. `--again` runs it.
  */
 async function slotRun(
-  input: { name?: string; quick: boolean; again: boolean; command: string[] },
+  input: { name?: string; quick: boolean; again: boolean; offMini: boolean; command: string[] },
   io: Io,
 ): Promise<number> {
   const [program, ...args] = input.command
   if (!program) throw usage(SLOT_USAGE)
+  // `--off-mini`: a step host or nothing. Exit 75 says no host judged the command, whatever the cause.
+  const { offMini } = input
+  const notOffMini = (why: string): number => {
+    io.err(`factory: "${input.name ?? program}" did not run off the mini: ${why}\n`)
+    return EX_TEMPFAIL
+  }
+  if (offMini && io.env.FACTORY_SLOT_ACTIVE === '1') return notOffMini('this process already holds a slot on the mini')
   // Inside a slot already (the whole `make check` runs in one): the steps below it are that slot's, they do not queue again.
   if (io.env.FACTORY_SLOT_ACTIVE === '1') return runHeld(program, args, io)
 
@@ -636,6 +653,8 @@ async function slotRun(
     if (io.env.FACTORY_SLOT_REMOTE === '0') return 'the call sets FACTORY_SLOT_REMOTE=0'
     return miniOnly ? offWhy : null
   }
+  const home = offMini ? keptHome() : null
+  if (home !== null) return notOffMini(home)
   const recordedName = quick ? `${name.slice(0, MAX_SLOT_NAME - QUICK_SUFFIX.length)}${QUICK_SUFFIX}` : name
   // only a call the worktree's tree fully describes is answered by an earlier run, or answers a later one
   const answerable =
@@ -683,6 +702,7 @@ async function slotRun(
         // `FACTORY_SLOT_REMOTE=0` keeps every step of this call on the mini; the server records why a run never left
         ...(keptHome() === null ? { remote: true } : { stays: keptHome()?.slice(0, MAX_STAYS) }),
         hostTool: hostTool ? true : undefined,
+        offMini: offMini ? true : undefined,
         repoBun,
         branch: branch || undefined,
         pin,
@@ -713,6 +733,10 @@ async function slotRun(
         why: `the server answered ${answer.status} with a body this CLI does not know`,
         away: false,
       }
+    if (offMini && parsed.data.never) return { kind: 'never', why: parsed.data.why ?? 'no step host would take it' }
+    // a server that does not know the flag grants the mini: nothing runs there
+    if (offMini && parsed.data.granted && parsed.data.host === 'mini')
+      return { kind: 'never', why: 'the server granted the mini' }
     if (parsed.data.granted && grantedRunMs === undefined) grantedRunMs = parsed.data.runMs
     if (parsed.data.granted) grantedHost = parsed.data.host
     if (parsed.data.granted && !runningRemote && !meter) {
@@ -893,6 +917,8 @@ async function slotRun(
         }
       }
       if (exitCode === 0) return { exit: 0 }
+      // nothing confirms it on the mini: a red off the mini is the answer, a limit's kill is no judgement
+      if (offMini) return { exit: limited || exitCode === 137 || result.oomKilled === true ? EX_TEMPFAIL : exitCode }
       const red = redOf({
         tests,
         output: result.output,
@@ -940,11 +966,12 @@ async function slotRun(
       }
       return acquire({
         ask,
+        offMini,
         io,
         // a whole wait from when the caller (re)joined the line: a run off the mini is not a wait
         waitMs: Math.max(0, waitMs - (Date.now() - lineSince)),
         pollMs,
-        open,
+        open: open && !offMini,
         restartWaitMs: restartPatience(io.env, () => undefined).limitMs,
         takeLocal: local.take,
         engage: () => {
@@ -962,6 +989,11 @@ async function slotRun(
       if (typeof ran === 'object' && 'exit' in ran) {
         io.err(`factory: "${name}" ended on ${hostName(host)} (exit ${ran.exit})\n`)
         return ran.exit
+      }
+      // a host that could not take or start it leaves no proof; a lost host is one another may still make up for
+      if (offMini && ran !== 'lost') {
+        await release()
+        return notOffMini(`${hostName(host)} could not run it`)
       }
       if (ran !== 'home') io.err(`factory: "${name}" left ${hostName(host)}; back in the line\n`)
       // Back to the line at its old place (`notOn`); the wait counted for the next run starts again here.
@@ -982,6 +1014,8 @@ async function slotRun(
       outcome = await take()
     }
     if (typeof outcome === 'number') return outcome
+    // nothing below runs the command on this host
+    if (offMini) return stopped ? 128 + (constants.signals[stopped] ?? 1) : notOffMini('no step host took it')
     if (typeof outcome === 'object') {
       io.err(
         outcome.onHost
@@ -1091,7 +1125,7 @@ async function slotRun(
             renewing = renewing.then(async () => {
               const answer = await ask()
               renewalPending = false
-              if (ended || warned || answer.kind === 'outage' || answer.slot.granted) return
+              if (ended || warned || answer.kind !== 'slot' || answer.slot.granted) return
               warned = true
               io.err('factory: the test slot lease lapsed while the command ran; it runs on without a slot\n')
               await release()
@@ -1189,7 +1223,7 @@ async function slotRun(
   }
 }
 
-/** `slot run [--quick] [--again] [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
+/** `slot run [--quick | --off-mini] [--again] [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
 export async function slotVerb(words: readonly string[], io: Io): Promise<number> {
   // Called from a git hook, the checks run here would inherit the hook's repo: git sets it for hooks, and it wins over
   // `git -C` and the working directory, so a test's scratch repo commits into the checkout that is being pushed.
@@ -1202,6 +1236,7 @@ export function slotArgs(words: readonly string[]): {
   name?: string
   quick: boolean
   again: boolean
+  offMini: boolean
   command: string[]
 } {
   const [verb, ...rest] = words
@@ -1212,13 +1247,16 @@ export function slotArgs(words: readonly string[]): {
   let name: string | undefined
   let quick = false
   let again = false
+  let offMini = false
   for (let i = 0; i < options.length; i++) {
     const word = options[i]
     if (word === '--quick') quick = true
     else if (word === '--again') again = true
+    else if (word === '--off-mini') offMini = true
     else if (word === '--name' && options[i + 1] !== undefined) name = options[++i]
     else if (word?.startsWith('--name=')) name = word.slice('--name='.length)
     else throw usage(`slot run: unknown argument ${word}`, SLOT_USAGE)
   }
-  return { ...(name === undefined ? {} : { name }), quick, again, command }
+  if (quick && offMini) throw usage('slot run: --quick runs on this host, --off-mini never does', SLOT_USAGE)
+  return { ...(name === undefined ? {} : { name }), quick, again, offMini, command }
 }

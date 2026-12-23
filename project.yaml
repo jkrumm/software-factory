@@ -15,7 +15,22 @@ signals:
 lanes: { spine: 1 } # rows that change what a running lead depends on (the brief, land and its lock, the hooks, the watchdog) run one at a time
 slots: { run: 30m } # `make check-fast` runs in one slot; a rerun of one heavy suite to reproduce a CI failure fits
 budgets: { fast: 5m, peak: 4GiB, fail: 30%, documents: { docs/architecture.md: 60KiB } } # the throughput loop (docs/architecture.md): a day over a check budget is a signal on this repo; the hygiene context probe files a document over its size
-checks: { fast: make check-fast, full: make check, ci: true } # leads run fast locally; CI runs the full gate sharded (.github/workflows/ci.yml)
+# leads run fast locally; CI runs the full gate sharded (.github/workflows/ci.yml). offMini is that gate as steps: where a head's CI
+# only queues, `factory land` runs them on the step hosts, never on the mini (docs/operations.md "Merging")
+checks:
+  fast: make check-fast
+  full: make check
+  ci: true
+  offMini:
+    - static
+    - unit
+    - guide
+    - scenarios SHARD=1/3
+    - scenarios SHARD=2/3
+    - scenarios SHARD=3/3
+    - e2e E2E_SHARD=1/3
+    - e2e E2E_SHARD=2/3
+    - e2e E2E_SHARD=3/3
 # docs-check is pure bun over the tree: it passes in the step image, so it may run off the mini. check-fast is two parts: the
 # format, the quick checks and the static checks run at home before the slot (Makefile check-fast); the slot's part (check-fast-steps: the changed
 # files' unit tests) edits nothing and, with Postgres in the image, may run off the mini. unit runs the unit
@@ -38,6 +53,10 @@ steps:
       dockerfile: tests/e2e/step.Dockerfile,
       platforms: [linux/amd64, linux/arm64],
     }
+  # the other two jobs of CI's matrix: everything that is not a test run (check-static, docs-check in it) and the guide, whose
+  # own install needs the network
+  static: { make: check-static, remote: true }
+  guide: { make: guide-check, remote: true, needs: [network] }
   test: { make: test, remote: false } # the slot `make test-scenarios` and `make e2e` take by themselves: at home, until a caller names a step above
 hygiene: { readme: sells, probes: [{ name: readme, target: docs-check }] } # the README's shape and result numbers (scripts/readme-check.ts)
 about:
