@@ -584,6 +584,31 @@ describe('the chain', () => {
     expect(edge?.done).toBe(true)
   })
 
+  test('an unstarted dependent is told once of a blocker that did not ship, and nothing of one that shipped', async () => {
+    world.source.add('x', { project: PROJECT('x') })
+    const dropped = await world.file({ repo: 'x' })
+    const shipped = await world.file({ repo: 'x' })
+    const dependent = await world.queued({ repo: 'x' })
+    const waiting = await world.queued({ repo: 'x' })
+    await world.send(waiting, 'admitted', 'admitted', {})
+    await world.send(waiting, 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })
+    value(await addAfter(world.deps, { issue: dependent, after: [dropped, shipped] }))
+    await world.send(waiting, 'deferred', 'deferred', { attempt: 1, after: [dropped] }, 'lead')
+    await world.send(dropped, 'cancelled', 'cancelled', { reason: 'no longer wanted' }, 'owner')
+    await world.send(shipped, 'cancelled', 'cancelled', { reason: 'by hand', shippedElsewhere: true }, 'owner')
+    value(await planningPass(world.deps))
+    value(await planningPass(world.deps))
+    const notes = async (id: IssueId) =>
+      (
+        await world.db
+          .sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'noted' AND result = 'applied'`
+      ).map((n: { text: string }) => n.text)
+    expect(await notes(dependent)).toEqual([
+      `Issue ${issueNumber(dropped)}, which this Issue waited for, closed cancelled: no longer wanted. It did not ship.`,
+    ])
+    expect(await notes(waiting)).toEqual([])
+  })
+
   describe('an edge by kind', () => {
     const edgeOf = (issue: IssueId, after: IssueId, kind: 'after' | 'needs', days?: number) =>
       world.deps.uow.run(async ({ planning }) =>
@@ -726,6 +751,7 @@ describe('the chain', () => {
       const notes = await world.db
         .sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${dependent} AND kind = 'noted' AND result = 'applied'`
       expect(notes.map((n: { text: string }) => n.text)).toEqual([
+        `Issue ${issueNumber(blocker)}, which this Issue waited for, closed cancelled: x. It did not ship.`,
         `Issue ${issueNumber(blocker)}, which this Issue waited for, has reopened. The edge stays released: nothing here is held again.`,
       ])
       const [edge] = await world.db.sql`SELECT satisfied_at IS NOT NULL AS done FROM factory.planning_edges`
