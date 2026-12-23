@@ -94,6 +94,17 @@ test('ps -E: user, executable (a bundle keeps its spaces), session, slot holder 
       '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome __CFBundleIdentifier=com.google.Chrome TMPDIR=/var/x/',
     ),
   ).toBe('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+  // a bundle path in the environment `-E` appends is not the program: the executable is argv[0]
+  expect(exeOf('/bin/ps -Eww PATH=/usr/bin:/x/A.app/Contents/MacOS/tool HOME=/h')).toBe('/bin/ps')
+  expect(
+    exeOf(
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome Helper (Renderer) PATH=/x/B.app/Contents/MacOS/t',
+    ),
+  ).toBe('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome Helper (Renderer)')
+  // a bundle name keeps its spaces up to the first option
+  expect(exeOf('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome Helper (Renderer) --type=renderer')).toBe(
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome Helper (Renderer)',
+  )
   expect(limaInstance('/home/me/.colima/_lima/colima-teamchat/diffdisk')).toBe('colima-teamchat')
   expect(limaInstance('/tmp/x')).toBeNull()
 })
