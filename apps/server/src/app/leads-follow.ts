@@ -90,6 +90,8 @@ export async function followLeads(deps: LeadDeps, signal?: AbortSignal): Promise
     const quiet = deps.clock.now().getTime() - Math.max(row.startedAt?.getTime() ?? 0, since?.getTime() ?? 0)
     if (quiet < deps.graceMs) continue
     if (running.length > 0) {
+      // A quiet window holds the start over a shell too: its first prompt is a turn.
+      if (await deps.claims.quiet?.(row.issueId)) continue
       // The first start of a pass always runs; a later one only while the pass has time left.
       if (revivedAny && deps.clock.now().getTime() - namingStart >= REVIVE_BUDGET_MS) continue
       revivedAny = true

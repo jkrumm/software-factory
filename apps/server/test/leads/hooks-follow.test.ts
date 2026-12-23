@@ -250,6 +250,20 @@ describe('following the leads', () => {
     )
   })
 
+  test('a shell over a lead a quiet window holds is left as it is', async () => {
+    await running()
+    await recordHook(w.deps, line('session_started', 1, { claudeSessionId: 'c-1', transcriptPath: '/x/c-1.jsonl' }))
+    const found = await w.terminals.find('lead-1-1')
+    const terminal = found.ok ? found.value[0] : undefined
+    if (!terminal) throw new Error('the lead has no terminal')
+    w.terminals.terminals.set('lead-1-1', [{ ...terminal, agent: false }])
+    w.clock.advance(60_000)
+    w.claims.quiet = async () => true
+    expect(await followLeads(w.deps)).toBe(0)
+    delete w.claims.quiet
+    expect(w.terminals.revived).toHaveLength(0)
+  })
+
   test('a lead that started on a row naming a program resumes on that program, whatever the table says later', async () => {
     w.seatAccount = 'me'
     const issue = await w.admitted([], { tier: 'open', effort: 'high', role: 'stub' })

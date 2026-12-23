@@ -63,6 +63,17 @@ describe('note_lead', () => {
     expect(w.terminals.typed[0]?.text).toContain('mind the migration')
   })
 
+  test('a quiet window holds the note: nothing typed until it ends', async () => {
+    const { effect } = await withNote()
+    w.claims.quiet = async () => true
+    const held = await noteLead(w.deps, effect)
+    delete w.claims.quiet
+    expect(held).toMatchObject({ ok: false, error: { kind: 'refused' } })
+    expect(w.terminals.typed).toHaveLength(0)
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.typed).toHaveLength(1)
+  })
+
   test('a lead mid-turn is asked again; it is typed into its working turn only after the force time', async () => {
     const { effect } = await withNote()
     w.terminals.typeAnswers = [ok('busy'), ok('busy'), ok('typed')]
