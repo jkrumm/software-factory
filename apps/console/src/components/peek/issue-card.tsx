@@ -8,7 +8,7 @@ import { IssueGap } from '@/components/issue/view'
 import { Lozenge } from '@/components/kit/lozenge'
 import { issueNumber } from '@/lib/chain'
 import { type ChainLink, chainAround, lozengeStateOf, type Milestone, milestones, waitingOnYou } from '@/lib/issue-page'
-import { useNow } from '@/lib/now'
+import { useNow } from 'basalt-ui'
 import { useIssue } from '@/queries/detail'
 import { useChain } from '@/queries/work'
 

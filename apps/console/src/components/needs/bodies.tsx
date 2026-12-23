@@ -1,4 +1,4 @@
-import { useFormat } from 'basalt-ui'
+import { useFormat, useNow } from 'basalt-ui'
 import { type ErrandList, type ErrandReply, type NeedItem, specHead } from '@software-factory/contract'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
@@ -48,7 +48,6 @@ import { CardBodySkeleton } from '@/components/skeletons'
 import { Command } from '@/components/needs/desk'
 import { DecisionCase } from '@/components/needs/decision-case'
 import { Labelled } from '@/components/needs/headings'
-import { useNow } from '@/lib/now'
 import { useSettle } from '@/lib/settle'
 import { cn } from 'basalt-ui/core/cn'
 

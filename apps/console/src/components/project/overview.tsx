@@ -11,11 +11,11 @@ import { useIsPeeked } from '@/components/peek/use-peeked'
 import { EmptyState, Lozenge, Skeleton } from '@/components/kit'
 import { Age } from '@/components/kit/issue-parts'
 import { KindBadge } from '@/components/kit/kind-badge'
-import { MeterBar } from '@/components/kit/meter-bar'
+import { Meter } from 'basalt-ui/ui/meter'
 import { SERIES } from '@/components/kit/series'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { cardsOf, type FlowCard, LIST_LABEL, numberOf } from '@/lib/flow'
-import { useNow } from '@/lib/now'
+import { useNow } from 'basalt-ui'
 import { dayLabels, firstRows, type Lamp, lampsOf, ownsCard, WAITS_ON_YOU, waitWords, weekWords } from '@/lib/project'
 import { projectWorkSearch } from '@/lib/work-url'
 import { useProjectHygiene, useProjectPage, useProjectPlan } from '@/queries/projects'
@@ -61,7 +61,16 @@ function Lamps({ name, lamps, desk }: { name: string; lamps: readonly Lamp[]; de
                     <span className={cn('whitespace-nowrap', TONE_TEXT.accent)}>{lamp.action}</span>
                   ) : null}
                 </span>
-                {lamp.share === null ? null : <MeterBar value={lamp.share} tone="neutral" />}
+                {lamp.share === null ? null : (
+                  <Meter
+                    bare
+                    aria-hidden="true"
+                    sentence="Share of the plan that is done"
+                    value={lamp.share}
+                    max={1}
+                    tone="neutral"
+                  />
+                )}
               </span>
             </div>
           </Card>

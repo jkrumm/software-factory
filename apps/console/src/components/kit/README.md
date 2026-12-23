@@ -12,13 +12,12 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
   tint, an icon or a mark; text beside a chart stays in the text tokens.
 - **`MiniBars`** is basalt-ui's (`basalt-ui/charts`): `points` with a `label` and a `text` readout, a `sentence` as its name and a `height`. One series, so no legend.
 - **Meters are basalt-ui's**: `Meter` from `basalt-ui/ui/meter` (`layout="inline"`, `tone={meterTone(share)}`: graphite,
-  warn from 75 %, bad from 90 %; `meterPercent` writes its readout). **`MeterBar`** is the Console's bar alone on that
-  Meter, for a place that writes its own figure.
+  warn from 75 %, bad from 90 %; `meterPercent` writes its readout). A bar alone with no readout, for a place that writes
+  its own figure, is `Meter bare`.
 - **Cards and sparklines are basalt-ui's** (`basalt-ui/cards`, `basalt-ui/charts`). A sparkline is rendered straight from
   `Sparkline` with `sparkPoints` (`lib/spark.ts`); its line is graphite, a `null` breaks it, `reference` is a target or a range.
 - **What basalt-ui 3.0 lacks** and the Console therefore keeps or does without: an explanation slot and menu
-  words on `StatCard`, a reason on a footer dash, a link in its ⓘ (the language guide), a tone on `Sparkline`, a bar
-  with no readout on `Meter`. Each is filed on basalt-ui; a part moves when it ships, never as a local copy.
+  words on `StatCard`, a reason on a footer dash, a link in its ⓘ (the language guide), a tone on `Sparkline`. Each is filed on basalt-ui; a part moves when it ships, never as a local copy.
 - **Trend and time charts** are basalt-ui's: `TimeChart` (`time-chart.tsx`) is `Lines` with an axis from zero, a reference
   line that is left off when far above the data, and a dot on the latest reading and on one between two gaps. It sits in a
   `ChartCard` (Pulse, Throughput) or in the host popover, where one `useChartFocus` drives all three charts. Series

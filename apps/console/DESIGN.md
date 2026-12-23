@@ -129,7 +129,7 @@ its anatomy.
 | Facts | basalt-ui's (`basalt-ui/page`). In a Needs-you item: stacked, a small label above its value, as many columns as the list's own width holds. In the Issue's side properties: the label beside its value. A missing value reads "None", muted (`kit/or-none.tsx`), in the side properties and a Needs-you item |
 | Section / Fold | A section is a heading, a rule and space, never a box; a Fold is basalt-ui's `ui/collapsible` with a full-width header button, a caret and a count, and a panel that neither clips nor animates |
 | StepRail | One row per event or step: icon, words, a duration bar scaled to the longest (rails shown together share one scale, said in a caption), day and time on the right; a failure is red with its line |
-| Meter | basalt-ui's (`basalt-ui/ui/meter`): graphite, warn from 75 %, bad from 90 % (`meterTone`); `MeterBar` is its bar alone |
+| Meter | basalt-ui's (`basalt-ui/ui/meter`): graphite, warn from 75 %, bad from 90 % (`meterTone`); `Meter bare` is its bar alone |
 | Sparkline | basalt-ui's (`basalt-ui/charts`): graphite, a dashed reference line or a banded range, a readout in its label row under the pointer and the arrow keys |
 | MiniBars | basalt-ui's (`basalt-ui/charts`): bars on tokens with a readout per bar |
 | InfoHint | A small ⓘ beside a domain word; its text is that word's definition generated from `docs/language.md`, never retyped |

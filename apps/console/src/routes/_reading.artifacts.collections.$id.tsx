@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { CollectionPane } from '@/components/reading/collection-pane'
 import { useReadingData } from '@/components/reading/data'
-import { useNow } from '@/lib/now'
+import { useNow } from 'basalt-ui'
 
 export const Route = createFileRoute('/_reading/artifacts/collections/$id')({ component: CollectionPage })
 

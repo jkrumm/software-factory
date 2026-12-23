@@ -357,7 +357,7 @@ Decision links to `/needs-you?item=<id>`, an artifact to `/artifacts/<id>`, wher
 ## Kit
 
 `src/components/kit/` holds the Console's own components (StatCard, Lozenge, KindBadge,
-Section and Fold, StepRail, MeterBar and TimeChart (`kit/time-chart.tsx`, basalt-ui `Lines` with a reference line), InfoHint, EmptyState, Skeleton), each on Basalt
+Section and Fold, StepRail and TimeChart (`kit/time-chart.tsx`, basalt-ui `Lines` with a reference line), InfoHint, EmptyState, Skeleton), each on Basalt
 tokens and, where one fits, basalt-ui's parts (`StatCard` is a feed into basalt-ui's card; a sparkline is basalt-ui's own).
 An InfoHint's text is the word's definition from `docs/language.md`: `scripts/language.ts` writes
 `src/lib/language.gen.ts` (`bun run --cwd apps/console language`) and `language:check` in `make check` fails when it is

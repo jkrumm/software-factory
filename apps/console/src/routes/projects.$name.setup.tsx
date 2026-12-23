@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { MonitorsSection } from '@/components/project/activity'
 import { PlanKeys, RepoFacts, SetupForm } from '@/components/project/setup'
 import { ProjectTabSkeleton } from '@/components/skeletons'
-import { useNow } from '@/lib/now'
+import { useNow } from 'basalt-ui'
 import { prefetchProjectTab, useProjectPage, useProjectSetup } from '@/queries/projects'
 
 /**
