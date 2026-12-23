@@ -399,7 +399,8 @@ plans:
 ```
 
 `factory plan check` on a plan folder reads every `*.md` of `docs/roadmap/`. The schema is
-`packages/contract/src/roadmap-file.ts`.
+`packages/contract/src/roadmap-file.ts`. The server's sync takes a file of at most 64 KiB, as a plan row file: a larger one
+is stored with a `parse_error`; `factory plan check` does not hold that limit.
 
 - **Errors**, printed for every check: a file that does not parse (an unknown field included), a file name that is no
   slug, an `outcome` of more than one sentence.
