@@ -353,6 +353,7 @@ describe('the project scorecard', () => {
         heads: 0, // every seeded run of app is on one head, and one of them was cancelled
         headP50Minutes: null,
         headP90Minutes: null,
+        reruns: 0,
         failedRuns: 1,
         failedMinutes: 10,
         stoodIn: 0,
@@ -408,6 +409,7 @@ describe('the project scorecard', () => {
       heads: 0,
       headP50Minutes: null,
       headP90Minutes: null,
+      reruns: 0,
       failedRuns: 0,
       failedMinutes: 0,
       stoodIn: 0,
@@ -505,6 +507,7 @@ describe('the runner wait', () => {
       heads: 5,
       headP50Minutes: 10,
       headP90Minutes: 16,
+      reruns: 0,
       failedRuns: 1,
       failedMinutes: 10,
       stoodIn: 1,

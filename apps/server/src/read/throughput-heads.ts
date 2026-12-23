@@ -2,7 +2,6 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { SCORECARD_HISTORY_WINDOWS } from '@software-factory/contract'
 import { countedFrom } from '../kernel/epoch.ts'
-import { newestAttempt } from './ci-attempts.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
 
 /** A step asked for this long after the one before it ended starts a new check run. */
@@ -35,6 +34,8 @@ export interface HeadsAndChecks {
   heads: number
   headP50Minutes: number | null
   headP90Minutes: number | null
+  /** reruns (attempts above 1) of the counted runs that ended in the window */
+  reruns: number
   /** lead checks: one run of a check, however many steps it has */
   checkRuns: number
   checkP50Ms: number | null
@@ -45,6 +46,7 @@ export const NO_HEADS_OR_CHECKS: HeadsAndChecks = {
   heads: 0,
   headP50Minutes: null,
   headP90Minutes: null,
+  reruns: 0,
   checkRuns: 0,
   checkP50Ms: null,
   checkP90Ms: null,
@@ -57,12 +59,16 @@ const Figure = z.object({
   p90: z.coerce.number(),
 })
 
+const Count = z.object({ repo: z.string(), n: z.coerce.number().int() })
+
 /**
  * How long one head's CI and one check take, per repo, in one window. Both are read from rows the CI ledger and the
  * slot runner already write, and each counts in the window it ended in.
  *
- * A head (`ci_runs.head_sha`) spans its first counted run's start to its last counted run's finish (`counted`: the runs
- * every CI figure counts). Left out: scheduled and hand-started runs (they run an old head again, hours or days later); a
+ * A head (`ci_runs.head_sha`) spans its runs' first attempts (attempt 1, as the ledger stored it): from the first counted start to
+ * the last counted finish (`counted`: the runs every CI figure counts). A run whose attempt 1 is not stored is not in its head,
+ * so a rerun never times one. A rerun (an attempt above 1) is not in the head's time: it is `reruns`, counted in the window
+ * it ended in. Left out: scheduled and hand-started runs (they run an old head again, hours or days later); a
  * head with a cancelled run (not all of its runs finished: what is left is often a side workflow of seconds); and a head
  * whose workflow only stood in for another head's green run. The ledger holds finished runs only, so a head with a run
  * still going reads short until that run ends.
@@ -88,7 +94,7 @@ export async function readHeadsAndChecks(
           max(finished_at) FILTER (WHERE ${tx.unsafe(counted)}) AS e
         FROM factory.ci_runs
         WHERE event NOT IN ('schedule', 'workflow_dispatch') AND finished_at >= ${since} AND finished_at < ${until}
-          AND ${tx.unsafe(newestAttempt('ci_runs'))}
+          AND run_attempt = 1
         GROUP BY repo, head_sha
         HAVING NOT bool_or(conclusion = 'cancelled')
           AND coalesce(array_agg(workflow) FILTER (WHERE coalesce(stood_in, false)), '{}')
@@ -97,6 +103,11 @@ export async function readHeadsAndChecks(
         percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM e - s) / 60)::float8 AS p50,
         percentile_cont(0.9) WITHIN GROUP (ORDER BY extract(epoch FROM e - s) / 60)::float8 AS p90
       FROM heads WHERE e >= ${window.from} AND e < ${window.to} GROUP BY repo`
+  const reruns: unknown[] = await tx`
+      SELECT repo, count(*) AS n FROM factory.ci_runs
+      WHERE run_attempt > 1 AND event NOT IN ('schedule', 'workflow_dispatch') AND finished_at >= ${since} AND finished_at < ${until}
+        AND finished_at >= ${window.from} AND finished_at < ${window.to} AND ${tx.unsafe(counted)}
+      GROUP BY repo`
   const checks: unknown[] = await tx`
       WITH steps AS (
         SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, cwd, vcs_ref_head_revision AS rev, id, at AS done,
@@ -122,6 +133,10 @@ export async function readHeadsAndChecks(
   for (const raw of heads) {
     const row = Figure.parse(raw)
     byRepo.set(row.repo, { ...of(row.repo), heads: row.n, headP50Minutes: row.p50, headP90Minutes: row.p90 })
+  }
+  for (const raw of reruns) {
+    const row = Count.parse(raw)
+    byRepo.set(row.repo, { ...of(row.repo), reruns: row.n })
   }
   for (const raw of checks) {
     const row = Figure.parse(raw)

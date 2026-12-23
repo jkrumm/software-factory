@@ -2447,13 +2447,15 @@ export const ThroughputModel = z
           p50Minutes: nullableNumber,
           p90Minutes: nullableNumber,
           /**
-           * one head commit's CI, from its first run's start to its last run's finish, over the heads whose last run
-           * finished in the window. Left out: scheduled and hand-started runs, a head with a cancelled run, a head whose
-           * workflow only stood in; a run still going is not in the ledger, so its head reads short until it ends
+           * one head commit's CI, from its runs' first attempt's start to its last finish, over the heads whose last first
+           * attempt finished in the window. Left out: scheduled and hand-started runs, a head with a cancelled run, a head
+           * whose workflow only stood in; a run still going is not in the ledger, so its head reads short until it ends
            */
           heads: z.number().int(),
           headP50Minutes: nullableNumber,
           headP90Minutes: nullableNumber,
+          /** reruns (attempts above 1) of the counted runs that ended in the window; not in the head figures above */
+          reruns: z.number().int(),
           /** runs that ended red or timed out, and their minutes */
           failedRuns: z.number().int(),
           failedMinutes: z.number(),
@@ -2532,6 +2534,7 @@ export const ThroughputModel = z
               heads: z.number().int(),
               headP50Minutes: nullableNumber,
               headP90Minutes: nullableNumber,
+              reruns: z.number().int(),
             }),
           )
           .max(SCORECARD_HISTORY_WINDOWS),

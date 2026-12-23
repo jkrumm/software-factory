@@ -459,6 +459,7 @@ export async function readAccount(
           heads: spans.heads,
           headP50Minutes: spans.headP50Minutes,
           headP90Minutes: spans.headP90Minutes,
+          reruns: spans.reruns,
           failedRuns: c?.failed_runs ?? 0,
           failedMinutes: round(c?.failed_minutes ?? 0, 2),
           stoodIn: jobs?.stood_in ?? 0,
