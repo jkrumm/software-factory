@@ -142,7 +142,7 @@ test('next of needs: opened windows never push his last act off the list', () =>
   }))
   const windows = ['a', 'b'].map((product) => ({ product, words: product }))
   const planning = { product: 'dry', words: 'dry' }
-  const items = [need('a', false, 'errand')]
+  const items = [{ ...need('a', false, 'errand'), redacted: false }]
   const lines = nextOf({ items, planning, asks, windows })
   expect(lines.map((line) => line.ref)).toEqual(['a', 'referral_1', 'referral_2', 'dry', 'a'])
 })
