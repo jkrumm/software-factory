@@ -49,6 +49,7 @@ const Runs = z.looseObject({
       status: z.string().nullish(),
       conclusion: z.string().nullish(),
       head_sha: z.string().min(1),
+      event: z.string().nullish(),
     }),
   ),
 })
@@ -281,6 +282,7 @@ export function githubCi(options: GithubCiOptions): Ci {
             status: run.status ?? 'unknown',
             conclusion: run.conclusion ?? null,
             sha: run.head_sha,
+            ...(run.event ? { event: run.event } : {}),
           })
       }
       return ok(found)

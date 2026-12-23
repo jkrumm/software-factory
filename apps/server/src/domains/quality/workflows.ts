@@ -10,6 +10,8 @@ export interface WorkflowRun {
   status: string
   conclusion: string | null
   sha: string
+  /** what started it, as GitHub names it (`push`, `pull_request`, `schedule`); absent where unread */
+  event?: string
 }
 
 /** The workflow files among `paths`. */
@@ -28,6 +30,7 @@ export function namesWorkflow(text: string, path: string): boolean {
 }
 
 const MAX_STATEMENT_CHARS = 500
+const LINT_VERDICT = /(?<![\w.-])(?:action|yaml)?lint\s+(?:passes|passed|clean)(?![\w-])/gi
 
 /** A word that says the workflow ran or what it did: green, a run, a pass, a deploy, a trigger. */
 const RUN_CLAIM =
@@ -49,8 +52,63 @@ export function isStaticCheck(text: string, workflows: readonly string[]): boole
     bare = bare.replace(new RegExp(`${escaped(path)}|${escaped(file)}`, 'gi'), ' ')
   }
   // a linter or grep that passes is still a static check: the tool's own verdict is no claim about the workflow's run
-  const claim = bare.replace(/(?<![\w.-])(?:action|yaml)?lint\s+(?:passes|passed|clean)(?![\w-])/gi, ' ')
+  const claim = bare.replace(LINT_VERDICT, ' ')
   return STATIC_CHECK.test(bare) && !RUN_CLAIM.test(claim)
+}
+
+const EVENTS: readonly [RegExp, string][] = [
+  [/(?<![\w-])push(?:es|ed)?(?![\w-])/i, 'push'],
+  [/(?<![\w-])pull[ _-]requests?(?![\w-])/i, 'pull_request'],
+  [/(?<![\w-])schedule[sd]?(?![\w-])/i, 'schedule'],
+  [/(?<![\w-])(?:workflow[_-])?dispatch(?:ed|es)?(?![\w-])/i, 'workflow_dispatch'],
+]
+
+const SUCCESS_CLAIM = /(?<![\w.-])(?:green|succe(?:ss|ed|eds|eded|ssful|ssfully)|pass(?:es|ed|ing)?)(?![\w-])/i
+
+/** A gate's or a tool's own verdict (`check green`, `make verify passed`, `lint is clean`): no claim about a workflow's run. */
+const GATE_VERDICT =
+  /(?<![\w.-])(?:make [\w-]+|(?:action|yaml)?lint|check(?:-\w+)?|tests?)\s+(?:is\s+)?(?:passes|passed|green|clean|ok)(?![\w-])/gi
+
+/** After a "no run" phrase, a word that makes it about how runs ended (no run failed, never ran green), not that none ran. */
+const OUTCOME = /(?<![\w-])(?:fail\w*|red|cancel\w*|skip\w*|errors?|green|succe\w*|pass\w*|timed out)(?![\w-])/i
+
+/** The phrases that say the workflow did not run: `no push run of x`, `starts no x job`, `x does not run`. */
+function absencePhrases(path: string): RegExp[] {
+  const stem = escaped(path.slice(path.lastIndexOf('/') + 1).replace(/\.ya?ml$/, ''))
+  const name = `(?:the )?(?<![\\w.-])(?:\\.github/workflows/)?${stem}(?:\\.ya?ml)?(?![\\w-])(?: workflow)?`
+  const no = '(?<![\\w-])no (?:(?:push|pull[ _-]request|scheduled?|dispatch(?:ed)?|new) )?'
+  return [
+    new RegExp(`${no}(?:workflow )?(?:runs?|jobs?) (?:of|for|from) ${name}`, 'i'),
+    new RegExp(`${no}${name} (?:runs?|jobs?)(?![\\w-])`, 'i'),
+    new RegExp(
+      `${name} (?:(?:did|does|do|will|must|should|may) not|never|no longer) (?:run|ran|runs|start(?:s|ed)?|trigger(?:s|ed)?|fire[sd]?)(?![\\w-])`,
+      'i',
+    ),
+  ]
+}
+
+/**
+ * What a line says of one workflow's absence: null when it says no such thing, else the events it names beside it (empty:
+ * any event) and whether the rest of the line still claims a success that is no gate's own verdict. Clauses end at `;` or
+ * a full stop.
+ */
+function absenceClaim(text: string, path: string): { events: string[]; alsoRan: boolean } | null {
+  const phrases = absencePhrases(path)
+  const events = new Set<string>()
+  let absent = false
+  let alsoRan = false
+  for (const clause of text.replace(LINT_VERDICT, ' ').split(/;|\.(?=\s|$)/)) {
+    let rest = clause
+    for (const phrase of phrases) {
+      const found = phrase.exec(rest)
+      if (!found || OUTCOME.test(rest.slice(found.index + found[0].length))) continue
+      absent = true
+      for (const [word, event] of EVENTS) if (word.test(clause)) events.add(event)
+      rest = rest.replace(phrase, ' ')
+    }
+    alsoRan ||= SUCCESS_CLAIM.test(rest.replace(GATE_VERDICT, ' '))
+  }
+  return absent ? { events: [...events], alsoRan } : null
 }
 
 /** What the runs of one workflow on the head said, for the line that stored a lack: `none`, or `cancelled 2, failure 1`. */
@@ -68,7 +126,8 @@ function summary(runs: readonly WorkflowRun[]): string {
  * A met line on a workflow cites a successful run of it on the shipped head: where it names a workflow file the ship
  * touched, is no static check of the file (`isStaticCheck`) and `runs` (the Actions runs of the head) holds no completed success of that file, the line is stored as not
  * met, with what the runs did say, and its 1-based number is named in `unproven`. Lines that are not met, or name no
- * workflow of the ship, stand. Pure; `runs` null (GitHub could not be read) leaves every line as stated (NL23).
+ * workflow of the ship, stand. A line that says the workflow did not run (`absenceClaim`) is proven the other way: by no
+ * run of it on the head, of the events it names, a skipped one aside. Pure; `runs` null (GitHub could not be read) leaves every line as stated (NL23).
  */
 export function proveWorkflows(input: {
   acceptance: AcceptanceEvidence
@@ -88,9 +147,21 @@ export function proveWorkflows(input: {
       if (!namesWorkflow(line.text, path)) continue
       if (isStaticCheck(line.text, input.workflows)) continue
       const own = runs.filter((run) => run.path === path && heads.has(run.sha))
-      if (own.some((run) => run.status === 'completed' && run.conclusion === 'success')) continue
+      const head = [...heads][0]?.slice(0, 7) ?? ''
+      const absent = absenceClaim(line.text, path)
+      // a run whose event GitHub did not name counts against any event
+      const forbidden = own.filter(
+        (run) =>
+          run.conclusion !== 'skipped' && (!absent?.events.length || !run.event || absent.events.includes(run.event)),
+      )
+      const succeeded = own.some((run) => run.status === 'completed' && run.conclusion === 'success')
+      let lack: string | null = null
+      if (absent && forbidden.length > 0) lack = `a run of ${path} on the shipped head ${head} (${summary(forbidden)})`
+      else if ((!absent || absent.alsoRan) && !succeeded)
+        lack = `no successful run of ${path} on the shipped head ${head} (${summary(own)})`
+      if (!lack) continue
       unproven.push(index + 1)
-      const why = `no successful run of ${path} on the shipped head ${[...heads][0]?.slice(0, 7) ?? ''} (${summary(own)}); stated met: `
+      const why = `${lack}; stated met: `
       return { status: 'not_met' as const, text: (why + line.text).slice(0, MAX_STATEMENT_CHARS) }
     }
     return line
