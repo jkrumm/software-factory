@@ -23,7 +23,7 @@ export const LANGUAGE = {
   'back at desk':
     'The Needs-you view (?mode=desk) of the open Errands by where the hands must be, each with its command to copy and Done and Not needed buttons',
   backoff:
-    'The steward\'s "wait for it" about a stall: a timed wait instead of a wake, one hour, doubling per backoff of the attempt, at most twelve (kernel/backoff.ts). Past the five rungs, with the cause unchanged, nothing from a person and nothing but stalls from the lead, it is a drop',
+    'The steward\'s "wait for it" about a stall: a timed wait instead of a wake, of one, six and then twelve hours per backoff of the attempt (kernel/backoff.ts). Past the three rungs, with the cause unchanged, nothing from a person and nothing but stalls from the lead, it is a drop',
   bench:
     "A step kept on the mini after a run off it was red where the mini was green. One non-default branch's red keeps that branch there for an hour; a second branch's within a week, or the default branch's, keeps every run there: an hour, doubling with each such repeat within a week up to seven days, halved by a green run off the mini (kernel/remote-bench.ts)",
   beyond: 'The look past the ask a sitting takes, and where its answers are kept: gap, extension, cut, Later, Declined',

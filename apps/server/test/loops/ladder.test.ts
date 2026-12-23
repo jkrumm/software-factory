@@ -27,10 +27,10 @@ const rung: Entry[] = [
   ['deferred', 'steward', 'timer', { until: '2026-11-30T00:00:00Z' }],
   ['woken', 'factory', null],
 ]
-const SPENT: Entry[] = [['admitted', 'factory', null], ...rung, ...rung, ...rung, ...rung, ...rung]
+const SPENT: Entry[] = [['admitted', 'factory', null], ...rung, ...rung, ...rung]
 const again: Entry = ['stalled', 'lead', 'blocked']
 
-test('spent after five rungs on the same cause, with nothing but stalls since', () => {
+test('spent after the third rung on the same cause, with nothing but stalls since', () => {
   expect(ladderSpent(log([...SPENT, again]), 'blocked')).toBe(true)
   expect(ladderSpent(log([...SPENT.slice(0, -3), again]), 'blocked')).toBe(false)
   expect(ladderSpent(log([...SPENT, ['stalled', 'factory', 'unreported']]), 'unreported')).toBe(false)

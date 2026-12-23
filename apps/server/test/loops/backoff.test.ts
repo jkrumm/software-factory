@@ -19,8 +19,12 @@ test('blocks after the first backoff of an attempt are not the lead struggling',
   expect(withoutAwaitedBlocks(next)).toEqual(next)
 })
 
-test('the ladder has five rungs: one hour doubling to twelve, and stays there', () => {
+test('the ladder has three rungs: one, six and twelve hours, and stays on the last', () => {
   const now = new Date('2026-11-30T00:00:00Z')
   const hours = (prior: number) => (Date.parse(backoffUntil(now, prior)) - now.getTime()) / 3_600_000
-  expect(Array.from({ length: BACKOFF_RUNGS + 1 }, (_, prior) => hours(prior))).toEqual([1, 2, 4, 8, 12, 12])
+  expect(BACKOFF_RUNGS).toBe(3)
+  expect(hours(0)).toBe(1)
+  expect(hours(1)).toBe(6)
+  expect(hours(2)).toBe(12)
+  expect(hours(3)).toBe(12)
 })
