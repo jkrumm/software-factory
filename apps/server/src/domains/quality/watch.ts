@@ -118,7 +118,7 @@ export type UnreadCode = 'read_error' | 'no_run' | 'no_token'
 const CI_VISIBLE_MS = 10 * 60_000
 /** CI still running this long after the merge did not finish. */
 const CI_RUNNING_MAX_MS = 60 * 60_000
-/** CI still only queued for a runner this long after the merge never got one: `factory land`'s bound (FACTORY_LAND_QUEUE_MINUTES). */
+/** CI still only queued for a runner this long after the merge never got one: `factory land`'s queue bound, four hours. */
 const CI_QUEUED_MAX_MS = 4 * 60 * 60_000
 
 /** The failing check's name: `CiState.reason` is "<name> <conclusion>", the conclusion being one word. */
