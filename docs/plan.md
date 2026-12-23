@@ -261,11 +261,13 @@ and a changed line the later one wins.
 | edits title or facts | `amended`: the title, and the changed facts alone | a note of the changed facts; the title stays |
 | edits `after`, `needs`, `follows`, `supersedes` or `gates` | the edges and gates of the changed lines are added or taken back | ignored, named in the pass's `errors` |
 | edits `seat` | reseated | ignored, named in `errors` |
+| adds `checkpoint: gate` | `amended`: the Issue takes the gate, its lead owes a Spec as if filed with it | ignored, named in `errors`; it keeps what it was filed with |
+| takes `checkpoint` off | not carried over: the Issue keeps its gate, named in `errors` | the same |
 | deletes the file | cancelled as `removed from plan` | a note; the Issue runs on |
 
 A split deletes row `x` and adds rows with `supersedes: [x]` in one commit: whatever waited for `x` waits for each of
 them (and still for `x` while its lead works). A move to `done/` or to `docs/plan.yaml` is no deletion. `repo`, `lane`,
-`prio`, `kind` and `checkpoint` are read at filing only. Rows of `docs/plan.yaml` get the note of changed facts and
+`prio` and `kind` are read at filing only. `checkpoint` is read at filing, and a row that gains `checkpoint: gate` gives it to its queued Issue (see the table). Rows of `docs/plan.yaml` get the note of changed facts and
 nothing else.
 
 ## Pruning

@@ -154,6 +154,8 @@ export const PAYLOADS = {
     title: text.optional(),
     /** the facts note of what a planning commit changed, so the pass sends no lead what the Issue holds already */
     planNote: text.optional(),
+    /** a plan row that gained `checkpoint: gate` while no lead had started the Issue; absent: unchanged */
+    checkpoint: z.literal('gate').optional(),
   }),
   /** the lead raised a Decision and waits for its answer (stored events may name the steward, which asked once) */
   asked: z.object({ attempt, decision: checkpoint }),

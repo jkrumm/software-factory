@@ -562,6 +562,42 @@ describe('seated sets the seat before a lead works', () => {
   })
 })
 
+describe('amended carries a plan row checkpoint', () => {
+  const gate = ev(
+    'amended',
+    {
+      text: '',
+      sheet: { body: '', facts: [] },
+      changed: [],
+      replaces: [],
+      reason: 'plan row a gained the gate',
+      checkpoint: 'gate',
+    },
+    'factory',
+  )
+
+  test('an unstarted Issue takes the gate a row gains', () => {
+    expect(drive([]).issue.checkpoint).toBeUndefined()
+    expect(drive([gate]).issue.checkpoint).toBe('gate')
+  })
+
+  test('an amend that names no checkpoint keeps the gate it was given', () => {
+    const body = ev(
+      'amended',
+      {
+        text: 'new text',
+        sheet: { body: 'new text', facts: [] },
+        changed: [],
+        replaces: [],
+        reason: 'body only',
+        body: 'new text',
+      },
+      'factory',
+    )
+    expect(drive([gate, body]).issue.checkpoint).toBe('gate')
+  })
+})
+
 describe('size, the seat a lead ran on, and moved_up', () => {
   const light = { tier: 'haiku' as const, effort: 'high' as const, role: 'light', rule: 'kind:docs' }
   const started = ev('lead_started', { attempt: 1, terminal: 't1', seat: light }, 'factory')

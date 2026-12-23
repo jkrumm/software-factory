@@ -183,7 +183,14 @@ interface Edit {
   added: RowWait[]
   gatesRemoved: Gate[]
   gatesAdded: Gate[]
+  /** the gate the file gave the Issue; undefined when it gave none */
+  checkpoint: 'gate' | undefined
+  /** the file took the gate off: named, never carried over, the Issue keeps the gate it was filed with */
+  checkpointLowered: boolean
 }
+
+/** A row's checkpoint as its Issue carries it: `gate`, or none (a `spec` row is read as none). */
+const gateOf = (head: Head): 'gate' | null => (head.checkpoint === 'gate' ? 'gate' : null)
 
 /** What the file says differently now. Only a changed line is a change: an untouched one never speaks again. */
 function editOf(project: StoredProject, previous: PlanRowRecord, next: PlanRowRecord): Edit {
@@ -203,6 +210,8 @@ function editOf(project: StoredProject, previous: PlanRowRecord, next: PlanRowRe
     added: missing(is, was),
     gatesRemoved: missing(before.gates ?? [], after.gates ?? []),
     gatesAdded: missing(after.gates ?? [], before.gates ?? []),
+    checkpoint: gateOf(before) === null && gateOf(after) === 'gate' ? 'gate' : undefined,
+    checkpointLowered: gateOf(before) === 'gate' && gateOf(after) === null,
   }
 }
 
@@ -253,7 +262,11 @@ async function edited(
   const waits = edit.removed.length + edit.added.length + edit.gatesRemoved.length + edit.gatesAdded.length
   if (!open.unstarted) {
     // the changed facts reach a started lead as a note (`resendFacts`)
-    const ignored = [...(waits > 0 ? ['waits'] : []), ...(edit.seat ? ['seat'] : [])]
+    const ignored = [
+      ...(waits > 0 ? ['waits'] : []),
+      ...(edit.seat ? ['seat'] : []),
+      ...(edit.checkpoint !== undefined || edit.checkpointLowered ? ['checkpoint'] : []),
+    ]
     return ok({
       warnings:
         ignored.length > 0
@@ -262,9 +275,14 @@ async function edited(
     })
   }
   const warnings: string[] = []
+  if (edit.checkpointLowered) {
+    warnings.push(
+      `${ref}: the gate was taken off in ${commit}, not carried over: ${open.issue} keeps the gate it was filed with`,
+    )
+  }
   const reason = `plan row ${next.key} changed in ${commit}`
   const actor = planActor(commit)
-  if (edit.title !== null || edit.facts.length > 0 || edit.dropped.length > 0) {
+  if (edit.title !== null || edit.facts.length > 0 || edit.dropped.length > 0 || edit.checkpoint !== undefined) {
     const amended = await amendFromPlan(stores.work, deps, {
       issueId: open.issue,
       key: key('plan', project.name, next.key, 'amended', commit),
@@ -273,6 +291,7 @@ async function edited(
       title: edit.title ?? undefined,
       set: [...edit.facts, ...edit.dropped.map((name) => ({ name, value: '' }))],
       planNote: edit.facts.length > 0 ? sheetText({ body: factsChangeHead(next.key), facts: edit.facts }) : undefined,
+      checkpoint: edit.checkpoint,
     })
     if (!amended.ok) return retry(`${ref}: amend`, amended.error)
   }

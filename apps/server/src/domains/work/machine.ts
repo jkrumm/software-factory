@@ -51,7 +51,13 @@ function evolve(
   const moved = kind === 'moved_up' && transition.to === 'queued' ? PAYLOADS.moved_up.parse(payload) : undefined
   const handed = kind === 'handed_over' && transition.to === 'queued' ? PAYLOADS.handed_over.parse(payload) : undefined
   // A new attempt has not started yet; the started lead's seat is its attempt's.
-  const { ranOn: previous, movedTo: previousMove, landing: previousLanding, ...rest } = issue
+  const {
+    ranOn: previous,
+    movedTo: previousMove,
+    landing: previousLanding,
+    checkpoint: previousCheckpoint,
+    ...rest
+  } = issue
   // A handover keeps the seat it came from; a reopening is new work and the owner's re-seat is his word: both end it.
   const landing = handed
     ? handed.back && previousLanding
@@ -63,10 +69,14 @@ function evolve(
         ? { ...previousLanding, spent: true as const }
         : previousLanding
   const ranOn = kind === 'admitted' ? undefined : started && started.attempt === issue.attempt ? started.seat : previous
-  const title = kind === 'amended' ? PAYLOADS.amended.parse(payload).title : undefined
+  const amended = kind === 'amended' ? PAYLOADS.amended.parse(payload) : undefined
+  const title = amended?.title
+  // a gate a plan row gained reaches an unstarted Issue as an amend; an amend without one keeps what the Issue had
+  const checkpoint = amended?.checkpoint ?? previousCheckpoint
   return {
     ...rest,
     ...(title ? { title } : {}),
+    ...(checkpoint ? { checkpoint } : {}),
     ...(kind === 'seated' ? { seat: PAYLOADS.seated.parse(payload) } : {}),
     kind: refined ?? issue.kind,
     ...(size ? { size } : {}),
