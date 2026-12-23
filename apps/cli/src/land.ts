@@ -2696,6 +2696,37 @@ class Lander {
     return false
   }
 
+  /**
+   * The unfinished `pull_request` runs of the head pushed last, for a merge that takes no CI from it (`proven-tree`,
+   * `skipped-disjoint`): they judge nothing once it is merged and hold hosted runners.
+   */
+  private async pushedRuns(head: string): Promise<number[]> {
+    const list = ['gh', 'run', 'list', '--commit', head, '--event', 'pull_request', '--limit', '30']
+    const ran = await this.sh.run([...list, '--json', 'databaseId,status'])
+    const runs = ran.code === 0 ? json<{ databaseId: number; status: string }[]>(ran.out) : null
+    if (runs === null) {
+      this.out(
+        `ci: the runs of ${short(head)} cannot be read, none is cancelled: ${lastLines(ran.err) || `exit ${ran.code}`}`,
+      )
+      return []
+    }
+    // GitHub registers a push's run a moment late, so say when there is none to see
+    if (runs.length === 0) this.out(`ci: no run of ${short(head)} is listed: none is cancelled`)
+    return runs.filter((run) => run.status !== 'completed').map((run) => run.databaseId)
+  }
+
+  /** Best effort: the merge is made, so a failed cancel is a line and never a refusal. */
+  private async cancelRuns(ids: readonly number[]): Promise<void> {
+    for (const id of ids) {
+      const ran = await this.sh.run(['gh', 'run', 'cancel', String(id)])
+      this.out(
+        ran.code === 0
+          ? `ci: cancelled run ${id}: its head is merged without it`
+          : `ci: run ${id} is not cancelled: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
+      )
+    }
+  }
+
   private async merge(pr: PullRequest, head: string): Promise<void> {
     const method = await this.method()
     const merge = ['gh', 'pr', 'merge', String(pr.number), `--${method}`, '--match-head-commit', head]
@@ -2975,7 +3006,10 @@ class Lander {
       if (stopped !== null) return stopped
       await this.guard()
     }
+    // listed before the merge, so a run the merge itself starts (`pull_request: closed`) is never among them
+    const idle = without ? await this.pushedRuns(head) : []
     await this.merge(pr, head)
+    await this.cancelRuns(idle)
     this.mergedWithout = without
     this.dropPartial()
     this.landed(head)

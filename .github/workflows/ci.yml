@@ -25,7 +25,7 @@ concurrency:
 # would not show as red.) Job names are the matrix entries' `name`.
 #
 # On a push to the default branch the matrix may stand on the merged pull request's run: `proven` (scripts/ci-proven.ts)
-# names the head's green run when the pushed commit has exactly that head's tree, master's last judged run is green and
+# names a green pull_request run of that head (or of another commit with the same tree) when the pushed commit has exactly the head's tree, master's last judged run is green and
 # the head contains the commit's first parent. The matrix is then skipped, the run is still a `success` of this workflow
 # for `merge-guard`, the Watch and the intake, and the job summary names the run it stands on. Any doubt (a direct push,
 # another tree, a head with no green run, a red master, a lookup that failed) leaves the output empty and the matrix runs.

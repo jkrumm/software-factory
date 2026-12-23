@@ -10,7 +10,9 @@
  *   - the commit has exactly one merged pull request (no pull request: a direct push),
  *   - the commit's tree equals the tree of that pull request's head (never "close enough"),
  *   - the head contains the commit's first parent (the head was proven on top of what master was),
- *   - the head has a completed `success` `pull_request` run of this workflow,
+ *   - the head has a completed `success` `pull_request` run of this workflow, or, where it has no judged run of its own,
+ *     the newest judged `pull_request` run of this repo on another commit of the same tree is a `success` (a land on
+ *     the tree proof of NL83 merges a head whose own run never finishes),
  *   - master's last judged run of this workflow (this run excluded) is a success: on a red master the full gate runs,
  *     so the fix is proven on master and every red check gets its green.
  * Any doubt, a lookup that failed included, runs the full gate. The script never fails the run: it prints the run it
@@ -27,6 +29,11 @@ const WORKFLOW = 'ci.yml'
 export interface Run extends BranchRun {
   id: number
   event?: string
+}
+
+export interface TreeRun extends Run {
+  headSha: string
+  tree: string
 }
 
 export interface PullRef {
@@ -48,7 +55,13 @@ export interface ProvenPorts {
   contains(head: string, ancestor: string): boolean | null
   /** the workflow's runs on a commit, newest first; null when they cannot be read */
   runsOn(sha: string): Run[] | null
+  /** the workflow's newest completed `pull_request` runs of this repo's own branches, newest first; null when they cannot be read */
+  pullRuns(): TreeRun[] | null
 }
+
+/** A cancelled or skipped run judged nothing. */
+const judged = (run: Run): boolean =>
+  run.status === 'completed' && run.conclusion !== 'cancelled' && run.conclusion !== 'skipped'
 
 export type Verdict = { stands: true; run: Run; head: string; pull: number } | { stands: false; reason: string }
 
@@ -85,11 +98,19 @@ export function judge({ ports, sha }: { ports: ProvenPorts; sha: string }): Verd
 
   const runs = ports.runsOn(pull.headSha)
   if (runs === null) return full("the head's runs cannot be read")
-  const green = runs.find(
-    (run) => run.event === 'pull_request' && run.status === 'completed' && run.conclusion === 'success',
-  )
-  if (!green) return full(`the head of #${pull.number} has no green pull_request run`)
-  return { stands: true, run: green, head: pull.headSha, pull: pull.number }
+  const own = runs.filter((run) => run.event === 'pull_request' && judged(run))
+  const green = own.find((run) => run.conclusion === 'success')
+  if (green) return { stands: true, run: green, head: pull.headSha, pull: pull.number }
+  if (own.length > 0) return full(`the head of #${pull.number} has no green pull_request run`)
+
+  const recent = ports.pullRuns()
+  if (recent === null) return full('the pull_request runs of the workflow cannot be read')
+  const same = recent.find((run) => run.tree === commit.tree && judged(run))
+  if (same?.conclusion !== 'success')
+    return full(
+      `the head of #${pull.number} has no green pull_request run, and ${same ? 'the last run on its tree is not green' : 'no run has its tree'}`,
+    )
+  return { stands: true, run: same, head: same.headSha, pull: pull.number }
 }
 
 /** The text of the job summary and the `run` output for a verdict. */
@@ -98,7 +119,7 @@ export function report(verdict: Verdict): { output: string; summary: string } {
   const url = verdict.run.url ?? `run ${verdict.run.id}`
   return {
     output: `run=${verdict.run.id}\n`,
-    summary: `Stands on the green run of #${verdict.pull}'s head \`${verdict.head}\`: the trees are identical. ${url}\n`,
+    summary: `Stands for #${verdict.pull} on the green run of \`${verdict.head}\`: the trees are identical. ${url}\n`,
   }
 }
 
@@ -120,6 +141,17 @@ interface ListedRun {
   conclusion: string
   url: string
   event: string
+}
+
+interface ApiRun {
+  id: number
+  event: string
+  status: string
+  conclusion: string
+  html_url: string
+  head_sha: string
+  head_commit: { tree_id: string } | null
+  head_repository: { full_name: string } | null
 }
 
 const asRuns = (listed: unknown): Run[] | null =>
@@ -176,6 +208,24 @@ export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId
     contains: (head, ancestor) => {
       const found = gh(['api', `repos/${repo}/compare/${ancestor}...${head}`]) as { status?: string } | null
       return found?.status ? found.status === 'ahead' || found.status === 'identical' : null
+    },
+    pullRuns: () => {
+      const found = gh([
+        'api',
+        `repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=pull_request&status=completed&per_page=100`,
+      ]) as { workflow_runs?: ApiRun[] } | null
+      if (!Array.isArray(found?.workflow_runs)) return null
+      return found.workflow_runs
+        .filter((run) => run.head_repository?.full_name === repo && run.head_commit)
+        .map((run) => ({
+          id: run.id,
+          event: run.event,
+          status: run.status,
+          conclusion: run.conclusion,
+          url: run.html_url,
+          headSha: run.head_sha,
+          tree: run.head_commit?.tree_id ?? '',
+        }))
     },
     runsOn: (sha) =>
       asRuns(

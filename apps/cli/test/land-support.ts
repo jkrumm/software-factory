@@ -112,7 +112,8 @@ case "$1 $2" in
     [ -f "$S/rules-error" ] && { cat "$S/rules-error" >&2; exit 1; }; cat "$S/rules" ;;
   "run view") cat "$S/run-jobs" ;;
   "repo view") [ -f "$S/repo-view-fails" ] && { cat "$S/repo-view-fails" >&2; exit 1; }; echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
-  "run list") case "$*" in *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; case "$*" in *"--workflow ci.yml"*) cat "$S/head-runs" ;; *) cat "$S/head-other-runs" ;; esac ;; *) cat "$S/master-runs" ;; esac ;;
+  "run cancel") [ -f "$S/cancel-fails" ] && { echo "HTTP 409: Cannot cancel a workflow run that is completed" >&2; exit 1; }; exit 0 ;;
+  "run list") case "$*" in *"--event pull_request"*) if [ -f "$S/pushed-runs" ]; then cat "$S/pushed-runs"; else echo '[]'; fi ;; *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; case "$*" in *"--workflow ci.yml"*) cat "$S/head-runs" ;; *) cat "$S/head-other-runs" ;; esac ;; *) cat "$S/master-runs" ;; esac ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;
 esac
 `

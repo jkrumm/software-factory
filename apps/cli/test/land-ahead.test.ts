@@ -124,6 +124,7 @@ describe('factory land on top of the land ahead', () => {
       await git(first.tree, 'commit', '--quiet', '-m', 'feat: more')
       await first.set(style, '')
       await second.set(style, '')
+      await second.set('pushed-runs', '[{"databaseId":21,"status":"queued"}]')
       const before = await masterOf()
       const reports = ledger()
       const a = await holding(first)
@@ -142,6 +143,8 @@ describe('factory land on top of the land ahead', () => {
       const result = await b.done
       expect(result.err).toContain('land: ci: proven-tree:')
       expect(result.code).toBe(0)
+      expect(await second.calls()).toContain('gh run cancel 21')
+      expect(await first.calls()).not.toContain('gh run cancel')
       expect(greens(result.err)).toBe(2)
       expect(await git(origin, 'show', 'master:one.txt')).toBe('one.txt')
       expect((await subjects(landed)).length).toBe(1)
