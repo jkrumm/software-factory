@@ -76,11 +76,18 @@ case "$1 $2" in
       # GitHub's squash merge: one new commit on the base, and the branch is deleted
       landed=$(git --git-dir="$LAND_ORIGIN" commit-tree "$sha^{tree}" -p "$base" -m "squash of $sha") || exit 1
       git --git-dir="$LAND_ORIGIN" update-ref -d "refs/heads/$LAND_BRANCH" || exit 1
+    elif [ -f "$S/rebase-merge" ]; then
+      # GitHub's rebase merge: every commit made anew on the base, also when it already sits there
+      landed=$(git --git-dir="$LAND_ORIGIN" rev-parse "$base")
+      for c in $(git --git-dir="$LAND_ORIGIN" rev-list --reverse "$base..$sha"); do
+        landed=$(git --git-dir="$LAND_ORIGIN" log -1 --format=%B "$c" | GIT_COMMITTER_NAME=GitHub git --git-dir="$LAND_ORIGIN" commit-tree "$c^{tree}" -p "$landed") || exit 1
+      done
     else
       landed="$sha"
     fi
     git --git-dir="$LAND_ORIGIN" update-ref "$base" "$landed" || exit 1
     echo "$landed" > "$S/merged"
+    [ -f "$S/after-merge" ] && sh "$S/after-merge" >/dev/null 2>&1
     [ -f "$S/break-origin" ] && mv "$LAND_ORIGIN" "$LAND_ORIGIN.gone"
     [ -f "$S/merge-504" ] && { echo "HTTP 504: 504 Gateway Timeout (https://api.github.com/graphql)" >&2; exit 1; }
     exit 0 ;;

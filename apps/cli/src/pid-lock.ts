@@ -185,6 +185,12 @@ export function tryTake(
   }
 }
 
+/** The pid a lock names; undefined when it is free or unreadable. */
+export function lockPid(lock: string): number | undefined {
+  const holder = holderOf(lock)
+  return 'identity' in holder ? holder.identity.pid : undefined
+}
+
 /** Removes the lock only while it still names this process. */
 export function releaseLock(lock: string): void {
   const holder = holderOf(lock)
