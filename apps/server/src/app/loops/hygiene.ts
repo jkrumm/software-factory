@@ -31,13 +31,15 @@ import {
   type Section,
   type Swept,
 } from '../../domains/hygiene/hygiene.ts'
-import { applyFixes } from '../../domains/hygiene/hygiene-fixes.ts'
+import { applyFixes, FIX_CUT_WINDOW_MS, fixable, fixCut } from '../../domains/hygiene/hygiene-fixes.ts'
 import { LEFT_OUT_MS, parkedSection, roundDue, type ParkedInput } from '../../domains/hygiene/hygiene-parked.ts'
 import { REREAD_PROBES } from '../../domains/hygiene/hygiene-model.ts'
 import { recurs } from '../../kernel/recurring-findings.ts'
 import type {
   Checkout,
   DeclaredProbe,
+  FixedReport,
+  FixOptions,
   HygieneChecker,
   Landing,
   PlanRowsRead,
@@ -385,6 +387,55 @@ async function judge(
 }
 
 /**
+ * A project's scripted fix, run once its start is stored: the start is stored before its check runs and its end after the fix
+ * returned with no stop raised, so a fix the server's stop cut stays open and counts. A fix cut `fixCut` times in the last day
+ * is not run: its keys are recorded as skipped with why, and their findings are filed as they stand.
+ */
+async function fixOnce(
+  deps: HygieneDeps,
+  input: {
+    id: string
+    repo: string
+    checker: HygieneChecker
+    checkout: Checkout
+    report: SweepReport
+    options: FixOptions
+    now: Date
+  },
+): Promise<FixedReport> {
+  const { checker } = input
+  if (!checker.fix) return { report: input.report, fixes: [] }
+  const keys = [...new Set(fixable(input.report.findings).map((finding) => finding.key))]
+  if (!keys.length) return checker.fix(input.checkout, input.report, input.options)
+  const unrun = (outcome: 'skipped' | 'failed', detail: string): FixedReport => ({
+    report: input.report,
+    fixes: keys.map((key) => ({ key, outcome, detail })),
+  })
+  const since = new Date(input.now.getTime() - FIX_CUT_WINDOW_MS)
+  const open = await deps.uow.run(async ({ loops }) => ok(await loops.openFixStarts(input.repo, since)))
+  if (!open.ok) return unrun('failed', 'not run: its starts of the last day could not be read')
+  if (fixCut(open.value))
+    return unrun(
+      'skipped',
+      `cut by the server's stop ${open.value} times in the last day with no fix returned since: not run again, filed as it stands`,
+    )
+  const started = await deps.uow.run(async ({ loops }) => {
+    await loops.startFix(input.repo, input.id, input.now)
+    return ok(undefined)
+  })
+  if (!started.ok) return unrun('failed', 'not run: its start could not be recorded')
+  const fixed = await checker.fix(input.checkout, input.report, input.options)
+  // the stop can answer a script as a failure: a pass the stop ended has not seen its fix end, so its start stays open
+  throwIfStopping()
+  // an end that is not recorded leaves the start open: the next pass counts it as a cut, never runs more than the limit
+  await deps.uow.run(async ({ loops }) => {
+    await loops.endFix(input.id, deps.clock.now())
+    return ok(undefined)
+  })
+  return fixed
+}
+
+/**
  * Just before anything is filed: a sweep and its fixes can take minutes, and the default branch moves meanwhile (a lead that
  * picked up an Issue found its finding already gone: 2026-11-17 `agentsmd:imports`). When origin's default branch is no longer
  * the commit swept, the red findings of the cheap file-reading probes (`REREAD_PROBES`: `agentsmd` among them) are read again at
@@ -512,11 +563,19 @@ async function sweepPass(
     if (deps.fixes && deps.checker.fix) {
       // no script acts on a waived finding; it is put back afterwards, so the lifecycle still reads it as red
       const kept = report.findings.filter((finding) => target.waived?.has(finding.key))
-      const fixed = await deps.checker.fix(checkout, withoutWaived(report, target.waived), {
-        sweep: sweepOptions,
-        landing: target.landing ?? 'push',
-        project: target.name,
-        ciWorkflow: target.ciWorkflow,
+      const fixed = await fixOnce(deps, {
+        id: target.passId,
+        repo: target.repoText,
+        checker: deps.checker,
+        checkout,
+        report: withoutWaived(report, target.waived),
+        options: {
+          sweep: sweepOptions,
+          landing: target.landing ?? 'push',
+          project: target.name,
+          ciWorkflow: target.ciWorkflow,
+        },
+        now,
       })
       report = { ...fixed.report, findings: [...withoutWaived(fixed.report, target.waived).findings, ...kept] }
       fixes.push(...fixed.fixes.map((entry) => ({ ...entry, at: now })))

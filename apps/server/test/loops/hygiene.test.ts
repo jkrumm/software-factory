@@ -41,6 +41,8 @@ import { planLifecycle, REOPEN_WINDOW_MS } from '../../src/domains/hygiene/hygie
 import { REOPEN_WINDOW_MS as MACHINE_REOPEN_WINDOW_MS } from '../../src/domains/work/issue.ts'
 import type { StoredProject } from '../../src/domains/planning/sync.ts'
 import { sequentialIds } from '../../src/kernel/ids.ts'
+import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
+import { fixCut } from '../../src/domains/hygiene/hygiene-fixes.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 
 const finding = (probe: Probe, key: string, count: number): ProbeFinding => ({
@@ -314,6 +316,7 @@ function world(
   const filedBodies: string[] = []
   const filedTexts: string[] = []
   const rows: HygienePassRecord[] = []
+  const starts: { id: string; repo: string; at: Date; endedAt: Date | null }[] = []
   let at = now
   const sweeps: string[] = []
   const skips: (string | undefined)[] = []
@@ -326,6 +329,18 @@ function world(
       return [...newest.values()]
     },
     recordHygienePass: async (r: HygienePassRecord) => void rows.push(r),
+    startFix: async (repo: string, id: string, when: Date) => void starts.push({ id, repo, at: when, endedAt: null }),
+    endFix: async (id: string, when: Date) => {
+      const start = starts.find((entry) => entry.id === id)
+      if (start) start.endedAt = when
+    },
+    openFixStarts: async (repo: string, since: Date) => {
+      const ends = starts.flatMap((entry) => (entry.repo === repo && entry.endedAt ? [entry.endedAt.getTime()] : []))
+      const latestEnd = ends.length ? Math.max(...ends) : -Infinity
+      return starts.filter(
+        (entry) => entry.repo === repo && entry.at >= since && entry.endedAt === null && entry.at.getTime() > latestEnd,
+      ).length
+    },
     updateHygieneJudgment: async (_id: string, r: HygienePassRecord) => void rows.push(r),
     leftOutSince: async (repo: string, before: Date) => {
       const since = new Map<string, Date>()
@@ -442,6 +457,7 @@ function world(
     verdicts,
     filedBodies,
     filedTexts,
+    starts,
     advance: (ms: number) => (at = new Date(at.getTime() + ms)),
   }
 }
@@ -1280,6 +1296,99 @@ test('no fix runs when the switch is off, and a repo that ships by pull request 
   })
   await hygienePass({ ...pr.deps, fixes: true })
   expect(landings).toEqual(['pr'])
+})
+
+test('a scripted fix the stop cuts twice is not run a third time: the finding is filed once, the fix is recorded as skipped, and the next project is swept', async () => {
+  const cutStarts: string[] = []
+  const w = world(['a', 'b'], new Set(), undefined, {
+    findings: [stale],
+    fix: async (_co, report, options) => {
+      if (options.project !== 'a') return { report, fixes: [] }
+      cutStarts.push(options.project)
+      throw new PassStopped()
+    },
+  })
+  // the stop ends the first two passes of `a` mid-fix: nothing is recorded, nothing filed
+  await expect(hygienePass({ ...w.deps, fixes: true })).rejects.toBeInstanceOf(PassStopped)
+  await expect(hygienePass({ ...w.deps, fixes: true })).rejects.toBeInstanceOf(PassStopped)
+  expect(cutStarts).toHaveLength(2)
+  expect(w.filedBodies).toEqual([])
+  expect(w.rows).toEqual([])
+
+  // the third pass starts no check, files the finding once, and records the fix as skipped with why
+  const third = await hygienePass({ ...w.deps, fixes: true })
+  expect(third).toMatchObject({ ok: true, value: { due: true, record: { repo: 'a' } } })
+  expect(cutStarts).toHaveLength(2)
+  expect(w.filedBodies).toEqual(['title of stale:branches'])
+  const recorded = w.rows.find((row) => row.repo === 'a')
+  expect(recorded?.fixes).toEqual([
+    {
+      key: 'stale:branches',
+      outcome: 'skipped',
+      detail:
+        "cut by the server's stop 2 times in the last day with no fix returned since: not run again, filed as it stands",
+      at: now,
+    },
+  ])
+
+  // the pass counts as finished, so the next project is due
+  expect(await hygienePass({ ...w.deps, fixes: true })).toMatchObject({
+    ok: true,
+    value: { due: true, record: { repo: 'b' } },
+  })
+})
+
+test('a scripted fix that returned, red or green, is not a cut: its start is closed and the count does not reach the limit', async () => {
+  let calls = 0
+  const w = world(['a'], new Set(), undefined, {
+    findings: [stale],
+    fix: async (_co, report) => {
+      calls += 1
+      if (calls === 1) throw new PassStopped()
+      return { report, fixes: [{ key: 'stale:branches', outcome: 'failed', detail: 'refused' }] }
+    },
+  })
+  await expect(hygienePass({ ...w.deps, fixes: true })).rejects.toBeInstanceOf(PassStopped)
+  await hygienePass({ ...w.deps, fixes: true })
+  expect(calls).toBe(2)
+  expect(w.starts.map((start) => start.endedAt !== null)).toEqual([false, true])
+  expect(fixCut(1)).toBe(false)
+  expect(fixCut(2)).toBe(true)
+})
+
+test('a cut start counts for a day: a fix the stop cut twice runs again once the window has passed', async () => {
+  let calls = 0
+  const w = world(['a'], new Set(), undefined, {
+    findings: [stale],
+    fix: async () => {
+      calls += 1
+      throw new PassStopped()
+    },
+  })
+  await expect(hygienePass({ ...w.deps, fixes: true })).rejects.toBeInstanceOf(PassStopped)
+  await expect(hygienePass({ ...w.deps, fixes: true })).rejects.toBeInstanceOf(PassStopped)
+  expect(calls).toBe(2)
+  w.advance(DAY + HOUR)
+  await expect(hygienePass({ ...w.deps, fixes: true })).rejects.toBeInstanceOf(PassStopped)
+  expect(calls).toBe(3)
+})
+
+test('a stop that lands while a fix runs, its scripts answering as failures, leaves the start open: the pass is not recorded', async () => {
+  const stop = new AbortController()
+  const w = world(['a'], new Set(), undefined, {
+    findings: [stale],
+    fix: async (_co, report) => {
+      // the scripts of a stopped fix answer as failures (`guarded`): the fix returns, the stop is raised after it
+      stop.abort()
+      return { report, fixes: [{ key: 'stale:branches', outcome: 'failed', detail: 'the script threw: stopped' }] }
+    },
+  })
+  await expect(withPassStop(stop.signal, () => hygienePass({ ...w.deps, fixes: true }))).rejects.toBeInstanceOf(
+    PassStopped,
+  )
+  expect(w.starts.map((start) => start.endedAt)).toEqual([null])
+  expect(w.rows).toEqual([])
+  expect(w.filedBodies).toEqual([])
 })
 
 test('a deferred fix does not reopen the closed Issue of its key', async () => {

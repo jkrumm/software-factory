@@ -128,3 +128,19 @@ test('migration 1140 turns stored strings into objects and leaves objects alone'
   const [row] = await db.sql`SELECT report->>'scope' AS scope FROM factory.hygiene_passes`
   expect(row.scope).toBe('daily')
 })
+
+test('a scripted fix start is counted in its window by repo, and a start that returned is the one that ended', async () => {
+  const store = postgresHygieneStore(db.sql)
+  await store.startFix('a', 'pass_1', ago(2 * HOUR))
+  await store.startFix('a', 'pass_2', ago(HOUR))
+  await store.endFix('pass_2', ago(HOUR - 60_000))
+  // the end clears the start before it
+  expect(await store.openFixStarts('a', ago(DAY))).toBe(0)
+  await store.startFix('a', 'pass_3', ago(30 * 60_000))
+  await store.startFix('a', 'pass_4', ago(20 * 60_000))
+  await store.startFix('a', 'pass_0', ago(3 * DAY))
+  await store.startFix('b', 'pass_b', ago(HOUR))
+  expect(await store.openFixStarts('a', ago(DAY))).toBe(2)
+  expect(await store.openFixStarts('b', ago(DAY))).toBe(1)
+  expect(await store.openFixStarts('c', ago(DAY))).toBe(0)
+})

@@ -98,6 +98,26 @@ export function postgresHygieneStore(tx: SQL): HygieneStore {
         WHERE id = ${id}`
     },
 
+    async startFix(repo, id, at) {
+      await tx`
+        INSERT INTO factory.hygiene_fix_starts (id, repo, started_at)
+        VALUES (${id}, ${repo}, ${at})
+        ON CONFLICT (id) DO NOTHING`
+    },
+
+    async endFix(id, at) {
+      await tx`UPDATE factory.hygiene_fix_starts SET ended_at = ${at} WHERE id = ${id}`
+    },
+
+    async openFixStarts(repo, since) {
+      // an end clears the starts before it: only the starts after the repo's newest end count
+      const [row] = await tx`
+        SELECT count(*)::int AS open FROM factory.hygiene_fix_starts
+        WHERE repo = ${repo} AND started_at >= ${since} AND ended_at IS NULL
+          AND started_at > COALESCE((SELECT max(ended_at) FROM factory.hygiene_fix_starts WHERE repo = ${repo}), '-infinity'::timestamptz)`
+      return z.object({ open: z.number() }).parse(row).open
+    },
+
     async storedFixShas(repo) {
       const rows: unknown[] = await tx`SELECT sha FROM factory.fix_commits WHERE repo = ${repo}`
       return new Set(rows.map((row) => z.object({ sha: z.string() }).parse(row).sha))
