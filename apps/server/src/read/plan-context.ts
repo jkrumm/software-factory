@@ -32,8 +32,10 @@ import { readChain } from './chain.ts'
 import { holdsOf, nodeName, rootsOf } from './holds.ts'
 import { readMergeWindows } from './merge-windows.ts'
 import { type PlanContextRecord, readPlanContextRecord } from './plan-context-record.ts'
+import { laterOf, projectOfRef, readInitiatives, readLaterPlans, type InitiativeFacts } from './later-plans.ts'
 import { readLater } from './plan-later.ts'
 import { duplicateChainsOf, type PlanRowIn } from './plan-overlaps.ts'
+import { productsOf } from './products.ts'
 import { type Project, loadProjects } from './project-page.ts'
 import { readPulse, type PulseHost, type SlotsReading } from './pulse.ts'
 import type { QueueReasons } from './flow.ts'
@@ -90,6 +92,10 @@ export interface PlanContextFacts {
   foreign: readonly PlanRowIn[]
   /** the plans in phase later, as `<project>/<folder>`: their rows are no duplicate hint */
   later: ReadonlySet<string>
+  /** those of them that are of this repo or build it, placed in their initiatives (`laterOf`) */
+  laterPlans: ReturnType<typeof laterOf>
+  /** the initiatives that name one of `laterPlans` */
+  initiatives: readonly InitiativeFacts[]
   chain: Pick<Parameters<typeof rootsOf>[0], 'edges'> & { nodes: readonly ChainNode[] }
   /** the Pulse's holds, every repo's */
   holds: readonly PulseHold[]
@@ -182,6 +188,8 @@ const entriesOf = (context: PlanContext): number =>
   context.work.rows.filable.items.length +
   context.work.rows.waiting.items.length +
   context.work.overlaps.items.length +
+  context.later.items.length +
+  context.initiatives.items.length +
   context.holds.items.length +
   context.holds.items.reduce((sum, hold) => sum + hold.held.items.length, 0)
 
@@ -451,6 +459,30 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
       ...capped(holdsOut, cap),
       items: holdsOut.slice(0, cap).map((hold) => ({ ...hold, held: capped(hold.held.items, cap) })),
     },
+    later: capped(
+      facts.laterPlans.map(({ plan: id, name, outcome, window, when, after, releasedBy, rows, initiative }) => ({
+        plan: id,
+        name: cut(name, TITLE_MAX),
+        outcome: outcome === null ? null : cut(outcome, PLAN_CONTEXT_TEXT),
+        window,
+        when: when === null ? null : cut(when, PLAN_CONTEXT_TEXT),
+        after: after.slice(0, 6),
+        releasedBy,
+        rows,
+        initiative,
+      })),
+      cap,
+    ),
+    initiatives: capped(
+      facts.initiatives.map(({ id, name, outcome, window, plans }) => ({
+        id,
+        name: cut(name, TITLE_MAX),
+        outcome: cut(outcome, PLAN_CONTEXT_TEXT),
+        window,
+        plans: [...plans],
+      })),
+      cap,
+    ),
   })
   // the largest caps that keep the packet inside its entries and bytes: the record gives way before the work lists do
   for (const cap of CAPS) {
@@ -550,25 +582,38 @@ export async function readPlanContext(
   // the merge price reads the recent days when they hold enough merges, else the standard days
   const recent = await readMergeWindows(sql, { project: project.name, to: options.now, days: PLAN_CONTEXT_RECENT_DAYS })
   const days = (recent?.merges ?? 0) >= PLAN_CONTEXT_RECENT_MERGES ? PLAN_CONTEXT_RECENT_DAYS : PLAN_CONTEXT_DAYS
-  const [chain, pulse, ci, window, record, closes, later, places, landed] = await Promise.all([
-    readChain(sql, options.now, { redact: options.redact, queue: options.queue ?? undefined }),
-    readPulse(sql, {
-      now: options.now,
-      queue: options.queue,
-      host: options.host,
-      slots: options.slots,
-      redact: options.redact,
-    }),
-    readCiRuns(sql, { repo: project.name, named: project.stored.ciWorkflow, days, to: options.now }),
-    days === PLAN_CONTEXT_RECENT_DAYS
-      ? recent
-      : readMergeWindows(sql, { project: project.name, to: options.now, days }),
-    readPlanContextRecord(sql, { now: options.now, project, projects, redact: options.redact }),
-    readCloses(sql, options.now),
-    readLater(sql),
-    readPlaces(sql, project),
-    readLanded(sql, project.name, options.now),
-  ])
+  // a work project's plans and initiatives stay with its reader (NL18)
+  const open = new Set(projects.filter((other) => !(options.redact && other.work)).map((other) => other.name))
+  // no product is read from a later plan here, so no product list is
+  const products = productsOf(undefined, { order: [], of: () => 'Other' }, projects)
+  const [chain, pulse, ci, window, record, closes, later, places, landed, laterFacts, initiativeFacts] =
+    await Promise.all([
+      readChain(sql, options.now, { redact: options.redact, queue: options.queue ?? undefined }),
+      readPulse(sql, {
+        now: options.now,
+        queue: options.queue,
+        host: options.host,
+        slots: options.slots,
+        redact: options.redact,
+      }),
+      readCiRuns(sql, { repo: project.name, named: project.stored.ciWorkflow, days, to: options.now }),
+      days === PLAN_CONTEXT_RECENT_DAYS
+        ? recent
+        : readMergeWindows(sql, { project: project.name, to: options.now, days }),
+      readPlanContextRecord(sql, { now: options.now, project, projects, redact: options.redact }),
+      readCloses(sql, options.now),
+      readLater(sql),
+      readPlaces(sql, project),
+      readLanded(sql, project.name, options.now),
+      readLaterPlans(sql, { products, open }),
+      readInitiatives(sql),
+    ])
+  const laterHere = laterFacts.filter(
+    (one) => projectOfRef(one.plan) === project.name || one.about.includes(project.name),
+  )
+  const named = initiativeFacts
+    .filter((one) => open.has(one.project) && one.plans.some((ref) => laterHere.some((plan) => plan.plan === ref)))
+    .map((one) => ({ ...one, plans: one.plans.filter((ref) => open.has(projectOfRef(ref))) }))
   // the other projects' rows; a work project's stay with its reader (NL18)
   const foreign = projects
     .filter((other) => other.name !== project.name && !(options.redact && other.work))
@@ -579,6 +624,8 @@ export async function readPlanContext(
     plan: options.plan(project),
     foreign,
     later: new Set(later.keys()),
+    laterPlans: laterOf(laterHere, named),
+    initiatives: named,
     chain,
     holds: pulse.holds,
     projects,

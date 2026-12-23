@@ -659,7 +659,8 @@ const rootsWords = (roots: readonly PlanContextRoot[]): string =>
  * `hold	<kind>	<subject>	<setter or "no setter">	<since>	<what ends it>	<Issues under it>	<issues behind>	<rows behind>`. The
  * record follows: `seats`, `fix-follow` and `follow-ups` lines state their figures; `handover	<id>	<seat>	<reason>	<title>`,
  * `red	<step>	red=<n>	flaky=<n>`, `follow-up	<id>	<act>	<hours after ship>	<followed>	<title>`, `decided	<id>	<line>` and
- * `idea	<id>	<line>`. A line `cut` says how many entries each list left out.
+ * `idea	<id>	<line>`.  `later	<plan>	<name>	<window, else when, else ->	<releasedBy>	<n> rows	<initiative or ->` and
+ * `initiative	<id>	<name>	<plans>` lines state what is written and not being built. A line `cut` says how many entries each list left out.
  */
 export function planContextPlain(data: unknown): string {
   const c = data as PlanContext
@@ -714,6 +715,13 @@ export function planContextPlain(data: unknown): string {
         `${hold.behind.rows} rows behind`,
       ].join('\t'),
     )
+  for (const plan of c.later.items) {
+    const aimed = plan.window ? [plan.window.from, plan.window.to].filter(Boolean).join('..') : (plan.when ?? '-')
+    lines.push(
+      ['later', plan.plan, plan.name, aimed, plan.releasedBy, `${plan.rows} rows`, plan.initiative ?? '-'].join('\t'),
+    )
+  }
+  for (const one of c.initiatives.items) lines.push(['initiative', one.id, one.name, one.plans.join(' ')].join('\t'))
   lines.push(...planRecordLines(c))
   const cuts = [
     ['issues', work.issues.list.cut],
@@ -721,6 +729,8 @@ export function planContextPlain(data: unknown): string {
     ['waiting', work.rows.waiting.cut],
     ['overlaps', work.overlaps.cut],
     ['holds', c.holds.cut],
+    ['later', c.later.cut],
+    ['initiatives', c.initiatives.cut],
     ['handovers', c.handovers.cut],
     ['follow-ups', c.followUps.list.cut],
     ['decided', c.decided.cut],

@@ -86,3 +86,20 @@ export async function readInitiatives(sql: SQL): Promise<InitiativeFacts[]> {
     return { ...row, window: windowOf(row.window) }
   })
 }
+
+/** Later plans by their place in the initiatives, then window (none last), then name. */
+export function laterOf(plans: readonly LaterPlanFacts[], initiatives: readonly InitiativeFacts[]): PlanRoadmapLater[] {
+  const places = initiatives.flatMap((one) => one.plans.map((plan) => ({ plan, initiative: one.id })))
+  const placeOf = (plan: string): number => {
+    const found = places.findIndex((place) => place.plan === plan)
+    return found === -1 ? places.length : found
+  }
+  return plans
+    .map((plan) => ({ ...plan, initiative: places[placeOf(plan.plan)]?.initiative ?? null }))
+    .sort(
+      (a, b) =>
+        placeOf(a.plan) - placeOf(b.plan) ||
+        (a.window?.from ?? '9999').localeCompare(b.window?.from ?? '9999') ||
+        a.name.localeCompare(b.name, 'en'),
+    )
+}

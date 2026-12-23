@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { planContextPlain } from '../src/plain-forms.ts'
+import { planContextPlain, planListPlain } from '../src/plain-forms.ts'
 
 const none = { total: 0, cut: 0, items: [] }
 
@@ -27,6 +27,8 @@ describe('plan context --format plain', () => {
       },
       queue: { waitingOnHost: { issues: 0, repos: none }, closeDays: 7, closesPerDay: [] },
       holds: none,
+      later: none,
+      initiatives: none,
       seats: { seats: [] },
       fixFollow: {},
       followUps: { list: none },
@@ -50,6 +52,8 @@ describe('plan context --format plain', () => {
       },
       queue: { waitingOnHost: { issues: 0, repos: none }, closeDays: 7, closesPerDay: [] },
       holds: none,
+      later: none,
+      initiatives: none,
       seats: { seats: [] },
       fixFollow: {},
       followUps: { list: none },
@@ -60,4 +64,19 @@ describe('plan context --format plain', () => {
     }).split('\n')
     expect(lines.find((line) => line.startsWith('merge '))).toContain(' places=2 ahead=4 landedPerDay=2 daysAhead=2 ')
   })
+})
+
+test('plan list --format plain prints later in the status column of a later plan', () => {
+  const entry = {
+    plan: 'app/next',
+    product: 'app',
+    status: 'later',
+    rank: null,
+    days: 0,
+    ready: 0,
+    blocked: {},
+    held: 0,
+    appetite: null,
+  }
+  expect(planListPlain({ queueRead: true, plans: [entry] })).toStartWith('-\tlater\tapp\tapp/next\t')
 })

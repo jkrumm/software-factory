@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { PlanRoadmapWindow } from './plan-roadmap.ts'
 import { ProjectMerge } from './project-page.ts'
 import { IssueRef, ROW_STATES } from './planning.ts'
 
@@ -212,6 +213,40 @@ export const PlanContextQueue = z
   .meta({ id: 'PlanContextQueue' })
 export type PlanContextQueue = z.infer<typeof PlanContextQueue>
 
+/** A plan of this repo, or one that builds it, in phase later: written, not being built yet. */
+export const PlanContextLater = z
+  .strictObject({
+    /** `<project>/<plan>` */
+    plan: z.string(),
+    name: z.string(),
+    outcome: z.string().nullable(),
+    window: PlanRoadmapWindow.nullable(),
+    /** what it waits for, in words */
+    when: z.string().nullable(),
+    /** the plans it waits for */
+    after: z.array(z.string()),
+    /** what ends the phase: `after` once those plans are built, else the owner */
+    releasedBy: z.enum(['after', 'owner']),
+    /** its open row files */
+    rows: z.number().int().min(0),
+    /** the id of the initiative that names it; null when none does */
+    initiative: z.string().nullable(),
+  })
+  .meta({ id: 'PlanContextLater' })
+export type PlanContextLater = z.infer<typeof PlanContextLater>
+
+/** An initiative that names one of the later plans: its plans first to last, as `<project>/<plan>`. */
+export const PlanContextInitiative = z
+  .strictObject({
+    id: z.string(),
+    name: z.string(),
+    outcome: z.string(),
+    window: PlanRoadmapWindow.nullable(),
+    plans: z.array(z.string()),
+  })
+  .meta({ id: 'PlanContextInitiative' })
+export type PlanContextInitiative = z.infer<typeof PlanContextInitiative>
+
 export const PlanContext = z
   .strictObject({
     at,
@@ -291,6 +326,10 @@ export const PlanContext = z
     }),
     queue: PlanContextQueue,
     holds: listOf(PlanContextHold),
+    /** the repo's later plans, by their place in the initiatives, then window, then name */
+    later: listOf(PlanContextLater),
+    /** the initiatives that name one of them */
+    initiatives: listOf(PlanContextInitiative),
     seats: PlanContextSeats,
     /** newest first */
     handovers: listOf(PlanContextHandover),
