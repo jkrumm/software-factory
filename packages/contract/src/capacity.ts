@@ -283,6 +283,21 @@ export const CapacityView = z
       ),
       waiting: z.array(z.string()),
       lines: z.array(z.string()),
+      /** the step hosts held after runs that ended before their step started; absent from an older server */
+      holds: z
+        .array(
+          z.object({
+            host: z.string(),
+            /** when the hold began: the same for the whole episode */
+            since: z.string(),
+            /** no step before this; after it, one at a time on trial */
+            until: z.string(),
+            ends: z.number().int(),
+            error: z.string(),
+            reason: z.string(),
+          }),
+        )
+        .default([]),
     }),
   })
   .meta({ id: 'CapacityView' })
@@ -552,6 +567,22 @@ export const StepPhases = z.object({
   copy: z.enum(['new', 'platform', 'kept']).optional(),
 })
 export type StepPhases = z.infer<typeof StepPhases>
+
+/**
+ * Whether a run on a step host got as far as its step's command: `POST /slots/:id/start`. Not started: the host's
+ * failure (ssh, docker, the image, the install), with its last error in one line.
+ */
+export const StepStart = z
+  .object({
+    host: StepHost,
+    cwd: z.string().min(1).max(4096),
+    started: z.boolean(),
+    /** how long ago the command started: a start says nothing of the runs that failed after that */
+    agoMs: z.number().int().min(0).default(0),
+    error: z.string().min(1).max(500).optional(),
+  })
+  .meta({ id: 'StepStart' })
+export type StepStart = z.infer<typeof StepStart>
 
 /** A call's command and environment, hashed by the CLI. */
 const CommandKey = z.string().regex(/^[0-9a-f]{64}$/)

@@ -1,3 +1,4 @@
+import { HOLD_FINDING_MS, hostHold, type HostStartFault } from '../../kernel/host-hold.ts'
 import { LOCK_SAMPLES, LOCK_WAITERS_MIN, lockJam } from '../../kernel/host-lines.ts'
 import {
   type CapacityMinute,
@@ -300,6 +301,29 @@ export function capacityLockFindings(minutes: readonly CapacityMinute[], now: Da
         'factory read health; the holders of pg_advisory_xact_lock(LOCKS.capacity) in pg_locks and pg_stat_activity',
     },
   ]
+}
+
+// ---- step_host_hold -----------------------------------------------------------------------------------------------------
+
+/** A step host held for over `HOLD_FINDING_MS`: one finding per episode (`since` is the episode's). */
+export function stepHostHoldFindings(faults: readonly HostStartFault[], now: Date): Finding[] {
+  return [...new Set(faults.map((fault) => fault.host))].flatMap((host) => {
+    const hold = hostHold(faults, host)
+    if (hold === null || now.getTime() - hold.since.getTime() <= HOLD_FINDING_MS) return []
+    return [
+      {
+        kind: 'step_host_hold' as const,
+        subject: host,
+        title: `Self-watch: step host ${host} starts no step and is held`,
+        facts: [
+          `runs on step host ${host} have ended before their step started since ${iso(hold.since)}, over ${HOLD_FINDING_MS / 60_000} minutes: somebody has to repair the host`,
+        ],
+        // the error stays in `capacity get`: an install's output may name what a filed Issue must not
+        context: [`${hold.ends} runs so far`, `Now: ${iso(now)}`],
+        reproduce: `factory capacity get --format json (slots.holds); run a step pinned there: FACTORY_SLOT_HOST=${host} make check-fast`,
+      },
+    ]
+  })
 }
 
 // ---- the signal -----------------------------------------------------------------------------------------------------------

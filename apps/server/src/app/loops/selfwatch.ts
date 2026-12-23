@@ -47,6 +47,7 @@ import {
   planSelfwatch,
   processStormFindings,
   signalText,
+  stepHostHoldFindings,
   swapGrowthFindings,
   hostSampleIsFresh,
   SWAP_RISE_MINUTES,
@@ -372,6 +373,10 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
     gathered.notes.push('host samples not fresh: swap and process count not judged')
   }
 
+  const faults = await deps.uow.run(async ({ capacity }) => ok(await capacity.hostStartFaults()))
+  if (!faults.ok) return faults
+  gathered.findings.push(...stepHostHoldFindings(faults.value, now))
+
   // the factory's own capacity: the host minutes with their capacity facts, the slot minutes and the admissions
   const capacity = await deps.uow.run(async ({ loopReads }) =>
     ok({
@@ -421,7 +426,7 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
 }
 
 /**
- * One tick of the self-watch loop: fourteen deterministic conditions (a jammed capacity lock, standing health lines, red doctors, waits, regressions, the heartbeat, lead starts failing for an hour, the host swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
+ * One tick of the self-watch loop: fifteen deterministic conditions (a step host held after runs that never started, a jammed capacity lock, standing health lines, red doctors, waits, regressions, the heartbeat, lead starts failing for an hour, the host swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
  * the watched repo (a budget breach on its project, a start fault on the host's project or the one failing repo). A subject is filed once; while it stays open and its evidence is the same nothing is filed, a changed
  * evidence is filed again under the same key (intake amends the open Issue), and a subject that no longer holds is
  * cleared. At most `MAX_SIGNALS_PER_PASS` a pass, the rest on the next. A row is written only after intake took the signal, so a

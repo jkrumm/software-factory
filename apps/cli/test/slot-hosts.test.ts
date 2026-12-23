@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { type RemoteGrant, SlotBody, StepCost } from '@software-factory/contract'
+import { type RemoteGrant, SlotBody, StepCost, StepStart } from '@software-factory/contract'
 
 /**
  * `factory slot run` with two step hosts: the server grants the first one the caller has not named as failed, else the
@@ -15,6 +15,7 @@ let dir: string
 let repo: string
 let asked: ReturnType<typeof SlotBody.parse>[]
 let costs: StepCost[]
+let starts: StepStart[]
 let server: ReturnType<typeof Bun.serve>
 
 const executable = (path: string, script: string) => {
@@ -48,7 +49,8 @@ HOME="${join(dir, 'host')}"; export HOME; cd "$HOME" && exec sh -c "$*"`,
   executable(
     join(dir, 'bin/docker'),
     `[ "$1" = run ] || exit 0
-case "$*" in *-install*|*"--entrypoint cat"*) exit 0 ;; esac
+case "$*" in *-install*) if [ -n "$BROKEN_INSTALL" ] && [ "$TARGET" = alpha-host ]; then echo "error: failed to download x@1.0.0: DNSResolveFailed" >&2; exit 125; fi; exit 0 ;; *"--entrypoint cat"*) exit 0 ;; esac
+echo factory:step-started >&2
 { printf '%s' "$TARGET \${DOCKER_HOST:-default} $*" | tr '\\n' ' '; echo; } >> "${join(dir, 'runs')}"
 # a step whose child the memory ceiling killed: the cgroup's count lands in the run directory beside its exit code
 if [ -n "$OOM" ]; then for word in "$@"; do case "$word" in *:/factory) echo 1 > "\${word%:/factory}/oom" ;; esac; done; fi
@@ -61,11 +63,16 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
   git('commit', '-qm', 'base')
   asked = []
   costs = []
+  starts = []
   server = Bun.serve({
     port: 0,
     async fetch(request) {
       if (request.method === 'DELETE') return Response.json({ released: true })
       if (new URL(request.url).pathname === '/slots/green') return Response.json({ green: null })
+      if (new URL(request.url).pathname.endsWith('/start')) {
+        starts.push(StepStart.parse(await request.json()))
+        return Response.json({ released: true })
+      }
       if (request.method === 'POST') {
         costs.push(StepCost.parse(await request.json()))
         return Response.json({ released: true })
@@ -109,7 +116,7 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-async function slotRun(exits: { alpha: number; beta: number }, flags: string[] = [], oom = '') {
+async function slotRun(exits: { alpha: number; beta: number }, flags: string[] = [], oom = '', broken = '') {
   const proc = Bun.spawn(['bun', CLI, 'slot', 'run', ...flags, '--name', 'layout-fast', '--', 'sh', 'step.sh'], {
     cwd: repo,
     env: {
@@ -120,6 +127,7 @@ async function slotRun(exits: { alpha: number; beta: number }, flags: string[] =
       ALPHA_EXIT: String(exits.alpha),
       BETA_EXIT: String(exits.beta),
       OOM: oom,
+      BROKEN_INSTALL: broken,
       ...GIT_ENV,
     },
     stdout: 'pipe',
@@ -132,6 +140,15 @@ async function slotRun(exits: { alpha: number; beta: number }, flags: string[] =
 const runs = () => readFileSync(join(dir, 'runs'), 'utf8').trim().split('\n')
 
 describe('factory slot run with two step hosts', () => {
+  test('an install that fails is reported as no start, with its last error, and a step that ran as a start', async () => {
+    const run = await slotRun({ alpha: 0, beta: 0 }, [], '', '1')
+    expect(run.exitCode).toBe(0)
+    expect(starts).toMatchObject([
+      { host: 'alpha', started: false, error: 'error: failed to download x@1.0.0: DNSResolveFailed' },
+      { host: 'beta', started: true },
+    ])
+  })
+
   test.each([255, 125])(
     'a host lost mid-step (exit %i) is named as failed and the other takes the step',
     async (exit) => {

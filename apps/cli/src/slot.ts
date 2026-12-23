@@ -12,6 +12,7 @@ import {
   STEP_IMAGE_REVISION,
   type StepDisagreement,
   StepHost,
+  type StepStart,
   TRUST_AGREEMENTS,
 } from '@software-factory/contract'
 import { usage } from './exit.ts'
@@ -387,6 +388,20 @@ async function reportCost(input: {
     await send({ base: input.base, method: 'POST', path: `${input.path}/cost`, body: input.cost, token: input.token })
   } catch {
     // the ledger is a convenience
+  }
+}
+
+/** Whether a run on a step host reached its command. Best effort, as the cost is. */
+async function reportStart(input: {
+  base: string
+  path: string
+  token: string | undefined
+  run: StepStart
+}): Promise<void> {
+  try {
+    await send({ base: input.base, method: 'POST', path: `${input.path}/start`, body: input.run, token: input.token })
+  } catch {
+    // an older server has no such route
   }
 }
 
@@ -847,6 +862,20 @@ async function slotRun(
         },
       })
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
+      // a start counts however the run ended; a run the caller or the limit ended before it says nothing of the host
+      if (result.started === true || (result.started === false && !limited && !stopped))
+        await reportStart({
+          base,
+          path,
+          token,
+          run: {
+            host: input.host,
+            cwd: input.cwd,
+            started: result.started,
+            agoMs: result.startedAt === undefined ? 0 : Date.now() - result.startedAt,
+            ...(result.startError === undefined ? {} : { error: result.startError }),
+          },
+        })
       if (!limited && !stopped && ranOutOfDisk(result)) {
         io.err(
           `factory: placement fault: ${label} had no disk left for "${name}" (exit ${result.exitCode}); it runs on the mini\n`,

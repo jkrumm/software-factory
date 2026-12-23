@@ -25,6 +25,7 @@ import {
   SlotBody,
   SlotRelease,
   StepCost,
+  StepStart,
   GreenStep,
   GreenStepBody,
   StepAnswerBody,
@@ -133,6 +134,7 @@ export interface CapacityApi {
   }): Promise<Result<SlotView & { remote: RemoteGrant | null }, PortError>>
   giveSlotBack(id: string): Promise<Result<boolean, PortError>>
   recordStepCost(cost: StepCost): Promise<Result<true, PortError>>
+  recordStepStart(run: StepStart): Promise<Result<true, PortError>>
   greenStep(input: GreenStepBody): Promise<Result<GreenStep, PortError>>
   recordStepAnswer(run: number): Promise<Result<boolean, PortError>>
   recordMergeWindow(window: {
@@ -316,6 +318,11 @@ export const capacityRoutes = (api?: CapacityApi) => {
               ),
               waiting: s.slots.filter((row) => row.slot === null).map((row) => row.name),
               lines: s.slotLines,
+              holds: s.holds.map((hold) => ({
+                ...hold,
+                since: hold.since.toISOString(),
+                until: hold.until.toISOString(),
+              })),
             },
           }),
         )
@@ -671,6 +678,22 @@ export const capacityRoutes = (api?: CapacityApi) => {
         body: StepCost,
         response: { 200: SlotRelease, ...errorResponses(400, 503) },
         detail: { hide: true, operationId: 'slots.cost' },
+      },
+    )
+    .post(
+      '/slots/:id/start',
+      async ({ body, status }) => {
+        if (!api) return status(503, unbound)
+        const recorded = await api.recordStepStart(body)
+        return recorded.ok
+          ? status(200, SlotRelease.parse({ released: true }))
+          : status(503, unavailable(recorded.error))
+      },
+      {
+        params: z.object({ id: z.string().min(1).max(200) }),
+        body: StepStart,
+        response: { 200: SlotRelease, ...errorResponses(400, 503) },
+        detail: { hide: true, operationId: 'slots.start' },
       },
     )
     .post(

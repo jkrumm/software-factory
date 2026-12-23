@@ -164,7 +164,7 @@ export interface RemoteHolder {
 const gib = (mib: number): string => `${(mib / 1024).toFixed(1)} GiB`
 
 /** Why the VPS takes no step now. `away`: the host says it does not serve. `offered`: it serves, and every slot it offers is taken. */
-export type RemoteRefusal = 'probe' | 'away' | 'offered' | 'pressure' | 'disk' | 'memory' | 'cores'
+export type RemoteRefusal = 'probe' | 'held' | 'away' | 'offered' | 'pressure' | 'disk' | 'memory' | 'cores'
 
 /**
  * The refusal as a waiter's reason says it: no figures, because `factory slot run` prints a line each time the reason
@@ -174,6 +174,7 @@ export const refusalWords = (kind: RemoteRefusal, host: string): string => {
   const label = hostLabel(host)
   return {
     probe: `${label} has not answered its probe lately`,
+    held: `${label} is held after runs that never started`,
     away: `${label} is not serving steps now`,
     offered: `${label} offers no free slot`,
     pressure: `production on ${label} is under pressure, or its pressure is not readable`,
@@ -202,6 +203,8 @@ export function decideRemote(input: {
   host?: string
   /** the host's own word on whether it serves and how many steps it takes; absent: an always-on host */
   offer?: RemoteOffer | undefined
+  /** why the host is held after runs that never started (`host-hold.ts`); absent: it is not */
+  heldWhy?: string | undefined
 }): { grant: true } | { grant: false; why: string; kind: RemoteRefusal } {
   const { reading, now, step } = input
   const label = hostLabel(input.host ?? LEGACY_HOST)
@@ -209,6 +212,7 @@ export function decideRemote(input: {
   const age = now.getTime() - reading.at.getTime()
   if (age > REMOTE_READING_MAX_AGE_MS)
     return { grant: false, kind: 'probe', why: `${label} has not answered its probe for ${Math.round(age / 1000)} s` }
+  if (input.heldWhy !== undefined) return { grant: false, kind: 'held', why: input.heldWhy }
   // a host that says it does not serve takes none; one that serves takes no more than it offers (steps running go on)
   if (input.offer && !input.offer.serving)
     return { grant: false, kind: 'away', why: `${label} is not serving steps: ${input.offer.why}` }

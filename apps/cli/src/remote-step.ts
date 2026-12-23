@@ -228,6 +228,8 @@ function stepWrapper(returns: readonly string[]): string {
     "( m=0; while :; do a=$(awk '/^anon /{print $2}' /sys/fs/cgroup/memory.stat 2>/dev/null)",
     '  if [ -n "$a" ] && [ "$a" -gt "$m" ]; then m=$a; echo "$m" > /factory/anon; fi; sleep 1; done ) &',
     's=$!',
+    // the caller's evidence that the command was reached, cut out of the stream again (`cutStartMark`)
+    `echo ${shq(STEP_STARTED_MARK)} >&2`,
     '"$@"',
     'rc=$?',
     'kill "$s" 2>/dev/null',
@@ -699,6 +701,13 @@ export function parsePhases(marks: string): StepPhases {
 
 const lastLine = (text: string): string => text.trim().split('\n').at(-1) ?? ''
 
+/** What a run that never reached its command said went wrong, in one line. */
+function startErrorOf(output: readonly string[], fallback: string): string {
+  const lines = output.map((line) => Bun.stripANSI(line).trim()).filter((line) => line !== '')
+  const said = lines.find((line) => /\b(error|failed to|ENOTFOUND)\b/i.test(line) && !line.startsWith('factory:'))
+  return (said ?? lines.at(-1) ?? fallback).slice(0, 500)
+}
+
 /**
  * The worktree's tree as a step host gets it: a copy of the index (its stat cache spares the rehash), every change and
  * untracked file added as `.gitignore` leaves them, the `carry` paths forced in, written as a tree. Nothing is committed
@@ -798,6 +807,12 @@ export interface RemoteRun {
   output: string[]
   /** the test files the whole output reports a failure under (`fileScan`) */
   failedFiles: string[]
+  /** whether the step's command was reached; absent: nothing says (the caller's own failure, a host gone unread) */
+  started?: boolean
+  /** when the command was reached, this process's clock */
+  startedAt?: number
+  /** with `started` false: the host's last error, one line */
+  startError?: string
   /** where the run's time went; absent when the host failed before the step */
   phases?: StepPhases
   /** the files the step wrote in its worktree (`MAX_WROTE` at most), which a step host does not return; absent: none */
@@ -975,6 +990,39 @@ export function disagreementOf(input: {
   }
 }
 
+/** The line the step's container writes to stderr just before the command (`stepWrapper`). */
+export const STEP_STARTED_MARK = 'factory:step-started'
+
+/** Cuts the first start mark out of a stream and says it was there; every other byte passes as it came. */
+export function cutStartMark(onStart: () => void): TransformStream<Uint8Array, Uint8Array> {
+  const mark = new TextEncoder().encode(`${STEP_STARTED_MARK}\n`)
+  let held = new Uint8Array(0)
+  let found = false
+  return new TransformStream({
+    transform(chunk, out) {
+      if (found) return out.enqueue(chunk)
+      const all = Buffer.concat([held, chunk])
+      const at = all.indexOf(mark)
+      if (at !== -1) {
+        found = true
+        held = new Uint8Array(0)
+        onStart()
+        const rest = Buffer.concat([all.subarray(0, at), all.subarray(at + mark.length)])
+        if (rest.length > 0) out.enqueue(rest)
+        return
+      }
+      // the longest end that may be the mark's beginning waits for the next chunk
+      let keep = Math.min(all.length, mark.length - 1)
+      while (keep > 0 && !all.subarray(all.length - keep).equals(mark.subarray(0, keep))) keep--
+      if (all.length > keep) out.enqueue(all.subarray(0, all.length - keep))
+      held = all.subarray(all.length - keep)
+    },
+    flush(out) {
+      if (held.length > 0) out.enqueue(held)
+    },
+  })
+}
+
 /**
  * Copies a stream to `sink` as it comes, keeps its lines in `lines` (only the last `OUTPUT_KEPT_LINES`) and adds the test
  * files it reports a failure under to `failedFiles`, read from every line.
@@ -1076,7 +1124,13 @@ export async function runRemoteStep(input: {
     timeoutMs: PREPARE_TIMEOUT_MS,
   })
   if (prepared.stderr.trim() !== '') input.err(`${prepared.stderr.trim()}\n`)
-  if (prepared.code !== 0) return failed(`the step host was not ready (exit ${prepared.code})`)
+  // from here to the step's container every failure is the host's: it counts towards the host's hold
+  const unstarted = (why: string, said: string): RemoteRun => ({
+    ...failed(why),
+    started: false,
+    startError: startErrorOf(said.split('\n'), why),
+  })
+  if (prepared.code !== 0) return unstarted(`the step host was not ready (exit ${prepared.code})`, prepared.stderr)
   const prepareMs = lap()
   // what the step returns travels there too, git-ignored or not: the mirror back then deletes only what the step removed
   const snap = await snapshot({ root: input.root, carry: [...grant.carry, ...returns], env: input.env })
@@ -1098,7 +1152,7 @@ export async function runRemoteStep(input: {
       env: { ...input.env, GIT_SSH_COMMAND: ssh.map(shq).join(' ') },
     },
   )
-  if (pushed.code !== 0) return failed(`the snapshot push failed: ${lastLine(pushed.stderr)}`)
+  if (pushed.code !== 0) return unstarted(`the snapshot push failed: ${lastLine(pushed.stderr)}`, pushed.stderr)
   const pushMs = lap()
   input.err(`factory: the worktree reached the step host in ${((Date.now() - started) / 1000).toFixed(1)} s\n`)
   let proc: ReturnType<typeof Bun.spawn>
@@ -1129,9 +1183,15 @@ export async function runRemoteStep(input: {
   const disk = { full: false }
   // opened after the snapshot: the file is no part of what travelled
   const sinks = openSinks(input.redirect ?? null, input.cwd, input.err)
+  let startedAt: number | undefined
+  const stderr = (proc.stderr as ReadableStream<Uint8Array> | undefined)?.pipeThrough(
+    cutStartMark(() => {
+      startedAt = Date.now()
+    }),
+  )
   const copied = Promise.all([
     tee(proc.stdout as ReadableStream<Uint8Array> | undefined, sinks.out, output, failedFiles, disk),
-    tee(proc.stderr as ReadableStream<Uint8Array> | undefined, sinks.err, output, failedFiles, disk),
+    tee(stderr, sinks.err, output, failedFiles, disk),
   ]).catch(() => undefined)
   const exitCode = await proc.exited
   // a process that outlives ssh and holds its pipe open must not hold the result back
@@ -1167,7 +1227,12 @@ export async function runRemoteStep(input: {
       { timeoutMs: READ_TIMEOUT_MS },
     )
   const phases: StepPhases = { snapshotMs, prepareMs, pushMs, ...parsePhases(marks), resultsMs: lap() }
+  // no mark in the stream and a failed exit: the run ended before its command, whatever ended it (ssh, docker, the install)
+  const reached = startedAt !== undefined ? true : exitCode !== 0 ? false : undefined
   const measured = {
+    ...(reached === undefined ? {} : { started: reached }),
+    ...(reached === false ? { startError: startErrorOf(output, `the step host answered ${exitCode}`) } : {}),
+    ...(startedAt === undefined ? {} : { startedAt }),
     ...parseStats(anon, cpu),
     phases,
     tree: snap.tree,
