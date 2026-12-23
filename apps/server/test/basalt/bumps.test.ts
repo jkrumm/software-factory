@@ -341,6 +341,22 @@ describe('the filing path on Postgres', () => {
   })
   afterAll(() => world.stop())
 
+  test('the words of open plan rows are read, those of done rows are not', async () => {
+    const head = { title: 'Adopt the new cards' }
+    const facts = { why: 'behind basalt-ui 3.13.0', change: 'Bump basalt-ui to 3.13.0' }
+    for (const [name, open] of [
+      ['open-row', true],
+      ['done-row', false],
+    ] as const) {
+      await world.db.sql`
+        INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
+        VALUES ('argo', ${name}, 'p', ${`docs/plan/p/${name}.yaml`}, ${open}, 'b', 'c', ${head}, ${facts}, ${AT})`
+    }
+    const rows = value(await composeUow(world.db.sql).run(async ({ basaltRows }) => ok(await basaltRows(['argo']))))
+    expect(rows).toEqual([{ project: 'argo', text: 'Adopt the new cards\nBump basalt-ui to 3.13.0' }])
+    await world.db.sql`DELETE FROM factory.plan_rows`
+  })
+
   test('files a Haiku chore of the factory under the finder, amends it to a newer release, and files no second one', async () => {
     const uow = composeUow(world.db.sql)
     const filing = {
