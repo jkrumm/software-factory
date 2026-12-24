@@ -29,14 +29,19 @@ export async function publicScanOf(path: string): Promise<string[]> {
   const found = [path, resolve(root, 'docs', 'plan.yaml'), resolve(root, 'docs', 'plan')].flatMap(filesAt)
   const files = [...new Set(found.map((file) => relative(root, file)))].filter((file) => !file.startsWith('..'))
   if (files.length === 0) return []
-  const proc = Bun.spawn([process.execPath, SCAN, '--files', ...files], {
-    cwd: root,
-    stdout: 'ignore',
-    stderr: 'pipe',
-    timeout: TIMEOUT_MS,
-  })
-  const [text, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
-  if (code === 0) return []
-  const lines = text.split('\n').filter(Boolean)
-  return lines.length > 0 ? lines : [`${SCAN} ended ${code} and printed nothing`]
+  try {
+    // `bun` from PATH: in the compiled CLI `process.execPath` is `factory` itself
+    const proc = Bun.spawn(['bun', SCAN, '--files', ...files], {
+      cwd: root,
+      stdout: 'ignore',
+      stderr: 'pipe',
+      timeout: TIMEOUT_MS,
+    })
+    const [text, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
+    if (code === 0) return []
+    const lines = text.split('\n').filter(Boolean)
+    return lines.length > 0 ? lines : [`${SCAN} ended ${code} and printed nothing`]
+  } catch (error) {
+    return [`${SCAN} did not run: ${error instanceof Error ? error.message : String(error)}`]
+  }
 }
