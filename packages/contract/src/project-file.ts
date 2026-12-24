@@ -206,141 +206,238 @@ const RepoPath = z
 /** A step's name: the last word of `factory slot run --name "<project> <step>"`. */
 export const StepName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, 'letters, digits, dot, dash, underscore')
 
-const Step = z
-  .strictObject({
-    make: z
-      .string()
-      .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/, 'a Makefile target')
-      .optional()
-      .meta(
-        about(
-          'the Makefile target that runs the step (`test`); `factory project check` warns when it is missing',
-          STEPS,
-        ),
-      ),
-    needs: z
-      .array(z.enum(STEP_NEEDS))
-      .max(STEP_NEEDS.length)
-      .default([])
-      .meta(
-        about(
-          '`linux`, `mac`, `browser`, `apple`, `secrets`, `services`, `git`, `network`: what the step needs of its host. `mac`, `apple`, `secrets` and `services` keep it on the mini',
-          STEPS,
-        ),
-      ),
-    // no schema default: unset means "learn it" (a step without an Apple, secrets or services need may try a step host), `false` means never
-    remote: z
-      .boolean()
-      .optional()
-      .meta(
-        about(
-          "`true`: the factory runs the step on a free Linux step host of its own settings first, even with a mini slot free, and keeps it on the mini only when no host has room or the step's own runs of the last 7 days show the host more than a fifth slower, or more than 3 times while a queued Issue waits for the mini (at least 5 runs there; with fewer the host is tried). The repo's word that the step passes on Ubuntu 24.04 in the step image. Unset: the same for a step with none of the needs `mac`, `apple`, `secrets`, `services`, but on trial until it has two green runs off the mini (only to an idle host while the mini makes it wait); `false`: never. The owner still admits the project to a host (`FACTORY_STEP_HOSTS`), and a step red there but green on the mini loses its place on that host for a hold that starts at 1 hour and doubles with each repeat, up to 7 days; an unset step with three such disagreements in a week stays on the mini for 30 days",
-          STEPS,
-        ),
-      ),
-    // no schema default, like `platforms`
-    minMemory: z
-      .string()
-      .regex(/^(\d+(?:\.\d+)?)(MiB|GiB)$/, 'a size like 8GiB or 512MiB')
-      .optional()
-      .meta(
-        about(
-          "the least memory, RAM plus swap, a step host needs for the step (`8GiB`): a smaller one never takes it. For a step that asks for more than it uses (a large `mmap`) and so fails on a small host; the step's learned peak says what it uses",
-          STEPS,
-        ),
-      ),
-    dockerfile: RepoPath.optional().meta(
+const StepBun = z.string().regex(/^\d+\.\d+\.\d+$/, 'a bun version like 1.4.3')
+const StepPlatforms = z.array(z.enum(STEP_PLATFORMS)).min(1).max(STEP_PLATFORMS.length)
+
+const STEP_FIELDS = {
+  make: z
+    .string()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/, 'a Makefile target')
+    .optional()
+    .meta(
+      about('the Makefile target that runs the step (`test`); `factory project check` warns when it is missing', STEPS),
+    ),
+  needs: z
+    .array(z.enum(STEP_NEEDS))
+    .max(STEP_NEEDS.length)
+    .default([])
+    .meta(
       about(
-        "the repo's own image for the step off the mini (a Dockerfile in the repo, built on the step host once per content); unset: the factory's (Ubuntu 24.04, git, jq, make, shellcheck, Node, bun and the PostgreSQL server binaries). Required for `needs: [browser]` off the mini",
+        '`linux`, `mac`, `browser`, `apple`, `secrets`, `services`, `git`, `network`: what the step needs of its host. `mac`, `apple`, `secrets` and `services` keep it on the mini',
         STEPS,
       ),
     ),
-    // no schema default: a stored row carries the key only when the file names it, so a release from before it still reads the row
-    platforms: z
-      .array(z.enum(STEP_PLATFORMS))
-      .min(1)
-      .max(STEP_PLATFORMS.length)
-      .optional()
-      .meta(
-        about(
-          "the docker platforms the step's image builds and runs for; unset: both with the factory's image, `linux/amd64` alone with a `dockerfile`. A step host runs the step as the first platform of its own list that is named here, and the step stays off a host with none",
-          STEPS,
-        ),
+  // no schema default: unset means "learn it" (a step without an Apple, secrets or services need may try a step host), `false` means never
+  remote: z
+    .boolean()
+    .optional()
+    .meta(
+      about(
+        "`true`: the factory runs the step on a free Linux step host of its own settings first, even with a mini slot free, and keeps it on the mini only when no host has room or the step's own runs of the last 7 days show the host more than a fifth slower, or more than 3 times while a queued Issue waits for the mini (at least 5 runs there; with fewer the host is tried). The repo's word that the step passes on Ubuntu 24.04 in the step image. Unset: the same for a step with none of the needs `mac`, `apple`, `secrets`, `services`, but on trial until it has two green runs off the mini (only to an idle host while the mini makes it wait); `false`: never. The owner still admits the project to a host (`FACTORY_STEP_HOSTS`), and a step red there but green on the mini loses its place on that host for a hold that starts at 1 hour and doubles with each repeat, up to 7 days; an unset step with three such disagreements in a week stays on the mini for 30 days",
+        STEPS,
       ),
-    bun: z
-      .string()
-      .regex(/^\d+\.\d+\.\d+$/, 'a bun version like 1.4.3')
-      .optional()
-      .meta(
-        about(
-          "the bun of the step image; unset: the version of the repo's `packageManager` (`bun@1.4.3` in package.json)",
-          STEPS,
-        ),
+    ),
+  // no schema default, like `platforms`
+  minMemory: z
+    .string()
+    .regex(/^(\d+(?:\.\d+)?)(MiB|GiB)$/, 'a size like 8GiB or 512MiB')
+    .optional()
+    .meta(
+      about(
+        "the least memory, RAM plus swap, a step host needs for the step (`8GiB`): a smaller one never takes it. For a step that asks for more than it uses (a large `mmap`) and so fails on a small host; the step's learned peak says what it uses",
+        STEPS,
       ),
-    carry: z
-      .array(RepoPath)
-      .max(32)
-      .default([])
-      .meta(
-        about(
-          'git-ignored paths the step reads (build output such as `packages/x/dist`): they travel with the tracked and untracked files',
-          STEPS,
-          { shownDefault: [] },
-        ),
+    ),
+  dockerfile: RepoPath.optional().meta(
+    about(
+      "the repo's own image for the step off the mini (a Dockerfile in the repo, built on the step host once per content); unset: the factory's (Ubuntu 24.04, git, jq, make, shellcheck, Node, bun and the PostgreSQL server binaries). Required for `needs: [browser]` off the mini",
+      STEPS,
+    ),
+  ),
+  // no schema default: a stored row carries the key only when the file names it, so a release from before it still reads the row
+  platforms: StepPlatforms.optional().meta(
+    about(
+      "the docker platforms the step's image builds and runs for; unset: both with the factory's image, `linux/amd64` alone with a `dockerfile`. A step host runs the step as the first platform of its own list that is named here, and the step stays off a host with none",
+      STEPS,
+    ),
+  ),
+  bun: StepBun.optional().meta(
+    about(
+      "the bun of the step image; unset: the version of the repo's `packageManager` (`bun@1.4.3` in package.json)",
+      STEPS,
+    ),
+  ),
+  carry: z
+    .array(RepoPath)
+    .max(32)
+    .default([])
+    .meta(
+      about(
+        'git-ignored paths the step reads (build output such as `packages/x/dist`): they travel with the tracked and untracked files',
+        STEPS,
+        { shownDefault: [] },
       ),
-    // no schema default, like `platforms`
-    vars: z
-      .array(
-        z
-          .string()
-          .max(100)
-          .regex(STEP_VAR, 'a variable name like UI_SWEEP')
-          .refine(
-            (name) => !SECRET_NAME.test(name),
-            'a secret never reaches a step host: no TOKEN, SECRET, PASSWORD, KEY or CREDENTIAL in a name',
-          ),
-      )
-      .max(32)
-      .optional()
-      .meta(
-        about(
-          "names of variables the step reads: one set in the caller's environment reaches the step on a step host, as a make command-line assignment (any other command gets it in its environment). No other variable of the caller travels",
-          STEPS,
+    ),
+  // no schema default, like `platforms`
+  vars: z
+    .array(
+      z
+        .string()
+        .max(100)
+        .regex(STEP_VAR, 'a variable name like UI_SWEEP')
+        .refine(
+          (name) => !SECRET_NAME.test(name),
+          'a secret never reaches a step host: no TOKEN, SECRET, PASSWORD, KEY or CREDENTIAL in a name',
         ),
+    )
+    .max(32)
+    .optional()
+    .meta(
+      about(
+        "names of variables the step reads: one set in the caller's environment reaches the step on a step host, as a make command-line assignment (any other command gets it in its environment). No other variable of the caller travels",
+        STEPS,
       ),
-    returns: z
-      .array(
-        z
-          .string()
-          .max(300)
-          .regex(RETURN_PATH, 'a path inside the repo, no leading or trailing /, no .., .git or node_modules'),
-      )
-      .max(32)
-      .optional()
-      .meta(
-        about(
-          'files or directories the step writes that the caller reads: they travel to the step host and are copied back after the run. A directory is mirrored, deletions included, only after exit 0; a file the worktree changed meanwhile is kept',
-          STEPS,
-        ),
+    ),
+  returns: z
+    .array(
+      z
+        .string()
+        .max(300)
+        .regex(RETURN_PATH, 'a path inside the repo, no leading or trailing /, no .., .git or node_modules'),
+    )
+    .max(32)
+    .optional()
+    .meta(
+      about(
+        'files or directories the step writes that the caller reads: they travel to the step host and are copied back after the run. A directory is mirrored, deletions included, only after exit 0; a file the worktree changed meanwhile is kept',
+        STEPS,
       ),
-  })
-  .superRefine((step, ctx) => {
-    if (step.remote !== true) return
-    const held = step.needs.filter((need) => MINI_ONLY_NEEDS.includes(need))
-    if (held.length > 0)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['remote'],
-        message: `a step that needs ${held.join(', ')} runs on the mini only`,
-      })
-    if (step.needs.includes('browser') && step.dockerfile === undefined)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['dockerfile'],
-        message: 'a step that needs a browser off the mini names the Dockerfile that provides it',
-      })
-  })
+    ),
+}
+
+/** A step as the factory reads and stores it: the old words only (`expandSteps` writes the new ones into them). */
+const Step = z.strictObject(STEP_FIELDS).superRefine((step, ctx) => {
+  if (step.remote !== true) return
+  const held = step.needs.filter((need) => MINI_ONLY_NEEDS.includes(need))
+  if (held.length > 0)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['remote'],
+      message: `a step that needs ${held.join(', ')} runs on the mini only`,
+    })
+  if (step.needs.includes('browser') && step.dockerfile === undefined)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['dockerfile'],
+      message: 'a step that needs a browser off the mini names the Dockerfile that provides it',
+    })
+})
 export type Step = z.output<typeof Step>
+
+const StepImage = RepoPath.optional().meta(
+  about("`dockerfile` by its new name: the repo's own image for the step", STEPS),
+)
+const StepNetwork = z.boolean().optional().meta(about('`true`: the same as `needs: [network]`', STEPS))
+const StepGit = z.boolean().optional().meta(about('`true`: the same as `needs: [git]`', STEPS))
+
+/** A step as a file writes it: the old words and, beside each, the new one. */
+const AuthoredStep = z.strictObject({
+  ...STEP_FIELDS,
+  image: StepImage,
+  network: StepNetwork,
+  git: StepGit,
+  writes: STEP_FIELDS.returns.meta(
+    about('`returns` by its new name: the files or directories the step writes back', STEPS),
+  ),
+  where: z
+    .literal('mini')
+    .optional()
+    .meta(
+      about(
+        '`mini`: the step never leaves the mini, in place of `remote: false` and the needs `mac`, `apple`, `secrets`, `services`; needs `why`. Unset: the step may leave',
+        STEPS,
+      ),
+    ),
+  why: z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .optional()
+    .meta(about('why the step stays on the mini; with `where` only', STEPS)),
+})
+
+/** `steps.defaults`: what a step takes where it sets none itself. */
+const StepDefaults = z.strictObject({
+  image: StepImage,
+  platforms: StepPlatforms.optional().meta(about('the `platforms` of every step that states none', STEPS)),
+  network: StepNetwork,
+  git: StepGit,
+  bun: StepBun.optional().meta(about('the `bun` of every step that states none', STEPS)),
+})
+
+/**
+ * Writes the new words and the defaults into today's `Step` words, so placement reads one shape. A step that says one
+ * thing in an old and a new word is refused with the line to write.
+ */
+function expandSteps(
+  { defaults = {}, ...steps }: { defaults?: z.output<typeof StepDefaults> } & Record<string, unknown>,
+  ctx: z.RefinementCtx,
+): Record<string, z.input<typeof Step>> {
+  const expanded = Object.entries(steps as Record<string, z.output<typeof AuthoredStep>>).map(
+    ([name, authored]): [string, z.input<typeof Step>] => {
+      const { image, network, git, writes, where, why, ...step } = authored
+      const refuse = (key: string, message: string) => ctx.addIssue({ code: 'custom', path: [name, key], message })
+      if (image !== undefined && step.dockerfile !== undefined)
+        refuse('dockerfile', `write \`image: ${image}\` and remove \`dockerfile\``)
+      if (writes !== undefined && step.returns !== undefined)
+        refuse('returns', `write \`writes: [${writes.join(', ')}]\` and remove \`returns\``)
+      for (const [need, word] of [['network', network] as const, ['git', git] as const]) {
+        if (word !== undefined && step.needs.includes(need))
+          refuse('needs', `write \`${need}: ${word}\` and remove \`${need}\` from \`needs\``)
+      }
+      if (where !== undefined) {
+        const line = `write \`where: mini\` with its \`why\``
+        if (why === undefined) refuse('why', '`where: mini` needs the reason: write `why: <why it stays on the mini>`')
+        if (step.remote !== undefined) refuse('remote', `${line} and remove \`remote\``)
+        const held = step.needs.filter((need) => MINI_ONLY_NEEDS.includes(need))
+        if (held.length > 0) refuse('needs', `${line} and remove ${held.join(', ')} from \`needs\``)
+      } else if (why !== undefined) refuse('why', '`why` explains `where: mini`: write `where: mini` or remove `why`')
+
+      const added = (['network', 'git'] as const).filter(
+        (need) => !step.needs.includes(need) && (authored[need] ?? defaults[need]) === true,
+      )
+      const dockerfile = step.dockerfile ?? image ?? defaults.image
+      const platforms = step.platforms ?? defaults.platforms
+      const bun = step.bun ?? defaults.bun
+      const returns = step.returns ?? writes
+      // a key is written only where it has a value: a stored row from before it must still read
+      return [
+        name,
+        {
+          ...step,
+          needs: [...step.needs, ...added],
+          ...(dockerfile !== undefined && { dockerfile }),
+          ...(platforms !== undefined && { platforms }),
+          ...(bun !== undefined && { bun }),
+          ...(returns !== undefined && { returns }),
+          ...(where !== undefined && { remote: false }),
+        },
+      ]
+    },
+  )
+  return Object.fromEntries(expanded)
+}
+
+const Steps = z
+  .object({
+    defaults: StepDefaults.optional().meta(about('what every step takes where it sets none itself; not a step', STEPS)),
+  })
+  .catchall(AuthoredStep)
+  // the catchall states no key pattern to an editor; `z.record(StepName, …)` below is what refuses a name
+  .meta({ propertyNames: { pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$' } })
+  .transform(expandSteps)
+  .pipe(z.record(StepName, Step))
 
 const SIZE = /^(\d+(?:\.\d+)?)(MiB|GiB)$/
 const PERCENT = /^(\d+(?:\.\d+)?)%$/
@@ -1166,16 +1263,13 @@ const projectObject = () =>
       slots: Slots.default({}).meta(
         about("the repo's test-slot limits", 'test slots (apps/server/src/app/capacity-slots.ts)'),
       ),
-      steps: z
-        .record(StepName, Step)
-        .default({})
-        .meta(
-          about(
-            "the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`; where another step needs `browser`, it stays on the mini",
-            STEPS,
-            { shownDefault: {} },
-          ),
+      steps: Steps.default({}).meta(
+        about(
+          "the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`; where another step needs `browser`, it stays on the mini",
+          STEPS,
+          { shownDefault: {} },
         ),
+      ),
       budgets: Budgets.default({}).meta(
         about(
           "what the repo's checks may cost; a day over one is a signal on the repo. A key left out is no budget",
