@@ -197,7 +197,8 @@ function MarkdownImage({
         // a refused or non-https URL is never requested: without a src the fallback shows at once
         src={!refused && src?.startsWith('https://') ? src : undefined}
         alt={alt ?? ''}
-        fallback={<ImageAlt alt={alt} src={src} />}      />
+        fallback={<ImageAlt alt={alt} src={src} />}
+      />
       {annotate ? (
         <span className="absolute top-5 right-2 hidden group-focus-within/image:flex group-hover/image:flex pointer-coarse:flex">
           <Button type="button" data-md-comment="" aria-label="Comment on this image" shape="icon" size="sm">
