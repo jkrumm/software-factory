@@ -250,7 +250,8 @@ test('with nothing selected the list spans the page, and a selection puts the an
   const pane = page.locator('[data-slot="split-page-list"]')
   const widthOf = async (target: Locator) => Math.round((await target.boundingBox())?.width ?? -1)
   await expect(page.getByTestId('needs-list')).toBeVisible()
-  const modes = page.getByRole('navigation', { name: 'View' })
+  // the row that holds the view switch is as wide as the page
+  const modes = page.locator('[data-slot="view-tabs"]').locator('..')
   await expect.poll(async () => (await widthOf(modes)) - (await widthOf(pane))).toBe(0)
   const full = await widthOf(modes)
   await page.getByTestId('needs-list').locator('[data-keynav]').first().click()
@@ -545,7 +546,7 @@ test('his list comes first, intake after it with its own count, and what he set 
   try {
     const { counts } = await api<{ counts: { yours: number; intake: number } }>(apiUrl, '/v1/needs')
     await page.goto('/needs-you')
-    await expect(page.getByRole('link', { name: `Yours (${counts.yours})` })).toBeVisible()
+    await expect(page.getByRole('tab', { name: `Yours (${counts.yours})` })).toBeVisible()
     await expect(page.getByText(`Intake ${counts.intake}`, { exact: true })).toBeVisible()
     const set = page.getByRole('region', { name: /^Set by you/ })
     await expect(set.getByText('chat is set to drain')).toBeVisible()
@@ -621,6 +622,15 @@ test('a write the allow-list refuses stays refused through the listener, and a c
   })
   expect(cross.status()).toBe(403)
   await owner.dispose()
+})
+
+test('the view switch writes ?mode=desk and Back returns to the other view', async ({ page }) => {
+  await page.goto('/needs-you')
+  await page.getByRole('tab', { name: /^Back at desk/ }).click()
+  await expect(page).toHaveURL(/\/needs-you\?mode=desk$/)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/needs-you$/)
+  await expect(page.getByRole('tab', { name: /^Yours/ })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('Back at desk groups the Errands by where the hands must be, copies a command and closes each way', async ({

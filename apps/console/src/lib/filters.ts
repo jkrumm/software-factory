@@ -46,7 +46,7 @@ export const needsFilters = defineControls({
     project: field.string(''),
     item: field.string('', { history: 'push' }),
     /** `desk`: Back at desk, the open Errands grouped by what the hands must do; empty: what is yours */
-    mode: field.enum(['', 'desk'], ''),
+    mode: field.enum(['', 'desk'], '', { history: 'push' }),
   },
 })
 
