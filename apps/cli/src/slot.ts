@@ -431,6 +431,8 @@ interface RedOnHost {
   carry: readonly string[]
   /** what the step copies back: left out of the trees compared, since the copy and the mini's run rewrite it */
   returns: readonly string[]
+  /** another step host can confirm it: not a run that wrote files or wanted the network, which only the mini answers */
+  elsewhere: boolean
 }
 
 /**
@@ -591,7 +593,8 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * **A step already green on the same tree answers at once:** the same step, command, environment and directory on the
  * same tree as the newest run of that step in that directory, if it was green in the last day, prints one line naming that
  * run and exits 0 with no slot. `--again` runs it.
- * **A red off the mini is run again on the mini,** unless the grant says the step's reds on that host have proven true
+ * **A red off the mini is confirmed** on another step host that takes the step at once (red again is the answer), else on
+ * the mini, which also judges when the two hosts disagree, unless the grant says the step's reds on that host have proven true
  * (`redCounts`): `--confirm` or `FACTORY_SLOT_CONFIRM=1` runs it anyway.
  */
 async function slotRun(
@@ -729,6 +732,8 @@ async function slotRun(
         holding: meter || runningRemote ? true : undefined,
         // `FACTORY_SLOT_REMOTE=0` keeps every step of this call on the mini; the server records why a run never left
         ...(keptHome() === null ? { remote: true } : { stays: keptHome()?.slice(0, MAX_STAYS) }),
+        // `stays` then says why, should the mini be the one that confirms
+        ...(seekingHost && keptHome() === null ? { confirms: true, stays: offWhy.slice(0, MAX_STAYS) } : {}),
         hostTool: hostTool ? true : undefined,
         offMini: offMini ? true : undefined,
         repoBun,
@@ -765,6 +770,11 @@ async function slotRun(
     // a server that does not know the flag grants the mini: nothing runs there
     if (offMini && parsed.data.granted && parsed.data.host === 'mini')
       return { kind: 'never', why: 'the server granted the mini' }
+    // no waiting for a second host: where none takes the step at once, the mini confirms, and the caller stays in its line
+    if (seekingHost) {
+      seekingHost = false
+      if (!parsed.data.granted) miniOnly = true
+    }
     if (parsed.data.granted && grantedRunMs === undefined) grantedRunMs = parsed.data.runMs
     if (parsed.data.granted) grantedHost = parsed.data.host
     if (parsed.data.granted && !runningRemote && !meter) {
@@ -800,6 +810,8 @@ async function slotRun(
   // when the caller last joined the line (again after a run off the mini), and whether this run confirms a red off it
   let lineSince = askedAt
   let confirming: { host: StepHost; red: RedOnHost } | null = null
+  // the next request asks another step host to confirm that red; answered without a grant, the mini confirms
+  let seekingHost = false
   // the command could not start off the mini: the run on the mini records that, and no disagreement
   let placementFault = false
   // the step host whose disk that fault found full
@@ -810,14 +822,17 @@ async function slotRun(
    * carries it (the host then removes the container), the cost reported with its host. `lost`: the host failed it before or
    * instead of the step, and the caller goes back to the line, where any other host may take it. `home`: it cannot travel
    * at all; `fault`: the command could not start there; `confirm`: the step was red there (what it failed on is `confirm`),
-   * and a red off the mini is not yet a red. After those three only the mini's result reaches the caller.
+   * and a red off the mini is not yet a red. With `confirms` this run is that red's second host: red again is the answer
+   * (`exit`), green is `disputed` and the mini judges between the two.
    */
   const runAway = async (input: {
     host: StepHost
     grant: RemoteGrant
     cwd: string
     waitedMs: number
-  }): Promise<{ exit: number } | 'lost' | 'home' | 'fault' | RedOnHost> => {
+    confirms: { host: StepHost; red: RedOnHost } | null
+  }): Promise<{ exit: number } | 'lost' | 'home' | 'fault' | 'disputed' | RedOnHost> => {
+    const { confirms } = input
     const label = hostLabel(input.host)
     const root = await git(input.cwd, ['rev-parse', '--show-toplevel'])
     if (root === null) {
@@ -908,10 +923,13 @@ async function slotRun(
         io.err(`factory: the step reached its memory ceiling of ${input.grant.memoryMib} MiB on ${label} (exit 137)\n`)
       // a learned step that wrote files off the mini is not proven by that run: the mini runs it again
       const unproven = exitCode === 0 && input.grant.learned === true && (result.wrote ?? []).length > 0
-      const proved = unproven ? {} : await provedBy(result.tree, exitCode)
+      // a green second host settles nothing until the mini has judged: it answers no later call
+      const disputed = confirms !== null && exitCode === 0
+      const proved = unproven || disputed ? {} : await provedBy(result.tree, exitCode)
       const hostsRed = looksLikeHostsRed({ ...result, exitCode })
       // the grant's word that a red here is the answer; a limit's kill, a stop and the host's own fault are no red of the step
       const trusted =
+        confirms === null &&
         exitCode !== 0 &&
         input.grant.redCounts === true &&
         !forceConfirm &&
@@ -920,6 +938,31 @@ async function slotRun(
         !stopped &&
         result.refused !== true &&
         !hostsRed
+      // the redirect's file is written here, and again by a run on the mini: like what a step returns, it is no code
+      const written = redirect?.file == null ? null : relative(root, resolve(input.cwd, redirect.file))
+      const log = written === null || written.startsWith('..') ? [] : [written]
+      const stepTree = result.codeTree === undefined ? result.tree : result.codeTree
+      const ranOn = {
+        tree:
+          stepTree === null || log.length === 0
+            ? stepTree
+            : await treeWithout({ root, tree: stepTree, paths: log, env: io.env }),
+        carry: input.grant.carry,
+        returns: [...(input.grant.returns ?? []), ...log],
+      }
+      const redNow = () =>
+        redOf({
+          tests,
+          output: result.output,
+          failedFiles: result.failedFiles,
+          learned: input.grant.learned === true,
+          network: input.grant.network,
+        })
+      // red on a second host, and no fault of that host or of its missing network: the first red is confirmed
+      const confirmed =
+        confirms !== null && exitCode !== 0 && !limited && !stopped && !hostsRed && redNow().offline === undefined
+      // the record a trusted red is read from, like a red run on the mini: only on the tree the first red ran on
+      const agreed = confirmed && confirms.red.judged && ranOn.tree !== null && ranOn.tree === confirms.red.tree
       await reportCost({
         base,
         path,
@@ -939,6 +982,7 @@ async function slotRun(
           exitCode,
           host: input.host,
           ...(trusted ? { redTrusted: true } : {}),
+          ...(agreed ? { disagreed: false, disagreedWith: confirms.host } : {}),
           ...(result.tree === null ? {} : { tree: result.tree }),
           ...proved,
           ...(result.phases === undefined ? {} : { phases: result.phases }),
@@ -952,18 +996,6 @@ async function slotRun(
       const wrote = result.wrote ?? []
       // too much to return is the step's own failure: no other run would return less
       if (result.refused === true) return { exit: exitCode }
-      // the redirect's file is written here, and again by a run on the mini: like what a step returns, it is no code
-      const written = redirect?.file == null ? null : relative(root, resolve(input.cwd, redirect.file))
-      const log = written === null || written.startsWith('..') ? [] : [written]
-      const stepTree = result.codeTree === undefined ? result.tree : result.codeTree
-      const ranOn = {
-        tree:
-          stepTree === null || log.length === 0
-            ? stepTree
-            : await treeWithout({ root, tree: stepTree, paths: log, env: io.env }),
-        carry: input.grant.carry,
-        returns: [...(input.grant.returns ?? []), ...log],
-      }
       if (exitCode === 0 && input.grant.learned === true && wrote.length > 0) {
         io.err(
           `factory: "${name}" wrote ${wrote.slice(0, 3).join(', ')}${wrote.length > 3 ? ', …' : ''} on ${label}, and a step host returns no file; running it again on the mini\n`,
@@ -973,9 +1005,23 @@ async function slotRun(
           confirm: { tests: [], tail: `wrote files off the mini: ${wrote.join(', ')}`.slice(0, 8000), wrote },
           judged: false,
           ...ranOn,
+          elsewhere: false,
         }
       }
+      if (disputed) {
+        io.err(
+          `factory: "${name}" was green on ${label} and red on ${hostLabel(confirms.host)}; running it again on the mini, which judges\n`,
+        )
+        counted = false
+        return 'disputed'
+      }
       if (exitCode === 0) return { exit: 0 }
+      if (confirmed) {
+        io.err(
+          `factory: "${name}" was red on ${label} too (exit ${exitCode}): the red of ${hostLabel(confirms.host)} is confirmed\n`,
+        )
+        return { exit: exitCode }
+      }
       // nothing confirms it on the mini: a red off the mini is the answer, a limit's kill is no judgement
       if (offMini) return { exit: limited || exitCode === 137 || result.oomKilled === true ? EX_TEMPFAIL : exitCode }
       if (trusted) {
@@ -984,16 +1030,10 @@ async function slotRun(
         )
         return { exit: exitCode }
       }
-      const red = redOf({
-        tests,
-        output: result.output,
-        failedFiles: result.failedFiles,
-        learned: input.grant.learned === true,
-        network: input.grant.network,
-      })
+      const red = redNow()
       io.err(
         red.offline === undefined
-          ? `factory: "${name}" was red on ${label} (exit ${exitCode}); running it again on the mini to confirm\n`
+          ? `factory: "${name}" was red on ${label} (exit ${exitCode}); running it again ${confirms === null && !forceConfirm ? 'on another step host, else on the mini,' : 'on the mini'} to confirm\n`
           : `factory: "${name}" needs the network, which a step on ${label} gets only with needs: [network] and remote: true; running it again on the mini\n`,
       )
       counted = false
@@ -1005,6 +1045,7 @@ async function slotRun(
           ...(input.grant.dockerfile === null ? { imageRevision: STEP_IMAGE_REVISION } : {}),
         },
         ...ranOn,
+        elsewhere: red.offline === undefined,
       }
     } finally {
       if (!counted && appendTo !== null && existsSync(appendTo)) truncateSync(appendTo, heldBytes)
@@ -1051,7 +1092,14 @@ async function slotRun(
     while (outcome === 'granted' && remoteGrant !== null && remoteHost !== null && cwd !== undefined) {
       const host: StepHost = remoteHost
       // from when the caller (re)joined the line: a run lost on an earlier host was no wait
-      const ran = await runAway({ host, grant: remoteGrant, cwd, waitedMs: Date.now() - lineSince })
+      const firstRed = confirming
+      const ran = await runAway({
+        host,
+        grant: remoteGrant,
+        cwd,
+        waitedMs: Date.now() - lineSince,
+        confirms: firstRed,
+      })
       if (typeof ran === 'object' && 'exit' in ran) {
         io.err(`factory: "${name}" ended on ${hostName(host)} (exit ${ran.exit})\n`)
         return ran.exit
@@ -1062,13 +1110,16 @@ async function slotRun(
         return notOffMini(`${hostName(host)} could not run it`)
       }
       if (ran !== 'home') io.err(`factory: "${name}" left ${hostName(host)}; back in the line\n`)
-      // Back to the line at its old place (`notOn`); the wait counted for the next run starts again here.
-      confirming = typeof ran === 'object' ? { host, red: ran } : null
-      placementFault = ran === 'fault'
-      miniOnly = ran !== 'lost'
+      // Back to the line at its old place (`notOn`); the wait counted for the next run starts again here. A first red may
+      // be confirmed by another step host; whatever that second host does short of red again, the mini judges.
+      const red = typeof ran === 'object' ? ran : null
+      if (firstRed === null) confirming = red === null ? null : { host, red }
+      seekingHost = firstRed === null && red?.elsewhere === true && !forceConfirm
+      placementFault = ran === 'fault' && (firstRed === null || diskFullOn !== undefined)
+      miniOnly = !seekingHost && (firstRed !== null || ran !== 'lost')
       offWhy =
-        typeof ran === 'object'
-          ? `back on the mini after a red on ${hostLabel(host)}`
+        confirming !== null
+          ? `back on the mini after a red on ${hostLabel(confirming.host)}`
           : ran === 'fault'
             ? `back on the mini after a placement fault on ${hostLabel(host)}`
             : `back on the mini after ${hostLabel(host)} could not take the step`

@@ -344,8 +344,9 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   kept and named on stderr. Links that leave the returned directory are not copied; over 500 MiB fails the step with the
   sizes. A host that fails a step with `returns` sends it to the mini, not to another host.
 - **Results**: the exit code is the step's own. A host lost mid-step (ssh's 255, docker's 125, and a 126 or 127 with a failing test) goes into the
-  call's `notOn` and the step rejoins the line at its old place, where any other host may take it. A red off the mini runs again on the mini, and only
-  that result counts (bar `slot run --off-mini`, which has no mini run: "Merging", NL88; a full disk is a placement fault, above; and bar a trusted red, below); a green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing).
+  call's `notOn` and the step rejoins the line at its old place, where any other host may take it (bar `slot run --off-mini`, which has no second run: "Merging", NL88; a full disk is a placement fault, above; and bar a trusted red, below).
+- **Confirming a red**: a red off the mini is not yet a red. The call asks once more (`confirms`), and another step host that takes the step at that moment runs it, worth it or not, on trial or not; no host confirms itself and the caller never waits for one. Red again there is the answer, with no mini run, and records `disagreed: false` against the first host (on the same tree).
+  The mini confirms, and its result is the one that counts, when no other host takes the step, when its platforms or image keep it off the other, when the second host fails, cannot start it or is red by its own fault (offline, disk full, out of memory), when the two disagree (red, then green), after a red that wanted the network or a run that wrote files, and with `--confirm`. A green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing).
 - **Held host** (`kernel/host-hold.ts`): `factory slot run` tells the server whether a run on a step host reached its step's command
   (`POST /slots/:id/start`). One that did not (ssh, the image, the push, the install) is kept (its error scrubbed) in
   `step_host_start_faults` until a run on that host starts its command after it. Once the runs of 2 projects ended so, the host gets no step for 10 minutes, then one at a time as a
@@ -371,17 +372,17 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `secrets`, `services` and whose `project.yaml` entry does not say `remote: false` may try a step host without declaring `remote: true`. It is
   *proven* with two green runs off the mini since its last repo-wide disagreement (a declared step is proven by its word). Until then it is *on trial*:
   it goes off the mini only while the mini makes it wait (never to a free mini slot), to a host with nothing else running, and not while a proven
-  step waits in the mini's line. A red off the mini reruns on the mini (unless it is a trusted red) and benches as below; a learned step with three repo-wide disagreements within a
+  step waits in the mini's line. A red off the mini is confirmed as above (unless it is a trusted red) and benches as below; a learned step with three repo-wide disagreements within a
   week (**Bench**, below) is *mini-only* for 30 days (any host), and a signal to the repo names the failing test (else the command and the end of its output).
   A learned step that writes files (any file in its worktree outside `node_modules`, `.git`, `.cache`, `.turbo`, `*.tsbuildinfo`, `.eslintcache`) on a host
   goes green there with nothing on the mini, so its run is repeated on the mini at once and the step is *mini-only* for 30 days (`disagreement.wrote`
-  names the files, no signal is filed); `remote: true` is the project's word that nothing later reads them. A learned step that is red there with a failed name lookup in its output, in a container with no network, is *mini-only* the same way once its mini run is green (`disagreement.offline` keeps the line, no signal): a browser download or a call to a running host needs `needs: [network]`. A declared step is never held for 30 days, only benched. The mini's result stays the one that counts. `factory read capacity-loop` lists each
+  names the files, no signal is filed); `remote: true` is the project's word that nothing later reads them. A learned step that is red there with a failed name lookup in its output, in a container with no network, is *mini-only* the same way once its mini run is green (`disagreement.offline` keeps the line, no signal): a browser download or a call to a running host needs `needs: [network]`. A declared step is never held for 30 days, only benched. The judge's result counts (the confirming host's, or the mini's). `factory read capacity-loop` lists each
   step of the admitted projects (and every other name that ran in the window; one whose newest run was never weighed for a host reads mini-only with that run's reason) as `stepStandings`: proven, trial, benched or mini-only, with why. The step's tree match against green mini runs
   is not checked: the mini's runs do not record a tree, so two green runs off the mini stand for it.
 - **Trusted red** (`kernel/remote-bench.ts` `redTrusted`): per step name and host, not per repo. When the last 8 judged reds there of
   the past 14 days were red on the mini too, the grant says so (`redCounts`) and a red is the answer, with no second run
-  (`--confirm` or `FACTORY_SLOT_CONFIRM=1` runs it anyway). A red is judged when its run on the mini saw the same tree: green
-  is `disagreed: true`, red is `disagreed: false`; one green ends the trust until 8 new ones agree. Every tenth trusted red is
+  (`--confirm` or `FACTORY_SLOT_CONFIRM=1` runs it on the mini anyway). A red is judged when its confirming run (a second host's or the mini's) saw the same tree: green on the mini
+  is `disagreed: true`, red on either is `disagreed: false`; one green ends the trust until 8 new ones agree. Every tenth trusted red is
   still confirmed (`step_costs.red_trusted` counts them). A red that looks like the host's fault (offline, disk full, out of
   memory, exit 125 or 137) is never trusted and teaches no agreement.
 - **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only. One on a branch other than

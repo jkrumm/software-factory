@@ -426,8 +426,16 @@ export const SlotBody = z
     holding: z.boolean().optional(),
     /** the caller can run its step off the mini (a CLI that knows `RemoteGrant`); absent: the mini only */
     remote: z.boolean().optional(),
-    /** without `remote`: why the caller keeps the step on the mini (a path outside the worktree, its own setting) */
+    /**
+     * Why a mini grant is no move off it: without `remote`, why the caller keeps the step there (a path outside the
+     * worktree, its own setting); with `confirms`, the red the mini would confirm
+     */
     stays: z.string().max(300).optional(),
+    /**
+     * The step was red on a step host and another host may confirm it: one that takes it now is granted, whether or not it
+     * would end the run sooner than the mini
+     */
+    confirms: z.boolean().optional(),
     /** the branch HEAD of `cwd` is on, which a hold for one branch is judged by; absent: detached, or an older CLI */
     branch: z.string().min(1).max(255).optional(),
     /** the command calls a tool by its path on this host (make's `$(MAKE)`): only a step declared `remote: true` leaves */

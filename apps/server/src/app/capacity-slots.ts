@@ -357,7 +357,9 @@ const away = (row: SlotRow): boolean => isStepHost(row.host)
  * much slower (issues 3608 and 6186; the gate's recent load waits count as the mini's wait), or the step is
  * declared remote (or proven off the mini) and its own runs of the week do not show the host more than a fifth slower
  * (3 times while queued Issues wait for the mini; issues 6128 and 6162: the mini's slots go to the leads).
- * A caller a host failed (`notOn`) goes back to the line at its old place, and any other host may take it.
+ * A caller a host failed (`notOn`) goes back to the line at its old place, and any other host may take it. One whose step
+ * was red on a host (`confirms`) is granted another that has room now, worth it or not, trial or not: its run stands in for
+ * the mini's.
  */
 export async function touchSlot(
   deps: SlotDeps,
@@ -378,6 +380,8 @@ export async function touchSlot(
     notOn?: readonly StepHost[] | undefined
     /** `slot run --off-mini`: a step host or nothing, never a place in the mini's line */
     offMini?: boolean | undefined
+    /** another host may confirm a red off the mini: one with room takes the step, else the mini does */
+    confirms?: boolean | undefined
     runningOn?: { host: StepHost; slot: number } | undefined
     branch?: string | undefined
     /** the caller says it runs inside its landing's merge window */
@@ -903,6 +907,7 @@ export async function touchSlot(
         !l.trial ||
         outOfLine?.name === l.name ||
         offMini !== undefined ||
+        input.confirms === true ||
         (touched?.view.granted !== true && holdersOn(l.name).length === 0 && !trialYields)
       outlook = ranked.flatMap(({ name, worth }) =>
         looked
@@ -910,7 +915,7 @@ export async function touchSlot(
           // an `--off-mini` step takes any host with room: there is no mini run to compare with
           .map((l) => ({
             ...l,
-            worth: pinned ? l.name === pinned.name : offMini !== undefined || worth,
+            worth: pinned ? l.name === pinned.name : offMini !== undefined || input.confirms === true || worth,
             trialHeld: !trialMayGo(l),
           })),
       )
@@ -950,9 +955,11 @@ export async function touchSlot(
       await record(touched.waited, MINI)
       // every run granted on the mini says once, at the grant, why it did not leave it
       if (touched.view.granted && input.holding !== true) {
-        const placed = eligible
-          ? keptWhy({ allBenched, stays, refused: refusedAway.get(input.id), freeSlot: beatsFreeSlot })
-          : neverWhy({ input, hosts: hosts.length, stay: staysWords(stays) })
+        // a red off the mini that no other host took is back on the mini, whatever the hosts would have said
+        const placed =
+          eligible && input.confirms !== true
+            ? keptWhy({ allBenched, stays, refused: refusedAway.get(input.id), freeSlot: beatsFreeSlot })
+            : neverWhy({ input, hosts: hosts.length, stay: staysWords(stays) })
         await capacity.recordPlacement({ at: now, name: mine.key, host: MINI, ...placed })
         refusedAway.delete(input.id)
       }

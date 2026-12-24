@@ -116,6 +116,18 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     ])
   })
 
+  test('a red to confirm takes a host with room at once, though the mini is free; a host that failed it never', async () => {
+    // on trial: with the mini free it stays there, unless it confirms a red
+    expect(value(await step('fpp unit'))).toMatchObject({ host: 'mini' })
+    value(await giveSlotBack(deps(), 'c'))
+    expect(value(await step('fpp unit', { confirms: true }))).toMatchObject({ granted: true, host: 'vps' })
+    value(await giveSlotBack(deps(), 'c'))
+    const own = { confirms: true, notOn: ['vps' as const], stays: 'back on the mini after a red on the VPS' }
+    expect(value(await step('p unit', own))).toMatchObject({ granted: true, host: 'mini', remote: null })
+    const [last] = await world.db.sql`SELECT host, reason, why FROM factory.step_placements ORDER BY id DESC LIMIT 1`
+    expect(last).toMatchObject({ host: 'mini', reason: 'back', why: own.stays })
+  })
+
   test('a step stating more memory than the host has stays on the mini, however much is free there', async () => {
     expect(value(await step('p big'))).toMatchObject({ granted: true, host: 'mini' })
     value(await giveSlotBack(deps(), 'c'))
