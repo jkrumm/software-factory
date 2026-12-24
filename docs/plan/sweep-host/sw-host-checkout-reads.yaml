@@ -1,0 +1,18 @@
+title: "The steward reads a repo's main checkout every minute, not every 10 seconds"
+kind: chore
+prio: 10
+facts:
+  why: |-
+    Each steward pass runs three git commands in the main checkout of every repo with a live Issue (steward.ts:1013-1050). Two samples of 90 s show 91 and 134 git processes for 5 repos, 1.9 and 2.4 CPU seconds: 3.6 to 4.6 mini CPU hours a week, for a health line and a note that is sent once a state.
+  what: |-
+    apps/server/src/adapters/quality/main-checkouts.ts and its test, the doc comment above noteMainCheckouts in apps/server/src/app/loops/steward.ts.
+  change: |-
+    gitMainCheckouts keeps the last good answer of a repo for 60 s and answers from it. A failed read is never kept. The clock is passed in.
+  acceptance: |-
+    - A test with a fake clock and a fake git: six looks in 50 s run git once, a look after 60 s runs it again, a failed look is not kept.
+    - The existing steward tests pass unchanged.
+  decided: |-
+    - 60 s: the sweep's. A branch switch shorter than that is missed and a fixed checkout clears up to a minute late; the line is a hint, nothing is gated on it.
+    - Read at 2b458f968, confirmed by a second reader; re-check each line before acting.
+  not: |-
+    What the steward judges or whom it tells. The other git reads of the server.

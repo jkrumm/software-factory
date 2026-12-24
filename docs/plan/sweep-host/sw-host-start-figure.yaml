@@ -1,0 +1,27 @@
+title: "Machine use names what a step's start costs and what a slower host costs"
+kind: bug
+prio: 10
+needs:
+  - sw-host-static-off
+  - of-box-on
+  - brain:rm-sweep
+facts:
+  why: |-
+    `medianStartOverheadMs` is a green run's whole duration minus the mini's median. It says 60 s for the VPS and 9.5 s for the MacBook, and reads as start cost. Recounted from 7 days of records: duration minus the step's own time is 4.0 s and 5.8 s; the rest is the host being slower (52 s on the VPS). Plan row of-box-read wants "overhead under 1 s" and would be judged on the wrong figure. Copying results back is in no phase at all.
+  what: |-
+    apps/server/src/read/machine-use.ts:190-234, apps/server/src/read/capacity-loop.ts:403-411, packages/contract/src/read-models.ts (MachineUse, the step host of the capacity loop, byCause), apps/cli/src/remote-step.ts:1393-1423, apps/cli/src/box/step.ts:428-457, docs/plan/of/of-box-read.yaml, docs/operations.md:339, docs/loops.md:50.
+  change: |-
+    - Both reads get a field for the start alone: the median of duration minus phases.stepMs over green runs, box runs included. The old figure stays under a name that says "slower than the mini by". Both reads agree.
+    - resultsMs also covers the copy back, on both paths.
+    - of-box-read's target names the new field.
+    - The operations page follows in both places: the step host figure (line 339) and, if sw-host-static-off changed check-fast, "Check tiers" (lines 207 to 217).
+    - docs/loops.md and byCause say that class `lead` holds short step trees that ended between two samples, so `step` is a lower bound and the step ledger is the figure for steps.
+  acceptance: |-
+    - Tests in machine-use.test.ts and capacity-loop.test.ts pin both figures on one fixture with a slow host and a small start.
+    - `factory read machine-use --format json` on the live server shows a start of single seconds for both hosts; the ship note quotes it.
+  decided: |-
+    - After of-box-on, which has the operations page and ends seven days before of-box-read starts; after rm-sweep, which has read-models.ts: the sweep's.
+    - Placement keeps the whole duration, as today: that is what leaving costs a lead.
+    - Read at 2b458f968, confirmed by a second reader; re-check each line before acting.
+  not: |-
+    Where steps are placed. The Console, which shows neither figure.

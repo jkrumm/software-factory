@@ -1,0 +1,24 @@
+title: "The static checks of check-fast run on a step host when one is free"
+kind: chore
+prio: 30
+seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance change that must not add a slot wait" }
+facts:
+  why: |-
+    `make check-fast` runs check-static-steps (two typed lints, five typechecks) on the mini, outside any slot, before each test slot (Makefile:43-49). No step record sees it; it counts as the lead's CPU. The repo ran check-fast 844 times in the 7 days to 2026-12-24. The whole of check-static cost a median 46 CPU seconds in 10 green runs on the MacBook, 130 on the VPS. At the MacBook's figure that is about 10 mini CPU hours a week, an upper bound: not measured on the mini itself.
+  what: |-
+    Makefile (check-fast, check-static-steps), project.yaml (steps.static), AGENTS.md "Validate and ship". The pattern exists in dotfiles: its Linux step asks with --off-mini and runs at home on exit 75.
+  change: |-
+    - Measure first, on a quiet mini: CPU seconds and wall time of `make check-static-steps`, three runs. Under 20 CPU seconds: change nothing, put the figure in the close note and close.
+    - Else check-fast asks `factory slot run --off-mini --name "software-factory static" -- make check-static`. Exit 75 (no host judged it) runs check-static-steps at home at once, as today.
+    - Run it beside the check-fast step, not before it, so a slower host does not make the check longer. A red of either is printed under its own heading and ends the other.
+    - With CI set, or without `factory`, the recipe stays as it is.
+  acceptance: |-
+    - A make dry run or a test shows the three ways: a host takes it, exit 75, no factory.
+    - The ship note gives mini CPU seconds and wall time of five real check-fast runs before and after, and the share of static runs a host took over a day.
+    - The median wall time of check-fast does not rise.
+  decided: |-
+    - Static checks never wait for a slot on the mini (#1707): kept, by --off-mini and the way home on exit 75.
+    - 20 CPU seconds as the limit: the sweep's.
+    - Read at 2b458f968; the second reader called the mechanism real and the saving unproven, hence the measurement. Re-check each line before acting.
+  not: |-
+    The same for argo, free-planning-poker and basalt-ui: their sweep sessions have the finding. The format and the quick checks stay at home. The "Check tiers" chapter of the operations page: row sw-host-start-figure, because Issue 10553 holds that file.

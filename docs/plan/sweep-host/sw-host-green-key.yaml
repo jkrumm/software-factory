@@ -1,0 +1,18 @@
+title: "A new session can use an earlier green run of the same command"
+kind: bug
+prio: 0
+facts:
+  why: |-
+    commandKeyOf hashes the whole environment except a list (green.ts:10-22). The list misses FNM_MULTISHELL_PATH, STARSHIP_SESSION_KEY and OSC7577_TOKEN, and PATH holds a directory that is new in every login shell. So a second session in the same worktree never matches an earlier green run on the same tree. At most 2.5 hours of step time a week outside shutterflow and basalt-native-lab (0.54 h in 35.5 h, an upper bound).
+  what: |-
+    apps/cli/src/green.ts, apps/cli/test/slot-green.test.ts:132.
+  change: |-
+    - Add the three names to VOLATILE.
+    - Drop every PATH entry under fnm_multishells and .claude/rm-guard before the hash; the rest of PATH keeps its order and counts.
+  acceptance: |-
+    - `bun test apps/cli/test/slot-green.test.ts` passes with two cases: another fnm shell and prompt session is answered by the earlier green, another real PATH entry runs.
+  decided: |-
+    - An unknown variable stays part of the key and only costs a run, as the comment there says.
+    - Read at 2b458f968, confirmed by a second reader; re-check each line before acting.
+  not: |-
+    The other rules of the answer (newest run only, one directory, 24 hours, no Apple step): measured, and a wider rule saves almost nothing.
