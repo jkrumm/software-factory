@@ -24,11 +24,10 @@ const html = (source: string, imageHosts: readonly string[] = ['images.example.c
   )
 
 describe('pictures in a Markdown artifact', () => {
-  test('a picture of a listed host loads without a referrer', () => {
+  // no referrer is the page's header, held by apps/server/test/console.test.ts
+  test('a picture of a listed host loads', () => {
     const out = html('![shot](https://images.example.com/a.png)')
-    expect(out).toContain('src="https://images.example.com/a.png"')
-    expect(out).toContain('referrerPolicy="no-referrer"')
-  })
+    expect(out).toContain('src="https://images.example.com/a.png"')  })
 
   test('a *.domain entry covers its subdomains and not the bare domain, as the page CSP does', () => {
     const hosts = ['*.cdn.example.com']
