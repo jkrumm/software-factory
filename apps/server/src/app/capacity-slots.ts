@@ -7,6 +7,8 @@ import {
   LEARNED_RUNS,
   learnedCores,
   learnedPeakMib,
+  measuringPeaks,
+  type PeakRun,
   learnedRunMs,
   namedProjectOf,
   SAMPLE_MAX_AGE_MS,
@@ -302,7 +304,7 @@ interface KeptReads {
   /** a step's runs, by step name */
   runs: Map<string, { at: number; runs: StepRun[] }>
   /** a repo's peaks, by repo */
-  peaks: Map<string, { at: number; peaks: Map<string, (number | null)[]> }>
+  peaks: Map<string, { at: number; peaks: Map<string, PeakRun[]> }>
   /** whether a step is learned to be short, by step name */
   short: Map<string, { at: number; short: boolean }>
 }
@@ -509,7 +511,7 @@ export async function touchSlot(
       const cached = sized.get(cacheKey)
       if (cached) return cached
       const runs = await runsOf(key)
-      const learnedMib = learnedPeakMib(runs.map((run) => run.peakRssMib))
+      const learnedMib = learnedPeakMib(measuringPeaks(runs))
       const weekRuns = runs.filter((run) => run.at.getTime() >= now.getTime() - PREFER_WINDOW_MS)
       const measured = {
         week: {
@@ -533,7 +535,7 @@ export async function touchSlot(
         let steps = owner ? projectSteps.get(owner.repo) : undefined
         if (owner && !steps) {
           const peaks = await peaksOf(owner.repo, owner.name)
-          steps = new Map([...peaks].map(([step, list]) => [step, learnedPeakMib(list)]))
+          steps = new Map([...peaks].map(([step, list]) => [step, learnedPeakMib(measuringPeaks(list))]))
           projectSteps.set(owner.repo, steps)
         }
         const prior = stepPrior(key, steps ?? new Map())

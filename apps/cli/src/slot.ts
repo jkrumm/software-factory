@@ -819,7 +819,7 @@ async function slotRun(
       return 'home'
     }
     io.err(
-      `factory: running "${name}" on ${label} (memory ceiling ${(input.grant.memoryMib / 1024).toFixed(1)} GiB, lowest CPU priority)\n`,
+      `factory: running "${name}" on ${label} (memory ceiling ${(input.grant.memoryMib / 1024).toFixed(1)} GiB${io.env.FACTORY_SLOT_MEMORY_MIB ? ', FACTORY_SLOT_MEMORY_MIB sets the mini ceiling only' : ''}, lowest CPU priority)\n`,
     )
     runningRemote = true
     const code = await codeOf(input.cwd)

@@ -11,6 +11,7 @@ import type { MemoryReading } from './host.ts'
 import type { ProcInfo } from './leadcost.ts'
 import type { QueueState, QueueStates, QueueSwitch } from './queue-state.ts'
 import type { QuietWindow } from './quiet-window.ts'
+import type { PeakRun } from './costs.ts'
 import type { PressureBaseline } from '../../kernel/remote-pressure.ts'
 import type { RemoteOffer } from '../../kernel/step-hosts.ts'
 import type { RemoteReading } from './remote.ts'
@@ -148,7 +149,7 @@ export interface CapacityStore {
     since: Date,
     limit: number,
     swapoutCeilingMb: number,
-  ): Promise<Map<string, (number | null)[]>>
+  ): Promise<Map<string, PeakRun[]>>
   /** the newest minute samples of the host, newest first */
   recentHostSamples(limit: number): Promise<HostSampleFact[]>
   /** per repo (project name): the largest measured size of the newest twenty attempts' worktrees, newest first (what `learnedWorktreeMib` takes) */
@@ -223,7 +224,7 @@ export interface WorktreeSizes {
 }
 
 /** What one run of a step took, as the grant learns from it. */
-export interface StepRun {
+export interface StepRun extends PeakRun {
   /** null: not measured */
   peakRssMib: number | null
   /** the cores it used: its CPU seconds over its run's seconds; null: not measured */
