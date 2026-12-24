@@ -2267,6 +2267,25 @@ describe('errands', () => {
         expect(value(await requestErrand(deps, { raw: bunAgent })).result).toBe('applied')
       })
 
+      test('a key of its own gets past a done Errand that carried none', async () => {
+        const first = value(await requestErrand(deps, { raw: bunAgent }))
+        await finishErrand(deps, { errandId: first.errand.id, note: 'I did that', outcome: 'done', by: 'owner' })
+        const evidence = {
+          summary: 'The third App ID still lacks the tick',
+          detail: 'The signed build proves it for /Volumes/EXT/.volume-gate and ~/Library/Logs/devhost-health.log',
+          need: 'hands' as const,
+          host: 'portal' as const,
+          tried: 'built and read the signature',
+        }
+        const issueId = await workingIssue()
+        const unkeyed = await raiseErrand(deps, { issueId, attempt: 1, raw: evidence })
+        expect(unkeyed).toMatchObject({ ok: false, error: { kind: 'invalid' } })
+        const keyed = value(
+          await raiseErrand(deps, { issueId, attempt: 1, raw: { ...evidence, needKey: 'third-app-id' } }),
+        )
+        expect(keyed.result).toBe('applied')
+      })
+
       test('the same command asked again after its done is a new run, not turned back', async () => {
         const first = value(await requestErrand(deps, { raw: { ...bunAgent, check: undefined } }))
         await finishErrand(deps, { errandId: first.errand.id, note: 'ran it', outcome: 'done', by: 'owner' })
