@@ -866,6 +866,7 @@ async function serve(booted: Booted): Promise<void> {
       tenantBudget: { project: planningEnv.tenantProject, budgetMib: planningEnv.tenantBudgetMib },
       cores: planningEnv.cores,
       stepHosts: planningEnv.stepHosts,
+      boxProjects: planningEnv.stepBoxProjects,
       stepHostOffers: () => planning.stepHostOffers(),
       stepHostReadings: () => planning.stepHostReadings(),
       queueReasons,

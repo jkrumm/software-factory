@@ -134,6 +134,13 @@ const SECOND_BRANCH_MS = 7 * 86_400_000
 const atOnce = (e: LedgerEvent): boolean => (e.wrote?.length ?? 0) > 0 || e.offline !== undefined
 
 /**
+ * The ledger a project's steps are judged by. A warm box returns the files a step writes, so for a project whose steps run
+ * in one, a run that wrote files off the mini holds nothing.
+ */
+export const ledgerFor = (events: readonly LedgerEvent[], box: boolean): LedgerEvent[] =>
+  box ? events.filter((e) => !e.wrote?.length) : [...events]
+
+/**
  * The ledger with each disagreement that holds its own branch only marked: a named branch, not the default one, with no
  * red on another branch in the week before it, of a run that neither wrote files nor wanted the network.
  */

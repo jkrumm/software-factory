@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { STEP_IMAGE_REVISION } from '@software-factory/contract'
 import { giveSlotBack, recordStepCost, type SignalFiler, touchSlot } from '../../src/app/capacity-slots.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
-import { hostBenchOf, miniOnlyOf, provenOf, standingOf } from '../../src/kernel/remote-bench.ts'
+import { hostBenchOf, ledgerFor, miniOnlyOf, provenOf, standingOf } from '../../src/kernel/remote-bench.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
 
 /** Issue 4653: a step its project did not declare remote may try a step host, on trial until it has shown two green runs. */
@@ -76,6 +76,12 @@ describe('what a step has shown off the mini', () => {
     expect(standing.state).toBe('mini-only')
     expect(standing.why).toContain('wrote files off the mini (packages/ui/dist/index.js)')
     expect(standingOf({ declared: true, events: [wrote], now: AT }).state).toBe('benched')
+  })
+
+  test('a project whose steps run in a warm box is not held for files written', () => {
+    const wrote = { ...event(-60_000, 'vps', 'disagreed'), wrote: ['packages/ui/dist/index.js'] }
+    expect(ledgerFor([wrote], false)).toEqual([wrote])
+    expect(standingOf({ declared: false, events: ledgerFor([wrote], true), now: AT }).state).toBe('trial')
   })
 
   test('one red for want of a network holds an undeclared step on the mini at once', () => {

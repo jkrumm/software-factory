@@ -271,7 +271,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   a slot is free) plus the mini run, so it can go there with a free mini slot. A step declared remote (or with two green runs off the mini) is preferred there: a host with room takes it with a free mini slot too, unless the step's own runs of the last 7 days show that host more than a fifth slower than the mini (median run, tree sync included, from at least 5 runs on the host and one on the mini; with fewer runs the host is tried). While the mini is short (a queued Issue waits for its load, memory or lead aim) the margin is 3 times instead: a slower step there frees the mini's memory and CPU for a waiting lead (`PREFER_SHORT_TOLERANCE`). While a queued Issue waits for the mini's load, memory or lead aim, a
   free slot is not free: the step goes while the host's run is at most 1.7 times that, and so does a step whose run is unlearned on the mini or on
   that host. `mac`, `apple`,
-  `secrets` and `services` steps never leave the mini, and a package install (`bun`, `npm`, `pnpm` or `yarn` with `install`, `i`, `ci` or `add` among its words) under `factory slot run` never does: its `node_modules` is not returned. A step runs as the first platform of the host entry's `platform` list that
+  `secrets` and `services` steps never leave the mini, and a package install (`bun`, `npm`, `pnpm` or `yarn` with `install`, `i`, `ci` or `add` among its words) under `factory slot run` leaves only for a warm box (below). A step runs as the first platform of the host entry's `platform` list that
   its `platforms` names (default: both on the factory's image, `linux/amd64` alone on a repo's own `dockerfile`), so an arm64 machine listing `linux/arm64` first and
   `linux/amd64` (emulated) second takes every step, and runs the factory's image natively; a slot copy's `node_modules` is dropped when its platform changes. A step with `minMemory` goes to no host whose RAM plus swap (the probe's `MemTotal` and `SwapTotal`) is below it, pinned or not: it waits for the mini.
 - **This repo's suites** (`project.yaml` `steps.scenarios` and `steps.e2e`, Issue 9896): `factory slot run --name
@@ -357,10 +357,18 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   own; unset, the path above. Only the files that differ from the box's tree travel (a push only where the caller's HEAD or
   origin's default moved). Before the command the run empties the JUnit directory and `/tmp`, removes the files of earlier
   runs (`git clean`, bar `node_modules`) and puts HEAD on a snapshot commit, as a fresh checkout does. A box that cannot be
-  had or refuses the run sends the step the old way in the same grant, said once on stderr; a run the box took is never run
-  twice. A signal or the run limit cancels the run in the box. `step_costs.phases` has `boxOpenMs`, `boxSendMs` and `box`
+  had or refuses the run sends the step the old way in the same grant, said once on stderr (an install instead goes to the
+  mini); a run the box took is never run twice. A signal or the run limit cancels the run in the box. `step_costs.phases` has `boxOpenMs`, `boxSendMs` and `box`
   (`started`, `reused`: warm, `reinstalled`). The box's lock is held until the results are read; giving it back, and
   dropping a pushed ref, is left to a detached `ssh` nobody waits for, so the next look waits half a second for a lock.
+- **What a box run writes comes back** (`returnChanged`, `apps/cli/src/returns.ts`): every file the command changed or
+  made, git-ignored ones aside (those only as `returns` names them), is written where the worktree still holds what the
+  box started from; else the worktree's version stays and the path is named on stderr. Removals apply only after exit 0;
+  a link out of the tree is not copied; over 500 MiB fails the step. So a project on `FACTORY_STEP_BOX_PROJECTS` has no
+  hold for written files, and an install runs in the box: its `node_modules` stay there (said on stderr; the next run
+  installs the lockfile again) and the mini's are left as they are. A red run that brought files back changed the
+  worktree a run on the mini judges, so it is confirmed there only and records no disagreement. A `carry` path the
+  worktree ignores stays in the box, though the box's index holds it.
 - **Variables and files** (`project.yaml` `vars`, `returns`; `apps/cli/src/returns.ts`): only a named variable of the
   caller's environment travels, and no name with TOKEN, SECRET, PASSWORD, KEY or CREDENTIAL can be named. The returned
   paths go into the snapshot, git-ignored or not, so what the host holds after the run differs from the mini's only by what
@@ -399,7 +407,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   it goes off the mini only while the mini makes it wait (never to a free mini slot), to a host with nothing else running, and not while a proven
   step waits in the mini's line. A red off the mini is confirmed as above (unless it is a trusted red) and benches as below; a learned step with three repo-wide disagreements within a
   week (**Bench**, below) is *mini-only* for 30 days (any host), and a signal to the repo names the failing test (else the command and the end of its output).
-  A learned step that writes files (any file in its worktree outside `node_modules`, `.git`, `.cache`, `.turbo`, `*.tsbuildinfo`, `.eslintcache`) on a host
+  In a project whose steps run in no box, a learned step that writes files (any file in its worktree outside `node_modules`, `.git`, `.cache`, `.turbo`, `*.tsbuildinfo`, `.eslintcache`) on a host
   goes green there with nothing on the mini, so its run is repeated on the mini at once and the step is *mini-only* for 30 days (`disagreement.wrote`
   names the files, no signal is filed); `remote: true` is the project's word that nothing later reads them. A learned step that is red there with a failed name lookup in its output, in a container with no network, is *mini-only* the same way once its mini run is green (`disagreement.offline` keeps the line, no signal): a browser download or a call to a running host needs `needs: [network]`. A declared step is never held for 30 days, only benched. The judge's result counts (the confirming host's, or the mini's). `factory read capacity-loop` lists each
   step of the admitted projects (and every other name that ran in the window; one whose newest run was never weighed for a host reads mini-only with that run's reason) as `stepStandings`: proven, trial, benched or mini-only, with why. The step's tree match against green mini runs

@@ -123,6 +123,7 @@ export interface CapacityApi {
     holding: boolean | undefined
     remote: boolean | undefined
     stays: string | undefined
+    installs: boolean | undefined
     hostTool: boolean | undefined
     repoBun: string | null | undefined
     branch: string | undefined
@@ -632,6 +633,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
           holding: body.holding,
           remote: body.remote,
           stays: body.stays,
+          installs: body.installs,
           hostTool: body.hostTool,
           repoBun: body.repoBun,
           pin: body.pin,

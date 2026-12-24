@@ -1,7 +1,9 @@
 title: "What a step writes in its box comes back to the worktree"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - of-box-run
+issue: 10506
+outcome: done
 facts:
   why: |-
     Today a step that writes an undeclared file is sent home and held there for days, and every install stays on the mini. In the 24 hours to 2026-12-24 that held argo's static step and basalt-ui's unit step, among others.

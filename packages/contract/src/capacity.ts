@@ -445,6 +445,8 @@ export const SlotBody = z
     confirms: z.boolean().optional(),
     /** the branch HEAD of `cwd` is on, which a hold for one branch is judged by; absent: detached, or an older CLI */
     branch: z.string().min(1).max(255).optional(),
+    /** the command installs packages: it leaves the mini only for a warm box; absent: it installs none, or an older CLI */
+    installs: z.boolean().optional(),
     /** the command calls a tool by its path on this host (make's `$(MAKE)`): only a step declared `remote: true` leaves */
     hostTool: z.boolean().optional(),
     /**

@@ -34,8 +34,10 @@ const statOf = (path: string) => {
 }
 
 /** Whether a link at `path` (repo-relative) points out of the returned directory `top`. */
-const leaves = (path: string, target: string, top: string): boolean =>
-  isAbsolute(target) || !posix.join(posix.dirname(path), target).startsWith(`${top}/`)
+const leaves = (path: string, target: string, top: string): boolean => {
+  const to = posix.join(posix.dirname(path), target)
+  return isAbsolute(target) || (top === '' ? to === '..' || to.startsWith('../') : !to.startsWith(`${top}/`))
+}
 
 /** Git's own files and installed packages are never returned, so their absence on the way back says nothing. */
 const neverReturned = (path: string): boolean =>
@@ -115,30 +117,19 @@ export async function returnFiles(input: {
   }
 }
 
-/** The fetched files into the worktree: deletions first (a green run, inside a returned directory), then what is new or changed. */
-async function applyReturns(input: {
-  staging: string
+/** How the worktree is compared with the snapshot's tree and written: only where it still holds what the step started from. */
+function worktreeWriter(input: {
   root: string
-  tree: string
-  returns: readonly string[]
-  green: boolean
   env: Readonly<Record<string, string | undefined>>
-}): Promise<{ kept: string[] } | { lost: string }> {
-  const { root, staging } = input
+  base: ReadonlyMap<string, Entry>
+}) {
+  const { root, base } = input
   const git = (args: string[], stdin?: string) =>
     collect(['git', '-C', root, ...args], {
       timeoutMs: 120_000,
       env: input.env,
       ...(stdin === undefined ? {} : { stdin }),
     })
-  const listed = await git(['ls-tree', '-r', '-z', '--full-tree', input.tree, '--', ...input.returns])
-  if (listed.code !== 0) return { lost: 'the snapshot could not be read' }
-  const base = new Map<string, Entry>()
-  for (const record of listed.stdout.split('\0')) {
-    const [meta = '', path] = record.split('\t')
-    const [mode, , sha] = meta.split(' ')
-    if (path !== undefined && mode && sha && !neverReturned(path)) base.set(path, { mode, sha })
-  }
   const realRoot = realpathSync(root)
   /** Whether writing at `path` stays in the worktree: a link among its parents could lead out. */
   const inside = (path: string): boolean => {
@@ -171,7 +162,156 @@ async function applyReturns(input: {
     if (!a.isFile() || !b.isFile() || (a.mode & 0o100) !== (b.mode & 0o100)) return false
     return (await readFile(from)).equals(await readFile(to))
   }
+  return {
+    git,
+    /** Removes `path` and the directories below `top` that leaves empty (`top` '': up to the root). False: kept. */
+    async remove(path: string, top: string): Promise<boolean> {
+      if (!inside(path) || !(await unchanged(path))) return false
+      await rm(join(root, path), { force: true })
+      const emptied = (parent: string): boolean =>
+        parent !== '.' && (top === '' || parent === top || parent.startsWith(`${top}/`))
+      for (let parent = posix.dirname(path); emptied(parent);)
+        try {
+          await rmdir(join(root, parent))
+          parent = posix.dirname(parent)
+        } catch {
+          break
+        }
+      return true
+    },
+    /** Writes the file or link fetched at `from` to `path`. 'same': the worktree holds it already. */
+    async put(from: string, path: string): Promise<'written' | 'same' | 'kept'> {
+      const to = join(root, path)
+      // a link among the parents is judged first: a file behind it is not the worktree's
+      if (inside(path) && (await same(from, to))) return 'same'
+      if (!inside(path) || !(await unchanged(path))) return 'kept'
+      try {
+        await mkdir(dirname(to), { recursive: true })
+        await rm(to, { force: true })
+        if (statOf(from)?.isSymbolicLink()) symlinkSync(readlinkSync(from), to)
+        else {
+          copyFileSync(from, to)
+          chmodSync(to, (statOf(from)?.mode ?? 0o644) & 0o777)
+        }
+      } catch {
+        return 'kept'
+      }
+      return 'written'
+    },
+  }
+}
 
+/** The files of the snapshot's tree at or below `paths` (none: all of it). Null: git cannot say. */
+async function baseOf(input: {
+  root: string
+  tree: string
+  paths: readonly string[]
+  env: Readonly<Record<string, string | undefined>>
+}): Promise<Map<string, Entry> | null> {
+  const listed = await collect(
+    ['git', '-C', input.root, 'ls-tree', '-r', '-z', '--full-tree', input.tree, '--', ...input.paths],
+    { timeoutMs: 120_000, env: input.env },
+  )
+  if (listed.code !== 0) return null
+  const base = new Map<string, Entry>()
+  for (const record of listed.stdout.split('\0')) {
+    const [meta = '', path] = record.split('\t')
+    const [mode, , sha] = meta.split(' ')
+    if (path !== undefined && mode && sha && !neverReturned(path)) base.set(path, { mode, sha })
+  }
+  return base
+}
+
+export type Changed =
+  /** `copied`: written or removed in the worktree; `kept`: the worktree's own version stays */
+  { copied: string[]; kept: string[] } | { lost: string } | { refused: string }
+
+/**
+ * The files the command changed in a warm box, git-ignored ones aside, into the worktree: each only where the worktree
+ * still holds what the box started from. Removed files are removed only after a green run.
+ */
+export async function returnChanged(input: {
+  ssh: readonly string[]
+  remoteShell: string
+  target: string
+  dir: string
+  root: string
+  tree: string
+  /** new or changed files, repo-relative */
+  written: readonly string[]
+  removed: readonly string[]
+  green: boolean
+  env: Readonly<Record<string, string | undefined>>
+}): Promise<Changed> {
+  const base = await baseOf({ root: input.root, tree: input.tree, paths: [], env: input.env })
+  if (base === null) return { lost: 'the snapshot could not be read' }
+  const writer = worktreeWriter({ root: input.root, env: input.env, base })
+  const staging = await mkdtemp(join(tmpdir(), 'factory-changed-'))
+  try {
+    if (input.written.length > 0) {
+      const sized = await collect(
+        [...input.ssh, input.target, `cd "$HOME"/'${input.dir}' && xargs -0 du -k -- && echo end`],
+        { stdin: input.written.map((path) => `${path}\0`).join(''), timeoutMs: LIST_TIMEOUT_MS },
+      )
+      const lines = sized.stdout.trim().split('\n')
+      if (sized.code !== 0 || lines.pop() !== 'end') return { lost: 'the files the step changed could not be listed' }
+      const total = lines.reduce((sum, line) => sum + Number(line.split('\t')[0]), 0)
+      if (total > MAX_RETURN_KIB)
+        return {
+          refused: `the step changed ${Math.ceil(total / 1024)} MiB in ${input.written.length} files, over the limit of ${MAX_RETURN_KIB / 1024} MiB; nothing was copied`,
+        }
+      const copied = await collect(
+        [
+          'rsync',
+          '-a',
+          '--safe-links',
+          '--files-from=-',
+          '-e',
+          input.remoteShell,
+          `${input.target}:${input.dir}/`,
+          `${staging}/`,
+        ],
+        { stdin: input.written.map((path) => `${path}\n`).join(''), timeoutMs: RSYNC_TIMEOUT_MS },
+      )
+      if (copied.code !== 0) return { lost: `rsync of the changed files failed (exit ${copied.code})` }
+    }
+    const done: { copied: string[]; kept: string[] } = { copied: [], kept: [] }
+    // removals first: a file may stand where a directory was
+    for (const path of input.green ? input.removed : []) {
+      if (statOf(join(input.root, path)) === null) continue
+      ;((await writer.remove(path, '')) ? done.copied : done.kept).push(path)
+    }
+    for (const path of input.written) {
+      const from = join(staging, path)
+      const stat = statOf(from)
+      // a link that leaves the tree is not fetched (`--safe-links`) and not followed
+      if (stat === null || (stat.isSymbolicLink() && leaves(path, readlinkSync(from), ''))) {
+        done.kept.push(path)
+        continue
+      }
+      const put = await writer.put(from, path)
+      if (put === 'written') done.copied.push(path)
+      else if (put === 'kept') done.kept.push(path)
+    }
+    return done
+  } finally {
+    await rm(staging, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+/** The fetched files into the worktree: deletions first (a green run, inside a returned directory), then what is new or changed. */
+async function applyReturns(input: {
+  staging: string
+  root: string
+  tree: string
+  returns: readonly string[]
+  green: boolean
+  env: Readonly<Record<string, string | undefined>>
+}): Promise<{ kept: string[] } | { lost: string }> {
+  const { root, staging } = input
+  const base = await baseOf({ root, tree: input.tree, paths: input.returns, env: input.env })
+  if (base === null) return { lost: 'the snapshot could not be read' }
+  const writer = worktreeWriter({ root, env: input.env, base })
   const kept: string[] = []
   const got = new Map<string, string>()
   for (const top of input.returns) {
@@ -194,39 +334,10 @@ async function applyReturns(input: {
       const at = join(root, path)
       if (statOf(at) === null) continue
       // a link that leaves the directory is never fetched, so its absence says nothing
-      if (was.mode === '120000' && leaves(path, (await git(['cat-file', 'blob', was.sha])).stdout, top)) continue
-      if (!inside(path) || !(await unchanged(path))) {
-        kept.push(path)
-        continue
-      }
-      await rm(at, { force: true })
-      for (let parent = posix.dirname(path); parent === top || parent.startsWith(`${top}/`);)
-        try {
-          await rmdir(join(root, parent))
-          parent = posix.dirname(parent)
-        } catch {
-          break
-        }
+      if (was.mode === '120000' && leaves(path, (await writer.git(['cat-file', 'blob', was.sha])).stdout, top)) continue
+      if (!(await writer.remove(path, top))) kept.push(path)
     }
   }
-  for (const path of got.keys()) {
-    const [from, to] = [join(staging, path), join(root, path)]
-    if (await same(from, to)) continue
-    if (!inside(path) || !(await unchanged(path))) {
-      kept.push(path)
-      continue
-    }
-    try {
-      await mkdir(dirname(to), { recursive: true })
-      await rm(to, { force: true })
-      if (statOf(from)?.isSymbolicLink()) symlinkSync(readlinkSync(from), to)
-      else {
-        copyFileSync(from, to)
-        chmodSync(to, (statOf(from)?.mode ?? 0o644) & 0o777)
-      }
-    } catch {
-      kept.push(path)
-    }
-  }
+  for (const path of got.keys()) if ((await writer.put(join(staging, path), path)) === 'kept') kept.push(path)
   return { kept }
 }
