@@ -1,0 +1,25 @@
+title: "The Herdr glance reads the factory with one curl instead of six CLI starts"
+kind: chore
+prio: 20
+needs:
+  - brain:rm-sweep
+facts:
+  why: |-
+    Every 15 s the status bar starts secrets-run, a shell and five factory CLI processes, and a sixth every 60 s. Two samples of 90 s (23 and 24 December) show about 42 process starts and 0.7 to 0.8 CPU seconds a poll, up to 8 mini CPU hours a week. The Console listener on loopback answers the same GETs and adds the token itself.
+  what: |-
+    integrations/herdr/jk-glance/main.js:26-38 (SECRETS, READS, CMD, FLOW_CMD) and the file's header, integrations/herdr/README.md:86, integrations/herdr/jk-glance.test.ts. The listener: apps/server/src/api/console.ts:98-126.
+  change: |-
+    - One curl on the mini with the loopback URLs of needs, overview, the issue list (state=all, limit=40), sessions (live=1) and machine; a second one for flow every 60 s. Keep the line @@ between the parts. The port is FACTORY_CONSOLE_PORT, default 7795.
+    - secrets-run and the CLI leave both commands; no token is read any more.
+  acceptance: |-
+    - Each of the six bodies has the fields the parsers read, compared once with the CLI's output; the comparison is in the ship note.
+    - `bun test integrations/herdr/jk-glance.test.ts` passes with a case that both commands start curl and neither secrets-run nor factory.
+    - The ship note gives process starts and CPU seconds of one poll before and after; goal under 5 starts.
+    - A failed read still leaves the last good part and dims the bar after 2 minutes.
+  decided: |-
+    - After rm-sweep, which changes two other lines of the same file: the sweep's.
+    - The lens round on the factory's next form may remove the bar with the Herdr tabs; it asked for the smallest change only (its note of 2026-12-25). If the bar is gone, close as dropped.
+    - 15 s and 60 s stay, and no poll header: a slower or kept answer changes what the owner sees, which is his call. The sweep's.
+    - Read at 2b458f968, confirmed by a second reader; re-check each line before acting.
+  not: |-
+    The server's own work for a poll. What the bar draws.
