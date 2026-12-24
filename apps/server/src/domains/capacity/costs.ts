@@ -25,7 +25,8 @@ export interface PeakRun {
  * The peaks of the runs that measured their step, newest first. A failed run stopped early (a lint error in seconds, a
  * kill at the ceiling, whose sample is below it) and shows only a lower bound: it counts where it peaked above what the
  * green runs take, or above `DEFAULT_PRIOR_MIB` with no green run. Issue 10161: seven early reds among eight runs sized
- * a 1.8 GiB gate at 505 MiB, and it was killed at the 2 GiB floor.
+ * a 1.8 GiB gate at 505 MiB, and it was killed at the 2 GiB floor. A kill below the bound stays out: with no green run
+ * anywhere, a step bigger than its prior's ceiling is learned from its next run on the mini.
  */
 export function measuringPeaks(runsNewestFirst: readonly PeakRun[]): (number | null)[] {
   const green = learnedPeakMib(runsNewestFirst.filter((run) => run.ok).map((run) => run.peakRssMib))

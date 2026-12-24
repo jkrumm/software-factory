@@ -878,7 +878,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     async projectPeaks(repo, project, since, limit, swapoutCeilingMb) {
       const rows: unknown[] = await tx`
         SELECT step, peak_rss_mib, ok FROM (
-          SELECT regexp_replace(c.name, '^factory-[0-9]+-[0-9]+ ', ${`${project} `}) AS step, c.peak_rss_mib,
+          SELECT c.at, c.id, regexp_replace(c.name, '^factory-[0-9]+-[0-9]+ ', ${`${project} `}) AS step, c.peak_rss_mib,
                  coalesce(c.exit_code = 0, false) AS ok,
                  row_number() OVER (PARTITION BY regexp_replace(c.name, '^factory-[0-9]+-[0-9]+ ', ${`${project} `}),
                                                  coalesce(c.exit_code = 0, false)
@@ -889,7 +889,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
               SELECT 1 FROM factory.host_samples h
               WHERE h.at BETWEEN c.at - interval '90 seconds' AND c.at + interval '90 seconds'
                 AND (h.pressure_level > 1 OR h.swapout_mb_per_300s > ${swapoutCeilingMb}))
-        ) newest WHERE rn <= ${limit}`
+        ) newest WHERE rn <= ${limit}
+        ORDER BY at DESC, id DESC`
       const peaks = new Map<string, PeakRun[]>()
       for (const raw of rows) {
         const row = ProjectPeakRow.parse(raw)
