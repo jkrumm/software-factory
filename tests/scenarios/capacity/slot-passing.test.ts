@@ -27,6 +27,11 @@ const granted = async (): Promise<number> => {
   const [row] = await sql()`SELECT count(*)::int AS n FROM factory.capacity_slots WHERE slot IS NOT NULL`
   return row.n
 }
+/** The first heavy step keeps its memory until the four small steps have ended (their `end-light` lines are in the order file),
+ * or 30 s pass, so a slow runner cannot start the second heavy step early and a real regression still fails on the order. */
+const holdUntilSmallsEnd = (word: string, order: string): string =>
+  `echo start-${word} >> ${order}; end=$(( $(date +%s) + 30 )); while [ "$(grep -c '^end-light' ${order})" -lt 4 ] && [ "$(date +%s)" -lt "$end" ]; do sleep 0.1; done; echo end-${word} >> ${order}`
+
 const learn = async (name: string, peak: number) => {
   await sql()`
     INSERT INTO factory.step_costs (at, name, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code)
@@ -41,7 +46,7 @@ test('four small steps behind a big one that waits for memory run and finish bef
     `echo start-${word} >> ${order}; sleep ${seconds}; echo end-${word} >> ${order}`
 
   // the first heavy step runs; the second does not fit beside it
-  const first = lab.cli(['slot', 'run', '--name', 'heavy', '--', 'sh', '-c', script('heavy1', 4)], env)
+  const first = lab.cli(['slot', 'run', '--name', 'heavy', '--', 'sh', '-c', holdUntilSmallsEnd('heavy1', order)], env)
   for (let i = 0; i < 60 && (await granted()) === 0; i++) await Bun.sleep(50)
   const second = lab.cli(['slot', 'run', '--name', 'heavy', '--', 'sh', '-c', script('heavy2', 1)], env)
   for (let i = 0; i < 60 && !(await sql()`SELECT 1 FROM factory.capacity_slots WHERE slot IS NULL`).length; i++)
