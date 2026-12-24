@@ -227,6 +227,8 @@ async function holdAndRun(
       if ('failed' in entered) return refuse(entered.failed)
       entry = entered.entry
       view = lineOf({ queue: line, heads: join(dir, `${input.project}.merge.heads`), entry })
+      // only a land publishes a head: any other waiter (a release through `merge-lock`) says it is out, so lands stack over it
+      if (!input.whileWaiting) view.publish('out')
     }
     // The wait counts from the last time the line ahead moved: an entry ahead gone, or another holder in the window.
     let movedAt = Date.now()
