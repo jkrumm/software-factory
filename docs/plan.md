@@ -441,7 +441,14 @@ factory plan check docs/plan.yaml
 
 reads the file offline (no server, no token) and prints every problem with its line and column
 (`docs/plan.yaml:12:5: ...`), exit 2 when there is one; `-` reads stdin, `--format json` prints the problems as data, and `--home <plan.yaml>` lets a fragment (a file of rows with no other plan around it) name the keys of the plan it joins in its `after`, without holding those rows. It
-applies the same schema the server does, plus warnings (a lane the repo's `project.yaml` does not declare, a seat above the lead row with no why, facts that leave their lead short, a row whose `what` and `change` name paths that exist in another repo under `FACTORY_REPO_ROOTS` and none that only its own repo holds: add its `repo:`); a warning never fails the check.
+applies the same schema the server does. Where the checkout has a `scripts/public-scan.ts` (a public repo's scan for host
+names, home paths and the like), a check of a file or folder also runs it over every plan file, tracked or not, and prints its lines
+on stderr as `public scan: <file>:<line>: ...`. Fix them before the push: a plan commit may reach the default branch with
+no CI run before it. They never change the exit code.
+
+The check also warns about a lane the repo's `project.yaml` does not declare, a seat above the lead row with no why,
+facts that leave their lead short, and a row whose `what` and `change` name paths that exist in another repo under
+`FACTORY_REPO_ROOTS` and none that only its own repo holds (add its `repo:`). A warning never fails the check.
 After the `ok` line it prints the offline seat estimate and the free width, for example:
 
 ```
