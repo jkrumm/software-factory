@@ -396,7 +396,7 @@ describe('where factory slot run runs a command', () => {
   test('a red off the mini, then a green run on a tree that changed since the red, is no disagreement', async () => {
     const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: '(fail) a test', touch: join(repo, 'step.sh') })
     expect(run.exitCode).toBe(0)
-    expect(run.stderr).toContain('running it again on the mini to confirm')
+    expect(run.stderr).toContain('on another step host, else on the mini, to confirm')
     expect(costs).toMatchObject([{ host: 'vps', exitCode: 1 }, { exitCode: 0 }])
     expect(onMini()[0]?.disagreed).toBeUndefined()
   })
@@ -405,7 +405,7 @@ describe('where factory slot run runs a command', () => {
     writeFileSync(join(repo, 'step.sh'), 'echo more >> step.sh\nexit 0\n')
     const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: '(fail) a test' })
     expect(run.exitCode).toBe(0)
-    expect(run.stderr).toContain('running it again on the mini to confirm')
+    expect(run.stderr).toContain('on another step host, else on the mini, to confirm')
     expect(onMini()).toMatchObject([{ exitCode: 0 }])
     expect(onMini()[0]?.disagreed).toBeUndefined()
   })

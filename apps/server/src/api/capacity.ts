@@ -129,6 +129,7 @@ export interface CapacityApi {
     pin: StepHost | undefined
     notOn: readonly StepHost[] | undefined
     offMini: boolean | undefined
+    confirms: boolean | undefined
     runningOn: { host: StepHost; slot: number } | undefined
     landing: 'window' | undefined
   }): Promise<Result<SlotView & { remote: RemoteGrant | null }, PortError>>
@@ -636,6 +637,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
           pin: body.pin,
           notOn: body.notOn,
           offMini: body.offMini,
+          confirms: body.confirms,
           runningOn: body.runningOn,
           branch: body.branch,
           landing: body.landing,

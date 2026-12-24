@@ -1,5 +1,7 @@
 title: "A red on one step host is confirmed on the other, not on the mini"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
+issue: 10392
+outcome: done
 facts:
   why: |-
     Over the 7 days to 2026-12-24, 410 of 585 reds on the step hosts ran again on the mini; 354 were red again (86 %). The reruns cost the mini 10 CPU hours, and in 3 days leads waited 12.5 hours for them.

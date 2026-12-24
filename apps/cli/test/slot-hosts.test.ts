@@ -19,6 +19,10 @@ import { type RemoteGrant, SlotBody, StepCost, StepStart } from '@software-facto
  */
 const CLI = resolve(import.meta.dir, '../bin/factory.ts')
 const HOSTS = ['alpha', 'beta']
+// the hosts the fake server has, and how many confirm asks it answers with "wait" first
+let hosts: string[]
+let busy: number
+let learned: boolean
 
 let dir: string
 let repo: string
@@ -67,6 +71,8 @@ echo factory:step-started >&2
 { printf '%s' "$TARGET \${DOCKER_HOST:-default} $*" | tr '\\n' ' '; echo; } >> "${join(dir, 'runs')}"
 # a step whose child the memory ceiling killed: the cgroup's count lands in the run directory beside its exit code
 if [ -n "$OOM" ]; then for word in "$@"; do case "$word" in *:/factory) echo 1 > "\${word%:/factory}/oom" ;; esac; done; fi
+if [ -n "$SAY" ]; then echo "$SAY"; fi
+if [ -n "$WRITES" ]; then for word in "$@"; do case "$word" in *:/factory) echo ./out.txt > "\${word%:/factory}/wrote" ;; esac; done; fi
 case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac`,
   )
   git('init', '-q')
@@ -80,6 +86,9 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
   away = 0
   refusing = false
   attempts = 0
+  hosts = HOSTS
+  busy = 0
+  learned = false
   server = Bun.serve({
     port: 0,
     async fetch(request) {
@@ -101,7 +110,22 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
       }
       const body = SlotBody.parse(await request.json())
       asked.push(body)
-      const host = body.remote === true ? HOSTS.find((name) => !body.notOn?.includes(name)) : undefined
+      if (body.confirms === true && busy > 0) {
+        busy--
+        return Response.json({
+          id: 'c',
+          name: body.name,
+          granted: false,
+          slot: null,
+          leaseMs: 30_000,
+          ahead: 1,
+          runMs: 60_000,
+          why: 'waiting',
+          host: 'mini',
+          remote: null,
+        })
+      }
+      const host = body.remote === true ? hosts.find((name) => !body.notOn?.includes(name)) : undefined
       const grant: RemoteGrant | null =
         host === undefined
           ? null
@@ -113,6 +137,7 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
               dockerfile: null,
               carry: [],
               network: false,
+              ...(learned ? { learned } : {}),
               memoryMib: 1024,
               cores: 2,
               ...(host === 'beta' ? { platform: 'linux/amd64' as const, docker: 'unix:///run/beta.sock' } : {}),
@@ -210,12 +235,69 @@ describe('factory slot run with two step hosts', () => {
     expect(costs[0]?.disagreed).toBeUndefined()
   })
 
-  test('a red on a host reruns on the mini only, never on the next host, and names the host', async () => {
+  test('red on one host and red on the other is the answer: the mini runs nothing', async () => {
+    const run = await slotRun({ alpha: 1, beta: 1 })
+    expect(run.exitCode).toBe(1)
+    expect(asked.at(-1)).toMatchObject({ remote: true, confirms: true, notOn: ['alpha'] })
+    expect(runs()).toHaveLength(2)
+    expect(run.stderr).toContain('the red of alpha is confirmed')
+    expect(run.stderr).not.toContain('runs on mini')
+    expect(costs).toMatchObject([
+      { host: 'alpha', exitCode: 1 },
+      { host: 'beta', exitCode: 1, disagreed: false, disagreedWith: 'alpha' },
+    ])
+    expect(costs[0]?.disagreed).toBeUndefined()
+  })
+
+  test('red on one host and green on the other runs once on the mini, and that result counts', async () => {
     const run = await slotRun({ alpha: 1, beta: 0 })
     expect(run.exitCode).toBe(0)
+    expect(runs()).toHaveLength(2)
+    expect(run.stderr.split('factory: "layout-fast" runs on mini')).toHaveLength(2)
     expect(asked.at(-1)?.remote).toBeUndefined()
-    expect(runs()).toHaveLength(1)
+    // the second host's green proves nothing until the mini has judged: it answers no later call
+    expect(costs[1]).toMatchObject({ host: 'beta', exitCode: 0 })
+    expect(costs[1]?.commandKey).toBeUndefined()
+    expect(costs[1]?.disagreed).toBeUndefined()
     expect(costs.at(-1)).toMatchObject({ exitCode: 0, disagreed: true, disagreedWith: 'alpha' })
+  })
+
+  test('no other host: the mini confirms at once', async () => {
+    hosts = ['alpha']
+    const run = await slotRun({ alpha: 1, beta: 0 })
+    expect(run.exitCode).toBe(0)
+    expect(runs()).toHaveLength(1)
+    expect(asked).toHaveLength(2)
+    expect(asked[1]).toMatchObject({ confirms: true, stays: 'back on the mini after a red on alpha' })
+    expect(costs.at(-1)).toMatchObject({ exitCode: 0, disagreed: true, disagreedWith: 'alpha' })
+  })
+
+  test('the other host takes no step now: the caller waits for the mini, not for that host', async () => {
+    busy = 1
+    const run = await slotRun({ alpha: 1, beta: 1 }, [], '', '', FAST)
+    expect(run.exitCode).toBe(0)
+    expect(runs()).toHaveLength(1)
+    expect(asked.at(-1)?.confirms).toBeUndefined()
+    expect(asked.at(-1)?.remote).toBeUndefined()
+  })
+
+  test.each([
+    ['wanted the network', { SAY: 'error: getaddrinfo EAI_AGAIN example.com' }, false],
+    ['wrote files a host does not return', { WRITES: '1' }, true],
+  ])('a red that %s is for the mini, not for another host', async (_, env, isLearned) => {
+    learned = isLearned
+    const run = await slotRun({ alpha: 1, beta: 1 }, [], '', '', env)
+    expect(run.exitCode).toBe(0)
+    expect(runs()).toHaveLength(1)
+    expect(asked.at(-1)?.confirms).toBeUndefined()
+    expect(asked.at(-1)?.remote).toBeUndefined()
+  })
+
+  test('--confirm asks for the mini, not for another host', async () => {
+    const run = await slotRun({ alpha: 1, beta: 1 }, ['--confirm'])
+    expect(run.exitCode).toBe(0)
+    expect(runs()).toHaveLength(1)
+    expect(asked.at(-1)?.remote).toBeUndefined()
   })
 })
 
