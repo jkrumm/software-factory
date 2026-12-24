@@ -146,7 +146,7 @@ factory never edits another repo's file. The server also serves the schema it pa
   **The short form.** `steps.defaults` is not a step: `image`, `platforms`, `network`, `git` and `bun` there apply to
   every step that sets none of its own. `image` is `dockerfile`, `network: true` and `git: true` are the `needs` words,
   `writes` is `returns`, and `where: mini` with a `why` stands for `remote: false` and the needs `mac`, `apple`,
-  `secrets`, `services`. A step that says one thing in an old and a new word is refused with the line to write.
+  `secrets`, `services`. A step that says one thing in an old and a new word is refused with the line to write. A step the file does not name takes `steps.defaults` too, when it sets any, and is learned like one that says nothing about `remote`, browser steps beside it or not. Without them, a step the file does not name stays on the mini where another step needs `browser`.
 
   ```yaml
   steps:
@@ -391,7 +391,7 @@ list's entry, `<name>` a map's key.
 | `env` | map of string | `{}` | variables exported into every lead's session in this repo (`ORB_FORMAT: json`), at start and when a dormant lead is resumed; values are strings of one line, at most 500 characters, and this file is public: never a secret. A name the factory or the host owns (`FACTORY_*`, `CLAUDE*`, `ANTHROPIC_*`, `USAGE_*`, `PATH`, `HOME`, ...) is refused |
 | `slots` | object | `{}` | the repo's test-slot limits |
 | `slots.run` | duration | — | how long one `factory slot run` of this repo may hold a test slot before it is stopped (at least 1m, at most 6h; unset: 30m) |
-| `steps` | map of object | `{}` | the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`; where another step needs `browser`, it stays on the mini |
+| `steps` | map of object | `{}` | the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`; where the file has `steps.defaults` it takes them, else where another step needs `browser`, it stays on the mini |
 | `steps.defaults` | object | — | what every step takes where it sets none itself; not a step |
 | `steps.defaults.image` | string | — | `dockerfile` by its new name: the repo's own image for the step |
 | `steps.defaults.platforms` | list of `linux/amd64`, `linux/arm64` | — | the `platforms` of every step that states none |

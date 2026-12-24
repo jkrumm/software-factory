@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { CapacityLoopModel } from '@software-factory/contract'
+import { StepDefaults } from '@software-factory/contract/project'
 import { BENCH_LOOKBACK_MS, type LedgerEvent, standingOf } from '../kernel/remote-bench.ts'
 import { LEGACY_HOST, MINI, type RemoteOffer, stayReason, stepRuleOf, unnamedStep } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
@@ -41,6 +42,7 @@ async function edgesOf(tx: SQL, window: { from: Date; to: Date }): Promise<Capac
   }
 }
 
+const DeclaredDefaults = z.object({ project: z.string(), defaults: StepDefaults })
 const DeclaredStep = z.object({
   project: z.string(),
   kind: z.string(),
@@ -111,6 +113,20 @@ async function standingsOf(
       return [row.name, row] as const
     }),
   )
+  // the `steps.defaults` each file states: a step it does not name takes them
+  const defaultsOf = new Map<string, z.infer<typeof StepDefaults>>(
+    (
+      await tx`
+      SELECT p.name AS project, p.project -> 'stepDefaults' AS defaults
+      FROM factory.planning_projects p
+      WHERE p.project -> 'stepDefaults' IS NOT NULL`
+    )
+      .map((raw: unknown) => DeclaredDefaults.parse(raw))
+      .map((row: z.infer<typeof DeclaredDefaults>): [string, z.infer<typeof StepDefaults>] => [
+        row.project,
+        row.defaults,
+      ]),
+  )
   const stepsOf = (project: string) =>
     Object.fromEntries(
       declared
@@ -130,7 +146,9 @@ async function standingsOf(
       steps.set(name, {
         project,
         kind: name.slice(name.lastIndexOf(' ') + 1),
-        step: stepRuleOf(project, stepsOf(project), name) ?? unnamedStep(stepsOf(project)),
+        step:
+          stepRuleOf(project, stepsOf(project), name, false, defaultsOf.get(project)) ??
+          unnamedStep(stepsOf(project), defaultsOf.get(project)),
       })
   }
   return [...steps]

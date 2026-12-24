@@ -110,10 +110,28 @@ export interface StepRule {
 }
 
 /**
- * What stands for a step the project does not name: no need, nothing carried, nothing declared remote. Where another step
- * of the project needs a browser it is taken to need one too: it names no image of its own, and the factory's has none.
+ * What stands for a step the project does not name. Where the file has `steps.defaults` (`defaults`) it takes those: their
+ * image, platforms and bun, and their network and git words; it is learned like a step that says nothing about `remote`, browser
+ * steps beside it or not. Without them: no need, nothing carried, nothing declared remote; where another step of the project
+ * needs a browser it is taken to need one too: it names no image of its own, and the factory's has none.
  */
-export function unnamedStep(steps: Record<string, StepRule>): ProjectFile['steps'][string] & { unnamed: true } {
+export function unnamedStep(
+  steps: Record<string, StepRule>,
+  defaults?: ProjectFile['stepDefaults'],
+): ProjectFile['steps'][string] & { unnamed: true } {
+  if (defaults !== undefined) {
+    return {
+      needs: [
+        ...(defaults.network === true ? (['network'] as const) : []),
+        ...(defaults.git === true ? (['git'] as const) : []),
+      ],
+      carry: [],
+      dockerfile: defaults.image,
+      ...(defaults.platforms === undefined ? {} : { platforms: defaults.platforms }),
+      ...(defaults.bun === undefined ? {} : { bun: defaults.bun }),
+      unnamed: true,
+    }
+  }
   const browser = Object.values(steps).some((step) => step.needs.includes('browser'))
   return { needs: browser ? ['browser'] : [], carry: [], unnamed: true }
 }
@@ -140,12 +158,13 @@ export function stepRuleOf(
   steps: ProjectFile['steps'],
   key: string,
   typed = false,
+  defaults?: ProjectFile['stepDefaults'],
 ): (ProjectFile['steps'][string] & Pick<StepRule, 'mixedImages'> & { unnamed?: true }) | undefined {
   if (!key.startsWith(`${project} `)) return undefined
   const words = key.slice(project.length + 1)
   if (!words.includes(' ')) {
     const entry = steps[words]
-    if (entry === undefined) return unnamedStep(steps)
+    if (entry === undefined) return unnamedStep(steps, defaults)
     if (!typed || entry.remote !== true) return entry
     const { remote: _, ...undeclared } = entry
     return undeclared
@@ -155,9 +174,9 @@ export function stepRuleOf(
   const entries = Object.entries(steps)
   const rules = targets.flatMap((target) => {
     const running = entries.filter(([name, step]) => (step.make ?? name) === target).map(([, step]) => step)
-    return running.length === 0 ? [unnamedStep(steps)] : running
+    return running.length === 0 ? [unnamedStep(steps, defaults)] : running
   })
-  const [first = unnamedStep(steps)] = rules
+  const [first = unnamedStep(steps, defaults)] = rules
   const images = new Set(rules.map((r) => r.dockerfile))
   const { remote: _, ...rule } = first
   // of the targets' stated sizes, the largest: one host runs them all
@@ -177,7 +196,7 @@ export function stepRuleOf(
 /**
  * Why a step stays on the mini whatever a host offers: an Apple step, a need only the mini has, the project's
  * `remote: false` (a pin to the host overrides that one word), a browser with no image that has one (assumed of a step the
- * file does not name beside browser steps). Null: it may try a
+ * file does not name beside browser steps, unless its `steps.defaults` name an image). Null: it may try a
  * step host. Placement and the capacity-loop read ask this one rule.
  */
 export function stayReason(input: { key: string; kind: string; step: StepRule; pinnedHere: boolean }): string | null {

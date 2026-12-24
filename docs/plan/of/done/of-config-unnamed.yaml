@@ -1,6 +1,8 @@
 title: "A make target nobody named takes the repo's step defaults"
 needs:
   - of-config-format
+issue: 10414
+outcome: done
 facts:
   why: |-
     A repo with one browser step keeps every unnamed step on the mini. With an image in defaults the reason is gone.
