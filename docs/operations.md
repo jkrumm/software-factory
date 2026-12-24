@@ -337,7 +337,14 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   that names another base, leaves out a file a run changed, or does not come out at the named tree is refused. After the
   last, or when the changed files cannot be read (`files: null`), and for an agent started on a worktree that differs from its index, the box has no known tree and needs a fresh checkout. A run
   belongs to the agent, not to the connection; its processes, one in a session of its own included, end with it. `infra` is
-  the box's fault, `failed` the step's (its time limit too), `lost` no result (cancelled, or the agent went away).
+  the box's fault, `failed` the step's (its time limit too), `lost` no result (cancelled, or the agent went away). The agent
+  ends a run no client has asked about (`run`, `attach`, `beat`, `cancel`) for 60 s. A warm box whose agent speaks another
+  `BOX_PROTOCOL` is started again.
+- **A cut connection** (`apps/cli/src/box/held.ts`): while a box runs a step the client beats every 2 s. After 10 s without
+  an answer, or when the pipe ends, it connects again, past the shared ssh connection, and attaches at the output offset it
+  read. After 30 s without an answer the run is lost: the step goes back to its old place in the line with the host in
+  `notOn`, without waiting for the host to give the box's lock back, and whatever the old run still says is dropped. A step
+  run the old way (a container of its own) has only ssh's keepalive (30 s).
 - **Warm boxes** (`apps/cli/src/box/host.ts`, `adapters/remote/boxes.ts`): a box is one container per worktree, image,
   platform and network rule, with a checkout of its own (`<project>/box-<hash>`) and the mounts, user and caches of a step's
   container. It is reused while it is up, installs again in place when only the lockfile changed, and gets each run's grant
