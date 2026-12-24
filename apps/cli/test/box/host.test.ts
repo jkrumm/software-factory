@@ -103,6 +103,9 @@ function fakeHost(): BoxHost {
       }
       return { code, stdout, stderr }
     },
+    leave: (script) => {
+      Bun.spawnSync(['sh', '-c', script], { env: { HOME: home, PATH: `${join(home, 'bin')}:${process.env.PATH}` } })
+    },
     pipe: () => {
       // like a docker exec into no container: a pipe that just ends
       if (socket === '') return { chunks: (async function* () {})(), write: () => {}, close: () => {} }
@@ -130,7 +133,7 @@ const open = async (host: BoxHost) => {
     send,
   })
   // as a caller whose run is over: the next look finds the lock gone
-  await box.release()
+  box.release()
   return box
 }
 

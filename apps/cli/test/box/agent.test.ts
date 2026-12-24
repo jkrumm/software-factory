@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { type AgentOptions, startAgent } from '../../src/box/agent.ts'
 import { boxClient, type BoxContent, BoxPipeCut, BoxRefused } from '../../src/box/client.ts'
+import { CONNECT } from '../../src/box/host.ts'
 import { collector, connectTo, sh, type TestBox, testBox, until } from './support.ts'
 
 const LIMIT = 60_000
@@ -365,7 +366,7 @@ describe('apply', () => {
   })
 })
 
-test('bundled into one file, it serves as a process of its own and connect is the pipe to it', async () => {
+test('bundled into one file, it serves as a process of its own and the pipe of `host.ts` goes into it', async () => {
   const it = await box({ 'a.txt': 'a' })
   const built = await Bun.build({ entrypoints: [resolve(import.meta.dir, '../../src/box/agent.ts')], target: 'bun' })
   const agentFile = join(it.options.state, 'agent.js')
@@ -375,7 +376,7 @@ test('bundled into one file, it serves as a process of its own and connect is th
     stdio: ['ignore', 'inherit', 'inherit'],
   })
   await until(() => existsSync(socket))
-  const pipe = Bun.spawn([process.execPath, agentFile, 'connect', socket], { stdin: 'pipe', stdout: 'pipe' })
+  const pipe = Bun.spawn([process.execPath, '-e', CONNECT, socket], { stdin: 'pipe', stdout: 'pipe' })
   const client = boxClient({
     chunks: pipe.stdout,
     write: async (bytes) => {

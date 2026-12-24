@@ -12,7 +12,7 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs'
-import { createServer, connect, type Socket } from 'node:net'
+import { createServer, type Socket } from 'node:net'
 import { join, relative, resolve } from 'node:path'
 import { type BoxAnswer, BoxCall, BoxEnd, type BoxFile, BOX_PROTOCOL } from '@software-factory/contract'
 import { encodeFrame, readFrames } from './frames.ts'
@@ -21,8 +21,8 @@ import { changesOf, readTree, startTree, type Tree, withIgnored, writeChanges } 
 
 /**
  * The agent of a step box: one process in the container, with bun and git and nothing else, that keeps the worktree at a
- * known tree and runs one command at a time in it. A client reaches it through a unix socket (`connect` bridges the stdio
- * of a `docker exec` to it). A run belongs to the agent, not to the connection that asked for it: its output is kept in a
+ * known tree and runs one command at a time in it. A client reaches it through a unix socket (`CONNECT` of `host.ts` bridges
+ * the stdio of a `docker exec` to it). A run belongs to the agent, not to the connection that asked for it: its output is kept in a
  * file and read again from any offset, its end is kept under its id, and a second run with that id starts nothing.
  */
 
@@ -495,22 +495,11 @@ function verdictOf(input: {
   return { end: 'failed', reason: null, message: null }
 }
 
-/** `agent.js serve <worktree> <state> <socket>` in the container, and `agent.js connect <socket>` as the pipe into it. */
+/** `agent.js serve <worktree> <state> <socket>` in the container; `host.ts` has the pipe into it. */
 async function main([verb, ...args]: readonly string[]): Promise<void> {
   const [first, state, socket] = args
-  if (verb === 'connect' && first !== undefined) {
-    const pipe = connect(first)
-    pipe.on('error', (error) => {
-      console.error(`factory box: ${error.message}`)
-      process.exit(1)
-    })
-    pipe.on('close', () => process.exit(0))
-    process.stdin.pipe(pipe)
-    pipe.pipe(process.stdout)
-    return
-  }
   if (verb !== 'serve' || first === undefined || state === undefined || socket === undefined) {
-    console.error('usage: agent serve <worktree> <state> <socket> | agent connect <socket>')
+    console.error('usage: agent serve <worktree> <state> <socket>')
     process.exit(2)
   }
   const agent = await startAgent({ root: first, state, socket })

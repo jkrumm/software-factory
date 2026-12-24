@@ -39,7 +39,7 @@ case "$1" in
   exec)
     case "$3" in
       test) [ -S "${home}/s" ] ;;
-      *) exec bun "${AGENT}" connect "${home}/s" ;;
+      *) code=$6; exec bun -e "$code" "${home}/s" ;;
     esac ;;
   info) exit 0 ;;
 esac
