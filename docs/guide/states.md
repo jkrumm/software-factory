@@ -23,7 +23,7 @@ Settled and waiting for a lead. The [limits](limits.md) page says why it waits.
 
 ## Working
 
-A lead is on it. A **claim** is its place in the repo.
+A lead is on it. A **claim** is its place in the repo, except in the watch, where it holds the claim but no place.
 
 ## Waiting
 
