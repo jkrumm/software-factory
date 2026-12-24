@@ -717,7 +717,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     async miniRunSizes(name, since) {
       const rows: unknown[] = await tx`
         SELECT cpu_seconds, peak_rss_mib FROM factory.step_costs
-        WHERE name = ${name} AND at >= ${since} AND coalesce(host, 'mini') = 'mini'`
+        WHERE name = ${name} AND at >= ${since} AND coalesce(host, 'mini') = 'mini'
+          AND (call_id IS NULL OR exit_code IS NOT NULL)`
       return rows.map((raw) => {
         const row = RunRow.pick({ cpu_seconds: true, peak_rss_mib: true }).parse(raw)
         return { cpuSeconds: row.cpu_seconds, peakRssMib: row.peak_rss_mib }
@@ -872,7 +873,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async stepMedianMs(since) {
       const [raw] = await tx`
-        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::float8 AS ms FROM factory.step_costs WHERE at >= ${since}`
+        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::float8 AS ms FROM factory.step_costs
+        WHERE at >= ${since} AND (call_id IS NULL OR exit_code IS NOT NULL)`
       const ms = z.object({ ms: z.number().nullable() }).parse(raw ?? { ms: null }).ms
       return ms === null ? null : Math.round(ms)
     },

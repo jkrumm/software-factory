@@ -43,7 +43,7 @@ import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
 import { answeredByGreen, commandKeyOf } from './green.ts'
 import { restartPatience } from './restart-wait.ts'
-import { type Part, PART_ENV, partOf, runParts, SIBLING_RED } from './slot-split.ts'
+import { type Part, PART_ENV, partOf, runParts, SIBLING_RED, ENDED_FOR_SIBLING } from './slot-split.ts'
 
 /** How long a caller waits for a slot before it gives up with `EX_TEMPFAIL` (`FACTORY_SLOT_WAIT_MS`). */
 const DEFAULT_SLOT_WAIT_MS = 45 * 60_000
@@ -1270,6 +1270,8 @@ async function slotRun(
       if (confirming !== null) startTree = await treeOf(cwd, confirming.red.carry, confirming.red.returns, io.env)
       junitDir = await mkdtemp(join(tmpdir(), 'factory-junit-')).catch(() => undefined)
     }
+    // a signal (the caller's, or another part's red) during the reads above found no command to reach: none is started
+    if (stopped) return 128 + (constants.signals[stopped] ?? 1)
     io.err(`factory: "${name}" runs on ${ranOn}\n`)
     try {
       child = Bun.spawn([program, ...args], {
@@ -1465,7 +1467,7 @@ export async function slotVerb(words: readonly string[], io: Io): Promise<number
   // a part ended for another's red is no red of its own: the call's exit code is read from the parts that ran out
   let cancelled = false
   const code = await slotRun({ ...slotArgs(words), part, onCancelled: () => (cancelled = true) }, { ...io, env })
-  return cancelled ? 0 : code
+  return cancelled ? ENDED_FOR_SIBLING : code
 }
 
 /** The flags and command of `slot run`, from the words after `slot`; an unknown one is a usage error. */

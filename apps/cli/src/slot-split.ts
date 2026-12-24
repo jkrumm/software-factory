@@ -25,6 +25,9 @@ export const PART_ENV = 'FACTORY_SLOT_PART'
 /** The signal that ends a part because another was red: its row then says no exit code, so it counts as no failed run. */
 export const SIBLING_RED: NodeJS.Signals = 'SIGUSR2'
 
+/** What a part that acted on `SIBLING_RED` exits with: its own word that another's red ended it. */
+export const ENDED_FOR_SIBLING = 199
+
 export const partOf = (value: string | undefined): Part | undefined =>
   value === undefined ? undefined : Part.parse(JSON.parse(value))
 
@@ -79,10 +82,11 @@ export async function runParts(input: {
       await part.proc.exited
       const { exitCode, signalCode } = part.proc
       const signal = typeof signalCode === 'string' ? constants.signals[signalCode] : signalCode
-      // one ended before it listened for the signal dies of it, which is no red either
-      const code = part.cancelled && signalCode === SIBLING_RED ? 0 : (exitCode ?? 128 + (signal ?? 1))
+      // ended for another's red, by its own word or because it did not listen yet: no red of its own
+      const ended = part.cancelled && (exitCode === ENDED_FOR_SIBLING || signalCode === SIBLING_RED)
+      const code = ended ? 0 : (exitCode ?? 128 + (signal ?? 1))
       part.ended = true
-      const ending = part.cancelled && code === 0 ? 'ended: another part was red' : `exit ${code}`
+      const ending = ended ? 'ended: another part was red' : `exit ${code}`
       err(`factory: ---- part ${part.index}/${total} of "${name}" (${ending}) ----\n`)
       for (const chunk of chunks) chunk.stream.write(chunk.bytes)
       if (code !== 0) {

@@ -203,6 +203,10 @@ describe('a step is sized from its project', () => {
     )
     expect(peaks.get('p unit')?.map((r) => r.peakRssMib)).toEqual([100])
     expect(runs.map((r) => r.peakRssMib)).toEqual([100])
+    const sizes = value(
+      await world.deps.uow.run(async ({ capacity }) => ok(await capacity.miniRunSizes('p unit', new Date(0)))),
+    )
+    expect(sizes.map((r) => r.peakRssMib)).toEqual([100])
   })
 
   test("a worktree's step is granted beyond the base on its project's learned peak", async () => {
