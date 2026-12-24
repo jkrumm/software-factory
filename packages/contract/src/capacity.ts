@@ -495,6 +495,8 @@ export const Slot = z
     host: StepHost.default('mini'),
     /** set when `host` is not the mini: how to run the step there */
     remote: RemoteGrant.nullable().default(null),
+    /** a granted step that may run in this many parts at once (`steps.<name>.split`) */
+    split: z.number().int().min(2).max(8).optional(),
     /** an `offMini` call that no step host would take: nothing is waited for */
     never: z.boolean().optional(),
   })
@@ -775,6 +777,8 @@ export const StepCost = z
     /** the branch HEAD was on (absent: detached, or an older CLI) */
     branch: z.string().min(1).max(255).optional(),
     tests: z.array(TestResult).max(MAX_TEST_RESULTS).optional(),
+    /** a part of a step run in parts: the one id every part of that call carries */
+    call: z.string().min(1).max(100).optional(),
     /** where the step ran; absent: the mini (an older CLI) */
     host: StepHost.optional(),
     /** a `--quick` run: it asked for no slot, so the server writes its placement row from this cost */

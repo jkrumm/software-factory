@@ -43,6 +43,7 @@ import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
 import { answeredByGreen, commandKeyOf } from './green.ts'
 import { restartPatience } from './restart-wait.ts'
+import { type Part, PART_ENV, partOf, runParts } from './slot-split.ts'
 
 /** How long a caller waits for a slot before it gives up with `EX_TEMPFAIL` (`FACTORY_SLOT_WAIT_MS`). */
 const DEFAULT_SLOT_WAIT_MS = 45 * 60_000
@@ -599,9 +600,19 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * (`redCounts`): `--confirm` or `FACTORY_SLOT_CONFIRM=1` runs it anyway.
  */
 async function slotRun(
-  input: { name?: string; quick: boolean; again: boolean; confirm: boolean; offMini: boolean; command: string[] },
+  input: {
+    name?: string
+    quick: boolean
+    again: boolean
+    confirm: boolean
+    offMini: boolean
+    command: string[]
+    /** set in the process that runs one part of a step run in parts */
+    part?: Part | undefined
+  },
   io: Io,
 ): Promise<number> {
+  const { part } = input
   const [program, ...args] = input.command
   if (!program) throw usage(SLOT_USAGE)
   const forceConfirm = input.confirm || io.env.FACTORY_SLOT_CONFIRM === '1'
@@ -622,7 +633,8 @@ async function slotRun(
   const quick = input.quick && !APPLE_STEP.test(name)
   if (input.quick && !quick)
     io.err('factory: an Apple step takes no quick lane (one at a time on this host); it queues\n')
-  const id = `${process.pid}-${crypto.randomUUID()}`
+  const newId = (): string => `${process.pid}-${crypto.randomUUID()}`
+  const id = part?.id ?? newId()
   const waitMs = number(io.env.FACTORY_SLOT_WAIT_MS, DEFAULT_SLOT_WAIT_MS)
   const open = io.env.FACTORY_SLOT_OPEN === '1'
   const pollMs = Math.min(
@@ -697,6 +709,8 @@ async function slotRun(
     kept === null &&
     pin === undefined &&
     !installs &&
+    // a part's green says nothing of the other parts: it answers no later call and is answered by none
+    part === undefined &&
     !APPLE_STEP.test(name)
   const commandKey = answerable ? commandKeyOf(command, io.env) : undefined
   const treeNowOf = async (): Promise<string | null> => (answerable ? treeOf(cwd, [], [], io.env) : null)
@@ -716,42 +730,44 @@ async function slotRun(
     if (tree === null || commandKey === undefined) return {}
     return exitCode === 0 && (await treeNowOf()) !== tree ? { tree } : { tree, commandKey }
   }
+  const slotBody = () => ({
+    name,
+    make,
+    cwd,
+    limitMs: envLimit,
+    rssMib: meter?.rssMib ?? undefined,
+    peakRssMib: meter?.peakRssMib ?? undefined,
+    // Set once the command runs: a lease that lapsed meanwhile is taken back, not queued for.
+    holding: meter || runningRemote ? true : undefined,
+    // `FACTORY_SLOT_REMOTE=0` keeps every step of this call on the mini; the server records why a run never left
+    ...(keptHome() === null ? { remote: true } : { stays: keptHome()?.slice(0, MAX_STAYS) }),
+    // an install leaves the mini only for a warm box, where its node_modules stay
+    installs: installs ? true : undefined,
+    // `stays` then says why, should the mini be the one that confirms
+    ...(seekingHost && keptHome() === null ? { confirms: true, stays: offWhy.slice(0, MAX_STAYS) } : {}),
+    hostTool: hostTool ? true : undefined,
+    offMini: offMini ? true : undefined,
+    repoBun,
+    branch: branch || undefined,
+    pin,
+    notOn: notOn.length === 0 ? undefined : notOn,
+    // only the holder of the merge window stops others: a land proving ahead in line (`line`) says nothing
+    landing: io.env.FACTORY_LANDING === 'window' ? 'window' : undefined,
+    // a lapsed lease is taken back where the step runs, not on the mini
+    runningOn:
+      runningRemote && remoteHost !== null && remoteSlot !== null ? { host: remoteHost, slot: remoteSlot } : undefined,
+  })
+  // the grant as the server sent it, and the parts it allows: what a part of this call is handed
+  let grantedAnswer: unknown
+  let split = 1
+  // a part starts with the place its parent took for it
+  let handed = part?.answer
   const ask = async (): Promise<Asked> => {
-    const answer = await send({
-      base,
-      method: 'PUT',
-      path,
-      body: {
-        name,
-        make,
-        cwd,
-        limitMs: envLimit,
-        rssMib: meter?.rssMib ?? undefined,
-        peakRssMib: meter?.peakRssMib ?? undefined,
-        // Set once the command runs: a lease that lapsed meanwhile is taken back, not queued for.
-        holding: meter || runningRemote ? true : undefined,
-        // `FACTORY_SLOT_REMOTE=0` keeps every step of this call on the mini; the server records why a run never left
-        ...(keptHome() === null ? { remote: true } : { stays: keptHome()?.slice(0, MAX_STAYS) }),
-        // an install leaves the mini only for a warm box, where its node_modules stay
-        installs: installs ? true : undefined,
-        // `stays` then says why, should the mini be the one that confirms
-        ...(seekingHost && keptHome() === null ? { confirms: true, stays: offWhy.slice(0, MAX_STAYS) } : {}),
-        hostTool: hostTool ? true : undefined,
-        offMini: offMini ? true : undefined,
-        repoBun,
-        branch: branch || undefined,
-        pin,
-        notOn: notOn.length === 0 ? undefined : notOn,
-        // only the holder of the merge window stops others: a land proving ahead in line (`line`) says nothing
-        landing: io.env.FACTORY_LANDING === 'window' ? 'window' : undefined,
-        // a lapsed lease is taken back where the step runs, not on the mini
-        runningOn:
-          runningRemote && remoteHost !== null && remoteSlot !== null
-            ? { host: remoteHost, slot: remoteSlot }
-            : undefined,
-      },
-      token,
-    })
+    const answer =
+      handed === undefined
+        ? await send({ base, method: 'PUT', path, body: slotBody(), token })
+        : { reached: true as const, status: 200, json: handed }
+    handed = undefined
     if (!answer.reached) return { kind: 'outage', why: answer.reason, away: true }
     if (answer.status >= 500) return { kind: 'outage', why: `the server answered ${answer.status}`, away: true }
     if (answer.status === 401 || answer.status === 403) {
@@ -777,7 +793,11 @@ async function slotRun(
       seekingHost = false
       if (!parsed.data.granted) miniOnly = true
     }
-    if (parsed.data.granted && grantedRunMs === undefined) grantedRunMs = parsed.data.runMs
+    if (parsed.data.granted && grantedRunMs === undefined) {
+      grantedRunMs = parsed.data.runMs
+      grantedAnswer = answer.json
+      split = parsed.data.split ?? 1
+    }
     if (parsed.data.granted) grantedHost = parsed.data.host
     if (parsed.data.granted && !runningRemote && !meter) {
       const away = parsed.data.host !== 'mini'
@@ -786,6 +806,26 @@ async function slotRun(
       remoteHost = away ? parsed.data.host : null
     }
     return { kind: 'slot', slot: parsed.data }
+  }
+
+  /** Up to `split` places for the parts: the one held, then each further one the server grants at once. */
+  const placesOf = async (): Promise<{ id: string; answer: unknown }[]> => {
+    const places = [{ id, answer: grantedAnswer }]
+    const halted = (): boolean => stopped !== undefined
+    while (places.length < split && !halted()) {
+      const more = newId()
+      const morePath = `/slots/${encodeURIComponent(more)}`
+      const answer = await send({ base, method: 'PUT', path: morePath, body: slotBody(), token })
+      const parsed = answer.reached ? Slot.safeParse(answer.json) : undefined
+      const granted = parsed?.success === true && parsed.data.granted && !(offMini && parsed.data.host === 'mini')
+      if (!answer.reached || !granted) {
+        // no waiting for a further place: the line it just joined is left
+        await send({ base, method: 'DELETE', path: morePath, token })
+        break
+      }
+      places.push({ id: more, answer: answer.json })
+    }
+    return places
   }
 
   let engaged = false
@@ -999,6 +1039,7 @@ async function slotRun(
           waitMs: input.waitedMs,
           exitCode,
           host: input.host,
+          ...(part === undefined ? {} : { call: part.call }),
           ...(trusted ? { redTrusted: true } : {}),
           ...(agreed ? { disagreed: false, disagreedWith: confirms.host } : {}),
           ...(result.tree === null ? {} : { tree: result.tree }),
@@ -1107,6 +1148,38 @@ async function slotRun(
       })
     }
     let outcome = await take()
+    // a redirect of the whole command would have every part write the same file: such a step runs whole
+    if (outcome === 'granted' && part === undefined && split > 1 && redirect === null && kept === null) {
+      const places = await placesOf()
+      // a single place: the step runs whole in it
+      if (places.length > 1) {
+        // each part now holds its own place and gives it back
+        engaged = false
+        const code = await runParts({
+          name,
+          places,
+          flags: [
+            ...(input.again ? ['--again'] : []),
+            ...(input.confirm ? ['--confirm'] : []),
+            ...(offMini ? ['--off-mini'] : []),
+          ],
+          command,
+          env: io.env,
+          err: (line) => io.err(line),
+          stoppable: (stop) => {
+            stopBox = () => stop(stopped ?? 'SIGTERM')
+            if (stopped) stop(stopped)
+          },
+        })
+        // a part that never came to give its place back
+        await Promise.all(
+          places.map((place) =>
+            send({ base, method: 'DELETE', path: `/slots/${encodeURIComponent(place.id)}`, token }),
+          ),
+        )
+        return stopped ? 128 + (constants.signals[stopped] ?? 1) : code
+      }
+    }
     // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- cwd is a const; the loop tests it only to narrow the type for runAway
     while (outcome === 'granted' && remoteGrant !== null && remoteHost !== null && cwd !== undefined) {
       const host: StepHost = remoteHost
@@ -1334,6 +1407,7 @@ async function slotRun(
           make,
           ...(cwd === undefined ? {} : { cwd }),
           ...(quickHeld ? { quick: true } : {}),
+          ...(part === undefined ? {} : { call: part.call }),
           peakRssMib: meter.peakRssMib,
           cpuSeconds: cpuOfRun(meter.cpuSeconds, child?.resourceUsage()),
           durationMs: Date.now() - startedAt,
@@ -1366,8 +1440,10 @@ async function slotRun(
 export async function slotVerb(words: readonly string[], io: Io): Promise<number> {
   // Called from a git hook, the checks run here would inherit the hook's repo: git sets it for hooks, and it wins over
   // `git -C` and the working directory, so a test's scratch repo commits into the checkout that is being pushed.
-  const { GIT_DIR: _dir, GIT_WORK_TREE: _tree, GIT_INDEX_FILE: _index, ...env } = io.env
-  return slotRun(slotArgs(words), { ...io, env })
+  const { GIT_DIR: _dir, GIT_WORK_TREE: _tree, GIT_INDEX_FILE: _index, [PART_ENV]: told, ...env } = io.env
+  const part = partOf(told)
+  if (part !== undefined) env.FACTORY_STEP_SHARD = `${part.index}/${part.total}`
+  return slotRun({ ...slotArgs(words), part }, { ...io, env })
 }
 
 /** The flags and command of `slot run`, from the words after `slot`; an unknown one is a usage error. */

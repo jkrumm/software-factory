@@ -261,8 +261,22 @@ const nameOf = (host: StepHostDep): string => host.name ?? LEGACY_HOST
 
 const rootOf = (host: StepHostDep): string => stepRootOf(host.kind ?? 'server')
 
+/** How many parts the caller's step may run in (`steps.<name>.split`), as a field of its grant; nothing for a step run whole. */
+function splitOf(
+  projects: readonly { repo: string; name: string; project: ProjectFile }[],
+  input: { name: string; cwd?: string | undefined },
+): { split?: number } {
+  const owner = stepOwnerIn(projects, input.name, input.cwd)
+  if (!owner) return {}
+  const declared = declaredFor(projects, input.name, input.cwd)
+  const key = stepNameOf(input.name, input.cwd, owner.name, declared)
+  const loose = looseStepName(input.name, input.cwd, owner.name, declared)
+  const split = stepRuleOf(owner.name, owner.project.steps, key, loose, owner.project.stepDefaults)?.split
+  return split === undefined ? {} : { split }
+}
+
 /** A grant, and how to run it when it is off the mini. */
-export type SlotGrant = SlotView & { remote: RemoteGrant | null }
+export type SlotGrant = SlotView & { remote: RemoteGrant | null; split?: number }
 
 // Per host, keyed on its entry (one object for the server's life).
 
@@ -988,7 +1002,7 @@ export async function touchSlot(
         (!touched.view.granted && staysWhy !== null && touched.view.why !== null
           ? `${touched.view.why}; ${staysWhy}`
           : touched.view.why)
-      return ok({ ...touched.view, why, remote: null })
+      return ok({ ...touched.view, why, remote: null, ...(touched.view.granted ? splitOf(projects, input) : {}) })
     }
     // The mini makes it wait (or it is pinned to a host, or the free slot loses to one): the soonest host with room takes
     // it if it is worth sending.
@@ -1074,6 +1088,7 @@ export async function touchSlot(
     )
     return ok({
       ...grantView(granted, runMs),
+      ...splitOf(projects, input),
       remote: {
         ...(trusted ? { redCounts: true } : {}),
         ...taker.step,

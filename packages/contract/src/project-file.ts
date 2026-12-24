@@ -279,6 +279,19 @@ const STEP_FIELDS = {
       ),
     ),
   // no schema default, like `platforms`
+  split: z
+    .number()
+    .int()
+    .min(2)
+    .max(8)
+    .optional()
+    .meta(
+      about(
+        "how many parts the step may run in at once: `factory slot run` takes one place as usual and up to this many while they are free, and runs the command once per place with `FACTORY_STEP_SHARD=i/N`, which the repo's runner divides its files by (Playwright, Vitest and `bun test` take it as `--shard`; in a Makefile `$(if $(FACTORY_STEP_SHARD),--shard=$(FACTORY_STEP_SHARD))`). With one place free it runs whole, without the variable. Not for a step with `returns` or `needs: [apple]`",
+        STEPS,
+      ),
+    ),
+  // no schema default, like `platforms`
   vars: z
     .array(
       z
@@ -317,6 +330,12 @@ const STEP_FIELDS = {
 
 /** A step as the factory reads and stores it: the old words only (`expandSteps` writes the new ones into them). */
 const Step = z.strictObject(STEP_FIELDS).superRefine((step, ctx) => {
+  if (step.split !== undefined && (step.returns?.length || step.needs.includes('apple')))
+    ctx.addIssue({
+      code: 'custom',
+      path: ['split'],
+      message: 'a step with `returns` or `needs: [apple]` runs whole: its parts would write over each other',
+    })
   if (step.remote !== true) return
   const held = step.needs.filter((need) => MINI_ONLY_NEEDS.includes(need))
   if (held.length > 0)

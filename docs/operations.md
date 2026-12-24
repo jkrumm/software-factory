@@ -265,6 +265,12 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **Typed labels**: the CLI says when a call is exactly `make <target>` with assignments at most (`makeCallOf`). Such a call
   is the declared step that runs its target (the one the label names when that step runs it, else the one step declared with that target), in full and in its ledger
   (`declaredMakeStep`). A label naming a step that runs another target gives the call its own name, `<project> make <target>`, with no step's rule. Any other command under a typed label is learned, never taken as `remote: true`.
+- **Steps in parts** (`steps.<name>.split`, `apps/cli/src/slot-split.ts`): the grant says the step's `split`. The call takes further
+  places while the server grants them at once, and with two or more runs each as a `slot run` of its own with
+  `FACTORY_STEP_SHARD=i/N`, which travels to a step host; a confirmation or a lost host concerns that part only. Each part's output
+  is printed when it ends, under its own heading; the first red one ends the others, and the exit code is the worst. Each
+  part is a `step_costs` row with the call's `call_id`, and no part answers a later call as an earlier green. With one place,
+  a redirect of the whole command or a line of several make targets, the step runs whole.
 - **Placement** (`app/capacity-slots.ts` `touchSlot`, `domains/capacity/remote.ts` `rankHosts`): the hosts with room now are ordered by expected
   finish, a step's learned run there, else the mini's run times the host's slowdown (the median ratio over the steps run on both, once three have
   been; until then the entry's `slowdown`, 1.7 by default). The soonest one takes the step when that is sooner than the expected mini wait (zero when

@@ -186,7 +186,7 @@ export function passwdLines(grant: RemoteGrant, image: string): string[] {
 }
 
 /** The caller's environment that reaches the step: what changes how tools print, never a token or a secret. */
-const PASSED_ENV = ['TERM', 'NO_COLOR', 'FORCE_COLOR', 'LANG', 'LC_ALL', 'TZ'] as const
+const PASSED_ENV = ['TERM', 'NO_COLOR', 'FORCE_COLOR', 'LANG', 'LC_ALL', 'TZ', 'FACTORY_STEP_SHARD'] as const
 
 /** The cgroup slice every step container runs under: the host's own pressure is read without the steps' (`system.slice`). */
 const STEP_SLICE = 'factory-steps.slice'
@@ -472,7 +472,7 @@ export function prepareScript(input: { grant: RemoteGrant; tag: string; bun: str
   return [
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
-    `mkdir -p ${shq(grant.volumes === true ? rootOf(grant) : `${rootOf(grant)}/.cache`)} && { [ -d ${repo} ] || git init -q --bare ${repo}; } || exit 125`,
+    `mkdir -p ${shq(grant.volumes === true ? rootOf(grant) : `${rootOf(grant)}/.cache`)} && { [ -f ${repo}/config ] || git init -q --bare ${repo} || { sleep 1; git init -q --bare ${repo}; }; } || exit 125`,
     // written once: a second slot preparing the same repository would meet the config's lock
     ...NO_AUTO_PACK.map((setting) => {
       const [key, value] = setting.split(' ')
