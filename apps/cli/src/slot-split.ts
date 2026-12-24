@@ -79,12 +79,13 @@ export async function runParts(input: {
       await part.proc.exited
       const { exitCode, signalCode } = part.proc
       const signal = typeof signalCode === 'string' ? constants.signals[signalCode] : signalCode
-      const code = exitCode ?? 128 + (signal ?? 1)
+      // one ended before it listened for the signal dies of it, which is no red either
+      const code = part.cancelled && signalCode === SIBLING_RED ? 0 : (exitCode ?? 128 + (signal ?? 1))
       part.ended = true
-      const ending = part.cancelled ? 'ended: another part was red' : `exit ${code}`
+      const ending = part.cancelled && code === 0 ? 'ended: another part was red' : `exit ${code}`
       err(`factory: ---- part ${part.index}/${total} of "${name}" (${ending}) ----\n`)
       for (const chunk of chunks) chunk.stream.write(chunk.bytes)
-      if (code !== 0 && !part.cancelled) {
+      if (code !== 0) {
         for (const other of parts) {
           // one that already exited keeps its own code, whose output may still be read
           if (other.cancelled || other.proc.exitCode !== null || other.proc.signalCode !== null) continue
@@ -92,7 +93,7 @@ export async function runParts(input: {
           other.proc.kill(SIBLING_RED)
         }
       }
-      return part.cancelled ? 0 : code
+      return code
     }),
   )
   return Math.max(...codes)

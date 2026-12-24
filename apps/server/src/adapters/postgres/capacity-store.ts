@@ -693,6 +693,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
                                          ORDER BY c.at DESC, c.id DESC) AS rn
           FROM factory.step_costs c
           WHERE name = ${name}
+            -- a part ended for another's red (no exit code) measured no run of the step, green or failed
+            AND (c.call_id IS NULL OR c.exit_code IS NOT NULL)
             AND (coalesce(c.host, 'mini') <> 'mini' OR NOT EXISTS (
               SELECT 1 FROM factory.host_samples h
               WHERE h.at BETWEEN c.at - interval '90 seconds' AND c.at + interval '90 seconds'
@@ -885,6 +887,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
                                     ORDER BY c.at DESC, c.id DESC) AS rn
           FROM factory.step_costs c
           WHERE c.repo = ${repo} AND c.at >= ${since}
+            AND (c.call_id IS NULL OR c.exit_code IS NOT NULL)
             AND NOT EXISTS (
               SELECT 1 FROM factory.host_samples h
               WHERE h.at BETWEEN c.at - interval '90 seconds' AND c.at + interval '90 seconds'

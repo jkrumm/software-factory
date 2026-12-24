@@ -188,6 +188,23 @@ describe('a step is sized from its project', () => {
     expect(peaks.get('p unit')?.map((r) => r.peakRssMib)).toEqual([300, 200, 100])
   })
 
+  test('a part ended for another’s red is no run of the step, green or failed', async () => {
+    await learn('p unit', 100)
+    await world.db.sql`
+      INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, call_id)
+      VALUES (${AT}, 'p unit', '/src/p', 900, 1, 1000, 0, NULL, 'c')`
+    const [peaks, runs] = value(
+      await world.deps.uow.run(async ({ capacity }) =>
+        ok([
+          await capacity.projectPeaks('/src/p', 'p', new Date(0), 8, 2048),
+          await capacity.recentRuns('p unit', 8, 2048),
+        ] as const),
+      ),
+    )
+    expect(peaks.get('p unit')?.map((r) => r.peakRssMib)).toEqual([100])
+    expect(runs.map((r) => r.peakRssMib)).toEqual([100])
+  })
+
   test("a worktree's step is granted beyond the base on its project's learned peak", async () => {
     await learn('p unit', 1000)
     await hold()

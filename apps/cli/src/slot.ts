@@ -609,6 +609,8 @@ async function slotRun(
     command: string[]
     /** set in the process that runs one part of a step run in parts */
     part?: Part | undefined
+    /** told when this part was ended for another part's red, not by its own command */
+    onCancelled?: () => void
   },
   io: Io,
 ): Promise<number> {
@@ -849,8 +851,12 @@ async function slotRun(
   for (const signal of signals) process.on(signal, onSignal)
   // another part of this call was red: this one stops, and its row is no failed run
   let cancelled = false
+  // the command has ended: what it ended with is this part's own, and a late signal changes nothing
+  let commandOver = false
   const onSiblingRed = (): void => {
+    if (commandOver || (child !== undefined && (child.exitCode !== null || child.signalCode !== null))) return
     cancelled = true
+    input.onCancelled?.()
     onSignal('SIGTERM')
   }
   if (part !== undefined) process.on(SIBLING_RED, onSiblingRed)
@@ -941,6 +947,7 @@ async function slotRun(
           if (stopped) signalGroup(spawned, stopped)
         },
       })
+      commandOver = true
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
       // a start counts however the run ended; a run the caller or the limit ended before it says nothing of the host
       if (result.started === true || (result.started === false && !limited && !stopped))
@@ -1228,6 +1235,8 @@ async function slotRun(
       grantedRunMs = undefined
       notOn.push(host)
       lineSince = Date.now()
+      // back in the line: the next run is a command of its own
+      commandOver = false
       outcome = await take()
     }
     if (typeof outcome === 'number') return outcome
@@ -1364,6 +1373,7 @@ async function slotRun(
     }, limitMs)
     try {
       await child.exited
+      commandOver = true
       await killing
     } finally {
       clearTimeout(limitTimer)
@@ -1452,7 +1462,10 @@ export async function slotVerb(words: readonly string[], io: Io): Promise<number
   const { GIT_DIR: _dir, GIT_WORK_TREE: _tree, GIT_INDEX_FILE: _index, [PART_ENV]: told, ...env } = io.env
   const part = partOf(told)
   if (part !== undefined) env.FACTORY_STEP_SHARD = `${part.index}/${part.total}`
-  return slotRun({ ...slotArgs(words), part }, { ...io, env })
+  // a part ended for another's red is no red of its own: the call's exit code is read from the parts that ran out
+  let cancelled = false
+  const code = await slotRun({ ...slotArgs(words), part, onCancelled: () => (cancelled = true) }, { ...io, env })
+  return cancelled ? 0 : code
 }
 
 /** The flags and command of `slot run`, from the words after `slot`; an unknown one is a usage error. */

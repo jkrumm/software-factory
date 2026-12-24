@@ -472,7 +472,7 @@ export function prepareScript(input: { grant: RemoteGrant; tag: string; bun: str
   return [
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
-    `mkdir -p ${shq(grant.volumes === true ? rootOf(grant) : `${rootOf(grant)}/.cache`)} && { [ -d ${repo} ] || { git init -q --bare ${repo}.$$ && mv ${repo}.$$ ${repo} && rm -rf ${repo}/*.git.$$; } || [ -d ${repo} ]; } || exit 125`,
+    `mkdir -p ${shq(grant.volumes === true ? rootOf(grant) : `${rootOf(grant)}/.cache`)} && { [ -f ${repo}/config ] || if [ -d ${repo} ]; then git init -q --bare ${repo}; else git init -q --bare ${repo}.$$ && mv ${repo}.$$ ${repo} && rm -rf ${repo}/*.git.$$; fi || [ -f ${repo}/config ]; } || exit 125`,
     // written once: a second slot preparing the same repository would meet the config's lock
     ...NO_AUTO_PACK.map((setting) => {
       const [key, value] = setting.split(' ')
