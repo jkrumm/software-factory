@@ -28,7 +28,7 @@ Target (the owner's, 2026-12-24): four more closed Issues an hour over 48 hours 
 
 ## Layout
 
-The names every row uses. lh-host-leads makes them constants (apps/server/src/kernel/lead-layout.ts); `<i>-<a>` is Issue and attempt.
+The names every row uses. lh-host-leads makes them constants (apps/server/src/kernel/lead-layout.ts); `<i>-<a>` is Issue and attempt; `~` in the container column is the home of its user `lead`.
 
 | On the host, under ~/factory-leads | In the container | Holds |
 |-|-|-|
@@ -36,12 +36,12 @@ The names every row uses. lh-host-leads makes them constants (apps/server/src/ke
 | out/<i>-<a>.git | /factory/out/<i>-<a>.git | what this lead pushes: its branch, refs/factory/saves/<i>-<a>, refs/factory/steps/<i>-<a> |
 | work/<i>-<a> | /factory/work/<i>-<a> | the checkout |
 | sock/<i>-<a>/ | /factory/sock/ | api.sock; FACTORY_API_SOCKET and FACTORY_SOCKET both name it |
-| ref/ | /home/lead/SourceRoot, read-only | the other public repos at their default branch |
+| ref/ | ~/SourceRoot, read-only | the other public repos at their default branch |
 | spool/<i>-<a>/ | /factory/spool/ | FACTORY_SPOOL_DIR |
 | kit/<sha>/ | /factory/kit, read-only | the release's CLI and shims in bin/, which is first on PATH; the agent bundle in claude/ |
-| kit/<sha>/claude/ | /home/lead/.claude, read-only | hooks, skills, agents, rules, settings |
-| accounts/<id>/ | /home/lead/account | CLAUDE_CONFIG_DIR |
-| projects/ | /home/lead/account/projects | the sessions, shared by the host's accounts |
+| kit/<sha>/claude/ | ~/.claude, read-only | hooks, skills, agents, rules, settings |
+| accounts/<id>/ | ~/account | CLAUDE_CONFIG_DIR |
+| projects/ | ~/account/projects | the sessions, shared by the host's accounts |
 | cache/ | /factory/cache | package caches |
 
 A hook exits 0 when `factory` is not on PATH, so a wrong PATH is silent: lh-start's test proves it from inside the argv.

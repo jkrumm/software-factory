@@ -10,7 +10,7 @@ facts:
   change: |-
     Check on the VPS that host-kit.sh has run and that `factory lead check-room --host vps` is ok, then remove the script, its test, its target and its deploy line. The boot unit, network, slice and folders stay as host-kit.sh keeps them. The disk budget row stays, with software-factory as owner.
   acceptance: |-
-    `make check` exits 0; `grep -rn factory-leads.sh scripts Makefile` prints nothing; after deploy `ssh vps "systemctl is-enabled factory-leads && systemctl show factoryleads.slice -p MemoryMax --value"` prints enabled and 12884901888, and `factory lead check-room --host vps` exits 0.
+    `make check` exits 0; `grep -rn factory-leads.sh scripts Makefile` prints nothing; after deploy `ssh <vps> "systemctl is-enabled factory-leads && systemctl show factoryleads.slice -p MemoryMax --value"` prints enabled and 12884901888, and `factory lead check-room --host vps` exits 0.
   decided: |-
     This plan's: the recipe lives in software-factory, because the factory installs and checks it on every machine.
   not: |-
