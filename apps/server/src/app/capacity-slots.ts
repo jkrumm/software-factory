@@ -183,7 +183,8 @@ export async function greenStep(deps: PlanningDeps, input: GreenStepBody): Promi
   const { cwd, name: label } = namedByMake(projects, input)
   const owner = stepOwnerIn(projects, label, cwd)
   const name = stepNameOf(label, cwd, owner?.name, declaredFor(projects, label, cwd))
-  const rule = owner && stepRuleOf(owner.name, owner.project.steps, name.replace(/ quick$/, ''))
+  const rule =
+    owner && stepRuleOf(owner.name, owner.project.steps, name.replace(/ quick$/, ''), false, owner.project.stepDefaults)
   if (cwd === undefined || isAppleStep(name) || rule?.needs.some((need) => OUTSIDE_THE_TREE.includes(need)))
     return ok({ green: null })
   if (rule?.carry.length) return ok({ green: null })
@@ -930,7 +931,7 @@ export async function touchSlot(
         const { key, loose } = await sizeOf(row.name, row.cwd)
         const other = ownerIn(projects, row.cwd ?? undefined)
         const kind = stepKindOf(key)
-        const step = other && stepRuleOf(other.name, other.project.steps, key, loose)
+        const step = other && stepRuleOf(other.name, other.project.steps, key, loose, other.project.stepDefaults)
         if (!other || !step || stayReason({ key, kind, step, pinnedHere: false }) !== null) continue
         // one that no host admits its project to, or that a bench or hold keeps off, would not take the host either
         if (!hosts.some((host) => host.projects.includes(other.name))) continue
@@ -1219,7 +1220,7 @@ function declaredRemoteStep(input: {
   // an Apple step is the mini's (its simulators and signing keychain), whatever a file says
   if (exclusiveStepOf(key) === 'apple') return 'an apple step runs on the mini only'
   // a step the project does not name is learned like one that says nothing about `remote` (`unnamedStep` has its needs)
-  const step = stepRuleOf(owner.name, owner.project.steps, key, input.typed)
+  const step = stepRuleOf(owner.name, owner.project.steps, key, input.typed, owner.project.stepDefaults)
   if (!step) return `${owner.name}'s step "${kind}" is not named \`<project> <step>\``
   const stays = stayReason({ key, kind, step, pinnedHere: pin === name })
   if (stays !== null) return stays
@@ -1441,7 +1442,7 @@ export async function recordStepCost(
     let heldOnMini: { until: Date } | null = null
     if (cost.disagreed === true && owner) {
       const held = miniOnlyOf(await capacity.ledgerEvents(name, new Date(at.getTime() - BENCH_LOOKBACK_MS)))
-      const step = stepRuleOf(owner.name, owner.project.steps, name)
+      const step = stepRuleOf(owner.name, owner.project.steps, name, false, owner.project.stepDefaults)
       // a hold that says why itself (files written off the mini, no network there) files no signal to the project
       const repeated = held !== null && held.wrote === undefined && held.offline === undefined
       if (held !== null && repeated && held.at.getTime() === at.getTime() && step?.remote !== true) heldOnMini = held

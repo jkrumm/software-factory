@@ -368,7 +368,7 @@ const AuthoredStep = z.strictObject({
 })
 
 /** `steps.defaults`: what a step takes where it sets none itself. */
-const StepDefaults = z.strictObject({
+export const StepDefaults = z.strictObject({
   image: StepImage,
   platforms: StepPlatforms.optional().meta(about('the `platforms` of every step that states none', STEPS)),
   network: StepNetwork,
@@ -381,9 +381,10 @@ const StepDefaults = z.strictObject({
  * thing in an old and a new word is refused with the line to write.
  */
 function expandSteps(
-  { defaults = {}, ...steps }: { defaults?: z.output<typeof StepDefaults> } & Record<string, unknown>,
+  { defaults: stated, ...steps }: { defaults?: z.output<typeof StepDefaults> } & Record<string, unknown>,
   ctx: z.RefinementCtx,
-): Record<string, z.input<typeof Step>> {
+): { steps: Record<string, z.input<typeof Step>>; defaults?: z.output<typeof StepDefaults> } {
+  const defaults: Partial<z.output<typeof StepDefaults>> = stated ?? {}
   const expanded = Object.entries(steps as Record<string, z.output<typeof AuthoredStep>>).map(
     ([name, authored]): [string, z.input<typeof Step>] => {
       const { image, network, git, writes, where, why, ...step } = authored
@@ -426,7 +427,7 @@ function expandSteps(
       ]
     },
   )
-  return Object.fromEntries(expanded)
+  return { steps: Object.fromEntries(expanded), defaults: stated }
 }
 
 const Steps = z
@@ -437,7 +438,7 @@ const Steps = z
   // the catchall states no key pattern to an editor; `z.record(StepName, …)` below is what refuses a name
   .meta({ propertyNames: { pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$' } })
   .transform(expandSteps)
-  .pipe(z.record(StepName, Step))
+  .pipe(z.object({ steps: z.record(StepName, Step), defaults: StepDefaults.optional() }))
 
 const SIZE = /^(\d+(?:\.\d+)?)(MiB|GiB)$/
 const PERCENT = /^(\d+(?:\.\d+)?)%$/
@@ -1263,9 +1264,9 @@ const projectObject = () =>
       slots: Slots.default({}).meta(
         about("the repo's test-slot limits", 'test slots (apps/server/src/app/capacity-slots.ts)'),
       ),
-      steps: Steps.default({}).meta(
+      steps: Steps.default({ steps: {} }).meta(
         about(
-          "the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`; where another step needs `browser`, it stays on the mini",
+          "the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`; where the file has `steps.defaults` it takes them, else where another step needs `browser`, it stays on the mini",
           STEPS,
           { shownDefault: {} },
         ),
@@ -1344,7 +1345,7 @@ const projectObject = () =>
       project.checks?.offMini?.forEach((entry, i) => {
         const refuse = (message: string) => ctx.addIssue({ code: 'custom', path: ['checks', 'offMini', i], message })
         const { step: name, vars } = offMiniStep(entry)
-        const step = project.steps[name]
+        const step = project.steps.steps[name]
         if (step?.remote !== true) return refuse(`"${name}" names no step of \`steps\` with \`remote: true\``)
         const unknown = vars.map((word) => word.split('=')[0]).filter((word) => !step.vars?.includes(word ?? ''))
         if (unknown.length > 0) refuse(`step "${name}" declares no \`vars\` ${unknown.join(', ')}`)
@@ -1359,7 +1360,12 @@ const projectObject = () =>
         if (name === project.name) refuse(['about', 'uses', i], 'a project does not use itself')
       })
     })
-    .transform(({ jobs: _jobs, ticktick: _ticktick, ...kept }) => kept)
+    .transform(({ jobs: _jobs, ticktick: _ticktick, steps, ...kept }) => ({
+      ...kept,
+      steps: steps.steps,
+      // the file's `steps.defaults`: what a step the file does not name takes (`unnamedStep`); stored beside the steps
+      stepDefaults: steps.defaults,
+    }))
 
 /**
  * `project.yaml` as a file writes it. A key the schema does not know is an error, so a typo is not read as a default;
@@ -1386,8 +1392,14 @@ const withoutLaneMemory = (lanes: Record<string, unknown>): Record<string, unkno
  * `hyperdx`, and one stored while a lane reserved memory a lane's `memoryMib` (all read by nothing): they are dropped, so
  * the row still reads.
  */
-export const StoredProjectFile = z.preprocess((row) => {
-  if (!isRecord(row)) return row
+export const StoredProjectFile = z.preprocess((stored) => {
+  if (!isRecord(stored)) return stored
+  // the file's `steps.defaults` is stored beside the steps as `stepDefaults`; the stored steps record holds none
+  const { stepDefaults, ...stripped } = stored
+  const row =
+    stepDefaults === undefined
+      ? stripped
+      : { ...stripped, steps: { ...(isRecord(stripped.steps) ? stripped.steps : {}), defaults: stepDefaults } }
   const next = isRecord(row.lanes) ? { ...row, lanes: withoutLaneMemory(row.lanes) } : row
   if (!isRecord(next.signals)) return next
   const { kuma: _kuma, hyperdx: _hyperdx, ...signals } = next.signals

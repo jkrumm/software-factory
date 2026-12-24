@@ -11,7 +11,8 @@ import { planningSettings } from '../../src/app/planning-settings.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
 import { rankHosts } from '../../src/domains/capacity/remote.ts'
 import { slotCounts } from '../../src/domains/capacity/slots.ts'
-import { stepRuleOf } from '../../src/kernel/step-hosts.ts'
+import { stayReason, stepRuleOf } from '../../src/kernel/step-hosts.ts'
+import type { ProjectFile } from '@software-factory/contract/project'
 import { ok } from '../../src/kernel/result.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
 
@@ -583,4 +584,27 @@ describe('the setting', () => {
 test('a typed run of several targets needs the largest host any of its steps does', () => {
   const steps = { a: { needs: [], carry: [], minMemory: '900MiB' }, b: { needs: [], carry: [], minMemory: '8GiB' } }
   expect(stepRuleOf('p', steps, 'p make a b')?.minMemory).toBe('8GiB')
+})
+
+test('a step the file does not name takes steps.defaults and goes on trial, browser steps beside it or not', () => {
+  const steps: ProjectFile['steps'] = { ui: { needs: ['browser'], carry: [], dockerfile: 'tools/ui/Dockerfile' } }
+  const defaults: NonNullable<ProjectFile['stepDefaults']> = {
+    image: 'tools/step-image/Dockerfile',
+    platforms: ['linux/amd64', 'linux/arm64'],
+    network: true,
+    git: false,
+    bun: '1.4.3',
+  }
+  const rule = stepRuleOf('p', steps, 'p other', false, defaults)
+  expect(rule).toMatchObject({ needs: ['network'], dockerfile: 'tools/step-image/Dockerfile', bun: '1.4.3' })
+  expect(rule?.remote).toBeUndefined()
+  expect(rule && stayReason({ key: 'p other', kind: 'other', step: rule, pinnedHere: false })).toBeNull()
+})
+
+test('a step the file does not name stays on the mini beside a browser step when no steps.defaults are stated', () => {
+  const steps: ProjectFile['steps'] = { ui: { needs: ['browser'], carry: [], dockerfile: 'tools/ui/Dockerfile' } }
+  const rule = stepRuleOf('p', steps, 'p other')
+  expect(rule && stayReason({ key: 'p other', kind: 'other', step: rule, pinnedHere: false })).toContain(
+    'whose other steps need a browser',
+  )
 })

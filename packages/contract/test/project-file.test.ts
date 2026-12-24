@@ -431,3 +431,15 @@ describe('project.yaml schema', () => {
     expect(StoredProjectFile.parse(row).signals).toEqual({})
   })
 })
+
+test('steps.defaults is read beside the steps, and a stored project keeps it', () => {
+  const parsed = ProjectFile.parse({
+    apiVersion: 'factory/v2',
+    name: 'lab',
+    steps: { defaults: { image: 'tools/step-image/Dockerfile' }, unit: { make: 'test' } },
+  })
+  expect(Object.keys(parsed.steps)).toEqual(['unit'])
+  expect(parsed.stepDefaults?.image).toBe('tools/step-image/Dockerfile')
+  expect(StoredProjectFile.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed)
+  expect(ProjectFile.parse({ apiVersion: 'factory/v2', name: 'lab' }).stepDefaults).toBeUndefined()
+})
