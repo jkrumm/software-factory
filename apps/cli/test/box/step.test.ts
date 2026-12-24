@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import type { RemoteGrant } from '@software-factory/contract'
-import { runStep, wroteOf } from '../../src/box/step.ts'
+import { runStep } from '../../src/box/step.ts'
 
 /**
  * A step host in a temp directory behind a fake ssh: git, rsync and the box's agent are the real ones, and a fake docker
@@ -93,7 +93,7 @@ afterEach(() => {
 })
 
 let runs = 0
-async function step(script: string, over: Partial<RemoteGrant> = {}, stopAfterMs?: number) {
+async function step(script: string, over: Partial<RemoteGrant> = {}, stopAfterMs?: number, finished = () => true) {
   const said: string[] = []
   const junitDir = join(home, 'junit')
   mkdirSync(junitDir, { recursive: true })
@@ -120,7 +120,7 @@ async function step(script: string, over: Partial<RemoteGrant> = {}, stopAfterMs
     junitDir,
     err: (line) => said.push(line),
     spawned: () => {},
-    finished: () => true,
+    finished,
     redirect: { file: log, append: false, merged: true },
     limitMs: 60_000,
     stoppable: (stop) => {
@@ -177,9 +177,22 @@ describe('a step in a warm box', () => {
     expect(run.phases?.stepMs).toBeLessThan(15_000)
   }, 60_000)
 
-  test('the files a run wrote are those of its own container: no cache, no return, no removal', () => {
-    const file = (path: string, change: 'new' | 'removed' = 'new') => ({ path, change, ignored: false, before: null })
-    const files = [file('a'), file('b', 'removed'), file('.cache/x'), file('t.tsbuildinfo'), file('shots/1.png')]
-    expect(wroteOf(files, ['shots'])).toEqual(['a'])
-  })
+  test('a file a run writes again is named again, an ignored one too', async () => {
+    await step('mkdir -p out && echo same > out/built')
+    const { run } = await step('mkdir -p out && echo same > out/built; git ls-files --others --exclude-standard')
+    expect(run.wrote).toEqual(['out/built'])
+    expect(run.output).toEqual([])
+  }, 60_000)
+
+  test('a command that is not there was still reached, as in a container of its own', async () => {
+    const { run } = await step('no-such-command')
+    expect(run).toMatchObject({ exitCode: 127, started: true, hostFailed: true })
+  }, 60_000)
+
+  test('a run ended while the box was asked for starts nothing the old way', async () => {
+    writeFileSync(join(home, 'broken'), '')
+    const { run, said } = await step('echo box', {}, undefined, () => false)
+    expect(run).toMatchObject({ exitCode: 130, output: [] })
+    expect(said).not.toContain('old way')
+  }, 60_000)
 })

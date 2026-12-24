@@ -129,8 +129,8 @@ const open = async (host: BoxHost) => {
     },
     send,
   })
-  // the lock is given back while the caller already runs: waited for here, so the next look finds it gone
-  await box.released
+  // as a caller whose run is over: the next look finds the lock gone
+  await box.release()
   return box
 }
 

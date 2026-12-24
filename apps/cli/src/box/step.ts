@@ -6,6 +6,7 @@ import { openSinks } from '../redirect.ts'
 import {
   cutStartMark,
   dockerHost,
+  STEP_STARTED_MARK,
   isHostFailure,
   lastLine,
   OUTPUT_KEPT_LINES,
@@ -24,6 +25,7 @@ import {
   tee,
   treeWithout,
   viaSh,
+  wroteFind,
 } from '../remote-step.ts'
 import { returnFiles } from '../returns.ts'
 import { type BoxClient, BoxPipeCut, BoxRefused } from './client.ts'
@@ -42,8 +44,8 @@ const CANCEL_MS = 20_000
 /** The agent's own limit stands behind the caller's, which ends the run first. */
 const LIMIT_SLACK_MS = 60_000
 const MAX_LIMIT_MS = 2_147_483_647
-/** The line a run that left no JUnit file ends its stderr with: there is nothing to fetch. */
-const NO_JUNIT_MARK = 'factory:no-junit'
+/** The line a run ends its stderr with: whether it left JUnit files, and the files it wrote (tab-separated). */
+const END_MARK = 'factory:box-end'
 
 type Input = Parameters<typeof runRemoteStep>[0] & {
   /** the run limit */
@@ -57,12 +59,16 @@ class NoBox extends Error {
   override name = 'NoBox'
 }
 
+const NOTHING_MEASURED = { peakRssMib: null, cpuSeconds: null, tree: null, output: [], failedFiles: [] }
+
 export async function runStep(input: Input): Promise<RemoteRun> {
   if (input.grant.box !== true) return runRemoteStep(input)
   try {
     return await runBoxStep(input)
   } catch (error) {
     if (!(error instanceof NoBox)) throw error
+    // the run limit or a signal came while the box was asked for: nothing is started after it
+    if (!input.finished()) return { exitCode: 130, hostFailed: true, why: 'the run was ended', ...NOTHING_MEASURED }
     input.err(`factory: the warm box did not take the step (${error.message}); it runs the old way\n`)
     return runRemoteStep(input)
   }
@@ -85,19 +91,27 @@ function within<T>(answer: Promise<T>, what: string): Promise<T> {
  * The line a run in a box starts with, standing for what a fresh container and checkout give: an empty JUnit directory and
  * /tmp, no file of an earlier run, and HEAD on a snapshot commit of the tree sent, on top of the caller's HEAD.
  */
-function boxWrapper(): string {
+function boxWrapper(returns: readonly string[]): string {
   return [
     'rm -rf "$FACTORY_JUNIT_DIR" && mkdir -p "$FACTORY_JUNIT_DIR" || exit 125',
     // only in a box's own container, whose JUnit directory this is: its /tmp is its own, and holds the agent's socket.
     // Not by `/.dockerenv`: these words also run in a test of theirs, inside a step's container
     '[ "$FACTORY_JUNIT_DIR" != /factory/junit ] || find /tmp -mindepth 1 -maxdepth 1 ! -name box.sock -exec rm -rf {} + 2>/dev/null',
     'root=$(git rev-parse --show-toplevel) || exit 125',
+    // the index as a checkout leaves it: an earlier run may have added to it or taken from it
+    'git -C "$root" read-tree --reset "$FACTORY_STEP_TREE" || exit 125',
     'git -C "$root" clean -q -fdx -e node_modules || exit 125',
     'commit=$(GIT_AUTHOR_NAME=factory GIT_AUTHOR_EMAIL=factory@localhost GIT_COMMITTER_NAME=factory GIT_COMMITTER_EMAIL=factory@localhost git commit-tree "$(git write-tree)" -p "$FACTORY_STEP_HEAD" -m "factory step snapshot") && git update-ref --no-deref HEAD "$commit" || exit 125',
+    'stamp="$FACTORY_JUNIT_DIR.stamp"',
+    ': > "$stamp"',
+    // the caller's evidence that the command was reached, as in a step's own container
+    `echo ${STEP_STARTED_MARK} >&2`,
     '"$@"',
     'rc=$?',
+    'junit=0; [ -z "$(ls -A "$FACTORY_JUNIT_DIR" 2>/dev/null)" ] || junit=1',
+    `wrote=$(cd "$root" && ${wroteFind(returns, '"$stamp"')} | tr '\\n' '\\t')`,
     // a run that is killed says nothing, and its files are then asked for
-    `[ -n "$(ls -A "$FACTORY_JUNIT_DIR" 2>/dev/null)" ] || echo ${NO_JUNIT_MARK} >&2`,
+    `printf '${END_MARK} %s %s\\n' "$junit" "$wrote" >&2`,
     'exit "$rc"',
   ].join('\n')
 }
@@ -180,15 +194,39 @@ function feed(): { stream: ReadableStream<Uint8Array>; push(bytes: Uint8Array): 
   return { stream, push: (bytes) => into?.enqueue(bytes), end: () => into?.close() }
 }
 
-/** The files of a run as a step's own container lists what it wrote (`stepWrapper`), from the agent's account of them. */
-export function wroteOf(files: BoxEnd['files'], returns: readonly string[]): string[] {
-  if (files === null) return ['(not known)']
-  const skipped = /(^|\/)(\.cache|\.turbo)\/|\.tsbuildinfo$|(^|\/)\.eslintcache$/
-  const paths = files
-    .filter((file) => file.change !== 'removed' && !skipped.test(file.path))
-    .map((file) => file.path)
-    .filter((path) => !returns.some((top) => path === top || path.startsWith(`${top}/`)))
-  return parseWrote(paths.join('\t'))
+/**
+ * Cuts the first line that opens with `END_MARK` out of a stream and hands on its words; every other byte passes as it
+ * came.
+ */
+export function cutEndLine(onLine: (words: string) => void): TransformStream<Uint8Array, Uint8Array> {
+  const mark = new TextEncoder().encode(`${END_MARK} `)
+  let held = Buffer.alloc(0)
+  let found = false
+  return new TransformStream({
+    transform(chunk, out) {
+      if (found) return out.enqueue(chunk)
+      held = Buffer.concat([held, chunk])
+      const at = held.indexOf(mark)
+      if (at === -1) {
+        // the longest end that may be the mark's beginning waits for the next chunk
+        let keep = Math.min(held.length, mark.length - 1)
+        while (keep > 0 && !held.subarray(held.length - keep).equals(mark.subarray(0, keep))) keep--
+        if (held.length > keep) out.enqueue(held.subarray(0, held.length - keep))
+        held = held.subarray(held.length - keep)
+        return
+      }
+      if (at > 0) out.enqueue(held.subarray(0, at))
+      held = held.subarray(at)
+      const end = held.indexOf(10)
+      if (end === -1) return
+      found = true
+      onLine(held.toString('utf8', mark.length, end))
+      if (held.length > end + 1) out.enqueue(held.subarray(end + 1))
+    },
+    flush(out) {
+      if (!found && held.length > 0) out.enqueue(held)
+    },
+  })
 }
 
 async function runBoxStep(input: Input): Promise<RemoteRun> {
@@ -291,6 +329,8 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
   const failedFiles = new Set<string>()
   const disk = { full: false }
   let noJunit = false
+  let wrote: string[] = []
+  let startedAt: number | undefined
   try {
     if (!input.finished()) return ended({ exitCode: 130, why: 'the run was ended before its command' })
     input.err(
@@ -303,11 +343,19 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
     const copied = Promise.all([
       tee(out.stream, sinks.out, output, failedFiles, disk),
       tee(
-        err.stream.pipeThrough(
-          cutStartMark(() => {
-            noJunit = true
-          }, NO_JUNIT_MARK),
-        ),
+        err.stream
+          .pipeThrough(
+            cutStartMark(() => {
+              startedAt = Date.now()
+            }),
+          )
+          .pipeThrough(
+            cutEndLine((line) => {
+              const space = line.indexOf(' ')
+              noJunit = line.slice(0, space) === '0'
+              wrote = parseWrote(line.slice(space + 1))
+            }),
+          ),
         sinks.err,
         output,
         failedFiles,
@@ -318,20 +366,21 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
       box.client.cancel(input.id).catch(() => undefined)
       setTimeout(() => box.client.close(), CANCEL_MS).unref()
     })
-    const startedAt = Date.now()
+    const sentAt = Date.now()
     let end: BoxEnd | null = null
     let cut: unknown = null
     try {
       end = await box.client.run(
         {
           id: input.id,
-          command: ['sh', '-c', boxWrapper(), 'sh', ...input.command, ...words.assigned],
+          command: ['sh', '-c', boxWrapper(returns), 'sh', ...input.command, ...words.assigned],
           ...(cwd === '' ? {} : { cwd }),
           env: {
             ...Object.fromEntries([...words.passed, ...words.exported]),
             FACTORY_STEP_CORES: String(grant.cores),
             FACTORY_STEP_MEM_MIB: String(grant.memoryMib),
             FACTORY_STEP_HEAD: head,
+            FACTORY_STEP_TREE: snap.tree,
           },
           limitMs: Math.min(MAX_LIMIT_MS, input.limitMs + LIMIT_SLACK_MS),
         },
@@ -348,10 +397,14 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
     if (end === null) {
       if (cut instanceof BoxRefused) throw new NoBox(cut.message)
       if (!(cut instanceof BoxPipeCut)) throw cut
-      return ended({ exitCode: 255, why: 'the connection to the box was lost', startedAt })
+      return ended({
+        exitCode: 255,
+        why: 'the connection to the box was lost',
+        ...(startedAt === undefined ? {} : { startedAt }),
+      })
     }
     if (end.outputCut) input.err('factory: the box keeps 64 MiB of output; the rest of this run is gone\n')
-    const stepMs = Date.now() - startedAt
+    const stepMs = Date.now() - sentAt
     const resultsFrom = Date.now()
     if (input.junitDir !== undefined && !noJunit)
       await collect(
@@ -368,12 +421,15 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
       resultsMs: Date.now() - resultsFrom,
       box: box.how,
     }
-    const notStarted = end.reason === 'not_started'
     const exitCode =
-      end.exitCode ?? (notStarted ? 127 : end.reason === 'limit' ? 124 : end.reason === 'cancelled' ? 130 : 255)
+      end.exitCode ??
+      (end.reason === 'not_started' ? 127 : end.reason === 'limit' ? 124 : end.reason === 'cancelled' ? 130 : 255)
+    // as with a step's own container: no mark and a failed exit is a run that ended before its command
+    const reached = startedAt !== undefined ? true : exitCode !== 0 ? false : undefined
     const measured = {
-      started: !notStarted,
-      ...(notStarted ? { startError: (end.message ?? 'the command did not start').slice(0, 500) } : { startedAt }),
+      ...(reached === undefined ? {} : { started: reached }),
+      ...(reached === false ? { startError: (end.message ?? 'the command did not start').slice(0, 500) } : {}),
+      ...(startedAt === undefined ? {} : { startedAt }),
       peakRssMib: end.peakRssMib,
       cpuSeconds: end.cpuSeconds,
       phases,
@@ -381,7 +437,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
       output: output.slice(-OUTPUT_KEPT_LINES),
       failedFiles: [...failedFiles],
       full: disk.full || end.reason === 'disk',
-      wrote: wroteOf(end.files, returns),
+      wrote,
       ...(end.reason === 'memory' ? { oomKilled: true } : {}),
     }
     if (end.reason === 'agent_gone' || isHostFailure(exitCode))
@@ -416,7 +472,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
     return { ...finished, codeTree }
   } finally {
     box.client.close()
-    await Promise.all([box.released, tidy()])
+    await Promise.all([box.release(), tidy()])
   }
 
   /** A run that gave no result of the step. */

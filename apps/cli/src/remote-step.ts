@@ -216,9 +216,16 @@ export function repoBunOf(root: string | null): string | null {
  * The shell the step's container runs: a sampler of the cgroup's anonymous memory (the RSS the mini measures, not the page
  * cache `memory.peak` counts), the step, and its CPU time at the end.
  */
-function stepWrapper(returns: readonly string[]): string {
-  // what the step returns is copied back, so writing it is no file the mini misses
+/**
+ * The files of the worktree written since `stamp`, as words for a shell standing in its root: not the install's
+ * `node_modules`, git's own files or what tools cache. What the step returns is copied back, so it is no file missed.
+ */
+export function wroteFind(returns: readonly string[], stamp: string): string {
   const returned = returns.map((path) => ` -o -path ./${path}`).join('')
+  return `find . \\( -name node_modules -o -name .git -o -name .cache -o -name .turbo${returned} \\) -prune -o -type f -newer ${stamp} ! -name '*.tsbuildinfo' ! -name .eslintcache -print 2>/dev/null | head -n 21`
+}
+
+function stepWrapper(returns: readonly string[]): string {
   return [
     FLUSH_ON_EXIT,
     'root=$PWD',
@@ -233,8 +240,8 @@ function stepWrapper(returns: readonly string[]): string {
     '"$@"',
     'rc=$?',
     'kill "$s" 2>/dev/null',
-    // the files the step wrote in the worktree: not the install's `node_modules`, git's own files or what tools cache
-    `(cd "$root" && find . \\( -name node_modules -o -name .git -o -name .cache -o -name .turbo${returned} \\) -prune -o -type f -newer /factory/stamp ! -name '*.tsbuildinfo' ! -name .eslintcache -print 2>/dev/null | head -n 21 > /factory/wrote)`,
+    // the files the step wrote in the worktree
+    `(cd "$root" && ${wroteFind(returns, '/factory/stamp')} > /factory/wrote)`,
     "awk '/^usage_usec /{print $2}' /sys/fs/cgroup/cpu.stat > /factory/cpu 2>/dev/null",
     // a child the memory ceiling killed ends a `make` with exit 2, as a red does: the cgroup's count says which it was
     "awk '/^oom_kill /{print $2}' /sys/fs/cgroup/memory.events > /factory/oom 2>/dev/null",

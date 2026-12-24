@@ -60,6 +60,8 @@ export function sshHost(ssh: readonly string[], target: string): BoxHost {
   }
 }
 
+/** A box whose agent says nothing for this long is replaced. */
+const ANSWER_MS = 20_000
 /** The install is the longest thing a start does. */
 const START_TIMEOUT_MS = 600_000
 /** A lock older than this is a caller that died: the start it guarded ended long ago. */
@@ -99,6 +101,8 @@ export interface BoxRequest {
   send: (client: BoxClient, had: BoxHas | null) => Promise<void>
   /** the branch of origin's default (`origin/master`), whose commit a box that is up is asked for */
   defaultRef?: string | null
+  /** how long the agent of a box that is up may take to answer; absent: `ANSWER_MS` */
+  answerMs?: number
 }
 
 /** The commits a box that was up holds: the parent of its HEAD, and origin's default branch ('' where it has none). */
@@ -115,8 +119,11 @@ export interface OpenBox {
   client: BoxClient
   /** from the call to a box ready for a run */
   ms: number
-  /** the box's lock given back: under way while the run already goes to the box */
-  released: Promise<unknown>
+  /**
+   * Gives the box's lock back. The caller holds it until the run's results are read: the box's directory is the next
+   * run's too.
+   */
+  release: () => Promise<unknown>
 }
 
 /** The grant with the box's own checkout in place of the slot's. */
@@ -272,8 +279,13 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
     host.run([...header(grant), `rmdir ${shq(grant.dir)}.lock 2>/dev/null`, 'true'].join('\n'))
   try {
     let how: OpenBox['how'] = 'reused'
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const silent = new Promise<null>((done) => {
+      timer = setTimeout(() => done(null), request.answerMs ?? ANSWER_MS)
+    })
     // a container up with no agent answering is as useless as one with no tree (only a fresh checkout gives it one)
-    const up = state === 'up' && (await status)?.tree ? client : null
+    const up = state === 'up' && (await Promise.race([status, silent]))?.tree ? client : null
+    clearTimeout(timer)
     if (up === null) {
       client.close()
       client = null
@@ -287,7 +299,7 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
         [...header(grant), 'trap sync EXIT', ...installLines(grant, { name, image, root, lockfile })].join('\n'),
       )
     }
-    return { name, dir: grant.dir, how, client, ms: Date.now() - began, released: release() }
+    return { name, dir: grant.dir, how, client, ms: Date.now() - began, release }
   } catch (error) {
     client?.close()
     await release()
