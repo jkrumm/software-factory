@@ -32,6 +32,7 @@ import { READING_PX, type ReadingSize } from '@/lib/reading'
 import { currentTheme, onThemeChange } from '@/lib/theme'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
+import { Photo } from 'basalt-ui/ui/photo'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Table } from 'basalt-ui/ui/table'
 import {
@@ -170,7 +171,7 @@ function ImageAlt({ alt, src }: { alt?: string; src?: string }) {
 /**
  * An `https` image. Only the hosts the owner lists in `FACTORY_CONSOLE_IMAGE_HOSTS` load, none by default: `Markdown`
  * refuses the others and the page's CSP (`img-src`) holds the same list. A refused, expired or broken image shows its alt
- * text instead; no referrer is sent.
+ * text instead. No referrer is sent: the page's `Referrer-Policy: no-referrer` header (`api/console.ts`) holds it.
  */
 function MarkdownImage({
   src,
@@ -183,28 +184,21 @@ function MarkdownImage({
   refused: boolean
   annotate: boolean
 }) {
-  const [failed, setFailed] = useState(false)
-  const loaded = !failed && !refused && src?.startsWith('https://')
   return (
     // the picture a comment hangs on: its src hash and label are what the comment records and finds it by
     <span
       data-md-image=""
       data-hash={src ? srcHash(src) : ''}
       data-label={normalizeQuote(alt ?? '').slice(0, MAX_IMAGE_LABEL)}
-      className="group/image relative inline-block max-w-full py-3 align-top data-focused:outline-2 data-focused:outline-offset-4 data-focused:outline-ring"
+      className="group/image relative inline-block max-w-full py-3 align-top [&_img]:rounded-md [&_img]:border [&_img]:border-border data-focused:outline-2 data-focused:outline-offset-4 data-focused:outline-ring"
     >
-      {loaded ? (
-        <img
-          src={src}
-          alt={alt ?? ''}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-          className="max-w-full rounded-md border border-border"
-        />
-      ) : (
-        <ImageAlt alt={alt} src={src} />
-      )}
+      <Photo
+        fit="natural"
+        // a refused or non-https URL is never requested: without a src the fallback shows at once
+        src={!refused && src?.startsWith('https://') ? src : undefined}
+        alt={alt ?? ''}
+        fallback={<ImageAlt alt={alt} src={src} />}
+      />
       {annotate ? (
         <span className="absolute top-5 right-2 hidden group-focus-within/image:flex group-hover/image:flex pointer-coarse:flex">
           <Button type="button" data-md-comment="" aria-label="Comment on this image" shape="icon" size="sm">

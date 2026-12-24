@@ -26,7 +26,6 @@ waiver basalt/app-spacing apps/console/src/components/issue/checkpoints.tsx -- o
 waiver basalt/app-spacing apps/console/src/components/needs/card.tsx -- the Issue link grows to the 24 px hit floor by padding, the negative margin keeps the line's height so the card does not change; no basalt-ui gap
 waiver basalt/app-spacing apps/console/src/components/reading/table.tsx -- the title link grows to the 24 px hit floor by padding, the negative margin keeps the row's height; no basalt-ui gap
 waiver basalt/control-home apps/console/src/components/artifact-panes.tsx -- a device preference (lib/reading.ts, a persisted store) switched in the artifact's own header, not a filter: the three steps read as one segmented switch; no basalt-ui gap
-waiver basalt/control-home apps/console/src/components/artifact-view.tsx -- the compared revision is the artifact route's own validated param (as the revision links' search); no store field holds it; no basalt-ui gap
 waiver basalt/import-boundary apps/console/src/components/needs/exhibit.tsx -- Pele draws this diagram as scripts/diagram.ts draws an artifact's, and `.pele` colours it from the tokens; no basalt-ui gap
 waiver basalt/page-root apps/console/src/components/page.tsx -- a page header, not a page: it is drawn inside Page, which holds the bar; no basalt-ui gap
 waiver basalt/page-root apps/console/src/components/project/chrome.tsx -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route; no basalt-ui gap

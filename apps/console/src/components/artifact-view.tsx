@@ -134,7 +134,6 @@ function ReadingMenu({
           {others && others.length > 0 ? (
             <label className="flex items-center justify-between gap-3">
               <span className="whitespace-nowrap text-muted-foreground">Compare with</span>
-              {/* oxlint-disable-next-line basalt/control-home -- the compared revision is the artifact route's own validated param (as the revision links' search); no store field holds it; no basalt-ui gap */}
               <NativeSelect
                 aria-label="Compare with"
                 size="sm"
