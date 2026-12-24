@@ -27,10 +27,23 @@ const env = { FACTORY_SLOT_POLL_MS: '50', FACTORY_SLOT_ACTIVE: '' }
 
 test("a command runs in a slot, the slot is leased while it runs and freed when it ends; the exit code is the command's", async () => {
   const marker = join(lab.root, 'ran')
-  const running = lab.cli(['slot', 'run', '--name', 'first', '--', 'sh', '-c', `touch ${marker}; sleep 1; exit 3`], env)
-  // while it runs, the slot is held
+  const release = join(lab.root, 'release')
+  const running = lab.cli(
+    [
+      'slot',
+      'run',
+      '--name',
+      'first',
+      '--',
+      'sh',
+      '-c',
+      `touch ${marker}; until [ -e ${release} ]; do sleep 0.05; done; exit 3`,
+    ],
+    { ...env, FACTORY_SLOT_RUN_MS: '20000' },
+  )
+  // while it runs, the slot is held until the test releases it
   let held: Awaited<ReturnType<typeof slotRows>> = []
-  for (let i = 0; i < 40 && held.length === 0; i++) {
+  for (let i = 0; i < 200 && held.length === 0; i++) {
     await Bun.sleep(50)
     held = await slotRows()
   }
@@ -38,6 +51,7 @@ test("a command runs in a slot, the slot is leased while it runs and freed when 
   const capacity = CapacityView.parse((await lab.cli(['capacity', 'get'])).json)
   expect(capacity.slots).toMatchObject({ total: 1, held: [{ slot: 1, name: 'first' }], waiting: [] })
 
+  await Bun.write(release, '')
   const result = await running
   expect(result.code).toBe(3)
   expect(existsSync(marker)).toBe(true)
