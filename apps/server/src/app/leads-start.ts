@@ -725,6 +725,8 @@ export async function leadGone(
   issue: IssueId,
   attempt: number,
   detail: string,
+  /** a second look at a loss the Issue ignored (it was waiting): the first event's key is spent */
+  again?: number,
 ): Promise<Result<void, PortError>> {
   const at = deps.clock.now()
   const recorded = await deps.uow.run(async ({ work, leads }) => {
@@ -733,7 +735,7 @@ export async function leadGone(
     await leads.markAgentFound(issue, attempt, at)
     const result = await recordIn(work, deps, {
       issueId: issue,
-      key: key('lead_gone', issue, attempt),
+      key: again === undefined ? key('lead_gone', issue, attempt) : key('lead_gone', issue, attempt, 'again', again),
       event: { kind: 'lead_gone', payload: { attempt, detail: detail.slice(0, 2_000) || 'unknown' }, actor: 'factory' },
     })
     return result.ok ? ok(undefined) : result

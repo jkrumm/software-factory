@@ -23,8 +23,8 @@ const REVIVE_BUDGET_MS = 60_000
  * brings every kept terminal back as a login shell, and its session read `gone` or `idle` from events older than the
  * restart) is a lead lost the same way, yet revivable: past the grace the loss is recorded (the health line and the friction
  * count read it) and the session starts again with `--resume`; the third failed start takes the lost path. The same look names the tab of each lead that runs,
- * whatever its Issue waits for (`nameTab`: the app adopts a tab after the start, so the start cannot). Returns how many
- * leads were found gone.
+ * whatever its Issue waits for (`nameTab`: the app adopts a tab after the start, so the start cannot). Last, a `working`
+ * Issue whose attempt is already gone (`requeueOrphans`). Returns how many leads were found gone.
  */
 export async function followLeads(deps: LeadDeps, signal?: AbortSignal): Promise<number> {
   const followed = await deps.uow.run(async ({ work, leads }) => {
@@ -116,7 +116,37 @@ export async function followLeads(deps: LeadDeps, signal?: AbortSignal): Promise
     const gone = await leadGone(deps, row.issueId, row.attempt, detail)
     if (gone.ok) lost++
   }
-  return lost
+  return lost + (await requeueOrphans(deps))
+}
+
+/**
+ * A lead lost while its Issue waited is marked gone and the Issue ignores the loss; the wait's end then puts it to work
+ * with no lead, and its note returns unsent. Such an attempt is in no other look: its loss is recorded again, past the
+ * grace, so the Issue takes a new lead (or stalls as `lead_gone`).
+ */
+async function requeueOrphans(deps: LeadDeps): Promise<number> {
+  const found = await deps.uow.run(async ({ work, leads }) => {
+    const out: { row: LeadAttempt; version: number }[] = []
+    for (const row of await leads.orphaned()) {
+      if (deps.clock.now().getTime() - (row.goneAt?.getTime() ?? 0) < deps.graceMs) continue
+      const loaded = await loadIssue(work, row.issueId)
+      if (loaded) out.push({ row, version: loaded.issue.version })
+    }
+    return ok(out)
+  })
+  if (!found.ok) return 0
+  let requeued = 0
+  for (const { row, version } of found.value) {
+    const gone = await leadGone(
+      deps,
+      row.issueId,
+      row.attempt,
+      'its lead was lost while the Issue waited: the wait ended with no lead to take it',
+      version,
+    )
+    if (gone.ok) requeued++
+  }
+  return requeued
 }
 
 /** A lead whose terminal runs a shell: the loss is recorded once, and the session starts again over it, told the host restarted. */

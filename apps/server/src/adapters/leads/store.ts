@@ -272,6 +272,14 @@ export function postgresLeadStore(tx: SQL): LeadStore {
       return rows.map(attemptOf)
     },
 
+    async orphaned() {
+      const rows: unknown[] = await tx`
+        SELECT a.* FROM factory.lead_attempts a JOIN factory.issues i ON i.id = a.issue_id AND i.attempt = a.attempt
+        WHERE a.gone_at IS NOT NULL AND i.state = 'working'
+        ORDER BY a.issue_id`
+      return rows.map(attemptOf)
+    },
+
     async runningOn(program, apart) {
       const [row] = await tx`
         SELECT count(*)::int AS n FROM factory.lead_attempts a JOIN factory.issues i ON i.id = a.issue_id

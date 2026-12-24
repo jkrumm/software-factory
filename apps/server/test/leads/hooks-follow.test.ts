@@ -232,6 +232,16 @@ describe('following the leads', () => {
     expect(fact?.kind).toBe('pane_gone')
   })
 
+  test('a lead lost while its Issue waited is replaced once the wait has ended', async () => {
+    const issue = await running()
+    // the loss a waiting Issue ignores: the attempt is gone, the Issue's events do not say so
+    await w.db.sql`UPDATE factory.lead_attempts SET gone_at = ${w.clock.now()} WHERE issue_id = ${issue}`
+
+    expect(await followLeads(w.deps)).toBe(1)
+    expect(await followLeads(w.deps)).toBe(0)
+    expect(await issueRow(issue)).toEqual({ state: 'queued', wait_reason: null })
+  })
+
   test('a shell over a lead on a spent account starts the session again on the open one, told why', async () => {
     w.seatAccount = 'me'
     await running()
