@@ -51,7 +51,7 @@ const NEEDS_MINI = [
   'is declared remote: false',
   'writes node_modules',
 ]
-const NOT_RECOGNISED = [
+export const NOT_RECOGNISED = [
   'is not named',
   'belongs to no project',
   'outside the worktree',

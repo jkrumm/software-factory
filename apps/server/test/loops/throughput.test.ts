@@ -22,6 +22,7 @@ import {
   budgetFindings,
   failBreachHeld,
   figureOf,
+  hasRemoval,
   rankCandidates,
   type WindowFacts,
 } from '../../src/domains/improve/throughput.ts'
@@ -39,6 +40,7 @@ import { err, ok, portError } from '../../src/kernel/result.ts'
 import type { WorkflowRequest } from '../../src/kernel/workflows.ts'
 import { readBudgetFacts, readIssueFates, readWindowFacts } from '../../src/read/throughput-loop.ts'
 import { readRetro } from '../../src/read/retro.ts'
+import { NOT_RECOGNISED } from '../../src/read/machine-use.ts'
 
 /**
  * The throughput loop: the ranking of a window's costs, the improvement filed per project with its measured before, the
@@ -1642,6 +1644,17 @@ describe('the Throughput Engineer review', () => {
     })(new Date())
     expect(missing.ok).toBe(false)
   })
+})
+
+test('every reason the read counts as removable by name has an entry that removes it', () => {
+  const held = [
+    'was red on',
+    'after a red on',
+    'it disagreed',
+    'it wrote files off the mini',
+    'it needed the network off the mini',
+  ]
+  expect([...NOT_RECOGNISED, 'is not admitted to', ...held].filter((why) => !hasRemoval(why))).toEqual([])
 })
 
 test('a day of an unnamed step that queued for the mini is one finding on its repo, a step that needs macOS none', async () => {

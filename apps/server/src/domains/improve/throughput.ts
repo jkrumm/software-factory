@@ -148,6 +148,18 @@ const REMOVALS: readonly { words: string; by: Remover; pattern: string; fix: str
     fix: 'set `packageManager` in package.json, or `bun:` on the step',
   },
   {
+    words: 'belongs to no project',
+    by: 'repo',
+    pattern: 'Give the repo a project.yaml',
+    fix: 'add project.yaml and follow the repo as a project',
+  },
+  {
+    words: 'it needed the network off the mini',
+    by: 'repo',
+    pattern: 'Declare that a step needs the network',
+    fix: 'declare `needs: [network]` and `remote: true` on the step in project.yaml',
+  },
+  {
     words: 'it wrote files off the mini',
     by: 'repo',
     pattern: 'Leave the tree as it was',
@@ -186,6 +198,9 @@ const REMOVALS: readonly { words: string; by: Remover; pattern: string; fix: str
 ]
 
 const removalOf = (why: string) => REMOVALS.find((r) => why.includes(r.words))
+
+/** Whether an entry removes a stored reason: a test holds every word the read counts as removable against it. */
+export const hasRemoval = (why: string): boolean => removalOf(why) !== undefined
 
 /** The reasons of one finding: a repo's own, or (filed on the factory) every project's that only its code can remove. */
 const keptBy = (facts: WindowFacts, project: string, by: string) =>
@@ -603,7 +618,8 @@ export function figureOf(
       return q ? round(q.minutes / days) : 0
     }
     case 'kept_home_minutes':
-      return facts.runs.some((x) => x.project === finding.project)
+      // the factory's own figure sums every project's reasons, so any run says the window was read
+      return facts.runs.some((x) => finding.subject === 'factory' || x.project === finding.project)
         ? round(sum(keptBy(facts, finding.project, finding.subject).map((k) => k.minutes)) / days)
         : null
     case 'tenant_class_mib':

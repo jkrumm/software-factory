@@ -36,6 +36,8 @@ and "Confirm a red on another machine" above are two of them.
 |-|-|-|
 | Say that a step may leave | it calls make by its path on this host | declare it `remote: true` in project.yaml |
 | Say which bun a step runs | it names no bun | set `packageManager` in package.json, or `bun:` on the step |
+| Give the repo a project.yaml | the step belongs to no project | add project.yaml and follow the repo |
+| Declare that a step needs the network | it needed the network off the mini | `needs: [network]` with `remote: true` on the step |
 | Leave the tree as it was | it wrote files off the mini | the step writes only ignored or temporary files |
 | Be green on every step host | it was red there and green on the mini | fix what differs: image, `needs`, timing |
 | Admit the repo to a step host | the project is not admitted to it | add it in `FACTORY_STEP_HOSTS` or `FACTORY_STEP_REMOTE_PROJECTS` |
