@@ -11,12 +11,12 @@ facts:
   what: |-
     apps/server/src/adapters/hc/terminals.ts:546-549, apps/server/src/app/leads-note.ts:223-239 and 358-392, apps/server/src/app/leads-quiesce.ts:59-77, apps/server/src/app/leads-api-errors.ts:370-384, apps/server/src/adapters/postgres/work-store.ts:207-231 and releaseDeadClaims, their tests.
   change: |-
-    - revive says when it found the agent already running. reviveAndTell then marks nothing as typed, counts no failed revive and answers with an error that is tried again.
-    - A guard for each lead, held by reviveAndTell, that quiesceLeads skips.
-    - resumePlans sets its memory entry before it sends.
+    - revive says when it found the agent already running. reviveAndTell then takes its delivery claim back (unclaimDelivery), so the sentAt written before the revive proves nothing, counts no failed revive and answers with an error that is tried again.
+    - A guard for each lead that both reviveAndTell and quiesceLeads hold. quiesceLeads takes it, reads dormantAt and the Issue version again inside it, and keeps it across release and quiesce.
+    - resumePlans sets its memory entry before it sends and puts the earlier one back when the send typed nothing (offline-resume.test.ts:147 stays green).
     - claimEffects keeps a cancelled effect as the Issue's head while its claim still runs; it is never claimed again. releaseDeadClaims clears cancelled claims too, or a restart would hold finalize for the rest of its lease.
   acceptance: |-
-    - One test for each interleaving above, red on today's master, green after.
+    - One test for each interleaving above, red on today's master, green after; the first also with a turn of the woken lead before the retry.
     - work-write.test.ts:190 (close cancels all but finalize) and runner.test.ts:152 (passes overlap) stay green.
   decided: |-
     - Overlapping passes stay: making or removing a worktree must not hold the next pass (composed.ts:8).

@@ -11,11 +11,11 @@ facts:
     apps/server/src/read/needs.ts:603-642, roadmap.ts:601, horizon.ts:253, ready.ts:431, runway.ts:118, pulse-headline.ts:38, apps/server/src/api/read-models.ts:265-309 and 1054, apps/server/src/read/health-idle.ts:26-47, apps/server/src/main.ts:743-755.
   change: |-
     - Read the chain once a computation and pass it down as an option to readRoadmap, the horizon and standing reads and readReady. needs.ts reads it with options.queue. readReady takes it only when its redact equals the chain's.
-    - Pulse: one standing read shared by horizon and runway.
+    - Pulse: one standing read shared by horizon and runway, made with the runway's redact and passing its onRoot, so a redacted pulse carries no unredacted root.
     - GET /v1/kpis goes through sharedRun, keyed by days, kept 120 s, stale 300 s, as seats does (p95 22.8 s today, up to three pool connections a run).
     - readIdleFacts reads lastMoveAt first and takes the queue as a function, called only when nothing moved in the window.
   acceptance: |-
-    - A test counts chain reads: one for a needs answer, one for a pulse answer. A test shows the probe asks for no queue after a recent move.
+    - A test counts chain reads: one for a needs answer, one for an unredacted pulse answer, two for a redacted one. A redacted pulse names nothing of a work repo. A test shows the probe asks for no queue after a recent move.
     - Answer bodies are unchanged: the existing read-model tests stay green without edits to expected values.
     - Median and p95 of /v1/needs and /v1/kpis over a day before and after, from the request spans, in the ship note.
   decided: |-

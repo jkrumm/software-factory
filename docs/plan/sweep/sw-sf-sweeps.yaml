@@ -8,12 +8,12 @@ facts:
     apps/server/src/app/leads-sweep.ts:29-85, apps/server/src/adapters/git/worktrees.ts:316-407, apps/server/src/adapters/leads/store.ts:455-463, apps/server/src/app/loops/basalt-drift.ts:296-329 and its store, one new migration, docs/capacity-and-leads.md:71.
   change: |-
     - A sweep fetches each located repo once and passes that on to remove(). finalize keeps its own fetch. A failed fetch can only keep more.
-    - One ls-files call for all build output paths of a tree.
-    - A tree whose HEAD, branch tip and origin base are those of the last look is skipped; the last look is stored, so a restart does not start over.
-    - The day of the last finished drift read is stored and loaded at start. A failed read does not mark the day. factory loop run basalt-drift still reads when asked.
+    - One ls-files -z call for all build output paths of a tree; a call that fails deletes nothing.
+    - A tree kept only because its commits are not on the base is skipped while HEAD, branch tip, origin base and shipped commits are those of the last look. Every other reason to keep is looked at again. The stored look carries the server revision, so a deploy looks once more.
+    - The day of the last finished drift read is stored and loaded at start. A failed read does not mark the day. factory loop run basalt-drift reads even on a marked day (new: today it answers "not due").
   acceptance: |-
     - Tests with a counting git runner: one fetch a repo and sweep; a second sweep over unchanged trees starts no git process beyond the tip reads; a new process on the same day starts no drift read.
-    - The sweep tests in note-finalize.test.ts stay green.
+    - The sweep tests in note-finalize.test.ts stay green, their fake worktrees answering the tip reads.
     - git processes a day of loop.basalt-drift, from its spans, before (about 4,000) and after (about 300).
   decided: |-
     - Skipping unchanged trees instead of a slower interval: the sweep's.
