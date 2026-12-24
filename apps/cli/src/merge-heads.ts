@@ -11,7 +11,7 @@ const Sha = z.string().regex(/^[0-9a-f]{40,64}$/)
 const StandingHead = z.object({ base: z.string().min(1), head: Sha, tree: Sha, under: Sha.optional() })
 /** The head a land stands on: the branch it lands on, the commit, its tree and the tree it was stacked on. */
 export type StandingHead = z.infer<typeof StandingHead>
-/** A land that takes no part in a stack (it conflicts, or may not merge on another's proof): the one behind passes it. */
+/** A waiter that takes no part in a stack (a land that conflicts or may not merge on another's proof, or no land at all): the one behind passes it. */
 const OUT = 'out'
 const Published = z.union([StandingHead, z.literal(OUT)])
 export type Published = z.infer<typeof Published>

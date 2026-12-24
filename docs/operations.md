@@ -517,6 +517,9 @@ takes part, and pushes nothing. The work tree is on a detached HEAD meanwhile an
 - **Red** halves the batch: the holder declares the first half of the suspects, whose top runs, until the land that breaks it
   runs alone and is refused with the output. The others keep their place.
 - While a batch merges, its members go in their order past an older land that is not in it, and the others wait for them.
+- **A waiter that is no land**, such as a release through `factory merge-lock`, publishes no head, so it says `out` on entering the
+  line: the lands behind it stack on the land ahead of it and the batch holds both. A batch that lets it go past records it,
+  and no other batch is declared while it still waits, so the release gets the window.
 - **Left out** (the stack is built without it): a conflict with the change ahead, a status check required on the merged sha (a
   ruleset or classic protection; GitHub would refuse the merge), `--allow-red`, `--no-ci`, a plan-only range, `merge: person`.
 - A member that leaves the line, restacks or finds another tree on the default branch (a push by hand) ends the batch from

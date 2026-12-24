@@ -9,7 +9,7 @@ export { pollGap } from '../src/land.ts'
  * `factory land` against a scratch repo: a bare origin, a clone on a factory branch, and a fake `gh` and `agw` on PATH
  * whose answers live in files of a state directory. The fake `gh pr merge` moves origin's master to the head it is given.
  */
-const BIN = join(import.meta.dir, '..', 'bin', 'factory.ts')
+export const BIN = join(import.meta.dir, '..', 'bin', 'factory.ts')
 export const BRANCH = 'factory/7-1'
 
 export let dir = ''

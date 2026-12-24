@@ -1,8 +1,21 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { dir, git, land, locks, masterOf, origin, sleepers, state, until, useLandWorld, work } from './land-support.ts'
+import {
+  BIN,
+  dir,
+  git,
+  land,
+  locks,
+  masterOf,
+  origin,
+  sleepers,
+  state,
+  until,
+  useLandWorld,
+  work,
+} from './land-support.ts'
 
 /**
  * Several `factory land` runs in one merge line (NL83, NL89): each lead has a worktree of one repo and its own fakes, so a test
@@ -268,6 +281,59 @@ describe('factory land on top of the land ahead', () => {
     await Bun.sleep(1000)
     expect(b.said()).not.toContain('land: ahead:')
     expect(await readFile(join(second.tree, 'two.txt'), 'utf8')).toBe('edited\n')
+  })
+
+  test('a release waiting in the line is stacked over, and gets the window after the batch that passed it', async () => {
+    const [first, second, third] = [await lead(8, 'one.txt'), await lead(9, 'two.txt'), await lead(10, 'three.txt')]
+    await second.set('squash', '')
+    await third.set('squash', '')
+    const a = await holding(first)
+    const saw = join(dir, 'release-saw')
+    const release = Bun.spawn(
+      [
+        'bun',
+        BIN,
+        'merge-lock',
+        '--project',
+        'app',
+        '--',
+        'sh',
+        '-c',
+        `git -C "${origin}" ls-tree --name-only master > "${saw}"`,
+      ],
+      {
+        env: {
+          ...process.env,
+          FACTORY_DEPLOY_LOCK_DIR: locks,
+          FACTORY_DEPLOY_LOCK_POLL_MS: '20',
+          FACTORY_URL: 'http://127.0.0.1:1',
+        },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      },
+    )
+    sleepers.push(release)
+    const queue = join(locks, 'app.merge.queue')
+    await until(async () => (await readdir(queue)).length === 2)
+    const b = second.start()
+    await b.says(ON_TOP)
+    await until(async () => greens(b.said()) === 2)
+    const batch = await readFile(join(locks, 'app.merge.heads.batch'), 'utf8')
+    expect((JSON.parse(batch) as { members: unknown[] }).members).toHaveLength(2)
+    expect(existsSync(saw)).toBe(false)
+    // behind the batch: it stacks too, but no second batch takes it past the release
+    const c = third.start()
+    await c.says(STACKED)
+    await first.ci(GREEN)
+    expect((await a.done).code).toBe(0)
+    const result = await b.done
+    expect(result.err).toContain('land: ci: proven-tree:')
+    expect(result.code).toBe(0)
+    expect(await release.exited).toBe(0)
+    expect((await c.done).code).toBe(0)
+    const released = await readFile(saw, 'utf8')
+    expect(released).toContain('two.txt')
+    expect(released).not.toContain('three.txt')
   })
 
   test('the first turns red: the second falls back to master and runs in full', async () => {
