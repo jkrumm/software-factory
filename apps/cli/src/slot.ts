@@ -247,7 +247,8 @@ type Asked =
  * A server that is away is waited for first, as every other CLI call does (`restartWaitMs`: 90 s, longer while a deploy
  * runs): a restart is over by then and the callers take their slots from it. Past that, and at once when the server
  * answered with something unusable, the host-local slots are taken (`takeLocal`), each poll asking the server again so a
- * server that comes back takes the line over.
+ * server that comes back takes the line over. `--off-mini` takes no host-local slot: past the wait, and at once when the
+ * server answered with something unusable, it ends with `EX_TEMPFAIL`.
  */
 async function acquire(input: {
   ask: () => Promise<Asked>
@@ -259,7 +260,7 @@ async function acquire(input: {
   takeLocal: () => LocalTry
   engage: () => void
   stopped: () => boolean
-  /** `--off-mini`: no server means no run, a host-local slot is the mini's */
+  /** `--off-mini`: a server that stays away ends the wait with `EX_TEMPFAIL`; a host-local slot is the mini's, never taken */
   offMini: boolean
 }): Promise<'granted' | 'open' | 'stopped' | { outage: string; onHost: boolean } | number> {
   const { ask, io, waitMs, pollMs, open } = input
@@ -274,13 +275,18 @@ async function acquire(input: {
   for (;;) {
     input.engage()
     const answer = await ask()
-    if (answer.kind === 'never' || (input.offMini && answer.kind === 'outage')) {
+    if (answer.kind === 'never' || (input.offMini && answer.kind === 'outage' && !answer.away)) {
       io.err(`factory: no step off the mini: ${answer.why}\n`)
       return EX_TEMPFAIL
     }
     if (answer.kind === 'outage') {
       awaySince ??= Date.now()
-      if (answer.away && Date.now() - awaySince + pollMs <= input.restartWaitMs()) {
+      const waiting = answer.away && Date.now() - awaySince + pollMs <= input.restartWaitMs()
+      if (!waiting && input.offMini) {
+        io.err(`factory: no step off the mini: ${answer.why}\n`)
+        return EX_TEMPFAIL
+      }
+      if (waiting) {
         if (!waitingForServer) {
           waitingForServer = true
           io.err(`factory: test-slot server not answering (${answer.why}); waiting for it to come back\n`)

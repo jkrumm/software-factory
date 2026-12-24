@@ -93,7 +93,7 @@ cancel is `factory issue withdraw` (`withdrawIssue`).
 ### Test slots
 
 `factory slot run` takes a host-wide slot around each heavy command; a wait past 45 minutes exits 75 (`domains/capacity/slots.ts`). A server that is
-down grants host-local slots (`~/.local/state/factory/local-slots`), so repair still runs. A run of a few test files (`--quick`) takes the host's
+down grants host-local slots (`~/.local/state/factory/local-slots`), so repair still runs; `--off-mini` waits out a restart first and never takes one. A run of a few test files (`--quick`) takes the host's
 one-place quick lane, with no grant and a 2 minute limit (`docs/operations.md` "Check tiers").
 
 - **Grant**: a base count (`FACTORY_SLOTS`) and the aim above it. A step beyond the base waits while the load tripwire holds (`loadTrip`, `SUSTAINED_LOAD_SAMPLES` in

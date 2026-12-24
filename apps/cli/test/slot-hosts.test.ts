@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { type RemoteGrant, SlotBody, StepCost, StepStart } from '@software-factory/contract'
@@ -17,6 +26,10 @@ let asked: ReturnType<typeof SlotBody.parse>[]
 let costs: StepCost[]
 let starts: StepStart[]
 let server: ReturnType<typeof Bun.serve>
+// the slot asks the fake answers: `away` of them with a 503 (a restart), `refusing` with a 403, and `attempts` counts them all
+let away: number
+let refusing: boolean
+let attempts: number
 
 const executable = (path: string, script: string) => {
   writeFileSync(path, `#!/bin/sh\n${script}\n`)
@@ -64,6 +77,9 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
   asked = []
   costs = []
   starts = []
+  away = 0
+  refusing = false
+  attempts = 0
   server = Bun.serve({
     port: 0,
     async fetch(request) {
@@ -76,6 +92,12 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
       if (request.method === 'POST') {
         costs.push(StepCost.parse(await request.json()))
         return Response.json({ released: true })
+      }
+      attempts++
+      if (refusing) return new Response('forbidden', { status: 403 })
+      if (away > 0) {
+        away--
+        return new Response('restarting', { status: 503 })
       }
       const body = SlotBody.parse(await request.json())
       asked.push(body)
@@ -116,7 +138,13 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-async function slotRun(exits: { alpha: number; beta: number }, flags: string[] = [], oom = '', broken = '') {
+async function slotRun(
+  exits: { alpha: number; beta: number },
+  flags: string[] = [],
+  oom = '',
+  broken = '',
+  extra: Record<string, string> = {},
+) {
   const proc = Bun.spawn(['bun', CLI, 'slot', 'run', ...flags, '--name', 'layout-fast', '--', 'sh', 'step.sh'], {
     cwd: repo,
     env: {
@@ -128,6 +156,7 @@ async function slotRun(exits: { alpha: number; beta: number }, flags: string[] =
       BETA_EXIT: String(exits.beta),
       OOM: oom,
       BROKEN_INSTALL: broken,
+      ...extra,
       ...GIT_ENV,
     },
     stdout: 'pipe',
@@ -138,6 +167,8 @@ async function slotRun(exits: { alpha: number; beta: number }, flags: string[] =
 }
 
 const runs = () => readFileSync(join(dir, 'runs'), 'utf8').trim().split('\n')
+// the waits of these tests are a tenth of a second, not a second
+const FAST = { FACTORY_SLOT_POLL_MS: '100' }
 
 describe('factory slot run with two step hosts', () => {
   test('an install that fails is reported as no start, with its last error, and a step that ran as a start', async () => {
@@ -212,5 +243,41 @@ describe('factory slot run --off-mini', () => {
     expect(run.exitCode).toBe(75)
     expect(run.stderr).toContain('the server granted the mini')
     expect(run.stderr).not.toContain('runs on mini')
+  })
+
+  test('a server away for a restart is waited for, then a step host takes the step, never a host-local slot', async () => {
+    away = 2
+    const run = await slotRun({ alpha: 0, beta: 0 }, ['--off-mini'], '', '', FAST)
+    expect(run.exitCode).toBe(0)
+    expect(run.stderr).toContain('waiting for it to come back')
+    expect(run.stderr).not.toContain('host-local')
+    expect(attempts).toBeGreaterThanOrEqual(3)
+    expect(runs()).toHaveLength(1)
+    expect(runs()[0]).toStartWith('alpha-host')
+  })
+
+  test('a server away past restartWaitMs: exit 75 after the wait, the command never runs', async () => {
+    away = 1000
+    const run = await slotRun({ alpha: 0, beta: 0 }, ['--off-mini'], '', '', {
+      ...FAST,
+      FACTORY_RESTART_WAIT_MS: '400',
+    })
+    expect(run.exitCode).toBe(75)
+    expect(run.stderr).toContain('waiting for it to come back')
+    expect(attempts).toBeGreaterThan(1)
+    expect(run.stderr).toContain('no step off the mini')
+    expect(run.stderr).not.toContain('host-local')
+    expect(starts).toEqual([])
+    expect(existsSync(join(dir, 'runs'))).toBe(false)
+  })
+
+  test('a server that refuses the token: exit 75 at once, no wait, the command never runs', async () => {
+    refusing = true
+    const run = await slotRun({ alpha: 0, beta: 0 }, ['--off-mini'], '', '', FAST)
+    expect(run.exitCode).toBe(75)
+    expect(run.stderr).toContain('the server refused the token (403)')
+    expect(run.stderr).not.toContain('waiting for it to come back')
+    expect(attempts).toBe(1)
+    expect(existsSync(join(dir, 'runs'))).toBe(false)
   })
 })
