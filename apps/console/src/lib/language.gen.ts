@@ -218,7 +218,7 @@ export const LANGUAGE = {
   runway:
     'How long the open work lasts at the pace the leads deliver, per project and in all; date and owner waits are not in it',
   screen:
-    "The Judge looks at a quarantined signal (the screen loop, factory-screen; it first releases a lead's finding held for a work repo, which the lead speaks for the owner on) and decides it at the first look: it promotes it, joins it to the open Issue it duplicates as a note, or dismisses it with a reason (a leave answer is promoted with the recommendation as the lead's steer in a known project, else dismissed). A failed call is retried with a backoff, with no end",
+    "The Judge looks at a quarantined signal (the screen loop, factory-screen; it first releases a lead's finding held for a work repo, which the lead speaks for the owner on) and decides it at the first look: it promotes it, joins it to the open Issue it duplicates as a note, or dismisses it with a reason (a leave answer is promoted with the recommendation as the lead's steer in a known project, else dismissed; a monitor still down with no route is not dismissed, the owner is told). A failed call is retried with a backoff, with no end",
   seat: "The tier, effort and role a lead runs on: the role table's row, or the one a filer or the owner set (factory issue seat, the event seated)",
   'session state':
     "What a lead's session is, derived from its hook events: starting (no hook yet), working (a turn is running), idle (its last turn ended), compacted (its context was just compacted, no turn since), walled (its account hit a limit), gone (its session ended or its terminal is gone)",

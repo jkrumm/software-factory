@@ -2330,6 +2330,19 @@ describe('the door', () => {
       expect(await states()).toEqual(['promoted', 'filed'])
     })
 
+    test('a route given in a later outage answers that outage’s signal', async () => {
+      await heldDown()
+      await screen()
+      done(await intake.alert(alert({ monitor: 'mystery', status: 'up', event: 'u1' })))
+      await heal()
+      done(await intake.alert(alert({ monitor: 'mystery', event: 'd2' })))
+      clock.advance(DEFAULT_INTAKE_SETTINGS.unroutedHeldMs + 60_000)
+      await heal()
+      await screen()
+      expect((await intake.setRoute({ source: 'kuma', monitor: 'mystery', repo: 'vps' }, 'owner')).ok).toBe(true)
+      expect(await states()).toEqual(['dismissed', 'promoted', 'filed'])
+    })
+
     test('a monitor that is up again is dismissed as before, and so is any other quarantined signal', async () => {
       await heldDown()
       done(await intake.alert(alert({ monitor: 'mystery', status: 'up', event: 'u1' })))

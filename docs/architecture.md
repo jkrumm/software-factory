@@ -162,7 +162,8 @@ triage outcome (`docs/language.md`).
   data. A later one with a promoted signal's fingerprint notes the open Issue, else is held anew. Dismiss takes a reason of 1 to 500
   characters (`dismissed_by`: `owner`, `orchestrator`, `triage` for an ask the workflow found covered, `screen`, `probe`, or `judge` on rows stored before the two were told apart, which the screen's line lists as unknown). A **probe** (`probe: true`) files nothing and never reaches triage.
 - **Screen** (`domains/intake/screen.ts`): the Judge's verdict on a quarantined signal can only promote, dismiss, or join the one open Issue it
-  was shown. The first look decides; a `leave` becomes an Issue with the screen's recommendation as the lead's steer.
+  was shown. The first look decides; a `leave` becomes an Issue with the screen's recommendation as the lead's steer. A dismissal of a
+  monitor still down with no route keeps the signal and tells the owner (**No route**, above).
 
 ## Capacity and leads
 

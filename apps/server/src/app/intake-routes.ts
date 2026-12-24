@@ -82,7 +82,7 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
     const filed = await downIn(s, received, received.alert as Alert, { info, topology, waited: true })
     if (!filed.ok) return filed
     // The quarantined signal this monitor became while it had no route is answered by the Issue.
-    const held = await s.intake.signalByKey(keyOf('held', waiting.source, waiting.monitor))
+    const held = await latestHeld(s, waiting.source, waiting.monitor)
     if (held?.state === 'held' && filed.value.issue)
       await s.intake.setSignal(held.id, { state: 'promoted', issueId: filed.value.issue, repo: route.repo })
     return ok(stored)
