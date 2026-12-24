@@ -417,14 +417,27 @@ export function remoteScript(input: {
   ].join('\n')
 }
 
+/**
+ * No repository on the step host packs itself. git runs maintenance after a push (and after a step's own commit), which
+ * replaces packs while another slot's container reads them through the multi-pack-index, over a mount that does not keep
+ * a removed file: a green step then printed `error: packfile … index unavailable` many times (issue 10483). The trim
+ * packs instead, with no step running (`adapters/remote/trim.ts`).
+ */
+const NO_AUTO_PACK = ['receive.autogc false', 'gc.auto 0', 'maintenance.auto false']
+
 /** Before the snapshot travels: the project's bare repository, the cache directory and the image (built once per tag). */
-function prepareScript(input: { grant: RemoteGrant; tag: string; bun: string }): string {
+export function prepareScript(input: { grant: RemoteGrant; tag: string; bun: string }): string {
   const { grant } = input
   const repo = shq(grant.repo)
   return [
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
     `mkdir -p ${shq(grant.volumes === true ? rootOf(grant) : `${rootOf(grant)}/.cache`)} && { [ -d ${repo} ] || git init -q --bare ${repo}; } || exit 125`,
+    // written once: a second slot preparing the same repository would meet the config's lock
+    ...NO_AUTO_PACK.map((setting) => {
+      const [key, value] = setting.split(' ')
+      return `[ "$(git -C ${repo} config ${key})" = ${value} ] || git -C ${repo} config ${setting} || :`
+    }),
     // the image's last use, which docker does not keep: the retention removes one nothing touched lately
     `mkdir -p ${shq(`${rootOf(grant)}/.images`)} && touch ${shq(`${rootOf(grant)}/.images/${input.tag.slice(input.tag.indexOf(':') + 1)}`)}`,
     `docker image inspect ${input.tag} >/dev/null 2>&1 && exit 0`,
