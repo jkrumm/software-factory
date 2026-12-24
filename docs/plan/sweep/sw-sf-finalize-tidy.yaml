@@ -1,0 +1,19 @@
+title: "Closing an Issue no longer walks the whole transcript archive"
+kind: chore
+prio: 30
+facts:
+  why: |-
+    Every finalize waits for tidy(), which walks each kept attempt twice, scans what expired and every project directory, before it comes to the worktree. The factory closes 200 to 500 Issues a day. How long one tidy takes is not measured. One of the walks converts files from before compression; none is left (checked on 2026-12-25).
+  what: |-
+    apps/server/src/app/leads-finalize.ts:164-167, apps/server/src/app/leads-tick.ts, apps/server/src/compose-leads.ts, apps/server/src/adapters/leads/transcripts.ts:58-90, apps/server/src/adapters/leads/archive-files.ts:264-297, apps/server/src/kernel/transcript-archive.ts, their tests.
+  change: |-
+    - Time one tidy on the live archive first and record the figure.
+    - finalize no longer calls it. The lead tick starts it at most once an hour and does not wait for it, the way startWorktreeSweep works; the first run comes with the first tick.
+    - Delete convertAttempt and its counter. Its second job stays as a small step of its own: removing a day-old .partial file.
+  acceptance: |-
+    - Tests: a finalize touches only its own attempt's files; two ticks within the hour start one tidy; an old .partial goes even when no size limit is set; a failed tidy is reported and fails nothing.
+    - Time of the archive step of a finalize before and after, in the ship note.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    What is kept and for how long. The check that reads an archived file back.

@@ -1,0 +1,19 @@
+title: "A long history no longer hides the owner's latest note from a lead"
+kind: bug
+prio: 10
+after:
+  - sw-ci-brief-gate
+facts:
+  why: |-
+    The brief keeps the oldest 20 notes or 24 KB and drops the newest. The latest steer of the owner is then one of "N more notes", which a lead has to look up.
+  what: |-
+    apps/server/src/domains/leads/brief.ts:164-174, apps/server/test/leads/domain.test.ts.
+  change: |-
+    Pick from the newest end, print the picked ones oldest first, keep both limits and the line that counts the rest.
+  acceptance: |-
+    - A test with 30 notes shows the last 20 in order and says that 10 older ones exist. A brief under the limits is unchanged.
+    - `bun test --bail apps/server/test/leads/domain.test.ts` is green, with the new cases in it.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so. How often a brief passes the limit was not measured.
+  not: |-
+    The words of the brief.

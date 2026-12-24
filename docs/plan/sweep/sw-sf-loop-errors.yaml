@@ -1,0 +1,26 @@
+title: "Four loops handle their own failures without waste"
+kind: bug
+prio: 10
+after:
+  - sw-sf-lost-note
+facts:
+  why: |-
+    - After an API error, a "continue" that could not be typed still counts as sent, and after a few of them the lead is given up.
+    - A callback that throws in the throughput review is run again for each repo level: with eight repos up to 256 runs, each a model call or a set of checkouts.
+    - The same review can cut the factory from its list and with it every deploy.
+    - A failed read of the retro figures leaves findings unjudged for good, in silence.
+    - Each new Issue re-reads its own history once for every open Issue, to learn that it is no version bump.
+  what: |-
+    apps/server/src/app/leads-api-errors.ts:236-260, apps/server/src/app/loops/throughput.ts:353, apps/server/src/domains/improve/throughput-review.ts:272, apps/server/src/app/loops/friction.ts:253, apps/server/src/app/bump-replace.ts:47-105, their tests.
+  change: |-
+    - resume() gives its claim back unless the error starts with "uncertain".
+    - withCheckouts does not fall back once the callback was entered.
+    - With deploys in the packet the list takes seven other repos and the factory.
+    - The failed read goes into record.failed.
+    - Read the filed Issue and decide "is it a bump" once, before the loop. The cancelling transaction keeps its own read.
+  acceptance: |-
+    One test a point, red on today's master; the callback test counts one call.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    The backoff times. What the review asks the model.

@@ -1,0 +1,17 @@
+title: "The reaper reads a process's session from its environment, not from its arguments"
+kind: bug
+prio: 20
+facts:
+  why: |-
+    Both ps parsers take the first FACTORY_SESSION=... they find, and ps -E prints the arguments before the environment. A process that only quotes a closed lead's session in its command line (a grep, an agent prompt) is counted as that lead's and can be sent SIGTERM, then SIGKILL. Not observed so far.
+  what: |-
+    apps/server/src/adapters/planning/reaper-processes.ts:8-37, apps/server/src/adapters/planning/snapshot.ts, apps/server/src/adapters/planning/host.ts:79-91, their tests.
+  change: |-
+    - One shared parser that takes the last match and accepts it only where the next word is NAME= or the line ends, as SLOT_ACTIVE does.
+    - In the same adapter: memory() asks sysctl for its four names in one call, not four.
+  acceptance: |-
+    A test with a command line that quotes another session, and one with both the quote and the real variable. The memory readings of the fixtures stay the same with one spawn.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    decideReaping and its grace. Never log the command line.

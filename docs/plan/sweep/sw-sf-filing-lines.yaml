@@ -1,0 +1,23 @@
+title: "A filed text keeps its lines"
+kind: bug
+prio: 20
+after:
+  - sw-sf-sweeps
+facts:
+  why: |-
+    cleanText turns every line break of a signal, a request, an amendment or an app's feedback into a space. The guide tells agents to write "key: value" lines; textFacts then finds only the first key. The light rule that reads those keys can never fire for such a filing, so easy work starts on the dearer seat, and the advice printed at filing says all is well because it reads the raw text.
+  what: |-
+    packages/contract/src/intake.ts:16-21, apps/server/src/app/intake-envelope.ts:44, apps/server/src/app/issue-new.ts, apps/server/src/app/issue-amend.ts, apps/server/src/app/intake-entry.ts, apps/door/src/parsers.ts, apps/server/src/adapters/leads/store.ts, apps/server/test/intake/receive.test.ts.
+  change: |-
+    - A second cleaner for bodies keeps line breaks and tabs (CRLF becomes one break). Signal text, request text, amend text and feedback use it, in the server and the door.
+    - Titles, names, links and check names keep the one-line cleaner.
+    - originOf joins title, text and several signals with line breaks.
+  acceptance: |-
+    - A test files a signal with six "key: value" lines and reads six facts back; the checklist seat rule fires for a text that meets it.
+    - A body with control characters is still stored without them.
+    - Fingerprints are the same as before for the fixtures (they come from the title).
+  decided: |-
+    - Some Issues will start on the light seat now. That is what the rule was written for: the sweep's.
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    The light rule itself. Stored rows stay as they are.

@@ -1,0 +1,26 @@
+title: "Throughput answers count the whole window, and a failed read says so once"
+kind: bug
+prio: 10
+after:
+  - sw-sf-work-names
+facts:
+  why: |-
+    - The throughput answers read the oldest 20,000 queue intervals of a window. The table grows by about 6,000 rows a day, so a week's answer rests on its first three or four days and nothing says it was cut.
+    - The retro's sample of stalled Issues is the ten smallest ids, not the ten newest stalls.
+    - Each KPI read of CI parts runs the whole throughput account for four fields.
+    - Nine places catch every error of the usage, plan and CI reads and answer "not measured"; one of these figures decides whether the light seat opens.
+  what: |-
+    apps/server/src/read/throughput-answers.ts:253, read/throughput-series.ts:47, read/retro.ts:101, read/kpis-cycle.ts:141-168, read/throughput-account.ts, read/kpis.ts:462-496, read/kpis-seats.ts, read/usage.ts:191, read/roadmap.ts:596, their tests.
+  change: |-
+    - Sum queue time in SQL by kind and day, over the whole window. queue-time.ts stays the one definition.
+    - The series takes one query for its two groupings.
+    - The stalled sample picks the newest first.
+    - A small read of closed Issues and counted CI runs serves both the account and the KPI.
+    - Each bare catch reports its cause once a process, through reportLine, and still answers null.
+  acceptance: |-
+    - Tests: 25,000 intervals over two days give both days' hours; an old and a new stall with ids of different length; KPI figures equal to the scorecards' on the fixture; a broken usage query reports one line for two reads.
+    - The answers for the last 7 days before and after, in the ship note.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    The answers' shape and words. A database without the usage schema stays silent.

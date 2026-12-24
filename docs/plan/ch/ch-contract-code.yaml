@@ -5,6 +5,8 @@ seat:
 after:
   - sw-sf-project-sync
   - sw-sf-agent-text
+  - sw-sf-inferred-edges
+  - sw-sf-host-incident
 needs:
   - row: ch-migrate-sf
     days: 7

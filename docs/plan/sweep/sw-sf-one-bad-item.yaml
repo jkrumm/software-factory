@@ -1,0 +1,25 @@
+title: "One failing item no longer stops the rest of a pass, and an answer is not lost"
+kind: bug
+prio: 20
+facts:
+  why: |-
+    - checkWatches ends at the first watch it cannot prepare. If one shipped Issue's repo moved, no newer Watch is ever checked.
+    - heal() ends at the first row that fails, and that row sorts first again on every pass.
+    - An answer from the phone that meets a database timeout is stored as applied and reported as refused. It is never tried again.
+    - Promote and dismiss of one held signal take different locks, so a dismissed signal can leave a filed Issue.
+    - An Errand withdrawn by the recheck is stored as done by the owner; the same need is then refused for 48 hours.
+  what: |-
+    apps/server/src/app/quality-watch.ts:135-180, apps/server/src/app/intake-heal.ts:199, apps/server/src/app/checkpoints-asks.ts:270 and 362-399, apps/server/src/app/intake-held.ts:48, apps/server/src/app/checkpoints-recheck.ts:102, apps/server/src/app/checkpoints.ts:2031 (closeErrand), their tests.
+  change: |-
+    - Watches and heal rows: keep the first error, go on, return it at the end. Stop early only on abort.
+    - applyAnswer: on timeout or gone the ask stays unapplied and is a problem of the pass. Refusals of the domain stay as they are.
+    - One lock name, signal:<id>, for promote, promoteUnrouted, join, dismiss and turnAway.
+    - The recheck closes as not_needed by the loop. closeErrand takes lockErrand, so a second close is "replayed".
+    - A gate question the phone app does not take is reported, as a Decision's is.
+  acceptance: |-
+    One test each, red on today's master: an older watch that cannot be found and a newer one that is still judged; two heal rows, the first failing; an answer that is applied on the second pass after a timeout; a dismiss racing a promote; closedBy after a recheck; two closes at once.
+  decided: |-
+    - The order of locks is errand, then Issue, as endRequest has it. Check that no path takes them the other way round.
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    Retry times and texts of the asks. Rewriting rows already stored.

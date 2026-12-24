@@ -1,0 +1,20 @@
+title: "The sweep for guessed edges goes, since nothing guesses them"
+kind: chore
+prio: 0
+after:
+  - sw-sf-sync-errors
+facts:
+  why: |-
+    No code creates an inferred edge any more, and no request may carry one. Every planning pass still reads the held edges to clear them. About 250 lines.
+  what: |-
+    apps/server/src/app/planning-pass.ts:544-619, apps/server/src/app/planning-chain.ts:107-155, apps/server/src/domains/planning/edge-need.ts, apps/server/src/domains/planning/ports.ts, apps/server/src/read/edge-need.ts, apps/server/src/read/planning.ts, apps/server/src/adapters/postgres/planning-store.ts, apps/server/test/planning/edge-events.test.ts, apps/server/test/loops/edge-need.test.ts, tests/scenarios/planning/edge-sweep.test.ts.
+  change: |-
+    - Count the open inferred edges first. Any left: end them with the sweep, then go on.
+    - Delete the sweep, its read, removeInferredEdge and the inferredBy inputs, with their tests. The architecture page loses its sentence.
+    - Stored edges keep their mark and its display.
+  acceptance: |-
+    - rg "sweepInferredEdges|readHeldEdges" finds nothing. The tests of stopsEdges stay green. Queries of an idle planning pass before and after.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    The columns and queue_edge_removals. readEdgeNeed, which others use.

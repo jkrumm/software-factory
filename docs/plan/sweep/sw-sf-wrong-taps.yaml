@@ -1,0 +1,21 @@
+title: "A key or click in the Console no longer records something the owner did not mean"
+kind: bug
+prio: 10
+facts:
+  why: |-
+    - Enter in an Errand's note records it as done, even while he types the reason for turning it back.
+    - A verdict from Needs you carries no revision, so one that arrived in the meantime gets a verdict he never read.
+    - In the picture viewer of a Report a click on a comment closes the viewer, and clicks on its tools also count as clicks on the picture.
+  what: |-
+    apps/console/src/components/needs/bodies.tsx:229-243 and 393-425, apps/console/src/lib/api.ts, apps/console/public/frame/lightbox.js:512-685, apps/console/public/frame/annotator.js:284-311, their tests.
+  change: |-
+    - Enter submits only the act whose field has the focus; in the turn-back form it never records Done.
+    - Send the shown revision with verdicts and comments, through the calls the Report page uses.
+    - The viewer handles clicks on its own tools and list before those on the picture.
+  acceptance: |-
+    One e2e or unit case a point, red on today's master. A verdict on an old revision is refused and the card says why.
+  decided: |-
+    - These pages may be replaced; the row repairs wrong acts only and stays small: the sweep's.
+    - Read at 2b458f968 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    Look, words and layout.

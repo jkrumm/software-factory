@@ -1,0 +1,23 @@
+title: "The project digests go: nobody reads them"
+kind: chore
+prio: 0
+after:
+  - sw-host-start-figure
+  - sw-sf-work-names
+  - sw-sf-agent-text
+facts:
+  why: |-
+    A loop writes a digest a project every few hours, 920 rows in the last 7 days. The Console lost its last view of them on 9 December (#1469), no agent and no other repo asks for them. About 750 lines with the read, the verb and the tests.
+  what: |-
+    apps/server/src/app/loops/digest.ts, apps/server/src/domains/improve/digest.ts, apps/server/src/read/digests.ts, apps/server/src/read/project-index.ts:74-316, apps/server/src/adapters/postgres/improve-store.ts:68-162, apps/server/src/api/{read-models,policy}.ts, packages/contract/src/{read-models,project-page,loops,verb-docs-lead}.ts, tests/e2e/seed-digests.ts, tests/scenarios/loops/digest.test.ts and the unit tests.
+  change: |-
+    - Delete the loop, its domain, the read, the route, the verb, their policy and doc rows and tests; run the generators.
+    - The digest field of the project index is answered as null in this release, since an open Console page still parses it. It leaves the contract in the next change to that schema.
+  acceptance: |-
+    - rg -i "digests" over apps and packages finds only the migration, the null field and kernel/digest-scope.ts, which other reads use.
+    - An old Console bundle still opens the projects page (its schema against the new answer, in a test). Lines removed.
+  decided: |-
+    - The lens run on the factory's next form wants them gone too and leaves them to this plan (2026-12-25).
+    - Read at 2b458f968 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    Dropping the table: a later change, once this release has run for a week.

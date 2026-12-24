@@ -1,0 +1,19 @@
+title: "factory follow ends for a closed Issue, and small CLI verbs name their error"
+kind: bug
+prio: 10
+facts:
+  why: |-
+    factory follow <id> --until-closed never returns when the Issue is already closed: the stream starts at the current cursor and the close lies before it. An agent that waits with it waits for ever. plan tidy drops the server's error text.
+  what: |-
+    apps/cli/src/follow.ts:110-146, apps/cli/src/plan-tidy.ts:39-62, apps/cli/src/door.ts:31, their tests.
+  change: |-
+    - follow reads the Issue's state after the stream says hello, and ends at once when it is closed.
+    - plan tidy uses the request helper of plan show (plan.ts:397-412), error included.
+    - door token new with an unknown source is a usage error (exit 2).
+  acceptance: |-
+    - Tests: follow on a closed Issue exits 0 with its outcome; an Issue closed between hello and the read ends it too; plan tidy prints the server's message.
+    - `bun test --bail apps/cli/test/plan-tidy.test.ts` is green, with the new cases in it.
+  decided: |-
+    - Read at 2b458f968 by a finder and a second reader, verdict confirmed. Re-check each line before acting.
+  not: |-
+    land.ts, run.ts and operation.ts: rows of plan sweep-history hold them.

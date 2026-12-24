@@ -1,0 +1,21 @@
+title: "A repo that cannot be read or fetched shows up in the planning pass"
+kind: bug
+prio: 10
+after:
+  - sw-sf-project-sync
+facts:
+  why: |-
+    The planning loop reports only the warnings of a sync. A repo that cannot be read or whose docs/plan is gone goes stale without a word. A failed git fetch is dropped too: with no network or an expired login the plan of last week is read as today's.
+  what: |-
+    apps/server/src/app/planning-pass.ts:574, apps/server/src/adapters/planning/git-projects.ts:441, apps/server/src/domains/planning/ports.ts, apps/server/src/app/planning-sync.ts, apps/server/src/read/planning-loop-reads.ts:43, their tests.
+  change: |-
+    - The pass reports the sync's errors (they hold the warnings already).
+    - The read carries a failed fetch, for repos with an origin only, and the sync lists it. The last fetched plan is still read.
+    - The four loop reads that sort Issue ids as text sort them by number. Ids passed 10,000 around 22 December, so issue_9xxx now counts as newer than issue_10xxx, and lists cut at 40 drop the newest.
+  acceptance: |-
+    Tests: an unreadable repo is a problem of the pass once, not once a tick; a failed fetch names the repo and keeps its plan; a repo without an origin reports nothing; issue_10001 sorts after issue_9999 in all four reads.
+  decided: |-
+    - A failed fetch never fails the sync: the sweep's.
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    How often repos are fetched.

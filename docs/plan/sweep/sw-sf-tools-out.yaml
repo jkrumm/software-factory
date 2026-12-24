@@ -1,0 +1,19 @@
+title: "One-off tools and a rule list nobody runs leave the repo"
+kind: chore
+prio: 0
+facts:
+  why: |-
+    triage() is a third copy of the Errand rules: the server never calls it, only a replay script and tests do. That script, the lead-branch clean-up and two options of the merge guard were made for one use and have no caller. Together about 480 lines.
+  what: |-
+    apps/server/src/domains/errands/triage.ts:188-228, apps/server/src/domains/errands/triage-replay.ts, scripts/errand-replay.ts, scripts/prune-lead-branches.ts, scripts/merge-guard.ts:135-161, apps/server/test/errands/{triage,macbook-self}.test.ts, scripts/test/merge-guard.test.ts, Makefile's help line.
+  change: |-
+    - Delete triage(), its replay module, the script and their tests. Rewrite the rule cases against the refuse functions and verbFor, which the server uses.
+    - Add the one missing test first: a member's turn-back declines the same need, a lead's close does not (errand-store.ts:322-325).
+    - Delete prune-lead-branches.ts, and --wait, --wait-minutes and awaitHead of the merge guard. Its two refusals say: wait, then run factory land again.
+  acceptance: |-
+    - rg "triage-replay|errand-replay|prune-lead-branches|wait-minutes" finds nothing outside docs/plan.
+    - Every refuse function still has a case for each rule it had; list them in the ship note. Lines removed.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    DECLINERS, verbRoute and the refusal texts. basalt-ui and iris have merge guards of their own.

@@ -1,0 +1,23 @@
+title: "Three settings that decide nothing go"
+kind: chore
+prio: 0
+after:
+  - sw-sf-slot-held
+  - sw-sf-digests
+  - sw-sf-log-noise
+facts:
+  why: |-
+    FACTORY_SLOT_EXTRA_LOAD is read by nothing since 20 November, yet the Console states "Extra slot below load 12" as a rule in force. FACTORY_STEP_REMOTE_TARGET and FACTORY_STEP_REMOTE_PROJECTS are the old form of FACTORY_STEP_HOSTS, which the live file sets, so they are ignored.
+  what: |-
+    apps/server/src/app/planning-settings.ts:27-36 and 92-217, apps/server/src/app/capacity-slots.ts:226 and 1251, apps/server/src/compose-planning.ts:181, apps/server/src/main.ts:587, packages/contract/src/read-models.ts:1915, apps/console/src/lib/throughput.ts:190, scripts/env-file.sh:20-33, docs/settings.md, apps/server/test/capacity/step-hosts.test.ts and the fixtures.
+  change: |-
+    - Delete the three keys, the fallback, the field in the contract and its line in the Console.
+    - In env-file.sh the names move from the allowed to the retired list, so a file that still has them starts. The nine names retired before go when no machine's file holds them.
+    - Run the generators of the settings pages.
+  acceptance: |-
+    - rg "SLOT_EXTRA_LOAD|STEP_REMOTE_(TARGET|PROJECTS)" finds only env-file.sh. The server starts with the live settings file. The step hosts are the same before and after (factory read capacity-loop).
+  decided: |-
+    - The line in the Console goes because it is false, not for its look: the sweep's.
+    - Read at 2b458f968 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    SlotFit.extraLoad, another value of nearly the same name.

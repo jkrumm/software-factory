@@ -1,0 +1,23 @@
+title: "A passing fault of GitHub or git is not taken for a final answer"
+kind: bug
+prio: 20
+facts:
+  why: |-
+    - A 403 for a rate limit is stored as "may not write": the comment is never posted and the GitHub issue never closed.
+    - A git config call that times out is read as "no github.com origin", and the repo's CI ledger is skipped for a day.
+    - The clean-up of a closed Issue's branch accepts any merged pull request of that name. Commits pushed after the merge are deleted with the branch.
+    - A checkout that cannot be fast-forwarded reports "Updating a..b"; git writes the reason to stderr, which is dropped.
+  what: |-
+    apps/server/src/adapters/intake/github.ts:740-770, apps/server/src/adapters/github/reader.ts:86, apps/server/src/adapters/git/branches.ts:58-119, apps/server/src/adapters/quality/git.ts:952, their tests.
+  change: |-
+    - accepted() looks at the rate limit headers first and throws an error that is tried again.
+    - slugOf answers timeout for a GitTimeout, refused only for a real refusal or another host.
+    - mergedPull compares the pull request's head with the branch tip: equal or an ancestor of it that is merged settles, anything else keeps the branch.
+    - The blocked detail carries the first lines of stderr.
+  acceptance: |-
+    Tests: a 403 with x-ratelimit-remaining 0 is posted on the next pass, a plain 403 is not; a timeout leaves the repo in the next ledger pass; a branch with a commit after its merged pull request stays, local and remote; the blocked detail names the file git names.
+  decided: |-
+    - When in doubt the branch stays: the sweep's.
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    The cleanup of dropped and cancelled Issues. The backlog sweep in the same file.

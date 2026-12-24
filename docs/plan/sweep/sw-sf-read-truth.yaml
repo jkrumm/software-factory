@@ -1,0 +1,27 @@
+title: "Six reads and rules answer right in their edge cases"
+kind: bug
+prio: 10
+facts:
+  why: |-
+    - The refusal "older than this Issue" matches no kind, so the friction figures count it as other. Its test pins an old wording.
+    - The overview counts Decisions that have not reached the owner.
+    - Titles lose words such as event_loop, and issue_id becomes "an Issue": the patterns take any word for an id.
+    - After a correction of a plan row the steward's judge still reads the old facts.
+    - A gh api call on branch rules that is split over lines is not seen as one.
+    - A new red that shows only make's own closing line is taken for an inherited one.
+  what: |-
+    apps/server/src/read/refusal-kind.ts:55, read/asks.ts:26, read/words.ts:15, read/plain.ts:40, read/case-file.ts:77-115, kernel/rule-write.ts:8, domains/quality/watch.ts:324, domains/checkpoints/spec-form.ts:19, packages/contract/src/not-before.ts:9, their tests.
+  change: |-
+    - Match "older than this attempt" and "older than this Issue" under the same kind.
+    - readAsks uses decisionAtOwner.
+    - An id needs a digit after its underscore.
+    - The case file also takes noted events of the factory that carry a sheet, honours what they replace and puts them before the filing text.
+    - A backslash at a line's end joins the lines before the rule looks.
+    - make's wrapper lines are left out of the comparison.
+    - A details tag in inline code is no block. 2026-02-30 is refused as a date.
+  acceptance: |-
+    One test a point with the input named above, red on today's master.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    The kinds' ids, the stored rows, what an Errand may do.

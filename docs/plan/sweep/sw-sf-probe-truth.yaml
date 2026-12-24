@@ -1,0 +1,25 @@
+title: "Hygiene probes say what they did not check"
+kind: bug
+prio: 10
+facts:
+  why: |-
+    - An image from another registry, or a tag without a version, counts as a failed look-up. The dependency key then stays unjudged for good, and its open Issue cannot heal.
+    - The advisory scan reads 5 bun.lock and 20 other lockfiles and then says "no advisories" for all.
+    - When GitHub does not answer, the stale probe reads squash-merged branches as fine and can heal an open finding.
+    - A bump whose push was too late is handed to a lead as a failed script.
+    - Versions old enough are counted as held back, and commits of basalt-config count as basalt-server's.
+  what: |-
+    apps/server/src/adapters/hygiene/probes/deps.ts:190-366, probes/advisories.ts:12, probes/stale.ts:204, fixes/deps.ts:271, fixes/plan.ts:12, hygiene/git.ts, apps/server/src/domains/hygiene/upgrades.ts:73, apps/server/src/adapters/basalt/sources.ts:261, their tests.
+  change: |-
+    - Docker references that Docker Hub cannot judge are left out of the look-up, and the detail gives their number. A network failure still leaves the key unjudged.
+    - A cut list of lockfiles is named in the detail and leaves its key unjudged. Spike folders are not scanned.
+    - A failed read of merged pull requests leaves stale:branches unjudged.
+    - A push refused because the branch moved is deferred, as plan.ts does; "[remote rejected]" stays a failure.
+    - One rule for held versions: the known release date decides; without one the mark does.
+    - The commit count of a shared library repo is limited to the library's own path.
+  acceptance: |-
+    One fixture for each point, red on today's master. No probe that is clean today turns unjudged on the factory's own repo.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    The caps themselves. The cooldown days. The cut at 40 dependencies: only plausible.

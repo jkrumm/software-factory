@@ -1,0 +1,18 @@
+title: "Alerts of repos deployed on the mini join the host's incident"
+kind: bug
+prio: 10
+facts:
+  why: |-
+    A project.yaml writes host: mini, the host list calls the machine macmini, and hostOfProject knows only the second name. When the mini is down, each of about 16 repos files an incident of its own instead of joining one.
+  what: |-
+    apps/server/src/domains/intake/rules.ts (hostOfProject), packages/contract/src/project-file.ts:99-107 and 1193, apps/server/test/intake/rules.test.ts.
+  change: |-
+    Read mini as macmini in hostOfProject. The two descriptions in the schema say so. Run the generators.
+  acceptance: |-
+    - Tests: alerts of two repos with host: mini join one incident; a repo with targets on two hosts joins none.
+    - `bun test --bail apps/server/test/intake/rules.test.ts` is green, with the new cases in it.
+  decided: |-
+    - It changes which alerts share an incident, as docs/operations.md describes it. The ship note names the first day's joins.
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    The run rules, which compare with "mini" on purpose.

@@ -1,0 +1,26 @@
+title: "claude-account stops warning about removed accounts and says when an id is unknown"
+kind: bug
+prio: 10
+after:
+  - sw-sf-accounts-lab
+facts:
+  why: |-
+    - health grades disabled accounts, so a removed one warns for ever.
+    - refresh --ids with an unknown id does nothing and exits 0.
+    - A wake notice that could not be sent is stamped as sent and kept back for 12 hours; the call has no time limit.
+    - status and GET /v1/accounts read and parse the whole sample log, about 14,900 lines, once for each account.
+    - The simulator counts one moved session again on every step it is blocked.
+  what: |-
+    packages/accounts/src/{health,cli,owner,history-store,read,sim}.ts, packages/accounts/test/{accounts,sim}.test.ts, packages/accounts/docs/accounts.md.
+  change: |-
+    - Skip rows with enabled false; a missing field is still graded.
+    - An unknown id throws; a disabled one is named on stderr and exits 0.
+    - Stamp only after exit 0, with a time limit on the call.
+    - Read the log once and group by account.
+    - Count a move once a wall; mark the figures in accounts.md as counted the old way.
+  acceptance: |-
+    One test a point. status --json is the same before and after for the live accounts; its time before and after.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    The picking rules. The order of random calls in the simulator.

@@ -9,7 +9,7 @@ facts:
   change: |-
     Source deploy.sh with stop_service, start_service, wait_healthy, tail_logs and mark_up replaced, and cover: the way back succeeds; it fails and the plist is removed; there is no earlier release; the live commit is deployed again; prune_releases keeps the live release and the last ones.
   acceptance: |-
-    - bun test on the new file is green, and each case turns red when the line it covers is removed (say which line in the ship note).
+    - `bun test --bail scripts/test/deploy-rollback.test.ts` is green, and each case turns red when the line it covers is removed (say which line in the ship note).
     - It reaches no real launchctl: HOME, FACTORY_ROOT and PLIST point to temporary paths, launchctl is a stub that fails the test when called.
   decided: |-
     - Few shell starts, one a case: the sweep's, for the host's load.

@@ -1,0 +1,18 @@
+title: "The read token hears no words of work repos in Issue cards and throughput rows"
+kind: bug
+prio: 20
+facts:
+  why: |-
+    The read token feeds other agents and models, and must hear nothing of work repos (NL18). An Issue card still carries the reason for its seat and its lane as written. The redacted throughput rows still name the peak step of a work repo with its branch and commit.
+  what: |-
+    apps/server/src/read/surface.ts:21, apps/server/src/read/throughput-redact.ts:192, apps/server/test/read/plain.test.ts, apps/server/test/read-models/throughput-tests.test.ts.
+  change: |-
+    - redactIssueCard sets seat.why and lane to null for a hidden card.
+    - redactThroughput sets slot.peakStep to null for a work repo.
+  acceptance: |-
+    - The fixtures hold a marked word in each of these fields, and the read token's answer does not contain it. The owner's, orchestrator's and leads' answers are unchanged.
+    - `bun test --bail apps/server/test/read/plain.test.ts apps/server/test/read-models/throughput-tests.test.ts` is green, with the new cases in it.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    The retro, KPI and needs answers: row sw-sf-work-names. Which caller may use which route.

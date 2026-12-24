@@ -1,0 +1,23 @@
+title: "Tests that cannot fail are repaired, and tests of old migrations go"
+kind: chore
+prio: 0
+facts:
+  why: |-
+    - The test for a forged frame message lacks a field, so the message is dropped before the check it is meant to prove.
+    - Three tests for long titles lengthen a read the Pulse does not draw.
+    - "The lock is gone" is asked of Bun.file().exists(), which is false for a held lock too.
+    - About 190 lines replay migrations that ran long ago and are never edited; two of the files start a database cluster of their own for it.
+    - Seven fake servers bind every address and are called on 127.0.0.1, a fault already fixed once (#884). Several files leave temporary folders behind.
+  what: |-
+    tests/e2e/{artifact,flow}.e2e.ts, tests/e2e/seed-history.ts, tests/scenarios/harness.ts, apps/door/test/door.test.ts, apps/cli/test/{deploy-lock,plan-tidy,plan-graph,slot-split,slot-placement,slot-hosts,step-returns}.test.ts, apps/server/test/{repo-names,postgres}.test.ts, apps/server/test/loops/{ledger,store,hygiene-store,declared}.test.ts, apps/server/test/read-models/{products,view-resolve,done}.test.ts.
+  change: |-
+    - Give the forged message its rect. Put the long titles into the reads the Pulse draws and assert that one is visible. Ask for the lock with lstat.
+    - Delete the tests that replay 0994, 1012, 1061, 1087 and 1140 over hand-made rows; repo-names.test.ts keeps its repoNameOf test and needs no cluster. Delete the copy of the loop intervals in declared.test.ts:13.
+    - hostname 127.0.0.1 for the seven servers; temporary folders are removed in afterAll; the door test takes its port from tests/support/ports.ts; the scenario world is cleaned up in a finally.
+  acceptance: |-
+    - For each repaired test: removing the guard it covers turns it red (say which line in the ship note).
+    - The migrator's own tests (lock, edited file, order, dry run) stay. The time of the server tests before and after.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    Copied fixtures and helpers across test files: not worth a row. Screenshot variants: with the CI plan.
