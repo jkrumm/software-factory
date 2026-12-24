@@ -819,7 +819,7 @@ async function slotRun(
       return 'home'
     }
     io.err(
-      `factory: running "${name}" on ${label} (memory ceiling ${(input.grant.memoryMib / 1024).toFixed(1)} GiB, lowest CPU priority)\n`,
+      `factory: running "${name}" on ${label} (memory ceiling ${(input.grant.memoryMib / 1024).toFixed(1)} GiB${io.env.FACTORY_SLOT_MEMORY_MIB ? ', FACTORY_SLOT_MEMORY_MIB sets the mini ceiling only' : ''}, lowest CPU priority)\n`,
     )
     runningRemote = true
     const code = await codeOf(input.cwd)
@@ -922,7 +922,11 @@ async function slotRun(
           name,
           make,
           cwd: input.cwd,
-          peakRssMib: result.peakRssMib,
+          // a kill at the ceiling samples below it: the ceiling is what the step is known to reach, so the next one is larger
+          peakRssMib:
+            !limited && !stopped && (result.oomKilled === true || exitCode === 137)
+              ? Math.max(result.peakRssMib ?? 0, input.grant.memoryMib)
+              : result.peakRssMib,
           cpuSeconds: result.cpuSeconds,
           durationMs: Date.now() - startedAt,
           waitMs: input.waitedMs,

@@ -14,7 +14,7 @@ import {
 } from '../../src/domains/capacity/host.ts'
 import { hostRule, planningSettings } from '../../src/app/planning-settings.ts'
 import { laneRoom } from '../../src/domains/capacity/lanes.ts'
-import { growthMib, heldNeeds, isParked, learnedPeakMib } from '../../src/domains/capacity/costs.ts'
+import { growthMib, heldNeeds, isParked, learnedPeakMib, measuringPeaks } from '../../src/domains/capacity/costs.ts'
 import {
   FRESH_STEP_MS,
   isShortStep,
@@ -1296,6 +1296,18 @@ describe('test slots', () => {
       expect(learnedPeakMib([100, 100, 100, 100, 100, 100, 100, 100, 5000])).toBe(100)
       expect(learnedPeakMib([7600, 5500, 5600, 5500, 5400])).toBe(5600)
       expect(learnedPeakMib([5400, 5500, 5600, 5500, 5500, 5500, 7600, 7600])).toBe(7600)
+    })
+
+    test('a failed run that stopped early does not lower the learned peak, one that peaked higher counts', () => {
+      const green = (peakRssMib: number) => ({ peakRssMib, ok: true })
+      const red = (peakRssMib: number) => ({ peakRssMib, ok: false })
+      const early = [505, 2, 395, 484, 3, 152, 6].map(red)
+      expect(learnedPeakMib(measuringPeaks([...early, green(1780)]))).toBe(1780)
+      expect(learnedPeakMib(measuringPeaks(early))).toBeNull()
+      expect(learnedPeakMib(measuringPeaks([red(2062), green(1780)]))).toBe(2062)
+      expect(learnedPeakMib(measuringPeaks([red(5000)]))).toBe(5000)
+      // a first run killed at the 2 GiB floor, recorded as its ceiling
+      expect(learnedPeakMib(measuringPeaks([red(2048), ...early]))).toBe(2048)
     })
 
     test('growth is what each holder is learned to reach less what it holds, never negative', () => {

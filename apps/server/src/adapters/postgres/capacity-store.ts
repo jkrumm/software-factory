@@ -6,6 +6,7 @@ import { AwayRecord, drainLapsed } from '@software-factory/contract'
 import type { AccountReading } from '../../domains/capacity/accounts.ts'
 import { type Away, type AwayLog, awayFromRecord, awayToRecord } from '../../domains/capacity/away.ts'
 import type { Claim } from '../../domains/capacity/claims.ts'
+import type { PeakRun } from '../../domains/capacity/costs.ts'
 import { BASELINE_WINDOW_MS } from '../../kernel/remote-pressure.ts'
 import type { Assignment, CapacityStore, HostSampleFact, WorktreeSizes } from '../../domains/capacity/ports.ts'
 import type { AimState, LeadAim } from '../../domains/capacity/slot-aim.ts'
@@ -137,11 +138,12 @@ const SlotHoldDbRow = z.object({
 const RunRow = z.object({
   at: z.date(),
   peak_rss_mib: z.number().int().nullable(),
+  ok: z.boolean(),
   cpu_seconds: z.number().nullable(),
   duration_ms: z.coerce.number(),
   host: z.string().nullable(),
 })
-const ProjectPeakRow = z.object({ step: z.string(), peak_rss_mib: z.number().int().nullable() })
+const ProjectPeakRow = z.object({ step: z.string(), peak_rss_mib: z.number().int().nullable(), ok: z.boolean() })
 const HostFactRow = z.object({
   at: z.date(),
   load: z.number().nullable(),
@@ -682,11 +684,13 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     async recentRuns(name, limit, swapoutCeilingMb) {
       // A run that ended while the host was under pressure (level above normal, or swapout above the ceiling in a sample
       // within 90 s of its end) measured a thrashing host, not the step.
-      // `limit` newest runs per host, so the VPS's few runs are not crowded out by the mini's many. The mini's pressure
+      // `limit` newest green and `limit` newest failed runs per host, so the VPS's few runs are not crowded out by the mini's
+      // many, nor a step's green runs by a lead's string of reds (`measuringPeaks`). The mini's pressure
       // samples say nothing of a run on the VPS, so they filter only the mini's runs.
       const rows: unknown[] = await tx`
-        SELECT at, peak_rss_mib, cpu_seconds, duration_ms, host FROM (
-          SELECT c.*, row_number() OVER (PARTITION BY coalesce(c.host, 'mini') ORDER BY c.at DESC, c.id DESC) AS rn
+        SELECT at, peak_rss_mib, cpu_seconds, duration_ms, host, coalesce(exit_code = 0, false) AS ok FROM (
+          SELECT c.*, row_number() OVER (PARTITION BY coalesce(c.host, 'mini'), coalesce(c.exit_code = 0, false)
+                                         ORDER BY c.at DESC, c.id DESC) AS rn
           FROM factory.step_costs c
           WHERE name = ${name}
             AND (coalesce(c.host, 'mini') <> 'mini' OR NOT EXISTS (
@@ -699,6 +703,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         const row = RunRow.parse(raw)
         return {
           peakRssMib: row.peak_rss_mib,
+          ok: row.ok,
           cores: row.cpu_seconds === null || row.duration_ms <= 0 ? null : row.cpu_seconds / (row.duration_ms / 1000),
           durationMs: row.duration_ms,
           host: row.host ?? 'mini',
@@ -872,9 +877,11 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async projectPeaks(repo, project, since, limit, swapoutCeilingMb) {
       const rows: unknown[] = await tx`
-        SELECT step, peak_rss_mib FROM (
-          SELECT regexp_replace(c.name, '^factory-[0-9]+-[0-9]+ ', ${`${project} `}) AS step, c.peak_rss_mib,
-                 row_number() OVER (PARTITION BY regexp_replace(c.name, '^factory-[0-9]+-[0-9]+ ', ${`${project} `})
+        SELECT step, peak_rss_mib, ok FROM (
+          SELECT c.at, c.id, regexp_replace(c.name, '^factory-[0-9]+-[0-9]+ ', ${`${project} `}) AS step, c.peak_rss_mib,
+                 coalesce(c.exit_code = 0, false) AS ok,
+                 row_number() OVER (PARTITION BY regexp_replace(c.name, '^factory-[0-9]+-[0-9]+ ', ${`${project} `}),
+                                                 coalesce(c.exit_code = 0, false)
                                     ORDER BY c.at DESC, c.id DESC) AS rn
           FROM factory.step_costs c
           WHERE c.repo = ${repo} AND c.at >= ${since}
@@ -882,11 +889,12 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
               SELECT 1 FROM factory.host_samples h
               WHERE h.at BETWEEN c.at - interval '90 seconds' AND c.at + interval '90 seconds'
                 AND (h.pressure_level > 1 OR h.swapout_mb_per_300s > ${swapoutCeilingMb}))
-        ) newest WHERE rn <= ${limit}`
-      const peaks = new Map<string, (number | null)[]>()
+        ) newest WHERE rn <= ${limit}
+        ORDER BY at DESC, id DESC`
+      const peaks = new Map<string, PeakRun[]>()
       for (const raw of rows) {
         const row = ProjectPeakRow.parse(raw)
-        peaks.set(row.step, [...(peaks.get(row.step) ?? []), row.peak_rss_mib])
+        peaks.set(row.step, [...(peaks.get(row.step) ?? []), { peakRssMib: row.peak_rss_mib, ok: row.ok }])
       }
       return peaks
     },

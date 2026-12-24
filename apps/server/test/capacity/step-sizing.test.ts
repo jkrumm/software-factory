@@ -9,6 +9,7 @@ import {
   stepNameOf,
   stepPrior,
 } from '../../src/domains/capacity/costs.ts'
+import { ok } from '../../src/kernel/result.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
 
 const AT = new Date('2026-11-14T12:00:00Z')
@@ -171,6 +172,21 @@ describe('a step is sized from its project', () => {
   })
 
   const worktreeStep = (id = 'c') => touchSlot(deps(), { id, name: 'factory-1-1 unit', cwd: WORKTREE })
+
+  test("the project's peaks come newest first, green and failed runs together", async () => {
+    const run = (minutesAgo: number, peak: number, exitCode: number) => world.db.sql`
+      INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code)
+      VALUES (${new Date(AT.getTime() - minutesAgo * 60_000)}, 'p unit', '/src/p', ${peak}, 1, 1000, 0, ${exitCode})`
+    await run(30, 100, 2)
+    await run(20, 200, 0)
+    await run(10, 300, 2)
+    const peaks = value(
+      await world.deps.uow.run(async ({ capacity }) =>
+        ok(await capacity.projectPeaks('/src/p', 'p', new Date(0), 8, 2048)),
+      ),
+    )
+    expect(peaks.get('p unit')?.map((r) => r.peakRssMib)).toEqual([300, 200, 100])
+  })
 
   test("a worktree's step is granted beyond the base on its project's learned peak", async () => {
     await learn('p unit', 1000)

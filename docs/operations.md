@@ -324,7 +324,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   revision (`STEP_IMAGE_REVISION`, contract) with shellcheck and Node pinned to the mini's versions (`SHELLCHECK`, `NODE`), since another version, or bun standing in for Node, gives another verdict. A user whose uid the image lacks gets a passwd entry mounted over the image's (`initdb` needs one). Install runs with network
   and the whole step directory mounted once, so bun hardlinks from the cache into `node_modules` (`installMounts`; not on a
   host with `volumes`), the step
-  without, under a memory ceiling of 1.5 times the learned peak. The time of each run whose cost is reported (not a lost run or a placement fault) is stored by part
+  without, under a memory ceiling of 1.5 times the learned peak (at least 2 GiB). The peak is learned from runs that exited 0; a failed run stopped early and counts only where it reached them, or 2 GiB with no green run (`measuringPeaks`; a kill at a step host's ceiling is recorded as the ceiling). The time of each run whose cost is reported (not a lost run or a placement fault) is stored by part
   (`step_costs.phases`, `StepPhases` in the contract): snapshot, host made ready, push, checkout of the slot's copy (and
   whether it was new, cleared for another platform or kept), the volumes' setup (only on a host with `volumes`), install, the step's container, results read back.
   `factory read capacity-loop` shows each host's median overhead against the same step's mini run and the parts by total.
