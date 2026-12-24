@@ -21,6 +21,7 @@ import {
   parsePhases,
   parseStats,
   parseWrote,
+  prepareScript,
   remoteScript,
   shq,
   snapshot,
@@ -84,6 +85,25 @@ describe('the step on the step host', () => {
     expect(typed).not.toContain("'UI_SWEEP=0'")
     // a variable the command does not type still reaches make as an assignment of the caller's value
     expect(make(['make', 'test'])).toContain("'make' 'test' 'UI_SWEEP=0'")
+  })
+
+  test("the step host's bare repository never packs itself: a pack removed under a running step reads as an error", () => {
+    const home = mkdtempSync(join(tmpdir(), 'factory-prepare-'))
+    try {
+      mkdirSync(join(home, 'bin'))
+      writeFileSync(join(home, 'bin/docker'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+      const line = prepareScript({ grant: grant(), tag: 'factory-step:bun-1.4.3', bun: '1.4.3' })
+      const env = { ...process.env, HOME: home, PATH: `${join(home, 'bin')}:${process.env.PATH}` }
+      // twice: an existing repository is left as it is
+      for (let n = 0; n < 2; n += 1) expect(Bun.spawnSync(['sh', '-c', line], { env }).exitCode).toBe(0)
+      const set = (key: string) =>
+        Bun.spawnSync(['git', '-C', join(home, 'factory-steps/p.git'), 'config', '--local', key])
+          .stdout.toString()
+          .trim()
+      expect(['receive.autogc', 'gc.auto', 'maintenance.auto'].map(set)).toEqual(['false', '0', 'false'])
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 
   test('a reused worktree drops its ignored files except node_modules', () => {
