@@ -10,6 +10,7 @@ import { paneControls } from '@/components/artifact-panes'
 import { Section } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Button, Pressable } from 'basalt-ui/ui/button'
+import { Photo } from 'basalt-ui/ui/photo'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Textarea } from 'basalt-ui/ui/textarea'
 import {
@@ -40,24 +41,14 @@ export interface Focus extends PaintAnchor {
 
 /** What a comment on a picture quotes: the picture's thumbnail (where the page can show it), its label and its place. */
 function ImageQuote({ image, thumbnail }: { image: NonNullable<ReviewItem['image']>; thumbnail?: string }) {
-  const [failed, setFailed] = useState(false)
-  const frame = 'h-12 w-18 shrink-0 rounded-sm border border-border'
   return (
     <span className={cn('flex items-center gap-2.5 rounded-md p-1.5 text-xs text-muted-foreground', TONE_TINT.neutral)}>
-      {thumbnail && !failed ? (
-        <img
-          src={thumbnail}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-          className={cn(frame, 'bg-background object-cover')}
-        />
-      ) : (
-        <span aria-hidden="true" className={cn(frame, 'flex items-center justify-center bg-background')}>
-          <ImageIcon className="size-5" />
-        </span>
-      )}
+      <Photo
+        src={thumbnail}
+        alt=""
+        className="h-12 w-18 shrink-0"
+        fallback={<ImageIcon aria-hidden="true" className="size-5" />}
+      />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="line-clamp-2">{image.label || `Image ${image.occurrence + 1}`}</span>
         <span className="font-mono text-micro">
