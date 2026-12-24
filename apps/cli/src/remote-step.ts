@@ -1187,7 +1187,8 @@ export async function pushSnapshot(input: {
       env: { ...input.env, LC_ALL: 'C', GIT_SSH_COMMAND: input.ssh.map(shq).join(' ') },
     })
   const first = await push()
-  if (first.code === 0) return first
+  // 1 is git's refused ref; a lost connection exits 128 and is the caller's to judge at once
+  if (first.code !== 1) return first
   await Bun.sleep(1000)
   return push()
 }

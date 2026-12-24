@@ -1166,7 +1166,7 @@ async function slotRun(
     }
     let outcome = await take()
     // a redirect of the whole command would have every part write the same file: such a step runs whole
-    if (outcome === 'granted' && part === undefined && split > 1 && redirect === null && kept === null) {
+    if (outcome === 'granted' && part === undefined && split > 1 && redirect === null && kept === null && !installs) {
       const places = await placesOf()
       // a single place: the step runs whole in it
       if (places.length > 1) {
