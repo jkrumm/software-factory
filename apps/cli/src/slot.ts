@@ -853,7 +853,10 @@ async function slotRun(
   let cancelled = false
   // the command has ended: what it ended with is this part's own, and a late signal changes nothing
   let commandOver = false
+  // the parent says it once: kept even where the finished run keeps its own end, so no further command is started
+  let siblingRed = false
   const onSiblingRed = (): void => {
+    siblingRed = true
     if (commandOver || (child !== undefined && (child.exitCode !== null || child.signalCode !== null))) return
     cancelled = true
     input.onCancelled?.()
@@ -1235,7 +1238,11 @@ async function slotRun(
       grantedRunMs = undefined
       notOn.push(host)
       lineSince = Date.now()
-      // back in the line: the next run is a command of its own
+      // back in the line: the next run is a command of its own, none after another part was red
+      if (siblingRed) {
+        input.onCancelled?.()
+        return 0
+      }
       commandOver = false
       outcome = await take()
     }
@@ -1449,11 +1456,12 @@ async function slotRun(
     return exitCode
   } finally {
     for (const signal of signals) process.off(signal, onSignal)
-    process.off(SIBLING_RED, onSiblingRed)
     if (junitDir !== undefined) await rm(junitDir, { recursive: true, force: true }).catch(() => undefined)
     local.release()
     lane.release()
     await release()
+    // to the end: without it a sibling red would kill a finished part and take its exit code with it
+    process.off(SIBLING_RED, onSiblingRed)
   }
 }
 
