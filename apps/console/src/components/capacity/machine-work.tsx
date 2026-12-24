@@ -2,7 +2,6 @@ import type { MachinesModel, MachineUseModel } from '@software-factory/contract'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { BarList, RowList } from 'basalt-ui/cards'
 import { BandStrip, Bars, ChartCard } from 'basalt-ui/charts'
-import { cn } from 'basalt-ui/core/cn'
 import { Facts } from 'basalt-ui/page'
 import { Fold } from '@/components/kit'
 import { SERIES } from '@/components/kit/series'
@@ -63,9 +62,8 @@ const presenceStates = (color: ReturnType<typeof machineColor>) =>
     { key: 'unrecorded', label: 'Not recorded', color: SERIES.blank },
   ] as const
 
-/** The chart's fixed y gutter, px, and the padding that starts the strips where its plot does: the gutter less the 4 px a strip keeps of its own. */
+/** The y gutter of the chart and its strips, px, so both plots start on one column. */
 const Y_GUTTER = 48
-const STRIP_INSET = 'pl-11'
 const STRIP_HEIGHT = 28
 
 /** How it moved: the CPU hours of every machine stacked over the window, and under them when each other one was away. */
@@ -110,12 +108,13 @@ export function WorkOverTime({ machines, use }: { machines: UseQueryResult<Machi
                 name === 'mini' ? null : (
                   <div key={name} data-testid={`away-${name}`} className="grid min-w-0 shrink-0 gap-1">
                     <span className="text-sm text-muted-foreground">{word(name)}: when it took steps</span>
-                    <div className={cn(STRIP_INSET, 'strip-crisp')}>
+                    <div className="strip-crisp">
                       <BandStrip
                         label={`When ${word(name)} took steps or was away`}
                         height={STRIP_HEIGHT}
                         data={pointsOf(model)}
                         x={{ ...x, ticks: [] }}
+                        y={{ gutter: Y_GUTTER }}
                         states={presenceStates(machineColor(i))}
                         absentState="unrecorded"
                         tooltip={false}

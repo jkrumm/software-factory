@@ -53,6 +53,7 @@
         "CountBadge": "div",
         "DatePicker": "div",
         "DateRangePicker": "div",
+        "DateTimePicker": "div",
         "DeltaBadge": "div",
         "DialogClose": "DialogClose",
         "DialogContent": "dialog",
