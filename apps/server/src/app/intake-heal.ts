@@ -7,6 +7,7 @@ import { ok, type Result } from '../kernel/result.ts'
 import { type IntakeError, type Out, type IntakeDeps } from './intake-kit.ts'
 import { type Alerts } from './intake-alerts.ts'
 import { createEvidence } from './intake-evidence.ts'
+import { type Notices } from './intake-notice.ts'
 import { type Routes } from './intake-routes.ts'
 import { type Quarantine } from './intake-quarantine.ts'
 
@@ -20,7 +21,13 @@ const TAIL = 500
 const SUFFIX = /\s+[-–—]\s+(push|door)$/i
 
 /** The heal pass: a due `down` runs its runbook or files, an unrouted monitor that stayed down is placed or filed once. */
-export function createHeal(d: { deps: IntakeDeps; alerts: Alerts; routes: Routes; quarantine: Quarantine }) {
+export function createHeal(d: {
+  deps: IntakeDeps
+  alerts: Alerts
+  routes: Routes
+  quarantine: Quarantine
+  notices: Notices
+}) {
   const { deps } = d
   const { uow, clock, settings } = d.deps
   const { downIn, causeOwner } = d.alerts
@@ -183,6 +190,8 @@ export function createHeal(d: { deps: IntakeDeps; alerts: Alerts; routes: Routes
 
   /** The heal pass: due `down`s run their runbook or file; an unrouted monitor that stayed down is filed once. */
   async function heal(): Promise<Result<void, IntakeError>> {
+    const cleared = await d.notices.clearNotices()
+    if (!cleared.ok) return cleared
     const topology = await deps.topology.load()
     if (!topology.ok) return topology
     const due = await uow.run(async (s) => ok(await s.intake.duePending(clock.now(), HEAL_BATCH)))

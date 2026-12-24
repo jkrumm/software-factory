@@ -44,11 +44,12 @@ export function doorLineId(text: string): string {
 }
 
 /**
- * Whether the line's cause already has its work or its question: an unrouted monitor the factory filed as an Issue or holds
- * for the owner (`unroutedLines`). The line stands while the monitor is down, and no second Issue is filed from it.
+ * Whether the line's cause already has its work or its answer: an unrouted monitor the factory filed as an Issue, told the
+ * owner of, holds for the screen or dismissed (`unroutedLines`). The line stands while the monitor is down, and no second Issue is filed from it.
  */
 export const alreadyOwned = (line: Pick<ReadHealthLine, 'kind' | 'text'>): boolean =>
-  line.kind === 'door' && /^monitor .+ with no route, (?:filed as issue_\d+|held for the owner)$/.test(line.text)
+  line.kind === 'door' &&
+  /^monitor .+ with no route, (?:filed as issue_\d+|told the owner|held for the screen|dismissed)$/.test(line.text)
 
 const DOOR_UNREADABLE = "The door's lines could not be read"
 

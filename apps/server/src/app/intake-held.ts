@@ -16,17 +16,19 @@ import {
   triaged,
   type IntakeDeps,
 } from './intake-kit.ts'
+import { type Notices } from './intake-notice.ts'
 import { type Routes } from './intake-routes.ts'
 
 /** Who promotes or dismisses a quarantined signal: the owner, his delegate agent (recorded as itself) or the screen. */
 export type Releaser = 'owner' | 'orchestrator' | 'owner:hermes' | 'screen'
 
 /** A quarantined signal the owner, his orchestrator or the Judge promotes to an Issue or dismisses. */
-export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger }) {
+export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger; notices: Notices }) {
   const { deps } = d
   const { uow, clock } = d.deps
   const { routeIn } = d.routes
   const { note } = d.ledger
+  const { stillDown, tellIn } = d.notices
 
   /** `steer`: what the lead of the new Issue is told first (a note from the factory). */
   async function promote(id: string, body: PromoteRequest, by: Releaser = 'owner', steer?: string): Out<Triaged> {
@@ -152,6 +154,31 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
   }
 
   /**
+   * The Judge would turn a quarantined signal away. One that stands for a monitor with no route that is still down is not
+   * ended by that: it stays held and the owner is told once, else nobody hears of the monitor. Any other is dismissed.
+   */
+  async function turnAway(
+    id: string,
+    body: DismissRequest,
+    by: Releaser = 'screen',
+  ): Out<{ signal: string; state: 'dismissed' | 'told' }> {
+    const told = await uow.run(async (s): Out<boolean> => {
+      await s.intake.lock(`dismiss:${id}`)
+      const current = await s.intake.signal(id)
+      if (!current) return refuse('not_found', `no signal ${id}`)
+      if (current.state !== 'held') return refuse('not_held', `signal ${id} is ${current.state}`)
+      const down = await stillDown(s, current)
+      if (!down) return ok(false)
+      await s.intake.lock(`subject:${down.source}:${down.monitor}`)
+      await tellIn(s, id, down)
+      return ok(true)
+    })
+    if (!told.ok) return told
+    if (told.value) return ok({ signal: id, state: 'told' })
+    return dismiss(id, body, by)
+  }
+
+  /**
    * A quarantined signal that repeats an open Issue the Judge was shown becomes a note on it (fenced data) and is stored as
    * amended; the Issue carries its fingerprint from then on. An Issue that closed meanwhile has nothing to note: the signal is
    * dismissed with that reason.
@@ -200,5 +227,5 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
     return uow.run(async (s) => ok(await s.intake.signals(state, 200)))
   }
 
-  return { promote, dismiss, join, list }
+  return { promote, dismiss, turnAway, join, list }
 }

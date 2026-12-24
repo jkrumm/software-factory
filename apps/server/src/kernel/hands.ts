@@ -2,6 +2,9 @@
 export const HOSTS = ['macbook', 'iphone', 'portal', 'any'] as const
 export type Host = (typeof HOSTS)[number]
 
+/** The source of the Errand that tells the owner a monitor with no route is down: the monitor's `up` closes it, no look does. */
+export const MONITOR_NOTICE_SOURCE = 'factory-intake'
+
 /** What an Errand needs from the owner (`domains/errands/need.ts` says which words decide it). */
 export const NEEDS = ['secret', 'hands', 'approval', 'place'] as const
 export type Need = (typeof NEEDS)[number]

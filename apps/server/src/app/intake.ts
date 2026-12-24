@@ -2,6 +2,7 @@ import { createAlerts } from './intake-alerts.ts'
 import { createEntry } from './intake-entry.ts'
 import { createHeld } from './intake-held.ts'
 import { createLedger, type IntakeDeps } from './intake-kit.ts'
+import { createNotices } from './intake-notice.ts'
 import { createPollers } from './intake-pollers.ts'
 import { createQuarantine } from './intake-quarantine.ts'
 import { createReceive } from './intake-receive.ts'
@@ -23,9 +24,10 @@ export function createIntake(deps: IntakeDeps) {
   const quarantine = createQuarantine({ deps, ledger })
   const receive = createReceive({ deps, alerts, signals, quarantine })
   const routes = createRoutes({ deps, alerts })
-  const held = createHeld({ deps, routes, ledger })
+  const notices = createNotices({ deps })
+  const held = createHeld({ deps, routes, ledger, notices })
   const entry = createEntry({ deps, receive })
-  const heal = createHeal({ deps, alerts, routes, quarantine })
+  const heal = createHeal({ deps, alerts, routes, quarantine, notices })
   const pollers = createPollers({ deps, receive })
 
   return {
@@ -35,6 +37,7 @@ export function createIntake(deps: IntakeDeps) {
     feedback: entry.feedback,
     promote: held.promote,
     dismiss: held.dismiss,
+    turnAway: held.turnAway,
     join: held.join,
     list: held.list,
     doorReport: entry.doorReport,

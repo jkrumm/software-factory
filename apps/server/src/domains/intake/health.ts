@@ -37,7 +37,13 @@ const since = (ms: number): string =>
   ms < 2 * 3_600_000 ? `${Math.floor(ms / 60_000)} min` : `${Math.round(ms / 360_000) / 10} h`
 
 /** A monitor that is down past the grace with no route, as a line: it is there while the monitor is down and gone at its `up` or a route. */
-export function unroutedLines(rows: readonly UnroutedRow[], now: Date, graceMs: number): string[] {
+export function unroutedLines(
+  rows: readonly UnroutedRow[],
+  now: Date,
+  graceMs: number,
+  /** what became of a held one, by `source/monitor`: the owner was told, or its signal was dismissed */
+  answered: ReadonlyMap<string, 'told' | 'dismissed'> = new Map(),
+): string[] {
   return rows
     .filter(
       (row) =>
@@ -45,7 +51,12 @@ export function unroutedLines(rows: readonly UnroutedRow[], now: Date, graceMs: 
     )
     .map((row) => {
       const name = row.monitor.length > 80 ? `${row.monitor.slice(0, 79)}…` : row.monitor
-      const state = row.filedIssue ? `filed as ${row.filedIssue}` : row.filedAt ? 'held for the owner' : 'to be filed'
+      const answer = answered.get(`${row.source}/${row.monitor}`)
+      const state = row.filedIssue
+        ? `filed as ${row.filedIssue}`
+        : answer === 'told'
+          ? 'told the owner'
+          : (answer ?? (row.filedAt ? 'held for the screen' : 'to be filed'))
       return `monitor ${row.source}/${name} down ${since(now.getTime() - (row.downSince as Date).getTime())} with no route, ${state}`
     })
 }

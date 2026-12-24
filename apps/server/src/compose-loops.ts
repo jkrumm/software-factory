@@ -464,7 +464,7 @@ export function composeLoops(ctx: LoopContext) {
       openIssues: postgresOpenIssues(sql),
       projects: planning.signals,
       promote: intake.api.promote,
-      dismiss: intake.api.dismiss,
+      dismiss: intake.api.turnAway,
       join: intake.api.join,
     }),
     fixCausesLoop(wiring(FIX_CAUSES_LOOP), {

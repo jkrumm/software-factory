@@ -10,6 +10,7 @@ import type {
   PendingRow,
   SignalRow,
   SubjectRow,
+  MonitorNotice,
   UnroutedRow,
   WritebackRow,
 } from '../../domains/intake/ports.ts'
@@ -214,6 +215,7 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
       const rows: Row[] = await tx`
         SELECT * FROM factory.intake_signals
         WHERE state = 'held' AND (screen_retry_at IS NULL OR screen_retry_at <= ${now})
+          AND NOT EXISTS (SELECT 1 FROM factory.intake_monitor_notices n WHERE n.signal_id = intake_signals.id)
         ORDER BY received_at, id LIMIT ${limit}`
       return rows.map(signalOf)
     },
@@ -497,6 +499,29 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
       await tx`
         UPDATE factory.intake_door_unrouted SET filed_at = ${now}, filed_issue = ${issueId}
         WHERE source = ${source} AND monitor = ${monitor} AND last_event = ${event}`
+    },
+
+    async notices() {
+      const rows: Row[] = await tx`SELECT * FROM factory.intake_monitor_notices ORDER BY source, monitor`
+      return rows.map((row): MonitorNotice => ({
+        source: text(row.source),
+        monitor: text(row.monitor),
+        errandId: text(row.errand_id),
+        signalId: text(row.signal_id),
+        downSince: date(row.down_since),
+      }))
+    },
+
+    async putNotice(notice) {
+      await tx`
+        INSERT INTO factory.intake_monitor_notices (source, monitor, errand_id, signal_id, down_since)
+        VALUES (${notice.source}, ${notice.monitor}, ${notice.errandId}, ${notice.signalId}, ${notice.downSince})
+        ON CONFLICT (source, monitor) DO UPDATE
+          SET errand_id = EXCLUDED.errand_id, signal_id = EXCLUDED.signal_id, down_since = EXCLUDED.down_since`
+    },
+
+    async removeNotice(source, monitor) {
+      await tx`DELETE FROM factory.intake_monitor_notices WHERE source = ${source} AND monitor = ${monitor}`
     },
 
     async markUnroutedHeld(source, monitor, event, now) {

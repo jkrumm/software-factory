@@ -22,7 +22,8 @@ export interface ScreenDeps {
   }
   /** intake's own use cases: they open their transactions and look at the signal's state again */
   promote: Intake['promote']
-  dismiss: Intake['dismiss']
+  /** a dismissal, or the one notice to the owner about a monitor still down with no route */
+  dismiss: Intake['turnAway']
   /** a duplicate of an open Issue becomes a note on it */
   join: Intake['join']
 }
@@ -31,6 +32,8 @@ export interface ScreenPass {
   looked: number
   promoted: number
   dismissed: number
+  /** a monitor down with no route: the owner was told instead of a dismissal */
+  told: number
   /** a duplicate that became a note on the open Issue */
   joined: number
   /** the owner acted first */
@@ -126,6 +129,7 @@ async function screenOne(deps: ScreenDeps, row: SignalRow, names: string[], pass
     if (checked.action === 'promote') pass.promoted++
     // a duplicate whose Issue closed meanwhile was dismissed by the join, not noted
     else if (checked.action === 'join' && 'outcome' in acted.value && acted.value.outcome === 'amended') pass.joined++
+    else if ('state' in acted.value && acted.value.state === 'told') pass.told++
     else pass.dismissed++
     return
   }
@@ -181,6 +185,7 @@ export async function screenPass(deps: ScreenDeps): Out<ScreenPass> {
     looked: 0,
     promoted: 0,
     dismissed: 0,
+    told: 0,
     joined: 0,
     notHeld: 0,
     failed: 0,
@@ -208,7 +213,7 @@ export function screenSummary(pass: ScreenPass): string {
       : ''
     return `released ${pass.promoted} lead finding(s) quarantined for a work repo${problems}`
   }
-  const done = `looked at ${pass.looked} held; promoted ${pass.promoted}, joined ${pass.joined}, dismissed ${pass.dismissed}, owner first ${pass.notHeld}`
+  const done = `looked at ${pass.looked} held; promoted ${pass.promoted}, joined ${pass.joined}, dismissed ${pass.dismissed}, told ${pass.told}, owner first ${pass.notHeld}`
   if (pass.failed === pass.looked) {
     const what = pass.actFailed === pass.failed ? 'acting failed' : 'screen workflow unavailable'
     return `${what}: ${pass.failed} call(s) failed${pass.problems[0] ? ` (${pass.problems[0]})` : ''}`

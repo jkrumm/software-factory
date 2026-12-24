@@ -126,6 +126,9 @@ triage outcome (`docs/language.md`).
 - **App feedback** (`POST /feedback/<app>`) is trust `outside`; its fingerprint is the repo or app and the title, never version or route.
 - **No route**: a monitor with no route is placed by the heal pass (`domains/intake/place.ts`). Down past 10 min and unplaced, it is
   filed in `FACTORY_HOME_REPO` when set, else held after 6 h (`unroutedHeldMs`).
+  A screen that can neither place nor join it does not dismiss it while it is down: the owner gets one Errand per outage
+  (`app/intake-notice.ts`), which the monitor's `up` or a route closes. A monitor deleted from the source while down sends
+  no `up`, so its Errand and `/health` line stay.
 - **Backlog.** `FACTORY_GITHUB_BACKLOG=1` files every open issue of each polled project on the first pass after a start; unset it after
   (`docs/settings.md`).
 - **Who may file where** (`domains/intake/rules.ts`): a work repo hears the owner (NL18) and the lead of an Issue of any project, who
