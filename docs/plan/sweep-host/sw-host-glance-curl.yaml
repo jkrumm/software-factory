@@ -9,7 +9,7 @@ facts:
   what: |-
     integrations/herdr/jk-glance/main.js:26-38 (SECRETS, READS, CMD, FLOW_CMD) and the file's header, integrations/herdr/README.md:86, integrations/herdr/jk-glance.test.ts. The listener: apps/server/src/api/console.ts:98-126.
   change: |-
-    - One curl on the mini with the loopback URLs of needs, overview, the issue list (state=all, limit=40), sessions (live=1) and machine; a second one for flow every 60 s. Keep the line @@ between the parts. The port is FACTORY_CONSOLE_PORT, default 7795.
+    - One `curl -s --max-time 10` on the mini with the loopback URLs of needs, overview, the issue list (state=all, limit=40), sessions (live=1) and machine; a second one for flow every 60 s. Exactly one line @@ stands between two parts, and the Console's URL stays the sixth. The port is FACTORY_CONSOLE_PORT, read from ~/.config/factory/env as FACTORY_CONSOLE_URL is (the shell does not export it), default 7795. Without the time limit a server that accepts and does not answer stops the poll: main.js clears `polling` only when the call returns.
     - secrets-run and the CLI leave both commands; no token is read any more.
   acceptance: |-
     - Each of the six bodies has the fields the parsers read, compared once with the CLI's output; the comparison is in the ship note.

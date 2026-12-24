@@ -9,13 +9,13 @@ facts:
     Makefile (check-fast, check-static-steps), project.yaml (steps.static), AGENTS.md "Validate and ship". The pattern exists in dotfiles: its Linux step asks with --off-mini and runs at home on exit 75.
   change: |-
     - Measure first, on a quiet mini: CPU seconds and wall time of `make check-static-steps`, three runs. Under 20 CPU seconds: change nothing, put the figure in the close note and close.
-    - Else check-fast asks `factory slot run --off-mini --name "software-factory static" -- make check-static`. Exit 75 (no host judged it) runs check-static-steps at home at once, as today.
-    - Run it beside the check-fast step, not before it, so a slower host does not make the check longer. A red of either is printed under its own heading and ends the other.
+    - Else check-fast asks `FACTORY_SLOT_WAIT_MS=0 factory slot run --off-mini --name "software-factory static" -- make check-static`. Without the zero wait --off-mini stands in line up to 45 minutes for a busy host (slot.ts:287-342). Exit 75 (no host took or judged it) runs check-static-steps at home at once, as today.
+    - Run it before the check-fast step, as check-static-steps runs today, not beside it: both steps use the worktree's one warm box (boxName in apps/cli/src/box/host.ts:104), and a call that finds it busy runs cold. A red stops the recipe before the test step asks for a slot.
     - With CI set, or without `factory`, the recipe stays as it is.
   acceptance: |-
-    - A make dry run or a test shows the three ways: a host takes it, exit 75, no factory.
+    - A make dry run or a test shows the four ways: a host takes it, all hosts busy (home with no wait), exit 75, no factory.
     - The ship note gives mini CPU seconds and wall time of five real check-fast runs before and after, and the share of static runs a host took over a day.
-    - The median wall time of check-fast does not rise.
+    - The median wall time of check-fast does not rise. If it does, take the change back and close with the figures.
   decided: |-
     - Static checks never wait for a slot on the mini (#1707): kept, by --off-mini and the way home on exit 75.
     - 20 CPU seconds as the limit: the sweep's.
