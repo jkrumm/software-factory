@@ -478,6 +478,39 @@ describe('GET /v1/throughput', () => {
     }
   })
 
+  test('calls of one hours value share a run for a minute, another value computes its own, and each caller is redacted', async () => {
+    let computed = 0
+    const counted = createApp({
+      tokens: TOKENS,
+      health: { read: () => Promise.reject(new Error('unused')) },
+      log: () => {},
+      readModels: {
+        sql,
+        now: () => NOW,
+        // asked once by every computation of the model, never by a kept answer
+        queueReasons: () => {
+          computed += 1
+          return Promise.resolve(new Map())
+        },
+      },
+    })
+    const read = async (token: string, query = '') => {
+      const request = new Request(`http://localhost/v1/throughput${query}`, {
+        headers: { authorization: `Bearer ${token}` },
+      })
+      return ThroughputModel.parse(await (await counted.handle(request)).json())
+    }
+    await Promise.all([read(TOKENS.owner), read(TOKENS.owner)])
+    const lead = await read(TOKENS.agent)
+    expect(computed).toBe(1)
+    expect(lead.host.byTenant.every((row) => row.tenant === 'private')).toBe(true)
+    expect(JSON.stringify(lead)).not.toContain('svc.')
+    const whole = await read(TOKENS.owner)
+    expect(whole.host.byTenant.map((row) => row.tenant)).toContain('svc.one')
+    expect((await read(TOKENS.owner, '?hours=1')).hours).toBe(1)
+    expect(computed).toBe(2)
+  })
+
   test('hours: 1 to 336, default 24; anything else is a 422 with an ErrorBody', async () => {
     const day = ThroughputModel.parse(await (await get('/v1/throughput', TOKENS.owner)).json())
     expect(day.hours).toBe(24)

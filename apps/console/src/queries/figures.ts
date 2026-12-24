@@ -41,11 +41,11 @@ export function useCapacityLoop(days: number) {
   return useQuery(capacityLoopQuery(days))
 }
 
-/** The host's memory and CPU by class, the leads' hours and the improvement findings over the last `hours` hours. */
+/** The host's memory and CPU by class, the leads' hours and the improvement findings over the last `hours` hours. It costs the database seconds, so no change refetches it: it polls. */
 const throughputQuery = (hours: number) =>
   liveQuery(
     queryOptions({ queryKey: ['throughput', hours], queryFn: ({ signal }) => fetchThroughput(hours, signal) }),
-    streamFed,
+    polled,
   )
 
 export function useThroughput(hours: number) {
