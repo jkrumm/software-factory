@@ -5,7 +5,7 @@ import { whileNoNewRow } from '../adapters/postgres/unchanged.ts'
 import { MINI } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { stepProject } from './throughput-redact.ts'
-import { isWorkRepo, type OpenProject } from './work.ts'
+import { isWorkRepo, type OpenProject, REDACTED_REPO } from './work.ts'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
@@ -20,6 +20,7 @@ const Run = z.object({
   exit_code: z.number().nullable(),
   reason: z.string().nullable(),
   why: z.string().nullable(),
+  box: z.boolean(),
 })
 
 interface Run {
@@ -32,6 +33,8 @@ interface Run {
   exit: number | null
   /** null: a run off the mini */
   cause: MiniCause | null
+  /** it ran in a warm box */
+  box: boolean
 }
 
 const Sample = z.object({
@@ -133,7 +136,8 @@ function runsReader() {
     // the window slides with the clock, so a kept answer is at most a minute old
     kept(tx, String(hours), String(Math.floor(now.getTime() / MINUTE_MS)), async () => {
       const rows: unknown[] = await tx`
-        SELECT c.name, coalesce(c.host, ${MINI}) AS host, c.at, c.duration_ms, c.cpu_seconds, c.exit_code, p.reason, p.why
+        SELECT c.name, coalesce(c.host, ${MINI}) AS host, c.at, c.duration_ms, c.cpu_seconds, c.exit_code, p.reason, p.why,
+          coalesce(c.phases ? 'box', false) AS box
         FROM factory.step_costs c
         ${tx.unsafe(MINI_PLACEMENT_SQL)}
         WHERE c.at >= ${new Date(now.getTime() - hours * HOUR_MS)} AND c.at <= ${now}`
@@ -147,6 +151,7 @@ function runsReader() {
           cpuSeconds: row.cpu_seconds,
           exit: row.exit_code,
           cause: row.host === MINI ? miniCause(row.reason, row.why) : null,
+          box: row.box,
         }
       })
     })
@@ -234,6 +239,7 @@ export function machineUseReader() {
           hoursUnrecorded: round(Math.max(0, hours * 60 - mine.length) / 60),
           offeredSlotUsePct: slots > 0 ? round((used / slots) * 100) : null,
           lastContactAt: last?.toISOString() ?? null,
+          boxRuns: boxRunsOf(own, input.open),
         }
       })
 
@@ -286,6 +292,23 @@ function seriesOf(
       states: Object.fromEntries(names.map((name) => [name, stateOf(t, name)])),
     })),
   }
+}
+
+/** The warm box runs by project, most runs first. A work repo is named only as one to a caller with `open`. */
+function boxRunsOf(runs: readonly Run[], open: readonly OpenProject[] | null): MachineUse['boxRuns'] {
+  const projects = new Map<string, { runs: number; redRuns: number }>()
+  for (const run of runs) {
+    if (!run.box) continue
+    const own = stepProject(run.name)
+    const project = open !== null && isWorkRepo(own, open) ? REDACTED_REPO : own
+    const sum = projects.get(project) ?? { runs: 0, redRuns: 0 }
+    sum.runs++
+    if (run.exit !== null && run.exit !== 0) sum.redRuns++
+    projects.set(project, sum)
+  }
+  return [...projects]
+    .map(([project, sum]) => ({ project, ...sum }))
+    .sort((a, b) => b.runs - a.runs || a.project.localeCompare(b.project))
 }
 
 /** `open` null: the caller reads every step's name; else a work repo's step is named only as one. */

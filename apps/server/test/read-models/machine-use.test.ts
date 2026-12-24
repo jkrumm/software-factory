@@ -160,3 +160,23 @@ test('the words a stay is stored with give their cause', () => {
   expect(miniCause('back', 'back on the mini after a run off it')).toBe('other')
   expect(miniCause(null, null)).toBe('other')
 })
+
+test('box runs are counted per machine and project', async () => {
+  await run('app unit', 'vps', 30, 5, 60)
+  await run('app e2e', 'vps', 20, 5, 60, 1)
+  await run('lib unit', 'vps', 10, 5, 60)
+  await run('app unit', 'vps', 5, 1, 60)
+  await sql`UPDATE factory.step_costs SET phases = '{"box":"reused"}' WHERE at < ${ago(5)}`
+  const model = MachineUseModel.parse(await read())
+  expect(model.machines.map((m) => [m.name, m.boxRuns])).toEqual([
+    ['mini', []],
+    [
+      'vps',
+      [
+        { project: 'app', runs: 2, redRuns: 1 },
+        { project: 'lib', runs: 1, redRuns: 0 },
+      ],
+    ],
+    ['mac', []],
+  ])
+})
