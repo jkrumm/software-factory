@@ -201,6 +201,8 @@ describe('factory slot run --off-mini', () => {
   test('a child killed at the memory ceiling judges nothing, though make exits 2', async () => {
     const run = await slotRun({ alpha: 2, beta: 0 }, ['--off-mini'], '1')
     expect(run.exitCode).toBe(75)
+    // the kill is recorded as the ceiling it reached, so the next grant is larger
+    expect(costs).toMatchObject([{ host: 'alpha', peakRssMib: 1024 }])
     // the step's container writes that count: the fake only stands in for the kernel's number
     expect(runs().at(-1)).toContain('/sys/fs/cgroup/memory.events > /factory/oom')
   })

@@ -100,7 +100,7 @@ one-place quick lane, with no grant and a 2 minute limit (`docs/operations.md` "
   `domains/capacity/host.ts`: over the lead ceiling in each of the newest five samples; the reading of the instant counts as the newest when the recorded one is 30 s old or more, `LIVE_READING_AFTER_MS`, and `gatesPassedFindings` judges by the same rule). The trip holds until the newest three samples are at three
   quarters of the ceiling or under. While swap grows, only the first step runs; while the tripwire holds, one step starts every 5 minutes (`TRIPPED_STEP_MS`) up to the base, or one a minute, beyond the base too, once the load now is back at that release line (`tripEases`, NL91). A step beyond the base also needs the load now,
   plus 8 for each step granted in the last minute (not in that reading yet, `FRESH_STEP_LOAD`), to be at or under the ceiling (NL72).
-- **Fit**: a step's peak is learned per project (`stepNameOf`, `domains/capacity/costs.ts`) as the p80 of its eight newest runs; a step with nothing
+- **Fit**: a step's peak is learned per project (`stepNameOf`, `domains/capacity/costs.ts`) as the p80 of its eight newest measured peaks, where a failed run counts only if it reached what the green runs take (2 GiB with no green run; `measuringPeaks`); a step with nothing
   learned is sized by a prior and never refused (`stepPrior`). Beyond the base the running steps' learned cores and the memory they still grow by count against it, and of
   the parked ones (`isParked`: a minute in and under 32 MiB, so waiting on a lock) the largest alone; the parked ones take one base slot together (NL82).
 - **Order** (`lineOrder`): a small step passes a head that does not fit; a passed head's memory is reserved after ten minutes (`reservedStartMs`). An

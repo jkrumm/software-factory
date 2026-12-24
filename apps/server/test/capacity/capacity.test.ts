@@ -1306,6 +1306,8 @@ describe('test slots', () => {
       expect(learnedPeakMib(measuringPeaks(early))).toBeNull()
       expect(learnedPeakMib(measuringPeaks([red(2062), green(1780)]))).toBe(2062)
       expect(learnedPeakMib(measuringPeaks([red(5000)]))).toBe(5000)
+      // a first run killed at the 2 GiB floor, recorded as its ceiling
+      expect(learnedPeakMib(measuringPeaks([red(2048), ...early]))).toBe(2048)
     })
 
     test('growth is what each holder is learned to reach less what it holds, never negative', () => {

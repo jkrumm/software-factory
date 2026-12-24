@@ -922,7 +922,11 @@ async function slotRun(
           name,
           make,
           cwd: input.cwd,
-          peakRssMib: result.peakRssMib,
+          // a kill at the ceiling samples below it: the ceiling is what the step is known to reach, so the next one is larger
+          peakRssMib:
+            !limited && !stopped && (result.oomKilled === true || exitCode === 137)
+              ? Math.max(result.peakRssMib ?? 0, input.grant.memoryMib)
+              : result.peakRssMib,
           cpuSeconds: result.cpuSeconds,
           durationMs: Date.now() - startedAt,
           waitMs: input.waitedMs,
