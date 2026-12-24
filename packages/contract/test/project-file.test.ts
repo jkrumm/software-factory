@@ -432,6 +432,19 @@ describe('project.yaml schema', () => {
   })
 })
 
+test('a step that sets network to false keeps it through a stored read under steps.defaults', () => {
+  const parsed = ProjectFile.parse({
+    apiVersion: 'factory/v2',
+    name: 'lab',
+    steps: {
+      defaults: { image: 'tools/step-image/Dockerfile', network: true },
+      lint: { make: 'lint', network: false },
+    },
+  })
+  expect(parsed.steps.lint?.needs).toEqual([])
+  expect(StoredProjectFile.parse(JSON.parse(JSON.stringify(parsed))).steps.lint?.needs).toEqual([])
+})
+
 test('steps.defaults is read beside the steps, and a stored project keeps it', () => {
   const parsed = ProjectFile.parse({
     apiVersion: 'factory/v2',

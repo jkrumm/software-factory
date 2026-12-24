@@ -1392,19 +1392,40 @@ const withoutLaneMemory = (lanes: Record<string, unknown>): Record<string, unkno
  * `hyperdx`, and one stored while a lane reserved memory a lane's `memoryMib` (all read by nothing): they are dropped, so
  * the row still reads.
  */
-export const StoredProjectFile = z.preprocess((stored) => {
-  if (!isRecord(stored)) return stored
-  // the file's `steps.defaults` is stored beside the steps as `stepDefaults`; the stored steps record holds none
-  const { stepDefaults, ...stripped } = stored
-  const row =
-    stepDefaults === undefined
-      ? stripped
-      : { ...stripped, steps: { ...(isRecord(stripped.steps) ? stripped.steps : {}), defaults: stepDefaults } }
+const withoutRetiredStored = (row: Record<string, unknown>): Record<string, unknown> => {
   const next = isRecord(row.lanes) ? { ...row, lanes: withoutLaneMemory(row.lanes) } : row
   if (!isRecord(next.signals)) return next
   const { kuma: _kuma, hyperdx: _hyperdx, ...signals } = next.signals
   return { ...next, signals }
-}, projectObject())
+}
+
+const storedObject = projectObject()
+
+/**
+ * A stored project read back: the file's output. A row stored while `signals` was loose may still carry `kuma` or
+ * `hyperdx`, and one stored while a lane reserved memory a lane's `memoryMib` (all read by nothing): they are dropped, so
+ * the row still reads. `stepDefaults` is read beside the steps, not through them: the stored steps are expanded already, and
+ * the file's defaults applied to them again would give back a `network` or `git` that a step set to false.
+ */
+export const StoredProjectFile = z.unknown().transform((stored, ctx) => {
+  if (!isRecord(stored)) {
+    ctx.addIssue({ code: 'custom', message: 'a stored project is an object' })
+    return z.NEVER
+  }
+  const { stepDefaults, ...row } = withoutRetiredStored(stored)
+  const parsed = storedObject.safeParse(row)
+  const defaults = StepDefaults.optional().safeParse(stepDefaults)
+  if (!parsed.success || !defaults.success) {
+    for (const issue of [
+      ...(parsed.success ? [] : parsed.error.issues),
+      ...(defaults.success ? [] : defaults.error.issues),
+    ]) {
+      ctx.addIssue({ code: 'custom', path: issue.path, message: issue.message })
+    }
+    return z.NEVER
+  }
+  return { ...parsed.data, stepDefaults: defaults.data }
+})
 
 /**
  * Who merges a change of a repo: the file's `merge`, else `person` for a host-local file (a shadow project: colleagues
