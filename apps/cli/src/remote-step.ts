@@ -213,12 +213,19 @@ export function repoBunOf(root: string | null): string | null {
 }
 
 /**
+ * The files of the worktree written since `stamp`, as words for a shell standing in its root: not the install's
+ * `node_modules`, git's own files or what tools cache. What the step returns is copied back, so it is no file missed.
+ */
+export function wroteFind(returns: readonly string[], stamp: string): string {
+  const returned = returns.map((path) => ` -o -path ./${path}`).join('')
+  return `find . \\( -name node_modules -o -name .git -o -name .cache -o -name .turbo${returned} \\) -prune -o -type f -newer ${stamp} ! -name '*.tsbuildinfo' ! -name .eslintcache -print 2>/dev/null | head -n 21`
+}
+
+/**
  * The shell the step's container runs: a sampler of the cgroup's anonymous memory (the RSS the mini measures, not the page
  * cache `memory.peak` counts), the step, and its CPU time at the end.
  */
 function stepWrapper(returns: readonly string[]): string {
-  // what the step returns is copied back, so writing it is no file the mini misses
-  const returned = returns.map((path) => ` -o -path ./${path}`).join('')
   return [
     FLUSH_ON_EXIT,
     'root=$PWD',
@@ -233,8 +240,8 @@ function stepWrapper(returns: readonly string[]): string {
     '"$@"',
     'rc=$?',
     'kill "$s" 2>/dev/null',
-    // the files the step wrote in the worktree: not the install's `node_modules`, git's own files or what tools cache
-    `(cd "$root" && find . \\( -name node_modules -o -name .git -o -name .cache -o -name .turbo${returned} \\) -prune -o -type f -newer /factory/stamp ! -name '*.tsbuildinfo' ! -name .eslintcache -print 2>/dev/null | head -n 21 > /factory/wrote)`,
+    // the files the step wrote in the worktree
+    `(cd "$root" && ${wroteFind(returns, '/factory/stamp')} > /factory/wrote)`,
     "awk '/^usage_usec /{print $2}' /sys/fs/cgroup/cpu.stat > /factory/cpu 2>/dev/null",
     // a child the memory ceiling killed ends a `make` with exit 2, as a red does: the cgroup's count says which it was
     "awk '/^oom_kill /{print $2}' /sys/fs/cgroup/memory.events > /factory/oom 2>/dev/null",
@@ -307,6 +314,39 @@ export function containerArgs(input: { grant: RemoteGrant; root: string; name: r
 }
 
 /**
+ * What of the caller's environment and variables reaches the step, on either path: the printing settings, the variables
+ * the step names (make's own command-line assignments where the command is make, which beat a Makefile's, else the
+ * container's environment).
+ */
+export function stepWords(input: {
+  grant: RemoteGrant
+  command: readonly string[]
+  env: Readonly<Record<string, string | undefined>>
+}): { passed: [string, string][]; exported: [string, string][]; assigned: string[] } {
+  const passed = PASSED_ENV.flatMap((key): [string, string][] => {
+    const value = input.env[key]
+    return value === undefined ? [] : [[key, value]]
+  })
+  const viaMake = basename(input.command[0] ?? '') === 'make'
+  // a name the command assigns itself (`make test UI_SWEEP=1`) keeps the command's value: appended after it, the caller's would win
+  const typed = new Set(
+    viaMake
+      ? input.command.flatMap((word) => {
+          const match = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word)
+          return match ? [match[1]] : []
+        })
+      : [],
+  )
+  const named = (input.grant.vars ?? []).flatMap((key): [string, string][] => {
+    const value = input.env[key]
+    return value === undefined || typed.has(key) ? [] : [[key, value]]
+  })
+  // make expands a `$` in an assignment's value: doubled, it arrives as it was
+  const assigned = viaMake ? named.map(([key, value]) => `${key}=${value.replaceAll('$', () => '$$')}`) : []
+  return { passed, exported: viaMake ? [] : named, assigned }
+}
+
+/**
  * The line the step host runs over ssh: the slot's worktree checked out at the snapshot, the install, then the step's
  * container with its caps and labels (the server's probe removes one whose slot is gone), both removed whatever ends the
  * ssh session. Each part's time goes to `<dir>.run/phases` (`parsePhases`).
@@ -325,30 +365,12 @@ export function remoteScript(input: {
   const name = containerName(id)
   const dir = shq(grant.dir)
   const repo = shq(grant.repo)
-  const passed = PASSED_ENV.flatMap((key) => {
-    const value = input.env[key]
-    return value === undefined ? [] : ['-e', shq(`${key}=${value}`)]
-  })
+  const words = stepWords(input)
+  const pair = ([key, value]: readonly [string, string]): string[] => ['-e', shq(`${key}=${value}`)]
+  const passed = words.passed.flatMap(pair)
+  const exported = words.exported.flatMap(pair)
+  const assigned = words.assigned.map(shq)
   const volumes = volumesOf(grant)
-  // the variables the step names, as the caller set them: make's own command-line assignments where the command is make,
-  // which beat a Makefile's, else the container's environment
-  const viaMake = basename(input.command[0] ?? '') === 'make'
-  // a name the command assigns itself (`make test UI_SWEEP=1`) keeps the command's value: appended after it, the caller's would win
-  const typed = new Set(
-    viaMake
-      ? input.command.flatMap((word) => {
-          const match = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word)
-          return match ? [match[1]] : []
-        })
-      : [],
-  )
-  const named = (grant.vars ?? []).flatMap((key) => {
-    const value = input.env[key]
-    return value === undefined || typed.has(key) ? [] : [{ key, value }]
-  })
-  // make expands a `$` in an assignment's value: doubled, it arrives as it was
-  const assigned = viaMake ? named.map(({ key, value }) => shq(`${key}=${value.replaceAll('$', () => '$$')}`)) : []
-  const exported = viaMake ? [] : named.flatMap(({ key, value }) => ['-e', shq(`${key}=${value}`)])
   const common = containerArgs({
     grant,
     root: input.root,
@@ -682,7 +704,7 @@ export function pathOutside(command: readonly string[], root: string | null): st
 }
 
 /** The ssh options of every call: no prompt, a short connect timeout, one shared connection per target. */
-const sshOptions = (): string[] => [
+export const sshOptions = (): string[] => [
   '-o',
   'BatchMode=yes',
   '-o',
@@ -727,10 +749,10 @@ export function parsePhases(marks: string): StepPhases {
   return phases
 }
 
-const lastLine = (text: string): string => text.trim().split('\n').at(-1) ?? ''
+export const lastLine = (text: string): string => text.trim().split('\n').at(-1) ?? ''
 
 /** What a run that never reached its command said went wrong, in one line. */
-function startErrorOf(output: readonly string[], fallback: string): string {
+export function startErrorOf(output: readonly string[], fallback: string): string {
   const lines = output.map((line) => Bun.stripANSI(line).trim()).filter((line) => line !== '')
   const said = lines.find((line) => /\b(error|failed to|ENOTFOUND)\b/i.test(line) && !line.startsWith('factory:'))
   return (said ?? lines.at(-1) ?? fallback).slice(0, 500)
@@ -866,7 +888,7 @@ export function parseWrote(raw: string): string[] {
 }
 
 /** The lines of a run's output kept to read a failure from: more than the tail stored, for the timeout a test names. */
-const OUTPUT_KEPT_LINES = 400
+export const OUTPUT_KEPT_LINES = 400
 /** The lines of a red run's output stored when no failing test name parses: the last ones, and those around the first failure line. */
 const DISAGREEMENT_TAIL_LINES = 40
 const DISAGREEMENT_TAIL_CHARS = 8000
@@ -1022,8 +1044,11 @@ export function disagreementOf(input: {
 export const STEP_STARTED_MARK = 'factory:step-started'
 
 /** Cuts the first start mark out of a stream and says it was there; every other byte passes as it came. */
-export function cutStartMark(onStart: () => void): TransformStream<Uint8Array, Uint8Array> {
-  const mark = new TextEncoder().encode(`${STEP_STARTED_MARK}\n`)
+export function cutStartMark(
+  onStart: () => void,
+  line: string = STEP_STARTED_MARK,
+): TransformStream<Uint8Array, Uint8Array> {
+  const mark = new TextEncoder().encode(`${line}\n`)
   let held = new Uint8Array(0)
   let found = false
   return new TransformStream({
@@ -1086,9 +1111,100 @@ export async function tee(
   }
 }
 
-const PREPARE_TIMEOUT_MS = 15 * 60_000
+export const PREPARE_TIMEOUT_MS = 15 * 60_000
 const PUSH_TIMEOUT_MS = 15 * 60_000
-const READ_TIMEOUT_MS = 30_000
+export const READ_TIMEOUT_MS = 30_000
+
+/** What a grant settles before anything travels: refused paths, the bun and the image. */
+export function stepSpecOf(input: {
+  id: string
+  grant: RemoteGrant
+  root: string
+}): { bun: string; image: { tag: string; dockerfile: string } } | { why: string } {
+  const { grant } = input
+  if (!(grant.returns ?? []).every((path) => RETURN_PATH.test(path)))
+    return { why: 'the grant returns a path this CLI does not take' }
+  if (!isStepId(input.id) || !isHostPath(grant.repo) || !isHostPath(grant.dir) || !isHostPath(rootOf(grant)))
+    return { why: 'the grant names a slot or a path this CLI does not take' }
+  const bun = grant.bun ?? repoBunOf(input.root)
+  if (bun === null) return { why: 'no bun version: the step names none and package.json has no packageManager bun@' }
+  let dockerfile: string | null = null
+  if (grant.dockerfile !== null) {
+    const path = join(input.root, grant.dockerfile)
+    if (!existsSync(path)) return { why: `the step's dockerfile ${grant.dockerfile} is not in the worktree` }
+    dockerfile = readFileSync(path, 'utf8')
+  }
+  const built = imageOf({ bun, dockerfile })
+  // an image of another platform is another image
+  const image = grant.platform ? { ...built, tag: `${built.tag}-${grant.platform.replace('/', '-')}` } : built
+  return { bun, image }
+}
+
+/** The snapshot to the host's bare repository, origin's default branch with it, so a step can compare against it. */
+export function pushSnapshot(input: {
+  id: string
+  grant: RemoteGrant
+  root: string
+  ssh: readonly string[]
+  sha: string
+  defaultRef: string | null
+  env: Readonly<Record<string, string | undefined>>
+}): ReturnType<typeof collect> {
+  const { grant, defaultRef } = input
+  const refs = [
+    `+${input.sha}:refs/steps/${input.id}`,
+    ...(defaultRef === null ? [] : [`+refs/remotes/${defaultRef}:refs/remotes/${defaultRef}`]),
+  ]
+  return collect(['git', '-C', input.root, 'push', '-q', '--no-verify', `${grant.target}:${grant.repo}`, ...refs], {
+    timeoutMs: PUSH_TIMEOUT_MS,
+    env: { ...input.env, GIT_SSH_COMMAND: input.ssh.map(shq).join(' ') },
+  })
+}
+
+/**
+ * A finished run with what its step returns copied into the worktree, from `dir` on the host; as it is where the step
+ * returns nothing or the run was ended.
+ */
+export async function copyBack(input: {
+  grant: RemoteGrant
+  ssh: readonly string[]
+  dir: string
+  root: string
+  tree: string
+  returns: readonly string[]
+  env: Readonly<Record<string, string | undefined>>
+  err: (line: string) => void
+  finished: () => boolean
+  finishedRun: RemoteRun
+  /** what the run measured, kept on a result the copy back fails */
+  measured: Partial<RemoteRun>
+}): Promise<RemoteRun> {
+  const { grant, ssh, returns, tree, finishedRun } = input
+  const { exitCode } = finishedRun
+  if (returns.length === 0 || !input.finished()) return finishedRun
+  const codeTree = await treeWithout({ root: input.root, tree, paths: returns, env: input.env })
+  const returned = await returnFiles({
+    ssh,
+    remoteShell: ssh.map(shq).join(' '),
+    target: grant.target,
+    dir: input.dir,
+    root: input.root,
+    tree,
+    returns,
+    green: exitCode === 0,
+    env: input.env,
+  })
+  if ('lost' in returned)
+    return { ...finishedRun, ...input.measured, hostFailed: true, why: returned.lost, exitCode: 255 }
+  if ('refused' in returned) {
+    input.err(`factory: ${returned.refused}\n`)
+    return { ...finishedRun, exitCode: exitCode === 0 ? 1 : exitCode, refused: true }
+  }
+  for (const path of returned.kept)
+    input.err(`factory: kept ${path} as the worktree has it (changed since the step left, or not writable)\n`)
+  input.err(`factory: copied back ${returns.join(', ')}\n`)
+  return { ...finishedRun, codeTree }
+}
 
 /**
  * Runs the step on the step host: the image and the bare repository prepared, the snapshot pushed (only the objects the
@@ -1110,9 +1226,11 @@ export async function runRemoteStep(input: {
   redirect?: Redirect | null | undefined
   /** asked after the run: false when it was ended (the run limit, a signal), and then nothing is copied back */
   finished: () => boolean
+  /** the words that reach the host; absent: ssh with the step's options */
+  ssh?: readonly string[] | undefined
 }): Promise<RemoteRun> {
   const { grant } = input
-  const ssh = ['ssh', ...sshOptions()]
+  const ssh = input.ssh ?? ['ssh', ...sshOptions()]
   const failed = (why: string): RemoteRun => ({
     exitCode: 255,
     hostFailed: true,
@@ -1124,20 +1242,9 @@ export async function runRemoteStep(input: {
     failedFiles: [],
   })
   const returns = grant.returns ?? []
-  if (!returns.every((path) => RETURN_PATH.test(path))) return failed('the grant returns a path this CLI does not take')
-  if (!isStepId(input.id) || !isHostPath(grant.repo) || !isHostPath(grant.dir) || !isHostPath(rootOf(grant)))
-    return failed('the grant names a slot or a path this CLI does not take')
-  const bun = grant.bun ?? repoBunOf(input.root)
-  if (bun === null) return failed('no bun version: the step names none and package.json has no packageManager bun@')
-  let dockerfile: string | null = null
-  if (grant.dockerfile !== null) {
-    const path = join(input.root, grant.dockerfile)
-    if (!existsSync(path)) return failed(`the step's dockerfile ${grant.dockerfile} is not in the worktree`)
-    dockerfile = readFileSync(path, 'utf8')
-  }
-  const built = imageOf({ bun, dockerfile })
-  // an image of another platform is another image
-  const image = grant.platform ? { ...built, tag: `${built.tag}-${grant.platform.replace('/', '-')}` } : built
+  const spec = stepSpecOf({ id: input.id, grant, root: input.root })
+  if ('why' in spec) return failed(spec.why)
+  const { bun, image } = spec
   const started = Date.now()
   let mark = started
   // the time since the last lap: the client's part of the phases
@@ -1168,18 +1275,8 @@ export async function runRemoteStep(input: {
     env: input.env,
   })
   const defaultRef = base.code === 0 && base.stdout.trim().startsWith('origin/') ? base.stdout.trim() : null
-  const refs = [
-    `+${snap.sha}:refs/steps/${input.id}`,
-    ...(defaultRef === null ? [] : [`+refs/remotes/${defaultRef}:refs/remotes/${defaultRef}`]),
-  ]
   const snapshotMs = lap()
-  const pushed = await collect(
-    ['git', '-C', input.root, 'push', '-q', '--no-verify', `${grant.target}:${grant.repo}`, ...refs],
-    {
-      timeoutMs: PUSH_TIMEOUT_MS,
-      env: { ...input.env, GIT_SSH_COMMAND: ssh.map(shq).join(' ') },
-    },
-  )
+  const pushed = await pushSnapshot({ ...input, ssh, sha: snap.sha, defaultRef })
   if (pushed.code !== 0) return unstarted(`the snapshot push failed: ${lastLine(pushed.stderr)}`, pushed.stderr)
   const pushMs = lap()
   input.err(`factory: the worktree reached the step host in ${((Date.now() - started) / 1000).toFixed(1)} s\n`)
@@ -1284,26 +1381,5 @@ export async function runRemoteStep(input: {
       exitCode: 255,
     }
   const finished = { exitCode, hostFailed: false, why: null, ...measured }
-  if (returns.length === 0 || !input.finished()) return finished
-  const codeTree = await treeWithout({ root: input.root, tree: snap.tree, paths: returns, env: input.env })
-  const returned = await returnFiles({
-    ssh,
-    remoteShell: ssh.map(shq).join(' '),
-    target: grant.target,
-    dir: grant.dir,
-    root: input.root,
-    tree: snap.tree,
-    returns,
-    green: exitCode === 0,
-    env: input.env,
-  })
-  if ('lost' in returned) return { ...failed(returned.lost), ...measured, exitCode: 255 }
-  if ('refused' in returned) {
-    input.err(`factory: ${returned.refused}\n`)
-    return { ...finished, exitCode: exitCode === 0 ? 1 : exitCode, refused: true }
-  }
-  for (const path of returned.kept)
-    input.err(`factory: kept ${path} as the worktree has it (changed since the step left, or not writable)\n`)
-  input.err(`factory: copied back ${returns.join(', ')}\n`)
-  return { ...finished, codeTree }
+  return copyBack({ ...input, ssh, dir: grant.dir, returns, tree: snap.tree, finishedRun: finished, measured })
 }

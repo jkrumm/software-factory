@@ -35,6 +35,8 @@ const Env = z.object({
   FACTORY_STEP_REMOTE_PROJECTS: z.string().optional(),
   /** the step hosts as a one-line JSON list of {name, target, platform? (one or a list, preferred first), slowdown?, projects, docker?, kind?}; set, FACTORY_STEP_REMOTE_TARGET and FACTORY_STEP_REMOTE_PROJECTS are not read */
   FACTORY_STEP_HOSTS: z.string().optional(),
+  /** the projects whose steps off the mini run in the worktree's warm box, space- or comma-separated; unset: none */
+  FACTORY_STEP_BOX_PROJECTS: z.string().optional(),
   /** the directory of host-local project files (`<repo-name>.yaml`), read for a repo whose default branch has no project.yaml; default `$HOME/.config/software-factory/projects` */
   FACTORY_PROJECTS_DIR: z.string().min(1).optional(),
   /** the host tools the host loop, the reaper and the capacity reads run (a scenario points them at fakes) */
@@ -91,6 +93,8 @@ export interface PlanningSettings {
   slotPassMs: number
   /** the hosts that run steps off the mini, with the projects admitted to each; empty: every step runs on the mini */
   stepHosts: readonly StepHostConfig[]
+  /** `FACTORY_STEP_BOX_PROJECTS`: their grants off the mini say `box` */
+  stepBoxProjects: readonly string[]
   /** the tenant class's budget (launchd jobs and VMs), MiB; over it, the daily ranking files a finding */
   tenantBudgetMib: number
   /** where tenant findings are filed: a tenant is a job or VM no project's lead can shrink */
@@ -213,6 +217,7 @@ export function planningSettings(
     slotExtraLoad: e.FACTORY_SLOT_EXTRA_LOAD ?? 12,
     slotPassMs: 10 * 60_000,
     stepHosts: stepHostsOf(e),
+    stepBoxProjects: (e.FACTORY_STEP_BOX_PROJECTS ?? '').split(/[\s,]+/).filter((p) => p !== ''),
     tenantBudgetMib: DEFAULT_TENANT_BUDGET_MIB,
     tenantProject: DEFAULT_TENANT_PROJECT,
   }

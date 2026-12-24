@@ -245,6 +245,8 @@ export interface SlotDeps extends PlanningDeps {
    * without a list. Null, absent or empty: every step runs on the mini.
    */
   remote?: StepHostDep | readonly StepHostDep[] | null
+  /** the projects whose steps off the mini run in the worktree's warm box (`FACTORY_STEP_BOX_PROJECTS`) */
+  boxProjects?: readonly string[] | undefined
 }
 
 /** A step host with its probe. Without a name it is `vps`; the figures left out take their defaults. */
@@ -1063,6 +1065,7 @@ export async function touchSlot(
       remote: {
         ...(trusted ? { redCounts: true } : {}),
         ...taker.step,
+        ...(deps.boxProjects?.includes(project) ? { box: true } : {}),
         repo: bareRepoOf(project, rootOf(taker.host)),
         dir: taker.dir,
         ...(taker.probed?.docker ? { docker: taker.probed.docker } : {}),
