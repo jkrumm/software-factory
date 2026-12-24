@@ -60,6 +60,28 @@ const linesOf = (out: string, path: string) =>
     .map((l) => Number(l.slice(path.length + 1).split(':')[0]))
 
 describe('factory plan check', () => {
+  test('a checkout with scripts/public-scan.ts prints its lines for every plan file, and exits as before', async () => {
+    const repo = join(dir, 'public-repo')
+    await mkdir(join(repo, '.git'), { recursive: true })
+    await mkdir(join(repo, 'scripts'), { recursive: true })
+    await mkdir(join(repo, 'docs', 'plan', 'demo'), { recursive: true })
+    // a copy: a symlinked script would take this repository for its root
+    await writeFile(
+      join(repo, 'scripts', 'public-scan.ts'),
+      await Bun.file(join(ROOT, 'scripts', 'public-scan.ts')).text(),
+    )
+    await writeFile(join(repo, 'docs', 'plan.yaml'), 'version: 1\nrows: []\n')
+    // joined here so this file holds no home path of its own
+    const home = ['', 'home', 'jdoe'].join('/')
+    await writeFile(join(repo, 'docs', 'plan', 'demo', 'a.yaml'), `title: A at ${home}\n`)
+
+    const result = await cli(['plan', 'check', 'docs/plan.yaml'], {}, repo)
+
+    expect(result.err).toContain(`public scan: docs/plan/demo/a.yaml:1: home-path "${home}"`)
+    expect(result.out).toContain('ok: docs/plan.yaml, 0 rows')
+    expect(result.code).toBe(0)
+  })
+
   test('a plan whose done rows are all pruned is valid: rows: [] checks ok, 0 rows', async () => {
     const result = await checkText('version: 1\nrows: []\n')
     expect(result.code).toBe(0)

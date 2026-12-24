@@ -13,6 +13,7 @@ import {
 import { LineCounter, parse, parseDocument } from 'yaml'
 import { OPERATIONS } from './generated/operations.ts'
 import planDoc from '../../../docs/plan.md' with { type: 'text' }
+import { publicScanOf } from './plan-public-scan.ts'
 import { repoNameOfCheckout } from './checkout.ts'
 import { EXIT, usage } from './exit.ts'
 import { type Format, render } from './output.ts'
@@ -496,6 +497,8 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
   const target = file === '-' ? null : planTarget(path)
   if (target !== null && parsed.values.home !== undefined)
     throw usage('--home takes a plan file, not a folder', 'factory plan check <fragment.yaml> --home docs/plan.yaml')
+  // warnings only: they never change the exit code
+  if (file !== '-') for (const line of await publicScanOf(path)) io.err(`public scan: ${line}\n`)
   if (target !== null) return await checkFolderVerb({ arg: file, target, base, format, io })
   const { text, label } = await readPlan(file, path, io)
   const home = await homeKeysOf(parsed.values.home, base, io)
