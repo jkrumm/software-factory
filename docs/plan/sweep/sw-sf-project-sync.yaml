@@ -1,0 +1,20 @@
+title: "Project sync reads four repos at a time and its plan tables once"
+kind: chore
+prio: 10
+facts:
+  why: |-
+    factory project sync --fetch true took 29 s on average and 41 s at p95 (109 calls in 7 days); the pass that fetches every 10 minutes delays the admission behind it. syncProjects fetches and reads about 40 repos one after another. Each pass, every 10 s, then reads plans, rows and initiatives once for each project under the capacity lock, although one read would serve all.
+  what: |-
+    apps/server/src/app/planning-sync.ts:81-220, apps/server/src/adapters/postgres/planning-store.ts:217-238, apps/server/src/read/planning.ts:73-97, their tests.
+  change: |-
+    - Run source.read for four repos at a time. Collect results by index, so reads and errors keep the order of the refs (it decides the name on a clash).
+    - Read plans, rows and initiatives once in the store transaction and group them by project, as line 81 does for rows.
+    - read/planning.ts open(): take kind and size from factory.issues and join the filed event once for the rest, as read/issues.ts does.
+  acceptance: |-
+    - Tests: a name clash resolves as before; a row saved earlier in the same transaction is seen by the folder sync; open() gives the same rows as today on the fixture.
+    - Average and p95 of POST /projects/sync over a week before and after, and statements a pass counted in a test.
+  decided: |-
+    - Four at a time, because the mini is short of CPU: the sweep's.
+    - Read at 2b458f968 by a finder and a second reader; cited lines opened again on master 92a8b0436. Re-check each line before acting. Verdict: confirmed; the fetch share of the 29 s was not measured.
+  not: |-
+    Skipping a sync by a digest: it would have to replay broken files and edits made in the database. The docs/plan.yaml reader: row ch-contract-code, which comes after this one.

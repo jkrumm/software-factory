@@ -1,0 +1,20 @@
+title: "Factory warnings and errors name things someone can act on"
+kind: chore
+prio: 0
+facts:
+  why: |-
+    Nine of ten warnings of the factory repeat what a server span already says: 8,479 api.slow_answer and 523 steps.retention records in 7 days. Of 605 error records 252 are one permanent GitHub refusal (404 on five followed repos), said again after every restart. The one alert on this service counts error records, so the noise takes up its room.
+  what: |-
+    apps/server/src/api/route-timer.ts:121-146, apps/server/src/compose-planning.ts:197, apps/server/src/app/loops/ci-ledger.ts:143-193, apps/server/src/app/loops/runner.ts:50-63, apps/server/src/adapters/uptime/poller.ts:57, scripts/console-sites.allow:8, their tests, docs/architecture.md:342.
+  change: |-
+    - Slow answers and step retention stay as local lines and leave the telemetry. The architecture page sends the reader to server spans of 2 s and more.
+    - A said problem carries a level: a refused ledger read is a warning, everything else stays an error. It is still said once a start.
+    - The uptime poller reports through reportLine with a fixed event name; its line leaves console-sites.allow.
+  acceptance: |-
+    - Tests: a slow answer writes no telemetry record and one local line; a refused ledger is a warning, another problem an error.
+    - Warnings and errors a day over two days before and after (agw hdx query on the log source); before: about 1,350 warnings and 86 errors.
+  decided: |-
+    - A 404 can also mean a token lost its access, so it is still said: the sweep's.
+    - Read at 2b458f968 by a finder and a second reader; cited lines opened again on master 92a8b0436. Re-check each line before acting. Verdict: confirmed.
+  not: |-
+    The slow list and p95 in GET /health. The alert itself: vps repo.

@@ -1,0 +1,25 @@
+title: "A slot renewal costs one lease write, not a whole grant pass"
+kind: chore
+prio: 30
+seat: { tier: opus, effort: medium, why: "Seat: opus because it changes the path every test step of every repo runs through" }
+facts:
+  why: |-
+    PUT /slots/:id is the factory's most called route: 882,163 calls in the 7 days to 2026-12-24 21:37Z, 80,625 s of answers, 57 % of all its server spans. A holder that only renews still runs the whole grant pass, although touchSlots then returns its grant unchanged. Every changed row is deleted and inserted again (24.4 million inserts for a table of a handful of rows), and slot_holds gets a release UPDATE on each call. A renewal with an owner-side token also ends the kept answers of all polled screens.
+  what: |-
+    apps/server/src/app/capacity-slots.ts:382-1000 (touchSlot), apps/server/src/adapters/postgres/capacity-store.ts:486-520 (saveSlots), apps/server/src/api/app.ts:115-143 (personWrite), apps/server/src/api/telemetry.ts:17-53, apps/cli/src/slot.ts:794-1129 (runAway), their tests.
+  change: |-
+    - A live mini holder that sends holding: true: under the lock, write seen_at, leased_until, rss, peak and save, and return the grant. A lapsed or missing row takes the full path as today (reclaim).
+    - Keep recordRemoteSample running on this path: it is the only writer of remote pressure samples.
+    - saveSlots: INSERT ... ON CONFLICT (id) DO UPDATE with every column listed; run the slot_holds release only when a row went or its slot or granted_at changed.
+    - personWrite leaves out the paths /slots and /slots/...; every other write by those callers still ends kept answers.
+    - No server span for PUT /slots/:id under 400 and under 1 s. Slow and refused calls keep theirs.
+    - runAway: clear the interval, then wait for a renewal in flight and ignore its answer, as the local path does. Today a late one can take the slot again for 30 s after the run ended.
+  acceptance: |-
+    - Tests: a renewal of a live holder reads no waiter sizes; a lapsed holder is reclaimed; slot-holds.test.ts stays green; a slot call by the owner leaves a kept answer standing, his other writes do not; a renewal answered after the run's end leaves no holder.
+    - The ship note gives, for one hour before and after: PUT /slots/:id count and median from the request telemetry or a timing in the handler, and inserts a minute on factory.capacity_slots (about 100 before).
+  decided: |-
+    - The kept answers rule of 53709c216 is narrowed to writes that are not slot calls: the sweep's.
+    - After this the route's spans describe slow and failed calls only; the page that promises one span a request says so in the same change: the sweep's.
+    - Read at 2b458f968 by a finder and a second reader; cited lines opened again on master 92a8b0436. Re-check each line before acting. Verdict: confirmed; the time saved a call was not measured.
+  not: |-
+    Poll and renew intervals. The ask of a waiting step: row sw-sf-slot-held. SlotFit and the admission rules.

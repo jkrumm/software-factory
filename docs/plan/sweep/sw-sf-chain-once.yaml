@@ -1,0 +1,25 @@
+title: "One answer reads the chain once, and the health probe asks for the queue only when idle"
+kind: chore
+prio: 30
+seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance change across the read models" }
+after:
+  - "#10713"
+facts:
+  why: |-
+    GET /v1/needs took 52,092 s of answers in 7 days (101,893 calls, p95 1.2 s), the second most of all routes. One computed answer calls readChain four times (needs, readRoadmap, readStanding, its readReady), each a dozen queries. The pulse answer does the same through horizon and runway. readNeeds has a chain option that no caller passes. The health probe also builds the whole queue view every 10 s, and throws it away whenever a lead started or shipped within 3 hours.
+  what: |-
+    apps/server/src/read/needs.ts:603-642, roadmap.ts:601, horizon.ts:253, ready.ts:431, runway.ts:118, pulse-headline.ts:38, apps/server/src/api/read-models.ts:265-309 and 1054, apps/server/src/read/health-idle.ts:26-47, apps/server/src/main.ts:743-755.
+  change: |-
+    - Read the chain once a computation and pass it down as an option to readRoadmap, the horizon and standing reads and readReady. needs.ts reads it with options.queue. readReady takes it only when its redact equals the chain's.
+    - Pulse: one standing read shared by horizon and runway.
+    - GET /v1/kpis goes through sharedRun, keyed by days, kept 120 s, stale 300 s, as seats does (p95 22.8 s today, up to three pool connections a run).
+    - readIdleFacts reads lastMoveAt first and takes the queue as a function, called only when nothing moved in the window.
+  acceptance: |-
+    - A test counts chain reads: one for a needs answer, one for a pulse answer. A test shows the probe asks for no queue after a recent move.
+    - Answer bodies are unchanged: the existing read-model tests stay green without edits to expected values.
+    - Median and p95 of /v1/needs and /v1/kpis over a day before and after, from the request spans, in the ship note.
+  decided: |-
+    - The redacted chain (read token, plan context) stays a read of its own: the sweep's.
+    - Read at 2b458f968 by a finder and a second reader; cited lines opened again on master 92a8b0436. Re-check each line before acting. Verdict: confirmed; the share of time the repeats take was not measured.
+  not: |-
+    What an entry of needs, pulse or the roadmap means: the next-form plan changes that. read/plan-graph.ts (it needs other options). Heartbeat names of GET /health. Sharing and limiting the planning context and the other heavy reads: Issue 10713.

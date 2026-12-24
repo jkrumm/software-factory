@@ -1,0 +1,25 @@
+title: "A waiting step asks once and the server holds the request until something changes"
+kind: chore
+prio: 30
+seat: { tier: opus, effort: medium, why: "Seat: opus because it is a structural change of the slot protocol between CLI and server" }
+after:
+  - sw-sf-slot-renew
+facts:
+  why: |-
+    A step in line asks every second when it is first and every five seconds behind (apps/cli/src/slot.ts:80-93). Each ask takes the capacity lock and sizes the whole line. Requests for slots were 1.10 of 1.83 million requests from 16 to 24 December. The server uses about 15 CPU hours a day and Postgres another 15 (host_class_samples, 24 h). What part of that the asks cause is not measured, so this row measures first.
+  what: |-
+    apps/cli/src/slot.ts:80-93, 336 and its ask loop, apps/server/src/api/capacity.ts:621-655, apps/server/src/app/capacity-slots.ts, packages/contract (SlotBody), tests/scenarios for slots.
+  change: |-
+    - Measure first: CPU seconds of the server process and of Postgres over ten minutes with at least three steps waiting, and the count of asks. If asks take under 5 % of both, put the figures in the close note and close.
+    - Else the body gets an optional waitMs. The server answers at once when it can grant or refuse; otherwise it holds the request outside any transaction and lock, and answers when a slot is given up, a host's readings change, or waitMs ends (at most 10 s, inside the 15 s after which a waiter lapses).
+    - One waiter list in the process wakes in line order. A client that goes away is dropped from it. The drain answers every held request at once.
+    - An old CLI sends no waitMs and gets today's behaviour.
+  acceptance: |-
+    - Tests: a held ask is granted within 200 ms of a release; two waiters are granted in line order; a client that disconnects holds nothing; the drain ends held asks; an old body is answered at once.
+    - Asks a waiting step and hour, and the CPU figure from the first step, before and after, in the ship note. The median wait for a slot does not rise (factory read capacity-loop).
+  decided: |-
+    - 5 % as the limit and 10 s as the longest hold: the sweep's.
+    - The lens run on the factory's next form names the same change and leaves it to this plan (2026-12-25).
+    - Read at 2b458f968 by a finder and a second reader; cited lines opened again on master 92a8b0436. Re-check each line before acting. Verdict: plausible, hence the measurement.
+  not: |-
+    Renewals: row sw-sf-slot-renew. The order of the line and the fit of a step.

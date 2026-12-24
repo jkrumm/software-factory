@@ -1,0 +1,25 @@
+title: "A note to a lead that is being woken is not lost, and a woken lead is not put to sleep again"
+kind: bug
+prio: 20
+seat: { tier: opus, effort: medium, why: "Seat: opus because it fixes races between passes in the lead lifecycle" }
+facts:
+  why: |-
+    Up to four leads passes overlap. Three interleavings give a wrong result (read in the code, none looked up in the records):
+    - After a host restart one pass revives a lead while another revives it with a note. The second finds the agent running, drops its text and marks the note as typed.
+    - A note wakes a sleeping lead. Before the wake is recorded, another pass sees "asleep, but its session runs", takes that for a failed end and kills the new session.
+    - An Issue is closed while its start is in flight. The close cancels the start, finalize runs at once and finds nothing, then the start creates the worktree and a lead for a closed Issue.
+  what: |-
+    apps/server/src/adapters/hc/terminals.ts:546-549, apps/server/src/app/leads-note.ts:223-239 and 358-392, apps/server/src/app/leads-quiesce.ts:59-77, apps/server/src/app/leads-api-errors.ts:370-384, apps/server/src/adapters/postgres/work-store.ts:207-231 and releaseDeadClaims, their tests.
+  change: |-
+    - revive says when it found the agent already running. reviveAndTell then marks nothing as typed, counts no failed revive and answers with an error that is tried again.
+    - A guard for each lead, held by reviveAndTell, that quiesceLeads skips.
+    - resumePlans sets its memory entry before it sends.
+    - claimEffects keeps a cancelled effect as the Issue's head while its claim still runs; it is never claimed again. releaseDeadClaims clears cancelled claims too, or a restart would hold finalize for the rest of its lease.
+  acceptance: |-
+    - One test for each interleaving above, red on today's master, green after.
+    - work-write.test.ts:190 (close cancels all but finalize) and runner.test.ts:152 (passes overlap) stay green.
+  decided: |-
+    - Overlapping passes stay: making or removing a worktree must not hold the next pass (composed.ts:8).
+    - Read at 2b458f968 by a finder and a second reader; cited lines opened again on master 92a8b0436. Re-check each line before acting. Verdict: confirmed by reading; the finder's simpler fix, one sweep at a time, does not close the first two.
+  not: |-
+    A limit on how long an agent session may run. The runner itself.

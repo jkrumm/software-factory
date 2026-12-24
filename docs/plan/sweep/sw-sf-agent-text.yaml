@@ -1,0 +1,20 @@
+title: "Refusals and guides send agents to plan folders and short answers, and a partial recovery costs no turn"
+kind: chore
+prio: 10
+facts:
+  why: |-
+    The filing guide, a refusal hint and the Replan playbook still say to write rows into docs/plan.yaml. All 16 such files are empty; plans are folders, and a leftover row becomes a plan error once ch-contract-code lands. After a compaction a lead is told to run factory issue show without a format: 114 KB of JSON for an alert Issue against about 1 KB plain. And when one of several alerts of an Issue recovers, the lead gets a typed note that asks for nothing: 20 turns in one lead from 20 to 24 December.
+  what: |-
+    packages/contract/src/leads.ts:58, apps/server/src/domains/planning/replan.ts:72-86, apps/server/src/api/auth.ts:150, apps/cli/src/filing.ts:154-159, packages/contract/src/verb-docs-lead.ts:321, apps/cli/src/plan.ts:440-568, apps/cli/src/hook.ts:141, apps/server/src/app/intake-alerts.ts:442-453, apps/server/src/domains/work/table.ts:204-209.
+  change: |-
+    - The texts name a row file docs/plan/<plan>/<key>.yaml, factory plan new where a repo has no plan, and factory plan check docs/plan. replan.ts:72 points to factory plan schema.
+    - hook.ts:141 says --format plain.
+    - A partial recovery is recorded but not delivered: a flag of its own, for which a working and a watching lead plan no note_lead. A full recovery still reaches a working lead. Update event-means.ts and the generated pages.
+  acceptance: |-
+    - rg "docs/plan.yaml" over the named files finds only text about the old format.
+    - Tests: receive.test.ts:763 now expects no typed note for a partial recovery and one timeline event; a full recovery is still typed.
+  decided: |-
+    - #1575 kept the partial note on purpose for a watching lead. This row reverses it, because it asks for no act: the sweep's.
+    - Read at 2b458f968 by a finder and a second reader; cited lines opened again on master 92a8b0436. Re-check each line before acting. Verdict: confirmed.
+  not: |-
+    The lead brief (domains/leads/brief.ts:18, 265 and 352 have the same stale words): row sw-ci-brief-gate edits that file. Capping triage or timeline on the server: the Console reads them. The dotfiles skills.

@@ -1,0 +1,24 @@
+title: "The throughput read finishes inside its time limit"
+kind: bug
+prio: 20
+seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance change on the largest table" }
+facts:
+  why: |-
+    GET /v1/throughput is cancelled by the 10 s statement limit: 74 times in 7 days, and 6 of 68 calls on 24 December after the shared run landed (#1940). Two parts of one statement are slow (EXPLAIN ANALYZE, 2026-12-24): counting all test results over 168 h takes 5.0 s, and the denominator of the flake rate over 24 h 4.6 s with 240 MB written to disk. No screen, plain output or loop reads the flake rate, and the weekly retro drops the tests part whole.
+  what: |-
+    apps/server/src/read/throughput.ts:350-482 and 773-775, apps/server/src/read/throughput-account.ts:119-176, apps/server/src/read/retro.ts:272-295, apps/server/test/read-models/throughput-tests.test.ts, docs/project.md:324, one new migration.
+  change: |-
+    - Delete the seen part and PAIR_RATE_MAX_HOURS. flakeRate stays in the answer and is null.
+    - readThroughput takes an option to skip the count of results; the retro uses it.
+    - The count of results reads every row of the window. Make it cheap: closed days do not change, so count each once and keep it in the process, or use an index; the acceptance decides, and an index on this table comes with its size in the ship note.
+    - readLeadSplits: bound the states and hook parts to the Issues of the window. Keep the MATERIALIZED sets (cd5db60fb).
+    - A new migration drops the primary key constraint of factory.test_results: 340 MB, no query or foreign key uses it. The id column stays.
+  acceptance: |-
+    - Mean time and temp blocks of the statement before and after: pg_stat_statements, read as scripts/pg-top-statements.ts in dotfiles does (before: mean 4,859 ms, about 185 MB of temp a call).
+    - factory read throughput for 24 h and 168 h answers under 5 s, three times each. No 503 of the route in the day after (request spans).
+    - throughput-account.test.ts gives the same figures as before.
+  decided: |-
+    - flakeRate null rather than gone, since CLI and server parse one contract: the sweep's. It was null above 24 h already (cec4c7c02).
+    - Read at 2b458f968 by a finder and a second reader; cited lines opened again on master 92a8b0436. Re-check each line before acting. Verdict: confirmed.
+  not: |-
+    Shorter keeping of passed test rows: it deletes data, so it waits for the owner. The time limit itself. An alert on failing reads: vps repo.

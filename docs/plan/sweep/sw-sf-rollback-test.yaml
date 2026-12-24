@@ -1,0 +1,18 @@
+title: "A failed deploy's own way back has a test"
+kind: chore
+prio: 20
+facts:
+  why: |-
+    When a new release does not become healthy, deploy.sh stops it and starts the last one (roll_back, scripts/deploy.sh:380). No test in the repo runs that function or prune_releases, although dozens of deploys a day rely on them and roll_back has been fixed twice (1ce7c5d92, 77133303b).
+  what: |-
+    A new file scripts/test/deploy-rollback.test.ts. It reads scripts/deploy.sh:357-418 and 820-905 and follows scripts/test/deploy-restart.test.ts:36.
+  change: |-
+    Source deploy.sh with stop_service, start_service, wait_healthy, tail_logs and mark_up replaced, and cover: the way back succeeds; it fails and the plist is removed; there is no earlier release; the live commit is deployed again; prune_releases keeps the live release and the last ones.
+  acceptance: |-
+    - bun test on the new file is green, and each case turns red when the line it covers is removed (say which line in the ship note).
+    - It reaches no real launchctl: HOME, FACTORY_ROOT and PLIST point to temporary paths, launchctl is a stub that fails the test when called.
+  decided: |-
+    - Few shell starts, one a case: the sweep's, for the host's load.
+    - Read at 2b458f968 by a finder and a second reader; cited lines opened again on master 92a8b0436. Re-check each line before acting. Verdict: confirmed.
+  not: |-
+    Any change to deploy.sh. A defect the test finds is a signal.
