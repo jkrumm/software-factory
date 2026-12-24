@@ -184,6 +184,12 @@ describe('a step in a warm box', () => {
     expect(run.output).toEqual([])
   }, 60_000)
 
+  test('output past what the box keeps still names what the run wrote', async () => {
+    const { run, said } = await step('yes | head -c 70000000; echo x > made.txt')
+    expect(said).toContain('the box keeps 64 MiB of output')
+    expect(run.wrote).toEqual(['made.txt'])
+  }, 60_000)
+
   test('a command that is not there was still reached, as in a container of its own', async () => {
     const { run } = await step('no-such-command')
     expect(run).toMatchObject({ exitCode: 127, started: true, hostFailed: true })

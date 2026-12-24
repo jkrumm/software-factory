@@ -103,6 +103,7 @@ function boxWrapper(returns: readonly string[]): string {
     'git -C "$root" clean -q -fdx -e node_modules || exit 125',
     'commit=$(GIT_AUTHOR_NAME=factory GIT_AUTHOR_EMAIL=factory@localhost GIT_COMMITTER_NAME=factory GIT_COMMITTER_EMAIL=factory@localhost git commit-tree "$(git write-tree)" -p "$FACTORY_STEP_HEAD" -m "factory step snapshot") && git update-ref --no-deref HEAD "$commit" || exit 125',
     'stamp="$FACTORY_JUNIT_DIR.stamp"',
+    'rm -f "$FACTORY_JUNIT_DIR.end"',
     ': > "$stamp"',
     // the caller's evidence that the command was reached, as in a step's own container
     `echo ${STEP_STARTED_MARK} >&2`,
@@ -110,8 +111,10 @@ function boxWrapper(returns: readonly string[]): string {
     'rc=$?',
     'junit=0; [ -z "$(ls -A "$FACTORY_JUNIT_DIR" 2>/dev/null)" ] || junit=1',
     `wrote=$(cd "$root" && ${wroteFind(returns, '"$stamp"')} | tr '\\n' '\\t')`,
-    // a run that is killed says nothing, and its files are then asked for
-    `printf '${END_MARK} %s %s\\n' "$junit" "$wrote" >&2`,
+    // a run that is killed says nothing, and its files are then asked for. Kept in /factory too: output past the
+    // agent's cap takes the line with it
+    `printf '${END_MARK} %s %s\\n' "$junit" "$wrote" > "$FACTORY_JUNIT_DIR.end"`,
+    'cat "$FACTORY_JUNIT_DIR.end" >&2',
     'exit "$rc"',
   ].join('\n')
 }
@@ -331,6 +334,11 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
   let noJunit = false
   let wrote: string[] = []
   let startedAt: number | undefined
+  const readEnd = (words: string): void => {
+    const space = words.indexOf(' ')
+    noJunit = words.slice(0, space) === '0'
+    wrote = parseWrote(words.slice(space + 1))
+  }
   try {
     if (!input.finished()) return ended({ exitCode: 130, why: 'the run was ended before its command' })
     input.err(
@@ -349,13 +357,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
               startedAt = Date.now()
             }),
           )
-          .pipeThrough(
-            cutEndLine((line) => {
-              const space = line.indexOf(' ')
-              noJunit = line.slice(0, space) === '0'
-              wrote = parseWrote(line.slice(space + 1))
-            }),
-          ),
+          .pipeThrough(cutEndLine(readEnd)),
         sinks.err,
         output,
         failedFiles,
@@ -403,7 +405,11 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
         ...(startedAt === undefined ? {} : { startedAt }),
       })
     }
-    if (end.outputCut) input.err('factory: the box keeps 64 MiB of output; the rest of this run is gone\n')
+    if (end.outputCut) {
+      input.err('factory: the box keeps 64 MiB of output; the rest of this run is gone\n')
+      const kept = await host.run(`cat "$HOME"/${shq(`${box.dir}.run/junit.end`)}`)
+      if (kept.code === 0) readEnd(kept.stdout.trim().slice(END_MARK.length + 1))
+    }
     const stepMs = Date.now() - sentAt
     const resultsFrom = Date.now()
     if (input.junitDir !== undefined && !noJunit)

@@ -213,10 +213,6 @@ export function repoBunOf(root: string | null): string | null {
 }
 
 /**
- * The shell the step's container runs: a sampler of the cgroup's anonymous memory (the RSS the mini measures, not the page
- * cache `memory.peak` counts), the step, and its CPU time at the end.
- */
-/**
  * The files of the worktree written since `stamp`, as words for a shell standing in its root: not the install's
  * `node_modules`, git's own files or what tools cache. What the step returns is copied back, so it is no file missed.
  */
@@ -225,6 +221,10 @@ export function wroteFind(returns: readonly string[], stamp: string): string {
   return `find . \\( -name node_modules -o -name .git -o -name .cache -o -name .turbo${returned} \\) -prune -o -type f -newer ${stamp} ! -name '*.tsbuildinfo' ! -name .eslintcache -print 2>/dev/null | head -n 21`
 }
 
+/**
+ * The shell the step's container runs: a sampler of the cgroup's anonymous memory (the RSS the mini measures, not the page
+ * cache `memory.peak` counts), the step, and its CPU time at the end.
+ */
 function stepWrapper(returns: readonly string[]): string {
   return [
     FLUSH_ON_EXIT,
