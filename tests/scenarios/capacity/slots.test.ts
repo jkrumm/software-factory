@@ -126,7 +126,12 @@ test("a command past its run limit is killed and the exit is 124; the limit is t
 
 test('a quick run does not stand in the line of the full runs; quick runs take turns and are held to the quick limit', async () => {
   const quickEnv = { ...env, FACTORY_LOCAL_SLOT_DIR: join(lab.root, 'quick-lane') }
-  const holder = lab.cli(['slot', 'run', '--name', 'full', '--', 'sleep', '3'], env)
+  // the full run holds the one test slot until its release file exists: the queued check needs it held
+  const fullRelease = join(lab.root, 'full-release')
+  const holder = lab.cli(
+    ['slot', 'run', '--name', 'full', '--', 'sh', '-c', `while [ ! -f ${fullRelease} ]; do sleep 0.05; done`],
+    { ...env, FACTORY_SLOT_RUN_MS: '20000' },
+  )
   for (let i = 0; i < 40 && (await slotRows()).length === 0; i++) await Bun.sleep(50)
 
   const marker = join(lab.root, 'quick-ran')
@@ -144,14 +149,22 @@ test('a quick run does not stand in the line of the full runs; quick runs take t
     ...env,
     FACTORY_SLOT_WAIT_MS: '300',
   })
+  await Bun.write(fullRelease, '')
   expect(queued.code).toBe(75)
   expect(queued.err).toContain('factory slot run --quick')
 
   // one place: a second quick run waits for the first, and gives up like a waiter of the line
+  // the first run holds the lane until the release file exists, so CLI start time cannot decide the second run
   const lane = join(lab.root, 'quick-lane', 'quick-1.lock')
-  const first = lab.cli(['slot', 'run', '--quick', '--', 'sleep', '1'], quickEnv)
-  for (let i = 0; i < 40 && !(await lstat(lane).catch(() => null)); i++) await Bun.sleep(25)
+  const release = join(lab.root, 'quick-release')
+  const first = lab.cli(
+    ['slot', 'run', '--quick', '--', 'sh', '-c', `while [ ! -f ${release} ]; do sleep 0.05; done`],
+    { ...quickEnv, FACTORY_SLOT_RUN_MS: '20000' },
+  )
+  for (let i = 0; i < 400 && !(await lstat(lane).catch(() => null)); i++) await Bun.sleep(25)
+  expect(await lstat(lane).catch(() => null)).not.toBeNull()
   const second = await lab.cli(['slot', 'run', '--quick', '--', 'true'], { ...quickEnv, FACTORY_SLOT_WAIT_MS: '100' })
+  await Bun.write(release, '')
   expect(second.code).toBe(75)
   expect(second.err).toContain('queued for the quick lane')
   expect((await first).code).toBe(0)
