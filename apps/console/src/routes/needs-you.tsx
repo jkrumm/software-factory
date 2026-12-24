@@ -1,7 +1,7 @@
 import { INTAKE_KINDS, NEED_KINDS, type NeedItem } from '@software-factory/contract'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filterSlot, spec, ViewTabs } from 'basalt-ui/controls'
 import { Section, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
@@ -126,30 +126,16 @@ function NeedsYou() {
 
   const errandCount = data.counts.errand
   const modes = (
-    <nav aria-label="View" className="flex items-center gap-4 text-sm">
-      <Link
-        to="/needs-you"
-        {...needsFilters.field.mode.link('')}
-        replace={false}
-        aria-current={desk ? undefined : 'page'}
-        className={
-          desk ? 'text-muted-foreground underline-offset-4 hover:underline' : 'font-medium underline underline-offset-4'
-        }
-      >
-        Yours ({yours})
-      </Link>
-      <Link
-        to="/needs-you"
-        {...needsFilters.field.mode.link('desk')}
-        replace={false}
-        aria-current={desk ? 'page' : undefined}
-        className={
-          desk ? 'font-medium underline underline-offset-4' : 'text-muted-foreground underline-offset-4 hover:underline'
-        }
-      >
-        Back at desk ({errandCount})
-      </Link>
-    </nav>
+    <div className="flex">
+      <ViewTabs
+        state={needsFilters.field.mode}
+        label="View"
+        options={[
+          { value: '', label: `Yours (${yours})` },
+          { value: 'desk', label: `Back at desk (${errandCount})` },
+        ]}
+      />
+    </div>
   )
   if (desk) {
     return (
