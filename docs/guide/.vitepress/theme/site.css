@@ -39,3 +39,21 @@
     max-width: var(--basalt-measure);
   }
 }
+
+/* The default theme hides the footer beside a sidebar, and every page has one: show it, clear of the sidebar. */
+#app .VPFooter.has-sidebar {
+  display: block;
+}
+
+@media (min-width: 60rem) {
+  #app .VPFooter.has-sidebar {
+    padding-inline-start: calc(var(--vp-sidebar-width) + 2rem);
+  }
+}
+
+@media (min-width: 90rem) {
+  #app .VPFooter.has-sidebar {
+    padding-inline-start: calc((100% - var(--vp-layout-max-width)) / 2 + var(--vp-sidebar-width));
+    padding-inline-end: calc((100% - var(--vp-layout-max-width)) / 2);
+  }
+}
