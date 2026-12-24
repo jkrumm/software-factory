@@ -14,11 +14,16 @@ const Part = z.object({
   call: z.string(),
   index: z.number().int().min(1),
   total: z.number().int().min(2),
+  /** how long the call waited for its places: the first part's row carries it, the others none */
+  waitedMs: z.number().int().min(0),
   answer: z.unknown(),
 })
 export type Part = z.infer<typeof Part>
 
 export const PART_ENV = 'FACTORY_SLOT_PART'
+
+/** The signal that ends a part because another was red: its row then says no exit code, so it counts as no failed run. */
+export const SIBLING_RED: NodeJS.Signals = 'SIGUSR2'
 
 export const partOf = (value: string | undefined): Part | undefined =>
   value === undefined ? undefined : Part.parse(JSON.parse(value))
@@ -32,6 +37,8 @@ export async function runParts(input: {
   /** the words between `slot run` and `--` */
   flags: readonly string[]
   command: readonly string[]
+  /** how long the call waited before its first place */
+  waitedMs: number
   env: Readonly<Record<string, string | undefined>>
   err: (line: string) => void
   /** given the words that pass a signal of this process on to every part */
@@ -42,7 +49,14 @@ export async function runParts(input: {
   const total = places.length
   err(`factory: "${name}" runs in ${total} parts\n`)
   const parts = places.map((place, at) => {
-    const part: Part = { id: place.id, call: first?.id ?? place.id, index: at + 1, total, answer: place.answer }
+    const part: Part = {
+      id: place.id,
+      call: first?.id ?? place.id,
+      index: at + 1,
+      total,
+      waitedMs: at === 0 ? input.waitedMs : 0,
+      answer: place.answer,
+    }
     const proc = Bun.spawn([...self(), 'slot', 'run', ...input.flags, '--name', name, '--', ...input.command], {
       env: { ...input.env, [PART_ENV]: JSON.stringify(part) },
       stdin: 'ignore',
@@ -72,9 +86,10 @@ export async function runParts(input: {
       for (const chunk of chunks) chunk.stream.write(chunk.bytes)
       if (code !== 0 && !part.cancelled) {
         for (const other of parts) {
-          if (other.ended || other.cancelled) continue
+          // one that already exited keeps its own code, whose output may still be read
+          if (other.cancelled || other.proc.exitCode !== null || other.proc.signalCode !== null) continue
           other.cancelled = true
-          other.proc.kill('SIGTERM')
+          other.proc.kill(SIBLING_RED)
         }
       }
       return part.cancelled ? 0 : code

@@ -268,7 +268,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **Steps in parts** (`steps.<name>.split`, `apps/cli/src/slot-split.ts`): the grant says the step's `split`. The call takes further
   places while the server grants them at once, and with two or more runs each as a `slot run` of its own with
   `FACTORY_STEP_SHARD=i/N`, which travels to a step host; a confirmation or a lost host concerns that part only. Each part's output
-  is printed when it ends, under its own heading; the first red one ends the others, and the exit code is the worst. Each
+  is printed when it ends, under its own heading; the first red one ends the others (their rows carry no exit code), and the exit code is the worst. Each
   part is a `step_costs` row with the call's `call_id`, and no part answers a later call as an earlier green. With one place,
   a redirect of the whole command or a line of several make targets, the step runs whole.
 - **Placement** (`app/capacity-slots.ts` `touchSlot`, `domains/capacity/remote.ts` `rankHosts`): the hosts with room now are ordered by expected

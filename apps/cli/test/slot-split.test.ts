@@ -187,6 +187,8 @@ describe('a step run in parts', () => {
     expect(Date.now() - started).toBeLessThan(30_000)
     expect(run.err).toContain('part 1/3 of "p unit" (ended: another part was red)')
     expect(run.err).toContain('part 2/3 of "p unit" (exit 7)')
+    // the ended siblings are rows with no exit code: one failed run, not three
+    expect(costs.map((cost) => cost.exitCode).filter((code) => code !== null)).toEqual([7])
     expect(held.size).toBe(0)
   }, 45_000)
 

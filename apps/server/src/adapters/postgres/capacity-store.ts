@@ -602,7 +602,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         .object({
           id: z.coerce.number(),
           at: z.date(),
-          exit_code: z.number(),
+          exit_code: z.number().nullable(),
           host: z.string().nullable(),
           tree: z.string().nullable(),
           command_key: z.string().nullable(),

@@ -43,7 +43,7 @@ import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
 import { answeredByGreen, commandKeyOf } from './green.ts'
 import { restartPatience } from './restart-wait.ts'
-import { type Part, PART_ENV, partOf, runParts } from './slot-split.ts'
+import { type Part, PART_ENV, partOf, runParts, SIBLING_RED } from './slot-split.ts'
 
 /** How long a caller waits for a slot before it gives up with `EX_TEMPFAIL` (`FACTORY_SLOT_WAIT_MS`). */
 const DEFAULT_SLOT_WAIT_MS = 45 * 60_000
@@ -847,6 +847,13 @@ async function slotRun(
   }
   const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
   for (const signal of signals) process.on(signal, onSignal)
+  // another part of this call was red: this one stops, and its row is no failed run
+  let cancelled = false
+  const onSiblingRed = (): void => {
+    cancelled = true
+    onSignal('SIGTERM')
+  }
+  if (part !== undefined) process.on(SIBLING_RED, onSiblingRed)
 
   // The host-local slots of an outage: held (a lock file naming this pid) until this process is done, whatever ends it.
   const local = localSlots(io.env)
@@ -1036,8 +1043,8 @@ async function slotRun(
               : result.peakRssMib,
           cpuSeconds: result.cpuSeconds,
           durationMs: Date.now() - startedAt,
-          waitMs: input.waitedMs,
-          exitCode,
+          waitMs: input.waitedMs + (part?.waitedMs ?? 0),
+          exitCode: cancelled ? null : exitCode,
           host: input.host,
           ...(part === undefined ? {} : { call: part.call }),
           ...(trusted ? { redTrusted: true } : {}),
@@ -1164,6 +1171,7 @@ async function slotRun(
             ...(offMini ? ['--off-mini'] : []),
           ],
           command,
+          waitedMs: Date.now() - lineSince,
           env: io.env,
           err: (line) => io.err(line),
           stoppable: (stop) => {
@@ -1411,8 +1419,8 @@ async function slotRun(
           peakRssMib: meter.peakRssMib,
           cpuSeconds: cpuOfRun(meter.cpuSeconds, child?.resourceUsage()),
           durationMs: Date.now() - startedAt,
-          waitMs: waitedMs,
-          exitCode,
+          waitMs: waitedMs + (part?.waitedMs ?? 0),
+          exitCode: cancelled ? null : exitCode,
           // red off the mini, green here: the step loses its place on that host for a while
           ...(confirmed === null
             ? {}
@@ -1429,6 +1437,7 @@ async function slotRun(
     return exitCode
   } finally {
     for (const signal of signals) process.off(signal, onSignal)
+    process.off(SIBLING_RED, onSiblingRed)
     if (junitDir !== undefined) await rm(junitDir, { recursive: true, force: true }).catch(() => undefined)
     local.release()
     lane.release()

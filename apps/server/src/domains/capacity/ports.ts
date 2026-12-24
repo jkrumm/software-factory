@@ -91,7 +91,7 @@ export interface CapacityStore {
   latestRun(input: { name: string; cwd: string; since: Date }): Promise<{
     id: number
     at: Date
-    exitCode: number
+    exitCode: number | null
     host: StepHost | null
     tree: string | null
     commandKey: string | null
