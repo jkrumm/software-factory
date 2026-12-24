@@ -1,0 +1,262 @@
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { BOX_DIR_LABEL, BOX_LABEL, type RemoteGrant } from '@software-factory/contract'
+import { collect } from '../collect.ts'
+import {
+  containerArgs,
+  dockerHost,
+  installMounts,
+  installWrapper,
+  passwdLines,
+  shq,
+  viaSh,
+  volumeLines,
+} from '../remote-step.ts'
+import { agentBundle } from './bundle.ts' with { type: 'macro' }
+import { type BoxClient, boxClient, BoxPipeCut } from './client.ts'
+import type { BytePipe } from './frames.ts'
+
+/**
+ * Starting and reusing the warm boxes of a step host (plan `of`, docs/operations.md "Steps off the mini"). A box is one
+ * container for one worktree, image, platform and network rule, named from their hash, with the mounts, user, caches and
+ * ceilings of a step's own container. It holds a checkout of its own beside the slot copies (`<project>/box-<hash>`) and
+ * runs the agent; later changes of the tree come through it. A box is no place in any line: it only idles until a run.
+ * The server ends it (`adapters/remote/boxes.ts`) once its worktree is gone, it idles for 30 minutes, or the host's
+ * memory or disk line trips.
+ */
+
+/** The host of a box: shell scripts run on it, and a pipe into a command of it. */
+export interface BoxHost {
+  run(script: string, stdin?: string): Promise<{ code: number; stdout: string; stderr: string }>
+  pipe(script: string): BytePipe
+}
+
+/** A step host by the words that reach it (`['ssh', …options]`) and its ssh target. */
+export function sshHost(ssh: readonly string[], target: string): BoxHost {
+  return {
+    run: (script, stdin) =>
+      collect([...ssh, target, viaSh(script)], {
+        timeoutMs: START_TIMEOUT_MS,
+        ...(stdin === undefined ? {} : { stdin }),
+      }),
+    pipe: (script) => {
+      const proc = Bun.spawn([...ssh, target, viaSh(script)], { stdin: 'pipe', stdout: 'pipe', stderr: 'ignore' })
+      return {
+        chunks: proc.stdout,
+        write: async (bytes) => {
+          void proc.stdin.write(bytes)
+          await proc.stdin.flush()
+        },
+        close: () => proc.kill(),
+      }
+    },
+  }
+}
+
+/** The install is the longest thing a start does. */
+const START_TIMEOUT_MS = 600_000
+/** A lock older than this is a caller that died: the start it guarded ended long ago. */
+const LOCK_STALE_MINUTES = 30
+/** Where the agent listens, in the container's own /tmp. */
+const SOCKET = '/tmp/box.sock'
+const AGENT = '/factory/agent.js'
+
+/** Another caller holds the box: it is being started, installed or run in. */
+export class BoxBusy extends Error {
+  override name = 'BoxBusy'
+}
+
+export function boxName(input: { root: string; image: string; platform: string; network: boolean }): string {
+  const words = [input.root, input.image, input.platform, String(input.network)].join('\n')
+  return `factory-box-${createHash('sha256').update(words).digest('hex').slice(0, 16)}`
+}
+
+/** The content of the lockfile an install of the worktree at `root` reads; '' when it has none. */
+export function lockfileOf(root: string): string {
+  const path = ['bun.lock', 'bun.lockb'].map((name) => join(root, name)).find(existsSync)
+  return path === undefined ? '' : createHash('sha256').update(readFileSync(path)).digest('hex')
+}
+
+export interface BoxRequest {
+  host: BoxHost
+  grant: RemoteGrant
+  /** the image's tag, already on the host unless `push` makes it */
+  image: string
+  /** the worktree on the mini, which is its path in the box too */
+  root: string
+  /** `lockfileOf` the worktree */
+  lockfile: string
+  /** brings the worktree to the host's bare repository and answers the commit; called only for a box that has no tree */
+  push: () => Promise<string>
+  /** applies what differs between the box's tree and the worktree; called before an install in place */
+  send?: (client: BoxClient) => Promise<void>
+}
+
+export interface OpenBox {
+  name: string
+  how: 'started' | 'reused' | 'reinstalled'
+  client: BoxClient
+  /** from the call to a box ready for a run */
+  ms: number
+}
+
+/** The grant with the box's own checkout in place of the slot's. */
+const boxGrant = (grant: RemoteGrant, name: string): RemoteGrant => ({
+  ...grant,
+  dir: `${dirname(grant.dir)}/${name.replace('factory-', '')}`,
+})
+
+const header = (grant: RemoteGrant): string[] => ['cd "$HOME" || exit 125', ...dockerHost(grant)]
+
+/** The grant's ceilings on a container that is up: a run's limits are its own grant's, not the start's. */
+const limitLine = (grant: RemoteGrant, name: string): string =>
+  `docker update --cpus "$(n=$(nproc 2>/dev/null || sysctl -n hw.ncpu); [ ${grant.cores} -lt $n ] && echo ${grant.cores} || echo $n)" ` +
+  `--memory ${grant.memoryMib}m --memory-swap ${grant.memoryMib}m ${name} >/dev/null || exit 125`
+
+/** Takes the box's lock, and says whether it is up and with which lockfile installed; a box that is up gets the limits. */
+function lookScript(grant: RemoteGrant, name: string): string {
+  const dir = shq(grant.dir)
+  return [
+    ...header(grant),
+    `mkdir -p ${shq(dirname(grant.dir))} || exit 125`,
+    `[ -z "$(find ${dir}.lock -maxdepth 0 -mmin +${LOCK_STALE_MINUTES} 2>/dev/null)" ] || rmdir ${dir}.lock`,
+    `mkdir ${dir}.lock 2>/dev/null || exit 75`,
+    // a look that fails gives the lock back at once
+    `trap '[ $? -eq 0 ] || rmdir "$HOME"/${grant.dir}.lock' EXIT`,
+    `if [ "$(docker inspect -f '{{.State.Running}}' ${name} 2>/dev/null)" = true ]; then`,
+    `  touch ${dir}.run/used`,
+    `  ${limitLine(grant, name)}`,
+    `  echo "up $(cat ${dir}.run/lockfile 2>/dev/null)"`,
+    'else echo down; fi',
+  ].join('\n')
+}
+
+/** The second container, with the network: `bun install` into the box's checkout; then the lockfile it was for. */
+function installLines(
+  grant: RemoteGrant,
+  input: { name: string; image: string; root: string; lockfile: string },
+): string[] {
+  const words = [
+    'docker run',
+    `--name ${input.name}-install`,
+    ...containerArgs({ grant, root: input.root, name: [`--label ${BOX_LABEL}.install=${input.name}`] }),
+    ...installMounts(grant),
+    input.image,
+    'sh -c',
+    shq(installWrapper()),
+  ]
+  return [
+    `docker rm -f ${input.name}-install >/dev/null 2>&1`,
+    `${words.join(' ')} || exit 125`,
+    `printf %s ${shq(input.lockfile)} > ${shq(grant.dir)}.run/lockfile || exit 125`,
+    `touch ${shq(grant.dir)}.run/used`,
+  ]
+}
+
+/** A checkout, the install and the agent's container; its standard input is the agent. */
+function startScript(
+  grant: RemoteGrant,
+  input: { name: string; image: string; root: string; lockfile: string; sha: string },
+): string {
+  const { name } = input
+  const dir = shq(grant.dir)
+  const repo = shq(grant.repo)
+  const agent = [
+    'docker run -d',
+    `--name ${name}`,
+    ...containerArgs({
+      grant,
+      root: input.root,
+      name: [`--label ${BOX_LABEL}=${name}`, `--label ${BOX_DIR_LABEL}=${shq(grant.dir)}`],
+    }),
+    grant.network ? '' : '--network none',
+    '-e FACTORY_SLOT_ACTIVE=1 -e FACTORY_JUNIT_DIR=/factory/junit',
+    input.image,
+    `bun ${AGENT} serve ${shq(input.root)} /factory/state ${SOCKET}`,
+  ]
+    .filter((part) => part !== '')
+    .join(' ')
+  return [
+    ...header(grant),
+    `trap sync EXIT`,
+    `docker rm -f ${name} ${name}-install >/dev/null 2>&1`,
+    `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit ${dir}.run/state || exit 125`,
+    `cat > ${dir}.run/agent.js || exit 125`,
+    `printf %s ${shq(input.root)} > ${dir}.run/worktree && touch ${dir}.run/used || exit 125`,
+    `if [ -e ${dir}/.git ]; then git -C ${dir} checkout -q -f --detach ${input.sha} && git -C ${dir} clean -q -fdx -e node_modules`,
+    `else git -C ${repo} worktree prune && git -C ${repo} worktree add -q --detach "$HOME"/${dir} ${input.sha}; fi || exit 125`,
+    ...volumeLines(grant, input.image),
+    ...passwdLines(grant, input.image),
+    ...installLines(grant, input),
+    `${agent} >/dev/null || exit 125`,
+    'i=0',
+    `until docker exec ${name} test -S ${SOCKET} 2>/dev/null; do`,
+    `  i=$((i + 1)); [ "$i" -lt 100 ] || { echo "factory: the box's agent did not listen" >&2; docker logs ${name} >&2; exit 125; }`,
+    '  sleep 0.1',
+    'done',
+    limitLine(grant, name),
+  ].join('\n')
+}
+
+/**
+ * A box ready for a run: reused while it is up and its lockfile is the worktree's, reinstalled in place when only the
+ * lockfile changed, else started. Throws `BoxBusy` where another caller has it, and an `Error` where the host will not
+ * give one: the caller runs its step the old way.
+ */
+export async function openBox(request: BoxRequest): Promise<OpenBox> {
+  const began = Date.now()
+  const { host, image, root, lockfile } = request
+  const name = boxName({ root, image, platform: request.grant.platform ?? '', network: request.grant.network })
+  const grant = boxGrant(request.grant, name)
+  const script = async (words: string, stdin?: string): Promise<string> => {
+    const done = await host.run(words, stdin)
+    if (done.code === 75) throw new BoxBusy(`the box of ${basename(root)} is being set up by another caller`)
+    if (done.code !== 0) throw new Error(`the step host answered ${done.code}: ${done.stderr.trim().slice(-600)}`)
+    return done.stdout.trim()
+  }
+  const connect = (): BoxClient =>
+    boxClient(host.pipe([...header(grant), `exec docker exec -i ${name} bun ${AGENT} connect ${SOCKET}`].join('\n')))
+  const start = async (): Promise<BoxClient> => {
+    const sha = await request.push()
+    await script(startScript(grant, { name, image, root, lockfile, sha }), agentBundle())
+    return connect()
+  }
+
+  const [state = '', installed = ''] = (await script(lookScript(grant, name))).split('\n').at(-1)?.split(' ') ?? []
+  let client: BoxClient | null = null
+  try {
+    let how: OpenBox['how'] = 'reused'
+    if (state === 'up') {
+      client = connect()
+      // a container up with no agent answering is as useless as one with no tree: both are replaced
+      const status = await client.status().catch((error: unknown) => {
+        if (error instanceof BoxPipeCut) return null
+        throw error
+      })
+      if (status?.run) throw new BoxBusy(`run ${status.run.id} is going on in the box`)
+      // no known tree: only a fresh checkout gives it one
+      if (!status?.tree) {
+        client.close()
+        client = null
+      }
+    }
+    if (client === null) {
+      how = 'started'
+      client = await start()
+    }
+    await request.send?.(client)
+    if (how === 'reused' && installed !== lockfile) {
+      how = 'reinstalled'
+      await script(
+        [...header(grant), 'trap sync EXIT', ...installLines(grant, { name, image, root, lockfile })].join('\n'),
+      )
+    }
+    return { name, how, client, ms: Date.now() - began }
+  } catch (error) {
+    client?.close()
+    throw error
+  } finally {
+    await host.run([...header(grant), `rmdir ${shq(grant.dir)}.lock 2>/dev/null`, 'true'].join('\n'))
+  }
+}

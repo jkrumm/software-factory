@@ -132,7 +132,7 @@ const rootOf = (grant: Pick<RemoteGrant, 'root'>): string => grant.root ?? 'fact
 export const hostLabel = (name: string): string => (name === 'vps' ? 'the VPS' : name)
 
 /** The script lines that point every docker call at the grant's endpoint on the host; none for the host's default. */
-const dockerHost = (grant: Pick<RemoteGrant, 'docker'>): string[] =>
+export const dockerHost = (grant: Pick<RemoteGrant, 'docker'>): string[] =>
   grant.docker === undefined ? [] : [`export DOCKER_HOST=${shq(grant.docker)}`]
 
 /** The platform words of a docker build or run; none for the host's own. */
@@ -154,7 +154,7 @@ function volumesOf(grant: RemoteGrant): { copy: string; modules: string } | null
  * Before the containers of such a grant: both volumes made (a second `create` changes nothing) and given to the user the
  * containers run as, since a new volume belongs to root. The mountpoint is made first, so docker's root does not make it.
  */
-function volumeLines(grant: RemoteGrant, image: string): string[] {
+export function volumeLines(grant: RemoteGrant, image: string): string[] {
   const volumes = volumesOf(grant)
   if (volumes === null) return []
   const { copy, modules } = volumes
@@ -176,7 +176,7 @@ function volumeLines(grant: RemoteGrant, image: string): string[] {
  * user up and starts no cluster without one. The image's own /etc/passwd, that line added where the uid has none, kept in
  * the run directory and mounted over the image's.
  */
-function passwdLines(grant: RemoteGrant, image: string): string[] {
+export function passwdLines(grant: RemoteGrant, image: string): string[] {
   const file = `${shq(grant.dir)}.run/passwd`
   const read = ['docker run --rm', ...platformArgs(grant), `--network none --entrypoint cat ${image} /etc/passwd`]
   return [
@@ -248,7 +248,7 @@ function stepWrapper(returns: readonly string[]): string {
  * with the whole step directory mounted once: the slot's copy and the cache are both below it. A host with volumes keeps
  * both in volumes of their own, two mounts however they are named. Later words win over the shared ones.
  */
-function installMounts(grant: RemoteGrant): string[] {
+export function installMounts(grant: RemoteGrant): string[] {
   if (grant.volumes === true) return []
   const root = rootOf(grant)
   return [
@@ -259,7 +259,7 @@ function installMounts(grant: RemoteGrant): string[] {
 }
 
 /** The install, with the network: a bun lockfile at the root is installed from the host's warm cache; a failure is the host's (125). */
-function installWrapper(): string {
+export function installWrapper(): string {
   return [
     FLUSH_ON_EXIT,
     'if [ -f bun.lock ] || [ -f bun.lockb ]; then',
@@ -267,6 +267,43 @@ function installWrapper(): string {
     '    echo "factory: bun install failed on the step host:" >&2; tail -n 20 /factory/install.log >&2; exit 125; }',
     'fi',
   ].join('\n')
+}
+
+/**
+ * The words every container of a step or a box shares, after `docker run --name …`: the slot's mounts, user, caches,
+ * ceiling and priority. `name` is what only its owner knows: the labels.
+ */
+export function containerArgs(input: { grant: RemoteGrant; root: string; name: readonly string[] }): string[] {
+  const { grant } = input
+  const dir = shq(grant.dir)
+  const repo = shq(grant.repo)
+  const volumes = volumesOf(grant)
+  return [
+    '--rm --init',
+    ...platformArgs(grant),
+    `--cgroup-parent ${STEP_SLICE}`,
+    ...input.name,
+    '--cpu-shares 2 --oom-score-adj 1000',
+    `--memory ${grant.memoryMib}m --memory-swap ${grant.memoryMib}m --pids-limit 4096`,
+    '--cap-drop ALL --security-opt no-new-privileges',
+    '--user "$(id -u):$(id -g)"',
+    // CI=true stays although the step may be a lead's local check: repos' tools rely on it here (docs/project.md `steps`)
+    '-e HOME=/tmp -e CI=true -e BUN_INSTALL_CACHE_DIR=/cache/bun',
+    // the mounts are owned by the host user, not the container's: git names the worktree, its bare repository and the
+    // worktree's admin directory in it (`worktrees/<folder>`) as safe, or it refuses them as dubious
+    `-e GIT_CONFIG_COUNT=3 -e GIT_CONFIG_KEY_0=safe.directory -e ${shq(`GIT_CONFIG_VALUE_0=${input.root}`)}`,
+    `-e GIT_CONFIG_KEY_1=safe.directory -e "GIT_CONFIG_VALUE_1=$HOME"/${repo}`,
+    `-e GIT_CONFIG_KEY_2=safe.directory -e "GIT_CONFIG_VALUE_2=$HOME"/${shq(`${grant.repo}/worktrees/${basename(grant.dir)}`)}`,
+    `-v "$HOME"/${dir}:${shq(input.root)}`,
+    // the worktree's `.git` names its gitdir in the bare repository by the host's absolute path: mounted there, git works
+    `-v "$HOME"/${shq(grant.repo)}:"$HOME"/${shq(grant.repo)}`,
+    `-v "$HOME"/${dir}.run:/factory`,
+    `-v "$HOME"/${dir}.run/passwd:/etc/passwd:ro`,
+    ...(volumes === null
+      ? [`-v "$HOME"/${shq(`${rootOf(grant)}/.cache`)}:/cache`]
+      : [`-v ${STEP_CACHE_VOLUME}:/cache`, `-v ${volumes.modules}:${shq(`${input.root}/node_modules`)}`]),
+    `-w ${shq(input.root)}`,
+  ]
 }
 
 /**
@@ -312,33 +349,11 @@ export function remoteScript(input: {
   // make expands a `$` in an assignment's value: doubled, it arrives as it was
   const assigned = viaMake ? named.map(({ key, value }) => shq(`${key}=${value.replaceAll('$', () => '$$')}`)) : []
   const exported = viaMake ? [] : named.flatMap(({ key, value }) => ['-e', shq(`${key}=${value}`)])
-  const common = [
-    '--rm --init',
-    ...platformArgs(grant),
-    `--cgroup-parent ${STEP_SLICE}`,
-    `--label factory.step=${shq(id)}`,
-    '--label factory.started="$(date +%s)"',
-    '--cpu-shares 2 --oom-score-adj 1000',
-    `--memory ${grant.memoryMib}m --memory-swap ${grant.memoryMib}m --pids-limit 4096`,
-    '--cap-drop ALL --security-opt no-new-privileges',
-    '--user "$(id -u):$(id -g)"',
-    // CI=true stays although the step may be a lead's local check: repos' tools rely on it here (docs/project.md `steps`)
-    '-e HOME=/tmp -e CI=true -e BUN_INSTALL_CACHE_DIR=/cache/bun',
-    // the mounts are owned by the host user, not the container's: git names the worktree, its bare repository and the
-    // worktree's admin directory in it (`worktrees/<folder>`) as safe, or it refuses them as dubious
-    `-e GIT_CONFIG_COUNT=3 -e GIT_CONFIG_KEY_0=safe.directory -e ${shq(`GIT_CONFIG_VALUE_0=${input.root}`)}`,
-    `-e GIT_CONFIG_KEY_1=safe.directory -e "GIT_CONFIG_VALUE_1=$HOME"/${repo}`,
-    `-e GIT_CONFIG_KEY_2=safe.directory -e "GIT_CONFIG_VALUE_2=$HOME"/${shq(`${grant.repo}/worktrees/${basename(grant.dir)}`)}`,
-    `-v "$HOME"/${dir}:${shq(input.root)}`,
-    // the worktree's `.git` names its gitdir in the bare repository by the host's absolute path: mounted there, git works
-    `-v "$HOME"/${shq(grant.repo)}:"$HOME"/${shq(grant.repo)}`,
-    `-v "$HOME"/${dir}.run:/factory`,
-    `-v "$HOME"/${dir}.run/passwd:/etc/passwd:ro`,
-    ...(volumes === null
-      ? [`-v "$HOME"/${shq(`${rootOf(grant)}/.cache`)}:/cache`]
-      : [`-v ${STEP_CACHE_VOLUME}:/cache`, `-v ${volumes.modules}:${shq(`${input.root}/node_modules`)}`]),
-    `-w ${shq(input.root)}`,
-  ]
+  const common = containerArgs({
+    grant,
+    root: input.root,
+    name: [`--label factory.step=${shq(id)}`, '--label factory.started="$(date +%s)"'],
+  })
   const install = [
     'docker run',
     `--name ${name}-install`,

@@ -41,7 +41,14 @@
  * an install is reading; the exp part runs regardless of a running step or an unanswering docker, and uses docker only for the
  * root-owned fallback. A step that starts mid-trim and meets a removed copy fails as a host failure and runs on the mini.
  */
-import { FLUSH_ON_EXIT, STEP_CACHE_VOLUME, STEP_COPY_LABEL, STEP_IMAGE_REVISION } from '@software-factory/contract'
+import {
+  BOX_DIR_LABEL,
+  BOX_LABEL,
+  FLUSH_ON_EXIT,
+  STEP_CACHE_VOLUME,
+  STEP_COPY_LABEL,
+  STEP_IMAGE_REVISION,
+} from '@software-factory/contract'
 import {
   BUILD_CACHE_GB,
   CACHE_CAP_GIB,
@@ -63,6 +70,21 @@ const KIB_PER_GIB = 1024 * 1024
 
 /** The longest one `git gc` runs (where the host has `timeout`), inside the trim's own process timeout. */
 const GC_SECONDS = 900
+
+/** A start whose lock is older than this is a caller that died (`LOCK_STALE_MINUTES` of the CLI). */
+const LOCK_MINUTES = 30
+
+/** `busy <dir>`: a caller is setting the box up, or the agent has a run that has not ended. */
+export const BUSY_FUNCTION = [
+  'busy() {',
+  `  [ -z "$(find "$1.lock" -maxdepth 0 -mmin -${LOCK_MINUTES} 2>/dev/null)" ] || return 0`,
+  '  [ "$2" = running ] || return 1',
+  '  for run in "$1".run/state/runs/*/; do',
+  '    [ ! -d "$run" ] || [ -f "$run/end.json" ] || return 0',
+  '  done',
+  '  return 1',
+  '}',
+].join('\n')
 
 /** A copy a step is setting up has a `.run` written within this: the size rule leaves it. */
 const SETUP_MINUTES = 15
@@ -298,6 +320,12 @@ export function trimScript(input: {
     `[ -d ${root} ] || exit 0`,
     // docker not answering reads as "a step may be running": fail closed
     `running=$(docker ps -q --filter label=${input.stepLabel}) || { echo "trim: docker did not answer, no slot copy or cache entry removed"; exit 0; }`,
+    // a warm box with a run is a running step too: its install reads the cache and its checkout the bare repository
+    BUSY_FUNCTION,
+    `for box in $(docker ps --filter label=${BOX_LABEL} --format '{{.Label "${BOX_DIR_LABEL}"}}'); do`,
+    '  ! busy "$box" running || running=$box',
+    'done',
+    `for lock in ${root}/*/box-*.lock; do [ ! -d "$lock" ] || ! busy "\${lock%.lock}" none || running=$lock; done`,
     '[ -z "$running" ] || { echo "trim: a step is running, no slot copy or cache entry removed"; exit 0; }',
     'copies=0; entries=0',
     // the copy of a `.run` directory: the worktree beside it, then the bare repository's record of it. The `.run` goes only
