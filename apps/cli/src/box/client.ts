@@ -34,6 +34,7 @@ export interface BoxClient {
   run(run: Args<'run'>, onOutput: OnOutput): Promise<BoxEnd>
   attach(run: Args<'attach'>, onOutput: OnOutput): Promise<BoxEnd>
   cancel(id: string): Promise<BoxEnd>
+  beat(id: string): Promise<void>
   close(): void
 }
 
@@ -116,6 +117,9 @@ export function boxClient(pipe: BytePipe): BoxClient {
     attach: async (run, onOutput) =>
       (await ask('ended', (n) => ({ call: 'attach', seq: n, ...run }), { onOutput })).end,
     cancel: async (id) => (await ask('ended', (n) => ({ call: 'cancel', seq: n, id }))).end,
+    beat: async (id) => {
+      await ask('beat', (n) => ({ call: 'beat', seq: n, id }))
+    },
     close: () => end(new BoxPipeCut('the client closed the pipe')),
   }
 }

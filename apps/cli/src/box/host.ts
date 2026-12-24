@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { BOX_DIR_LABEL, BOX_LABEL, type RemoteGrant } from '@software-factory/contract'
+import { BOX_DIR_LABEL, BOX_LABEL, BOX_PROTOCOL, type RemoteGrant } from '@software-factory/contract'
 import { collect } from '../collect.ts'
 import {
   containerArgs,
@@ -29,7 +29,8 @@ import type { BytePipe } from './frames.ts'
 /** The host of a box: shell scripts run on it, and a pipe into a command of it. */
 export interface BoxHost {
   run(script: string, stdin?: string): Promise<{ code: number; stdout: string; stderr: string }>
-  pipe(script: string): BytePipe
+  /** `fresh`: a connection of its own, past the shared one, which may be the thing that hangs */
+  pipe(script: string, fresh?: boolean): BytePipe
 }
 
 /** A step host by the words that reach it (`['ssh', …options]`) and its ssh target. */
@@ -40,9 +41,12 @@ export function sshHost(ssh: readonly string[], target: string): BoxHost {
         timeoutMs: START_TIMEOUT_MS,
         ...(stdin === undefined ? {} : { stdin }),
       }),
-    pipe: (script) => {
+    pipe: (script, fresh = false) => {
+      const [program = 'ssh', ...options] = ssh
+      // ssh takes the first value of an option it is given twice
+      const own = fresh ? ['-o', 'ControlPath=none'] : []
       // detached: a signal to the caller's process group must not cut the pipe before the run is cancelled over it
-      const proc = Bun.spawn([...ssh, target, viaSh(script)], {
+      const proc = Bun.spawn([program, ...own, ...options, target, viaSh(script)], {
         stdin: 'pipe',
         stdout: 'pipe',
         stderr: 'ignore',
@@ -118,6 +122,8 @@ export interface OpenBox {
   dir: string
   how: 'started' | 'reused' | 'reinstalled'
   client: BoxClient
+  /** another pipe to the same box, after `client`'s was cut */
+  reconnect: () => BoxClient
   /** from the call to a box ready for a run */
   ms: number
   /**
@@ -252,8 +258,10 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
     if (done.code !== 0) throw new Error(`the step host answered ${done.code}: ${done.stderr.trim().slice(-600)}`)
     return done.stdout.trim()
   }
-  const connect = (): BoxClient =>
-    boxClient(host.pipe([...header(grant), `exec docker exec -i ${name} bun ${AGENT} connect ${SOCKET}`].join('\n')))
+  const connect = (fresh?: boolean): BoxClient =>
+    boxClient(
+      host.pipe([...header(grant), `exec docker exec -i ${name} bun ${AGENT} connect ${SOCKET}`].join('\n'), fresh),
+    )
   const start = async (): Promise<BoxClient> => {
     const sha = await request.push()
     await script(startScript(grant, { name, image, root, lockfile, sha }), agentBundle())
@@ -285,7 +293,9 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
       timer = setTimeout(() => done(null), request.answerMs ?? ANSWER_MS)
     })
     // a container up with no agent answering is as useless as one with no tree (only a fresh checkout gives it one)
-    const up = state === 'up' && (await Promise.race([status, silent]))?.tree ? client : null
+    const said = state === 'up' ? await Promise.race([status, silent]) : null
+    // an agent of another protocol is from before this CLI's version: replaced like a silent one
+    const up = said?.protocol === BOX_PROTOCOL && said.tree ? client : null
     clearTimeout(timer)
     if (up === null) {
       client.close()
@@ -310,7 +320,8 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
       clearInterval(refresh)
       return release()
     }
-    return { name, dir: grant.dir, how, client, ms: Date.now() - began, release: done }
+    const reconnect = (): BoxClient => connect(true)
+    return { name, dir: grant.dir, how, client, reconnect, ms: Date.now() - began, release: done }
   } catch (error) {
     client?.close()
     await release()

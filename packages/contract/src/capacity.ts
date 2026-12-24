@@ -589,7 +589,7 @@ export const StepPhases = z.object({
 export type StepPhases = z.infer<typeof StepPhases>
 
 /** The wire between a box's agent and its client (`apps/cli/src/box/`): a change either side cannot read raises it. */
-export const BOX_PROTOCOL = 1
+export const BOX_PROTOCOL = 2
 
 /** A path in a box's worktree: relative, with no empty, `.`, `..` or `.git` part. */
 export const BoxPath = z
@@ -686,6 +686,8 @@ export const BoxCall = z.discriminatedUnion('call', [
   /** Ends the run's processes; answered by its end, once none is left. */
   z.object({ call: z.literal('cancel'), seq: z.number().int(), id: BoxRunId }),
   z.object({ call: z.literal('status'), seq: z.number().int() }),
+  /** The client is still there: an agent ends a run nobody has asked about for a while. */
+  z.object({ call: z.literal('beat'), seq: z.number().int(), id: BoxRunId }),
 ])
 export type BoxCall = z.infer<typeof BoxCall>
 
@@ -726,6 +728,7 @@ export const BoxAnswer = z.discriminatedUnion('answer', [
   }),
   z.object({ answer: z.literal('ended'), seq: z.number().int(), end: BoxEnd }),
   z.object({ answer: z.literal('status'), seq: z.number().int(), status: BoxStatus }),
+  z.object({ answer: z.literal('beat'), seq: z.number().int() }),
   z.object({ answer: z.literal('refused'), seq: z.number().int(), code: BoxRefusal, message: z.string() }),
 ])
 export type BoxAnswer = z.infer<typeof BoxAnswer>

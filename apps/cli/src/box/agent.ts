@@ -37,9 +37,13 @@ export interface AgentOptions {
   /** the output kept of one run */
   maxOutputBytes?: number
   cgroup?: string
+  /** a run no client has asked about for this long is ended */
+  orphanMs?: number
 }
 
 const GRACE_MS = 10_000
+/** Twice the client's own patience (`held.ts`): by then it has given the run up. */
+const ORPHAN_MS = 60_000
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 /** Runs whose output is kept once they have ended; an end stays as long as the box. */
 const KEPT_OUTPUTS = 8
@@ -60,7 +64,9 @@ interface Run {
   /** where the output passes from one stream to the other */
   turns: { at: number; stream: Stream }[]
   end: BoxEnd | null
-  stopped: 'limit' | 'cancelled' | null
+  stopped: 'limit' | 'cancelled' | 'orphaned' | null
+  /** when a client last asked about it: `run`, `attach`, `beat` or `cancel` */
+  askedAt: number
   /** the process group, once the command has started */
   group: number | null
   /** the error of an output that could not be kept */
@@ -109,6 +115,7 @@ function storedRun(runs: string, id: string): Run {
     turns,
     end: parsed,
     stopped: null,
+    askedAt: 0,
     group: null,
     unkept: null,
     waiting: new Set(),
@@ -124,6 +131,7 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
   mkdirSync(runsDir, { recursive: true })
   const graceMs = options.graceMs ?? GRACE_MS
   const maxOutput = options.maxOutputBytes ?? MAX_OUTPUT_BYTES
+  const orphanMs = options.orphanMs ?? ORPHAN_MS
 
   const runs = new Map(readdirSync(runsDir).map((id) => [id, storedRun(runsDir, id)]))
   /** ended runs whose output may still be there; this agent's own come after an earlier one's */
@@ -155,7 +163,7 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
     }
   }
 
-  const stop = (run: Run, why: 'limit' | 'cancelled'): void => {
+  const stop = (run: Run, why: NonNullable<Run['stopped']>): void => {
     if (run.end !== null) return
     run.stopped ??= why
     if (run.group !== null) void endProcesses({ id: run.id, group: run.group, graceMs })
@@ -256,12 +264,19 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
       turns: [],
       end: null,
       stopped: null,
+      askedAt: Date.now(),
       group: null,
       unkept: null,
       waiting: new Set(),
     }
     runs.set(run.id, run)
     current = run
+    const unasked = setInterval(
+      () => {
+        if (run.stopped === null && Date.now() - run.askedAt >= orphanMs) stop(run, 'orphaned')
+      },
+      Math.min(1000, orphanMs / 10),
+    )
     const finish = async (): Promise<void> => {
       const ended = await execute(run, call).catch((error: unknown) => ({
         ...LOST,
@@ -269,6 +284,7 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
         reason: 'disk' as const,
         message: wordsOf(error),
       }))
+      clearInterval(unasked)
       const { files: left, message } = await readChanges()
       const end: BoxEnd = { ...ended, message: ended.message ?? message, files: left }
       try {
@@ -373,6 +389,8 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
       return client.send(done)
     }
     const known = runs.get(call.id)
+    if (known !== undefined) known.askedAt = Date.now()
+    if (call.call === 'beat') return client.send({ answer: 'beat', seq })
     if (call.call === 'run') {
       if (known !== undefined) return follow(client, seq, known, 0)
       if (applying || current !== null) return refuse('busy', busy)
@@ -464,6 +482,8 @@ function verdictOf(input: {
 }): Pick<BoxEnd, 'end' | 'reason' | 'message'> {
   const { run, exitCode } = input
   if (run.stopped === 'cancelled') return { end: 'lost', reason: 'cancelled', message: null }
+  if (run.stopped === 'orphaned')
+    return { end: 'lost', reason: 'cancelled', message: 'no client asked about the run any more' }
   if (run.stopped === 'limit') return { end: 'failed', reason: 'limit', message: 'the command ran past its time limit' }
   if (exitCode === 0) return { end: 'passed', reason: null, message: null }
   if (input.outOfMemory)

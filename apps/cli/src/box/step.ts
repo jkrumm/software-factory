@@ -29,6 +29,7 @@ import {
   wroteFind,
 } from '../remote-step.ts'
 import { type BoxClient, BoxPipeCut, BoxRefused } from './client.ts'
+import { type CutTimes, type HeldRun, heldRun } from './held.ts'
 import { type BoxHas, BoxBusy, lockfileOf, openBox, type OpenBox, sshHost } from './host.ts'
 
 /**
@@ -39,8 +40,6 @@ import { type BoxHas, BoxBusy, lockfileOf, openBox, type OpenBox, sshHost } from
 
 /** An agent that does not answer for this long before the run is not asked further. */
 const CALL_TIMEOUT_MS = 120_000
-/** How long a cancelled run may take to say its end before the pipe is cut. */
-const CANCEL_MS = 20_000
 /** The agent's own limit stands behind the caller's, which ends the run first. */
 const LIMIT_SLACK_MS = 60_000
 const MAX_LIMIT_MS = 2_147_483_647
@@ -52,6 +51,8 @@ type Input = Parameters<typeof runRemoteStep>[0] & {
   limitMs: number
   /** given the words that end the run in the box: a signal or the run limit, where no process of ours carries the step */
   stoppable: (stop: () => void) => void
+  /** shortened by a test */
+  cut?: Partial<CutTimes>
 }
 
 /** A box that did not take the step: why, in words for the caller's stderr. */
@@ -321,6 +322,8 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
     )
   }
 
+  let held: HeldRun | undefined
+  let lost = false
   const output: string[] = []
   const failedFiles = new Set<string>()
   const disk = { full: false }
@@ -358,16 +361,15 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
         disk,
       ),
     ]).catch(() => undefined)
-    input.stoppable(() => {
-      box.client.cancel(input.id).catch(() => undefined)
-      setTimeout(() => box.client.close(), CANCEL_MS).unref()
-    })
     const sentAt = Date.now()
     let end: BoxEnd | null = null
     let cut: unknown = null
     try {
-      end = await box.client.run(
-        {
+      held = heldRun({
+        client: box.client,
+        connect: box.reconnect,
+        ...(input.cut === undefined ? {} : { times: input.cut }),
+        run: {
           id: input.id,
           command: ['sh', '-c', boxWrapper(returns), 'sh', ...input.command, ...words.assigned],
           ...(cwd === '' ? {} : { cwd }),
@@ -380,8 +382,11 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
           },
           limitMs: Math.min(MAX_LIMIT_MS, input.limitMs + LIMIT_SLACK_MS),
         },
-        (piece) => (piece.stream === 'stdout' ? out : err).push(piece.bytes),
-      )
+        onOutput: (piece) => (piece.stream === 'stdout' ? out : err).push(piece.bytes),
+      })
+      const { cancel } = held
+      input.stoppable(cancel)
+      end = await held.end
     } catch (error) {
       cut = error
     } finally {
@@ -393,9 +398,10 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
     if (end === null) {
       if (cut instanceof BoxRefused) throw new NoBox(cut.message)
       if (!(cut instanceof BoxPipeCut)) throw cut
+      lost = true
       return ended({
         exitCode: 255,
-        why: 'the connection to the box was lost',
+        why: `the connection to the box was lost (${cut.message})`,
         ...(startedAt === undefined ? {} : { startedAt }),
       })
     }
@@ -450,8 +456,12 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
     const finished = { exitCode, hostFailed: false, why: null, ...measured }
     return await copyBack({ ...input, ssh, dir: box.dir, returns, tree: snap.tree, finishedRun: finished, measured })
   } finally {
-    box.client.close()
-    await Promise.all([box.release(), tidy()])
+    if (held === undefined) box.client.close()
+    else held.close()
+    const cleared = Promise.all([box.release(), tidy()])
+    // a host that is gone answers neither: the step does not wait for it to go back to the line
+    if (lost) cleared.catch(() => undefined)
+    else await cleared
   }
 
   /** A run that gave no result of the step. */

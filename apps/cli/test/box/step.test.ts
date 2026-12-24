@@ -93,7 +93,13 @@ afterEach(() => {
 })
 
 let runs = 0
-async function step(script: string, over: Partial<RemoteGrant> = {}, stopAfterMs?: number, finished = () => true) {
+async function step(
+  script: string,
+  over: Partial<RemoteGrant> = {},
+  stopAfterMs?: number,
+  finished = () => true,
+  cut?: object,
+) {
   const said: string[] = []
   const junitDir = join(home, 'junit')
   mkdirSync(junitDir, { recursive: true })
@@ -127,6 +133,7 @@ async function step(script: string, over: Partial<RemoteGrant> = {}, stopAfterMs
       if (stopAfterMs !== undefined) setTimeout(stop, stopAfterMs)
     },
     ssh: [join(home, 'bin/ssh')],
+    ...(cut === undefined ? {} : { cut }),
   })
   return { run, said: said.join(''), junitDir }
 }
@@ -195,6 +202,26 @@ describe('a step in a warm box', () => {
   test('a command that is not there was still reached, as in a container of its own', async () => {
     const { run } = await step('no-such-command')
     expect(run).toMatchObject({ exitCode: 127, started: true, hostFailed: true })
+  }, 60_000)
+
+  test('a box that stops answering is a failed host, which sends the step back to the line', async () => {
+    await step('true')
+    const before = Date.now()
+    const { run } = await step(
+      `echo on; kill -STOP "$(cat ${join(home, 'agent.pid')})"; sleep 30`,
+      {},
+      undefined,
+      undefined,
+      {
+        beatMs: 200,
+        silentMs: 1_000,
+        lostMs: 3_000,
+      },
+    )
+    process.kill(Number(readFileSync(join(home, 'agent.pid'), 'utf8')), 'SIGCONT')
+    expect(run).toMatchObject({ exitCode: 255, hostFailed: true, started: true })
+    expect(run.why).toContain('answered nothing')
+    expect(Date.now() - before).toBeLessThan(20_000)
   }, 60_000)
 
   test('a run ended while the box was asked for starts nothing the old way', async () => {
