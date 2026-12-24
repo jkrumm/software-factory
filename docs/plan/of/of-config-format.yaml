@@ -1,0 +1,17 @@
+title: "project.yaml steps: shared defaults, and staying home needs a reason"
+seat: {"role":"lead","moveUp":true}
+facts:
+  why: |-
+    basalt-ui repeats dockerfile and platforms on seven steps, and a step nobody declared stays on the mini by accident: its missing build entry cost 8.6 hours of waiting in one day.
+  what: |-
+    packages/contract/src/project-file.ts:210-345 (Step), apps/server/src/kernel/step-hosts.ts (stepRuleOf), docs/project.md "steps", apps/server/test/capacity/step-hosts.test.ts, the contract's project-file test.
+  change: |-
+    steps may hold a defaults entry: image (today's dockerfile), platforms, network, git, bun. A step takes each default it does not set itself. New words beside the old ones: image for dockerfile, network: true for needs [network], writes for returns, and where: mini with a required why in place of remote: false and the needs mac, apple, secrets, services. where unset means the step may leave. The old words keep their meaning; a step that mixes an old word with its new one is an error that names the line to write. The parsed output is today's Step shape, so placement does not change.
+  acceptance: |-
+    `factory slot run -- bun test packages/contract/test apps/server/test/capacity/step-hosts.test.ts --bail` ends with 0 fail, with a case that basalt-ui's seven steps in the short form parse to the same steps as today's file; where: mini without why is refused; `factory project schema` shows the new words; docs/project.md has one example of six lines.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO". The study showed him this form.
+    No retry word: a lost host is always tried elsewhere, a red test never (this plan's).
+    No declared inputs yet: they are only safe with a check that nothing else was read (this plan's).
+  not: |-
+    Unnamed steps (of-config-unnamed). split (of-split-step). Changing any repo's file (of-config-use).

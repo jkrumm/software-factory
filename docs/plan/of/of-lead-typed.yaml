@@ -1,0 +1,19 @@
+title: "Leads' typed lint, type and test commands run in the box"
+repo: dotfiles
+seat: {"role":"lead","moveUp":true}
+needs:
+  - of-box-on
+facts:
+  why: |-
+    In a 60 s sample on 2026-12-24 leads used 1.3 mini cores outside any step, mostly vitest (0.8), bun lint (0.55) and tsc (0.23) typed by hand. These never leave the mini.
+  what: |-
+    hooks/test-slot.ts:560-625 (rewrite, slotWrap), hooks/test-slot.test.ts, hooks/bash-guard.ts.
+  change: |-
+    The hook also wraps typed tsc, tsgo, oxlint, bun lint, bun check, vitest, stylelint and make targets that run them, one slot call for each part of the line, so git, rg and factory in the same line stay where they are. It does so only in a project the step hosts admit and only where a box is used; a call it cannot take apart runs as typed. A command with --watch, --fix or a path outside the tree runs as typed.
+  acceptance: |-
+    `bun test hooks/test-slot.test.ts` ends with 0 fail with a case for each tool, a mixed line, and the three exceptions. The ship note compares two 60 s samples of lead CPU outside steps, before and after, with the number of leads.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+    The hook, not a shell prefix in Claude Code: it is in use and tested (this plan's).
+  not: |-
+    Commands that read secrets or services of the mini.

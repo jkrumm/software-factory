@@ -1,0 +1,18 @@
+title: "factory slot run uses a warm box where the project is listed"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - of-box-host
+facts:
+  why: |-
+    The agent and the boxes help only once a granted step runs through them, and the old path must stay until they are proven.
+  what: |-
+    apps/cli/src/remote-step.ts:1071 (runRemoteStep), apps/cli/src/slot.ts, apps/server/src/app/capacity-slots.ts (the grant), packages/contract/src/capacity.ts (RemoteGrant), apps/server/src/app/planning-settings.ts, scripts/env-file.sh, docs/settings.md.
+  change: |-
+    A setting FACTORY_STEP_BOX_PROJECTS lists projects; a grant for one of them says box: true. runRemoteStep then sends the changes, runs the step and reads the result through the client, with the same output, exit code, stats, JUnit files, start report and phases as today. A box that cannot start or answer falls back once to today's path in the same grant and says so on stderr. step_costs.phases gets the box's parts and whether it was warm.
+  acceptance: |-
+    `factory slot run -- bun test apps/cli/test/remote-step.test.ts apps/server/test/capacity --bail` ends with 0 fail; every existing case also runs with box: true. With the setting on for software-factory on a branch, `factory slot run --name "software-factory docs-check" -- make docs-check` runs twice on a step host and the second overhead is under 1 s, shown in the ship note.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+    Unset means today's path, so a revert is a setting (this plan's).
+  not: |-
+    Files the step did not declare (of-box-files). A lost connection (of-box-lost). Turning it on (of-box-on).

@@ -1,0 +1,19 @@
+title: "basalt-ui's unit-fast runs in up to three parts"
+repo: basalt-ui
+needs:
+  - of-split-step
+  - of-config-use
+facts:
+  why: |-
+    unit-fast is basalt-ui's longest step in a lead's check: 288 s at the median on the mini, 315 s on the MacBook, 592 s on the VPS (7 days to 2026-12-24).
+  what: |-
+    scripts/unit-test.ts, scripts/unit-parallelism.ts, scripts/unit-proof.ts, Makefile:277 (test-fast), project.yaml.
+  change: |-
+    The runner takes FACTORY_STEP_SHARD=i/N and runs its share of the picked groups, dealt longest first by the times it has recorded so that the parts end together. unit-fast says split: 3. The proof is recorded only when every part was green.
+  acceptance: |-
+    `bun test scripts` ends with 0 fail with a case that three shares hold every picked file exactly once. The ship note shows the median of five real runs before and after on a step host; the goal is under 150 s.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+    Three parts (this plan's): the MacBook offers four places while the owner works.
+  not: |-
+    CI's own shards.

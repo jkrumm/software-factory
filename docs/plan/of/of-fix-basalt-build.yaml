@@ -1,0 +1,16 @@
+title: "basalt-ui's build and gates steps may run off the mini"
+repo: basalt-ui
+facts:
+  why: |-
+    The slot label "basalt-ui build" is not named in project.yaml, so every run stays on the mini. In the 24 hours to 2026-12-24 12:20 that was 234 runs that waited 8.6 hours, the longest wait of any step outside basalt-native-lab.
+  what: |-
+    project.yaml (steps), Makefile:65, :80, :133 and :136 (four calls under the one label "build" with three different targets), scripts/check-fast.test.ts.
+  change: |-
+    Give each target its own label and its own step entry: check-gates as "gates", check-build as "build", check-playground-builds as "playground-builds", and the line at Makefile:133 as two calls. Each entry says remote: true with the dockerfile, platforms and needs the static step has. "build" names in returns what check-build writes and a later target reads: packages/basalt-ui/dist and the stamp's files outside node_modules (scripts/build-stamp.ts OUTPUTS). The stamp itself lies in node_modules/.cache and cannot come back, so its --begin and --commit run on the mini around the slot call.
+  acceptance: |-
+    `make check-fast` on a branch that touches packages/basalt-ui/src ends green with "build" run off the mini, and a second `make check-fast` skips it by the stamp. `factory project check` passes. `bun test scripts/check-fast.test.ts` ends with 0 fail. The ship note names the host of one run of each new step.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+    One label for one target, because a returns list belongs to one target (this plan's).
+  not: |-
+    The shorter config form (of-config-use). Splitting unit-fast (of-split-basalt).

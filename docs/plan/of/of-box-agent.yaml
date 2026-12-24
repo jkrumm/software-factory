@@ -1,0 +1,17 @@
+title: "A small agent keeps a step box warm and runs commands in it"
+seat: {"tier":"opus","effort":"medium","why":"Seat: opus because its frames and result words are the contract five later rows build on, and a wrong file rule would overwrite a lead's edit."}
+facts:
+  why: |-
+    Each step today opens connections, checks out and installs anew: 4 to 6 seconds at the median. A prototype on 2026-12-24 kept a container with one open connection: 0.13 to 0.30 s added a command on the MacBook and the VPS with four boxes at once, and a command survived a cut connection.
+  what: |-
+    New: apps/cli/src/box/agent.ts (runs in the container, bun only), apps/cli/src/box/client.ts, apps/cli/src/box/frames.ts, tests in apps/cli/test/box/. The contract's zod shapes go to packages/contract/src/capacity.ts beside StepPhases.
+  change: |-
+    The agent listens on a unix socket in the container; the client talks to it over any byte pipe. Frames are length-prefixed: a JSON head and bytes. Calls: apply (changed files and deletions against the last known tree), run (id, command, environment, time limit), attach (id, output offset), cancel (id), status. Each run has its own process group, ended by TERM, then KILL after 10 s. Output is kept in a file of at most 64 MiB and read again from an offset. The end of a run says one of passed, failed, infra, lost, with exit code, CPU seconds, peak memory, and the files the command changed or removed, with their content hash before it. A second run with a known id returns the first one's result. One run at a time in a box.
+  acceptance: |-
+    `factory slot run -- bun test apps/cli/test/box --bail` ends with 0 fail. The tests run the agent in a temp directory over a socket and prove: a new, a changed and a removed file are reported; a git-ignored one is reported as ignored; the pipe cut mid-run and attached again yields the whole output once; cancel leaves no child process; a repeated id runs nothing twice; a command that cannot start is infra, a failing test is failed.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+    Own agent on bun, no dependency: Takt sets up a fresh container per job, agent-plane has no release (read 2026-12-24).
+    Copied ideas: the split of infra and failed from Buildkite, output resumed by offset from Takt.
+  not: |-
+    Starting containers (of-box-host). Any change to factory slot run (of-box-run).

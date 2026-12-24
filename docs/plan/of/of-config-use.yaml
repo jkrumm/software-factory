@@ -1,0 +1,18 @@
+title: "basalt-ui's steps use the short form"
+repo: basalt-ui
+needs:
+  - of-config-unnamed
+  - of-fix-basalt-build
+facts:
+  why: |-
+    basalt-ui has the longest steps block, so it proves the short form first.
+  what: |-
+    project.yaml (steps).
+  change: |-
+    Write the block with defaults, image, network and writes. Every step keeps its image, platforms and place. Drop carry only where the same box built the files, else keep it.
+  acceptance: |-
+    `factory project check` passes, `make check-fast` is green, and the ship note shows that the steps parsed from the old and the new file are equal except for the dropped carry entries.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+  not: |-
+    Other repos: rows follow once this one has run for a week (plan.md, Open).

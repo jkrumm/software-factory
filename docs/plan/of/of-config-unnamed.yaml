@@ -1,0 +1,16 @@
+title: "A make target nobody named takes the repo's step defaults"
+needs:
+  - of-config-format
+facts:
+  why: |-
+    A repo with one browser step keeps every unnamed step on the mini. With an image in defaults the reason is gone.
+  what: |-
+    apps/server/src/kernel/step-hosts.ts:120-195 (unnamedStep, stayReason), apps/server/test/capacity/step-hosts.test.ts, docs/project.md.
+  change: |-
+    Where the project's steps have a defaults entry, a step the file does not name takes those defaults and goes on trial like any learned step, browser steps beside it or not. Without a defaults entry today's rule stays.
+  acceptance: |-
+    `factory slot run -- bun test apps/server/test/capacity/step-hosts.test.ts --bail` ends with 0 fail with both cases; the two new sentences stand in docs/project.md.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+  not: |-
+    Steps of macOS projects: they name where: mini.

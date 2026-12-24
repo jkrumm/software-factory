@@ -1,0 +1,16 @@
+title: "A red on one step host is confirmed on the other, not on the mini"
+seat: {"role":"lead","moveUp":true}
+facts:
+  why: |-
+    Over the 7 days to 2026-12-24, 410 of 585 reds on the step hosts ran again on the mini; 354 were red again (86 %). The reruns cost the mini 10 CPU hours, and in 3 days leads waited 12.5 hours for them.
+  what: |-
+    apps/cli/src/slot.ts:1050-1085 (miniOnly after a red), :647-676 (offWhy, keptHome); apps/server/src/app/capacity-slots.ts:1111 (the reason back) and touchSlot; apps/server/src/kernel/remote-bench.ts (redTrusted, disagreements); docs/operations.md "Steps off the mini".
+  change: |-
+    After a red that needs confirming, the call goes back to the line with the host in notOn and may be granted another step host that takes the step now. That host's result counts as the mini's does today: red again is agreed, green is a disagreement against the first host. The mini confirms when no other host takes the step at that moment, when the step's platforms or image keep it off the other, or when the two hosts disagree. The bench and the trusted-red rule read the confirming host as judge. A step host is never confirmed by itself.
+  acceptance: |-
+    `factory slot run -- bun test apps/cli/test/remote-step.test.ts apps/server/test/capacity --bail` ends with 0 fail, with new cases: red on A and red on B answers red with no mini run; red on A and green on B runs once on the mini and that result counts; no other host free confirms on the mini at once. docs/operations.md says the rule.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+    The mini stays the judge when two hosts disagree (this plan's). No waiting for a second host (this plan's).
+  not: |-
+    The bench's hold lengths. A flaky mark per test.

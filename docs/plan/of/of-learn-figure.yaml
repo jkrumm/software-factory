@@ -1,0 +1,16 @@
+title: "The throughput loop finds steps that stay home without need"
+seat: {"role":"lead","moveUp":true}
+facts:
+  why: |-
+    basalt-ui's missing build entry cost hours a day and no loop said so: the loop ranks slot minutes and failures, never why a step stayed on the mini. The reasons are stored and already sorted by `factory read machine-use`.
+  what: |-
+    apps/server/src/domains/improve/throughput.ts (THROUGHPUT_KPIS), apps/server/src/read/throughput-loop.ts, apps/server/src/read/machine-use.ts:46-73 (miniCause), apps/server/test/improve, docs/architecture.md "The throughput loop".
+  change: |-
+    A new figure kept_home_minutes: per project, the minutes steps waited for the mini over 7 days for a cause a repo or the factory can remove (not_recognised, held_after_red, not_admitted), without steps that need the mini. It is ranked, filed and read again three days after the ship like the other figures. The signal names the largest step, its stored reason, its runs, and the entry of docs/ci-patterns.md that removes that reason. A cause only the factory's code can remove is filed on software-factory.
+  acceptance: |-
+    `factory slot run -- bun test apps/server/test/improve --bail` ends with 0 fail. A case with the 24 hours of basalt-ui build (234 runs, 8.6 h) files one signal on basalt-ui that names the step and the pattern; a step that says it needs macOS files none; the ledger reads the figure again after three days.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO". His words on this part: "document for learning and continous improvement of projects and their CI etc. ongoingly".
+    One open improvement a project, as today.
+  not: |-
+    A new loop or a model call.

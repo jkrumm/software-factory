@@ -1,0 +1,17 @@
+title: "The Linux-safe part of dotfiles' check runs off the mini"
+repo: dotfiles
+facts:
+  why: |-
+    dotfiles' checks used 4.3 CPU hours on the mini in the 24 hours to 2026-12-24 and waited 3.2 hours. The Makefile already names a Linux-safe part, which CI runs on Ubuntu.
+  what: |-
+    Makefile:873 (check), :914 (check-linux), scripts/check-run.sh, scripts/check-select.py, project.yaml (it has no steps block).
+  change: |-
+    make check runs the suites of check-linux whose inputs changed as one slot step named "linux", then the other suites on the mini as now. project.yaml gets steps.linux with make, remote: true, needs [git] and bun, since the repo has no package.json. Where the factory's step image lacks a tool a suite needs, the step names a dockerfile of its own; a suite that still fails on Linux moves out of check-linux with a comment that says why.
+  acceptance: |-
+    `make check` is green with the linux step on a step host and prints both parts. The ship note states the mini CPU seconds of one full `make check ALL=1` before and after, from `factory read machine-use --format json`.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+    The repo's admission to both step hosts is set by the planning session on 2026-12-24 in the factory's settings on the mini.
+    The selection by changed inputs stays (this plan's).
+  not: |-
+    Suites that need macOS. dotfiles' CI workflow.

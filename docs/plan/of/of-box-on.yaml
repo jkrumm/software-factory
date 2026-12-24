@@ -1,0 +1,19 @@
+title: "Warm boxes run every admitted project, proven on 50 runs first"
+needs:
+  - of-box-files
+  - of-box-lost
+  - of-fix-red-elsewhere
+facts:
+  why: |-
+    The boxes are worth nothing switched off, and a wrong green would be worse than a slow one.
+  what: |-
+    FACTORY_STEP_BOX_PROJECTS in the settings file on the mini, docs/operations.md, docs/ci-patterns.md. Reads: `factory read machine-use`, `factory read capacity-loop`.
+  change: |-
+    Turn it on for software-factory. After 50 box runs compare each red with its confirming run and each green with the pull request's CI on the same tree. No disagreement without a known cause: add basalt-ui, after 50 more every project the step hosts admit. A disagreement whose cause is the box takes the project off the list and becomes a signal. Then record the pattern's figures in docs/ci-patterns.md.
+  acceptance: |-
+    `factory read machine-use --format json` shows box runs of at least three projects on both step hosts; the Report lists the 100 compared runs with their verdicts, the median overhead before and after per host, and the peak memory of all boxes on each host.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+    Stop rule: a green in the box that is red on the same tree elsewhere with no known cause turns the setting off (this plan's).
+  not: |-
+    Removing the old path: a row once of-box-read is good.

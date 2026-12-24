@@ -1,0 +1,19 @@
+title: "Step hosts start, reuse and clear warm boxes"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - of-box-agent
+facts:
+  why: |-
+    A box must outlive one step to be worth it, and must not fill a host: the MacBook leaves at any time, and the VPS serves production.
+  what: |-
+    New: apps/cli/src/box/host.ts and its test. apps/cli/src/remote-step.ts:277 (remoteScript: image, mounts, limits, FLUSH_ON_EXIT), apps/server/src/adapters/remote/trim.ts, apps/server/src/adapters/remote/probe.ts (the reaper).
+  change: |-
+    A box is one container for one worktree, image and platform, named from their hash, with today's mounts, user, caches and network rule. Its first tree comes by the existing git push and checkout, since a full copy over the wire took 63 s for four boxes on the VPS; later changes come by the agent. It is started when a step asks, reused while image, platform and lockfile are the same, and reinstalled in place when only the lockfile changed. Its CPU and memory limits are set for each run from the grant (docker update). It ends when its worktree is gone, after 30 idle minutes, or first when the host's memory or disk line trips. The reaper and the retention know boxes by label and never touch one with a run.
+  acceptance: |-
+    `factory slot run -- bun test apps/cli/test/box apps/server/test/remote --bail` ends with 0 fail against a fake docker: reuse, reinstall on a changed lockfile, end after 30 idle minutes, pressure ends idle boxes only, no box left after its worktree is removed. The ship note shows two real starts on each step host: first and second, in milliseconds.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+    No network where the step declares none, as today; a second container for the install stays (this plan's).
+    30 idle minutes (this plan's).
+  not: |-
+    Placement: a box holds no place in the line, only a run does.

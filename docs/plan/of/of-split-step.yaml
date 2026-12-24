@@ -1,0 +1,19 @@
+title: "One declared step can run in parts on several places"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - of-config-format
+  - of-box-run
+facts:
+  why: |-
+    basalt-ui's unit-fast takes about five minutes and keeps 0.7 cores busy, so it waits on itself. In parts it can use the free places of both step hosts.
+  what: |-
+    packages/contract/src/project-file.ts (Step), apps/cli/src/slot.ts, apps/server/src/app/capacity-slots.ts, docs/project.md, apps/cli/test/slot-split.test.ts (new).
+  change: |-
+    split: N (2 to 8) on a step. factory slot run asks for one place at once and for up to N as they are free, and runs the step's target once per granted part with FACTORY_STEP_SHARD=i/N. When only one place is free the step runs whole, without waiting for more. The first red part ends the others. The exit code is the worst part's; output is printed part by part, each under its heading. step_costs keeps one row a part and one id for the call.
+  acceptance: |-
+    `factory slot run -- bun test apps/cli/test/slot-split.test.ts --bail` ends with 0 fail: three places run three parts, one place runs the whole step, a red part cancels its siblings, a lost part runs again alone.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+    The repo's own runner divides the files; the factory only hands out i/N (Vitest, Playwright and bun test all take that form).
+  not: |-
+    Balancing by recorded times: the repo's runner does it. basalt-ui's use of it (of-split-basalt).

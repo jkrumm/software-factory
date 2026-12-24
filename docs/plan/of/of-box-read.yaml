@@ -1,0 +1,18 @@
+title: "Read what a week of warm boxes did"
+kind: chore
+measures: "Step wait on the mini a day (74.6 h on 2026-12-24), hours a day with no step on each host, median overhead a step, mini CPU seconds a lead"
+needs:
+  - {"row":"of-box-on","days":7}
+facts:
+  why: |-
+    The plan promises that the MacBook and the VPS fill up and the mini has room for more leads.
+  what: |-
+    `factory read machine-use`, `factory read capacity-loop`, `factory read throughput`, docs/ci-patterns.md.
+  change: |-
+    Compare the 7 days after of-box-on with 17 to 24 December: step wait on the mini a day, hours with no step on the MacBook and on the VPS, median overhead of a step by host, leads and steps CPU on the mini per running lead, closed Issues an hour. State what binds now. Write the figures into docs/ci-patterns.md, also the ones that did not move.
+  acceptance: |-
+    The Report holds each figure with both windows and the read that gave it, and one verdict: the old path can go, or what keeps it.
+  decided: |-
+    Targets, this plan's: under 35 h step wait a day, the MacBook without a step in under a quarter of its hours, overhead under 1 s.
+  not: |-
+    A change to code.

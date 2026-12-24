@@ -1,0 +1,16 @@
+title: "The repo standard for CI points at the proven patterns"
+repo: dotfiles
+kind: docs
+facts:
+  why: |-
+    Sessions that write a workflow or a project.yaml read skills/repo-standards/ci.md, which does not know the measured patterns.
+  what: |-
+    skills/repo-standards/ci.md, skills/repo-standards/SKILL.md.
+  change: |-
+    ci.md's "Measure first" section also names `factory read machine-use` (why steps stay on the mini) and links the patterns page of software-factory (docs/ci-patterns.md), to be read before a step, a shard or a runner is added. A rule both files state is kept in one: the figure and proof there, the rule for workflows here. SKILL.md's description names steps and step hosts.
+  acceptance: |-
+    `make context-load-check` passes, both links resolve, and no figure stands in both files.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+  not: |-
+    The patterns page itself: it landed with this plan.

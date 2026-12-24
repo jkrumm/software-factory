@@ -1,0 +1,18 @@
+title: "A step survives a cut connection and leaves a gone host in seconds"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - of-box-run
+facts:
+  why: |-
+    The MacBook closes or leaves without notice. Today the mini notices after three missed 10 s beats, and a short network cut costs the whole run.
+  what: |-
+    apps/cli/src/box/client.ts, apps/cli/src/slot.ts:1050-1085, apps/server/src/app/capacity-slots.ts (notOn), docs/operations.md "The MacBook".
+  change: |-
+    The client beats every 2 s. After 10 s without an answer it connects again and attaches to the run by its id and output offset. After 30 s without success the run counts as lost: the step goes back to its old place in the line with the host in notOn, as today. The agent ends a run that no client has asked about for 60 s. A result that arrives for a run already given up is dropped. runner-mode's drain word still ends grants at once.
+  acceptance: |-
+    `factory slot run -- bun test apps/cli/test/box --bail` ends with 0 fail with a fake pipe: 5 s of silence changes nothing; 15 s attaches again and the output is whole; 31 s is lost and the step is granted elsewhere; the agent ends the orphan run after 60 s. The ship note shows one real cut on a step host.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+    2, 10, 30 and 60 seconds (this plan's); Buildkite's 3 minutes are too long for a laptop.
+  not: |-
+    A second copy of a slow step: no figure asks for it yet.

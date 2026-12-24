@@ -1,0 +1,15 @@
+title: "The weekly retro keeps the CI patterns page true"
+facts:
+  why: |-
+    An improvement's result is judged after three days and then forgotten. The next project repeats the search.
+  what: |-
+    apps/server/src/domains/improve/retro.ts (retroText, parts 2c, 2e and 3), its test under apps/server/test/improve, docs/loops.md, docs/ci-patterns.md, AGENTS.md.
+  change: |-
+    The retro's text gets a part 3b: for each ledger entry of the throughput loop judged this week, correct docs/ci-patterns.md. moved: the pattern gets the repo, the figure before and after and the date, or a new entry. flat or worse: the entry says so and what was learned. An entry whose proof is older than 90 days is read again or marked old. In the first retro of a month the lead also reads the release notes the page lists under "Sources to watch" and files at most two ideas as signals, each naming the figure it should move. The page changes by an ordinary commit of the retro lead. AGENTS.md "Where to look" gets one line: read docs/ci-patterns.md before adding a step, a shard or a runner.
+  acceptance: |-
+    `factory slot run -- bun test apps/server/test/improve --bail` ends with 0 fail with a case on the new part's text, once within and once outside the first week of a month. docs/loops.md names the page.
+  decided: |-
+    The owner, 2026-12-24, on the study this plan comes from: "Amazing LETS GO".
+    The retro does it, no loop of its own (this plan's). At most two ideas a month, each with a figure (this plan's).
+  not: |-
+    Patterns of product code.

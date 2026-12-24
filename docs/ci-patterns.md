@@ -1,0 +1,67 @@
+# Patterns that make checks and CI faster
+
+What was tried on the owner's projects, what it did, and what others do. Read it before adding a step, a shard, a runner or
+a cache. An entry has a figure that shows the problem, the change, and what the change did. The weekly retro keeps the page
+true; an entry without a result says so.
+
+## Find the problem first
+
+| Question | Read |
+|-|-|
+| Where does a lead's time go? | `factory read throughput --format json`, `.project[]` |
+| Why does a step stay on the mini? | `factory read machine-use --format json`, `miniCauses` |
+| How does each step host do? | `factory read capacity-loop` |
+| Does the merge window bind? | the project page's Setup tab |
+
+## Patterns
+
+| Pattern | Shows as | Do | Result |
+|-|-|-|-|
+| Name every step | a slot label missing from `project.yaml`: basalt-ui's `build` waited 8.6 h in one day | one label for one target, one entry for each | not built yet |
+| Build the image for the machine's own processor | steps on an arm64 host run out of memory or take twice as long | name both platforms; the factory's image had amd64 only | the MacBook became useful on 2026-12-22 (#1802) |
+| Let short steps pass | steps of seconds wait minutes behind long ones | a step whose usual CPU time is under 60 s takes a quick place | names with 30 to 60 CPU seconds: 45 minutes of waiting an hour before, 0 to 11 after (#1939) |
+| Never slow a check down on purpose | checks at under one core on a busy host | no `taskpolicy -b` around checks or a shared compiler cache: it pins them to the slow cores | the same loop took 1.3 to 2.4 s in place of 12 to 35 s (#1937) |
+| Prove a tree once | the same tree runs in the pull request, on the default branch and in the release | take the green run of the exact tree | in use: `proven-tree` and `batch-tree` in `factory land` |
+| Cancel what nobody needs | runs go on after their commit has landed | cancel the runs of a head that was proven elsewhere | 38 whole runs and 1,440 runner minutes in 24 h before (#1936) |
+| Confirm a red on another machine | 354 of 410 reds were red again on the mini | the other step host confirms; the mini judges only a disagreement | not built yet |
+| Keep the workspace warm | 4 to 6 s before every step | one container for a worktree, one open connection, changed files only | prototype: 0.13 to 0.30 s |
+| Split a long step that waits on itself | unit-fast: five minutes at 0.7 cores | parts on several places, dealt by recorded times | not built yet |
+
+## Traps
+
+- **More places do not help a full CPU.** Closed Issues an hour levelled off at about 17 from 20 leads on, up to 42 leads.
+- **CPU seconds do not compare across machines.** The VPS needs 3 to 4 times the mini's for the same step.
+- **One hosted pool serves all public repos.** A shard added in one makes the others wait. Private repos use their own runners, so a larger GitHub plan does nothing for them.
+- **A cold install costs more than the test.** Without the shared cache it took 70 s on the MacBook, with it 0.4 s.
+- **A retry hides a flaky test.** Retry a lost machine, never a red test.
+- **A cache key without declared inputs gives a wrong green.** Declare what a step reads only together with a check that it read nothing else.
+
+## What others do
+
+Read on 24 December 2026 from docs and source.
+
+| Tool | Idea | Here |
+|-|-|-|
+| [Buildkite](https://buildkite.com/docs/pipelines/configure/retry) | a lost machine and a failed test are different results | taken |
+| [Takt](https://takt.now/faq/) | one queue over several own machines, output resumed after a cut, sizes learned from past runs | ideas taken; weeks old, and a fresh container for every job |
+| [agent-plane](https://github.com/speedshop/agent-plane) | the agent and its commands run in separate machines | the shape is taken; no release yet |
+| [Nx](https://nx.dev/docs/features/ci-features/flaky-tasks) | the same input red, then green, is flaky and runs on another machine | taken for confirming a red |
+| [RWX](https://www.rwx.com/docs/filtering-files) | the declared inputs are the only files a step sees | later |
+| [Remote Execution API](https://github.com/bazelbuild/remote-apis) | what belongs in the key of a reusable result | later, with declared inputs |
+| [BuildBuddy](https://www.buildbuddy.io/docs/rbe-platforms/) | wait half a second for a warm runner before starting a cold one | open |
+| [Concourse](https://concourse-ci.org/docs/install/running-worker/) | a machine is drained before it leaves | in use on the MacBook |
+| [The Tail at Scale](https://cacm.acm.org/research/the-tail-at-scale/) | a second copy of a request that takes unusually long | open: no figure asks for it |
+| [Bun](https://bun.com/docs/test/parallel), [Vitest](https://vitest.dev/guide/improving-performance), [Playwright](https://playwright.dev/docs/test-sharding) | parts of a suite; Bun also by recorded times | planned |
+
+Not adopted: Bazel, Buck2, Nx, Dagger and moon want the task list moved into their own form. Nomad, Slurm and Ray are built
+for more than three machines. Sharing identical runs that overlap: only 9 of 238 CPU hours in a week were repeats.
+
+## Sources to watch
+
+Release notes of Bun, Vitest, Playwright, Takt and GitHub Actions.
+
+## How an entry changes
+
+1. The throughput loop files the largest cost of a project; its Issue names the entry it uses, or the idea it tries.
+2. Three days after the ship the loop reads the figure again.
+3. The retro writes the result here, also when nothing moved.
