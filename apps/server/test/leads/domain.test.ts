@@ -566,7 +566,10 @@ describe('the brief', () => {
   test('every lead is told never to load the host, whether or not its repo declares checks', () => {
     // Issue 6422: one busy loop per CPU stalled every lead for 25 minutes and held the slot run waiting on that load.
     // Issue 8730: the rule sat in the check tiers' section, and the lead of a repo without `checks:` never read it.
-    expect(buildBrief({ ...input, checks: null })).toContain('Never load the host: throttle (`taskpolicy -b`).')
+    const brief = buildBrief({ ...input, checks: null })
+    // `taskpolicy -b` keeps a process on the efficiency cores: measured 2026-12-24 on the busy host, the same work took 3 times
+    // the CPU seconds and 8 to 20 times as long, and a check that runs so holds its slot and the load gate all that time.
+    expect(brief).toContain('Never load the host; no `taskpolicy -b` (10x slower).')
   })
 
   test('the merge guard section differs by whether the target exists; unknown says nothing', () => {
