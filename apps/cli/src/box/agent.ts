@@ -246,6 +246,8 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
     const dir = join(runsDir, call.id)
     // on disk before the command starts: an agent that goes under it finds the run and never starts it again
     mkdirSync(dir)
+    // the host reads it as "a run is going on" (`host.ts`, the reaper): removed at the end, which a full disk allows
+    writeFileSync(join(dir, 'running'), '')
     const run: Run = {
       id: call.id,
       dir,
@@ -275,6 +277,7 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
       } catch {
         // a full disk: this agent still knows the end, and one after it answers "lost"
       }
+      rmSync(join(dir, 'running'), { force: true })
       outputs.push(run.id)
       for (const old of outputs.splice(0, Math.max(0, outputs.length - KEPT_OUTPUTS)))
         rmSync(join(runsDir, old, 'output'), { force: true })

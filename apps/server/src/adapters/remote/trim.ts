@@ -80,7 +80,7 @@ export const BUSY_FUNCTION = [
   `  [ -z "$(find "$1.lock" -maxdepth 0 -mmin -${LOCK_MINUTES} 2>/dev/null)" ] || return 0`,
   '  [ "$2" = running ] || return 1',
   '  for run in "$1".run/state/runs/*/; do',
-  '    [ ! -d "$run" ] || [ -f "$run/end.json" ] || return 0',
+  '    [ ! -f "$run/running" ] || return 0',
   '  done',
   '  return 1',
   '}',

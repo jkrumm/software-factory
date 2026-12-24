@@ -207,6 +207,10 @@ describe('openBox', () => {
     await first.client.cancel('long')
     await running
     first.client.close()
+    // its end takes the marker away, so the box is free again
+    const free = await open(host)
+    free.client.close()
+    expect(free.how).toBe('reused')
   })
 
   test('a container whose agent does not answer is replaced', async () => {

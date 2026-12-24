@@ -61,6 +61,7 @@ function box(name: string, options: { used?: number; container?: boolean; run?: 
   if (options.run !== undefined) {
     const run = `${at}.run/state/runs/r1`
     mkdirSync(run, { recursive: true })
+    if (options.run === 'going') writeFileSync(`${run}/running`, '')
     if (options.run === 'ended') {
       writeFileSync(`${run}/end.json`, '{}')
       minutesAgo(`${run}/end.json`, options.used ?? 0)

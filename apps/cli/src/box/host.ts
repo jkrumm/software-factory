@@ -126,7 +126,7 @@ function lookScript(grant: RemoteGrant, name: string): string {
     `trap '[ $? -eq 0 ] || rmdir "$HOME"/${grant.dir}.lock' EXIT`,
     `if [ "$(docker inspect -f '{{.State.Running}}' ${name} 2>/dev/null)" = true ]; then`,
     // before anything touches the box: another caller's run keeps its ceilings and its container
-    `  for run in ${dir}.run/state/runs/*/; do [ ! -d "$run" ] || [ -f "$run/end.json" ] || exit 75; done`,
+    `  for run in ${dir}.run/state/runs/*/; do [ ! -f "$run/running" ] || exit 75; done`,
     `  touch ${dir}.run/used`,
     `  ${limitLine(grant, name)}`,
     `  echo "up $(cat ${dir}.run/lockfile 2>/dev/null)"`,
