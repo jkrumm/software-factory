@@ -361,6 +361,8 @@ export async function readNeeds(
     SELECT id, repo, title, text, received_at, issue_id, screen_note, origin, source, link,
       CASE WHEN alert->'facts'->>'unrouted' = 'true' THEN coalesce(alert->>'monitor', alert->>'subject') END AS unrouted_monitor
     FROM factory.intake_signals WHERE state = 'held'
+      -- one he was told of stands as its Errand, not twice
+      AND NOT EXISTS (SELECT 1 FROM factory.intake_monitor_notices n WHERE n.signal_id = intake_signals.id)
     ORDER BY received_at DESC, id DESC`
 
   const base = (since: Date) => ({

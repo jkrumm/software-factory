@@ -39,6 +39,7 @@ export type IntakeApi = Pick<
   | 'feedback'
   | 'promote'
   | 'dismiss'
+  | 'turnAway'
   | 'join'
   | 'list'
   | 'doorReport'
@@ -132,6 +133,7 @@ export const unwiredIntake: IntakeApi = (() => {
     feedback: unavailable,
     promote: unavailable,
     dismiss: unavailable,
+    turnAway: unavailable,
     join: unavailable,
     list: unavailable,
     doorReport: unavailable,

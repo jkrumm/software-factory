@@ -11,6 +11,9 @@ import {
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { passIssueRows } from '../../src/adapters/postgres/issue-rows.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
+import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
+import { screenPass } from '../../src/app/loops/screen.ts'
+import type { AgwPort } from '../../src/kernel/agw.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
 import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
@@ -80,6 +83,7 @@ const makeUow = () =>
     intake: postgresIntakeStore(tx),
     quality: postgresQualityStore(tx),
     planning: postgresPlanningStore(tx),
+    errands: postgresErrandStore(tx),
   }))
 
 const projectPort: ProjectSignals = {
@@ -2219,7 +2223,7 @@ describe('the door', () => {
       { id: expect.any(String), state: 'held', repo: null, title: expect.stringContaining('pick its repo') },
     ])
     const lines = await intake.healthLines(72 * 3_600_000)
-    expect(lines.ok && lines.value).toEqual([expect.stringContaining('held for the owner')])
+    expect(lines.ok && lines.value).toEqual([expect.stringContaining('held for the screen')])
 
     expect((await intake.setRoute({ source: 'kuma', monitor: 'mystery', repo: 'vps' }, 'owner')).ok).toBe(true)
     expect(await issues()).toEqual([{ id: 'issue_1', repo: 'vps', state: 'settling', outcome: null }])
@@ -2227,6 +2231,133 @@ describe('the door', () => {
     expect(await db.sql`SELECT state, issue_id FROM factory.intake_signals ORDER BY id`).toContainEqual({
       state: 'promoted',
       issue_id: 'issue_1',
+    })
+  })
+
+  describe('a monitor down that the screen cannot place', () => {
+    const leave: AgwPort = {
+      run: () => Promise.resolve(ok({ verdict: 'leave', reason: 'unclear', repo: null, duplicateOf: null })),
+    } as unknown as AgwPort
+
+    const screen = async () => {
+      const pass = await screenPass({
+        uow,
+        clock,
+        agw: leave,
+        openIssues: postgresOpenIssues(db.sql),
+        projects: projectPort,
+        promote: intake.promote,
+        dismiss: intake.turnAway,
+        join: intake.join,
+      })
+      if (!pass.ok) throw new Error(pass.error.detail)
+      expect(pass.value.problems).toEqual([])
+      return pass.value
+    }
+    const errands = () =>
+      db.sql`SELECT source, summary, detail, closed_kind FROM factory.errands ORDER BY raised_at, id`
+    const states = async () =>
+      (await db.sql`SELECT state FROM factory.intake_signals ORDER BY received_at, id`).map(
+        (row: { state: string }) => row.state,
+      )
+    const lines = async () => {
+      const found = await intake.healthLines(72 * 3_600_000)
+      return found.ok ? found.value : []
+    }
+    const heal = async () => expect((await intake.heal()).ok).toBe(true)
+
+    beforeEach(() => {
+      intake = createIntake({
+        uow,
+        clock,
+        ids,
+        projects: projectPort,
+        files,
+        topology,
+        openIssues: postgresOpenIssues(db.sql),
+        triage,
+        runbook,
+        settings: { ...DEFAULT_INTAKE_SETTINGS, homeRepo: null },
+      })
+    })
+
+    async function heldDown() {
+      done(await intake.alert(alert({ monitor: 'mystery', event: 'd1' })))
+      clock.advance(DEFAULT_INTAKE_SETTINGS.unroutedHeldMs + 60_000)
+      await heal()
+    }
+
+    test('tells the owner once per outage, keeps the signal, and the up clears it', async () => {
+      await heldDown()
+      expect(await screen()).toMatchObject({ told: 1, dismissed: 0 })
+      expect(await states()).toEqual(['held'])
+      expect(await errands()).toEqual([
+        {
+          source: 'factory-intake',
+          summary: expect.stringContaining('mystery'),
+          detail: expect.stringContaining('since 2026-03-01 12:00 UTC'),
+          closed_kind: null,
+        },
+      ])
+      expect(await lines()).toEqual([expect.stringContaining('told the owner')])
+
+      // a repeated down and repeated passes of the same outage say nothing again
+      done(await intake.alert(alert({ monitor: 'mystery', event: 'd2' })))
+      await heal()
+      expect(await screen()).toMatchObject({ looked: 0 })
+      expect(await errands()).toHaveLength(1)
+
+      done(await intake.alert(alert({ monitor: 'mystery', status: 'up', event: 'u1' })))
+      await heal()
+      expect((await errands()).map((row: { closed_kind: string }) => row.closed_kind)).toEqual(['not_needed'])
+      expect(await states()).toEqual(['dismissed'])
+      expect(await lines()).toEqual([])
+
+      // the next outage is a new one
+      done(await intake.alert(alert({ monitor: 'mystery', event: 'd3' })))
+      clock.advance(DEFAULT_INTAKE_SETTINGS.unroutedHeldMs + 60_000)
+      await heal()
+      expect(await screen()).toMatchObject({ told: 1 })
+      expect(await errands()).toHaveLength(2)
+    })
+
+    test('a route given after the notice closes it', async () => {
+      await heldDown()
+      await screen()
+      expect((await intake.setRoute({ source: 'kuma', monitor: 'mystery', repo: 'vps' }, 'owner')).ok).toBe(true)
+      await heal()
+      expect((await errands()).map((row: { closed_kind: string }) => row.closed_kind)).toEqual(['not_needed'])
+      expect(await states()).toEqual(['promoted', 'filed'])
+    })
+
+    test('a route given in a later outage answers that outage’s signal', async () => {
+      await heldDown()
+      await screen()
+      done(await intake.alert(alert({ monitor: 'mystery', status: 'up', event: 'u1' })))
+      await heal()
+      done(await intake.alert(alert({ monitor: 'mystery', event: 'd2' })))
+      clock.advance(DEFAULT_INTAKE_SETTINGS.unroutedHeldMs + 60_000)
+      await heal()
+      await screen()
+      expect((await intake.setRoute({ source: 'kuma', monitor: 'mystery', repo: 'vps' }, 'owner')).ok).toBe(true)
+      expect(await states()).toEqual(['dismissed', 'promoted', 'filed'])
+    })
+
+    test('a monitor that is up again is dismissed as before, and so is any other quarantined signal', async () => {
+      await heldDown()
+      done(await intake.alert(alert({ monitor: 'mystery', status: 'up', event: 'u1' })))
+      expect(await screen()).toMatchObject({ dismissed: 1, told: 0 })
+      done(await intake.receive({ signal: alertSignal({ trust: 'outside', repo: null }), alert: null }))
+      expect(await screen()).toMatchObject({ dismissed: 1, told: 0 })
+      expect(await states()).toEqual(['dismissed', 'dismissed'])
+      expect(await errands()).toEqual([])
+    })
+
+    test('a signal dismissed by hand is said so', async () => {
+      await heldDown()
+      const [held] = await db.sql`SELECT id FROM factory.intake_signals WHERE state = 'held'`
+      expect((await intake.dismiss(String(held?.id), { reason: 'known' })).ok).toBe(true)
+      expect(await lines()).toEqual([expect.stringContaining('dismissed')])
     })
   })
 

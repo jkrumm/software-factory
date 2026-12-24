@@ -126,6 +126,9 @@ triage outcome (`docs/language.md`).
 - **App feedback** (`POST /feedback/<app>`) is trust `outside`; its fingerprint is the repo or app and the title, never version or route.
 - **No route**: a monitor with no route is placed by the heal pass (`domains/intake/place.ts`). Down past 10 min and unplaced, it is
   filed in `FACTORY_HOME_REPO` when set, else held after 6 h (`unroutedHeldMs`).
+  A screen that can neither place nor join it does not dismiss it while it is down: the owner gets one Errand per outage
+  (`app/intake-notice.ts`), which the monitor's `up` or a route closes. A monitor deleted from the source while down sends
+  no `up`, so its Errand and `/health` line stay.
 - **Backlog.** `FACTORY_GITHUB_BACKLOG=1` files every open issue of each polled project on the first pass after a start; unset it after
   (`docs/settings.md`).
 - **Who may file where** (`domains/intake/rules.ts`): a work repo hears the owner (NL18) and the lead of an Issue of any project, who
@@ -159,7 +162,8 @@ triage outcome (`docs/language.md`).
   data. A later one with a promoted signal's fingerprint notes the open Issue, else is held anew. Dismiss takes a reason of 1 to 500
   characters (`dismissed_by`: `owner`, `orchestrator`, `triage` for an ask the workflow found covered, `screen`, `probe`, or `judge` on rows stored before the two were told apart, which the screen's line lists as unknown). A **probe** (`probe: true`) files nothing and never reaches triage.
 - **Screen** (`domains/intake/screen.ts`): the Judge's verdict on a quarantined signal can only promote, dismiss, or join the one open Issue it
-  was shown. The first look decides; a `leave` becomes an Issue with the screen's recommendation as the lead's steer.
+  was shown. The first look decides; a `leave` becomes an Issue with the screen's recommendation as the lead's steer. A dismissal of a
+  monitor still down with no route keeps the signal and tells the owner (**No route**, above).
 
 ## Capacity and leads
 

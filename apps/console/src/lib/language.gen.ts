@@ -181,7 +181,7 @@ export const LANGUAGE = {
   pulse:
     "The Console's home screen (/): the headline, one row per product, what is next for the owner, what was done and the engine. It was the Flow screen",
   'quarantined signal':
-    "Outside text the factory did not trust enough to turn into work. The Judge decides it at the first look (Screen); the owner may promote or dismiss it first. One quarantined signal is not outside text: a monitor that stayed down with no route and no home repo to place it in: its card says what fired, and promoting it with a repo sets the monitor's route and files the alert there",
+    "Outside text the factory did not trust enough to turn into work. The Judge decides it at the first look (Screen); the owner may promote or dismiss it first. One quarantined signal is not outside text: a monitor that stayed down with no route and no home repo to place it in: its card says what fired, and promoting it with a repo sets the monitor's route and files the alert there. The Judge does not dismiss it while the monitor is down: it tells the owner once, with an Errand that the monitor's up closes",
   'queue reason':
     'Why a queued Issue stays queued, in one plain sentence that names the cause and its numbers. Each kind, the word a screen shows for it and who ends it are in the generated table under "Where work stands"',
   'queue state':
@@ -218,7 +218,7 @@ export const LANGUAGE = {
   runway:
     'How long the open work lasts at the pace the leads deliver, per project and in all; date and owner waits are not in it',
   screen:
-    "The Judge looks at a quarantined signal (the screen loop, factory-screen; it first releases a lead's finding held for a work repo, which the lead speaks for the owner on) and decides it at the first look: it promotes it, joins it to the open Issue it duplicates as a note, or dismisses it with a reason (a leave answer is promoted with the recommendation as the lead's steer in a known project, else dismissed). A failed call is retried with a backoff, with no end",
+    "The Judge looks at a quarantined signal (the screen loop, factory-screen; it first releases a lead's finding held for a work repo, which the lead speaks for the owner on) and decides it at the first look: it promotes it, joins it to the open Issue it duplicates as a note, or dismisses it with a reason (a leave answer is promoted with the recommendation as the lead's steer in a known project, else dismissed; a monitor still down with no route is not dismissed, the owner is told). A failed call is retried with a backoff, with no end",
   seat: "The tier, effort and role a lead runs on: the role table's row, or the one a filer or the owner set (factory issue seat, the event seated)",
   'session state':
     "What a lead's session is, derived from its hook events: starting (no hook yet), working (a turn is running), idle (its last turn ended), compacted (its context was just compacted, no turn since), walled (its account hit a limit), gone (its session ended or its terminal is gone)",

@@ -94,6 +94,15 @@ export interface DoorRouteRow {
   lastEvent: string | null
 }
 
+/** The owner was told of this outage of a monitor with no route: the Errand that tells him and the signal it stands for. */
+export interface MonitorNotice {
+  source: string
+  monitor: string
+  errandId: string
+  signalId: string
+  downSince: Date
+}
+
 export interface UnroutedRow {
   source: string
   monitor: string
@@ -209,6 +218,10 @@ export interface IntakeStore {
   unroutedOne(source: string, monitor: string): Promise<UnroutedRow | null>
   dueUnrouted(now: Date, graceMs: number, limit: number): Promise<UnroutedRow[]>
   markUnroutedFiled(source: string, monitor: string, event: string, issueId: IssueId, now: Date): Promise<void>
+  /** Every notice to the owner about a monitor still down. */
+  notices(): Promise<MonitorNotice[]>
+  putNotice(notice: MonitorNotice): Promise<void>
+  removeNotice(source: string, monitor: string): Promise<void>
   /** Held for the owner instead of filed: `filedAt` set, no Issue. */
   markUnroutedHeld(source: string, monitor: string, event: string, now: Date): Promise<void>
 

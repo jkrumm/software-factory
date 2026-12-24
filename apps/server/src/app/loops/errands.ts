@@ -14,6 +14,7 @@ import {
   NEEDED_PER_PASS,
 } from '../../domains/errands/request.ts'
 import { exitedNote, STILL_NEEDED_NOTE } from '../../kernel/run.ts'
+import { MONITOR_NOTICE_SOURCE } from '../../kernel/hands.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import type { AgwPort } from '../../kernel/agw.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
@@ -269,7 +270,8 @@ export async function errandsPass(deps: ErrandsDeps): Out<ErrandsPass> {
     const due =
       now.getTime() - errand.raisedAt.getTime() >= NEEDED_AFTER_MS &&
       (errand.neededAt === null || now.getTime() - errand.neededAt.getTime() >= NEEDED_AFTER_MS)
-    if (!due || looks >= NEEDED_PER_PASS) continue
+    // a notice of a monitor down ends by the monitor's own `up`, not by a look
+    if (!due || looks >= NEEDED_PER_PASS || errand.source === MONITOR_NOTICE_SOURCE) continue
     looks++
     await lookAt(deps, errand, all, pass)
   }

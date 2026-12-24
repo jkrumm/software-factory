@@ -14,6 +14,7 @@ import {
   type TriageWorkflow,
 } from '../domains/intake/ports.ts'
 import { noteOf } from '../domains/intake/rules.ts'
+import { type ErrandStore } from '../domains/errands/ports.ts'
 import { type PlanningStore } from '../domains/planning/ports.ts'
 import { type QualityStore } from '../domains/quality/store.ts'
 import { type WorkStore } from '../domains/work/ports.ts'
@@ -30,6 +31,7 @@ export type Stores = {
   intake: IntakeStore
   planning: Pick<PlanningStore, 'addEdge'>
   quality: Pick<QualityStore, 'landedShas'>
+  errands: Pick<ErrandStore, 'errand' | 'errandByKey' | 'insertErrand' | 'finishErrand'>
 }
 export type IntakeWrites = UnitOfWork<Stores>
 

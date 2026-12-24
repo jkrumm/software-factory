@@ -82,7 +82,7 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
     const filed = await downIn(s, received, received.alert as Alert, { info, topology, waited: true })
     if (!filed.ok) return filed
     // The quarantined signal this monitor became while it had no route is answered by the Issue.
-    const held = await s.intake.signalByKey(keyOf('held', waiting.source, waiting.monitor))
+    const held = await latestHeld(s, waiting.source, waiting.monitor)
     if (held?.state === 'held' && filed.value.issue)
       await s.intake.setSignal(held.id, { state: 'promoted', issueId: filed.value.issue, repo: route.repo })
     return ok(stored)
@@ -104,13 +104,33 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
       return gone ? ok(gone) : refuse('not_found', `no route for ${input.source} ${input.monitor}`)
     })
 
+  /** The newest quarantined signal of a monitor: each one dismissed is followed by one under the key after it (`hold`). */
+  async function latestHeld(s: Stores, source: string, monitor: string) {
+    const base = ['held', source, monitor]
+    let found = await s.intake.signalByKey(keyOf(...base))
+    while (found?.state === 'dismissed') {
+      const next = await s.intake.signalByKey(keyOf(...base, 'after', found.id))
+      if (!next) break
+      found = next
+    }
+    return found
+  }
+
   /** The door's health lines (a refused source, a silent one, an unrouted monitor that stays down), derived at read. */
   const healthLines = (finishedMs: number): Out<string[]> =>
     uow.run(async (s) => {
       const now = clock.now()
+      const unrouted = await s.intake.unrouted(200)
+      const answered = new Map<string, 'told' | 'dismissed'>()
+      for (const row of unrouted) {
+        if (row.status !== 'down' || !row.filedAt || row.filedIssue) continue
+        if ((await latestHeld(s, row.source, row.monitor))?.state === 'dismissed')
+          answered.set(`${row.source}/${row.monitor}`, 'dismissed')
+      }
+      for (const notice of await s.intake.notices()) answered.set(`${notice.source}/${notice.monitor}`, 'told')
       const lines = [
         ...doorSourceLines(await s.intake.doorSources(), now, finishedMs),
-        ...unroutedLines(await s.intake.unrouted(200), now, settings.unroutedGraceMs),
+        ...unroutedLines(unrouted, now, settings.unroutedGraceMs, answered),
       ]
       return ok(lines)
     })
