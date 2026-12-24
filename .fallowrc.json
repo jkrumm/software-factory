@@ -8,6 +8,7 @@
     "apps/cli/scripts/*.ts",
     "apps/door/src/main.ts",
     "scripts/*.ts",
+    "oxfmt.config.ts",
     "tests/support/test-timeout.ts",
     "packages/accounts/scripts/*.ts",
     "packages/marks-bar/src/entry.tsx",
