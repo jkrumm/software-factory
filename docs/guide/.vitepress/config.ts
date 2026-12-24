@@ -8,6 +8,7 @@ import { pictures as inlinePictures } from './pictures.ts'
 // The pages are plain GitHub-flavoured Markdown that reads the same on github.com: no frontmatter, no Vue, no `:::`
 // containers (scripts/guide-links.ts holds that). Everything site-only lives here and in the theme.
 const repo = 'https://github.com/jkrumm/software-factory'
+const site = 'https://software-factory.jkrumm.com'
 
 // The whole, then one page per picture, then the generated reference: no page lies deeper.
 const pages = [
@@ -40,8 +41,25 @@ export default defineConfig({
   // README.md is the folder's page on GitHub and the site's home.
   rewrites: { 'README.md': 'index.md' },
   srcExclude: ['node_modules/**'],
+  sitemap: { hostname: site },
+  // Each page names its own clean URL; the home page's is the root.
+  transformHead({ pageData }) {
+    if (pageData.isNotFound) return []
+    const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+    return [['link', { rel: 'canonical', href: `${site}/${path}` }]]
+  },
   head: [
     ['link', { rel: 'icon', href: '/glyph.svg', type: 'image/svg+xml' }],
+    // The visit count. `data-domains` keeps a local preview out of it.
+    [
+      'script',
+      {
+        defer: '',
+        src: 'https://umami.jkrumm.com/p.js',
+        'data-website-id': '78d63c99-c151-4769-86de-8cf5a3ed2173',
+        'data-domains': 'software-factory.jkrumm.com',
+      },
+    ],
     // Basalt's tokens switch on `data-theme`, VitePress on the `dark` class: mirror the class before the first paint and on
     // every toggle.
     [
@@ -69,7 +87,10 @@ export default defineConfig({
     search: { provider: 'local' },
     socialLinks: [{ icon: 'github', link: repo }],
     editLink: { pattern: `${repo}/edit/master/docs/guide/:path`, text: 'Edit this page on GitHub' },
-    footer: { message: 'MIT licensed. Built with <a href="https://basalt-ui.com">Basalt UI</a>.' },
+    footer: {
+      message:
+        'MIT licensed. Built with <a href="https://basalt-ui.com">Basalt UI</a>. <a href="https://jkrumm.com/imprint">Imprint and privacy</a>.',
+    },
   },
   // llms.txt: the `about` record of project.yaml and the two page lists above (llms.ts).
   buildEnd({ outDir }) {
