@@ -12,7 +12,7 @@ facts:
   what: |-
     scripts/proofs.sh:93-98 (in_merge_window), :165-191 (land_pictures), :224-236; the "make proofs" cases of scripts/release.test.ts; docs/release.md, Proof pictures.
   change: |-
-    Retake, push, open the pull request and run merge-guard --wait without the lock. Take the lock only for a second merge-guard and gh pr merge. When the guard refuses there because master moved over the same files, leave the lock, rebase, wait again; after three rounds stop with the reason. What the retake commits, under_merge_lock and before_merge_line (release.sh uses both) and the closing of a failed pull request stay.
+    Retake, push, open the pull request and run merge-guard --wait without the lock. Take the lock only for a second merge-guard and gh pr merge. When origin/master is not an ancestor of the head there, or the guard refuses, leave the lock, rebase, push, wait again: a merged tree that differs from the head's would run the whole push suite. After the third round merge as merge-guard allows, or stop with its reason. What the retake commits, under_merge_lock and before_merge_line (release.sh uses both) and the closing of a failed pull request stay.
   acceptance: |-
     A test with stubbed gh and factory shows the order: no lock before the wait ends, one lock around the merge, a second round after a refusal, no branch or pull request left after a failure. The Report gives the hold time of the first real retake against 570 s and more.
   evidence: |-

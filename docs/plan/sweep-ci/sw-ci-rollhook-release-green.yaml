@@ -1,4 +1,4 @@
-title: "A release refuses a commit whose CI is not green"
+title: "A release runs the whole gate on its commit before it publishes"
 kind: bug
 repo: rollhook
 prio: 20
@@ -7,18 +7,19 @@ after:
   - rollhook:sw-rollhook-release-retry
 paths:
   - ".github/workflows/release.yml"
+  - ".github/workflows/ci.yml"
 facts:
   why: |-
-    Make Release publishes the deploy server's images from master's tip and never asks whether CI passed on it: no step reads a run's conclusion. The end-to-end suite runs only in CI and was 9 of the 16 red pull request runs of 30 days. A direct push or a flaky merge could be released red.
+    Make Release publishes the deploy server's images from master's tip, :latest among them, and the VPS pulls that nightly. No step asks whether CI passed. The end-to-end suite runs only in CI and was 9 of the 16 red pull request runs of 30 days. A green push run is not proof either: a push picks its lanes from its own diff, so a website push after a red server commit is green with the server's lanes skipped. No bad release is on record.
   what: |-
-    .github/workflows/release.yml:21-61 (job release); the model is basalt-server's release.yml, step "only a commit of master that ci passed".
+    .github/workflows/release.yml:19-61, .github/workflows/ci.yml:15-28 (on, permissions, concurrency), .github/lanes.sh:26-45 (any event but pull_request and push runs every lane).
   change: |-
-    After the checkout, one step reads the push runs of ci.yml on the checked-out commit and stops with the reason unless one is a success. The job gets actions: read. A dry run only warns. Mind that a retried release may stand on its own release commit: then the parent's run counts.
+    ci.yml gets "workflow_call:" under on:. release.yml gets a job gate that uses ./.github/workflows/ci.yml, and the job release needs it. A called run has the caller's event, so every lane runs and proven is skipped. The calling job grants the read permissions the called jobs declare (contents, actions, pull-requests). The concurrency group is built from the caller's workflow name and the sha: check that it neither cancels nor blocks the release.
   acceptance: |-
-    A dry run on a green tip passes the step and prints the run; the check run against a commit with no green run exits 1 with the message (shown by calling the step's script locally, no publish). actionlint or the repo's workflow check passes.
+    A dry run (inputs.dry_run) shows js, go and e2e run and green before the job release starts, and nothing is published. A pull request and a push still pick their lanes as before. The Report names the minutes a release now takes longer (about 5, the wall time of a full CI run).
   evidence: |-
-    The filer opened the workflow again on origin/master; Read at 1567a93 on 2026-12-25 by one agent; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.
+    Two readers and the filer opened both workflows and lanes.sh on origin/master; Read at 1567a93 on 2026-12-25 by one agent; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.
   decided: |-
-    The sweep's.
+    The whole gate again, not a search for an earlier green run: releases are few (22 in 14 days, dry runs included). The sweep's.
   not: |-
-    The CI jobs. Whether rollhook keeps its pull request: it does.
+    Which lanes a push runs. Whether rollhook keeps its pull request: it does.

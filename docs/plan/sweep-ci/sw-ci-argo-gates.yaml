@@ -5,6 +5,7 @@ prio: 20
 after:
   - argo:sw-argo-static-select
   - argo:sw-argo-slow-tests
+  - argo:sw-argo-verify-pages
 paths:
   - ".github/workflows/check.yml"
   - "scripts/changed-apps.ts"
@@ -15,7 +16,7 @@ facts:
   what: |-
     .github/workflows/check.yml:36-53 (jobs unit and gates), scripts/changed-apps.ts and its test.
   change: |-
-    changed-apps.ts gets "--ci-gate core|paper|unit <before-sha>", which prints run or skip over before..sha. An empty list, a missing or unreadable before (pull request, force push) and any unknown path mean run.
+    changed-apps.ts gets "--ci-gate core|paper|unit", which prints run or skip over before..sha and reads before from the file at $GITHUB_EVENT_PATH: a ${{ }} in the reusable workflow's command makes the hygiene probe skip its rule. The unit job gets fetch-depth: 0, as gates has. An empty list, a missing or unreadable before (pull request, force push) and any unknown path mean run.
     - core skips when every file is under apps/{dashboard,cli,paper,finances,docs}/, docs/, .claude/, a root *.md, or apps/api without src/generated/mail-core, scripts/gen-mail-core.ts, scripts/codegen-typescript-shim.ts and package.json.
     - paper skips when every file is under apps/{dashboard,cli,api,mail-core,finances,docs}/, docs/, .claude/ or a root *.md.
     - unit skips when every file is under apps/{mail-core,paper,finances}/, docs/ or is a root *.md; .claude/ and scripts/ run it.
@@ -23,6 +24,7 @@ facts:
   acceptance: |-
     - changed-apps.test.ts holds each rule, the empty list and a missing before.
     - A replay over the pushes of the last 14 days states the skips per gate, and that every red core and paper run of 30 days keeps its gate.
+    - The first push that reaches only apps/paper shows the unit tests skipped in its log.
     - The hygiene probe still reads check as met. make check-fast passes.
   evidence: |-
     The second reader confirmed it and reproduced the counts; Read at 073762e17 on 2026-12-25 by one agent; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.

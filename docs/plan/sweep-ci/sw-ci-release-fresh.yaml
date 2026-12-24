@@ -4,11 +4,15 @@ repo: basalt-ui
 prio: 30
 seat: {tier: opus, effort: medium, why: "Seat: opus because a wrong rule here lets a red master read as green"}
 after:
+  - basalt-ui:sw-buib-check-scripts
+  - basalt-ui:sw-buia-pack-once
   - basalt-ui:sw-buia-ci-loose-ends
   - basalt-ui:sw-buib-contract-pins
 paths:
   - "scripts/ci-proven.ts"
   - "scripts/ci-proven.test.ts"
+  - "scripts/ci-report.ts"
+  - "scripts/ci-report.test.ts"
   - "scripts/ci-plan.ts"
   - "scripts/ci-plan.test.ts"
   - ".github/workflows/ci.yml"
@@ -16,23 +20,23 @@ paths:
 facts:
   why: |-
     Since the fixes of 24 December a proven merge costs one short job. Of the 10 full push runs after 11:30 UTC that day, 8 came from the release flow:
-    1. The notes sentence .changes/unreleased/lead.md, pushed to master, runs all jobs, about 54 job-minutes, 4 to 5 times a day; 0 of 17 were red.
+    1. The notes sentence .changes/unreleased/lead.md and plan rows (docs/plan), pushed to master, run all jobs, about 54 job-minutes each: 24 such pushes in 7 days, one red, on its commit message.
     2. "chore: release X" (stamps and changelog) runs the whole push suite, about 37 of its 54 job-minutes in browser and matrix jobs, 7 times a day, though release.sh just demanded a full run on its parent.
     3. A dispatched full run repeats checks, unit, gate, site and node-cli, 15 of its 94 job-minutes, on a tree that is often proven.
     Together about 500 job-minutes a day at the rate of 22 to 24 December (estimate).
   what: |-
-    scripts/ci-proven.ts:95 (masterState), :166-196 (judge), scripts/ci-plan.ts:287-330 (buildPlan), :428 (planJobs), .github/workflows/ci.yml (proven, plan, ci, "Mark the newest master head"), both tests, docs/validation.md:105-118.
+    scripts/ci-proven.ts:95 (masterState), :166-196 (judge), scripts/ci-report.ts, scripts/ci-plan.ts:287-330 (buildPlan), :428 (planJobs), .github/workflows/ci.yml (proven, plan, ci, "Mark the newest master head"), both tests, docs/validation.md:105-118.
   change: |-
-    1. On a green master, a push whose compare is "ahead" and whose only file is packages/basalt-ui/.changes/unreleased/lead.md stands with no job. The tip shortcut (:179) must then refuse a tip that would itself stand this way, or a code commit judged after it would never run.
-    2. A push of one release commit that touches only the assets of .releaserc.json, on a parent with a green full run titled with its sha, plans no layout, browser or matrix job. Its green writes no full-suite status and masterState passes it over; its red counts.
-    3. A dispatch on a sha whose push run ran checks, unit, gate, site and node-cli green, or stood on a green pull request run of the same tree (not "contained in the tip"), plans the browser suites and both whole matrices alone. Every other dispatch, and the nightly, stay whole. The run title stays: release.sh finds the run by it.
+    1. On a green master, a push whose compare is "ahead" and whose files are all packages/basalt-ui/.changes/unreleased/lead.md or under docs/plan/ stands with no job but commitlint over the pushed range. No other prose: docs/v3 and docs/agents are test inputs. The tip shortcut (:179) must then refuse a tip that would itself stand this way, or a code commit judged after it would never run.
+    2. A push of one release commit that touches only the assets of .releaserc.json, on a parent with a green full run titled with its sha, plans no layout, browser or matrix job. Its green writes no full-suite status and masterState passes it over, as does ci-report.ts:187-193 when it looks for the last green run; its red counts.
+    3. A dispatch on a sha whose push run ran checks, unit, gate, site and node-cli green, or stood on a green pull request run of the same tree (not "contained in the tip"), plans the browser suites and both whole matrices alone. A head that stood under point 1 takes the proof of its nearest ancestor that ran jobs or stood on such a run. Only a dispatch that names a sha is reduced: one without a sha heals a red night and stays whole, as the nightly does, and a reduced run writes no nightly-matrix success while master's newest one is red. The run title stays: release.sh finds the run by it.
   acceptance: |-
-    - Tests for each point and its near misses: a second fragment; a code commit judged after the lead commit landed; a stamp commit with one more file; a parent without a full run; a red master; a dispatch on an unproven sha.
+    - Tests for each point and its near misses: a second fragment; a code commit judged after the lead commit landed; a stamp commit with one more file; a parent without a full run; a red master; a dispatch on an unproven sha; a dispatch on the notes commit over a proven and over an unproven parent; a dispatch while nightly-matrix is red.
     - After the first release: job count and job-minutes of its three runs against 19, 19 and 22 jobs before.
     - make check-fast passes.
   evidence: |-
     The second reader confirmed all three and corrected 1 and 3; Read at 6ba66f998 on 2026-12-25 by one agent; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.
   decided: |-
-    The sweep's. Reds of 30 days let through: 0 of 75 red push runs, 0 of 27 red full runs. The key is older than the content: another plan waits for it.
+    The sweep's. Reds of 30 days let through: none of the 75 red push runs or the 27 red full runs, once commitlint stays. The key is older than the content: another plan waits for it.
   not: |-
     The proof rules of a merged pull request. Which run a release accepts (exact head) stays.

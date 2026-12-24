@@ -1,0 +1,35 @@
+title: "The screen tests run only for changes a screen can show, and leads are told to run the gate twice"
+kind: chore
+repo: free-planning-poker
+prio: 10
+after:
+  - free-planning-poker:sw-fpp-ci-lanes
+  - free-planning-poker:sw-fpp-slop-tools
+paths:
+  - ".github/lanes"
+  - ".github/workflows/ci.yml"
+  - ".github/gate.sh"
+  - "scripts/gate.test.ts"
+  - "Makefile"
+  - "AGENTS.md"
+facts:
+  why: |-
+    1. The job ui runs for every change of lane app, which holds apps/api and deploy. About 12 % of pull request runs touch none of the room, its packages or the screen suites: about 45 job-minutes a day.
+    2. The frames shard of polish spends two thirds of its 65 s on setup and holds a hosted place.
+    3. AGENTS.md:51 orders make check-fast "after every change you author"; the lead's brief says twice. Attempts here run it 3.3 times on average, and this line's share is not known.
+  what: |-
+    .github/lanes:9, .github/workflows/ci.yml:156 (ui) and the polish matrix, .github/gate.sh:22, scripts/gate.test.ts, Makefile (the local skip of ui-test), AGENTS.md:51.
+  change: |-
+    1. Add the lane ui: apps/room, packages/room-core, room-client, table, i18n, telemetry, test-kit, apps/room/test/ui's own inputs and the Makefile. The job ui and the local ui-test skip read it. polish, e2e and image stay on app: polish starts the API, and an API change did break it once (c90070cd2).
+    2. Run frames as a second step of polish's rest part, after it and never beside it, and also when rest was red; delete its matrix entry.
+    3. AGENTS.md:51: "once before the first review and once on the head you land; while building, test only what your edit touches".
+  acceptance: |-
+    - A planted apps/api change shows no ui job and a green gate; gate.test.ts holds it; a test holds the lane to the workspace dependencies of apps/room.
+    - Job-minutes of polish over five runs before and after; rest does not become the last job in more runs than before, else revert point 2.
+    - make check-fast passes.
+  evidence: |-
+    A second reader confirmed all three and cut the first from 260 to 45 job-minutes; Read at 572a68bc4 on 2026-12-25 by one agent; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.
+  decided: |-
+    The sweep's.
+  not: |-
+    The image and end-to-end jobs: row sw-fpp-ci-jobs.

@@ -2,10 +2,12 @@ title: "A land reads green once more after 15 seconds, and a plan-only land runs
 kind: chore
 prio: 20
 after:
+  - sw-host-static-off
   - agent-workflows:sw-hist-cli-accepts
 paths:
   - "apps/cli/src/land.ts"
   - "apps/cli/test"
+  - "Makefile"
 facts:
   why: |-
     1. After a CI wait of some minutes the gap between reads is 60 s (pollGap), and the second green read a merge needs waits for it with the merge window held. In 14 days 685 landings waited for CI inside the window; from CI's end to the release of the window the median was 107 s in basalt-ui, 83 s here and 91 s in free-planning-poker. About 45 s each, 31 to 37 minutes of held window a day (from pollGap, not timed per step).
@@ -14,7 +16,7 @@ facts:
     apps/cli/src/land.ts:1004-1006 (pollGap), :2699 (the pause) and :2395-2432 (the plan-only checks); its tests.
   change: |-
     1. When the last read was green and named no rate limit, pause the base gap (FACTORY_LAND_POLL_MS). Two reads stay.
-    2. The plan-only route runs the repo's public scan before the push where its Makefile has a target for it; here give scripts/public-scan.ts one. A finding refuses the land like a failed plan check.
+    2. The plan-only route runs `make public-scan` before the push where the repo's Makefile has that target, found as docs-check is; here add the target, which runs scripts/public-scan.ts. A finding refuses the land like a failed plan check.
   acceptance: |-
     - A test drives a wait of over twelve reads: a base gap before the confirming read, the full gap after a rate limit.
     - A test refuses a plan-only land whose file holds a planted finding, before anything is pushed.
