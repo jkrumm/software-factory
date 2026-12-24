@@ -1037,7 +1037,7 @@ async function slotRun(
       const red = redNow()
       io.err(
         red.offline === undefined
-          ? `factory: "${name}" was red on ${label} (exit ${exitCode}); running it again ${confirms === null && !forceConfirm ? 'on another step host, else on the mini,' : 'on the mini'} to confirm\n`
+          ? `factory: "${name}" was red on ${label} (exit ${exitCode}); running it again ${confirms === null && !forceConfirm && !miniOnlyRed ? 'on another step host, else on the mini,' : 'on the mini'} to confirm\n`
           : `factory: "${name}" needs the network, which a step on ${label} gets only with needs: [network] and remote: true; running it again on the mini\n`,
       )
       counted = false
