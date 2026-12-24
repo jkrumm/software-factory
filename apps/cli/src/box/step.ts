@@ -198,7 +198,7 @@ function feed(): { stream: ReadableStream<Uint8Array>; push(bytes: Uint8Array): 
  * Cuts the first line that opens with `END_MARK` out of a stream and hands on its words; every other byte passes as it
  * came.
  */
-export function cutEndLine(onLine: (words: string) => void): TransformStream<Uint8Array, Uint8Array> {
+function cutEndLine(onLine: (words: string) => void): TransformStream<Uint8Array, Uint8Array> {
   const mark = new TextEncoder().encode(`${END_MARK} `)
   let held = Buffer.alloc(0)
   let found = false
