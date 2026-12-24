@@ -1,7 +1,9 @@
 title: "A step survives a cut connection and leaves a gone host in seconds"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - of-box-run
+issue: 10507
+outcome: done
 facts:
   why: |-
     The MacBook closes or leaves without notice. Today the mini notices after three missed 10 s beats, and a short network cut costs the whole run.
