@@ -6,8 +6,10 @@ facts:
     Every leads pass calls replay(), which stats every .jsonl in the spool three times: 9,386 files on 2026-12-24, of which 477 were written in the last day. That is about 28,000 file calls a pass, every 10 s. Up to four passes run at once on one replayer without a lock: they can rotate the same file twice, and the first to finish clears the list of known keys for the others.
   what: |-
     apps/server/src/adapters/leads/spool.ts:90-112, 214-221, 256-286, its tests in apps/server/test/leads/adapters.test.ts.
+    apps/server/src/app/leads-hooks.ts:141-147: replayLines, the sink, throws a plain Error today, so nothing on it says the database is gone. It must carry result.error.kind, and only `timeout` and `gone` end the pass.
+    docs/operations.md:633-635: a session's lines then go hours after their last write, not 30 days.
   change: |-
-    - Time replay first and record the figure.
+    - Time replay first and record the figure, on a copy of the spool directory and never the live one: a run with a stand-in sink rotates away lines the database never took.
     - replay() is single-flight: a second caller gets the running one's result.
     - A file whose lines are all acknowledged and that was quiet for some hours is rotated whatever its size: its sum goes into .base and the .jsonl leaves the walk.
     - A lost or timed-out database connection ends the pass's replay and leaves the replayer unprimed, so the next pass reads the known keys again. Any other failure stays with its file and the walk goes on, as today.

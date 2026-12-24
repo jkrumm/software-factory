@@ -13,7 +13,7 @@ facts:
   what: |-
     apps/server/src/domains/leads/brief.ts:20 (order 5), :180-184 (checksSection), :18, which names docs/plan.yaml, and :265 and :352, which run factory issue show without a format; the pinned words in domain.test.ts:433, :542, :548 and start.test.ts:111.
   change: |-
-    1. Order 5: replace "Test what you touch while building. Run the fast gate once before the first review, and again after your last fix." with "While building and between review rounds, format and test only the files your edit touches. Run the fast gate once before the first review and once on the head you hand to `factory land`; a red one adds a run."
+    1. Order 5: replace "Test what you touch while building. Run the fast gate once before the first review, and again after your last fix." with "Run the fast gate once before the first review and on the head you hand to `factory land`; otherwise test only touched files." Use these words: the contract holds at most 950 words (domain.test.ts:355-358, 948 today) and this sentence ends at 950. Do not raise the cap.
     2. checksSection, both branches: "run it once before the first review and once on the head you hand to `factory land` (a red one adds a run), at no other point".
     3. checksSection: CI runs "on the pull request head; in a repo that pushes, after the push", and only a pull request repo's land demands a green run on the exact head.
     4. :18 says docs/plan/<plan>/<key>.yaml; :265 and :352 add --format plain to factory issue show (JSON was 114 KB for one alert Issue, plain about 1 KB).

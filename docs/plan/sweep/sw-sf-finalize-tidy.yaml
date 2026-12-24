@@ -7,12 +7,12 @@ facts:
   what: |-
     apps/server/src/app/leads-finalize.ts:164-167, apps/server/src/app/leads-tick.ts, apps/server/src/compose-leads.ts, apps/server/src/adapters/leads/transcripts.ts:58-90, apps/server/src/adapters/leads/archive-files.ts:264-297, apps/server/src/kernel/transcript-archive.ts, their tests.
   change: |-
-    - Time one tidy on the live archive first and record the figure.
+    - The pass logs how long it took, also when it changed nothing. Never call tidy() by hand on the live archive: it deletes by the server's settings.
     - finalize no longer calls it. The lead tick starts it at most once an hour and does not wait for it, the way startWorktreeSweep works; the call at boot (main.ts:524) stays the first run, so the hour of the tick counts from the start.
     - Delete convertAttempt and its counter. Its second job stays as a small step of its own: removing a day-old .partial file.
   acceptance: |-
     - Tests: a finalize touches only its own attempt's files; two ticks within the hour start one tidy; an old .partial goes even when no size limit is set; a failed tidy is reported and fails nothing.
-    - Time of the archive step of a finalize before and after, in the ship note.
+    - After the deploy, the logged duration of the first pass, in the ship note.
     - transcripts.test.ts: the tests that remove a finished project build packed archives, since nothing converts plain ones any more.
   decided: |-
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.

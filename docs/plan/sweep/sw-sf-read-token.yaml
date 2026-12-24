@@ -10,7 +10,7 @@ facts:
     - redactIssueCard sets seat.why and lane to null for a hidden card.
     - redactThroughput sets slot.peakStep to null for a work repo.
   acceptance: |-
-    - The fixtures hold a marked word in each of these fields, and the read token's answer does not contain it. The owner's, orchestrator's and leads' answers are unchanged.
+    - The fixtures hold a marked word in each of these fields, and the read token's answer does not contain it. The owner's and orchestrator's answers are unchanged, and so are a lead's Issue cards. A lead's throughput answer loses that peak step too, since redactThroughput is what a lead reads (api/read-models.ts:1195-1198): add no branch by caller.
     - `bun test --bail apps/server/test/read/plain.test.ts apps/server/test/read-models/throughput-tests.test.ts` is green, with the new cases in it.
   decided: |-
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
