@@ -188,9 +188,9 @@ told the flag. A server that does not answer is waited for like a restart (90 s)
 outage never starts every waiting step at once.
 
 **Short steps.** A step learned as short (`isShortStep`: 5 runs of its name on the mini in 7 days, a 90th percentile of at
-most 30 CPU seconds, no peak over 2 GiB; never an Apple step) stands behind no line, waits for no slot and passes the load
+most 60 CPU seconds, no peak over 2 GiB; never an Apple step) stands behind no line, waits for no slot and passes the load
 gate and the cores fit; memory and swap hold it as any step. Two such grants are held at once (`capacity_slots.short_step`),
-a third queues. Such a holder takes no slot from another step and paces no load trip; its memory counts as any. A run that turns out long keeps its slot and counts from then on (NL92).
+a third queues. Such a holder takes no slot from another step and paces no load trip; its memory counts as any. A run that turns out long keeps its slot and counts from then on (NL92, NL94).
 
 **Already green.** A green run of the last 24 hours answers a repeat of the same step, command, environment, directory and tree. One line names it, and the call exits 0 with no slot (`apps/cli/src/green.ts`, `greenStep` in `apps/server/src/app/capacity-slots.ts`). The tree is the tracked and untracked files as `.gitignore` leaves them. Only the newest run of that step in that directory can answer, and a run that changed the tree answers nobody.
 
