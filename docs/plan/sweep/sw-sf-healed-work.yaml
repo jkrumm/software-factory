@@ -1,0 +1,20 @@
+title: "A recovered alert does not close an Issue that a lead has worked on"
+kind: bug
+prio: 20
+after:
+  - sw-sf-agent-text
+facts:
+  why: |-
+    When all alerts of a queued Issue recover, the Issue closes as healed. "Queued" is taken to mean that no lead has started. That is false after a landing was handed over, a lead was moved up or lost, or the owner reopened it. The finished branch then lies unmerged, the Issue counts as shipped and rows that need it start.
+  what: |-
+    apps/server/src/domains/work/table.ts:501-520, apps/server/src/app/intake-alerts.ts:420-436, apps/server/test/work/machine.test.ts, apps/server/test/intake/receive.test.ts, docs/language.md.
+  change: |-
+    - The factory's heal is refused when the Issue has had an attempt. The recovery then falls through to its "up again" note, as for a working Issue; the hygiene loop does the same.
+    - A reopened Issue without any attempt can still heal.
+  acceptance: |-
+    Tests: an Issue queued after handed_over, moved_up and lead_gone stays queued on a recovery and carries the note; one without an attempt still closes healed. The model test stays green.
+  decided: |-
+    - An Issue whose lead did nothing yet now takes a lead to close it: accepted, the sweep's.
+    - Read at 575157208 by one reader who tried to refute it. Re-check each line before acting, drop a point whose line no longer holds and say so. How often it happens was not measured.
+  not: |-
+    What "recovered" means for the order of the queue. Dropping duplicates by the plan steward.

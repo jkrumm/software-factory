@@ -1,0 +1,23 @@
+title: "Master does not turn red for a warning in a plan, and the deploy tests run in CI"
+kind: bug
+prio: 20
+facts:
+  why: |-
+    - A CLI test runs the plan check on the repo's live plan folder and fails on any new warning. A plan is pushed without that test, so master turns red afterwards; it happened twice (2b34ca597, 780f05b3d).
+    - The tests of the deploy script are skipped where launchctl, plutil and secrets-run are missing, which is every CI machine, and check-fast does not pick them for a change of deploy.sh.
+    - Two scenarios fail when the CLI takes over 1.2 s to start; the slowest quality scenarios have their limit of 120 s cut to 60 s.
+  what: |-
+    apps/cli/test/plan.test.ts:92-105, scripts/test/deploy-plan.test.ts:11-59, tests/scenarios/loops/{pause,selfwatch}.test.ts, tests/scenarios/quality/{quality,ci}.test.ts.
+  change: |-
+    - plan.test.ts keeps the exit code on the live folder and loses its list of allowed warnings.
+    - deploy-plan.test.ts puts stubs of the three tools on its PATH and always runs. The plutil stub answers -lint and -extract.
+    - The two scenarios file a far date and age the stored event, as expire in loops.test.ts does.
+    - Remove LONG and its arguments; the default of 120 s stays.
+  acceptance: |-
+    - A plan row with a warning leaves `bun test --bail apps/cli/test/plan.test.ts` green, one with an error turns it red.
+    - The deploy tests show as run in a CI log on Linux, and never call the real launchctl on the mini.
+    - No sleep is left in the two scenarios.
+  decided: |-
+    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+  not: |-
+    deploy.sh itself. What check-fast selects.

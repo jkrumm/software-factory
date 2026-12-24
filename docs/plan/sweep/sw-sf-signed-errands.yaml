@@ -2,17 +2,21 @@ title: "A command the owner signed for his absence runs by itself"
 kind: bug
 prio: 20
 seat: { tier: opus, effort: medium, why: "Seat: opus because it makes the server run signed commands without a caller" }
+after:
+  - dotfiles-private:sw-sec-approve-line
 facts:
   why: |-
     docs/operations.md:809 and desk.ts:122 say an Errand signed with away set --sign runs by itself while the owner is away. It does not. The checkpoints loop calls look(), which leaves out runSignedErrands; only runCheckpointPass runs it, and that is reached by the owner's own POST /v1/checkpoints/pass. He leaves on 11 February 2027.
   what: |-
-    apps/server/src/app/checkpoints-uses.ts:64-90 (look and pass), apps/server/src/app/checkpoints-pages.ts, apps/server/src/app/checkpoints-away.ts:27, apps/server/test/checkpoints/away.test.ts.
+    apps/server/src/app/checkpoints-uses.ts:64-90 (look and pass), apps/server/src/app/checkpoints-pages.ts, apps/server/src/app/checkpoints-away.ts:27-52, apps/server/src/app/checkpoints-approve.ts:46-57, apps/server/src/adapters/postgres/errand-store.ts:363, apps/server/test/checkpoints/away.test.ts.
   change: |-
-    - look() and pass() share one list of steps, without the part that sends. runSignedErrands comes after screenErrands. The needs that look() leaves out today run too.
+    - look() and pass() share one list of steps, without the part that sends. runSignedErrands comes after screenErrands. assignNeeds, which only look() runs today, is in the list too.
     - A failed step does not stop the later ones; its error is reported.
+    - A run on his signature begins only where approved_at is still null, checked inside the UPDATE of startApprovedRun and not on a list read before: the loop and the owner's pass can now meet.
   acceptance: |-
     - A test with the loop alone, no caller of the pass: a signed command of an open Errand runs once while he is away, not before, and not a second time on the next tick.
-    - A command that differs from the signed one by a character does not run.
+    - Two passes at once over one signed Errand whose command fails at once run it one time.
+    - A command that still differs after normalizeCommand (another SHA) does not run.
     - A failing first step still leaves the Spec step running.
   decided: |-
     - An Errand that is signed and waiting runs at the first tick after the deploy. That is the documented behaviour: name any such Errand in the ship note before deploying.

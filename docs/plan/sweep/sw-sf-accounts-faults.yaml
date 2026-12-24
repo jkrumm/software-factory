@@ -18,6 +18,7 @@ facts:
     - Stamp only after exit 0, with a time limit on the call.
     - Read the log once and group by account.
     - Count a move once a wall; mark the figures in accounts.md as counted the old way.
+    - The CLI tests stub hc: today they run the real one and can reach the MacBook.
   acceptance: |-
     One test a point. status --json is the same before and after for the live accounts; its time before and after.
   decided: |-

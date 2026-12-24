@@ -10,10 +10,11 @@ facts:
     - Time replay first and record the figure.
     - replay() is single-flight: a second caller gets the running one's result.
     - A file whose lines are all acknowledged and that was quiet for some hours is rotated whatever its size: its sum goes into .base and the .jsonl leaves the walk.
-    - An error of the database ends the pass's replay; today it is logged once a file and the walk goes on. A file that cannot be parsed still does not hold up the others.
+    - A lost or timed-out database connection ends the pass's replay and leaves the replayer unprimed, so the next pass reads the known keys again. Any other failure stays with its file and the walk goes on, as today.
   acceptance: |-
     - Tests: two concurrent replays read each file once; a quiet, acknowledged small file leaves the walk and a resumed lead goes on with its numbering; a sink that is down stops after the first file.
     - Files walked and the duration of replay before and after, in the ship note.
+    - The 30-day expiry test (leads/adapters.test.ts:319-346) is rewritten: a rotated spool of no lead keeps its .base and is not reported expired. One line the database refuses does not stop the files after it.
   decided: |-
     - KEEP_MS and .base stay: a resumed lead would else reissue keys the database holds, and its events would be dropped.
     - Read at 2b458f968 by a finder and a second reader; cited lines opened again on master 92a8b0436. Re-check each line before acting. Verdict: confirmed; the time a walk takes was not measured.

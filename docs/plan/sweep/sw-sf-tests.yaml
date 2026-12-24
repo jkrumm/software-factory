@@ -9,11 +9,12 @@ facts:
     - About 190 lines replay migrations that ran long ago and are never edited; two of the files start a database cluster of their own for it.
     - Seven fake servers bind every address and are called on 127.0.0.1, a fault already fixed once (#884). Several files leave temporary folders behind.
   what: |-
-    tests/e2e/{artifact,flow}.e2e.ts, tests/e2e/seed-history.ts, tests/scenarios/harness.ts, apps/door/test/door.test.ts, apps/cli/test/{deploy-lock,plan-tidy,plan-graph,slot-split,slot-placement,slot-hosts,step-returns}.test.ts, apps/server/test/{repo-names,postgres}.test.ts, apps/server/test/loops/{ledger,store,hygiene-store,declared}.test.ts, apps/server/test/read-models/{products,view-resolve,done}.test.ts.
+    tests/e2e/{artifact,flow}.e2e.ts, tests/e2e/seed-history.ts, tests/scenarios/harness.ts, tests/scenarios/clients/{requests.ts,replay.test.ts}, tests/e2e/artifact-review.e2e.ts, packages/contract/test/{product-health,light-checklist}.test.ts, apps/door/test/door.test.ts, apps/cli/test/{deploy-lock,plan-tidy,plan-graph,slot-split,slot-placement,slot-hosts,step-returns}.test.ts, apps/server/test/{repo-names,postgres}.test.ts, apps/server/test/loops/{ledger,store,hygiene-store,declared}.test.ts, apps/server/test/read-models/{products,view-resolve,done,epoch}.test.ts.
   change: |-
     - Give the forged message its rect. Put the long titles into the reads the Pulse draws and assert that one is visible. Ask for the lock with lstat.
     - Delete the tests that replay 0994, 1012, 1061, 1087 and 1140 over hand-made rows; repo-names.test.ts keeps its repoNameOf test and needs no cluster. Delete the copy of the loop intervals in declared.test.ts:13.
     - hostname 127.0.0.1 for the seven servers; temporary folders are removed in afterAll; the door test takes its port from tests/support/ports.ts; the scenario world is cleaned up in a finally.
+    - Delete the replays of clients that are gone (the Iris adapter's two entries, verify.sh's /spawns), the card-path case of artifact-review that repeats artifact.e2e, and the two cases with figures of a date that repeat the rules' own cases. In postgres.test.ts also the replay of 1074.
   acceptance: |-
     - For each repaired test: removing the guard it covers turns it red (say which line in the ship note).
     - The migrator's own tests (lock, edited file, order, dry run) stay. The time of the server tests before and after.

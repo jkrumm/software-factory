@@ -1,0 +1,25 @@
+title: "The factory's Reports, Specs and pictures are backed up beside the database that names them"
+kind: chore
+prio: 20
+repo: vps
+after:
+  - vps:sw-vps-backup-truth
+facts:
+  why: |-
+    The nightly backup of the mini dumps Postgres only. The texts and pictures of Specs, Reports, Concepts and Decisions are files under the factory's data folder (blobs and marks, about 110 MB); the database holds their names. After a lost disk the rows come back and every one of them opens empty. It is the one loss found by the sweep that cannot be made again.
+  what: |-
+    scripts/backup-pg-dev.sh, the restore drill beside it, docs/disaster-recovery.md. For the names of the files, in the factory repo: apps/server/src/adapters/blobs/filesystem.ts:18-38 and apps/server/src/checkpoint-settings.ts:21-32.
+  change: |-
+    - The job copies the folders blobs and marks to the place of the dumps, without ever deleting there. The source folder comes from a variable.
+    - After the dump it compares the names in factory.artifact_revisions with the copy; a missing file fails the job and names the count.
+    - The restore drill opens one file of the copy by its name in the restored database.
+    - The recovery page gets the step.
+  acceptance: |-
+    - After one night the copy holds every name in artifact_revisions; the counts are in the ship note.
+    - A test copy with one file taken away makes the job fail.
+    - The next nights copy new files only.
+  decided: |-
+    - The copy goes where the dumps go, since the files hold the same kind of words as the database: the sweep's.
+    - Read at 2b458f968 in the factory repo by a finder and a second reader, verdict confirmed. Re-check each line before acting.
+  not: |-
+    Transcripts, releases and logs. How long the factory keeps its files.

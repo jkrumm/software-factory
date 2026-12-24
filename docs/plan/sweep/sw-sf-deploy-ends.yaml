@@ -5,17 +5,17 @@ after:
   - sw-sf-rollback-test
 facts:
   why: |-
-    deploy.sh waits for a healthy server by counting 900 rounds. A release that accepts connections and never answers holds the factory for about 33 minutes instead of 180 seconds before the way back starts. verify.sh says "no answer" for a server that answers "not healthy, because ...". The door drops a sender after 10 s although it may itself wait 25 s for the server.
+    deploy.sh waits for a healthy server by counting 900 rounds (:264). A release that accepts connections and never answers holds the factory for about 33 minutes instead of 180 seconds before the way back starts. verify.sh says "no answer" for a server that answers "not healthy, because ...". The door drops a sender after 10 s although it may itself wait 25 s for the server.
   what: |-
     scripts/deploy.sh:262-300 and 838, scripts/verify.sh:39, apps/door/src/main.ts:58, scripts/test/deploy-lock.test.ts.
   change: |-
-    - Both waits in deploy.sh end by bash's SECONDS.
-    - Delete its finished migrations: the three rebuilds after the re-exec, the fallback for releases without a compiled CLI, the old directory lock. A directory at the lock's path is still refused.
+    - wait_healthy and stop_service end by bash's SECONDS. wait_calm_host stays as it is.
+    - Delete its finished migrations: the three rebuilds after the re-exec, the fallback for releases without a compiled CLI, the old directory lock. A directory at the lock's path is still refused (deploy-lock.test.ts:102-125 expects that now), and a release used again is still touched.
     - verify.sh reads the body of a 503 and prints the reason.
     - The door gets idleTimeout 40.
   acceptance: |-
-    - A test with a server that accepts and never answers ends the wait in its limit plus one round. DRY_RUN=1 make deploy prints the plan.
-    - verify.sh against a stub that answers 503 prints its reason.
+    - A test with a server that accepts and never answers ends the wait in its limit plus one round plus 1 s. DRY_RUN=1 make deploy prints the plan.
+    - verify.sh with a stubbed curl under a temporary HOME prints the reason of a 503.
   decided: |-
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
   not: |-
