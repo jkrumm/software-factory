@@ -51,13 +51,26 @@ const NEEDS_MINI = [
   'is declared remote: false',
   'writes node_modules',
 ]
-const NOT_RECOGNISED = [
+export const NOT_RECOGNISED = [
   'is not named',
   'belongs to no project',
   'outside the worktree',
   'by its path on this host',
   'names no bun',
 ]
+
+/**
+ * The placement of a mini run `c`, as a `LEFT JOIN LATERAL`: the row written with it (the quick lane) or the newest of its
+ * name written before it started.
+ */
+export const MINI_PLACEMENT_SQL = `LEFT JOIN LATERAL (
+  SELECT reason, why FROM factory.step_placements p
+  WHERE coalesce(c.host, '${MINI}') = '${MINI}' AND p.host = '${MINI}' AND p.name = c.name AND p.at <= c.at
+    AND p.at >= c.at - c.duration_ms * interval '1 millisecond' - interval '10 minutes'
+    AND (p.at = c.at OR p.at <= c.at - c.duration_ms * interval '1 millisecond' + interval '5 seconds')
+  -- the one order of the index: a quick run's own row is written at its end, so it is the newest
+  ORDER BY p.at DESC LIMIT 1
+) p ON true`
 
 /** The cause of a mini run from its placement row; null reason: no placement was stored for it. */
 export function miniCause(reason: string | null, why: string | null): MiniCause {
@@ -112,8 +125,7 @@ const median = (values: number[]): number | null => {
 }
 
 /**
- * The runs of the window with why each mini run stayed, kept while the ledger has no new row. A run's placement is the
- * one written with it (the quick lane) or the newest of its name written before it started.
+ * The runs of the window with why each mini run stayed, kept while the ledger has no new row.
  */
 function runsReader() {
   const kept = whileNoNewRow<Run[]>('factory.step_costs')
@@ -123,14 +135,7 @@ function runsReader() {
       const rows: unknown[] = await tx`
         SELECT c.name, coalesce(c.host, ${MINI}) AS host, c.at, c.duration_ms, c.cpu_seconds, c.exit_code, p.reason, p.why
         FROM factory.step_costs c
-        LEFT JOIN LATERAL (
-          SELECT reason, why FROM factory.step_placements p
-          WHERE coalesce(c.host, ${MINI}) = ${MINI} AND p.host = ${MINI} AND p.name = c.name AND p.at <= c.at
-            AND p.at >= c.at - c.duration_ms * interval '1 millisecond' - interval '10 minutes'
-            AND (p.at = c.at OR p.at <= c.at - c.duration_ms * interval '1 millisecond' + interval '5 seconds')
-          -- the one order of the index: a quick run's own row is written at its end, so it is the newest
-          ORDER BY p.at DESC LIMIT 1
-        ) p ON true
+        ${tx.unsafe(MINI_PLACEMENT_SQL)}
         WHERE c.at >= ${new Date(now.getTime() - hours * HOUR_MS)} AND c.at <= ${now}`
       return rows.map((raw) => {
         const row = Run.parse(raw)

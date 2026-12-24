@@ -11,6 +11,7 @@ import {
   DEFAULT_TENANT_BUDGET_MIB,
   DEFAULT_PEAK_MIB,
   PROCESS_GROWTH_MIB,
+  QUEUE_PROJECT,
   SLOT_MEMORY_MIB,
   TENANT_DAY_HOURS,
   TENANT_GROWTH_MIB,
@@ -31,6 +32,7 @@ export const THROUGHPUT_KPIS = [
   'queued_minutes',
   'tenant_class_mib',
   'tenant_growth_mib',
+  'kept_home_minutes',
 ] as const
 export type ThroughputKpi = (typeof THROUGHPUT_KPIS)[number]
 
@@ -46,7 +48,7 @@ const MIN_COST_MINUTES = 30
 /** Slot-minutes per closed Issue is a finding when it is this far above the project's median of the 14 days before. */
 const PER_ISSUE_FACTOR = 1.25
 /** The KPIs counted from single runs: a shipped fix of one retires the project's runs from before it (`lastFixes`). */
-const RUN_KPIS: readonly string[] = ['failed_run_minutes', 'step_peak_mib']
+const RUN_KPIS: readonly string[] = ['failed_run_minutes', 'step_peak_mib', 'kept_home_minutes']
 /** A step peak is not read again from fewer runs than this since the last fix: one run is no percentile. */
 const MIN_RUNS_SINCE_FIX = 3
 /** The most runs a finding lists. */
@@ -105,6 +107,145 @@ export interface WindowFacts {
   waits: WaitFact[]
   /** the tenant class (launchd jobs and VMs) as the hourly rollups of the window give it */
   tenants: TenantFacts
+  /** the mini runs whose stored reason a repo or the factory can remove, per project, step and reason */
+  keptHome: KeptHomeFact[]
+}
+
+/** Mini runs of one step for one stored reason (`step_placements.why`), and the minutes they queued for the mini. */
+export interface KeptHomeFact {
+  project: string
+  /** the step's name, a lead's `factory-<issue>-<attempt> ` prefix left off */
+  step: string
+  why: string
+  runs: number
+  minutes: number
+}
+
+/** Who can remove a reason: the repo itself, or only the factory's code. It is the finding's subject. */
+type Remover = 'repo' | 'factory'
+
+/**
+ * The stored reasons that can be removed, each with the entry of docs/ci-patterns.md that removes it. The first match
+ * counts; a reason none matches is left out. The words are the ones `app/capacity-slots.ts` and `kernel/step-hosts.ts` write.
+ */
+const REMOVALS: readonly { words: string; by: Remover; pattern: string; fix: string }[] = [
+  {
+    words: 'is not named',
+    by: 'repo',
+    pattern: 'Name every step',
+    fix: 'name the step in project.yaml `steps:`, one label for one Makefile target',
+  },
+  {
+    words: 'by its path on this host',
+    by: 'repo',
+    pattern: 'Say that a step may leave',
+    fix: 'declare the step `remote: true` in project.yaml',
+  },
+  {
+    words: 'names no bun',
+    by: 'repo',
+    pattern: 'Say which bun a step runs',
+    fix: 'set `packageManager` in package.json, or `bun:` on the step',
+  },
+  {
+    words: 'belongs to no project',
+    by: 'repo',
+    pattern: 'Give the repo a project.yaml',
+    fix: 'add project.yaml and follow the repo as a project',
+  },
+  {
+    words: 'it needed the network off the mini',
+    by: 'repo',
+    pattern: 'Declare that a step needs the network',
+    fix: 'declare `needs: [network]` and `remote: true` on the step in project.yaml',
+  },
+  {
+    words: 'it wrote files off the mini',
+    by: 'repo',
+    pattern: 'Leave the tree as it was',
+    fix: 'have the step write only ignored or temporary files',
+  },
+  {
+    words: 'was red on',
+    by: 'repo',
+    pattern: 'Be green on every step host',
+    fix: 'fix what differs on the step host (image, needs, timing)',
+  },
+  {
+    words: 'it disagreed',
+    by: 'repo',
+    pattern: 'Be green on every step host',
+    fix: 'fix what differs on the step host (image, needs, timing)',
+  },
+  {
+    words: 'after a red on',
+    by: 'factory',
+    pattern: 'Confirm a red on another machine',
+    fix: 'let another step host confirm the red',
+  },
+  {
+    words: 'is not admitted to',
+    by: 'factory',
+    pattern: 'Admit the repo to a step host',
+    fix: 'add the repo to the step hosts it may use (FACTORY_STEP_HOSTS, FACTORY_STEP_REMOTE_PROJECTS)',
+  },
+  {
+    words: 'outside the worktree',
+    by: 'factory',
+    pattern: 'Run a step from inside the worktree',
+    fix: 'have the factory read the command (a shell or timer around a step) or tell leads not to wrap one',
+  },
+]
+
+const removalOf = (why: string) => REMOVALS.find((r) => why.includes(r.words))
+
+/** Whether an entry removes a stored reason: a test holds every word the read counts as removable against it. */
+export const hasRemoval = (why: string): boolean => removalOf(why) !== undefined
+
+/** The reasons of one finding: a repo's own, or (filed on the factory) every project's that only its code can remove. */
+const keptBy = (facts: WindowFacts, project: string, by: string) =>
+  facts.keptHome.flatMap((k) => {
+    const removal = removalOf(k.why)
+    if (removal?.by !== by || (by === 'repo' && k.project !== project)) return []
+    return [{ ...k, removal }]
+  })
+
+const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0)
+
+function keptHomeCandidates(facts: WindowFacts): Candidate[] {
+  const days = Math.max(1, facts.days)
+  const owners = new Map<string, { project: string; by: Remover }>()
+  for (const k of facts.keptHome) {
+    const by = removalOf(k.why)?.by
+    if (!by) continue
+    const project = by === 'factory' ? QUEUE_PROJECT : k.project
+    owners.set(`${project}:${by}`, { project, by })
+  }
+  return [...owners.values()].flatMap(({ project, by }) => {
+    const kept = keptBy(facts, project, by)
+    const minutes = sum(kept.map((k) => k.minutes))
+    const largest = kept.toSorted((a, b) => b.minutes - a.minutes || a.step.localeCompare(b.step))
+    const top = largest[0]
+    if (!top || minutes < MIN_COST_MINUTES) return []
+    const perDay = minutes / days
+    const line = (k: (typeof kept)[number]) =>
+      `${k.step}: ${k.runs} runs, ${minutesText(k.minutes)} queued, "${k.why}" (docs/ci-patterns.md "${k.removal.pattern}")`
+    const rest = largest.length - RUNS_LISTED
+    return [
+      {
+        project,
+        kpi: 'kept_home_minutes' as const,
+        subject: by,
+        label: `steps queued ${minutesText(minutes)} for the mini for a reason ${by === 'repo' ? 'this repo' : 'the factory'} can remove; the largest: \`${top.step}\` with ${top.runs} runs and ${minutesText(top.minutes)}, stored reason "${top.why}". Entry "${top.removal.pattern}" of docs/ci-patterns.md (repo software-factory): ${top.removal.fix}`,
+        value: round(perDay),
+        unit: 'minutes/day',
+        target: round(perDay * TARGET_SHARE),
+        costMinutes: round(minutes),
+        query: `the wait_ms of these steps' mini runs in step_costs; \`factory read machine-use ${READ_HOURS} --format json | .miniCauses\` for the runs per reason`,
+        evidence: [...largest.slice(0, RUNS_LISTED).map(line), ...(rest > 0 ? [`${rest} more`] : [])],
+      },
+    ]
+  })
 }
 
 /**
@@ -329,6 +470,7 @@ export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null 
       query: waitQuery(q, days),
     })
   }
+  found.push(...keptHomeCandidates(facts))
   if (tenants) found.push(...tenantCandidates(facts, tenants))
   // value and target are stored at the precision the text prints, so this is the printed comparison: a figure that
   // prints as its target is no finding, since no change could show as an improvement at that precision
@@ -475,6 +617,11 @@ export function figureOf(
       const q = facts.waits.find((x) => x.project === finding.project && x.reason === finding.subject)
       return q ? round(q.minutes / days) : 0
     }
+    case 'kept_home_minutes':
+      // the factory's own figure sums every project's reasons, so any run says the window was read
+      return facts.runs.some((x) => finding.subject === 'factory' || x.project === finding.project)
+        ? round(sum(keptBy(facts, finding.project, finding.subject).map((k) => k.minutes)) / days)
+        : null
     case 'tenant_class_mib':
       return facts.tenants.hours === 0 ? null : round(facts.tenants.classMib, 0)
     case 'tenant_growth_mib':
@@ -628,6 +775,8 @@ export const improvementTitle = (c: Pick<Candidate, 'project' | 'kpi' | 'subject
     queued_minutes: `cut the time Issues wait queued for ${QUEUE_WAITS[c.subject] ?? 'a reason'}`,
     tenant_class_mib: 'bring the standing memory of the tenant class under its budget',
     tenant_growth_mib: `bring ${c.subject} back to the memory it usually holds`,
+    kept_home_minutes:
+      c.subject === 'factory' ? 'send off the mini what only the factory keeps there' : 'let the steps leave the mini',
   }
   return `Throughput: ${what[c.kpi]} in ${c.project}`
 }
@@ -661,8 +810,13 @@ export function improvementText(c: Candidate, input: { date: string; reopens: Fi
     )
   }
   if (c.evidence) {
-    const what = c.kpi === 'step_peak_mib' ? 'over the budget, largest peak first' : 'that failed, longest first'
-    lines.push(`Runs ${what}:\n${c.evidence.map((line) => `- ${line}`).join('\n')}`)
+    const what =
+      c.kpi === 'step_peak_mib'
+        ? 'Runs over the budget, largest peak first'
+        : c.kpi === 'kept_home_minutes'
+          ? 'Steps that stayed, by queued minutes'
+          : 'Runs that failed, longest first'
+    lines.push(`${what}:\n${c.evidence.map((line) => `- ${line}`).join('\n')}`)
   }
   lines.push(
     `Change only what moves this figure and keep the same coverage of what ships. Three days after the ship the loop reads the figure again over those days and says whether it moved; if it did not, this comes back.`,

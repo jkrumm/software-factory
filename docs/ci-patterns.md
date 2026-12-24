@@ -27,6 +27,22 @@ true; an entry without a result says so.
 | Keep the workspace warm | 4 to 6 s before every step | one container for a worktree, one open connection, changed files only | prototype: 0.13 to 0.30 s |
 | Split a long step that waits on itself | unit-fast: five minutes at 0.7 cores | parts on several places, dealt by recorded times | not built yet |
 
+## Why a step stays on the mini
+
+The throughput loop (`kept_home_minutes`) names one of these entries with the step and its stored reason. "Name every step"
+and "Confirm a red on another machine" above are two of them.
+
+| Pattern | Stored reason | Do |
+|-|-|-|
+| Say that a step may leave | it calls make by its path on this host | declare it `remote: true` in project.yaml |
+| Say which bun a step runs | it names no bun | set `packageManager` in package.json, or `bun:` on the step |
+| Give the repo a project.yaml | the step belongs to no project | add project.yaml and follow the repo |
+| Declare that a step needs the network | it needed the network off the mini | `needs: [network]` with `remote: true` on the step |
+| Leave the tree as it was | it wrote files off the mini | the step writes only ignored or temporary files |
+| Be green on every step host | it was red there and green on the mini | fix what differs: image, `needs`, timing |
+| Admit the repo to a step host | the project is not admitted to it | add it in `FACTORY_STEP_HOSTS` or `FACTORY_STEP_REMOTE_PROJECTS` |
+| Run a step from inside the worktree | the command names a program outside it (a shell or a timer around the step) | call the Make target itself, or teach the factory to read through the wrapper |
+
 ## Traps
 
 - **More places do not help a full CPU.** Closed Issues an hour levelled off at about 17 from 20 leads on, up to 42 leads.

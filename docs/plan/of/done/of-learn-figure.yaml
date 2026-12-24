@@ -1,5 +1,7 @@
 title: "The throughput loop finds steps that stay home without need"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
+issue: 10393
+outcome: done
 facts:
   why: |-
     basalt-ui's missing build entry cost hours a day and no loop said so: the loop ranks slot minutes and failures, never why a step stayed on the mini. The reasons are stored and already sorted by `factory read machine-use`.
