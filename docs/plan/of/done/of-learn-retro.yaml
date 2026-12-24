@@ -1,4 +1,6 @@
 title: "The weekly retro keeps the CI patterns page true"
+issue: 10394
+outcome: done
 facts:
   why: |-
     An improvement's result is judged after three days and then forgotten. The next project repeats the search.
