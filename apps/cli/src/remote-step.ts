@@ -1181,7 +1181,8 @@ export function pushSnapshot(input: {
     ['git', '-C', input.root, 'push', '--progress', '--no-verify', `${grant.target}:${grant.repo}`, ...refs],
     {
       timeoutMs: PUSH_TIMEOUT_MS,
-      env: { ...input.env, GIT_SSH_COMMAND: input.ssh.map(shq).join(' ') },
+      // `pushPart` reads git's progress, which a translated git words otherwise
+      env: { ...input.env, LC_ALL: 'C', GIT_SSH_COMMAND: input.ssh.map(shq).join(' ') },
     },
   )
 }
