@@ -515,16 +515,20 @@ export const isHostFailure = (code: number): boolean => code === 255 || (code >=
 /** The exit codes of a command that could not start: found but not runnable (126), or not found (127). */
 const isUnstarted = (code: number): boolean => code === 126 || code === 127
 
+/** make's own line for a recipe whose command could not start: make then exits 2, not 126 or 127. An ignored one is left. */
+const RECIPE_UNSTARTED = /^g?make(?:\[\d+\])?: \*\*\* \[.*\] Error 12[67]$/
+
+/** make's exit code for a failed recipe, and dash's for a script it cannot open. */
+const EXIT_MAKE_FAILED = 2
+
 /** dash saying it cannot open the script it was started with (line 0 is the invocation itself). */
 const CANNOT_OPEN = /^(?:\S*\/)?(?:sh|dash): 0: (?:cannot open|Can't open) /
 
-/** dash's exit code for a script it cannot open. */
-const EXIT_CANNOT_OPEN = 2
-
 /**
  * Whether a red off the mini is a placement fault: the command never started there, so it says nothing about the step.
- * By its exit code (126, 127: a command not found ends the run with one of them), or dash's exit 2 where its cannot-open
- * line is all the run said: a run that said more had started. So had one with a failing test.
+ * By its exit code (126, 127: a command not found ends the run with one of them); by make's exit 2 where it names a recipe
+ * that ended so (a tool the step's image has not, such as cargo); or by dash's exit 2 where its cannot-open line is all
+ * the run said: a dash run that said more had started. So had one with a failing test.
  */
 export function couldNotStart(input: {
   exitCode: number
@@ -533,8 +537,9 @@ export function couldNotStart(input: {
 }): boolean {
   if (input.tests.some((test) => test.status === 'fail')) return false
   if (isUnstarted(input.exitCode)) return true
-  if (input.exitCode !== EXIT_CANNOT_OPEN) return false
-  const said = input.output.map((line) => line.trim()).filter((line) => line !== '')
+  if (input.exitCode !== EXIT_MAKE_FAILED) return false
+  const said = input.output.map((line) => Bun.stripANSI(line).trim()).filter((line) => line !== '')
+  if (said.some((line) => RECIPE_UNSTARTED.test(line))) return true
   return said.length === 1 && CANNOT_OPEN.test(said[0] ?? '')
 }
 
