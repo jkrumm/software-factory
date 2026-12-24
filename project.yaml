@@ -14,7 +14,7 @@ signals:
   github: { author: jkrumm, since: 2026-11-07T06:30:00Z, checks: true } # the owner's new issues come in; anyone else's need the label
 lanes: { spine: 1 } # rows that change what a running lead depends on (the brief, land and its lock, the hooks, the watchdog) run one at a time
 slots: { run: 30m } # `make check-fast` runs in one slot; a rerun of one heavy suite to reproduce a CI failure fits
-budgets: { fast: 5m, peak: 4GiB, fail: 30%, documents: { docs/architecture.md: 60KiB } } # the throughput loop (docs/architecture.md): a day over a check budget is a signal on this repo; the hygiene context probe files a document over its size
+budgets: { fast: 5m, peak: 4GiB, fail: 30%, documents: { docs/architecture.md: 60KiB } } # the throughput loop (docs/throughput-loop.md): a day over a check budget is a signal on this repo; the hygiene context probe files a document over its size
 # leads run fast locally; CI runs the full gate sharded (.github/workflows/ci.yml). offMini is that gate as steps: where a head's CI
 # only queues, `factory land` runs them on the step hosts, never on the mini (docs/operations.md "Merging")
 checks:
@@ -58,7 +58,17 @@ steps:
   static: { make: check-static, remote: true }
   guide: { make: guide-check, remote: true, needs: [network] }
   test: { make: test, remote: false } # the slot `make test-scenarios` and `make e2e` take by themselves: at home, until a caller names a step above
-hygiene: { readme: sells, probes: [{ name: readme, target: docs-check }] } # the README's shape and result numbers (scripts/readme-check.ts)
+hygiene: # the README's shape and result numbers (scripts/readme-check.ts)
+  readme: sells
+  probes: [{ name: readme, target: docs-check }]
+  holds:
+    [
+      {
+        name: elysia,
+        version: '2',
+        reason: 'Elysia 2 is a release candidate (npm latest is 1.x); the server moves to it on a stable release, as its own change',
+      },
+    ]
 about:
   title: 'Software Factory'
   line: 'Reference software factory with maximal agent autonomy.'
