@@ -22,6 +22,7 @@ const HOSTS = ['alpha', 'beta']
 // the hosts the fake server has, and how many confirm asks it answers with "wait" first
 let hosts: string[]
 let busy: number
+let learned: boolean
 
 let dir: string
 let repo: string
@@ -70,6 +71,8 @@ echo factory:step-started >&2
 { printf '%s' "$TARGET \${DOCKER_HOST:-default} $*" | tr '\\n' ' '; echo; } >> "${join(dir, 'runs')}"
 # a step whose child the memory ceiling killed: the cgroup's count lands in the run directory beside its exit code
 if [ -n "$OOM" ]; then for word in "$@"; do case "$word" in *:/factory) echo 1 > "\${word%:/factory}/oom" ;; esac; done; fi
+if [ -n "$SAY" ]; then echo "$SAY"; fi
+if [ -n "$WRITES" ]; then for word in "$@"; do case "$word" in *:/factory) echo ./out.txt > "\${word%:/factory}/wrote" ;; esac; done; fi
 case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac`,
   )
   git('init', '-q')
@@ -85,6 +88,7 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
   attempts = 0
   hosts = HOSTS
   busy = 0
+  learned = false
   server = Bun.serve({
     port: 0,
     async fetch(request) {
@@ -133,6 +137,7 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
               dockerfile: null,
               carry: [],
               network: false,
+              ...(learned ? { learned } : {}),
               memoryMib: 1024,
               cores: 2,
               ...(host === 'beta' ? { platform: 'linux/amd64' as const, docker: 'unix:///run/beta.sock' } : {}),
@@ -270,6 +275,18 @@ describe('factory slot run with two step hosts', () => {
   test('the other host takes no step now: the caller waits for the mini, not for that host', async () => {
     busy = 1
     const run = await slotRun({ alpha: 1, beta: 1 }, [], '', '', FAST)
+    expect(run.exitCode).toBe(0)
+    expect(runs()).toHaveLength(1)
+    expect(asked.at(-1)?.confirms).toBeUndefined()
+    expect(asked.at(-1)?.remote).toBeUndefined()
+  })
+
+  test.each([
+    ['wanted the network', { SAY: 'error: getaddrinfo EAI_AGAIN example.com' }, false],
+    ['wrote files a host does not return', { WRITES: '1' }, true],
+  ])('a red that %s is for the mini, not for another host', async (_, env, isLearned) => {
+    learned = isLearned
+    const run = await slotRun({ alpha: 1, beta: 1 }, [], '', '', env)
     expect(run.exitCode).toBe(0)
     expect(runs()).toHaveLength(1)
     expect(asked.at(-1)?.confirms).toBeUndefined()

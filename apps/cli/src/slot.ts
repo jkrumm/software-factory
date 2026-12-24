@@ -26,6 +26,7 @@ import {
   couldNotStart,
   looksLikeHostsRed,
   ranOutOfDisk,
+  offlineLine,
   redOf,
   hostLabel,
   namesAbsolutePath,
@@ -938,6 +939,7 @@ async function slotRun(
         !stopped &&
         result.refused !== true &&
         !hostsRed
+      const wrote = result.wrote ?? []
       // the redirect's file is written here, and again by a run on the mini: like what a step returns, it is no code
       const written = redirect?.file == null ? null : relative(root, resolve(input.cwd, redirect.file))
       const log = written === null || written.startsWith('..') ? [] : [written]
@@ -958,9 +960,12 @@ async function slotRun(
           learned: input.grant.learned === true,
           network: input.grant.network,
         })
-      // red on a second host, and no fault of that host or of its missing network: the first red is confirmed
-      const confirmed =
-        confirms !== null && exitCode !== 0 && !limited && !stopped && !hostsRed && redNow().offline === undefined
+      // what a second host cannot answer for: files a learned step wrote (no host returns them) and a missing network
+      const miniOnlyRed =
+        (input.grant.learned === true && wrote.length > 0) ||
+        (!input.grant.network && offlineLine(result.output) !== null)
+      // red on a second host, and no fault of that host: the first red is confirmed
+      const confirmed = confirms !== null && exitCode !== 0 && !limited && !stopped && !hostsRed && !miniOnlyRed
       // the record a trusted red is read from, like a red run on the mini: only on the tree the first red ran on
       const agreed = confirmed && confirms.red.judged && ranOn.tree !== null && ranOn.tree === confirms.red.tree
       await reportCost({
@@ -992,10 +997,9 @@ async function slotRun(
       })
       counted = true
       if (stopped) return { exit: 128 + (constants.signals[stopped] ?? 1) }
-      // green, but a host returns no file: what a step the project did not declare remote wrote there is not on the mini
-      const wrote = result.wrote ?? []
       // too much to return is the step's own failure: no other run would return less
       if (result.refused === true) return { exit: exitCode }
+      // green, but a host returns no file: what a step the project did not declare remote wrote there is not on the mini
       if (exitCode === 0 && input.grant.learned === true && wrote.length > 0) {
         io.err(
           `factory: "${name}" wrote ${wrote.slice(0, 3).join(', ')}${wrote.length > 3 ? ', …' : ''} on ${label}, and a step host returns no file; running it again on the mini\n`,
@@ -1045,7 +1049,7 @@ async function slotRun(
           ...(input.grant.dockerfile === null ? { imageRevision: STEP_IMAGE_REVISION } : {}),
         },
         ...ranOn,
-        elsewhere: red.offline === undefined,
+        elsewhere: !miniOnlyRed,
       }
     } finally {
       if (!counted && appendTo !== null && existsSync(appendTo)) truncateSync(appendTo, heldBytes)
