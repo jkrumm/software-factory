@@ -102,6 +102,10 @@ cell fails `tsc`. The state, wait, event, queue reason and outcome tables in `do
   and the Judge never see it), a lead's `block`, `defer`, `ask`, `ship` and `close` are refused with the pause named,
   and the repo claim is free. It ends with `woken` from the owner or orchestrator (`factory issue note <id> "..."
   --wake`) or once `until` has passed (the planning pass); the steward's wake is refused.
+- **A watch holds no place.** A repo's `leads: N` and a lane's cap count leads that build: the claim of an Issue in `watching`
+  stays (memory, load, disk, account and lead-aim counts read it while its session runs) but admission skips it
+  (`buildingClaims`, `app/capacity-admit.ts`). A failed watch or a note that gives the lead work counts it again at once; it
+  resumes with no wait, and no new lead is admitted until the repo is back within its limit (NL93).
 - **A review wait takes Decisions.** While an Issue waits for the verdict on a Concept or Spec, the lead may raise and
   amend Decisions about it (`wait.decisions`, each linked by `decisions.artifact_id`). The wait keeps its `since` and
   `told` and ends when the verdict is given and every such Decision is answered, in either order (`verdictGiven`): one

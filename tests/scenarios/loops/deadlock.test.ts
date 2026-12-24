@@ -4,7 +4,7 @@ import type { LeadsWorld } from '../leads/support.ts'
 import { commit, QUALITY_ENV, ship, show, startQualityWorld, stateOf, until, workingIssue } from '../quality/support.ts'
 
 /**
- * The claim deadlock, against the real server and Postgres: a working or watching Issue is after an Issue of its own
+ * The claim deadlock, against the real server and Postgres: a working Issue is after an Issue of its own
  * repo that stays queued for lack of the only claim, which the holder keeps. One steward pass defers the holder, the
  * blocker is admitted, and the holder wakes when the blocker closes. The edge is the owner's `after`.
  */
@@ -65,38 +65,25 @@ async function admitThenClose(blocker: string): Promise<void> {
   await runLoop(flow(), 'planning')
 }
 
-test('a watching holder after a queued Issue of its repo is deferred, B is admitted, and the watch runs again when B closes', async () => {
+test('a watching holder holds no place: an Issue of its repo is admitted at once and the watch goes on (NL93)', async () => {
   const holder = await workingIssue(lw, 'holder that shipped')
   const sha = await commit(lw, 'src/holder.ts', 'export const holder = 1\n', 'feat: holder')
   expect((await ship(lw.world, lw.server, holder, { call: 'ship-1', commits: [sha] })).code).toBe(0)
   await until('the first watch to open', async () => (await show(lw.world, lw.server, holder)).watches.length === 1)
-  const blocker = await queuedBehind('blocker that waits for the claim')
-  await edge(holder, blocker)
+  expect((await stateOf(lw.world, holder)).startsWith('watching')).toBe(true)
 
-  const pass = await runLoop(flow(), 'steward')
-  expect(pass.summary).toContain('deferred 1')
-  expect(await stateOf(lw.world, holder)).toBe('waiting:dependency')
-  const log = await events(holder)
-  expect(log.slice(-2).map((e) => `${e.kind}:${e.actor}`)).toEqual(['noted:steward', 'deferred:steward'])
-  expect(log.at(-1)?.payload).toMatchObject({ after: [blocker], why: expect.stringContaining('lack of a claim') })
+  const other = await fileIssue(flow(), { repo: 'example', title: 'admitted beside a watch' })
+  await settle(flow(), other)
+  for (let round = 0; round < 12 && !(await stateOf(lw.world, other)).startsWith('working'); round++) {
+    await admit(flow())
+  }
+  expect(await stateOf(lw.world, other)).toBe('working')
+  // the watching lead keeps its claim row for the host's counts
+  expect(await holdsClaim(holder)).toBe(true)
 
-  // The same pass again does nothing twice.
-  expect((await runLoop(flow(), 'steward')).summary).toContain('deferred 0')
-
-  await admitThenClose(blocker)
-  await until('the holder to wake into its watch', async () => {
-    await tick(flow())
-    return (await stateOf(lw.world, holder)).startsWith('watching')
-  })
-  expect((await events(holder)).at(-1)).toMatchObject({ kind: 'woken', actor: 'factory' })
-  // A new watch opens, the old one ends, and the new one passes.
-  await until('the second watch to open', async () => (await show(lw.world, lw.server, holder)).watches.length === 2)
+  await must(flow(), ['issue', 'cancel', other, '--reason', 'done for the test'])
+  await tick(flow())
   await until('the Issue to close', async () => (await stateOf(lw.world, holder)) === 'closed:done')
-  const watches = (await show(lw.world, lw.server, holder)).watches
-  expect(watches.map((w) => [w.watch, w.answer])).toEqual([
-    [1, 'ended'],
-    [2, 'passed'],
-  ])
 })
 
 test('a working holder is deferred and works again when B closes', async () => {

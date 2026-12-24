@@ -1,7 +1,7 @@
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { PLACES_MARK } from '../../kernel/places.ts'
 
-/** A lead's claim in a repo: while it holds one, it counts against the repo's `leads: N` and among its account's leads. */
+/** A lead's claim in a repo: while it holds one, it counts among its account's leads and the host's, and against the repo's `leads: N` unless its Issue is watching. */
 export interface Claim {
   issue: IssueId
   repo: string

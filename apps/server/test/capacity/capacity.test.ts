@@ -449,7 +449,7 @@ describe('claims in a repo', () => {
     for (const reason of ['wall', 'unreported', 'blocked', 'regressed'])
       expect(holdsClaim('waiting', reason)).toBe(true)
     expect(holdsClaim('working', null)).toBe(true)
-    expect(holdsClaim('watching', null)).toBe(true)
+    expect(holdsClaim('watching', null)).toBe(true) // the claim row stays for the host's counts; the repo's limit skips it (`buildingClaims`)
     for (const state of ['settling', 'queued', 'closed']) expect(holdsClaim(state, null)).toBe(false)
   })
 })

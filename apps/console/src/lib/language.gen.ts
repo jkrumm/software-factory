@@ -48,7 +48,7 @@ export const LANGUAGE = {
   'ci not read':
     "What a watch's ci check says when it saw no CI: the read failed, or the commit had no run ten minutes after the merge. It is a mark, not an answer: the watch still passes",
   claim:
-    "A lead's place in its repo: leads: N (64 when the project states none: the host's fit is the limit, NL32) plus one for a fix. A wait that needs a person or a clock gives it back; the lead takes one again before it is told its wait is over",
+    "A lead's place in its repo: leads: N (64 when the project states none: the host's fit is the limit, NL32) plus one for a fix. A lead in its watch keeps its claim (the host still counts its session) but holds no place of the repo (NL93). A wait that needs a person or a clock gives it back; the lead takes one again before it is told its wait is over",
   class:
     "The group a host process works for: lead, step, tenant, factory, system, owner, other, and unseen for the busy CPU no process holds (Memory by class on the Factory page). The word's one sense in prose; a Decision's class is a field name only",
   'closed without you':
