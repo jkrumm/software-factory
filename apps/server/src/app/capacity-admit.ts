@@ -628,7 +628,8 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       doctor: snap.doctorFixes.has(issue.id) ? null : (host.doctors.get(project.name) ?? null),
       ...room,
       holders: buildingClaims(claims, snap.issues)
-        .filter((s) => s.repo === project.repo).map((s) => ({ issue: s.issue, urgent: s.urgent })),
+        .filter((s) => s.repo === project.repo)
+        .map((s) => ({ issue: s.issue, urgent: s.urgent })),
       owed: owed.filter((o) => o.project === project.name).map((o) => claimantOf(o.id, o, o.since)),
       candidate: claimantOf(issue.id, issue),
       runsNoTests: project.name === DRILL_PROJECT,
@@ -1008,7 +1009,13 @@ function resumeBlock(snap: Snapshot, row: Snapshot['issues'][number], project: S
   // A lead back from a wait gave its lane place up with its claim, so a lead of the lane may have started meanwhile.
   // Only the lane's claim holders count here: another owed lead of the lane would otherwise wait for this one.
   const laneFree = laneRoom({
-    lane: laneOf(issue, project, buildingClaims(snap.claims, snap.issues), [], new Map(snap.issues.map((i) => [i.id, i.lane]))),
+    lane: laneOf(
+      issue,
+      project,
+      buildingClaims(snap.claims, snap.issues),
+      [],
+      new Map(snap.issues.map((i) => [i.id, i.lane])),
+    ),
     urgent: isUrgent(row),
   })
   if (!laneFree.granted) {
