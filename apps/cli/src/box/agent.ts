@@ -273,7 +273,7 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
     current = run
     const unasked = setInterval(
       () => {
-        if (Date.now() - run.askedAt >= orphanMs) stop(run, 'orphaned')
+        if (run.stopped === null && Date.now() - run.askedAt >= orphanMs) stop(run, 'orphaned')
       },
       Math.min(1000, orphanMs / 10),
     )
