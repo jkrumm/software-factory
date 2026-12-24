@@ -78,6 +78,7 @@ Changes land through a pull request (`project.yaml` `ship:`), conventional commi
 ## Where to look
 
 - Layers, the Issue machine, signals and triage, loops and agw, API and CLI, perimeter, what is not built: `docs/architecture.md`.
+- Checkpoints: `docs/checkpoints.md`. The Console: `docs/console-app.md`. The throughput loop: `docs/throughput-loop.md`.
 - A word, an event, a wait and its exit: `docs/language.md`. Why a rule exists: `docs/decisions.md`. Open work: `docs/plan/`
   (one file per row; the server files them as Issues). Writing a plan: `docs/plan.md`; a `project.yaml`: `docs/project.md`.
 - Before changing the Console listener, the CLI's credentials, the merge window, a deploy variable or a CI job, read `docs/operations.md`.
