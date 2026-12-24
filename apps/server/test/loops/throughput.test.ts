@@ -1671,6 +1671,7 @@ test('a day of an unnamed step that queued for the mini is one finding on its re
   const why = 'the step "build" is not named in project.yaml steps, whose other steps need a browser'
   await day('kept-ui', 'kept-ui build', why, 234, Math.round((8.6 * HOUR) / 234))
   await day('kept-app', 'kept-app apple', 'an apple step runs on the mini only', 50, 600_000)
+  await day('kept-app', 'kept-app check', 'kept-app is not admitted to the VPS (FACTORY_STEP_HOSTS)', 10, 6 * 60_000)
 
   const window = await readWindowFacts(db.sql, {
     from: ago(7 * DAY),
@@ -1679,7 +1680,11 @@ test('a day of an unnamed step that queued for the mini is one finding on its re
     baseline: false,
   })
   const ranked = rankCandidates(window).filter((c) => c.kpi === 'kept_home_minutes')
-  expect(ranked.map((c) => [c.project, c.subject, Math.round(c.costMinutes)])).toEqual([['kept-ui', 'repo', 516]])
+  // the admission is the factory's to give: filed on it, not on the repo whose step waited
+  expect(ranked.map((c) => [c.project, c.subject, Math.round(c.costMinutes)])).toEqual([
+    ['kept-ui', 'repo', 516],
+    ['software-factory', 'factory', 60],
+  ])
   expect(ranked[0]?.label).toContain('`kept-ui build` with 234 runs')
   expect(ranked[0]?.label).toContain('Entry "Name every step" of docs/ci-patterns.md')
 
