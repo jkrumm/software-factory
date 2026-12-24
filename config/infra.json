@@ -2,6 +2,6 @@
   "hosts": {
     "macmini": { "repo": "dotfiles" },
     "homelab": { "repo": "homelab" },
-    "vps": { "repo": "vps" }
+    "vps": { "repo": "vps", "repos": ["rollhook", "weatherorb", "image-gateway"] }
   }
 }

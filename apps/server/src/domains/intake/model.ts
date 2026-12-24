@@ -91,6 +91,8 @@ export interface RepoSignals {
   name?: string
   /** the host named in its project.yaml */
   host: string | null
+  /** the hosts its `deploy.targets` name, each once */
+  targetHosts?: readonly string[]
   /** the automatic sources it hears (`github`, `checks`, `launchd`); the door's sources come with a route */
   sources: readonly string[]
   github: { label: string; author: string | null; since: string | null } | null

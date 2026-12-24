@@ -27,6 +27,8 @@ export interface RepoSignalsView {
   name?: string
   /** the host named in its project.yaml */
   host: string | null
+  /** the hosts its `deploy.targets` name, each once */
+  targetHosts: string[]
   /** the automatic sources it hears: `github` and `launchd` as its `signals:` lists them, `checks` unless the file turns it off */
   sources: string[]
   github: { label: string; author: string | null; since: string | null } | null
@@ -66,6 +68,7 @@ export function signalsView(project: StoredProject): RepoSignalsView {
     hygieneOnly: file.hygiene.only.length > 0,
     name: project.name,
     host: file.host ?? null,
+    targetHosts: [...new Set(file.deploy.targets.flatMap((target) => target.host ?? []))],
     sources,
     github: github ? { label: github.label, author: github.author ?? null, since: github.since ?? null } : null,
     launchd,

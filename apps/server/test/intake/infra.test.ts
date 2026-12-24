@@ -11,9 +11,9 @@ describe('config/infra.json', () => {
   test('the shipped file loads: three hosts and the repo each one is routed to', async () => {
     const infra = await loadInfra(SHIPPED)
     expect([...infra.hosts.keys()]).toEqual(['macmini', 'homelab', 'vps'])
-    expect(infra.hosts.get('macmini')).toEqual({ repo: 'dotfiles' })
-    expect(infra.hosts.get('homelab')).toEqual({ repo: 'homelab' })
-    expect(infra.hosts.get('vps')).toEqual({ repo: 'vps' })
+    expect(infra.hosts.get('macmini')).toEqual({ repo: 'dotfiles', repos: [] })
+    expect(infra.hosts.get('homelab')).toEqual({ repo: 'homelab', repos: [] })
+    expect(infra.hosts.get('vps')).toEqual({ repo: 'vps', repos: ['rollhook', 'weatherorb', 'image-gateway'] })
   })
 
   test('a bad file is an error naming the field', () => {

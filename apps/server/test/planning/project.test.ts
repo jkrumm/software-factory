@@ -479,11 +479,16 @@ describe('what intake hears', () => {
       hygieneOnly: false,
       name: 'x',
       host: 'macmini',
+      targetHosts: [],
       sources: ['github', 'checks', 'launchd'],
       github: { label: 'factory', author: 'me', since: '2026-11-07' },
       launchd: ['com.x'],
       heal: [{ when: 'kuma.down', graceMs: 300_000, runbook: 'make restart', max: 2 }],
     })
+    const targets = ['prod', 'next'].map((name) => ({ name, host: 'vps', verify: 'make verify' }))
+    expect(signalsView(stored({ apiVersion: 'factory/v2', name: 'x', deploy: { targets } })).targetHosts).toEqual([
+      'vps',
+    ])
     const work = signalsView(stored({ apiVersion: 'factory/v2', name: 'x' }, 'defaults'))
     expect(work).toMatchObject({ work: true, host: null, sources: [], github: null, launchd: [], heal: [] })
     // the owner's file names probes under hygiene.only: the intake takes the hygiene loop's finding of a work repo (NL78)
