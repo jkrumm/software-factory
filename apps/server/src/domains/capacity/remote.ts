@@ -98,6 +98,11 @@ export const GC_PACKS = 20
 export const GC_MIB = 500
 export const GC_EVERY_DAYS = 1
 
+/** A warm box in which no caller came and no run ended for this long is removed (`adapters/remote/boxes.ts`). */
+export const BOX_IDLE_MINUTES = 30
+/** A box this fresh is between its opening and its run: the host's lines leave it alone. */
+export const BOX_SETTLE_MINUTES = 3
+
 /** A step image of this revision no step used for this many days is removed: the next step of its bun and platform builds it again. */
 export const STEP_IMAGE_IDLE_DAYS = 3
 

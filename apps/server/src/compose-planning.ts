@@ -1,14 +1,23 @@
 import { rootedRepos } from './adapters/git/repos.ts'
+import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import { npmRegistry } from './adapters/npm/registry.ts'
 import { deskAccountSource, packageAccountDesk } from './adapters/planning/accounts-source.ts'
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { hostReader } from './adapters/planning/host.ts'
+import { boxReaper } from './adapters/remote/boxes.ts'
 import { sshProbe } from './adapters/remote/probe.ts'
 import { pressureThreshold } from './kernel/remote-pressure.ts'
 import type { StepHostSample } from './kernel/host-lines.ts'
 import { DISK_FULL_REASON } from './kernel/host-lines.ts'
-import { diskFullWhy, REMOTE_READING_MAX_AGE_MS, type RemoteOffer } from './kernel/step-hosts.ts'
+import {
+  diskFullWhy,
+  LEGACY_HOST,
+  REMOTE_READING_MAX_AGE_MS,
+  type RemoteOffer,
+  STEP_ROOT,
+  stepRootOf,
+} from './kernel/step-hosts.ts'
 import type { StepHostReading } from './read/machines.ts'
 import type { CapacityApi } from './api/capacity.ts'
 import type { PlanningApi } from './api/planning.ts'
@@ -191,6 +200,18 @@ export function composePlanning(input: {
     })),
   }
 
+  const boxes = slots.remote.map((entry) =>
+    boxReaper({
+      target: entry.target,
+      root: entry.kind === 'runner-mode' ? stepRootOf(entry.kind) : STEP_ROOT,
+      kind: entry.kind ?? 'server',
+      docker: () => entry.probe.peek?.()?.docker ?? entry.docker,
+      memoryLine: () => memoryLineOf(entry.name ?? LEGACY_HOST),
+      worktreeExists: existsSync,
+      log: (line) => reportLine('warn', `steps: ${line}`, 'steps.box', { ref: entry.name }),
+    }),
+  )
+
   /**
    * A project by its name, or by a path inside a source root (realpath, the trust boundary): the name the queue keeps its
    * states under. A path outside the roots is `refused`.
@@ -216,6 +237,9 @@ export function composePlanning(input: {
       if (fetch) fetchedAt = writes.clock.now().getTime()
       problems.push(...planned.value.errors.map((e) => `planning pass: ${e}`))
     }
+    // not awaited: a slow or gone step host holds no pass
+    for (const reaper of boxes)
+      void reaper.tend().catch((error: unknown) => reportLine('error', `steps: ${String(error)}`, 'steps.box_failed'))
     throwIfStopping()
     const watched = await watchQuiet({ uow: input.leadsUow, clock: writes.clock, host })
     if (!watched.ok) problems.push(`quiet window: ${watched.error.detail}`)

@@ -325,6 +325,11 @@ export const STEP_CACHE_VOLUME = 'factory-steps-bun'
  */
 export const FLUSH_ON_EXIT = 'trap sync EXIT'
 
+/** The label of a warm box's container, its value the box's name: the server's reaper and retention find boxes by it. */
+export const BOX_LABEL = 'factory.box'
+/** The label of a box's checkout on the host, relative to the remote user's home. */
+export const BOX_DIR_LABEL = 'factory.dir'
+
 /** The label of a slot copy's `node_modules` volume, its value the copy as `<project>/<n>`: the retention reads it. */
 export const STEP_COPY_LABEL = 'factory.copy'
 

@@ -1,7 +1,9 @@
 title: "Step hosts start, reuse and clear warm boxes"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - of-box-agent
+issue: 10416
+outcome: done
 facts:
   why: |-
     A box must outlive one step to be worth it, and must not fill a host: the MacBook leaves at any time, and the VPS serves production.

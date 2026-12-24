@@ -17,7 +17,7 @@ import {
 } from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
 import { CPU_COMMAND, offerOf, parseRunnerStatus, runnerScript, STATUS_COMMAND } from './runner-mode.ts'
-import { parseScratch, scratchScript, shq, sweepScript, trimScript } from './trim.ts'
+import { parseScratch, scratchScript, sweepScript, trimScript, viaSh } from './trim.ts'
 
 /** How often a host is asked at most. */
 const PROBE_EVERY_MS = 30_000
@@ -40,9 +40,6 @@ const ORDINARY_LINE = /^(trim: (removed |a step is running)|exp-sweep: )/
 /** The label every step container carries: its slot id (`factory.step`) and its start in epoch seconds (`factory.started`). */
 const STEP_LABEL = 'factory.step'
 const STARTED_LABEL = 'factory.started'
-
-/** A script as one `sh -c` word: a MacBook's login shell is zsh, which reads a glob that matches nothing as an error. */
-const viaSh = (script: string): string => `sh -c ${shq(script)}`
 
 const probeScript = (root: string): string =>
   [
