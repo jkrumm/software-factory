@@ -91,7 +91,7 @@ export interface CapacityStore {
   latestRun(input: { name: string; cwd: string; since: Date }): Promise<{
     id: number
     at: Date
-    exitCode: number
+    exitCode: number | null
     host: StepHost | null
     tree: string | null
     commandKey: string | null
@@ -240,6 +240,8 @@ export interface StepRun extends PeakRun {
 export interface StepCostRow {
   /** which command ran, hashed; with `tree` what a later call is answered by */
   commandKey?: string | undefined
+  /** the id shared by the parts of one call of a step run in parts */
+  call?: string | undefined
   /** a `--quick` run (no slot, no grant) */
   quick?: boolean | undefined
   at: Date

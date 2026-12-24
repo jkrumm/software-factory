@@ -429,6 +429,13 @@
               "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.(?:\\/|$))[^\\0\\n]+$"
             }
           },
+          "split": {
+            "description": "how many parts the step may run in at once: `factory slot run` takes one place as usual and up to this many while they are free, and runs the command once per place with `FACTORY_STEP_SHARD=i/N`, which the repo's runner divides its files by (Playwright, Vitest and `bun test` take it as `--shard`; in a Makefile `$(if $(FACTORY_STEP_SHARD),--shard=$(FACTORY_STEP_SHARD))`). With one place free it runs whole, without the variable. Not for a step with `returns` or `needs: [apple]`",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 8
+          },
           "vars": {
             "description": "names of variables the step reads: one set in the caller's environment reaches the step on a step host, as a make command-line assignment (any other command gets it in its environment). No other variable of the caller travels",
             "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",

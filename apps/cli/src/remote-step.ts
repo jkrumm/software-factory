@@ -186,7 +186,7 @@ export function passwdLines(grant: RemoteGrant, image: string): string[] {
 }
 
 /** The caller's environment that reaches the step: what changes how tools print, never a token or a secret. */
-const PASSED_ENV = ['TERM', 'NO_COLOR', 'FORCE_COLOR', 'LANG', 'LC_ALL', 'TZ'] as const
+const PASSED_ENV = ['TERM', 'NO_COLOR', 'FORCE_COLOR', 'LANG', 'LC_ALL', 'TZ', 'FACTORY_STEP_SHARD'] as const
 
 /** The cgroup slice every step container runs under: the host's own pressure is read without the steps' (`system.slice`). */
 const STEP_SLICE = 'factory-steps.slice'
@@ -422,7 +422,7 @@ export function remoteScript(input: {
     `phase() { now=$(ms); echo "$1 $((now - at))" >> ${phases}; at=$now; }`,
     'at=$(ms)',
     `if [ -e ${dir}/.git ]; then git -C ${dir} checkout -q -f --detach ${input.sha} && if [ "$(cat ${installedFor} 2>/dev/null)" = ${platform} ]; then copy=kept; ${clean} -e node_modules; else copy=platform; ${clean}; fi`,
-    `else copy=new; git -C ${repo} worktree prune && git -C ${repo} worktree add -q --detach "$HOME"/${dir} ${input.sha}; fi || exit 125`,
+    `else copy=new; add() { git -C ${repo} worktree prune && git -C ${repo} worktree add -q --detach "$HOME"/${dir} ${input.sha}; }; add || { sleep 1; rm -rf ${dir}; add; } || { sleep 2; rm -rf ${dir}; add; }; fi || exit 125`,
     `printf %s ${platform} > ${installedFor} || exit 125`,
     `echo "copy $copy" >> ${phases}`,
     'phase checkout',
@@ -472,7 +472,7 @@ export function prepareScript(input: { grant: RemoteGrant; tag: string; bun: str
   return [
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
-    `mkdir -p ${shq(grant.volumes === true ? rootOf(grant) : `${rootOf(grant)}/.cache`)} && { [ -d ${repo} ] || git init -q --bare ${repo}; } || exit 125`,
+    `mkdir -p ${shq(grant.volumes === true ? rootOf(grant) : `${rootOf(grant)}/.cache`)} && { [ -f ${repo}/config ] || if [ -d ${repo} ]; then git init -q --bare ${repo}; else git init -q --bare ${repo}.$$ && mv ${repo}.$$ ${repo} && rm -rf ${repo}/*.git.$$; fi || [ -f ${repo}/config ]; } || exit 125`,
     // written once: a second slot preparing the same repository would meet the config's lock
     ...NO_AUTO_PACK.map((setting) => {
       const [key, value] = setting.split(' ')
@@ -1162,8 +1162,11 @@ export function stepSpecOf(input: {
   return { bun, image }
 }
 
-/** The snapshot to the host's bare repository, origin's default branch with it, so a step can compare against it. */
-export function pushSnapshot(input: {
+/**
+ * The snapshot to the host's bare repository, origin's default branch with it, so a step can compare against it. Pushed
+ * once more when it fails: the parts of a split step push to one repository at once, and one can lose a ref's lock.
+ */
+export async function pushSnapshot(input: {
   id: string
   grant: RemoteGrant
   root: string
@@ -1177,14 +1180,17 @@ export function pushSnapshot(input: {
     `+${input.sha}:refs/steps/${input.id}`,
     ...(defaultRef === null ? [] : [`+refs/remotes/${defaultRef}:refs/remotes/${defaultRef}`]),
   ]
-  return collect(
-    ['git', '-C', input.root, 'push', '--progress', '--no-verify', `${grant.target}:${grant.repo}`, ...refs],
-    {
+  const push = () =>
+    collect(['git', '-C', input.root, 'push', '--progress', '--no-verify', `${grant.target}:${grant.repo}`, ...refs], {
       timeoutMs: PUSH_TIMEOUT_MS,
       // `pushPart` reads git's progress, which a translated git words otherwise
       env: { ...input.env, LC_ALL: 'C', GIT_SSH_COMMAND: input.ssh.map(shq).join(' ') },
-    },
-  )
+    })
+  const first = await push()
+  // 1 is git's refused ref; a lost connection exits 128 and is the caller's to judge at once
+  if (first.code !== 1) return first
+  await Bun.sleep(1000)
+  return push()
 }
 
 /**

@@ -1,8 +1,10 @@
 title: "One declared step can run in parts on several places"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - of-config-format
   - of-box-run
+issue: 10508
+outcome: done
 facts:
   why: |-
     basalt-ui's unit-fast takes about five minutes and keeps 0.7 cores busy, so it waits on itself. In parts it can use the free places of both step hosts.

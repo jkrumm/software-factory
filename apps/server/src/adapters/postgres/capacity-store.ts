@@ -547,12 +547,12 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       const [row] = await tx`
         INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code,
            vcs_ref_head_revision, dirty, cwd, host, tree, disagreed, disagreement,
-           placement_fault, disagreed_with, phases, branch, command_key, red_trusted)
+           placement_fault, disagreed_with, phases, branch, command_key, red_trusted, call_id)
         VALUES (${c.at}, ${c.name}, ${c.repo}, ${c.peakRssMib}, ${c.cpuSeconds}, ${c.durationMs}, ${c.waitMs}, ${c.exitCode},
            ${c.commit ?? null}, ${c.dirty ?? null}, ${c.cwd}, ${c.host ?? null}, ${c.tree ?? null}, ${c.disagreed ?? null},
            ${c.disagreement === undefined ? null : JSON.stringify(c.disagreement)}::text::jsonb, ${c.placementFault ?? null},
            ${c.disagreedWith ?? null}, ${c.phases === undefined ? null : JSON.stringify(c.phases)}::text::jsonb, ${c.branch ?? null},
-           ${c.commandKey ?? null}, ${c.redTrusted ?? null})
+           ${c.commandKey ?? null}, ${c.redTrusted ?? null}, ${c.call ?? null})
         RETURNING id`
       const tests = c.tests ?? []
       if (tests.length === 0) return
@@ -602,7 +602,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         .object({
           id: z.coerce.number(),
           at: z.date(),
-          exit_code: z.number(),
+          exit_code: z.number().nullable(),
           host: z.string().nullable(),
           tree: z.string().nullable(),
           command_key: z.string().nullable(),
@@ -693,6 +693,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
                                          ORDER BY c.at DESC, c.id DESC) AS rn
           FROM factory.step_costs c
           WHERE name = ${name}
+            -- a part ended for another's red (no exit code) measured no run of the step, green or failed
+            AND (c.call_id IS NULL OR c.exit_code IS NOT NULL)
             AND (coalesce(c.host, 'mini') <> 'mini' OR NOT EXISTS (
               SELECT 1 FROM factory.host_samples h
               WHERE h.at BETWEEN c.at - interval '90 seconds' AND c.at + interval '90 seconds'
@@ -715,7 +717,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     async miniRunSizes(name, since) {
       const rows: unknown[] = await tx`
         SELECT cpu_seconds, peak_rss_mib FROM factory.step_costs
-        WHERE name = ${name} AND at >= ${since} AND coalesce(host, 'mini') = 'mini'`
+        WHERE name = ${name} AND at >= ${since} AND coalesce(host, 'mini') = 'mini'
+          AND (call_id IS NULL OR exit_code IS NOT NULL)`
       return rows.map((raw) => {
         const row = RunRow.pick({ cpu_seconds: true, peak_rss_mib: true }).parse(raw)
         return { cpuSeconds: row.cpu_seconds, peakRssMib: row.peak_rss_mib }
@@ -870,7 +873,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async stepMedianMs(since) {
       const [raw] = await tx`
-        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::float8 AS ms FROM factory.step_costs WHERE at >= ${since}`
+        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::float8 AS ms FROM factory.step_costs
+        WHERE at >= ${since} AND (call_id IS NULL OR exit_code IS NOT NULL)`
       const ms = z.object({ ms: z.number().nullable() }).parse(raw ?? { ms: null }).ms
       return ms === null ? null : Math.round(ms)
     },
@@ -885,6 +889,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
                                     ORDER BY c.at DESC, c.id DESC) AS rn
           FROM factory.step_costs c
           WHERE c.repo = ${repo} AND c.at >= ${since}
+            AND (c.call_id IS NULL OR c.exit_code IS NOT NULL)
             AND NOT EXISTS (
               SELECT 1 FROM factory.host_samples h
               WHERE h.at BETWEEN c.at - interval '90 seconds' AND c.at + interval '90 seconds'

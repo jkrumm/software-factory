@@ -178,7 +178,8 @@ export function stepRuleOf(
   })
   const [first = unnamedStep(steps, defaults)] = rules
   const images = new Set(rules.map((r) => r.dockerfile))
-  const { remote: _, ...rule } = first
+  // a line of several targets is several steps in one: it runs whole
+  const { remote: _, split: __, ...rule } = first
   // of the targets' stated sizes, the largest: one host runs them all
   const [largest] = rules.flatMap((r) => r.minMemory ?? []).sort((a, b) => (sizeMib(b) ?? 0) - (sizeMib(a) ?? 0))
   return {
