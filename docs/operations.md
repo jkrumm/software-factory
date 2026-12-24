@@ -148,7 +148,8 @@ and no OpenAPI route.
   `issue prio`; the CLI sets one per invocation where the caller gave none), and `issue ask`, `errand raise`,
   `errand request`, `artifact new`, `artifact collection-new`, `team take` and `team decline`, which the server knows by their content and the CLI
   leaves unnamed. A repeated `issue new` answers `filed: false` with the id the first one filed. The wait line says
-  "server restarting" only after a refused connection or while a deploy holds its lock. `read retro` has the long
+  "server restarting" only after a refused connection or while a deploy holds its lock. A read waits 30 s for its answer and,
+  after a timeout, is asked again once, not for the 90 s: the server may still be at it. `read retro` has the long
   transport timeout (300 s).
 - Never asked again after a closed connection or a timeout (read the Issue or the row, then run it again by hand):
   - `capacity admit`: each call admits the next Issue.

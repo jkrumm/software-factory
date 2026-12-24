@@ -1,4 +1,5 @@
 import { reportLine } from './telemetry.ts'
+import { ReadAbandoned, type Turns } from './turns.ts'
 
 /** Bumped by `noteWrite`: an answer computed before the latest counted write is never served or kept. */
 const writes = { generation: 0 }
@@ -18,16 +19,34 @@ export function noteWrite(): void {
  * With `staleMs` (at least `keepMs`), a kept answer older than `keepMs` and younger than `staleMs` is still served at once and one
  * background run replaces it: a poll never waits for the run that its own age started (2026-12-17: the first poll after each
  * 30 s keep waited 3 to 14 s on the full run and those waiters were the slow answers of the route p95).
+ * With `line`, a run waits for its turn there, and a repeat joins the run in flight whatever was written since it began: a
+ * pile of one read is what the line is for, and an orchestrator's slot renewal counts as a write every few seconds.
+ * A caller that passes its `AbortSignal` can leave: once the last one has, a waiting run never starts and `signal`, which
+ * `read` was given, aborts. A caller without a signal never leaves.
  */
 export function sharedRun<K extends string, T>(
-  read: (key: K) => Promise<T>,
-  options: { keepMs?: number; staleMs?: number; now?: () => number; keeps?: (key: K) => boolean } = {},
-): (key: K) => Promise<T> {
+  read: (key: K, signal: AbortSignal) => Promise<T>,
+  options: {
+    keepMs?: number
+    staleMs?: number
+    now?: () => number
+    keeps?: (key: K) => boolean
+    line?: Turns
+  } = {},
+): (key: K, caller?: AbortSignal) => Promise<T> {
   const keepMs = options.keepMs ?? 0
   const staleMs = Math.max(options.staleMs ?? keepMs, keepMs)
   const now = options.now ?? Date.now
   const keeps = options.keeps ?? (() => true)
-  const running = new Map<string, { run: Promise<T>; generation: number }>()
+  const { line } = options
+  interface Run {
+    run: Promise<T>
+    generation: number
+    /** who waits for it; at 0 it is stopped */
+    callers: number
+    stop: AbortController
+  }
+  const running = new Map<string, Run>()
   const kept = new Map<string, { value: T; at: number; generation: number }>()
   /** a stored answer is dropped once it is too stale to serve: the map holds the keys of the last `staleMs`, not every key ever asked */
   const keep = (key: string, value: T, generation: number) => {
@@ -35,8 +54,10 @@ export function sharedRun<K extends string, T>(
     for (const [other, answer] of kept) if (at - answer.at >= staleMs) kept.delete(other)
     kept.set(key, { value, at, generation })
   }
-  const start = (key: K, generation: number): Promise<T> => {
-    const run: Promise<T> = read(key)
+  const start = (key: K, generation: number): Run => {
+    const stop = new AbortController()
+    const work = () => read(key, stop.signal)
+    const run: Promise<T> = (line ? line.take(work, stop.signal) : work())
       .then((value) => {
         if (keepMs > 0 && keeps(key) && generation === writes.generation) keep(key, value, generation)
         return value
@@ -44,10 +65,29 @@ export function sharedRun<K extends string, T>(
       .finally(() => {
         if (running.get(key)?.run === run) running.delete(key)
       })
-    running.set(key, { run, generation })
-    return run
+    const started = { run, generation, callers: 0, stop }
+    running.set(key, started)
+    return started
   }
-  return (key) => {
+  const join = (key: K, joined: Run, caller: AbortSignal | undefined): Promise<T> => {
+    joined.callers += 1
+    if (!caller) return joined.run
+    return new Promise<T>((resolve, reject) => {
+      const leave = () => {
+        joined.callers -= 1
+        if (joined.callers === 0) {
+          // the next ask starts anew: it must not join a run that is being stopped
+          if (running.get(key) === joined) running.delete(key)
+          joined.stop.abort(new ReadAbandoned())
+        }
+        reject(new ReadAbandoned())
+      }
+      caller.addEventListener('abort', leave, { once: true })
+      void joined.run.then(resolve, reject).finally(() => caller.removeEventListener('abort', leave))
+    })
+  }
+  return (key, caller) => {
+    if (caller?.aborted) return Promise.reject(new ReadAbandoned())
     const generation = writes.generation
     const answer = kept.get(key)
     if (answer?.generation === generation) {
@@ -55,7 +95,7 @@ export function sharedRun<K extends string, T>(
       if (age < keepMs) return Promise.resolve(answer.value)
       if (age < staleMs) {
         if (running.get(key)?.generation !== generation)
-          start(key, generation).catch((error: unknown) =>
+          join(key, start(key, generation), undefined).catch((error: unknown) =>
             reportLine(
               'warn',
               `background refresh failed, the kept answer is served: ${String(error)}`,
@@ -66,8 +106,8 @@ export function sharedRun<K extends string, T>(
       }
     }
     const shared = running.get(key)
-    if (shared?.generation === generation) return shared.run
-    return start(key, generation)
+    const joins = shared !== undefined && (line !== undefined || shared.generation === generation)
+    return join(key, joins ? shared : start(key, generation), caller)
   }
 }
 

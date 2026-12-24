@@ -20,6 +20,9 @@ export const ROUTE_WARMUP_MS = 120_000
  */
 export const SLOW_ANSWER_MS = 2_000
 
+/** A request still open after this long is logged then, once, and again as it ends: a pile shows while it stands (2026-12-24: 127 open answers and no line). */
+const OPEN_ANSWER_MS = 30_000
+
 /** The most answers kept; the oldest go first. A busy server answers a few hundred in five minutes. */
 const MAX_SAMPLES = 20_000
 
@@ -83,12 +86,18 @@ export function p95Of(values: readonly number[]): number | null {
  * numbers (the database-backed routes timed out for hours on 2026-11-14 while `/health`, which never queries, answered).
  * A request that never reports its end (a client that left) is dropped from the in-flight set once it is older than the window.
  */
-export function routeTimer(options: { windowMs?: number; warmupMs?: number; now?: () => number } = {}): RouteTimer {
+export function routeTimer(
+  options: { windowMs?: number; warmupMs?: number; openMs?: number; now?: () => number } = {},
+): RouteTimer {
   const windowMs = options.windowMs ?? ROUTE_WINDOW_MS
   const warmupMs = options.warmupMs ?? ROUTE_WARMUP_MS
+  const openMs = options.openMs ?? OPEN_ANSWER_MS
   const now = options.now ?? Date.now
   const timedFrom = now() + warmupMs
   const pending = new Map<Request, number>()
+  /** the route pattern of a pending request, once it is matched, and the timer that logs it as open */
+  const patterns = new WeakMap<Request, string>()
+  const watches = new WeakMap<Request, ReturnType<typeof setTimeout>>()
   let answered: { endedAt: number; ms: number; route: string }[] = []
 
   const prune = (at: number): void => {
@@ -97,6 +106,24 @@ export function routeTimer(options: { windowMs?: number; warmupMs?: number; now?
     answered = start < 0 ? [] : answered.slice(start)
     if (answered.length > MAX_SAMPLES) answered = answered.slice(answered.length - MAX_SAMPLES)
     for (const [request, began] of pending) if (began < from) pending.delete(request)
+  }
+
+  const logOpen = (request: Request): void => {
+    if (!pending.has(request)) return
+    const pattern = patterns.get(request) ?? 'unmatched'
+    const caller = knownCallerOf(request) ?? 'none'
+    reportLine(
+      'warn',
+      `slow answer: ${request.method} ${pattern} still open after ${openMs} ms (caller ${caller}, ${pending.size} answers open)`,
+      'api.answer_open',
+      {
+        'http.method': request.method,
+        'factory.caller': caller,
+        'http.route': pattern,
+        'duration.ms': openMs,
+        'answers.open': pending.size,
+      },
+    )
   }
 
   return {
@@ -117,12 +144,20 @@ export function routeTimer(options: { windowMs?: number; warmupMs?: number; now?
     plugin: new Elysia({ name: 'route-timer' })
       .onRequest(({ request }) => {
         const began = now()
-        if (began >= timedFrom && !untimed(request)) pending.set(request, began)
+        if (began < timedFrom || untimed(request)) return
+        pending.set(request, began)
+        const watch = setTimeout(() => logOpen(request), openMs)
+        watch.unref()
+        watches.set(request, watch)
+      })
+      .onTransform({ as: 'global' }, ({ request, route }) => {
+        if (pending.has(request)) patterns.set(request, route)
       })
       .onAfterResponse({ as: 'global' }, ({ request, route }) => {
         const began = pending.get(request)
         if (began === undefined) return
         pending.delete(request)
+        clearTimeout(watches.get(request))
         const at = now()
         const ms = at - began
         answered.push({ endedAt: at, ms, route: routeLabel(request) })

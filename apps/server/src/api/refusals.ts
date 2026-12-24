@@ -50,6 +50,8 @@ export const refusalCounter = (options: {
     const { request, response, set } = context
     const status = response instanceof Response ? response.status : Number(set.status ?? 200)
     if (status < 400 || status > 499) return
+    // the caller closed the connection (`ReadAbandoned`): nobody was refused
+    if (status === 499) return
     // a deliberate refusal (`scripts/verify.sh` proves the API answers 401 without a token) is no caller's friction
     if (request.headers.has(PROBE_HEADER)) return
     const route: unknown = context.route
