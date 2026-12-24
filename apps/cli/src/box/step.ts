@@ -13,8 +13,11 @@ import {
   lastLine,
   OUTPUT_KEPT_LINES,
   PREPARE_TIMEOUT_MS,
+  preparePart,
   prepareScript,
+  pushPart,
   pushSnapshot,
+  reachedLine,
   READ_TIMEOUT_MS,
   type RemoteRun,
   runRemoteStep,
@@ -274,6 +277,8 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
   let prepareMs: number | undefined
   let pushMs: number | undefined
   let pushed = false
+  // what the run says of its way to the host: nothing for a warm box that needed no push
+  const travel: string[] = []
   const push = async (): Promise<void> => {
     const snap = await snapping
     const from = Date.now()
@@ -281,6 +286,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
     if (sent.code !== 0) throw new Error(`the snapshot push failed: ${lastLine(sent.stderr)}`)
     pushed = true
     pushMs = Date.now() - from
+    travel.push(pushPart(pushMs, sent.stderr))
   }
   let sendMs = 0
   const opening = Date.now()
@@ -302,6 +308,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
         if (prepared.stderr.trim() !== '') input.err(`${prepared.stderr.trim()}\n`)
         if (prepared.code !== 0) throw new Error(`the step host was not ready (exit ${prepared.code})`)
         prepareMs = Date.now() - from
+        travel.push(preparePart(prepareMs, prepared.stderr))
         await push()
         return (await snapping).sha
       },
@@ -331,9 +338,8 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
   }
   try {
     if (!input.finished()) return ended({ exitCode: 130, why: 'the run was ended before its command' })
-    input.err(
-      `factory: the worktree reached the step host in ${((Date.now() - started) / 1000).toFixed(1)} s (${box.how === 'reused' ? 'a warm box' : `a box ${box.how}`})\n`,
-    )
+    const had = box.how === 'reused' ? 'a warm box' : `a box ${box.how}`
+    input.err(reachedLine(Date.now() - started, [had, ...travel]))
     const words = stepWords(input)
     const sinks = openSinks(input.redirect ?? null, input.cwd, input.err)
     const out = feed()

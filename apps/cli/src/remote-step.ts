@@ -447,6 +447,24 @@ export function remoteScript(input: {
  */
 const NO_AUTO_PACK = ['receive.autogc false', 'gc.auto 0', 'maintenance.auto false']
 
+const BUILDING_IMAGE = 'building the step image'
+
+const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
+
+/** The line a run says once the worktree is on the host, with what the time was made of. */
+export const reachedLine = (ms: number, parts: readonly string[]): string =>
+  `factory: the worktree reached the step host in ${seconds(ms)}${parts.length === 0 ? '' : ` (${parts.join(', ')})`}\n`
+
+/** The host made ready, named for the image build where `prepareScript` said it built one. */
+export const preparePart = (ms: number, stderr: string): string =>
+  `${stderr.includes(BUILDING_IMAGE) ? 'image build' : 'host setup'} ${seconds(ms)}`
+
+/** The push, with what it sent as git's progress counted it: a first push to a host sends the whole history. */
+export function pushPart(ms: number, stderr: string): string {
+  const size = [...stderr.matchAll(/Writing objects: 100% \(\d+\/\d+\), ([\d.]+ (?:bytes|[KMG]iB))/g)].at(-1)?.[1]
+  return `push${size === undefined ? '' : ` of ${size}`} ${seconds(ms)}`
+}
+
 /** Before the snapshot travels: the project's bare repository, the cache directory and the image (built once per tag). */
 export function prepareScript(input: { grant: RemoteGrant; tag: string; bun: string }): string {
   const { grant } = input
@@ -463,7 +481,7 @@ export function prepareScript(input: { grant: RemoteGrant; tag: string; bun: str
     // the image's last use, which docker does not keep: the retention removes one nothing touched lately
     `mkdir -p ${shq(`${rootOf(grant)}/.images`)} && touch ${shq(`${rootOf(grant)}/.images/${input.tag.slice(input.tag.indexOf(':') + 1)}`)}`,
     `docker image inspect ${input.tag} >/dev/null 2>&1 && exit 0`,
-    `echo "factory: building the step image ${input.tag} on the step host (once)" >&2`,
+    `echo "factory: ${BUILDING_IMAGE} ${input.tag} on the step host (once)" >&2`,
     // the label is what the host's daily image prune may be told to keep (`docker image prune --filter label!=factory.image`)
     [
       'docker build -q',
@@ -1159,10 +1177,14 @@ export function pushSnapshot(input: {
     `+${input.sha}:refs/steps/${input.id}`,
     ...(defaultRef === null ? [] : [`+refs/remotes/${defaultRef}:refs/remotes/${defaultRef}`]),
   ]
-  return collect(['git', '-C', input.root, 'push', '-q', '--no-verify', `${grant.target}:${grant.repo}`, ...refs], {
-    timeoutMs: PUSH_TIMEOUT_MS,
-    env: { ...input.env, GIT_SSH_COMMAND: input.ssh.map(shq).join(' ') },
-  })
+  return collect(
+    ['git', '-C', input.root, 'push', '--progress', '--no-verify', `${grant.target}:${grant.repo}`, ...refs],
+    {
+      timeoutMs: PUSH_TIMEOUT_MS,
+      // `pushPart` reads git's progress, which a translated git words otherwise
+      env: { ...input.env, LC_ALL: 'C', GIT_SSH_COMMAND: input.ssh.map(shq).join(' ') },
+    },
+  )
 }
 
 /**
@@ -1283,7 +1305,9 @@ export async function runRemoteStep(input: {
   const pushed = await pushSnapshot({ ...input, ssh, sha: snap.sha, defaultRef })
   if (pushed.code !== 0) return unstarted(`the snapshot push failed: ${lastLine(pushed.stderr)}`, pushed.stderr)
   const pushMs = lap()
-  input.err(`factory: the worktree reached the step host in ${((Date.now() - started) / 1000).toFixed(1)} s\n`)
+  input.err(
+    reachedLine(Date.now() - started, [preparePart(prepareMs, prepared.stderr), pushPart(pushMs, pushed.stderr)]),
+  )
   let proc: ReturnType<typeof Bun.spawn>
   try {
     const script = remoteScript({
