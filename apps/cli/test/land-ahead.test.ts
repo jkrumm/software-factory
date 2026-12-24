@@ -284,8 +284,9 @@ describe('factory land on top of the land ahead', () => {
   })
 
   test('a release waiting in the line is stacked over, and gets the window after the batch that passed it', async () => {
-    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    const [first, second, third] = [await lead(8, 'one.txt'), await lead(9, 'two.txt'), await lead(10, 'three.txt')]
     await second.set('squash', '')
+    await third.set('squash', '')
     const a = await holding(first)
     const saw = join(dir, 'release-saw')
     const release = Bun.spawn(
@@ -320,13 +321,19 @@ describe('factory land on top of the land ahead', () => {
     const batch = await readFile(join(locks, 'app.merge.heads.batch'), 'utf8')
     expect((JSON.parse(batch) as { members: unknown[] }).members).toHaveLength(2)
     expect(existsSync(saw)).toBe(false)
+    // behind the batch: it stacks too, but no second batch takes it past the release
+    const c = third.start()
+    await c.says(STACKED)
     await first.ci(GREEN)
     expect((await a.done).code).toBe(0)
     const result = await b.done
     expect(result.err).toContain('land: ci: proven-tree:')
     expect(result.code).toBe(0)
     expect(await release.exited).toBe(0)
-    expect(await readFile(saw, 'utf8')).toContain('two.txt')
+    expect((await c.done).code).toBe(0)
+    const released = await readFile(saw, 'utf8')
+    expect(released).toContain('two.txt')
+    expect(released).not.toContain('three.txt')
   })
 
   test('the first turns red: the second falls back to master and runs in full', async () => {
