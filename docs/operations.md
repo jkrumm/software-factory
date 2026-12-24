@@ -466,8 +466,8 @@ had a job QUEUED for 3 minutes (`FACTORY_LAND_PROVE_AFTER_MS`; other jobs of it 
 `factory slot run --off-mini` in a worktree detached on the head (`.claude/worktrees/land-proof-*`, removed afterwards) and keeps
 watching CI. The first of the two that is complete and green ends the wait: green steps merge with `ci: step-hosts` and the queued
 run is cancelled; CI green first ends the steps. A red CI run or a red step refuses, with the step's last lines. A step no host
-judged (none would take it, the host failed it, its memory or run limit, no slot within the wait) leaves the land waiting for CI
-alone, as before; `--off-mini` never runs on the mini and exits 75 there. No step starts for a fork's head, under `--allow-red` or
+judged (none would take it, the host failed it, its memory or run limit, no slot within the wait, a server still away after its
+restart wait of 90 s) leaves the land waiting for CI alone, as before; `--off-mini` never runs on the mini and exits 75 there. No step starts for a fork's head, under `--allow-red` or
 `--no-ci`, where a person merges or the factory merges as admin, or where the base requires a status check on the merged head.
 `make merge-disjoint` asks for green CI on the earlier head, which this proof has not: a head the window moved is proven again,
 and the steps then start at the first queued read. The repo's `make merge-guard` runs as ever, told the proven tree in `MERGE_GUARD_PROVEN_TREE`: this repo's guard then asks for
