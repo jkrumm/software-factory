@@ -1,7 +1,9 @@
 title: "factory slot run uses a warm box where the project is listed"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - of-box-host
+issue: 10476
+outcome: done
 facts:
   why: |-
     The agent and the boxes help only once a granted step runs through them, and the old path must stay until they are proven.
