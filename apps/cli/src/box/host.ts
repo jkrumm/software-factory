@@ -89,8 +89,8 @@ export interface BoxRequest {
   lockfile: string
   /** brings the worktree to the host's bare repository and answers the commit; called only for a box that has no tree */
   push: () => Promise<string>
-  /** applies what differs between the box's tree and the worktree; called before an install in place */
-  send?: (client: BoxClient) => Promise<void>
+  /** applies what differs between the box's tree and the worktree, the lockfile too; an install in place reads it there */
+  send: (client: BoxClient) => Promise<void>
 }
 
 export interface OpenBox {
@@ -125,6 +125,8 @@ function lookScript(grant: RemoteGrant, name: string): string {
     // a look that fails gives the lock back at once
     `trap '[ $? -eq 0 ] || rmdir "$HOME"/${grant.dir}.lock' EXIT`,
     `if [ "$(docker inspect -f '{{.State.Running}}' ${name} 2>/dev/null)" = true ]; then`,
+    // before anything touches the box: another caller's run keeps its ceilings and its container
+    `  for run in ${dir}.run/state/runs/*/; do [ ! -d "$run" ] || [ -f "$run/end.json" ] || exit 75; done`,
     `  touch ${dir}.run/used`,
     `  ${limitLine(grant, name)}`,
     `  echo "up $(cat ${dir}.run/lockfile 2>/dev/null)"`,
@@ -211,7 +213,8 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
   const grant = boxGrant(request.grant, name)
   const script = async (words: string, stdin?: string): Promise<string> => {
     const done = await host.run(words, stdin)
-    if (done.code === 75) throw new BoxBusy(`the box of ${basename(root)} is being set up by another caller`)
+    if (done.code === 75)
+      throw new BoxBusy(`the box of ${basename(root)} is another caller's: being set up, or running`)
     if (done.code !== 0) throw new Error(`the step host answered ${done.code}: ${done.stderr.trim().slice(-600)}`)
     return done.stdout.trim()
   }
@@ -234,7 +237,6 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
         if (error instanceof BoxPipeCut) return null
         throw error
       })
-      if (status?.run) throw new BoxBusy(`run ${status.run.id} is going on in the box`)
       // no known tree: only a fresh checkout gives it one
       if (!status?.tree) {
         client.close()
@@ -245,7 +247,7 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
       how = 'started'
       client = await start()
     }
-    await request.send?.(client)
+    await request.send(client)
     if (how === 'reused' && installed !== lockfile) {
       how = 'reinstalled'
       await script(

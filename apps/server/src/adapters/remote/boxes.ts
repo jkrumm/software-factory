@@ -8,7 +8,7 @@ import { BOX_DIR_LABEL, BOX_LABEL, FLUSH_ON_EXIT, STEP_COPY_LABEL } from '@softw
 import { BOX_IDLE_MINUTES, BOX_SETTLE_MINUTES, DISK_TRIM_PCT } from '../../domains/capacity/remote.ts'
 import type { StepHostKind } from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
-import { BUSY_FUNCTION, shq } from './trim.ts'
+import { BUSY_FUNCTION, shq, viaSh } from './trim.ts'
 
 const TIMEOUT_MS = 120_000
 /** How often a host's boxes are looked at. */
@@ -120,9 +120,6 @@ export function endScript(ending: readonly { dir: string; why: BoxOver }[]): str
     ...ending.map(({ dir, why }) => `end ${shq(dir)} ${why === 'its worktree is gone' ? 'gone' : 'idle'}`),
   ].join('\n')
 }
-
-/** A script as one `sh -c` word: a MacBook's login shell is zsh. */
-const viaSh = (script: string): string => `sh -c ${shq(script)}`
 
 export interface BoxReaper {
   /** one look at the host's boxes; at most one a minute, and never two at once */

@@ -86,6 +86,9 @@ export const BUSY_FUNCTION = [
   '}',
 ].join('\n')
 
+/** A script as one `sh -c` word: a MacBook's login shell is zsh, which reads a glob that matches nothing as an error. */
+export const viaSh = (script: string): string => `sh -c ${shq(script)}`
+
 /** A copy a step is setting up has a `.run` written within this: the size rule leaves it. */
 const SETUP_MINUTES = 15
 

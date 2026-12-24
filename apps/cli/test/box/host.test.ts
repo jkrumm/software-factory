@@ -14,9 +14,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RemoteGrant } from '@software-factory/contract'
 import { startAgent } from '../../src/box/agent.ts'
+import type { BoxClient } from '../../src/box/client.ts'
 import type { BytePipe } from '../../src/box/frames.ts'
 import { BoxBusy, type BoxHost, boxName, lockfileOf, openBox, sshHost } from '../../src/box/host.ts'
-import { sh } from './support.ts'
+import { collector, sh } from './support.ts'
 
 /**
  * A step host in a temp directory: the scripts run with a fake docker that writes down what it was asked, git is the real
@@ -124,7 +125,22 @@ const open = (host: BoxHost) =>
       pushes++
       return sha
     },
+    send,
   })
+
+/** Brings the box to the worktree's lockfile, as the caller of `openBox` does. */
+async function send(client: BoxClient): Promise<void> {
+  const base = (await client.status()).tree
+  if (base === null) throw new Error('the box has no tree')
+  git(worktree, 'add', '-A')
+  const content = readFileSync(join(worktree, 'bun.lock'))
+  await client.apply({
+    base,
+    tree: git(worktree, 'write-tree'),
+    files: [{ path: 'bun.lock', mode: '100644', content }],
+    deleted: [],
+  })
+}
 
 const asked = (): string[] => readFileSync(join(home, 'asked'), 'utf8').split('\n')
 const installs = (): number => asked().filter((line) => line.startsWith('run ') && line.includes('-install')).length
@@ -162,13 +178,35 @@ describe('openBox', () => {
     ;(await open(host)).client.close()
     writeFileSync(join(worktree, 'bun.lock'), 'two')
     const again = await open(host)
+    const seen = collector()
+    expect(
+      (await again.client.run({ id: 'b', command: sh('cat bun.lock'), env: {}, limitMs: 10_000 }, seen.onOutput)).end,
+    ).toBe('passed')
     again.client.close()
+    expect(seen.text()).toBe('two')
     expect(again.how).toBe('reinstalled')
     expect([pushes, installs()]).toEqual([1, 2])
     expect(asked().filter((line) => line.startsWith('run -d'))).toHaveLength(1)
     const third = await open(host)
     third.client.close()
     expect([third.how, installs()]).toEqual(['reused', 2])
+  })
+
+  test('a run going on keeps its box: no new ceilings, no replacement', async () => {
+    const host = fakeHost()
+    const first = await open(host)
+    const running = first.client.run({ id: 'long', command: sh('sleep 30'), env: {}, limitMs: 60_000 }, () => {})
+    while ((await first.client.status()).run === null) await Bun.sleep(10)
+    const before = asked().length
+    await expect(open(host)).rejects.toBeInstanceOf(BoxBusy)
+    expect(
+      asked()
+        .slice(before)
+        .filter((line) => /^(update|rm|run) /.test(line)),
+    ).toEqual([])
+    await first.client.cancel('long')
+    await running
+    first.client.close()
   })
 
   test('a container whose agent does not answer is replaced', async () => {
