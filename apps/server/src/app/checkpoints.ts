@@ -1468,7 +1468,7 @@ const factsOf = (errand: ErrandRecord): NeedFacts => ({
  * The Errand a new one is the same need as although no command, check, need key or ask is equal (they name the same
  * paths, refs and quoted checks, `sameNeed`): an open one, which the new one folds into, and the newest one marked done
  * within `RECENT_DONE_MS`, which turns it back (unless the new one runs the same command, that is a new run, or states
- * a need key or request key the done one did not carry). By words and fields only.
+ * a need key or request key). By words and fields only.
  */
 async function similarNeed(
   errands: Pick<ErrandStore, 'similarNeeds'>,
@@ -1483,11 +1483,12 @@ async function similarNeed(
     facts.command !== null &&
     errand.command !== null &&
     normalizeCommand(errand.command) === normalizeCommand(facts.command)
-  // a key of its own, which the done one did not carry, says this is another need than the one that was done
-  const ownKey = (errand: ErrandRecord): boolean => facts.key !== null && factsOf(errand).key !== facts.key
+  // a key of its own says the lead means another need than the one that was done; `sameNeed` has already left the done
+  // ones that carry a key out, this leaves out the ones without
+  const done = same.find((errand) => errand.doneAt !== null && !reRun(errand))
   return {
     open: same.findLast((errand) => errand.doneAt === null) ?? null,
-    done: same.find((errand) => errand.doneAt !== null && !reRun(errand) && !ownKey(errand)) ?? null,
+    done: facts.key === null ? (done ?? null) : null,
   }
 }
 
