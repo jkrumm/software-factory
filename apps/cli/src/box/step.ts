@@ -334,10 +334,11 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
   let noJunit = false
   let wrote: string[] = []
   let startedAt: number | undefined
+  // one reader for the line from the stream and from the kept file: a run that wrote nothing has no second word
   const readEnd = (words: string): void => {
-    const space = words.indexOf(' ')
-    noJunit = words.slice(0, space) === '0'
-    wrote = parseWrote(words.slice(space + 1))
+    const [junit, ...files] = words.split(' ')
+    noJunit = junit === '0'
+    wrote = parseWrote(files.join(' '))
   }
   try {
     if (!input.finished()) return ended({ exitCode: 130, why: 'the run was ended before its command' })
