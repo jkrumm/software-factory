@@ -259,18 +259,16 @@ describe('where factory slot run runs a command', () => {
     expect(readFileSync(join(repo, '.check.log'), 'utf8')).toBe('mini\nagain\n')
   })
 
-  test('a package install is kept on the mini: a step host returns no node_modules, so its copy is the one installed', async () => {
+  test('a package install leaves the mini only for a warm box: granted a host without one, it runs on the mini', async () => {
     const bun = join(repo, 'bun')
     executable(bun, 'exit 0')
     const run = await slotRun([bun, 'install', '--frozen-lockfile'])
     expect(run.exitCode).toBe(0)
-    expect(asked[0]?.remote).toBeUndefined()
-    expect(asked[0]?.stays).toBe('an install writes node_modules into its tree, which a step host does not return')
+    expect(asked[0]).toMatchObject({ remote: true, installs: true })
     expect(onMini()).toHaveLength(1)
     asked.length = 0
     await slotRun([bun, '--cwd', 'pkg', 'install'])
-    expect(asked[0]?.remote).toBeUndefined()
-    expect(asked[0]?.stays).toBe('an install writes node_modules into its tree, which a step host does not return')
+    expect(asked[0]).toMatchObject({ remote: true, installs: true })
   })
 
   test('make by its path on this host ($(MAKE)) is offered as a host tool; a path outside is said', async () => {
@@ -289,9 +287,9 @@ describe('where factory slot run runs a command', () => {
     expect(asked[0]?.remote).toBe(true)
     expect(asked[0]?.hostTool).toBeUndefined()
     asked.length = 0
-    // an install inside the wrapped line still stays: its node_modules would not come back
+    // an install inside the wrapped line is said to be one too
     await slotRun(['env', 'A=1', '/bin/zsh', '-c', 'true && : bun install'])
-    expect(asked[0]?.stays).toBe('an install writes node_modules into its tree, which a step host does not return')
+    expect(asked[0]).toMatchObject({ installs: true })
     asked.length = 0
     await slotRun(['/bin/zsh', '-c', 'cat /opt/elsewhere/x'])
     expect(asked[0]?.stays).toBe('the command names /opt/elsewhere/x, outside the worktree')

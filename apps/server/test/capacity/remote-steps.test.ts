@@ -120,6 +120,13 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       ])
     })
 
+    test('an install leaves the mini only for a warm box', async () => {
+      await fillMini()
+      const install = value(await step('p unit', { installs: true }))
+      expect(install.host ?? 'mini').toBe(box && install.granted ? 'vps' : 'mini')
+      expect(install.granted).toBe(box)
+    })
+
     test('a red to confirm takes a host with room at once, though the mini is free; a host that failed it never', async () => {
       // on trial: with the mini free it stays there, unless it confirms a red
       expect(value(await step('fpp unit'))).toMatchObject({ host: 'mini' })

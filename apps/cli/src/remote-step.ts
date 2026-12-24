@@ -216,7 +216,7 @@ export function repoBunOf(root: string | null): string | null {
  * The files of the worktree written since `stamp`, as words for a shell standing in its root: not the install's
  * `node_modules`, git's own files or what tools cache. What the step returns is copied back, so it is no file missed.
  */
-export function wroteFind(returns: readonly string[], stamp: string): string {
+function wroteFind(returns: readonly string[], stamp: string): string {
   const returned = returns.map((path) => ` -o -path ./${path}`).join('')
   return `find . \\( -name node_modules -o -name .git -o -name .cache -o -name .turbo${returned} \\) -prune -o -type f -newer ${stamp} ! -name '*.tsbuildinfo' ! -name .eslintcache -print 2>/dev/null | head -n 21`
 }
@@ -873,6 +873,10 @@ export interface RemoteRun {
   codeTree?: string | null
   /** the step's files were not copied back for their size: the step failed, and no other run is asked for */
   refused?: boolean
+  /** the files a warm box's run changed outside `returns`, written or removed in the worktree */
+  copied?: string[]
+  /** with `hostFailed`: no other step host would do better, the step runs on the mini */
+  stayHome?: boolean
 }
 
 /** The written files kept to name: more than this is "many". */

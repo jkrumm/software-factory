@@ -681,7 +681,6 @@ async function slotRun(
     if (outside !== null) return `the command names ${outside}, outside the worktree`
     if (kept !== null) return `the command redirects a part of its line to ${kept}, which a step host does not return`
     if (url !== null) return `the command reaches ${url}, and a step off the mini has no network`
-    if (installs) return 'an install writes node_modules into its tree, which a step host does not return'
     if (io.env.FACTORY_SLOT_REMOTE === '0') return 'the call sets FACTORY_SLOT_REMOTE=0'
     return miniOnly ? offWhy : null
   }
@@ -733,6 +732,8 @@ async function slotRun(
         holding: meter || runningRemote ? true : undefined,
         // `FACTORY_SLOT_REMOTE=0` keeps every step of this call on the mini; the server records why a run never left
         ...(keptHome() === null ? { remote: true } : { stays: keptHome()?.slice(0, MAX_STAYS) }),
+        // an install leaves the mini only for a warm box, where its node_modules stay
+        installs: installs ? true : undefined,
         // `stays` then says why, should the mini be the one that confirms
         ...(seekingHost && keptHome() === null ? { confirms: true, stays: offWhy.slice(0, MAX_STAYS) } : {}),
         hostTool: hostTool ? true : undefined,
@@ -878,6 +879,7 @@ async function slotRun(
         },
         id,
         grant: input.grant,
+        installs,
         root,
         cwd: input.cwd,
         command: travelling,
@@ -922,11 +924,11 @@ async function slotRun(
       }
       if (result.hostFailed && !limited && !stopped) {
         // a step whose files the caller reads is not sent to another host: the mini writes them where they belong
-        const returns = (input.grant.returns ?? []).length > 0
+        const stays = result.stayHome === true || (input.grant.returns ?? []).length > 0
         io.err(
-          `factory: ${label} failed the step (${result.why ?? 'unknown'}); ${returns ? 'nothing is copied back, it runs on the mini' : 'back in the line'}\n`,
+          `factory: ${label} failed the step (${result.why ?? 'unknown'}); ${stays ? 'nothing is copied back, it runs on the mini' : 'back in the line'}\n`,
         )
-        return returns ? 'home' : 'lost'
+        return stays ? 'home' : 'lost'
       }
       const exitCode = limited ? EX_RUN_LIMIT : result.exitCode
       if (exitCode === 137 && !stopped)
@@ -969,9 +971,11 @@ async function slotRun(
           learned: input.grant.learned === true,
           network: input.grant.network,
         })
-      // what a second host cannot answer for: files a learned step wrote (no host returns them) and a missing network
+      // what a second host cannot answer for: files a learned step wrote (no host returns them), files a box run brought
+      // back (the worktree is another tree now) and a missing network
       const miniOnlyRed =
         (input.grant.learned === true && wrote.length > 0) ||
+        (result.copied ?? []).length > 0 ||
         (!input.grant.network && offlineLine(result.output) !== null)
       // red on a second host, and no fault of that host: the first red is confirmed
       const confirmed = confirms !== null && exitCode !== 0 && !limited && !stopped && !hostsRed && !miniOnlyRed
@@ -1051,7 +1055,8 @@ async function slotRun(
       )
       counted = false
       return {
-        judged: !hostsRed,
+        // files copied back changed the worktree a confirm on the mini runs on: its green says nothing of this red
+        judged: !hostsRed && (result.copied ?? []).length === 0,
         confirm: {
           ...red,
           // the factory's own image judged it: the next revision of it lifts what this red holds

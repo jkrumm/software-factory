@@ -2,7 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { CapacityLoopModel } from '@software-factory/contract'
 import { StepDefaults } from '@software-factory/contract/project'
-import { BENCH_LOOKBACK_MS, type LedgerEvent, standingOf } from '../kernel/remote-bench.ts'
+import { BENCH_LOOKBACK_MS, type LedgerEvent, ledgerFor, standingOf } from '../kernel/remote-bench.ts'
 import { LEGACY_HOST, MINI, type RemoteOffer, stayReason, stepRuleOf, unnamedStep } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { queuedHours } from './queue-time.ts'
@@ -74,7 +74,7 @@ const LedgerRow = z.object({
  */
 async function standingsOf(
   tx: SQL,
-  input: { now: Date; from: Date; projects: readonly string[] },
+  input: { now: Date; from: Date; projects: readonly string[]; box: readonly string[] },
 ): Promise<NonNullable<CapacityLoopModel['stepStandings']> | null> {
   if (input.projects.length === 0) return null
   const declared = (
@@ -175,7 +175,14 @@ async function standingsOf(
           ...(e.branch ? { branch: e.branch } : {}),
           ...(e.image_revision === null ? {} : { imageRevision: e.image_revision }),
         }))
-      return { step: name, ...standingOf({ declared: step.remote === true, events, now: input.now }) }
+      return {
+        step: name,
+        ...standingOf({
+          declared: step.remote === true,
+          events: ledgerFor(events, input.box.includes(row.project)),
+          now: input.now,
+        }),
+      }
     })
     .toSorted((a: { step: string }, b: { step: string }) => a.step.localeCompare(b.step))
 }
@@ -197,6 +204,8 @@ export async function readCapacityLoop(
     stepHosts?: readonly string[]
     /** the projects some step host admits: their steps are listed with where each stands off the mini */
     stepProjects?: readonly string[]
+    /** the projects whose steps run in a warm box: a run that wrote files off the mini holds none of theirs */
+    boxProjects?: readonly string[]
     /** what the hosts that say so offer now, by name: the MacBook's runner mode */
     stepHostOffers?: ReadonlyMap<string, RemoteOffer>
   },
@@ -427,7 +436,12 @@ export async function readCapacityLoop(
         ...(offer === undefined ? {} : { serving: offer.serving, offered: offer.offered, why: offer.why }),
       })
     }
-    const stepStandings = await standingsOf(tx, { now, from: w.from, projects: options.stepProjects ?? [] })
+    const stepStandings = await standingsOf(tx, {
+      now,
+      from: w.from,
+      projects: options.stepProjects ?? [],
+      box: options.boxProjects ?? [],
+    })
     return {
       ...(stepHosts.length === 0 ? {} : { stepHosts }),
       ...(stepStandings === null ? {} : { stepStandings }),

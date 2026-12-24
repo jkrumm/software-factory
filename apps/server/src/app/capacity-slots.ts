@@ -58,6 +58,7 @@ import {
   activeBench,
   BENCH_LOOKBACK_MS,
   hostBenchOf,
+  ledgerFor,
   benchWords,
   type LedgerEvent,
   MINI_ONLY_DISAGREEMENTS,
@@ -377,6 +378,7 @@ export async function touchSlot(
     holding?: boolean | undefined
     remote?: boolean | undefined
     stays?: string | undefined
+    installs?: boolean | undefined
     hostTool?: boolean | undefined
     repoBun?: string | null | undefined
     pin?: StepHost | undefined
@@ -644,16 +646,21 @@ export async function touchSlot(
     const stays: { name: string; why: string }[] = []
     // what the step has shown on every host, read once and only for a step its project did not declare remote
     let shown: LedgerEvent[] | undefined
-    const ledgerOf = async (key: string = mine.key): Promise<LedgerEvent[]> =>
-      key === mine.key
-        ? (shown ??= await capacity.ledgerEvents(key, new Date(now.getTime() - BENCH_LOOKBACK_MS)))
-        : capacity.ledgerEvents(key, new Date(now.getTime() - BENCH_LOOKBACK_MS))
+    const ledgerOf = async (key: string = mine.key, project = owner?.name): Promise<LedgerEvent[]> => {
+      const read = async () =>
+        ledgerFor(
+          await capacity.ledgerEvents(key, new Date(now.getTime() - BENCH_LOOKBACK_MS)),
+          deps.boxProjects?.includes(project ?? '') === true,
+        )
+      return key === mine.key ? (shown ??= await read()) : read()
+    }
     // the hosts that would take the step if it were not benched on them
     let eligible = false
     let benchedOn = 0
     for (const host of hosts) {
       const name = nameOf(host)
-      const stated = declaredRemoteStep({ owner, key: mine.key, typed: mine.loose, host, input })
+      const box = deps.boxProjects?.includes(owner?.name ?? '') === true
+      const stated = declaredRemoteStep({ owner, key: mine.key, typed: mine.loose, host, input, box })
       if (stated === null) continue
       if (typeof stated === 'string') {
         stays.push({ name, why: stated })
@@ -938,7 +945,12 @@ export async function touchSlot(
         // one that no host admits its project to, or that a bench or hold keeps off, would not take the host either
         if (!hosts.some((host) => host.projects.includes(other.name))) continue
         // a waiter's row holds no branch: one branch's hold says nothing of it
-        const standing = standingOf({ declared: step.remote === true, events: await ledgerOf(key), now, branch: null })
+        const standing = standingOf({
+          declared: step.remote === true,
+          events: await ledgerOf(key, other.name),
+          now,
+          branch: null,
+        })
         if (standing.state === 'proven') return true
       }
       return false
@@ -1204,8 +1216,11 @@ function declaredRemoteStep(input: {
   /** the step was found among the words of a typed label (`looseStepName`) */
   typed: boolean
   host: StepHostDep
+  /** the project's steps run in a warm box */
+  box: boolean
   input: {
     remote?: boolean | undefined
+    installs?: boolean | undefined
     hostTool?: boolean | undefined
     repoBun?: string | null | undefined
     pin?: StepHost | undefined
@@ -1227,6 +1242,8 @@ function declaredRemoteStep(input: {
   if (!step) return `${owner.name}'s step "${kind}" is not named \`<project> <step>\``
   const stays = stayReason({ key, kind, step, pinnedHere: pin === name })
   if (stays !== null) return stays
+  if (input.input.installs === true && !input.box)
+    return 'an install writes node_modules into its tree, and only a warm box keeps them (FACTORY_STEP_BOX_PROJECTS)'
   // `$(MAKE)` is how a Makefile wraps its own targets, one that writes files a later step reads among them, and nothing
   // comes back from a host: only the project's own word sends such a step
   if (input.input.hostTool === true && step.remote !== true && pin !== name)

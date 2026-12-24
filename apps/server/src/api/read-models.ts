@@ -175,6 +175,8 @@ export interface ReadModelDeps {
   teamCap?: number
   /** a team member's packet (`compose-packet.ts`); absent, `GET /v1/packet/:member` is 503 */
   packet?: PacketRead
+  /** `FACTORY_STEP_BOX_PROJECTS` */
+  boxProjects?: readonly string[]
   /** the settings in force the capacity loop tunes; absent, `GET /v1/capacity-loop` is 503 */
   capacityConstants?: CapacityConstants
   /** the transcript archive: `GET /v1/retro` names an archived transcript where Claude's own is gone */
@@ -362,6 +364,7 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
         ...(deps.stepHosts === undefined
           ? {}
           : { stepProjects: [...new Set(deps.stepHosts.flatMap((host) => host.projects))] }),
+        ...(deps.boxProjects === undefined ? {} : { boxProjects: deps.boxProjects }),
       })
     },
     { keepMs: CAPACITY_FRESH_MS, staleMs: STALE_SERVE_MS },
