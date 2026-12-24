@@ -187,6 +187,86 @@ describe('project.yaml schema', () => {
     expect(ProjectFile.parse({ apiVersion: 'factory/v2', name: 'lab' }).steps).toEqual({})
   })
 
+  test("basalt-ui's seven steps in the short form parse to the same steps as its file of 2026-12-24", () => {
+    const image = 'tools/step-image/Dockerfile'
+    const platforms = ['linux/amd64', 'linux/arm64']
+    const lib = 'packages/basalt-ui/dist'
+    const rows = [
+      ['static', 'check-static', ['git'], [lib]],
+      ['pack', 'check-pack', ['network'], [lib]],
+      ['unit', 'test', ['browser', 'network'], [lib]],
+      ['unit-fast', 'test-fast', ['browser', 'network', 'git'], [lib]],
+      ['layout-fast', 'layout-fast', ['browser', 'network'], [lib, 'apps/playground/dist', 'apps/expression/dist']],
+      [
+        'quality-matrix',
+        'quality-matrix',
+        ['browser'],
+        [lib, 'apps/playground/.basalt/sources.css', 'apps/expression/.basalt/sources.css'],
+      ],
+      [
+        'astro-matrix',
+        'astro-matrix',
+        ['browser'],
+        [lib, 'apps/playground-astro/dist', 'apps/playground-astro/dist-site'],
+      ],
+    ] as const
+    const long = Object.fromEntries(
+      rows.map(([name, make, needs, carry]) => [
+        name,
+        { make, needs, remote: true, dockerfile: image, platforms, carry },
+      ]),
+    )
+    const short = Object.fromEntries(
+      rows.map(([name, make, needs, carry]) => [
+        name,
+        {
+          make,
+          needs: needs.filter((need) => need === 'browser'),
+          ...(needs.some((need) => need === 'network') && { network: true }),
+          ...(needs.some((need) => need === 'git') && { git: true }),
+          remote: true,
+          carry,
+        },
+      ]),
+    )
+    const steps = (value: unknown) => ProjectFile.parse({ apiVersion: 'factory/v2', name: 'lab', steps: value }).steps
+    expect(steps({ defaults: { image, platforms }, ...short })).toEqual(steps(long))
+  })
+
+  test("defaults fill only what a step leaves unset, and the new words are written as today's", () => {
+    const parsed = ProjectFile.parse({
+      apiVersion: 'factory/v2',
+      name: 'lab',
+      steps: {
+        defaults: { image: 'a.Dockerfile', network: true, git: true, bun: '1.4.3' },
+        own: { image: 'b.Dockerfile', network: false, needs: ['git'], bun: '1.5.0', writes: ['shots'] },
+        sim: { where: 'mini', why: 'needs the simulator' },
+      },
+    })
+    expect(parsed.steps).toEqual({
+      own: { dockerfile: 'b.Dockerfile', needs: ['git'], bun: '1.5.0', returns: ['shots'], carry: [] },
+      sim: { dockerfile: 'a.Dockerfile', needs: ['network', 'git'], bun: '1.4.3', remote: false, carry: [] },
+    })
+    const browser = { defaults: { image: 'a.Dockerfile' }, ui: { needs: ['browser'], remote: true } }
+    expect(ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', steps: browser }).success).toBe(true)
+  })
+
+  test('where: mini without why, and an old word beside its new one, are refused with the line to write', () => {
+    const refused = (step: unknown) =>
+      ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', steps: { s: step } })
+        .error?.issues.map((issue) => issue.message)
+        .join('; ')
+    expect(refused({ where: 'mini' })).toContain('write `why:')
+    expect(refused({ why: 'x' })).toContain('write `where: mini`')
+    expect(refused({ image: 'b', dockerfile: 'a' })).toContain('write `image: b`')
+    expect(refused({ writes: ['a'], returns: ['a'] })).toContain('write `writes: [a]`')
+    expect(refused({ network: true, needs: ['network'] })).toContain('write `network: true`')
+    expect(refused({ git: true, needs: ['git'] })).toContain('write `git: true`')
+    expect(refused({ where: 'mini', why: 'x', remote: false })).toContain('remove `remote`')
+    expect(refused({ where: 'mini', why: 'x', needs: ['apple'] })).toContain('remove apple')
+    expect(ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', steps: { 'a b': {} } }).success).toBe(false)
+  })
+
   test('a step that needs what only the mini has cannot leave it, and a browser off the mini needs its own image', () => {
     const step = (value: unknown) =>
       ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', steps: { s: value } })

@@ -297,13 +297,56 @@
       "additionalProperties": false
     },
     "steps": {
-      "default": {},
       "description": "the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`; where another step needs `browser`, it stays on the mini",
       "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
       "type": "object",
-      "propertyNames": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+      "properties": {
+        "defaults": {
+          "description": "what every step takes where it sets none itself; not a step",
+          "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+          "type": "object",
+          "properties": {
+            "image": {
+              "description": "`dockerfile` by its new name: the repo's own image for the step",
+              "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.(?:\\/|$))[^\\0\\n]+$"
+            },
+            "platforms": {
+              "description": "the `platforms` of every step that states none",
+              "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+              "minItems": 1,
+              "maxItems": 2,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "linux/amd64",
+                  "linux/arm64"
+                ]
+              }
+            },
+            "network": {
+              "description": "`true`: the same as `needs: [network]`",
+              "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+              "type": "boolean"
+            },
+            "git": {
+              "description": "`true`: the same as `needs: [git]`",
+              "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+              "type": "boolean"
+            },
+            "bun": {
+              "description": "the `bun` of every step that states none",
+              "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+              "type": "string",
+              "pattern": "^\\d+\\.\\d+\\.\\d+$"
+            }
+          },
+          "additionalProperties": false
+        }
       },
       "additionalProperties": {
         "type": "object",
@@ -407,10 +450,56 @@
               "maxLength": 300,
               "pattern": "^(?!(?:.*\\/)?(?:\\.{1,2}|\\.[Gg][Ii][Tt]|node_modules)(?:\\/|$))[A-Za-z0-9._@+-]+(?:\\/[A-Za-z0-9._@+-]+)*$"
             }
+          },
+          "image": {
+            "description": "`dockerfile` by its new name: the repo's own image for the step",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.(?:\\/|$))[^\\0\\n]+$"
+          },
+          "network": {
+            "description": "`true`: the same as `needs: [network]`",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "type": "boolean"
+          },
+          "git": {
+            "description": "`true`: the same as `needs: [git]`",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "type": "boolean"
+          },
+          "writes": {
+            "description": "`returns` by its new name: the files or directories the step writes back",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "^(?!(?:.*\\/)?(?:\\.{1,2}|\\.[Gg][Ii][Tt]|node_modules)(?:\\/|$))[A-Za-z0-9._@+-]+(?:\\/[A-Za-z0-9._@+-]+)*$"
+            }
+          },
+          "where": {
+            "description": "`mini`: the step never leaves the mini, in place of `remote: false` and the needs `mac`, `apple`, `secrets`, `services`; needs `why`. Unset: the step may leave",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "type": "string",
+            "const": "mini"
+          },
+          "why": {
+            "description": "why the step stays on the mini; with `where` only",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
           }
         },
         "additionalProperties": false
-      }
+      },
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+      },
+      "default": {}
     },
     "budgets": {
       "default": {},

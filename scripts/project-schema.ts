@@ -78,7 +78,7 @@ function typeOf(raw: Json, root: Json): string {
     case 'array':
       return isJson(schema.items) ? `list of ${typeOf(schema.items, root)}` : 'list'
     case 'object':
-      if (isJson(schema.properties)) return 'object'
+      // `steps` is a map with one named key beside it
       if (isJson(schema.additionalProperties)) return `map of ${typeOf(schema.additionalProperties, root)}`
       return 'object'
     default:
@@ -93,11 +93,11 @@ function objectsOf(raw: Json, root: Json): { schema: Json; suffix: string }[] {
   if (schema.type === 'array' && isJson(schema.items)) {
     return objectsOf(schema.items, root).map((found) => ({ ...found, suffix: `[]${found.suffix}` }))
   }
-  if (schema.type === 'object' && isJson(schema.properties)) return [{ schema, suffix: '' }]
-  if (schema.type === 'object' && isJson(schema.additionalProperties)) {
-    return objectsOf(schema.additionalProperties, root).map((found) => ({ ...found, suffix: `.<name>${found.suffix}` }))
-  }
-  return []
+  if (schema.type !== 'object') return []
+  const own = isJson(schema.properties) ? [{ schema, suffix: '' }] : []
+  if (!isJson(schema.additionalProperties)) return own
+  const entries = objectsOf(schema.additionalProperties, root)
+  return [...own, ...entries.map((found) => ({ ...found, suffix: `.<name>${found.suffix}` }))]
 }
 
 /** Every key of the schema, depth first, with its type, default, consumer and description. */

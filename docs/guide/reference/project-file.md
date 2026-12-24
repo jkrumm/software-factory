@@ -32,6 +32,12 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | `slots` | object | `{}` | the repo's test-slot limits |
 | `slots.run` | duration | — | how long one `factory slot run` of this repo may hold a test slot before it is stopped (at least 1m, at most 6h; unset: 30m) |
 | `steps` | map of object | `{}` | the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`; where another step needs `browser`, it stays on the mini |
+| `steps.defaults` | object | — | what every step takes where it sets none itself; not a step |
+| `steps.defaults.image` | string | — | `dockerfile` by its new name: the repo's own image for the step |
+| `steps.defaults.platforms` | list of `linux/amd64`, `linux/arm64` | — | the `platforms` of every step that states none |
+| `steps.defaults.network` | boolean | — | `true`: the same as `needs: [network]` |
+| `steps.defaults.git` | boolean | — | `true`: the same as `needs: [git]` |
+| `steps.defaults.bun` | string | — | the `bun` of every step that states none |
 | `steps.<name>.make` | string | — | the Makefile target that runs the step (`test`); `factory project check` warns when it is missing |
 | `steps.<name>.needs` | list of `linux`, `mac`, `browser`, `apple`, `secrets`, `services`, `git`, `network` | `[]` | `linux`, `mac`, `browser`, `apple`, `secrets`, `services`, `git`, `network`: what the step needs of its host. `mac`, `apple`, `secrets` and `services` keep it on the mini |
 | `steps.<name>.remote` | boolean | — | `true`: the factory runs the step on a free Linux step host of its own settings first, even with a mini slot free, and keeps it on the mini only when no host has room or the step's own runs of the last 7 days show the host more than a fifth slower, or more than 3 times while a queued Issue waits for the mini (at least 5 runs there; with fewer the host is tried). The repo's word that the step passes on Ubuntu 24.04 in the step image. Unset: the same for a step with none of the needs `mac`, `apple`, `secrets`, `services`, but on trial until it has two green runs off the mini (only to an idle host while the mini makes it wait); `false`: never. The owner still admits the project to a host (`FACTORY_STEP_HOSTS`), and a step red there but green on the mini loses its place on that host for a hold that starts at 1 hour and doubles with each repeat, up to 7 days; an unset step with three such disagreements in a week stays on the mini for 30 days |
@@ -42,6 +48,12 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | `steps.<name>.carry` | list of string | `[]` | git-ignored paths the step reads (build output such as `packages/x/dist`): they travel with the tracked and untracked files |
 | `steps.<name>.vars` | list of string | — | names of variables the step reads: one set in the caller's environment reaches the step on a step host, as a make command-line assignment (any other command gets it in its environment). No other variable of the caller travels |
 | `steps.<name>.returns` | list of string | — | files or directories the step writes that the caller reads: they travel to the step host and are copied back after the run. A directory is mirrored, deletions included, only after exit 0; a file the worktree changed meanwhile is kept |
+| `steps.<name>.image` | string | — | `dockerfile` by its new name: the repo's own image for the step |
+| `steps.<name>.network` | boolean | — | `true`: the same as `needs: [network]` |
+| `steps.<name>.git` | boolean | — | `true`: the same as `needs: [git]` |
+| `steps.<name>.writes` | list of string | — | `returns` by its new name: the files or directories the step writes back |
+| `steps.<name>.where` | `mini` | — | `mini`: the step never leaves the mini, in place of `remote: false` and the needs `mac`, `apple`, `secrets`, `services`; needs `why`. Unset: the step may leave |
+| `steps.<name>.why` | string | — | why the step stays on the mini; with `where` only |
 | `budgets` | object | `{}` | what the repo's checks may cost; a day over one is a signal on the repo. A key left out is no budget |
 | `budgets.fast` | duration | — | the most the median of a day's runs of the `checks.fast` target may take (`5m`); without `checks:`, of its `make check` runs; runs on a maintenance branch are not counted |
 | `budgets.peak` | size | — | the most peak memory one check step may take (`4GiB`); steps on a maintenance branch are not counted, and a step that is no check counts once two sessions ran it within a week (a step the factory mutes, `MUTED_STEPS` in `throughput-loop.ts`, never counts) |

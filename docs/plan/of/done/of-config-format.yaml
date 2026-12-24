@@ -1,5 +1,7 @@
 title: "project.yaml steps: shared defaults, and staying home needs a reason"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
+issue: 10389
+outcome: done
 facts:
   why: |-
     basalt-ui repeats dockerfile and platforms on seven steps, and a step nobody declared stays on the mini by accident: its missing build entry kept 234 runs a day at home.
