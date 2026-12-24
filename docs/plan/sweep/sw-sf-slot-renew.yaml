@@ -14,8 +14,9 @@ facts:
     - personWrite leaves out the paths /slots and /slots/...; every other write by those callers still ends kept answers.
     - No server span for PUT /slots/:id under 400 and under 1 s. Slow and refused calls keep theirs.
     - runAway tracks its renewals (void ask() today) and in its finally waits for the one in flight, before runningRemote is cleared. Today a late one can take the slot again for 30 s.
+    - slot.ts:1249: a step that was red on a step host and then gets no slot on the mini in 45 minutes ends with "not running" and exit 75. Its last line then names that host and the red. The exit code stays. Not seen in 7 days (longest of 315 such waits: 28 minutes).
   acceptance: |-
-    - Tests: a renewal of a live holder reads no waiter sizes; a lapsed holder is reclaimed; a dead holder disappears while only another one renews; slot-holds.test.ts stays green; a slot call by the owner leaves a kept answer standing, his other writes do not; a renewal answered after the run's end leaves no holder.
+    - Tests: a renewal of a live holder reads no waiter sizes; a lapsed holder is reclaimed; a dead holder disappears while only another one renews; slot-holds.test.ts stays green; a slot call by the owner leaves a kept answer standing, his other writes do not; a renewal answered after the run's end leaves no holder; a red on a step host whose wait for the mini runs out is named in the last line.
     - The ship note gives, for one hour before and after: rows inserted and updated in factory.capacity_slots (about 100 inserts a minute before) and the count of slow slot calls from the spans.
   decided: |-
     - The kept answers rule of 53709c216 is narrowed to writes that are not slot calls: the sweep's.

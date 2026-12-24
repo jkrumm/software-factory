@@ -6,11 +6,13 @@ facts:
   why: |-
     Every dollar figure (seats, kpis, finders, agents, the open gate) looks up lead_hook_events by issue_id, and no index covers it. The two statements took about 7,700 s of database time in 23 days (pg_stat_statements: 26,354 calls at 194 ms, 119,758 at 21 ms). The finders answer then asks for the cost once for each of 64 finders, about five queries each; it takes 3.6 to 18 s, and seats has a p95 of 19.4 s.
   what: |-
-    One new migration, apps/server/src/read/kpis.ts:505, apps/server/src/read/kpis-seats.ts:600-645, apps/server/src/read/seats-model.ts:33, apps/server/src/app/loops/finders.ts:57, their tests.
+    One new migration, apps/server/src/read/kpis.ts:505, apps/server/src/read/kpis-seats.ts:600-645, apps/server/src/read/seats-model.ts:33, apps/server/src/app/loops/finders.ts:57, apps/server/src/read/fix-follow.ts:44, their tests.
   change: |-
     - Migration: CREATE INDEX on factory.lead_hook_events (issue_id, attempt).
     - Measure again. Only if finders or seats still take over 3 s: resolve the sessions of all asked Issues once, sum each session once, then add up each group over the set of its sessions.
+    - factsOf (kpis-seats.ts:102, nine calls in six files of read/) and readFollowShips (read/fix-follow.ts:44) scan the event chain anew for each caller. Take one statement delta over a quiet hour. Under 1 % of the factory role's time: leave both and record the figure. Else callers with the same window share one result for one tick.
   acceptance: |-
+    - The share of factsOf and readFollowShips in that hour, in the ship note.
     - Mean time of both statements before and after (pg_stat_statements, read as scripts/pg-top-statements.ts in dotfiles does).
     - p95 of /v1/seats and /v1/finders over a day before and after, from the request spans.
     - A test with one session that belongs to two Issues gives the same group figures as today's code.
