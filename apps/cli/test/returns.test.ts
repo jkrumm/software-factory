@@ -43,6 +43,12 @@ describe('files a command changed in a box', () => {
     }
   }, 60_000)
 
+  test('a green run whose output names a full disk still brings its files back', async () => {
+    const { run } = await step("echo 'ENOSPC: no space left on device'; echo two > a.txt")
+    expect(run.exitCode).toBe(0)
+    expect(read('a.txt')).toBe('two\n')
+  }, 60_000)
+
   test('a red run removes nothing', async () => {
     const { run } = await step('rm dir/gone.txt; echo two > a.txt; exit 3')
     expect(run.exitCode).toBe(3)

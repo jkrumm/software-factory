@@ -458,7 +458,8 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
       measured,
     })
     // an ended run, or one a full disk or a lost return made no result: nothing of its other files is taken
-    if (back.hostFailed || back.refused === true || disk.full || !input.finished()) return back
+    // the disk words alone are no fault of a green run; a red one on a full disk runs again on the mini
+    if (back.hostFailed || back.refused === true || (disk.full && exitCode !== 0) || !input.finished()) return back
     const done = await copyChanged({
       ...input,
       ssh,
