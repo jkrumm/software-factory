@@ -324,6 +324,18 @@ describe.each([false, true])('box: %p', (box) => {
       expect(red(127, 'sh: 1: bun: not found')).toBe(true)
     })
 
+    test('a make recipe whose tool the image has not is a placement fault, though make exits 2', () => {
+      const red = (...output: string[]) => couldNotStart({ exitCode: 2, output, tests: [] })
+      const missing = 'bash: line 1: cargo: command not found'
+      expect(red('cd core && cargo fmt --check', missing, 'make: *** [core/core.mk:93: check-fast] Error 127')).toBe(
+        true,
+      )
+      expect(red('make[2]: *** [Makefile:4: gen] Error 126')).toBe(true)
+      expect(red('make: [Makefile:4: gen] Error 127 (ignored)', 'make: *** [Makefile:9: test] Error 1')).toBe(false)
+      const tests = [{ suite: 's', name: 't', status: 'fail' as const, durationMs: 1 }]
+      expect(couldNotStart({ exitCode: 2, output: ['make: *** [test] Error 127'], tests })).toBe(false)
+    })
+
     test('a failed name lookup is read from the output as the tools word it', () => {
       const line = 'Error: getaddrinfo EAI_AGAIN cdn.playwright.dev'
       expect(offlineLine(['Downloading', `\u001b[31m${line}\u001b[0m`])).toBe(line)
