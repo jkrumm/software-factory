@@ -90,6 +90,14 @@ export const CACHE_IDLE_DAYS = 14
  */
 export const CACHE_CAP_GIB = 12
 
+/**
+ * Every step pushes a snapshot nothing references later, so a step host's bare repository grows without a bound (issue
+ * 10209). One over either line is packed with `git gc`, at most once in `GC_EVERY_DAYS`, one repository a trim.
+ */
+export const GC_PACKS = 20
+export const GC_MIB = 500
+export const GC_EVERY_DAYS = 1
+
 /** A step image of this revision no step used for this many days is removed: the next step of its bun and platform builds it again. */
 export const STEP_IMAGE_IDLE_DAYS = 3
 

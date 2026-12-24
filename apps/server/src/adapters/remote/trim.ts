@@ -14,6 +14,7 @@
  *   `.run` changed in the last `SETUP_MINUTES` (a step checking out has no container yet).
  * - what is older than `TMP_IDLE_MINUTES` in the cache's `.tmp` (an install's unpack directory that was never renamed into
  *   the cache) is removed.
+ * - at the end, one bare repository over `GC_PACKS` packs or `GC_MIB` is packed with `git gc` (`gcLines`).
  * - a bun cache entry (a whole `<name>@<version>@@@1` directory, never a part of one: bun takes a half entry for a whole
  *   one) no install has read for `CACHE_IDLE_DAYS` is removed; while the cache is still over `CACHE_CAP_GIB` the age
  *   tightens to 7, 3 and then 1 day. The mount is `relatime`, so a read marks a file's access time within a day.
@@ -48,6 +49,9 @@ import {
   COPY_IDLE_DAYS,
   DISK_TRIM_PCT,
   EXP_IDLE_DAYS,
+  GC_EVERY_DAYS,
+  GC_MIB,
+  GC_PACKS,
   PRESSURE_BUILD_CACHE_GB,
   PRESSURE_IDLE_DAYS,
   REPO_IMAGE_IDLE_DAYS,
@@ -56,6 +60,9 @@ import {
 } from '../../domains/capacity/remote.ts'
 
 const KIB_PER_GIB = 1024 * 1024
+
+/** The longest one `git gc` runs (where the host has `timeout`), inside the trim's own process timeout. */
+const GC_SECONDS = 900
 
 /** A copy a step is setting up has a `.run` written within this: the size rule leaves it. */
 const SETUP_MINUTES = 15
@@ -189,6 +196,37 @@ function orphanVolumeLines(root: string): string[] {
   ]
 }
 
+/**
+ * The first bare repository over `GC_PACKS` packs or `GC_MIB` that was not tried lately is packed, what is unreachable
+ * and older than a day dropped, at the lowest CPU and disk priority the host has. The marker is set before the run, so a
+ * repository whose gc fails or stays large never holds back the others.
+ */
+function gcLines(root: string): string[] {
+  return [
+    'packs() {',
+    '  set -- "$1"/objects/pack/*.pack',
+    '  [ -e "$1" ] && echo $# || echo 0',
+    '}',
+    'kib() { du -sk "$1" | cut -f1; }',
+    'low="nice -n 19"',
+    'command -v ionice >/dev/null 2>&1 && low="$low ionice -c 3"',
+    `command -v timeout >/dev/null 2>&1 && low="$low timeout ${GC_SECONDS}"`,
+    `for repo in ${root}/*.git; do`,
+    '  [ -d "$repo" ] || continue',
+    `  [ -z "$(find "$repo/factory-gc" -mmin -${GC_EVERY_DAYS * 24 * 60} 2>/dev/null)" ] || continue`,
+    '  before=$(packs "$repo"); size=$(kib "$repo")',
+    `  [ "$before" -gt ${GC_PACKS} ] || [ "$size" -gt ${GC_MIB * 1024} ] || continue`,
+    '  touch "$repo/factory-gc"',
+    '  if said=$($low git -C "$repo" -c pack.threads=1 -c pack.windowMemory=100m gc --quiet --prune=1.day.ago 2>&1); then',
+    '    echo "trim: removed $((before - $(packs "$repo"))) packs of ${repo##*/}, $size KiB to $(kib "$repo") KiB"',
+    '  else',
+    `    echo "trim: git gc of \${repo##*/} failed: $(printf '%s' "$said" | tail -n 1)"`,
+    '  fi',
+    '  break',
+    'done',
+  ]
+}
+
 /** The shell script the step host runs (POSIX sh, run from the remote user's home); it prints a `trim:` line per kind of removal, and the probe logs each one. */
 export function trimScript(input: {
   /** the label every step container carries: one running means nothing is removed */
@@ -305,5 +343,7 @@ export function trimScript(input: {
     ...(volumes ? orphanVolumeLines(root) : []),
     ...imageLines(root),
     `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $held KiB of ${rootCapKib} KiB"`,
+    // last: the longest part, and nothing above depends on it
+    ...gcLines(root),
   ].join('\n')
 }

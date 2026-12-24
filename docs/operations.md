@@ -302,7 +302,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   benches nothing and asks for a trim.
 - **Retention** (`adapters/remote/trim.ts`, hourly at most, only with no step running): a slot copy idle 7 days goes, one idle a day
   while the host's disk is over 75 %, and while the step directory is over 30 GiB copies go least recently used first; the bun
-  cache is kept under 12 GiB, and what an install left in its `.tmp` goes after an hour. It walks the step directory once. Of
+  cache is kept under 12 GiB, and what an install left in its `.tmp` goes after an hour. It walks the step directory once. At the
+  end it runs `git gc` (prune age a day, low priority) on one bare repository over 20 packs or 500 MiB, each at most once a day. Of
   what carries the factory's label it also removes step images of an older `STEP_IMAGE_REVISION`, this revision's unused for
   3 days (a bun or a platform) and a repo's own unused for 7 (`<root>/.images/<tag>` is touched by every run), a module
   volume of a platform its copy no longer has, and build cache over 10 GB, least recently used first, the whole of docker's build cache (unlabelled: on the VPS every project's). Over 75 % of docker's
