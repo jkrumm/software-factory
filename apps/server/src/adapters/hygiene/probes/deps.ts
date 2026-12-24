@@ -600,11 +600,14 @@ const readTracked = (path: string, file: string): string => {
 
 const WORKFLOW_FILE = /^\.github\/(?:workflows\/[^/]+|actions\/.+\/action)\.ya?ml$/
 
-/** The tracked files of the checkout the probe reads, without vendored directories. */
+/** `docs/evidence/` is the frozen record of a measured run: its pins are never built or shipped, so none of them is outdated. */
+const FROZEN_RECORD = /^docs\/evidence\//
+
+/** The tracked files of the checkout the probe reads, without vendored directories and frozen records. */
 async function trackedFiles(tools: Tools, path: string): Promise<string[]> {
   return (await gitOut(tools, path, ['ls-files', '-z']).catch(() => ''))
     .split('\0')
-    .filter((file) => file && !file.split('/').some((part) => SKIPPED_DIRS.has(part)))
+    .filter((file) => file && !FROZEN_RECORD.test(file) && !file.split('/').some((part) => SKIPPED_DIRS.has(part)))
 }
 
 /**

@@ -261,6 +261,18 @@ describe('depsProbe', () => {
     expect(whole.unjudged).toBeUndefined()
   })
 
+  test('a frozen record under docs/evidence is not read, a package file elsewhere is', async () => {
+    const dir = repo({
+      'core/Cargo.toml': '[dependencies]\nserde = "1.0"\n',
+      'docs/evidence/proto/Cargo.toml': '[dependencies]\nrand = "0.8"\n',
+      'docs/evidence/proto/requirements.txt': 'requests==2.0\n',
+      'docs/evidence/proto/Dockerfile': 'FROM postgres:15-alpine\n',
+    })
+    const out = await depsProbe(defaultTools(), dir, lookup({ 'cargo:serde': '2.0.0', 'cargo:rand': '0.9.0' }))
+    expect(out.findings.map((f) => f.key)).toEqual(['deps:cargo'])
+    expect(out.findings[0]?.lines).toEqual(['serde 1.0 -> 2.0.0 (major)'])
+  })
+
   test('skip: no package file', async () => {
     const out = await depsProbe(defaultTools(), repo({ 'a.txt': 'x' }), lookup({}))
     expect(out).toMatchObject({ outcome: 'skipped', detail: 'no package file' })
