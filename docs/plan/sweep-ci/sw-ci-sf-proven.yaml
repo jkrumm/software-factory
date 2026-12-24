@@ -10,10 +10,10 @@ facts:
   what: |-
     scripts/ci-proven.ts:126-134 (gh) and :212-229 (pullRuns), scripts/test/ci-proven.test.ts.
   change: |-
-    pullRuns asks gh for the fields it uses alone (--jq: id, event, status, conclusion, html_url, head_sha, the tree and the head repository's name). gh() gets a buffer of 32 MiB and hands a spawn error on, so the job summary names the cause instead of "cannot be read". judge() keeps its conditions.
+    pullRuns asks gh for the fields it uses alone (--jq: id, event, status, conclusion, html_url, head_sha, the tree and head_repository.full_name). gh() gets a buffer of 32 MiB and hands a spawn error on, so the job summary names the cause instead of "cannot be read". judge() keeps its conditions.
   acceptance: |-
     - A test runs the port against a gh stub that prints more than 1 MiB and gets the runs; it fails on today's code.
-    - The first master push after a proven-tree or batch-tree merge skips the matrix, and its summary names the run it stands on; quote both. When none came within a day, say so and close.
+    - The first master push after a proven-tree merge (a batch's top included; a batch-tree member has a tree no run saw and rightly runs the matrix) skips the matrix, and its summary names the run it stands on; quote both. When none came within a day, say so and close.
     - make check-fast passes.
   evidence: |-
     ENOBUFS was reproduced on this host with Bun 1.5.0 by the filer. Read at 2b458f968 on 2026-12-25 by one agent; the filer opened the lines again on 2b458f968; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.

@@ -11,14 +11,16 @@ facts:
   what: |-
     apps/cli/src/slot.ts:80-93, 336 and its ask loop, apps/server/src/api/capacity.ts:621-655, apps/server/src/app/capacity-slots.ts, packages/contract (SlotBody), packages/client/src/transport.ts:31, apps/server/src/api/route-timer.ts:47-68, apps/cli/test/slot-poll.test.ts, tests/scenarios for slots.
   change: |-
-    - Measure first: CPU seconds of the server process and of Postgres over ten minutes with at least three steps waiting, and the count of asks. If asks take under 5 % of both, put the figures in the close note and close.
-    - Else the body gets an optional waitMs. The server answers at once when it can grant or refuse; otherwise it holds the request outside any transaction and lock, and answers when a slot is given up, a host's readings change, or waitMs ends (at most 10 s, inside the 15 s after which a waiter lapses).
+    - Measure first. Asks a day = slot-wait time a day (factory read capacity-loop, reason totals) over the poll (1 s first, 5 s behind), not spans: sw-sf-slot-renew drops the fast ones. CPU an ask: server and Postgres CPU over some thousand asks on a scratch server with three waiters. Under 5 % of each one's daily CPU: close with the figures.
+    - Else the body gets an optional waitMs. The server answers at once when it can grant or refuse; otherwise it holds the request outside any transaction and lock, and answers when a slot is given up, a host's readings change, or waitMs ends (at most 10 s, inside the 15 s after which a waiter lapses). A caller not yet in line is answered at once; a hold ends in a fresh decision.
+    - CLI: only the line's ask sends waitMs (renewals and placesOf share slotBody()). Its send() gets a timeoutMs well above waitMs: the 10 s default reads a full hold as an outage. It sleeps only what is left of queuedPollMs after the ask's own time: none after a hold (hold plus 5 s lapses the waiter).
+    - Held time does not count for sw-sf-slot-renew's slow-call spans.
     - The CLI gives a held ask a request timeout of waitMs plus 10 s (its 10 s of today would read as an outage) and asks again at once after a held answer; it sleeps only after an answer that was not held. seenAt is renewed when a hold ends, or a waiter lapses after 15 s and loses its place.
     - A held ask is not timed: no sample for the route p95 in /health, no slow answer line (api/route-timer.ts).
     - One waiter list in the process wakes in line order. A client that goes away is dropped from it. The drain answers every held request at once.
     - An old CLI sends no waitMs and gets today's behaviour.
   acceptance: |-
-    - Tests: a held ask is granted within 200 ms of a release; two waiters are granted in line order; a client that disconnects holds nothing; the drain ends held asks; an old body is answered at once.
+    - Tests: a full-length hold prints no outage line and keeps the place; a held ask is granted within 200 ms of a release; two waiters are granted in line order; a client that disconnects holds nothing; the drain ends held asks; an old body is answered at once.
     - Asks a waiting step and hour, and the CPU figure from the first step, before and after, in the ship note. The median wait for a slot does not rise (factory read capacity-loop).
   decided: |-
     - 5 % as the limit and 10 s as the longest hold: the sweep's.
