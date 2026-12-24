@@ -2,7 +2,7 @@ title: "project.yaml steps: shared defaults, and staying home needs a reason"
 seat: {"role":"lead","moveUp":true}
 facts:
   why: |-
-    basalt-ui repeats dockerfile and platforms on seven steps, and a step nobody declared stays on the mini by accident: its missing build entry cost 8.6 hours of waiting in one day.
+    basalt-ui repeats dockerfile and platforms on seven steps, and a step nobody declared stays on the mini by accident: its missing build entry kept 234 runs a day at home.
   what: |-
     packages/contract/src/project-file.ts:210-345 (Step), apps/server/src/kernel/step-hosts.ts (stepRuleOf), docs/project.md "steps", apps/server/test/capacity/step-hosts.test.ts, the contract's project-file test.
   change: |-

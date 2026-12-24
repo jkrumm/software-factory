@@ -5,7 +5,7 @@ needs:
   - of-box-on
 facts:
   why: |-
-    In a 60 s sample on 2026-12-24 leads used 1.3 mini cores outside any step, mostly vitest (0.8), bun lint (0.55) and tsc (0.23) typed by hand. These never leave the mini.
+    In a 60 s sample on 2026-12-24 leads used 1.3 mini cores outside any step, mostly vitest (0.8), bun lint (0.55) and tsc (0.23) typed by hand. These never leave the mini. The throughput watch measured at least 1.2 cores in 90 s the same day, against 1.5 inside steps, and commands that ended within a minute held 72 % of the kernel's CPU time.
   what: |-
     hooks/test-slot.ts:560-625 (rewrite, slotWrap), hooks/test-slot.test.ts, hooks/bash-guard.ts.
   change: |-

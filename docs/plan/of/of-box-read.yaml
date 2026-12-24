@@ -1,6 +1,6 @@
 title: "Read what a week of warm boxes did"
 kind: chore
-measures: "Step wait on the mini a day (74.6 h on 2026-12-24), hours a day with no step on each host, median overhead a step, mini CPU seconds a lead"
+measures: "Step wait on the mini a day, hours a day with no step on each host, median overhead a step, mini CPU seconds a lead, minutes a day of memory pressure"
 needs:
   - {"row":"of-box-on","days":7}
 facts:
@@ -9,10 +9,10 @@ facts:
   what: |-
     `factory read machine-use`, `factory read capacity-loop`, `factory read throughput`, docs/ci-patterns.md.
   change: |-
-    Compare the 7 days after of-box-on with 17 to 24 December: step wait on the mini a day, hours with no step on the MacBook and on the VPS, median overhead of a step by host, leads and steps CPU on the mini per running lead, closed Issues an hour. State what binds now. Write the figures into docs/ci-patterns.md, also the ones that did not move.
+    Compare the 7 days after of-box-on with the 7 days before it (all after #1939, which cut the waits on 2026-12-24): step wait on the mini a day, hours with no step on the MacBook and on the VPS, median overhead of a step by host, leads and steps CPU on the mini per running lead, closed Issues an hour, minutes of memory pressure on the mini. State what binds now. Write the figures into docs/ci-patterns.md, also the ones that did not move.
   acceptance: |-
     The Report holds each figure with both windows and the read that gave it, and one verdict: the old path can go, or what keeps it.
   decided: |-
-    Targets, this plan's: under 35 h step wait a day, the MacBook without a step in under a quarter of its hours, overhead under 1 s.
+    Targets, this plan's: half the step wait a day of the week before, the MacBook without a step in under a quarter of its hours, overhead under 1 s.
   not: |-
     A change to code.

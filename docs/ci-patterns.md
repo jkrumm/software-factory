@@ -17,7 +17,7 @@ true; an entry without a result says so.
 
 | Pattern | Shows as | Do | Result |
 |-|-|-|-|
-| Name every step | a slot label missing from `project.yaml`: basalt-ui's `build` waited 8.6 h in one day | one label for one target, one entry for each | not built yet |
+| Name every step | a slot label missing from `project.yaml`: basalt-ui's `build` stayed on the mini 234 times in a day | one label for one target, one entry for each | not built yet |
 | Build the image for the machine's own processor | steps on an arm64 host run out of memory or take twice as long | name both platforms; the factory's image had amd64 only | the MacBook became useful on 2026-12-22 (#1802) |
 | Let short steps pass | steps of seconds wait minutes behind long ones | a step whose usual CPU time is under 60 s takes a quick place | names with 30 to 60 CPU seconds: 45 minutes of waiting an hour before, 0 to 11 after (#1939) |
 | Never slow a check down on purpose | checks at under one core on a busy host | no `taskpolicy -b` around checks or a shared compiler cache: it pins them to the slow cores | the same loop took 1.3 to 2.4 s in place of 12 to 35 s (#1937) |
