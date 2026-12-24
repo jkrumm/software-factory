@@ -1,5 +1,7 @@
 title: "A small agent keeps a step box warm and runs commands in it"
-seat: {"tier":"opus","effort":"medium","why":"Seat: opus because its frames and result words are the contract five later rows build on, and a wrong file rule would overwrite a lead's edit."}
+seat: { "tier": "opus", "effort": "medium", "why": "Seat: opus because its frames and result words are the contract five later rows build on, and a wrong file rule would overwrite a lead's edit." }
+issue: 10388
+outcome: done
 facts:
   why: |-
     Each step today opens connections, checks out and installs anew: 4 to 6 seconds at the median. A prototype on 2026-12-24 kept a container with one open connection: 0.13 to 0.30 s added a command on the MacBook and the VPS with four boxes at once, and a command survived a cut connection.
