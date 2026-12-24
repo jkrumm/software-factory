@@ -64,8 +64,9 @@ export function sshHost(ssh: readonly string[], target: string): BoxHost {
 const ANSWER_MS = 20_000
 /** The install is the longest thing a start does. */
 const START_TIMEOUT_MS = 600_000
-/** A lock older than this is a caller that died: the start it guarded ended long ago. */
+/** A lock older than this is a caller that died: a living one refreshes it. */
 const LOCK_STALE_MINUTES = 30
+const LOCK_REFRESH_MS = 10 * 60_000
 /** Where the agent listens, in the container's own /tmp. */
 const SOCKET = '/tmp/box.sock'
 const AGENT = '/factory/agent.js'
@@ -299,7 +300,17 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
         [...header(grant), 'trap sync EXIT', ...installLines(grant, { name, image, root, lockfile })].join('\n'),
       )
     }
-    return { name, dir: grant.dir, how, client, ms: Date.now() - began, release }
+    // a run may outlast the age at which a lock counts as left behind, by this look's and the retention's rule alike
+    const refresh = setInterval(
+      () => void host.run([...header(grant), `touch -c ${shq(grant.dir)}.lock`].join('\n')),
+      LOCK_REFRESH_MS,
+    )
+    refresh.unref()
+    const done = (): Promise<unknown> => {
+      clearInterval(refresh)
+      return release()
+    }
+    return { name, dir: grant.dir, how, client, ms: Date.now() - began, release: done }
   } catch (error) {
     client?.close()
     await release()

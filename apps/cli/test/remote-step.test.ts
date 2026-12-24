@@ -32,7 +32,8 @@ import {
 } from '../src/remote-step.ts'
 import { splitRedirect } from '../src/redirect.ts'
 
-// every case runs for a grant of a warm box too: what travels and what is read back is the same
+// the plan row asks every case for a grant of a warm box too. These builders and readers do not look at `box`: the box
+// path is proven by box/step.test.ts
 describe.each([false, true])('box: %p', (box) => {
   const grant = (over: Partial<RemoteGrant> = {}): RemoteGrant => ({
     target: 'step-host',

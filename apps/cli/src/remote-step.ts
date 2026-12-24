@@ -1112,7 +1112,7 @@ export async function tee(
 }
 
 export const PREPARE_TIMEOUT_MS = 15 * 60_000
-export const PUSH_TIMEOUT_MS = 15 * 60_000
+const PUSH_TIMEOUT_MS = 15 * 60_000
 export const READ_TIMEOUT_MS = 30_000
 
 /** What a grant settles before anything travels: refused paths, the bun and the image. */
@@ -1138,6 +1138,72 @@ export function stepSpecOf(input: {
   // an image of another platform is another image
   const image = grant.platform ? { ...built, tag: `${built.tag}-${grant.platform.replace('/', '-')}` } : built
   return { bun, image }
+}
+
+/** The snapshot to the host's bare repository, origin's default branch with it, so a step can compare against it. */
+export function pushSnapshot(input: {
+  id: string
+  grant: RemoteGrant
+  root: string
+  ssh: readonly string[]
+  sha: string
+  defaultRef: string | null
+  env: Readonly<Record<string, string | undefined>>
+}): ReturnType<typeof collect> {
+  const { grant, defaultRef } = input
+  const refs = [
+    `+${input.sha}:refs/steps/${input.id}`,
+    ...(defaultRef === null ? [] : [`+refs/remotes/${defaultRef}:refs/remotes/${defaultRef}`]),
+  ]
+  return collect(['git', '-C', input.root, 'push', '-q', '--no-verify', `${grant.target}:${grant.repo}`, ...refs], {
+    timeoutMs: PUSH_TIMEOUT_MS,
+    env: { ...input.env, GIT_SSH_COMMAND: input.ssh.map(shq).join(' ') },
+  })
+}
+
+/**
+ * A finished run with what its step returns copied into the worktree, from `dir` on the host; as it is where the step
+ * returns nothing or the run was ended.
+ */
+export async function copyBack(input: {
+  grant: RemoteGrant
+  ssh: readonly string[]
+  dir: string
+  root: string
+  tree: string
+  returns: readonly string[]
+  env: Readonly<Record<string, string | undefined>>
+  err: (line: string) => void
+  finished: () => boolean
+  finishedRun: RemoteRun
+  /** what the run measured, kept on a result the copy back fails */
+  measured: Partial<RemoteRun>
+}): Promise<RemoteRun> {
+  const { grant, ssh, returns, tree, finishedRun } = input
+  const { exitCode } = finishedRun
+  if (returns.length === 0 || !input.finished()) return finishedRun
+  const codeTree = await treeWithout({ root: input.root, tree, paths: returns, env: input.env })
+  const returned = await returnFiles({
+    ssh,
+    remoteShell: ssh.map(shq).join(' '),
+    target: grant.target,
+    dir: input.dir,
+    root: input.root,
+    tree,
+    returns,
+    green: exitCode === 0,
+    env: input.env,
+  })
+  if ('lost' in returned)
+    return { ...finishedRun, ...input.measured, hostFailed: true, why: returned.lost, exitCode: 255 }
+  if ('refused' in returned) {
+    input.err(`factory: ${returned.refused}\n`)
+    return { ...finishedRun, exitCode: exitCode === 0 ? 1 : exitCode, refused: true }
+  }
+  for (const path of returned.kept)
+    input.err(`factory: kept ${path} as the worktree has it (changed since the step left, or not writable)\n`)
+  input.err(`factory: copied back ${returns.join(', ')}\n`)
+  return { ...finishedRun, codeTree }
 }
 
 /**
@@ -1209,18 +1275,8 @@ export async function runRemoteStep(input: {
     env: input.env,
   })
   const defaultRef = base.code === 0 && base.stdout.trim().startsWith('origin/') ? base.stdout.trim() : null
-  const refs = [
-    `+${snap.sha}:refs/steps/${input.id}`,
-    ...(defaultRef === null ? [] : [`+refs/remotes/${defaultRef}:refs/remotes/${defaultRef}`]),
-  ]
   const snapshotMs = lap()
-  const pushed = await collect(
-    ['git', '-C', input.root, 'push', '-q', '--no-verify', `${grant.target}:${grant.repo}`, ...refs],
-    {
-      timeoutMs: PUSH_TIMEOUT_MS,
-      env: { ...input.env, GIT_SSH_COMMAND: ssh.map(shq).join(' ') },
-    },
-  )
+  const pushed = await pushSnapshot({ ...input, ssh, sha: snap.sha, defaultRef })
   if (pushed.code !== 0) return unstarted(`the snapshot push failed: ${lastLine(pushed.stderr)}`, pushed.stderr)
   const pushMs = lap()
   input.err(`factory: the worktree reached the step host in ${((Date.now() - started) / 1000).toFixed(1)} s\n`)
@@ -1325,26 +1381,5 @@ export async function runRemoteStep(input: {
       exitCode: 255,
     }
   const finished = { exitCode, hostFailed: false, why: null, ...measured }
-  if (returns.length === 0 || !input.finished()) return finished
-  const codeTree = await treeWithout({ root: input.root, tree: snap.tree, paths: returns, env: input.env })
-  const returned = await returnFiles({
-    ssh,
-    remoteShell: ssh.map(shq).join(' '),
-    target: grant.target,
-    dir: grant.dir,
-    root: input.root,
-    tree: snap.tree,
-    returns,
-    green: exitCode === 0,
-    env: input.env,
-  })
-  if ('lost' in returned) return { ...failed(returned.lost), ...measured, exitCode: 255 }
-  if ('refused' in returned) {
-    input.err(`factory: ${returned.refused}\n`)
-    return { ...finished, exitCode: exitCode === 0 ? 1 : exitCode, refused: true }
-  }
-  for (const path of returned.kept)
-    input.err(`factory: kept ${path} as the worktree has it (changed since the step left, or not writable)\n`)
-  input.err(`factory: copied back ${returns.join(', ')}\n`)
-  return { ...finished, codeTree }
+  return copyBack({ ...input, ssh, dir: grant.dir, returns, tree: snap.tree, finishedRun: finished, measured })
 }

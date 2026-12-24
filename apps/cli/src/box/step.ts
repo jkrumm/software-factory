@@ -4,6 +4,7 @@ import { type BoxEnd, BoxMode, type StepPhases } from '@software-factory/contrac
 import { collect } from '../collect.ts'
 import { openSinks } from '../redirect.ts'
 import {
+  copyBack,
   cutStartMark,
   dockerHost,
   STEP_STARTED_MARK,
@@ -14,7 +15,7 @@ import {
   parseWrote,
   PREPARE_TIMEOUT_MS,
   prepareScript,
-  PUSH_TIMEOUT_MS,
+  pushSnapshot,
   READ_TIMEOUT_MS,
   type RemoteRun,
   runRemoteStep,
@@ -24,11 +25,9 @@ import {
   stepSpecOf,
   stepWords,
   tee,
-  treeWithout,
   viaSh,
   wroteFind,
 } from '../remote-step.ts'
-import { returnFiles } from '../returns.ts'
 import { type BoxClient, BoxPipeCut, BoxRefused } from './client.ts'
 import { type BoxHas, BoxBusy, lockfileOf, openBox, type OpenBox, sshHost } from './host.ts'
 
@@ -269,14 +268,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
   const push = async (): Promise<void> => {
     const snap = await snapping
     const from = Date.now()
-    const refs = [
-      `+${snap.sha}:refs/steps/${input.id}`,
-      ...(defaultRef === null ? [] : [`+refs/remotes/${defaultRef}:refs/remotes/${defaultRef}`]),
-    ]
-    const sent = await collect(
-      ['git', '-C', input.root, 'push', '-q', '--no-verify', `${grant.target}:${grant.repo}`, ...refs],
-      { timeoutMs: PUSH_TIMEOUT_MS, env: { ...input.env, GIT_SSH_COMMAND: ssh.map(shq).join(' ') } },
-    )
+    const sent = await pushSnapshot({ ...input, ssh, sha: snap.sha, defaultRef })
     if (sent.code !== 0) throw new Error(`the snapshot push failed: ${lastLine(sent.stderr)}`)
     pushed = true
     pushMs = Date.now() - from
@@ -456,28 +448,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
         why: `the box answered ${exitCode} (${end.message ?? 'not the step'})`,
       }
     const finished = { exitCode, hostFailed: false, why: null, ...measured }
-    if (returns.length === 0 || !input.finished()) return finished
-    const codeTree = await treeWithout({ root: input.root, tree: snap.tree, paths: returns, env: input.env })
-    const returned = await returnFiles({
-      ssh,
-      remoteShell: ssh.map(shq).join(' '),
-      target: grant.target,
-      dir: box.dir,
-      root: input.root,
-      tree: snap.tree,
-      returns,
-      green: exitCode === 0,
-      env: input.env,
-    })
-    if ('lost' in returned) return { ...measured, exitCode: 255, hostFailed: true, why: returned.lost }
-    if ('refused' in returned) {
-      input.err(`factory: ${returned.refused}\n`)
-      return { ...finished, exitCode: exitCode === 0 ? 1 : exitCode, refused: true }
-    }
-    for (const path of returned.kept)
-      input.err(`factory: kept ${path} as the worktree has it (changed since the step left, or not writable)\n`)
-    input.err(`factory: copied back ${returns.join(', ')}\n`)
-    return { ...finished, codeTree }
+    return await copyBack({ ...input, ssh, dir: box.dir, returns, tree: snap.tree, finishedRun: finished, measured })
   } finally {
     box.client.close()
     await Promise.all([box.release(), tidy()])
