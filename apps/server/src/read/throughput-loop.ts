@@ -1,8 +1,10 @@
+import type { MiniCause } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type {
   BudgetFact,
   IssueFate,
+  KeptHomeFact,
   ProjectBudgets,
   StepRun,
   TenantFacts,
@@ -23,7 +25,9 @@ import {
   WAIT_SUBJECTS,
   waitSubjectOf,
 } from '../kernel/throughput-limits.ts'
+import { MINI } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
+import { MINI_PLACEMENT_SQL, miniCause } from './machine-use.ts'
 import { queuedHours } from './queue-time.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
 import { issueOfBranch } from '@software-factory/contract'
@@ -211,6 +215,35 @@ const countingSteps = async (
 }
 
 const HOUR_MS = 3_600_000
+
+/** The mini causes a repo or the factory can remove; a step that needs the mini, or had no room elsewhere, is none. */
+const REMOVABLE: readonly MiniCause[] = ['not_recognised', 'held_after_red', 'not_admitted']
+
+const KeptRow = z.object({
+  repo: z.string(),
+  name: z.string(),
+  reason: z.string().nullable(),
+  why: z.string(),
+  runs: num,
+  wait_ms: num,
+})
+
+/** The mini runs of `[from, to)` with a removable reason, per repo, step and stored reason, and what they queued. */
+async function readKeptHome(tx: SQL, from: Date, to: Date): Promise<KeptHomeFact[]> {
+  const rows: unknown[] = await tx`
+    SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, ${tx.unsafe(COUNTED_NAME)} AS name, p.reason, p.why,
+      count(*) AS runs, coalesce(sum(c.wait_ms), 0) AS wait_ms
+    FROM (SELECT * FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to}) c
+    ${tx.unsafe(MINI_PLACEMENT_SQL)}
+    WHERE coalesce(c.host, '${tx.unsafe(MINI)}') = '${tx.unsafe(MINI)}' AND p.why IS NOT NULL
+    GROUP BY 1, 2, 3, 4`
+  return rows
+    .map((raw) => KeptRow.parse(raw))
+    .filter(
+      (row) => REMOVABLE.includes(miniCause(row.reason, row.why)) && !isMutedStep({ repo: row.repo, name: row.name }),
+    )
+    .map((row) => ({ project: row.repo, step: row.name, why: row.why, runs: row.runs, minutes: row.wait_ms / 60_000 }))
+}
 
 const median = (values: readonly number[]): number =>
   percentile(
@@ -466,6 +499,7 @@ export async function readWindowFacts(
       }),
       waits: waitFacts(waited),
       tenants,
+      keptHome: await readKeptHome(tx, from, to),
     }
   })
 }

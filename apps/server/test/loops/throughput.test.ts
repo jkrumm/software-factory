@@ -99,6 +99,7 @@ describe('the ranking', () => {
     processes: [],
     waits: [],
     tenants: { hours: 0, classMib: 0, members: [], day: [] },
+    keptHome: [],
     ...over,
   })
 
@@ -777,6 +778,7 @@ describe('standing memory of the tenant class', () => {
     processes: [],
     waits: [],
     tenants: { hours: 168, classMib: 0, members: [], day: [], ...over },
+    keptHome: [],
   })
   const policy = { project: 'dotfiles', budgetMib: 6144 }
 
@@ -1538,6 +1540,7 @@ describe('the Throughput Engineer review', () => {
       processes: [],
       waits: [],
       tenants: { hours: 0, classMib: 0, members: [], day: [] },
+      keptHome: [],
       ...over,
     })
     const content = (sinceFix: Map<string, WindowFacts>) =>
@@ -1639,4 +1642,69 @@ describe('the Throughput Engineer review', () => {
     })(new Date())
     expect(missing.ok).toBe(false)
   })
+})
+
+test('a day of an unnamed step that queued for the mini is one finding on its repo, a step that needs macOS none', async () => {
+  const day = async (repo: string, name: string, why: string, runs: number, waitMs: number) => {
+    await db.sql`
+      INSERT INTO factory.step_placements (at, name, host, reason, why)
+      SELECT ${ago(12 * HOUR)}::timestamptz + i * interval '1 minute', ${name}, 'mini', 'stays', ${why}
+      FROM generate_series(1, ${runs}) i`
+    await db.sql`
+      INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code)
+      SELECT ${ago(12 * HOUR)}::timestamptz + i * interval '1 minute' + interval '1 second', ${name}, ${repo}, 1000, ${waitMs}, 0
+      FROM generate_series(1, ${runs}) i`
+  }
+  const why = 'the step "build" is not named in project.yaml steps, whose other steps need a browser'
+  await day('kept-ui', 'kept-ui build', why, 234, Math.round((8.6 * HOUR) / 234))
+  await day('kept-app', 'kept-app apple', 'an apple step runs on the mini only', 50, 600_000)
+
+  const window = await readWindowFacts(db.sql, {
+    from: ago(7 * DAY),
+    to: T0,
+    peakBudgetMib: new Map(),
+    baseline: false,
+  })
+  const ranked = rankCandidates(window).filter((c) => c.kpi === 'kept_home_minutes')
+  expect(ranked.map((c) => [c.project, c.subject, Math.round(c.costMinutes)])).toEqual([['kept-ui', 'repo', 516]])
+  expect(ranked[0]?.label).toContain('`kept-ui build` with 234 runs')
+  expect(ranked[0]?.label).toContain('Entry "Name every step" of docs/ci-patterns.md')
+
+  // the pass files it on its repo, and the ledger reads the figure again three days past the ship
+  now = T0
+  const bodies: { title: string; text: string; repo?: string | undefined }[] = []
+  const shipped = new Date(T0.getTime() + HOUR)
+  const deps = () => ({
+    uow,
+    clock,
+    tenants: { project: 'dotfiles', budgetMib: 6144 },
+    projects: async () => ['kept-ui', 'kept-app'].map((project) => ({ project, repo: project, peakMib: null })),
+    facts: (
+      bounds: { from: Date; to: Date },
+      options: { baseline: boolean; peakBudgetMib: ReadonlyMap<string, number> },
+    ) => readWindowFacts(db.sql, { ...bounds, ...options }),
+    fates: async (ids: readonly string[]) =>
+      new Map(ids.map((id) => [id, { state: 'closed', outcome: 'done', shippedAt: shipped }])),
+    file: (async (body: { title: string; text: string; repo?: string }) => {
+      bodies.push(body)
+      await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_9001', 'kept-ui', 'queued', 1)`
+      await db.sql`INSERT INTO factory.intake_signals (id, key, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
+        VALUES ('sig_kept', 'k_sig_kept', 'agent', 'request', 'factory', 'agent', 'kept-ui', 'fp_kept', ${body.title}, 'kept', ${T0}, 'filed', 'issue_9001')`
+      return ok({ outcome: 'filed', detail: 'filed', issue: 'issue_9001', signal: 'sig_kept' })
+    }) as never,
+  })
+  const pass = await throughputPass(deps())
+  expect(pass.ok && pass.value.filed.map((f) => [f.project, f.kpi])).toEqual([['kept-ui', 'kept_home_minutes']])
+  expect(bodies).toHaveLength(1)
+  expect(bodies[0]?.title).toBe('Throughput: let the steps leave the mini in kept-ui')
+  expect(bodies[0]?.text).toContain('`kept-ui build` with 234 runs')
+  expect(bodies[0]?.text).toContain('docs/ci-patterns.md "Name every step"')
+
+  // the step is named: its runs after the ship leave the mini
+  await step({ repo: 'kept-ui', name: 'kept-ui build', at: new Date(shipped.getTime() + HOUR), ms: 1000 })
+  now = new Date(shipped.getTime() + HOUR)
+  await throughputPass(deps()) // marks the ship
+  now = new Date(shipped.getTime() + 3 * DAY + HOUR)
+  const read = await throughputPass(deps())
+  expect(read.ok && read.value.ledger.find((l) => l.project === 'kept-ui')).toMatchObject({ status: 'moved', after: 0 })
 })
