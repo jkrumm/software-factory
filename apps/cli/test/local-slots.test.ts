@@ -42,6 +42,7 @@ test('two -apple steps started with the server down run one after the other', ()
         FACTORY_LOCAL_SLOT_DIR: dir,
         FACTORY_SLOTS: '2',
         FACTORY_RESTART_WAIT_MS: '0',
+        FACTORY_DEPLOY_WAIT_MS: '0',
         FACTORY_SLOT_POLL_MS: '100',
       },
       out: () => undefined,
