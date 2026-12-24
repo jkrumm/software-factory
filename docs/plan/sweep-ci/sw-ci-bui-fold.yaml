@@ -1,0 +1,29 @@
+title: "One hosted job less per run, and the browser cache stays under the repository's 10 GB"
+kind: chore
+repo: basalt-ui
+prio: 10
+after:
+  - sw-ci-release-fresh
+  - basalt-ui:sw-buia-pack-once
+paths:
+  - "scripts/ci-plan.ts"
+  - "scripts/ci-plan.test.ts"
+  - ".github/workflows/ci.yml"
+  - ".github/actions/setup/action.yml"
+facts:
+  why: |-
+    node-cli and gate both build and pack the package and install it into scratch apps. node-cli was never the only red job in 583 red runs of 30 days; folding it saves about 40 s in each of some 119 runs a day and one of the 40 hosted places. The headless shell cache is keyed on bun.lock and saved per pull request: 87 of 90 entries, 10.8 GB, 21 of the pull requests' own never read. That can push out the WebKit packages, whose download takes ten minutes and more.
+  what: |-
+    scripts/ci-plan.ts:431-439, .github/workflows/ci.yml:99-104 and :190-195 (the two cache steps), the steps of kind node-cli, .github/actions/setup/action.yml:13.
+  change: |-
+    1. gate runs node-cli's smoke last, on the tarball the pack test built, Node 22.18.0 set up right before it.
+    2. The parts only restore the shell cache. Master saves it, after every installer of the job (gate, quality-matrix and WebKit install into the same folder). The key holds both pins: the root's playwright-core and packages/basalt-ui's playwright; one alone would hit a cache that lacks the other. warm uses the same key.
+    3. Correct the comment in action.yml.
+  acceptance: |-
+    A pull request run shows one job less and the smoke still runs with no Bun on PATH; gate stays shorter than unit in five runs, else revert point 1. A test holds that gate carries the smoke. After a week the cache list holds one shell entry per pair of pins.
+  evidence: |-
+    The second reader confirmed both and corrected the key; Read at 6ba66f998 on 2026-12-25 by one agent; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.
+  decided: |-
+    The sweep's.
+  not: |-
+    A shared build artifact: about 40 s more waiting to save a minute. The WebKit restore and save.

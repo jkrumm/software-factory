@@ -1,0 +1,28 @@
+title: "Each CI job here starts 10 seconds sooner, and the guide is checked without a job of its own"
+kind: chore
+prio: 20
+paths:
+  - ".github/actions/setup/action.yml"
+  - ".github/workflows/ci.yml"
+  - ".github/workflows/pages.yml"
+  - "apps/cli/test/off-mini-gate.test.ts"
+  - "docs/operations.md"
+facts:
+  why: |-
+    1. Every matrix job restores a 577 MB Bun cache in 13 to 17 s so that an install takes 1 to 2 s. Without a cache basalt-ui installs 1,564 packages on the same runners in 5.9 s, free-planning-poker 1,101 in 6.6 s. About 560 jobs a day, so about 95 job-minutes (estimate: a cold install of this tree on a runner was not timed). The 20 entries fill 10.6 of the 11.08 GB in use, over the quota of 10, and each new one is larger, because it starts from the last.
+    2. The guide job spends 20 of its 27 s on setup and holds one of the 40 hosted places in every run.
+  what: |-
+    .github/actions/setup/action.yml:2, :9-10, :16-29; .github/workflows/ci.yml:104 and :106-107; apps/cli/test/off-mini-gate.test.ts (its branch for "check-fast "); the comments that name the guide job or nine jobs in ci.yml, pages.yml and docs/operations.md:244.
+  change: |-
+    1. Delete the restore and save steps of the Bun cache. setup-bun, the frozen install, the Playwright cache and the job warm stay.
+    2. static runs "check-fast CHECK_FAST_ALL=1 UNIT_SHARD=1/2 guide-check" and the guide entry goes. checks.offMini keeps its guide step, and the test asks for guide-check too when a job names it.
+  acceptance: |-
+    - The median of the setup step over the jobs of 5 green pull request runs falls from 20 s; if it does not, point 1 is reverted in this Issue.
+    - A pull request run shows 8 jobs, and a planted stale guide token turns static red (shown once on the branch, then removed).
+    - make check-fast passes.
+  evidence: |-
+    Point 2 is confirmed by a second reader; point 1 by one reader from six job logs, and the filer opened its lines; Read at 941bef501 on 2026-12-25 by one agent; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.
+  decided: |-
+    The sweep's. No red job log of 30 days named a registry fault; if the registry stalls more often later, a retry around the install is the cure, not the cache.
+  not: |-
+    Path filters (NL28). The test shards.

@@ -1,0 +1,32 @@
+title: "A push runs the mail, paper and app test gates only when it reaches them"
+kind: chore
+repo: argo
+prio: 20
+after:
+  - argo:sw-argo-static-select
+  - argo:sw-argo-slow-tests
+paths:
+  - ".github/workflows/check.yml"
+  - "scripts/changed-apps.ts"
+  - "scripts/changed-apps.test.ts"
+facts:
+  why: |-
+    Every push runs all gates on the VPS runners. Of 699 pushes from 10 to 24 December 431 could not reach check-core (81 s), 482 not check-paper (25 s), and 137 touched only mail-core, paper, finances or prose yet ran the api, cli and dashboard tests (123 s). Together 45 to 75 of about 310 job-minutes a day, on the host that also serves production.
+  what: |-
+    .github/workflows/check.yml:36-53 (jobs unit and gates), scripts/changed-apps.ts and its test.
+  change: |-
+    changed-apps.ts gets "--ci-gate core|paper|unit <before-sha>", which prints run or skip over before..sha. An empty list, a missing or unreadable before (pull request, force push) and any unknown path mean run.
+    - core skips when every file is under apps/{dashboard,cli,paper,finances,docs}/, docs/, .claude/, a root *.md, or apps/api without src/generated/mail-core, scripts/gen-mail-core.ts, scripts/codegen-typescript-shim.ts and package.json.
+    - paper skips when every file is under apps/{dashboard,cli,api,mail-core,finances,docs}/, docs/, .claude/ or a root *.md.
+    - unit skips when every file is under apps/{mail-core,paper,finances}/, docs/ or is a root *.md; .claude/ and scripts/ run it.
+    check-build, check-finances and scripts/mail-core-boundary.sh always run. Each job still ends green, so the job ci and factory land see a run.
+  acceptance: |-
+    - changed-apps.test.ts holds each rule, the empty list and a missing before.
+    - A replay over the pushes of the last 14 days states the skips per gate, and that every red core and paper run of 30 days keeps its gate.
+    - The hygiene probe still reads check as met. make check-fast passes.
+  evidence: |-
+    The second reader confirmed it and reproduced the counts; Read at 073762e17 on 2026-12-25 by one agent; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.
+  decided: |-
+    The sweep's. The cost: one red of 30 days (fa862d80, a server test on a paper-only push) would have shown one push later, and a skipped gate can show a green master after an earlier red push.
+  not: |-
+    paths-ignore in the workflow: a land refuses a head with no run. make check and check-fast.
