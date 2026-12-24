@@ -332,7 +332,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       await s.intake.deletePending(signal.source, alert.subject)
     }
 
-    const groupKey = groupOf(ctx.topology, r, signal.repo as string, ctx.info.host)
+    const groupKey = groupOf(ctx.topology, r, signal.repo as string, ctx.info)
     const workflowKey = workflowGroupOf(alert)
     const stateKey = ctx.quietOver ? null : evKey
     if (groupKey) {

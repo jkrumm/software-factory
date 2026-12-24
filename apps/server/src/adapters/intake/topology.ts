@@ -23,11 +23,15 @@ export async function loadInfra(path: string): Promise<Infra> {
 
 /**
  * Which host each repo's alerts sit on, from `config/infra.json`'s hosts: an alert routed to a host's repo is on that
- * host. A project that names its own `host:` in `project.yaml` is read by `groupOf` on top of this map.
+ * host, and `repos` lists further ones. `groupOf` puts what a project's own `project.yaml` names before that list.
  */
 export function infraTopology(infra: Infra): IntakeTopology {
   const hostOfRepo = new Map<string, string>()
-  for (const [name, host] of infra.hosts) hostOfRepo.set(host.repo, name)
-  const topology = { hostOfRepo, hosts: new Set(infra.hosts.keys()) }
+  const hostOfListed = new Map<string, string>()
+  for (const [name, host] of infra.hosts) {
+    hostOfRepo.set(host.repo, name)
+    for (const repo of host.repos) hostOfListed.set(repo, name)
+  }
+  const topology = { hostOfRepo, hostOfListed, hosts: new Set(infra.hosts.keys()) }
   return { load: () => Promise.resolve(ok(topology)) }
 }

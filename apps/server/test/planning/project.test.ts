@@ -479,6 +479,7 @@ describe('what intake hears', () => {
       hygieneOnly: false,
       name: 'x',
       host: 'macmini',
+      targetHosts: [],
       sources: ['github', 'checks', 'launchd'],
       github: { label: 'factory', author: 'me', since: '2026-11-07' },
       launchd: ['com.x'],

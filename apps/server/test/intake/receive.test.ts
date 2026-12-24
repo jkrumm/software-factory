@@ -108,7 +108,17 @@ const files: RepoFiles = {
   holdsAny: ({ repo }, paths) => Promise.resolve(paths.some((path) => checkout.includes(`${repo}/${path}`))),
 }
 const topology: IntakeTopology = {
-  load: () => Promise.resolve(ok({ hostOfRepo: new Map([['vps', 'vps']]), hosts: new Set(['vps', 'homelab']) })),
+  load: () =>
+    Promise.resolve(
+      ok({
+        hostOfRepo: new Map([['vps', 'vps']]),
+        hostOfListed: new Map([
+          ['rollhook', 'vps'],
+          ['weatherorb', 'vps'],
+        ]),
+        hosts: new Set(['vps', 'homelab']),
+      }),
+    ),
 }
 const runbook: Runbook = {
   run: ({ repo }) => {
@@ -208,6 +218,8 @@ const landed = async (issue: string, merged: string, reported: string[] = [merge
     INSERT INTO factory.quality_evidence (id, issue_id, attempt, source_key, kind, at, payload)
     VALUES (${key}, ${issue}, 1, ${key}, 'commits', ${clock.now()}, ${{ commits: reported, mergedSha: merged }})`
 }
+
+const bySubject = (a: { subject: string }, b: { subject: string }) => (a.subject < b.subject ? -1 : 1)
 
 const done = (result: Result<Triaged, unknown>): Triaged => {
   if (!result.ok) throw new Error(`expected ok, got ${JSON.stringify(result.error)}`)
@@ -955,6 +967,55 @@ describe('correlation: one incident per host', () => {
       outcome: 'filed',
       issue: 'issue_2',
     })
+  })
+})
+
+describe('one VPS outage, the downs of the products on it (2026-12-23)', () => {
+  const outage = [
+    ['EmailGateway - HTTP', 'email-gateway'],
+    ['FPP - Server - HTTP', 'free-planning-poker'],
+    ['FPP - Analytics - HTTP', 'free-planning-poker'],
+    ['RollHook - HTTP', 'rollhook'],
+    ['RollHook - Ready - HTTP', 'rollhook'],
+    ['Shutterflow - Share Server - HTTP', 'shutterflow'],
+    ['WeatherOrb - HTTP', 'weatherorb'],
+    ['Postgres - DB - Push', 'vps'],
+  ] as const
+  const held = async () => {
+    const grace = [{ when: 'kuma.down', graceMs: 600_000, runbook: null, max: 1 }]
+    projects = [
+      project('vps', { targetHosts: ['vps'], heal: grace }),
+      project('email-gateway', { targetHosts: ['vps'], heal: grace }),
+      project('free-planning-poker', { targetHosts: ['vps'], heal: grace }),
+      project('shutterflow', { targetHosts: ['vps'], heal: grace }),
+      project('rollhook', { heal: grace }),
+      project('weatherorb', { heal: grace }),
+    ]
+    for (const [monitor, repo] of outage) {
+      expect(done(await intake.receive(down('kuma', monitor, `down:${monitor}`, repo)))).toMatchObject({
+        outcome: 'held',
+      })
+    }
+  }
+
+  test('no up before the grace ends files one Issue, and the others join it', async () => {
+    await held()
+    clock.advance(600_000)
+    expect((await intake.heal()).ok).toBe(true)
+    expect(await issues()).toHaveLength(1)
+    const rows = await db.sql`SELECT subject, issue_id AS issue FROM factory.intake_subjects ORDER BY subject`
+    expect(rows.toSorted(bySubject)).toEqual(
+      outage.map(([subject]) => ({ subject, issue: 'issue_1' })).toSorted(bySubject),
+    )
+  })
+
+  test('an up inside the grace files nothing', async () => {
+    await held()
+    clock.advance(400_000)
+    for (const [monitor, repo] of outage) done(await intake.receive(up('kuma', monitor, `up:${monitor}`, repo)))
+    clock.advance(600_000)
+    expect((await intake.heal()).ok).toBe(true)
+    expect(await issues()).toEqual([])
   })
 })
 

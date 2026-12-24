@@ -119,7 +119,7 @@ export function createReceive(d: { deps: IntakeDeps; alerts: Alerts; signals: Si
       if (issue && (isOpen(issue) || quietUntil(issue, clock.now()))) return ok(true)
       const workflowKey = workflowGroupOf(alert)
       if (workflowKey && (await openOfWorkflow(s, signal.source, workflowKey))) return ok(true)
-      const groupKey = groupOf(topology, r, signal.repo as string, info.host)
+      const groupKey = groupOf(topology, r, signal.repo as string, info)
       if (!groupKey) return ok(false)
       return ok((await joinableIncident(s, groupKey, clock.now(), settings.incidentWindowMs)) !== null)
     })

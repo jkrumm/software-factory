@@ -217,22 +217,37 @@ export function fence(text: string): string {
     .join('\n')
 }
 
+/** What a project says of where it runs. */
+type HostNames = Pick<RepoSignals, 'host' | 'targetHosts'>
+
 export interface Topology {
-  /** the host a repo's alerts sit on, from `config/infra.json`'s hosts; a project's own `host:` is the fallback in `groupOf` */
+  /** the host whose own repo this is, from `config/infra.json`'s hosts */
   hostOfRepo: ReadonlyMap<string, string>
+  /** the further repos `config/infra.json` lists on a host */
+  hostOfListed: ReadonlyMap<string, string>
   /** every host of `config/infra.json` */
   hosts: ReadonlySet<string>
 }
 
 /**
- * The incident an alert would belong to: alerts on one host or dependency join one root cause. Kuma and HyperDX alert in the
- * repo whose host it is: the infra table's host for the repo, else the host the project names (`ownHost`) when it is a known
- * host. Null when the alert sits on no known host.
+ * The host a project's repo runs on: its `host:`, else the one host its deploy targets name, else the infra table's
+ * list, which is only for a project that names none. A host the table does not know, and targets on two hosts, are none.
  */
-export function groupOf(topology: Topology, received: Received, repo: string, ownHost?: string | null): string | null {
+function hostOfProject(topology: Topology, repo: string, project: HostNames): string | null {
+  const named = project.host ? [project.host] : (project.targetHosts ?? [])
+  if (named.length === 0) return topology.hostOfListed.get(repo) ?? null
+  const host = named.length === 1 ? named[0]?.toLowerCase() : undefined
+  return host && topology.hosts.has(host) ? host : null
+}
+
+/**
+ * The incident an alert would belong to: alerts on one host or dependency join one root cause. Kuma and HyperDX alert in the
+ * repo whose host it is: the infra table's host for the repo, else the project's (`hostOfProject`). Null when the alert
+ * sits on no known host.
+ */
+export function groupOf(topology: Topology, received: Received, repo: string, project: HostNames): string | null {
   if (received.signal.kind !== 'alert' || !CORRELATED_SOURCES.includes(received.signal.source)) return null
-  const named = ownHost?.toLowerCase()
-  const host = topology.hostOfRepo.get(repo) ?? (named && topology.hosts.has(named) ? named : null)
+  const host = topology.hostOfRepo.get(repo) ?? hostOfProject(topology, repo, project)
   return host ? `host:${host}` : null
 }
 

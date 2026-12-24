@@ -133,24 +133,41 @@ describe("matching a person's signal against open Issues", () => {
 })
 
 describe('correlation, origin and kind', () => {
-  const topology = { hostOfRepo: new Map([['vps', 'vps']]), hosts: new Set(['vps', 'homelab']) }
+  const topology = {
+    hostOfRepo: new Map([['vps', 'vps']]),
+    hostOfListed: new Map([['listed', 'vps']]),
+    hosts: new Set(['vps', 'homelab']),
+  }
+  const none = { host: null }
   const received = (over: Partial<Signal>, subject = 'm'): Received => ({
     signal: signal(over),
     alert: { subject, event: 'e', status: 'down', facts: {} },
   })
 
   test("Kuma and HyperDX sit on their repo's host", () => {
-    expect(groupOf(topology, received({ source: 'kuma' }), 'vps')).toBe('host:vps')
-    expect(groupOf(topology, received({ source: 'hyperdx' }), 'vps')).toBe('host:vps')
-    expect(groupOf(topology, received({ source: 'kuma' }), 'argo')).toBeNull()
-    expect(groupOf(topology, received({ source: 'checks' }), 'vps')).toBeNull()
+    expect(groupOf(topology, received({ source: 'kuma' }), 'vps', none)).toBe('host:vps')
+    expect(groupOf(topology, received({ source: 'hyperdx' }), 'vps', none)).toBe('host:vps')
+    expect(groupOf(topology, received({ source: 'kuma' }), 'argo', none)).toBeNull()
+    expect(groupOf(topology, received({ source: 'checks' }), 'vps', none)).toBeNull()
   })
 
   test('a project naming its own known host joins that host; the infra table wins', () => {
-    expect(groupOf(topology, received({ source: 'kuma' }), 'argo', 'vps')).toBe('host:vps')
-    expect(groupOf(topology, received({ source: 'hyperdx' }), 'argo', 'VPS')).toBe('host:vps')
-    expect(groupOf(topology, received({ source: 'kuma' }), 'argo', 'nowhere')).toBeNull()
-    expect(groupOf(topology, received({ source: 'kuma' }), 'vps', 'homelab')).toBe('host:vps')
+    expect(groupOf(topology, received({ source: 'kuma' }), 'argo', { host: 'vps' })).toBe('host:vps')
+    expect(groupOf(topology, received({ source: 'hyperdx' }), 'argo', { host: 'VPS' })).toBe('host:vps')
+    expect(groupOf(topology, received({ source: 'kuma' }), 'argo', { host: 'nowhere' })).toBeNull()
+    expect(groupOf(topology, received({ source: 'kuma' }), 'vps', { host: 'homelab' })).toBe('host:vps')
+  })
+
+  test("with no host of its own, the one host its targets name; the table's list only where they name none", () => {
+    const of = (repo: string, targetHosts: string[], host: string | null = null) =>
+      groupOf(topology, received({ source: 'kuma' }), repo, { host, targetHosts })
+    expect(of('argo', ['vps'])).toBe('host:vps')
+    expect(of('argo', ['vps'], 'homelab')).toBe('host:homelab')
+    expect(of('argo', ['vps', 'homelab'])).toBeNull()
+    expect(of('argo', ['nowhere'])).toBeNull()
+    expect(of('listed', [])).toBe('host:vps')
+    expect(of('listed', ['vps', 'homelab'])).toBeNull()
+    expect(of('listed', ['mini'])).toBeNull()
   })
 
   test('origin is a word a person uses; an alert is an incident, a failing check on the default branch too', () => {

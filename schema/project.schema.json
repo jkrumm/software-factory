@@ -18,7 +18,7 @@
       "consumer": "sync (apps/server/src/domains/planning/sync.ts)"
     },
     "host": {
-      "description": "the host the repo's alerts sit on, a key of config/infra.json's hosts (`macmini`), so its Kuma and HyperDX alerts join that host's incident",
+      "description": "the host the repo's alerts sit on, a key of config/infra.json's hosts (`macmini`), so its Kuma and HyperDX alerts join that host's incident; it wins over the hosts of `deploy.targets`",
       "consumer": "intake (apps/server/src/domains/planning/signals.ts)",
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
@@ -55,7 +55,7 @@
                 "consumer": "the Watch (apps/server/src/app/quality-projects.ts)"
               },
               "host": {
-                "description": "the machine the target runs on (`mini`, `vps`, `homelab`). `mini` makes the weekly hygiene pass judge the repo against the run rules for the mini (`runrules`), which it otherwise does only for a repo with a root `mini-services.yaml`",
+                "description": "the machine the target runs on (`mini`, `vps`, `homelab`). Where the project states no `host:` and its targets name one host of config/infra.json, its Kuma and HyperDX alerts join that host's incident. `mini` makes the weekly hygiene pass judge the repo against the run rules for the mini (`runrules`), which it otherwise does only for a repo with a root `mini-services.yaml`",
                 "consumer": "the hygiene runrules probe (apps/server/src/adapters/hygiene/probes/runrules.ts, read from the raw file)",
                 "type": "string",
                 "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
