@@ -4,6 +4,8 @@ title: Leads and tests run on any machine that joins the mini
 name: Lead hosts
 about: [software-factory, dotfiles, vps]
 outcome: "Leads and tests run on any machine that joins the mini, Linux or macOS, the mini spreads the work, and a machine that leaves loses at most the turn it was in."
+later:
+  when: the owner has settled the plan, Rex or Herdr Core included
 ---
 
 The mini stays the coordinator: server, database, Console, review ledger, merge line, landing, deploys and every credential.
