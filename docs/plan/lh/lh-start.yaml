@@ -1,0 +1,22 @@
+title: "A lead starts, hears, resumes and ends in a capped container on a lead host"
+seat: {"tier":"opus","effort":"high","why":"Seat: opus because the container, address and lifecycle shape it sets is what saves, silence, drain, review and landing build on."}
+needs:
+  - lh-link
+  - lh-remote-caller
+  - lh-cli-socket
+  - lh-checkout
+  - lh-lead-image
+  - lh-vps-room
+facts:
+  why: |-
+    The server can only start, type into and follow a lead in a terminal on the mini.
+  what: |-
+    apps/server/src/app/leads-start.ts:290 makes a local worktree and :355 starts the terminal; apps/server/src/adapters/hc/terminals.ts:569 (terminal.run has an `on` param), :185-204 (isAgent, listener), :618 (findAll), :760-775 (env with the agent token); apps/server/src/adapters/programs/claude-code.ts:115 `runs` is `args[0] === bin`, so a `docker run ... claude` argv reads as no agent; :73 sets a mini config dir.
+  change: |-
+    For an attempt whose `host` is set: register the host's hc machine if missing, make the checkout, open its socket and forward, remove a container left under the attempt's key, and start `docker run -it --rm` on the lead image through that machine: all capabilities dropped, no new privileges, no docker socket, network factory-leads, `--cgroup-parent factoryleads.slice`, a CPU set of its size (`--cpuset-cpus`, the least used cores), memory and pid caps, the mounts of the layout and the newest complete kit on the host. The bundle's link-account script runs on the account dir, and the account's settings are seeded so that no dialog opens (folder trust, the fullscreen and autocompact offers); all accounts of a host share one `projects` directory, so a session resumes on another account. Env carries session, sockets, spool, account and GIT_AUTHOR_* and GIT_COMMITTER_* from the mini repo's config, never a token. A brief over 100 KB goes to a file in the spool mount that the prompt names, since Linux caps one argument at 128 KiB. The wrapped argv is recognised as the program; type, read, interrupt and close work by address and key.
+  acceptance: |-
+    `bun test apps/server/test/leads/remote-start.test.ts` passes with fake hc, ssh and docker: the recorded argv starts `docker run -it --rm`, holds `--cap-drop ALL`, `--security-opt no-new-privileges`, `--network factory-leads` and no `docker.sock`; no env holds FACTORY_TOKEN and the git identity is set; a second start of the key runs nothing; a 150 KB brief is a file and the argument stays under 100 KB; a host with no complete kit refuses the host and does not end the lead; close removes the container.
+  decided: |-
+    This plan's: 4 CPUs, 4 GB, 1024 pids per lead; a CPU set and not a quota, because a test runner starts one worker per core it sees (12 on the VPS, test of 2026-12-24). The entry command installs with the lockfile before claude; `.wtp.yml` hooks do not run on a host. An attempt with no host starts as today. Names of folders, mounts, sockets and variables: docs/plan/lh/plan.md "Layout".
+  not: |-
+    Quiesce, resume after a reboot and reopening after a server restart (lh-wake), choosing the host (lh-placement), saves and transcripts (lh-saves), a lost link (lh-silence), the brief's words (lh-brief).

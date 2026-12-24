@@ -1,0 +1,17 @@
+title: "The mini is a host record and its admission reads its limits there"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-steps-one-list
+facts:
+  why: |-
+    While the mini is no record, every host rule has a second path for it, and its limits change only by a restart.
+  what: |-
+    apps/server/src/kernel/step-hosts.ts reserves the name mini; apps/server/src/app/capacity-admit.ts:601 builds the mini gates; apps/server/src/app/planning-settings.ts:22,:26,:205 set load per core, slots and lead pace from settings; apps/server/src/read/machines.ts:160 lists the mini apart; factory host list comes from lh-join.
+  change: |-
+    factory.hosts holds a mini record (kind factory, no ssh target) seeded at boot with the limits from the settings: load per core, test slots, lead pace and an optional lead cap. Admission, the slot grant and read machines take them from the record; factory host list shows it; join and leave refuse the name. No gate changes its rule.
+  acceptance: |-
+    `bun test apps/server/test/capacity apps/server/test/leads/admission-mini-record.test.ts --parallel=4 --bail` passes: with FACTORY_SLOTS=3 the seeded record says 3 slots; changing the record to 1 refuses a second step on the next call without a restart; with a lead cap of 2 a third lead is refused with the cap in its reason and with no cap the verdicts equal those before the change; host leave mini exits non-zero.
+  decided: |-
+    This plan's: the settings stay as the seed of a fresh database only; the lead cap is unset by default, since only measured room holds work back.
+  not: |-
+    New admission rules, placement (lh-placement), editing verbs beyond join, leave and list.

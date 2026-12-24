@@ -1,0 +1,18 @@
+title: "Read what one host model did a week after stage 2"
+kind: "chore"
+measures: "Over 7 days: closed Issues an hour, share of attempts on joined hosts, attempts lost with a host and the minutes each lost"
+needs:
+  - {"row":"lh-docs","days":7}
+facts:
+  why: |-
+    The outcome claims the mini spreads the work and a machine that leaves loses at most one turn; only a week of record shows both.
+  what: |-
+    `factory read throughput`, `factory read machines`, `factory read machine-use`, attempts by host, every host-lost and go-on event of the window.
+  change: |-
+    State the 7 days after stage 2 shipped and the baseline of lh-read-48h. Give closed Issues an hour, attempts and CPU hours by machine, for each attempt a host lost the time between its last save and the loss, and the joins, leaves and drains of the window. Say whether each half of the outcome holds; a gap becomes a signal or a plan row of its own.
+  acceptance: |-
+    A Report names the window, the baseline, each figure with its read, every host-lost attempt with its save's age, and one verdict for each half of the outcome.
+  decided: |-
+    A loss is more than one turn where the next attempt lacked a change made before the last ended turn (this plan's).
+  not: |-
+    No change to what shipped.

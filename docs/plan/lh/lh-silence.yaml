@@ -1,0 +1,18 @@
+title: "A cut link is not a lost lead until the host has been silent past its allowance"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-saves
+  - lh-wake
+facts:
+  why: |-
+    With a host unreachable the follow pass would either hold the claim for ever or, seeing only the local core, call the lead gone after 120 s and run a second one.
+  what: |-
+    apps/server/src/app/leads-follow.ts:62 looks all leads up in one findMany, :98 revives a shell, :107-116 records pane_gone and lead_gone. apps/server/src/app/leads-tick.ts runs that pass. The link port (apps/server/src/kernel/host-link.ts) says up and since when; lh-host-leads gives `silenceMinutes`.
+  change: |-
+    While a host's link is down nothing happens to its leads: no gone, revive, note failure or quiesce. Past its silence allowance (default 20 minutes) each running attempt on it ends with `moved_host` host_lost. When the host returns, the mini collects a newer save as `refs/factory/late/<issue>-<attempt>`, notes on the Issue that the ref exists, and removes the outlived container. An attempt with a running land or deploy request is not ended before that request finishes, and one that is only being watched after its ship is not queued again.
+  acceptance: |-
+    `bun test apps/server/test/leads/silence.test.ts` passes with a fake link and clock: at 19 minutes down the attempt is unchanged and no terminal call was made for it; at 21 minutes the Issue is queued with restarts 0; with the mini itself offline 60 minutes nothing moves; on return the late ref equals the host's newer save, one note names it, and the container is removed once; a second pass changes nothing.
+  decided: |-
+    This plan's: 20 minutes unless the host entry says otherwise. The silence clock does not run while the mini's own line is down (the linewatch reading compose-leads already holds). The outlived lead cannot push anywhere real, since the host has no GitHub credential, and its late calls name a finished attempt.
+  not: |-
+    Stopping new starts on a down host (lh-placement), reconnecting (lh-link), drain (lh-drain).

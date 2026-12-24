@@ -1,0 +1,18 @@
+title: "The other admitted projects run leads on the VPS"
+kind: "chore"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-switch-on
+facts:
+  why: |-
+    Two projects cannot fill eight places all day; the gain needs every project whose work can leave the mini.
+  what: |-
+    The VPS entry's `leads.projects` in the mini's ~/.config/factory/env (FACTORY_STEP_HOSTS), each added project's project.yaml and Makefile deploy rule, docs/operations.md.
+  change: |-
+    Add to leads.projects every project the VPS already takes steps for, public or private. Left out: work repos, private repos that take no steps there (they hold personal data or access to machines), projects whose lead steps need macOS, and any whose deploy is not its `make deploy` from the main checkout. Deploy the factory once and watch one Issue of each added project ship. List each project left out with its reason in operations.md by kind, never a private name.
+  acceptance: |-
+    `factory read machines --format plain` still shows the VPS at 8, and a Report names for each added project one Issue shipped from the VPS and its `make verify` exit 0 (a private one as "private project N"), and counts the ones left out with their reasons.
+  decided: |-
+    The owner's, 2026-12-24: "YES lets run it but also private repos, right?", which widens his earlier answer of one private repo. This plan's reading: the private projects whose tree already goes to the VPS for steps; those that hold personal data or access to machines stay on the mini. Private names are in the setting and in ~/.local/state/plan/lead-hosts/ledger.md, never in a tracked file.
+  not: |-
+    The 48 hour figure (lh-read-48h). More than 8 leads. A second host (lh-home-server). Fixing a project that cannot run remotely: file a signal.

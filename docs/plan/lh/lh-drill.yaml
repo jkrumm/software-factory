@@ -1,0 +1,19 @@
+title: "A drill cuts a lead host's link and kills a lead's container"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-silence
+  - lh-placement
+  - lh-land
+facts:
+  why: |-
+    A machine that leaves may lose at most the turn it was in; only a drill on the real host shows that before real Issues depend on it.
+  what: |-
+    scripts/gameday/drill.sh (the weekly drill: DRY_RUN, verdict lines, evidence), scripts/gameday/lib.sh (scrub, log, fx), scripts/gameday/scratch.sh (the scratch Issue), scripts/test/gameday-drill.test.ts, Makefile:254, the link adapter lh-link adds, docs/operations.md.
+  change: |-
+    `make host-drill HOST=<name>` runs three cases with a scratch lead on that host, one line each, GREEN, NOT GREEN or SKIPPED, with scrubbed evidence: (1) link cut for 3 minutes: the attempt goes on and ships; (2) link cut past the host's allowed silence: the attempt ends as host lost, the next one starts on the saved commit holding an uncommitted file written before the cut, and on return the old container is gone; (3) the lead's container killed: the Issue still closes done with that file. A cut is a file under the data directory that the link adapter honours, like the drill's stall files; boot removes it. The scratch Issue lands with `factory land`; a push to master ends in the out repo.
+  acceptance: |-
+    `factory slot run -- bun test scripts/test/host-drill.test.ts --bail` ends with 0 fail: DRY_RUN=1 prints three cases and calls no fake ssh, docker or hc; HOST=mini exits non-zero; a drill on a host that runs a lead not its own cuts no link and prints SKIPPED.
+  decided: |-
+    The drill never stops a herdr-core, on any machine, and reboots no host (this plan's). It runs only while its scratch lead is the one lead there (this plan's). Not scheduled weekly (this plan's).
+  not: |-
+    Running it on the live host (lh-switch-on). Fixing a red case.

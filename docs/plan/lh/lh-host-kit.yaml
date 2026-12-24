@@ -1,0 +1,16 @@
+title: "One script turns any blank Linux machine into a room for lead containers"
+needs:
+  - lh-switch-on
+facts:
+  why: |-
+    The room for lead containers exists only as the VPS's own script; a machine that joins needs the same walls and caps by its own size, and must be cheap to throw away and make again.
+  what: |-
+    vps scripts/factory-leads.sh (network, rules, slice, folders, trim; lh-vps-room), scripts/public-scan.ts:31 (rejects address literals), scripts/public-scan.allow.
+  change: |-
+    deploy/leads/host-kit.sh, run on the machine over ssh: the same network and drop rules with a boot unit, factoryleads.slice at half of the measured cores and memory with CPUWeight 20, the folders of the layout, the daily trim, the herdr-core installer and linger. A setting `share` (default 50 %) says how much of the machine leads may take; a machine of their own gets 90 %. Beside it deploy/leads/cloud-init.yaml makes a blank Ubuntu 24.04 machine ready for the script (docker, the ssh user and the mini's public key passed in at creation, no secret in the file), so a VM on a hypervisor and a rented server start from the same file. Nothing on a machine is unique but the account sign-in. Running it again changes nothing. It checks first for sudo without a password, docker and cgroup v2, and names what is missing without changing anything.
+  acceptance: |-
+    `bun test scripts/host-kit.test.ts --bail` passes with fake docker, iptables and systemctl: a fake 8-core 16 GiB machine gets CPUQuota=400% and MemoryMax=8G, five DOCKER-USER drops and one INPUT drop; a second run, and a run on a machine set up by the VPS script, add no rule; without docker it exits non-zero with nothing written. With share 90 the caps are 720% and about 14 GiB. A test parses cloud-init.yaml and finds docker, the user and no key or address. `bun scripts/public-scan.ts` exits 0.
+  decided: |-
+    This plan's: the script is ported into this repo with an allow line for the reserved ranges; the VPS takes this script too and its own copy goes (lh-vps-one-kit), so there is one recipe.
+  not: |-
+    The join verb (lh-join). macOS (lh-join-macos).

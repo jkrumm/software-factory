@@ -1,0 +1,18 @@
+title: "One command empties a machine of leads and steps, one gives it back"
+needs:
+  - lh-placement
+  - lh-slots
+  - lh-saves
+facts:
+  why: |-
+    A machine that is to be rebooted or switched off has no way to hand its work over: hc has no drain and the step list is a setting read at boot.
+  what: |-
+    apps/server/src/app/capacity-slots.ts places steps on hosts (touchSlot at :360); apps/server/src/app/capacity-queue.ts:19-39 is the drain of the queue, not of a host. apps/server/src/api/policy.ts needs a row per route and packages/contract/src/verb-docs-owner.ts an entry per verb. lh-placement and lh-go-on give the choice and the move.
+  change: |-
+    `factory host drain <host> --reason <text> [--wait <minutes>]` and `factory host return <host>`: routes, owner and orchestrator policy rows, verb docs, generated files, and a stored drain per host (migration) that survives a restart. A drained host gets no new lead and no new step. Each running lead is told to finish its turn; at the turn end, once saved, it ends with `moved_host` drain. A dormant one moves at once. With `--wait`, a turn still running after it is interrupted, saved and moved. Running steps finish.
+  acceptance: |-
+    `bun test apps/server/test/leads/host-drain.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts` passes: after drain, placement and a step grant skip the host; a working lead moves only after its stop event; with `--wait 1` and no stop it moves after the minute; a lead token calling drain gets 403; after return the host takes both again; both `--help` are under 2 KB.
+  decided: |-
+    This plan's: without `--wait` a turn takes as long as it takes. The host name is the positional argument. A moved Issue is not pinned: it may return to the host later.
+  not: |-
+    `factory host join|leave|list` (lh-join), the hosts table (lh-hosts-table), showing drains on the Factory page (lh-console).

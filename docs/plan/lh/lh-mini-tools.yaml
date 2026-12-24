@@ -1,0 +1,18 @@
+title: "A remote lead's gh, verify and other mini tools answer through its socket"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-review
+  - lh-land
+facts:
+  why: |-
+    Of 420 lead attempts of 18 to 24 December on the projects the VPS serves, 305 used a tool that works only on the mini: gh in 269, `make verify` in 92, `agw prose-gate` in 47, `agw hdx` or `agw otel` in 17, rollhook in 10. Without them a remote lead cannot read its CI run or prove its ship.
+  what: |-
+    The relay verb and route lh-review adds (`factory relay agw`), the request runner lh-land adds (runs a make target in the twin and streams it), the shims in the kit's bin/ (docs/plan/lh/plan.md "Layout"), apps/server/src/api/policy.ts:113, apps/cli/src/exit.ts.
+  change: |-
+    `factory relay <program> -- <argv>` takes a table of programs, one entry each with its allowed argument shapes, its working directory (the twin) and its time limit. gh: run view, list, watch and rerun; pr view, list, checks, diff, and edit of the attempt's own pull request; workflow run; api as GET under the lead's own repo. The server adds the repo itself and refuses another. agw also takes prose-gate (the text goes over stdin), hdx and otel reads. rollhook: its read verbs. `make verify` and the project's `verify-*` targets go to the request runner and run in the twin. One shim per program in the kit's bin/ keeps the program's own name, output, exit code and streaming. Every other program a lead commonly calls (docker, ssh, secrets-run, playwright-cli, shared-chrome, launchctl) and every refused argument answers one line: what it is, that it needs the mini, and the `factory lead to-mini` command line. Each such answer is counted by program on the attempt, so a read can say what is missing most.
+  acceptance: |-
+    `factory slot run -- bun test apps/server/test/leads/relay-programs.test.ts apps/cli/test/relay-programs.test.ts --bail` ends with 0 fail; with fake programs: `gh run watch` streams and returns the program's exit code; `gh api -X POST`, `gh api -f a=b`, `gh pr merge`, `gh auth token`, `gh pr edit` of another pull request, `-R` of another repo and any argument starting with `@` are refused with nothing run; `make verify` runs in the twin and its red exit code reaches the caller; `docker ps` exits non-zero, names to-mini and adds one to the attempt's count.
+  decided: |-
+    This plan's: an allow list per program, never a general shell on the mini; a new program is one table entry. No credential goes to the host: gh and the others run on the mini under its own login. Merging stays with `factory land`.
+  not: |-
+    The review relay itself (lh-review), landing and deploy (lh-land), declared steps with an image (lh-step-relay), a browser or docker inside a lead.

@@ -1,0 +1,18 @@
+title: "Leads on the VPS live in their own VM, if the trial says so"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-vm-trial
+  - lh-vps-one-kit
+facts:
+  why: |-
+    With a VM, production and leads share no kernel, and the same file makes the next machine.
+  what: |-
+    The verdict in the Report of lh-vm-trial; deploy/leads/vm.sh; `factory host join`, `drain`, `leave`; the vps disk budget row factory-leads (25 GiB).
+  change: |-
+    Verdict "container": change nothing, note it on the Issue and close it dropped. Verdict "VM": make the VM with a boot unit, join it, raise one Errand for the account sign-in with the printed command, wait for one shipped Issue there, move the lead limits from the VPS record to the VM record and remove the empty lead folders on the VPS. The VPS keeps its steps.
+  acceptance: |-
+    Verdict "VM": `factory read machines --format plain` shows the VM with the lead ceiling and the VPS with none, `factory lead check-room` on the VM exits 0, one Issue shipped from it is named, and the VM is back after `systemctl restart` of its unit. Verdict "container": the Issue is closed dropped with the Report linked.
+  decided: |-
+    This plan's: the rule in lh-vm-trial decides, nobody is asked again. The account is signed in there by the owner, never copied.
+  not: |-
+    The home server (lh-home-server). More than one VM on the VPS.

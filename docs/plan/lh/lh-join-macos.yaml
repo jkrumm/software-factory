@@ -1,0 +1,16 @@
+title: "A Mac joins for steps with the same verb, through runner mode"
+needs:
+  - lh-join
+facts:
+  why: |-
+    The owner's MacBook takes steps only and should join and leave like any machine.
+  what: |-
+    apps/server/src/adapters/remote/runner-mode.ts:12 reads runner-mode status; dotfiles scripts/runner-mode.sh:12 states status --json as a contract (schema 2); apps/server/src/kernel/step-hosts.ts stepRootOf gives runner-mode hosts their own root; the join verb is from lh-join.
+  change: |-
+    factory host join detects macOS over ssh, requires runner-mode status --json --probe to answer with schema 2, and records kind runner-mode with platforms linux/arm64 then linux/amd64 and the step projects given. It installs nothing and refuses lead limits. A missing runner-mode prints the dotfiles command that sets it up.
+  acceptance: |-
+    `bun test apps/cli/test/host-join.test.ts --bail` passes with a fake ssh: a Darwin machine answering schema 2 yields a record of kind runner-mode and no other remote command; with lead limits the call exits non-zero naming that a Mac takes steps only and records nothing; a machine without runner-mode exits non-zero with the setup command.
+  decided: |-
+    By the owner: the MacBook's VM takes steps only and no Claude login. This plan's: join never installs on a Mac.
+  not: |-
+    Leads on macOS, changes to runner mode itself.

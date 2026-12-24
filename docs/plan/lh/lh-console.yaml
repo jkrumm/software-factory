@@ -1,0 +1,16 @@
+title: "The Factory page shows leads and use per machine"
+needs:
+  - lh-host-leads
+facts:
+  why: |-
+    The owner's: the Factory page shows leads and use per machine.
+  what: |-
+    apps/console/src/components/capacity/machine-work.tsx:20 (WhoWorks, the card with one entry per machine); apps/console/src/lib/machines.ts:43; apps/server/src/read/machines.ts:81 (stepHostEntry), :160 (readMachines); packages/contract/src/read-models.ts:1469 (MachineEntry); tests/e2e/machines-fixture.ts.
+  change: |-
+    MachineEntry says for each machine the leads running on it and its ceiling (null: none stated, as for the mini), from the attempts' host column and the host's `leads` setting; where lh-host-leads already serves these fields, use them. In WhoWorks each machine's entry shows `<running> of <ceiling> leads` beside its CPU and memory, or `<running> leads` with no ceiling, and a machine that takes no lead shows no lead words. Counts only, never an Issue's title. The fixture gets one joined host with two leads.
+  acceptance: |-
+    `factory slot run -- bun test apps/server/test/read-models --bail` ends with 0 fail, with a case where two open attempts on host vps (ceiling 2) and one on the mini read as 2 of 2 and 1; `make shot SHOT_ROUTES=/factory` followed by `basalt-ui shot detect --out .shots/seeded` in apps/console and the basalt-design-reviewer leaves no P1 open on the Machines section at 390, 1024, 1280 and 1800.
+  decided: |-
+    Inside the existing Machines card, no new section and no new route (this plan's). Before the code, the lead follows apps/console/DESIGN.md.
+  not: |-
+    Drain and return buttons (the verbs are lh-drain's). The list of hosts and join (lh-join).

@@ -1,0 +1,14 @@
+title: "A step host entry can say it takes leads, and an attempt records its host"
+facts:
+  why: |-
+    Every later lead-host row needs to know which machine takes leads and where an attempt runs; today neither is stored.
+  what: |-
+    apps/server/src/app/planning-settings.ts:104-133 parses FACTORY_STEP_HOSTS as a strict object; apps/server/src/kernel/step-hosts.ts:8 StepHostConfig; apps/server/src/adapters/leads/store.ts:18 AttemptRow, :45 attemptOf, :194 attempt; apps/server/src/read/machines.ts:81 stepHostEntry, :160 readMachines, :231 redactMachines; packages/contract/src/read-models.ts:1469 MachineEntry; apps/server/src/domains/leads/ports.ts holds the attempt type.
+  change: |-
+    A host entry takes an optional leads object {atMost, projects, accounts, seats, silenceMinutes} (seats: a list of role names, absent means every seat; silenceMinutes default 20). A new expand migration adds a nullable host column to factory.lead_attempts (null: the mini); the attempt type carries it, nothing writes it yet. Constants for every name of docs/plan/lh/plan.md "Layout" go in apps/server/src/kernel/lead-layout.ts. A new port file apps/server/src/kernel/host-link.ts holds the types later rows build on: per host a link with `state()` ({up, since}), `run(argv, timeout)`, `copy(from, to, direction, timeout)`, `addForward(key, remoteSocket, localSocket)` and `dropForward(key)`, each a `Result`, and a fake for tests. MachineEntry gains leads: null without the object, else those values plus the Issues of the attempts on that host that are not gone; the read token sees no account id and no closed project name. docs/settings.md is regenerated; docs/operations.md says to remove leads from the setting before a rollback past this release.
+  acceptance: |-
+    `bun test apps/server/test/capacity/step-hosts.test.ts apps/server/test/read-models/machine-leads.test.ts --bail` passes with these cases: an entry {name: "vps", leads: {atMost: 2, projects: ["basalt-ui"], accounts: ["iu"]}} parses with silenceMinutes 20; atMost 0 starts and reads back 0, atMost 65 refuses the start; an entry without leads reads back leads: null; one live attempt stored with host "vps" is listed on that machine and a gone one is not. `bun scripts/settings-table.ts --check` exits 0.
+  decided: |-
+    This plan's: the port lands here, before its ssh adapter, so checkout, start and silence are built beside the link. Stage 1 extends the setting, no table; null and never the word mini in the column; atMost is 0 to 64, and 0 is the off switch: no new lead, the link stays for those running.
+  not: |-
+    Writing the column (lh-start, lh-placement). The link to the host (lh-link). The Console (lh-console). A table of hosts (lh-hosts-table).

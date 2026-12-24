@@ -1,0 +1,17 @@
+title: "Hosts are records in the database, read on every pass"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-switch-on
+facts:
+  why: |-
+    A machine can only join without a server restart if the host list is read while the server runs.
+  what: |-
+    The list is fixed at boot: apps/server/src/app/planning-settings.ts:134 stepHostsOf, apps/server/src/compose-planning.ts:179 (one probe each), apps/server/src/main.ts:538 (gauges) and :868 (reads), apps/server/src/app/capacity-slots.ts:241.
+  change: |-
+    A migration adds factory.hosts (name, ssh target, kind, platforms, slowdown, docker endpoint, step projects, leads object, removed_at). At boot an empty table is filled once from the setting; afterwards placement, probes, links, reads and gauges take the list from the table on each use, creating a probe and link for a new or changed record and closing those of a removed one.
+  acceptance: |-
+    `bun test apps/server/test/capacity/hosts-table.test.ts --bail` passes with fake probe and link: a setting with two hosts seeds two records; a second boot with a changed setting changes nothing; a record inserted while the server runs gets a probe and is offered a step on the next pass; removing it closes its link and offers it none; two records with one ssh target and docker endpoint are refused. `make issue-rows-check` exits 0.
+  decided: |-
+    This plan's: the table wins over the setting once it has a row; rows are marked removed, never deleted, since readings are keyed on the name; the mini gets no record here.
+  not: |-
+    Verbs that edit the table (lh-join), removing the setting (lh-steps-one-list), the mini as a record (lh-mini-record).

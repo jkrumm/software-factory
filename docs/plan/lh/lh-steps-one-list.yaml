@@ -1,0 +1,16 @@
+title: "Steps read the host table and the step host settings are retired"
+needs:
+  - lh-join
+facts:
+  why: |-
+    Two places naming hosts drift apart.
+  what: |-
+    apps/server/src/app/planning-settings.ts:37 and :134 read FACTORY_STEP_HOSTS, FACTORY_STEP_REMOTE_TARGET and FACTORY_STEP_REMOTE_PROJECTS. scripts/env-file.sh:25 lists them; a file with an unlisted key refuses the start (:71). scripts/lead-kit.ts takes hosts from the setting. apps/server/src/app/capacity-slots.ts:1208 names the setting in a refusal. docs/operations.md "Steps off the mini".
+  change: |-
+    The server no longer reads the three settings and the boot seed goes; lead-kit reads factory host list; refusals, project schema words, docs/settings.md and docs/operations.md name factory host join. env-file.sh accepts the three keys as retired, dropping the line with a warning. The runner-mode MacBook is a record of kind runner-mode like any other.
+  acceptance: |-
+    `bun test apps/server/test/capacity scripts/lead-kit.test.ts --parallel=4 --bail` passes, including: a start with FACTORY_STEP_HOSTS set and an empty table has no step host; a seeded record of kind runner-mode takes the same steps as before. A launcher test sources env-file.sh with that key and exits 0 with a warning. `rg -n "FACTORY_STEP_" apps/server/src` prints nothing.
+  decided: |-
+    This plan's: the keys stay accepted so no settings file blocks a deploy or a rollback; the table is checked against the setting on the live mini before this merges.
+  not: |-
+    The mini as a record (lh-mini-record).

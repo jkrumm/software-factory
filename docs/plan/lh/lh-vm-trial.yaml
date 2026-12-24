@@ -1,0 +1,19 @@
+title: "A lead machine is made, joined and thrown away as a VM on the VPS, and measured"
+kind: "chore"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-join
+  - {"row":"lh-widen","days":2}
+facts:
+  why: |-
+    The owner asked for a factory runner sandbox that can be scaled and dropped on one or many servers. Containers share the kernel with production; a VM has its own and can be replaced whole, but it costs memory and speed that nobody has measured there.
+  what: |-
+    deploy/leads/cloud-init.yaml and host-kit.sh (lh-host-kit), `factory host join` and `leave` (lh-join). The VPS has /dev/kvm (read 2026-12-24), 12 vCPU, 23 GB. Test figures for containers: ~/.local/state/plan/lead-hosts/test.md.
+  change: |-
+    deploy/leads/vm.sh makes, starts and deletes one VM from the Ubuntu cloud image with QEMU/KVM: 6 vCPU, up to 10 GiB with free pages given back, 40 GB sparse disk, lowest CPU weight, a network that reaches the internet and not production. Drain the leads on the VPS, make the VM, join it as vps-vm, run the same unit suite and the same four Issues' checks in a container on the VPS and in one in the VM, watch production latency for the hour, then leave and delete it. The Report has this table: suite seconds, install seconds, memory with four leads, production latency, minutes from nothing to joined; container against VM. Verdict by rule: "VM" if the suite takes at most 1.25 times as long, four leads fit in 10 GiB and production is not slower; else "container". Return the leads to the VPS.
+  acceptance: |-
+    The Report holds the table with both columns filled and the verdict the rule gives; `factory host list` no longer shows vps-vm; no VM process or disk image is left on the VPS; `bun test scripts/vm-script.test.ts --bail` passes with a fake qemu: create twice makes one VM and delete removes its disk.
+  decided: |-
+    The idea is the owner's (2026-12-24: "a kind of factory runner sandbox we can then scale and drop on one or many VPS"). This plan's: the size, the rule, and plain QEMU/KVM without Proxmox on the VPS, since Proxmox replaces a machine's system. If the VPS has no disk room for 40 GB sparse, use 25.
+  not: |-
+    Moving the leads for good (lh-vm-room). A VM per lead. Renting a server.

@@ -1,0 +1,20 @@
+title: "A remote lead reviews through the mini: agw is a shim over the lead's socket"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-remote-caller
+  - lh-cli-socket
+  - lh-checkout
+  - lh-lead-image
+facts:
+  why: |-
+    The review ledger stays on the mini and `factory land` checks coverage there. agw reads the repository on its own disk, and the lead container has no agw, no gateway and no claude-account.
+  what: |-
+    agent-workflows packages/host/src/review/prepare.ts:128 (prepare reads input.cwd on its disk and writes a job dir with a worktree in tree/; it needs no new option); agent-workflows packages/cli/src/args.ts:79-180 (the agw CLI reads files named by `@file` and by a JSON flag's path, on the machine it runs on); dotfiles skills/review/SKILL.md (prepare passes `--account "$(claude-account account)"`; submit reads the reply on stdin); apps/server/src/api/policy.ts:113 (the rows); apps/server/src/adapters/quality/review.ts:85 (the server asks covered on the mini's checkout).
+  change: |-
+    One verb, `factory relay <program> -- <argv>`, taking only agw here (lh-mini-tools adds programs), with one route for remote_lead (its policy row, verb-docs entry and help under 2 KB included). The server runs agw on the mini with cwd set to the attempt's twin, for review route|prepare|submit|dispose|status|covered|cancel and for web and research only. Before prepare and covered it fetches the lead's pushed branch into the twin. It replaces --cwd with the twin and --account with the attempt's account, and passes stdin. After prepare it returns the job dir without tree/ as an archive; the shim unpacks it, adds a detached worktree at head from the lead's clone and rewrites the mini paths in the answer, job.json and prompt.md. Two shims on the image's PATH: `agw` (pushes HEAD to the attempt's out repo, then relays) and `claude-account account` (prints the attempt's account).
+  acceptance: |-
+    `factory slot run -- bun test apps/server/test/leads/relay.test.ts apps/cli/test/relay.test.ts --bail` ends with 0 fail; with a fake agw: an argument starting with `@`, a `--input` flag, `--pr`, scope `uncommitted` and the group `vault` each exit non-zero with agw never run; a prepare answer unpacked in a temp dir names no path under the mini's job root; another Issue's caller cannot submit the job.
+  decided: |-
+    Committed ranges and --branch only: the twin sees pushed commits alone (this plan's). Every argument that agw would read as a local file is refused, since it would read the mini's disk (this plan's). Other agw verbs answer one line naming the mini until lh-mini-tools adds the reads (this plan's). No change in agent-workflows (this plan's).
+  not: |-
+    Landing (lh-land). The twin and the hub (lh-checkout). The image itself (lh-lead-image).

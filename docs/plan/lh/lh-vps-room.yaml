@@ -1,0 +1,16 @@
+title: "The VPS holds a walled, capped room for lead containers"
+repo: "vps"
+seat: {"role":"lead","moveUp":true}
+facts:
+  why: |-
+    Lead containers run beside production: they must not reach the host, the tailnet or the database, nor take more than half the machine, also after a reboot.
+  what: |-
+    Ubuntu 24.04, 12 vCPU, 24 GB (vps AGENTS.md). scripts/setup.sh:236 puts the user in the docker group. A slice name with a dash nests (scripts/setup-gh-runner.sh:150). Caps sum to 133 of a 133.5 GiB line (config/disk-budget.json, scripts/test_disk_budget.py, docs/disk.md). scripts/deploy-affected.awk maps a changed path to a deploy target. A hand-made network factory-leads exists from the test; its rules are lost at a reboot.
+  change: |-
+    scripts/factory-leads.sh (idempotent, run by a new make factory-leads target and by a boot unit after docker): docker network factory-leads with bridge br-leads and no inter-container traffic, DOCKER-USER drops to the private, carrier-grade NAT and link-local ranges, an INPUT drop from the bridge; slice factoryleads.slice with CPUQuota 600 %, MemoryMax 12 GiB and CPUWeight 20; folders ~/factory-leads/{hub,out,work,ref,accounts,kit,cache,sock,spool,projects}, accounts mode 0700; the official herdr-core installer and loginctl enable-linger. A daily trim removes a checkout no container mounts and idle 14 days, and package cache entries idle 14 days. The deploy map runs the target on a change. Disk: new row factory-leads 25 GiB (one checkout is 1.8 GB, so eight leads need about 20), factory-steps 30 to 20, clickstack-snapshots 10 to 0 (the owner had the last one deleted on 2026-12-24; docs/clickstack-upgrade.md says to copy a new one off the VPS and delete it there the same day), max_pct 75 to 78, docs table with it. The trim also covers ~/factory-leads/out and transcripts no attempt holds.
+  acceptance: |-
+    `make check` exits 0 and runs a new scripts/test_factory_leads.sh with fake docker, iptables and systemctl: on a faked 12-core 24 GiB host it expects five DOCKER-USER drops and one INPUT drop, CPUQuota=600% and MemoryMax=12G; a second run adds no rule; the trim keeps a mounted checkout 30 days old and removes an unmounted one of 15 days. After deploy `ssh vps "systemctl is-enabled factory-leads && systemctl show factoryleads.slice -p MemoryMax --value"` prints enabled and 12884901888.
+  decided: |-
+    This plan's: the slice name without a dash and the folder names are the contract for lh-start and lh-checkout; the trim is the backstop, prompt removal is lh-checkout's; the disk figures; herdr-core gets no unit of its own, the mini's redial starts it.
+  not: |-
+    The lead image (lh-lead-image), the account sign-in (the owner, at lh-switch-on), a generic installer for other machines (lh-join).

@@ -1,0 +1,17 @@
+title: "The server keeps one ssh link to each host that takes leads"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-host-leads
+facts:
+  why: |-
+    The server drives a lead host over ssh and must know whether the link is up and since when; today each probe and step opens its own ssh and nothing holds a forward.
+  what: |-
+    apps/server/src/adapters/remote/probe.ts:182 runs one-shot ssh; apps/cli/src/remote-step.ts:657 has the client-side options (ControlPath /tmp/factory-ssh-%C); apps/server/src/compose-planning.ts:179 wires one probe per host at boot; apps/server/src/adapters/intake/process.ts:18 helperEnv; apps/server/src/read/machines.ts:81 stepHostEntry. A unix socket forwarded with ssh -R through Tailscale SSH answered in 34 ms (test of 24 December 2026).
+  change: |-
+    A new adapter apps/server/src/adapters/remote/link.ts behind the port apps/server/src/kernel/host-link.ts (lh-host-leads): one per host entry with leads. It owns an ssh ControlMaster on its own short control path, reconnects with backoff (1 s doubling to 60 s), adds and drops a remote unix-socket forward by key, re-adds every wanted forward after a reconnect after removing the stale socket file on the host, runs a command and copies a directory in either direction each with a timeout, and reports {up, since}. Composed beside the probes; a stale master of an earlier server process is closed at boot; shutdown closes it. read machines shows leads.link.
+  acceptance: |-
+    `bun test apps/server/test/remote/link.test.ts --bail` passes against a fake ssh program that records its argv and can be killed: two forwards added, the master killed, both are re-added after exactly one socket removal each and since moves; a dropped forward is not re-added; with the fake failing every connect the retry delays read 1, 2, 4, 8, 16, 32, 60, 60 s on a fake clock; a command that hangs ends at its timeout with an error result; a local or control socket path over 100 bytes is refused with its length.
+  decided: |-
+    This plan's: its own control path, never the CLI's; the port returns a Result and is never called inside a transaction; up means the master answered a check within the last 15 s.
+  not: |-
+    What goes over a forward (lh-remote-caller), starting containers or linking herdr-core (lh-start), what a down link does to a lead (lh-silence), the step probe and step runs (unchanged).

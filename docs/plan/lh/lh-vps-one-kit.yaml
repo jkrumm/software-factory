@@ -1,0 +1,17 @@
+title: "The VPS uses the common lead room script and drops its own copy"
+repo: "vps"
+needs:
+  - lh-join
+facts:
+  why: |-
+    Two scripts that set up the same room drift apart, and the next machine would be built from one while the VPS runs the other.
+  what: |-
+    scripts/factory-leads.sh, scripts/test_factory_leads.sh, the make factory-leads target, the boot unit and its line in scripts/deploy-affected.awk (all from lh-vps-room); software-factory deploy/leads/host-kit.sh, which `factory host join` and a factory deploy run on the machine; config/disk-budget.json.
+  change: |-
+    Check on the VPS that host-kit.sh has run and that `factory lead check-room --host vps` is ok, then remove the script, its test, its target and its deploy line. The boot unit, network, slice and folders stay as host-kit.sh keeps them. The disk budget row stays, with software-factory as owner.
+  acceptance: |-
+    `make check` exits 0; `grep -rn factory-leads.sh scripts Makefile` prints nothing; after deploy `ssh vps "systemctl is-enabled factory-leads && systemctl show factoryleads.slice -p MemoryMax --value"` prints enabled and 12884901888, and `factory lead check-room --host vps` exits 0.
+  decided: |-
+    This plan's: the recipe lives in software-factory, because the factory installs and checks it on every machine.
+  not: |-
+    Changing caps or folders. The virtual machine (lh-vm-trial).

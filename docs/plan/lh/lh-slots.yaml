@@ -1,0 +1,19 @@
+title: "A remote lead's factory slot run runs in its container, charged to its host"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-remote-caller
+  - lh-cli-socket
+  - lh-host-leads
+facts:
+  why: |-
+    A remote lead's steps must neither take a place of the mini nor ssh anywhere. They need a line of their own: on 2026-12-24 five leads on the VPS without one used 1.8 cores each, and the CPU pressure figure was over 50 in 38 % of the samples.
+  what: |-
+    apps/server/src/app/capacity-slots.ts:360 (touchSlot; the mini's line is the rows on no step host, :457), :1376 and :1399 (recordStepStart, recordStepCost), :179 and :202 (greenStep, recordStepAnswer); apps/server/src/api/capacity.ts:620-726 (the slot routes); apps/cli/src/slot.ts:760-768 (a grant naming a host other than mini makes the CLI ssh there).
+  change: |-
+    A slot call from the remote_lead caller goes into a line of its attempt's host, never the mini's. It is granted by the same fit the server uses for a step it sends to that host (cores the step has needed, the host's fresh reading, its pressure and slowdown), counting the steps already sent there, within the half of the machine leads may use. The answer reads as a local grant (host mini, remote null), so the CLI runs the command where it stands, and pin, notOn, offMini and remote in the body are ignored. The row counts among that host's running steps in placement and in read machines. Start and cost reports of that caller are stored with the attempt's host, whatever the body says. Its green and answered calls record nothing and find nothing.
+  acceptance: |-
+    `factory slot run -- bun test apps/server/test/capacity/remote-lead-slots.test.ts --bail` ends with 0 fail; the test (fake hosts) proves: a remote lead on host vps is granted while the mini's slots are full; with the host's share in use a second one waits and is granted when the first ends; the answer carries no remote block; the mini's holder count is unchanged; its cost row carries vps although the body says mini; a green it reports is not served to any other caller.
+  decided: |-
+    The host's line uses the fit rule steps have today, no second rule (this plan's). A green from a lead container never counts elsewhere, since the container is not trusted (this plan's). `/slots/*` is open to remote_lead by lh-remote-caller.
+  not: |-
+    The listener, the caller class and its policy rows (lh-remote-caller). The host column (lh-host-leads). The table of hosts (lh-steps-one-list). A declared step with an image of its own (lh-step-relay).

@@ -1,0 +1,18 @@
+title: "A step with its own image runs elsewhere for a remote lead"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-land
+  - lh-slots
+facts:
+  why: |-
+    basalt-ui and free-planning-poker, the first two projects, declare browser and end-to-end steps with an image of their own. A lead container has no docker, so without this row such a step fails there and the lead lands unproven or moves to the mini.
+  what: |-
+    project.yaml `steps:` (`dockerfile`, `make`, `vars`, `carry`, `returns`, `remote`; packages/contract/src/project-file.ts), apps/cli/src/remote-step.ts:718 (worktreeTree) and :758 (snapshot: a commit of the worktree through a temporary index, with the step's `carry`), apps/cli/src/slot.ts:760-768 (what a grant makes the CLI do), basalt-ui Makefile:279 (a slot call with a free command line around a declared step), the request runner lh-land adds.
+  change: |-
+    In a remote lead, `factory slot run` for a declared step with a `dockerfile` or with `remote: false` does not run in the container. The CLI makes the snapshot remote-step.ts makes today, with the step's `carry`, pushes it to the attempt's out repo as `refs/factory/steps/<issue>-<attempt>` and posts a step request with the step's name and the values of its declared `vars`, never the typed command. The mini fetches it into a second twin kept for steps (installed from its lockfile), and runs `factory slot run` with `make <step.make>` there, so today's placement on the step hosts applies unchanged. It streams the output and returns the exit code and the files `returns` names, which the CLI writes into the worktree. Any other step runs in the container as lh-slots says.
+  acceptance: |-
+    `factory slot run -- bun test apps/server/test/leads/step-relay.test.ts apps/cli/test/step-relay.test.ts --bail` ends with 0 fail; with a fake slot runner: an uncommitted edit and a git-ignored file named in `carry` are in the tree the step sees; a typed command around a declared step runs `make <step.make>`; exit 3 and the output reach the caller unchanged; a returned file lands at its path and one outside the worktree is refused; a step name the default branch's project.yaml does not declare, and a variable it does not name are each refused with nothing run.
+  decided: |-
+    The step's command comes from project.yaml on the default branch, never from the request (this plan's). A second twin, so a step and a landing of one attempt do not wait for each other (this plan's). The step is charged where it runs, as any step (this plan's).
+  not: |-
+    Docker inside a lead container. New step placement rules. Steps without an image of their own (lh-slots).

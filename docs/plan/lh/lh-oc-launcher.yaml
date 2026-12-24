@@ -1,0 +1,17 @@
+title: "oc-lead runs where there is no door token, over a gateway address it is given"
+repo: "dotfiles"
+needs:
+  - lh-agent-bundle
+facts:
+  why: |-
+    An OpenCode lead on another machine must use the same launcher, agents and skills as on the mini, but the launcher reads a token file that exists only there.
+  what: |-
+    config or scripts source of ~/.local/bin/oc-lead (find it by its header line "oc-lead"), config/opencode/lead-tiers.json, docs/opencode.md "A factory lead", the rendered agents in ~/.config/opencode/agent, scripts/lead-bundle.sh (lh-agent-bundle).
+  change: |-
+    With OC_LEAD_GATEWAY set, oc-lead takes it as the gateway base, reads no token file and sends a placeholder key; without it nothing changes. scripts/lead-bundle.sh also writes `<out-dir>/opencode` with the launcher, lead-tiers.json, the rendered agents and the config OpenCode needs, taking only files git tracks or the render makes, and no token.
+  acceptance: |-
+    `make check` exits 0 and holds two new tests: oc-lead with OC_LEAD_GATEWAY and no token file execs a fake opencode with that base; without the variable and without a token file it exits 69 as today. `make lead-bundle-test` finds the launcher and the reviewer agent in the output and no file or string that holds a token.
+  decided: |-
+    This plan's: one launcher for both places; the token is added on the mini (lh-opencode).
+  not: |-
+    The gateway forward and the image (lh-opencode). Model or tier choices.

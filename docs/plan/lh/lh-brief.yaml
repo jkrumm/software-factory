@@ -1,0 +1,20 @@
+title: "A remote lead's brief says what differs on its host"
+lane: "spine"
+needs:
+  - lh-go-on
+  - lh-mini-tools
+  - lh-siblings
+  - lh-step-relay
+facts:
+  why: |-
+    The standing orders tell every lead to deploy from the main checkout and to push nothing before land; a lead in a container needs the few differences, or it burns turns on refused calls.
+  what: |-
+    apps/server/src/domains/leads/brief.ts:8 (STANDING_ORDERS, pinned byte for byte), :20 (order 5: land and deploy), :49 (BriefInput), :241 (buildBrief); apps/server/src/app/leads-start.ts:322 (where the brief is built).
+  change: |-
+    BriefInput gets the attempt's host. When it is set, buildBrief adds one section after `This Issue`, generated from the host: you run in a container on this machine; a push reaches the mini and nobody else; commit before /review; `factory land` and the deploy command run on the mini and stream back; a declared step with an image of its own runs elsewhere through the same `factory slot run`; there is no ssh, docker, browser, secrets-run, taskpolicy or lockf, and work that needs one moves to the mini with the verb lh-go-on added, named with its command line; agw offers review, web, research, prose-gate and the telemetry reads; gh, rollhook and `make verify` answer from the mini; the other public repos are readable at ~/SourceRoot, their changes are signals; the worktree is saved at every turn end. A go-on attempt's line about the saved commit comes from lh-go-on. A mini lead's brief is unchanged. One more line: a page is checked through a declared step or after `to-mini`.
+  acceptance: |-
+    `factory slot run -- bun test apps/server/test/leads --bail` ends with 0 fail; a new test proves a brief with a host holds the section with the host's name and the to-mini command, and a brief with none is byte for byte the brief of master.
+  decided: |-
+    One section after the orders; STANDING_ORDERS stays identical for every lead so the prompt cache still serves it (this plan's).
+  not: |-
+    Dotfiles skills and rules in the container (lh-agent-bundle).

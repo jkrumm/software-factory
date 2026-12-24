@@ -1,0 +1,14 @@
+title: "The CLI speaks to the factory over a unix socket, with no token"
+facts:
+  why: |-
+    A lead on another machine reaches the mini through a socket file, and the CLI can only open a TCP URL and wants a token.
+  what: |-
+    packages/client/src/transport.ts:58 (the request), apps/cli/src/operation.ts:519 (FACTORY_URL), apps/cli/src/credentials.ts (the token), apps/cli/src/slot.ts and apps/cli/src/deploy-lock.ts (calls of their own; deploy-lock returns early without a token), apps/cli/src/hook.ts:280 (takes FACTORY_SOCKET already).
+  change: |-
+    One endpoint helper that every call of the CLI uses: with FACTORY_API_SOCKET set, requests go over that unix socket, no token is read or sent, and nothing asks for one; without it, today's URL and token. The restart patience of the transport holds for the socket too.
+  acceptance: |-
+    `bun test apps/cli/test/api-socket.test.ts --bail` passes against a small server on a socket in a temp directory: with only FACTORY_API_SOCKET set, `issue show`, a slot call and a deploy-lock read exit 0 and carry no Authorization header; the socket gone for 2 s and back, the call succeeds; without the variable the requests are those of master.
+  decided: |-
+    This plan's: the socket wins over FACTORY_URL when both are set.
+  not: |-
+    The listener and what it allows (lh-remote-caller).

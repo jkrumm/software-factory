@@ -1,0 +1,18 @@
+title: "OpenCode leads run on a lead host like Claude Code ones"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-switch-on
+  - lh-oc-launcher
+facts:
+  why: |-
+    The owner wants both programs to work on a joined machine in the same way. An OpenCode lead needs the inference gateway, which answers only on the mini and with a token.
+  what: |-
+    apps/server/src/adapters/programs/opencode.ts (argv through one launcher, OC_LEAD_PLUGINS, one database per session, transcriptDirs), programs.ts (which program an attempt runs), apps/server/src/adapters/leads/opencode-export.ts, integrations/opencode (the lead plugin), scripts/lead-kit.ts, the per-attempt listener (lh-remote-caller), config/lead-parity.json.
+  change: |-
+    For an attempt whose program is OpenCode the mini opens a second socket beside the lead's own that passes requests to the local inference gateway: inference routes only, the token added on the mini, answers streamed. A small forwarder in the kit gives it a loopback address in the container, which OC_LEAD_GATEWAY names. The image gets opencode at the mini's version, the kit the plugin and the bundle's opencode part, and the session databases go in the saved projects folder, so transcripts and resume work. Placement takes such an attempt without asking for a Claude account on the host. The parity list gets its probes.
+  acceptance: |-
+    `factory slot run -- bun test apps/server/test/leads/opencode-remote.test.ts --bail` ends with 0 fail with a fake gateway: a streamed answer reaches the caller in pieces; a route outside inference gets 403; no env, argv or file on the host side holds the token; the socket closes with the attempt. `factory lead check-room --host vps` is ok with the OpenCode probes, and a Report names one Issue an OpenCode lead shipped from the VPS.
+  decided: |-
+    This plan's: after Claude Code leads carry real Issues, because no OpenCode lead has run since 8 December. The factory passes bytes through and calls no model itself.
+  not: |-
+    How many Issues go to OpenCode seats. The launcher (lh-oc-launcher).

@@ -1,0 +1,17 @@
+title: "A remote lead sleeps, wakes and survives a restart of the server or its host"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-start
+facts:
+  why: |-
+    A lead that waits for an answer is put to sleep and woken later; on another machine today's code would look for its processes on the mini and end it under its own command, or leave its container behind.
+  what: |-
+    apps/server/src/domains/leads/quiesce.ts:15 reads local processes; apps/server/src/app/leads-note.ts:348-360 revives; apps/server/src/app/leads-follow.ts:91-98 resumes a shell after a reboot; apps/server/src/adapters/hc/terminals.ts (quiesce, close); lh-start gives the container, its name and its mounts.
+  change: |-
+    Quiesce asks for the processes of the lead's container through the host link, and quiesce, close and every start remove the container by name first. A woken lead starts a new container on the same checkout with `--resume`. After a host reboot the shell its terminal came back as is resumed the same way once the link is up. After a server restart, the sockets and forwards of every live remote attempt reopen before its hook lines are read.
+  acceptance: |-
+    `bun test apps/server/test/leads/remote-wake.test.ts` passes with fake hc, ssh and docker: a container with a child process is not quiesced, one without is, and is gone after; an answer two hours later starts one container with `--resume` and the same checkout; a shell left after a reboot is resumed once; after a server restart two live attempts have two open sockets and two forwards, a finished one has none.
+  decided: |-
+    This plan's: a wake stays on the attempt's host while its link is up; lh-silence decides when it is not.
+  not: |-
+    The first start (lh-start). A cut link (lh-silence). A new attempt from the save (lh-go-on).

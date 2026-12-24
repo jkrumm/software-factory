@@ -1,0 +1,17 @@
+title: "A deploy puts the lead image and the factory bundle on every lead host"
+needs:
+  - lh-host-leads
+  - lh-agent-bundle
+facts:
+  why: |-
+    A remote lead needs an image with its tools and the CLI and agent files of the running release, and must keep its files while later releases deploy.
+  what: |-
+    apps/cli/src/remote-step.ts:68 stepDockerfile and :106 imageOf build factory-step:bun-<v>-r<n> from stdin, only once a step has run there; :318 and :191 put steps in a slice. scripts/deploy.sh:323 build_cli, :900 post_deploy_hook. apps/server/src/adapters/remote/trim.ts:142 removes images labelled factory.image=step, a label a child image inherits. apps/server/src/domains/capacity/remote.ts:74 ROOT_CAP_GIB 30.
+  change: |-
+    scripts/lead-kit.ts, started by deploy.sh after a healthy switch, for each host entry with leads: build the step image if absent, build factory-lead:<hash of its Dockerfile and versions> on it (label factory.image=lead; adds ripgrep, fd, tmux, less, openssh-client, python3, procps, unzip, xz, actionlint, lefthook, uv, poppler-utils, imagemagick, npm, Claude Code at the version the mini runs, a user with uid 1000), and copy ~/factory-leads/kit/<sha>/ with the CLI cross-compiled for the host platform and the agent bundle from the dotfiles checkout. It keeps the two newest kits and images and every one a container still mounts or runs. A failure warns and never fails the deploy. deploy/leads/login.sh signs one account in on the host. ROOT_CAP_GIB becomes 20. `bun scripts/lead-kit.ts --host <name>` does the same for a named step host that has no `leads` yet, so the image is there before leads are switched on.
+  acceptance: |-
+    `bun test scripts/lead-kit.test.ts --bail` passes with fake ssh, docker and rsync: a host without leads gets no call; a first run builds the step image then the lead image and copies one kit; after releases A, B, C with a running container mounting A, kits A, B and C remain, and A goes once it is gone; a failed build exits non-zero and leaves older kits. `DRY_RUN=1 make deploy` names the lead-kit step. On the mini, after `bun scripts/lead-kit.ts --host vps`, `ssh vps docker run --rm <the tag> sh -c "claude --version && actionlint -version"` exits 0.
+  decided: |-
+    This plan's: the image is rebuilt only when its content changes; no browser, gh, agw or herdr-core in it; kit retention follows live mounts, since several deploys pass in one lead's life; a skill change reaches leads at the next factory deploy.
+  not: |-
+    Starting a container (lh-start), the agw shim (lh-review), browser steps inside a lead (lh-slots), the network and slice (lh-vps-room).

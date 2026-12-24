@@ -1,0 +1,17 @@
+title: "A lead host has a clone to work in, and the mini has a twin of its branch"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-host-leads
+facts:
+  why: |-
+    The host holds no GitHub credential and the step host's bare repos hold snapshots with no branch, so a lead has nothing to clone. Review and landing run on the mini and need the lead's commits there.
+  what: |-
+    apps/server/src/adapters/git/worktrees.ts makes worktrees of local repos only (create fetches origin and cuts from its default branch; restore at :391-433 rebuilds from a local or pushed branch). apps/server/src/domains/leads/ports.ts:260-268 is the Worktrees port. apps/server/src/adapters/git/repos.ts is the trust boundary for a repo path. The port apps/server/src/kernel/host-link.ts (lh-host-leads) gives run and copy.
+  change: |-
+    A lead-checkout port and its ssh adapter. Per repo a bare hub on the host (`~/factory-leads/hub/<repo>.git`) that the mini fills by push: the default branch and the attempt's start commit. Per attempt a bare out repo (`out/<issue>-<attempt>.git`) borrowing the hub's objects by relative alternates, and a clone (`work/<issue>-<attempt>`) whose origin fetches from the hub and pushes to the out repo. Three calls on top: fetch (the attempt's branch from its out repo into the mini's repo), twin (a worktree on that branch, made on demand and moved to the fetched commit), remove (clone and out repo, only after the fetch holds every commit; else kept and said why). compose-leads.ts wires it. Pushes and fetches of an attempt's branch are forced (a rebase is no fast-forward), and no fetch moves the twin while a land or deploy request of the attempt runs. The twin is installed from its lockfile when it is made and when the lockfile changed.
+  acceptance: |-
+    `bun test apps/server/test/leads/remote-checkout.test.ts` passes (real git repos, a fake ssh that runs in a temp directory): a commit made and pushed in the clone is, after fetch, the head of `factory/7-1` in the mini repo and of the twin; a push from the clone leaves the hub's refs unchanged; remove with an unfetched commit keeps the clone and names why; after a fetch remove leaves neither directory. `git rev-parse origin/HEAD` in a fresh clone names the default branch's commit, and root node_modules is there after the first install.
+  decided: |-
+    This plan's: the lead pushes to an out repo of its own, not to the shared hub, and the hub is mounted read-only, so one lead cannot rewrite another's branch. The mini fetches only the attempt's own refs. A repo comes from the repos boundary, never from a host's answer. The adapter creates `out/` itself (lh-vps-room lists the other folders). Paths keep one layout on host and in the container (`/factory/...`) so alternates resolve on both. worktree_path of a remote attempt is the twin's path on the mini, since today's readers of it (apps/server/src/app/leads-finalize.ts:188, leads-note.ts:348, bump-replace.ts:61) use it there; the host path is derived from Issue and attempt. Names of folders, mounts, sockets and variables: docs/plan/lh/plan.md "Layout".
+  not: |-
+    Saves (lh-saves), mounts and the container (lh-start), pushing a rebased branch back (lh-land), trim of old hubs and caches (lh-vps-room).

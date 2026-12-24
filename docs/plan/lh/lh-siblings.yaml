@@ -1,0 +1,17 @@
+title: "A remote lead can read the other repos at the paths it knows"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-start
+facts:
+  why: |-
+    54 of 420 lead attempts of 18 to 24 December read another repo beside their own, mostly dotfiles, software-factory and the basalt libraries. In a container with one checkout those reads find nothing, and the lead guesses.
+  what: |-
+    The hubs and the clone lh-checkout makes; the container's argv and mounts lh-start builds (apps/server/src/adapters/programs/); docs/plan/lh/plan.md "Layout"; the project list of a host's `leads` entry; `factory project` reads name each repo.
+  change: |-
+    Per host one read-only checkout per public repo the factory knows, under `~/factory-leads/ref/<repo>`, from a hub the mini fills. The mini moves each to its default branch when that branch moved, at most every 10 minutes, and never while the link is down. lh-start mounts the folder read-only at `/home/lead/SourceRoot`, so `~/SourceRoot/<repo>` resolves. The image links the mini's home path to /home/lead (the kit passes the path, no tracked file names it), so absolute paths in rules and skills resolve too. A private repo is in no ref folder: a lead of an admitted private project has its own checkout beside the public ones, and leads of other projects never see it. A path that is missing on purpose holds a one-line README that says the repo stays on the mini and names `factory lead to-mini`. Add the ref row to the Layout table's constants.
+  acceptance: |-
+    `bun test apps/server/test/leads/siblings.test.ts --bail` passes with real git repos and a fake ssh: two public repos and one private one in the project list give two ref checkouts and one README; a commit on a default branch is in the ref after the next pass and a second pass within 10 minutes runs no git; the start argv holds the mount with `readonly`; a write from a container user fails.
+  decided: |-
+    This plan's: read-only, because a change to another repo is that repo's own Issue. Public repos only, read from the repo's visibility and refused when it cannot be read. The notes vault stays on the mini, so the 20 of 420 attempts that read it move to the mini or go without.
+  not: |-
+    Writing to another repo. Installed dependencies in a ref checkout. The lead's own checkout (lh-checkout).

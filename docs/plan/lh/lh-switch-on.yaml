@@ -1,0 +1,22 @@
+title: "Leads run on the VPS: light seats of two projects first, the drill, then 8"
+kind: "chore"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-drill
+  - lh-brief
+  - lh-parity
+  - lh-step-relay
+  - lh-drain
+facts:
+  why: |-
+    The mini is short of CPU and the VPS has room; every part is built and none of it has carried a real Issue.
+  what: |-
+    The setting FACTORY_STEP_HOSTS in the mini's ~/.config/factory/env (read at apps/server/src/app/planning-settings.ts:134-158; fixed at boot), `make deploy`, `make host-drill`, `factory read machines`, docs/operations.md.
+  change: |-
+    1. Run `bun scripts/lead-kit.ts --host vps`, then `factory lead check-room --host vps`: every probe ok, else stop; the account iu is signed in there since 2026-12-24 (by the owner): check it with `claude auth status` in the lead image, and only if it has expired raise an Errand for him. 2. Give the VPS entry `leads: {atMost: 2, projects: [factory-gameday], accounts: [iu], silenceMinutes: 20}` and deploy. 3. Run the drill; stop unless all three cases are GREEN. 4. Replace factory-gameday with basalt-ui and free-planning-poker and set `seats: ["light"]`, deploy, and watch four real light Issues ship from the VPS; then take `seats` off and watch two of the lead seat ship. 5. Measure the disk one checkout of each takes; set atMost 8, or the highest number that keeps the VPS under 78 % disk with 10 GiB free, and say which. 6. With four leads running for an hour, measure the kill numbers: mini ssh, tunnel and hc together over 0.2 cores; all leads together over 10 GiB; visible production latency. Any one met: atMost 0, `factory host drain`, and a signal with the figures. Write in operations.md how leads are set and switched off.
+  acceptance: |-
+    `factory read machines --format plain` shows the VPS with a lead ceiling of 8, or the lower one step 5 gives; a Report holds the three drill lines, six Issue numbers shipped by leads on the VPS, how many attempts moved to the mini and for what, and the three kill numbers, each inside its limit; `make verify` on each of the two projects exits 0.
+  decided: |-
+    The owner's: leads run beside production in capped containers; account iu, signed in by him, never a copied credential. First projects basalt-ui and free-planning-poker, 2 then 8 (this plan's). Light seats first: 12 % of their attempts in six days needed something only the mini has, against 24 % on the lead seat (this plan's).
+  not: |-
+    The other projects (lh-widen). The 48 hour figure (lh-read-48h). Never a copied credential, never headless claude.

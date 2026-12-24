@@ -1,0 +1,18 @@
+title: "Admission chooses the machine a lead starts on"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-start
+  - lh-go-on
+facts:
+  why: |-
+    Admission reads the mini's load, memory, disk and lead aim for every Issue, so a lead for another machine would be held by the mini's own limits and never be sent elsewhere.
+  what: |-
+    apps/server/src/app/capacity-admit.ts:601-673 (verdictFor; its `hostless` form drops the host rules at :671-673), :654 (lead aim counts every claim), :768-810 (admitOne assigns account and repo, no host), :1252 and :1274 (account moves). apps/server/src/adapters/remote/probe.ts:162 takes the samples; apps/server/src/domains/capacity/remote.ts:353 judges them for steps.
+  change: |-
+    A pure placement rule and its use in admitOne; the chosen host is stored on the attempt. Hard filters: the host takes leads, its link is up, the project is on its list and is no work project, the seat is on its list where it has one, the account is signed in there and open, the lane is not Apple, the Issue is not pinned to the mini. Then room on a sample at most 60 s old: under atMost, 6 GB memory available, no production pressure. A passing host is always taken before the mini, whose room is kept for work that can run nowhere else; with none passing the mini's own verdict decides as today. A lead on another host is judged without the mini's host rules and does not count toward the mini's lead aim. An account move for a remote lead stays within the host's accounts. No new lead goes to a host over 78 % disk or under 10 GiB free. An Issue with a handed-over landing, or whose last attempt left a kept worktree on the mini, stays on the mini. A walled lead with no open account on its host ends with `moved_host` account and goes on elsewhere.
+  acceptance: |-
+    `bun test apps/server/test/capacity/lead-placement.test.ts` passes, one case per filter and per room rule: a free host is taken both when the mini is over its load ceiling and when it is idle; a work project, an unlisted project, a pinned Issue, a down link, a full disk and a full host each stay local or wait; with no host entry that takes leads the queue answers as before.
+  decided: |-
+    This plan's: the thresholds above. A work project never leaves the mini, whatever a host lists. A private repo leaves the mini only where the owner named it; the host's project list holds that.
+  not: |-
+    Step placement (lh-slots, lh-steps-one-list), drain (lh-drain), the Factory page (lh-console).

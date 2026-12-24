@@ -1,0 +1,19 @@
+title: "A machine gets leads only when everything a lead uses answers there"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-mini-tools
+  - lh-siblings
+  - lh-saves
+facts:
+  why: |-
+    A lead must work the same on every machine. The four-lead test of 24 December found missing tools, a missing origin ref, open dialogs and missing global rules one by one, each after a lead had tripped on it.
+  what: |-
+    scripts/lead-kit.ts (lh-lead-image) puts image and kit on a host after every deploy; the relay table (lh-mini-tools); the ref folder (lh-siblings); the agent bundle (lh-agent-bundle); lead-placement in apps/server/src/app/capacity-admit.ts (lh-placement).
+  change: |-
+    One list in the repo, `config/lead-parity.json`: each command, file, skill, agent, rule and hook a lead relies on, with a cheap probe and the expected exit code or text. `factory lead check-room` runs it inside a container started exactly as a lead's, without Claude: every tool answers, `~/SourceRoot` holds the ref repos, a hook line reaches the mini, a relayed `gh run list` and `agw review status` answer, a file saved goes to the mini and back, the global rules and settings are linked, the account is signed in (`claude auth status`), production addresses do not answer. It prints one line per probe. lead-kit.ts runs it after every image or kit change; the result is kept per host and kit, and the placement rule takes no new lead for a host whose newest kit is red or unchecked. A red host is one health line that names the first failed probe. A test compares the list with the relay table and the bundle's contents, so a new skill or tool without a probe fails the check.
+  acceptance: |-
+    `factory slot run -- bun test apps/server/test/leads/parity.test.ts apps/cli/test/check-room.test.ts --bail` ends with 0 fail: a missing tool, an unlinked rule and a reachable private address each make the host red and name the probe; a red or unchecked host gets no lead and its running leads stay; a relay entry with no probe fails the test. On the mini `factory lead check-room --host vps` prints every probe ok and exits 0.
+  decided: |-
+    This plan's: the same image, kit and check on every machine is what makes a machine replaceable; there is no per-machine setup by hand beyond the account sign-in.
+  not: |-
+    Installing a machine (lh-host-kit, lh-join). Fixing what a red probe names. The OpenCode probes (lh-opencode adds them).

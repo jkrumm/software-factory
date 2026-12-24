@@ -1,0 +1,18 @@
+title: "Docs say how lead hosts work and how a machine joins"
+needs:
+  - lh-mini-record
+  - lh-join-macos
+  - lh-vm-room
+facts:
+  why: |-
+    Each build row moved its own lines; nobody has written the whole: what a joined machine holds, what it cannot reach and how one joins and leaves.
+  what: |-
+    docs/architecture.md:163 (Capacity and leads) and :396 (Perimeter; the document budget is 60 KiB, project.yaml), docs/capacity-and-leads.md, docs/operations.md:258 (Steps off the mini), docs/decisions.md (the last entry is NL92, :935), docs/language.md, AGENTS.md (the trust boundary).
+  change: |-
+    architecture.md: one short part on lead hosts (coordinator, socket per lead, hub and twin, saves, silence, what stays on the mini) pointing to capacity-and-leads.md for the detail. operations.md: `Join a machine` with join, leave, list, drain and return, the account sign-in and the drill, and `Make a machine again`: cloud-init, join, sign in. One table says where each kind of secret lives: the Claude sign-in on the machine, everything else on the mini. decisions.md: one entry under the next free number with why there is no resident program on a joined machine, why landings stay on the mini and why no token lies on a host. Remove every line that still says leads run on the mini only. No host address or private repo name.
+  acceptance: |-
+    `make docs-check` exits 0; `grep -c 'Join a machine' docs/operations.md` prints at least 1; `bun scripts/public-scan.ts` exits 0; every verb in the new section answers `--help` with exit 0.
+  decided: |-
+    One decision entry for the whole plan, not one per row (this plan's).
+  not: |-
+    The guide site and README pictures: file a signal where they are now wrong.

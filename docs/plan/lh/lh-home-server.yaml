@@ -1,0 +1,17 @@
+title: "The home server joins and takes the leads off the VPS"
+needs:
+  - lh-join
+gates: [{"owner":"Is the home server up, with ssh and sudo from the mini, and should it take the leads?","answers":[{"answer":"join it","does":"the home server joins, takes leads and the VPS is drained of leads"},{"answer":"not now","does":"nothing changes, leads stay on the VPS and the row closes dropped"}],"default":"not now","by":"2027-02-01"}]
+facts:
+  why: |-
+    Leads beside production were the first step; a machine of their own takes that load off the VPS.
+  what: |-
+    factory host join and list (lh-join), factory host drain (lh-drain). Accounts are signed in by the owner with the command join prints. No code.
+  change: |-
+    What joins is a virtual machine on it, made from deploy/leads/cloud-init.yaml, not the bare host, so other things can live beside it. Join it with the lead projects and accounts the VPS record has and the limit the machine has room for. Once the sign-in is done and one lead has closed an Issue there, drain the VPS of leads and take its lead limits off its record; its steps stay.
+  acceptance: |-
+    `factory host list --format json` shows the home server with lead limits and the VPS without, and `factory read machines --format json` shows at least one Issue under the home server leads and none under the VPS.
+  decided: |-
+    This plan's: the VPS keeps its steps; if the sign-in is missing, raise one Errand with the printed command and wait.
+  not: |-
+    Changes to code, the VPS network or slice, renting a machine.

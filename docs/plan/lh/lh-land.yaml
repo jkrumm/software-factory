@@ -1,0 +1,20 @@
+title: "A remote lead lands and deploys by a request the mini runs in the twin"
+lane: "spine"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-remote-caller
+  - lh-cli-socket
+  - lh-checkout
+facts:
+  why: |-
+    All landings run on the mini: it holds GitHub, the review ledger, the merge line's lock files and the deploy checkouts. A lead host holds no GitHub credential.
+  what: |-
+    apps/cli/src/land.ts:3451 (landVerb writes `--log` and ends it with rc=N), :3533 (land), :1278 (handover to a light session); apps/cli/src/deploy-lock.ts:314 (deployLockVerb); apps/server/src/api/policy.ts:113; apps/server/src/adapters/hc/terminals.ts:264 (starts agents only today).
+  change: |-
+    In a remote lead `factory land <flags>` pushes the branch to the attempt's out repo and posts a land request; the mini runs `factory land` with the same flags in the twin, in a herdr-core terminal, so a server restart does not end it. The CLI streams the log, writes it to --log and exits with the same code. A conflict or red reaches the lead as the exact output. After every end of a land, a conflict or red included, the mini writes the twin's branch to the out repo and the hub and the default branch to the hub, and the CLI moves the lead's checkout to them. `factory deploy-lock ... deploy` there posts a deploy request: the mini runs the project's `make deploy` from its main checkout under the deploy lock. The server builds both command lines itself; only land's own flags come from the body. One request per attempt and kind runs at a time; a repeat attaches to it.
+  acceptance: |-
+    `factory slot run -- bun test apps/server/test/leads/lead-requests.test.ts apps/cli/test/land-remote.test.ts --bail` ends with 0 fail; with fake hc and git: exit 7 and the output of a red land reach the caller byte for byte and its log ends `rc=7`; a second request while one runs starts nothing; a body naming another repo, command or directory is refused; no handover is made.
+  decided: |-
+    The land's local steps (install, a check after a conflict) run the branch's code on the mini as a mini lead's tree does, so only admitted projects run remote leads (this plan's). The terminal gets the agent token only (this plan's). No handover to a light session (this plan's). The request is kept as files under the data directory, no migration (this plan's).
+  not: |-
+    A Postgres merge line. The hub and twin (lh-checkout). Errand checks or commands, which a remote lead never gets.

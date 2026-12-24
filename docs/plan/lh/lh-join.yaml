@@ -1,0 +1,20 @@
+title: "factory host join, leave and list add a Linux machine without a restart"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-hosts-table
+  - lh-drain
+  - lh-lead-image
+  - lh-host-kit
+facts:
+  why: |-
+    Adding a machine today is a settings edit, a server restart and hand work on the machine.
+  what: |-
+    The VPS kit is vps scripts/factory-leads.sh (lh-vps-room). apps/server/src/api/policy.ts refuses a route with no row; verb docs are in packages/contract/src/verb-docs-owner.ts; apps/cli/scripts/generate.ts writes the verbs. scripts/public-scan.ts:31 rejects address literals. hc machine add links a core; hc machine ls is empty today.
+  change: |-
+    factory host join <name> --target <ssh> with step projects and optional lead limits; factory host leave <name>; factory host list. Join runs from the mini over ssh, installs deploy/leads/host-kit.sh, pushes the kit through lead-kit.ts, links the core with hc machine add, records the host, then runs `factory lead check-room`; the host takes no lead until every probe is ok; it prints the sign-in command for each account with no login. Leave refuses while a lead or step runs there, naming factory host drain, then unlinks and marks the record removed. Both are idempotent. A deploy that changed host-kit.sh runs it again on every joined Linux machine, so no machine drifts. Owner and orchestrator only; list is readable by leads too.
+  acceptance: |-
+    `bun test apps/cli/test/host-join.test.ts apps/server/test/hosts-api.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts apps/cli/test/help.test.ts --bail` passes with fake ssh, docker and hc: a second join makes no change and adds one record in all; a failed kit install records nothing; leave with a running lead exits non-zero and names drain; an agent token gets 403 on join. `bun scripts/public-scan.ts` exits 0.
+  decided: |-
+    This plan's: join needs sudo without a password on the machine and says so when it is missing.
+  not: |-
+    drain and return (lh-drain), macOS (lh-join-macos), copying any credential.

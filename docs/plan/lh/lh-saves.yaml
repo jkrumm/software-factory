@@ -1,0 +1,18 @@
+title: "Every turn end of a remote lead leaves its work and transcript on the mini"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-start
+  - lh-go-on
+facts:
+  why: |-
+    A machine that leaves must lose at most the turn it was in, and the server reads transcripts and hook lines only from the mini's own disk.
+  what: |-
+    apps/cli/src/hook.ts:264 (runHook), :280 (socket), :293 (spool dir), :25 (300 ms post budget). apps/server/src/compose-leads.ts:217 replays one local spool dir. apps/server/src/adapters/leads/transcripts.ts:111 and :233 accept a transcript only under an account's projects dir, so a container path blinds API-error detection, last words and context size. Today uncommitted work of a lost lead has no copy anywhere.
+  change: |-
+    At a turn end a second Stop entry of the hooks (integrations/claude-code/hooks.json, its own 60 s limit; the first has 5 s) commits the whole worktree (uncommitted and untracked, not ignored) as apps/cli/src/remote-step.ts:758 snapshot does onto `refs/factory/saves/<issue>-<attempt>`, without touching branch or index, pushes it to the out repo with --no-verify and posts a `saved` line. On that line the mini fetches the ref and copies the session's transcript to a mirror directory that the transcript readers accept, and stores the mini path on the event. A save or spool line that could not be sent waits on the host and is collected when the link returns, filtered to the attempt's session. A remote attempt that goes on from an earlier one starts from its save, as lh-go-on does on the mini. Before a ship or hand-over from an attempt socket is handled, the mini fetches the branch. Finalize (apps/server/src/app/leads-finalize.ts:183) removes the host checkout, the out repo, both twins and the attempt's save and step refs after the last fetch.
+  acceptance: |-
+    `bun test apps/server/test/leads/remote-save.test.ts` passes: after a stop in a clone with one staged, one unstaged, one untracked and one ignored file, the ref on the mini holds the first three with those contents and not the fourth, and `git status --porcelain` and HEAD are unchanged; with the link down the line and ref arrive after it returns, once; lastWords of the mirrored transcript equals the fixture's last assistant text.
+  decided: |-
+    This plan's: the ref name holds the Issue too, since attempt numbers repeat across Issues. A failed save never fails or holds the turn (the hook exits 0) and is retried at the next turn end. The mirror is `<data dir>/remote-transcripts/<issue>-<attempt>/` and is archived like any transcript.
+  not: |-
+    The move itself and starting from a save on the mini (lh-go-on), deciding a host is lost (lh-silence), review of the pushed branch (lh-review).

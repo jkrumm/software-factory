@@ -1,0 +1,15 @@
+title: "One script writes the agent files a lead container mounts"
+repo: "dotfiles"
+facts:
+  why: |-
+    A lead on another machine needs the same hooks, skills, agents, rules and settings as one on the mini, without secrets, mini paths or hooks that need the mini.
+  what: |-
+    Makefile:1377-1397 links rules, agents and output styles, :1654 the skills, :1687 _render-settings merges config/settings.template.json with the factory checkout integrations/claude-code/hooks.json. The template names hooks by ~/.claude/hooks/ plus claude-appearance.sh and statusline.sh. hooks/machine-role.ts reads the mini secrets backend, hooks/hc-session-label.ts calls hc, hooks/hermes-notify.ts calls secrets-run. No hook, skill or setting calls taskpolicy or lockf.
+  change: |-
+    scripts/lead-bundle.sh <out-dir> --factory <checkout> writes <out-dir>/claude with hooks (no tests), skills, agents, rules, output-styles, CLAUDE.md and settings.json, taking only files git tracks, and a link-account script that links them into a given CLAUDE_CONFIG_DIR. voice.md of the notes vault is not in it, since the vault stays on the mini. settings.json is the template plus the factory hooks, without the entries for machine-role, hc-session-label, hermes-notify, claude-appearance and the status line. A missing input is an error.
+  acceptance: |-
+    `make lead-bundle-test` exits 0 (part of make check): on a fixture tree with an untracked file in skills and a test file in hooks, neither is in the output; settings.json parses, names bash-guard.ts and the command factory hook stop, and no string in it contains hermes-notify, machine-role, hc-session-label, claude-appearance or statusline; link-account into an empty dir makes settings.json, hooks and skills resolve; a missing --factory checkout exits non-zero and writes nothing. CLAUDE.md and rules/attribution.md are in the output and link-account links both: in the test of 2026-12-24 leads without them wrote AI attribution into commits.
+  decided: |-
+    This plan's: the bundle is mounted at the container user's ~/.claude; dropped entries are a list in the script; the bundle is rebuilt whole each time. Names of folders, mounts, sockets and variables: docs/plan/lh/plan.md "Layout".
+  not: |-
+    Copying it to a host (lh-lead-image), account credentials and project trust (lh-start), the lead brief (lh-brief).

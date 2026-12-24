@@ -1,0 +1,18 @@
+title: "An ended remote lead goes on in a new attempt from its saved work, and a lead can ask for the mini"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-remote-caller
+  - lh-checkout
+facts:
+  why: |-
+    A new attempt cuts a new branch from the base, so a lead that is lost, drained or needs the mini would start over, and each loss counts toward the two restarts before a stall.
+  what: |-
+    apps/server/src/app/leads-start.ts:165 and :290 cut the new branch; :91 and :172 (carried) reuse an earlier tree only for a handed-over landing; :178 only mentions a kept tree. apps/server/src/domains/work/table.ts:174-184 (lead_gone, restarts), :649 (moved_up, an end that requeues), events.ts:108 and :230. apps/server/src/app/leads-finalize.ts:81 closes an attempt.
+  change: |-
+    An event `moved_host` (attempt, why: drain, host_lost or to_mini, detail) that ends the attempt and queues the Issue without counting a restart; to_mini pins the Issue to the mini (a folded column, migration). The next attempt after any end of an attempt that has a save or a pushed branch (moved_host, lead_gone, moved_up) goes on from it; only moved_host leaves restarts alone. Its worktree on the mini has HEAD at the old branch's tip with the saved changes uncommitted on top, and its brief says where they came from and why. A handed-over landing that moves does the same. The verb `factory lead to-mini <issue> --attempt N --reason <text>` records it: route, policy row (remote_lead and agent), verb doc, generated files.
+  acceptance: |-
+    `bun test apps/server/test/leads/go-on.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts` passes: after to-mini on attempt 1 the Issue is queued, pinned `mini`, restarts 0; attempt 2's tree holds the saved untracked file uncommitted and HEAD equals attempt 1's branch tip; the same after lead_gone and after moved_up; with no save it starts at that tip; a replay rebuilds the pinned column; `factory lead to-mini --help` is under 2 KB.
+  decided: |-
+    This plan's: a save is the ref `refs/factory/saves/<issue>-<attempt>` in the mini's repo, one commit on the branch's tip (lh-saves writes it; the test here makes one by hand). The third move of an Issue for host_lost pins it to the mini. A waiting Issue whose host is gone moves when it is woken. The same Claude session is not resumed on another machine. The verb is `lead to-mini` beside `lead get`.
+  not: |-
+    Starting a remote attempt from a save (lh-saves). Deciding that a host is lost (lh-silence), drain (lh-drain), host choice (lh-placement).

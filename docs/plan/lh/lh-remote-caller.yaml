@@ -1,0 +1,15 @@
+title: "A lead on another machine calls the mini over its own socket, and only for its own Issue"
+seat: {"role":"lead","moveUp":true}
+facts:
+  why: |-
+    An agent token reaches a mini shell (an Errand `check` runs as `sh -c`) and is scoped to no Issue. A lead on a shared host must hold no token and reach only its own work.
+  what: |-
+    apps/server/src/api/policy.ts:57 (callers), :80 (LEAD), :107-109 (Errand raise and check), :126 (POST /signals), :237 (/projects/sync). apps/server/src/api/auth.ts:125-130 resolves a caller from the bearer alone. Handlers that treat a lead specially test `callerOf === 'agent'`: apps/server/src/api/issues.ts:623 and :741, api/checkpoints.ts:797 and :906, api/marks-verbs.ts:75. apps/server/src/adapters/socket/listener.ts serves hooks only, unauthenticated.
+  change: |-
+    A caller class `remote_lead` with its own allow list in policy.ts, and a unix listener the server can open and close per attempt (mode 0600, short path) that serves those routes and the two hook routes. Which socket a call arrives on names the attempt; a presented token is ignored. Allowed: the lead verbs on its own Issue, and its Decisions, Errands, artifacts and marks; reads of its own Issue, project, plan and chain; signal filing in words only, for any project the factory knows but a work project; the test-slot and merge-window routes. Every handler that asks for a lead answers yes for remote_lead. Hook lines and stop checks for another session are refused.
+  acceptance: |-
+    `bun test apps/server/test/remote-lead.test.ts` passes and holds: walking the OpenAPI routes, every route outside the list written in the test answers 403 on the socket; the socket of Issue 10 closing Issue 11 gets 403; an Errand request with `check` or `command` gets 403; `POST /v1/errands/:id/check`, `POST /projects/sync` and a signal for a work project get 403, and a signal for another public project is taken; a hook line of another session gets 403.
+  decided: |-
+    This plan's: the class is a separate allow list, so no TCP token maps to it and the generated verb callers do not change. A remote lead files signals as a mini lead does: 79 of 201 signals leads filed in six days named another repo, and a lead that may land code gains nothing from words that triage judges first. It sends no session notes and notes no other Issue. The API stays loopback only.
+  not: |-
+    The ssh forward (lh-link), starting a lead (lh-start), slot behaviour (lh-slots). The review relay and landing routes are added to the list by lh-review and lh-land. The CLI side (lh-cli-socket).

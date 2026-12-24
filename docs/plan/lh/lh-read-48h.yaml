@@ -1,0 +1,18 @@
+title: "Read what 48 hours of leads on the VPS did"
+kind: "chore"
+measures: "Closed Issues an hour over 48 h with 8 leads on the VPS against the 48 h before switch-on; mini cores saved and GiB used per lead"
+needs:
+  - {"row":"lh-widen","days":2}
+facts:
+  why: |-
+    The target is four more closed Issues an hour with 8 leads on the VPS; the figure says whether the VPS keeps 8, takes more or gives them up.
+  what: |-
+    `factory read throughput`, `factory read machines`, `factory read machine-use`, the lead samples by host, the Report of lh-switch-on.
+  change: |-
+    State the 48 hours after lh-widen closed and the 48 hours before the first VPS lead, with dates. For each: closed Issues an hour, attempts by host, lost and gone-on attempts by host, landings from remote leads that were refused. State mini cores saved and peak GiB per VPS lead, and any production latency change. Count the attempts that moved to the mini by the program or repo they lacked, per seat, and file one signal for the most frequent. Say whether more than 8 would fit. Fewer than 4 more closed Issues an hour, or another kill number of plan.md met, sets atMost 0 and files a signal; a gap becomes a signal or a plan row.
+  acceptance: |-
+    A Report names both windows, each figure with its value and the read that gave it, and one of three verdicts: raise the cap with the number, hold at 8 with the reason, or switched off.
+  decided: |-
+    Target: 4 more closed Issues an hour (this plan's). If attempts by host show the VPS never held 8 leads for most of the window, the Report says so and names what bound.
+  not: |-
+    No change to the code of what shipped.
