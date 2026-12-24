@@ -352,7 +352,7 @@ describe("the step host's bare repositories", () => {
     expect(result.code).toBe(0)
     expect(packs(bare)).toBe(1)
     expect(bytes(bare)).toBeLessThan(before)
-    expect(result.out).toContain('trim: removed 24 packs of big.git')
+    expect(result.out).toContain('trim: removed garbage from big.git: 25 to 1 packs')
   })
 
   test('keeps a snapshot pushed within the day', () => {
