@@ -330,6 +330,9 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   (`step_costs.phases`, `StepPhases` in the contract): snapshot, host made ready, push, checkout of the slot's copy (and
   whether it was new, cleared for another platform or kept), the volumes' setup (only on a host with `volumes`), install, the step's container, results read back.
   `factory read capacity-loop` shows each host's median overhead against the same step's mini run and the parts by total.
+  The line `the worktree reached the step host in N s` names what N was made of: the image build or host setup, and the push
+  with its size. A repo's first push to a host sends its whole history (dotfiles: 55 MiB, minutes on a slow link); later
+  ones send what the host lacks (median under 1 s).
 - **The box agent** (`apps/cli/src/box/`, shapes `Box*` in the contract): `host.ts` starts and reuses a box
   and `agent.ts` is one
   process in a container that outlives a step, needing bun and git; bundled to one file, `agent.js serve <worktree> <state>

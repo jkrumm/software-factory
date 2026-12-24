@@ -12,6 +12,9 @@ describe('a step in a warm box', () => {
     expect(first.run).toMatchObject({ exitCode: 3, hostFailed: false, started: true })
     expect(first.run.output).toEqual(['one', '2 dumb'])
     expect(first.run.phases).toMatchObject({ box: 'started' })
+    expect(first.said).toMatch(
+      /reached the step host in [\d.]+ s \(a box started, host setup [\d.]+ s, push of [\d.]+ (bytes|KiB) [\d.]+ s\)/,
+    )
     expect(existsSync(join(first.junitDir, 'r.xml'))).toBe(true)
 
     write('a.txt', 'two\n')
@@ -22,6 +25,7 @@ describe('a step in a warm box', () => {
     )
     expect(second.run).toMatchObject({ exitCode: 0, copied: ['made.txt'] })
     expect(second.run.phases).toMatchObject({ box: 'reused' })
+    expect(second.said).toContain('(a warm box, push of ')
     expect(second.run.output).toEqual(['two', 'new', git(worktree, 'rev-parse', 'HEAD')])
 
     // what a run wrote came back, and is gone for the next one once the worktree drops it
