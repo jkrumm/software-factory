@@ -151,7 +151,7 @@ export interface OpenBox {
   ms: number
   /**
    * Gives the box's lock back. The caller holds it until the run's results are read: the box's directory is the next
-   * run's too. It is not waited for: `after` are lines run before it, in the same script, from the remote user's home.
+   * run's too. It is not waited for: `after` are lines run behind it, in the same script, from the remote user's home.
    */
   release: (after?: readonly string[]) => void
 }
@@ -309,7 +309,7 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
   const [state = '', lock = '', head = '', base = ''] = look.split('\n').at(-1)?.split(' ') ?? []
   const installed = lock === '-' ? '' : lock
   const unlock = (after: readonly string[] = []): string =>
-    [...header(grant), ...after, `rmdir ${shq(grant.dir)}.lock 2>/dev/null`, 'true'].join('\n')
+    [...header(grant), `rmdir ${shq(grant.dir)}.lock 2>/dev/null`, ...after, 'true'].join('\n')
   try {
     let how: OpenBox['how'] = 'reused'
     let timer: ReturnType<typeof setTimeout> | undefined

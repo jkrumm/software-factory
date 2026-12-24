@@ -21,8 +21,8 @@ import { changesOf, readTree, startTree, type Tree, withIgnored, writeChanges } 
 
 /**
  * The agent of a step box: one process in the container, with bun and git and nothing else, that keeps the worktree at a
- * known tree and runs one command at a time in it. A client reaches it through a unix socket (`connect` bridges the stdio
- * of a `docker exec` to it). A run belongs to the agent, not to the connection that asked for it: its output is kept in a
+ * known tree and runs one command at a time in it. A client reaches it through a unix socket (`CONNECT` of `host.ts` bridges
+ * the stdio of a `docker exec` to it). A run belongs to the agent, not to the connection that asked for it: its output is kept in a
  * file and read again from any offset, its end is kept under its id, and a second run with that id starts nothing.
  */
 
