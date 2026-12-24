@@ -87,7 +87,7 @@ const debouncedRoot: RootRule = () => false
 
 /**
  * Every root (`queryKey[0]`) of a `pushed` query, with the changes that can alter it. The account and machine readings
- * (not in the stream), a project's setup and the host history are not pushed: no change refetches them.
+ * (not in the stream), a project's setup, the host history and the throughput read are not pushed: no change refetches them.
  */
 const BY_ROOT: Record<string, RootRule> = {
   needs: listsAffected,
@@ -109,7 +109,6 @@ const BY_ROOT: Record<string, RootRule> = {
   'artifact-collections': anyChange,
   seats: anyChange,
   'capacity-loop': anyChange,
-  throughput: anyChange,
   ...Object.fromEntries(AGGREGATE_ROOTS.map((root) => [root, anyChange])),
 }
 

@@ -257,6 +257,9 @@ const SEATS_FRESH_MS = 120_000
 /** `GET /v1/capacity-loop` scans days of host samples (2 to 5 s at a load of 20) and the Console asks every minute or so. */
 const CAPACITY_FRESH_MS = 60_000
 
+/** `GET /v1/throughput` costs seconds of database time over figures that cover hours (2026-12-24: 28 calls in 90 s, 226 database seconds). */
+const THROUGHPUT_FRESH_MS = 60_000
+
 /** The polled screens (needs, flow, pulse, friction): a finished answer serves the polls for this long. */
 const POLLED_FRESH_MS = 30_000
 /** A Console poll sends this header and may be served a finished answer; on the polled screens every other reader (the CLI, a script) reads fresh. `/v1/finders` and `/v1/capacity-loop` serve their kept answer to every caller. */
@@ -362,6 +365,30 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       })
     },
     { keepMs: CAPACITY_FRESH_MS, staleMs: STALE_SERVE_MS },
+  )
+  /** the throughput model by the hours asked: the unredacted model, redacted per caller after the run */
+  const throughputRun = sharedRun(
+    async (key: string) => {
+      if (!deps) return null
+      return ThroughputModel.parse(
+        await readThroughput(deps.sql, {
+          now: now(),
+          hours: Number(key),
+          dataDir: deps.dataDir,
+          tenantBudget: deps.tenantBudget,
+          ...(deps.cores === undefined ? {} : { cores: deps.cores }),
+          epoch: deps.epoch ?? null,
+          queue: await deps.queueReasons?.().catch(() => null),
+          ...(deps.stepHosts === undefined
+            ? {}
+            : {
+                stepRemoteProjects: [...new Set(deps.stepHosts.flatMap((host) => host.projects))],
+                stepHosts: deps.stepHosts.map((host) => host.name),
+              }),
+        }),
+      )
+    },
+    { keepMs: THROUGHPUT_FRESH_MS, staleMs: STALE_SERVE_MS },
   )
   const machineUse = machineUseReader()
   const projectsRun = sharedRun(async (_key: string) => {
@@ -1160,24 +1187,8 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       '/throughput',
       async ({ query, request }) => {
         if (!deps) return unavailable
-        const hours = query.hours === undefined ? DEFAULT_HOURS : Number(query.hours)
-        const model = ThroughputModel.parse(
-          await readThroughput(deps.sql, {
-            now: now(),
-            hours,
-            dataDir: deps.dataDir,
-            tenantBudget: deps.tenantBudget,
-            ...(deps.cores === undefined ? {} : { cores: deps.cores }),
-            epoch: deps.epoch ?? null,
-            queue: await deps.queueReasons?.().catch(() => null),
-            ...(deps.stepHosts === undefined
-              ? {}
-              : {
-                  stepRemoteProjects: [...new Set(deps.stepHosts.flatMap((host) => host.projects))],
-                  stepHosts: deps.stepHosts.map((host) => host.name),
-                }),
-          }),
-        )
+        const model = await throughputRun(String(query.hours === undefined ? DEFAULT_HOURS : Number(query.hours)))
+        if (!model) return unavailable
         // a lead's read keeps every figure and loses the names of work repos and tenants
         const who = caller(request)
         if (who === 'owner' || who === 'orchestrator' || who === 'hermes') return Response.json(model)
