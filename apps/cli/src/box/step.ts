@@ -7,6 +7,7 @@ import {
   cutStartMark,
   dockerHost,
   STEP_STARTED_MARK,
+  startErrorOf,
   isHostFailure,
   lastLine,
   OUTPUT_KEPT_LINES,
@@ -435,7 +436,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
     const reached = startedAt !== undefined ? true : exitCode !== 0 ? false : undefined
     const measured = {
       ...(reached === undefined ? {} : { started: reached }),
-      ...(reached === false ? { startError: (end.message ?? 'the command did not start').slice(0, 500) } : {}),
+      ...(reached === false ? { startError: startErrorOf(output, end.message ?? 'the command did not start') } : {}),
       ...(startedAt === undefined ? {} : { startedAt }),
       peakRssMib: end.peakRssMib,
       cpuSeconds: end.cpuSeconds,

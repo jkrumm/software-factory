@@ -752,7 +752,7 @@ export function parsePhases(marks: string): StepPhases {
 export const lastLine = (text: string): string => text.trim().split('\n').at(-1) ?? ''
 
 /** What a run that never reached its command said went wrong, in one line. */
-function startErrorOf(output: readonly string[], fallback: string): string {
+export function startErrorOf(output: readonly string[], fallback: string): string {
   const lines = output.map((line) => Bun.stripANSI(line).trim()).filter((line) => line !== '')
   const said = lines.find((line) => /\b(error|failed to|ENOTFOUND)\b/i.test(line) && !line.startsWith('factory:'))
   return (said ?? lines.at(-1) ?? fallback).slice(0, 500)
