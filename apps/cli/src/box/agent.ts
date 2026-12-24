@@ -12,7 +12,7 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs'
-import { createServer, connect, type Socket } from 'node:net'
+import { createServer, type Socket } from 'node:net'
 import { join, relative, resolve } from 'node:path'
 import { type BoxAnswer, BoxCall, BoxEnd, type BoxFile, BOX_PROTOCOL } from '@software-factory/contract'
 import { encodeFrame, readFrames } from './frames.ts'
@@ -495,22 +495,11 @@ function verdictOf(input: {
   return { end: 'failed', reason: null, message: null }
 }
 
-/** `agent.js serve <worktree> <state> <socket>` in the container, and `agent.js connect <socket>` as the pipe into it. */
+/** `agent.js serve <worktree> <state> <socket>` in the container; `host.ts` has the pipe into it. */
 async function main([verb, ...args]: readonly string[]): Promise<void> {
   const [first, state, socket] = args
-  if (verb === 'connect' && first !== undefined) {
-    const pipe = connect(first)
-    pipe.on('error', (error) => {
-      console.error(`factory box: ${error.message}`)
-      process.exit(1)
-    })
-    pipe.on('close', () => process.exit(0))
-    process.stdin.pipe(pipe)
-    pipe.pipe(process.stdout)
-    return
-  }
   if (verb !== 'serve' || first === undefined || state === undefined || socket === undefined) {
-    console.error('usage: agent serve <worktree> <state> <socket> | agent connect <socket>')
+    console.error('usage: agent serve <worktree> <state> <socket>')
     process.exit(2)
   }
   const agent = await startAgent({ root: first, state, socket })

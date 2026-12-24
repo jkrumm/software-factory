@@ -31,6 +31,8 @@ export interface BoxHost {
   run(script: string, stdin?: string): Promise<{ code: number; stdout: string; stderr: string }>
   /** `fresh`: a connection of its own, past the shared one, which may be the thing that hangs */
   pipe(script: string, fresh?: boolean): BytePipe
+  /** starts a script that outlives this process and is not waited for */
+  leave(script: string): void
 }
 
 /** A step host by the words that reach it (`['ssh', …options]`) and its ssh target. */
@@ -41,6 +43,15 @@ export function sshHost(ssh: readonly string[], target: string): BoxHost {
         timeoutMs: START_TIMEOUT_MS,
         ...(stdin === undefined ? {} : { stdin }),
       }),
+    leave: (script) => {
+      // detached and with no stream of ours: the caller's process ends without it, and so does whoever reads its output
+      Bun.spawn([...ssh, target, viaSh(script)], {
+        stdin: 'ignore',
+        stdout: 'ignore',
+        stderr: 'ignore',
+        detached: true,
+      }).unref()
+    },
     pipe: (script, fresh = false) => {
       const [program = 'ssh', ...options] = ssh
       // ssh takes the first value of an option it is given twice
@@ -74,6 +85,18 @@ const LOCK_REFRESH_MS = 10 * 60_000
 /** Where the agent listens, in the container's own /tmp. */
 const SOCKET = '/tmp/box.sock'
 const AGENT = '/factory/agent.js'
+/**
+ * The pipe into the agent's socket, as words for `bun -e`: loading the agent's whole file for it costs a warm run 0.3 s.
+ */
+export const CONNECT = [
+  "const pipe = require('node:net').connect(process.argv[1])",
+  "pipe.on('error', (error) => { console.error('factory box: ' + error.message); process.exit(1) })",
+  "pipe.on('close', () => process.exit(0))",
+  'process.stdin.pipe(pipe)',
+  'pipe.pipe(process.stdout)',
+].join('\n')
+/** How long a look waits for a lock that the box's last run is still giving back. */
+const RELEASING_S = 0.5
 
 /** Another caller holds the box: it is being started, installed or run in. */
 export class BoxBusy extends Error {
@@ -128,9 +151,9 @@ export interface OpenBox {
   ms: number
   /**
    * Gives the box's lock back. The caller holds it until the run's results are read: the box's directory is the next
-   * run's too.
+   * run's too. It is not waited for: `after` are lines run before it, in the same script, from the remote user's home.
    */
-  release: () => Promise<unknown>
+  release: (after?: readonly string[]) => void
 }
 
 /** The grant with the box's own checkout in place of the slot's. */
@@ -160,7 +183,8 @@ function lookScript(grant: RemoteGrant, name: string, defaultRef: string | null)
     ...header(grant),
     `mkdir -p ${shq(dirname(grant.dir))} || exit 125`,
     `[ -z "$(find ${dir}.lock -maxdepth 0 -mmin +${LOCK_STALE_MINUTES} 2>/dev/null)" ] || rmdir ${dir}.lock`,
-    `mkdir ${dir}.lock 2>/dev/null || exit 75`,
+    // the run before may still be giving it back (`release` is not waited for)
+    `mkdir ${dir}.lock 2>/dev/null || { sleep ${RELEASING_S}; mkdir ${dir}.lock 2>/dev/null; } || exit 75`,
     // a look that fails gives the lock back at once
     `trap '[ $? -eq 0 ] || rmdir "$HOME"/${grant.dir}.lock' EXIT`,
     `if [ "$(docker inspect -f '{{.State.Running}}' ${name} 2>/dev/null)" = true ]; then`,
@@ -260,7 +284,7 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
   }
   const connect = (fresh?: boolean): BoxClient =>
     boxClient(
-      host.pipe([...header(grant), `exec docker exec -i ${name} bun ${AGENT} connect ${SOCKET}`].join('\n'), fresh),
+      host.pipe([...header(grant), `exec docker exec -i ${name} bun -e ${shq(CONNECT)} ${SOCKET}`].join('\n'), fresh),
     )
   const start = async (): Promise<BoxClient> => {
     const sha = await request.push()
@@ -284,8 +308,8 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
   }
   const [state = '', lock = '', head = '', base = ''] = look.split('\n').at(-1)?.split(' ') ?? []
   const installed = lock === '-' ? '' : lock
-  const release = (): Promise<unknown> =>
-    host.run([...header(grant), `rmdir ${shq(grant.dir)}.lock 2>/dev/null`, 'true'].join('\n'))
+  const unlock = (after: readonly string[] = []): string =>
+    [...header(grant), ...after, `rmdir ${shq(grant.dir)}.lock 2>/dev/null`, 'true'].join('\n')
   try {
     let how: OpenBox['how'] = 'reused'
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -316,15 +340,16 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
       LOCK_REFRESH_MS,
     )
     refresh.unref()
-    const done = (): Promise<unknown> => {
+    const done = (after?: readonly string[]): void => {
       clearInterval(refresh)
-      return release()
+      host.leave(unlock(after))
     }
     const reconnect = (): BoxClient => connect(true)
     return { name, dir: grant.dir, how, client, reconnect, ms: Date.now() - began, release: done }
   } catch (error) {
     client?.close()
-    await release()
+    // waited for: the step goes the old way next, and may ask for this box again
+    await host.run(unlock())
     throw error
   }
 }

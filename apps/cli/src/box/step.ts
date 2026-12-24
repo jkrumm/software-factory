@@ -6,7 +6,6 @@ import { openSinks } from '../redirect.ts'
 import {
   copyBack,
   cutStartMark,
-  dockerHost,
   STEP_STARTED_MARK,
   startErrorOf,
   isHostFailure,
@@ -311,19 +310,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
   }
   const snap = await snapping
   const openMs = Date.now() - opening
-  const tidy = async (): Promise<void> => {
-    if (!pushed) return
-    await host.run(
-      [
-        'cd "$HOME" || exit 1',
-        ...dockerHost(grant),
-        `git -C ${shq(grant.repo)} update-ref -d refs/steps/${input.id}`,
-      ].join('\n'),
-    )
-  }
-
   let held: HeldRun | undefined
-  let lost = false
   const output: string[] = []
   const failedFiles = new Set<string>()
   const disk = { full: false }
@@ -398,7 +385,6 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
     if (end === null) {
       if (cut instanceof BoxRefused) throw new NoBox(cut.message)
       if (!(cut instanceof BoxPipeCut)) throw cut
-      lost = true
       return ended({
         exitCode: 255,
         why: `the connection to the box was lost (${cut.message})`,
@@ -458,10 +444,8 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
   } finally {
     if (held === undefined) box.client.close()
     else held.close()
-    const cleared = Promise.all([box.release(), tidy()])
-    // a host that is gone answers neither: the step does not wait for it to go back to the line
-    if (lost) cleared.catch(() => undefined)
-    else await cleared
+    // neither is waited for: a warm run's time is its step's, and a gone host answers neither
+    box.release(pushed ? [`git -C ${shq(grant.repo)} update-ref -d refs/steps/${input.id}`] : [])
   }
 
   /** A run that gave no result of the step. */

@@ -333,7 +333,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **The box agent** (`apps/cli/src/box/`, shapes `Box*` in the contract): `host.ts` starts and reuses a box
   and `agent.ts` is one
   process in a container that outlives a step, needing bun and git; bundled to one file, `agent.js serve <worktree> <state>
-  <socket>` listens and `agent.js connect <socket>` is the pipe to it. It holds the worktree at a known git tree: an apply
+  <socket>` listens; the pipe into it is a few lines of `host.ts` run by `bun -e`, which starts 0.3 s sooner than the bundle. It holds the worktree at a known git tree: an apply
   that names another base, leaves out a file a run changed, or does not come out at the named tree is refused. After the
   last, or when the changed files cannot be read (`files: null`), and for an agent started on a worktree that differs from its index, the box has no known tree and needs a fresh checkout. A run
   belongs to the agent, not to the connection; its processes, one in a session of its own included, end with it. `infra` is
@@ -359,7 +359,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   runs (`git clean`, bar `node_modules`) and puts HEAD on a snapshot commit, as a fresh checkout does. A box that cannot be
   had or refuses the run sends the step the old way in the same grant, said once on stderr; a run the box took is never run
   twice. A signal or the run limit cancels the run in the box. `step_costs.phases` has `boxOpenMs`, `boxSendMs` and `box`
-  (`started`, `reused`: warm, `reinstalled`).
+  (`started`, `reused`: warm, `reinstalled`). The box's lock is held until the results are read; giving it back, and
+  dropping a pushed ref, is left to a detached `ssh` nobody waits for, so the next look waits half a second for a lock.
 - **Variables and files** (`project.yaml` `vars`, `returns`; `apps/cli/src/returns.ts`): only a named variable of the
   caller's environment travels, and no name with TOKEN, SECRET, PASSWORD, KEY or CREDENTIAL can be named. The returned
   paths go into the snapshot, git-ignored or not, so what the host holds after the run differs from the mini's only by what
