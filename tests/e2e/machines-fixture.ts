@@ -71,6 +71,7 @@ export function machineUseFixture(hours: number): MachineUseModel {
     from: new Date(Date.now() - hours * HOUR).toISOString(),
     machines: share.map(([name, pct, red]) => ({
       name,
+      boxRuns: [],
       runs: 40 * factor,
       unmeasuredRuns: 0,
       cpuHours: (total * pct) / 100,

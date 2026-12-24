@@ -1427,6 +1427,8 @@ export const MachineUse = z
     /** steps holding a slot as a share of the slots offered, over the offered samples that name a count; null with none */
     offeredSlotUsePct: z.number().nullable(),
     lastContactAt: at.nullable(),
+    /** its runs that ran in a warm box, by project, most first */
+    boxRuns: z.array(z.strictObject({ project: z.string(), runs: z.number().int(), redRuns: z.number().int() })),
   })
   .meta({ id: 'MachineUse' })
 export type MachineUse = z.infer<typeof MachineUse>
