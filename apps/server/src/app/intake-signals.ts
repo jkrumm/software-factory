@@ -10,6 +10,7 @@ import {
   eventKeyOf,
   type IntakeError,
   isOpen,
+  latestHeld,
   loadIssue,
   type Out,
   replayedOf,
@@ -107,7 +108,7 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
     })
     if (filed.ok && filed.value.outcome === 'filed' && filed.value.detail === 'new') {
       // A held copy of the same subject became work by another road (its label): it is promoted.
-      const held = await s.intake.signalByKey(keyOf('held', signal.source, alert.subject))
+      const held = await latestHeld(s.intake, signal.source, alert.subject)
       if (held?.state === 'held') await s.intake.setSignal(held.id, { state: 'promoted', issueId: filed.value.issue })
     }
     return filed

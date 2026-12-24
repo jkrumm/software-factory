@@ -2040,6 +2040,35 @@ describe('quarantine', () => {
     ])
   })
 
+  test('a label promotes the copy held after a dismissed one', async () => {
+    const issue = (trust: 'outside' | 'agent', text: string, event: string): Received => ({
+      signal: alertSignal({
+        source: 'github',
+        kind: 'request',
+        origin: 'github',
+        trust,
+        repo: 'argo',
+        title: 'A stranger asks',
+        text,
+        fingerprint: 'fp:stranger',
+      }),
+      alert: { subject: 'o/argo#7', event, status: 'event', facts: {} },
+    })
+    const first = done(await intake.receive(issue('outside', 'first', 'seen')))
+    expect(await intake.dismiss(first.signal as string, { reason: 'noise' })).toMatchObject({ ok: true })
+    const second = done(await intake.receive(issue('outside', 'second', 'edited')))
+    expect(second).toMatchObject({ outcome: 'held' })
+
+    const labelled = done(await intake.receive(issue('agent', 'second', 'labeled')))
+    expect(labelled).toMatchObject({ outcome: 'filed', detail: 'new', issue: 'issue_1' })
+    const rows =
+      await db.sql`SELECT id, state, issue_id FROM factory.intake_signals WHERE state <> 'filed' ORDER BY state`
+    expect(rows).toEqual([
+      { id: first.signal, state: 'dismissed', issue_id: null },
+      { id: second.signal, state: 'promoted', issue_id: 'issue_1' },
+    ])
+  })
+
   test('a promoted signal cannot be dismissed', async () => {
     const held = done(await intake.receive(outside('Button is broken')))
     done(await intake.promote(held.signal as string, { repo: 'argo' }))

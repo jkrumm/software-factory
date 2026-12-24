@@ -3,9 +3,16 @@ import { type Alert, type Received, type RepoSignals } from '../domains/intake/m
 import { type IntakeStore, type UnroutedRow } from '../domains/intake/ports.ts'
 import { alertSubjectOf, originOf, type Topology } from '../domains/intake/rules.ts'
 import { issueRef } from '../kernel/ids.ts'
-import { key as keyOf } from '../kernel/keys.ts'
 import { ok } from '../kernel/result.ts'
-import { loadIssue, type Out, refuse, type RequestCaller, type Stores, type IntakeDeps } from './intake-kit.ts'
+import {
+  latestHeld,
+  loadIssue,
+  type Out,
+  refuse,
+  type RequestCaller,
+  type Stores,
+  type IntakeDeps,
+} from './intake-kit.ts'
 import { type Alerts } from './intake-alerts.ts'
 
 /** A monitor's route to a repo: set, remove, read, and the health lines of the door. */
@@ -82,7 +89,7 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
     const filed = await downIn(s, received, received.alert as Alert, { info, topology, waited: true })
     if (!filed.ok) return filed
     // The quarantined signal this monitor became while it had no route is answered by the Issue.
-    const held = await latestHeld(s, waiting.source, waiting.monitor)
+    const held = await latestHeld(s.intake, waiting.source, waiting.monitor)
     if (held?.state === 'held' && filed.value.issue)
       await s.intake.setSignal(held.id, { state: 'promoted', issueId: filed.value.issue, repo: route.repo })
     return ok(stored)
@@ -104,18 +111,6 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
       return gone ? ok(gone) : refuse('not_found', `no route for ${input.source} ${input.monitor}`)
     })
 
-  /** The newest quarantined signal of a monitor: each one dismissed is followed by one under the key after it (`hold`). */
-  async function latestHeld(s: Stores, source: string, monitor: string) {
-    const base = ['held', source, monitor]
-    let found = await s.intake.signalByKey(keyOf(...base))
-    while (found?.state === 'dismissed') {
-      const next = await s.intake.signalByKey(keyOf(...base, 'after', found.id))
-      if (!next) break
-      found = next
-    }
-    return found
-  }
-
   /** The door's health lines (a refused source, a silent one, an unrouted monitor that stays down), derived at read. */
   const healthLines = (finishedMs: number): Out<string[]> =>
     uow.run(async (s) => {
@@ -124,7 +119,7 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
       const answered = new Map<string, 'told' | 'dismissed'>()
       for (const row of unrouted) {
         if (row.status !== 'down' || !row.filedAt || row.filedIssue) continue
-        if ((await latestHeld(s, row.source, row.monitor))?.state === 'dismissed')
+        if ((await latestHeld(s.intake, row.source, row.monitor))?.state === 'dismissed')
           answered.set(`${row.source}/${row.monitor}`, 'dismissed')
       }
       for (const notice of await s.intake.notices()) answered.set(`${notice.source}/${notice.monitor}`, 'told')

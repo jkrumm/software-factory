@@ -5,6 +5,7 @@ import { key as keyOf } from '../kernel/keys.ts'
 import { ok } from '../kernel/result.ts'
 import {
   isOpen,
+  latestHeld,
   loadIssue,
   type Out,
   replayedOf,
@@ -37,19 +38,12 @@ export function createQuarantine(d: { deps: IntakeDeps; ledger: Ledger }) {
     again?: IssueId,
     reason = 'outside text waits for the owner or the Judge',
   ): Out<Triaged> {
-    const base = r.alert
-      ? ['held', r.signal.source, monitorOf(r.alert)]
-      : again
-        ? ['held', r.signal.source, r.signal.fingerprint, again]
-        : ['held', r.signal.source, r.signal.fingerprint]
+    const subject = r.alert ? [monitorOf(r.alert)] : again ? [r.signal.fingerprint, again] : [r.signal.fingerprint]
+    const latest = await latestHeld(s.intake, r.signal.source, ...subject)
+    if (latest && latest.state !== 'dismissed') return ok({ ...replayedOf(latest), outcome: 'held' })
     // A dismissed report is answered; the next one with the same words is a new report, under the key after it.
-    let heldKey = keyOf(...base)
-    let existing = await s.intake.signalByKey(heldKey)
-    while (existing?.state === 'dismissed') {
-      heldKey = keyOf(...base, 'after', existing.id)
-      existing = await s.intake.signalByKey(heldKey)
-    }
-    if (existing) return ok({ ...replayedOf(existing), outcome: 'held' })
+    const base = ['held', r.signal.source, ...subject]
+    const heldKey = latest ? keyOf(...base, 'after', latest.id) : keyOf(...base)
     const id = await store(s, r, heldKey, 'held', null)
     return ok(triaged('held', 'quarantined', null, id, reason))
   }
