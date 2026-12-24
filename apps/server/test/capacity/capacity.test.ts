@@ -703,10 +703,10 @@ describe('test slots', () => {
     const ask = (rows: SlotRow[], id: string, short: boolean, fit: SlotFit = tripped) =>
       touchSlots(rows, { id, name: id, slots: 2, runMs: 1_800_000, fit, short }, now)
 
-    test('is learned from 5 runs, a p90 of at most 30 CPU seconds and no peak over 2 GiB, never an Apple step', () => {
-      expect(isShortStep('p unit', runs(5, 30, 2_048))).toBe(true)
+    test('is learned from 5 runs, a p90 of at most 60 CPU seconds and no peak over 2 GiB, never an Apple step', () => {
+      expect(isShortStep('p unit', runs(5, 60, 2_048))).toBe(true)
       expect(isShortStep('p unit', runs(4))).toBe(false)
-      expect(isShortStep('p unit', runs(5, 31))).toBe(false)
+      expect(isShortStep('p unit', runs(5, 61))).toBe(false)
       expect(isShortStep('p unit', [...runs(4), ...runs(1, 2, 2_049)])).toBe(false)
       expect(isShortStep('p apple', runs(5))).toBe(false)
       // an unmeasured run teaches nothing; one long run in ten is under the p90, two are not

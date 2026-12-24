@@ -947,3 +947,9 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   skips it (`buildingClaims`). A watch that fails, or a note that gives the lead work, makes it count again at once: it resumes
   without a wait and no new lead is admitted until the repo is back within its limit. The limit and the watch length stay. This
   reading of `leads: N` is this Issue's, not the owner's words. Revert: the one commit (drop `buildingClaims`).
+- **NL94 A step learned as short may take 60 CPU seconds (2026-12-24).** NL92 set the limit at 30. In its first 9 hours live the
+  names just over it waited most: `basalt-ui build` (p90 49 CPU seconds over 7 days, usually a 12 second run) waited 405 minutes
+  in 10 hours over 150 runs. Replayed over those 9 hours, each run judged by the runs before it: 45 seconds frees 78 waiting
+  minutes, 60 frees 174 over 192 runs that used 39 CPU minutes, 90 frees 177. The two places, the 2 GiB, and the hold by memory and
+  swap stay. Revert: the one constant (`SHORT_STEP_CPU_S`). Count after a day: waiting minutes of names with a p90 of 30 to 60 CPU
+  seconds, and the load trip minutes.

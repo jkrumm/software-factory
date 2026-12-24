@@ -66,8 +66,8 @@ export function exclusiveStepOf(name: string): string | null {
 /** A step is learned as short from at least this many runs of its name on the mini within `SHORT_STEP_WINDOW_MS`, */
 const SHORT_STEP_RUNS = 5
 export const SHORT_STEP_WINDOW_MS = 7 * 86_400_000
-/** with a 90th percentile of CPU seconds at most this (15 freed 900 waiting minutes in the replay of 23 December 2026, 30 freed 1,221), */
-const SHORT_STEP_CPU_S = 30
+/** with a 90th percentile of CPU seconds at most this (replay of 9 hours on 24 December 2026 with 30 live: 45 frees 78 more minutes, 60 frees 174, 90 frees 177), */
+const SHORT_STEP_CPU_S = 60
 /** and no peak over this. */
 const SHORT_STEP_PEAK_MIB = 2_048
 /** The most short grants held at once; a further one queues as any step. */
