@@ -940,3 +940,10 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   freed in 48 hours over 450 runs that used 118 CPU minutes; 15 seconds frees 900, 60 frees 1,466 at half again the CPU.
   Learned, not declared: no repo adds a flag. Revert: the one commit (the column stays, unread). Count after a day: waiting
   minutes of such names, and the load trip minutes.
+- **NL93 A lead in its watch holds no place of its repo (Issue 10306, 2026-12-24).** In the 48 hours to 24 December 07:30 shutterflow
+  (leads: 2, deploy hold 45 minutes) had 22 ships and 16.8 watch hours against 37.1 lead hours, 83 queued hours waiting for a claim,
+  and 43 of 43 watches in 7 days ended in a close. The repo's `leads: N` (and a lane's cap) now counts leads that build: the claim
+  of a watching Issue stays, so memory, load, disk, account and lead-aim counts still see its running session, but admission
+  skips it (`buildingClaims`). A watch that fails, or a note that gives the lead work, makes it count again at once: it resumes
+  without a wait and no new lead is admitted until the repo is back within its limit. The limit and the watch length stay. This
+  reading of `leads: N` is this Issue's, not the owner's words. Revert: the one commit (drop `buildingClaims`).

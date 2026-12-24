@@ -620,14 +620,15 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
         project: project.name,
         holders: holdersOf(claims, project.repo),
       }),
-      lane: laneOf(issue.id, project, claims, owed, laneByIssue),
+      lane: laneOf(issue.id, project, buildingClaims(claims, snap.issues), owed, laneByIssue),
       now: snap.now,
       state: scope.state,
       stateProject: scope.project,
       stateSwitch: snap.states.switches.get(scope.project ?? WHOLE_QUEUE) ?? null,
       doctor: snap.doctorFixes.has(issue.id) ? null : (host.doctors.get(project.name) ?? null),
       ...room,
-      holders: claims.filter((s) => s.repo === project.repo).map((s) => ({ issue: s.issue, urgent: s.urgent })),
+      holders: buildingClaims(claims, snap.issues)
+        .filter((s) => s.repo === project.repo).map((s) => ({ issue: s.issue, urgent: s.urgent })),
       owed: owed.filter((o) => o.project === project.name).map((o) => claimantOf(o.id, o, o.since)),
       candidate: claimantOf(issue.id, issue),
       runsNoTests: project.name === DRILL_PROJECT,
@@ -970,6 +971,16 @@ export async function claimQueued(deps: CapacityDeps): Promise<Result<{ issue: I
   return ok(viewed.value.filter((q) => q.reason?.kind === 'claim').map((q) => ({ issue: q.issue, repo: q.repo })))
 }
 
+/**
+ * The claims that count against a repo's `leads: N` and its lanes: those of leads that build. A lead in its watch builds
+ * nothing, so its place is free for another lead; its claim stays (the host's memory, load, disk and account counts still
+ * count its running session) and counts against the repo again the moment its watch fails or a note gives it work.
+ */
+const buildingClaims = (claims: readonly Claim[], issues: readonly { id: IssueId; state: string }[]): Claim[] => {
+  const watching = new Set(issues.filter((i) => i.state === 'watching').map((i) => i.id))
+  return claims.filter((c) => !watching.has(c.issue))
+}
+
 /** The Issues holding a claim in `repo`, oldest claim first. */
 const holdersOf = (claims: readonly Claim[], repo: string): IssueId[] =>
   claims
@@ -997,7 +1008,7 @@ function resumeBlock(snap: Snapshot, row: Snapshot['issues'][number], project: S
   // A lead back from a wait gave its lane place up with its claim, so a lead of the lane may have started meanwhile.
   // Only the lane's claim holders count here: another owed lead of the lane would otherwise wait for this one.
   const laneFree = laneRoom({
-    lane: laneOf(issue, project, snap.claims, [], new Map(snap.issues.map((i) => [i.id, i.lane]))),
+    lane: laneOf(issue, project, buildingClaims(snap.claims, snap.issues), [], new Map(snap.issues.map((i) => [i.id, i.lane]))),
     urgent: isUrgent(row),
   })
   if (!laneFree.granted) {
@@ -1011,7 +1022,9 @@ function resumeBlock(snap: Snapshot, row: Snapshot['issues'][number], project: S
     .map((i) => claimantOf(i.id, i, i.since))
   const room = claimRoom({
     ...roomOf(snap, project),
-    holders: snap.claims.filter((s) => s.repo === project.repo).map((s) => ({ issue: s.issue, urgent: s.urgent })),
+    holders: buildingClaims(snap.claims, snap.issues)
+      .filter((s) => s.repo === project.repo)
+      .map((s) => ({ issue: s.issue, urgent: s.urgent })),
     owed,
     candidate: claimantOf(issue, row),
   })

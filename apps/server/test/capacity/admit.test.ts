@@ -252,6 +252,79 @@ describe('admission', () => {
     expect(await state(3)).toBe('working')
   })
 
+  describe('a lead in its watch builds nothing, so it holds no place of the repo (Issue 10306)', () => {
+    const setState = (n: number, to: string) =>
+      world.db.sql`UPDATE factory.issues SET state = ${to} WHERE id = ${`issue_${n}`}`
+    const close = async (id: ReturnType<typeof issueId>) => {
+      await world.send(id, 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })
+      await world.send(id, 'closed', 'closed', { attempt: 1, outcome: 'done', reason: 'done' }, 'lead')
+    }
+
+    test('with leads: 2, one Issue working and one watching, a third queued Issue is admitted', async () => {
+      world.accounts.rows = [account('a'), account('b'), account('c')]
+      const [one, two, three] = [
+        await world.queued({ repo: 'app' }),
+        await world.queued({ repo: 'app' }),
+        await world.queued({ repo: 'app' }),
+      ]
+      expect((await pass()).admitted.map((a) => a.issue)).toEqual([one, two])
+      await setState(issueNumber(two), 'watching')
+      nextStart()
+      const after = await pass()
+      expect(after.admitted.map((a) => a.issue)).toEqual([three])
+      expect(await state(issueNumber(three))).toBe('working')
+      await close(one)
+      await close(two)
+      await close(three)
+    })
+
+    test('a failed watch resumes at once, and no new lead is admitted until the repo is back within its limit', async () => {
+      world.accounts.rows = [account('a'), account('b'), account('c'), account('d')]
+      const [one, two, three, four] = [
+        await world.queued({ repo: 'app' }),
+        await world.queued({ repo: 'app' }),
+        await world.queued({ repo: 'app' }),
+        await world.queued({ repo: 'app' }),
+      ]
+      expect((await pass()).admitted.map((a) => a.issue)).toEqual([one, two])
+      await setState(issueNumber(two), 'watching')
+      nextStart()
+      expect((await pass()).admitted.map((a) => a.issue)).toEqual([three])
+      // the watch fails: Issue two works again beside one and three, three leads in a repo of two
+      await setState(issueNumber(two), 'working')
+      expect(value(await resumeClaim(world.deps, two)).result).toBe('held')
+      nextStart()
+      const full = await pass()
+      expect(full.admitted).toEqual([])
+      expect(full.queue.find((e) => e.issue === four)?.reason).toMatchObject({ kind: 'claim' })
+      await close(three)
+      nextStart()
+      expect((await pass()).admitted).toEqual([])
+      await close(two)
+      nextStart()
+      expect((await pass()).admitted.map((a) => a.issue)).toEqual([four])
+      await close(one)
+      await close(four)
+    })
+
+    test('a fix of an incident is admitted as before', async () => {
+      world.accounts.rows = [account('a'), account('b'), account('c'), account('d')]
+      const [one, two, three] = [
+        await world.queued({ repo: 'app' }),
+        await world.queued({ repo: 'app' }),
+        await world.queued({ repo: 'app' }),
+      ]
+      expect((await pass()).admitted.map((a) => a.issue)).toEqual([one, two])
+      await setState(issueNumber(two), 'watching')
+      nextStart()
+      expect((await pass()).admitted.map((a) => a.issue)).toEqual([three])
+      const fix = await world.queued({ repo: 'app', kind: 'incident' })
+      nextStart()
+      expect((await pass()).admitted.map((a) => a.issue)).toEqual([fix])
+      for (const id of [one, two, three, fix]) await close(id)
+    })
+  })
+
   test('a repo that states no leads has no cap of its own: with memory and load free, six Issues start where the old default of four stopped at four (NL32)', async () => {
     world.accounts.rows = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => account(name))
     world.source.add('open', {
