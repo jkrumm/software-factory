@@ -185,7 +185,8 @@ quick lane's one place instead (a lock file beside the host-local slots, so no s
 (exit 124, `FACTORY_SLOT_RUN_MS` only lowers it; an Apple step takes no quick lane and queues), and records its cost as the step `<name> quick`; a caller that queues is
 told the flag. A server that does not answer is waited for like a restart (90 s), then the step takes one of
 `FACTORY_SLOTS` (2) host-local slots (lock files in `~/.local/state/factory/local-slots`, `FACTORY_LOCAL_SLOT_DIR`): an
-outage never starts every waiting step at once.
+outage never starts every waiting step at once. An Apple step also holds the one apple-class lock beside its slot, so Apple
+steps run one at a time there too.
 
 **Short steps.** A step learned as short (`isShortStep`: 5 runs of its name on the mini in 7 days, a 90th percentile of at
 most 60 CPU seconds, no peak over 2 GiB; never an Apple step) stands behind no line, waits for no slot and passes the load
