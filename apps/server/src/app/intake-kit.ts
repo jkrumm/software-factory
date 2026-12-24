@@ -141,8 +141,8 @@ export async function loadIssue(work: WorkStore, id: IssueId): Promise<Issue | n
 export const isOpen = (issue: Issue | null): issue is Issue => issue !== null && issue.state !== 'closed'
 
 /** The newest quarantined signal of a subject: each one dismissed is followed by one under the key after it (`hold`). */
-export async function latestHeld(intake: Stores['intake'], source: string, subject: string) {
-  const base = ['held', source, subject]
+export async function latestHeld(intake: Stores['intake'], source: string, ...subject: string[]) {
+  const base = ['held', source, ...subject]
   let found = await intake.signalByKey(keyOf(...base))
   while (found?.state === 'dismissed') {
     const next = await intake.signalByKey(keyOf(...base, 'after', found.id))
