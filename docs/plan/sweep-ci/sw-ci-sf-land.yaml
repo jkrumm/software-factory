@@ -1,0 +1,27 @@
+title: "A land reads green once more after 15 seconds, and a plan-only land runs the public scan"
+kind: chore
+prio: 20
+after:
+  - agent-workflows:sw-hist-cli-accepts
+paths:
+  - "apps/cli/src/land.ts"
+  - "apps/cli/test"
+facts:
+  why: |-
+    1. After a CI wait of some minutes the gap between reads is 60 s (pollGap), and the second green read a merge needs waits for it with the merge window held. In 14 days 685 landings waited for CI inside the window; from CI's end to the release of the window the median was 107 s in basalt-ui, 83 s here and 91 s in free-planning-poker. About 45 s each, 31 to 37 minutes of held window a day (from pollGap, not timed per step).
+    2. The plan-only route pushes to a public repo after factory plan check and docs-check. Two such pushes turned master red on the public scan, when the text was already out (runs 51553783065 and 51554037964).
+  what: |-
+    apps/cli/src/land.ts:1004-1006 (pollGap), :2699 (the pause) and :2395-2432 (the plan-only checks); its tests.
+  change: |-
+    1. When the last read was green and named no rate limit, pause the base gap (FACTORY_LAND_POLL_MS). Two reads stay.
+    2. The plan-only route runs the repo's public scan before the push where its Makefile has a target for it; here give scripts/public-scan.ts one. A finding refuses the land like a failed plan check.
+  acceptance: |-
+    - A test drives a wait of over twelve reads: a base gap before the confirming read, the full gap after a rate limit.
+    - A test refuses a plan-only land whose file holds a planted finding, before anything is pushed.
+    - Ten landings after the deploy: CI end to window release against the medians above. make check-fast passes.
+  evidence: |-
+    The second reader confirmed it; the second point rests on the two run logs alone; Read at 2b458f968 on 2026-12-25 by one agent; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.
+  decided: |-
+    15 s is the base gap that is there: the sweep's.
+  not: |-
+    The number of green reads. The gap of every other read: all lands share one GitHub budget. packages/contract as a shared file in merge-disjoint stays (NL66).

@@ -1,0 +1,24 @@
+title: "A merge to master stands on the pull request's green run instead of running the gate again"
+kind: chore
+repo: agent-workflows
+prio: 10
+paths:
+  - ".github/workflows/ci.yml"
+  - "scripts/ci-proven.ts"
+  - "scripts/ci-proven.test.ts"
+facts:
+  why: |-
+    Every merge runs the whole gate again: 254 of 260 push runs in 30 days had the tree of a green pull request run, about 30 job-minutes a day net. All 9 red first attempts on master were on such trees (2 a stalled package mirror, 7 one failing test each), and a red master stops the next landing.
+  what: |-
+    .github/workflows/ci.yml:3-16 and :45-74, a new scripts/ci-proven.ts with its test (from rollhook, where it has run since 17 December).
+  change: |-
+    Add the job proven as rollhook's ci.yml:37-68 has it; check needs it, runs when it named no run and carries !cancelled() so it is not skipped on pull requests. Group master runs by commit so none cancels another; only pull requests cancel. Changing ci.yml changes the key of the apt cache, and a pull request can only restore what master saved: in the same change, a proven merge gets one cheap step that looks the key up and fills it on a miss.
+  acceptance: |-
+    The first merge after it: the push run is a success, its check job is skipped, its summary names the pull request's run. A direct push and a push on a red master run the gate. A pull request opened afterwards hits the apt cache.
+  evidence: |-
+    The second reader confirmed it; Read at 00f6779a on 2026-12-25 by one agent; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.
+  decided: |-
+    A copy of rollhook's script, not a shared package: the copies differ and folding them removes no line on balance (the second reader's count). The sweep's.
+    The cost: the second run on master has shown flaky tests, some of which were then fixed.
+  not: |-
+    make check itself. The pull request gate stays. basalt-server: the same change saves 7 job-minutes a day there, not worth a row.

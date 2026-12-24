@@ -1,0 +1,23 @@
+title: "A merge whose tree is already green no longer runs the whole gate again on master"
+kind: bug
+prio: 30
+paths:
+  - "scripts/ci-proven.ts"
+  - "scripts/test/ci-proven.test.ts"
+facts:
+  why: |-
+    When a land merges on a proven or batch tree, the merged head has no run of its own and scripts/ci-proven.ts looks for a green run on the same tree. It reads 100 runs, 1,252,430 bytes, through spawnSync, whose buffer ends at 1 MiB: Bun returns status 0, error ENOBUFS and half a JSON text, so gh() gives null and all nine jobs run. 7 of 9 sampled full master runs since 23 December say "the pull_request runs of the workflow cannot be read". In 14 days 31 full master runs had a green run on their tree, 946 job-minutes, nearly all on 23 and 24 December.
+  what: |-
+    scripts/ci-proven.ts:126-134 (gh) and :212-229 (pullRuns), scripts/test/ci-proven.test.ts.
+  change: |-
+    pullRuns asks gh for the fields it uses alone (--jq: id, event, status, conclusion, html_url, head_sha, the tree and the head repository's name). gh() gets a buffer of 32 MiB and hands a spawn error on, so the job summary names the cause instead of "cannot be read". judge() keeps its conditions.
+  acceptance: |-
+    - A test runs the port against a gh stub that prints more than 1 MiB and gets the runs; it fails on today's code.
+    - The first master push after a proven-tree or batch-tree merge skips the matrix, and its summary names the run it stands on; quote both. When none came within a day, say so and close.
+    - make check-fast passes.
+  evidence: |-
+    ENOBUFS was reproduced on this host with Bun 1.5.0 by the filer. Read at 2b458f968 on 2026-12-25 by one agent; the filer opened the lines again on 2b458f968; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.
+  decided: |-
+    The sweep's. Reds let through: none, a run stands only on a green run of the identical tree.
+  not: |-
+    Which jobs a run holds. basalt-ui's own script already sets a buffer.

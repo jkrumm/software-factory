@@ -1,0 +1,27 @@
+title: "The lead's brief says what to run between the two gate runs"
+kind: chore
+prio: 20
+after:
+  - sw-sf-agent-text
+paths:
+  - "apps/server/src/domains/leads/brief.ts"
+  - "apps/server/test/leads/domain.test.ts"
+  - "apps/server/test/leads/start.test.ts"
+facts:
+  why: |-
+    The brief asks for the fast gate twice. An attempt runs it 2.8 times here, 3.3 in free-planning-poker, 3.8 in argo and 3.8 in basalt-ui on average, p90 6 to 8 (7 days). 1,078 green runs were neither the first nor the last of their attempt: 230 minutes a day, 87 of them on the mini, as an upper bound. They come between review rounds, for which the brief names no check. It also tells leads of a repo that pushes that CI runs on the pull request head.
+  what: |-
+    apps/server/src/domains/leads/brief.ts:20 (order 5), :180-184 (checksSection), and :18, :265, :352, which still name docs/plan.yaml; the pinned words in domain.test.ts:433, :542, :548 and start.test.ts:111.
+  change: |-
+    1. Order 5: replace "Test what you touch while building. Run the fast gate once before the first review, and again after your last fix." with "While building and between review rounds, format and test only the files your edit touches. Run the fast gate once before the first review and once on the head you hand to `factory land`; a red one adds a run."
+    2. checksSection, both branches: "run it at those two points only".
+    3. checksSection: CI runs "on the pull request head; in a repo that pushes, after the push", and only a pull request repo's land demands a green run on the exact head.
+    4. The three lines that name docs/plan.yaml say docs/plan/<plan>/<key>.yaml.
+  acceptance: |-
+    The brief tests pass with the new words, and the brief grows by at most 100 bytes. The Report names the read that shows fast-gate runs per attempt, with 2.8, 3.3, 3.8 and 3.8 as the start; whether they fall is read after two weeks, not in this Issue.
+  evidence: |-
+    The second reader confirmed it; the effect of new words is not measured. Read at 2b458f968 on 2026-12-25 by one agent; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.
+  decided: |-
+    Words, not a refusal: the owner wants no wall in front of a lead (his standing rule). No exception for a docs-only fix: 6 such reruns were red.
+  not: |-
+    What each repo's fast gate holds. The land's own check. Row lh-brief (later).
