@@ -105,9 +105,12 @@ describe('projects', () => {
 
 describe('topology', () => {
   test("a host's repo is on that host", async () => {
-    const infra = parseInfra(JSON.stringify({ hosts: { vps: { repo: 'vps' }, homelab: { repo: 'homelab' } } }))
+    const infra = parseInfra(
+      JSON.stringify({ hosts: { vps: { repo: 'vps', repos: ['rollhook'] }, homelab: { repo: 'homelab' } } }),
+    )
     const loaded = await infraTopology(infra).load()
     expect(loaded.ok && [loaded.value.hostOfRepo.get('vps'), loaded.value.hosts.has('homelab')]).toEqual(['vps', true])
+    expect(loaded.ok && loaded.value.hostOfListed.get('rollhook')).toBe('vps')
   })
 })
 
