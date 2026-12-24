@@ -21,7 +21,7 @@ export const CUT_TIMES: CutTimes = { beatMs: 2_000, silentMs: 10_000, lostMs: 30
 export interface HeldRun {
   /** rejects with `BoxPipeCut` for a lost run, and with `BoxRefused` for one the box never took */
   end: Promise<BoxEnd>
-  cancel(): void
+  cancel: () => void
   /** closes the pipe in use; whatever an earlier one still brings is dropped */
   close(): void
 }
@@ -46,7 +46,6 @@ export function heldRun(input: {
   let broken = false
   let cancelled = false
   let over = false
-  let tick: ReturnType<typeof setInterval> | undefined
   let cancelling: ReturnType<typeof setTimeout> | undefined
   const { promise: end, resolve, reject } = Promise.withResolvers<BoxEnd>()
 
@@ -61,7 +60,7 @@ export function heldRun(input: {
     if (settle()) reject(error)
   }
 
-  const follow = (mine: BoxClient, call: 'run' | 'attach'): void => {
+  const follow = async (mine: BoxClient, call: 'run' | 'attach'): Promise<void> => {
     const onPiece = (piece: BoxOutput): void => {
       if (mine !== client || over) return
       heard = Date.now()
@@ -70,23 +69,20 @@ export function heldRun(input: {
       input.onOutput(read > 0 ? { ...piece, offset, bytes: piece.bytes.subarray(read) } : piece)
       offset = piece.offset + piece.bytes.length
     }
-    const asked = call === 'run' ? mine.run(input.run, onPiece) : mine.attach({ id, offset }, onPiece)
-    asked.then(
-      (done) => {
-        if (mine === client && settle()) resolve(done)
-      },
-      (error: unknown) => {
-        if (mine !== client || over) return
-        if (error instanceof BoxPipeCut) {
-          broken = true
-          return
-        }
-        if (!(error instanceof BoxRefused) || !again) return fail(error)
-        // the pipe was cut before the box heard of the run: it is asked for again, which starts it once
-        if (call === 'attach' && error.code === 'unknown_run' && offset === 0 && !cancelled) return follow(mine, 'run')
-        fail(new BoxPipeCut(`the box no longer holds the run: ${error.message}`))
-      },
-    )
+    try {
+      const done = await (call === 'run' ? mine.run(input.run, onPiece) : mine.attach({ id, offset }, onPiece))
+      if (mine === client && settle()) resolve(done)
+    } catch (error) {
+      if (mine !== client || over) return
+      if (error instanceof BoxPipeCut) {
+        broken = true
+        return
+      }
+      if (!(error instanceof BoxRefused) || !again) return fail(error)
+      // the pipe was cut before the box heard of the run: it is asked for again, which starts it once
+      if (call === 'attach' && error.code === 'unknown_run' && offset === 0 && !cancelled) return follow(mine, 'run')
+      fail(new BoxPipeCut(`the box no longer holds the run: ${error.message}`))
+    }
   }
 
   const step = (): void => {
@@ -103,7 +99,7 @@ export function heldRun(input: {
       beaten = 0
       again = true
       broken = false
-      follow(client, 'attach')
+      void follow(client, 'attach')
       if (cancelled) client.cancel(id).catch(() => undefined)
     }
     if (now - beaten >= times.beatMs) {
@@ -118,8 +114,8 @@ export function heldRun(input: {
     }
   }
 
-  tick = setInterval(step, times.beatMs / 2)
-  follow(client, 'run')
+  const tick = setInterval(step, times.beatMs / 2)
+  void follow(client, 'run')
 
   return {
     end,

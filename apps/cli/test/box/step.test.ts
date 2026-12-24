@@ -208,7 +208,7 @@ describe('a step in a warm box', () => {
     await step('true')
     const before = Date.now()
     const { run } = await step(
-      'echo on; kill -STOP "$(cat ' + join(home, 'agent.pid') + ')"; sleep 30',
+      `echo on; kill -STOP "$(cat ${join(home, 'agent.pid')})"; sleep 30`,
       {},
       undefined,
       undefined,
