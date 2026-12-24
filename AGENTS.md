@@ -81,6 +81,7 @@ Changes land through a pull request (`project.yaml` `ship:`), conventional commi
 - A word, an event, a wait and its exit: `docs/language.md`. Why a rule exists: `docs/decisions.md`. Open work: `docs/plan/`
   (one file per row; the server files them as Issues). Writing a plan: `docs/plan.md`; a `project.yaml`: `docs/project.md`.
 - Before changing the Console listener, the CLI's credentials, the merge window, a deploy variable or a CI job, read `docs/operations.md`.
+- Before adding a check step, a shard, a runner or a cache, read `docs/ci-patterns.md`: the measured patterns and their results.
 - Why a lead is briefed as it is: `apps/server/src/domains/leads/brief.ts`. What a reviewer treats as failure: `REVIEW.md`.
 - An upkeep plan (its figure, weekly budget and no-gos): the template `docs/templates/upkeep-plan.md`.
 - Client pieces (Herdr glance mod, hook entries, OpenCode lead plugin, `rd`, Hermes skill): `integrations/`.
