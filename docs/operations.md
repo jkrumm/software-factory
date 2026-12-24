@@ -329,6 +329,13 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   (`step_costs.phases`, `StepPhases` in the contract): snapshot, host made ready, push, checkout of the slot's copy (and
   whether it was new, cleared for another platform or kept), the volumes' setup (only on a host with `volumes`), install, the step's container, results read back.
   `factory read capacity-loop` shows each host's median overhead against the same step's mini run and the parts by total.
+- **The box agent** (`apps/cli/src/box/`, shapes `Box*` in the contract; no step uses it yet, plan `of`): `agent.ts` is one
+  process in a container that outlives a step, needing bun and git; bundled to one file, `agent.js serve <worktree> <state>
+  <socket>` listens and `agent.js connect <socket>` is the pipe to it. It holds the worktree at a known git tree: an apply
+  that names another base, leaves out a file a run changed, or does not come out at the named tree is refused. After the
+  last, or when the changed files cannot be read (`files: null`), and for an agent started on a worktree that differs from its index, the box has no known tree and needs a fresh checkout. A run
+  belongs to the agent, not to the connection; its processes, one in a session of its own included, end with it. `infra` is
+  the box's fault, `failed` the step's (its time limit too), `lost` no result (cancelled, or the agent went away).
 - **Variables and files** (`project.yaml` `vars`, `returns`; `apps/cli/src/returns.ts`): only a named variable of the
   caller's environment travels, and no name with TOKEN, SECRET, PASSWORD, KEY or CREDENTIAL can be named. The returned
   paths go into the snapshot, git-ignored or not, so what the host holds after the run differs from the mini's only by what

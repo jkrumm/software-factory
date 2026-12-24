@@ -568,6 +568,148 @@ export const StepPhases = z.object({
 })
 export type StepPhases = z.infer<typeof StepPhases>
 
+/** The wire between a box's agent and its client (`apps/cli/src/box/`): a change either side cannot read raises it. */
+export const BOX_PROTOCOL = 1
+
+/** A path in a box's worktree: relative, with no empty, `.`, `..` or `.git` part. */
+export const BoxPath = z
+  .string()
+  .min(1)
+  .max(4096)
+  .refine(
+    (path) => !path.includes('\0') && path.split('/').every((part) => !/^(?:|\.{1,2}|\.git)$/i.test(part)),
+    'not a relative path inside the worktree',
+  )
+
+/** A file's mode as git writes it: plain, executable, link. */
+export const BoxMode = z.enum(['100644', '100755', '120000'])
+export type BoxMode = z.infer<typeof BoxMode>
+
+/** A git object name: a tree, or a file's content (its blob). */
+const GitObject = z.string().regex(/^[0-9a-f]{40,64}$/)
+
+/** A run's id, made by the caller: it names a directory in the box, and a second run with it starts nothing. */
+const BoxRunId = z.string().regex(/^[A-Za-z0-9-]{1,100}$/)
+
+/** One file a command left different: what it was before, null where there was none. */
+export const BoxFile = z.object({
+  path: BoxPath,
+  change: z.enum(['new', 'changed', 'removed']),
+  /** git ignores it: `.gitignore` names it and the tree does not hold it */
+  ignored: z.boolean(),
+  /** `sha` is the content's git blob name, so it compares with `git hash-object` and `git ls-tree` */
+  before: z.object({ mode: BoxMode, sha: GitObject }).nullable(),
+})
+export type BoxFile = z.infer<typeof BoxFile>
+
+/**
+ * How a run ended. `passed`: exit 0. `failed`: the command's own red, its time limit included. `infra`: the box's fault
+ * (the command could not start, the memory ceiling, a full disk), which says nothing of the step. `lost`: there is no
+ * result (cancelled, or the agent went away under it).
+ */
+export const BoxEnd = z.object({
+  end: z.enum(['passed', 'failed', 'infra', 'lost']),
+  /** why it did not end by itself; null: it did */
+  reason: z.enum(['limit', 'cancelled', 'not_started', 'memory', 'disk', 'agent_gone']).nullable(),
+  /** the error in words, where there is one */
+  message: z.string().nullable(),
+  /** as a shell gives it: 128 and the signal for a command a signal ended; null: it never ran, or nobody saw it end */
+  exitCode: z.number().int().nullable(),
+  cpuSeconds: z.number().min(0).nullable(),
+  peakRssMib: z.number().int().min(0).nullable(),
+  /** the bytes of output kept, stdout and stderr together: offsets run from 0 to this */
+  outputBytes: z.number().int().min(0),
+  /** more was written than is kept: the rest is gone */
+  outputCut: z.boolean(),
+  /**
+   * the files the command changed or removed, bar `node_modules` and `.git`. null: not known (the reason is in
+   * `message`), never "none", and the box takes no further tree
+   */
+  files: z.array(BoxFile).nullable(),
+})
+export type BoxEnd = z.infer<typeof BoxEnd>
+
+/** What a client asks of a box's agent. `seq` is the client's number for the call; every answer to it carries it. */
+export const BoxCall = z.discriminatedUnion('call', [
+  /**
+   * The worktree becomes `tree`: `files` (their bytes follow in the frame, one after the other) are written and `deleted`
+   * removed. `base` is the tree the changes start from, the one the box holds; every file a run changed since then that
+   * git does not ignore is named too, or the box would keep what the run wrote.
+   */
+  z.object({
+    call: z.literal('apply'),
+    seq: z.number().int(),
+    base: GitObject,
+    tree: GitObject,
+    files: z.array(z.object({ path: BoxPath, mode: BoxMode, size: z.number().int().min(0) })),
+    deleted: z.array(BoxPath),
+  }),
+  /** Starts the command, or attaches at 0 to the run that has this id. */
+  z.object({
+    call: z.literal('run'),
+    seq: z.number().int(),
+    id: BoxRunId,
+    command: z.array(z.string()).min(1),
+    /** the directory it runs in, below the worktree; absent: the worktree */
+    cwd: BoxPath.optional(),
+    /** added to the box's own environment */
+    env: z.record(z.string(), z.string()),
+    limitMs: z.number().int().min(1).max(2_147_483_647),
+  }),
+  /** The output from `offset` on, then the end. */
+  z.object({
+    call: z.literal('attach'),
+    seq: z.number().int(),
+    id: BoxRunId,
+    offset: z.number().int().min(0),
+  }),
+  /** Ends the run's processes; answered by its end, once none is left. */
+  z.object({ call: z.literal('cancel'), seq: z.number().int(), id: BoxRunId }),
+  z.object({ call: z.literal('status'), seq: z.number().int() }),
+])
+export type BoxCall = z.infer<typeof BoxCall>
+
+export const BoxStatus = z.object({
+  protocol: z.number().int(),
+  /** the tree the worktree was last brought to; null: not known, the box needs a fresh checkout */
+  tree: GitObject.nullable(),
+  /** what runs changed since then and is still there */
+  changed: z.array(BoxFile),
+  /** the run going on */
+  run: z.object({ id: BoxRunId, outputBytes: z.number().int().min(0) }).nullable(),
+})
+export type BoxStatus = z.infer<typeof BoxStatus>
+
+export const BoxRefusal = z.enum([
+  /** another run, or an apply, is going on */
+  'busy',
+  /** `base` is not the tree the box holds */
+  'wrong_base',
+  /** a file a run changed is not named: nothing was written */
+  'uncovered',
+  /** after the write the worktree is not `tree`: the box holds no known tree any more */
+  'wrong_tree',
+  'unknown_run',
+  'bad_call',
+])
+export type BoxRefusal = z.infer<typeof BoxRefusal>
+
+/** What a box's agent answers. */
+export const BoxAnswer = z.discriminatedUnion('answer', [
+  z.object({ answer: z.literal('applied'), seq: z.number().int(), tree: GitObject }),
+  /** a piece of a run's output; its bytes follow in the frame */
+  z.object({
+    answer: z.literal('output'),
+    seq: z.number().int(),
+    offset: z.number().int().min(0),
+    stream: z.enum(['stdout', 'stderr']),
+  }),
+  z.object({ answer: z.literal('ended'), seq: z.number().int(), end: BoxEnd }),
+  z.object({ answer: z.literal('status'), seq: z.number().int(), status: BoxStatus }),
+  z.object({ answer: z.literal('refused'), seq: z.number().int(), code: BoxRefusal, message: z.string() }),
+])
+export type BoxAnswer = z.infer<typeof BoxAnswer>
+
 /**
  * Whether a run on a step host got as far as its step's command: `POST /slots/:id/start`. Not started: the host's
  * failure (ssh, docker, the image, the install), with its last error in one line.
