@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -294,6 +297,91 @@ describe('the step host trim', () => {
   test('a host with no step directory is left alone', () => {
     rmSync(join(home, 'factory-steps'), { recursive: true, force: true })
     expect(run('exit 0').code).toBe(0)
+  })
+})
+
+describe("the step host's bare repositories", () => {
+  const git = (cwd: string, ...args: string[]): string => {
+    const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false']
+    const proc = Bun.spawnSync(['git', '-C', cwd, ...identity, ...args], {
+      env: { HOME: home, PATH: process.env.PATH ?? '/usr/bin:/bin' },
+    })
+    if (proc.exitCode !== 0) throw new Error(proc.stderr.toString())
+    return proc.stdout.toString().trim()
+  }
+  const packDir = (bare: string): string => join(bare, 'objects/pack')
+  const packs = (bare: string): number => readdirSync(packDir(bare)).filter((name) => name.endsWith('.pack')).length
+  const bytes = (bare: string): number =>
+    readdirSync(packDir(bare)).reduce((sum, name) => sum + statSync(join(packDir(bare), name)).size, 0)
+  const age = (bare: string): void => {
+    for (const name of readdirSync(packDir(bare))) touch(join(packDir(bare), name), 3)
+  }
+
+  /** A bare repository that took `count` snapshot pushes, each a pack of its own that nothing references afterwards. */
+  function stepRepo(name: string, count: number): { bare: string; push: () => string } {
+    const bare = join(home, 'factory-steps', `${name}.git`)
+    const work = join(home, 'work', name)
+    mkdirSync(bare, { recursive: true })
+    mkdirSync(work, { recursive: true })
+    git(bare, 'init', '-q', '--bare')
+    git(bare, 'config', 'receive.unpackLimit', '1')
+    git(bare, 'config', 'receive.autogc', 'false')
+    git(work, 'init', '-q')
+    writeFileSync(join(work, 'base'), 'x')
+    git(work, 'add', '-A')
+    git(work, 'commit', '-qm', 'base')
+    git(work, 'push', '-q', bare, 'HEAD:refs/heads/main')
+    let n = 0
+    const push = (): string => {
+      writeFileSync(join(work, 'base'), randomBytes(4096))
+      const tree = git(work, 'stash', 'create')
+      n += 1
+      git(work, 'push', '-q', bare, `${tree}:refs/steps/${n}`)
+      git(bare, 'update-ref', '-d', `refs/steps/${n}`)
+      return tree
+    }
+    while (packs(bare) < count) push()
+    return { bare, push }
+  }
+
+  test('packs one over the pack line into one pack and drops what is older than a day', () => {
+    const { bare } = stepRepo('big', 25)
+    age(bare)
+    const before = bytes(bare)
+    const result = run('exit 0')
+    expect(result.code).toBe(0)
+    expect(packs(bare)).toBe(1)
+    expect(bytes(bare)).toBeLessThan(before)
+    expect(result.out).toContain('trim: removed garbage from big.git: 25 to 1 packs')
+  })
+
+  test('keeps a snapshot pushed within the day', () => {
+    const { bare, push } = stepRepo('big', 25)
+    age(bare)
+    const fresh = push()
+    run('exit 0')
+    expect(git(bare, 'cat-file', '-t', fresh)).toBe('commit')
+    expect(packs(bare)).toBeLessThan(5)
+  })
+
+  test('leaves one under both lines alone, and packs one repository a run', () => {
+    const small = stepRepo('small', 3)
+    const first = stepRepo('a-big', 22)
+    const second = stepRepo('b-big', 22)
+    run('exit 0')
+    expect([packs(small.bare), packs(second.bare)]).toEqual([3, 22])
+    expect(packs(first.bare)).toBeLessThan(22)
+    run('exit 0')
+    expect(packs(second.bare)).toBeLessThan(22)
+    expect(packs(small.bare)).toBe(3)
+  })
+
+  test('a gc that fails is a line and the trim still ends well', () => {
+    const { bare } = stepRepo('broken', 22)
+    writeFileSync(join(bare, 'refs/heads/main'), `${'1'.repeat(40)}\n`)
+    const result = run('exit 0')
+    expect(result.code).toBe(0)
+    expect(result.out).toContain('trim: git gc of broken.git failed')
   })
 })
 
