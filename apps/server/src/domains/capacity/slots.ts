@@ -320,8 +320,8 @@ function decide(
       why: `an exclusive ${group} step holds a slot: one at a time, whichever repo runs it`,
     }
   if (taken.running === 0) return { grant: true }
-  // An exclusive step already holds its host lock when it asks (`scripts/apple-slot`), so a wait here stops every build behind
-  // that lock too. It is one step, and memory, swap and the cores fit still hold it (NL84).
+  // An exclusive step passes the load gates (NL84): it is one step, its class's whole line waits behind it, and memory, swap
+  // and the cores fit still hold it.
   // The step of the landing that holds the merge window keeps its repo's whole merge line waiting, the same way (NL85).
   // A held trip whose load is back at the release line lets one step a minute start, base or not (NL91).
   const loadGated = group === null && !step.window

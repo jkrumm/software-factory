@@ -631,7 +631,7 @@ async function slotRun(
   const base = io.env.FACTORY_URL || DEFAULT_URL
   const { token, failure } = await credentialOf(io.env)
   const name = (input.name ?? unnamedStep(program, args)).slice(0, MAX_SLOT_NAME)
-  // an Apple step is one at a time on the host (its simulators and signing keychain): only the server's line holds that
+  // an Apple step is one at a time on the host (its simulators and signing keychain): the quick lane does not hold that
   const quick = input.quick && !APPLE_STEP.test(name)
   if (input.quick && !quick)
     io.err('factory: an Apple step takes no quick lane (one at a time on this host); it queues\n')
@@ -865,7 +865,7 @@ async function slotRun(
   if (part !== undefined) process.on(SIBLING_RED, onSiblingRed)
 
   // The host-local slots of an outage: held (a lock file naming this pid) until this process is done, whatever ends it.
-  const local = localSlots(io.env)
+  const local = localSlots(io.env, APPLE_STEP.test(name))
   const lane = quickSlot(io.env)
   const askedAt = Date.now()
   // when the caller last joined the line (again after a run off the mini), and whether this run confirms a red off it

@@ -17,11 +17,31 @@ export type LocalTry = 'taken' | 'held' | { unavailable: string }
  * `FACTORY_LOCAL_SLOT_DIR` (default `~/.local/state/factory/local-slots`), each a symlink to its holder's pid, taken the way
  * the deploy lock is (a holder that is dead is reclaimed, so a crashed caller never blocks the next). They keep a dead
  * factory from being flooded by every waiting step at once, and never block the work that repairs it.
+ * An Apple step (`apple`) holds the one apple-class lock beside its slot: one at a time on the host, as the server has it.
  */
-export function localSlots(env: Env): LockSlots {
+export function localSlots(env: Env, apple = false): LockSlots {
   const n = Math.floor(Number(env.FACTORY_SLOTS))
   const count = Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_LOCAL_SLOTS) : DEFAULT_LOCAL_SLOTS
-  return lockSlots(env, 'slot', count)
+  const slots = lockSlots(env, 'slot', count)
+  return apple ? beside(lockSlots(env, 'apple', 1), slots) : slots
+}
+
+/** Both or neither: the class lock first, so a step waiting for it holds no slot. */
+function beside(group: LockSlots, slots: LockSlots): LockSlots {
+  return {
+    count: slots.count,
+    take: () => {
+      const first = group.take()
+      if (first !== 'taken') return first
+      const second = slots.take()
+      if (second !== 'taken') group.release()
+      return second
+    },
+    release: () => {
+      slots.release()
+      group.release()
+    },
+  }
 }
 
 /**
