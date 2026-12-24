@@ -1,6 +1,9 @@
 title: "The repo standard for CI points at the proven patterns"
 repo: dotfiles
 kind: docs
+issue: 10395
+outcome: done
+closed: 2026-12-24T13:42:54.254Z
 facts:
   why: |-
     Sessions that write a workflow or a project.yaml read skills/repo-standards/ci.md, which does not know the measured patterns.

@@ -1,5 +1,8 @@
 title: "The Linux-safe part of dotfiles' check runs off the mini"
 repo: dotfiles
+issue: 10391
+outcome: done
+closed: 2026-12-24T14:28:26.370Z
 facts:
   why: |-
     dotfiles' checks used 4.3 CPU hours on the mini in the 24 hours to 2026-12-24 and waited 3.2 hours. The Makefile already names a Linux-safe part, which CI runs on Ubuntu.

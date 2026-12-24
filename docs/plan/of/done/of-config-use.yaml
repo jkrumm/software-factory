@@ -3,6 +3,9 @@ repo: basalt-ui
 needs:
   - of-config-unnamed
   - of-fix-basalt-build
+issue: 10455
+outcome: done
+closed: 2026-12-24T15:20:45.102Z
 facts:
   why: |-
     basalt-ui has the longest steps block, so it proves the short form first.

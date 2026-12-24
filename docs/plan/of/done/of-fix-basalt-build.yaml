@@ -1,5 +1,8 @@
 title: "basalt-ui's build and gates steps may run off the mini"
 repo: basalt-ui
+issue: 10390
+outcome: done
+closed: 2026-12-24T14:09:55.759Z
 facts:
   why: |-
     The slot label "basalt-ui build" is not named in project.yaml, so every run stays on the mini: 234 runs in the 24 hours to 2026-12-24 12:20, about 18 CPU seconds each, 1.1 CPU hours. Its long waits ended with #1939 the same morning (10 runs since then waited 3.4 minutes in all), so what is left to win is the mini's CPU, not waiting.
