@@ -608,6 +608,8 @@ export interface LeadStore {
     },
   ): Promise<void>
   markGone(issue: IssueId, attempt: number, at: Date): Promise<void>
+  /** the gone attempts that are still their `working` Issue's attempt: nothing runs the Issue and no look follows them */
+  orphaned(): Promise<LeadAttempt[]>
   /** the lead is dormant (marking twice keeps the first time) */
   markDormant(issue: IssueId, attempt: number, at: Date, account?: string): Promise<void>
   /** the dormant lead runs again: the mark and the failed resumes are cleared */

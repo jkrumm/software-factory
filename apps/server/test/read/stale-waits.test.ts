@@ -17,6 +17,7 @@ describe('staleWaitsOf', () => {
     issues,
     waits: new Map(),
     lastActs: new Map(),
+    leadless: new Map(),
     openWaits: new Map(),
     switches: { queue: null, projects: {} },
     blockers: new Map(),
@@ -46,6 +47,25 @@ describe('staleWaitsOf', () => {
     const exact = waiting('timer', 72)
     const short = waiting('timer', 71)
     expect(staleWaitsOf(facts([exact, short])).entries.map((e) => e.issue)).toEqual([exact.id])
+  })
+
+  test('a working Issue with no live lead for 72 hours is a stale wait; one with a lead is not', () => {
+    const working = (hours: number): PulseIssue => ({ ...waiting('', hours), state: 'working', waitReason: null })
+    const [dead, fresh, led] = [working(100), working(100), working(100)]
+    const after = waiting('dependency', 80)
+    const model = staleWaitsOf(
+      facts([dead, fresh, led, after], {
+        leadless: new Map([
+          [dead.id, ago(90)],
+          [fresh.id, ago(10)],
+        ]),
+        waits: new Map([[after.id, { began: ago(80), by: 'lead', after: [dead.id], until: null, holds: null }]]),
+      }),
+    )
+    expect(model.entries.map((e) => [e.issue, e.kind, e.root])).toEqual([
+      [dead.id, 'stalled', 'no live lead'],
+      [after.id, 'dependency', dead.id],
+    ])
   })
 
   test('an act inside 72 hours keeps the Issue out; a loop of the factory does not', () => {
@@ -316,6 +336,15 @@ describe('readStaleWaits', () => {
     await event(id, 1, 'filed', ago(filedHoursAgo), 'queued', 'orchestrator', { repo })
     return id
   }
+  async function working(): Promise<string> {
+    const id = `issue_${++next}`
+    await db.sql`INSERT INTO factory.issues (id, repo, state, attempt, version) VALUES (${id}, 'alpha', 'working', 1, 2)`
+    await event(id, 1, 'filed', ago(200), 'queued', 'orchestrator', { repo: 'alpha' })
+    await event(id, 2, 'woken', ago(100), 'working', 'factory')
+    await db.sql`INSERT INTO factory.lead_attempts (issue_id, attempt, branch, first_try_at, started_at)
+      VALUES (${id}, 1, ${id}, ${ago(150)}, ${ago(150)})`
+    return id
+  }
   async function externalWait(repo: string, hoursAgo: number, by = 'lead'): Promise<string> {
     const id = `issue_${++next}`
     await db.sql`INSERT INTO factory.issues (id, repo, state, wait_reason, version) VALUES (${id}, ${repo}, 'waiting', 'external', 2)`
@@ -420,6 +449,17 @@ describe('readStaleWaits', () => {
 
     const model = await readStaleWaits(sql, { now: NOW, queue: new Map() })
     expect(model.entries.map((e) => e.issue).sort()).toEqual([root, seated, inferred].sort())
+  })
+
+  test('a working Issue whose only lead is dead or dormant is counted', async () => {
+    const { sql } = db
+    const [dead, dormant, live] = [await working(), await working(), await working()]
+    await sql`UPDATE factory.lead_attempts SET gone_at = ${ago(90)} WHERE issue_id = ${dead}`
+    await sql`UPDATE factory.lead_attempts SET dormant_at = ${ago(80)} WHERE issue_id = ${dormant}`
+
+    const model = StaleWaitsModel.parse(await readStaleWaits(sql, { now: NOW, queue: new Map() }))
+    expect(model.entries.map((e) => e.issue)).toEqual([dead, dormant])
+    expect(model.entries.map((e) => e.issue)).not.toContain(live)
   })
 
   test('without queue reasons the held Issues are unread and the model says so', async () => {

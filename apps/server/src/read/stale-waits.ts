@@ -52,6 +52,8 @@ export interface StaleWaitFacts {
   /** per waiting Issue */
   waits: ReadonlyMap<string, WaitFacts>
   lastActs: ReadonlyMap<string, LastAct>
+  /** the `working` Issues whose attempt's lead is gone or dormant, since when: nothing runs them */
+  leadless: ReadonlyMap<string, Date>
   /** per Issue; absent: nothing but its own state holds it */
   openWaits: ReadonlyMap<string, OpenWaits>
   switches: PulseFacts['switches']
@@ -169,14 +171,21 @@ const parkedModel = (kinds: ReadonlyMap<StaleWaitKind, number>): StaleWaitParked
  * The Issues whose wait or hold has run `STALE_WAIT_HOURS` or more with no act touching them in that time, grouped by
  * project, kind and setter. Pure over its facts, so a fixture answers it. A wait is a `waiting` Issue; a hold is a queued
  * one the Pulse counts as held (a drain, a date, a gate, a chain or a paused plan), read with the Pulse's own
- * `holdOf`. A shelved or later plan's Issues are counted out; a parked one (`parkedBy`) is counted apart.
+ * `holdOf`; and a `working` one with no live lead. A shelved or later plan's Issues are counted out; a parked one (`parkedBy`) is counted apart.
  */
 export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
   const limit = STALE_WAIT_HOURS * HOUR_MS
   const nowMs = facts.now.getTime()
   const entries: StaleWaitEntry[] = []
-  /** since when a waiting or held Issue has waited; null for one that neither waits nor is held */
+  /** since when a working Issue has had no live lead; null for any other */
+  const leadlessSince = (issue: PulseIssue): Date | null => {
+    const lost = issue.state === 'working' ? facts.leadless.get(issue.id) : undefined
+    return lost ? new Date(Math.max(issue.since.getTime(), lost.getTime())) : null
+  }
+  /** since when an Issue has waited, been held or had no lead; null for none of these */
   const waitingSince = (issue: PulseIssue): Date | null => {
+    const leadless = leadlessSince(issue)
+    if (leadless) return leadless
     if (issue.state === 'waiting') return facts.waits.get(issue.id)?.began ?? issue.since
     if (pulseStateOf({ state: issue.state, queueKind: issue.queue?.kind ?? null }) !== 'held') return null
     // held since the later of the Issue's own move into the queue and the switch that holds it
@@ -200,7 +209,11 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
     let kind: StaleWaitKind
     let setter: string
     let root: string | null
-    if (waiting) {
+    if (issue.state === 'working') {
+      kind = 'stalled'
+      setter = 'none'
+      root = 'no live lead'
+    } else if (waiting) {
       const wait = facts.waits.get(issue.id)
       kind = kindOfWait(issue.waitReason)
       setter = setterOf(wait?.by ?? null)
@@ -288,6 +301,7 @@ const WaitRow = z.object({
   began: z.date().nullable(),
   by: z.string().nullable(),
 })
+const LeadlessRow = z.object({ id: z.string(), since: z.date() })
 const ActRow = z.object({ id: z.string(), at: z.date(), actor: z.string(), kind: z.string() })
 const EdgeRow = z.object({
   issue_id: z.string(),
@@ -317,9 +331,10 @@ export async function readStaleWaits(
   const { now } = options
   const openProjects = options.redact ? await loadOpenProjects(sql) : []
   const hidden = (project: string): boolean => options.redact === true && isWorkRepo(project, openProjects)
-  const [open, waitRows, actRows, edgeRows, gateRows, pendingRows, projectRows, switchRows] = await Promise.all([
-    readOpenIssueRows(sql),
-    sql`
+  const [open, waitRows, actRows, leadlessRows, edgeRows, gateRows, pendingRows, projectRows, switchRows] =
+    await Promise.all([
+      readOpenIssueRows(sql),
+      sql`
       SELECT i.id, e.wait, s.at AS began, s.actor AS by
       FROM factory.issues i
       JOIN LATERAL (
@@ -329,7 +344,7 @@ export async function readStaleWaits(
       LEFT JOIN factory.issue_events s
         ON s.issue_id = i.id AND s.result = 'applied' AND s.version = (e.wait->>'since')::int
       WHERE i.state = 'waiting'` as Promise<unknown[]>,
-    sql`
+      sql`
       SELECT i.id, a.at, a.actor, a.kind
       FROM factory.issues i
       JOIN LATERAL (
@@ -347,9 +362,13 @@ export async function readStaleWaits(
           ORDER BY g.id DESC LIMIT 1)
         ORDER BY 1 DESC LIMIT 1
       ) a ON true
-      WHERE i.state IN ('waiting', 'queued', 'settling')` as Promise<unknown[]>,
-    // every unsatisfied edge that holds: an open blocker, a days hold still running and a broken one
-    sql`
+      WHERE i.state IN ('waiting', 'queued', 'settling', 'working')` as Promise<unknown[]>,
+      sql`
+      SELECT i.id, coalesce(a.gone_at, a.dormant_at) AS since
+      FROM factory.issues i JOIN factory.lead_attempts a ON a.issue_id = i.id AND a.attempt = i.attempt
+      WHERE i.state = 'working' AND (a.gone_at IS NOT NULL OR a.dormant_at IS NOT NULL)` as Promise<unknown[]>,
+      // every unsatisfied edge that holds: an open blocker, a days hold still running and a broken one
+      sql`
       SELECT e.issue_id, e.after_issue, e.days, e.held_at IS NOT NULL AS broken, b.state = 'closed' AS after_closed,
         c.at AS closed_at
       FROM factory.planning_edges e
@@ -363,23 +382,23 @@ export async function readStaleWaits(
       WHERE e.satisfied_at IS NULL AND e.kind IN ('after', 'needs')
         AND (b.state <> 'closed' OR e.held_at IS NOT NULL OR e.days IS NOT NULL)
       ORDER BY e.issue_id, e.after_issue` as Promise<unknown[]>,
-    sql`
+      sql`
       SELECT g.issue_id, g.kind, g.ref FROM factory.planning_gates g
       JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
       WHERE g.passed_at IS NULL` as Promise<unknown[]>,
-    // a row file's wait on a row that has no Issue yet: the last event of the pair is `added`
-    sql`
+      // a row file's wait on a row that has no Issue yet: the last event of the pair is `added`
+      sql`
       SELECT p.issue_id FROM (
         SELECT DISTINCT ON (issue_id, target, kind) issue_id, kind, op
         FROM factory.edge_events WHERE position(':' in target) > 0
         ORDER BY issue_id, target, kind, id DESC
       ) p JOIN factory.issues i ON i.id = p.issue_id AND i.state <> 'closed'
       WHERE p.op = 'added' AND p.kind IN ('after', 'needs')` as Promise<unknown[]>,
-    sql`SELECT name, repo FROM factory.planning_projects` as Promise<unknown[]>,
-    sql`SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states` as Promise<
-      unknown[]
-    >,
-  ])
+      sql`SELECT name, repo FROM factory.planning_projects` as Promise<unknown[]>,
+      sql`SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states` as Promise<
+        unknown[]
+      >,
+    ])
   const projects = projectRows.map((raw) => ProjectRow.parse(raw))
   const queue = options.queue ?? null
   const waits = new Map<string, WaitFacts>()
@@ -434,6 +453,7 @@ export async function readStaleWaits(
     })),
     waits,
     lastActs,
+    leadless: new Map(leadlessRows.map((raw) => LeadlessRow.parse(raw)).map((row) => [row.id, row.since])),
     openWaits,
     switches: switchesOf(
       liveQueueRows(
