@@ -185,6 +185,7 @@ export function composePlanning(input: {
     loadCeiling: limits.loadCeiling,
     host,
     mergeWindows: hostMergeLine({ dir: settings.deployLockDir, lsofBin: settings.lsofBin, psBin: settings.psBin }),
+    boxProjects: settings.stepBoxProjects,
     remote: settings.stepHosts.map((entry) => ({
       ...entry,
       probe: sshProbe({

@@ -330,7 +330,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   (`step_costs.phases`, `StepPhases` in the contract): snapshot, host made ready, push, checkout of the slot's copy (and
   whether it was new, cleared for another platform or kept), the volumes' setup (only on a host with `volumes`), install, the step's container, results read back.
   `factory read capacity-loop` shows each host's median overhead against the same step's mini run and the parts by total.
-- **The box agent** (`apps/cli/src/box/`, shapes `Box*` in the contract; no step uses it yet, plan `of`): `host.ts` starts and reuses a box
+- **The box agent** (`apps/cli/src/box/`, shapes `Box*` in the contract): `host.ts` starts and reuses a box
   and `agent.ts` is one
   process in a container that outlives a step, needing bun and git; bundled to one file, `agent.js serve <worktree> <state>
   <socket>` listens and `agent.js connect <socket>` is the pipe to it. It holds the worktree at a known git tree: an apply
@@ -345,6 +345,14 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   removes one, with its checkout and `node_modules` volume, when its worktree on the mini is gone, after 30 idle minutes, or
   while the host's memory line or the retention's disk line (75 %) is tripped. A box with a run (the agent's `running` marker) or being set up is left alone,
   by the reaper and by the retention. By hand: `docker ps --filter label=factory.box`.
+- **Steps in a box** (`apps/cli/src/box/step.ts`): a grant for a project on [settings](settings.md)
+  `FACTORY_STEP_BOX_PROJECTS` says `box: true`, and the step then runs in the worktree's box instead of a container of its
+  own; unset, the path above. Only the files that differ from the box's tree travel (a push only where the caller's HEAD or
+  origin's default moved). Before the command the run empties the JUnit directory and `/tmp`, removes the files of earlier
+  runs (`git clean`, bar `node_modules`) and puts HEAD on a snapshot commit, as a fresh checkout does. A box that cannot be
+  had or refuses the run sends the step the old way in the same grant, said once on stderr; a run the box took is never run
+  twice. A signal or the run limit cancels the run in the box. `step_costs.phases` has `boxOpenMs`, `boxSendMs` and `box`
+  (`started`, `reused`: warm, `reinstalled`).
 - **Variables and files** (`project.yaml` `vars`, `returns`; `apps/cli/src/returns.ts`): only a named variable of the
   caller's environment travels, and no name with TOKEN, SECRET, PASSWORD, KEY or CREDENTIAL can be named. The returned
   paths go into the snapshot, git-ignored or not, so what the host holds after the run differs from the mini's only by what

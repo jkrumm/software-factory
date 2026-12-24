@@ -36,10 +36,10 @@ import {
   portableCommand,
   portableShell,
   repoBunOf,
-  runRemoteStep,
   treeWithout,
   worktreeTree,
 } from './remote-step.ts'
+import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
 import { answeredByGreen, commandKeyOf } from './green.ts'
 import { restartPatience } from './restart-wait.ts'
@@ -789,6 +789,8 @@ async function slotRun(
 
   let engaged = false
   let child: ReturnType<typeof Bun.spawn> | undefined
+  // ends a run in a warm box, which no process of ours carries
+  let stopBox: (() => void) | undefined
   let stopped: NodeJS.Signals | undefined
   const release = async (): Promise<void> => {
     if (!engaged) return
@@ -800,6 +802,7 @@ async function slotRun(
   const onSignal = (signal: NodeJS.Signals) => {
     stopped = signal
     if (child) signalGroup(child, signal)
+    stopBox?.()
   }
   const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
   for (const signal of signals) process.on(signal, onSignal)
@@ -855,6 +858,7 @@ async function slotRun(
         `factory: the command ran past the test-slot run limit of ${describeLimit(limitMs)}; ended it on ${label}\n`,
       )
       if (proc) signalGroup(proc, 'SIGTERM')
+      stopBox?.()
     }, limitMs)
     const renew = setInterval(
       () => void ask(),
@@ -866,7 +870,12 @@ async function slotRun(
     const heldBytes = appendTo === null ? 0 : (statSync(appendTo, { throwIfNoEntry: false })?.size ?? 0)
     let counted = false
     try {
-      const result = await runRemoteStep({
+      const result = await runStep({
+        limitMs,
+        stoppable: (stop) => {
+          stopBox = stop
+          if (stopped) stop()
+        },
         id,
         grant: input.grant,
         root,
@@ -1057,6 +1066,7 @@ async function slotRun(
       clearInterval(renew)
       runningRemote = false
       child = undefined
+      stopBox = undefined
       if (junitDir !== undefined) await rm(junitDir, { recursive: true, force: true }).catch(() => undefined)
     }
   }

@@ -307,6 +307,39 @@ export function containerArgs(input: { grant: RemoteGrant; root: string; name: r
 }
 
 /**
+ * What of the caller's environment and variables reaches the step, on either path: the printing settings, the variables
+ * the step names (make's own command-line assignments where the command is make, which beat a Makefile's, else the
+ * container's environment).
+ */
+export function stepWords(input: {
+  grant: RemoteGrant
+  command: readonly string[]
+  env: Readonly<Record<string, string | undefined>>
+}): { passed: [string, string][]; exported: [string, string][]; assigned: string[] } {
+  const passed = PASSED_ENV.flatMap((key): [string, string][] => {
+    const value = input.env[key]
+    return value === undefined ? [] : [[key, value]]
+  })
+  const viaMake = basename(input.command[0] ?? '') === 'make'
+  // a name the command assigns itself (`make test UI_SWEEP=1`) keeps the command's value: appended after it, the caller's would win
+  const typed = new Set(
+    viaMake
+      ? input.command.flatMap((word) => {
+          const match = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word)
+          return match ? [match[1]] : []
+        })
+      : [],
+  )
+  const named = (input.grant.vars ?? []).flatMap((key): [string, string][] => {
+    const value = input.env[key]
+    return value === undefined || typed.has(key) ? [] : [[key, value]]
+  })
+  // make expands a `$` in an assignment's value: doubled, it arrives as it was
+  const assigned = viaMake ? named.map(([key, value]) => `${key}=${value.replaceAll('$', () => '$$')}`) : []
+  return { passed, exported: viaMake ? [] : named, assigned }
+}
+
+/**
  * The line the step host runs over ssh: the slot's worktree checked out at the snapshot, the install, then the step's
  * container with its caps and labels (the server's probe removes one whose slot is gone), both removed whatever ends the
  * ssh session. Each part's time goes to `<dir>.run/phases` (`parsePhases`).
@@ -325,30 +358,12 @@ export function remoteScript(input: {
   const name = containerName(id)
   const dir = shq(grant.dir)
   const repo = shq(grant.repo)
-  const passed = PASSED_ENV.flatMap((key) => {
-    const value = input.env[key]
-    return value === undefined ? [] : ['-e', shq(`${key}=${value}`)]
-  })
+  const words = stepWords(input)
+  const pair = ([key, value]: readonly [string, string]): string[] => ['-e', shq(`${key}=${value}`)]
+  const passed = words.passed.flatMap(pair)
+  const exported = words.exported.flatMap(pair)
+  const assigned = words.assigned.map(shq)
   const volumes = volumesOf(grant)
-  // the variables the step names, as the caller set them: make's own command-line assignments where the command is make,
-  // which beat a Makefile's, else the container's environment
-  const viaMake = basename(input.command[0] ?? '') === 'make'
-  // a name the command assigns itself (`make test UI_SWEEP=1`) keeps the command's value: appended after it, the caller's would win
-  const typed = new Set(
-    viaMake
-      ? input.command.flatMap((word) => {
-          const match = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word)
-          return match ? [match[1]] : []
-        })
-      : [],
-  )
-  const named = (grant.vars ?? []).flatMap((key) => {
-    const value = input.env[key]
-    return value === undefined || typed.has(key) ? [] : [{ key, value }]
-  })
-  // make expands a `$` in an assignment's value: doubled, it arrives as it was
-  const assigned = viaMake ? named.map(({ key, value }) => shq(`${key}=${value.replaceAll('$', () => '$$')}`)) : []
-  const exported = viaMake ? [] : named.flatMap(({ key, value }) => ['-e', shq(`${key}=${value}`)])
   const common = containerArgs({
     grant,
     root: input.root,
@@ -682,7 +697,7 @@ export function pathOutside(command: readonly string[], root: string | null): st
 }
 
 /** The ssh options of every call: no prompt, a short connect timeout, one shared connection per target. */
-const sshOptions = (): string[] => [
+export const sshOptions = (): string[] => [
   '-o',
   'BatchMode=yes',
   '-o',
@@ -727,7 +742,7 @@ export function parsePhases(marks: string): StepPhases {
   return phases
 }
 
-const lastLine = (text: string): string => text.trim().split('\n').at(-1) ?? ''
+export const lastLine = (text: string): string => text.trim().split('\n').at(-1) ?? ''
 
 /** What a run that never reached its command said went wrong, in one line. */
 function startErrorOf(output: readonly string[], fallback: string): string {
@@ -866,7 +881,7 @@ export function parseWrote(raw: string): string[] {
 }
 
 /** The lines of a run's output kept to read a failure from: more than the tail stored, for the timeout a test names. */
-const OUTPUT_KEPT_LINES = 400
+export const OUTPUT_KEPT_LINES = 400
 /** The lines of a red run's output stored when no failing test name parses: the last ones, and those around the first failure line. */
 const DISAGREEMENT_TAIL_LINES = 40
 const DISAGREEMENT_TAIL_CHARS = 8000
@@ -1022,8 +1037,11 @@ export function disagreementOf(input: {
 export const STEP_STARTED_MARK = 'factory:step-started'
 
 /** Cuts the first start mark out of a stream and says it was there; every other byte passes as it came. */
-export function cutStartMark(onStart: () => void): TransformStream<Uint8Array, Uint8Array> {
-  const mark = new TextEncoder().encode(`${STEP_STARTED_MARK}\n`)
+export function cutStartMark(
+  onStart: () => void,
+  line: string = STEP_STARTED_MARK,
+): TransformStream<Uint8Array, Uint8Array> {
+  const mark = new TextEncoder().encode(`${line}\n`)
   let held = new Uint8Array(0)
   let found = false
   return new TransformStream({
@@ -1086,9 +1104,34 @@ export async function tee(
   }
 }
 
-const PREPARE_TIMEOUT_MS = 15 * 60_000
-const PUSH_TIMEOUT_MS = 15 * 60_000
-const READ_TIMEOUT_MS = 30_000
+export const PREPARE_TIMEOUT_MS = 15 * 60_000
+export const PUSH_TIMEOUT_MS = 15 * 60_000
+export const READ_TIMEOUT_MS = 30_000
+
+/** What a grant settles before anything travels: refused paths, the bun and the image. */
+export function stepSpecOf(input: {
+  id: string
+  grant: RemoteGrant
+  root: string
+}): { bun: string; image: { tag: string; dockerfile: string } } | { why: string } {
+  const { grant } = input
+  if (!(grant.returns ?? []).every((path) => RETURN_PATH.test(path)))
+    return { why: 'the grant returns a path this CLI does not take' }
+  if (!isStepId(input.id) || !isHostPath(grant.repo) || !isHostPath(grant.dir) || !isHostPath(rootOf(grant)))
+    return { why: 'the grant names a slot or a path this CLI does not take' }
+  const bun = grant.bun ?? repoBunOf(input.root)
+  if (bun === null) return { why: 'no bun version: the step names none and package.json has no packageManager bun@' }
+  let dockerfile: string | null = null
+  if (grant.dockerfile !== null) {
+    const path = join(input.root, grant.dockerfile)
+    if (!existsSync(path)) return { why: `the step's dockerfile ${grant.dockerfile} is not in the worktree` }
+    dockerfile = readFileSync(path, 'utf8')
+  }
+  const built = imageOf({ bun, dockerfile })
+  // an image of another platform is another image
+  const image = grant.platform ? { ...built, tag: `${built.tag}-${grant.platform.replace('/', '-')}` } : built
+  return { bun, image }
+}
 
 /**
  * Runs the step on the step host: the image and the bare repository prepared, the snapshot pushed (only the objects the
@@ -1110,9 +1153,11 @@ export async function runRemoteStep(input: {
   redirect?: Redirect | null | undefined
   /** asked after the run: false when it was ended (the run limit, a signal), and then nothing is copied back */
   finished: () => boolean
+  /** the words that reach the host; absent: ssh with the step's options */
+  ssh?: readonly string[] | undefined
 }): Promise<RemoteRun> {
   const { grant } = input
-  const ssh = ['ssh', ...sshOptions()]
+  const ssh = input.ssh ?? ['ssh', ...sshOptions()]
   const failed = (why: string): RemoteRun => ({
     exitCode: 255,
     hostFailed: true,
@@ -1124,20 +1169,9 @@ export async function runRemoteStep(input: {
     failedFiles: [],
   })
   const returns = grant.returns ?? []
-  if (!returns.every((path) => RETURN_PATH.test(path))) return failed('the grant returns a path this CLI does not take')
-  if (!isStepId(input.id) || !isHostPath(grant.repo) || !isHostPath(grant.dir) || !isHostPath(rootOf(grant)))
-    return failed('the grant names a slot or a path this CLI does not take')
-  const bun = grant.bun ?? repoBunOf(input.root)
-  if (bun === null) return failed('no bun version: the step names none and package.json has no packageManager bun@')
-  let dockerfile: string | null = null
-  if (grant.dockerfile !== null) {
-    const path = join(input.root, grant.dockerfile)
-    if (!existsSync(path)) return failed(`the step's dockerfile ${grant.dockerfile} is not in the worktree`)
-    dockerfile = readFileSync(path, 'utf8')
-  }
-  const built = imageOf({ bun, dockerfile })
-  // an image of another platform is another image
-  const image = grant.platform ? { ...built, tag: `${built.tag}-${grant.platform.replace('/', '-')}` } : built
+  const spec = stepSpecOf({ id: input.id, grant, root: input.root })
+  if ('why' in spec) return failed(spec.why)
+  const { bun, image } = spec
   const started = Date.now()
   let mark = started
   // the time since the last lap: the client's part of the phases

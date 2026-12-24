@@ -104,6 +104,8 @@ function fakeHost(): BoxHost {
       return { code, stdout, stderr }
     },
     pipe: () => {
+      // like a docker exec into no container: a pipe that just ends
+      if (socket === '') return { chunks: (async function* () {})(), write: () => {}, close: () => {} }
       const made = connect(socket)
       return {
         chunks: made as AsyncIterable<Uint8Array>,
@@ -114,8 +116,8 @@ function fakeHost(): BoxHost {
   }
 }
 
-const open = (host: BoxHost) =>
-  openBox({
+const open = async (host: BoxHost) => {
+  const box = await openBox({
     host,
     grant,
     image: 'factory-step:bun-1.5.0-r1',
@@ -127,6 +129,10 @@ const open = (host: BoxHost) =>
     },
     send,
   })
+  // the lock is given back while the caller already runs: waited for here, so the next look finds it gone
+  await box.released
+  return box
+}
 
 /** Brings the box to the worktree's lockfile, as the caller of `openBox` does. */
 async function send(client: BoxClient): Promise<void> {

@@ -41,7 +41,13 @@ export function sshHost(ssh: readonly string[], target: string): BoxHost {
         ...(stdin === undefined ? {} : { stdin }),
       }),
     pipe: (script) => {
-      const proc = Bun.spawn([...ssh, target, viaSh(script)], { stdin: 'pipe', stdout: 'pipe', stderr: 'ignore' })
+      // detached: a signal to the caller's process group must not cut the pipe before the run is cancelled over it
+      const proc = Bun.spawn([...ssh, target, viaSh(script)], {
+        stdin: 'pipe',
+        stdout: 'pipe',
+        stderr: 'ignore',
+        detached: true,
+      })
       return {
         chunks: proc.stdout,
         write: async (bytes) => {
@@ -90,15 +96,27 @@ export interface BoxRequest {
   /** brings the worktree to the host's bare repository and answers the commit; called only for a box that has no tree */
   push: () => Promise<string>
   /** applies what differs between the box's tree and the worktree, the lockfile too; an install in place reads it there */
-  send: (client: BoxClient) => Promise<void>
+  send: (client: BoxClient, had: BoxHas | null) => Promise<void>
+  /** the branch of origin's default (`origin/master`), whose commit a box that is up is asked for */
+  defaultRef?: string | null
+}
+
+/** The commits a box that was up holds: the parent of its HEAD, and origin's default branch ('' where it has none). */
+export interface BoxHas {
+  head: string
+  base: string
 }
 
 export interface OpenBox {
   name: string
+  /** the box's checkout, relative to the remote user's home; `<dir>.run` beside it is `/factory` in the box */
+  dir: string
   how: 'started' | 'reused' | 'reinstalled'
   client: BoxClient
   /** from the call to a box ready for a run */
   ms: number
+  /** the box's lock given back: under way while the run already goes to the box */
+  released: Promise<unknown>
 }
 
 /** The grant with the box's own checkout in place of the slot's. */
@@ -110,12 +128,19 @@ const boxGrant = (grant: RemoteGrant, name: string): RemoteGrant => ({
 const header = (grant: RemoteGrant): string[] => ['cd "$HOME" || exit 125', ...dockerHost(grant)]
 
 /** The grant's ceilings on a container that is up: a run's limits are its own grant's, not the start's. */
-const limitLine = (grant: RemoteGrant, name: string): string =>
-  `docker update --cpus "$(n=$(nproc 2>/dev/null || sysctl -n hw.ncpu); [ ${grant.cores} -lt $n ] && echo ${grant.cores} || echo $n)" ` +
-  `--memory ${grant.memoryMib}m --memory-swap ${grant.memoryMib}m ${name} >/dev/null || exit 125`
+const limitLine = (grant: RemoteGrant, name: string): string => {
+  // asked of docker only where they differ from the last run's: the call costs a warm run its time
+  const file = `${shq(grant.dir)}.run/limits`
+  const limits = shq(`${grant.cores} ${grant.memoryMib}`)
+  return (
+    `[ "$(cat ${file} 2>/dev/null)" = ${limits} ] || { ` +
+    `docker update --cpus "$(n=$(nproc 2>/dev/null || sysctl -n hw.ncpu); [ ${grant.cores} -lt $n ] && echo ${grant.cores} || echo $n)" ` +
+    `--memory ${grant.memoryMib}m --memory-swap ${grant.memoryMib}m ${name} >/dev/null && echo ${limits} > ${file} || exit 125; }`
+  )
+}
 
 /** Takes the box's lock, and says whether it is up and with which lockfile installed; a box that is up gets the limits. */
-function lookScript(grant: RemoteGrant, name: string): string {
+function lookScript(grant: RemoteGrant, name: string, defaultRef: string | null): string {
   const dir = shq(grant.dir)
   return [
     ...header(grant),
@@ -129,7 +154,8 @@ function lookScript(grant: RemoteGrant, name: string): string {
     `  for run in ${dir}.run/state/runs/*/; do [ ! -f "$run/running" ] || exit 75; done`,
     `  touch ${dir}.run/used`,
     `  ${limitLine(grant, name)}`,
-    `  echo "up $(cat ${dir}.run/lockfile 2>/dev/null)"`,
+    `  has() { git -C "$1" rev-parse -q --verify "$2" 2>/dev/null || echo -; }`,
+    `  echo "up $(cat ${dir}.run/lockfile 2>/dev/null || echo -) $(has ${dir} 'HEAD^') $(has ${shq(grant.repo)} ${shq(defaultRef === null ? '-' : `refs/remotes/${defaultRef}`)})"`,
     'else echo down; fi',
   ].join('\n')
 }
@@ -226,39 +252,45 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
     return connect()
   }
 
-  const [state = '', installed = ''] = (await script(lookScript(grant, name))).split('\n').at(-1)?.split(' ') ?? []
-  let client: BoxClient | null = null
+  // the pipe starts with the look, so a box that is up costs one wait for both; one that is not up drops it
+  let client: BoxClient | null = connect()
+  const status = client.status().catch((error: unknown) => {
+    if (error instanceof BoxPipeCut) return null
+    throw error
+  })
+  status.catch(() => {})
+  let look: string
+  try {
+    look = await script(lookScript(grant, name, request.defaultRef ?? null))
+  } catch (error) {
+    client.close()
+    throw error
+  }
+  const [state = '', lock = '', head = '', base = ''] = look.split('\n').at(-1)?.split(' ') ?? []
+  const installed = lock === '-' ? '' : lock
+  const release = (): Promise<unknown> =>
+    host.run([...header(grant), `rmdir ${shq(grant.dir)}.lock 2>/dev/null`, 'true'].join('\n'))
   try {
     let how: OpenBox['how'] = 'reused'
-    if (state === 'up') {
-      client = connect()
-      // a container up with no agent answering is as useless as one with no tree: both are replaced
-      const status = await client.status().catch((error: unknown) => {
-        if (error instanceof BoxPipeCut) return null
-        throw error
-      })
-      // no known tree: only a fresh checkout gives it one
-      if (!status?.tree) {
-        client.close()
-        client = null
-      }
-    }
-    if (client === null) {
+    // a container up with no agent answering is as useless as one with no tree (only a fresh checkout gives it one)
+    const up = state === 'up' && (await status)?.tree ? client : null
+    if (up === null) {
+      client.close()
+      client = null
       how = 'started'
       client = await start()
     }
-    await request.send(client)
+    await request.send(client, how === 'reused' ? { head, base: base === '-' ? '' : base } : null)
     if (how === 'reused' && installed !== lockfile) {
       how = 'reinstalled'
       await script(
         [...header(grant), 'trap sync EXIT', ...installLines(grant, { name, image, root, lockfile })].join('\n'),
       )
     }
-    return { name, how, client, ms: Date.now() - began }
+    return { name, dir: grant.dir, how, client, ms: Date.now() - began, released: release() }
   } catch (error) {
     client?.close()
+    await release()
     throw error
-  } finally {
-    await host.run([...header(grant), `rmdir ${shq(grant.dir)}.lock 2>/dev/null`, 'true'].join('\n'))
   }
 }

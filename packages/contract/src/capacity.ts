@@ -388,6 +388,8 @@ export const RemoteGrant = z
      * and the bun cache are docker volumes on the VM's own disk, so an install writes no file of that machine.
      */
     volumes: z.boolean().optional(),
+    /** the project is on FACTORY_STEP_BOX_PROJECTS: the step runs in the worktree's warm box, else the old way */
+    box: z.boolean().optional(),
     /**
      * The project did not declare the step remote (and the call is not pinned to the host): a host returns an exit code and no
      * file, so a run that wrote files there is run again on the mini, which holds the step (`StepDisagreement.wrote`).
@@ -578,6 +580,11 @@ export const StepPhases = z.object({
   stepMs: z.number().int().min(0).optional(),
   resultsMs: z.number().int().min(0).optional(),
   copy: z.enum(['new', 'platform', 'kept']).optional(),
+  /** a run in a warm box: from the call to a box holding the worktree, and of that, the changes sent */
+  boxOpenMs: z.number().int().min(0).optional(),
+  boxSendMs: z.number().int().min(0).optional(),
+  /** how the box was had; `reused` is a warm one */
+  box: z.enum(['started', 'reused', 'reinstalled']).optional(),
 })
 export type StepPhases = z.infer<typeof StepPhases>
 
