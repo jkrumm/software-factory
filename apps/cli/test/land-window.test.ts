@@ -404,6 +404,76 @@ exec "$LAND_REAL_GIT" "$@"
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
+  test('a run listed only after the merge is cancelled while unfinished: the look repeats until it is listed', async () => {
+    await movedUnderDisjointRule('moved.txt')
+    await writeFile(
+      join(state, 'late-runs'),
+      '[{"databaseId":31,"status":"queued","createdAt":"2000-01-01T00:00:00Z"}]',
+    )
+    await writeFile(join(state, 'late-listed-on'), '2')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: ci: cancelled run 31')
+    const made = await calls()
+    const merged = made.indexOf('gh pr merge')
+    expect(made.indexOf('gh run cancel 31')).toBeGreaterThan(merged)
+    // after the merge: one read that lists nothing, then the read that lists the run
+    expect(made.slice(merged).match(/gh run list/g)?.length).toBe(2)
+  })
+
+  test('a run created after the merge is not cancelled, and the look ends at its bound with one line', async () => {
+    await movedUnderDisjointRule('moved.txt')
+    await writeFile(
+      join(state, 'late-runs'),
+      '[{"databaseId":32,"status":"queued","createdAt":"2100-01-01T00:00:00Z"}]',
+    )
+    await writeFile(join(state, 'late-listed-on'), '1')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('is listed from before the merge: none is cancelled')
+    expect(await calls()).not.toContain('gh run cancel')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('no run ever listed after a merge that took no CI ends at the bound with one line and exit 0', async () => {
+    await movedUnderDisjointRule('moved.txt')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('is listed from before the merge: none is cancelled')
+    expect(await calls()).not.toContain('gh run cancel')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('a failed read after the merge does not end the look: the next read lists the run', async () => {
+    await movedUnderDisjointRule('moved.txt')
+    await writeFile(
+      join(state, 'late-runs'),
+      '[{"databaseId":33,"status":"queued","createdAt":"2000-01-01T00:00:00Z"}]',
+    )
+    await writeFile(join(state, 'late-listed-on'), '2')
+    await writeFile(join(state, 'late-blip'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: ci: cancelled run 33')
+    expect(result.err).not.toContain('the runs of')
+    expect(result.err).not.toContain('is listed from before the merge')
+  })
+  test('a completed run listed first does not end the look: an unfinished run listed on a later read is cancelled', async () => {
+    await movedUnderDisjointRule('moved.txt')
+    await writeFile(
+      join(state, 'late-first'),
+      '[{"databaseId":34,"status":"completed","createdAt":"2000-01-01T00:00:00Z"}]',
+    )
+    await writeFile(
+      join(state, 'late-runs'),
+      '[{"databaseId":34,"status":"completed","createdAt":"2000-01-01T00:00:00Z"},{"databaseId":35,"status":"queued","createdAt":"2000-01-01T00:00:00Z"}]',
+    )
+    await writeFile(join(state, 'late-listed-on'), '2')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: ci: cancelled run 35')
+    expect(await calls()).not.toContain('gh run cancel 34')
+  })
   test('an overlapping rebase in the window still waits for CI on the rebased head', async () => {
     // a lockfile binds every change to every other
     await movedUnderDisjointRule('bun.lock')

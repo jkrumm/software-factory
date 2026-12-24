@@ -119,6 +119,10 @@ const DEFAULT_GATHER_MS = 90_000
 const DEFAULT_NO_RUN_MS = 3 * 60_000
 /** How often the wait for the merge window looks for a moved default branch (`FACTORY_LAND_REBASE_POLL_MS`). */
 const DEFAULT_REBASE_POLL_MS = 60_000
+/** The longest the runs of a head this land pushed and merged without CI are looked for, once the window is released (`FACTORY_LAND_LATE_RUN_MS`). */
+const DEFAULT_LATE_RUN_MS = 30_000
+/** How often that look repeats (`FACTORY_LAND_LATE_RUN_GAP_MS`). */
+const DEFAULT_LATE_RUN_GAP_MS = 3_000
 /** The longest CI wait, the merge guard's own bound (`FACTORY_LAND_CI_MINUTES`); time in the runner's queue is not in it. */
 const DEFAULT_CI_MINUTES = 45
 /** How long a job of a head's CI may wait for a runner before `checks.offMini` starts on the step hosts (`FACTORY_LAND_PROVE_AFTER_MS`). */
@@ -274,6 +278,20 @@ const number = (value: string | undefined, fallback: number): number => {
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** One run of a head, as `gh run list --json databaseId,status,createdAt` lists it. */
+interface HeadRun {
+  databaseId: number
+  status: string
+  createdAt?: string
+}
+
+/** Whether a run was created before the merge was asked for: a run the merge itself starts is created after it. */
+function createdBefore(run: HeadRun, asked: Date): boolean {
+  const at = Date.parse(run.createdAt ?? '')
+  return Number.isFinite(at) && at < asked.getTime()
+}
+
 const short = (sha: string) => sha.slice(0, 7)
 const lastLines = (text: string, n = 8) => text.trim().split('\n').slice(-n).join('\n')
 
@@ -990,6 +1008,8 @@ export function pollGap(base: number, polls: number, said: string): number {
 class Lander {
   private readonly out: (line: string) => void
   private readonly pollMs: number
+  private readonly lateRunMs: number
+  private readonly lateRunGapMs: number
   private readonly noRunMs: number
   private readonly ciMs: number
   private readonly queueMs: number
@@ -1030,6 +1050,8 @@ class Lander {
   private refusedStep: string | null = null
   /** why the merge that was made went without CI of its own on the head: `make merge-disjoint`, or its tree was proven */
   private mergedWithout: WindowFacts['ci']
+  /** The head this land pushed and merged without CI, and when the merge was asked for: its runs are looked for after the window. */
+  private lateRuns: { head: string; asked: Date } | undefined
   /** the merge line, once the window is asked for */
   private line: Line | undefined
   private standing: Standing | undefined
@@ -1061,6 +1083,8 @@ class Lander {
     this.rebasePollMs = number(sh.io.env.FACTORY_LAND_REBASE_POLL_MS, DEFAULT_REBASE_POLL_MS)
     this.gatherMs = number(sh.io.env.FACTORY_LAND_GATHER_MS, DEFAULT_GATHER_MS)
     this.pollBatchMs = number(sh.io.env.FACTORY_DEPLOY_LOCK_POLL_MS, DEFAULT_BATCH_POLL_MS)
+    this.lateRunMs = number(sh.io.env.FACTORY_LAND_LATE_RUN_MS, DEFAULT_LATE_RUN_MS)
+    this.lateRunGapMs = number(sh.io.env.FACTORY_LAND_LATE_RUN_GAP_MS, DEFAULT_LATE_RUN_GAP_MS)
     this.renamed = this.keptRenamed()
     this.regenerated = readRegenerated(this.regeneratedFile)
     this.partial = options.partial ?? this.keptPartial()
@@ -1630,6 +1654,8 @@ class Lander {
     this.run?.cancel()
     await this.run?.done
     await restoreOrigin(this.sh)
+    // after the window is released: the runs of a head this land pushed and merged without CI
+    if (this.lateRuns) await this.cancelLateRuns(this.lateRuns)
   }
 
   /**
@@ -2415,7 +2441,7 @@ class Lander {
    * and over HTTPS the remote helper resolves a ref name again after the hook. HEAD must be the checked head before the
    * push and after it, and the remote must hold that sha.
    */
-  private async push(head: string): Promise<void> {
+  private async push(head: string): Promise<boolean> {
     await this.headUnmoved(head, 'before the push')
     const target = this.repo.mode === 'pr' ? this.repo.branch : this.repo.base
     const listed = await this.sh.read(['git', 'ls-remote', 'origin', `refs/heads/${target}`])
@@ -2423,7 +2449,7 @@ class Lander {
     const remote = listed.split(/\s/)[0] ?? ''
     if (remote === head) {
       this.out(`push: origin ${target} is already ${short(head)}`)
-      return
+      return false
     }
     const cmd =
       this.repo.mode === 'pr'
@@ -2447,6 +2473,7 @@ class Lander {
         `git fetch origin ${target} && git log ${short(head)}..FETCH_HEAD, settle what it holds, then factory land again`,
       )
     await this.headUnmoved(head, 'during the push')
+    return true
   }
 
   /** Refuses a HEAD that is no longer the head the checks passed on: a hook or a check committed onto the branch. */
@@ -3040,22 +3067,47 @@ class Lander {
   }
 
   /**
-   * The unfinished `pull_request` runs of the head pushed last, for a merge that takes no CI from it (`proven-tree`,
-   * `skipped-disjoint`): they judge nothing once it is merged and hold hosted runners.
+   * The `pull_request` runs of the head as GitHub lists them now, or the error when they cannot be read. GitHub registers a
+   * push's run a moment late, so an empty list is no sign that none comes.
    */
-  private async pushedRuns(head: string): Promise<number[]> {
+  private async headRuns(head: string): Promise<{ runs: HeadRun[] } | { error: string }> {
     const list = ['gh', 'run', 'list', '--commit', head, '--event', 'pull_request', '--limit', '30']
-    const ran = await this.sh.run([...list, '--json', 'databaseId,status'])
-    const runs = ran.code === 0 ? json<{ databaseId: number; status: string }[]>(ran.out) : null
-    if (runs === null) {
-      this.out(
-        `ci: the runs of ${short(head)} cannot be read, none is cancelled: ${lastLines(ran.err) || `exit ${ran.code}`}`,
-      )
-      return []
+    const ran = await this.sh.run([...list, '--json', 'databaseId,status,createdAt'])
+    const runs = ran.code === 0 ? json<HeadRun[]>(ran.out) : null
+    if (runs === null) return { error: lastLines(ran.err) || `exit ${ran.code}` }
+    return { runs }
+  }
+
+  /**
+   * The runs of a head this land pushed and merged without CI, read once the window is released: GitHub may list a push's run
+   * a moment after the merge. Reads repeat every `lateRunGapMs` for at most `lateRunMs`, through a failed read too; a run created
+   * before the merge was asked for is cancelled while unfinished (a run the merge itself starts is created after it, so it is
+   * left alone; a completed one does not end the look). The look ends with one line: the read error when the last read failed, else that no unfinished run is listed.
+   */
+  private async cancelLateRuns(late: { head: string; asked: Date }): Promise<void> {
+    const started = Date.now()
+    let error: string | null = null
+    for (;;) {
+      const read = await this.headRuns(late.head)
+      error = 'error' in read ? read.error : null
+      if ('runs' in read) {
+        const open = read.runs.filter((run) => createdBefore(run, late.asked) && run.status !== 'completed')
+        if (open.length > 0) {
+          await this.cancelRuns(open.map((run) => run.databaseId))
+          return
+        }
+      }
+      const elapsed = Date.now() - started
+      if (elapsed >= this.lateRunMs) {
+        this.out(
+          error === null
+            ? `ci: no unfinished run of ${short(late.head)} is listed from before the merge: none is cancelled`
+            : `ci: the runs of ${short(late.head)} cannot be read, none is cancelled: ${error}`,
+        )
+        return
+      }
+      await sleep(Math.min(this.lateRunGapMs, this.lateRunMs - elapsed))
     }
-    // GitHub registers a push's run a moment late, so say when there is none to see
-    if (runs.length === 0) this.out(`ci: no run of ${short(head)} is listed: none is cancelled`)
-    return runs.filter((run) => run.status !== 'completed').map((run) => run.databaseId)
   }
 
   /** Best effort: the merge is made, so a failed cancel is a line and never a refusal. */
@@ -3328,7 +3380,7 @@ class Lander {
     if (signalled !== null) return signalled
     if (this.repo.mode === 'push' && !this.repo.planOnly) await this.gathering(line, tree, () => this.gatePush(proven))
     else if (this.options.noCi && this.proven !== head) await this.check('--no-ci', 'window')
-    await this.push(head)
+    const pushedHere = await this.push(head)
     // origin holds the lead's own range again
     if (this.repo.mode === 'pr') rmSync(await this.owedPath(PUSHED_OVER), { force: true })
     // a plan-only range runs no check: pushed, it owes none
@@ -3360,9 +3412,18 @@ class Lander {
       } else await this.guard()
     }
     // listed before the merge, so a run the merge itself starts (`pull_request: closed`) is never among them
-    const idle = without ? await this.pushedRuns(head) : []
+    const read = without ? await this.headRuns(head) : null
+    if (read && 'error' in read)
+      this.out(`ci: the runs of ${short(head)} cannot be read, none is cancelled: ${read.error}`)
+    const listed = read && 'runs' in read ? read.runs : null
+    const idle = (listed ?? []).filter((run) => run.status !== 'completed').map((run) => run.databaseId)
+    // a head this land pushed with no unfinished run listed: GitHub may register its run late, so it is looked for after the window
+    const late = Boolean(without) && pushedHere && idle.length === 0
+    if (listed?.length === 0 && !late) this.out(`ci: no run of ${short(head)} is listed: none is cancelled`)
+    const asked = new Date()
     await this.merge(pr, head)
     await this.cancelRuns(idle)
+    if (late) this.lateRuns = { head, asked }
     this.mergedWithout = without
     this.dropPartial()
     this.landed(head)
