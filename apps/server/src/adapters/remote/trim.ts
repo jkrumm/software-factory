@@ -218,7 +218,7 @@ function gcLines(root: string): string[] {
     `  [ "$before" -gt ${GC_PACKS} ] || [ "$size" -gt ${GC_MIB * 1024} ] || continue`,
     '  touch "$repo/factory-gc"',
     '  if said=$($low git -C "$repo" -c pack.threads=1 -c pack.windowMemory=100m gc --quiet --prune=1.day.ago 2>&1); then',
-    '    echo "trim: removed $((before - $(packs "$repo"))) packs of ${repo##*/}, $size KiB to $(kib "$repo") KiB"',
+    `    echo "trim: removed $((before - $(packs "$repo"))) packs of \${repo##*/}, $size KiB to $(kib "$repo") KiB"`,
     '  else',
     `    echo "trim: git gc of \${repo##*/} failed: $(printf '%s' "$said" | tail -n 1)"`,
     '  fi',
