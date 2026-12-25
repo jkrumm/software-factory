@@ -270,6 +270,8 @@ export const POLICY: readonly Rule[] = [
   // the agent's receipt and what it says on its own: its handlers refuse another chat
   rule('POST', '/v1/threads/:thread/take', THREAD),
   rule('POST', '/v1/threads/:thread/say', THREAD),
+  // a plan it landed: its handler lets no one but that chat's agent tell one
+  rule('POST', '/v1/threads/:thread/landed', THREAD),
 
   // -- owner only: everything else that exists today -----------------------------------------------------------------
   rule('POST', '/issues/:id/reopen', OWNER),

@@ -1,8 +1,15 @@
-import { THREAD_PAGE, THREAD_TAKE_MAX, type ThreadAuthor } from '@software-factory/contract'
+import { THREAD_PAGE, THREAD_TAKE_MAX, type ThreadAuthor, type ThreadLandedBody } from '@software-factory/contract'
+import { dateIn, hostTimeZone } from '../domains/capacity/away.ts'
 import type { PlanningStore } from '../domains/planning/ports.ts'
 import {
   answerId,
+  filedBy,
+  LANDED_ACT,
   OWN_IDS,
+  PACE_DAYS,
+  paceId,
+  paceWords,
+  type ReadThreadAct,
   productSlug,
   sayId,
   takeCount,
@@ -44,10 +51,12 @@ type Stores = Parameters<Parameters<ThreadsDeps['uow']['run']>[0]>[0]
 /** The product that keeps a chat off, null when the chat is on: its home is listed and every product it touches is open. */
 type OffOf = (chat: Pick<Thread, 'product' | 'products'>) => { product: string } | null
 
-/** A chat with a page of its messages, oldest first. */
+/** A chat with a page of its messages, oldest first, each with what it led to. */
 export interface ThreadPage {
   thread: Thread
-  messages: ThreadMessage[]
+  messages: (ThreadMessage & { acts: ReadThreadAct[] })[]
+  /** the acts of the agent's own idea in the time of these messages */
+  own: ReadThreadAct[]
   more: boolean
 }
 
@@ -79,7 +88,53 @@ async function pageOf(
   { before, limit = THREAD_PAGE }: { before?: number; limit?: number } = {},
 ): Promise<ThreadPage> {
   const rows = await store.page(thread.thread, { ...(before === undefined ? {} : { before }), limit: limit + 1 })
-  return { thread, messages: rows.slice(-limit), more: rows.length > limit }
+  const messages = rows.slice(-limit)
+  const more = rows.length > limit
+  const acts = await store.acts(thread.thread)
+  // an older page ends where the next one begins, and a page with older ones above it begins at its first message
+  const from = more ? messages[0]?.storedAt : undefined
+  const until = before === undefined ? undefined : (await store.get(before))?.storedAt
+  return {
+    thread,
+    messages: messages.map((message) => ({ ...message, acts: acts.filter((act) => act.message === message.n) })),
+    own: acts.filter((act) => act.message === null && (!from || act.at >= from) && (!until || act.at < until)),
+    more,
+  }
+}
+
+const DAY_MS = 86_400_000
+
+/** The number as a message of the owner in this chat, else null and the number kept to be told. */
+async function followed(store: ThreadStore, thread: number, given: number | null) {
+  if (given === null) return { message: null, wrong: null }
+  const message = await store.get(given)
+  return message?.thread === thread && message.author === 'owner'
+    ? { message: given, wrong: null }
+    : { message: null, wrong: given }
+}
+
+/** One news of the factory a day, once the chat's Issues and plan rows of the day are far past its days before. */
+async function noticePace(store: ThreadStore, thread: number, at: Date): Promise<void> {
+  const zone = hostTimeZone()
+  const byDay = new Map<string, number>()
+  for (const act of await store.acts(thread)) {
+    const day = dateIn(act.at, zone)
+    byDay.set(day, (byDay.get(day) ?? 0) + filedBy(act))
+  }
+  const today = dateIn(at, zone)
+  const before = Array.from({ length: PACE_DAYS }, (_, i) => dateIn(new Date(at.getTime() - (i + 1) * DAY_MS), zone))
+  const text = paceWords(byDay.get(today) ?? 0, Math.max(0, ...before.map((day) => byDay.get(day) ?? 0)))
+  if (text === null) return
+  await store.add({
+    id: paceId(thread, today),
+    thread,
+    plan: null,
+    author: 'factory',
+    kind: 'news',
+    to: null,
+    text,
+    at,
+  })
 }
 
 /** The chats: what is stored and read, and which of them are on. */
@@ -229,20 +284,25 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
 
     /** the agent's receipt: the unanswered messages that fit one take, each marked as taken; `again` was before */
     take: (number: number) =>
-      inOpenThread<{ messages: (ThreadMessage & { again: boolean })[]; left: number[] }>(number, async (store) => {
-        await store.lock(number)
-        const open = await store.unanswered(number)
-        const handed = open.slice(0, takeCount(open, THREAD_TAKE_MAX))
-        const at = clock.now()
-        await store.taken(
-          handed.map((m) => m.n),
-          at,
-        )
-        return ok({
-          messages: handed.map((m) => ({ ...m, takenAt: m.takenAt ?? at, again: m.takenAt !== null })),
-          left: open.slice(handed.length).map((m) => m.n),
-        })
-      }),
+      inOpenThread<{ messages: (ThreadMessage & { again: boolean })[]; left: number[]; wrong: number[] }>(
+        number,
+        async (store) => {
+          await store.lock(number)
+          const open = await store.unanswered(number)
+          const wrong = await store.tellWrong(number, clock.now())
+          const handed = open.slice(0, takeCount(open, THREAD_TAKE_MAX))
+          const at = clock.now()
+          await store.taken(
+            handed.map((m) => m.n),
+            at,
+          )
+          return ok({
+            messages: handed.map((m) => ({ ...m, takenAt: m.takenAt ?? at, again: m.takenAt !== null })),
+            left: open.slice(handed.length).map((m) => m.n),
+            wrong,
+          })
+        },
+      ),
 
     /**
      * What the agent says on its own. A question about a message closes it; news does not. The same say again answers
@@ -276,6 +336,39 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
         if (added && input.kind === 'question' && to !== null) await store.answered(to, at)
         const message = added ?? (await store.byId(id))
         return message ? ok({ message, stored: added !== null }) : err({ kind: 'taken', id })
+      }),
+
+    /**
+     * What the agent did through a write of its own, the message it names kept only if it is the owner's here. The
+     * write has happened, so a chat that is off or ended by now keeps it too.
+     */
+    record: (number: number, input: { act: string; target: string; message: number | null }) =>
+      uow.run<null, ThreadError>(async ({ threads: store }) => {
+        if ((await store.thread(number)) === null) return err({ kind: 'no_thread', thread: number })
+        await store.lock(number)
+        const at = clock.now()
+        const { message, wrong } = await followed(store, number, input.message)
+        await store.act(number, { act: input.act, target: input.target, message, wrong, detail: {}, at })
+        await noticePace(store, number, at)
+        return ok(null)
+      }),
+
+    /** a plan the agent landed: one act, and the plan is the chat's. The same commit again is the same act */
+    landed: (number: number, input: ThreadLandedBody) =>
+      inOpenThread<{ stored: boolean }>(number, async (store) => {
+        await store.lock(number)
+        const target = `${input.plan}@${input.commit}`
+        const told = await store.acts(number)
+        if (told.some((act) => act.act === LANDED_ACT && act.target === target)) return ok({ stored: false })
+        const at = clock.now()
+        const { message, wrong } = await followed(store, number, input.message ?? null)
+        const { plan, commit, added, changed, dropped, dollars = null } = input
+        const detail = { plan, commit, added, changed, dropped, dollars }
+        await store.act(number, { act: LANDED_ACT, target, message, wrong, detail, at })
+        const [project = '', key = ''] = plan.split('/')
+        await store.holdPlan({ thread: number, project, plan: key, at })
+        await noticePace(store, number, at)
+        return ok({ stored: true })
       }),
 
     read: (number: number, input: { before?: number; limit?: number }) =>

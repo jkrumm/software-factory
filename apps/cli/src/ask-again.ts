@@ -65,6 +65,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'thread.take',
   // the same say is the same message: it answers the stored one
   'thread.say',
+  // one act a commit of a plan: a repeat answers `stored: false`
+  'thread.landed',
   // an answer to a referral is one event by its referral and receiver: a repeat answers replayed
   'team.decline',
   'team.take',

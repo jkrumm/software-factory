@@ -2,6 +2,7 @@
 export const LANGUAGE = {
   account:
     "One Claude Code subscription the factory runs leads on. Whether it takes work, why not, when it opens again and the order of the open ones are packages/accounts' to decide (claude-account status, GET /v1/accounts); the factory adds only the leads running on it, and no count of them closes an account. A mode (normal, drain, reserve, paused) can be set on it for a time",
+  act: "One thing the agent of a chat did: a write of its own, or a plan it landed. It stands under the message of the owner it follows, else as the agent's own idea",
   'active time':
     'How long a lead worked on this Issue, summed over its attempts. Time spent waiting on a person, a timer or another Issue is not in it. What to do: when elapsed time is far above active time, read the History tab to see what it waited on',
   actor:

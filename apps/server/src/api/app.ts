@@ -40,6 +40,7 @@ import type { QueueNext } from '../app/queue-next.ts'
 import { limitRoutes } from './limits.ts'
 import type { LimitHours } from '../app/limit-hours.ts'
 import { threadRoutes } from './threads.ts'
+import { threadActs } from './thread-acts.ts'
 import type { Threads } from '../app/threads.ts'
 import { viewRoutes, type ViewTransport } from './read-views.ts'
 import type { ReadApi } from '../read/reader.ts'
@@ -187,6 +188,7 @@ export function createApp(deps: ApiDeps) {
         return lookup.value
       }),
     )
+    .use(threadActs({ tokens: deps.tokens, threads: deps.threads, operations, log }))
     .onError(({ code, error, set, request }) => {
       if (error instanceof Refusal) {
         set.status = error.status
