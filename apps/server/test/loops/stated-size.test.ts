@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import type { TriageAnswer, TriageRequest } from '@software-factory/contract'
 import { postgresCapacityStore } from '../../src/adapters/postgres/capacity-store.ts'
+import { postgresChangeStore } from '../../src/adapters/postgres/change-store.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
@@ -53,6 +54,7 @@ const uow = () =>
     planning: postgresPlanningStore(tx),
     capacity: postgresCapacityStore(tx),
     reads: readIssues(tx),
+    changes: postgresChangeStore(tx),
     loops: postgresLoopStore(tx),
     loopReads: loopReads(tx),
   }))

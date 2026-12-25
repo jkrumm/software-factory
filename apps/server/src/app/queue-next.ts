@@ -105,7 +105,7 @@ export function queueNext(deps: PlanningDeps) {
       why: string
       by: string
     }): Promise<Result<NextWritten, PlanningError | PortError>> {
-      return deps.uow.run(async (stores) => {
+      return deps.uow.run<NextWritten, PlanningError>(async (stores) => {
         await stores.capacity.lock()
         const now = deps.clock.now()
         const facts = await factsOf(stores, now)

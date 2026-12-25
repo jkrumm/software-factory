@@ -78,7 +78,7 @@ describe('queue next', () => {
   })
 
   test('what must close before an entry takes its place', () => {
-    const edge: Edge = { issue: id(2), after: id(3), kind: 'after', source: 'owner', satisfied: false }
+    const edge: Edge = { issue: id(2), after: id(3), kind: 'after', satisfied: false }
     const issues = [open(1), open(2, { plan: undefined }), open(3, { plan: undefined })]
     expect(order(issues, [2], [edge])).toEqual([3, 1, 2])
   })
