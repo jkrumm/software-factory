@@ -417,7 +417,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: roadmapPlain,
   },
   'read.products': {
-    help: 'Per product and repo: --format plain prints product, repo, the waiting count (or not known), library bumps among the waiting, the change the users have (or why it is not known), since when, and the ref of deploy.public. A repo with no ship seen live is not known. Work repos are never on it.',
+    help: 'Per product and repo, shows the change users have and how many shipped changes wait behind it. Users have what the ref of deploy.public holds; without that key, the newest ship seen live. A repo that cannot answer reads "not known" with the reason, never all waiting. Work repos are never listed. --format plain prints product, repo, count behind, library bumps among them, the change users have (or why it is not known), since when, and that ref.',
     plain: productsPlain,
   },
   'read.done': {
