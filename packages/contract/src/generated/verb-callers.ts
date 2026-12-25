@@ -25,6 +25,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'issue new': ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
   'issue answer': ['owner', 'orchestrator', 'hermes'],
   'issue cancel': ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
+  'issue cures': ['owner', 'orchestrator', 'agent', 'member'],
   'issue link': ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
   'issue note': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'],
   'issue pause': ['owner', 'orchestrator', 'hermes', 'thread'],
