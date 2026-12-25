@@ -7,6 +7,7 @@ import {
   refuseEmptyPlace,
   refuseKeyless,
   refuseOffMacbook,
+  refuseSplitLine,
   refuseUnroutable,
   triage,
   type StatedNeed,
@@ -14,6 +15,7 @@ import {
   verbFor,
   verbRoute,
 } from '../../src/domains/errands/triage.ts'
+import { raiseRefusal } from '../../src/domains/errands/errand.ts'
 import { macbookVerbOf, MACBOOK_REPORTS, needOf, verbWords } from '../../src/domains/errands/need.ts'
 
 const NOW = new Date('2026-11-16T12:00:00Z')
@@ -37,6 +39,30 @@ const decide = (
     macbook: 'laptop',
     ...context,
   })
+
+describe('a line for the mini with an unquoted operator', () => {
+  test.each([
+    'ssh mini make x && rm -rf ~/old',
+    'ssh mini cat log | tail',
+    'ssh mini make x; make y',
+    'ssh mini make x\nmake y',
+  ])('%j is refused at the raise and the request', (command) => {
+    const asked = { summary: 'Run it', command, host: 'macbook' as const }
+    const refusal = refuseSplitLine(input(asked))
+    expect(refusal).toContain('Quote the whole remote part')
+    expect(refusal).toContain('Nothing was raised')
+    expect(decide(asked)).toMatchObject({ action: 'refuse', rule: 'split_line' })
+    expect(decide(asked, { standalone: true })).toMatchObject({ action: 'refuse', rule: 'split_line' })
+    expect(
+      raiseRefusal({ ...input(asked), tried: 'looked', check: null, needKey: null, need: 'hands' }, 'laptop'),
+    ).toMatchObject({ rule: 'split_line' })
+  })
+
+  test('a quoted line and a secret fed to ssh are not this refusal', () => {
+    for (const command of ["ssh mini 'make x 2>&1'", "ssh mini 'sudo -S x' < <(op read op://vault/item/password)"])
+      expect(refuseSplitLine(input({ summary: 'Run it', command, host: 'macbook' }))).toBeNull()
+  })
+})
 
 describe('(f) a MacBook command that runs a mini-only command is refused', () => {
   test.each([

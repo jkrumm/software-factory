@@ -5,6 +5,7 @@ import {
   miniPart,
   miniShellLine,
   needByRule,
+  splitsMiniLine,
   needOf,
 } from '../../src/domains/errands/need.ts'
 import { pushQueue } from '../../src/domains/errands/desk.ts'
@@ -192,6 +193,42 @@ describe('a command addressed to the mini runs there as the shell there would ru
     expect(await run('ssh mini \'printf %s "a b" && echo "$((1 + 2))"\'')).toBe('a b3')
     expect(await run('echo plain')).toBe('plain')
     expect(miniShellLine('make x')).toBe('make x')
+  })
+})
+
+describe('a line for the mini that splits before it gets there', () => {
+  const SPLIT = [
+    'ssh mini make x && rm -rf ~/old',
+    'ssh mini cat log | tail',
+    'ssh mini make x; make y',
+    'ssh mini make x\nrm -rf ~/old',
+    'ssh mini\nrm -rf ~/old',
+    "ssh -o BatchMode=yes mini 'make x' & echo",
+    'ssh mini echo a > out',
+    'ssh mini&& rm -rf ~/old',
+    'ssh mini make -C ~/gate deploy-release SHA=1 && rm -rf ~/old',
+    'ssh mini \'a\' "b" && c',
+  ]
+
+  test.each(SPLIT)('%j is no approval', (command) => {
+    expect(splitsMiniLine(command)).toBe(true)
+    expect(isApprovalCommand(command)).toBe(false)
+    expect(needByRule({ summary: 'x', detail: null, command, host: 'macbook' })).not.toBe('approval')
+  })
+
+  test.each([
+    "ssh mini 'make x && make y 2>&1 | tail'",
+    'ssh mini "a; b\n c"',
+    'ssh mini make x \\&\\& make y',
+    "ssh mini 'make x'\n",
+    'make x && make y',
+  ])('%j stays whole', (command) => {
+    expect(splitsMiniLine(command)).toBe(false)
+  })
+
+  test('a secret keeps the local part on his MacBook', () => {
+    const command = "ssh mini 'sudo -S x' < <(op read op://vault/item/password)"
+    expect(needByRule({ summary: 'x', detail: null, command, host: 'macbook' })).toBe('secret')
   })
 })
 

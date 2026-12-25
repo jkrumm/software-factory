@@ -148,6 +148,13 @@ describe('the desk pass is due', () => {
     expect(pushQueue([errand('d', { pushedAt: ago(1) })], now, false)).toEqual([])
     expect(pushQueue([errand('e', { host: 'iphone' }), errand('f', { command: null })], now, false)).toEqual([])
   })
+  test('a line for the mini that splits is never pushed, but for a secret', () => {
+    const command = ['ssh', 'mini&& rm -rf ~/old'].join(' ')
+    for (const need of ['hands', 'place'] as const)
+      expect(pushQueue([errand('a', { command, need })], now, true, { includePlace: true })).toEqual([])
+    expect(hasUnpushed([errand('a', { command })], now)).toBe(false)
+    expect(ids(pushQueue([errand('b', { command, need: 'secret' })], now, false))).toEqual(['b'])
+  })
   test('back, every pending command is pushed oldest first, spacing aside; a run still going is left', () => {
     const at = (h: number) => ({ raisedAt: ago(h) })
     const list = [

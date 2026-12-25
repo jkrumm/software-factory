@@ -1,5 +1,5 @@
 import { DESK_EVERY_MS, type ScreenWait } from '../../kernel/run.ts'
-import { MAX_RUN_TRIES, needOf } from './need.ts'
+import { MAX_RUN_TRIES, needOf, splitsMiniLine } from './need.ts'
 import type { ErrandRecord } from './ports.ts'
 import { ASK_HUMAN_SOURCE } from './request.ts'
 
@@ -135,7 +135,10 @@ const askerHolds = (errand: ErrandRecord, now: Date): boolean =>
 function pushable(errand: ErrandRecord, includePlace: boolean): boolean {
   const need = errand.need ?? needOf(errand)
   const dialog = need === 'secret' || need === 'hands' || (need === 'place' && includePlace)
+  // an older row may hold a line for the mini whose other part would run on the MacBook
+  const split = need !== 'secret' && errand.command !== null && splitsMiniLine(errand.command)
   return (
+    !split &&
     errand.doneAt === null &&
     errand.reachedOwnerAt !== null &&
     errand.command !== null &&
