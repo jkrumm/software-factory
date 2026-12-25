@@ -32,10 +32,28 @@ const state = {
   },
 }
 
+const held = {
+  project: { name: 'held', source: 'file', project: { work: false } },
+  plan: {
+    sha: 'sha-held',
+    error: null,
+    warnings: [],
+    pruned: 0,
+    chunks: {},
+    written: [],
+    rows: [
+      { key: 'shelved', state: 'open', held: { issueState: 'queued', plan: 'shelved' } },
+      { key: 'led', state: 'open', held: { issueState: 'working', plan: 'shelved' } },
+      { key: 'behind', state: 'open', held: { issueState: 'queued', plan: 'active' } },
+      { key: 'unfiled', state: 'waiting' },
+    ].map((row) => ({ ...row, issue: null, outcome: null, closedAt: null, reason: null, target: null })),
+  },
+}
+
 const app = createApp({
   tokens: { owner: TOKEN },
   health: { read: () => Promise.reject(new Error('unused')) },
-  planning: { projects: async () => ok([state]) } as unknown as PlanningApi,
+  planning: { projects: async () => ok([state, held]) } as unknown as PlanningApi,
   log: () => {},
 })
 
@@ -62,6 +80,17 @@ describe('plan show', () => {
     expect(plan.rows.map((row) => row.key)).toEqual(['ag-one'])
     expect(plan.chunks).toEqual({ ag: { First: ['one'] } })
     expect(plan.pruned).toBe(0)
+  })
+
+  test('an open row says what holds its Issue: its parked plan, a lead, or a wait', async () => {
+    const answer = await show('held')
+    const plan = ProjectPlanModel.parse(answer.body)
+    expect(plan.rows.map((row) => [row.key, row.stands])).toEqual([
+      ['shelved', 'later'],
+      ['led', 'work'],
+      ['behind', 'waits'],
+      ['unfiled', undefined],
+    ])
   })
 
   test('an unknown plan or project is 404 and says which', async () => {

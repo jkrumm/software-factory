@@ -8,3 +8,6 @@ apps/console/src/lib/pulse-page.ts held  # the Pulse's four states (Running, Wai
 apps/console/src/lib/work-table.tsx held  # the Held tab of Work: one of the Pulse's four states, the words of the concept the owner read (docs/language.md "Where work stands")
 apps/console/src/components/pulse/runway.tsx ready  # the runway's counts (running, ready, blocked), the words of plan row cs-runway-pulse and of `read runway`
 apps/cli/src/plain-forms.ts ready  # `read ready` heads with ready and blocked, the words of the verb and of plan row ch-ready-explain
+apps/console/src/components/pulse/building.tsx waiting  # "Waiting" is a plan state (docs/language.md "Plan state"), not the stored Issue state
+apps/console/src/components/pulse/done.tsx waiting  # "Waiting" is a plan state (docs/language.md "Plan state"), not the stored Issue state
+apps/console/src/lib/plan-roadmap.ts waiting  # "Waiting" is a plan state (docs/language.md "Plan state"), not the stored Issue state

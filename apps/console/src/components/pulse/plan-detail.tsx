@@ -6,7 +6,15 @@ import { Facts, Heading, QueryState } from 'basalt-ui/page'
 import { Meter } from 'basalt-ui/ui/meter'
 import { format } from '@/lib/format'
 import { LINK } from '@/components/project/parts'
-import { endAt, markLine, planDetailOf, projectOfPlan, shippedPoints, standingWords } from '@/lib/plan-roadmap'
+import {
+  endAt,
+  markLine,
+  PLAN_WORDS,
+  planDetailOf,
+  projectOfPlan,
+  shippedPoints,
+  standsWords,
+} from '@/lib/plan-roadmap'
 import { usePlanRoadmap } from '@/queries/roadmap'
 import type { PlanRoadmapDone, PlanRoadmapEntry } from '@software-factory/contract'
 
@@ -46,7 +54,7 @@ function OpenPlan({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
       <Facts
         rows={[
           { label: 'Product', value: entry.product },
-          { label: 'Stands', value: standingWords(entry) },
+          { label: 'Stands', value: standsWords(entry) },
           { label: 'Built', value: `${entry.built} of ${entry.buildTotal} build rows` },
           {
             label: entry.phase === 'proving' ? 'Proving until' : 'Ends',
@@ -120,7 +128,7 @@ function DonePlan({ done }: { done: PlanRoadmapDone }) {
       <Facts
         rows={[
           { label: 'Product', value: done.product },
-          { label: 'Stands', value: 'Done' },
+          { label: 'Stands', value: PLAN_WORDS.over },
           { label: 'Finished', value: day(Date.parse(done.at)) },
           { label: 'Issues shipped', value: format.number(done.shipped) },
         ]}

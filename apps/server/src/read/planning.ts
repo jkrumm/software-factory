@@ -130,6 +130,17 @@ export function readIssues(tx: SQL): IssueReads {
       )
     },
 
+    async issueStatesOf(ids) {
+      if (ids.length === 0) return new Map()
+      const rows: unknown[] = await tx`SELECT id, state FROM factory.issues WHERE id IN ${tx([...ids])}`
+      return new Map(
+        rows.map((raw) => {
+          const row = z.object({ id: z.string(), state: z.string() }).parse(raw)
+          return [idOf(row.id), row.state] as const
+        }),
+      )
+    },
+
     filedTextsOf: (ids, titles) => readFiledTexts(tx, ids, titles),
 
     async outcomesOf(ids) {

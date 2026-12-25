@@ -8,7 +8,7 @@ import {
 import { rowWarnings } from '@software-factory/contract/plan'
 import { fullRef, type PlanOf, type PlanRow, rowStatuses, type RowStatus } from '../domains/planning/plan.ts'
 import type { PlanEvent, PlanRecord, PlanRowRecord } from '../domains/planning/plan-tables.ts'
-import { planStatus } from '../domains/planning/slate.ts'
+import { planStatus, type PlanStatus } from '../domains/planning/slate.ts'
 import type { StoredProject } from '../domains/planning/sync.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import type { LaterSince } from '../kernel/plan-later.ts'
@@ -22,7 +22,8 @@ export interface PlanView {
   sha: string | null
   error: string | null
   warnings: string[]
-  rows: RowStatus[]
+  /** every row's state; an open one also with what `rowStandsOf` reads */
+  rows: (RowStatus & { held?: { issueState: string; plan: PlanStatus } })[]
   /** the rows as written, both layouts: `docs/plan.yaml`'s in file order, then the folder's */
   written: ServedRow[]
   /** the plan.md chunks of each plan folder that writes any, by folder name */
@@ -109,6 +110,10 @@ function throughSplits(plans: ServedPlan[], splits: ReadonlyMap<string, string[]
   })
 }
 
+/** Where a plan stands on the slate; a plan.md's later wins. */
+const slateStatusOf = (id: string, events: readonly PlanEvent[], later: LaterSince): PlanStatus =>
+  later.has(id) ? 'later' : planStatus(events.filter((event) => event.plan === id))
+
 /** The folder rows nothing is filed for, with why: a broken row file, or a plan later, shelved or closed on the slate. */
 function blockedRows(
   plans: readonly ServedPlan[],
@@ -120,7 +125,7 @@ function blockedRows(
       written.flatMap(({ row, plan, error }) => {
         if (plan === null) return []
         const id = `${project}/${plan}`
-        const status = later.has(id) ? 'later' : planStatus(events.filter((event) => event.plan === id))
+        const status = slateStatusOf(id, events, later)
         const why =
           error !== null
             ? `broken row file: ${error}`
@@ -170,6 +175,8 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
     ),
   )
   const filedTexts = await stores.reads.filedTextsOf(filedClosed, titles)
+  const events = await stores.planning.planEvents()
+  const later = await laterPlansOf(stores)
   const statuses = rowStatuses({
     plans,
     projects: new Set(projects.map((p) => p.name)),
@@ -178,10 +185,26 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
     outcomes,
     closedAt,
     filedTexts,
-    blocked: blockedRows(plans, await stores.planning.planEvents(), await laterPlansOf(stores)),
+    blocked: blockedRows(plans, events, later),
     merged: mergedRows(plans),
     now,
   })
+  const issueStates = await stores.reads.issueStatesOf(
+    statuses.flatMap((s) => (s.state === 'open' ? (s.issue ?? []) : [])),
+  )
+  const planOf = new Map(
+    plans.flatMap(({ project, written }) =>
+      written.flatMap(({ row, plan }) =>
+        plan === null ? [] : [[`${project}:${row.key}`, `${project}/${plan}`] as const],
+      ),
+    ),
+  )
+  const withHold = (status: RowStatus): PlanView['rows'][number] => {
+    const issueState = status.issue === null ? undefined : issueStates.get(status.issue)
+    if (status.state !== 'open' || issueState === undefined) return status
+    const plan = planOf.get(`${status.project}:${status.key}`)
+    return { ...status, held: { issueState, plan: plan ? slateStatusOf(plan, events, later) : 'active' } }
+  }
   return plans.map(({ project, name, stored, written }) => ({
     project,
     name,
@@ -195,7 +218,7 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
         Object.keys(stored.project.lanes),
       ),
     ],
-    rows: statuses.filter((s) => s.project === project),
+    rows: statuses.filter((s) => s.project === project).map(withHold),
     written,
     chunks: chunks.get(project) ?? {},
     pruned: (pruned.get(project) ?? []).filter((id) => states.get(id) === 'closed' && outcomes.get(id) === 'done')
