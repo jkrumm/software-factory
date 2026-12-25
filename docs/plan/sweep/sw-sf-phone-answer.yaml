@@ -9,13 +9,14 @@ facts:
     - An owner gate whose date has passed when its row is filed takes the default in the same pass. He is never asked, and the lead reads that he did not answer.
     Found by walking the path through the code; not looked up in the records.
   what: |-
-    apps/server/src/adapters/iris/iris.ts:177-182, apps/server/src/domains/checkpoints/ports.ts, apps/server/src/app/checkpoints-asks.ts:232-246 and 541-546, apps/server/src/app/planning-rows.ts:349, apps/server/test/checkpoints/asks.test.ts, the gate tests in apps/server/test/planning.
+    apps/server/src/adapters/iris/iris.ts:177-182, apps/server/src/domains/checkpoints/ports.ts, apps/server/src/app/checkpoints-asks.ts:232-246, 402-416 (review) and 541-546, apps/server/src/app/planning-gates.ts (answerGate), apps/server/src/app/planning-rows.ts:349, apps/server/test/checkpoints/asks.test.ts, the gate tests in apps/server/test/planning.
   change: |-
     - withdraw says when the question was already answered. It then stays open, and the same pass reads the answer.
+    - A review answered after another verdict was stored (the factory's after 24 hours, or one in the Console): giveVerdict answers ok with the OLD verdict (replayed), and applyAnswer says "Recorded". Compare the verdict that came back: when it is not his, or his note is not in it, the phone reads "Not recorded" with the verdict that stands. A replay of his own stays "Recorded".
     - An answer to a gate is checked against the options he saw, as a Decision's is. Old options: refused, and said on the phone. Only a default taken meanwhile: his answer replaces it.
     - A gate that is written with a date in the past gets one day from now.
   acceptance: |-
-    Tests, red on today's master: answer, then default, then a pass: his answer stands and the phone gets the outcome. Answer, then other options: refused with a line. A row filed with a past date: the gate is open for 24 h.
+    Tests, red on today's master: answer, then default, then a pass: his answer stands and the phone gets the outcome. Answer, then other options: refused with a line. A row filed with a past date: the gate is open for 24 h. A Concept answered "needs changes" on the phone, then the factory's looks_good, then a pass: the phone gets "Not recorded", never "Recorded".
   decided: |-
     - One day for a gate that comes too late: the sweep's.
     - Read at 575157208 by one reader who tried to refute it. Re-check each line before acting, drop a point whose line no longer holds and say so.

@@ -16,13 +16,13 @@ facts:
   what: |-
     .github/workflows/check.yml:36-53 (jobs unit and gates), scripts/changed-apps.ts and its test.
   change: |-
-    changed-apps.ts gets "--ci-gate core|paper|unit", which prints run or skip over before..sha and reads before from the file at $GITHUB_EVENT_PATH: a ${{ }} in the reusable workflow's command makes the hygiene probe skip its rule. The unit job gets fetch-depth: 0, as gates has. An empty list, a missing or unreadable before (pull request, force push) and any unknown path mean run.
-    - core skips when every file is under apps/{dashboard,cli,paper,finances,docs}/, docs/, .claude/, a root *.md, or apps/api without src/generated/mail-core, scripts/gen-mail-core.ts, scripts/codegen-typescript-shim.ts and package.json.
+    changed-apps.ts gets "--ci-gate core|paper|unit", which prints run or skip over before..sha and reads before from the file at $GITHUB_EVENT_PATH: a ${{ }} in the reusable workflow's command makes the hygiene probe skip its rule. The unit job gets fetch-depth: 0, as gates has. It lists with git diff --no-renames --name-only (a file moved out of an app counts for it). Any event but a push means run (test $GITHUB_EVENT_NAME: a pull request's later pushes carry a before too), and so do an empty list, a missing or unreadable before (force push) and any unknown path. check.yml: [ "$(bun scripts/changed-apps.ts --ci-gate core)" = skip ] || make check-core, so a crash runs the gate.
+    - core runs for apps/finances/src/service/release-name.ts (the mail-core deploy script runs it, its test is in check-core). Else core skips when every file is under apps/{dashboard,cli,paper,finances,docs}/, docs/, .claude/, a root *.md, or apps/api without src/generated/mail-core, scripts/gen-mail-core.ts, scripts/codegen-typescript-shim.ts and package.json.
     - paper skips when every file is under apps/{dashboard,cli,api,mail-core,finances,docs}/, docs/, .claude/ or a root *.md.
     - unit skips when every file is under apps/{mail-core,paper,finances}/, docs/ or is a root *.md; .claude/ and scripts/ run it.
     check-build, check-finances and scripts/mail-core-boundary.sh always run. Each job still ends green, so the job ci and factory land see a run.
   acceptance: |-
-    - changed-apps.test.ts holds each rule, the empty list and a missing before.
+    - changed-apps.test.ts holds each rule, release-name.ts, the empty list, a missing before, a pull_request event with a before and a file moved from mail-core to api.
     - A replay over the pushes of the last 14 days states the skips per gate, and that every red core and paper run of 30 days keeps its gate.
     - The first push that reaches only apps/paper shows the unit tests skipped in its log.
     - The hygiene probe still reads check as met. make check-fast passes.
