@@ -562,7 +562,8 @@ async function sweepPass(
     // A sweep or a fix the stop ended says nothing of the branch: nothing is healed, filed or recorded from it.
     throwIfStopping()
     // A finding with a script is fixed before anything is filed; the probe, run again, says what is still red.
-    if (deps.fixes && deps.checker.fix) {
+    // none in a paused project: a script's fix is work started there
+    if (deps.fixes && deps.checker.fix && !gate.paused(target.repoText)) {
       // no script acts on a waived finding; it is put back afterwards, so the lifecycle still reads it as red
       const kept = report.findings.filter((finding) => target.waived?.has(finding.key))
       const fixed = await fixOnce(deps, {

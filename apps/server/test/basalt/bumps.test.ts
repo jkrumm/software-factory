@@ -169,6 +169,16 @@ const close = (l: Lab, project: string) => {
 }
 
 describe('5 December', () => {
+  test('a paused consumer gets no bump; the others get theirs', async () => {
+    const l = lab()
+    const pass = await basaltBumpPass(l.deps, {
+      projects: projects.map((p) => (p.name === 'argo' ? { ...p, paused: true } : p)),
+      parts: parts(),
+      open: [],
+    })
+    expect(pass).toMatchObject({ filed: ['iris'], problems: [] })
+  })
+
   test('an open plan row that bumps to the release files no Issue for that consumer', async () => {
     const l = lab()
     const rows = [{ project: 'argo', text: 'Bump basalt-ui to 3.13.0' }]

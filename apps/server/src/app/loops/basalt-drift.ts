@@ -37,6 +37,8 @@ export interface DriftProject {
   name: string
   repo: string
   work: boolean
+  /** the product is paused: it gets no bump of its own */
+  paused?: boolean
 }
 
 export interface BasaltDriftDeps {
@@ -131,7 +133,7 @@ export const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
     clock,
     sources,
     bumps: bumpDepsOf(wiring),
-    // a paused product is left out: no bump is filed there, and it comes back once the pause ends
+    // a paused product stays in the read (a paused library still publishes to the others) and gets no bump of its own
     projects: async () => {
       const { projects, paused } = await read(
         'projects',
@@ -139,9 +141,12 @@ export const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
           ok({ projects: await planning.projects(), paused: new Set(await loopReads.pausedRepos()) }),
         ),
       )
-      return projects
-        .filter((p) => !paused.has(p.name))
-        .map((p) => ({ name: p.name, repo: repoTextOf(p), work: p.source !== 'file' || p.project.work }))
+      return projects.map((p) => ({
+        name: p.name,
+        repo: repoTextOf(p),
+        work: p.source !== 'file' || p.project.work,
+        paused: paused.has(p.name),
+      }))
     },
     issues: (names) =>
       read(
