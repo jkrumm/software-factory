@@ -206,7 +206,7 @@ test('addressedToOwner: standalone Reports and collections of them, never eviden
   expect(addressedToOwner({ members: [] })).toBe(false)
 })
 
-test('a Report that asks nothing is for him only once he has commented on it, in the list and in a single read', async () => {
+test('a Report that asks nothing is for him only once he has commented on it', async () => {
   await artifact({ id: 'artifact_silent', asks: false, createdHoursAgo: 2 })
   await artifact({ id: 'artifact_commented', asks: false, createdHoursAgo: 2 })
   await comments('artifact_commented', 1, 1, 1)

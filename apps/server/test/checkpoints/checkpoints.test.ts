@@ -892,6 +892,18 @@ describe('artifacts', () => {
       forOwner: false,
     })
 
+    // a single read (by id, by key) carries no stats: the artifact itself says whether he commented, as the list does
+    const single = await stores.run(async ({ checkpoints }) =>
+      ok([
+        await checkpoints.artifact(report),
+        await checkpoints.artifactByKey(key('artifact-new', 'standalone')),
+      ] as const),
+    )
+    for (const read of value(single)) {
+      if (!read) throw new Error('the Report vanished')
+      expect(summaryOf(read, [], []).forOwner).toBe(true)
+    }
+
     // a collection over a Report and an Issue's evidence, and one over evidence alone
     const [mixed, evidenceOnly] = [deps.ids.next('collection'), deps.ids.next('collection')]
     const readAt = new Date('2026-03-01T15:00:00Z')
