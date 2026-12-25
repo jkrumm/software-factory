@@ -2,6 +2,8 @@ title: "A conversation with a product is stored, message by message"
 kind: feature
 prio: 30
 seat: { role: lead, moveUp: true }
+issue: 11345
+outcome: done
 facts:
   why: |-
     Nothing in the factory stores a conversation: what the owner and an agent say to each other is gone with the terminal. A session can end at any time; the conversation must not. The trial of 2026-12-24 stored 20 of 20 messages once and in order in this shape.
