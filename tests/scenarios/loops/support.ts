@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { LoopList, LoopRunReply } from '@software-factory/contract'
 import { admitted, block, fileIssue, tick } from '../flow.ts'
+import { refoldRows } from '../harness.ts'
 import { type Lab } from '../planning/lab.ts'
 
 /** A call the fake agw saw: the workflow, and the input it was given. */
@@ -96,4 +97,11 @@ export async function establishFinders(
     await sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, verdict, cleared_at)
       VALUES (${id}, ${loop}, 'seed', ${name}, ${`${name}:established`}, 'moved', ${long})`
   }
+}
+
+/** The time of a timed wait passes: the date the Issue's last event filed becomes a past one. No sleep waits it out. */
+export const expireWait = async (lab: Lab, issue: string): Promise<void> => {
+  await lab.world.db.sql`UPDATE factory.issue_events SET wait = jsonb_set(wait, '{until}', '"2020-01-01T00:00:00.000Z"')
+    WHERE issue_id = ${issue} AND version = (SELECT version FROM factory.issues WHERE id = ${issue})`
+  await refoldRows(lab.world.db.sql)
 }

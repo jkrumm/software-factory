@@ -18,7 +18,6 @@ import {
 
 setDefaultTimeout(120_000)
 
-const LONG = 60_000
 const GREEN = [{ name: 'build', status: 'completed' as const, conclusion: 'success' as const }]
 const RED = [{ name: 'build', status: 'completed' as const, conclusion: 'failure' as const }]
 const RUNNING = [{ name: 'build', status: 'in_progress' as const, conclusion: null }]
@@ -122,92 +121,76 @@ describe('ship evidence: the CI of the pull request', () => {
 describe('the watch holds on the default branch CI', () => {
   const it = lab(projectPr(0), 200)
 
-  test(
-    'CI still running neither passes nor counts as red; green then passes',
-    async () => {
-      const { id, sha, landedAt } = await landed(it, 'running', 3)
-      it.github.runs(`head-running`, GREEN)
-      it.github.runs(landedAt, RUNNING)
-      expect((await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
+  test('CI still running neither passes nor counts as red; green then passes', async () => {
+    const { id, sha, landedAt } = await landed(it, 'running', 3)
+    it.github.runs(`head-running`, GREEN)
+    it.github.runs(landedAt, RUNNING)
+    expect((await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
 
-      await until('a check that waits for CI', async () => {
-        const checks = (await show(it.lw.world, it.lw.server, id)).watches[0]?.checks ?? []
-        return checks.length >= 2
-      })
-      const waiting = (await show(it.lw.world, it.lw.server, id)).watches[0]
-      expect(await stateOf(it.lw.world, id)).toBe('watching')
-      expect(waiting?.answer).toBeNull()
-      expect(waiting?.checks.map((c) => c.outcome)).not.toContain('red')
-      expect(waiting?.checks[0]?.outcome).toBe('blocked')
-      expect(waiting?.checks[0]?.checks.find((c) => c.name === 'ci')).toMatchObject({
-        ok: false,
-        detail: expect.stringContaining('CI is still running'),
-      })
+    await until('a check that waits for CI', async () => {
+      const checks = (await show(it.lw.world, it.lw.server, id)).watches[0]?.checks ?? []
+      return checks.length >= 2
+    })
+    const waiting = (await show(it.lw.world, it.lw.server, id)).watches[0]
+    expect(await stateOf(it.lw.world, id)).toBe('watching')
+    expect(waiting?.answer).toBeNull()
+    expect(waiting?.checks.map((c) => c.outcome)).not.toContain('red')
+    expect(waiting?.checks[0]?.outcome).toBe('blocked')
+    expect(waiting?.checks[0]?.checks.find((c) => c.name === 'ci')).toMatchObject({
+      ok: false,
+      detail: expect.stringContaining('CI is still running'),
+    })
 
-      it.github.runs(landedAt, GREEN)
-      await until('the Issue to close', async () => (await stateOf(it.lw.world, id)) === 'closed:done')
-      const watch = (await show(it.lw.world, it.lw.server, id)).watches[0]
-      expect(watch?.answer).toBe('passed')
-      expect(watch?.checks.at(-1)).toMatchObject({
-        outcome: 'green',
-        checks: expect.arrayContaining([{ name: 'ci', ok: true, detail: expect.stringContaining('CI green') }]),
-      })
-    },
-    LONG,
-  )
+    it.github.runs(landedAt, GREEN)
+    await until('the Issue to close', async () => (await stateOf(it.lw.world, id)) === 'closed:done')
+    const watch = (await show(it.lw.world, it.lw.server, id)).watches[0]
+    expect(watch?.answer).toBe('passed')
+    expect(watch?.checks.at(-1)).toMatchObject({
+      outcome: 'green',
+      checks: expect.arrayContaining([{ name: 'ci', ok: true, detail: expect.stringContaining('CI green') }]),
+    })
+  })
 
-  test(
-    'red CI is retried, then regresses with the failing check in the detail',
-    async () => {
-      const { id, sha, landedAt } = await landed(it, 'broken', 4)
-      it.github.runs(landedAt, RED)
-      expect((await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
+  test('red CI is retried, then regresses with the failing check in the detail', async () => {
+    const { id, sha, landedAt } = await landed(it, 'broken', 4)
+    it.github.runs(landedAt, RED)
+    expect((await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
 
-      await until('the regression', async () => (await stateOf(it.lw.world, id)) === 'working')
-      const watch = (await show(it.lw.world, it.lw.server, id)).watches[0]
-      expect(watch).toMatchObject({ answer: 'regressed' })
-      expect(watch?.checks.map((c) => c.outcome)).toEqual(['red', 'red', 'red', 'red'])
-      expect(watch?.checks[0]?.checks.find((c) => c.name === 'ci')).toMatchObject({
-        ok: false,
-        detail: expect.stringContaining('build failure'),
-      })
-    },
-    LONG,
-  )
+    await until('the regression', async () => (await stateOf(it.lw.world, id)) === 'working')
+    const watch = (await show(it.lw.world, it.lw.server, id)).watches[0]
+    expect(watch).toMatchObject({ answer: 'regressed' })
+    expect(watch?.checks.map((c) => c.outcome)).toEqual(['red', 'red', 'red', 'red'])
+    expect(watch?.checks[0]?.checks.find((c) => c.name === 'ci')).toMatchObject({
+      ok: false,
+      detail: expect.stringContaining('build failure'),
+    })
+  })
 
-  test(
-    'no CI run yet for a commit that just merged is waited for, not passed',
-    async () => {
-      // A merge that just happened has had no time for CI to show: the check waits rather than passing.
-      const { id, sha } = await landed(it, 'quiet', null)
-      expect((await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
-      await until('a check that waits for CI', async () => {
-        const checks = (await show(it.lw.world, it.lw.server, id)).watches[0]?.checks ?? []
-        return checks.length >= 1
-      })
-      const watch = (await show(it.lw.world, it.lw.server, id)).watches[0]
-      expect(watch?.checks[0]?.outcome).toBe('blocked')
-      expect(watch?.answer).toBeNull()
-    },
-    LONG,
-  )
+  test('no CI run yet for a commit that just merged is waited for, not passed', async () => {
+    // A merge that just happened has had no time for CI to show: the check waits rather than passing.
+    const { id, sha } = await landed(it, 'quiet', null)
+    expect((await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
+    await until('a check that waits for CI', async () => {
+      const checks = (await show(it.lw.world, it.lw.server, id)).watches[0]?.checks ?? []
+      return checks.length >= 1
+    })
+    const watch = (await show(it.lw.world, it.lw.server, id)).watches[0]
+    expect(watch?.checks[0]?.outcome).toBe('blocked')
+    expect(watch?.answer).toBeNull()
+  })
 })
 
 describe('a project without CI is unchanged', () => {
   const it = lab(projectMake(0), 200)
 
-  test(
-    'the Watch asks GitHub for nothing and passes on make verify alone',
-    async () => {
-      const { id, sha } = await landed(it, 'plain', 5)
-      it.github.runs('head-plain', GREEN)
-      expect((await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
-      const asked = it.github.requests.length
-      await until('the Issue to close', async () => (await stateOf(it.lw.world, id)) === 'closed:done')
-      const watch = (await show(it.lw.world, it.lw.server, id)).watches[0]
-      expect(watch?.checks[0]?.checks.map((c) => c.name)).toEqual(['deployed version', 'make verify'])
-      expect(it.github.requests.length).toBe(asked)
-    },
-    LONG,
-  )
+  test('the Watch asks GitHub for nothing and passes on make verify alone', async () => {
+    const { id, sha } = await landed(it, 'plain', 5)
+    it.github.runs('head-plain', GREEN)
+    expect((await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
+    const asked = it.github.requests.length
+    await until('the Issue to close', async () => (await stateOf(it.lw.world, id)) === 'closed:done')
+    const watch = (await show(it.lw.world, it.lw.server, id)).watches[0]
+    expect(watch?.checks[0]?.checks.map((c) => c.name)).toEqual(['deployed version', 'make verify'])
+    expect(it.github.requests.length).toBe(asked)
+  })
 })

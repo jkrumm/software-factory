@@ -20,8 +20,6 @@ import {
 // A lead starts through the leads' own tick (a worktree, a terminal) before each Issue ships: more than bun's 5 s default.
 setDefaultTimeout(120_000)
 
-const LONG = 60_000
-
 /** One world for a describe: the leads' scenario world, the quality settings, and the describe's own watch window. */
 function lab(windowMs: number, options: Parameters<typeof startQualityWorld>[1] = {}) {
   const it = { lw: undefined as unknown as LeadsWorld }
@@ -426,122 +424,104 @@ describe('ship: after an Errand', () => {
 describe('the watch', () => {
   const it = lab(3_000)
 
-  test(
-    'the window comes first, then verify; green closes the Issue done',
-    async () => {
-      await scriptReview(it.lw.world, 'covered')
-      const id = await workingIssue(it.lw, 'green')
-      const sha = await commit(it.lw, 'src/a.ts', 'export const a = 1\n', 'feat: a')
-      const shipped = await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })
-      expect(shipped.code).toBe(0)
+  test('the window comes first, then verify; green closes the Issue done', async () => {
+    await scriptReview(it.lw.world, 'covered')
+    const id = await workingIssue(it.lw, 'green')
+    const sha = await commit(it.lw, 'src/a.ts', 'export const a = 1\n', 'feat: a')
+    const shipped = await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })
+    expect(shipped.code).toBe(0)
 
-      await Bun.sleep(1_000)
-      expect(await stateOf(it.lw.world, id)).toBe('watching')
-      expect((await show(it.lw.world, it.lw.server, id)).watches[0]).toMatchObject({ answer: null, checks: [] })
+    await Bun.sleep(1_000)
+    expect(await stateOf(it.lw.world, id)).toBe('watching')
+    expect((await show(it.lw.world, it.lw.server, id)).watches[0]).toMatchObject({ answer: null, checks: [] })
 
-      expect(await until('the Issue to close', async () => (await stateOf(it.lw.world, id)) === 'closed:done')).toBe(
-        true,
-      )
-      const watch = (await show(it.lw.world, it.lw.server, id)).watches[0]
-      expect(watch).toMatchObject({ watch: 1, answer: 'passed', windowMs: 3_000 })
-      expect(watch?.checks).toHaveLength(1)
-      expect(watch?.checks[0]).toMatchObject({
-        outcome: 'green',
-        checks: [
-          { name: 'deployed version', ok: true },
-          { name: 'make verify', ok: true },
-        ],
-      })
-      const evidence = (await show(it.lw.world, it.lw.server, id)).ships[0]?.evidence ?? []
-      expect(evidence.map((e) => e.kind)).toEqual(['commits', 'review', 'acceptance'])
-    },
-    LONG,
-  )
+    expect(await until('the Issue to close', async () => (await stateOf(it.lw.world, id)) === 'closed:done')).toBe(true)
+    const watch = (await show(it.lw.world, it.lw.server, id)).watches[0]
+    expect(watch).toMatchObject({ watch: 1, answer: 'passed', windowMs: 3_000 })
+    expect(watch?.checks).toHaveLength(1)
+    expect(watch?.checks[0]).toMatchObject({
+      outcome: 'green',
+      checks: [
+        { name: 'deployed version', ok: true },
+        { name: 'make verify', ok: true },
+      ],
+    })
+    const evidence = (await show(it.lw.world, it.lw.server, id)).ships[0]?.evidence ?? []
+    expect(evidence.map((e) => e.kind)).toEqual(['commits', 'review', 'acceptance'])
+  })
 
-  test(
-    'a change docs only is not held to the deployed version',
-    async () => {
-      await scriptReview(it.lw.world, 'none')
-      const id = await workingIssue(it.lw, 'docs')
-      const sha = await commit(it.lw, 'docs/notes.md', '# notes\n', 'docs: notes')
-      const shipped = await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })
-      expect(shipped.json.evidence[0]).toMatchObject({ deploys: false })
-      expect(shipped.json.evidence[1]).toMatchObject({ status: 'not_required' })
-      await until('the Issue to close', async () => (await stateOf(it.lw.world, id)) === 'closed:done')
-      expect((await show(it.lw.world, it.lw.server, id)).watches[0]?.checks[0]?.checks.map((c) => c.name)).toEqual([
-        'make verify',
-      ])
-    },
-    LONG,
-  )
+  test('a change docs only is not held to the deployed version', async () => {
+    await scriptReview(it.lw.world, 'none')
+    const id = await workingIssue(it.lw, 'docs')
+    const sha = await commit(it.lw, 'docs/notes.md', '# notes\n', 'docs: notes')
+    const shipped = await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })
+    expect(shipped.json.evidence[0]).toMatchObject({ deploys: false })
+    expect(shipped.json.evidence[1]).toMatchObject({ status: 'not_required' })
+    await until('the Issue to close', async () => (await stateOf(it.lw.world, id)) === 'closed:done')
+    expect((await show(it.lw.world, it.lw.server, id)).watches[0]?.checks[0]?.checks.map((c) => c.name)).toEqual([
+      'make verify',
+    ])
+  })
 })
 
 describe('regression', () => {
   const it = lab(200)
 
   // Before the stall test: after it the repo's last verify run is red, and the same red is no longer the next Issue's.
-  test(
-    'a red that clears on a retry never reaches the lead',
-    async () => {
-      await scriptReview(it.lw.world, 'covered')
-      const id = await workingIssue(it.lw, 'flaky')
-      await Bun.write(`${it.lw.repo}/red`, '')
-      const sha = await commit(it.lw, 'src/flaky.ts', 'export const flaky = 1\n', 'feat: flaky')
-      await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })
+  test('a red that clears on a retry never reaches the lead', async () => {
+    await scriptReview(it.lw.world, 'covered')
+    const id = await workingIssue(it.lw, 'flaky')
+    await Bun.write(`${it.lw.repo}/red`, '')
+    const sha = await commit(it.lw, 'src/flaky.ts', 'export const flaky = 1\n', 'feat: flaky')
+    await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })
 
-      await until(
-        'the first red check',
-        async () => (await show(it.lw.world, it.lw.server, id)).watches[0]?.checks.length,
+    await until(
+      'the first red check',
+      async () => (await show(it.lw.world, it.lw.server, id)).watches[0]?.checks.length,
+    )
+    await Bun.$`rm ${it.lw.repo}/red`
+    await until('the Issue to close', async () => (await stateOf(it.lw.world, id)) === 'closed:done')
+    const watch = (await show(it.lw.world, it.lw.server, id)).watches[0]
+    expect(watch?.answer).toBe('passed')
+    expect(watch?.checks.map((c) => c.outcome)[0]).toBe('red')
+    expect(watch?.checks.at(-1)?.outcome).toBe('green')
+  })
+
+  test('a red verify is retried, then goes back to the lead; twice back, the third is a stall', async () => {
+    await scriptReview(it.lw.world, 'covered')
+    const id = await workingIssue(it.lw, 'regress')
+    await Bun.write(`${it.lw.repo}/red`, '')
+    const sha = await commit(it.lw, 'src/regress.ts', 'export const regress = 1\n', 'feat: regress')
+
+    const states: string[] = []
+    for (const round of [1, 2, 3]) {
+      const shipped = await ship(it.lw.world, it.lw.server, id, { call: `ship-${round}`, commits: [sha] })
+      expect(shipped.code).toBe(0)
+      states.push(
+        await until(`regression ${round}`, async () => {
+          const now = await stateOf(it.lw.world, id)
+          return now === 'watching' ? undefined : now
+        }),
       )
-      await Bun.$`rm ${it.lw.repo}/red`
-      await until('the Issue to close', async () => (await stateOf(it.lw.world, id)) === 'closed:done')
-      const watch = (await show(it.lw.world, it.lw.server, id)).watches[0]
-      expect(watch?.answer).toBe('passed')
-      expect(watch?.checks.map((c) => c.outcome)[0]).toBe('red')
-      expect(watch?.checks.at(-1)?.outcome).toBe('green')
-    },
-    LONG,
-  )
+    }
+    expect(states).toEqual(['working', 'working', 'waiting:regressed'])
 
-  test(
-    'a red verify is retried, then goes back to the lead; twice back, the third is a stall',
-    async () => {
-      await scriptReview(it.lw.world, 'covered')
-      const id = await workingIssue(it.lw, 'regress')
-      await Bun.write(`${it.lw.repo}/red`, '')
-      const sha = await commit(it.lw, 'src/regress.ts', 'export const regress = 1\n', 'feat: regress')
+    const view = await show(it.lw.world, it.lw.server, id)
+    expect(view.watches.map((w) => [w.watch, w.answer, w.checks.map((c) => c.outcome)])).toEqual([
+      [1, 'regressed', ['red', 'red', 'red', 'red']],
+      [2, 'regressed', ['red', 'red', 'red', 'red']],
+      [3, 'regressed', ['red', 'red', 'red', 'red']],
+    ])
+    expect(view.watches[0]?.checks[0]?.checks).toMatchObject([
+      { name: 'deployed version', ok: true },
+      { name: 'make verify', ok: false, detail: expect.stringContaining('exit 2') },
+    ])
 
-      const states: string[] = []
-      for (const round of [1, 2, 3]) {
-        const shipped = await ship(it.lw.world, it.lw.server, id, { call: `ship-${round}`, commits: [sha] })
-        expect(shipped.code).toBe(0)
-        states.push(
-          await until(`regression ${round}`, async () => {
-            const now = await stateOf(it.lw.world, id)
-            return now === 'watching' ? undefined : now
-          }),
-        )
-      }
-      expect(states).toEqual(['working', 'working', 'waiting:regressed'])
-
-      const view = await show(it.lw.world, it.lw.server, id)
-      expect(view.watches.map((w) => [w.watch, w.answer, w.checks.map((c) => c.outcome)])).toEqual([
-        [1, 'regressed', ['red', 'red', 'red', 'red']],
-        [2, 'regressed', ['red', 'red', 'red', 'red']],
-        [3, 'regressed', ['red', 'red', 'red', 'red']],
-      ])
-      expect(view.watches[0]?.checks[0]?.checks).toMatchObject([
-        { name: 'deployed version', ok: true },
-        { name: 'make verify', ok: false, detail: expect.stringContaining('exit 2') },
-      ])
-
-      // The stalled Issue takes no lead verb: the steward ends the wait, never the lead.
-      const refused = await ship(it.lw.world, it.lw.server, id, { call: 'ship-4', commits: [sha] })
-      expect(refused.code).toBe(5)
-      expect(refused.refusal).toContain('regressed')
-    },
-    LONG,
-  )
+    // The stalled Issue takes no lead verb: the steward ends the wait, never the lead.
+    const refused = await ship(it.lw.world, it.lw.server, id, { call: 'ship-4', commits: [sha] })
+    expect(refused.code).toBe(5)
+    expect(refused.refusal).toContain('regressed')
+  })
 })
 
 /** A Makefile like a CI-deployed repo's: `make verify`, a no-op `deploy`, and no `version`. */
@@ -553,63 +533,51 @@ describe('the watch reads the project file', () => {
     project: 'apiVersion: factory/v2\nname: example\nleads: 8\ndeploy:\n  mode: auto\n  hold: 2s\n',
   })
 
-  test(
-    'deploy mode auto: the file’s hold, make verify, and no make version although a deploy target exists',
-    async () => {
-      await scriptReview(auto.lw.world, 'covered')
-      const id = await workingIssue(auto.lw, 'auto')
-      const sha = await commit(auto.lw, 'src/a.ts', 'export const a = 1\n', 'feat: a')
-      expect((await ship(auto.lw.world, auto.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
+  test('deploy mode auto: the file’s hold, make verify, and no make version although a deploy target exists', async () => {
+    await scriptReview(auto.lw.world, 'covered')
+    const id = await workingIssue(auto.lw, 'auto')
+    const sha = await commit(auto.lw, 'src/a.ts', 'export const a = 1\n', 'feat: a')
+    expect((await ship(auto.lw.world, auto.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
 
-      await until('the Issue to close', async () => (await stateOf(auto.lw.world, id)) === 'closed:done')
-      const watch = (await show(auto.lw.world, auto.lw.server, id)).watches[0]
-      expect(watch).toMatchObject({ answer: 'passed', windowMs: 2_000 })
-      expect(watch?.checks[0]).toMatchObject({ outcome: 'green', checks: [{ name: 'make verify', ok: true }] })
-    },
-    LONG,
-  )
+    await until('the Issue to close', async () => (await stateOf(auto.lw.world, id)) === 'closed:done')
+    const watch = (await show(auto.lw.world, auto.lw.server, id)).watches[0]
+    expect(watch).toMatchObject({ answer: 'passed', windowMs: 2_000 })
+    expect(watch?.checks[0]).toMatchObject({ outcome: 'green', checks: [{ name: 'make verify', ok: true }] })
+  })
 
   const missing = lab(200, {
     makefile: MAKEFILE_NO_VERSION,
     project: projectMake(),
   })
 
-  test(
-    'deploy mode make without a version target stays red, and the lead is told why',
-    async () => {
-      await scriptReview(missing.lw.world, 'covered')
-      const id = await workingIssue(missing.lw, 'no version')
-      const sha = await commit(missing.lw, 'src/a.ts', 'export const a = 1\n', 'feat: a')
-      expect((await ship(missing.lw.world, missing.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
+  test('deploy mode make without a version target stays red, and the lead is told why', async () => {
+    await scriptReview(missing.lw.world, 'covered')
+    const id = await workingIssue(missing.lw, 'no version')
+    const sha = await commit(missing.lw, 'src/a.ts', 'export const a = 1\n', 'feat: a')
+    expect((await ship(missing.lw.world, missing.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
 
-      await until('the regression', async () => (await stateOf(missing.lw.world, id)) === 'working')
-      const watch = (await show(missing.lw.world, missing.lw.server, id)).watches[0]
-      expect(watch?.answer).toBe('regressed')
-      expect(watch?.checks[0]?.checks).toMatchObject([
-        { name: 'deployed version', ok: false, detail: expect.stringContaining('no `make version` target') },
-        { name: 'make verify', ok: true },
-      ])
-    },
-    LONG,
-  )
+    await until('the regression', async () => (await stateOf(missing.lw.world, id)) === 'working')
+    const watch = (await show(missing.lw.world, missing.lw.server, id)).watches[0]
+    expect(watch?.answer).toBe('regressed')
+    expect(watch?.checks[0]?.checks).toMatchObject([
+      { name: 'deployed version', ok: false, detail: expect.stringContaining('no `make version` target') },
+      { name: 'make verify', ok: true },
+    ])
+  })
 
   const bare = lab(1_500, { project: null })
 
-  test(
-    'a repo without a project.yaml is read from its Makefile, as before',
-    async () => {
-      await scriptReview(bare.lw.world, 'covered')
-      const id = await workingIssue(bare.lw, 'bare')
-      const sha = await commit(bare.lw, 'src/a.ts', 'export const a = 1\n', 'feat: a')
-      expect((await ship(bare.lw.world, bare.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
+  test('a repo without a project.yaml is read from its Makefile, as before', async () => {
+    await scriptReview(bare.lw.world, 'covered')
+    const id = await workingIssue(bare.lw, 'bare')
+    const sha = await commit(bare.lw, 'src/a.ts', 'export const a = 1\n', 'feat: a')
+    expect((await ship(bare.lw.world, bare.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
 
-      await until('the Issue to close', async () => (await stateOf(bare.lw.world, id)) === 'closed:done')
-      const watch = (await show(bare.lw.world, bare.lw.server, id)).watches[0]
-      expect(watch).toMatchObject({ answer: 'passed', windowMs: 1_500 })
-      expect(watch?.checks[0]?.checks.map((c) => c.name)).toEqual(['deployed version', 'make verify'])
-    },
-    LONG,
-  )
+    await until('the Issue to close', async () => (await stateOf(bare.lw.world, id)) === 'closed:done')
+    const watch = (await show(bare.lw.world, bare.lw.server, id)).watches[0]
+    expect(watch).toMatchObject({ answer: 'passed', windowMs: 1_500 })
+    expect(watch?.checks[0]?.checks.map((c) => c.name)).toEqual(['deployed version', 'make verify'])
+  })
 })
 
 /** What a watchdog prints: many passing checks, the first one long, and one red among them. */
@@ -630,27 +598,22 @@ const WATCHDOG = JSON.stringify(
 describe('a regression names the failing check', () => {
   const it = lab(200, { makefile: 'verify:\n\t@cat checks.json; exit 1\nversion:\n\t@git rev-parse HEAD\n' })
 
-  test(
-    'a watchdog’s JSON list reaches the lead as the failing check’s name and detail, not as a cut tail',
-    async () => {
-      await scriptReview(it.lw.world, 'covered')
-      const id = await workingIssue(it.lw, 'watchdog')
-      await commit(it.lw, 'checks.json', `${WATCHDOG}\n`, 'chore: watchdog output')
-      const sha = await commit(it.lw, 'src/w.ts', 'export const w = 1\n', 'feat: w')
-      const lead = () =>
-        it.lw.terminals().find((t) => t.labels['factory.key'] === `lead-${id.slice('issue_'.length)}-1`)
-      const before = lead()?.sent.length ?? 0
-      expect((await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
+  test('a watchdog’s JSON list reaches the lead as the failing check’s name and detail, not as a cut tail', async () => {
+    await scriptReview(it.lw.world, 'covered')
+    const id = await workingIssue(it.lw, 'watchdog')
+    await commit(it.lw, 'checks.json', `${WATCHDOG}\n`, 'chore: watchdog output')
+    const sha = await commit(it.lw, 'src/w.ts', 'export const w = 1\n', 'feat: w')
+    const lead = () => it.lw.terminals().find((t) => t.labels['factory.key'] === `lead-${id.slice('issue_'.length)}-1`)
+    const before = lead()?.sent.length ?? 0
+    expect((await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha] })).code).toBe(0)
 
-      await until('the regression', async () => (await stateOf(it.lw.world, id)) === 'working')
-      await tick(it.lw)
-      const heard = await until('the note', async () => {
-        const text = (lead()?.sent ?? []).slice(before).join('\n')
-        return text.includes('regressed') ? text : undefined
-      })
-      expect(heard).toContain('round_integrity:blend: round 41 has no blend row')
-      expect(heard).not.toContain('otel_export_down')
-    },
-    LONG,
-  )
+    await until('the regression', async () => (await stateOf(it.lw.world, id)) === 'working')
+    await tick(it.lw)
+    const heard = await until('the note', async () => {
+      const text = (lead()?.sent ?? []).slice(before).join('\n')
+      return text.includes('regressed') ? text : undefined
+    })
+    expect(heard).toContain('round_integrity:blend: round 41 has no blend row')
+    expect(heard).not.toContain('otel_export_down')
+  })
 })

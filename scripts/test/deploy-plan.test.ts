@@ -7,12 +7,27 @@ const DEPLOY = join(ROOT, 'scripts', 'deploy.sh')
 const LIVE_SHA = 'a'.repeat(40)
 const PREV_SHA = 'b'.repeat(40)
 
-/** The dry run needs macOS's launchd tools and the secrets shim; elsewhere (CI) it cannot run. */
-const canRun = Bun.which('launchctl') !== null && Bun.which('plutil') !== null && Bun.which('secrets-run') !== null
-
 const DOOR_LAUNCHER = await Bun.file(join(ROOT, 'scripts', 'launch-door.sh')).text()
 
 let work = ''
+/** The HOME of every script these tests run: deploy.sh puts `$HOME/.local/bin` first on its PATH, so the stubs there win. */
+let fakeHome = ''
+
+/** launchd's tools and the secrets shim: no test reaches the real ones, and Linux has neither launchctl nor plutil. */
+const TOOLS = {
+  launchctl: 'exit 113',
+  plutil: '[[ "$1" == -extract ]] && echo 120\nexit 0',
+  'secrets-run': 'exit 0',
+}
+
+async function stubHome(home: string, own: Record<string, string> = {}): Promise<Record<string, string>> {
+  const bin = join(home, '.local', 'bin')
+  await mkdir(bin, { recursive: true })
+  for (const [tool, body] of Object.entries({ ...TOOLS, ...own })) {
+    await writeFile(join(bin, tool), `#!/bin/bash\n${body}\n`, { mode: 0o755 })
+  }
+  return { HOME: home, PATH: `${bin}:${process.env.PATH ?? ''}` }
+}
 
 beforeAll(async () => {
   work = await mkdtemp('/tmp/factory-deploy-plan-')
@@ -35,6 +50,8 @@ beforeAll(async () => {
   await mkdir(join(work, 'data'), { recursive: true })
   await writeFile(join(work, 'data', 'deployed-sha'), `${LIVE_SHA}\n`)
   await writeFile(join(work, 'data', 'previous-sha'), `${PREV_SHA}\n`)
+  fakeHome = join(work, 'home')
+  await stubHome(fakeHome)
 })
 
 afterAll(async () => {
@@ -44,7 +61,14 @@ afterAll(async () => {
 async function dry(args: string[], env: Record<string, string> = {}): Promise<{ code: number; out: string }> {
   const proc = Bun.spawn(['bash', DEPLOY, ...args], {
     cwd: ROOT,
-    env: { ...process.env, DRY_RUN: '1', FACTORY_ROOT: work, FACTORY_ENV_FILE: join(work, 'no-such-env'), ...env },
+    env: {
+      ...process.env,
+      ...(await stubHome(fakeHome)),
+      DRY_RUN: '1',
+      FACTORY_ROOT: work,
+      FACTORY_ENV_FILE: join(work, 'no-such-env'),
+      ...env,
+    },
     stdout: 'pipe',
     stderr: 'pipe',
   })
@@ -56,7 +80,7 @@ async function dry(args: string[], env: Record<string, string> = {}): Promise<{ 
   return { code, out: `${out}\n${err}` }
 }
 
-describe.skipIf(!canRun)('the plans', () => {
+describe('the plans', () => {
   test('DRY_RUN=1 FACTORY_REF=rewrite make deploy: starts the server, its CLI and its door', async () => {
     const { code, out } = await dry([], { FACTORY_REF: 'rewrite' })
     expect(code).toBe(0)
@@ -128,8 +152,8 @@ describe.skipIf(!canRun)('the plans', () => {
     const proc = Bun.spawn(['bash', '-c', `source ${DEPLOY} && ${stubs} && rollback`], {
       env: {
         ...process.env,
+        ...(await stubHome(home)),
         DRY_RUN: '',
-        HOME: home,
         FACTORY_ROOT: work,
         FACTORY_ENV_FILE: join(work, 'no-such-env'),
         LOAD_MAX: '0',
@@ -167,34 +191,27 @@ describe.skipIf(!canRun)('the plans', () => {
  * `deploy_door` itself, against a fake launchctl, curl and secrets-run: it renders the release's own plist, starts that door and
  * says which door it started.
  */
-describe.skipIf(!canRun)('starting the door of a release', () => {
+describe('starting the door of a release', () => {
   async function startDoor(sha: string): Promise<{ out: string; plist: string; calls: string[] }> {
     const home = await mkdtemp('/tmp/factory-door-plan-')
-    const bin = join(home, 'bin')
-    await mkdir(bin, { recursive: true })
     await mkdir(join(home, 'Library', 'LaunchAgents'), { recursive: true })
     const calls = join(home, 'calls.log')
     // launchctl: `print` shows the launcher of the plist last bootstrapped (and is "not loaded" before any); the rest is logged
-    await writeFile(
-      join(bin, 'launchctl'),
-      `#!/bin/bash
-echo "$*" >> ${calls}
+    const tools = await stubHome(home, {
+      launchctl: `echo "$*" >> ${calls}
 case "$1" in
   bootstrap) cp "$3" ${home}/loaded.plist ;;
   bootout) rm -f ${home}/loaded.plist ;;
   print) [[ -f ${home}/loaded.plist ]] || exit 113
     echo "	arguments = {"; echo "		/bin/bash"; echo "		$(grep -o '[^<>]*launch-door.sh' ${home}/loaded.plist)"; echo "	}" ;;
-esac
-`,
-      { mode: 0o755 },
-    )
-    await writeFile(join(bin, 'curl'), '#!/bin/bash\necho 401\n', { mode: 0o755 })
-    await writeFile(join(bin, 'secrets-run'), '#!/bin/bash\nexit 0\n', { mode: 0o755 })
+esac`,
+      curl: 'echo 401',
+    })
     const proc = Bun.spawn(
       ['bash', '-c', `source ${DEPLOY} && DOOR_WAIT_SECS=2 && deploy_door ${join(work, 'releases', sha)} ${sha}`],
       {
         cwd: ROOT,
-        env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH ?? ''}`, FACTORY_ROOT: work },
+        env: { ...process.env, ...tools, FACTORY_ROOT: work },
         stdout: 'pipe',
         stderr: 'pipe',
       },
@@ -220,22 +237,18 @@ esac
 })
 
 /** `check_refs` refuses a deploy for an unresolved ref, except the optional ones, which the server starts without. */
-describe.skipIf(!canRun)('the refs a deploy checks', () => {
+describe('the refs a deploy checks', () => {
   async function check(unresolved: string): Promise<{ code: number; out: string }> {
     const home = await mkdtemp('/tmp/factory-refs-')
-    const bin = join(home, 'bin')
     const release = join(home, 'release')
-    await mkdir(bin, { recursive: true })
     await mkdir(join(release, 'scripts'), { recursive: true })
     await cp(join(ROOT, '.env.tpl'), join(release, '.env.tpl'))
     await cp(join(ROOT, '.env.server.tpl'), join(release, '.env.server.tpl'))
-    await writeFile(
-      join(bin, 'secrets-run'),
-      `#!/bin/bash\n[[ "$1" == read && "$2" == */${unresolved} ]] && exit 1\nexit 0\n`,
-      { mode: 0o755 },
-    )
+    const tools = await stubHome(home, {
+      'secrets-run': `[[ "$1" == read && "$2" == */${unresolved} ]] && exit 1\nexit 0`,
+    })
     const proc = Bun.spawn(['bash', '-c', `source ${DEPLOY} && check_refs ${release}`], {
-      env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH ?? ''}` },
+      env: { ...process.env, ...tools },
       stdout: 'pipe',
       stderr: 'pipe',
     })

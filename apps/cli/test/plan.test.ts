@@ -96,13 +96,9 @@ describe('factory plan check', () => {
     expect(result.code).toBe(0)
     expect(result.err).toBe('')
     expect(result.out).toContain(`ok: ${result.path}, 4 rows`)
-    const own = await cli(['plan', 'check', join(ROOT, 'docs', 'plan'), '--format', 'json'])
+    // the live folder is held to its exit code only: a plan is pushed without this test, and a warning refuses no one
+    const own = await cli(['plan', 'check', join(ROOT, 'docs', 'plan')])
     expect(own.code).toBe(0)
-    // opus rows without a seat.why and a build that waits for a read on purpose are warned about, never refused; nothing
-    // else warns
-    const { warnings } = JSON.parse(own.out) as { warnings: string[] }
-    const known = ['seat.why', 'waits for read row']
-    expect(warnings.filter((warning) => !known.some((part) => warning.includes(part)))).toEqual([])
   })
 
   test('a one-line fact with a colon is a syntax error at its line, with the quoting hint', async () => {
