@@ -1,7 +1,8 @@
-import { ErrorBody, NowModel, NowQuery, type NowWindow } from '@software-factory/contract'
+import { ErrorBody, LimitNowReply, NowModel, NowQuery, type NowWindow } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import { sharedRun } from '../kernel/fresh-for.ts'
-import { nowReader } from '../read/now.ts'
+import { readLimitNow } from '../read/limit-now.ts'
+import { nowReader, readProductRows } from '../read/now.ts'
 import { errorResponses } from './errors.ts'
 import { polled, pollMode, type ReadModelDeps } from './read-models.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
@@ -14,7 +15,7 @@ const unavailable = Response.json(
   { status: 503 },
 )
 
-/** `GET /v1/now`: the one read of the Factory card, the Overview and its rooms, kept for polls for 15 seconds. */
+/** `GET /v1/now`: the one read of the Factory card, the Overview and its rooms, kept for polls for 15 seconds; `GET /v1/limit`: its limit alone. */
 export const readNowRoutes = (
   deps: Pick<ReadModelDeps, 'sql' | 'now' | 'queueReasons' | 'seatTable' | 'productsFile'> | undefined,
 ) => {
@@ -27,7 +28,26 @@ export const readNowRoutes = (
     },
     { keepMs: NOW_FRESH_MS, keeps: polled.keeps },
   )
-  return new Elysia({ prefix: '/v1' }).get(
+  const app = new Elysia({ prefix: '/v1' }).get(
+    '/limit',
+    async () => {
+      if (!deps) return unavailable
+      const rows = await readProductRows(deps.sql, deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+      const limit = await readLimitNow(deps.sql, (deps.now ?? (() => new Date()))(), {
+        productOf: (project) => rows.rowOf(project) || null,
+      })
+      return Response.json(LimitNowReply.parse({ limit }))
+    },
+    {
+      response: { 200: LimitNowReply, ...errorResponses(503) },
+      detail: {
+        operationId: 'read.limit',
+        summary:
+          'what holds the factory back this minute, with the figures that prove it, what would hold it back next, since when and when it was looked at',
+      },
+    },
+  )
+  return app.get(
     '/now',
     async ({ query, request }) => {
       const model = await run(`${query.window ?? '24h'}|${pollMode(request)}`)

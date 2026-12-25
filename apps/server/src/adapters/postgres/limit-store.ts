@@ -1,9 +1,46 @@
 import type { SQL } from 'bun'
 import type { LimitStore } from '../../domains/improve/limit-hour.ts'
+import type { LimitNowStore } from '../../domains/improve/limit-now.ts'
+import { StretchRow } from './limit-now-rows.ts'
 
-/** The hours' verdicts and their corrections, on one transaction's connection. */
-export function postgresLimitStore(tx: SQL): LimitStore {
+/** The hours' verdicts, their corrections and the stretches of this minute's limit, on one transaction's connection. */
+export function postgresLimitStore(tx: SQL): LimitStore & LimitNowStore {
   return {
+    async openStretch() {
+      const [raw] = (await tx`SELECT * FROM factory.limit_now WHERE ended_at IS NULL FOR UPDATE`) as unknown[]
+      if (!raw) return null
+      const row = StretchRow.parse(raw)
+      return {
+        kind: row.kind,
+        project: row.project,
+        since: row.since,
+        places: row.figures.places,
+        proof: row.figures.proof,
+        candidate:
+          row.candidate_kind && row.candidate_at
+            ? { kind: row.candidate_kind, project: row.candidate_project, at: row.candidate_at }
+            : null,
+      }
+    },
+    async saveStretch(s, { takeover, keepFrom }) {
+      const figures = JSON.stringify({
+        proof: s.proof,
+        places: s.places,
+        second: s.second && { project: s.second.project, places: s.second.places },
+      })
+      if (takeover) {
+        await tx`UPDATE factory.limit_now SET ended_at = ${s.seenAt} WHERE ended_at IS NULL`
+        await tx`
+          INSERT INTO factory.limit_now (kind, project, since, figures, second_kind, seen_at)
+          VALUES (${s.kind}, ${s.project}, ${s.since}, ${figures}::text::jsonb, ${s.second?.kind ?? null}, ${s.seenAt})`
+      } else
+        await tx`
+          UPDATE factory.limit_now SET figures = ${figures}::text::jsonb, second_kind = ${s.second?.kind ?? null},
+            seen_at = ${s.seenAt}, candidate_kind = ${s.candidate?.kind ?? null},
+            candidate_project = ${s.candidate?.project ?? null}, candidate_at = ${s.candidate?.at ?? null}
+          WHERE ended_at IS NULL`
+      await tx`DELETE FROM factory.limit_now WHERE ended_at < ${keepFrom}`
+    },
     async storeVerdict(hour, v) {
       await tx`
         INSERT INTO factory.limit_hours AS l (hour, kind, figure, unit, threshold, since, share, second_kind, parts, rule_version)

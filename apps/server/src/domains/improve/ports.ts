@@ -1,3 +1,4 @@
+import type { ProjectLine } from './limit-now.ts'
 import type { StepHostSample } from '../../kernel/host-lines.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type {
@@ -240,6 +241,11 @@ export interface MergeLine {
 /** Whether a call started in one of these worktrees holds a project's merge window now (called outside any transaction). */
 export interface MergeWindowHolder {
   holding(worktrees: readonly string[]): Promise<Result<boolean, PortError>>
+}
+
+/** Every project's merge line as it stands: who holds the window, how many wait and since when (called outside any transaction). */
+export interface MergeLines {
+  lines(): Promise<Result<readonly ProjectLine[], PortError>>
 }
 
 /** Since when a call in the worktree waits in a project's merge line and holds its window, null where it does not (called outside any transaction). */

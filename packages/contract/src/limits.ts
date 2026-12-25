@@ -17,6 +17,44 @@ export const LIMIT_KINDS = [
 ] as const
 export type LimitKind = (typeof LIMIT_KINDS)[number]
 
+/** How a screen names a project: its product, null for a work repo or a project nobody knows, which are not named. */
+export interface ProductsNamed {
+  productOf(project: string): string | null
+}
+
+interface LimitNowNames {
+  product?: string | null
+  count?: { places: number; ruled: boolean } | null
+}
+
+const places = (n: number): string => (n === 1 ? '1 place' : `${n} places`)
+
+/** Each kind in words short enough for a headline, as the limit of this minute says it. */
+const LIMIT_NOW_WORDS: Record<LimitKind, (names: LimitNowNames) => string> = {
+  quiet: () => 'your quiet window',
+  idle: () => 'nothing waiting',
+  memory: () => "the mini's memory",
+  accounts: () => 'the account windows',
+  places: ({ product, count }) => {
+    if (!count) return product ? `the places of ${product}` : 'the places of a repo'
+    const words = `${places(count.places)} for ${product ?? 'a repo'}`
+    return count.ruled ? `your rule: ${words}` : words
+  },
+  merge: ({ product }) => (product ? `the merge line of ${product}` : 'a merge line'),
+  ci: () => 'the CI runners',
+  processor: () => "the mini's processor",
+  ramp: () => 'the pace of starts',
+  other: () => 'no single limit',
+  unknown: () => 'not known',
+}
+
+export const limitNowWords = (kind: LimitKind, names: LimitNowNames = {}): string => LIMIT_NOW_WORDS[kind](names)
+
+/** The sets of samples this far back judge the limit of this minute (`domains/improve/limit-now.ts`). */
+export const LIMIT_NOW_WINDOW_MS = 30 * 60_000
+/** With no set of samples for this long nothing is known; a stored look as old says nothing either. */
+export const LIMIT_NOW_STALE_MS = 15 * 60_000
+
 export const LIMIT_HOURS = 24
 export const LIMIT_HOURS_MAX = 2000
 
