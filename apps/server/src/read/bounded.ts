@@ -7,6 +7,10 @@ import { turns } from '../kernel/turns.ts'
  */
 const connections = turns({ atOnce: 4 })
 
+/** A transaction such a read opens through the unit of work (the projects with their plans), counted among the same four. */
+export const onReadConnection = <T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> =>
+  connections.take(work, signal)
+
 /**
  * The pool as one computed read may use it: a query or a transaction waits for one of the `connections`, and once
  * `signal` has aborted (every caller left) the next query is not sent; it rejects with the signal's reason.

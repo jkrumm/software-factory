@@ -61,7 +61,7 @@ import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
 import type { ReadModelDeps } from './read-models.ts'
 import { readPlanContext } from '../read/plan-context.ts'
-import { stoppingSql } from '../read/bounded.ts'
+import { onReadConnection, stoppingSql } from '../read/bounded.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import { readLine, type Turns } from '../kernel/turns.ts'
 
@@ -378,7 +378,7 @@ export const planningRoutes = (
   const planRun = sharedRun(
     async (key: string, signal): Promise<Answered<ProjectPlanModel>> => {
       if (!api) return { status: 503, body: unbound }
-      const projects = await api.projects(signal)
+      const projects = await onReadConnection(() => api.projects(signal), signal)
       if (!projects.ok) return { status: 503, body: failureOf(projects.error).body }
       // the read token hears no word of a work project, not even that it exists (NL18); a lead and the owner read all
       const { name: asked, redact } = askedOf(key)
@@ -404,7 +404,7 @@ export const planningRoutes = (
   const contextRun = sharedRun(
     async (key: string, signal): Promise<Answered<PlanContext>> => {
       if (!api || !reads) return { status: 503, body: unbound }
-      const projects = await api.projects(signal)
+      const projects = await onReadConnection(() => api.projects(signal), signal)
       if (!projects.ok) return { status: 503, body: failureOf(projects.error).body }
       // the read token hears no word of a work project, not even that it exists (NL18); a lead and the owner read all
       const { name, redact } = askedOf(key)
