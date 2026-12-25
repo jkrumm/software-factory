@@ -17,7 +17,7 @@ afterAll(async () => {
 
 const SESSION = 'lead-1-1'
 const LINE =
-  "Context was compacted. Before acting, re-read Issue 1 and your brief's operating contract: `factory issue show issue_1 --format plain` says where it stands; `factory issue show issue_1 --format json | jq -r '.filer.plan, .notes[].text'` gives its plan row (<project>:<key>) and what the owner or orchestrator wrote; the row's facts and their changes are in docs/plan/<plan>/<key>.yaml or its done/ (<plan> from the plain form's `plan:` line).\n"
+  "Context was compacted. Before acting, re-read Issue 1 and your brief's operating contract: `factory issue show issue_1 --format plain` says where it stands; `factory issue show issue_1 --format json | jq -r '.title, .filer.plan, .triage[0].text, .notes[].text'` prints its title, its plan row (<project>:<key>, null when no row filed it), the words of the first signal routed to it (null when none was) and what the owner or orchestrator wrote; the row's facts and their changes are in docs/plan/<plan>/<key>.yaml or its done/ (<plan> from the plain form's `plan:` line).\n"
 
 test('compact: a session-start with source compact prints the one line; every other hook prints nothing', async () => {
   const compact = await w.hook('session-start', SESSION, {
@@ -40,6 +40,20 @@ test('compact: a session-start with source compact prints the one line; every ot
     const out = await w.hook(event, SESSION, input)
     expect({ event, ...out }).toMatchObject({ event, out: '' })
   }
+})
+
+test("an Issue from a signal gives its title and the signal's words through the line's filter", async () => {
+  const signal = ['--from', 'owner:hermes', '--repo', 'example', '--title', 'The export drops the header row']
+  const filed = await w.cli(['signal', 'file', ...signal, '--text', 'seen on the CSV download'])
+  const shown = await w.cli(['issue', 'show', (JSON.parse(filed.out) as { issue: string }).issue])
+
+  const filter = /jq -r '([^']+)'/.exec(LINE)?.[1] ?? ''
+  const jq = Bun.spawn(['jq', '-r', filter], { stdin: new Response(shown.out), stdout: 'pipe' })
+  expect((await jq.stdout.text()).trim().split('\n')).toEqual([
+    'The export drops the header row',
+    'null',
+    'seen on the CSV download',
+  ])
 })
 
 test('a session that is no lead gets no line, and without FACTORY_SESSION the hook does nothing', async () => {

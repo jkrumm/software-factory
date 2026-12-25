@@ -93,7 +93,7 @@ function setup(env: Record<string, string> = {}) {
   return { out, io }
 }
 
-const FAST = { firstMs: 5, maxMs: 20 }
+const FAST = { firstMs: 5, maxMs: 20, quietMs: 50 }
 const input = { untilClosed: false, format: 'json' } as const
 
 describe('follow', () => {
@@ -135,6 +135,34 @@ describe('follow', () => {
       lastEventId: '9.0',
     })
     expect(out).toEqual(['10:11:12\tissue_7\tissue working -> closed\n'])
+  })
+
+  test('a resumed stream prints every frame up to the close of an Issue that already reads closed, after a drop', async () => {
+    const { out, io } = setup()
+    plan = (connection) => {
+      const signal = new AbortController().signal
+      if (connection === 1) return stream([hello('5.0'), change('5.1')], 'close', signal)
+      issueDetail = closedFixture
+      return stream([hello('5.1'), change('5.2'), change('5.3', { detail: { to: 'closed' } })], 'hang', signal)
+    }
+    issueAnswer = () =>
+      connections === 1
+        ? Response.json({ error: 'the server is busy', code: 'unavailable' }, { status: 503 })
+        : Response.json(closedFixture)
+    await follow({ ...input, issue: '7', untilClosed: true }, io, new AbortController().signal, FAST)
+    expect(out.map((line) => JSON.parse(line).id)).toEqual(['5.0', '5.1', '5.2', '5.3'])
+  })
+
+  test('with --since a closed Issue prints what was missed; with the close behind the cursor it still ends', async () => {
+    const run = async (frames: string[]) => {
+      const { out, io } = setup()
+      issueDetail = closedFixture
+      plan = () => stream([hello('5.0'), ...frames], 'hang', new AbortController().signal)
+      await follow({ ...input, issue: '7', since: '5.0', untilClosed: true }, io, new AbortController().signal, FAST)
+      return out.map((line) => JSON.parse(line).id)
+    }
+    expect(await run([change('5.1'), change('5.2', { detail: { to: 'closed' } })])).toEqual(['5.0', '5.1', '5.2'])
+    expect(await run([])).toEqual(['5.0', null])
   })
 
   test('a signal ends it quietly while the stream is open', async () => {
