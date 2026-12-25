@@ -224,6 +224,29 @@ describe('note_lead', () => {
     expect(w.terminals.revived).toHaveLength(1)
   })
 
+  test('a move whose end fails with the terminal still live keeps the old account; the retry ends the session and starts it on the new one', async () => {
+    w.seatAccount = 'me'
+    const { issue, effect } = await withNote()
+    await w.db.sql`
+      INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
+      VALUES ('lead-1-1:session_started:0', 'lead-1-1', ${issue}, 1, 'session_started', ${w.clock.now()}, ${w.clock.now()},
+        ${JSON.stringify({ claudeSessionId: 'c-1', transcriptPath: '/x/c-1.jsonl' })}::text::jsonb)`
+    w.seatAccount = 'other'
+    w.terminals.quiesceError = portError('timeout', 'hc timed out')
+    expect((await noteLead(w.deps, effect)).ok).toBe(false)
+    const [held] = await w.db.sql`SELECT account FROM factory.lead_attempts WHERE issue_id = ${issue}`
+    expect(held).toMatchObject({ account: 'me' })
+    expect(w.terminals.typed).toHaveLength(0)
+    w.terminals.quiesceError = null
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.typed).toHaveLength(0)
+    expect(w.terminals.revived).toHaveLength(1)
+    expect(w.terminals.revived[0]).toMatchObject({ account: 'other', session: 'c-1' })
+    expect(w.terminals.revived[0]?.prompt).toContain('mind the migration')
+    const [row] = await w.db.sql`SELECT account, dormant_at FROM factory.lead_attempts WHERE issue_id = ${issue}`
+    expect(row).toMatchObject({ account: 'other', dormant_at: null })
+  })
+
   test('a moved lead whose worktree was removed meanwhile gets it back before its session resumes, and is told so', async () => {
     w.seatAccount = 'me'
     const { issue, effect } = await withNote()
