@@ -1,0 +1,55 @@
+title: "The docs agents act on match the code"
+kind: docs
+prio: 10
+seat: {role: lead, moveUp: true}
+paths:
+  - "docs/ci-patterns.md"
+  - "docs/checkpoints.md"
+  - "docs/console-app.md"
+  - "docs/decisions.md"
+  - "docs/design/artifact-views.md"
+  - "docs/design/factory.md"
+  - "docs/design/marks.md"
+  - "docs/design/needs-you.md"
+  - "docs/design/next-for-you.md"
+  - "docs/design/projects.md"
+  - "docs/design/pulse.md"
+  - "docs/guide/README.md"
+  - "docs/guide/limits.md"
+  - "docs/guide/loops.md"
+  - "docs/guide/reference/settings.md"
+  - "docs/guide/parts.md"
+  - "docs/guide/plan-to-work.md"
+  - "docs/guide/where-you-come-in.md"
+  - "docs/guide/states.md"
+  - "docs/guide/reference/events.md"
+  - "docs/guide/reference/waits.md"
+  - "docs/guide/running.md"
+  - "docs/guide/reference/words.md"
+  - "docs/guide/reference/cli.md"
+  - "docs/hygiene.md"
+  - "docs/language.md"
+  - "docs/plan.md"
+  - "docs/product.md"
+  - "scripts/gameday/template/AGENTS.md"
+  - "docs/settings.md"
+  - "docs/templates/upkeep-plan.md"
+  - "docs/throughput-loop.md"
+  - "docs/spikes/s5.md"
+facts:
+  why: |-
+    Agents take these pages for the truth. 130 passages are wrong, repeated or needless; 18 of them make an agent act wrongly. docs/guide/plan-to-work.md:12-53, docs/plan.md:541 and docs/guide/where-you-come-in.md:12 teach the old one-file plan; docs/decisions.md names a switch (FACTORY_HYGIENE_FIX) and a verb (read finding-classes) that nothing reads or knows; two settings speak of a push where the server reads.
+  what: |-
+    Read at 42bd63c13. One reader checked every checkable statement against the code, a second one tried to prove each page right; what is here is what it confirmed (25 December 2026).
+    The corrections, each with file, lines, the text that stands, what holds, the proof and the new text: ~/.local/state/plan/sweep/out/rest/corrections/sw-sf-docs-true.json on the mini. Passages per page: docs/decisions.md 27, docs/language.md 13, docs/guide/reference/words.md 8, docs/guide/reference/settings.md 7, docs/hygiene.md 7, docs/product.md 7, docs/plan.md 6, docs/guide/plan-to-work.md 5, docs/settings.md 5, docs/design/pulse.md 4, docs/guide/parts.md 4, docs/checkpoints.md 3, docs/guide/limits.md 3, docs/guide/where-you-come-in.md 3, docs/guide/running.md 3, docs/console-app.md 2, docs/design/projects.md 2, docs/guide/loops.md 2, docs/guide/states.md 2, scripts/gameday/template/AGENTS.md 2, docs/templates/upkeep-plan.md 2, docs/spikes/s5.md 2, and 11 more with fewer.
+  change: |-
+    In the root of the worktree run bun ~/.local/state/plan/sweep/out/rest/apply.ts sw-sf-docs-true. It puts in the plain replacements (59 when it was written) and prints the others with their proof; those are yours to work in. Read the whole diff against the sentence before and after each change. Where the code has moved since, write what holds now. A generated page is corrected in its source and then generated again, never by hand. When a page is deleted, change every pointer the correction names.
+  acceptance: |-
+    - The ship names how many corrections went in, and each one left out with its reason in a few words.
+    - Every path, command and make target in a changed line exists: checked by looking, not from the correction.
+    - make check passes, and with it the link, size and drift checks of the docs.
+    - Outside documentation only comments, generated pages and their sources change.
+  decided: |-
+    Corrections and deletions only, no new page and no new wording where a sentence is right: the sweep's.
+  not: |-
+    The words of a dated decision of the owner: the correction stands behind it, the decision keeps its text. Code behaviour: where the page is right and the code is wrong, file it.
