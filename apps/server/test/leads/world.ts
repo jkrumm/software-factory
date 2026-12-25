@@ -133,7 +133,10 @@ class FakeTerminals implements Terminals {
   dormant: string[] = []
   revived: (StartTerminal & { session: string })[] = []
   reviveError: PortError | null = null
+  /** an end that fails leaves the terminal live: the session is still running */
+  quiesceError: PortError | null = null
   async quiesce(k: string) {
+    if (this.quiesceError) return err(this.quiesceError)
     this.dormant.push(k)
     this.lose(k)
     return ok(undefined)
@@ -174,6 +177,7 @@ class FakeTerminals implements Terminals {
     this.dormant = []
     this.revived = []
     this.reviveError = null
+    this.quiesceError = null
   }
 }
 

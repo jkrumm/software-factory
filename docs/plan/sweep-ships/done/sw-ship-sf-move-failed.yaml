@@ -5,6 +5,8 @@ paths:
   - apps/server/src/app/leads-note.ts
   - apps/server/src/adapters/leads/store.ts
   - apps/server/test/leads
+issue: 11276
+outcome: done
 facts:
   why: |-
     noteHeldLead stores the new account before it ends the old session. When that end fails or times out, the row names the new account and the session goes on under the old one. The retry sees no move, types the note into it, and a limit it meets is booked on the healthy account. 78b64bf59 (row sw-ship-sf-wake-account) closed the same harm on the path of a wake; this one is older.

@@ -204,8 +204,9 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   }
   if (movedTo && (live || dormant)) {
     if (!dormant) {
+      // The account moves on the row when the start stores it (reviveAndTell), never before the end has held.
       const marked = await deps.uow.run(async ({ leads }) => {
-        await leads.markDormant(issue, attempt, deps.clock.now(), movedTo)
+        await leads.markDormant(issue, attempt, deps.clock.now())
         return ok(undefined)
       })
       if (!marked.ok) return marked
