@@ -215,6 +215,7 @@ const errandView = (e: ErrandWritten['errand']) => ({
   ...(e.approvalRelayedBy ? { approvalRelayedBy: e.approvalRelayedBy } : {}),
   expiresAt: e.expiresAt ? iso(e.expiresAt) : null,
   requestKey: e.requestKey,
+  thing: e.thing,
   closedKind: e.closedKind,
   ...(e.answered ? { answered: true } : {}),
   closedBy: e.closedBy,
@@ -234,7 +235,9 @@ const errandView = (e: ErrandWritten['errand']) => ({
 
 /** What a new Errand that joined nothing is told: the open ones of the same need, and what it did not say. */
 const joinedNothing = (written: { open?: ErrandWritten['errand'][]; unnamed?: boolean }) => ({
-  ...(written.open?.length ? { open: written.open.map(({ id, summary }) => ({ id, summary })) } : {}),
+  ...(written.open?.length
+    ? { open: written.open.map(({ id, summary, thing }) => ({ id, summary, ...(thing ? { thing } : {}) })) }
+    : {}),
   ...(written.unnamed
     ? {
         missing:
@@ -805,6 +808,7 @@ export const checkpointRoutes = (
             errand: errandView(result.value.errand),
             issue: result.value.issue,
             ...joinedNothing(result.value),
+            ...(result.value.notice ? { notice: result.value.notice } : {}),
             ...(result.value.open?.length
               ? { join: `factory errand raise ${issueNumber(issueId)} <your flags> --join <errand>` }
               : {}),

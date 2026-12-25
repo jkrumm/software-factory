@@ -125,6 +125,49 @@ export function aboutKeyOf(about: string | null): string | null {
   return words.length < 2 ? null : words.toSorted().join(' ')
 }
 
+/** The match key of a command: what a person would call the same command has the same one (`normalizeCommand`). */
+export const cmdKeyOf = (command: string): string => `cmd:${digest(normalizeCommand(command))}`
+
+/** A thing as `--thing` names it: `<kind>:<id>`, stored lowercase. */
+const THING_RE = /^[a-z][a-z0-9_-]{0,39}:[a-z0-9._-]{1,120}$/
+const THING_KINDS = ['accessory', 'alert', 'account', 'repo', 'host', 'device', 'credential'] as const
+/** The kinds with one step each: the same need for one of these is one Errand. The others can need two, so words decide. */
+const ONE_STEP_KINDS: readonly string[] = ['accessory', 'alert', 'device']
+const THING_ID_MAX = 120
+
+export const THING_FORM = `thing (<kind>:<id>, the kind one of ${THING_KINDS.join(', ')}; the id letters, digits, dot, dash and underscore, at most ${THING_ID_MAX} characters)`
+
+/** The thing of a `--thing` value: `none` when there is none, null when it has another form. */
+export function thingOf(raw: unknown): { thing: string | null } | null {
+  const text = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+  if (text === '') return { thing: null }
+  return THING_RE.test(text) ? { thing: text } : null
+}
+
+/** What an answer says of a thing whose kind the factory does not know; null for a known one and for none. */
+export function thingNotice(thing: string | null): string | null {
+  const kind = thing?.split(':')[0]
+  if (kind === undefined || (THING_KINDS as readonly string[]).includes(kind)) return null
+  return `"${kind}" is no kind of thing the factory knows (${THING_KINDS.join(', ')}): it is stored as given`
+}
+
+/** An alert's subject (`<monitor> [<group>]`) as a thing: what an id may not hold becomes a dash. */
+export function alertThingOf(subject: string): string | null {
+  const id = subject
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  if (id === '') return null
+  return `alert:${id.length <= THING_ID_MAX ? id : `${id.slice(0, THING_ID_MAX - 17)}-${digest(subject)}`}`
+}
+
+/** Two Errands that name different things are never joined by the factory, whatever their words. */
+export const differentThings = (a: string | null, b: string | null): boolean => a !== null && b !== null && a !== b
+
+/** Whether the same need for this thing is one Errand before any words are compared. */
+export const thingNamesOneStep = (thing: string | null): boolean =>
+  thing !== null && ONE_STEP_KINDS.includes(thing.split(':')[0] ?? '')
+
 /** Two different commands are never one Errand: his hands would run only the first. */
 export const differentCommands = (a: string | null, b: string | null): boolean =>
   a !== null && b !== null && normalizeCommand(a) !== normalizeCommand(b)
@@ -176,7 +219,7 @@ export function matchKeyOf(input: {
   summary: string
 }): string | null {
   if (input.needKey !== null) return `need:${input.repo}:${input.needKey}`
-  if (input.command !== null) return `cmd:${digest(normalizeCommand(input.command))}`
+  if (input.command !== null) return cmdKeyOf(input.command)
   const ask = normalizeAsk(input.summary)
   return ask === '' ? null : `ask:${input.repo}:${digest(ask)}`
 }

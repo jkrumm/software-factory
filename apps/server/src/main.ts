@@ -445,6 +445,8 @@ async function serve(booted: Booted): Promise<void> {
     // an approved Errand's command runs here, on the mini: a hang guard, never a budget (a release takes minutes)
     commands: shellCheckRunner(undefined, APPROVED_RUN_HANG_GUARD_MS),
     queuedAsks: queuedAsksIn(askQueueDir(env, { home: leadSettings.home })),
+    alertSubjects: (issueId: IssueId) =>
+      uow.run(async ({ intake }) => ok((await intake.alertFacts(issueId)).map((alert) => alert.subject))),
     notifier: makeNotifier(checkpointSettings.line),
     // the owner's questions go to his phone first (Iris), ntfy when it refuses or stays silent; off unless FACTORY_IRIS_URL and IRIS_TOKEN are set
     ...(checkpointSettings.iris && { asks: { iris: irisPort(checkpointSettings.iris), planning: writes } }),

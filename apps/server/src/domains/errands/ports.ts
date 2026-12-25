@@ -70,6 +70,8 @@ export interface ErrandRecord {
   matchKey: string | null
   /** the words of its `--about` (`aboutKeyOf`); null when it was raised without */
   about: string | null
+  /** the one thing it is about, as `<kind>:<id>` (`--thing`, or its Issue's alert); null when none is named */
+  thing: string | null
 }
 
 /** An Issue that waits on an Errand another Issue (or a request) raised first: its command, check, need key or ask was the same. */
@@ -179,6 +181,8 @@ export interface ErrandStore {
     anyRepoKey: string | null
     /** the repo of the Issue that would join; null for a request. An open repo joins an open repo's Errand only, whatever the match */
     joinerRepo: string | null
+    /** the new one's thing: an Errand that names another is not matched, except by the same command */
+    thing: string | null
     /** the step URLs of the detail of a new Errand that has no command (`stepUrlsOf`): an open Errand with no command that has one of them in its detail is the same step; none for a request or an Errand with a command */
     urls?: string[]
   }): Promise<ErrandRecord | null>
@@ -188,12 +192,17 @@ export interface ErrandStore {
    */
   similarNeeds(input: { joinerRepo: string | null; since: Date }): Promise<ErrandRecord[]>
   /** the latest turn-back, by the owner or the orchestrator, of an Errand with this match key at or after `since`: when, and his note (the same need is not raised again for a while) */
-  declinedMatch(matchKey: string, since: Date): Promise<{ at: Date; note: string } | null>
+  declinedMatch(matchKey: string, since: Date, thing: string | null): Promise<{ at: Date; note: string } | null>
   /**
    * the latest Errand with this match key the owner answered at or after `since` (the same need is not raised again for a
    * while), visible to the joiner as `openMatching` has it (`joinerRepo`: null for a request)
    */
-  answeredMatch(input: { matchKey: string; since: Date; joinerRepo: string | null }): Promise<ErrandRecord | null>
+  answeredMatch(input: {
+    matchKey: string
+    since: Date
+    joinerRepo: string | null
+    thing: string | null
+  }): Promise<ErrandRecord | null>
   /** the Errand an earlier raise under this key joined, open or closed */
   joinedErrand(key: Key): Promise<ErrandRecord | null>
   /** an Issue waits on this Errand too; false when it does already */

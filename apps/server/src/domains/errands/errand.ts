@@ -4,7 +4,7 @@ import { err, ok, type Result } from '../../kernel/result.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 import type { ErrandScreenAnswer, ErrandScreenRequest } from '@software-factory/contract'
 import type { MissingFields } from '../../kernel/missing-fields.ts'
-import { NEED_KEY_RE } from './match.ts'
+import { NEED_KEY_RE, THING_FORM, thingOf } from './match.ts'
 import { isRuleWrite } from '../../kernel/rule-write.ts'
 import { isApprovalCommand, namesPhysical, namesSecret, type Need, needByRule } from './need.ts'
 import { refuseMacbookSelf } from './macbook-self.ts'
@@ -39,6 +39,8 @@ export interface ErrandRaised extends ErrandInput {
   needKey: string | null
   /** what it is about, in plain words (`--about`), as given; null when it gave none */
   about: string | null
+  /** the one thing it is about, as `<kind>:<id>` (`--thing`); null when it gave none */
+  thing: string | null
   /** the open Errand the lead waits on instead of its own (`--join`); null when it named none */
   join: string | null
   /** what the lead says it needs from the owner (`--need`); required */
@@ -75,6 +77,8 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
   if (needKey !== null && !NEED_KEY_RE.test(needKey))
     problems.push('needKey (a short lowercase name: a-z, 0-9, . _ : / -, at most 80 characters)')
   const about = typeof body.about === 'string' && body.about.trim() !== '' ? body.about.trim() : null
+  const thing = thingOf(body.thing)
+  if (thing === null) problems.push(THING_FORM)
   const join = typeof body.join === 'string' && body.join.trim() !== '' ? body.join.trim() : null
   const stated = typeof body.need === 'string' ? body.need.trim() : ''
   const need = (STATED_NEEDS as readonly string[]).includes(stated) ? (stated as StatedNeed) : null
@@ -86,13 +90,14 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
     problems.push(
       'need (what it needs from the owner, one of secret, hands or place: --need secret|hands|place; secret is what only he has (the work-account 1Password, a biometric or a password; a personal 1Password ref the mini serves is not: secrets-run read and put), hands a device, a portal or a physical step, place a command that must run on his MacBook)',
     )
-  if (problems.length > 0 || need === null) {
+  if (problems.length > 0 || need === null || thing === null) {
     return err({ kind: 'missing_field', fields: problems, detail: `an Errand needs: ${problems.join(', ')}` })
   }
   return ok({
     summary,
     detail,
     about,
+    thing: thing.thing,
     join,
     tried,
     check,

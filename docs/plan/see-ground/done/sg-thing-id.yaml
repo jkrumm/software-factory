@@ -1,6 +1,8 @@
 title: "A matter carries the exact thing it is about"
 seat: { role: lead, moveUp: true }
 prio: 30
+issue: 11458
+outcome: done
 facts:
   why: |-
     Two agents who need the same battery changed write different words, and he gets two cards. The words an Errand is about landed on 25 December (#2042). Words are compared; a lamp, an alert or an account has an id that needs no comparing.

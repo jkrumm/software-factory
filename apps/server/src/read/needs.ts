@@ -108,7 +108,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
       ...item,
       plan: hideProduct ? null : item.plan,
       product: hideProduct ? null : item.product,
-      ...(hide ? { gate: undefined } : {}),
+      ...(hide ? { gate: undefined, thing: undefined } : {}),
       title: hide ? REDACTED_TITLE : item.title,
       summary: hide ? REDACTED_SUMMARY : item.summary,
       judge: hide ? null : item.judge,
@@ -220,6 +220,7 @@ const ErrandRow = z.object({
   joined_issues: z.array(z.string()),
   ask_repo: z.string().nullable(),
   ask_plan: z.string().nullable(),
+  thing: z.string().nullable(),
 })
 
 /** What the last attempt at an Errand said, newest first: a run that came back unsuccessful, or a check that overruled a done. */
@@ -397,7 +398,7 @@ async function readYoursRows(sql: SQL): Promise<{
   const errands: unknown[] = await sql`
     SELECT r.id, r.issue_id, i.repo, r.summary, r.detail, r.raised_at, r.screen_note, r.source, r.command, r.host,
       r.run_status, r.run_exit, r.run_at, r.run_attempts, r.run_head, r.check_at, r.check_note, r.screen_wait,
-      r.need, r.ask_repo, r.ask_plan,
+      r.need, r.ask_repo, r.ask_plan, r.thing,
       (SELECT count(*)::int FROM factory.errand_joins j WHERE j.errand_id = r.id) AS joined,
       ARRAY(SELECT j.issue_id FROM factory.errand_joins j WHERE j.errand_id = r.id ORDER BY j.joined_at, j.issue_id) AS joined_issues,
       (SELECT f.payload->>'origin' FROM factory.issue_events f WHERE f.issue_id = r.issue_id AND f.kind = 'filed' AND f.version = 1) AS origin
@@ -623,6 +624,7 @@ export async function readNeeds(
         tried: triedOf(row),
         screenWait: row.screen_wait === null ? null : SCREEN_WAIT_LINES[row.screen_wait],
         need: row.need,
+        ...(row.thing === null ? {} : { thing: row.thing }),
         joined: row.joined,
         joinedIssues: row.joined_issues,
         wait: null,

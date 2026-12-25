@@ -692,6 +692,11 @@ export const ErrandBody = z
      */
     about: z.string().max(200).optional(),
     /**
+     * the one thing it is about, `<kind>:<id>`: accessory, alert, account, repo, host, device or credential. Never a secret's
+     * id: a credential is named by what it opens. An Errand raised from an alert's Issue has the alert's by itself.
+     */
+    thing: z.string().max(200).optional(),
+    /**
      * wait on this open Errand (`errand_…`, from `open` in the answer of your raise) instead of your own, which closes if it
      * has not reached the owner
      */
@@ -777,6 +782,8 @@ export const ErrandRequestBody = z
     key: z.string().optional(),
     /** the thing it is about, in two to six plain words: an open Errand with the same need and words is the same one */
     about: z.string().max(200).optional(),
+    /** the one thing it is about, `<kind>:<id>`, as on a lead's raise */
+    thing: z.string().max(200).optional(),
     /** where the hands must be; read from the text when absent */
     where: z.enum(ERRAND_HOSTS).optional(),
     /** who asks, a short name (`ask-human`) */
@@ -825,6 +832,8 @@ export const ErrandView = z
     approvalRelayedBy: z.enum(['orchestrator', 'away']).optional(),
     expiresAt: iso.nullable(),
     requestKey: z.string().nullable(),
+    /** the one thing it is about, `<kind>:<id>`; null when none is named */
+    thing: z.string().nullable(),
     /** how it ended and who ended it; null while open */
     closedKind: z.enum(ERRAND_CLOSED_KINDS).nullable(),
     /** set on a `not_needed` close that was the owner's answer: `doneNote` holds his words */
@@ -863,7 +872,7 @@ export const ErrandView = z
 /** What an answer says of a new Errand that joined nothing. */
 const JoinedNothing = {
   /** open Errands with the same need, at most five: one of them may be your matter */
-  open: z.array(z.object({ id: z.string(), summary: z.string() })).optional(),
+  open: z.array(z.object({ id: z.string(), summary: z.string(), thing: z.string().optional() })).optional(),
   /** how to wait on one of `open` instead */
   join: z.string().optional(),
   /** what this raise did not say */
@@ -954,6 +963,8 @@ export const ErrandReply = z
     errand: ErrandView,
     issue: IssueMove.nullable(),
     ...JoinedNothing,
+    /** a raise whose `thing` is of a kind the factory does not know; it is stored as given */
+    notice: z.string().optional(),
     /** a raise whose check did not exit 0 on its first run: its exit and output, and what to do (close it, raise again under a new --call) */
     check: z.object({ exit: z.number().int().nullable(), output: z.string(), next: z.string() }).optional(),
   })

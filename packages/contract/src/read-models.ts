@@ -77,6 +77,8 @@ export const NeedItem = z
     screenWait: z.string().nullable(),
     /** an Errand's need: `secret`, `hands`, `approval` (Approve button; its command runs on the mini) or `place` (his MacBook, no secret); null for everything else */
     need: z.enum(['secret', 'hands', 'approval', 'place']).nullable(),
+    /** the one thing an Errand is about, `<kind>:<id>`; absent for one that names none, for everything else and for a work-repo item the caller may not read */
+    thing: z.string().optional(),
     /** an Errand other Issues wait on too (their command, check, need key or ask was the same): how many besides the one that raised it; 0 for everything else */
     joined: z.number().int().min(0),
     /** the Issues that joined it, oldest first (`issue_<n>`); empty for everything else */
