@@ -34,8 +34,8 @@ chunks:
 The Overview in place of Pulse, and the rooms behind it. What is not quoted above is this plan's.
 
 **When it starts.** The reads and the parts of basalt-ui start at once: none of them needs his word on the prototype. Every page hangs on
-one edge, tk-look-word of plan talk: his word, taken as drawn on 29 December if he says nothing. Subscriptions comes first then: it must
-be live on 2 January. To hold the plan instead: `factory plan shelve software-factory/overview`.
+one edge, tk-look-word of plan talk: his word, and silence builds nothing. Subscriptions comes first then: usage
+counts in full from 4 January. To hold the plan instead: `factory plan shelve software-factory/overview`.
 
 **The first two rows bring the Overview:** ov-now-read, ov-page-top. The counts and the clock are true on that day; ov-now-limit adds what
 holds it back to the largest words, and ov-page-products every product on the same hours.
@@ -44,7 +44,7 @@ holds it back to the largest words, and ov-page-products every product on the sa
 
 | After | He can |
 |-|-|
-| ov-subs-room, ov-subs-offers | read whether the subscriptions last, and be told of a free reset; live on 2 January |
+| ov-subs-room, ov-subs-offers | read whether the subscriptions last, and be told of a free reset; the first page after his word |
 | ov-page-top | open one page: queued, at work, shipped, the last 24 hours |
 | ov-now-limit, ov-page-products | read what holds it back this minute; see every product on the same hours |
 | ov-page-card, ov-page-morning | see the state from any page; after a night read what came out and which clock runs |

@@ -45,7 +45,7 @@ pointer and never the text. The session runs `factory thread take` (the receipt)
 stores it, one block a message. A message may be read twice and is answered once.
 
 **Order.** The rows without a look start at once. The rows that draw a page wait on one edge, tk-look-word: his word on the prototype,
-taken as drawn on 29 December if he says nothing. The plans overview and desk hang their pages on the same edge, so he is asked once.
+and silence builds nothing. The plans overview and desk hang their pages on the same edge, so he is asked once.
 First use is tk-talk-live, with ten rows before it and five one after the other: he talks to the Factory and Argo. Then plans that run
 from the chat, the rail, every product (tk-all-on), and what stands beside the talk. The page of a building agent (tk-side-agents)
 needs no chat and comes early.

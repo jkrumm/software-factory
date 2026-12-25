@@ -26,7 +26,7 @@ Two things of his day: what needs him, and what he reads. Only the words above a
 It stands beside plan talk (the chats) and plan overview (the first page), and on the facts of see-ground (the rows sg-*).
 
 **When it starts.** What has no look starts at once: dk-morning-look and dk-back-return first. The pages hang on one edge, tk-look-word of
-plan talk: his word on the prototype, taken as drawn on 29 December if he says nothing. To hold the plan instead:
+plan talk: his word on the prototype; silence builds nothing. To hold the plan instead:
 `factory plan shelve software-factory/desk`.
 
 **What he feels, row by row**

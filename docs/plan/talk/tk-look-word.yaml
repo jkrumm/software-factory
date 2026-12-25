@@ -10,7 +10,7 @@ gates:
       - answer: wait
         does: this row closes dropped, no page is built, and everything without a look goes on
     default: as drawn, with my comments
-    by: '2026-12-29'
+    by: '2027-06-30'
 facts:
   why: |-
     He judges with his eyes and has the prototype before him. The pages of the chats, the Overview, Yours and the documents follow his comments; everything without a look is built meanwhile. This row is the one edge between the two, for the plans talk, overview and desk alike.
@@ -26,7 +26,7 @@ facts:
     - Every comment of his has an answer and a line in DESIGN.md or a changed row; the ship lists them.
     - `make docs-check` and `bun scripts/public-scan.ts` pass.
   decided: |-
-    Taken as drawn on 29 December if he says nothing: the pages can be changed after, and a question he does not answer takes the step that can be undone. This plan's.
+    No page is built before he has seen the prototype: that was promised to him on 25 December, so silence builds nothing. The date is far off only because an owner gate needs one. The planning session reminds him once, on 28 December. This plan's.
     One gate for all pages of three plans and not one a page. This plan's.
   not: |-
     Building a page.
