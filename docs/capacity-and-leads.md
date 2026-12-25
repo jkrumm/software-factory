@@ -56,7 +56,8 @@ again spends nothing either. Where linewatch does not answer, the clock decides.
   (`FACTORY_OPENCODE_BIN`, dotfiles' `scripts/oc-lead`: tier word in, model out, no model id here) with the session id derived from the spawn key, takes no account, and reports its turns through a
   plugin (`integrations/opencode/factory-lead`) that calls `factory hook` with Claude Code's payloads; its brief has the lead start the one subagent it may use, the reviewer (`subagent` tool, rendered by dotfiles), and block with what is missing where it cannot: `covered` never counts an author's own review. A work project's Issue seated on
   one of them starts on the lead row, with a note (`leads-start.ts` `seatFor`). A terminal carries `factory.program`; one without it is `claude-code`, and a resume keeps
-  the program the session ran on. Stop is the core's `terminal.kill` for every program.
+  the program the session ran on. Stop is the core's `terminal.kill` for every program. A Claude Code lead's `--settings` turns auto memory off, sets the
+  default output style and lists the skills leads do not call by name only; a team member keeps all three.
 - **Hooks** (`factory hook`): the spool and the socket; the server replays the spool with idempotent keys. Session state is derived, never stored.
 - **Notes** (`app/leads-note.ts`): typed once, the delivery key claimed first. Only a turn begun after a call that may have
   reached the lead (`sent_at`) proves an unconfirmed one: a 'busy' answer keeps the claim (the force wait counts from it) and sends nothing. A note from the owner binds the lead; the factory's, the steward's and the Judge's are data.

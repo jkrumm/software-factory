@@ -18,8 +18,10 @@ let dir: string
 let statePath: string
 const prepared: string[] = []
 
-/** What a lead's `--settings` carries: the skills it lists by name only. */
+/** What a lead's `--settings` carries: no auto memory, the default output style, the skills it lists by name only. */
 const LEAD_SETTINGS = JSON.stringify({
+  autoMemoryEnabled: false,
+  outputStyle: 'default',
   skillOverrides: Object.fromEntries(
     'analyze archify backend-audit backend-standard brain documents draw factory fin herdr home lenses mail maturation-cycle plan podcast router upgrade-deps'
       .split(' ')
