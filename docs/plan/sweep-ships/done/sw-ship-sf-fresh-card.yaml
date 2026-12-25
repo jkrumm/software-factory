@@ -4,6 +4,8 @@ prio: 35
 paths:
   - apps/console/src/components/needs/bodies.tsx
   - tests/e2e
+issue: 11308
+outcome: done
 facts:
   why: |-
     6d2974a4e (row sw-sf-wrong-taps) pins the revision a card opened with, so that a refresh does not swap the text under the reader. It pins the first data it gets, and that may be the copy kept from an earlier visit while the newer one is still on its way. The card then stays on the old text without a sign: a verdict is refused, and a comment goes to the old revision silently.
