@@ -73,6 +73,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'artifact revise': ['owner', 'orchestrator', 'agent'],
   'artifact verdict': ['owner', 'orchestrator', 'console'],
   'read artifact-view': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'read', 'thread', 'console'],
+  'read at-work': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'away get': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'away set': ['owner', 'orchestrator'],
   'away end': ['owner', 'orchestrator'],

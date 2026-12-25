@@ -107,7 +107,7 @@ const reasonsOf = (counts: ReadonlyMap<string, number>): NowReason[] =>
     .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind))
 
 /** Which row a repo's Issues count to, and the products that have a row. */
-async function readRows(sql: SQL, productsPath: string) {
+export async function readProductRows(sql: SQL, productsPath: string) {
   const [projects, file] = await Promise.all([loadProjects(sql), readProductsFile(productsPath)])
   const products = productsOf(file, { order: [], of: () => 'Other' }, projects)
   const open = projects.filter((p) => !p.work)
@@ -122,7 +122,7 @@ async function readRows(sql: SQL, productsPath: string) {
     },
   }
 }
-type Rows = Awaited<ReturnType<typeof readRows>>
+type Rows = Awaited<ReturnType<typeof readProductRows>>
 type OpenRows = Awaited<ReturnType<typeof readOpenIssueRows>>
 
 const UNSTARTED: ReadonlySet<string> = new Set(['queued', 'settling'])
@@ -247,7 +247,7 @@ export function nowReader(sources: NowSources): (options: { now: Date; window: N
   return async ({ now, window }) => {
     const { sql } = sources
     // shared by the parts that need them: each awaits its own, so one that rejects fails only those
-    const rowsRead = readRows(sql, sources.productsFile)
+    const rowsRead = readProductRows(sql, sources.productsFile)
     const openRead = readOpenIssueRows(sql)
     const reasonsRead = readReasons(sources)
     for (const shared of [rowsRead, openRead, reasonsRead]) shared.catch(() => {})

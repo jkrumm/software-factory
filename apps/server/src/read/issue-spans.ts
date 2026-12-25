@@ -198,11 +198,11 @@ async function readRows(tx: SQL, issue: string) {
   }
 }
 
-type Rows = NonNullable<Awaited<ReturnType<typeof readRows>>>
+export type Rows = NonNullable<Awaited<ReturnType<typeof readRows>>>
 type Line = { askedAt: Date | null; heldSince: Date | null }
 
 /** A span with its ends still dates, and the attempt it belongs to. */
-interface Placed {
+export interface Placed {
   kind: SpanKind
   from: Date
   to: Date | null
@@ -217,7 +217,7 @@ const later = (a: Date, b: Date): Date => (a.getTime() > b.getTime() ? a : b)
 const before = (end: number, duration: number): Date => new Date(end - duration)
 
 /** Which attempt a time or a row belongs to. */
-function placing(attempts: readonly Attempt[]) {
+export function placing(attempts: readonly Attempt[]) {
   const first = attempts[0]?.attempt ?? 1
   const last = attempts.at(-1)
   /** the last attempt whose lead had started by then */
@@ -255,7 +255,7 @@ function waitSpans(events: Rows['events'], place: Placing): Placed[] {
 }
 
 /** One span per turn: from `turn_started` to its session's next event. */
-function turnSpans(rows: Rows): Placed[] {
+export function turnSpans(rows: Pick<Rows, 'attempts' | 'events' | 'hooks'>): Placed[] {
   const closes = rows.events.filter((event) => event.state === 'closed').map((event) => event.at)
   return rows.hooks.flatMap((hook, i): Placed[] => {
     if (hook.kind !== 'turn_started') return []
@@ -280,7 +280,7 @@ function turnSpans(rows: Rows): Placed[] {
 }
 
 /** Finished steps and the slots held or waited for now: the run is a `check`, the time before it a `slot_wait`. */
-function stepSpans(rows: Rows, place: Placing, now: Date): Placed[] {
+export function stepSpans(rows: Pick<Rows, 'steps' | 'slots'>, place: Placing, now: Date): Placed[] {
   const spans: Placed[] = []
   for (const step of rows.steps) {
     const end = step.at.getTime()
@@ -330,7 +330,7 @@ function ciSpans(rows: Rows): Placed[] {
 }
 
 /** The released windows, and what the line says of a call that is in it now. */
-function mergeSpans(rows: Rows, place: Placing, line: Line | null): Placed[] {
+export function mergeSpans(rows: Pick<Rows, 'attempts' | 'windows'>, place: Placing, line: Line | null): Placed[] {
   const spans: Placed[] = rows.windows.flatMap((window): Placed[] => {
     const shared = {
       attempt: place.byRun(window.cwd, null, window.requested_at),
@@ -407,7 +407,11 @@ function reviewSpans(rows: Rows): { spans: Placed[]; unstarted: boolean } {
 }
 
 /** Where an open change stands: the first of owner, merge window, merge line, slot, review, turn and the Issue's state. */
-function stationOf(rows: Rows, spans: readonly Placed[], lineAnswered: boolean): IssueSpans['station'] {
+export function stationOf(
+  rows: Pick<Rows, 'issue' | 'attempts' | 'events'>,
+  spans: readonly Placed[],
+  lineAnswered: boolean,
+): IssueSpans['station'] {
   const { state, wait } = rows.issue
   if (state === 'closed') return null
   const latest = rows.attempts.at(-1)?.attempt

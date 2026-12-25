@@ -172,6 +172,33 @@ describe('a lead in the merge line is waiting, not idle', () => {
     }
   })
 
+  test('every worktree is read at once, the deploy lock a call holds with it', async () => {
+    const window = join(locks, 'app.merge.lock')
+    const deploy = join(locks, 'app.lock')
+    symlinkSync(`${LAND}@${STARTED}`, window)
+    symlinkSync(`${LAND}@${STARTED}`, deploy)
+    try {
+      expect(await hostLine().standings([worktree('factory-1-10'), worktree('factory-1-1')])).toEqual(
+        ok(
+          new Map([
+            [
+              worktree('factory-1-10'),
+              { askedAt: NOW, heldSince: lstatSync(window).mtime, deployingSince: lstatSync(deploy).mtime },
+            ],
+            [worktree('factory-1-1'), { askedAt: null, heldSince: null, deployingSince: null }],
+          ]),
+        ),
+      )
+      // the deploy lock is no merge window
+      expect(await hostLine().heldProjects()).toEqual(ok(new Set(['app'])))
+      rmSync(window)
+      expect(await hostLine().heldProjects()).toEqual(ok(new Set()))
+    } finally {
+      rmSync(window, { force: true })
+      rmSync(deploy)
+    }
+  })
+
   test('an entry left behind whose pid another process has now counts for nobody', async () => {
     const REUSED = 4300
     live(REUSED, cwdOf('factory-1-1'), 'Mon Nov 30 09:00:00 2026')

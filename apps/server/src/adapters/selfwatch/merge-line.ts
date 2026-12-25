@@ -1,7 +1,13 @@
 import { lstat, readdir, readFile, readlink, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX, QUEUE_ENTRY } from '@software-factory/contract'
-import type { MergeLine, MergeStanding, MergeWindowHolder, MergeWindowProjects } from '../../domains/improve/ports.ts'
+import type {
+  MergeLine,
+  MergeStanding,
+  MergeStandings,
+  MergeWindowHolder,
+  MergeWindowProjects,
+} from '../../domains/improve/ports.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { parseLsofCwd } from '../planning/processes.ts'
 import { childEnv, runProcess } from '../process.ts'
@@ -30,16 +36,21 @@ async function entriesOf(path: string): Promise<string[]> {
   }
 }
 
-/** The callers that hold a project's window under `dir`: what each `<project>.merge.lock` symlink names. */
-async function callersHolding(dir: string): Promise<Caller[]> {
-  const locks = (await entriesOf(dir)).filter((name) => name.endsWith(MERGE_LOCK_SUFFIX))
+/** The suffix of a project's deploy lock (`apps/cli/src/deploy-lock.ts`); the merge window's ends in it too. */
+const DEPLOY_LOCK_SUFFIX = '.lock'
+
+/** The callers that hold a project's window under `dir`, or its deploy lock: what each such symlink names. */
+async function callersHolding(dir: string, suffix = MERGE_LOCK_SUFFIX): Promise<Caller[]> {
+  const locks = (await entriesOf(dir)).filter(
+    (name) => name.endsWith(suffix) && (suffix === MERGE_LOCK_SUFFIX || !name.endsWith(MERGE_LOCK_SUFFIX)),
+  )
   const callers = await Promise.all(
     locks.map(async (name): Promise<Caller[]> => {
       try {
         const [, pid, start] = /^([0-9]+)(?:@(.+))?$/.exec(await readlink(join(dir, name))) ?? []
         if (!pid) return []
         const at = (await lstat(join(dir, name))).mtime
-        return [{ pid: Number(pid), start, project: name.slice(0, -MERGE_LOCK_SUFFIX.length), at }]
+        return [{ pid: Number(pid), start, project: name.slice(0, -suffix.length), at }]
       } catch (error) {
         // released since the directory was listed
         if (missing(error)) return []
@@ -102,9 +113,9 @@ export function hostMergeLine(options: {
   dir: string
   lsofBin: string
   psBin: string
-}): MergeLine & MergeWindowHolder & MergeWindowProjects & MergeStanding {
+}): MergeLine & MergeWindowHolder & MergeWindowProjects & MergeStanding & MergeStandings {
   /** The callers that still live: the pid runs, and it is the process that wrote the entry. */
-  async function alive(callers: readonly Caller[]): Promise<Result<Caller[], PortError>> {
+  async function alive<C extends Caller>(callers: readonly C[]): Promise<Result<C[], PortError>> {
     if (callers.length === 0) return ok([])
     const starts = await startTimes(
       options.psBin,
@@ -120,10 +131,10 @@ export function hostMergeLine(options: {
   }
 
   /** The callers that still live and run in or below one of `worktrees`. */
-  async function livingIn(
-    read: (dir: string) => Promise<Caller[]>,
+  async function livingIn<C extends Caller>(
+    read: (dir: string) => Promise<C[]>,
     worktrees: readonly string[],
-  ): Promise<Result<Caller[], PortError>> {
+  ): Promise<Result<(C & { worktree: string })[], PortError>> {
     try {
       const living = await alive(await read(options.dir))
       if (!living.ok) return living
@@ -140,9 +151,11 @@ export function hostMergeLine(options: {
       const roots = await Promise.all(worktrees.map((path) => realpath(path).catch(() => path)))
       const cwds = parseLsofCwd(out.stdout)
       return ok(
-        living.value.filter(({ pid }) => {
-          const cwd = cwds.get(pid)
-          return cwd !== undefined && roots.some((root) => cwd === root || cwd.startsWith(`${root}/`))
+        living.value.flatMap((caller) => {
+          const cwd = cwds.get(caller.pid)
+          const found = roots.findIndex((root) => cwd !== undefined && (cwd === root || cwd.startsWith(`${root}/`)))
+          const worktree = worktrees[found]
+          return worktree === undefined ? [] : [{ ...caller, worktree }]
         }),
       )
     } catch (error) {
@@ -166,6 +179,36 @@ export function hostMergeLine(options: {
       if (!line.ok) return line
       if (!lock.ok) return lock
       return ok({ askedAt: earliest(line.value), heldSince: earliest(lock.value) })
+    },
+    standings: async (worktrees) => {
+      const asked = async (dir: string) => {
+        const [line, held, deploys] = await Promise.all([
+          callersInLine(dir),
+          callersHolding(dir),
+          callersHolding(dir, DEPLOY_LOCK_SUFFIX),
+        ])
+        return [
+          ...line.map((caller) => ({ ...caller, as: 'askedAt' as const })),
+          ...held.map((caller) => ({ ...caller, as: 'heldSince' as const })),
+          ...deploys.map((caller) => ({ ...caller, as: 'deployingSince' as const })),
+        ]
+      }
+      const found = await livingIn(asked, worktrees)
+      if (!found.ok) return found
+      return ok(
+        new Map(
+          worktrees.map((worktree) => {
+            const mine = found.value.filter((caller) => caller.worktree === worktree)
+            const since = (as: (typeof mine)[number]['as']) => earliest(mine.filter((caller) => caller.as === as))
+            const standing = {
+              askedAt: since('askedAt'),
+              heldSince: since('heldSince'),
+              deployingSince: since('deployingSince'),
+            }
+            return [worktree, standing]
+          }),
+        ),
+      )
     },
     heldProjects: async () => {
       try {
