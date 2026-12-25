@@ -10,7 +10,7 @@ facts:
     Makefile (check-fast), project.yaml (steps.check-fast), scripts/test for the case.
   change: |-
     - The slot's command names CHECK_FAST_ALL and UNIT_BAIL when the caller set them, an empty UNIT_BAIL included.
-    - steps.check-fast declares TEST_TIMEOUT_MS in `vars`.
+    - steps.check-fast declares CHECK_FAST_ALL, UNIT_BAIL and TEST_TIMEOUT_MS in `vars`.
     - Without a variable the command stays as it is, so earlier green runs still answer.
   acceptance: |-
     - A test reads `make -n check-fast` with each variable, with an empty UNIT_BAIL and with none, and finds the right words in the slot's command. It runs with a stub `factory` first on PATH and without the inherited MAKEFLAGS, CHECK_FAST_ALL and UNIT_BAIL (CI's `static` job and the run below set them).

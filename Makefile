@@ -44,7 +44,7 @@ check:
 # passes on only PASSED_ENV and the step's `vars` (apps/cli/src/remote-step.ts), so a value set in the environment never reaches
 # the unit tests there. Unset, nothing is added and the command stays as it was. UNIT_BAIL counts as set when the command line
 # or the environment names it, an empty value included: the Makefile's own `?=` default has origin "file".
-CHECK_FAST_STEP_WORDS = $(if $(CHECK_FAST_ALL),"CHECK_FAST_ALL=$(CHECK_FAST_ALL)") $(if $(filter-out file default,$(origin UNIT_BAIL)),"UNIT_BAIL=$(UNIT_BAIL)")
+CHECK_FAST_STEP_WORDS = $(if $(CHECK_FAST_ALL),'CHECK_FAST_ALL=$(subst ','\'',$(CHECK_FAST_ALL))') $(if $(filter-out file default,$(origin UNIT_BAIL)),'UNIT_BAIL=$(subst ','\'',$(UNIT_BAIL))')
 
 check-fast:
 	@out=$$(bun install --frozen-lockfile 2>&1) || { echo "$$out"; exit 1; }
