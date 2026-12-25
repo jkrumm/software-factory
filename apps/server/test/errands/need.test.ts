@@ -218,7 +218,7 @@ describe('a line for the mini that splits before it gets there', () => {
     "ssh mini launchctl bootout gui/501/x # it's gone\necho SECOND # that's it",
     "ssh mini echo $'a\\''; echo SECOND # '",
     "ssh mini echo $(# '\necho SECOND # ')",
-    'ssh mini echo "$(: # ")"\'\n: )"; echo SECOND # \'',
+    'ssh mini echo "$(: # ")\'\n: )"; echo SECOND # \'',
     'ssh mini echo "$(echo \')"\')"; echo SECOND # \'',
   ]
 
