@@ -462,7 +462,9 @@ export function artifactSearchPlain(data: unknown): string {
       const place = comment
         ? `comment on revision ${comment.revision}, at "${comment.quote.replace(/\s+/g, ' ')}"`
         : null
-      const answer = comment?.disposition ? `; ${comment.disposition}: ${comment.answer ?? ''}` : ''
+      const answer = comment?.disposition
+        ? `; ${comment.disposition}: ${(comment.answer ?? '').replace(/\s+/g, ' ')}`
+        : ''
       return [
         head,
         `  ${hit.passage}`,

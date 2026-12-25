@@ -132,15 +132,16 @@ describe('artifact search', () => {
   })
 
   test('takes quotes and a minus word, and puts title hits first, then an opened document before a plain one', async () => {
-    const inBody = await report('First', 'the merge window closes')
-    const opened = await report('Second', 'the merge window closes')
+    // the opened one is the older: without counting double, the newer plain one would come first
+    const opened = await report('First', 'the merge window closes')
+    const plain = await report('Second', 'the merge window closes')
     const titled = await report('Merge window rules', 'something else: window of a merge')
     await fill()
     value(await readArtifact(standalone(), { artifactId: opened, opened: true }))
-    expect(await ids('merge window')).toEqual([titled, opened, inBody])
-    expect(await ids('"merge window"')).toEqual([titled, opened, inBody])
-    expect(await ids('"window closes"')).toEqual([opened, inBody])
-    expect(await ids('merge -else')).toEqual([opened, inBody])
+    expect(await ids('merge window')).toEqual([titled, opened, plain])
+    expect(await ids('"merge window"')).toEqual([titled, opened, plain])
+    expect(await ids('"window closes"')).toEqual([opened, plain])
+    expect(await ids('merge -else')).toEqual([opened, plain])
     expect(await ids('window -rules -closes')).toEqual([])
   })
 
