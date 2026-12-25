@@ -127,7 +127,7 @@ export function aboutKeyOf(about: string | null): string | null {
 
 /** A thing as `--thing` names it: `<kind>:<id>`, stored lowercase. */
 const THING_RE = /^[a-z][a-z0-9_-]{0,39}:[a-z0-9._-]{1,120}$/
-export const THING_KINDS = ['accessory', 'alert', 'account', 'repo', 'host', 'device', 'credential'] as const
+const THING_KINDS = ['accessory', 'alert', 'account', 'repo', 'host', 'device', 'credential'] as const
 /** The kinds with one step each: the same need for one of these is one Errand. The others can need two, so words decide. */
 const ONE_STEP_KINDS: readonly string[] = ['accessory', 'alert', 'device']
 const THING_ID_MAX = 120
