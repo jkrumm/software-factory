@@ -94,6 +94,8 @@ export interface WatchDeps extends OpenDeps {
   checksFrom: Date
   /** the server stopping: a check that is killed says nothing */
   signal: AbortSignal
+  /** how long a pass with a free place waits for a running check before it looks for watches that fell due; unset: 30 seconds */
+  rereadMs?: number
   /** how long a check holds its watch in a running server; boot gives back what a dead process held */
   leaseMs?: number
   /**
@@ -104,6 +106,9 @@ export interface WatchDeps extends OpenDeps {
 }
 
 const LEASE_MS = 15 * 60_000
+/** Checks at once: each may run a repo's whole `make verify`, and the host's CPU is short. */
+const MAX_AT_ONCE = 2
+const REREAD_MS = 30_000
 /** How far back the CI ledger is asked for a workflow only the default branch runs. */
 const PUSH_ONLY_WINDOW_MS = 30 * 24 * 60 * 60_000
 
@@ -122,30 +127,112 @@ export interface WatchPass {
  * before it is a regression, because a flaky probe or a deploy still settling must not send a lead back to work; the
  * red after the last retry records `regressed`. A checkout that is not ours to move (blocked) is neither, and is
  * looked at again later. Every answer is keyed by the watch, so a crash anywhere replays to one answer.
+ *
+ * Checks run side by side, `MAX_AT_ONCE` at most and one per checkout, in order within it. While one runs, watches that
+ * fall due are started too, each watch once per pass. The pass returns, or throws, only when every check has ended.
  */
 export async function checkWatches(deps: WatchDeps): Promise<Result<WatchPass, PortError>> {
   const pass: WatchPass = { checked: 0, passed: 0, regressed: 0 }
-  const now = deps.clock.now()
-  if (now < deps.checksFrom || deps.signal.aborted) return ok(pass)
-  const open = await deps.uow.run(async ({ quality }) => ok(await quality.openWatches(now)))
-  if (!open.ok) return open
+  if (deps.clock.now() < deps.checksFrom) return ok(pass)
   // one watch that cannot be prepared (its repo moved) holds no other back: the first error is the pass's, at the end
   let failed: PortError | undefined
-  for (const watch of open.value) {
-    if (deps.signal.aborted) break
-    if (nextCheckAt(watch, watch.ran, deps.timing) > now) continue
-    const checked = await checkOne(deps, watch, pass)
-    if (checked.ok) passMoved()
-    else failed ??= checked.error
+  let thrown: { error: unknown } | undefined
+  const started = new Set<string>()
+  const lanes = new Map<string, Lane>()
+  /** The checks in flight by lane, the oldest first. */
+  const running = new Map<string, Promise<void>>()
+
+  const start = (watch: OpenWatch, { name, where }: Lane): void => {
+    started.add(watch.key)
+    const check = async () => {
+      try {
+        const checked = await checkOne(deps, watch, where, pass)
+        // Only the oldest check restarts the watchdog's count: a newer one that ends says nothing of one that hangs.
+        if (!checked.ok) failed ??= checked.error
+        else if (running.keys().next().value === name) passMoved()
+      } catch (error) {
+        thrown ??= { error }
+      } finally {
+        running.delete(name)
+      }
+    }
+    running.set(name, check())
   }
+
+  try {
+    while (!deps.signal.aborted) {
+      const now = deps.clock.now()
+      const open = await deps.uow.run(async ({ quality }) => ok(await quality.openWatches(now)))
+      if (!open.ok) {
+        failed ??= open.error
+        break
+      }
+      const due = open.value.filter(
+        (watch) => !started.has(watch.key) && nextCheckAt(watch, watch.ran, deps.timing) <= now,
+      )
+      // Every lane is known before the first start: a check that ends in between must not let a newer watch overtake.
+      for (const watch of due) {
+        if (!lanes.get(watch.key)?.where.ok) lanes.set(watch.key, await laneOf(deps, watch))
+      }
+      if (deps.signal.aborted) break
+      for (const watch of due) {
+        const lane = lanes.get(watch.key)
+        if (lane && running.size < MAX_AT_ONCE && !running.has(lane.name)) start(watch, lane)
+      }
+      if (running.size === 0) break
+      await oneEnded([...running.values()], running.size < MAX_AT_ONCE ? (deps.rereadMs ?? REREAD_MS) : null)
+    }
+  } finally {
+    await Promise.all(running.values())
+  }
+  if (thrown) throw thrown.error
   return failed ? err(failed) : ok(pass)
+}
+
+/** Where a watch's checks run, and the name only one check at a time may hold: that checkout's real path. */
+interface Lane {
+  name: string
+  where: Result<string>
+}
+
+/** A watch whose checkout cannot be found gets a lane of its own: `checkOne` ends it or answers the error. */
+async function laneOf(deps: WatchDeps, watch: OpenWatch): Promise<Lane> {
+  const loaded = await deps.uow.run(async ({ work, quality }) => {
+    const history = await work.history(watch.issueId)
+    if (!history) return ok(null)
+    const ship = await quality.lastShip(watch.issueId, watch.attempt)
+    return ok({ issue: replay(watch.issueId, history), commits: ship?.commits })
+  })
+  if (!loaded.ok) return { name: watch.key, where: loaded }
+  if (!loaded.value) return { name: watch.key, where: err(portError('gone', `no Issue ${watch.issueId}`)) }
+  const where = await watchedRepo(deps, loaded.value.issue, watch.attempt, loaded.value.commits)
+  if (!where.ok) return { name: watch.key, where }
+  // An Issue names its repo by name or path: both are one checkout.
+  const real = await deps.repos.locate(where.value)
+  return { name: real.ok ? real.value : where.value, where }
+}
+
+/** Waits until one of the checks has ended, or for `ms` at most. */
+async function oneEnded(checks: readonly Promise<void>[], ms: number | null): Promise<void> {
+  if (ms === null) return Promise.race(checks)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const waited = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms)
+  })
+  await Promise.race([...checks, waited])
+  clearTimeout(timer)
 }
 
 /** Whether the Issue is still in the watch this record opened: not cancelled, not on another ship. */
 const isWatching = (issue: Issue | null, watch: OpenWatch): issue is Issue =>
   issue?.state === 'watching' && issue.watch === watch.watch
 
-async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Promise<Result<void, PortError>> {
+async function checkOne(
+  deps: WatchDeps,
+  watch: OpenWatch,
+  where: Result<string>,
+  pass: WatchPass,
+): Promise<Result<void, PortError>> {
   const now = deps.clock.now()
   const lease = new Date(now.getTime() + (deps.leaseMs ?? LEASE_MS))
   const release = () => deps.uow.run(async ({ quality }) => ok(await quality.releaseWatch(watch.key)))
@@ -174,12 +261,11 @@ async function checkOne(deps: WatchDeps, watch: OpenWatch, pass: WatchPass): Pro
     const baseline = before || owned.length > 0 ? [...(before ?? []), ...owned] : null
     // Under deploy mode `make` alone is this read: a push that deploys by itself (`auto`) may carry a document live.
     const reaches = reachesRuntime((await quality.view(watch.issueId)).ships)
-    return ok({ issue, ship, baseline, reaches, head: await headProof(quality, issue, ship?.commits, now) })
+    return ok({ ship, baseline, reaches, head: await headProof(quality, issue, ship?.commits, now) })
   })
   if (!claimed.ok) return claimed
   if (!claimed.value) return ok(undefined)
-  const { issue: watched, ship, baseline, reaches, head } = claimed.value
-  const where = await watchedRepo(deps, watched, watch.attempt, ship?.commits)
+  const { ship, baseline, reaches, head } = claimed.value
   if (!where.ok) return releaseThen(release, where)
   const repo = where.value
 

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { until } from 'basalt-server/test'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
@@ -1028,6 +1029,156 @@ describe('the watch', () => {
     const [one, two] = await Promise.all([checkWatches(watchDeps()), checkWatches(watchDeps())])
     expect(value(one).checked + value(two).checked).toBe(1)
     expect(proofRuns).toBe(1)
+  })
+
+  describe('watches side by side', () => {
+    /** A watch of the Issue's own repo, or of the other repo its ship names. */
+    const watchingIn = async (repo?: string): Promise<IssueId> => {
+      const issueId = await working()
+      value(
+        await shipIssue(deps(), {
+          issueId,
+          attempt: 1,
+          call: 'call-1',
+          commits: [SHA],
+          acceptance: { statements: [] },
+          ...(repo ? { repo } : {}),
+        }),
+      )
+      await runEffects()
+      return issueId
+    }
+    const isDone = async (issueId: IssueId) => (await stateOf(issueId)).outcome === 'done'
+    /** A verify that hangs in one repo until it is let go, green everywhere; `order` is what started and ended. */
+    const hanging = (hung: string) => {
+      const gate = Promise.withResolvers<void>()
+      const order: string[] = []
+      const run: Proof['run'] = async ({ repo }) => {
+        order.push(`start ${repo}`)
+        if (repo === hung) await gate.promise
+        order.push(`end ${repo}`)
+        return ok([{ name: 'make verify', ok: true, detail: 'exit 0' }])
+      }
+      return { proof: { run }, order, letGo: () => gate.resolve() }
+    }
+
+    test('a verify that hangs in one repo holds no other repo, nor a watch there that falls due later', async () => {
+      const slow = await watchingIn()
+      const quick = await watchingIn('other')
+      clock.advance(10 * 60_000)
+      const later = await watchingIn('other')
+      clock.advance(20 * 60_000)
+      const { proof: hung, letGo } = hanging('/repo/example')
+      let ended = false
+      const pass = checkWatches(watchDeps({ proof: hung, rereadMs: 10 })).finally(() => {
+        ended = true
+      })
+      try {
+        await until(() => isDone(quick), 'the quick watch')
+        expect(await isDone(later)).toBe(false)
+        clock.advance(10 * 60_000)
+        await until(() => isDone(later), 'the later watch')
+        expect(await isDone(slow)).toBe(false)
+        expect(ended).toBe(false)
+      } finally {
+        letGo()
+      }
+      expect(value(await pass)).toEqual({ checked: 3, passed: 3, regressed: 0 })
+      expect(await isDone(slow)).toBe(true)
+    })
+
+    test('two watches of one checkout never overlap, by name or by path, and run in order', async () => {
+      const first = await watchingIn()
+      clock.advance(60_000)
+      const second = await watchingIn('example')
+      clock.advance(30 * 60_000)
+      const { proof: hung, order, letGo } = hanging('/repo/example')
+      const pass = checkWatches(watchDeps({ proof: hung, rereadMs: 10 }))
+      try {
+        await until(() => order.length > 0, 'the hung verify to start')
+        await Bun.sleep(100)
+        expect(order).toEqual(['start /repo/example'])
+        const claims = await db.sql`SELECT issue_id FROM factory.quality_watches WHERE claimed_until IS NOT NULL`
+        expect(claims).toEqual([{ issue_id: first }])
+      } finally {
+        letGo()
+      }
+      expect(value(await pass).passed).toBe(2)
+      expect(order).toEqual(['start /repo/example', 'end /repo/example', 'start /repo/example', 'end /repo/example'])
+      expect(await isDone(second)).toBe(true)
+    })
+
+    test('at most two checks run at once', async () => {
+      for (const repo of ['a', 'b', 'c', 'd']) await watchingIn(repo)
+      clock.advance(30 * 60_000)
+      let now = 0
+      let most = 0
+      duringProof = async () => {
+        most = Math.max(most, ++now)
+        await Bun.sleep(30)
+        now--
+      }
+      expect(value(await checkWatches(watchDeps({ rereadMs: 10 }))).passed).toBe(4)
+      expect(most).toBe(2)
+    })
+
+    test('a check that throws ends the pass only after the other one, which is still judged', async () => {
+      await watchingIn('broken')
+      const slow = await watchingIn()
+      clock.advance(30 * 60_000)
+      const { proof: hung, order, letGo } = hanging('/repo/example')
+      const run: Proof['run'] = async (input, signal) => {
+        if (input.repo === '/repo/broken') throw new Error('the proof broke')
+        return hung.run(input, signal)
+      }
+      let ended = false
+      const pass = checkWatches(watchDeps({ proof: { run }, rereadMs: 10 })).then(
+        () => 'returned',
+        (error: unknown) => {
+          ended = true
+          return String(error)
+        },
+      )
+      try {
+        await until(() => order.length > 0, 'the hung verify to start')
+        await Bun.sleep(100)
+        expect(ended).toBe(false)
+      } finally {
+        letGo()
+      }
+      expect(await pass).toBe('Error: the proof broke')
+      expect(await isDone(slow)).toBe(true)
+    })
+
+    test('a stopping server starts nothing new', async () => {
+      await watchingIn()
+      await watchingIn()
+      clock.advance(30 * 60_000)
+      const stopping = new AbortController()
+      duringProof = async () => stopping.abort()
+      value(await checkWatches(watchDeps({ signal: stopping.signal })))
+      expect(proofRuns).toBe(1)
+    })
+
+    test('a check that ends beside an older one that hangs leaves the watchdog’s count alone', async () => {
+      await watchingIn()
+      const quick = await watchingIn('other')
+      clock.advance(30 * 60_000)
+      const { proof: hung, letGo } = hanging('/repo/example')
+      let at = 0
+      const time = passTime(() => at)
+      at = 60_000
+      const pass = withPassTime(time, () => checkWatches(watchDeps({ proof: hung, rereadMs: 10 })))
+      try {
+        await until(() => isDone(quick), 'the quick watch')
+        await Bun.sleep(50)
+        expect(countedMs(time)).toBe(60_000)
+      } finally {
+        letGo()
+      }
+      value(await pass)
+      expect(countedMs(time)).toBe(0)
+    })
   })
 
   test('no check before the server has settled: a restart is a deploy', async () => {

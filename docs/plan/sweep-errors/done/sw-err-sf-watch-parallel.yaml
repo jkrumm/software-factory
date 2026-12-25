@@ -1,12 +1,14 @@
 title: "One slow verify no longer delays the verdict on every other ship"
 kind: bug
 prio: 20
-seat: {tier: opus, effort: medium, why: "Seat: opus because the change makes a serial loop concurrent"}
-after: [sw-sf-one-bad-item]
+seat: { tier: opus, effort: medium, why: "Seat: opus because the change makes a serial loop concurrent" }
+after: [ sw-sf-one-bad-item ]
 paths:
   - "apps/server/src/app/quality-watch.ts"
   - "apps/server/src/app/loops/composed.ts"
   - "apps/server/test/quality"
+issue: 11129
+outcome: done
 facts:
   why: |-
     The watch loop judges due ships one after another. On 23 December the first check after a ship came 764 s late at p95 (190 s on the 18th, 323 s on the 24th). From 22 to 24 December 114 first checks were over 300 s late; 76 of them met no hung verify at all, so it is the line itself, not one bad repo.

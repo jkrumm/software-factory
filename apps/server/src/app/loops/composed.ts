@@ -10,7 +10,10 @@ export const LEADS_LOOP = declareLoop({ name: 'leads', onChange: true, maxPasses
 
 export const PLANNING_LOOP = declareLoop({ name: 'planning', onChange: true })
 
-/** One Watch check runs `make verify` and the repo's make targets, ten minutes each at most: past the watchdog's default. */
+/**
+ * One Watch check runs `make verify` and the repo's make targets, ten minutes each at most: past the watchdog's default.
+ * One pass at a time: the pass itself runs two checks side by side (`checkWatches`).
+ */
 export const WATCH_LOOP = declareLoop({ name: 'watch', hangMs: 60 * 60_000 })
 
 export const CHECKPOINTS_LOOP = declareLoop({ name: 'checkpoints', onChange: true, askedIn: ['app/checkpoints-*.ts'] })
