@@ -20,6 +20,7 @@ import {
   issueListPlain,
   issueShowPlain,
   needsPlain,
+  yoursPlain,
   planContextPlain,
   projectPlanPlain,
   projectShowPlain,
@@ -379,6 +380,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'issue.list': { plain: issueListPlain, narrow: '--repo or --limit' },
   'read.flow': { plain: flowPlain, narrow: '--repo' },
   'read.needs': { plain: needsPlain },
+  'read.yours': { plain: yoursPlain },
   'read.chain': {
     help: "--issue <id> narrows to what that Issue waits on and what waits on it, transitively (at most 200 nodes, `hidden` counts the rest); --repo <name> to one repo's nodes; both intersect. --format plain prints one line per node (ref, state, repo, title); with --issue the asked Issue first, then `blocked by:` (its root named) and `blocking:`. --paths true adds the file paths each open node's facts name, `overlaps` (per repo, each path two or more open Issues or unfiled plan rows name, the most shared first) and `hot` (a path more than 5 % of a repo's open nodes name, three or more of them, kept apart); docs/plan.yaml and lockfiles are in neither; --format plain then prints one line per overlap (repo, path, nodes). What it is worth: from 20 to 27 November 2026 a shared named path was a shared changed file in 70 of 102 pairs, and named paths found 70 of the 673 pairs that changed a common file. A planner's hint, never a reason for an edge.",
     plain: chainPlain,

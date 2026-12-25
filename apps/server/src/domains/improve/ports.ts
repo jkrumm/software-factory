@@ -339,7 +339,7 @@ export interface ImproveStore {
   /** when each loop's pass last ended (`migrations/1000_loop_passes.sql`) */
   passes(): Promise<Map<LoopName, Date>>
   /** never moves a loop's time backwards */
-  recordPass(name: LoopName, at: Date): Promise<void>
+  recordPass(name: LoopName, at: Date, worked: boolean): Promise<void>
   /** the Issue a loop's finding opened, with the figure it was filed against (`migrations/0993_finding_classes.sql`, `1061_loop_ledger.sql`); a repeat is a no-op */
   recordFinding(row: {
     issue: string
