@@ -516,7 +516,13 @@ async function readPlanRows(
     issues: readonly { id: string; plan: string; open: boolean }[]
     plans: readonly string[]
   },
-): Promise<{ open: ReadonlySet<string>; issues: readonly { id: string; plan: string }[] }> {
+): Promise<{
+  open: ReadonlySet<string>
+  /** every Issue of each plan: its rows' and those filed into it */
+  issues: readonly { id: string; plan: string }[]
+  /** those whose close dates their plan: the rows', or the Issues of a plan with no row file */
+  dating: ReadonlySet<string>
+}> {
   const { shared } = input
   const rows = input.plans.flatMap((plan) => {
     const [project = '', name = ''] = plan.split('/')
@@ -535,14 +541,16 @@ async function readPlanRows(
       ...rows.flatMap((row) => ((stateOf.get(row.id ?? '') ?? row.open) ? [row.plan] : [])),
       ...loose.flatMap((issue) => (issue.open ? [issue.plan] : [])),
     ]),
+    // a row's Issue comes last, so it counts for the plan of its row file
     issues: [
+      ...input.issues,
       ...rows.flatMap((row) => (row.id?.startsWith('issue_') ? [{ id: row.id, plan: row.plan }] : [])),
-      ...loose,
     ],
+    dating: new Set([...ids, ...loose.map((issue) => issue.id)]),
   }
 }
 
-/** A quiet plan whose last Issue closed within the window: when that was, and how many of its Issues shipped. */
+/** A quiet plan whose last row closed within the window: when that was, and how many of its Issues shipped. */
 interface Finished {
   plan: string
   at: Date
@@ -556,7 +564,7 @@ interface Finished {
 async function readFinished(
   sql: SQL,
   now: Date,
-  input: { quiet: readonly string[]; issues: readonly { id: string; plan: string }[] },
+  input: { quiet: readonly string[]; issues: readonly { id: string; plan: string }[]; dating: ReadonlySet<string> },
 ): Promise<Finished[]> {
   const quiet = new Set(input.quiet)
   const planOf = new Map(
@@ -569,18 +577,21 @@ async function readFinished(
     JOIN factory.issues i ON i.id = e.issue_id AND i.state = 'closed'
     WHERE e.result = 'applied' AND e.to_state = 'closed' AND e.issue_id IN ${sql([...planOf.keys()])}
     GROUP BY e.issue_id, i.outcome`) as unknown[]
-  const byPlan = new Map<string, Finished>()
+  const byPlan = new Map<string, Omit<Finished, 'at'> & { at: Date | null }>()
   for (const row of rows.map((raw) => DoneRow.parse(raw))) {
     const plan = planOf.get(row.issue_id)
     if (!plan) continue
-    const seen = byPlan.get(plan) ?? { plan, at: row.at, shipped: 0 }
+    const seen = byPlan.get(plan) ?? { plan, at: null, shipped: 0 }
+    const dates = input.dating.has(row.issue_id) && (seen.at === null || row.at > seen.at)
     byPlan.set(plan, {
       plan,
-      at: row.at > seen.at ? row.at : seen.at,
+      at: dates ? row.at : seen.at,
       shipped: seen.shipped + (row.outcome === null || SHIPPED.has(row.outcome) ? 1 : 0),
     })
   }
-  return [...byPlan.values()].filter((one) => one.at >= since).sort((a, b) => b.at.getTime() - a.at.getTime())
+  return [...byPlan.values()]
+    .flatMap(({ at, ...one }): Finished[] => (at && at >= since ? [{ ...one, at }] : []))
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
 }
 
 /**
@@ -626,6 +637,7 @@ export async function readPlanRoadmap(
   const finished = await readFinished(sql, now, {
     quiet: slate.filter((entry) => entry.status === 'active' && !holdsOpen(entry.plan)).map((entry) => entry.plan),
     issues: planRowsOf.issues,
+    dating: planRowsOf.dating,
   })
 
   const issueIds = [

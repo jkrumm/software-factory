@@ -148,7 +148,7 @@ export const PlanRoadmapEntry = z.strictObject({
 })
 export type PlanRoadmapEntry = z.infer<typeof PlanRoadmapEntry>
 
-/** A plan that finished lately: active, no open row, its last Issue closed within PLAN_ROADMAP_DAYS days. */
+/** A plan that finished lately: active, no open row, its last row closed within PLAN_ROADMAP_DAYS days. */
 export const PlanRoadmapDone = z.strictObject({
   /** `<project>/<plan>` */
   plan: z.string(),

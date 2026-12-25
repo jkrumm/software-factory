@@ -649,9 +649,13 @@ describe('GET /v1/plan-roadmap', () => {
       ('app', 'rw-one-done', 'rowed', 'docs/plan/rowed/rw-one-done.yaml', true, 'b', 'c',
         '{"title": "done", "issue": 9006}'::jsonb, '{}'::jsonb, ${NOW})`
     await sql`INSERT INTO factory.issues (id, repo, state, plan, version) VALUES ('issue_9007', 'app', 'queued', 'app/rowed', 1)`
-    expect((await read()).recent.map((plan) => [plan.plan, plan.now.state])).toEqual([
-      ['app/rowed', 'over'],
-      ['app/fresh', 'over'],
+    // a joined Issue that shipped still counts, and dates nothing
+    await sql`INSERT INTO factory.issues (id, repo, state, outcome, plan, version) VALUES ('issue_9008', 'app', 'closed', 'done', 'app/rowed', 2)`
+    await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+      VALUES ('ev_9008', 'issue_9008', 'k_9008', 'closed', '{}'::jsonb, 'factory', ${NOW}, 'applied', 2, 'working', 'closed')`
+    expect((await read()).recent.map((plan) => [plan.plan, plan.now.state, plan.shipped, plan.at])).toEqual([
+      ['app/rowed', 'over', 2, days(1).toISOString()],
+      ['app/fresh', 'over', 1, days(3).toISOString()],
     ])
     await sql`DELETE FROM factory.plan_rows WHERE plan = 'rowed'`
     await sql`DELETE FROM factory.issues WHERE id = 'issue_9007'`
