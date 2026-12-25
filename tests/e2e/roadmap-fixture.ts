@@ -12,6 +12,21 @@ const closes = (now: number, byBack: Record<number, number>): { day: string; row
 const stands = { state: 'building', holder: null, since: null, until: null, sentence: 'Work is under way.' }
 const over = { ...stands, state: 'over', sentence: 'Finished.' }
 
+const emptyCard = { verdict: 'not_measured', figures: [], notReached: [], elsewhere: [], left: [] }
+/** A closing card with something in each part. */
+const fullCard = {
+  verdict: 'missed',
+  figures: [
+    { figure: 'Median search time', before: '2.4 s', target: '1 s', now: '0.8 s', verdict: 'met' },
+    { figure: 'Searches with no result', before: '12 %', target: '5 %', now: '9 %', verdict: 'missed' },
+  ],
+  notReached: [
+    { title: 'Apply the new ranking to old documents', why: 'cancelled', reason: 'the index is rebuilt next quarter' },
+  ],
+  elsewhere: [{ issue: 'issue_101', title: 'Search also finds archived documents' }],
+  left: [{ kind: 'errand', issue: 'issue_101', text: 'Approve the larger search index' }],
+}
+
 const plan = (
   over: {
     rows: { done: number; inWork: number; waiting: number; held: number; total: number }
@@ -58,6 +73,7 @@ export const roadmapOf = (now: number) => ({
       name: 'Search',
       outcome: 'Search answers in one step.',
       now: over,
+      card: fullCard,
       shipped: 12,
       at: new Date(now - 2 * DAY).toISOString(),
     },
@@ -67,6 +83,7 @@ export const roadmapOf = (now: number) => ({
       name: 'Alerts',
       outcome: null,
       now: over,
+      card: emptyCard,
       shipped: 4,
       at: new Date(now - 5 * DAY).toISOString(),
     },
@@ -76,6 +93,7 @@ export const roadmapOf = (now: number) => ({
       name: 'Single sign-on',
       outcome: null,
       now: over,
+      card: emptyCard,
       shipped: 9,
       at: new Date(now - 9 * DAY).toISOString(),
     },

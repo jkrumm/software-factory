@@ -46,8 +46,8 @@ export const letterPlansOf = (model: Pick<PlanRoadmapModel, 'entries' | 'recent'
     if (now.state === 'proving') return [{ name, state: 'proving', until: now.until ? new Date(now.until) : null }]
     return now.state === 'waiting' && now.holder === 'you' ? [{ name, state: 'waiting_on_you' }] : []
   }),
-  ...model.recent.flatMap(({ name, now, at }): LetterPlan[] =>
-    now.state === 'over' && new Date(at) > since ? [{ name, state: 'over' }] : [],
+  ...model.recent.flatMap(({ name, now, at, card }): LetterPlan[] =>
+    now.state === 'over' && new Date(at) > since ? [{ name, state: 'over', verdict: card.verdict }] : [],
   ),
 ]
 

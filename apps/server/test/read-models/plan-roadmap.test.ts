@@ -131,12 +131,13 @@ describe('planRoadmapOf: four plans of 9 December', () => {
     nodes: [node('s-one-x', { root: root('stranded', 'a shelved plan') }), closedIssue(9, 's-one-done')],
   })
 
+  const card = { verdict: 'not_measured' as const, figures: [], notReached: [], elsewhere: [], left: [] }
   const model = planRoadmapOf({
     now: NOW,
     plans: [building, gated, dated, shelved],
     recent: [
-      { plan: 'app/a', product: 'app', name: 'A', outcome: null, shipped: 3, at: NOW.toISOString(), now: over },
-      { plan: 'app/b', product: 'app', name: 'B', outcome: 'B works', shipped: 1, at: NOW.toISOString(), now: over },
+      { plan: 'app/a', product: 'app', name: 'A', outcome: null, shipped: 3, at: NOW.toISOString(), now: over, card },
+      { plan: 'app/b', product: 'app', name: 'B', outcome: 'B works', shipped: 1, at: NOW.toISOString(), now: over, card },
     ],
   })
   const by = new Map(model.entries.map((entry) => [entry.plan, entry]))
@@ -634,6 +635,7 @@ describe('GET /v1/plan-roadmap', () => {
         name: 'app/fresh',
         outcome: null,
         now: planOver({ now: NOW, at: days(3), built: 1 }),
+        card: { verdict: 'not_measured', figures: [], notReached: [], elsewhere: [], left: [] },
         shipped: 1,
         at: days(3).toISOString(),
       },

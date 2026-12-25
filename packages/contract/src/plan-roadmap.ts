@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { Measurement } from './measurement.ts'
 import { PLAN_GATE_KINDS } from './read-models.ts'
 
 /**
@@ -148,6 +149,37 @@ export const PlanRoadmapEntry = z.strictObject({
 })
 export type PlanRoadmapEntry = z.infer<typeof PlanRoadmapEntry>
 
+/** Whether a finished plan reached what it measured. */
+export const PLAN_VERDICTS = ['met', 'missed', 'unclear', 'not_measured'] as const
+export type PlanVerdict = (typeof PLAN_VERDICTS)[number]
+export const PLAN_VERDICT_WORDS: Record<PlanVerdict, string> = {
+  met: 'met',
+  missed: 'missed',
+  unclear: 'unclear',
+  not_measured: 'not measured',
+}
+
+/** What a finished plan came to, from the record (`read/plan-closing.ts`). What he has now is its `outcome`. */
+export const PlanClosingCard = z.strictObject({
+  /** missed: a figure was missed or a build row dropped or cancelled; not_measured: it has no measurement row */
+  verdict: z.enum(PLAN_VERDICTS),
+  /** every stored figure of its measurement rows */
+  figures: z.array(Measurement),
+  /** rows dropped or cancelled, and measurement rows that stored no figure */
+  notReached: z.array(
+    z.strictObject({
+      title: z.string(),
+      why: z.enum(['dropped', 'cancelled', 'not_measured']),
+      reason: z.string().nullable(),
+    }),
+  ),
+  /** open Issues that joined the plan without being a row */
+  elsewhere: z.array(z.strictObject({ issue: z.string(), title: z.string() })),
+  /** open Errands and Decisions of its Issues */
+  left: z.array(z.strictObject({ kind: z.enum(['errand', 'decision']), issue: z.string(), text: z.string() })),
+})
+export type PlanClosingCard = z.infer<typeof PlanClosingCard>
+
 /** A plan that finished lately: active, no open row, its last row closed within PLAN_ROADMAP_DAYS days. */
 export const PlanRoadmapDone = z.strictObject({
   /** `<project>/<plan>` */
@@ -157,6 +189,7 @@ export const PlanRoadmapDone = z.strictObject({
   name: z.string(),
   outcome: z.string().nullable(),
   now: PlanNow,
+  card: PlanClosingCard,
   /** its Issues that closed shipped */
   shipped: z.number().int().min(0),
   /** when its last row closed (its last Issue, for a plan with no row file) */

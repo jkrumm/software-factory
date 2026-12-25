@@ -186,7 +186,12 @@ test('Done lists the plans finished lately, latest first, then the ones built or
   await expect(rows.filter({ hasText: 'Move the queue to the new broker' })).toHaveCount(0)
   // a finished plan opens too, with when it finished and what it shipped
   await rows.nth(0).click()
-  await expect(page.getByTestId('plan-detail')).toContainText('Issues shipped')
+  const finished = page.getByTestId('plan-detail')
+  await expect(finished).toContainText('Issues shipped')
+  await expect(finished).toContainText('Verdictmissed')
+  await expect(finished).toContainText('Median search time: 2.4 s before, target 1 s, now 0.8 s, met')
+  await expect(finished).toContainText('cancelled, the index is rebuilt next quarter')
+  await expect(finished).toContainText('Approve the larger search index')
 })
 
 test('the roadmap reads the seeded world: a row for each plan of the live read', async ({ page, apiUrl }) => {
