@@ -20,7 +20,7 @@ const run = (from: string, to: string, red: boolean, head = 'abc'): LostRun => (
   red,
 })
 const held = (from: string, to: string, head: string): LostRun => ({ ...run(from, to, true, head), window: true })
-const passed = (at: string, head = 'def') => ({ head, at: t(at), passed: true })
+const passed = (at: string, workflow = 'CI') => ({ head: 'def', workflow, at: t(at), passed: true })
 const facts = (over: Partial<LostFacts> = {}): LostFacts => ({
   now: t('13:00:00'),
   runs: [],
@@ -49,7 +49,7 @@ const theCase = facts({
     run('11:51:00', '11:59:00', false, 'def'),
   ],
   // the quick workflow of the head passes long before its CI does
-  checks: [passed('11:52:07'), passed('11:59:00')],
+  checks: [passed('11:52:07', 'PR Commenter'), passed('11:59:00')],
   exhausted: [{ from: t('11:55:00'), to: t('12:03:00') }],
 })
 
@@ -87,6 +87,14 @@ describe('lostOf', () => {
     expect(lostOf([], facts({ waits }))).toEqual([])
     const stays = [{ from: t('11:00:00'), to: t('11:02:00'), placement: 'stays' }]
     expect(lostOf([], facts({ waits: stays, hostsFree: [t('11:01:00')] }))).toEqual([])
+  })
+
+  test('a side workflow passing after a red CI is no green', () => {
+    const exhausted = [{ from: t('11:59:00'), to: t('12:10:00') }]
+    const turn = [span('agent', '12:05:00', '12:08:00')]
+    const red = { ...passed('12:00:00'), passed: false }
+    expect(lostOf(turn, facts({ checks: [red, passed('12:01:00', 'PR Commenter')], exhausted }))).toEqual([])
+    expect(lostOf(turn, facts({ checks: [passed('12:00:00')], exhausted }))).toHaveLength(1)
   })
 
   test('reads used up after the green, or a green nothing acted on, cost nothing', () => {

@@ -32,8 +32,8 @@ export interface LostRun {
 export interface LostFacts {
   now: Date
   runs: readonly LostRun[]
-  /** the finished CI runs of the change, of every workflow, with whether each passed */
-  checks: readonly { head: string; at: Date; passed: boolean }[]
+  /** the finished CI runs of the change that say something of the code (not skipped or cancelled), of every workflow */
+  checks: readonly { head: string; workflow: string; at: Date; passed: boolean }[]
   /** when the hour's GitHub reads were used up: from the reading that said so to the window's reset */
   exhausted: readonly { from: Date; to: Date }[]
   /** waits of a check in line on the mini, with why its run stayed there (`step_placements.reason`) */
@@ -137,14 +137,16 @@ function knownRedRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
   })
 }
 
-/** When each head went green at GitHub: the end of its last run, where that one passed. A quick run passing before CI is no green. */
+/**
+ * When each head went green at GitHub: the end of its last pass, where the latest run of every workflow on it passed. A quick
+ * workflow passing before CI ends is so no green of its own, and one passing after a red CI makes none.
+ */
 function greensOf(checks: LostFacts['checks']): Date[] {
-  const last = new Map<string, LostFacts['checks'][number]>()
-  for (const check of checks) {
-    const seen = last.get(check.head)
-    if (!seen || check.at > seen.at) last.set(check.head, check)
-  }
-  return [...last.values()].flatMap((check) => (check.passed ? [check.at] : []))
+  return [...Map.groupBy(checks, (check) => check.head).values()].flatMap((runs) => {
+    const latest = new Map(runs.toSorted((a, b) => a.at.getTime() - b.at.getTime()).map((run) => [run.workflow, run]))
+    const own = [...latest.values()]
+    return own.every((run) => run.passed) ? [new Date(Math.max(...own.map((run) => run.at.getTime())))] : []
+  })
 }
 
 /**
