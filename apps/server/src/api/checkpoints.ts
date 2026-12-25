@@ -27,6 +27,8 @@ import {
   ErrandJoinBody,
   ErrorBody,
   ISSUE_ID_META,
+  MatterLaterBody,
+  MatterLaterReply,
   PageList,
   PassReply,
   PermissionList,
@@ -1121,6 +1123,41 @@ export const checkpointRoutes = (
           operationId: 'errand.return',
           summary:
             'send a handed-back or answered Errand to him again as the same matter, with --tried "<ran and said>" or --say "<words>": its raising or joining lead, its asker (--key), a member, the orchestrator, or he himself (any closed one)',
+        },
+      },
+    )
+    .post(
+      '/matters/:id/later',
+      async ({ params, body, request }) => {
+        const chosen = [body.until !== undefined, body.sign !== undefined, body.now === true].filter(Boolean).length
+        if (chosen !== 1) return failure(422, 'give exactly one of --until, --sign or --now', 'invalid_request')
+        const by = ownerActorOf(request) === 'orchestrator' ? ('orchestrator' as const) : ('owner' as const)
+        const result = await uses.matterLater({
+          id: params.id,
+          until: body.until === undefined ? undefined : new Date(body.until),
+          sign: body.sign,
+          now: body.now,
+          words: body.words,
+          by,
+        })
+        if (!result.ok) {
+          const { error } = result
+          if (error.kind === 'unknown_matter') return failure(404, `nothing of yours is ${error.id}`, 'not_found')
+          if (error.kind === 'past') return failure(422, '--until is not a time to come', 'invalid_request')
+          return failure(503, 'detail' in error ? error.detail : error.kind, 'unavailable')
+        }
+        return Response.json(
+          MatterLaterReply.parse({ ...result.value, until: result.value.until?.toISOString() ?? null }),
+        )
+      },
+      {
+        params: Id,
+        body: MatterLaterBody,
+        response: RESPONSES(MatterLaterReply, 400, 404, 422, 503),
+        detail: {
+          operationId: 'matter.later',
+          summary:
+            '"not now": the matter (any id of `read yours`) leaves his list until a time or the MacBook in use, and the lead of its Issue hears it once; `--now` ends it',
         },
       },
     )

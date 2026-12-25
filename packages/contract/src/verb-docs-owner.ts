@@ -339,6 +339,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory errand turn-back errand_0199 --note "use the staging key"',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'matter later': {
+    task: 'steer',
+    line: 'take a matter off his list until a time or the MacBook',
+    example: 'factory matter later errand_0199 --until 2027-01-04T09:00:00+01:00',
+    index: ['owner', 'orchestrator'],
+  },
   'loop run': {
     task: 'steer',
     line: 'run one loop pass now and wait for it',

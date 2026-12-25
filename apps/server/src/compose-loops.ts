@@ -80,6 +80,7 @@ import { DEFAULT_STEWARD_RULES, type LoopSettings } from './app/loops/settings.t
 import { SHIFTS_LOOP, shiftsLoop } from './app/loops/shifts.ts'
 import { LETTER_LOOP, type LetterDeps, letterLoop } from './app/loops/letter.ts'
 import { readCommentAsks } from './read/comment-asks.ts'
+import { restingIds } from './app/matters-later.ts'
 import { readQueuePauses } from './read/letter.ts'
 import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
 import { returnWakePass, TEAM_LOOP, type TeamLoopDeps, teamLoop } from './app/loops/team.ts'
@@ -590,7 +591,14 @@ export function composeLoops(ctx: LoopContext) {
       plans: ctx.letter.plans,
       hostLines: ctx.letter.hostLines,
       queuePauses: (now) => readQueuePauses(sql, now),
-      commentAsks: () => readCommentAsks(sql),
+      // a document he put off is not named until it is back
+      commentAsks: async () => {
+        const resting = await uow.run(async ({ errands, later }) =>
+          ok(await restingIds({ errands, later }, ctx.clock.now())),
+        )
+        if (!resting.ok) throw new Error(`the matters he put off could not be read: ${resting.error.detail}`)
+        return (await readCommentAsks(sql)).filter((ask) => !resting.value.has(ask.artifact))
+      },
       // while he is away the page queue sends the away letter instead
       awayActive: async () => (await activeAway(checkpointDeps)) !== null,
     }),

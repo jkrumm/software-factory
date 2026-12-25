@@ -32,6 +32,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'issue.supersede',
   // the same caller's same answer is answered `replayed` and notes nothing
   'gate.answer',
+  // the same time, sign and words keep the stored row and replay the lead's note; a repeated `--now` ends nothing more
+  'matter.later',
   // a plan that stands so already records nothing and answers `changed: false`
   'plan.close',
   'plan.pause',

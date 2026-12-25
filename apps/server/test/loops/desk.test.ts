@@ -5,6 +5,7 @@ import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster
 import { fakeAgw } from '../support/agw.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
+import { postgresLaterStore } from '../../src/adapters/postgres/later-store.ts'
 import { postgresDeskStore } from '../../src/adapters/postgres/desk-store.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { postgresReviewStore } from '../../src/adapters/postgres/review-store.ts'
@@ -94,6 +95,7 @@ const stores = (tx: Parameters<Parameters<typeof postgresUnitOfWork>[1]>[0]) => 
   work: postgresWorkStore(tx),
   checkpoints: postgresCheckpointStore(tx),
   errands: postgresErrandStore(tx),
+  later: postgresLaterStore(tx),
   planning: postgresPlanningStore(tx),
   reviews: postgresReviewStore(tx),
   desk: postgresDeskStore(tx),

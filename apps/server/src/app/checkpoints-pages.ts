@@ -13,6 +13,7 @@ import { type CheckpointDeps, type CheckpointError } from './checkpoints.ts'
 import { awayEndedAt, awayRecord, runSignedErrands } from './checkpoints-away.ts'
 import { assignNeeds, screenErrands, type ErrandScreened } from './checkpoints-errands.ts'
 import { routeSpecs, type SpecRouted } from './checkpoints-specs.ts'
+import { restingIds } from './matters-later.ts'
 import { recheckOpen, type Rechecked } from './checkpoints-recheck.ts'
 import { recheckReviews, type ReviewLooked } from './checkpoints-reviews.ts'
 import { type CheckpointLoopDeps, tryAnswerOpen, type DecisionOutcome } from './checkpoints-loop.ts'
@@ -70,7 +71,7 @@ export async function sendDuePages(
     const planned = await planAwayLetter({ ...deps, letter: deps.letter }, away)
     if (!planned.ok) report.failed.push({ key: 'letter', error: `${planned.error.kind}: ${planned.error.detail}` })
   }
-  const claimed = await deps.uow.run(async ({ checkpoints }) => {
+  const claimed = await deps.uow.run(async ({ checkpoints, errands, later }) => {
     if (away !== null && awayState === 'ended')
       await checkpoints.cancelPagesPlannedIn({ from: away.from, to: awayEndedAt(away), at: now })
     return ok(
@@ -79,6 +80,7 @@ export async function sendDuePages(
         until: new Date(now.getTime() + PAGE_LEASE_MS),
         limit,
         incidentsOnly: isQuiet(now) || awayState === 'active',
+        resting: [...(await restingIds({ errands, later }, now))],
       }),
     )
   })

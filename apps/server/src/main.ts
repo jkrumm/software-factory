@@ -35,6 +35,8 @@ import { readPlanRoadmap } from './read/plan-roadmap.ts'
 import { loadProjects } from './read/project-page.ts'
 import { productsOf } from './read/products.ts'
 import { readProductsFile } from './read/roadmap.ts'
+import { readNeeds } from './read/needs.ts'
+import { laterMatters } from './read/yours.ts'
 import { awayDrains, readAwayLetter } from './app/away-letter.ts'
 import { ledgerQuotaReader, ledgerReader } from './adapters/planning/accounts-source.ts'
 import { askHumanVerbs } from './adapters/shell/ask-human.ts'
@@ -126,7 +128,7 @@ import { loginErrands } from './app/login-errands.ts'
 import { type Clock, systemClock } from './kernel/clock.ts'
 import type { Environment } from './kernel/env.ts'
 import { freshFor } from './kernel/fresh-for.ts'
-import { ok } from './kernel/result.ts'
+import { err, ok, portError } from './kernel/result.ts'
 import { type IssueId, systemIds } from './kernel/ids.ts'
 import { deployingSince } from './read/deploy-window.ts'
 import { healthLoops, healthOf, judgeIdle, judgeTick } from './read/health.ts'
@@ -442,6 +444,19 @@ async function serve(booted: Booted): Promise<void> {
     loadConsoleSettings(env).imageHosts,
   )
   const checkpointDeps = {
+    // what is his now, as `read yours` groups it: what `matter later` may put off
+    matters: async () => {
+      try {
+        const needs = await readNeeds(sql, clock.now(), {
+          seatTable,
+          epoch,
+          productsFile: await readProductsFile(DEFAULT_PRODUCTS_FILE),
+        })
+        return ok(laterMatters(needs))
+      } catch (cause) {
+        return err(portError('refused', `his list could not be read: ${String(cause)}`))
+      }
+    },
     copies,
     // the product of a document no plan takes: config/products.json over the projects the factory has read
     productOf: async () => {
@@ -1028,7 +1043,7 @@ async function serve(booted: Booted): Promise<void> {
   ])
 
   // The Console's listener: loopback too, published on the tailnet by the mini's dev door (dotfiles' Caddy); the perimeter is the
-  // tailnet ACL, there is no per-request identity. Bar `/marks`, which the marks handler answers, only reads and the owner's twenty-five verbs (ten answers, two read marks, the visit mark, pin and unpin, an account's mode set and clear, `queue next` and its undo, a places override set and cleared, the lend switch, a chat's read mark, pin and unpin) (`WRITES` in console.ts) pass,
+  // tailnet ACL, there is no per-request identity. Bar `/marks`, which the marks handler answers, only reads and the owner's twenty-six verbs (ten answers, `matter later`, two read marks, the visit mark, pin and unpin, an account's mode set and clear, `queue next` and its undo, a places override set and cleared, the lend switch, a chat's read mark, pin and unpin) (`WRITES` in console.ts) pass,
   // and it calls the API with its own token, never the owner's (`apiForward`: a write gets it only through that door). It starts whenever the Console is built. It binds before
   // the loops start, so a bad port or a taken one refuses the boot before any pass has run.
   // one handler for the marks listener and for the Console's `/marks`

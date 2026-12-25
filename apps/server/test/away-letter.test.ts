@@ -7,6 +7,7 @@ import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.
 import { fileBlobStore } from '../src/adapters/blobs/filesystem.ts'
 import { postgresCheckpointStore } from '../src/adapters/postgres/checkpoint-store.ts'
 import { postgresErrandStore } from '../src/adapters/postgres/errand-store.ts'
+import { postgresLaterStore } from '../src/adapters/postgres/later-store.ts'
 import { postgresUnitOfWork } from '../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../src/adapters/postgres/work-store.ts'
 import { type AwayLetterDeps, type AwayLetterSources, readAwayLetter } from '../src/app/away-letter.ts'
@@ -173,6 +174,7 @@ beforeEach(async () => {
     work: postgresWorkStore(tx),
     checkpoints: postgresCheckpointStore(tx),
     errands: postgresErrandStore(tx),
+    later: postgresLaterStore(tx),
   }))
   deps = {
     uow,

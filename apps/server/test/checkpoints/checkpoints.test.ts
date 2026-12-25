@@ -19,6 +19,7 @@ import { postgresCollectionStore } from '../../src/adapters/postgres/collection-
 import { summaryOf } from '../../src/api/checkpoints.ts'
 import { collectionView } from '../../src/api/collections.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
+import { postgresLaterStore } from '../../src/adapters/postgres/later-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import {
@@ -128,6 +129,7 @@ beforeEach(async () => {
     work: postgresWorkStore(tx),
     checkpoints: postgresCheckpointStore(tx),
     errands: postgresErrandStore(tx),
+    later: postgresLaterStore(tx),
   }))
   deps = {
     uow,

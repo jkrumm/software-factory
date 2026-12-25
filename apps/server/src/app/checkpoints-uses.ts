@@ -34,10 +34,11 @@ import { resolveErrand } from './checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from './checkpoints-loop.ts'
 import { asksPass, NO_ASKS } from './checkpoints-asks.ts'
 import { ok } from '../kernel/result.ts'
+import { type LaterDeps, matterLater } from './matters-later.ts'
 
 /** The checkpoints use cases bound to their dependencies: what the routes call. `main.ts` builds it once. */
-export function checkpointUses(deps: CheckpointLoopDeps & PageDeps) {
-  return {
+export function checkpointUses(deps: CheckpointLoopDeps & PageDeps & Pick<LaterDeps, 'matters'>) {
+  const uses = {
     ask: (input: Parameters<typeof askDecision>[1]) => askDecision(deps, input),
     answer: (input: Parameters<typeof answerDecision>[1]) => answerDecision(deps, input),
     permissions: (project?: string) => listPermissions(deps, project),
@@ -77,6 +78,8 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps) {
     /** the asks loop's pass: his phone's questions follow the checkpoints and his answers come in; nothing while Iris is not set */
     asks: async () => (deps.asks ? asksPass({ ...deps, asks: deps.asks }) : ok(NO_ASKS)),
   } satisfies Record<string, (input: never) => Promise<CheckpointResult<unknown>>>
+  // its refusals are its own (an id that is nothing of his, a time gone by): the route words them
+  return { ...uses, matterLater: (input: Parameters<typeof matterLater>[1]) => matterLater(deps, input) }
 }
 
 export type CheckpointUses = ReturnType<typeof checkpointUses>

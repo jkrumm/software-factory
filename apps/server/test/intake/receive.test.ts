@@ -15,6 +15,7 @@ import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { passIssueRows } from '../../src/adapters/postgres/issue-rows.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
+import { postgresLaterStore } from '../../src/adapters/postgres/later-store.ts'
 import { screenPass } from '../../src/app/loops/screen.ts'
 import type { AgwPort } from '../../src/kernel/agw.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
@@ -87,6 +88,7 @@ const makeUow = () =>
     quality: postgresQualityStore(tx),
     planning: postgresPlanningStore(tx),
     errands: postgresErrandStore(tx),
+    later: postgresLaterStore(tx),
   }))
 
 const projectPort: ProjectSignals = {

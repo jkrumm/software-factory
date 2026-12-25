@@ -153,3 +153,17 @@ test('a document that asks takes its words over 220, markup not read', async () 
   const yours = await readYours(sql, await readNeeds(sql, NOW), blobs)
   expect(yours.matters[0]).toMatchObject({ kind: 'comment', act: 'Comment on: Findings', minutes: 3, group: 'here' })
 })
+
+test('a matter he put off leaves the count and stands in `later` with its time', async () => {
+  await errand('errand_1', 'Change the battery', { minutes: 2 })
+  await errand('errand_2', 'Read the letter', { minutes: 3 })
+  await sql`DELETE FROM factory.artifact_revisions`
+  await sql`DELETE FROM factory.artifacts`
+  await sql`INSERT INTO factory.matters_later (matter_id, until, by, at) VALUES ('errand_1', ${at(60)}, 'owner', ${at(-1)})`
+
+  const yours = await read()
+  expect(yours.head).toMatchObject({ count: 1, minutes: 3, sentence: 'One thing, about 3 minutes' })
+  expect(yours.later).toMatchObject([{ id: 'errand_1', until: at(60).toISOString(), sign: null, words: null }])
+  expect(yoursPlain(yours)).toContain(`later\terrand_1\t2026-12-25 13:00Z\tChange the battery`)
+  await sql`DELETE FROM factory.matters_later`
+})

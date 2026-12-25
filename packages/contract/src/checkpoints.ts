@@ -897,6 +897,32 @@ export const ErrandDoneBody = z
 /** `errand join <id> <into>`: the open Errand the first is the same matter as. */
 export const ErrandJoinBody = z.object({ into: z.string().trim().min(1).max(100) }).meta({ id: 'ErrandJoinBody' })
 
+/**
+ * "Not now" (`POST /v1/matters/:id/later`): exactly one of `until` (a time to come), `sign` (`macbook`: once the MacBook
+ * is in use) or `now` (end the rest); `words` are his, and the lead reads them.
+ */
+export const MatterLaterBody = z
+  .object({
+    until: iso.optional(),
+    sign: z.enum(['macbook']).optional(),
+    now: z.boolean().optional(),
+    words: z.string().trim().min(1).max(500).optional(),
+  })
+  .meta({ id: 'MatterLaterBody' })
+
+export const MatterLaterReply = z
+  .object({
+    /** every item of the matter, the one named among them */
+    ids: z.array(z.string()),
+    until: iso.nullable(),
+    sign: z.enum(['macbook']).nullable(),
+    /** a default that falls due while it rests; null when there is none */
+    notice: z.string().nullable(),
+    /** the Issues whose lead was told */
+    told: z.array(z.string()),
+  })
+  .meta({ id: 'MatterLaterReply' })
+
 /** The owner's or the orchestrator's "turned back": the Errand is not done, and the lead hears the note. */
 export const ErrandTurnBackBody = z
   .object({
