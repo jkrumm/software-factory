@@ -86,7 +86,7 @@ export interface ApiDeps {
   done?: DoneDeps
   /** the `factory mark` verbs; unbound, the routes answer 503 */
   marks?: MarksVerbs
-  /** the products' conversations; unbound, the routes answer 503 */
+  /** the chats; unbound, the routes answer 503 */
   threads?: Threads
   changes?: MachineChanges
   limits?: LimitHours

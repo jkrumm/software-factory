@@ -12,6 +12,6 @@ export const LOCKS = {
   process: 7_093_003,
   /** transaction-level, taken as the first of a key pair `(intake, hashtext(name))`: serializes one subject's signals in intake */
   intake: 7_093_200,
-  /** transaction-level, the first of a key pair `(thread, hashtext(product))`: one writer a conversation */
+  /** transaction-level, the first of a key pair `(thread, <its number>)`: one writer a chat */
   thread: 7_093_300,
 } as const

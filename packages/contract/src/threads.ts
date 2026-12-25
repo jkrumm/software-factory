@@ -22,6 +22,14 @@ export type ThreadState = (typeof THREAD_STATES)[number]
 /** A name a sender gives: short, and one the database can hold. */
 const Name = z.string().min(1).max(200).refine(isStorable, 'holds a NUL or a lone surrogate')
 
+/** The most a chat's number can be: it is an `integer` in the database. */
+const THREAD_NUMBER_MAX = 2_147_483_647
+/** A chat's number, as an address gives it. */
+export const ThreadNumber = z.coerce.number().int().min(1).max(THREAD_NUMBER_MAX)
+
+/** How much of a chat's first message stands for its title until it has one. */
+export const THREAD_TITLE_CUT = 60
+
 /** A message to store. Strict: the author is the server's to say, and a body that names one is refused. */
 export const ThreadSendBody = z
   .strictObject({
@@ -34,14 +42,44 @@ export const ThreadSendBody = z
   })
   .meta({ id: 'ThreadSendBody' })
 
+/** A chat to begin, with its first message. Strict, as a message is. */
+export const ThreadNewBody = z
+  .strictObject({
+    /** made by the sender, the first message's id too: the same id again answers the same chat */
+    id: Name,
+    /** the first message, at most ${THREAD_TEXT_MAX} characters */
+    text: z.string().min(1),
+    /** the slug of its home product; null or left out: a chat over several products */
+    product: Name.nullable().optional(),
+    /** the slugs of the other products it touches */
+    products: z.array(Name).max(50).optional(),
+  })
+  .meta({ id: 'ThreadNewBody' })
+
 const Iso = z.string()
+
+const chatShape = {
+  /** the chat's number */
+  thread: z.number().int(),
+  /** its title, or the start of its first message until it has one */
+  title: z.string(),
+  /** its home product's slug; null: a chat over several products */
+  product: z.string().nullable(),
+  /** every product it touches, the home one first */
+  products: z.array(z.string()),
+  madeAt: Iso,
+  endedAt: Iso.nullable(),
+}
+
+/** The chats, the open ones first, the newest first in each half. */
+export const ThreadsView = z.object({ threads: z.array(z.object(chatShape)) }).meta({ id: 'ThreadsView' })
 
 export const ThreadMessageView = z
   .object({
-    /** the order of the conversation */
+    /** the order of the messages */
     n: z.number().int(),
     id: z.string(),
-    product: z.string(),
+    thread: z.number().int(),
     plan: z.string().nullable(),
     author: z.enum(THREAD_AUTHORS),
     kind: z.enum(THREAD_KINDS),
@@ -66,8 +104,8 @@ export const ThreadQuery = z.object({
   limit: z.coerce.number().int().min(1).max(THREAD_PAGE_MAX).optional(),
 })
 
-/** A page of a product's conversation, oldest first; `more` says older messages exist (`before` the first n). */
+/** A chat with a page of its messages, oldest first; `more` says older messages exist (`before` the first n). */
 export const ThreadView = z
-  .object({ product: z.string(), messages: z.array(ThreadMessageView), more: z.boolean() })
+  .object({ ...chatShape, messages: z.array(ThreadMessageView), more: z.boolean() })
   .meta({ id: 'ThreadView' })
 export type ThreadView = z.infer<typeof ThreadView>

@@ -2,18 +2,37 @@ import { type ThreadAuthor, type ThreadKind, type ThreadState, THREAD_TEXT_MAX }
 import type { Key } from '../../kernel/keys.ts'
 
 /**
- * The conversation of the owner with a product: what was said, message by message, kept for good. A message's state is
- * derived from its times, never stored. Its author says by which way it came; only `owner` is his word.
+ * A chat of the owner about one undertaking (a thread, in code): what was said, message by message, kept for good. A
+ * product has many. A message's state is derived from its times, never stored. Its author says by which way it came; only
+ * `owner` is his word.
  */
 
 /** A product's name as it is written everywhere: lower case, every other character a dash. */
 export const productSlug = (name: string): string => name.toLowerCase().replaceAll(/[^a-z0-9]/g, '-')
 
+/** A chat as stored, bar its messages. */
+export interface Thread {
+  thread: number
+  /** its title, or the start of its first message until it has one */
+  title: string
+  /** the slug of its home product; null: a chat over several */
+  product: string | null
+  /** the slug of every product it touches, the home one first */
+  products: string[]
+  madeAt: Date
+  endedAt: Date | null
+}
+
+/** Every product a new chat touches, each once, the home one first. */
+export const touched = (home: string | null, others: readonly string[]): string[] => [
+  ...new Set([...(home === null ? [] : [home]), ...others]),
+]
+
 /** A message as stored. */
 export interface ThreadMessage {
   n: number
   id: string
-  product: string
+  thread: number
   plan: string | null
   author: ThreadAuthor
   kind: ThreadKind
@@ -53,7 +72,7 @@ export const answerId = (to: number): Key => `${OWN_IDS}answer:${to}` as Key
 
 export interface NewThreadMessage {
   id: string
-  product: string
+  thread: number
   plan: string | null
   author: ThreadAuthor
   kind: ThreadKind
@@ -63,13 +82,19 @@ export interface NewThreadMessage {
 }
 
 export interface ThreadStore {
-  /** takes the product's turn to write, held until the transaction ends: the order of n is the order of commit */
-  lock(product: string): Promise<void>
+  /** makes a chat and answers its number; null when its `madeId` is taken */
+  open(input: { madeId: string; product: string | null; products: string[]; at: Date }): Promise<number | null>
+  thread(thread: number): Promise<Thread | null>
+  madeBy(madeId: string): Promise<Thread | null>
+  /** every chat, the open ones first, the newest first in each half */
+  threads(): Promise<Thread[]>
+  /** takes the chat's turn to write, held until the transaction ends: the order of n is the order of commit */
+  lock(thread: number): Promise<void>
   byId(id: string): Promise<ThreadMessage | null>
   get(n: number): Promise<ThreadMessage | null>
   /** stores the message; null when its id, or a second answer to one message, is taken */
   add(message: NewThreadMessage): Promise<ThreadMessage | null>
   answered(n: number, at: Date): Promise<void>
   /** the newest `limit` messages below `before`, oldest first */
-  page(product: string, input: { before?: number; limit: number }): Promise<ThreadMessage[]>
+  page(thread: number, input: { before?: number; limit: number }): Promise<ThreadMessage[]>
 }
