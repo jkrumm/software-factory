@@ -1,6 +1,7 @@
 /**
- * One holder at a time for each lead, in this process: passes of the lead tick overlap (`LEADS_LOOP`), and a wake, a start over
- * a shell and an ending of the same lead must not interleave. Keyed by the lead's name (`leadKey`). The process is the only
+ * One holder at a time for each lead, in this process: passes of the lead tick overlap (`LEADS_LOOP`), and a note
+ * (`noteLead`), a start over a shell (`reviveShell`) and quiescing (`quiesceLeads`) of the same lead must not interleave.
+ * `finalizeLead` and the API-error `continue` do not take it. Keyed by the lead's name (`leadKey`). The process is the only
  * one (`adapters/postgres/locks.ts`), so nothing is stored.
  */
 export class LeadGuard {

@@ -42,7 +42,7 @@ export interface LeadDeps {
   clock: Clock
   ids: IdSource
   terminals: Terminals
-  /** held by whoever wakes, tells or ends a lead: one instance for every pass of the process */
+  /** held by a note, a start over a shell and quiescing: one instance for every pass of the process */
   guard: LeadGuard
   worktrees: Worktrees
   branches: LeadBranches
