@@ -553,7 +553,7 @@ land that stacked on it: it replays its own commits, with the window's own rebas
 takes part, and pushes nothing. The work tree is on a detached HEAD meanwhile and the branch keeps the lead's commits alone;
 `factory-standing` in the git dir names the branch, so a land that was killed there is put back by the next one.
 
-- Up to four lands, the holder of the window among them. The holder declares them in `<project>.merge.heads.batch`, and only the
+- Up to four lands in a batch, the holder of the window among them. The holder declares them in `<project>.merge.heads.batch`, and only the
   last one, the top, runs: the push and CI of its pull request, or the push repo's check through the test slots. Where the holder
   needs a run anyway it waits up to 90 s (`FACTORY_LAND_GATHER_MS`) for the lands behind to stack; where its head is already
   proven it merges, and lands that stack during its own run are declared beside it.
@@ -571,6 +571,11 @@ takes part, and pushes nothing. The work tree is on a detached HEAD meanwhile an
 - **A red tree is not run again in the window:** a land whose rebased head has one is refused with the recorded failure, and
   the top of a batch does not push it. Run again, `land` proves such a head before the line, so a flake costs one more CI;
   where the pull request already holds that head, it reads the same run, which only `gh run rerun --failed <run id>` turns green.
+- **One batch runs ahead.** While a batch's run is going or its members merge, the lands stacked on its top form the next
+  one (`next` in the batch file, up to four, so eight lands stack). Its top runs at once; it waits for late stackers as above.
+  When the first batch's top merges green, the next takes its place with whatever its run has said, so a green one merges with
+  no run in a window. A red first batch drops it: its top cancels its run, the CI run too, and stacks again. No next batch
+  while a red is being halved, or while a land the first batch let go past still waits.
 - While a batch merges, its members go in their order past an older land that is not in it, and the others wait for them.
 - **A waiter that is no land**, such as a release through `factory merge-lock`, publishes no head, so it says `out` on entering the
   line: the lands behind it stack on the land ahead of it and the batch holds both. A batch that lets it go past records it,

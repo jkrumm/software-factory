@@ -181,6 +181,8 @@ interface Standing {
   /** a push repo owed its check before this rebase too */
   owed: boolean
   run?: Run
+  /** the run was started for the batch ahead of its turn: it ends once no batch asks for it */
+  early?: boolean
 }
 
 /** What proved a standing head: its own CI or check, or the step hosts beside its queued CI. */
@@ -1103,6 +1105,8 @@ class Lander {
   /** whether the base takes a merge on a proof of the tree (`takesTreeProof`), once read */
   private treeProof: boolean | undefined
   private wake: (() => void) | undefined
+  /** when the first land was seen stacked on the top of the batch, while the next one is gathered */
+  private nextSince: number | undefined
   /** a rebase of this run moved the head: a push repo has no CI before its push, so the repo's check runs on the moved head */
   private rebaseMoved = false
 
@@ -1461,12 +1465,14 @@ class Lander {
             'fix it and commit (a flake: factory land again; if it reads the same run, gh run rerun --failed <run id> first), then factory land again',
           )
         const why = await this.standsNoMore(this.standing)
-        if (why === undefined) {
+        if (why === undefined && line && this.unasked(line, this.standing)) await this.discard(this.standing, pr)
+        else if (why === undefined) {
           if (line) await this.runAsTop(line, this.standing, pr)
           return undefined
+        } else {
+          this.out(`ahead: ${why}; back on ${this.origin}`)
+          await this.standDown()
         }
-        this.out(`ahead: ${why}; back on ${this.origin}`)
-        await this.standDown()
       }
       const ended = await this.followBase()
       if (ended !== undefined || !line) return ended
@@ -1544,7 +1550,8 @@ class Lander {
     const branch = this.repo.base
     const stacking = line.ahead.filter((entry) => line.headOf(entry) !== 'out')
     const on = stacking.at(-1)
-    if (on === undefined || stacking.length >= MAX_BATCH) return
+    // the batch the window is proving and the one run ahead of it
+    if (on === undefined || stacking.length >= 2 * MAX_BATCH) return
     const base = line.headOf(on)
     if (typeof base !== 'object' || base.base !== branch || this.tried.has(base.tree)) return
     // a clone of its own has no such commit, and one behind the default branch is about to be rebased itself
@@ -1572,23 +1579,52 @@ class Lander {
     line.publish({ base: branch, head, tree, under: base.tree })
   }
 
+  /** Whether an early run is still going for a batch that no longer asks for it: the one it ran on top of was red, or changed. */
+  private unasked(line: Line, standing: Standing): boolean {
+    if (!standing.early || !standing.run || standing.run.green !== undefined) return false
+    const batch = line.batch()
+    return [batch, batch?.next].every((group) => group?.members.at(-1)?.entry !== line.entry)
+  }
+
+  /** Ends an early run, its CI on the forge too, and stands down: the next look stacks again on a fresh commit. */
+  private async discard(standing: Standing, pr: PullRequest | null): Promise<void> {
+    this.out(`ahead: the batch ${short(standing.head)} ran ahead on is gone: its run is cancelled`)
+    await this.standDown()
+    if (!pr) return
+    const read = await this.headRuns(standing.head)
+    if ('error' in read) {
+      this.out(`ci: the runs of ${short(standing.head)} cannot be read, none is cancelled: ${read.error}`)
+      return
+    }
+    await this.cancelRuns(read.runs.filter((run) => run.status !== 'completed').map((run) => run.databaseId))
+  }
+
   /** The top of a batch runs its standing head (push and CI, or the push repo's check) and writes what it found. */
   private async runAsTop(line: Line, standing: Standing, pr: PullRequest | null): Promise<void> {
     const batch = line.batch()
-    const top = batch?.members.at(-1)
-    if (!batch || batch.verdict || batch.members.length < 2 || top?.entry !== line.entry || top.tree !== standing.tree)
-      return
+    const isTop = (group: { members: Batch['members']; verdict?: Batch['verdict'] } | undefined) => {
+      const top = group?.members.at(-1)
+      return !group?.verdict && top?.entry === line.entry && top.tree === standing.tree
+    }
+    const current = batch !== undefined && batch.members.length >= 2 && isTop(batch)
+    if (!batch || (!current && !isTop(batch.next))) return
     const verdict = (green: boolean, proof?: ProofSource) => {
       const now = line.batch()
-      // another batch since: this run answers no question any more
-      if (!now || now.verdict || now.members.at(-1)?.entry !== line.entry || now.members.at(-1)?.tree !== standing.tree)
+      if (!now) return
+      const answer = { verdict: green ? ('green' as const) : ('red' as const), proof: green ? proof : undefined }
+      // the batch ahead of its turn keeps its answer until it is the one merging
+      if (now.next && isTop(now.next)) {
+        line.setBatch({ ...now, next: { ...now.next, ...answer } })
         return
+      }
+      // another batch since: this run answers no question any more
+      if (!isTop(now)) return
       const members = new Set(now.members.map((member) => member.entry))
       line.setBatch({
         ...now,
+        ...answer,
         suspects: green ? now.suspects.filter((entry) => !members.has(entry)) : [...members],
-        verdict: green ? 'green' : 'red',
-        proof: green ? proof : undefined,
+        next: green ? now.next : undefined,
       })
     }
     // this head already ran, for an earlier batch or while this one replaced it: the same tree, the same answer
@@ -1599,7 +1635,7 @@ class Lander {
     // another land already ran CI on this tree and it failed: it is not run again
     if (this.verdicts.read(standing.tree)?.green === false) return verdict(false)
     this.out(
-      `ahead: top of ${batch.members.length} lands: ${short(standing.head)} is tested for all of them; ${pr ? 'its CI' : 'its check'} runs while this land waits`,
+      `ahead: top of ${current ? `${batch.members.length} lands` : `the next batch of ${batch.next?.members.length}`}: ${short(standing.head)} is tested for all of them; ${pr ? 'its CI' : 'its check'} runs while this land waits`,
     )
     if (pr) {
       // on disk before the push: a land killed after it leaves the next one to take the other changes off origin
@@ -1612,6 +1648,7 @@ class Lander {
         return verdict(false)
       }
     }
+    standing.early = !current
     standing.run = this.startRun(standing, pr, verdict)
   }
 
@@ -1810,12 +1847,20 @@ class Lander {
     return later.every((member) => this.treeOfEntry(member.entry) === member.tree) ? batch : undefined
   }
 
-  /** The lands behind that are stacked on `tree`, in line order; `ready` says no land behind is still to stack. */
-  private stackedOn(line: Line, tree: string): { members: Batch['members']; ready: boolean } {
+  /**
+   * The lands behind (behind `after`, when given) that are stacked on `tree`, in line order; `ready` says no land behind is
+   * still to stack.
+   */
+  private stackedOn(
+    line: Line,
+    tree: string,
+    { after, limit = MAX_BATCH - 1 }: { after?: string; limit?: number } = {},
+  ): { members: Batch['members']; ready: boolean } {
     const members: Batch['members'] = []
     let under = tree
-    for (const entry of line.behind()) {
-      if (members.length >= MAX_BATCH - 1) break
+    const behind = line.behind()
+    for (const entry of after === undefined ? behind : behind.slice(behind.indexOf(after) + 1)) {
+      if (members.length >= limit) break
       const published = line.headOf(entry)
       if (published === 'out') continue
       if (published?.under !== under || published.base !== this.repo.base) return { members, ready: false }
@@ -1859,6 +1904,41 @@ class Lander {
     return members.length >= 2
   }
 
+  /**
+   * While the batch of this window is proven or merging, the lands stacked on its top form the next one, whose top runs at
+   * once: one batch ahead. Not while a red run is looked into, nor past a land a batch already let go past.
+   */
+  private declareNext(line: Line, tree: string): void {
+    const batch = this.batchOf(line, tree)
+    if (!batch || batch.next || batch.verdict === 'red' || batch.suspects.length > 0) return
+    const top = batch.members.at(-1)
+    if (!top || this.passedAhead(line)) return
+    const { members, ready } = this.stackedOn(line, top.tree, { after: top.entry, limit: MAX_BATCH })
+    if (members.length === 0) return
+    this.nextSince ??= Date.now()
+    if (!ready && members.length < MAX_BATCH && Date.now() - this.nextSince < this.gatherMs) return
+    if (line.setBatch({ ...batch, next: { members } })) this.nextSince = undefined
+  }
+
+  /**
+   * The top of a green batch is merging: the one run ahead takes its place, with whatever its run has said. False: there is
+   * none, or a member left or restacked, or a land it passed is waiting.
+   */
+  private promote(line: Line, batch: Batch, tree: string): boolean {
+    const { next } = batch
+    if (!next || this.passedAhead(line)) return false
+    let under = tree
+    for (const member of next.members) {
+      const published = line.headOf(member.entry)
+      if (typeof published !== 'object' || published.tree !== member.tree || published.under !== under) return false
+      under = member.tree
+    }
+    const suspects = next.verdict === 'red' ? next.members.map((member) => member.entry) : []
+    if (!line.setBatch({ ...next, base: batch.base, suspects })) return false
+    line.recordPassed(this.passedBy(line, next.members))
+    return true
+  }
+
   /** Whether this window would run CI or the check on `head`: else there is nothing a batch could spare. */
   private async needsRun(head: string): Promise<boolean> {
     if (this.repo.mode === 'pr') return this.proven !== head
@@ -1881,15 +1961,17 @@ class Lander {
     for (let pass = 0; this.stopped() === null; pass++) {
       if (pass > 0) await sleep(this.pollBatchMs)
       const batch = this.batchOf(line, tree)
-      if (batch?.verdict === 'green' && batch.members.length >= 2) {
+      // a batch of one with a verdict is one that ran ahead
+      if (batch?.verdict === 'green') {
         const top = batch.members.at(-1)?.entry === line.entry
         const via = batch.proof === 'step-hosts' ? 'the step hosts' : 'the run'
         this.proofWord = batch.proof === 'step-hosts' ? 'step-hosts' : top ? 'proven-tree' : 'batch-tree'
         this.out(
           `ci: ${this.proofWord}: ${short(head)} is proven by ${via} on the last of ${batch.members.length} lands`,
         )
-        // the next batch may start its run while this one merges
-        if (top) this.declare(line, tree)
+        // the batch run ahead takes over, else the next one may start its run while this one merges
+        if (!top) this.declareNext(line, tree)
+        else if (!this.promote(line, batch, tree)) this.declare(line, tree)
         return true
       }
       if (!(await this.needsRun(head))) return false
@@ -1901,6 +1983,7 @@ class Lander {
         if (batch.members.at(-1)?.entry === line.entry) return false
         if (!said) this.out(`ahead: ${short(head)} waits for the run on the top of ${batch.members.length} lands`)
         said = true
+        this.declareNext(line, tree)
         continue
       }
       // a batch whose member left or restacked proves nothing: its file goes, and with it the order it set
@@ -3497,7 +3580,9 @@ class Lander {
     const tree = await this.treeOf(head)
     if (tree) line?.publish({ base: this.repo.base, head, tree, under: (await this.treeOf(base)) ?? undefined })
     // the run this land made as the top of a batch, before it was its turn
-    if (standing?.run && standing.run.green === undefined) await this.ownRun(standing.run, standing, head)
+    const taken = standing?.run
+    if (taken && taken.green === undefined)
+      await this.gatheringNext(line, tree, () => this.ownRun(taken, standing, head))
     const proven = line !== undefined && tree !== null && (await this.batchProof(line, head))
     const signalled = this.stopped()
     if (signalled !== null) return signalled
@@ -3554,11 +3639,23 @@ class Lander {
     return 0
   }
 
+  /** Runs `body`, the wait for the run this land began as the top; the next batch is declared meanwhile. */
+  private async gatheringNext<T>(line: Line | undefined, tree: string | null, body: () => Promise<T>): Promise<T> {
+    if (!line || !tree) return body()
+    const timer = setInterval(() => this.declareNext(line, tree), this.pollBatchMs)
+    try {
+      return await body()
+    } finally {
+      clearInterval(timer)
+    }
+  }
+
   /** Runs `body`, the window's own run; lands that stack meanwhile are proven by a run of their top beside it. */
   private async gathering<T>(line: Line | undefined, tree: string | null, body: () => Promise<T>): Promise<T> {
     if (!line || !tree || !(await this.joins())) return body()
     const timer = setInterval(() => {
       if (this.stackedOn(line, tree).ready) this.declare(line, tree)
+      this.declareNext(line, tree)
     }, this.pollBatchMs)
     try {
       return await body()
