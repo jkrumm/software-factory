@@ -1,0 +1,24 @@
+title: "The reaper reads a process's own session, not one that another variable quotes"
+kind: bug
+prio: 35
+paths:
+  - apps/server/src/adapters/planning/reaper-processes.ts
+  - apps/server/test/loops/reaper-processes.test.ts
+  - apps/server/test/leads/start.test.ts
+facts:
+  why: |-
+    1. a0ddc29c1 (row sw-sf-stray-kill) cuts the arguments off and then takes the last FACTORY_SESSION= in the environment. A variable exported later that quotes the text wins: a bare quote hides the real session, so a closed lead's leftover is never ended; a quoted closed lead's id lets the reaper end a live lead's process whose directory lies outside every live worktree.
+    2. A test of 687f8aed4 (row sw-ship-sf-amended-facts) cannot fail: its amended text still holds an open choice, so the rule "checklist" is missed whether or not the later note is read.
+  what: |-
+    apps/server/src/adapters/planning/reaper-processes.ts:40-60, processes.ts:6-11 (sessionOf), apps/server/src/domains/leads/reaper.ts (for reading); apps/server/test/leads/start.test.ts:614-636.
+  change: |-
+    1. In reaper-processes.ts only: collect every FACTORY_SESSION=<word> of the environment part that is followed by NAME= or the end. Exactly one distinct value that is a lead's id is the session; anything else is none. sessionOf stays as it is for the snapshot.
+    2. The test's Issue gets the signal text with its choice settled. It asserts "checklist" before the note is recorded and its absence after it.
+  acceptance: |-
+    - New tests, red before: a bare quote after the real variable gives the real session; a second full id, before or after it, gives none.
+    - The repaired test turns red when the later notes are left out for a moment; the ship quotes it.
+    - make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    decideReaping and its times.

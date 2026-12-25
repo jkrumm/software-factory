@@ -14,10 +14,12 @@ facts:
     - verify.sh reads the body of a 503 and prints the reason.
     - The door gets idleTimeout 40.
     - scripts/test/deploy-rollback.test.ts (7e0537f8b) stays green when the last stop_service (deploy.sh:410) or the second remove_failed_plist (:414) is deleted. In the never-answers case also expect the recorded stops, one for each call, and drop its RENDERED_SHA prefix. Add a case whose start_service returns 1 before it sets RENDERED_SHA: ROLLBACK FAILED, and the plist is gone.
+    - scripts/test/deploy-plan.test.ts: the plutil stub of 5d8c01180 answers 0 for any file, so no test lints the door's plist any more. Where /usr/bin/plutil exists the stub runs that; the present answers stay for Linux.
   acceptance: |-
     - A test with a server that accepts and never answers ends the wait in its limit plus one round plus 1 s. DRY_RUN=1 make deploy prints the plan.
     - Deleting deploy.sh:410 and :414 for a moment turns one rollback case red each. Quote both.
     - verify.sh with a stubbed curl under a temporary HOME prints the reason of a 503.
+    - An unclosed tag put into the door's plist template for a moment turns its test red on a Mac. Quote it.
   decided: |-
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
   not: |-
