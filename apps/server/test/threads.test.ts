@@ -501,7 +501,7 @@ describe("the hooks of a chat's agent", () => {
     for (const text of texts) await stored(chat, { id: text, text })
     const result = await chats.take(chat)
     if (!result.ok) throw new Error(result.error.kind)
-    return result.value.messages.map((m) => m.n)
+    return result.value.messages.map((m) => m.n) as [number, number]
   }
   const said = async () =>
     (await read(chat)).messages
@@ -532,7 +532,7 @@ describe("the hooks of a chat's agent", () => {
 
   test('a text with no block is sent back, then stored whole', async () => {
     const [a, b] = await taken('second')
-    expect(await check('all done')).toEqual({ sendBack: true, message: sendBackText(a ?? 0) })
+    expect(await check('all done')).toEqual({ sendBack: true, message: sendBackText(a) })
     expect(await said()).toEqual([])
     now = later(5_000)
     expect((await check('all done', { stopHookActive: true })).sendBack).toBe(false)
@@ -544,14 +544,14 @@ describe("the hooks of a chat's agent", () => {
     const [a, b] = await taken('second')
     await record(line('turn_ended', { closingText: `[#${a}]\none` }))
     expect(await said()).toEqual([{ kind: 'answer', to: a, text: 'one' }])
-    expect(await open()).toEqual([b as number])
+    expect(await open()).toEqual([b])
   })
 
   test('a check that is cut off keeps the words of an open message as news', async () => {
     const [a] = await taken()
     await record(line('turn_ended', { closingText: 'here it is' }))
     expect(await said()).toEqual([{ kind: 'news', to: null, text: 'here it is' }])
-    expect(await open()).toEqual([a as number])
+    expect(await open()).toEqual([a])
   })
 
   test('background work: no send-back, then the later turn answers', async () => {
