@@ -4,6 +4,7 @@ import {
   ArtifactDetail,
   ArtifactList,
   ArtifactReply,
+  ArtifactSearch,
   AskBody,
   AskReply,
   addressedToOwner,
@@ -39,6 +40,7 @@ import {
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import { type CheckpointError, type ErrandWritten, type ListedArtifact, PLAN_ANSWER } from '../app/checkpoints.ts'
+import { SEARCH_LIMIT } from '../app/artifact-search.ts'
 import type { CheckpointUses } from '../app/checkpoints-uses.ts'
 import { PICTURE_NAME, pictureTypeOfName } from '../kernel/picture.ts'
 import { ARTIFACT_KINDS, type ArtifactId, commentsAnswer, FORMATS } from '../domains/checkpoints/artifact.ts'
@@ -582,6 +584,38 @@ export const checkpointRoutes = (
           operationId: 'artifact.list',
           summary:
             'artifacts, newest first (by when the owner last opened them with `opened`), of one plan with `plan`; a retired one only with `retired=true`',
+        },
+      },
+    )
+    .get(
+      '/artifacts/search',
+      async ({ query }) => {
+        const result = await uses.search({
+          query: query.q,
+          retired: query.retired === 'true',
+          limit: query.limit ?? SEARCH_LIMIT,
+        })
+        if (!result.ok) return failed(result.error)
+        return Response.json(
+          ArtifactSearch.parse({
+            results: result.value.map((hit) => ({ ...hit, createdAt: iso(hit.createdAt) })),
+          }),
+        )
+      },
+      {
+        query: z.object({
+          /** words, "quoted phrases" and -excluded ones */
+          q: z.string().min(1).max(300),
+          /** `true` also searches the retired ones */
+          retired: z.enum(['true']).optional(),
+          limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT).optional(),
+        }),
+        response: RESPONSES(ArtifactSearch, 400, 422, 503),
+        detail: {
+          operationId: 'artifact.search',
+          summary:
+            'documents and comments by their text: title hits first, then by rank, one you have opened counting double',
+          'x-cli': { args: ['q'] },
         },
       },
     )

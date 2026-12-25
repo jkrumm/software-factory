@@ -17,6 +17,7 @@ import {
 import type {
   LimitsView,
   ArtifactList,
+  ArtifactSearch,
   OpenForYouModel,
   ChainModel,
   ChainNode,
@@ -449,6 +450,25 @@ export function chainPlain(data: unknown, flags: Readonly<Record<string, unknown
 export function openForYouPlain(data: unknown): string {
   return (data as OpenForYouModel).items
     .map((item) => [item.state, item.kind, item.id, item.project, item.words].join('\t'))
+    .join('\n')
+}
+
+/** `artifact search --format plain`: two lines a hit, `<id>\t<kind>\t<product>\t<date>\t<title>` and its passage, then its comment. */
+export function artifactSearchPlain(data: unknown): string {
+  return (data as ArtifactSearch).results
+    .map((hit) => {
+      const head = [hit.id, hit.kind, hit.product ?? '-', hit.createdAt.slice(0, 10), hit.title].join('\t')
+      const { comment } = hit
+      const place = comment
+        ? `comment on revision ${comment.revision}, at "${comment.quote.replace(/\s+/g, ' ')}"`
+        : null
+      const answer = comment?.disposition ? `; ${comment.disposition}: ${comment.answer ?? ''}` : ''
+      return [
+        head,
+        `  ${hit.passage}`,
+        ...(comment ? [`  ${place}: ${comment.comment.replace(/\s+/g, ' ')}${answer}`] : []),
+      ].join('\n')
+    })
     .join('\n')
 }
 

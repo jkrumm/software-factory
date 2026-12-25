@@ -74,7 +74,7 @@ export interface Operation {
   body: boolean
   /** the properties of the body object, one flag each */
   bodyFields: readonly BodyField[]
-  /** body fields (names) that follow the path parameters as positional arguments, in order: `x-cli.args` of the route */
+  /** body fields or query parameters (names) that follow the path parameters as positional arguments, in order: `x-cli.args` of the route */
   args: readonly string[]
   /** the contract schema of the request body: the source of the flags' help, `--schema` and the client-side validation */
   bodySchema?: z.ZodType
@@ -110,6 +110,8 @@ export interface OperationExtension {
   rules?: readonly [string, string?, string?]
   /** string body fields whose flag names a file: its bytes are sent as base64, so the server never opens a path a caller names */
   fileFields?: readonly string[]
+  /** the last positional, a query parameter, is words: it takes every one left, joined with a space, and must be given */
+  words?: boolean
   /** json body fields that must be an object, by name, with the hint a value that is not one gets */
   jsonObjectFields?: Readonly<Record<string, string>>
   /** json body fields that must be an array, by name, with its shape in words: the usage error states it */
@@ -383,10 +385,15 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
   const want = op.pathParams.length + op.args.length
   // a query parameter given as a positional may be left out
   const optional = op.args.filter((name) => op.queryParams.includes(name)).length
-  if (invocation.args.length > want || invocation.args.length < want - optional) {
+  // a verb whose last positional is words takes every one left (`artifact search two words`), and needs one
+  const words = extensionOf(op)?.words === true ? op.args.at(-1) : undefined
+  const missing =
+    invocation.args.length < want - optional ||
+    (words !== undefined && invocation.args.length < want && invocation.flags[words] === undefined)
+  if (missing || (words === undefined && invocation.args.length > want)) {
     const names = [
       ...op.pathParams.map((name) => `<${name}>`),
-      ...op.args.map((name) => (op.queryParams.includes(name) ? `[${name}]` : `<${name}>`)),
+      ...op.args.map((name) => (op.queryParams.includes(name) && name !== words ? `[${name}]` : `<${name}>`)),
     ].join(' ')
     throw usage(`usage: ${commandOf(op)}${names ? ` ${names}` : ''}`)
   }
@@ -403,8 +410,14 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
       invocation.flags[name] !== undefined
     )
       throw usage(`${commandOf(op)}: ${name} is the positional [${name}], not a flag too`)
-    const value =
-      invocation.flags[name] ?? (positional === -1 ? undefined : invocation.args[op.pathParams.length + positional])
+    const at = op.pathParams.length + positional
+    const given =
+      positional === -1 || invocation.args[at] === undefined
+        ? undefined
+        : name === words
+          ? invocation.args.slice(at).join(' ')
+          : invocation.args[at]
+    const value = invocation.flags[name] ?? given
     if (typeof value !== 'string') continue
     const bare = op.queryFlags.find((flag) => flag.name === name)
     const bound = op.queryBounds?.find((b) => b.name === name)

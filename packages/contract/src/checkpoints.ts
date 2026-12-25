@@ -711,6 +711,39 @@ export const ReadBody = z
 export const ArtifactList = z.object({ artifacts: z.array(ArtifactSummary) }).meta({ id: 'ArtifactList' })
 export type ArtifactList = z.infer<typeof ArtifactList>
 
+/** `artifact search`: documents and comments by their text, one entry per document, best first. */
+export const ArtifactSearch = z
+  .object({
+    results: z.array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        kind: z.enum(ARTIFACT_KINDS),
+        issueId: z.string().nullable(),
+        product: z.string().nullable(),
+        createdAt: iso,
+        retired: z.boolean(),
+        /** the text around the hit: the document's, or the comment's when only that matched */
+        passage: z.string(),
+        /** the best matching comment on it: where it sits (revision, quote, path) and its answer */
+        comment: z
+          .object({
+            id: z.string(),
+            revision: z.number().int(),
+            quote: z.string(),
+            path: z.string().nullable(),
+            author: z.enum(['owner', 'lead']),
+            comment: z.string(),
+            disposition: z.enum(DISPOSITIONS).nullable(),
+            answer: z.string().nullable(),
+          })
+          .nullable(),
+      }),
+    ),
+  })
+  .meta({ id: 'ArtifactSearch' })
+export type ArtifactSearch = z.infer<typeof ArtifactSearch>
+
 // -- Errands ----------------------------------------------------------------------------------------------------------
 
 /**

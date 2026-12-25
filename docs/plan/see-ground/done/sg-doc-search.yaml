@@ -3,6 +3,8 @@ seat: { role: lead, moveUp: true }
 prio: 35
 after:
   - sg-doc-opened
+issue: 11570
+outcome: done
 facts:
   why: |-
     He calls the documents "so hard to find". The list loaded 500 of about 1,130 and matches titles (Issue 11427 makes every title reachable). In a test with passages he had commented on, titles found 23 of 214; the text found 112 among the first three hits, 160 among the documents he had opened.

@@ -13,7 +13,7 @@ export function usageOf(op: Operation): string {
   return [
     ...op.command,
     ...op.pathParams.map((name) => `<${name}>`),
-    ...op.args.map((name) => (op.queryParams.includes(name) ? `[${name}]` : `<${name}>`)),
+    ...op.args.map((name) => (op.queryParams.includes(name) && !extensionOf(op)?.words ? `[${name}]` : `<${name}>`)),
   ].join(' ')
 }
 

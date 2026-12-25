@@ -1,3 +1,4 @@
+import { searchArtifacts } from './artifact-search.ts'
 import type { CheckpointResult } from './checkpoints.ts'
 import { joinErrands } from './errand-join.ts'
 import {
@@ -54,6 +55,7 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps) {
     artifact: (input: Parameters<typeof showArtifact>[1]) => showArtifact(deps, input),
     picture: (name: Parameters<typeof showPicture>[1]) => showPicture(deps, name),
     artifacts: (filter: Parameters<typeof listArtifacts>[1]) => listArtifacts(deps, filter),
+    search: (input: Parameters<typeof searchArtifacts>[1]) => searchArtifacts(deps, input),
     raiseErrand: (input: Parameters<typeof raiseErrand>[1]) => raiseErrand(deps, input),
     finishErrand: (input: Parameters<typeof finishErrand>[1]) => finishErrand(deps, input),
     turnBackErrand: (input: Parameters<typeof turnBackErrand>[1]) => turnBackErrand(deps, input),

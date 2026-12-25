@@ -552,16 +552,34 @@ function bareFlagsIn(op: Operation, argv: readonly string[]): string[] {
   return out
 }
 
+/** Stands before a word that starts with one dash while parseArgs reads it: no argument can hold a NUL. */
+const EXCLUDED = /^\0/
+
+/**
+ * A verb whose last positional takes every word left (`artifact search`) reads `-word` as a word, the one it excludes, and
+ * not as short flags; `-h` stays the help.
+ */
+function excludedWordsIn(op: Operation, argv: readonly string[]): string[] {
+  if (!extensionOf(op)?.words) return [...argv]
+  const end = argv.indexOf('--')
+  return argv.map((word, i) => {
+    const previous = argv[i - 1] ?? ''
+    const isValue = previous.startsWith('--') && !previous.includes('=')
+    return (end === -1 || i < end) && /^-[^-]/.test(word) && word !== '-h' && !isValue ? `\0${word}` : word
+  })
+}
+
 /** Stage 2: this operation's own flags, strictly. An unknown flag is a usage error naming the command. */
 export function parseOperation(op: Operation, argv: readonly string[]) {
   try {
-    return parseArgs({
-      args: bareFlagsIn(op, argv),
+    const parsed = parseArgs({
+      args: excludedWordsIn(op, bareFlagsIn(op, argv)),
       options: optionsOf(op),
       allowPositionals: true,
       strict: true,
       tokens: true,
     })
+    return { ...parsed, positionals: parsed.positionals.map((word) => word.replace(EXCLUDED, '')) }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     const help = commandLine(BIN, [...op.command, '--help'])

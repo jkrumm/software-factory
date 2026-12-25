@@ -153,6 +153,7 @@ export {
   ArtifactDetail,
   ArtifactList,
   ArtifactReply,
+  ArtifactSearch,
   ReadBody,
   SeenChange,
   AskBody,
