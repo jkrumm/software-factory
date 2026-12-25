@@ -1,6 +1,8 @@
 title: "The read token hears no words of work repos in Issue cards and throughput rows"
 kind: bug
 prio: 20
+issue: 10827
+outcome: done
 facts:
   why: |-
     The read token feeds other agents and models, and must hear nothing of work repos (NL18). An Issue card still carries the reason for its seat and its lane as written. The redacted throughput rows still name the peak step of a work repo with its branch and commit.

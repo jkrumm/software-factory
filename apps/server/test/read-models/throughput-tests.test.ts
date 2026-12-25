@@ -181,6 +181,27 @@ describe('readThroughput tests', () => {
     expect(byProject[1]).toMatchObject({ runs: 1, failedRuns: 0, runMinutes: 1.5, testResults: 0, flakeRate: null })
   })
 
+  test('a lead loses the peak step of a work repo; an open project keeps its own', async () => {
+    const model = await read()
+    const peak = (repo: string) => ({
+      name: `${repo} check`,
+      host: 'mini',
+      branch: 'marked-branch',
+      commit: 'marked-commit',
+      at: NOW.toISOString(),
+    })
+    const marked = {
+      ...model,
+      project: model.project.map((row) => ({ ...row, slot: { ...row.slot, peakStep: peak(row.repo) } })),
+    }
+    const { project } = redactThroughput(marked, [{ name: 'app', repo: 'app' }])
+    expect(project.find((row) => row.repo === 'app')?.slot.peakStep).toEqual(peak('app'))
+    const rest = project.filter((row) => row.repo !== 'app')
+    expect(rest.length).toBeGreaterThan(0)
+    expect(rest.every((row) => row.slot.peakStep === null)).toBe(true)
+    expect(JSON.stringify(rest)).not.toContain('marked')
+  })
+
   test('a test is flaky with a pass and a fail on one clean commit; no flake rate is read', async () => {
     const [app] = (await read()).tests.byProject
     // T is flaky on c1; V passes twice, W fails twice, X has one run only, Z ran on a dirty tree
