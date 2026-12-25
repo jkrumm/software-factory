@@ -51,6 +51,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   // a word taken back stays so: a repeat changes nothing and answers the same word
   'permission.withdraw',
   'issue.ask',
+  // the same limit for the same Issue is stored once: a repeat answers `stored: false`
+  'issue.cures',
   // one handover per attempt: the same attempt asking again is answered yes again and records nothing
   'issue.hand-over',
   // the same words on a mark are a replay; a hold replaces the repo's and a release with none left answers released: false
