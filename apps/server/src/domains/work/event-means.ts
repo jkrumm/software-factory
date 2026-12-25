@@ -32,7 +32,7 @@ export const EVENT_MEANS: Record<EventKind, string> = {
   errand_done:
     "The owner did the Errand (or his delegate, the orchestrator, closed it on its operator's confirmation: `confirmedBy`, never an approval Errand), or answered it instead of doing it (`answered`: his words, the step not done; the orchestrator may relay them), or something ended its wait without his hands: the screen turned it away (`turnedAway`: the reason; with `awaits` the Issue then waits on that pull request's review), or the desk pass found its check no longer needed (`resolved`). A lead may close an Errand its own Issue raised or joined as not needed, with a note: the Errand stores `closed_by: lead` and the event is sent as `factory`",
   errand_turned_back:
-    'The owner or the orchestrator turned the Errand back: not done, and `note` says what to do instead; the lead hears it as its next turn',
+    'The owner or the orchestrator turned the Errand back: not done, and `note` says what to do instead; the lead hears it as its next turn, tries it itself and, where it cannot be done, returns it (`factory errand return`, which raises a new Errand that names this one)',
   paused:
     'The owner paused a started Issue: the `paused` wait, which only his word or the time he gave ends; the steward and the lead leave it alone',
   deferred:

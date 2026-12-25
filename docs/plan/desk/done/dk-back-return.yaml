@@ -1,6 +1,8 @@
 title: "\"Do it yourself\" is a try: what cannot be done comes back with what was tried, and a command that lacks only his yes is run by its agent"
 prio: 59
 seat: { role: lead, moveUp: true }
+issue: 11495
+outcome: done
 facts:
   why: |-
     Nine of his returns in 14 days said do it yourself. Today a second ask for the same need is refused, so an agent that tried and failed is stuck, and a question of his in a note gets no reply. And on 25 December a card asked him to approve `make verify` on the mini, a command every agent there may run.

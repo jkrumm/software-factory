@@ -43,6 +43,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   - `errands/:id/done` (the owner's click; the orchestrator closes through the API, with `confirmedBy`, or relays his answer, recorded as itself)
   - `errands/:id/approve` (his yes on an `approval` Errand: the server runs its command on the mini)
   - `errands/:id/turn-back` (the owner or the orchestrator ends an Errand wait: not done, the lead hears the note)
+  - `errands/:id/return` (a handed-back or answered Errand goes back to him as the same matter, with what was tried)
   - `POST /signals/:id/promote` and `POST /signals/:id/dismiss`
   - `artifacts/:id/read` and `artifact-collections/:id/read` (his read marks: one timestamp and the revision he saw; the lists then say what changed since)
   - `POST /v1/since/visit` (his visit mark: one timestamp; a return after two hours away starts the desk pass; the body may name `letter`, the day of the daily letter he opened the Console from, which logs that letter's `opened_at` once)
@@ -180,7 +181,7 @@ and no OpenAPI route.
     `artifact retire`, `artifact revise`, `artifact submit`, `artifact verdict`,
     `capacity refresh`, `decision answer`, `decision take-default`,
     `desk push`, `door report`, `door route-remove`, `door route-set`, `errand approve`,
-    `errand done`, `errand join`, `errand turn-back`, `issue link`, `issue unlink`, `plan after`, `plan pass`, `plan replan`, `plan settle`,
+    `errand done`, `errand join`, `errand return`, `errand turn-back`, `issue link`, `issue unlink`, `plan after`, `plan pass`, `plan replan`, `plan settle`,
     `plan unafter`, `project sync`, `queue prio`, `queue quiet`, `queue set`, `signal dismiss`,
     `signal file`, `signal promote`, `team log`, `team note`, `team pause`, `team resume`.
 

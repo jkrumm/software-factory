@@ -3,6 +3,7 @@ import * as z from 'zod'
 import type { ChainModel, NeedDefaulted, NeedItem, NeedKind, NeedsModel, OwnerLoad } from '@software-factory/contract'
 import {
   ERRAND_NEEDS,
+  ErrandExchange,
   ErrandCard,
   GateOption,
   INTAKE_KINDS,
@@ -115,7 +116,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
       ...item,
       plan: hideProduct ? null : item.plan,
       product: hideProduct ? null : item.product,
-      ...(hide ? { gate: undefined, thing: undefined } : {}),
+      ...(hide ? { gate: undefined, thing: undefined, exchange: undefined } : {}),
       title: hide ? REDACTED_TITLE : item.title,
       summary: hide ? REDACTED_SUMMARY : item.summary,
       judge: hide ? null : item.judge,
@@ -234,6 +235,7 @@ const ErrandRow = z.object({
   check_command: z.string().nullable(),
   done_when: z.string().nullable(),
   expires_at: z.date().nullable(),
+  exchange: ErrandExchange.nullish(),
 })
 
 /** What the last attempt at an Errand said, newest first: a run that came back unsuccessful, or a check that overruled a done. */
@@ -255,7 +257,10 @@ function triedOf(row: z.infer<typeof ErrandRow>): string | null {
       ? { at: row.check_at, line: row.check_note }
       : null
   const latest = run && check ? (run.at.getTime() >= check.at.getTime() ? run : check) : (run ?? check)
-  return latest ? plain(latest.line, 300) : null
+  if (latest) return plain(latest.line, 300)
+  // else what was tried before it reached him, or what was said when it was returned
+  const said = row.exchange?.at(-1)?.words
+  return said === undefined ? null : plain(said, 300)
 }
 
 /** What the asker of a request named beside its words: it says which product and plan the Errand is about, nothing else. */
@@ -411,12 +416,12 @@ async function readYoursRows(sql: SQL): Promise<{
   const errands: unknown[] = await sql`
     SELECT r.id, r.issue_id, i.repo, r.summary, r.detail, r.raised_at, r.screen_note, r.source, r.command, r.host,
       r.run_status, r.run_exit, r.run_at, r.run_attempts, r.run_head, r.check_at, r.check_note, r.screen_wait,
-      r.need, r.card, r.ask_repo, r.ask_plan, r.thing, r.check_command, r.done_when, r.expires_at,
+      r.need, r.card, r.ask_repo, r.ask_plan, r.thing, r.exchange, r.check_command, r.done_when, r.expires_at,
       (SELECT count(*)::int FROM factory.errand_joins j WHERE j.errand_id = r.id) AS joined,
       ARRAY(SELECT j.issue_id FROM factory.errand_joins j WHERE j.errand_id = r.id ORDER BY j.joined_at, j.issue_id) AS joined_issues,
       (SELECT f.payload->>'origin' FROM factory.issue_events f WHERE f.issue_id = r.issue_id AND f.kind = 'filed' AND f.version = 1) AS origin
     FROM factory.errands r LEFT JOIN factory.issues i ON i.id = r.issue_id
-    WHERE r.done_at IS NULL AND r.reached_owner_at IS NOT NULL AND (r.issue_id IS NULL OR i.state <> 'closed')
+    WHERE r.done_at IS NULL AND r.reached_owner_at IS NOT NULL AND (r.issue_id IS NULL OR r.unwaited OR i.state <> 'closed')
     ORDER BY r.raised_at DESC, r.id DESC`
   return { decisions, reviews, asks: await readCommentAsks(sql), gates, errands }
 }
@@ -644,6 +649,7 @@ export async function readNeeds(
           checks: row.done_when !== null ? 'doneWhen' : row.check_command !== null ? 'check' : 'none',
           expiresAt: row.expires_at === null ? null : row.expires_at.toISOString(),
         },
+        ...(row.exchange?.length ? { exchange: row.exchange } : {}),
         card: row.card,
         missing: missingOf(row.card),
         joined: row.joined,

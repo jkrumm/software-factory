@@ -40,7 +40,6 @@ import {
   readErrand,
   raiseRefusal,
   asWordsOnly,
-  refuseVaultSecret,
   refuseQueuedAsk,
 } from '../domains/errands/errand.ts'
 import {
@@ -60,18 +59,10 @@ import {
   sameNeed,
   stepUrlsOf,
 } from '../domains/errands/match.ts'
-import { failedTwiceNote, MAX_RUN_TRIES, type Need, needOf } from '../domains/errands/need.ts'
-import {
-  DECLINE_HOLD_MS,
-  refuseBotCheck,
-  refuseDeclined,
-  refuseEmptyPlace,
-  refuseKeyless,
-  refuseSplitLine,
-  refuseOffMacbook,
-  refuseUnroutable,
-} from '../domains/errands/triage.ts'
-import { refuseMacbookSelf } from '../domains/errands/macbook-self.ts'
+import { failedTwiceNote, MAX_RUN_TRIES, miniPart, type Need, needOf } from '../domains/errands/need.ts'
+import { DECLINE_HOLD_MS, refuseDeclined } from '../domains/errands/triage.ts'
+import { type Returner, returnRefusal } from '../domains/errands/return.ts'
+import { requestRefusal } from '../domains/errands/request-refusal.ts'
 import {
   brokenLine,
   CHECK_BROKEN_NOTE,
@@ -178,7 +169,7 @@ export interface IssueMove {
   effects: { kind: string; key: string }[]
 }
 
-const moveOf = (issue: Issue, effects: Recorded['effects'] = []): IssueMove => ({
+export const moveOf = (issue: Issue, effects: Recorded['effects'] = []): IssueMove => ({
   state: issue.state,
   waitReason: issue.wait?.reason ?? null,
   version: issue.version,
@@ -1464,10 +1455,6 @@ function refusal(rule: string, detail: string) {
   return err(error)
 }
 
-/** A refusal with the name of the rule that made it; null when the rule did not refuse. */
-const ruled = (rule: string, detail: string | null): { detail: string; rule: string } | null =>
-  detail === null ? null : { detail, rule }
-
 /**
  * Counts an Errand a rule refused when it was raised or requested, after its transaction ended (a refusal inside it rolls
  * back with it): the share the rules turn away is a part of the Errand KPI (`errands_refused_by_rule_share`). The answer is unchanged.
@@ -1491,15 +1478,33 @@ async function countRefusal<T>(
 }
 
 /** The refusal of a need the owner turned back within the hold, or null. */
+/** Whether this caller may `errand return` that Errand: a refusal names the command only then. */
+async function mayReturn(
+  errands: Pick<ErrandStore, 'errand' | 'joinsOf'>,
+  id: ErrandId,
+  returner: Returner,
+): Promise<boolean> {
+  const errand = await errands.errand(id)
+  if (!errand) return false
+  const mine =
+    returner.kind === 'lead' &&
+    (errand.issueId === returner.issueId ||
+      (await errands.joinsOf(id)).some((join) => join.issueId === returner.issueId))
+  return returnRefusal(errand, returner, mine) === null
+}
+
 async function declinedRefusal(
-  errands: Pick<ErrandStore, 'declinedMatch'>,
+  errands: Pick<ErrandStore, 'declinedMatch' | 'errand' | 'joinsOf'>,
   matchKey: string | null,
   now: Date,
   thing: string | null,
+  returner: Returner | null,
 ): Promise<string | null> {
   if (matchKey === null) return null
   const declined = await errands.declinedMatch(matchKey, new Date(now.getTime() - DECLINE_HOLD_MS), thing)
-  return refuseDeclined(declined, now)
+  if (declined === null) return null
+  const named = returner && declined.id && (await mayReturn(errands, declined.id, returner))
+  return refuseDeclined({ ...declined, id: named ? declined.id : undefined }, now)
 }
 
 /**
@@ -1507,18 +1512,20 @@ async function declinedRefusal(
  * answered one did not carry says it is another need (a request's match key holds no key of its own).
  */
 async function answeredRefusal(
-  errands: Pick<ErrandStore, 'answeredMatch'>,
+  errands: Pick<ErrandStore, 'answeredMatch' | 'errand' | 'joinsOf'>,
   matchKey: string | null,
   now: Date,
   joinerRepo: string | null,
-  requestKey: string | null = null,
-  thing: string | null = null,
+  requestKey: string | null,
+  thing: string | null,
+  returner: Returner | null,
 ): Promise<string | null> {
   if (matchKey === null) return null
   const since = new Date(now.getTime() - RECENT_DONE_MS)
   const answered = await errands.answeredMatch({ matchKey, since, joinerRepo, thing })
   if (!answered || (requestKey !== null && answered.requestKey !== requestKey)) return null
-  return recentlyDoneRefusal(answered)
+  if (!returner || !(await mayReturn(errands, answered.id, returner))) return recentlyDoneRefusal(answered)
+  return `${recentlyDoneRefusal(answered)} If you tried and it cannot be done: \`factory errand return ${answered.id} --tried "<what you ran and what it said>"\`.`
 }
 
 const factsOf = (errand: ErrandRecord): NeedFacts => ({
@@ -1789,6 +1796,16 @@ function admitRaise(deps: CheckpointDeps, input: ErrandRaising): CheckpointResul
   return refused ? refusal(refused.rule, refused.detail) : read
 }
 
+/** A command for the mini reaches him only with the attempt quoted: he reads it with the Errand. */
+function attemptOf(
+  asked: { command: string | null; tried?: string | null },
+  who: string,
+  at: Date,
+): Pick<ErrandRecord, 'exchange'> {
+  if (asked.command === null || miniPart(asked.command) === null || !asked.tried) return {}
+  return { exchange: [{ who, at: at.toISOString(), words: `I tried: ${scrub(asked.tried)}` }] }
+}
+
 async function raiseChecked(
   deps: CheckpointDeps,
   input: ErrandRaising,
@@ -1869,10 +1886,34 @@ async function raiseChecked(
         )
     let same = matched ?? like.open
     // the Errand before the Issue, the order of every close; one closed since it was read is no match any more
-    if (same && same.issueId !== input.issueId && (await errands.lockErrand(same.id))?.doneAt) same = null
+    // an open return with no wait is waited for here too, so its close is serialised the same way
+    if (same && (same.issueId !== input.issueId || same.unwaited) && (await errands.lockErrand(same.id))?.doneAt)
+      same = null
     if (same) {
-      if (same.issueId === input.issueId)
-        return ok<ErrandWritten>({ result: 'replayed', errand: same, issue: moveOf(issue) })
+      if (same.issueId === input.issueId) {
+        // a return that records no wait is open beside the Issue: its lead raising the same need waits on it now
+        if (!same.unwaited || issue.state !== 'working' || input.stall)
+          return ok<ErrandWritten>({ result: 'replayed', errand: same, issue: moveOf(issue) })
+        const waited = applied(
+          await recordIn(work, deps, {
+            issueId: input.issueId,
+            key: key('errand_raised', same.id, input.issueId, input.attempt),
+            event: {
+              kind: 'errand_raised',
+              payload: { attempt: input.attempt, errand: { id: same.id, summary: same.summary } },
+              actor,
+            },
+          }),
+          'errand_raised',
+        )
+        if (!waited.ok) return waited
+        await errands.recordExchange(same.id, same.exchange ?? [], false)
+        return ok<ErrandWritten>({
+          result: 'joined',
+          errand: { ...same, unwaited: undefined },
+          issue: moveOf(waited.value.issue, waited.value.effects),
+        })
+      }
       const at = deps.clock.now()
       const joined = applied(
         await recordIn(work, deps, {
@@ -1902,9 +1943,10 @@ async function raiseChecked(
     }
 
     // the owner turned this need back not long ago: his note is the answer, nothing is raised
-    const held = await declinedRefusal(errands, matchKey, deps.clock.now(), thing)
+    const asking: Returner = { kind: 'lead', issueId: input.issueId }
+    const held = await declinedRefusal(errands, matchKey, deps.clock.now(), thing, asking)
     if (held) return refusal('declined', held)
-    const answer = await answeredRefusal(errands, matchKey, deps.clock.now(), issue.repo, null, thing)
+    const answer = await answeredRefusal(errands, matchKey, deps.clock.now(), issue.repo, null, thing, asking)
     if (answer) return refusal('recently_done', answer)
     if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
 
@@ -1968,6 +2010,7 @@ async function raiseChecked(
       about,
       thing,
       card: read.card,
+      ...attemptOf(asked, actor, at),
     })
     if (!stored) return err({ kind: 'version_conflict', issueId: input.issueId, expected: issue.version })
     const errand = await errands.errand(id)
@@ -2471,15 +2514,7 @@ function admitRequest(deps: CheckpointDeps, raw: unknown, at: Date): CheckpointR
   if (!read.ok) return read
   const request = read.value
   // a bot check, the host's own work and a request that says nothing about its need are refused before anything is stored
-  const refused =
-    ruled('bot_check', refuseBotCheck(request)) ??
-    ruled('host_class', refuseVaultSecret(request)) ??
-    ruled('split_line', refuseSplitLine(request)) ??
-    ruled('keyless', refuseKeyless(request)) ??
-    ruled('off_macbook', refuseOffMacbook(request)) ??
-    ruled('macbook_self', refuseMacbookSelf(request, true, deps.macbookSsh ?? null)) ??
-    ruled('empty_place', refuseEmptyPlace(request, request.need)) ??
-    ruled('unroutable', refuseUnroutable(request, request.need))
+  const refused = requestRefusal(request, deps.macbookSsh ?? null)
   return refused ? refusal(refused.rule, refused.detail) : read
 }
 
@@ -2583,9 +2618,10 @@ function requestedErrand(
       await joinLead(folded.id)
       return answer('joined', folded)
     }
-    const held = await declinedRefusal(errands, matchKey, at, request.thing)
+    const asking: Returner | null = request.key === null ? null : { kind: 'asker', key: request.key }
+    const held = await declinedRefusal(errands, matchKey, at, request.thing, asking)
     if (held) return refusal('declined', held)
-    const answeredAlready = await answeredRefusal(errands, matchKey, at, asker, request.key, request.thing)
+    const answeredAlready = await answeredRefusal(errands, matchKey, at, asker, request.key, request.thing, asking)
     if (answeredAlready) return refusal('recently_done', answeredAlready)
     if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
     const id = deps.ids.next('errand')
@@ -2649,6 +2685,7 @@ function requestedErrand(
       about,
       thing: request.thing,
       card: request.card,
+      ...attemptOf(request, request.source, at),
     })
     if (!stored) return err({ kind: 'invalid', detail: `the request ${errandKey} is stored already` })
     await joinLead(id)

@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { QueueReason, QueueStatesView } from './capacity.ts'
-import { ERRAND_CARD_FIELDS, ErrandCard } from './checkpoints.ts'
+import { ERRAND_CARD_FIELDS, ErrandCard, ErrandExchange } from './checkpoints.ts'
 import { DoThis } from './do-this.ts'
 import { Headline } from './headline.ts'
 import { HorizonFigures } from './horizon.ts'
@@ -74,6 +74,8 @@ export const NeedItem = z
     sourceLink: z.string().nullable(),
     /** an Errand whose last run failed or whose check overruled a done: "tried, failed: <first error line>" or the check's note; null for everything else and for a work-repo item the caller may not read */
     tried: z.string().nullable(),
+    /** what was said about an Errand on the way to him, oldest first, at most six; absent for everything else and for a work-repo item the caller may not read */
+    exchange: ErrandExchange.optional(),
     /** an Errand whose pushed command waits for the MacBook's screen: "waits for the MacBook to be unlocked" (or "… to be in use"); the wait itself is never counted as a failed run, and `tried` may still say what an earlier one came to; null for everything else */
     screenWait: z.string().nullable(),
     /** an Errand's need: `secret`, `hands`, `approval` (Approve button; its command runs on the mini) or `place` (his MacBook, no secret); null for everything else */

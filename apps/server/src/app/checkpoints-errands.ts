@@ -20,7 +20,7 @@ import {
   verbWords,
 } from '../domains/errands/need.ts'
 import { closedNote, probeOf, SCREENED_SOURCES } from '../domains/errands/request.ts'
-import { verbFor, verbRoute } from '../domains/errands/triage.ts'
+import { refuseRunItYourself, verbFor, verbRoute } from '../domains/errands/triage.ts'
 import { firstErrorLine, outputNote } from '../kernel/run.ts'
 import { deepLink, errandPage } from '../domains/checkpoints/page.ts'
 import type { ErrandRecord, MacbookVerbPort } from '../domains/errands/ports.ts'
@@ -87,7 +87,8 @@ async function openUnder(
       : { errand, issueId: null, title: errand.summary, repo: errand.source, kind: STANDALONE_KIND }
   }
   const issue = await issueOf(work, errand.issueId)
-  if (issue && waitingOn(issue, 'errand', errand.id)) {
+  // a return that records no wait stays open: nothing of the Issue waits for it, and he still has to answer
+  if (issue && (errand.unwaited || waitingOn(issue, 'errand', errand.id))) {
     return { errand, issueId: errand.issueId, title: issue.title, repo: issue.repo, kind: issue.kind }
   }
   const at = deps.clock.now()
@@ -171,7 +172,8 @@ export async function turnAway(
       'errand_done',
     )
   // a request no Issue raised has no lead to tell: the reason is the Errand's note, which the asker reads when it closes
-  if (issueId) {
+  const waiter = issueId ? await issueOf(stores.work, issueId) : null
+  if (issueId && waiter && waitingOn(waiter, 'errand', errand.id)) {
     const recorded = await end(issueId)
     if (!recorded.ok) return recorded
   }
@@ -364,7 +366,8 @@ async function finishRan(deps: CheckpointLoopDeps, id: ErrandId, ran: string): S
         }),
         'errand_done',
       )
-    if (errand.issueId) {
+    const waiter = errand.issueId ? await issueOf(stores.work, errand.issueId) : null
+    if (errand.issueId && waiter && waitingOn(waiter, 'errand', errand.id)) {
       const ended = await end(errand.issueId)
       if (!ended.ok) return ended
     }
@@ -411,6 +414,8 @@ export async function rescreenErrand(deps: CheckpointLoopDeps, id: ErrandId): St
   >(async (stores) => {
     const errand = await stores.errands.errand(id)
     if (!errand || errand.doneAt || !errand.reachedOwnerAt) return ok('dropped')
+    // a return that records no wait is his to answer: no screen turns it away with nobody left to tell
+    if (errand.unwaited) return ok('dropped')
     const screened = errand.issueId !== null || (errand.source !== null && SCREENED_SOURCES.includes(errand.source))
     if (!screened) return ok('dropped')
     const issue = errand.issueId ? await issueOf(stores.work, errand.issueId) : null
@@ -529,6 +534,26 @@ export async function turnBackRan(deps: CheckpointLoopDeps, id: ErrandId, checkL
     const errand = await stores.errands.lockErrand(id)
     if (!errand || errand.doneAt || errand.runStatus !== 'done') return ok(false)
     const turned = await turnBackErrandWith(stores, deps, errand, ranStillNeededNote(checkLine))
+    return turned.ok ? ok(true) : turned
+  })
+}
+
+/**
+ * An open approval of a command every agent on the mini may run (`refuseRunItYourself`), raised before the rule: turned
+ * back once, with the same words. One that carries an attempt (`exchange`) or was already approved is his. False when it
+ * is not such a one or closed under the call.
+ */
+export async function turnBackRunItself(deps: CheckpointLoopDeps, id: ErrandId): Step<boolean> {
+  return deps.uow.run<boolean, CheckpointError>(async (stores) => {
+    const errand = await stores.errands.lockErrand(id)
+    if (!errand || errand.doneAt || errand.need !== 'approval' || errand.approvedAt || errand.exchange) return ok(false)
+    // the closed one would answer the same raise again, so this one comes back by its id
+    const words = refuseRunItYourself(
+      errand,
+      `run \`factory errand return ${errand.id} --tried "<the command and what it said>"\``,
+    )
+    if (words === null) return ok(false)
+    const turned = await turnBackErrandWith(stores, deps, errand, words)
     return turned.ok ? ok(true) : turned
   })
 }

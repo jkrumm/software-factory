@@ -51,6 +51,9 @@ const ErrandRow = z.object({
     ])
     .nullable(),
   answered: z.boolean().nullable(),
+  returns: z.string().nullish(),
+  exchange: z.array(z.object({ who: z.string(), at: z.string(), words: z.string() })).nullish(),
+  unwaited: z.boolean().nullish(),
   check_at: z.date().nullable(),
   check_note: z.string().nullable(),
   check_fails: z.number().int(),
@@ -139,6 +142,9 @@ const errandOf = (raw: unknown): ErrandRecord => {
     card: row.card,
     cardAskedAt: row.card_asked_at,
     cardTries: row.card_tries,
+    ...(row.returns ? { returns: row.returns as ErrandId } : {}),
+    ...(row.exchange ? { exchange: row.exchange } : {}),
+    ...(row.unwaited ? { unwaited: true } : {}),
   }
 }
 
@@ -167,12 +173,88 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     async insertErrand(e) {
       const rows: unknown[] = await tx`
         INSERT INTO factory.errands (id, key, issue_id, attempt, summary, detail, raised_at, reached_owner_at, screen_by,
-          source, command, check_command, done_when, host, expires_at, request_key, need, match_key, about, thing, card)
+          source, command, check_command, done_when, host, expires_at, request_key, need, match_key, about, thing, card, exchange)
         VALUES (${e.id}, ${e.key}, ${e.issueId}, ${e.attempt}, ${e.summary}, ${e.detail}, ${e.raisedAt}, ${e.reachedOwnerAt},
           ${e.screenBy}, ${e.source}, ${e.command}, ${e.checkCommand}, ${e.doneWhen}, ${e.host}, ${e.expiresAt}, ${e.requestKey}, ${e.need}, ${e.matchKey}, ${e.about}, ${e.thing},
-          ${e.card ? JSON.stringify(e.card) : null}::text::jsonb)
+          ${e.card ? JSON.stringify(e.card) : null}::text::jsonb, ${e.exchange ? JSON.stringify(e.exchange) : null}::text::jsonb)
         ON CONFLICT (key) DO NOTHING
         RETURNING id`
+      return rows.length === 1
+    },
+
+    async returnErrand(from, p) {
+      // the row as it is, so a column added later comes along; only what belongs to the closed life is written over
+      const patch = {
+        id: p.id,
+        key: p.key,
+        returns: from,
+        issue_id: p.issueId,
+        attempt: p.attempt,
+        raised_at: p.raisedAt,
+        exchange: p.exchange,
+        unwaited: p.unwaited,
+        request_key: p.requestKey,
+        expires_at: p.expiresAt,
+        summary: p.summary,
+        detail: p.detail,
+        command: p.command,
+        host: p.host,
+        done_when: p.doneWhen,
+        check_command: p.checkCommand,
+        need: p.need,
+        match_key: p.matchKey,
+        ...(p.newCard ? { card: null, card_asked_at: null, card_tries: 0 } : {}),
+        done_at: null,
+        done_note: null,
+        closed_kind: null,
+        closed_by: null,
+        answered: null,
+        turned_away_at: null,
+        reached_owner_at: p.raisedAt,
+        screen_tries: 0,
+        screen_retry_at: null,
+        screen_by: 'rule',
+        screen_note: 'it was handed back and returned',
+        check_at: null,
+        check_note: null,
+        check_fails: 0,
+        check_needed_at: null,
+        needed_at: null,
+        run_attempts: 0,
+        run_status: null,
+        run_exit: null,
+        run_at: null,
+        run_head: null,
+        run_tail: null,
+        pushed_at: null,
+        screen_wait: null,
+        approved_at: null,
+        approval_relayed_by: null,
+      }
+      const rows: unknown[] = await tx`
+        INSERT INTO factory.errands
+        SELECT (jsonb_populate_record(e, ${JSON.stringify(patch)}::text::jsonb)).* FROM factory.errands e WHERE e.id = ${from}
+        ON CONFLICT (key) DO NOTHING
+        RETURNING id`
+      return rows.length === 1
+    },
+
+    async returnOf(from) {
+      const [row] = await tx`SELECT * FROM factory.errands WHERE returns = ${from} ORDER BY raised_at DESC LIMIT 1`
+      return row ? errandOf(row) : null
+    },
+
+    async openByRequestKey(requestKey) {
+      const [row] =
+        await tx`SELECT * FROM factory.errands WHERE request_key = ${requestKey} AND done_at IS NULL LIMIT 1`
+      return row ? errandOf(row) : null
+    },
+
+    async recordExchange(id, exchange, unwaited) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.errands SET exchange = ${JSON.stringify(exchange)}::text::jsonb,
+          unwaited = COALESCE(${unwaited ?? null}::boolean, unwaited)
+        WHERE id = ${id} AND done_at IS NULL RETURNING id`
       return rows.length === 1
     },
 
@@ -420,13 +502,13 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
 
     async declinedMatch(matchKey, since, thing) {
       const [row] = await tx`
-        SELECT done_at, done_note FROM factory.errands
+        SELECT id, done_at, done_note FROM factory.errands
         WHERE match_key = ${matchKey} AND closed_kind = 'turned_back' AND closed_by IN ${tx([...DECLINERS])}
           AND done_at >= ${since} AND ${oneMatter(thing)}
         ORDER BY done_at DESC LIMIT 1`
       if (!row) return null
-      const read = z.object({ done_at: z.coerce.date(), done_note: z.string().nullable() }).parse(row)
-      return { at: read.done_at, note: read.done_note ?? '' }
+      const read = z.object({ id: z.string(), done_at: z.coerce.date(), done_note: z.string().nullable() }).parse(row)
+      return { id: read.id as ErrandId, at: read.done_at, note: read.done_note ?? '' }
     },
 
     async answeredMatch({ matchKey, since, joinerRepo, thing }) {

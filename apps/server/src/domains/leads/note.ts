@@ -59,7 +59,7 @@ function item(record: HistoryRecord): string | null {
       return `the Errand ${oneLine(field(record, 'errand'))} is done`
     }
     case 'errand_turned_back':
-      return `the Errand ${oneLine(field(record, 'errand'))} was turned back by the owner, not done: ${oneLine(field(record, 'note'))}. Do what it says instead of waiting for a person`
+      return `the Errand ${oneLine(field(record, 'errand'))} was turned back by the owner, not done: ${oneLine(field(record, 'note'))}. He says: do it yourself. Try it with every right you have. If it cannot be done: \`factory errand return ${oneLine(field(record, 'errand'))} --tried "<what you ran and what it said>"\`, and it goes back to him as the same matter`
     case 'paused': {
       const until = field(record, 'until')
       const ends = typeof until === 'string' ? `, or at ${until}` : ''

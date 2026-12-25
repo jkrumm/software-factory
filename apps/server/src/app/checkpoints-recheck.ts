@@ -95,6 +95,8 @@ async function lookDecision(deps: CheckpointLoopDeps, seen: Seen, decision: Deci
 
 async function lookErrand(deps: CheckpointLoopDeps, seen: Seen, errand: ErrandRecord): Promise<Looked> {
   const { stores, at, issue, waiting, closed, events, base } = seen
+  // a return that records no wait is his to answer: not withdrawn and not screened again, whatever its Issue does since
+  if (errand.unwaited) return { action: 'skip' }
   const reason = withdrawalReason({ waiting, closed, replacedBy: null })
   if (reason) {
     const ended = await endJoined(stores, deps, errand, { turnedAway: `${reason}: raise it again if it still applies` })

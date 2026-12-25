@@ -220,6 +220,8 @@ export const LANGUAGE = {
     'An Errand no Issue raised (factory errand request, what ask-human.sh posts): no lead; it reaches the owner at once, except a request from ask-human, which passes the Errand screen first (one an agent can do is closed with the reason). It carries the command to run, where the hands must be (macbook, iphone, portal, any), a done when or a check, an expiry (7 days when it has neither), and a key that replaces an older open request with the same key',
   resource:
     'What the factory spends: the mini, a step host, the MacBook and the subscriptions. Available takes new work; Constrained takes less of it or makes it wait; Off takes none. A step is one test run a lead started',
+  return:
+    'Sends a handed-back or answered Errand to him again as the same matter (factory errand return <id> --tried "..." or --say "..."; he himself may return any closed one): a new Errand that names the old one, carries every field of it and the last six lines said on the way. Callers: the lead that raised or joined it, a request\'s asker (--key), a member, the orchestrator, he himself. Only a lead\'s return on a working Issue makes the Issue wait; no rule for a declined or repeated need applies',
   review:
     "The lead's own check of its change, once per ship range, standard or deep. Part of the lead's work, never a factory step",
   'review status':
@@ -300,7 +302,7 @@ export const LANGUAGE = {
   'turn away':
     "An Errand the screen refuses because a token or CLI could do it: the Issue's errand wait ends and the lead hears the reason",
   'turn back':
-    "The owner's or the orchestrator's verb that ends an Errand wait without doing it (factory errand turn-back <id> --note ..., the Console's Turn back button): the Errand closes turned_back and the lead hears the note as its next turn",
+    "The owner's or the orchestrator's verb that ends an Errand wait without doing it (factory errand turn-back <id> --note ..., the Console's Turn back button): the Errand closes turned_back and the lead hears the note as its next turn, with \"do it yourself\"",
   turns:
     'How many times a lead was prompted and worked until it stopped: the brief, each note, each wake. What to do: many turns on a small Issue means the lead was steered a lot; read the notes in History',
   'upkeep plan': "A product's standing plan: a figure's bound, a weekly budget, no-gos",

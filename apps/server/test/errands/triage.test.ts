@@ -4,6 +4,7 @@ import {
   DECLINE_HOLD_MS,
   refuseBotCheck,
   refuseDeclined,
+  refuseRunItYourself,
   refuseEmptyPlace,
   refuseKeyless,
   refuseOffMacbook,
@@ -113,10 +114,32 @@ describe('(f) a MacBook command that runs a mini-only command is refused', () =>
   })
 })
 
+describe('a command for the mini that lacks only his yes comes to him only with the attempt', () => {
+  const asked = (command: string, tried?: string) =>
+    refuseRunItYourself({ ...input({ summary: 'Verify the deploy', command, host: 'macbook' }), tried })
+
+  test('refused with the part after the host; a quoted attempt and what it said lets it through', () => {
+    expect(asked("ssh mini 'make verify'")).toContain("run it yourself on the mini: 'make verify'")
+    expect(asked('ssh -t mini hc run --on mini true', 'looked')).toContain('run it yourself on the mini')
+    expect(asked("ssh mini 'make verify'", 'make verify')).not.toBeNull()
+    expect(asked("ssh mini 'make verify'", 'make verify: exit 2, no socket')).toBeNull()
+  })
+
+  test('a secret, his yes, another host and no command are not its business', () => {
+    for (const command of [
+      "ssh mini 'sudo -S x'",
+      "ssh mini 'rm -rf ~/x'",
+      "ssh mini 'make -C ~/gate deploy-release SHA=feedbeef'",
+      'ssh mini hc server stop',
+      'ssh homelab docker ps',
+      'make verify',
+    ])
+      expect(asked(command)).toBeNull()
+  })
+})
+
 describe('(a) a command that runs wholly on the mini or over keyless ssh is refused', () => {
   test.each([
-    ["ssh mini 'make -C ~/SourceRoot/dotfiles deploy-gate-install'", 'the mini'],
-    ['ssh -t mini hc run --on mini true', 'the mini'],
     ['ssh homelab docker ps', 'homelab'],
     ["ssh vps 'systemctl status caddy'", 'vps'],
     ['hc run --on mini -- factory capacity refresh', 'the mini'],
@@ -337,7 +360,7 @@ interface Seen {
   input: TriageInput
   stated: StatedNeed | null
   standalone?: boolean
-  expect: 'reach' | 'run' | 'keyless' | 'bot_check' | 'unroutable' | 'macbook_self'
+  expect: 'reach' | 'run' | 'run_it_yourself' | 'keyless' | 'bot_check' | 'unroutable' | 'macbook_self'
   /** the need the owner really had (the ones that need him must never run) */
   real: 'secret' | 'hands' | 'sudo' | 'passphrase' | 'none'
 }
@@ -391,7 +414,7 @@ const seen: Seen[] = [
       host: 'macbook',
     }),
     stated: 'place',
-    expect: 'keyless',
+    expect: 'run_it_yourself',
     real: 'none',
   },
   {
@@ -621,7 +644,7 @@ describe('replaying a recorded list', () => {
     expect(by.e1).toEqual({ kind: 'run', verb: 'report' })
     expect(by.e2).toMatchObject({ kind: 'reach' })
     // an approval wrapped in a MacBook dialog was the host's own work
-    expect(by.e3).toEqual({ kind: 'refused', rule: 'keyless' })
+    expect(by.e3).toEqual({ kind: 'refused', rule: 'run_it_yourself' })
     expect(by.e4).toMatchObject({ kind: 'reach' })
     // asked again within the hold of the owner's turn-back, and after it
     expect(by.e5).toEqual({ kind: 'refused', rule: 'declined' })
@@ -633,7 +656,7 @@ describe('replaying a recorded list', () => {
       run: 1,
       refused: 3,
       reach: 4,
-      refusedByRule: { keyless: 1, declined: 1, unroutable: 1 },
+      refusedByRule: { run_it_yourself: 1, declined: 1, unroutable: 1 },
     })
   })
 

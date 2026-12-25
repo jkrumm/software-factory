@@ -115,6 +115,7 @@ import { err, ok, portError } from './kernel/result.ts'
 import type { MemberName } from './kernel/events.ts'
 import { WORKFLOWS } from './kernel/workflows.ts'
 import { alreadyOwned } from './read/lines.ts'
+import { readHandedBack } from './read/errand-handed-back.ts'
 import { readReachedErrands } from './read/errand-repeats.ts'
 import type { QueueReasons } from './read/flow.ts'
 import { countYours } from './read/needs.ts'
@@ -598,6 +599,7 @@ export function composeLoops(ctx: LoopContext) {
       wakesPerDay: ctx.team.wakesPerDay,
       checkBudget: ctx.team.checkBudget,
       errands: (now) => readReachedErrands(sql, { now, days: ERRAND_REPEAT_DAYS }),
+      handedBack: (now) => readHandedBack(sql, now),
       filedSince: (since) => readFiledSince(sql, since),
       lastReadyAt: (now) => readLastReadyAt(sql, now),
       staleWaits: async (now) =>

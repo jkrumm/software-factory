@@ -38,6 +38,7 @@ export interface FiledIssue {
 }
 
 const ERRAND_PREFIX = 'errand-again:'
+const HANDED_BACK_PREFIX = 'handed-back:'
 const FAILED_PREFIX = 'failed:'
 
 /**
@@ -175,8 +176,15 @@ export function eventWakes(input: {
   episodeGapMs: number
   filed: readonly FiledIssue[]
   now: Date
+  /** requests no Issue raised that he handed back and nobody returned or raised again (`read/errand-handed-back.ts`) */
+  handedBack?: readonly string[]
 }): WakeCandidate[] {
   return [
+    // nobody may be left who hears a request: the Queue Manager does the thing or files it
+    ...(input.handedBack ?? []).map((id) => ({
+      wake: `${HANDED_BACK_PREFIX}${id}`,
+      reason: `the request ${id} was handed back and nobody returned or raised it: do it yourself or file it`,
+    })),
     ...errandWakes(input.repeats, input.episodeGapMs),
     ...burstWakes(input.events, input.filed, input.now),
     ...recordWakes(input.events, input.now),

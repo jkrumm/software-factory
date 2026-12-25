@@ -489,6 +489,7 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
     (op.operationId === 'door.route-set' ||
       op.operationId === 'door.route-remove' ||
       op.operationId === 'errand.done' ||
+      op.operationId === 'errand.return' ||
       op.operationId === 'errand.request' ||
       op.operationId === 'change.add') &&
     lead &&

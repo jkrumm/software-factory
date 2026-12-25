@@ -21,7 +21,14 @@ import { MAX_RUN_TRIES } from '../../domains/errands/need.ts'
 import type { DeskStore, ErrandRecord, PushPort, SyncPort } from '../../domains/errands/ports.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { activeAway } from '../checkpoints-away.ts'
-import { closeLeftErrand, rescreenErrand, resolveErrand, retireErrand, turnBackRan } from '../checkpoints-errands.ts'
+import {
+  closeLeftErrand,
+  rescreenErrand,
+  resolveErrand,
+  retireErrand,
+  turnBackRan,
+  turnBackRunItself,
+} from '../checkpoints-errands.ts'
 import { tellCheckBroken } from '../checkpoints.ts'
 import { runCheck } from './errands.ts'
 import type { CheckpointLoopDeps } from '../checkpoints-loop.ts'
@@ -174,6 +181,15 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
       if (!closed.ok) pass.problems.push(`${errand.id}: ${JSON.stringify(closed.error)}`.slice(0, 300))
       else if (closed.value) {
         pass.left++
+        continue
+      }
+    }
+    // an approval of what any agent on the mini may run: back to whoever raised it
+    if (errand.need === 'approval') {
+      const back = await turnBackRunItself(checkpoints, errand.id)
+      if (!back.ok) pass.problems.push(`${errand.id}: ${JSON.stringify(back.error)}`.slice(0, 300))
+      else if (back.value) {
+        pass.ranBack++
         continue
       }
     }

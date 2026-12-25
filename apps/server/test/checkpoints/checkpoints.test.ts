@@ -42,11 +42,14 @@ import {
   submitArtifact,
   takeDefault,
   requestErrand,
+  showErrand,
 } from '../../src/app/checkpoints.ts'
+import { returnErrand } from '../../src/app/errand-return.ts'
+import { readHandedBack } from '../../src/read/errand-handed-back.ts'
 import { type PageDeps, sendDuePages } from '../../src/app/checkpoints-pages.ts'
 import { recheckOpen } from '../../src/app/checkpoints-recheck.ts'
 import { lookAtReview, recheckReviews } from '../../src/app/checkpoints-reviews.ts'
-import { screenErrands } from '../../src/app/checkpoints-errands.ts'
+import { closeLeftErrand, resolveErrand, screenErrands, turnBackRunItself } from '../../src/app/checkpoints-errands.ts'
 import { routeSpecs } from '../../src/app/checkpoints-specs.ts'
 import { type CheckpointLoopDeps, tryAnswer, tryAnswerOpen } from '../../src/app/checkpoints-loop.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
@@ -3623,5 +3626,296 @@ describe('an unused free reset about to lapse', () => {
     const [errand] = await errands()
     value(await finishErrand(deps, { errandId: errand?.id as ErrandId, note: null }))
     expect(await pass()).toEqual(ok({ raised: 0, closed: 0 }))
+  })
+})
+
+describe('a handed-back Errand comes back with what was tried', () => {
+  // an approval turned back with no attempt is not returned without one; an attempt quoted on the way still counts
+  const BODY = {
+    summary: 'Sign in to the registry',
+    need: 'hands',
+    host: 'portal',
+    tried: 'looked for a route: none',
+  }
+  const raise = async (issueId: IssueId, raw: Record<string, unknown> = BODY) =>
+    raiseErrand(deps, { issueId, attempt: 1, raw })
+  const handBack = async (errandId: ErrandId, note = 'do it yourself') =>
+    value(await turnBackErrand(deps, { errandId, note, by: 'owner' }))
+  const lead = (issueId: IssueId) => ({ kind: 'lead' as const, issueId })
+  const owner = { kind: 'actor' as const, by: 'owner' as const }
+
+  test('handed back, tried, returned: a new Errand names the old one and the Issue waits on it again', async () => {
+    const issueId = await workingIssue()
+    const first = value(await raise(issueId)).errand
+    await handBack(first.id)
+    const returned = value(
+      await returnErrand(deps, { errandId: first.id, returner: lead(issueId), tried: 'ran the login: 403' }),
+    )
+    expect(returned).toMatchObject({ result: 'applied', issue: { state: 'waiting', waitReason: 'errand' } })
+    expect(returned.errand).toMatchObject({ returns: first.id, summary: first.summary, doneAt: null, need: 'hands' })
+    expect(returned.errand.exchange?.map((line) => [line.who, line.words])).toEqual([
+      ['owner', 'do it yourself'],
+      [`lead of ${issueId}`, 'I tried: ran the login: 403'],
+    ])
+    expect(returned.errand.reachedOwnerAt).not.toBeNull()
+    const needs = (await readNeeds(db.sql, clock.now())).items.filter((item) => item.kind === 'errand')
+    expect(needs).toMatchObject([{ id: returned.errand.id, tried: 'I tried: ran the login: 403' }])
+    // the same call again is a replay, and no rule for a declined need held it back
+    const again = value(
+      await returnErrand(deps, { errandId: first.id, returner: lead(issueId), tried: 'ran the login: 403' }),
+    )
+    expect(again).toMatchObject({ result: 'replayed', errand: { id: returned.errand.id } })
+  })
+
+  test('returned twice: the chain carries the words of both rounds, at most six', async () => {
+    const issueId = await workingIssue()
+    let id = value(await raise(issueId)).errand.id
+    for (const round of [1, 2, 3, 4]) {
+      await handBack(id, `no, round ${round}`)
+      id = value(await returnErrand(deps, { errandId: id, returner: lead(issueId), tried: `try ${round}` })).errand.id
+    }
+    const last = value(await showErrand(deps, id))
+    expect(last.exchange?.map((line) => line.words)).toEqual([
+      'no, round 2',
+      'I tried: try 2',
+      'no, round 3',
+      'I tried: try 3',
+      'no, round 4',
+      'I tried: try 4',
+    ])
+  })
+
+  test('a question of his answered with --say goes back without a wait, and the desk pass keeps it', async () => {
+    const issueId = await workingIssue()
+    const first = value(await raise(issueId)).errand
+    value(await finishErrand(deps, { errandId: first.id, note: 'which registry?', outcome: 'answered' }))
+    const returned = value(
+      await returnErrand(deps, {
+        errandId: first.id,
+        returner: { kind: 'actor', by: 'orchestrator' },
+        say: 'the npm one',
+      }),
+    )
+    expect(returned.errand.exchange?.map((line) => line.words)).toEqual(['which registry?', 'the npm one'])
+    expect(returned.errand.unwaited).toBe(true)
+    expect(value(await closeLeftErrand(deps, returned.errand.id))).toBe(false)
+  })
+
+  test('another Issue’s lead is refused by name, and an open Errand has nothing to return', async () => {
+    const issueId = await workingIssue()
+    const first = value(await raise(issueId)).errand
+    const open = errorOf(await returnErrand(deps, { errandId: first.id, returner: lead(issueId), tried: 'x' }))
+    expect(JSON.stringify(open)).toContain('nothing to return')
+    await handBack(first.id)
+    const other = await workingIssue()
+    const refused = errorOf(await returnErrand(deps, { errandId: first.id, returner: lead(other), tried: 'x' }))
+    expect(refused).toMatchObject({ kind: 'not_yours' })
+    expect(JSON.stringify(refused)).toContain(other)
+    const both = errorOf(await returnErrand(deps, { errandId: first.id, returner: owner, tried: 'x', say: 'y' }))
+    expect(JSON.stringify(both)).toContain('exactly one')
+  })
+
+  test('a work repo’s Errand comes back the same way', async () => {
+    const issueId = await workingIssue('work-repo-1')
+    const first = value(await raise(issueId)).errand
+    await handBack(first.id)
+    const returned = value(await returnErrand(deps, { errandId: first.id, returner: lead(issueId), tried: 'x' }))
+    expect(returned.errand).toMatchObject({ returns: first.id, issueId })
+  })
+
+  test('he reopens one a check closed, without that check; a lead cannot', async () => {
+    const issueId = await workingIssue()
+    const first = value(await raise(issueId)).errand
+    await db.sql`UPDATE factory.errands SET done_when = 'test -f /tmp/done' WHERE id = ${first.id}`
+    value(await resolveErrand(deps, first.id, 'the check passed'))
+    const no = errorOf(await returnErrand(deps, { errandId: first.id, returner: lead(issueId), tried: 'x' }))
+    expect(no).toMatchObject({ kind: 'invalid' })
+    const back = value(await returnErrand(deps, { errandId: first.id, returner: owner, say: 'Still needed' }))
+    expect(back.errand).toMatchObject({ returns: first.id, doneWhen: null, doneAt: null, unwaited: true })
+  })
+
+  test('the recheck keeps a return that records no wait', async () => {
+    const issueId = await workingIssue()
+    const first = value(await raise(issueId)).errand
+    await handBack(first.id)
+    const back = value(await returnErrand(deps, { errandId: first.id, returner: owner, say: 'Still needed' })).errand
+    await record(issueId, 'moved-on', { kind: 'noted', payload: { text: 'went on' }, actor: 'owner' })
+    clock.set(new Date(clock.now().getTime() + deps.recheckAfterMs + 60_000))
+    value(await recheckOpen(deps))
+    expect(value(await showErrand(deps, back.id)).doneAt).toBeNull()
+  })
+
+  test('a lead’s request returned under its Issue drops the request key', async () => {
+    const issueId = await workingIssue()
+    const made = value(
+      await requestErrand(deps, {
+        raw: { source: 'agent:example', text: 'Plug in the drive', need: 'hands', key: 'drive' },
+        issue: issueId,
+      }),
+    ).errand
+    await handBack(made.id)
+    const back = value(await returnErrand(deps, { errandId: made.id, returner: lead(issueId), tried: 'no hands' }))
+    expect(back.errand).toMatchObject({ issueId, requestKey: null })
+  })
+
+  test('a mini approval handed back is not returned without the attempt, except by him', async () => {
+    const issueId = await workingIssue()
+    const made = value(
+      await raise(issueId, {
+        summary: 'Verify the deploy',
+        cmd: "ssh mini 'make verify'",
+        need: 'place',
+        tried: 'make verify: exit 2, no socket',
+      }),
+    ).errand
+    // one that reached him before the rule carries no attempt
+    await db.sql`UPDATE factory.errands SET exchange = NULL WHERE id = ${made.id}`
+    await handBack(made.id)
+    const no = errorOf(await returnErrand(deps, { errandId: made.id, returner: lead(issueId), tried: 'looked' }))
+    expect(JSON.stringify(no)).toContain('run it yourself on the mini')
+    value(await returnErrand(deps, { errandId: made.id, returner: owner, say: 'Still needed' }))
+  })
+
+  test('a second Issue that shared the Errand joins the return the first one made', async () => {
+    const first = await workingIssue()
+    const second = await workingIssue()
+    const made = value(await raise(first)).errand
+    expect(value(await raise(second))).toMatchObject({ result: 'joined' })
+    await handBack(made.id)
+    const back = value(await returnErrand(deps, { errandId: made.id, returner: lead(first), tried: 'a' }))
+    const joined = value(await returnErrand(deps, { errandId: made.id, returner: lead(second), tried: 'b' }))
+    expect(joined).toMatchObject({ result: 'joined', errand: { id: back.errand.id }, issue: { state: 'waiting' } })
+    expect(joined.errand.exchange?.at(-1)?.words).toBe('I tried: b')
+  })
+
+  test('the raiser that returns after somebody else still waits on it', async () => {
+    const issueId = await workingIssue()
+    const made = value(await raise(issueId)).errand
+    await handBack(made.id)
+    const theirs = value(await returnErrand(deps, { errandId: made.id, returner: owner, say: 'Still needed' })).errand
+    const mine = value(await returnErrand(deps, { errandId: made.id, returner: lead(issueId), tried: 'b' }))
+    expect(mine).toMatchObject({ result: 'joined', errand: { id: theirs.id }, issue: { state: 'waiting' } })
+    expect(mine.errand.unwaited).toBeUndefined()
+    expect(mine.errand.exchange?.at(-1)?.words).toBe('I tried: b')
+  })
+
+  test('the attempt quoted at the raise still counts when he asks a question back', async () => {
+    const issueId = await workingIssue()
+    const made = value(
+      await raise(issueId, {
+        summary: 'Verify the deploy',
+        cmd: "ssh mini 'make verify'",
+        need: 'place',
+        tried: 'make verify: exit 2, no socket',
+      }),
+    ).errand
+    value(await finishErrand(deps, { errandId: made.id, note: 'which one?', outcome: 'answered' }))
+    value(await returnErrand(deps, { errandId: made.id, returner: lead(issueId), say: 'the deploy one' }))
+  })
+
+  test('the lead that raises again waits on an open return that records no wait', async () => {
+    const issueId = await workingIssue()
+    const made = value(await raise(issueId)).errand
+    await handBack(made.id)
+    const theirs = value(await returnErrand(deps, { errandId: made.id, returner: owner, say: 'Still needed' })).errand
+    const again = value(await raiseErrand(deps, { issueId, attempt: 1, raw: BODY, call: 'again' }))
+    expect(again).toMatchObject({ result: 'joined', errand: { id: theirs.id }, issue: { state: 'waiting' } })
+    expect(again.errand.unwaited).toBeUndefined()
+  })
+
+  test('a return with a new command is refused by the rules of a raise', async () => {
+    const issueId = await workingIssue()
+    const made = value(await raise(issueId)).errand
+    await handBack(made.id)
+    const no = errorOf(
+      await returnErrand(deps, {
+        errandId: made.id,
+        returner: lead(issueId),
+        tried: 'x',
+        change: { summary: 'List the containers', command: 'ssh homelab docker ps' },
+      }),
+    )
+    expect(JSON.stringify(no)).toContain('keyless')
+  })
+
+  test('an Errand with no command and no stored need takes new words', async () => {
+    const issueId = await workingIssue()
+    const made = value(await raise(issueId)).errand
+    await handBack(made.id)
+    await db.sql`UPDATE factory.errands SET need = NULL WHERE id = ${made.id}`
+    const back = value(
+      await returnErrand(deps, {
+        errandId: made.id,
+        returner: lead(issueId),
+        tried: 'x',
+        change: { summary: 'List the containers' },
+      }),
+    )
+    expect(back.errand).toMatchObject({ summary: 'List the containers' })
+  })
+
+  test('a request is not returned over a newer one under its key', async () => {
+    const ask = async (text: string) =>
+      value(await requestErrand(deps, { raw: { source: 'ask-human', text, need: 'hands', key: 'drive' } })).errand
+    const old = await ask('Plug in the drive')
+    await handBack(old.id)
+    const newer = await ask('Unplug the other thing')
+    const no = errorOf(
+      await returnErrand(deps, { errandId: old.id, returner: { kind: 'asker', key: 'drive' }, tried: 'x' }),
+    )
+    expect(JSON.stringify(no)).toContain(newer.id)
+  })
+
+  test('a command for the mini is run by its agent; with the attempt quoted it reaches him', async () => {
+    const issueId = await workingIssue()
+    const body = { summary: 'Verify the deploy', cmd: "ssh mini 'make verify'", need: 'place' }
+    const refused = errorOf(await raise(issueId, { ...body, tried: 'looked' }))
+    expect(JSON.stringify(refused)).toContain("run it yourself on the mini: 'make verify'")
+    expect(await rows('errands')).toBe(0)
+    expect((await db.sql`SELECT rule FROM factory.errand_refusals`).map((row: { rule: string }) => row.rule)).toEqual([
+      'run_it_yourself',
+    ])
+    const reached = value(await raise(issueId, { ...body, tried: 'make verify: exit 2, no socket' }))
+    expect(reached.errand.exchange?.map((line) => line.words)).toEqual(['I tried: make verify: exit 2, no socket'])
+  })
+
+  test.each([
+    ["ssh mini 'rm -rf /tmp/x'", 'Delete the directory'],
+    ["ssh mini 'make -C ~/gate deploy-release SHA=feedbeef'", 'Release the commit'],
+    ["ssh mini 'sudo -n true'", 'Restart it'],
+    ["ssh mini 'make restart'", 'A planned restart of the mini'],
+  ])('%s stays his', async (cmd, summary) => {
+    const made = value(await raise(await workingIssue(), { summary, cmd, need: 'place', tried: 'looked' }))
+    expect(made.result).toBe('applied')
+  })
+
+  test('an open approval of that kind is turned back by the pass, once', async () => {
+    const issueId = await workingIssue()
+    const made = value(
+      await raise(issueId, {
+        summary: 'Verify the deploy',
+        cmd: "ssh mini 'make verify'",
+        need: 'place',
+        tried: 'make verify: exit 2, no socket',
+      }),
+    ).errand
+    await db.sql`UPDATE factory.errands SET exchange = NULL, need = 'approval' WHERE id = ${made.id}`
+    expect(value(await turnBackRunItself(deps, made.id))).toBe(true)
+    expect(value(await turnBackRunItself(deps, made.id))).toBe(false)
+    expect(value(await showErrand(deps, made.id)).doneNote).toContain('run it yourself on the mini')
+  })
+
+  test('a request he handed back wakes the Queue Manager until somebody returns it', async () => {
+    const made = value(
+      await requestErrand(deps, {
+        raw: { source: 'ask-human', text: 'Plug in the drive', need: 'hands', key: 'drive' },
+      }),
+    ).errand
+    await handBack(made.id)
+    const later = new Date(clock.now().getTime() + 31 * 60_000)
+    expect(await readHandedBack(db.sql, clock.now())).toEqual([])
+    expect(await readHandedBack(db.sql, later)).toEqual([made.id])
+    value(await returnErrand(deps, { errandId: made.id, returner: { kind: 'asker', key: 'drive' }, tried: 'no hands' }))
+    expect(await readHandedBack(db.sql, later)).toEqual([])
   })
 })

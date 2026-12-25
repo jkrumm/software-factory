@@ -804,6 +804,29 @@ export const ErrandTurnBackBody = z
   .object({ note: z.string().trim().min(1).max(2000) })
   .meta({ id: 'ErrandTurnBackBody' })
 
+/**
+ * A handed-back or answered Errand returned as the same matter: exactly one of `tried` and `say`. The other fields are
+ * new ones for the returned Errand; what is left out stays as it was.
+ */
+export const ErrandReturnBody = z
+  .object({
+    /** what was run and what it said: he reads it as "I tried: ..." */
+    tried: z.string().trim().min(1).max(2000).optional(),
+    /** words of the caller's own, an answer to his question say */
+    say: z.string().trim().min(1).max(2000).optional(),
+    /** the lead's Issue (the CLI fills it in a lead session) */
+    issue: z.string().min(1).max(64).optional().meta(ISSUE_ID_META),
+    /** a request's asker names its request key */
+    key: z.string().min(1).max(80).optional(),
+    summary: z.string().trim().min(1).max(200).optional(),
+    detail: z.string().trim().min(1).max(4000).optional(),
+    cmd: z.string().trim().min(1).max(2000).optional(),
+    host: z.enum(['macbook', 'iphone', 'portal', 'any']).optional(),
+    doneWhen: z.string().trim().min(1).max(2000).optional(),
+    need: z.enum(['secret', 'hands', 'place']).optional(),
+  })
+  .meta({ id: 'ErrandReturnBody' })
+
 export const ERRAND_HOSTS = ['macbook', 'iphone', 'portal', 'any'] as const
 /**
  * What an Errand needs from the owner. `secret`: the work account's 1Password, a biometric, the mini's sudo password (a MacBook dialog).
@@ -842,6 +865,8 @@ export const ErrandRequestBody = z
     about: z.string().max(200).optional(),
     /** the one thing it is about, `<kind>:<id>`, as on a lead's raise */
     thing: z.string().max(200).optional(),
+    /** what was run before asking: a command for the mini reaches him only with it quoted */
+    tried: z.string().max(2000).optional(),
     /** where the hands must be; read from the text when absent */
     where: z.enum(ERRAND_HOSTS).optional(),
     /** who asks, a short name (`ask-human`) */
@@ -860,6 +885,9 @@ export const ErrandRequestBody = z
     ...CardInput,
   })
   .meta({ id: 'ErrandRequestBody' })
+
+/** One thing said about an Errand that went back and forth: who, when, and the words. */
+export const ErrandExchange = z.array(z.object({ who: z.string(), at: iso, words: z.string() }))
 
 export const ErrandView = z
   .object({
@@ -891,6 +919,10 @@ export const ErrandView = z
     approvalRelayedBy: z.enum(['orchestrator', 'away']).optional(),
     expiresAt: iso.nullable(),
     requestKey: z.string().nullable(),
+    /** the closed Errand this one returns; absent for any other */
+    returns: z.string().optional(),
+    /** what was said on the way, oldest first, at most six; absent when nothing was */
+    exchange: ErrandExchange.optional(),
     /** the one thing it is about, `<kind>:<id>`; null when none is named */
     thing: z.string().nullable(),
     /** how it ended and who ended it; null while open */
