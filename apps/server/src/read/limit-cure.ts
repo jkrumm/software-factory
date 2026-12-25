@@ -75,12 +75,13 @@ export async function readCureIssues(sql: SQL, ids: readonly IssueId[], shippedS
   if (ids.length === 0) return []
   return boundedRead(sql, TIMEOUT_MS, async (tx) => {
     const rows: unknown[] = await tx`
-      SELECT i.id, i.repo, i.title, i.state, i.closed_at, q.at AS next_at, q.auto AS next_auto,
-        (SELECT max(e.at) FROM factory.issue_events e
-          WHERE e.issue_id = i.id AND e.kind = 'shipped' AND e.result = 'applied') AS shipped_at
-      FROM factory.issues i LEFT JOIN factory.queue_next q ON q.issue_id = i.id AND q.ended_at IS NULL
+      SELECT i.id, i.repo, i.title, i.state, i.closed_at, q.at AS next_at, q.auto AS next_auto, s.at AS shipped_at
+      FROM factory.issues i
+      LEFT JOIN factory.queue_next q ON q.issue_id = i.id AND q.ended_at IS NULL
+      CROSS JOIN LATERAL (SELECT max(e.at) AS at FROM factory.issue_events e
+        WHERE e.issue_id = i.id AND e.kind = 'shipped' AND e.result = 'applied') s
       WHERE i.id IN ${tx(ids)}
-        AND (i.state <> 'closed' OR (i.outcome IN ('done', 'healed') AND i.closed_at > ${shippedSince}))`
+        AND (i.state <> 'closed' OR (i.outcome IN ('done', 'healed') AND coalesce(s.at, i.closed_at) > ${shippedSince}))`
     return z.array(IssueRow).parse(rows)
   })
 }

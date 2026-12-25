@@ -18,6 +18,8 @@ const JUDGED_STALE_MS = 5 * HOUR_MS
 /** What a finding of the throughput loop cures, read from its figure; null: nothing. */
 export function findingCure(kpi: string, subject: string): CureLimit | null {
   const of = (kind: CureLimit['kind']): CureLimit => ({ kind, project: null })
+  // the review's questions to the owner are filed under the figure they ask about, and repair nothing (`itemSubject`)
+  if (subject.startsWith('revert-ask:') || subject.startsWith('mute-finder:')) return null
   switch (kpi) {
     case 'queued_minutes':
       return subject === 'memory' ? of('memory') : subject === 'account' ? of('accounts') : null

@@ -94,6 +94,8 @@ test('what a finding cures is read from its figure', () => {
   for (const kpi of ['step_peak_mib', 'process_growth_mib', 'tenant_class_mib', 'tenant_growth_mib'])
     expect(findingCure(kpi, '*')?.kind).toBe('memory')
   expect(findingCure('lost_minutes', 'x')).toBeNull()
+  expect(findingCure('kept_home_minutes', 'revert-ask:factory')).toBeNull()
+  expect(findingCure('step_peak_mib', 'mute-finder:check')).toBeNull()
 })
 
 test('the read names what is next, then built, then shipped, then waiting; the others are the open rest', () => {
