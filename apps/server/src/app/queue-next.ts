@@ -1,4 +1,4 @@
-import { LEAD_ACTIVE_ISSUE_STATES } from '@software-factory/contract'
+import { UNSTARTED_ISSUE_STATES } from '@software-factory/contract'
 import {
   NEXT_NOTICE_AT,
   type NextEnd,
@@ -29,8 +29,8 @@ const endedNow = (issue: IssueId, facts: NextFacts): NextEnd | null => {
     row?.project != null && facts.states.switches.get(row.project)?.paused === true && !facts.securityFixes.has(issue)
   return nextEndOf({
     open: row !== undefined,
-    // a waiting Issue has not started: admission ends the entry of one it starts
-    started: (LEAD_ACTIVE_ISSUE_STATES as readonly string[]).includes(row?.state ?? ''),
+    // `waiting` is entered from a lead's attempt, so it has started too: only settling and queued have not
+    started: row !== undefined && !(UNSTARTED_ISSUE_STATES as readonly string[]).includes(row.state),
     paused: productPaused || facts.planHolds.get(issue)?.status === 'paused',
   })
 }

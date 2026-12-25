@@ -97,6 +97,15 @@ describe('queue next', () => {
     expect(value(await queueNext(world.deps).list())).toHaveLength(1)
   })
 
+  test('an Issue a lead has started is refused, waiting or not', async () => {
+    const issue = (await sized('small')) as IssueId
+    value(await admissionPass(world.deps))
+    await world.send(issue, 'lead_started', 'lead_started', { attempt: 1, terminal: 't1' })
+    const until = '2027-01-01T00:00:00Z'
+    expect(await world.send(issue, 'deferred', 'deferred', { attempt: 1, until }, 'lead')).toBe('waiting')
+    expect((await queueNext(world.deps).add({ issue, why: 'x', by: 'owner' })).ok).toBe(false)
+  })
+
   test('a repeated call changes nothing, an undo ends the entry and its change reads taken back', async () => {
     const issue = (await sized('small')) as IssueId
     const next = queueNext(world.deps)
