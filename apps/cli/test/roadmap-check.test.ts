@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { RoadmapFront } from '@software-factory/contract/roadmap-file'
 import { run } from '../src/run.ts'
 
 let dir: string
@@ -80,5 +81,18 @@ describe('factory plan check: initiatives', () => {
     const { code, out } = await check({ 'a.md': initiative(HELD), 'b.md': initiative(HELD) })
     expect(code).toBe(0)
     expect(out).toContain('docs/roadmap/b.md:1:1: warning: plans.0: software-factory/demo is also in a.md')
+  })
+})
+
+describe('an initiative file', () => {
+  const plans = (count: number) => ({
+    name: 'The cleanup',
+    outcome: 'Every repo is read once',
+    plans: Array.from({ length: count }, (_, index) => `app/sweep-${index}`),
+  })
+
+  test('holds up to 200 plans', () => {
+    expect(RoadmapFront.safeParse(plans(200)).success).toBe(true)
+    expect(RoadmapFront.safeParse(plans(201)).success).toBe(false)
   })
 })

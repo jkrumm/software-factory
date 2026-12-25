@@ -400,7 +400,7 @@ is free text.
 | `name` | required; one to three words, at most 40 characters |
 | `outcome` | required; one sentence, at most 200 characters |
 | `window` | optional; `{from, to?}`, months like `'2027-03'`: a target, never a gate |
-| `plans` | required; 2 to 12 plans as `<project>/<plan>`, first to last, each once |
+| `plans` | required; 2 to 200 plans as `<project>/<plan>`, first to last, each once |
 
 ```markdown
 ---
@@ -411,6 +411,12 @@ plans:
   - basalt-ui/charts
 ---
 ```
+
+**A group of plans.** Pulse, the letter and `factory read plan-roadmap --format plain` show an initiative as one line that
+stands for its plans. It is over when every plan is over, else building when one is, waiting when one waits (for the owner
+if any of those does), proving, else later; a later group has no line. Its steps are the build rows of all its plans, and a
+plan nobody has written yet keeps it open and counts none. Once over it has one closing card from the cards of its plans
+and leaves the page 14 days after its last close.
 
 `factory plan check` on a plan folder reads every `*.md` of `docs/roadmap/`. The schema is
 `packages/contract/src/roadmap-file.ts`. The server's sync takes a file of at most 64 KiB, as a plan row file: a larger one

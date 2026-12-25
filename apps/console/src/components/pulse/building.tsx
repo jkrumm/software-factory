@@ -14,7 +14,7 @@ import { usePlanRoadmap } from '@/queries/roadmap'
 import { PlanDetailBody } from '@/components/pulse/plan-detail'
 
 const INFO = [
-  'Plans being built or waiting for you, in your order: build rows done of all, where each stands, estimated end, rows in work now. Others are under Done; paused plans are on neither.',
+  'A group of plans is one line that opens its plans. Plans being built or waiting for you, in your order: build rows done of all, where each stands, estimated end, rows in work now. Others are under Done; paused plans are on neither.',
   'Waiting for you: what is left needs a gate or question of yours. Answer it under Needs you and it moves on.',
 ]
 

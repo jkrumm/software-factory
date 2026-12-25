@@ -1,10 +1,12 @@
-import type {
-  PlanClosingCard,
-  PlanRoadmapDone,
-  PlanRoadmapEntry,
-  PlanRoadmapMark,
-  PlanRoadmapModel,
-  PlanNow,
+import {
+  type PlanClosingCard,
+  type PlanRoadmapDone,
+  type PlanRoadmapEntry,
+  type PlanRoadmapInitiative,
+  type PlanRoadmapMark,
+  type PlanRoadmapModel,
+  type PlanNow,
+  shownPlanGroups,
 } from '@software-factory/contract'
 import { format } from './format.ts'
 
@@ -109,21 +111,73 @@ export const BUILDING_STANDS = ['waiting', 'building'] as const
 export type BuildingStands = (typeof BUILDING_STANDS)[number]
 export const BUILDING_WORDS: Record<BuildingStands, string> = { waiting: 'Waiting for you', building: 'Building' }
 
-/** The plans a lead builds and the ones that wait for the owner, in the owner's order. */
+/** A group's line and its plans stand in one answer; no plan id holds a colon, so this tells its line from a plan's. */
+const GROUP_LINE = 'group:'
+const plansWords = (count: number): string => `${format.number(count)} plans`
+
+/** A group as a plan's line reads it: it is never paused and names no date of its own measurements. */
+const asEntry = (group: PlanRoadmapInitiative) => ({ phase: 'building' as const, now: group.now, proofDate: null })
+
+const groupsByPlan = (model: PlanRoadmapModel): ReadonlyMap<string, PlanRoadmapInitiative> =>
+  new Map(shownPlanGroups(model).flatMap((group) => group.plans.map((plan) => [plan.plan, group] as const)))
+
+type OpenLine = { entry: PlanRoadmapEntry } | { group: PlanRoadmapInitiative }
+
+/** Each open line of the two tables in the owner's order: a plan, or a group at the place of its first plan. */
+function openLines(model: PlanRoadmapModel): OpenLine[] {
+  const groups = groupsByPlan(model)
+  const drawn = new Set<string>()
+  return model.entries.flatMap((entry): OpenLine[] => {
+    const group = groups.get(entry.plan)
+    if (!group) return [{ entry }]
+    if (drawn.has(group.id) || group.now.state === 'over') return []
+    drawn.add(group.id)
+    return [{ group }]
+  })
+}
+
+const endsWords = (ends: readonly (number | null)[]): string => {
+  const known = ends.flatMap((at) => (at === null ? [] : [at]))
+  return known.length === 0 || known.length < ends.length ? 'No estimate' : dayWords(Math.max(...known))
+}
+
+/** The plans a lead builds and the ones that wait for the owner, in the owner's order; a group is one line. */
 export const buildingRows = (model: PlanRoadmapModel, now: number): BuildingRow[] =>
-  model.entries.filter(isBuilding).map((entry) => {
-    const at = endAt(entry, now)
-    return {
-      plan: entry.plan,
-      name: entry.name,
-      product: entry.product,
-      outcome: entry.outcome,
-      built: entry.built,
-      total: entry.buildTotal,
-      atWork: entry.rows.inWork,
-      ends: at === null ? 'No estimate' : dayWords(at),
-      stands: planState(entry) === 'waiting' ? 'waiting' : 'building',
+  openLines(model).flatMap((line): BuildingRow[] => {
+    if ('entry' in line) {
+      const { entry } = line
+      if (!isBuilding(entry)) return []
+      return [
+        {
+          plan: entry.plan,
+          name: entry.name,
+          product: entry.product,
+          outcome: entry.outcome,
+          built: entry.built,
+          total: entry.buildTotal,
+          atWork: entry.rows.inWork,
+          ends: endsWords([endAt(entry, now)]),
+          stands: planState(entry) === 'waiting' ? 'waiting' : 'building',
+        },
+      ]
     }
+    const { group } = line
+    if (!isBuilding(asEntry(group))) return []
+    const members = new Set(group.plans.map((plan) => plan.plan))
+    const entries = model.entries.filter((entry) => members.has(entry.plan))
+    return [
+      {
+        plan: `${GROUP_LINE}${group.id}`,
+        name: group.name,
+        product: plansWords(group.plans.length),
+        outcome: group.outcome,
+        built: group.built,
+        total: group.total,
+        atWork: entries.reduce((sum, entry) => sum + entry.rows.inWork, 0),
+        ends: endsWords(entries.filter(isBuilding).map((entry) => endAt(entry, now))),
+        stands: planState(asEntry(group)) === 'waiting' ? 'waiting' : 'building',
+      },
+    ]
   })
 
 /** One plan the Done table draws. */
@@ -142,61 +196,110 @@ export interface DoneRow {
 }
 
 /**
- * The plans that are over, prove or wait for something other than the owner: the plans that finished lately, the latest
- * first, then the open ones by their nearest date.
+ * The plans and groups that are over, prove or wait for something other than the owner: those that finished lately, the
+ * latest first, then the open ones by their nearest date.
  */
 export function doneRows(model: PlanRoadmapModel): DoneRow[] {
-  const open = model.entries
-    .filter((entry) => planState(entry) !== 'later' && !isBuilding(entry))
-    .map((entry): DoneRow => ({
-      plan: entry.plan,
-      name: entry.name,
-      product: entry.product,
-      outcome: entry.outcome,
-      standing: planState(entry),
-      built: entry.built,
-      total: entry.buildTotal,
-      at: untilOf(entry),
-      when: stateLine(entry),
-    }))
+  const open = openLines(model)
+    .flatMap((line): DoneRow[] => {
+      const one = 'entry' in line ? line.entry : asEntry(line.group)
+      if (planState(one) === 'later' || isBuilding(one)) return []
+      const named =
+        'entry' in line
+          ? {
+              plan: line.entry.plan,
+              name: line.entry.name,
+              product: line.entry.product,
+              outcome: line.entry.outcome,
+              built: line.entry.built,
+              total: line.entry.buildTotal,
+            }
+          : {
+              plan: `${GROUP_LINE}${line.group.id}`,
+              name: line.group.name,
+              product: plansWords(line.group.plans.length),
+              outcome: line.group.outcome,
+              built: line.group.built,
+              total: line.group.total,
+            }
+      return [{ ...named, standing: planState(one), at: untilOf(one), when: stateLine(one) }]
+    })
     .sort((a, b) => (a.at ?? Number.POSITIVE_INFINITY) - (b.at ?? Number.POSITIVE_INFINITY))
-  const finished = model.recent.map((one): DoneRow => {
-    const at = Date.parse(one.at)
-    return {
-      plan: one.plan,
-      name: one.name,
-      product: one.product,
-      outcome: one.outcome,
-      standing: 'over',
-      built: one.shipped,
-      total: one.shipped,
-      at,
-      when: `on ${dayWords(at)}`,
-    }
-  })
+  const grouped = groupsByPlan(model)
+  const over = (at: number) => ({ standing: 'over' as const, at, when: `on ${dayWords(at)}` })
+  const finished = [
+    ...model.recent
+      .filter((one) => !grouped.has(one.plan))
+      .map((one): DoneRow => ({
+        plan: one.plan,
+        name: one.name,
+        product: one.product,
+        outcome: one.outcome,
+        built: one.shipped,
+        total: one.shipped,
+        ...over(Date.parse(one.at)),
+      })),
+    ...shownPlanGroups(model).flatMap((group): DoneRow[] =>
+      group.now.state === 'over' && group.overAt !== null
+        ? [
+            {
+              plan: `${GROUP_LINE}${group.id}`,
+              name: group.name,
+              product: plansWords(group.plans.length),
+              outcome: group.outcome,
+              built: group.built,
+              total: group.total,
+              ...over(Date.parse(group.overAt)),
+            },
+          ]
+        : [],
+    ),
+  ].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
   return [...finished, ...open]
+}
+
+/** The open plans that stand on Done, themselves or in their group's line: a count of plans, not of lines. */
+export function openOnDone(model: PlanRoadmapModel): number {
+  const groups = groupsByPlan(model)
+  return model.entries.filter((entry) => {
+    if (planState(entry) === 'later') return false
+    const group = groups.get(entry.plan)
+    return !isBuilding(group ? asEntry(group) : entry)
+  }).length
 }
 
 /** The plans the owner paused: on neither table, counted under Building. */
 export const pausedCount = (model: PlanRoadmapModel): number =>
   model.entries.filter((entry) => entry.phase === 'paused').length
 
-/** What the plan panel opens: a plan with open rows, one that finished lately, or none of them. */
-export type PlanDetail = { kind: 'open'; entry: PlanRoadmapEntry } | { kind: 'done'; done: PlanRoadmapDone } | null
+/** What the plan panel opens: a plan with open rows, one that finished lately, a group, or none of them. */
+export type PlanDetail =
+  | { kind: 'open'; entry: PlanRoadmapEntry }
+  | { kind: 'done'; done: PlanRoadmapDone }
+  | { kind: 'group'; group: PlanRoadmapInitiative }
+  | null
 
 export function planDetailOf(model: PlanRoadmapModel, plan: string): PlanDetail {
+  if (plan.startsWith(GROUP_LINE)) {
+    const group = shownPlanGroups(model).find((one) => `${GROUP_LINE}${one.id}` === plan)
+    return group ? { kind: 'group', group } : null
+  }
   const entry = model.entries.find((one) => one.plan === plan)
   if (entry) return { kind: 'open', entry }
   const done = model.recent.find((one) => one.plan === plan)
   return done ? { kind: 'done', done } : null
 }
 
-/** The plan's name for a row id, for the panel's title before its body reads. */
+/** The plan's or group's name for a row id, for the panel's title before its body reads. */
 export const planNameOf = (model: PlanRoadmapModel | undefined, plan: string): string => {
   const found = model ? planDetailOf(model, plan) : null
   if (!found) return plan
+  if (found.kind === 'group') return found.group.name
   return found.kind === 'open' ? found.entry.name : found.done.name
 }
+
+/** Where a group stands, in the words of a plan's line. */
+export const groupStandsWords = (group: PlanRoadmapInitiative): string => standsWords(asEntry(group))
 
 /** One stored figure in words: "Lead time: 4 h before, target 1 h, now 50 min, met". */
 export function figureLine(one: PlanClosingCard['figures'][number]): string {

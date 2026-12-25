@@ -67,6 +67,11 @@ it ends by the estimate of the work left (or No estimate), and the rows in work 
 (docs/language.md "Plan state"). A plan with no `name:` shows its title when short, else the title's first clause, else its
 folder. The footer counts the rows in work and the plans he paused, which are on neither table.
 
+A group of plans (an initiative, docs/plan.md "An initiative") is one line in the table its state belongs to, here and on
+Done, and its plans stand nowhere else on the page: its name over the number of its plans, Built as its steps (build rows,
+finished plans included) done of all, and the state the server derives from its plans. A later group has no line, so its
+plans stand as themselves. The footers still count plans.
+
 ## Done
 
 A `DataTable` of the plans that are not being built: first the plans whose last row closed in the last 14 days (a joined
@@ -81,7 +86,9 @@ A row of Building or Done opens the plan beside the page (the table's detail doo
 under it: the outcome, the rows as one parts meter (done, in work, not started, held) with its key, the facts (product,
 standing, build rows, the end or proof date, the projects it builds), the rows shipped per day over 14 days, the chunks
 with their progress, the dates and gates ahead, and a link to every row of the plan. A finished plan shows when it finished
-and the Issues it shipped.
+and the Issues it shipped. A group's line opens its plans, each with its state and steps and a link to its rows; once the
+group is over it opens one card: the verdict over all of them, only the plans that are missed, unclear or leave something
+for him, and the others counted. An over group leaves the page 14 days after its last close.
 
 ## Needs you
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type PlanStateRow, planStateOf } from '../../src/kernel/plan-state.ts'
+import { type GroupPlanState, groupStateOf, type PlanStateRow, planStateOf } from '../../src/kernel/plan-state.ts'
 
 const now = new Date('2026-12-24T12:00:00Z')
 const row = (over: Partial<PlanStateRow> = {}): PlanStateRow => ({
@@ -53,5 +53,48 @@ describe('planStateOf', () => {
   test('a sentence is cut to 160 characters', () => {
     const rows = [row({ holder: 'stopped', why: 'x'.repeat(300) })]
     expect(planStateOf({ now, parked: null, rows }).sentence).toHaveLength(160)
+  })
+})
+
+describe('groupStateOf', () => {
+  const plan = (state: GroupPlanState['state'], over: Partial<GroupPlanState> = {}): GroupPlanState => ({
+    state,
+    holder: null,
+    since: null,
+    until: null,
+    built: 1,
+    total: 2,
+    at: null,
+    ...over,
+  })
+
+  test('one building plan makes the group building, and the sentence counts steps and plans', () => {
+    const plans = [plan('over', { built: 2 }), plan('building'), plan('waiting', { holder: 'you' })]
+    expect(groupStateOf(plans)).toMatchObject({
+      state: 'building',
+      holder: null,
+      sentence: '4 of 6 steps, 1 of 3 plans over.',
+    })
+  })
+
+  test('over when every plan is over, since the last close; a plan nobody wrote keeps it open', () => {
+    const plans = [
+      plan('over', { at: new Date('2026-12-01T00:00:00Z') }),
+      plan('over', { at: new Date('2026-12-20T00:00:00Z') }),
+    ]
+    expect(groupStateOf(plans)).toMatchObject({ state: 'over', since: '2026-12-20T00:00:00.000Z' })
+    expect(groupStateOf([...plans, plan('later', { built: 0, total: 0 })])).toMatchObject({ state: 'later' })
+    expect(groupStateOf([])).toMatchObject({ state: 'later' })
+  })
+
+  test('waiting before proving, for the owner if any of its plans is, else the first holder', () => {
+    const proving = plan('proving', { until: new Date('2027-01-02T00:00:00Z') })
+    const date = plan('waiting', { holder: 'date' })
+    expect(groupStateOf([proving, date, plan('waiting', { holder: 'release' })])).toMatchObject({
+      state: 'waiting',
+      holder: 'release',
+    })
+    expect(groupStateOf([date, plan('waiting', { holder: 'you' })])).toMatchObject({ holder: 'you' })
+    expect(groupStateOf([proving, plan('over')])).toMatchObject({ state: 'proving', until: '2027-01-02T00:00:00.000Z' })
   })
 })

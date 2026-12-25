@@ -177,12 +177,50 @@ describe('letterOf', () => {
       { name: 'Ended', now: now('over'), at: ago(20).toISOString(), card: { verdict: 'missed' } },
       { name: 'Old', now: now('over'), at: ago(30).toISOString(), card: { verdict: 'met' } },
     ] as Model['recent']
-    expect(letterPlansOf({ entries, recent }, ago(24))).toEqual([
+    expect(letterPlansOf({ at: ago(0).toISOString(), initiatives: [], entries, recent }, ago(24))).toEqual([
       plan('Agents'),
       proving('Lean', new Date('2026-12-28T12:00:00.000Z')),
       { name: 'Asks', state: 'waiting_on_you' },
       { name: 'Ended', state: 'over', verdict: 'missed' },
     ])
+  })
+})
+
+describe('letterPlansOf: groups', () => {
+  const now = (state: string, holder: string | null = null) => ({ state, holder, until: null })
+  const group = (over: Record<string, unknown>) => ({
+    name: 'The cleanup',
+    built: 287,
+    total: 718,
+    overAt: null,
+    card: null,
+    plans: [{ plan: 'app/a' }, { plan: 'app/b' }],
+    ...over,
+  })
+  const model = (initiatives: unknown[]): Model =>
+    ({
+      at: ago(0).toISOString(),
+      initiatives,
+      entries: [
+        { plan: 'app/a', name: 'A', built: 1, buildTotal: 2, now: now('building') },
+        { plan: 'app/alone', name: 'Alone', built: 1, buildTotal: 2, now: now('building') },
+      ],
+      recent: [{ plan: 'app/b', name: 'B', now: now('over'), at: ago(12).toISOString(), card: { verdict: 'met' } }],
+    }) as unknown as Model
+
+  test('a group gives its line and none of its plans', () => {
+    expect(letterPlansOf(model([group({ now: now('building') })]), ago(24))).toEqual([
+      plan('Alone', { built: 1, buildTotal: 2 }),
+      plan('The cleanup', { built: 287, buildTotal: 718 }),
+    ])
+  })
+
+  test('a group over since the letter before is named once, with the verdict of its card', () => {
+    const over = group({ now: now('over'), overAt: ago(12).toISOString(), card: { verdict: 'missed' } })
+    expect(letterPlansOf(model([over]), ago(24)).slice(1)).toEqual([
+      { name: 'The cleanup', state: 'over', verdict: 'missed' },
+    ])
+    expect(letterPlansOf(model([over]), ago(6))).toHaveLength(1)
   })
 })
 
@@ -243,7 +281,8 @@ describe('letterPass', () => {
     ] as Model['recent']
     const at = (day: number): LetterDeps => ({
       ...deps(new Date(2026, 11, day, 7, 30), sent),
-      plans: async (_, since) => letterPlansOf({ entries: [], recent }, since),
+      plans: async (_, since) =>
+        letterPlansOf({ at: ago(0).toISOString(), initiatives: [], entries: [], recent }, since),
     })
     await letterPass(at(7))
     await letterPass(at(8))

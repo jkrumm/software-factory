@@ -3,12 +3,12 @@ import { shotState } from 'basalt-ui/data'
 import { col, DataTable, useDataTable } from 'basalt-ui/table'
 import { PLAN_NOW_STATES, PLAN_ROADMAP_DAYS } from '@software-factory/contract'
 import { format } from '@/lib/format'
-import { type DoneRow, doneRows, PLAN_WORDS, planNameOf } from '@/lib/plan-roadmap'
+import { type DoneRow, doneRows, openOnDone, PLAN_WORDS, planNameOf } from '@/lib/plan-roadmap'
 import { usePlanRoadmap } from '@/queries/roadmap'
 import { PlanDetailBody } from '@/components/pulse/plan-detail'
 
 const INFO = [
-  `Plans not being built: first those finished in the last ${PLAN_ROADMAP_DAYS} days, latest first, then those proving or waiting, nearest date first. A plan that waits for you is under Building.`,
+  `A group of plans is one line that opens its plans. Plans not being built: first those finished in the last ${PLAN_ROADMAP_DAYS} days, latest first, then those proving or waiting, nearest date first. A plan that waits for you is under Building.`,
   'Proving: built, its measurements wait for their date. Waiting: what is left waits for another plan, a release, a pull request, a date or a held row. Over: every row is closed.',
 ]
 
@@ -78,7 +78,7 @@ export function Done({ now }: { now: number }) {
           model && rows
             ? ([
                 { label: `Finished in ${PLAN_ROADMAP_DAYS} days`, value: format.number(model.recent.length) },
-                { label: 'Still open', value: format.number(rows.length - model.recent.length) },
+                { label: 'Still open', value: format.number(openOnDone(model)) },
               ] as const)
             : undefined
         }

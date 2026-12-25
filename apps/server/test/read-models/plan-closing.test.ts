@@ -177,6 +177,33 @@ describe('the closing card of a finished plan', () => {
     })
   })
 
+  test('a group over has one card: a plan that left recent still gives its verdict, and only those to look at are named', async () => {
+    const { sql } = db
+    await seedPlan('app', 'group-old', [{ key: 'go-one-apply', outcome: 'cancelled' }])
+    await seedPlan('app', 'group-new', [{ key: 'gn-one-build' }])
+    await sql`UPDATE factory.issue_events SET at = ${new Date(NOW.getTime() - 20 * 86_400_000)}
+      WHERE issue_id IN (SELECT id FROM factory.issues WHERE plan = 'app/group-old')`
+    await sql`INSERT INTO factory.initiatives (id, project, slug, name, outcome, "window", plans, blob, commit, synced_at)
+      VALUES ('app/both', 'app', 'both', 'Both', 'Both built', NULL, ARRAY['app/group-old', 'app/group-new'], 'b', 'c', ${NOW})`
+    const response = await app.handle(
+      new Request('http://localhost/v1/plan-roadmap', { headers: { authorization: `Bearer ${TOKEN}` } }),
+    )
+    const model = PlanRoadmapModel.parse(await response.json())
+    expect(model.recent.map((one) => one.plan)).not.toContain('app/group-old')
+    expect(model.recent.find((one) => one.plan === 'app/group-new')?.initiative).toBe('app/both')
+    expect(model.initiatives).toMatchObject([
+      {
+        now: { state: 'over' },
+        overAt: NOW.toISOString(),
+        over: 2,
+        built: 1,
+        total: 1,
+        card: { verdict: 'missed', rest: 1, plans: [{ plan: 'app/group-old', card: { verdict: 'missed' } }] },
+      },
+    ])
+    await sql`DELETE FROM factory.initiatives`
+  })
+
   test('a work repo’s plan has no card', async () => {
     await seedPlan('secret', 'hidden', [{ key: 'hd-one-x' }])
     expect(JSON.stringify(await read())).not.toMatch(/secret|hidden|hd-one/)

@@ -204,6 +204,8 @@ export const PlanRoadmapDone = z.strictObject({
   /** as on an entry */
   documents: z.array(PlanDocument),
   documentCount: z.number().int().min(0),
+  /** the id of the initiative that names the plan; null when none does */
+  initiative: z.string().nullable(),
 })
 export type PlanRoadmapDone = z.infer<typeof PlanRoadmapDone>
 
@@ -236,15 +238,48 @@ export const PlanRoadmapLater = z.strictObject({
 })
 export type PlanRoadmapLater = z.infer<typeof PlanRoadmapLater>
 
-/** An initiative (`docs/roadmap/<slug>.md`): the ordered plans toward one outcome, each with its phase. */
+/** What the plans of a group came to, from the card of each. */
+export const PlanGroupCard = z.strictObject({
+  /** missed if one plan is missed, else unclear if one is, else met */
+  verdict: z.enum(['met', 'missed', 'unclear']),
+  /** only the plans that are missed or unclear or leave something for him */
+  plans: z.array(z.strictObject({ plan: z.string(), name: z.string(), card: PlanClosingCard })),
+  /** the other plans, counted */
+  rest: z.number().int().min(0),
+})
+export type PlanGroupCard = z.infer<typeof PlanGroupCard>
+
+/**
+ * An initiative (`docs/roadmap/<slug>.md`), a group of plans toward one outcome: where it stands as one, from the states
+ * of its plans (`kernel/plan-state.ts`), and each plan. `built` and `total` count build rows, finished plans included
+ * however long ago they finished.
+ */
 export const PlanRoadmapInitiative = z.strictObject({
   /** `<project>/<slug>` */
   id: z.string(),
   name: z.string(),
   outcome: z.string(),
   window: PlanRoadmapWindow.nullable(),
+  now: PlanNow,
+  built: z.number().int().min(0),
+  total: z.number().int().min(0),
+  /** how many of its plans are over */
+  over: z.number().int().min(0),
+  /** once it is over, the last close among its plans; else null, and null where none is known */
+  overAt: z.string().nullable().describe('an ISO timestamp'),
+  /** once it is over and still on the page; else null */
+  card: PlanGroupCard.nullable(),
   /** first to last; a work project's plan is left out */
-  plans: z.array(z.strictObject({ plan: z.string(), name: z.string(), phase: z.enum(PLAN_ROADMAP_PHASES) })),
+  plans: z.array(
+    z.strictObject({
+      plan: z.string(),
+      name: z.string(),
+      phase: z.enum(PLAN_ROADMAP_PHASES),
+      state: z.enum(PLAN_NOW_STATES),
+      built: z.number().int().min(0),
+      total: z.number().int().min(0),
+    }),
+  ),
 })
 export type PlanRoadmapInitiative = z.infer<typeof PlanRoadmapInitiative>
 
@@ -286,3 +321,19 @@ export const PlanRoadmapModel = z
   })
   .meta({ id: 'PlanRoadmapModel' })
 export type PlanRoadmapModel = z.infer<typeof PlanRoadmapModel>
+
+/**
+ * The groups that have a line of their own, whose plans then stand nowhere else: not a later one, and one that is over
+ * only for PLAN_ROADMAP_DAYS days after its date. The `now?.` is for an answer a page kept from before groups had a state.
+ */
+export const shownPlanGroups = (model: Pick<PlanRoadmapModel, 'at' | 'initiatives'>): PlanRoadmapInitiative[] => {
+  const since = Date.parse(model.at) - PLAN_ROADMAP_DAYS * 86_400_000
+  return model.initiatives.filter(({ now, overAt }) => {
+    if (!now || now.state === 'later') return false
+    return now.state !== 'over' || (overAt !== null && Date.parse(overAt) >= since)
+  })
+}
+
+/** The plans that stand in the line of a shown group. */
+export const groupedPlans = (model: Pick<PlanRoadmapModel, 'at' | 'initiatives'>): ReadonlySet<string> =>
+  new Set(shownPlanGroups(model).flatMap((one) => one.plans.map((plan) => plan.plan)))

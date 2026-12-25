@@ -442,7 +442,7 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
   (`plans.parse_error` for a `plan.md`) and is read again at each sync, so a newer release can take it, a deleted open row file stays with `open` false (a deleted done one is removed), and a key that is also in `docs/plan.yaml` is the project's plan
   error. The planning pass, the plan views, `read chain` and `read project-index` read these rows beside `planning_projects.plan` as legacy rows (`servedFolderRows`, `packages/contract/src/plan-folder.ts`), and `planning_projects.plan` stays until the contract migration.
   The same sync keeps `factory.initiatives`, one row per `docs/roadmap/<slug>.md` of a project (`domains/planning/initiatives.ts`, id
-  `<project>/<slug>`): a broken file keeps its last fields under a `parse_error`, a deleted one is removed. Nothing reads it yet.
+  `<project>/<slug>`): a broken file keeps its last fields under a `parse_error`, a deleted one is removed. `read plan-roadmap` answers each as one group (`read/plan-group.ts`): its state and steps from its plans, and one closing card once over.
 - **The slate** (`domains/planning/slate.ts`, `app/planning-slate.ts`): `factory plan rank|pause|resume|close <project>/<plan> --reason`
   (owner and orchestrator; `factory plan shelve` is no slate verb: it writes `plan.md`'s `later` block offline) appends to `plan_events` under the capacity lock, nothing when the plan stands so already; status and
   rank are the fold. A queued Issue of a paused, shelved or later plan is no candidate (reasons `plan_paused`, `plan_shelved`, `plan_later`) and a

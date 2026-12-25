@@ -12,7 +12,10 @@ import { shortNameOf } from './short-name.ts'
 /** A later plan before the roadmap places it in an initiative. */
 export type LaterPlanFacts = Omit<PlanRoadmapLater, 'initiative'>
 /** A stored initiative that parsed at least once: its plans as refs. */
-export type InitiativeFacts = Omit<PlanRoadmapInitiative, 'plans'> & { project: string; plans: readonly string[] }
+export type InitiativeFacts = Pick<PlanRoadmapInitiative, 'id' | 'name' | 'outcome' | 'window'> & {
+  project: string
+  plans: readonly string[]
+}
 
 const windowOf = (value: unknown): PlanRoadmapWindow | null => {
   const parsed = LaterWindow.safeParse(value)

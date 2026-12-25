@@ -4,6 +4,7 @@ import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
 import { letterPlansOf } from '../../src/app/loops/letter.ts'
 import { planOver } from '../../src/kernel/plan-state.ts'
+import { groupOf } from '../../src/read/plan-group.ts'
 import {
   type GateFact,
   type PlanRoadmapFacts,
@@ -486,6 +487,34 @@ describe('planRoadmapOf: state words', () => {
   })
 })
 
+describe('groupOf', () => {
+  const card = (verdict: 'met' | 'missed') => ({ verdict, figures: [], notReached: [], elsewhere: [], left: [] })
+
+  test('one missed among 79 makes the card missed, lists that one and counts the rest', () => {
+    const plans = Array.from({ length: 79 }, (_, index) => ({
+      plan: `app/s${index}`,
+      name: `S${index}`,
+      phase: 'done' as const,
+    }))
+    const members = new Map(
+      plans.map((plan, index) => [
+        plan.plan,
+        {
+          counts: { built: 1, total: 1, at: NOW, open: false },
+          closed: false,
+          card: card(index === 40 ? 'missed' : 'met'),
+        },
+      ]),
+    )
+    const group = groupOf(
+      { id: 'app/sweep', name: 'Sweep', outcome: 'It is clean', window: null },
+      { plans, entries: new Map(), members },
+    )
+    expect(group).toMatchObject({ over: 79, built: 79, total: 79, now: { state: 'over' } })
+    expect(group.card).toMatchObject({ verdict: 'missed', rest: 78, plans: [{ plan: 'app/s40' }] })
+  })
+})
+
 describe('GET /v1/plan-roadmap', () => {
   let db: TestCluster
   let app: ReturnType<typeof createApp>
@@ -613,16 +642,18 @@ describe('GET /v1/plan-roadmap', () => {
     expect(model.recent.map((plan) => plan.plan)).not.toContain('app/next-year')
     // the drafted rows of the later plan are planned nowhere: only the two rows of app/tables are
     expect(model.planned.reduce((sum, one) => sum + one.rows, 0)).toBeLessThanOrEqual(3)
-    expect(model.initiatives).toEqual([
+    expect(model.initiatives).toMatchObject([
       {
         id: 'app/growth',
         name: 'Growth',
         outcome: 'It grows',
         window: null,
+        card: null,
+        overAt: null,
         plans: [
           { plan: 'app/tables', name: 'Tables', phase: model.entries[0]?.phase ?? 'done' },
-          { plan: 'app/next-year', name: 'Next year', phase: 'later' },
-          { plan: 'app/unwritten', name: 'unwritten', phase: 'later' },
+          { plan: 'app/next-year', name: 'Next year', phase: 'later', state: 'later', total: 2 },
+          { plan: 'app/unwritten', name: 'unwritten', phase: 'later', state: 'later', total: 0 },
         ],
       },
     ])
@@ -630,6 +661,37 @@ describe('GET /v1/plan-roadmap', () => {
     await sql`DELETE FROM factory.initiatives`
     await sql`DELETE FROM factory.plan_rows WHERE plan = 'next-year'`
     await sql`DELETE FROM factory.plans WHERE id = 'app/next-year'`
+  })
+
+  test('a plan of a running group that finished long ago still counts its rows, and a work project’s group stays off', async () => {
+    const { sql } = db
+    const finished = new Date(NOW.getTime() - 20 * 86_400_000)
+    await sql`INSERT INTO factory.plans (id, project, plan, product, title, blob, commit, synced_at)
+      VALUES ('app/early', 'app', 'early', 'app', 'Early', 'b', 'c', ${NOW})`
+    await sql`INSERT INTO factory.issues (id, repo, state, outcome, plan, version)
+      VALUES ('issue_8001', 'app', 'closed', 'done', 'app/early', 2)`
+    await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+      VALUES ('ev_8001', 'issue_8001', 'k_8001', 'closed', '{}'::jsonb, 'factory', ${finished}, 'applied', 2, 'working', 'closed')`
+    await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at) VALUES
+      ('app', 'ea-one-build', 'early', 'docs/plan/early/done/ea-one-build.yaml', false, 'b', 'c',
+        '{"title": "Build", "issue": 8001}'::jsonb, '{}'::jsonb, ${NOW})`
+    await sql`INSERT INTO factory.initiatives (id, project, slug, name, outcome, "window", plans, blob, commit, synced_at) VALUES
+      ('app/sweep', 'app', 'sweep', 'Sweep', 'It is clean', NULL, ARRAY['app/early', 'app/tables'], 'b', 'c', ${NOW}),
+      ('secret/work', 'secret', 'work', 'Work', 'Hidden', NULL, ARRAY['secret/hidden', 'secret/other'], 'b', 'c', ${NOW})`
+    const model = PlanRoadmapModel.parse(await (await get(TOKENS.owner)).json())
+    expect(model.recent.map((plan) => plan.plan)).not.toContain('app/early')
+    expect(model.initiatives.map((one) => one.id)).toEqual(['app/sweep'])
+    const [group] = model.initiatives
+    expect(group?.plans[0]).toMatchObject({ plan: 'app/early', state: 'over', built: 1, total: 1 })
+    expect(group?.built).toBe((group?.plans[0]?.built ?? 0) + (group?.plans[1]?.built ?? 0))
+    expect(group?.total).toBe((group?.plans[0]?.total ?? 0) + (group?.plans[1]?.total ?? 0))
+    expect(group?.over).toBe(1)
+    expect(model.entries.map((entry) => entry.initiative)).toEqual(['app/sweep'])
+    await sql`DELETE FROM factory.initiatives`
+    await sql`DELETE FROM factory.plan_rows WHERE plan = 'early'`
+    await sql`DELETE FROM factory.plans WHERE id = 'app/early'`
+    await sql`DELETE FROM factory.issue_events WHERE issue_id = 'issue_8001'`
+    await sql`DELETE FROM factory.issues WHERE id = 'issue_8001'`
   })
 
   test('recent lists the active plans with no open row whose last Issue closed within 14 days', async () => {
@@ -662,6 +724,7 @@ describe('GET /v1/plan-roadmap', () => {
         at: days(3).toISOString(),
         documents: [],
         documentCount: 0,
+        initiative: null,
       },
     ])
     await done('app/parked', 'issue_9003', days(2), 'shelved')
