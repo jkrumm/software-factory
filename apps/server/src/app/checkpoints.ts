@@ -1,4 +1,5 @@
 import { placeFiled } from './document-plans.ts'
+import { carryRest, type LaterStore } from './matters-later.ts'
 import { DECISION_CLASSES, type DecisionClass, type Filer } from '@software-factory/contract'
 import {
   type Anchor,
@@ -133,7 +134,8 @@ import { runCheck } from './loops/errands.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 export type CheckpointStores = { work: WorkStore; checkpoints: CheckpointStore; errands: ErrandStore }
-export type CheckpointUow = UnitOfWork<CheckpointStores>
+/** a pass also reads which matters rest (`app/matters-later.ts`); the steps inside a transaction take no more than the three */
+export type CheckpointUow = UnitOfWork<CheckpointStores & { later: LaterStore }>
 
 export interface CheckpointDeps extends WriteDeps {
   uow: CheckpointUow
@@ -1030,7 +1032,7 @@ export async function reviseArtifact(
   const blob = await deps.blobs.put(content)
   if (!blob.ok) return blob
   const held = await keepPictures(deps.copies, content)
-  return deps.uow.run(async ({ work, checkpoints }) => {
+  return deps.uow.run(async ({ work, checkpoints, later }) => {
     const artifact = await checkpoints.artifact(input.artifactId)
     if (!artifact) return err(notFound('artifact', input.artifactId))
     const issue = artifact.issueId ? await issueOf(work, artifact.issueId) : null
@@ -1059,6 +1061,9 @@ export async function reviseArtifact(
       })
     }
     const at = deps.clock.now()
+    // a revision after his verdict asks him anew: what he put off was the answered one
+    const answered = (await checkpoints.verdicts(artifact.id)).some((one) => one.revision === n - 1)
+    if (answered) await later.end([artifact.id], at)
     const stored = await checkpoints.insertRevision({
       artifactId: artifact.id,
       n,
@@ -2773,7 +2778,7 @@ function requestedErrand(
   at: Date,
 ): Promise<CheckpointResult<ErrandRequested>> {
   const named = askedNames(input.raw)
-  return deps.uow.run(async ({ work, checkpoints, errands }) => {
+  return deps.uow.run(async ({ work, checkpoints, errands, later }) => {
     // a lead's request names its Issue, which must exist: that Issue joins the Errand it raises or matches, and may close it as not_needed
     const raiser = input.issue ? await issueOf(work, input.issue) : null
     if (input.issue && !raiser) return err({ kind: 'unknown_issue', issueId: input.issue })
@@ -2884,6 +2889,7 @@ function requestedErrand(
     // asked again after the first was closed: a new Errand, under a key of its own
     const errandKey = existing ? key('errand_request', id) : sameKey
     const superseded = request.key ? await errands.supersedeRequests(request.key, id, at) : []
+    await carryRest(later, superseded, id, at)
     for (const gone of superseded) {
       const ended = await endJoined(
         { work, checkpoints, errands },

@@ -203,6 +203,12 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory mark reply <id>` | answer a mark: applied, deferred or declined; the note says what is true now, and the page shows it |
 | `factory mark show <id>` | one mark: his words, the element, its page, state and answer |
 
+## matter
+
+| Command | What it does |
+|-|-|
+| `factory matter later <id>` | "not now": the matter (any id of `read yours`) leaves his list until a time or the MacBook in use, and the lead of its Issue hears it once; `--now` ends it |
+
 ## merge-lock
 
 | Command | What it does |

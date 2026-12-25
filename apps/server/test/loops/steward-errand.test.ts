@@ -3,6 +3,7 @@ import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
+import { postgresLaterStore } from '../../src/adapters/postgres/later-store.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
@@ -38,6 +39,7 @@ test("a steward's command and check become words: nothing is stored to run, and 
     loops: postgresLoopStore(tx),
     checkpoints: postgresCheckpointStore(tx),
     errands: postgresErrandStore(tx),
+    later: postgresLaterStore(tx),
   }))
   const writes = { clock: fixedClock('2026-11-30T12:00:00Z'), ids: sequentialIds() }
   const ran: string[] = []

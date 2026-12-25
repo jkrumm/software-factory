@@ -5,6 +5,7 @@ import { postgresDriftStore } from './adapters/postgres/basalt-store.ts'
 import { postgresProductLiveStore } from './adapters/postgres/product-live-store.ts'
 import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { postgresDeskStore } from './adapters/postgres/desk-store.ts'
+import { postgresLaterStore } from './adapters/postgres/later-store.ts'
 import { postgresErrandStore } from './adapters/postgres/errand-store.ts'
 import { postgresLoopStore } from './adapters/postgres/loop-store.ts'
 import { postgresMarkStore } from './adapters/postgres/mark-store.ts'
@@ -45,6 +46,7 @@ export const composeUow = (sql: SQL) =>
     desk: postgresDeskStore(tx),
     team: postgresTeamStore(tx),
     letters: postgresLetterStore(tx),
+    later: postgresLaterStore(tx),
     basalt: postgresDriftStore(tx),
     productLive: postgresProductLiveStore(tx),
     basaltIssues: basaltIssuesReader(tx),

@@ -1101,6 +1101,13 @@ export function yoursPlain(data: unknown): string {
       ].join('\t'),
     )
   }
+  for (const matter of yours.later) {
+    lines.push(
+      ['later', matter.ids.join(' '), matter.until ? time(matter.until) : 'at the MacBook', cut(matter.act, 90)].join(
+        '\t',
+      ),
+    )
+  }
   lines.push('more:\tplace, why, steps, checks and holds of each matter: --format json')
   return lines.join('\n')
 }

@@ -272,6 +272,14 @@ export const YoursModel = z
     }),
     /** by group (`YOURS_GROUPS`); within one, what ends first, then what holds most, then the oldest */
     matters: z.array(Matter),
+    /** what he put off (`matter later`): out of the count and the minutes until its time, or until the sign */
+    later: z.array(
+      Matter.extend({
+        until: z.iso.datetime({ offset: true }).nullable(),
+        sign: z.literal('macbook').nullable(),
+        words: z.string().nullable(),
+      }).meta({ id: 'LaterMatter' }),
+    ),
     /** what waits in intake, not part of the list (`read needs` has it) */
     intake: z.number().int().min(0),
   })

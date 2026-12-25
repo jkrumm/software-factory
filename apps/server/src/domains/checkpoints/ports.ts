@@ -426,6 +426,8 @@ export interface CheckpointStore {
     until: Date
     limit: number
     incidentsOnly: boolean
+    /** checkpoints of matters the owner put off: their pages wait */
+    resting?: readonly string[]
   }): Promise<(Page & { attempts: number; plannedAt: Date })[]>
   recordPage(key: Key, run: PageRun): Promise<void>
   /**

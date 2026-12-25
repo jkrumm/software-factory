@@ -167,6 +167,18 @@ describe('the listener', () => {
     expect(forwarded).toEqual([])
   })
 
+  test('"not now" on a matter is forwarded as a write, and nothing else under /v1/matters is', async () => {
+    forwarded = []
+    const json = { 'content-type': 'application/json' }
+    expect(
+      (await call('/v1/matters/errand_1/later', { method: 'POST', headers: json, body: '{"now":true}' })).status,
+    ).toBe(200)
+    expect(forwarded.map((request) => [request.method, new URL(request.url).pathname])).toEqual([
+      ['POST', '/v1/matters/errand_1/later'],
+    ])
+    expect((await call('/v1/matters/errand_1', { method: 'POST', headers: json, body: '{}' })).status).toBe(405)
+  })
+
   test('every write method is 405, whatever the path', async () => {
     forwarded = []
     for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {

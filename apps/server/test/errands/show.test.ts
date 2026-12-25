@@ -3,6 +3,7 @@ import { type TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
+import { postgresLaterStore } from '../../src/adapters/postgres/later-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { checkpointUses } from '../../src/app/checkpoints-uses.ts'
@@ -31,6 +32,7 @@ describe('GET /v1/errands/:id', () => {
         work: postgresWorkStore(tx),
         checkpoints: postgresCheckpointStore(tx),
         errands: postgresErrandStore(tx),
+        later: postgresLaterStore(tx),
       })),
       clock: fixedClock('2026-03-01T12:00:00Z'),
       ids: sequentialIds(),

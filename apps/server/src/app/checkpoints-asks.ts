@@ -28,6 +28,7 @@ import {
 } from './checkpoints.ts'
 import { activeAway } from './checkpoints-away.ts'
 import { recordIn } from './issues.ts'
+import { restingIds } from './matters-later.ts'
 import { answerGate, gateDigest } from './planning-gates.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 
@@ -243,6 +244,10 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
     if (closed.value) report.withdrawn += 1
   }
 
+  // a matter he put off gets no new question
+  const resting = await deps.uow.run(async ({ errands, later }) => ok(await restingIds({ errands, later }, now)))
+  if (!resting.ok) return resting
+
   // an amended Decision that was asked before is asked again in its new form: no new page is planned for it
   const decisions = await deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.openDecisions(OPEN_LIMIT)))
   if (!decisions.ok) return decisions
@@ -266,7 +271,7 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
       continue
     }
     if (current.value === null || standing) continue
-    if (await lineHeld(deps, decision.issueId)) continue
+    if (resting.value.has(decision.id) || (await lineHeld(deps, decision.issueId))) continue
     const placed = await place(deps, current.value, now)
     if (placed.ok && placed.value.outcome === 'placed') report.placed += 1
     // an amended form Iris would not take, or did not answer, has no ntfy page behind it: said, and tried again next pass
@@ -299,7 +304,7 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
       if (stored.state === 'refused') report.problems.push(`iris refused the question of ${question.checkpoint}`)
       continue
     }
-    if (await lineHeld(deps, issueId)) continue
+    if (resting.value.has(question.checkpoint) || (await lineHeld(deps, issueId))) continue
     const placed = await place(deps, question, now)
     if (placed.ok && placed.value.outcome === 'placed') report.placed += 1
     // a refused gate question has no ntfy page behind it: the owner would never hear of it

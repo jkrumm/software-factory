@@ -1092,13 +1092,14 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
       return rows.length
     },
 
-    async claimPages({ now, until, limit, incidentsOnly }) {
+    async claimPages({ now, until, limit, incidentsOnly, resting = [] }) {
       const rows: unknown[] = await tx`
         WITH due AS (
           SELECT key FROM factory.checkpoint_pages
           WHERE sent_at IS NULL AND cancelled_at IS NULL
             AND (not_before IS NULL OR not_before <= ${now})
             AND (claimed_until IS NULL OR claimed_until <= ${now})
+            AND NOT (kind <> 'letter' AND checkpoint = ANY (SELECT jsonb_array_elements_text(${JSON.stringify(resting)}::text::jsonb)))
             AND (NOT ${incidentsOnly}::boolean OR kind = 'letter' OR (
               SELECT e.payload->>'kind' FROM factory.issue_events e
               WHERE e.issue_id = checkpoint_pages.issue_id AND e.kind IN ('filed', 'settled') AND e.result = 'applied'

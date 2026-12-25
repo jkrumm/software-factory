@@ -254,6 +254,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/unlink', byThread(COLLAB)),
   rule('POST', '/issues/:id/supersede', byThread(COLLAB)),
   rule('POST', '/v1/errands/:id/turn-back', byConsole(COLLAB)),
+  // `matter later`: one matter moves one time and starts nothing, `--now` takes it back
+  rule('POST', '/v1/matters/:id/later', byConsole(OWNER_AND_DELEGATE)),
   // two Errands of one matter become one: the Queue Manager's and the orchestrator's (`app/errand-join.ts`)
   rule('POST', '/v1/errands/:id/join', TEAM),
   // a lead or an asker by its Issue or key, a member, the orchestrator, or he (the use case checks each)

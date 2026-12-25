@@ -10,7 +10,9 @@ import {
 } from '@software-factory/contract'
 import type { BlobStore } from '../domains/checkpoints/ports.ts'
 import { readableText } from '../kernel/readable-text.ts'
-import { differentCommands } from '../kernel/same-command.ts'
+import type { IssueId } from '../kernel/ids.ts'
+import { postgresLaterStore } from '../adapters/postgres/later-store.ts'
+import { joinByThing, latestRest, type LaterMatter, restsOn } from '../kernel/matter-groups.ts'
 import type { ScopedNeed, ScopedNeeds } from './needs.ts'
 
 /**
@@ -42,29 +44,6 @@ function groupOf(item: Item): YoursGroup {
   if (item.host === 'iphone') return 'hands'
   if (item.host === 'portal') return 'here'
   return item.need === 'hands' ? 'hands' : 'here'
-}
-
-/** Open Errands with the same need and thing are one matter, unless their commands differ: his hands would run only one. */
-function joined(items: readonly Item[]): Item[][] {
-  const out: Item[][] = []
-  const byThing = new Map<string, Item[][]>()
-  // oldest first, so a matter is named by its oldest item
-  for (const item of items.toSorted((a, b) => a.since.localeCompare(b.since) || a.id.localeCompare(b.id))) {
-    if (item.kind !== 'errand' || item.thing === undefined) {
-      out.push([item])
-      continue
-    }
-    const key = `${item.need ?? ''}|${item.thing}`
-    const same = byThing.get(key) ?? []
-    const group = same.find((members) => members.every((one) => !differentCommands(one.command, item.command)))
-    if (group) group.push(item)
-    else {
-      const started = [item]
-      byThing.set(key, [...same, started])
-      out.push(started)
-    }
-  }
-  return out
 }
 
 const first = <T>(members: readonly Item[], of: (item: Item) => T | null | undefined): T | null => {
@@ -204,6 +183,25 @@ async function deskWorkedAt(sql: SQL): Promise<Date | null> {
   return rows[0] === undefined ? null : DeskRow.parse(rows[0]).last_ok_at
 }
 
+/** His matters as `matter later` needs them: the ids of each, the Issues to tell and the default that does not wait. */
+export function laterMatters(needs: ScopedNeeds): LaterMatter[] {
+  return joinByThing(needs.items.filter(isYours)).map((members) => {
+    const taken = members.flatMap((one) =>
+      (one.kind === 'decision' || one.kind === 'gate') && one.defaultAt !== null && one.defaultAnswer
+        ? [{ answer: one.defaultAnswer, at: new Date(one.defaultAt) }]
+        : [],
+    )[0]
+    return {
+      ids: members.map((one) => one.id),
+      members,
+      issues: [
+        ...new Set(members.flatMap((one) => [...(one.issue ? [one.issue] : []), ...(one.joinedIssues ?? [])])),
+      ] as IssueId[],
+      taken: taken ?? null,
+    }
+  })
+}
+
 export async function readYours(sql: SQL, needs: ScopedNeeds, blobs: BlobStore | undefined): Promise<YoursModel> {
   const items = needs.items.filter(isYours)
   const words = await wordCounts(
@@ -214,7 +212,10 @@ export async function readYours(sql: SQL, needs: ScopedNeeds, blobs: BlobStore |
   const endOrder = (a: string | null, b: string | null): number =>
     a === b ? 0 : a === null ? 1 : b === null ? -1 : a.localeCompare(b)
   const weight = (matter: Matter): number => matter.holds.issues.length + matter.holds.rows
-  const matters = joined(items)
+  const rests = await postgresLaterStore(sql).open(needs.at)
+  const groups = joinByThing(items)
+  const membersOf = new Map(groups.flatMap((members) => members.map((one) => [one.id, members] as const)))
+  const listed = groups
     .map((members) => matterOf(members as [Item, ...Item[]], words, needs.at))
     .toSorted(
       (a, b) =>
@@ -224,6 +225,14 @@ export async function readYours(sql: SQL, needs: ScopedNeeds, blobs: BlobStore |
         a.since.localeCompare(b.since),
     )
     .map(({ since: _since, ...matter }) => matter)
+  // what he put off is not counted: it stands in `later` with the time or the sign that brings it back
+  const matters: Matter[] = []
+  const later: YoursModel['later'] = []
+  for (const matter of listed) {
+    const rest = latestRest(restsOn(membersOf.get(matter.ids[0] ?? '') ?? [], rests))
+    if (rest) later.push({ ...matter, until: rest.until?.toISOString() ?? null, sign: rest.sign, words: rest.words })
+    else matters.push(matter)
+  }
   const minutes = matters.reduce((sum, matter) => sum + (matter.minutes ?? 0), 0)
   const unknown = matters.filter((matter) => matter.minutes === null).length
   const [next] = matters
@@ -245,6 +254,7 @@ export async function readYours(sql: SQL, needs: ScopedNeeds, blobs: BlobStore |
       sentence: sentenceOf(matters.length, minutes, unknown),
     },
     matters,
+    later,
     intake: needs.items.length - items.length,
   }
 }

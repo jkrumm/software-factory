@@ -57,6 +57,8 @@ export type ScopedNeed = Omit<NeedItem, 'redacted'> & {
   productWork: boolean
   /** what ends an Errand by itself, for `read yours`; never sent as part of a need */
   closing?: { checks: 'doneWhen' | 'check' | 'none'; expiresAt: string | null }
+  /** a Decision's or a gate's default answer, for `matter later`; never sent as part of a need */
+  defaultAnswer?: string | null
 }
 type ScopedDefaulted = Omit<NeedDefaulted, 'redacted'> & { work: boolean }
 
@@ -109,27 +111,29 @@ export function needsOfProduct(model: NeedsModel, product: string): NeedsModel {
 
 /** The needs as the contract has them; for the read token every work-repo item loses its title and summary. */
 export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): NeedsModel {
-  const items = needs.items.map(({ work, productWork, closing: _closing, ...item }): NeedItem => {
-    const hide = options.redact && work
-    const hideProduct = options.redact && productWork
-    return {
-      ...item,
-      plan: hideProduct ? null : item.plan,
-      product: hideProduct ? null : item.product,
-      ...(hide ? { gate: undefined, thing: undefined, exchange: undefined } : {}),
-      title: hide ? REDACTED_TITLE : item.title,
-      summary: hide ? REDACTED_SUMMARY : item.summary,
-      judge: hide ? null : item.judge,
-      doThis: hide ? REDACTED_DO_THIS : item.doThis,
-      command: hide ? null : item.command,
-      sourceLink: hide ? null : item.sourceLink,
-      tried: hide ? null : item.tried,
-      // the card is the words of the work too
-      ...(hide && item.kind === 'errand' ? { card: null, missing: [] } : {}),
-      unrouted: hide ? null : item.unrouted,
-      redacted: hide,
-    }
-  })
+  const items = needs.items.map(
+    ({ work, productWork, closing: _closing, defaultAnswer: _answer, ...item }): NeedItem => {
+      const hide = options.redact && work
+      const hideProduct = options.redact && productWork
+      return {
+        ...item,
+        plan: hideProduct ? null : item.plan,
+        product: hideProduct ? null : item.product,
+        ...(hide ? { gate: undefined, thing: undefined, exchange: undefined } : {}),
+        title: hide ? REDACTED_TITLE : item.title,
+        summary: hide ? REDACTED_SUMMARY : item.summary,
+        judge: hide ? null : item.judge,
+        doThis: hide ? REDACTED_DO_THIS : item.doThis,
+        command: hide ? null : item.command,
+        sourceLink: hide ? null : item.sourceLink,
+        tried: hide ? null : item.tried,
+        // the card is the words of the work too
+        ...(hide && item.kind === 'errand' ? { card: null, missing: [] } : {}),
+        unrouted: hide ? null : item.unrouted,
+        redacted: hide,
+      }
+    },
+  )
   const setByYou = settingsModel(needs.setByYou, options)
   const defaulted = needs.defaulted.map(({ work, ...line }): NeedDefaulted => {
     const hide = options.redact && work
@@ -746,6 +750,7 @@ export async function readNeeds(
   const attributed = await attribute(sql, unseated, named, options.productsFile ?? options.roadmap?.productsFile, open)
   const items = attributed.map((item): ScopedNeed => ({
     ...item,
+    defaultAnswer: item.kind === 'decision' ? (defaultAnswers.get(item.id) ?? null) : (item.gate?.default ?? null),
     doThis: doThisOf({
       kind: item.kind,
       id: item.id,

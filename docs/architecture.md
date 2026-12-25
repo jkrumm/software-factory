@@ -441,7 +441,7 @@ What it does not do yet: end a quiet session, move off a full account, or give u
 The API stays loopback. The door is published on the tailnet by dotfiles-private's `tailscale serve` row, the Console
 by the mini's dev door on :443 (dotfiles' Caddyfile, NL26); the perimeter is the tailnet ACL by device tag (`tag:mac`,
 `tag:phone` and `tag:tablet` to `tag:devhost` on tcp:443; NL25). There is no per-request identity: anything that reaches
-the Console reads what the owner reads, plus the owner's twenty-five write verbs (`queue next` and its undo, a places override and the lend switch among them) and never a session start. A write that did
+the Console reads what the owner reads, plus the owner's twenty-six write verbs (`matter later`, `queue next` and its undo, a places override and the lend switch among them) and never a session start. A write that did
 not come through that proxy from another device gets no token. The listener calls the API as itself (`console`, a token
 made at each start, on the `/v1` reads, `GET /capacity` for a view and those verbs only), never with the owner's, and the record says who acted
 (`docs/operations.md` "The Console listener"). The door holds only

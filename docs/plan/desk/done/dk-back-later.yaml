@@ -3,6 +3,8 @@ prio: 55
 seat: { role: lead, moveUp: true }
 needs:
   - dk-yours-read
+issue: 11552
+outcome: done
 facts:
   why: |-
     The only ways to end a card are done, answered and turned back. A thing he will do on Monday is turned back or stands there and counts every day: 22 of all Errands stood longer than 12 hours.

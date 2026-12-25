@@ -5,6 +5,7 @@ import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster
 import { fakeAgw } from '../support/agw.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
+import { postgresLaterStore } from '../../src/adapters/postgres/later-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { raiseErrand, requestErrand } from '../../src/app/checkpoints.ts'
@@ -61,6 +62,7 @@ beforeEach(async () => {
       work: postgresWorkStore(tx),
       checkpoints: postgresCheckpointStore(tx),
       errands: postgresErrandStore(tx),
+      later: postgresLaterStore(tx),
     })),
     clock,
     ids: sequentialIds(),

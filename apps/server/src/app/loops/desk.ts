@@ -21,6 +21,7 @@ import { MAX_RUN_TRIES } from '../../domains/errands/need.ts'
 import type { DeskStore, ErrandRecord, PushPort, SyncPort } from '../../domains/errands/ports.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { activeAway } from '../checkpoints-away.ts'
+import { restingIds } from '../matters-later.ts'
 import {
   closeLeftErrand,
   rescreenErrand,
@@ -93,8 +94,10 @@ type Out<T> = Promise<Result<T, PortError>>
  * Before the checks, an Errand whose Issue no longer waits for it is closed with that reason.
  *
  * Before any of it, a MacBook known to be down is probed; the probe answering counts as his return. Else, while a command
- * waits for the screen (its push stayed pending and the MacBook was not in use), the MacBook is asked whether it is in use,
- * and the screen coming back counts as his return too. One of the two calls a tick, outside any transaction.
+ * waits for the screen (its push stayed pending and the MacBook was not in use), or a matter rests until the MacBook is in
+ * use (`matter later --sign macbook`), the MacBook is asked whether it is in use, and the screen coming back counts as his
+ * return too and ends that rest. One of the two calls a tick, outside any transaction. A resting matter's command is
+ * neither pushed nor makes a pass due.
  */
 export async function deskPass(deps: DeskDeps): Out<DeskPass> {
   const { checkpoints } = deps
@@ -134,9 +137,12 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
   // late or never. The Errands stay open, listed by `awayParked`; a signed one runs by itself (`runSignedErrands`). His button
   // is the exception: he is at the desk.
   const away = force ? null : await activeAway(checkpoints)
+  const resting = await checkpoints.uow.run(async ({ errands, later }) => ok(await restingIds({ errands, later }, now)))
+  if (!resting.ok) return resting
+  const awake = (errand: ErrandRecord): boolean => !resting.value.has(errand.id)
   // a command Errand never pushed goes at once; not to a MacBook known to be down, which the probe above asks again each tick,
   // and with nothing pushed while he is away it would make every tick a full pass
-  const fresh = !macbookDown && away === null && hasUnpushed(read.value, now)
+  const fresh = !macbookDown && away === null && hasUnpushed(read.value.filter(awake), now)
   // the errands loop's own check step, with an Issue's Errand closed through its wait
   const checked = { kept: 0, checkedOut: 0, unrunnable: 0, problems: pass.problems }
   // the checks this pass saw say "still needed" (exit 0), with what they printed
@@ -246,7 +252,9 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
   }
 
   const queue =
-    away === null ? pushQueue(stillOpen, checkpoints.clock.now(), pass.returned, { includePlace: force }) : []
+    away === null
+      ? pushQueue(stillOpen.filter(awake), checkpoints.clock.now(), pass.returned, { includePlace: force })
+      : []
   for (const next of queue) {
     await checkpoints.uow.run(async ({ errands }) => ok(await errands.recordPush(next.id, checkpoints.clock.now())))
     const pushed = await deps.push.push(next.id)
@@ -276,10 +284,21 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
  * now is remembered, so its unlock counts.
  */
 async function lookAtScreen(deps: DeskDeps, open: readonly ErrandRecord[], now: Date): Out<null> {
-  const waiting = waitingForScreen(open)
-  if (waiting.length === 0) return ok(null)
+  const rest = await deps.checkpoints.uow.run(async ({ errands, later }) =>
+    ok({
+      signed: (await later.open(now)).some((row) => row.sign === 'macbook'),
+      ids: await restingIds({ errands, later }, now),
+    }),
+  )
+  if (!rest.ok) return rest
+  const waiting = waitingForScreen(open.filter((errand) => !rest.value.ids.has(errand.id)))
+  if (waiting.length === 0 && !rest.value.signed) return ok(null)
   const seen = await deps.push.inUse()
   if (seen === null || seen === 'silent') return ok(null)
+  if (rest.value.signed && seen === 'active') {
+    const ended = await deps.checkpoints.uow.run(async ({ later }) => ok(await later.endSign('macbook', now)))
+    if (!ended.ok) return ended
+  }
   if (waiting.some((errand) => screenBack(errand.screenWait, seen))) {
     return deps.desk.run(async ({ desk }) => {
       await desk.setMacbook(true, now)

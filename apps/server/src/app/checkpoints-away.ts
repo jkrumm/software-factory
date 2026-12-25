@@ -1,4 +1,5 @@
 import { type Away, awayStateAt } from '../domains/capacity/away.ts'
+import { restingIds } from './matters-later.ts'
 import { normalizeCommand } from '../domains/errands/match.ts'
 import { needOf } from '../domains/errands/need.ts'
 import type { StoredDecisionClass } from '@software-factory/contract'
@@ -108,16 +109,20 @@ const LIST_LIMIT = 200
 /**
  * The query the letter reads: the Decisions, Concepts and Specs and Errands that wait for the owner, oldest first with their
  * age, and the defaults taken for him since the away record's `from`. Reads the record whatever its state, so a letter cut
- * after he returns still lists what was taken. With no record there are no defaults.
+ * after he returns still lists what was taken. With no record there are no defaults. A matter he put off does not wait for
+ * him, so it is not listed.
  */
 export async function awayParked(deps: CheckpointDeps): Promise<Result<AwayParked, PortError | CheckpointError>> {
   const at = deps.clock.now()
   const away = await awayRecord(deps)
   const signed = new Set((away?.signed ?? []).map(normalizeCommand))
-  return deps.uow.run(async ({ checkpoints, errands }) => {
-    const open = await checkpoints.openDecisions(LIST_LIMIT)
-    const reviews = await checkpoints.staleReviews({ before: at, limit: LIST_LIMIT })
-    const openErrands = await errands.openErrands(LIST_LIMIT)
+  return deps.uow.run(async ({ checkpoints, errands, later }) => {
+    const resting = await restingIds({ errands, later }, at)
+    const open = (await checkpoints.openDecisions(LIST_LIMIT)).filter((d) => !resting.has(d.id))
+    const reviews = (await checkpoints.staleReviews({ before: at, limit: LIST_LIMIT })).filter(
+      (r) => !resting.has(r.artifact),
+    )
+    const openErrands = (await errands.openErrands(LIST_LIMIT)).filter((e) => !resting.has(e.id))
     const taken =
       away === null
         ? []

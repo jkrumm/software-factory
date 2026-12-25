@@ -15,6 +15,7 @@ import {
   waitingOn,
 } from './checkpoints.ts'
 import { recordIn } from './issues.ts'
+import { carryRest } from './matters-later.ts'
 import type { MemberActor, OwnerActor } from '../kernel/events.ts'
 
 /**
@@ -28,7 +29,7 @@ export function joinErrands(
 ): Promise<CheckpointResult<ErrandWritten>> {
   const { errandId, into, by } = input
   return deps.uow.run<ErrandWritten, CheckpointError>(async (stores) => {
-    const { work, checkpoints, errands } = stores
+    const { work, checkpoints, errands, later } = stores
     if (errandId === into) return err({ kind: 'invalid', detail: 'an Errand is not joined to itself' })
     // locked in one order, and before any Issue, the order of every close
     const locked = new Map<ErrandId, ErrandRecord | null>()
@@ -65,6 +66,7 @@ export function joinErrands(
     }
 
     const at = deps.clock.now()
+    await carryRest(later, [errandId], into, at)
     const waiting: { issueId: IssueId; attempt: number }[] = []
     const asking = [
       ...(first.issueId ? [first.issueId] : []),
