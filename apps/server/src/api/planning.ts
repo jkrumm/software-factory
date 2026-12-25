@@ -139,11 +139,7 @@ export interface PlanningApi {
     key: string | undefined
     actor: CollabActor
   }): Promise<Result<{ recorded: boolean }, PlanningError | PortError>>
-  cures(input: {
-    issue: IssueId
-    limit: string
-    by: string
-  }): Promise<Result<CureSaid, PlanningError | PortError>>
+  cures(input: { issue: IssueId; limit: string; by: string }): Promise<Result<CureSaid, PlanningError | PortError>>
   rankPlan(input: {
     plan: string
     to: RankTarget

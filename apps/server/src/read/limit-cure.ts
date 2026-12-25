@@ -26,13 +26,11 @@ export interface CureFacts extends CureRows {
 /** The open stretch, the newest `hours` judged hours, every cure, and what was taken back. */
 export async function readCureFacts(sql: SQL, hours: number): Promise<CureFacts> {
   return boundedRead(sql, TIMEOUT_MS, async (tx) => {
-    const judged = z
-      .array(z.object({ hour: z.date(), kind: z.string(), project: z.string().nullable() }))
-      .parse(
-        await tx`SELECT hour, coalesce(corrected_kind, kind) AS kind,
+    const judged = z.array(z.object({ hour: z.date(), kind: z.string(), project: z.string().nullable() })).parse(
+      await tx`SELECT hour, coalesce(corrected_kind, kind) AS kind,
             CASE WHEN coalesce(corrected_kind, kind) = 'merge' THEN parts -> 'merge' ->> 'project' END AS project
           FROM factory.limit_hours WHERE rule_version IS NOT NULL ORDER BY hour DESC LIMIT ${hours}`,
-      )
+    )
     const [raw] = (await tx`SELECT * FROM factory.limit_now WHERE ended_at IS NULL`) as unknown[]
     const open = raw ? StretchRow.parse(raw) : null
     const said = z

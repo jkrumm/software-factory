@@ -3,12 +3,7 @@
  * loop cures, which limit has stood long enough, which Issue gets the place, and which one `GET /v1/limit` shows. Pure.
  */
 
-import {
-  type CureLimit,
-  isCureLimit,
-  LIMIT_NOW_STALE_MS,
-  type LimitCureState,
-} from '@software-factory/contract'
+import { type CureLimit, isCureLimit, LIMIT_NOW_STALE_MS, type LimitCureState } from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 
 const HOUR_MS = 3_600_000

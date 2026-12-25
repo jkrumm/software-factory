@@ -40,9 +40,7 @@ async function limit(kind: string, minutes: number, project: string | null = nul
 }
 
 const look = async (): Promise<string> =>
-  value(
-    await nextCure({ ...world.deps, sql: world.db.sql, freeButForCapacity: () => freeButForCapacity(world.deps) }),
-  )
+  value(await nextCure({ ...world.deps, sql: world.db.sql, freeButForCapacity: () => freeButForCapacity(world.deps) }))
 const cures = async (limit: string, input: { notBefore?: string } = {}): Promise<IssueId> => {
   const issue = await world.queued({ repo: 'app', ...input })
   value(await sayCure(world.deps, { issue, limit, by: 'agent' }))
