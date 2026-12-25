@@ -32,6 +32,16 @@ const other = () => join(home, 'two', '.claude.json')
 const parsed = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
 const trusted = { hasTrustDialogAccepted: true }
 
+// A write a session makes after ours. Some hosts stamp ctime on a coarse tick, so a write in the same tick as the last one
+// leaves ctime as it was, which the trust step reads as "unchanged". Write until the tick has moved on, so the change shows on every host.
+const changeAfter = async (path: string, text: string): Promise<void> => {
+  const before = statSync(path, { bigint: true }).ctimeNs
+  while (statSync(path, { bigint: true }).ctimeNs === before) {
+    writeFileSync(path, text)
+    await new Promise((done) => setTimeout(done, 1))
+  }
+}
+
 const prepare = (options: { account?: string; timeoutMs?: number; readConfig?: ReadConfig; folder?: string } = {}) =>
   claudeCode({ accountsFile, home, ...(options.readConfig ? { readConfig: options.readConfig } : {}) }).prepare({
     cwd: options.folder ?? cwd,
@@ -113,7 +123,7 @@ describe('the folder-trust entry', () => {
     let reads = 0
     const readConfig: ReadConfig = async (path) => {
       const text = readFileSync(path, 'utf8')
-      if (path === mine() && reads++ === 0) writeFileSync(path, JSON.stringify({ added: 'by a session' }))
+      if (path === mine() && reads++ === 0) await changeAfter(path, JSON.stringify({ added: 'by a session' }))
       return text
     }
     expect((await prepare({ readConfig })).ok).toBe(true)
@@ -125,7 +135,7 @@ describe('the folder-trust entry', () => {
     let reads = 0
     const readConfig: ReadConfig = async (path) => {
       const text = readFileSync(path, 'utf8')
-      if (path === mine()) writeFileSync(path, JSON.stringify({ reads: ++reads }))
+      if (path === mine()) await changeAfter(path, JSON.stringify({ reads: ++reads }))
       return text
     }
     const prepared = await prepare({ readConfig })
