@@ -1,0 +1,21 @@
+title: "A lead's row names the account its session really runs on"
+kind: bug
+prio: 35
+paths:
+  - apps/server/src/app/leads-note.ts
+  - apps/server/src/adapters/leads/store.ts
+  - apps/server/test
+facts:
+  why: |-
+    193d3c5b9 (row sw-ship-sf-wake-address) settles a timed-out wake by the lead's first turn and stores the seat's account of that moment. When the seat has moved since, the row names the new account while the session runs on the old one. The next note then sees no move and types into a session at its limit, and that limit is booked on the healthy account, which counts as full until its window resets.
+  what: |-
+    apps/server/src/app/leads-note.ts:287-304 (settleByTurn) and reviveAndTell (markSent), apps/server/src/adapters/leads/store.ts:242-257, apps/server/src/app/leads-hooks.ts:35-41 (for reading).
+  change: |-
+    The account a wake starts on is stored before the terminal is started, in the transaction that calls markSent, by a store method that sets the account alone. settleByTurn writes the address only and asks for no seat. The sentence "continues on account" stays in the text of a retried start.
+  acceptance: |-
+    - New test, red before: a wake on one account times out, a turn begins, the seat moves to another, the retry settles: the row names the first, and the next note ends the session and starts it on the second.
+    - The test of a moved lead from the row before stays green. make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    markDormant, the choice of an account.
