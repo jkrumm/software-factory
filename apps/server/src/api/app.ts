@@ -30,6 +30,7 @@ import { noteFields, refusalCounter, type RefusalSink } from './refusals.ts'
 import type { RouteTimer } from './route-timer.ts'
 import { type ReadModelDeps, readModelRoutes } from './read-models.ts'
 import { type DoneDeps, doneRoutes } from './read-done.ts'
+import { type ProductsDeps, productsRoutes } from './read-products.ts'
 import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
 import { type TeamApi, teamRoutes } from './team.ts'
 import { changeRoutes } from './changes.ts'
@@ -88,6 +89,8 @@ export interface ApiDeps {
   team?: TeamApi
   /** what was done in a fixed window, `GET /v1/done`; unbound, the route answers 503 */
   done?: DoneDeps
+  /** which change each product's users have, `GET /v1/products/live`; unbound, the route answers 503 */
+  products?: ProductsDeps
   /** the `factory mark` verbs; unbound, the routes answer 503 */
   marks?: MarksVerbs
   /** the chats; unbound, the routes answer 503 */
@@ -266,6 +269,7 @@ export function createApp(deps: ApiDeps) {
     .use(roadmapRoutes(deps.roadmap))
     .use(teamRoutes(deps.team))
     .use(doneRoutes(deps.done))
+    .use(productsRoutes(deps.products))
     .use(markVerbRoutes(deps.marks))
     .use(markCropRoutes(deps.marks))
     .use(threadRoutes(deps.threads))

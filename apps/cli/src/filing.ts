@@ -35,6 +35,7 @@ import {
   planListPlain,
   planStatsPlain,
   donePlain,
+  productsPlain,
   shipSplitPlain,
   limitsPlain,
   seatsPlain,
@@ -414,6 +415,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.roadmap': {
     help: "One row per product in the owner's Herdr groups. --format plain prints one line per product (group, product, health, rows done of the plan, horizon in days, planned of shipped in 7 days, the root wait, the next row), one folded line per group for the products with no open row, with their names last, and one to-plan line per product that runs dry or has no plan. --format json has the plan strip (done, in work, ready, waiting on the factory or a clock, on you, held), the horizon and the 7 UTC days of ships. Work repos are never on it.",
     plain: roadmapPlain,
+  },
+  'read.products': {
+    help: 'Per product and repo: --format plain prints product, repo, the waiting count (or not known), library bumps among the waiting, the change the users have (or why it is not known), since when, and the ref of deploy.public. A repo with no ship seen live is not known. Work repos are never on it.',
+    plain: productsPlain,
   },
   'read.done': {
     help: '--from and --to are ISO instants (default 07:00 yesterday, host time, to now; --from at most 31 days back, --to no later than now); the window is echoed and no visit marker is read or moved, so it answers the same anywhere. --format plain prints a header (window, shipped, dropped, failed), one line per shipped plan-row Issue (product, project, row, Issue, time, title) and the upkeep count with its classes; --format json has the same as totals, planned and upkeep.byClass.',

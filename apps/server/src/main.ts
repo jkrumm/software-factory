@@ -904,6 +904,7 @@ async function serve(booted: Booted): Promise<void> {
       seatTable,
     },
     done: { sql, projectGroupsFile: settings.projectGroupsFile },
+    products: { sql },
     readModels: {
       sql,
       mergeLine: mergeWindow,

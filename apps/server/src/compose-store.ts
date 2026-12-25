@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import { postgresCheckpointStore } from './adapters/postgres/checkpoint-store.ts'
 import { postgresCollectionStore } from './adapters/postgres/collection-store.ts'
 import { postgresDriftStore } from './adapters/postgres/basalt-store.ts'
+import { postgresProductLiveStore } from './adapters/postgres/product-live-store.ts'
 import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { postgresDeskStore } from './adapters/postgres/desk-store.ts'
 import { postgresErrandStore } from './adapters/postgres/errand-store.ts'
@@ -45,6 +46,7 @@ export const composeUow = (sql: SQL) =>
     team: postgresTeamStore(tx),
     letters: postgresLetterStore(tx),
     basalt: postgresDriftStore(tx),
+    productLive: postgresProductLiveStore(tx),
     basaltIssues: basaltIssuesReader(tx),
     basaltRows: basaltRowsReader(tx),
     marks: postgresMarkStore(tx),

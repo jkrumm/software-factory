@@ -118,6 +118,23 @@ const Probe = z.strictObject({
   expect: z.number().int().min(100).max(599).default(200).meta(about('the HTTP status the probe expects', WATCH)),
 })
 
+/** A git branch name, or a tag glob: no leading `-` or `/`, no `..`, no space. */
+const RefName = z
+  .string()
+  .max(200)
+  .regex(/^(?![-/])(?!.*\.\.)[^\s\0~^:\\]+$/, 'a branch or tag name, no leading - or / and no ..')
+
+const PUBLIC_REF = 'the product-live loop (apps/server/src/app/loops/product-live.ts)'
+const PublicRef = z.union([
+  z.strictObject({ branch: RefName.meta(about('the branch of origin the public version is built from', PUBLIC_REF)) }),
+  z.strictObject({
+    tag: RefName.meta(
+      about('a glob of release tags (`v*`); the newest match by version is the public one', PUBLIC_REF),
+    ),
+  }),
+])
+export type PublicRef = z.infer<typeof PublicRef>
+
 const Deploy = z
   .strictObject({
     mode: z
@@ -164,6 +181,13 @@ const Deploy = z
           "Retired: read by nothing; no gate or brief ever used it. Where migrations live and how they run belongs in the repo's AGENTS.md. Remove it.",
         ),
       ),
+    // no schema default, like `platforms`: a stored row carries the key only when the file names it
+    public: PublicRef.optional().meta(
+      about(
+        "the ref the users' version is built from: `{branch: <name>}` or `{tag: <glob>}` (the newest matching tag by version). Set it only when that is not the default branch; unset, a change counts as live once a ship was seen live",
+        PUBLIC_REF,
+      ),
+    ),
     probes: z
       .array(Probe)
       .default([])

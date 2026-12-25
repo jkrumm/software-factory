@@ -44,6 +44,8 @@ import { resumeRulesOf } from './app/leads-api-errors.ts'
 import { createBasaltSources } from './adapters/basalt/sources.ts'
 import { BASALT_DRIFT_LOOP, basaltDriftLoop } from './app/loops/basalt-drift.ts'
 import { CI_LEDGER_LOOP, ciLedgerLoop } from './app/loops/ci-ledger.ts'
+import { gitPublicRefs } from './adapters/git/product-ref.ts'
+import { PRODUCT_LIVE_LOOP, productLiveLoop } from './app/loops/product-live.ts'
 import { ASKS_LOOP, asksLoop } from './app/loops/asks.ts'
 import { PIN_LOOP, pinLoop } from './app/loops/pin.ts'
 import type { PinReads } from './compose-pin.ts'
@@ -461,6 +463,11 @@ export function composeLoops(ctx: LoopContext) {
       wakesPerDay: ctx.team.wakesPerDay,
       sources: createBasaltSources({ repos }),
       filing: { ...writes, locate, roles: ctx.roles, blobs: fileBlobStore(ctx.checkpointSettings.blobDir) },
+    }),
+    productLiveLoop(wiring(PRODUCT_LIVE_LOOP), {
+      uow,
+      clock: ctx.clock,
+      refs: gitPublicRefs(repos, { timeoutMs: planningEnv.gitTimeoutMs }),
     }),
     telemetryReviewLoop(wiring(TELEMETRY_REVIEW_LOOP), {
       ...writes,

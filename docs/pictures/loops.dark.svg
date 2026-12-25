@@ -84,6 +84,7 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   <text class="name" data-loop="digest" x="869" y="167" text-anchor="middle">digest</text>
   <text class="name" data-loop="letter" x="869" y="184" text-anchor="middle">letter</text>
   <text class="name" data-loop="mark-crops" x="739" y="201" text-anchor="middle">mark-crops</text>
+  <text class="name" data-loop="product-live" x="869" y="201" text-anchor="middle">product-live</text>
   </a>
   </g>
 

@@ -21,6 +21,7 @@ import type {
   ChainNode,
   DecidedModel,
   DoneModel,
+  ProductsLiveModel,
   FlowModel,
   FollowUpsModel,
   NeedsModel,
@@ -723,6 +724,24 @@ export function shipSplitPlain(data: unknown): string {
  * completion, `<product>\t<project>\t<row>\t<issue>\t<time>\t<title>`, in product order; then the upkeep line, the count and its
  * classes that are not zero (`122: hygiene 38, alerts 6, other 18`).
  */
+export function productsPlain(data: unknown): string {
+  return (data as ProductsLiveModel).products
+    .flatMap(({ product, repos }) =>
+      repos.map((r) =>
+        [
+          product,
+          r.repo,
+          r.known ? `${r.behind} behind` : 'not known',
+          r.bumps ? `${r.bumps} bumps` : '-',
+          r.change ? `${r.change.issue} ${r.change.title}` : (r.problem ?? '-'),
+          r.since ?? '-',
+          r.ref ?? '-',
+        ].join('\t'),
+      ),
+    )
+    .join('\n')
+}
+
 export function donePlain(data: unknown): string {
   const done = data as DoneModel
   const classes = UPKEEP_CLASSES.flatMap((name) =>
