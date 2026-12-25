@@ -7,6 +7,9 @@ export interface DriftStore {
   /** The newest stored run, null with none. */
   latest(): Promise<DriftRecord | null>
   record(run: DriftRecord): Promise<void>
+  /** the host-local day of the last finished read, null before the first */
+  checkedDay(): Promise<string | null>
+  markDay(day: string): Promise<void>
 }
 
 /** What one consumer's default branch says about basalt. */

@@ -114,6 +114,8 @@ export function composeLeads(input: {
   clock: Clock
   ids: IdSource
   settings: LeadSettings
+  /** the deployed commit: a stored worktree look holds only for it */
+  version: string
   /** the light seat's gate, one reading shared with the badge's planned seat (`lightReaders`) */
   light: Pick<LeadDeps, 'lightGate'>
   /** the open seat's readers (`openReaders`) */
@@ -227,7 +229,7 @@ export function composeLeads(input: {
     },
   })
   const memory = apiErrorMemory()
-  const sweep = worktreeSweepMemory()
+  const sweep = worktreeSweepMemory(input.version)
   const tidy = archiveTidyMemory(input.clock.now())
   const tick = (signal?: AbortSignal) =>
     leadTick({

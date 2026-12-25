@@ -25,6 +25,10 @@ const parts: DriftParts = {
 
 test('a stored run is read back with its parts and diff; the newest one wins', async () => {
   const store = postgresDriftStore(db.sql)
+  expect(await store.checkedDay()).toBeNull()
+  await store.markDay('2026-12-06')
+  await store.markDay('2026-12-07')
+  expect(await store.checkedDay()).toBe('2026-12-07')
   expect(await store.latest()).toBeNull()
   const first = { at: new Date('2026-12-06T07:00:00Z'), hash: hashOf(parts), parts, diff: diffOf(null, parts) }
   await store.record(first)

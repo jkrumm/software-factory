@@ -572,6 +572,7 @@ describe('git worktrees', () => {
     ).toEqual({
       kept: 'its commits are not on origin/master',
       path: ahead.path,
+      unlanded: true,
     })
     // pushed and merged on the remote: now it is on the base
     await git(ahead.path, 'push', '-q', 'origin', 'factory/4-1:master')
@@ -685,6 +686,7 @@ describe('git worktrees', () => {
     expect(await value(trees.remove(input(work, 'factory/8-1', tree.path)))).toEqual({
       kept: 'its commits are not on origin/master',
       path: tree.path,
+      unlanded: true,
     })
     expect(existsSync(tree.path)).toBe(true)
   })
@@ -706,6 +708,7 @@ describe('git worktrees', () => {
     expect(await value(trees.remove(input(work, 'factory/9-1', tree.path)))).toEqual({
       kept: 'its commits are not on origin/master',
       path: tree.path,
+      unlanded: true,
     })
     expect(await value(trees.remove(input(work, 'factory/9-1', tree.path, [squash])))).toEqual({ removed: true })
     expect(existsSync(tree.path)).toBe(false)
@@ -759,6 +762,7 @@ describe('git worktrees', () => {
       expect(await value(trees.remove(input(work, branch, path)))).toEqual({
         kept: 'its commits are not on origin/master',
         path,
+        unlanded: true,
       })
     }
   })
@@ -814,6 +818,32 @@ describe('git worktrees', () => {
       })
       expect(existsSync(join(path, 'a.txt'))).toBe(false)
     }
+  })
+
+  test('remove clears the build output with one listing, and nothing when that listing fails', async () => {
+    const work = await repo()
+    writeFileSync(join(work, 'package.json'), '{}')
+    mkdirSync(join(work, 'kept', 'node_modules'), { recursive: true })
+    writeFileSync(join(work, 'kept', 'package.json'), '{}')
+    writeFileSync(join(work, 'kept', 'node_modules', 'tracked.js'), 'x')
+    await git(work, 'add', '-f', '.')
+    await git(work, 'commit', '-q', '-m', 'packages')
+    await git(work, 'push', '-q', 'origin', 'master')
+    const tree = await value(trees.create({ repo: work, branch: 'factory/40-1' }))
+    mkdirSync(join(tree.path, 'node_modules'))
+    writeFileSync(join(tree.path, 'node_modules', 'built.js'), 'x')
+    writeFileSync(join(tree.path, 'a.txt'), 'edited\n')
+
+    const deaf = join(base, 'git-that-lists-nothing')
+    writeFileSync(deaf, `#!/bin/sh\ncase "$*" in *--literal-pathspecs*) exit 1;; esac\nexec git "$@"\n`, {
+      mode: 0o755,
+    })
+    await value(gitWorktrees({ git: deaf }).remove(input(work, 'factory/40-1', tree.path)))
+    expect(existsSync(join(tree.path, 'node_modules', 'built.js'))).toBe(true)
+
+    await value(trees.remove(input(work, 'factory/40-1', tree.path)))
+    expect(existsSync(join(tree.path, 'node_modules'))).toBe(false)
+    expect(existsSync(join(tree.path, 'kept', 'node_modules', 'tracked.js'))).toBe(true)
   })
 
   test("a failed command's detail ends in its last stderr line, scrubbed and at most 300 characters", async () => {

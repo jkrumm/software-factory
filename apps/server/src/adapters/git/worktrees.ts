@@ -102,14 +102,17 @@ export interface GitWorktreesOptions {
  */
 export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
   const git = options.git ?? 'git'
+  /** git calls cut at their time limit so far: a check that saw one did not answer */
+  let timeouts = 0
 
   async function gitWithin(timeoutMs: number, repo: string, args: string[]): Promise<string | undefined> {
     try {
       const result = await runGit(repo, args, { git, timeoutMs })
       return result.exitCode === 0 ? result.stdout.trim() : undefined
     } catch (error) {
-      if (error instanceof GitTimeout) return undefined
-      throw error
+      if (!(error instanceof GitTimeout)) throw error
+      timeouts++
+      return undefined
     }
   }
 
@@ -325,9 +328,12 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
       if (name === 'Cargo.toml') outputs.add(join(dir, 'target'))
       if (name === 'package.json') outputs.add(join(dir, 'node_modules'))
     }
+    // Never a directory the repo tracks files in: one listing for them all, and none that fails deletes anything.
+    const tracked = await gitIn(path, '--literal-pathspecs', 'ls-files', '-z', '--', ...outputs)
+    if (tracked === undefined) return
+    const files = tracked.split('\0').filter(Boolean)
     for (const output of outputs) {
-      // Never a directory the repo tracks files in.
-      if ((await gitIn(path, 'ls-files', '--', output)) !== '') continue
+      if (files.some((file) => file === output || file.startsWith(`${output}/`))) continue
       await rm(join(path, output), { recursive: true, force: true }).catch(() => undefined)
     }
   }
@@ -387,12 +393,17 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
       }
     }
     // A failed fetch reads what the last one left, which can only keep more.
-    await gitIn(repo, 'fetch', '-q', 'origin')
+    if (!input.fetched) await gitIn(repo, 'fetch', '-q', 'origin')
     const base = await originDefault(repo)
     if (!base) return { kept: `${repo} has no origin default branch to check it against`, path }
+    const answered = timeouts
     // The tree's own HEAD counts as much as the branch: a detached lead's commits sit on no branch.
     const safe = (await onBase(repo, branch, base)) && (path === null || (await refOnBase(gitIn, path, 'HEAD', base)))
-    if (!safe && !(await landed(repo, shipped, base))) return { kept: `its commits are not on ${base}`, path }
+    if (!safe && !(await landed(repo, shipped, base))) {
+      // a check cut off says nothing about the commits: the next sweep asks again
+      const unlanded = timeouts === answered ? ({ unlanded: true } as const) : {}
+      return { kept: `its commits are not on ${base}`, path, ...unlanded }
+    }
     if (path) {
       if (scratch.length > 0) {
         const why = await archiveScratch(scratch, path, input)
@@ -405,6 +416,15 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     await gitIn(repo, 'branch', '-D', branch)
     return { removed: true }
   }
+
+  async function refresh(repo: string): Promise<string | null> {
+    await gitIn(repo, 'fetch', '-q', 'origin')
+    const base = await originDefault(repo)
+    return base ? ((await gitIn(repo, 'rev-parse', '-q', '--verify', base)) ?? null) : null
+  }
+
+  const tips = async (input: { path: string; branch: string }): Promise<string | null> =>
+    (await gitIn(input.path, 'rev-parse', 'HEAD', `refs/heads/${input.branch}`))?.replaceAll('\n', ' ') ?? null
 
   /**
    * A dormant lead's worktree, made again at the path it had when something removed it meanwhile: the session resumes by
@@ -446,6 +466,8 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
   return {
     create: (input) => guarded(() => create(input)),
     remove: (input) => guarded(() => remove(input)),
+    refresh: (repo) => guarded(() => refresh(repo)),
+    tips: (input) => guarded(() => tips(input)),
     restore: (input) => guarded(() => restore(input)),
   }
 }
