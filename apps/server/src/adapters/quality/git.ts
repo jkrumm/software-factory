@@ -1004,7 +1004,7 @@ export async function deployedHolds(
   deployed: string,
   landedAt: string,
   { deployPaths, ...options }: GitOptions & { deployPaths?: readonly string[] } = {},
-): Promise<{ ok: boolean; detail: string; lacks?: boolean }> {
+): Promise<{ ok: boolean; detail: string; lacks?: boolean; deployed?: string }> {
   const git = (args: string[]) => gitIn(repo, args, options)
   const resolve = (ref: string) => git(['rev-parse', '-q', '--verify', `${ref}^{commit}`])
   let known = await resolve(deployed)
@@ -1019,7 +1019,11 @@ export async function deployedHolds(
     return { ok: false, detail: `could not compare: ${landedAt.slice(0, 12)} is not in ${repo}` }
   const compared = await git(['merge-base', '--is-ancestor', landedAt, full])
   if (compared.exitCode === 0)
-    return { ok: true, detail: `deployed ${full.slice(0, 12)} holds ${landedAt.slice(0, 12)}, where the work landed` }
+    return {
+      ok: true,
+      deployed: full,
+      detail: `deployed ${full.slice(0, 12)} holds ${landedAt.slice(0, 12)}, where the work landed`,
+    }
   if (compared.exitCode === 1) {
     // `landedAt` is the default branch's tip, so a docs commit pushed after the merge sits in it and is never deployed:
     // behind it only by paths no deploy carries is the same as holding it (what `scripts/verify.sh` reads too).
@@ -1029,6 +1033,7 @@ export async function deployedHolds(
       if (changed.exitCode === 0 && !deploys(changed.stdout.split('\0').filter(Boolean), deployPaths)) {
         return {
           ok: true,
+          deployed: full,
           detail: `deployed ${full.slice(0, 12)} is behind ${landedAt.slice(0, 12)}, where the work landed, only by changes no deploy carries`,
         }
       }

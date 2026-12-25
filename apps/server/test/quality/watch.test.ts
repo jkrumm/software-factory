@@ -6,6 +6,7 @@ import {
   alertCheck,
   type Check,
   ciCheck,
+  liveProof,
   markInherited,
   markReachability,
   markUnreached,
@@ -512,4 +513,19 @@ test('the same curl error under a new make target is the change’s: the target 
   })
   expect(markInherited([run('verify-production')], [run('verify-next')])[0]?.inherited).toBeUndefined()
   expect(markInherited([run('verify-next')], [run('verify-next')])[0]?.inherited).toBe(true)
+})
+
+test('live proof: a green version check proves it at the watch; a push or a lead only a healthy verify; none nothing', () => {
+  const probes = [{ name: 'site', http: 'https://example.com', expect: 200 }]
+  const version: Check = { name: 'deployed version', ok: true, detail: 'holds', deployed: 'abc' }
+  const ci: Check = { name: 'ci', ok: true, detail: 'CI green' }
+  const site: Check = { name: 'site', ok: true, detail: 'HTTP 200' }
+  expect(liveProof({ mode: 'make', probes, checks: [version, red] })).toEqual({ by: 'watch', commit: 'abc' })
+  expect(liveProof({ mode: 'make', probes, checks: [green] })).toBeNull()
+  expect(liveProof({ mode: 'auto', probes, checks: [green, ci] })).toEqual({ by: 'verify' })
+  expect(liveProof({ mode: 'agentic', probes, checks: [site] })).toEqual({ by: 'verify' })
+  expect(liveProof({ mode: 'auto', probes, checks: [green, { ...ci, ok: false }] })).toBeNull()
+  expect(liveProof({ mode: 'auto', probes, checks: [{ ...red, ok: true, inherited: true }] })).toBeNull()
+  expect(liveProof({ mode: 'agentic', probes, checks: [ci] })).toBeNull()
+  expect(liveProof({ mode: 'none', probes, checks: [green, site] })).toBeNull()
 })

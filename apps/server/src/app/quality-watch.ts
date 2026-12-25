@@ -5,6 +5,7 @@ import {
   type AlertState,
   alertCheck,
   type Check,
+  liveProof,
   DEFAULT_RECHECK_MS,
   DEFAULT_RETRY_MS,
   markInherited,
@@ -324,6 +325,13 @@ async function checkOne(
       outcome,
       checks: record(checks),
     })
+    // A ship that deploys nothing has no version to see live.
+    const live =
+      // oxlint-disable-next-line typescript/no-unnecessary-boolean-literal-compare -- the payload is stored JSON: a missing flag must not read as false
+      ship?.commits && ship.commits.deploys !== false
+        ? liveProof({ mode: project.value.deployMode, probes: project.value.probes, checks })
+        : null
+    if (ship && live) await quality.sawLive(ship.eventKey, { at, ...live })
     const step = stepOf(watch.ran, checks)
     if (step.kind === 'again') {
       await quality.releaseWatch(watch.key)

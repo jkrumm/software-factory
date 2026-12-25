@@ -21,6 +21,7 @@ import {
   startLead as startEffect,
 } from '../../src/domains/work/effects.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
+import type { Key } from '../../src/kernel/keys.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import { planningLoopReads } from '../../src/read/planning-loop-reads.ts'
 import { startWorld, type World } from './world.ts'
@@ -884,7 +885,10 @@ describe('finalize', () => {
         w.deps.uow.run((stores) =>
           work({
             ...stores,
-            quality: { ...stores.quality, lastShip: () => Promise.resolve({ at: new Date(), commits }) },
+            quality: {
+              ...stores.quality,
+              lastShip: () => Promise.resolve({ eventKey: 'shipped:kept' as Key, at: new Date(), commits }),
+            },
           }),
         ),
     }

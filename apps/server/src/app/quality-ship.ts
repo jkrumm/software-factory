@@ -381,6 +381,8 @@ async function repoOfShip(
 interface Judged {
   verdict: ShipVerdict
   reported: readonly string[]
+  /** the deployed commit the ship's own proof saw holding the change; unset: nothing was proven */
+  seenLive?: string
 }
 
 /** The git and agw reads of a ship: outside any transaction, the lead's call waits for them. */
@@ -476,6 +478,7 @@ async function judge(
   // The Watch would fail on a landed commit the deployed version lacks: say so now, with the missing step. Only a version
   // that is readable and lacks the commit refuses; one that cannot be read is the Watch's to report, never the ship's.
   const deployedAt = verdict.commits.landedAt
+  let seenLive: string | undefined
   if (deployedAt && verdict.commits.deploys && project.ok && project.value.deployMode === 'make') {
     const ran = await deps.proof.run(
       {
@@ -491,10 +494,11 @@ async function judge(
       deps.signal,
     )
     const lacking = ran.ok ? ran.value.find((check) => check.name === 'deployed version' && check.lacks) : undefined
+    seenLive = ran.ok ? ran.value.find((check) => check.name === 'deployed version' && check.ok)?.deployed : undefined
     if (lacking)
       return answer({ accepted: false, error: notDeployed(lacking.detail, elsewhere?.name ?? repoNameOf(issue.repo)) })
   }
-  return answer({
+  const proven = answer({
     ...verdict,
     acceptance: await provenAcceptance(deps, {
       repo,
@@ -504,6 +508,7 @@ async function judge(
     }),
     review: await withThreads(deps, { repo, review: verdict.review, jobs: review.read?.jobs ?? [] }),
   })
+  return seenLive ? { ...proven, seenLive } : proven
 }
 
 /**
@@ -603,7 +608,7 @@ export async function shipIssue(
     })
   }
 
-  const { verdict, reported }: Judged = specOwed
+  const { verdict, reported, seenLive }: Judged = specOwed
     ? { verdict: { accepted: false, error: SPEC_OWED }, reported: input.commits }
     : owed.length > 0
       ? { verdict: { accepted: false, error: annotationsOwed(owed) }, reported: input.commits }
@@ -648,6 +653,7 @@ export async function shipIssue(
       ...(verdict.ci ? [{ id: deps.ids.next('evidence'), kind: 'ci' as const, payload: verdict.ci }] : []),
     ]
     await quality.recordShip({ ...ship, result: 'accepted', detail: null }, evidence)
+    if (seenLive) await quality.sawLive(eventKey, { at, by: 'ship', commit: seenLive })
     const notice = await unmeasured(planning, input.issueId, recorded.value.event.payload)
     return ok({
       result,

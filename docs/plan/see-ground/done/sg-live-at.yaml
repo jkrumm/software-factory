@@ -1,6 +1,8 @@
 title: "A ship remembers when its version was seen live"
 seat: { role: lead, moveUp: true }
 prio: 40
+issue: 11451
+outcome: done
 facts:
   why: |-
     Nothing stores when a finished change reached the people who use it. The proof is made at the ship and at the watch, and the positive answer is thrown away, so "live since" can only be guessed from the merge.

@@ -33,6 +33,8 @@ export interface Check {
    * be read is no proof of a missing deploy).
    */
   lacks?: boolean
+  /** the deployed commit `make version` printed, on a green deployed-version check; not stored with the check */
+  deployed?: string
 }
 
 /** One alert subject of an Issue born from an alert: when it last reported `up` (null while it is down) and its own interval. */
@@ -71,6 +73,27 @@ export function alertCheck(alerts: readonly AlertState[], now: Date): Check | nu
 }
 
 export type Outcome = 'green' | 'red' | 'blocked'
+
+/**
+ * What a watch's checks say of the shipped version being live. A green deployed-version check proves it, whatever else
+ * is red. A push (`auto`) or the lead (`agentic`) deploys with no version to read: there a green watch in which a
+ * make target or a probe ran says it is healthy after the deploy, without a commit. Every other case proves nothing.
+ */
+export function liveProof(input: {
+  mode: ProjectChecks['deployMode']
+  probes: readonly Probe[]
+  checks: readonly Check[]
+}): { by: 'watch'; commit?: string } | { by: 'verify' } | null {
+  const version = input.checks.find((check) => check.name === 'deployed version' && check.ok)
+  if (version) return { by: 'watch', ...(version.deployed ? { commit: version.deployed } : {}) }
+  if (input.mode !== 'auto' && input.mode !== 'agentic') return null
+  if (outcomeOf(input.checks) !== 'green') return null
+  const verified = input.checks.some(
+    (check) =>
+      !check.inherited && (check.name.startsWith('make ') || input.probes.some((probe) => probe.name === check.name)),
+  )
+  return verified ? { by: 'verify' } : null
+}
 
 export interface Probe {
   name: string

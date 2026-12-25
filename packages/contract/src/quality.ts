@@ -210,6 +210,11 @@ export const QualityView = z
         /** the verb's error when refused */
         detail: z.string().nullable(),
         commits: z.array(z.string()),
+        /** when this ship's version was first seen live: an upper bound of when it went live; absent: nothing saw it */
+        liveSeenAt: z.iso.datetime({ offset: true }).optional(),
+        /** `ship` and `watch`: the deployed commit was seen to hold the change; `verify`: healthy after the deploy only */
+        liveSeenBy: z.enum(['ship', 'watch', 'verify']).optional(),
+        liveCommit: z.string().optional(),
         evidence: z.array(QualityEvidence),
       }),
     ),
