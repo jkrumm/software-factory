@@ -373,9 +373,19 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       return { at: read.done_at, note: read.done_note ?? '' }
     },
 
-    async answeredMatch(matchKey, since) {
+    async answeredMatch({ matchKey, since, joinerRepo }) {
+      // the visibility rule of `openMatching`: a command's key names no repo, and the refusal quotes his words
       const [row] = await tx`
-        SELECT * FROM factory.errands WHERE match_key = ${matchKey} AND answered AND done_at >= ${since}
+        WITH shown AS (
+          SELECT name, repo FROM factory.planning_projects
+          WHERE source = 'file' AND COALESCE(project->>'work', 'false') <> 'true')
+        SELECT * FROM factory.errands
+        WHERE match_key = ${matchKey} AND answered AND done_at >= ${since}
+          AND (NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
+                OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
+              OR EXISTS (SELECT 1 FROM shown s, LATERAL (SELECT COALESCE(
+                  (SELECT i.repo FROM factory.issues i WHERE i.id = errands.issue_id), errands.source) AS repo) r
+                WHERE s.name = r.repo OR s.repo = r.repo OR left(r.repo, length(s.repo) + 1) = s.repo || '/'))
         ORDER BY done_at DESC LIMIT 1`
       return row ? errandOf(row) : null
     },

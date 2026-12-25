@@ -185,8 +185,11 @@ export interface ErrandStore {
   similarNeeds(input: { joinerRepo: string | null; since: Date }): Promise<ErrandRecord[]>
   /** the latest turn-back, by the owner or the orchestrator, of an Errand with this match key at or after `since`: when, and his note (the same need is not raised again for a while) */
   declinedMatch(matchKey: string, since: Date): Promise<{ at: Date; note: string } | null>
-  /** the latest Errand with this match key the owner answered at or after `since` (the same need is not raised again for a while) */
-  answeredMatch(matchKey: string, since: Date): Promise<ErrandRecord | null>
+  /**
+   * the latest Errand with this match key the owner answered at or after `since` (the same need is not raised again for a
+   * while), visible to the joiner as `openMatching` has it (`joinerRepo`: null for a request)
+   */
+  answeredMatch(input: { matchKey: string; since: Date; joinerRepo: string | null }): Promise<ErrandRecord | null>
   /** the Errand an earlier raise under this key joined, open or closed */
   joinedErrand(key: Key): Promise<ErrandRecord | null>
   /** an Issue waits on this Errand too; false when it does already */

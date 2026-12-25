@@ -1470,10 +1470,12 @@ async function answeredRefusal(
   errands: Pick<ErrandStore, 'answeredMatch'>,
   matchKey: string | null,
   now: Date,
+  joinerRepo: string | null,
   requestKey: string | null = null,
 ): Promise<string | null> {
   if (matchKey === null) return null
-  const answered = await errands.answeredMatch(matchKey, new Date(now.getTime() - RECENT_DONE_MS))
+  const since = new Date(now.getTime() - RECENT_DONE_MS)
+  const answered = await errands.answeredMatch({ matchKey, since, joinerRepo })
   if (!answered || (requestKey !== null && answered.requestKey !== requestKey)) return null
   return recentlyDoneRefusal(answered)
 }
@@ -1791,7 +1793,7 @@ async function raiseChecked(
     // the owner turned this need back not long ago: his note is the answer, nothing is raised
     const held = await declinedRefusal(errands, matchKey, deps.clock.now())
     if (held) return refusal('declined', held)
-    const answer = await answeredRefusal(errands, matchKey, deps.clock.now())
+    const answer = await answeredRefusal(errands, matchKey, deps.clock.now(), issue.repo)
     if (answer) return refusal('recently_done', answer)
     if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
 
@@ -2435,7 +2437,7 @@ function requestedErrand(
     }
     const held = await declinedRefusal(errands, matchKey, at)
     if (held) return refusal('declined', held)
-    const answer = await answeredRefusal(errands, matchKey, at, request.key)
+    const answer = await answeredRefusal(errands, matchKey, at, null, request.key)
     if (answer) return refusal('recently_done', answer)
     if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
     const id = deps.ids.next('errand')
