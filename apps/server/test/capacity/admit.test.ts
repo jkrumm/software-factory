@@ -791,8 +791,7 @@ describe('lending a place while nobody else could start', () => {
   test("another project's dated Issue is nothing to start, so it holds no lending back", async () => {
     await lend(true)
     const app = await queued('app', 3)
-    const [lab] = await queued('lab', 1)
-    await world.db.sql`UPDATE factory.issues SET not_before = ${new Date('2027-01-01T00:00:00Z')} WHERE id = ${lab as string}`
+    await world.queued({ repo: 'lab', notBefore: '2027-01-01T00:00:00Z' })
     expect(await look()).toEqual(app.slice(0, 2))
     expect(await look()).toEqual([app[2] as never])
   })
