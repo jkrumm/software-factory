@@ -84,6 +84,9 @@ beforeAll(async () => {
     VALUES ('app', 'reused', 'issue_7', ${at('2026-12-01')}, 'measured')`
   await row('app', 'measured', 'reused', read(undefined))
   await db.sql`UPDATE factory.plan_rows SET facts = ${{ why: 'another matter' }} WHERE key = 'reused'`
+  // a removed row file: the sync keeps the row, closed, and it is no row of the plan any more
+  await row('app', 'measured', 'pruned', read(undefined, { gates: [{ date: '2026-12-01' }] }))
+  await db.sql`UPDATE factory.plan_rows SET open = false WHERE key = 'pruned'`
   await row('app', 'silent', 'only-build', { title: 'Build' })
   await row('work-app', 'secret', 'read', read(undefined))
 })

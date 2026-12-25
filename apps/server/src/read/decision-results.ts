@@ -8,11 +8,11 @@ import {
   notBeforeMs,
   type DecisionMeasure,
 } from '@software-factory/contract'
-import { isReadRow, servedFolderRows, type FolderRow } from '@software-factory/contract/plan-folder'
+import { isReadRow, listed, servedFolderRows, type FolderRow } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { plain } from './words.ts'
-import { productsOf } from './products.ts'
+import { productOfStored, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { reusedRows } from './chain.ts'
 import { readFolderRows } from './plan-rows.ts'
@@ -25,6 +25,7 @@ const Plan = z.object({
   plan: z.string(),
   title: z.string().nullable(),
   decided: z.unknown(),
+  about: z.unknown(),
 })
 const Decided = z.array(z.object({ date: z.string(), words: z.string() })).catch([])
 const Need = z.union([
@@ -92,7 +93,9 @@ export async function readDecisionResults(
   const projects = await loadProjects(sql)
   const products = productsOf(input.productsFile, { order: [], of: () => 'Other' }, projects)
   const open = new Set(projects.filter((p) => !products.isWork(p.name)).map((p) => p.name))
-  const plans = ((await sql`SELECT id, project, plan, title, decided FROM factory.plans ORDER BY id`) as unknown[])
+  const plans = (
+    (await sql`SELECT id, project, plan, title, decided, about FROM factory.plans ORDER BY id`) as unknown[]
+  )
     .map((raw) => Plan.parse(raw))
     .filter((plan) => open.has(plan.project))
   const folder = await readFolderRows(sql)
@@ -108,7 +111,7 @@ export async function readDecisionResults(
   )
   for (const ref of await reusedRows(sql, served, filed)) filed.delete(ref as `${string}:${string}`)
   const rows: Row[] = [...folder].flatMap(([project, stored]) =>
-    stored.flatMap((one) => {
+    stored.filter(listed).flatMap((one) => {
       const head = Head.safeParse(one.head)
       if (!head.success) return []
       const issue = head.data.issue === undefined ? filed.get(`${project}:${one.key}`) : `issue_${head.data.issue}`
@@ -199,7 +202,7 @@ export async function readDecisionResults(
     out.push({
       plan: plan.id,
       title: plain(plan.title ?? plan.plan, 120),
-      product: products.productOf(plan.project),
+      product: productOfStored(products, { about: json(plan.about), project: plan.project, open }),
       date,
       decided,
       measures: measures.map(({ at: _at, ...one }) => one),

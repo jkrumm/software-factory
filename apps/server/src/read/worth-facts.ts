@@ -82,12 +82,12 @@ export async function readWorthFacts(
     pausedRows.length === 0
       ? []
       : ((await sql`
-          SELECT i.repo, max(s.at) AS at FROM factory.quality_ships s
+          SELECT coalesce(e.payload->>'repo', i.repo) AS repo, max(s.at) AS at FROM factory.quality_ships s
           JOIN factory.quality_evidence e ON e.source_key = s.event_key AND e.issue_id = s.issue_id AND e.kind = 'commits'
           JOIN factory.issues i ON i.id = s.issue_id
           WHERE s.result = 'accepted' AND s.at > ${new Date(earliest)}
             AND NOT EXISTS (SELECT 1 FROM factory.loop_findings f WHERE f.issue_id = i.id AND f.security)
-          GROUP BY i.id, i.repo`) as unknown[])
+          GROUP BY i.id, 1`) as unknown[])
   ).map((raw) => Since.parse(raw))
   const paused = new Map<string, { product: string; since: Date; changed: number }>()
   for (const row of pausedRows) {

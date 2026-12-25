@@ -623,7 +623,7 @@ const headOf = (stored: StoredRowFile): StoredHead | null =>
 export const isDonePath = (path: string): boolean => rowPlace(path.slice('docs/plan/'.length))?.done === true
 
 /** In the branch's folder: an open file, or one in `done/`. A removed open row is not a row any more (a pruned one). */
-const listed = (stored: StoredRowFile): boolean => stored.open || isDonePath(stored.path)
+export const listed = (stored: StoredRowFile): boolean => stored.open || isDonePath(stored.path)
 
 /**
  * The stored folder rows of one project as legacy rows, by plan then key (a folder has no row order). A key
