@@ -29,7 +29,7 @@ page's Health tab and `factory read project-hygiene <name>` render that one list
 - **A work or host-local project is swept only for the probes it names.** `hygiene: { only: [dependabot] }` in its project file (the owner's, NL78) runs those opt-in probes and nothing else there: no `make check`, no document judgment, none of its documents read. Without the key such a project is not swept.
 - **One Issue per pass.** A pass of one repo files its findings as one signal and one Issue: a section per finding, each headed
   by its key, so each key still heals, reopens and is judged by itself (`loop_findings` keeps a row per key). The Issue is
-  closed as healed only when every key in it is green; while one is still red it is told which keys are.
+  closed as healed only when every key in it is green; while one is still red it is told which keys are. A finding that names an advisory is the exception: it is filed as an Issue of its own. In a paused project that is the only finding filed, past the finder's mute and hold, and no scripted fix runs.
 - **Budget.** At most 3 probe findings and 5 sections in all per pass, probes ranked in the catalogue's order; the rest are
   named in the pass record, never dropped. A finder that mostly ends dropped, cancelled or flat stops filing for 14 days.
 - **Settings.** `FACTORY_HYGIENE_EVERY_MS` (the week) and `FACTORY_HYGIENE_RETRY_MS` (`apps/server/src/app/loops/settings.ts`, set in the env file); the daily pass is once a day.
