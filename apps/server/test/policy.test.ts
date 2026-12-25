@@ -4,6 +4,7 @@ import { projectJsonSchema } from '@software-factory/contract/project'
 import { createApp, OPENAPI_PATH } from '../src/api/app.ts'
 import { auth, resolveCaller, resolvePrincipal } from '../src/api/auth.ts'
 import { type Caller, permits, POLICY, type Rule, ruleFor } from '../src/api/policy.ts'
+import { VIEW_READ_IDS } from '@software-factory/contract'
 import { MEMBER_NAMES } from '../src/kernel/events.ts'
 import { memberToken } from '../src/kernel/member-token.ts'
 
@@ -14,6 +15,7 @@ const TOKENS = {
   signal: 'signal-token-0123456789',
   orchestrator: 'orchestrator-token-0123456789',
   read: 'read-token-0123456789',
+  console: 'console-token-0123456789',
 }
 const app = createApp({
   tokens: TOKENS,
@@ -85,10 +87,11 @@ const RELEASE_ROUTES = [
   ['POST', '/signals/:id/dismiss'],
 ] as const
 
+/** Who holds a configured or derived token on a row; the Console listener's own caller has its describe below. */
 const allowed = (method: string, route: string): readonly Caller[] | 'public' => {
   const rule = ruleFor(method, route)
   if (!rule) throw new Error(`no policy row for ${method} ${route}`)
-  return rule.callers
+  return rule.callers === 'public' ? 'public' : rule.callers.filter((caller) => caller !== 'console')
 }
 
 describe('the policy table', () => {
@@ -364,6 +367,80 @@ describe('the policy table', () => {
   test('a route without a row has no entry', () => {
     expect(ruleFor('POST', '/v1/brand-new')).toBeUndefined()
     expect(ruleFor('DELETE', '/health')).toBeUndefined()
+  })
+})
+
+describe('the Console listener caller', () => {
+  /** The writes the listener forwards: it builds its patterns from the rows that name `console`. */
+  const CONSOLE_WRITES = [
+    'DELETE /v1/accounts/:id/mode',
+    'DELETE /v1/artifacts/:id/annotations/:annotationId',
+    'PATCH /v1/artifacts/:id/annotations/:annotationId',
+    'POST /signals/:id/dismiss',
+    'POST /signals/:id/promote',
+    'POST /v1/accounts/:id/mode',
+    'POST /v1/artifact-collections/:id/pin',
+    'POST /v1/artifact-collections/:id/read',
+    'POST /v1/artifact-collections/:id/unpin',
+    'POST /v1/artifacts/:id/annotations',
+    'POST /v1/artifacts/:id/read',
+    'POST /v1/artifacts/:id/verdict',
+    'POST /v1/decisions/:id/answer',
+    'POST /v1/errands/:id/approve',
+    'POST /v1/errands/:id/done',
+    'POST /v1/errands/:id/turn-back',
+    'POST /v1/since/visit',
+  ]
+
+  const send = (method: string, path: string, token: string) =>
+    app.handle(new Request(`http://localhost${path}`, { method, headers: { authorization: `Bearer ${token}` } }))
+
+  test('the write rows that name console are exactly these', () => {
+    const named = POLICY.filter((row) => row.method !== 'GET' && row.callers !== 'public')
+      .filter((row) => (row.callers as readonly Caller[]).includes('console'))
+      .map((row) => `${row.method} ${row.route}`)
+    expect(named.toSorted()).toEqual(CONSOLE_WRITES)
+  })
+
+  test('console is on every GET row under /v1 and, outside it, on GET /capacity alone', () => {
+    const reads = POLICY.filter((row) => row.method === 'GET' && row.callers !== 'public')
+    for (const row of reads) {
+      expect([row.route, (row.callers as readonly Caller[]).includes('console')]).toEqual([
+        row.route,
+        row.route.startsWith('/v1/') || row.route === '/capacity',
+      ])
+    }
+  })
+
+  test('console may make every read a view binds: a view reads as whoever opened it', async () => {
+    const paths = Document.parse(await (await app.handle(new Request(`http://localhost${OPENAPI_PATH}`))).json()).paths
+    const routeOf = new Map(
+      Object.entries(paths).flatMap(([path, item]) =>
+        Object.entries(item).flatMap(([method, operation]) => {
+          const id = z.object({ operationId: z.string() }).safeParse(operation)
+          return method === 'get' && id.success
+            ? [[id.data.operationId, path.replace(/\{([^}]+)\}/g, ':$1')] as const]
+            : []
+        }),
+      ),
+    )
+    const refused = VIEW_READ_IDS.filter((read) => {
+      const callers = ruleFor('GET', routeOf.get(read) ?? '')?.callers
+      return callers === undefined || callers === 'public' || !callers.includes('console')
+    })
+    expect(refused).toEqual([])
+  })
+
+  test('its token files no Issue, switches no queue and ranks no plan, and the refusal of others does not name it', async () => {
+    for (const [method, path] of [
+      ['POST', '/issues'],
+      ['PUT', '/queue'],
+      ['POST', '/v1/plans/rank'],
+    ] as const) {
+      const response = await send(method, path, TOKENS.console)
+      expect([path, response.status]).toEqual([path, 403])
+    }
+    expect(await (await send('PUT', '/queue', TOKENS.agent)).text()).not.toContain('console')
   })
 })
 

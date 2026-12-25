@@ -11,11 +11,16 @@ import type { MemberName } from '../kernel/events.ts'
  * caller `member`, and `memberOf` names which one. A token derived for a name that is no member is no caller. A token is
  * compared in constant time. The hook socket is not here: its mode (0600) is its credential.
  *
+ * The caller `console` is the Console listener itself (`console.ts`): its token is made at each start of the server, held in
+ * memory only, never configured or logged. It is on every `GET` row under `/v1`, on the writes the listener forwards and on
+ * `GET /capacity`, which a view reads in process.
+ *
  * **Fail closed.** A route with no entry is 403 `forbidden` for everyone, so a new route stays shut until it has a row
  * below. No token, or an unknown one, is 401 `unauthorized`; a known caller the row does not list is 403 `forbidden`.
  * The first row that matches wins, so a narrower row goes before a wider one.
  *
- * **The classes** (the owner is on every row but `public`; the orchestrator is on every row the owner is, bar the `PERSON` rows):
+ * **The classes** (the owner is on every row but `public`; the orchestrator is on every row the owner is, bar the `PERSON` rows;
+ * `console` is beside them as said above):
  * - collab: the team's verbs. Members and planning sessions share one record, so a member (the `member` caller) writes
  *   beside the owner and his delegate (a planning session on the orchestrator token calls them as itself): `issue new`,
  *   amend, seat, prio, cancel (a member's of an Issue a plan row filed only with `shippedElsewhere`: the use case refuses
@@ -54,7 +59,17 @@ import type { MemberName } from '../kernel/events.ts'
  * Adding a route: add its row here, in the class it belongs to. `test/policy.test.ts` walks the OpenAPI document and
  * fails on a route without a row.
  */
-export const CALLERS = ['owner', 'orchestrator', 'hermes', 'agent', 'machine', 'signal', 'read', 'member'] as const
+export const CALLERS = [
+  'owner',
+  'orchestrator',
+  'hermes',
+  'agent',
+  'machine',
+  'signal',
+  'read',
+  'member',
+  'console',
+] as const
 export type Caller = (typeof CALLERS)[number]
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -84,7 +99,15 @@ const READ: readonly Caller[] = ['owner', 'orchestrator', 'hermes', 'agent', 're
 const DOOR: readonly Caller[] = ['owner', 'orchestrator', 'machine']
 const FILE: readonly Caller[] = ['owner', 'orchestrator', 'hermes', 'agent', 'signal', 'member']
 
-const rule = (method: Method, route: string, callers: Rule['callers']): Rule => ({ method, route, callers })
+/** A row the Console listener's own token passes beyond the `/v1` reads: each write named so is one it forwards (`console.ts`). */
+const byConsole = (callers: readonly Caller[]): readonly Caller[] => [...callers, 'console']
+
+/** Every `GET` row under `/v1` names `console`: the listener forwards each of them. A write names it by `byConsole`. */
+const rule = (method: Method, route: string, callers: Rule['callers']): Rule => ({
+  method,
+  route,
+  callers: method === 'GET' && route.startsWith('/v1/') && callers !== 'public' ? [...callers, 'console'] : callers,
+})
 
 export const POLICY: readonly Rule[] = [
   // -- public ----------------------------------------------------------------------------------------------------------
@@ -159,7 +182,7 @@ export const POLICY: readonly Rule[] = [
   // the owner's words on a running page, a work repo's too: the read token never sees them
   rule('GET', '/v1/marks', SHARED),
   rule('GET', '/v1/marks/:id', SHARED),
-  // a screenshot of the same page: the Console reads it with the owner's token
+  // a screenshot of the same page: the Console reads it through its listener
   rule('GET', '/v1/marks/:id/crops/:which', SHARED),
 
   // -- read ----------------------------------------------------------------------------------------------------------
@@ -186,7 +209,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/link', COLLAB),
   rule('POST', '/issues/:id/unlink', COLLAB),
   rule('POST', '/issues/:id/supersede', COLLAB),
-  rule('POST', '/v1/errands/:id/turn-back', COLLAB),
+  rule('POST', '/v1/errands/:id/turn-back', byConsole(COLLAB)),
   // the team record: a member logs and answers only as itself, writes a note, and pauses a member (the handler refuses `all`)
   rule('POST', '/v1/team/log', TEAM),
   rule('POST', '/v1/team/refer', TEAM),
@@ -205,30 +228,30 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/answer', OWNER),
   // an owner gate's answer, recorded under the caller's own actor, so his delegate's reads as its own
   rule('POST', '/v1/gates/:id/answer', OWNER),
-  rule('POST', '/v1/decisions/:id/answer', OWNER),
-  rule('POST', '/v1/artifacts/:id/annotations', PERSON),
+  rule('POST', '/v1/decisions/:id/answer', byConsole(OWNER)),
+  rule('POST', '/v1/artifacts/:id/annotations', byConsole(PERSON)),
   // his look at an artifact: his own, or relayed by the orchestrator on his word; never a lead's
-  rule('POST', '/v1/artifacts/:id/read', OWNER_AND_DELEGATE),
+  rule('POST', '/v1/artifacts/:id/read', byConsole(OWNER_AND_DELEGATE)),
   // a collection's read mark stays his own
-  rule('POST', '/v1/artifact-collections/:id/read', PERSON),
+  rule('POST', '/v1/artifact-collections/:id/read', byConsole(PERSON)),
   // his look at the Console: the visit marker moves by his mark alone, never by a read
-  rule('POST', '/v1/since/visit', PERSON),
-  rule('PATCH', '/v1/artifacts/:id/annotations/:annotationId', PERSON),
-  rule('DELETE', '/v1/artifacts/:id/annotations/:annotationId', PERSON),
+  rule('POST', '/v1/since/visit', byConsole(PERSON)),
+  rule('PATCH', '/v1/artifacts/:id/annotations/:annotationId', byConsole(PERSON)),
+  rule('DELETE', '/v1/artifacts/:id/annotations/:annotationId', byConsole(PERSON)),
   // his delegate gives a Spec's verdict as `orchestrator`, or relays his own where it was his alone (`giveVerdict`); his own verdict replaces either
-  rule('POST', '/v1/artifacts/:id/verdict', OWNER_AND_DELEGATE),
+  rule('POST', '/v1/artifacts/:id/verdict', byConsole(OWNER_AND_DELEGATE)),
   // the orchestrator and a member close an Errand only with evidence, as `done`, recorded as themselves; a lead closes its own
   // Issue's Errand as `not_needed` with a note, recorded as the lead (`finishErrand` checks each); an approve is his, or relayed
-  rule('POST', '/v1/errands/:id/done', ['owner', 'orchestrator', 'agent', 'member']),
-  rule('POST', '/v1/errands/:id/approve', OWNER_AND_DELEGATE),
+  rule('POST', '/v1/errands/:id/done', byConsole(['owner', 'orchestrator', 'agent', 'member'])),
+  rule('POST', '/v1/errands/:id/approve', byConsole(OWNER_AND_DELEGATE)),
   // a pin is one reversible timestamp, and an Issue may be filed for the owner to have one pinned: a lead pins like it retires
-  rule('POST', '/v1/artifact-collections/:id/pin', LEAD),
-  rule('POST', '/v1/artifact-collections/:id/unpin', LEAD),
+  rule('POST', '/v1/artifact-collections/:id/pin', byConsole(LEAD)),
+  rule('POST', '/v1/artifact-collections/:id/unpin', byConsole(LEAD)),
   rule('POST', '/v1/checkpoints/pass', OWNER),
   rule('POST', '/v1/loops/:name/run', OWNER),
   rule('POST', '/v1/desk/push', OWNER),
-  rule('POST', '/signals/:id/promote', OWNER),
-  rule('POST', '/signals/:id/dismiss', OWNER),
+  rule('POST', '/signals/:id/promote', byConsole(OWNER)),
+  rule('POST', '/signals/:id/dismiss', byConsole(OWNER)),
   rule('GET', '/door/routes', SHARED),
   rule('POST', '/door/routes', LEAD),
   rule('POST', '/door/routes/remove', LEAD),
@@ -244,7 +267,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/plans/resume', OWNER),
   rule('POST', '/v1/plans/close', OWNER),
   // the settings in force (an acceptance line names `factory capacity get`): a lead reads them, the read token does not
-  rule('GET', '/capacity', SHARED),
+  // and `console`, the one read outside `/v1` it has: a view binds `capacity.get` and reads it as whoever opened it (`read-views.ts`)
+  rule('GET', '/capacity', byConsole(SHARED)),
   rule('POST', '/capacity/refresh', OWNER),
   // the owner's away record: a lead and the Pulse read it, only the owner and his orchestrator set or end it (a queue-class switch no agent holds)
   rule('GET', '/v1/away', READ),
@@ -255,8 +279,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/marks/holds', OWNER_AND_DELEGATE),
   rule('POST', '/v1/marks/holds/release', OWNER_AND_DELEGATE),
   // a mode override on an account (packages/accounts/docs/accounts.md §Modes): owner and orchestrator, written through packages/accounts so claude-account sees it
-  rule('POST', '/v1/accounts/:id/mode', OWNER),
-  rule('DELETE', '/v1/accounts/:id/mode', OWNER),
+  rule('POST', '/v1/accounts/:id/mode', byConsole(OWNER)),
+  rule('DELETE', '/v1/accounts/:id/mode', byConsole(OWNER)),
   rule('POST', '/capacity/admit', OWNER),
   rule('GET', '/queue/order', OWNER),
   rule('GET', '/queue', SHARED),

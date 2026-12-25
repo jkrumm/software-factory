@@ -14,6 +14,7 @@ const TOKENS = {
   agent: 'agent-token-0123456789',
   machine: 'door-token-0123456789',
   read: 'read-token-0123456789',
+  console: 'console-token-0123456789',
 }
 const T0 = new Date('2026-11-09T12:00:00Z')
 const min = (n: number) => new Date(T0.getTime() + n * 60_000)
@@ -331,7 +332,7 @@ test('through the Console listener a read never counts as a visit, and the mark 
     forward: apiForward({
       handle: (request) => app.handle(request),
       origin: 'http://localhost',
-      ownerToken: TOKENS.owner,
+      consoleToken: TOKENS.console,
       ownAddresses: () => ['127.0.0.1'],
     }),
   })

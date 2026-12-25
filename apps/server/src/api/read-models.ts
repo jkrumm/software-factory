@@ -289,6 +289,10 @@ const READY_SUMMARY =
 /** Follow-ups read a month: the owner comes back to a ship in the two weeks after it. */
 const FOLLOW_UPS_DAYS = 30
 
+/** The callers that hear a work repo's names: the owner, his delegates and the Console listener. */
+const seesWorkNames = (who: Caller): boolean =>
+  who === 'owner' || who === 'orchestrator' || who === 'hermes' || who === 'console'
+
 /**
  * The Console's computed screens, all `GET /v1/*`: what waits on the owner, the Issues by state, the chain, the KPIs and
  * the friction. `caller` says who is reading; the read token gets work-repo text replaced. Unbound (the OpenAPI document
@@ -759,8 +763,7 @@ export const readModelRoutes = (
           hosts,
         })
         const who = caller(request)
-        if (who === 'owner' || who === 'orchestrator' || who === 'hermes')
-          return Response.json(MachinesModel.parse(model))
+        if (seesWorkNames(who)) return Response.json(MachinesModel.parse(model))
         return Response.json(MachinesModel.parse(redactMachines(model, await loadOpenProjects(deps.sql))))
       },
       {
@@ -777,7 +780,7 @@ export const readModelRoutes = (
       async ({ query, request }) => {
         if (!deps) return unavailable
         const who = caller(request)
-        const full = who === 'owner' || who === 'orchestrator' || who === 'hermes'
+        const full = seesWorkNames(who)
         const model = await machineUse(deps.sql, {
           now: now(),
           hours: Number(query.hours ?? MACHINE_USE_DEFAULT_HOURS),
@@ -1191,8 +1194,7 @@ export const readModelRoutes = (
         if (!model) return unavailable
         // only the owner and the orchestrator hear a work repo's name: for anyone else its queued hours are summed under one
         const who = caller(request)
-        if (who === 'owner' || who === 'orchestrator' || who === 'hermes')
-          return Response.json(CapacityLoopModel.parse(model))
+        if (seesWorkNames(who)) return Response.json(CapacityLoopModel.parse(model))
         return Response.json(CapacityLoopModel.parse(redactCapacityLoop(model, await loadOpenProjects(deps.sql))))
       },
       {
@@ -1213,7 +1215,7 @@ export const readModelRoutes = (
         if (!model) return unavailable
         // a lead's read keeps every figure and loses the names of work repos and tenants
         const who = caller(request)
-        if (who === 'owner' || who === 'orchestrator' || who === 'hermes') return Response.json(model)
+        if (seesWorkNames(who)) return Response.json(model)
         return Response.json(ThroughputModel.parse(redactThroughput(model, await loadOpenProjects(deps.sql))))
       },
       {

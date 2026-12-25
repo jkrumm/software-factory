@@ -61,7 +61,7 @@ const Env = z.object({
   FACTORY_VERIFY_SETTLE_MS: z.coerce.number().int().min(0).optional(),
 })
 
-/** The bearer tokens by caller; a caller whose token is absent does not exist (`api/auth.ts`). A member's is derived from `owner`. */
+/** The bearer tokens by caller; a caller whose token is absent does not exist (`api/auth.ts`). A member's is derived from `owner`, `console`'s is made at start (`main.ts`), no setting. */
 export interface Tokens {
   owner: string
   agent?: string
@@ -70,6 +70,7 @@ export interface Tokens {
   orchestrator?: string
   hermes?: string
   read?: string
+  console?: string
 }
 
 export interface Settings {

@@ -55,6 +55,7 @@ import { loadMarksSettings } from './marks-settings.ts'
 import { loadNeedsSettings } from './read/needs-settings.ts'
 import { createLifecycle, drainListener } from 'basalt-server/lifecycle'
 import { startTelemetry } from 'basalt-server/telemetry'
+import { randomBytes } from 'node:crypto'
 import { availableParallelism, loadavg } from 'node:os'
 import { join } from 'node:path'
 import { APPROVED_RUN_HANG_GUARD_MS } from './app/checkpoints-approve.ts'
@@ -799,8 +800,10 @@ async function serve(booted: Booted): Promise<void> {
     uptime: () => uptime.snapshot(),
     archiveDir: leadSettings.archiveDir,
   })
+  // The Console listener's own token (caller `console`): made at each start, held by this process alone, never logged.
+  const consoleToken = randomBytes(32).toString('hex')
   const app = createApp({
-    tokens: settings.tokens,
+    tokens: { ...settings.tokens, console: consoleToken },
     draining: draining.signal,
     intake: {
       ...intake.api,
@@ -946,7 +949,7 @@ async function serve(booted: Booted): Promise<void> {
 
   // The Console's listener: loopback too, published on the tailnet by the mini's dev door (dotfiles' Caddy); the perimeter is the
   // tailnet ACL, there is no per-request identity. Bar `/marks`, which the marks handler answers, only reads and the owner's seventeen verbs (ten answers, two read marks, the visit mark, pin and unpin, an account's mode set and clear) (`WRITES` in console.ts) pass,
-  // and the owner token is held by this closure alone (`apiForward`: a write gets it only through that door). It starts whenever the Console is built. It binds before
+  // and it calls the API with its own token, never the owner's (`apiForward`: a write gets it only through that door). It starts whenever the Console is built. It binds before
   // the loops start, so a bad port or a taken one refuses the boot before any pass has run.
   // one handler for the marks listener and for the Console's `/marks`
   const marks = marksHandler({ uses: marksWire(writes), send, signal: draining.signal })
@@ -964,7 +967,7 @@ async function serve(booted: Booted): Promise<void> {
           forward: apiForward({
             handle: (request) => app.handle(request),
             origin: `http://${HOSTNAME}:${settings.port}`,
-            ownerToken: settings.tokens.owner,
+            consoleToken,
           }),
         }),
       })

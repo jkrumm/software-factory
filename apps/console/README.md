@@ -141,7 +141,7 @@ bun test ./apps/console
 ## The contract with the server
 
 The server's second listener serves `apps/console/dist` as static files and forwards `GET /health` and `GET /v1/*` to the
-API with the owner token (a write gets it only through the tailnet's proxy, `docs/operations.md` "The Console listener"); an extension-less path falls back to `index.html`. So the app calls same-origin `/v1/...`, with no
+API with its own `console` token (a write gets it only through the tailnet's proxy, `docs/operations.md` "The Console listener"); an extension-less path falls back to `index.html`. So the app calls same-origin `/v1/...`, with no
 auth header and no base URL, and every response is parsed with the schema from `@software-factory/contract`. The service
 worker never caches `/v1`: the last snapshot lives in the Query persister (`localStorage`, key `console-snapshot`, 7 days,
 invalidated by the build id; artifact and Issue detail queries stay out of it, being large). The listener forwards exactly seventeen writes, the owner's answers, his read marks on an artifact and a collection, his visit mark, a collection's pin and unpin and an account's mode set and clear (a Decision's answer, an

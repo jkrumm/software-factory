@@ -42,7 +42,16 @@ export type IntakeRefusal = {
 }
 
 /** Who is calling, as the token says (`api/policy.ts`); only the owner, the orchestrator, an agent and the signal token may put a signal in. */
-export type RequestCaller = 'owner' | 'orchestrator' | 'agent' | 'machine' | 'signal' | 'read' | 'member' | 'hermes'
+export type RequestCaller =
+  | 'owner'
+  | 'orchestrator'
+  | 'agent'
+  | 'machine'
+  | 'signal'
+  | 'read'
+  | 'member'
+  | 'hermes'
+  | 'console'
 
 export type IntakeError = IssueWriteError | PortError | IntakeRefusal
 
