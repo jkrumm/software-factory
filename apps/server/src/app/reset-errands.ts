@@ -51,16 +51,19 @@ export async function resetErrandsPass(
 
   const view = await deps.accounts()
   if (!view.ok) return view
-  const used = new Map(view.value.offers?.map((o) => [o.id, new Set([...o.used, ...o.maybe_used])]))
+  // only a certain use counts: a "maybe" asks again (his minute) and never closes, or a reset could lapse unasked
+  const used = new Map(view.value.offers?.map((o) => [o.id, new Set(o.used)]))
   let { raised, closed } = none
+  // one Errand that fails holds back none of the others
+  const failed: string[] = []
 
   for (const errand of mine) {
     if (errand.doneAt) continue
     const [offer = '', account = ''] = (errand.requestKey ?? '').slice(KEY_PREFIX.length).split(':')
     if (!used.get(offer)?.has(account)) continue
     const done = await deps.uses.resolveErrand({ id: errand.id, why: 'the reset ledger shows the reset' })
-    if (!done.ok) return err(portError('refused', `resolve ${errand.id}: ${JSON.stringify(done.error)}`))
-    if (done.value) closed += 1
+    if (!done.ok) failed.push(`resolve ${errand.id}: ${JSON.stringify(done.error)}`)
+    else if (done.value) closed += 1
   }
 
   for (const offer of due) {
@@ -94,9 +97,9 @@ export async function resetErrandsPass(
           expires: new Date(offer.to).toISOString(),
         },
       })
-      if (!asked.ok) return err(portError('refused', `${key}: ${JSON.stringify(asked.error)}`))
-      raised += 1
+      if (!asked.ok) failed.push(`${key}: ${JSON.stringify(asked.error)}`)
+      else raised += 1
     }
   }
-  return ok({ raised, closed })
+  return failed.length ? err(portError('refused', failed.join('; '))) : ok({ raised, closed })
 }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { shippedFactors } from '../src/factors.ts'
 import { type Offer, offerStatus, parseOffers, shippedOffers } from '../src/offers.ts'
 
 const at = (iso: string) => Date.parse(iso)
@@ -22,6 +23,12 @@ describe('offers.json', () => {
     expect(offers.warning).toBeNull()
     expect(offers.list.length).toBeGreaterThan(0)
     for (const offer of offers.list) expect(offer.source).toContain('read ')
+  })
+
+  test('a price offer runs over the times of a factor, which the forecast reads', () => {
+    const factors = shippedFactors().list.map((f) => [f.from, f.to])
+    for (const offer of shippedOffers().list.filter((o) => o.kind === 'price'))
+      expect(factors).toContainEqual([offer.from, offer.to])
   })
 
   test.each([

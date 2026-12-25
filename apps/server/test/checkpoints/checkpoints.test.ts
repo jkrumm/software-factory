@@ -3597,7 +3597,8 @@ describe('an unused free reset about to lapse', () => {
       accounts: async () =>
         ok({
           accounts: [row('a', 80), row('b', 40), row('c', 90)],
-          offers: [{ id: offer.id, used, maybe_used: [] }],
+          // a "maybe" is no use: `a` is still asked and its Errand stays open
+          offers: [{ id: offer.id, used, maybe_used: ['a'] }],
         } as unknown as AccountsView),
       uses: checkpointUses(deps),
     })
