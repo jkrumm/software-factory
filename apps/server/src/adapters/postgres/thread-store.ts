@@ -438,7 +438,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return z.object({ moved: z.date().nullable() }).parse(rows[0]).moved
     },
 
-    async saw(id, { screen, at }) {
+    async sawScreen(id, { screen, at }) {
       await tx`UPDATE factory.thread_sessions SET screen_seen = ${screen}, screen_at = ${at} WHERE id = ${id}`
     },
 

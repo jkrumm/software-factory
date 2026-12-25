@@ -398,7 +398,7 @@ export interface ThreadStore {
   /** when the chat last had a new message to the agent or an answer */
   movedAt(thread: number): Promise<Date | null>
   /** what the screen shows now differs from what was seen */
-  saw(id: string, input: { screen: string; at: Date }): Promise<void>
+  sawScreen(id: string, input: { screen: string; at: Date }): Promise<void>
   /** a line was typed into the session; `again`: for a message it was already pointed at */
   pointed(id: string, again: boolean): Promise<void>
   /** `continue` was sent after an API error */
