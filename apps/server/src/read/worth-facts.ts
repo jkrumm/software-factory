@@ -1,6 +1,5 @@
 // What the six rules of `domains/improve/worth.ts` are judged by, read from the record. Work repos are in none of it.
 
-import { DECISION_RESULTS_DAYS } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { ReachedErrand } from '../domains/improve/errand-repeats.ts'
@@ -11,10 +10,13 @@ import { readReachedErrands } from './errand-repeats.ts'
 import { followFigures, readFollowShips } from './fix-follow.ts'
 import { loopReads } from './loops.ts'
 import { projectOf } from '../kernel/project-of.ts'
+import { readIssues } from './planning.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 
 const DAY_MS = 86_400_000
+/** further back than the read's 90 days: a figure still unread does not stop being due by growing old */
+const RULE_DECISION_DAYS = 365
 
 const Live = z.object({
   repo: z.string(),
@@ -23,7 +25,7 @@ const Live = z.object({
   waiting_since: z.date().nullable(),
 })
 const Paused = z.object({ project: z.string(), set_at: z.date() })
-const Since = z.object({ repo: z.string(), at: z.date() })
+const Since = z.object({ id: z.string(), repo: z.string(), at: z.date() })
 
 /** The facts, the errands and finder records the caller groups and judges, and `productOf` for them. */
 export interface WorthReading {
@@ -82,19 +84,20 @@ export async function readWorthFacts(
     pausedRows.length === 0
       ? []
       : ((await sql`
-          SELECT coalesce(e.payload->>'repo', i.repo) AS repo, max(s.at) AS at FROM factory.quality_ships s
+          SELECT i.id, coalesce(e.payload->>'repo', i.repo) AS repo, max(s.at) AS at FROM factory.quality_ships s
           JOIN factory.quality_evidence e ON e.source_key = s.event_key AND e.issue_id = s.issue_id AND e.kind = 'commits'
           JOIN factory.issues i ON i.id = s.issue_id
           WHERE s.result = 'accepted' AND s.at > ${new Date(earliest)}
-            AND NOT EXISTS (SELECT 1 FROM factory.loop_findings f WHERE f.issue_id = i.id AND f.security)
-          GROUP BY i.id, 1`) as unknown[])
+          GROUP BY i.id, 2`) as unknown[])
   ).map((raw) => Since.parse(raw))
+  // what the pause itself lets through: every finding of the Issue is security
+  const securityFixes = new Set<string>(await readIssues(sql).securityFixIssues())
   const paused = new Map<string, { product: string; since: Date; changed: number }>()
   for (const row of pausedRows) {
     const product = productOf(row.project)
     if (product === null) continue
     const changed = shippedSince.filter(
-      (ship) => ship.at > row.set_at && projectNameOf(ship.repo) === row.project,
+      (ship) => ship.at > row.set_at && !securityFixes.has(ship.id) && projectNameOf(ship.repo) === row.project,
     ).length
     const before = paused.get(product)
     paused.set(product, {
@@ -104,7 +107,7 @@ export async function readWorthFacts(
     })
   }
 
-  const results = await readDecisionResults(sql, { now, days: DECISION_RESULTS_DAYS, productsFile: input.productsFile })
+  const results = await readDecisionResults(sql, { now, days: RULE_DECISION_DAYS, productsFile: input.productsFile })
   const today = now.toISOString().slice(0, 10)
   const decisions = results.plans.flatMap((plan) =>
     plan.measures.flatMap((measure): WorthFacts['decisions'][number][] => {

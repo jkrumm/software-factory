@@ -84,6 +84,14 @@ beforeAll(async () => {
     VALUES ('app', 'reused', 'issue_7', ${at('2026-12-01')}, 'measured')`
   await row('app', 'measured', 'reused', read(undefined))
   await db.sql`UPDATE factory.plan_rows SET facts = ${{ why: 'another matter' }} WHERE key = 'reused'`
+  // a build cancelled as shipped elsewhere releases the read behind it, as the planner does
+  await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version, title, closed_at)
+    VALUES ('issue_8', 'app', 'closed', 'cancelled', 1, 't', ${at('2026-12-20')})`
+  await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+    VALUES ('ev_else', 'issue_8', 'key_else', 'cancelled', ${{ shippedElsewhere: true }}, 'owner', ${at('2026-12-20')},
+      'applied', 101, 'closed')`
+  await row('app', 'measured', 'elsewhere-build', { title: 'Build', issue: 8 })
+  await row('app', 'measured', 'elsewhere', read([{ row: 'elsewhere-build', days: 7 }]))
   // a removed row file: the sync keeps the row, closed, and it is no row of the plan any more
   await row('app', 'measured', 'pruned', read(undefined, { gates: [{ date: '2026-12-01' }] }))
   await db.sql`UPDATE factory.plan_rows SET open = false WHERE key = 'pruned'`
@@ -112,6 +120,7 @@ test('met, missed, unclear, due, overdue, waiting; no figure named; a work repo 
     overdue: ['never_read', '2026-11-29', undefined],
     waiting: ['waiting', null, undefined],
     reused: ['waiting', null, undefined],
+    elsewhere: ['due', '2026-12-27', undefined],
   })
   expect(noFigureNamed).toEqual({ count: 1, plans: ['app/silent'] })
 })
@@ -122,6 +131,9 @@ test('the daily pass opens what the record says, once, and not useful keeps it a
     VALUES ('app', 'drain', ${at('2026-12-10')}, 'owner', true)`
   // one close after the pause shipped a commit; the others shipped nothing and count for nothing
   await shipped(db.sql, 'issue_1', 'app', at('2026-12-20'), { sha: 'a1' })
+  // one security finding beside another does not make a security fix: it counts
+  await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, security)
+    VALUES ('issue_1', 'hygiene', 'app', 'deps', 'deps:a', ${NOW}, true), ('issue_1', 'hygiene', 'app', 'deps', 'deps:b', ${NOW}, false)`
   const uow = postgresUnitOfWork(db.sql, (tx) => ({ insights: postgresInsightStore(tx) }))
   const pass = () =>
     worthPass({

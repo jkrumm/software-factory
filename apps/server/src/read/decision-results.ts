@@ -6,11 +6,13 @@ import {
   DecisionResultsModel,
   Measured,
   notBeforeMs,
+  PLAN_SHIPPED_OUTCOMES,
   type DecisionMeasure,
 } from '@software-factory/contract'
 import { isReadRow, listed, servedFolderRows, type FolderRow } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { plain } from './words.ts'
 import { productOfStored, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -18,6 +20,8 @@ import { reusedRows } from './chain.ts'
 import { readFolderRows } from './plan-rows.ts'
 
 const DAY_MS = 86_400_000
+/** what releases a `needs` wait, as the planner has it */
+const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 
 const Plan = z.object({
   id: z.string(),
@@ -70,7 +74,7 @@ function dueOf(
     const { row: ref, days, closed } = typeof need === 'string' ? { row: need, days: 0, closed: false } : need
     const target = issueOf(ref, row.project)
     if (!target?.closed_at) return null
-    if (!closed && target.outcome !== 'done' && target.outcome !== 'healed') return null
+    if (!closed && !SHIPPED.has(target.outcome ?? '')) return null
     times.push(target.closed_at.getTime() + (days ?? 0) * DAY_MS)
   }
   for (const gate of row.head.gates ?? []) {
@@ -141,7 +145,7 @@ export async function readDecisionResults(
     wanted.size === 0
       ? []
       : await sql`
-          SELECT i.id, i.repo, i.closed_at, i.outcome,
+          SELECT i.id, i.repo, i.closed_at, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome,
             (SELECT e.payload->'measured' FROM factory.issue_events e
               WHERE e.issue_id = i.id AND e.result = 'applied' AND e.kind IN ('shipped', 'closed')
                 AND e.payload->'measured' IS NOT NULL
