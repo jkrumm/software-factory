@@ -683,6 +683,50 @@ test.describe('a card left open over a new revision', () => {
       [...detail.annotations, ...detail.unanchored].find((note) => note.comment === 'Read on the first revision.'),
     ).toMatchObject({ revision: 1 })
   })
+
+  test('a card reopened in the same tab pins the revision its fresh read settles on, not the one kept from its first visit', async ({
+    page,
+    apiUrl,
+  }) => {
+    const spec = await needNamed(apiUrl, 'The retry spec')
+    await open(page, spec.title)
+    await expect(card(page, spec.title).getByText('We retry a failed pass three times.')).toBeVisible()
+    // close the card: the list read before holds the row, and no list is read again
+    await titleOf(page, spec.title).click()
+    await expect(titleOf(page, spec.title)).not.toHaveAttribute('aria-current', 'page')
+    await page.route('**/v1/needs*', () => {})
+    await api(apiUrl, `/v1/artifacts/${spec.id}/verdict`, { verdict: 'changes', note: 'Say why.', revision: 1 })
+    await api(apiUrl, `/v1/artifacts/${spec.id}/revisions`, {
+      attempt: 1,
+      content: '# Retry\n\n## Build\n\nWe retry a failed pass five times.\n\n## Decided\n\nBackoff is fixed.',
+    })
+
+    // the read of the latest revision is slow: the card reopens on the copy kept from its first visit, and must not pin it
+    const latestPath = `/v1/artifacts/${spec.id}`
+    await page.route(
+      (url) => url.pathname === latestPath && url.search === '',
+      async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 3_000))
+        await route.continue()
+      },
+    )
+    await titleOf(page, spec.title).click()
+    await expect(titleOf(page, spec.title)).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('button', { name: 'Looks good', exact: true })).toBeDisabled()
+
+    await expect(card(page, spec.title).getByText('We retry a failed pass five times.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Looks good', exact: true })).toBeEnabled()
+    await page.getByRole('button', { name: 'Looks good', exact: true }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'is not the latest' })).toHaveCount(0)
+
+    await expect
+      .poll(async () =>
+        (await api<{ verdicts: { revision: number }[] }>(apiUrl, `/v1/artifacts/${spec.id}`)).verdicts.map(
+          (given) => given.revision,
+        ),
+      )
+      .toEqual([1, 2])
+  })
 })
 
 test('the view switch writes ?mode=desk and Back returns to the other view', async ({ page }) => {

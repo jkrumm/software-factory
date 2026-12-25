@@ -96,6 +96,7 @@ export async function seed(lab: Lab): Promise<void> {
     'Rotate the key',
     'Plug in the phone',
     'Marks on /pricing: "Price too small" and a long comment that runs well past the column edge at every',
+    'Write the retry spec',
   ]
   const leads: string[] = []
   for (const [i, title] of titles.entries()) leads.push(await lead(LEAD_REPOS[i] ?? 'argo', title))
@@ -119,6 +120,12 @@ export async function seed(lab: Lab): Promise<void> {
     '<!doctype html><html><head><title>Cache</title><style>p{color:red}</style></head><body><h1>Cache</h1>' +
       '<div class="callout"><div class="callout-title">TLDR</div><p>We cache reads for ten seconds.</p></div></body></html>',
     'html',
+  )
+  // a third Spec, for the test that reopens a card over a new revision: appended to the titles so the others keep their repos
+  await submit(
+    leads[7] as string,
+    'The retry spec',
+    '# Retry\n\n## Build\n\nWe retry a failed pass three times.\n\n## Decided\n\nBackoff is fixed.',
   )
   const raise = (issue: string, summary: string, detail: string, host: 'portal' | 'iphone') =>
     api(url, `/v1/issues/${issue}/errands`, {
