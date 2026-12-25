@@ -1,0 +1,27 @@
+title: "The agent of a product takes its messages and speaks with two commands"
+kind: feature
+prio: 29
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-record
+after: [tk-console-caller]
+facts:
+  why: |-
+    The agent behind a conversation acts under its own name: with the owner's token its acts would be recorded as his, and a team member's name belongs to another. In the trial a `take` as receipt and answers that carry a number gave each message exactly one answer.
+  what: |-
+    apps/server/src/api/policy.ts (CALLERS and the caller lists), apps/server/src/api/auth.ts (Principal, knownTokens, memberOf, ownerActorOf), apps/server/src/app/intake-kit.ts (RequestCaller), new apps/server/src/kernel/thread-token.ts (beside member-token.ts), apps/server/src/api/threads.ts, apps/server/src/app/threads.ts, packages/contract/src/threads.ts, packages/contract/src/verb-docs.ts:14 and verb-docs-lead.ts, new apps/cli/src/thread.ts (hand-written, as mark-doctor.ts), apps/cli/src/run.ts:379 (callerOf), apps/server/test/threads.test.ts.
+  change: |-
+    - A caller `thread`. Token: `<product>.<hex>`, an HMAC keyed by the owner's token over `thread:<product>`, checked in constant time. A product not in FACTORY_THREADS is no caller, nor one whose slug begins with `lead-`: tr-lead-token gives leads tokens of that form in the same function. Whoever lands second adds a branch beside the other. `threadOf(request)` beside memberOf. ownerActorOf throws for it, as for a member.
+    - Rows: every GET row that names `member` but `/v1/packet/:member`, with a member's view and not the read token's; `GET /v1/threads/:product`, `POST /v1/threads/:product/take` and `/say`. Other writes come with tk-thread-rights. The conversation of another product is 403.
+    - `factory thread take`: every unanswered message, oldest first, in full, each between two lines with number, time and author ("the owner, from his device", "sent on the host, not his word", "the factory"), "handed out before" where it was; sets taken_at once. Nothing open: one line. Plain text, never cut at 8,192 bytes. One take hands out at most 90,000 characters of messages, whole ones only, and names the rest; only a printed message gets taken_at.
+    - `factory thread say --kind question|news [--to n]`, text on stdin. A question with --to closes that message; without it is one the agent asks on its own. The same text again answers with its number. `--kind answer` is refused: "write the answer as your closing text".
+    - Both read the product from FACTORY_THREAD.
+    - CALLER_CLASSES, verb-callers.ts and a `thread` index of the two verbs, or verb-docs.test.ts and index-callable.test.ts fail. The help prints that index where FACTORY_THREAD is set: callerOf calls every FACTORY_SESSION an agent today.
+  acceptance: |-
+    `bun test apps/server/test/policy.test.ts apps/server/test/threads.test.ts apps/cli/test/verb-docs.test.ts apps/cli/test/index-callable.test.ts`: another product's conversation is 403; every write row but the two is 403; an unlisted product and a changed name in the token are 401; take twice gives the same messages and moves taken_at once; of six messages of 20,000 characters four are printed and marked; a `host` message is printed as such; say twice stores once; `factory --help` with FACTORY_THREAD names take and say.
+  decided: |-
+    A caller of its own and no team member: n18, confirmed by n20.
+    Answers are the closing text: round 2 of the trial.
+    It reads what a team member reads: he asked for "way more agentic enablement" (the owner, 2026-12-25).
+  not: |-
+    Storing the closing text: tk-hook-answer. Acting: tk-thread-rights. A question he answers by tapping stays a Decision or an Errand of an Issue.

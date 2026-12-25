@@ -1,0 +1,24 @@
+title: "One matter is one Errand, whoever raises it"
+seat: { role: lead, moveUp: true }
+prio: 20
+facts:
+  why: |-
+    One flat battery made five Errands in four days, raised by three Issues and one agent; 9 of 59 Errands in 14 days repeated a matter he had already been asked about.
+  what: |-
+    - apps/server/src/domains/errands/match.ts: sameNeed joins two Errands only on two shared references of eight characters with a separator in them, matchKeyOf on the same command, key or whole ask. Two sentences about one light switch share none of these.
+    - apps/server/src/app/checkpoints.ts: where a raise joins an open one (from `const exact = await errands.openMatching`); requestedErrand does the same for a request without an Issue.
+    - packages/contract/src/checkpoints.ts: ErrandBody (the raise), ErrandRequestBody, ErrandReply and ErrandRequestReply (the answers).
+  change: |-
+    - errand raise and errand request take --about, the thing it is about in two to six plain words ("light switch bedroom battery"). Two open Errands with the same need whose about has the same words, in any order and case, are one: the second joins, across repos. Two different commands are never one, as in sameNeed: his hands would run only the first.
+    - The visibility rule of openMatching (`shown` in adapters/postgres/errand-store.ts) holds for the join by about, for the list under open and for --join: a lead of an open repo is never shown a work repo's Errand, and --join of one answers as for an id that does not exist.
+    - A migration adds the nullable column about to factory.errands.
+    - When a raise joins nothing, its answer lists under open at most five open Errands with the same need, each with id and summary, and the command that joins one: errand raise ... --join <errand>.
+    - --join closes the caller's own Errand of this attempt as superseded, if it raised one that has not reached him, and lets its Issue wait on the named one. It is read before the matching, which would answer the caller's own Errand as a repeat. The Issue waits on that Errand already, and domains/work/table.ts takes errand_raised in a wait only from a timer: add the move from the own Errand to the named one there, with no errand_done, which would wake the lead with nothing done. An own Errand that has reached him stays, and the join is refused with that reason.
+    - Without --about the raise is taken and the answer says what is missing.
+  acceptance: |-
+    - `bun test apps/server/test/errands apps/server/test/checkpoints --bail --parallel=4` passes, with the five battery texts of 21 to 24 December as a fixture (names replaced): with about they are one Errand and four joins; without, each answer lists the open one; --join leaves one open Errand and both Issues wait on it; a done tells both; same about with two commands stays two; a work repo's Errand is in no open repo's list and not joinable from there.
+  decided: |-
+    - Nothing is refused and no model compares texts: "enable, never gate" holds for leads. This plan's.
+    - Same need and same words only; near words are the lead's to judge from the list.
+  not: |-
+    Findings on archived repos and a battery that fails a repo's check: plan talk-repairs. The screen's own judgment (factory-errand). Grouping cards on the page.

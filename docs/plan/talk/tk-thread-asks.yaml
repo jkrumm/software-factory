@@ -1,0 +1,24 @@
+title: "The agent asks for his hands and files findings as itself"
+kind: feature
+prio: 13
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-thread-rights
+facts:
+  why: |-
+    A session in a tab can raise an Errand, close one he has done and file a finding for another repo. The agent of the conversation is refused all three, so it would hand him the command.
+  what: |-
+    apps/server/src/api/policy.ts, apps/server/src/app/checkpoints.ts (ErrandCloser, isDelegate, finishErrand), apps/server/src/api/checkpoints.ts (errand.request, done, turn-back), apps/server/src/adapters/postgres/errand-store.ts:35 (closed_by), packages/contract/src/checkpoints.ts:763 (closedBy), apps/server/src/app/intake-envelope.ts (ceiling), config/thread/charter.md, apps/server/test/thread-rights.test.ts, apps/server/test/checkpoints/checkpoints.test.ts.
+  change: |-
+    - Rows that gain `thread`: `/v1/errands/requests`, `/v1/errands/:id/check`, `/done`, `/turn-back`, `/v1/sessions/:session/note`, `POST /signals`.
+    - An Errand it requests carries its product (where tg-ask-product is there: --plan or --repo). A `check` is allowed to it, since its session has a shell anyway.
+    - Done works for it as for a member: only as `done`, with `confirmedBy`, and never on an `approval`. It says "message <n>" where he told it in the conversation. closed_by is `thread:<product>`, so no count takes it for his. Two closed lists need the form: the store's schema and closedBy of the Errand's view in the contract, or the Errand closes and can no longer be read. The database's own check is gone (1099_drop_enum_checks.sql).
+    - Turn-back: only what a lead or it can do itself, with the way in the note.
+    - A signal has an agent's ceiling and is `agent:<repo>`, like a member's.
+    - The charter: his hands, a secret or a login are an Errand, one matter one Errand, and one sentence in the conversation names it; a fault you see elsewhere is a signal or an Issue there, not a remark.
+  acceptance: |-
+    `bun test apps/server/test/thread-rights.test.ts apps/server/test/checkpoints/checkpoints.test.ts --parallel=4`: a request is stored and reads back; done without confirmedBy is refused, with it is closed by `thread:<product>`; an `approval` is refused; a turn-back reaches the lead; a signal as `owner` is refused. A release from before this row reads such an Errand or the migration note says that it cannot. `bun scripts/charters.ts` passes.
+  decided: |-
+    It may write down what he said he did, never answer what he was asked. This plan's.
+  not: |-
+    Approve, a Decision's answer, a gate, a verdict: his, by his own click.

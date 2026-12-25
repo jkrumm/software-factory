@@ -1,0 +1,22 @@
+title: "No text says the owner did what the agent of a product did"
+kind: feature
+prio: 17
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-thread-rights
+facts:
+  why: |-
+    Several texts name the owner for a pause or a turn-back whoever made it, since only he could. With the agent acting under its own name they would tell a lead, and him, that he did it.
+  what: |-
+    apps/server/src/domains/leads/note.ts:60 and :64, apps/server/src/domains/work/table.ts:123 and :613, apps/server/src/read/describe.ts:88, apps/server/src/read/ready.ts:380, apps/console/src/lib/work.ts:69, apps/console/src/lib/plan-roadmap.ts:200, their tests (`rg -n "aused by|paused it|paused this Issue|turned back by" apps` finds them all; search again).
+  change: |-
+    - A pause or a turn-back by `thread:<product>` reads "the agent of <product>" where the actor is at hand: the event has it in note.ts and describe.ts. A pause whose reason begins with "message <n>: " adds "on the owner's message <n>".
+    - Where only the wait is at hand (table.ts, ready.ts, work.ts) the text says "paused" and names nobody; the stored reason stands beside it as today.
+    - The plan's line in plan-roadmap.ts reads "Paused", with the reason behind it. If tg-screens has removed that line, leave it.
+    - A pause by the owner or the orchestrator reads as today in note.ts and describe.ts.
+  acceptance: |-
+    `bun test apps/server/test/leads apps/server/test/work apps/server/test/read-models apps/console/test/plan-roadmap.test.ts --bail --parallel=4` passes with a case each for a pause by the owner, by the agent on its own and on his message, and for a turn-back by the agent. The search above finds no text that names the owner for a `thread:` actor.
+  decided: |-
+    The record is true where he reads it, not only in the table. This plan's.
+  not: |-
+    The actor itself: tk-thread-rights. A screen for pauses.

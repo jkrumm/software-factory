@@ -1,0 +1,32 @@
+title: "The agent of a product files and steers work as itself"
+kind: feature
+prio: 22
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-thread-seat
+  - tk-thread-acts
+facts:
+  why: |-
+    Answers alone send the owner back to a tab for the first change he wants. In the replay of 23 December both agents handed him a command to run because they had no right to order work, and he was angry. "B2 yes of course I guess" (the owner, 2026-12-25).
+  what: |-
+    apps/server/src/api/policy.ts, new apps/server/src/domains/threads/rights.ts, apps/server/src/api/auth.ts (collabActorOf), apps/server/src/kernel/events.ts (CollabActor; isPlanActor is the pattern for a named form), a migration, apps/server/src/domains/work/events.ts (PLAN_SENDS, the pattern) machine.ts:34 and table.ts:605, apps/server/src/adapters/postgres/work-store.ts:26, apps/server/src/app/issue-owner.ts (noteIssue, pauseIssue), apps/server/src/app/issue-new.ts (filedAs, fileNewIssue), apps/server/src/api/issues.ts, config/thread/charter.md, new apps/server/test/thread-rights.test.ts.
+  change: |-
+    - What refuses it today: no write row names it; ownerActorOf throws; the check issue_events_actor_check (1139_owner_hermes_actor.sql), SENDERS and EventRow know no such actor.
+    - Actor `thread:<product>`, part of CollabActor, never the owner. The migration widens the check by `^thread:[a-z0-9-]+$`; THREAD_SENDS: filed, noted, amended, seated, cancelled, paused, woken, errand_done, errand_turned_back. A rollback after the first such act cannot read that Issue: say so in the migration, as 1139 does.
+    - Rows that gain `thread`: issue new, amend, cancel (--cascade too), seat, prio, note, pause, refile, link, unlink, supersede, plan after and unafter; a Report (`/v1/artifacts` and its links, revisions, retire, restore, reply to an annotation); collections; the test slots. Never: an answer to a Decision or a gate, a verdict, an approve, a read or visit mark, the queue's switches, capacity, away, accounts, loops, the team's record.
+    - rights.ts, one pure function the Issue routes ask: a work repo is refused, always. Filing and a note go to any other repo. Any other act on an Issue of another product needs a message of his (FACTORY_MESSAGE, tk-thread-acts); the refusal prints that command.
+    - A note with --wake ends every wait that the owner's can: those whose `exit` in WAITS (domains/work/issue.ts) is `machine`, and `paused`. The machine refuses it already on a decision, a review and an errand: those are questions to a person.
+    - A pause the agent set as its own idea it may end itself. One set by him, or by the agent with FACTORY_MESSAGE (his "stop"), ends only with a later message of his. So that the record can tell, the server begins the stored reason of such a pause with "message <n>: ". rights.ts checks it; `endsPause` (domains/work/table.ts:605) refuses every actor but the owner and his delegates today and lets `thread:<product>` pass too.
+    - noteIssue records a wake as 'owner' for whoever is not the orchestrator or Hermes, with the detail 'the owner woke it with a note' (issue-owner.ts:227): the real actor and "the agent of <product> woke it".
+    - The agent's note is fenced as data, like a member's (isMemberActor passes it by today). With FACTORY_MESSAGE on issue new or issue note the server adds his message, whole, as a second note of the actor `owner`, key `noted:<issue>:talk:<n>`: his words, from the record, once an Issue. Not on an Issue that waits: there it could end a wait in his name.
+    - Without --key the server makes one for issue new: `thread:<product>:<n or own>:<sha256 of repo and title>`. The same filing again answers the first Issue with `filed: false`. filedAs: origin `you` with a message, `factory` without.
+    - A cancel of an Issue a plan row filed is taken, and the answer says that the row file still stands in the plan.
+    - The charter: file what he orders and what you find needed; name his message where there is one; say in the answer what you set going, with its numbers.
+  acceptance: |-
+    `bun test apps/server/test/thread-rights.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts`: three Issues from one message; the same filing twice is one; an Issue without a message reads as the agent's idea; a work repo refused for each act; another product's cancel refused without and taken with his message, a note there taken; his words stand whole under the owner's notes of the brief, the agent's fenced; a wake ends a blocked wait and its own pause, a pause of his or on his message only with a later message, and is refused on a Decision's wait; each row under Never is 403. `factory read kpis` counts none of these acts as the owner's. `bun scripts/charters.ts` passes.
+  decided: |-
+    No limit by day or by message, and no refusal of a started Issue: this plan's reading of "autonomy maximum" (the owner, 2026-12-25).
+    Own product by its own idea, any product by his word: this plan's.
+    About 14 files: an actor that only half the code knows makes an Issue unreadable, so they land together.
+  not: |-
+    Texts that name the owner whoever acted: tk-thread-words. Plans: tk-thread-plans. Errands and signals: tk-thread-asks. Reopening a shipped Issue: a new Issue does it.

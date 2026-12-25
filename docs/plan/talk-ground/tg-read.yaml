@@ -1,0 +1,23 @@
+title: "Read whether plans end and ships show a picture, two weeks on"
+kind: chore
+measures: "Ended plans whose verdict is not 'not measured' (at least half); visible ships with a picture (at least 8 of 10)"
+needs:
+  - { row: tg-closing, days: 14 }
+  - { row: tg-picture-show, days: 14 }
+facts:
+  why: |-
+    The figures before: none of seven measurements stored a verdict; none of 30 visible ships kept a picture; he asked 17 times in 14 days whether something is finished.
+  what: |-
+    factory read plan-roadmap, factory plan show, factory read needs, factory read done, factory issue show, and the prompt history of his own sessions on this host (read it, quote nothing from it into a public place).
+  change: |-
+    Over the 14 days before the reading:
+    - each plan that ended: its verdict, and what the card left out by your own reading of its Issues;
+    - ten ships that changed something he can see, taken evenly over the days: picture, address, live or tested;
+    - his messages that ask whether something is finished, and Errands closed as answered and turned back.
+  acceptance: |-
+    - The row closes with `factory issue close --measured '<JSON array>'` with four figures (before, target, now, verdict).
+    - Each missed figure names its next lever and the file it would change, as a signal filed on this repo.
+  decided: |-
+    - Fourteen days, since plans end at about 1.6 a day: this plan's.
+  not: |-
+    Judging the conversation or its page: plan talk has its own reading.

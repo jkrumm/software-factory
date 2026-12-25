@@ -1,0 +1,33 @@
+title: "One function says where a plan stands, whom it waits for and when it is over"
+seat: { role: lead, moveUp: true }
+prio: 40
+facts:
+  why: |-
+    He asked 17 times in 14 days whether something is finished. On 24 December 74 of 102 "active" plans were over, the plan he ranked first was on no list, and all four plans called stalled only waited for a date.
+  what: |-
+    - apps/server/src/read/plan-roadmap.ts, holdsOpen: any open Issue filed into a plan keeps it off the finished list, as does a row file not yet moved to done/ although its Issue closed, while entryOf counts its rows only and drops it from the live list. Two finds in another repo hid the launch plan that way.
+    - entryOf walks the graph a second time (dated) and ignores the root each node carries, so a wait behind a dated row reads runs_dry.
+    - apps/server/src/read/plan-graph.ts, onRoot in readPlanGraphShared, keeps only class and why of a root. apps/server/src/read/ready.ts (onRoot of ReadyFacts) passes ref and gate too; since is on the root there and not passed.
+    - packages/contract/src/plan-roadmap.ts: seven state and five phase words; done is given to no entry.
+  change: |-
+    - New apps/server/src/kernel/plan-state.ts, pure, beside plan-later.ts (read/ may import no domain code). Its answer: state, holder, since, until, sentence. The first that fits:
+      later: a later block, or paused or shelved by him (holder you).
+      over: it has rows and none is open. A row is open until its Issue closes, wherever its file lies. A plan with no row yet is waiting, holder null.
+      proving: every open row is a measurement; until its latest date.
+      building: a lead works on a row, or a row can start.
+      waiting: all else. Holder by the roots of the open rows, first that occurs: you, stopped (held or stranded, with its why), plan (work outside this plan), release, pull request, date; until is the earliest known date.
+    - Only rows hold a plan open. An Issue that joined without being a row does not; a legacy plan.yaml still counts its Issues.
+    - A finished plan's date is the last close among its rows.
+    - PlanRoadmapEntry, PlanRoadmapDone and PlanRoadmapLater get the field now beside the old ones, which keep their values.
+    - The root in the plan graph also carries ref, since and gate.
+    - sentence is built in code, English, at most 160 characters: "14 of 18 built. The rest starts on 25 December."
+  acceptance: |-
+    - `bun test apps/server/test/kernel/plan-state.test.ts apps/server/test/read-models/plan-roadmap.test.ts --bail` passes. Cases, red before: rows behind a dated row read waiting, holder date; a plan whose last row closed and which has one open joined Issue is in recent as over; an owner gate reads holder you; a paused plan reads later; one open measurement reads proving; a plan whose Issues are all closed and whose row files still lie outside done/ is in recent.
+    - After the deploy `factory read plan-roadmap --format json` answers with now on every entry; the ship note counts the states and names each plan with holder stopped.
+  decided: |-
+    - The words Later, Building, Waiting, Proving, Over and no "Shaping": lens n19, taken by this plan.
+    - Code declares a plan over; a new row reopens it: this plan's default.
+    - Proving comes before Building, so a measurement being read is no building: this plan's.
+    - A plan's product needs no new label: productOfAbout (read/products.ts:39) gives it.
+  not: |-
+    Who shows the field: tg-outlets and tg-screens. What came out of a plan: tg-closing. Removing the old fields: after the new screens, not in this plan. The state of a group of plans: tg-group.

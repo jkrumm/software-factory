@@ -1,0 +1,29 @@
+title: "A conversation with a product is stored, message by message"
+kind: feature
+prio: 30
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    Nothing in the factory stores a conversation: what the owner and an agent say to each other is gone with the terminal. A session can end at any time; the conversation must not. The trial of 2026-12-24 stored 20 of 20 messages once and in order in this shape.
+  what: |-
+    New: a migration, packages/contract/src/threads.ts, apps/server/src/domains/threads/thread.ts, apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/app/threads.ts, apps/server/src/api/threads.ts, apps/server/test/threads.test.ts. Changed: apps/server/src/api/policy.ts, packages/contract/src/read.ts (CHANGE_KINDS), apps/console/src/lib/policy.ts (KNOWN_KINDS), apps/server/src/main.ts, apps/server/src/settings.ts, scripts/env-file.sh, docs/settings.md (`bun scripts/settings-table.ts --write`), packages/contract/src/verb-docs-owner.ts, docs/language.md.
+    Pattern: marks (1150_marks.sql, mark-store.ts, app/marks-wire.ts). Products: apps/server/src/read/products.ts (productsOf).
+  change: |-
+    - A product is named by its slug everywhere: lower case, every other character a dash ("Planning Poker" is planning-poker).
+    - factory.thread_messages: n (identity, the order), id (made by the sender, unique), product, plan (optional), author, kind (message, answer, question, news, marks), to_n, text, source_sha (null), held_why (null), stored_at, typed_at, taken_at, answered_at.
+    - author says by which way it came: `owner` (from one of his devices through the Console listener), `host` (any call to the API, so a program or a person on the mini), `thread` (the agent), `factory`, `probe`. This row's route stores `host`; tk-talk-page adds `owner`. Only `owner` is his word.
+    - `POST /v1/threads/:product/messages` {id, text, plan?} answers with the stored row; the same id again answers the same row. At most 20,000 characters, never cut. `GET /v1/threads/:product?before=&limit=`: in order, with the state received, reading or answered, derived from the times.
+    - One answer a message, held by a unique index: a second stores nothing and says so.
+    - factory.thread_sessions in the same migration, one row a product, read by nothing yet: key `thread-<product>`, product, started_at, ended_at, context_at, last_hook, last_hook_at, background (boolean), transcript, walled_at, state (jsonb), state_at.
+    - A trigger writes a `thread` change (product and n, never text) for the Console's stream. KNOWN_KINDS gains the word: a kind the Console does not know makes it read every query again, once a message.
+    - FACTORY_THREADS, a comma list of slugs, empty by default; another product is 404. A listed product that has a work repo, or that no project has, is off: 404 and one error line, and the server still starts, since a repo can become a work repo while the setting stands.
+    - Write row: owner and orchestrator. Read row: SHARED, placed before `GET /v1/*`: the read token never sees the words, as with his marks. If the caller `console` (tk-console-caller) is there, name it on the read; if not, that row names it on every GET row.
+    - `factory thread show <product>`, `factory thread send <product>`.
+  acceptance: |-
+    `bun test apps/server/test/threads.test.ts apps/server/test/policy.test.ts`: the same id twice is one row; five concurrent posts keep the order of n; a second answer is not stored; 20,000 characters come back whole, 20,001 are refused with the number; the read token is 403 on the read, an agent's token on the write; a message sent by the command reads `host`, a body that names an author is 422; an unlisted product is 404, a listed one with a work repo too. `make check-fast` passes.
+  decided: |-
+    A conversation belongs to a product, a message may name its plan: the lens run's (n20).
+    Messages are kept for good; leads may read them, as they read his marks. This plan's.
+    A message from the mini is not taken as his: this plan's, from the address the tailnet's door writes.
+  not: |-
+    The agent's side: tk-thread-caller. Sending from the Console: tk-talk-page. Files: a later plan.

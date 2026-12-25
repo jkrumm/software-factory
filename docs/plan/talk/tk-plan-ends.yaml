@@ -1,0 +1,24 @@
+title: "The agent wakes when a plan it landed ends or stops, and tells him what follows"
+kind: feature
+prio: 14
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-talk-live
+  - tk-thread-plans
+facts:
+  why: |-
+    Today he asks whether something is finished, 17 times in 14 days. An agent that lands a plan and hears nothing of its end leaves the next step to him again.
+  what: |-
+    apps/server/src/app/loops/threads.ts and apps/server/src/app/thread-sessions.ts (tk-thread-runner), apps/server/src/app/threads.ts, apps/server/src/adapters/postgres/thread-store.ts, config/thread/charter.md, apps/console/src/components/talk/conversation.tsx, apps/server/test/threads-runner.test.ts. Read: apps/server/src/kernel/plan-state.ts (tg-plan-state), apps/server/src/read/plan-closing.ts (tg-closing, if it is there).
+  change: |-
+    - Once a minute the pass looks at each plan with an act `plan.landed` (tk-thread-acts) of a product that is on. Two changes make one message of the author `factory`, kind `message`: the plan is over, or it waits with the holder `stopped` (held or stranded). Waiting for him, for a date or another plan makes none: his cards show the first, time ends the rest.
+    - Id `plan:<plan>:<over or stopped>:<since>`, so once for each change, over restarts too. A plan he paused or closed makes none. At the first pass after the deploy every plan already over or stopped is only marked as seen.
+    - The text is made by code: name, state, since, the rows that stopped it with their reason, the closing card where plan-closing.ts exists.
+    - The runner treats it as any open message. The page draws the agent's answer as news, the factory's own text behind "why".
+    - The charter: when a plan stopped, take away what holds it if you can, by a changed step or an Issue; when it is over, read what it reached against its outcome, add what is missing as your own idea, and tell him in three lines what he has now. Nothing to say is one line.
+  acceptance: |-
+    `bun test apps/server/test/threads-runner.test.ts` with new cases: a plan that ends wakes once, also over two restarts; one that stops, goes on and stops again wakes twice; one he paused wakes none; a plan not landed from the conversation wakes none; five plans that end in one minute are one typed line. After the deploy: the first real end stands in the ship note with the seconds to the news.
+  decided: |-
+    Only plans of this conversation, and only end and stop: about one a day, where n21 priced 22 wakes a day at more than all his messages. This plan's.
+  not: |-
+    News of each shipped step. A sound or a line on the phone's lock screen: another plan.

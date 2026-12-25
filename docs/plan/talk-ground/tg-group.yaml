@@ -1,0 +1,29 @@
+title: "Many plans of one undertaking show as one line and end with one card"
+seat: { role: lead, moveUp: true }
+prio: 30
+after:
+  - tg-screens
+  - tg-closing
+facts:
+  why: |-
+    The cleanup of 25 December is one undertaking for him and 79 plans in 28 repos for the factory: 79 of the 124 plans called active that morning. With tg-closing it would end 79 times, and the letter would name 79 plans.
+  what: |-
+    - The group exists and nobody has used it: an initiative, docs/roadmap/<slug>.md in one repo (docs/plan.md "An initiative"), an ordered list of plans of any project toward one outcome. packages/contract/src/roadmap-file.ts (RoadmapFront) takes 2 to 12 plans.
+    - It is stored and served: factory.initiatives, readInitiatives (apps/server/src/read/later-plans.ts), planRoadmapOf (apps/server/src/read/plan-roadmap.ts): the answer has initiatives, and each entry and later plan carries the id of its own. A finished plan (PlanRoadmapDone) does not.
+    - A finished plan is in recent for 14 days only (readFinished, PLAN_ROADMAP_DAYS). After that planRoadmapOf knows of a plan of a group only name and phase (outside): no count, no close date, no verdict. shipped counts Issues, not build rows.
+    - The Console draws none of it. planRoadmapPlain (apps/cli/src/plain-forms.ts) prints one line each. The letter: letterPlansOf (apps/server/src/app/loops/letter.ts).
+  change: |-
+    1. RoadmapFront takes up to 200 plans (82 sweep plans landed within half a day), docs/plan.md says so.
+    2. The state of a group, pure, beside planState in apps/server/src/kernel/plan-state.ts, from the states of its plans: over when every plan is over; building when one is; else waiting when one waits, holder you if any of them has it; else proving; else later. Sentence: "287 of 718 steps, 31 of 79 plans over." It counts build rows, finished plans included, whenever they finished: for the plans of a group the read takes rows and last close from the stored rows and Issues without the 14 days; recent keeps its window. A waiting group whose holder is not you takes the first holder in the order of planState. A plan nobody has written yet keeps the group open and counts no rows.
+    3. PlanRoadmapInitiative gets this field, its counts and the date it was over (the last close among its plans); each of its plans gets state, built and total. PlanRoadmapDone gets initiative.
+    4. Pulse shows a group as one line in the table its state belongs to, with a button that opens its plans; those plans stand nowhere else on the page, and the footers of Building and Done still count plans (Done subtracts recent.length from its lines today, which would go below zero). planDetailOf knows plans only: the panel of a group is new. A group that is over leaves Pulse 14 days after its date, as a plan does. The letter and factory read plan-roadmap --format plain do the same: the group's line, not its plans.
+    5. The closing card is the group's, drawn once the group is over, from the cards of all its plans: plan-closing.ts makes them for these also where a plan has left recent. Its verdict is missed if one plan is missed, else unclear if one is, else met; it lists only plans that are missed or unclear or leave something for him, and counts the rest.
+    6. After the deploy is live, a second change in the repo brain (private, since some of the plans belong to private repos): docs/roadmap/cleanup.md, name "The cleanup", outcome "Every repo is read once for faults and dead weight, and what was found is fixed", with every plan whose name starts with sweep in factory plan list on that day. It lands with factory land --project brain; the Issue ships with the commit of this repo.
+  acceptance: |-
+    - `bun test apps/server/test/kernel/plan-state.test.ts apps/server/test/read-models/plan-roadmap.test.ts apps/server/test/read-models/plan-closing.test.ts apps/server/test/team/letter.test.ts apps/cli/test/roadmap-check.test.ts apps/console/test/plan-roadmap.test.ts --bail --parallel=4` passes, with cases: 200 plans parse and 201 do not; a plan of a running group that finished 20 days ago still counts its rows and gives its verdict to the group's card; a group with one building plan; all over; one missed among 79; a plan of a group stands once in the answer's lines; a plan without a group is unchanged; a work project's group stays off.
+    - Live: factory read plan-roadmap --format plain prints one line for the cleanup, and its counts are the sum of its plans; both in the ship note, with a picture of Pulse at 1800x1200.
+  decided: |-
+    - The object that exists is used; no second one. He asked on 21 December for "groups of plans" (lens n07). This plan's.
+    - A group has no rank and no budget of its own. This plan's.
+  not: |-
+    A page of its own for a group, dragging plans into one, and the start page: later plans. The phone board keeps its lines per plan.

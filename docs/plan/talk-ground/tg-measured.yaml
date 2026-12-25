@@ -1,0 +1,24 @@
+title: "A measurement ends with its figures and met, missed or unclear"
+seat: { role: lead, moveUp: true }
+prio: 40
+facts:
+  why: |-
+    Seven measurement rows had closed by 24 December, all as done. One of their Reports says "5 of 6 figures met, release lag not met"; its plan stands as finished like any other. RollHook's five figures stand only in a closing note.
+  what: |-
+    - packages/contract/src/leads.ts: CloseBody has outcome and reason, no figure. A measurement ends by close or by ship.
+    - packages/contract/src/quality.ts: ShipBody, and ShipAnswer, which has no notice field yet. decided and idea show the way: optional lists stored on the event.
+    - apps/server/src/domains/work/events.ts (shipped, closed). apps/server/src/app/quality-ship.ts (shipped, statesOtherLines), apps/server/src/app/leads-verbs.ts: closeIssue; deferIssue there answers with a notice, the pattern to copy. Neither use case reads the plan row today: it is planning_filed_rows, then plan_rows.head.
+    - apps/server/src/domains/leads/brief.ts says nothing of figures.
+  change: |-
+    - ship and close take measured, 0 to 10 entries {figure, before?, target?, now, verdict: met|missed|unclear}, each text at most 120 characters. On the command line one flag, --measured '<JSON array>', as the generator makes it for a list of objects (fieldOf in apps/cli/scripts/generate.ts). Stored as given on the shipped or closed event.
+    - Two more lists in the event payloads and the matching request fields; no migration, no new table.
+    - A row that measures (isReadRow, packages/contract/src/plan-folder.ts) and ends as done without measured is taken, and the answer carries a notice: the plan's card will read "not measured". An event is never rewritten (statesOtherLines), so a list cannot be added later; the brief says so.
+    - The brief of a lead whose row measures gets one line with an example, in a section of its own that buildBrief adds, not in STANDING_ORDERS: its contract holds at most 950 words (domain.test.ts) and sw-ci-brief-gate fills them. No other brief changes.
+  acceptance: |-
+    - `bun test apps/server/test/quality/quality-write.test.ts apps/server/test/issue-verbs.test.ts apps/server/test/work --bail --parallel=4` passes, with cases: stored on a ship and on a close, a verdict outside the three is 422, a measurement without the list closes and answers the notice.
+    - `factory issue close --help` and `factory issue ship --help` name --measured and stay under 2 KB.
+  decided: |-
+    - Never a refusal ("enable, never gate" holds for leads): without the list the closing card says "not measured".
+    - The lead that reads the figure gives the verdict; the card shows the figure beside it: this plan's.
+  not: |-
+    tr-cause-field adds two fields to the same bodies and events: whoever lands second rebases, uses the notice field that is there, and both notices stay. Showing it: tg-closing. Old measurements: they read "not measured", nobody rewrites them. Pictures and live or tested on a ship: tg-ship-picture.
