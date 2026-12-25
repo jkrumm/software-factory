@@ -323,7 +323,8 @@ export const hostLoop = (
       const pass = await hostPass(deps)
       if (!pass.ok) return pass
       const moved = await aim()
-      const swept = (await sweepDue(deps)) + (await judgeDue(deps)) + (await limitNowDue(deps)) + (await wayTimesDue(deps))
+      const swept =
+        (await sweepDue(deps)) + (await judgeDue(deps)) + (await limitNowDue(deps)) + (await wayTimesDue(deps))
       return ok(
         moved.ok
           ? `${hostSummary(pass.value)}; ${moved.value}${swept}`

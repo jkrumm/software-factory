@@ -172,9 +172,7 @@ export function nextStretch(open: OpenStretch | null, look: Look, now: Date): { 
   if (look.unknownSince) return opened(look.unknownSince)
   if (open.kind === 'unknown') return opened(now)
   const candidate =
-    open.candidate && same(open.candidate, top)
-      ? open.candidate
-      : { kind: top.kind, project: top.project, at: now }
+    open.candidate && same(open.candidate, top) ? open.candidate : { kind: top.kind, project: top.project, at: now }
   if (now.getTime() - candidate.at.getTime() >= TAKEOVER_MS) return opened(candidate.at)
   return {
     takeover: false,

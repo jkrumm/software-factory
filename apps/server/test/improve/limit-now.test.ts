@@ -101,7 +101,14 @@ describe('the rule of this minute', () => {
 })
 
 describe('the stretches', () => {
-  const open: OpenStretch = { kind: 'accounts', project: null, since: ago(60), places: null, proof: [], candidate: null }
+  const open: OpenStretch = {
+    kind: 'accounts',
+    project: null,
+    since: ago(60),
+    places: null,
+    proof: [],
+    candidate: null,
+  }
   const ramp = limitNow(input({ sets: sets({ aim: 6 }) }))
   const accounts = limitNow(input({ sets: sets({ window: 6 }) }))
 

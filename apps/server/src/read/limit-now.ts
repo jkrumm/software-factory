@@ -64,7 +64,11 @@ export async function readLimitNow(sql: SQL, now: Date, products: ProductsNamed)
       project: null,
       since: row.seen_at.toISOString(),
       proof: [
-        { words: 'since the last look', value: Math.floor((now.getTime() - row.seen_at.getTime()) / 60_000), unit: 'min' },
+        {
+          words: 'since the last look',
+          value: Math.floor((now.getTime() - row.seen_at.getTime()) / 60_000),
+          unit: 'min',
+        },
       ],
       second: null,
       readAt: row.seen_at.toISOString(),
