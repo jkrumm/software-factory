@@ -46,6 +46,8 @@ function item(record: HistoryRecord): string | null {
       const resolved = field(record, 'resolved')
       const ran = field(record, 'ran')
       const awaits = field(record, 'awaits')
+      const answered = field(record, 'answered')
+      if (typeof answered === 'string') return oneLine(answered)
       if (typeof ran === 'string')
         return `the Errand ${oneLine(field(record, 'errand'))} was run for you on the owner's MacBook through a fixed verb, with no dialog and no owner: ${oneLine(ran)}`
       if (typeof resolved === 'string')

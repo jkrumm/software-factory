@@ -137,6 +137,7 @@ and no OpenAPI route.
   the factory started (`FACTORY_SESSION` set) the agent's, never the owner's. A set token always wins, so an
   interactive `claude` session on the mini (which starts with the orchestrator token set) is the orchestrator, not the owner:
   it may close an Errand its operator confirmed (`factory errand done <id> --confirmed-by "…"`, recorded as the orchestrator's),
+  relay the owner's answer to an Errand (`factory errand done <id> --outcome answered --note "<his words>"`),
   and on the owner's word it gives a gate's verdict, marks an artifact read and approves an Errand (recorded as relayed by it). In that session `FACTORY_TOKEN= factory …` resolves
   the owner token and is recorded as the owner: do not use it to close an Errand. In a lead's session it resolves the agent
   token. The owner's own shell has no `FACTORY_TOKEN` and resolves his. Offline verbs and `health get` never resolve one.

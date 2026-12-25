@@ -191,6 +191,8 @@ export const PAYLOADS = {
     resolved: text.optional(),
     /** the factory ran it through a fixed MacBook verb, no dialog: the verb and what it printed */
     ran: text.optional(),
+    /** the owner answered it instead of doing it: the sentence the lead reads, with his words */
+    answered: text.optional(),
     awaits: z.object({ review: text }).optional(),
   }),
   /** the owner pauses a started Issue: a wait that only his word, or `until`, ends (`docs/language.md`, Wait) */

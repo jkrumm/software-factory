@@ -151,20 +151,21 @@ export function needKeyOf(matchKey: string | null): string | null {
   return m?.[1] ?? null
 }
 
-/** How long an Errand the owner marked done still stands for the same need raised again. */
+/** How long an Errand the owner marked done or answered still stands for the same need raised again. */
 export const RECENT_DONE_MS = 48 * 3_600_000
 
-/** The refusal of a need that was done not long ago: when, by whom, what he wrote, and how to raise it anyway. */
+/** The refusal of a need that was done or answered not long ago: when, by whom, what he wrote, and how to raise it anyway. */
 export function refuseRecentlyDone(done: {
   id: string
   doneAt: Date
   closedBy: string | null
   doneNote: string | null
+  answered?: boolean
 }): string {
   const note = (done.doneNote ?? '').split('\n')[0]?.trim().slice(0, 160) ?? ''
   const said = note === '' ? '' : `: ${JSON.stringify(note)}`
   const at = done.doneAt.toISOString().slice(0, 16).replace('T', ' ')
-  return `this is the need of ${done.id}, done at ${at} UTC by ${done.closedBy ?? 'the owner'}${said}. It is not raised again within 48 hours of that. If the step is still missing, say so with a need key it did not carry (--need-key on errand raise, --key on errand request) and what shows the step is missing, or run another command. Nothing was raised.`
+  return `this is the need of ${done.id}, ${done.answered ? 'answered' : 'done'} at ${at} UTC by ${done.closedBy ?? 'the owner'}${said}. It is not raised again within 48 hours of that. If the step is still missing, say so with a need key it did not carry (--need-key on errand raise, --key on errand request) and what shows the step is missing, or run another command. Nothing was raised.`
 }
 
 export function matchKeyOf(input: {

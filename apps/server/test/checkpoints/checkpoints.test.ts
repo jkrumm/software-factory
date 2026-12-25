@@ -2008,6 +2008,59 @@ describe('errands', () => {
     expect(turned).toMatchObject({ errand: { closedBy: 'team:basalt-maintainer', closedKind: 'turned_back' } })
   })
 
+  test('the owner answers an Errand: the wait ends, every Issue hears his words, and it is not raised again', async () => {
+    const issueId = await workingIssue()
+    const joiner = await workingIssue()
+    const raised = await raise(issueId)
+    expect(await raise(joiner)).toMatchObject({ result: 'joined' })
+    const answer = (patch: Record<string, unknown>) =>
+      finishErrand(deps, {
+        errandId: raised.errand.id,
+        note: 'Which build do you mean?',
+        outcome: 'answered',
+        ...patch,
+      })
+
+    expect(await answer({ note: ' ' })).toMatchObject({ ok: false, error: { kind: 'invalid' } })
+    expect(await answer({ by: 'lead', issue: issueId })).toMatchObject({ ok: false, error: { kind: 'invalid' } })
+    expect(await answer({ by: 'team:queue-manager' })).toMatchObject({ ok: false, error: { kind: 'invalid' } })
+
+    expect(value(await answer({}))).toMatchObject({
+      errand: { closedKind: 'not_needed', closedBy: 'owner', answered: true, doneNote: 'Which build do you mean?' },
+      issue: { state: 'working' },
+    })
+    for (const id of [issueId, joiner]) {
+      const [done] = await db.sql`
+        SELECT payload->>'answered' AS answered FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'errand_done'`
+      expect(done.answered).toBe(
+        `The owner answers the Errand "${APPROVE.summary}": Which build do you mean? The step itself was not done.`,
+      )
+    }
+
+    // the same attempt's repeat is a replay; another Issue's raise of the same sentence is refused with his words
+    expect(await raise(issueId)).toMatchObject({ result: 'replayed' })
+    const again = await raiseErrand(deps, { issueId: await workingIssue(), attempt: 1, raw: APPROVE })
+    expect(JSON.stringify(errorOf(again))).toContain('answered at')
+    expect(JSON.stringify(errorOf(again))).toContain('Which build do you mean?')
+    expect(await rows('errands')).toBe(1)
+  })
+
+  test("the orchestrator relays the owner's answer with no confirmedBy, and the lead reads that it was relayed", async () => {
+    const issueId = await workingIssue()
+    const raised = await raise(issueId)
+    value(
+      await finishErrand(deps, {
+        errandId: raised.errand.id,
+        note: 'Ship it on Sunday',
+        outcome: 'answered',
+        by: 'orchestrator',
+      }),
+    )
+    const [done] = await db.sql`
+      SELECT payload->>'answered' AS answered FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'errand_done'`
+    expect(done.answered).toContain('(relayed by the orchestrator): Ship it on Sunday')
+  })
+
   test("a lead closes its own Issue's Errand as not_needed with a note, recorded as the lead's; another Issue's is refused", async () => {
     const issueId = await workingIssue()
     const other = await workingIssue()

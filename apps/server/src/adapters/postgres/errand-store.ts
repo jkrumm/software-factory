@@ -48,6 +48,7 @@ const ErrandRow = z.object({
       'team:basalt-maintainer',
     ])
     .nullable(),
+  answered: z.boolean().nullable(),
   check_at: z.date().nullable(),
   check_note: z.string().nullable(),
   check_fails: z.number().int(),
@@ -102,6 +103,7 @@ const errandOf = (raw: unknown): ErrandRecord => {
     requestKey: row.request_key,
     closedKind: row.closed_kind,
     closedBy: row.closed_by,
+    ...(row.answered ? { answered: true } : {}),
     checkAt: row.check_at,
     checkNote: row.check_note,
     checkFails: row.check_fails,
@@ -187,7 +189,8 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
 
     async finishErrand(id, at, note, how = { kind: 'done', by: 'owner' }) {
       const rows: unknown[] = await tx`
-        UPDATE factory.errands SET done_at = ${at}, done_note = ${note}, closed_kind = ${how.kind}, closed_by = ${how.by}
+        UPDATE factory.errands SET done_at = ${at}, done_note = ${note}, closed_kind = ${how.kind}, closed_by = ${how.by},
+          answered = ${how.answered ?? null}
         WHERE id = ${id} AND done_at IS NULL RETURNING id`
       return rows.length === 1
     },
@@ -346,7 +349,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
         WHERE turned_away_at IS NULL
           AND ((done_at IS NULL
                 AND (issue_id IS NULL OR EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = errands.issue_id AND i.state <> 'closed')))
-            OR (closed_kind = 'done' AND done_at >= ${since}))
+            OR ((closed_kind = 'done' OR answered) AND done_at >= ${since}))
           AND (NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
                 OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
               OR EXISTS (SELECT 1 FROM shown s, LATERAL (SELECT COALESCE(
@@ -368,6 +371,13 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       if (!row) return null
       const read = z.object({ done_at: z.coerce.date(), done_note: z.string().nullable() }).parse(row)
       return { at: read.done_at, note: read.done_note ?? '' }
+    },
+
+    async answeredMatch(matchKey, since) {
+      const [row] = await tx`
+        SELECT * FROM factory.errands WHERE match_key = ${matchKey} AND answered AND done_at >= ${since}
+        ORDER BY done_at DESC LIMIT 1`
+      return row ? errandOf(row) : null
     },
 
     async joinedErrand(key) {
