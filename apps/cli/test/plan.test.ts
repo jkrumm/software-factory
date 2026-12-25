@@ -570,6 +570,11 @@ describe('plain forms', () => {
       'a\tdone (cancelled)\tissue_3',
     )
     expect(projectShowPlain({ ...base, plan: { sha: null, warnings: [], rows } })).toContain('b\tdone\tissue_4')
+    const document = { id: 'artifact_1', title: 'Findings', kind: 'report', how: 'title', at: '2026-12-25T10:00:00Z' }
+    const filed = { key: 'a', state: 'done', issue: null, reason: null, title: 'A', plan: 'see', path: 'docs/plan/see/a.yaml' }
+    const listed = projectPlanPlain({ project: 'app', error: null, warnings: [], rows: [filed], documents: [document] })
+    expect(listed.split('\n')[0]).toBe('documents: 1 (factory artifact list --plan app/see --format plain)')
+    expect(listed.split('\n').at(-1)).toBe('document\treport\t2026-12-25\ttitle\tartifact_1\tFindings')
     expect(projectPlanPlain({ error: null, warnings: [], rows })).toBe(
       ['a\tdone (cancelled)\tissue_3\t-\tA', 'b\tdone\tissue_4\t-\tB'].join('\n'),
     )
