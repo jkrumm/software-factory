@@ -6,6 +6,7 @@ import { worthPass } from '../../src/app/loops/worth.ts'
 import { readDecisionResults } from '../../src/read/decision-results.ts'
 import { readInsights } from '../../src/read/insights.ts'
 import { readWorthFacts } from '../../src/read/worth-facts.ts'
+import { shipped } from '../support/live-ships.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 /* The decisions and the daily pass over a real Postgres: one open project, one work project. */
@@ -116,6 +117,8 @@ test('the daily pass opens what the record says, once, and not useful keeps it a
   await db.sql`INSERT INTO factory.product_live (repo, behind, waiting_since, checked_at) VALUES ('app', 60, ${NOW}, ${NOW})`
   await db.sql`INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by, paused)
     VALUES ('app', 'drain', ${at('2026-12-10')}, 'owner', true)`
+  // one close after the pause shipped a commit; the others shipped nothing and count for nothing
+  await shipped(db.sql, 'issue_1', 'app', at('2026-12-20'), { sha: 'a1' })
   const uow = postgresUnitOfWork(db.sql, (tx) => ({ insights: postgresInsightStore(tx) }))
   const pass = () =>
     worthPass({

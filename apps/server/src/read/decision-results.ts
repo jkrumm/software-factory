@@ -190,7 +190,9 @@ export async function readDecisionResults(
     const measures = own.map(measureOf)
     const recent = date !== null && Date.parse(date) >= from
     if (own.length === 0) {
-      if (recent) unnamed.push(plan.id)
+      // a plan whose measurements all sit in a work repo did name a figure: it is left out, not counted
+      if (recent && !measuring.some((row) => row.project === plan.project && row.plan === plan.plan))
+        unnamed.push(plan.id)
       continue
     }
     if (!recent && !measures.some((one) => one.at !== null && one.at >= from)) continue

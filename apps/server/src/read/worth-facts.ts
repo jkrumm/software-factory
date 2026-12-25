@@ -23,7 +23,7 @@ const Live = z.object({
   waiting_since: z.date().nullable(),
 })
 const Paused = z.object({ project: z.string(), set_at: z.date() })
-const Since = z.object({ repo: z.string(), closed_at: z.date() })
+const Since = z.object({ repo: z.string(), at: z.date() })
 
 /** The facts, the errands and finder records the caller groups and judges, and `productOf` for them. */
 export interface WorthReading {
@@ -77,20 +77,24 @@ export async function readWorthFacts(
       WHERE paused AND state = 'drain' AND until IS NULL`) as unknown[]
   ).map((raw) => Paused.parse(raw))
   const earliest = Math.min(...pausedRows.map((row) => row.set_at.getTime()))
-  const closedSince = (
+  // a shipped change: an accepted ship with its commits, as `ProductLiveStore.ships` reads one; a close alone changes nothing
+  const shippedSince = (
     pausedRows.length === 0
       ? []
       : ((await sql`
-          SELECT i.repo, i.closed_at FROM factory.issues i
-          WHERE i.state = 'closed' AND i.outcome IN ('done', 'healed') AND i.closed_at > ${new Date(earliest)}
-            AND NOT EXISTS (SELECT 1 FROM factory.loop_findings f WHERE f.issue_id = i.id AND f.security)`) as unknown[])
+          SELECT i.repo, max(s.at) AS at FROM factory.quality_ships s
+          JOIN factory.quality_evidence e ON e.source_key = s.event_key AND e.issue_id = s.issue_id AND e.kind = 'commits'
+          JOIN factory.issues i ON i.id = s.issue_id
+          WHERE s.result = 'accepted' AND s.at > ${new Date(earliest)}
+            AND NOT EXISTS (SELECT 1 FROM factory.loop_findings f WHERE f.issue_id = i.id AND f.security)
+          GROUP BY i.id, i.repo`) as unknown[])
   ).map((raw) => Since.parse(raw))
   const paused = new Map<string, { product: string; since: Date; changed: number }>()
   for (const row of pausedRows) {
     const product = productOf(row.project)
     if (product === null) continue
-    const changed = closedSince.filter(
-      (issue) => issue.closed_at > row.set_at && projectNameOf(issue.repo) === row.project,
+    const changed = shippedSince.filter(
+      (ship) => ship.at > row.set_at && projectNameOf(ship.repo) === row.project,
     ).length
     const before = paused.get(product)
     paused.set(product, {

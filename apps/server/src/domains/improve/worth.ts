@@ -108,7 +108,7 @@ function pausedChanging(facts: WorthFacts, next: string): Candidate[] {
       figure: one.changed,
       unit: 'changes',
       window: `since ${day(one.since)}`,
-      counted: 'Issues of the paused product closed done or healed after the pause, security fixes aside.',
+      counted: 'Issues of the paused product that shipped a commit after the pause, security fixes aside.',
       couldBeWrong: 'Work already under way when the pause began finishes by design.',
       act: 'Stop all work there.',
       nextReading: next,
