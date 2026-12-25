@@ -214,7 +214,7 @@ function waitSpans(events: Rows['events'], place: Placing): Placed[] {
     if (!kind) continue
     const to = events[i + 1]?.at ?? null
     const last = spans.at(-1)
-    if (last && last.kind === kind && last.why === reason && last.to?.getTime() === event.at.getTime()) last.to = to
+    if (last?.kind === kind && last.why === reason && last.to?.getTime() === event.at.getTime()) last.to = to
     else spans.push({ kind, from: event.at, to, why: reason, attempt: place.byTime(event.at), source: 'issue_events' })
   }
   return spans
