@@ -11,8 +11,8 @@ const NOUNS: Record<string, string> = {
   signal: 'a signal',
 }
 
-/** `issue_286`, `decision_01j9...`: a kind, an underscore and the id's own characters. */
-const ID = /\b(issue|decision|errand|artifact|signal)_[0-9A-Za-z][0-9A-Za-z_-]*/gi
+/** `issue_286`, `decision_01j9...`: a kind, an underscore, a digit and the id's own characters. `issue_id` is a word. */
+const ID = /\b(issue|decision|errand|artifact|signal)_\d[0-9A-Za-z_-]*/gi
 
 /** One line without ids, cut at a word with `…` when longer than `max`. */
 export function plain(text: string, max = 160): string {

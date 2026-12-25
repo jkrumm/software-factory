@@ -8,6 +8,7 @@ import type {
 } from '@software-factory/contract'
 import { describeEvent, stateSentence } from '../../src/read/describe.ts'
 import { aboutOf, cut, fallbackWords, firstSentence, plainText } from '../../src/read/plain.ts'
+import { plain } from '../../src/read/words.ts'
 import {
   redactAsk,
   redactHealth,
@@ -393,4 +394,9 @@ describe('the read token', () => {
     expect(JSON.stringify(redactHealth(line))).not.toContain('secret')
     expect(redactHealth({ ...line, visible: false })).toEqual({ ...line, visible: false })
   })
+})
+
+test('a word with an underscore is no id: an id needs a digit after it', () => {
+  expect(plainText('the event_loop and the signal_handler stall')).toBe('The event_loop and the signal_handler stall')
+  expect(plain('the issue_id column of errand_0199')).toBe('the issue_id column of an Errand')
 })

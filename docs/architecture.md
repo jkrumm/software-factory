@@ -252,7 +252,7 @@ asked, settled or paged on it. Each entry has an example in `packages/contract/f
 `apps/server/test/loops/wire.test.ts`.
 
 **The case file** (`casedAgw`, `app/case-agw.ts`, `read/case-file.ts`). Every request of the five judges carries `case` (`JudgeCase`,
-`packages/contract/src/case-file.ts`): the Issue as filed and its notes, the owner's notes, the repo's brief (stored `project.yaml` and the head of AGENTS.md,
+`packages/contract/src/case-file.ts`): the Issue as filed with its current facts (`currentSheet`) and other filing notes, the owner's notes, the repo's brief (stored `project.yaml` and the head of AGENTS.md,
 `adapters/git/agents-head.ts`), its open Issues and edges, the plan rows around it, this judge's earlier answers in the repo, and for the steward the lead's last
 words. The database's parts are one bounded read made when the call is, never inside a transaction; every text is scrubbed, and a case over
 `CASE_MAX_CHARS` loses its oldest open Issues and precedents first (`fitCase`). A case that cannot be read is left out and the call goes ahead. A work repo's case is

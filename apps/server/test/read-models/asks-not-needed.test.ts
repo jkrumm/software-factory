@@ -3,6 +3,7 @@ import { RetroModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
+import { readAsks } from '../../src/read/asks.ts'
 import { readFriction } from '../../src/read/friction.ts'
 import { readFrictionEvidence } from '../../src/read/friction-evidence.ts'
 import { readRetro } from '../../src/read/retro.ts'
@@ -98,4 +99,17 @@ test('the retro reads the Decisions he answered in his own words', async () => {
   ])
   const redacted = RetroModel.parse(await readRetro(sql, { now: NOW, days: 7, redact: true }))
   expect(redacted.taste.decisions.every((d) => d.answer === '' && d.question === '')).toBe(true)
+})
+
+test('the asks overview holds a Decision only once it is with the owner', async () => {
+  const open = async (id: string, defaults: string | null) => {
+    await sql`INSERT INTO factory.decisions
+      (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at)
+      VALUES (${id}, ${`key_${id}`}, 'issue_1', 'app', 1, 'Which logger?', 'Use pino', 'checked', '[]'::jsonb,
+        ${{ consequence: 'x', default: defaults, waitMinutes: null }}, ${ago(1)})`
+  }
+  await open('decision_90', null)
+  await open('decision_91', 'Use pino')
+  const { asks } = await readAsks(sql, NOW)
+  expect(asks.filter((ask) => ask.kind === 'decision').map((ask) => ask.id)).toEqual(['decision_91'])
 })

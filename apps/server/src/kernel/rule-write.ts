@@ -7,9 +7,9 @@ const RULE_ENDPOINT =
   /\bgh\s+api\b[^;&|\n]*(?:\/rulesets(?:[\s/]|$)|\/branches\/[^\s/]+\/protection(?:[\s/]|$)|\/protected_branches)/i
 const METHOD = /(?:^|\s)(?:-X=?\s*|--method(?:=|\s+))(\w+)/gi
 const BODY_FIELD = /(?:^|\s)(?:-[fF]|--field|--raw-field|--input)/
-/** The last method named wins, as gh's flag parsing takes it; quotes are shell syntax, not part of the endpoint or the method. */
+/** The last method named wins, as gh's flag parsing takes it; quotes and a backslash at a line's end are shell syntax. */
 export function isRuleWrite(command: string): boolean {
-  const bare = command.replace(/['"]/g, '')
+  const bare = command.replace(/\\\r?\n/g, '').replace(/['"]/g, '')
   if (!RULE_ENDPOINT.test(bare)) return false
   const method = [...bare.matchAll(METHOD)].at(-1)?.[1]
   return method === undefined ? BODY_FIELD.test(bare) : method.toUpperCase() !== 'GET'

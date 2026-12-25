@@ -8,6 +8,7 @@ import {
   splitsMiniLine,
   needOf,
 } from '../../src/domains/errands/need.ts'
+import { isRuleWrite } from '../../src/kernel/rule-write.ts'
 import { pushQueue } from '../../src/domains/errands/desk.ts'
 import type { ErrandRecord } from '../../src/domains/errands/ports.ts'
 
@@ -277,4 +278,10 @@ describe('the one place command the factory runs itself', () => {
       }),
     ).toBe('place')
   })
+})
+
+test('a gh api call on branch rules split over lines is seen as one', () => {
+  expect(isRuleWrite('gh api \\\n  --method PUT repos/o/r/branches/main/protection')).toBe(true)
+  expect(isRuleWrite('gh api -X DELETE \\\n  repos/o/r/rulesets/7')).toBe(true)
+  expect(isRuleWrite('gh api \\\n  repos/o/r/rulesets')).toBe(false)
 })

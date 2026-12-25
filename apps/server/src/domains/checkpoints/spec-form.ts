@@ -11,12 +11,21 @@ import { withoutFences } from './pictures.ts'
 
 const DETAILS_TAG = /<(\/?)details\b[^>]*>/gi
 
-/** The content with every details block cut out, or null when the tags do not pair up. Nested blocks go with their parent. */
-function outsideDetails(content: string): string | null {
+/** A Markdown code span: a run of backticks up to the next run of the same length, within one paragraph. */
+const INLINE_CODE = /(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])+?(?<!`)\1(?!`)/g
+
+/** The content with every code span blanked in place, so a tag it quotes is no tag. */
+const blankCode = (content: string): string => content.replace(INLINE_CODE, (span) => ' '.repeat(span.length))
+
+/**
+ * The content with every details block cut out, or null when the tags do not pair up. Nested blocks go with their parent.
+ * The tags are looked for in `tags`, a text of the same length as `content`.
+ */
+function outsideDetails(content: string, tags = content): string | null {
   let depth = 0
   let kept = ''
   let from = 0
-  for (const tag of content.matchAll(DETAILS_TAG)) {
+  for (const tag of tags.matchAll(DETAILS_TAG)) {
     if (depth === 0) kept += content.slice(from, tag.index)
     depth += tag[1] === '/' ? -1 : 1
     if (depth < 0) return null
@@ -30,7 +39,8 @@ const MD_IMAGE = /!\[[^\]]*\]\([^)]*\)/g
 
 /** The Markdown a reader sees without opening anything: no fences, no details, no pictures. */
 function markdownOutside(content: string): string | null {
-  const open = outsideDetails(withoutFences(content))
+  const unfenced = withoutFences(content)
+  const open = outsideDetails(unfenced, blankCode(unfenced))
   return open === null ? null : open.replace(MD_IMAGE, '')
 }
 

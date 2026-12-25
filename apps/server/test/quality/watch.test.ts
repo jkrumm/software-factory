@@ -485,3 +485,13 @@ test('a change that reaches nothing that runs cannot excuse a subject that is do
   const retried = Array.from({ length: MAX_RETRIES }, () => ({ at: at(0), outcome: 'red' as const }))
   expect(markUnreached(retried, [red, down], false).map((check) => check.inherited === true)).toEqual([true, false])
 })
+
+test('a new red that shows only make’s own closing line is not inherited from a red with other lines', () => {
+  const run = (detail: string): Check => ({ name: 'make verify', ok: false, detail })
+  const before = [run('exit 2: DRIFT macos 26.1 pending\nmake: *** [verify] Error 1')]
+  expect(markInherited([run('exit 2: make: *** [verify] Error 2')], before)[0]?.inherited).toBeUndefined()
+  // make's line moves with the target's internals: the same failure without it is still the same red
+  expect(
+    markInherited([run('exit 2: DRIFT macos 26.1 pending\nmake[1]: *** [drift] Error 1')], before)[0]?.inherited,
+  ).toBe(true)
+})

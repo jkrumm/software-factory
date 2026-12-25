@@ -55,7 +55,7 @@ const RULES: readonly Rule[] = [
   {
     id: 'commit_older_than_cut',
     words: 'a commit is older than the attempt',
-    match: /^ship refused: commit \S+ is older than this attempt/,
+    match: /^ship refused: commit \S+ is older than this (attempt|Issue)/,
   },
   {
     id: 'deployed_lacks_commit',
