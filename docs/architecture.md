@@ -421,7 +421,8 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
   (`DEPLOY_ROUNDS`) and dry-runs the migrations in a rolled-back transaction (`apps/server/src/migrate-check.ts`) before stopping the old process.
   No gapless handover: `docs/decisions.md` NL31.
 - **Callers and tokens.** The bearer token alone decides the caller: `owner` (required), `orchestrator`, `agent` (a lead), `machine` (the door), `signal`
-  (Hermes), `read`, a team member and `thread`; a caller whose token is unset does not exist. The orchestrator has every owner row except five
+  (Hermes), `read`, a team member and `thread`; a caller whose token is unset does not exist. A lead's own token (`leadToken`, `<key>.<hex>` derived from the owner's over its
+  terminal key) is `agent` too: it forbids and allows nothing more, and the request span names the lead as `factory.lead`. A server from before it answers such a token with 401. The orchestrator has every owner row except five
   (an artifact's annotations with edit and delete, a collection's read mark, the visit mark). On the owner's word it records a verdict, a read mark
   and an Approve as his, relayed by it. `ownerTouch` (`read/kpis.ts`) counts the owner alone, a relayed verdict among his.
 - **Reads** (`/v1/*`, `read/`): the Console's data and the change stream (`read/stream.ts`, resumes from an opaque cursor). `GET /v1/since` (`read/since.ts`) is what

@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { ErrorBody } from '@software-factory/contract'
 import { Elysia } from 'elysia'
+import { parseLeadKey } from '../domains/leads/names.ts'
 import {
   type CollabActor,
   MEMBER_NAMES,
@@ -10,7 +11,7 @@ import {
   type OwnerActor,
   threadActor,
 } from '../kernel/events.ts'
-import { memberToken } from '../kernel/member-token.ts'
+import { leadToken, leadTokenKey, memberToken } from '../kernel/member-token.ts'
 import { threadNumberOf, threadToken } from '../kernel/thread-token.ts'
 import type { Tokens } from '../settings.ts'
 import { type Caller, CALLERS, permits, ruleFor } from './policy.ts'
@@ -34,11 +35,13 @@ const digest = (text: string): Buffer => createHash('sha256').update(text).diges
 
 const BEARER = /^Bearer (.+)$/i
 
-/** Who a token is: its caller, for `member` which member, for `thread` which chat. */
+/** Who a token is: its caller, for `member` which member, for `thread` which chat, for a lead's own `agent` token which lead. */
 export interface Principal {
   caller: Caller
   member?: MemberName
   thread?: number
+  /** the terminal key of the lead; absent for the shared agent token */
+  lead?: string
 }
 
 /** Every token a caller may present: the configured ones, then those derived from the owner's (members, conversations). */
@@ -71,7 +74,13 @@ export function resolvePrincipal(tokens: Tokens | undefined, header: string | nu
     thread === null
       ? []
       : [{ principal: { caller: 'thread', thread } as const, token: threadToken(tokens.owner, thread) }]
-  for (const { principal, token } of [...knownTokens(tokens), ...chat]) {
+  // likewise a lead's, from the key it names: what it may do is `agent`'s, the key only records who acted
+  const key = leadTokenKey(presented)
+  const lead =
+    key === null || !parseLeadKey(key)
+      ? []
+      : [{ principal: { caller: 'agent', lead: key } as const, token: leadToken(tokens.owner, key) }]
+  for (const { principal, token } of [...knownTokens(tokens), ...chat, ...lead]) {
     if (timingSafeEqual(digest(token), wanted)) found = principal
   }
   return found
@@ -95,6 +104,9 @@ export function callerOf(request: Request): Caller {
 
 /** The caller class of an answered request, or null where `auth` let none through (a public route, a refusal): for the telemetry, never a handler. */
 export const knownCallerOf = (request: Request): Caller | null => resolved.get(request)?.caller ?? null
+
+/** The key of the lead whose own token `auth` let through; null for any other caller and the shared agent token. For the telemetry. */
+export const knownLeadOf = (request: Request): string | null => resolved.get(request)?.lead ?? null
 
 /** The member `auth` let through, or null for any other caller. */
 export function memberOf(request: Request): MemberName | null {

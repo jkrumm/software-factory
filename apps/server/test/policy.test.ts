@@ -6,7 +6,7 @@ import { auth, resolveCaller, resolvePrincipal } from '../src/api/auth.ts'
 import { type Caller, permits, POLICY, type Rule, ruleFor } from '../src/api/policy.ts'
 import { VIEW_READ_IDS } from '@software-factory/contract'
 import { MEMBER_NAMES } from '../src/kernel/events.ts'
-import { memberToken } from '../src/kernel/member-token.ts'
+import { leadToken, memberToken } from '../src/kernel/member-token.ts'
 
 const TOKENS = {
   owner: 'owner-token-0123456789',
@@ -696,6 +696,49 @@ describe('the auth plugin over HTTP', () => {
     const prod = createApp({ tokens: TOKENS, health: { read: () => Promise.reject(new Error('unused')) } })
     const authorized = { headers: { authorization: `Bearer ${TOKENS.owner}` } }
     expect((await prod.handle(new Request(`http://localhost${OPENAPI_PATH}`, authorized))).status).toBe(404)
+  })
+})
+
+describe("a lead's own token", () => {
+  const LEAD = leadToken(TOKENS.owner, 'lead-12-3')
+  const [key = '', hex = ''] = LEAD.split('.')
+  const status = async (method: string, route: string, token: string) => {
+    const path = route.replace(/:[A-Za-z]+/g, '1').replace('*', 'x')
+    const response = await app.handle(
+      new Request(`http://localhost${path}`, { method, headers: { authorization: `Bearer ${token}` } }),
+    )
+    return response.status
+  }
+
+  test('resolves to agent and names the lead; the other tokens resolve as before', () => {
+    expect(resolvePrincipal(TOKENS, `Bearer ${LEAD}`)).toEqual({ caller: 'agent', lead: 'lead-12-3' })
+    expect(resolvePrincipal(TOKENS, `Bearer ${TOKENS.agent}`)).toEqual({ caller: 'agent' })
+    expect(resolvePrincipal(TOKENS, `Bearer ${TOKENS.owner}`)).toEqual({ caller: 'owner' })
+    expect(resolvePrincipal(TOKENS, `Bearer ${TOKENS.read}`)).toEqual({ caller: 'read' })
+  })
+
+  test('is refused exactly where the shared agent token is, on every route', async () => {
+    const differing: string[] = []
+    let refused = 0
+    for (const { method, route } of await routes()) {
+      const [own, shared] = await Promise.all([status(method, route, LEAD), status(method, route, TOKENS.agent)])
+      if (own === 401 || (own === 403) !== (shared === 403)) differing.push(`${method} ${route}: ${own} ${shared}`)
+      if (shared === 403) refused++
+    }
+    expect(differing).toEqual([])
+    expect(refused).toBeGreaterThan(10)
+  })
+
+  test.each([
+    ['a changed key', `lead-12-4.${hex}`],
+    ['a changed hex', `${key}.${hex.slice(0, -1)}${hex.endsWith('0') ? '1' : '0'}`],
+    ['the hex of another key', `${key}.${leadToken(TOKENS.owner, 'lead-12-4').split('.')[1]}`],
+    ['a key that is no lead', leadToken(TOKENS.owner, 'team-queue-manager')],
+    ['a number past every Issue', leadToken(TOKENS.owner, 'lead-99999999999999999999-1')],
+    ['another owner token', leadToken('another-owner-token-0123', 'lead-12-3')],
+  ])('%s is 401', async (_, token) => {
+    expect(resolvePrincipal(TOKENS, `Bearer ${token}`)).toBeNull()
+    expect(await status('GET', '/v1/loops', token)).toBe(401)
   })
 })
 

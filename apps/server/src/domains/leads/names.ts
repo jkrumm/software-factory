@@ -12,7 +12,10 @@ const LEAD_KEY = /^lead-([1-9][0-9]*)-([1-9][0-9]*)$/
 export function parseLeadKey(session: string): { issue: IssueId; attempt: number } | null {
   const match = LEAD_KEY.exec(session)
   if (!match?.[1] || !match[2]) return null
-  return { issue: issueId(Number(match[1])), attempt: Number(match[2]) }
+  // the name may come from outside (a lead's token): a number too large to be one is no lead's, never a throw
+  const [issue, attempt] = [Number(match[1]), Number(match[2])]
+  if (!Number.isSafeInteger(issue) || !Number.isSafeInteger(attempt)) return null
+  return { issue: issueId(issue), attempt }
 }
 
 /** The lead's branch, cut from the repo's default branch as the remote has it. */

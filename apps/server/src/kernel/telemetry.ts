@@ -80,6 +80,7 @@ const ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
   'http.request.method',
   'http.response.status_code',
   'factory.caller',
+  'factory.lead',
   'source',
   'site',
   'spool.ms',
@@ -451,9 +452,11 @@ export function recordRequest(request: {
   errorType?: string
   /** the caller class of the token (`owner`, `agent`, ...), never a name: which kind of client a route's traffic is */
   caller?: string | null
+  /** the terminal key of the lead that made it (`lead-<issue>-<attempt>`), from its own token */
+  lead?: string | null
 }): void {
   if (!sink) return
-  const { method, route, status, startMs, errorType, caller } = request
+  const { method, route, status, startMs, errorType, caller, lead } = request
   const endMs = Date.now()
   const failed = status >= 500
   emit(
@@ -471,6 +474,7 @@ export function recordRequest(request: {
         'duration.ms': endMs - startMs,
         'error.type': failed ? (errorType ?? String(status)) : null,
         'factory.caller': caller,
+        'factory.lead': lead,
       }),
     },
     null,

@@ -1,6 +1,6 @@
 import { Elysia } from 'elysia'
 import { errorAttrs, logEvent, recordRequest, telemetryOn } from '../kernel/telemetry.ts'
-import { knownCallerOf } from './auth.ts'
+import { knownCallerOf, knownLeadOf } from './auth.ts'
 
 /** The answers that say the caller sent a bad request: a body or field the contract refuses, a verb the policy refuses. */
 const REFUSED = new Set([400, 403, 422])
@@ -56,6 +56,7 @@ export function requestTelemetry() {
           startMs,
           errorType: threw.get(request),
           caller: knownCallerOf(request),
+          lead: knownLeadOf(request),
         })
       if (REFUSED.has(status)) {
         logEvent('warn', 'api.request_refused', {
