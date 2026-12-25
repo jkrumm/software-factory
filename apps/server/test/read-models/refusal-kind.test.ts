@@ -181,3 +181,8 @@ test('60 ship refusals of one class among 1,000 closed Issues is a finding', () 
     'ship_refused:commit_not_on_base',
   ])
 })
+
+test('a commit older than this Issue is the same kind as one older than this attempt', () => {
+  const detail = 'commit 0123456789ab is older than this Issue: it was made before it was filed'
+  expect(refusalKind(`ship refused: ${detail}`).id).toBe('commit_older_than_cut')
+})

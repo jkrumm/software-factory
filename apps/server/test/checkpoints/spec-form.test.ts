@@ -108,3 +108,16 @@ describe('the form of a Spec', () => {
     )
   })
 })
+
+test('a details tag in inline code is no block', () => {
+  const text = 'Fold it with `<details>` and close it.'
+  expect(specVisibleLength(text, 'markdown')).not.toBeNull()
+  expect(specFormRefusal(`## Build\n\nUse \`<details>\`.\n\n## Decided\n\nIt.`, 'markdown')).toBeNull()
+  // a stray backtick does not reach past a line that opens a real block
+  expect(
+    specVisibleLength('The ` key.\n<details><summary>Run `make`</summary>x\n</details>', 'markdown'),
+  ).not.toBeNull()
+  // a real block around inline code still folds
+  const folded = specVisibleLength('A.\n\n<details><summary>s</summary>`</details>` hidden</details>', 'markdown')
+  expect(folded).toBe(specVisibleLength('A.', 'markdown'))
+})

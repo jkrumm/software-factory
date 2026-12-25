@@ -256,6 +256,25 @@ describe('the case file', () => {
     expect(folder).toContain('docs/plan/v2/logging.yaml')
   })
 
+  test("after a correction of a plan row the case's facts hold the new value and not the old one", async () => {
+    const w = await world('example')
+    const note = async (parts: string[], text: string) => {
+      const sheet = { body: '', facts: [{ name: 'decided', value: text }] }
+      value(
+        await recordIssueEvent(deps, {
+          issueId: w.subject,
+          key: key('plan', 'example', 'logging', ...parts),
+          event: { kind: 'noted', payload: { text: `decided: ${text}`, sheet }, actor: 'factory' },
+        }),
+      )
+    }
+    await note(['facts'], 'write to stdout')
+    await note(['facts', '1a2b'], 'write to a file')
+    const facts = caseOf(await sendAll('example', w), 'steward').issue?.facts
+    expect(facts).toContain('decided: write to a file')
+    expect(facts).not.toContain('write to stdout')
+  })
+
   test("the steward's request names the checkout and a live worktree, an Errand's the checkout", async () => {
     const w = await world('example')
     const worktree = await realpath(await mkdtemp('/tmp/case-file-worktree-'))

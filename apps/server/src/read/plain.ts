@@ -36,7 +36,7 @@ export function firstSentence(text: string, max = 160): string {
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const IDS: readonly (readonly [RegExp, string])[] = [
   [new RegExp(String.raw`\b${UUID}\b`, 'gi'), ''],
-  [/\b(?:decision|artifact|errand|signal|event)_[\w-]+/gi, ''],
+  [/\b(?:decision|artifact|errand|signal|event)_\d[\w-]*/gi, ''],
   [/(?:\bthe\s+)?\blead-\d+-\d+\b/gi, 'the lead'],
   [/\bIssues\s+#?\d+(?:(?:,|\s+and|\s*&)\s*#?\d+)*/g, 'some Issues'],
   [/\bIssue\s+#?\d+/gi, 'an Issue'],

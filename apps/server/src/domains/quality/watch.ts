@@ -312,14 +312,22 @@ const failureSignature = (detail: string): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** The set of failing lines of a check's detail, each by `failureSignature`. */
-const failingSet = (detail: string): Set<string> => new Set(failingLines(detail).map(failureSignature))
+/** A line make prints when a recipe fails: it says where the failure stopped, never what failed. */
+const RECIPE_WRAPPER = /^make(?:\[\d+\])?: \*\*\*/
+
+/** The set of failing lines of a check's detail, make's own aside, each by `failureSignature`. */
+const failingSet = (detail: string): Set<string> =>
+  new Set(
+    failingLines(detail)
+      .filter((line) => !RECIPE_WRAPPER.test(line))
+      .map(failureSignature),
+  )
 
 /**
  * Whether `now` is a failure that was already there in `before`, the details of the earlier runs that were red: the
  * failing lines of this run are all among the failing lines of those runs together. A target that lists its drift prints
  * fewer items as they are fixed, and numbers (counts, versions, pids) change; that is the same red, while a line none of
- * them had is a new failure, an added drift item included. A run that printed no line is compared whole, to each.
+ * them had is a new failure, an added drift item included. A run that printed no line but make's own is compared whole, to each.
  */
 function failedBefore(now: string, before: readonly string[]): boolean {
   const mine = failingSet(now)
@@ -404,9 +412,6 @@ export function markUnreached(before: readonly Ran[], checks: readonly Check[], 
  */
 const REACHABILITY =
   /connect to (?:host )?\S+ port \d+: (?:Operation timed out|Connection timed out|Connection refused)|\bgaierror\b|\bURLError\b|nodename nor servname|Name or service not known|Temporary failure in name resolution|Could not resolve hostname|\bMacBook\b[^\n]*\b(?:asleep|offline|unreachable)\b/i
-
-/** A line make prints when a recipe fails: it says where the failure stopped, never what failed. */
-const RECIPE_WRAPPER = /^make(?:\[\d+\])?: \*\*\*/
 
 /** A reachability outage this long after the watch window ends is no longer waited on: the red counts as any other. */
 export const REACHABILITY_MAX_MS = 6 * 60 * 60_000

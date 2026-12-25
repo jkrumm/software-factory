@@ -1,5 +1,6 @@
 import type { ReadAsk } from '@software-factory/contract'
 import type { SQL } from 'bun'
+import { decisionAtOwner } from './at-owner.ts'
 import { cut, fallbackWords } from './plain.ts'
 import { specAtOwner } from './spec-path.ts'
 import { loadBriefs, issueNumberOf } from './sessions.ts'
@@ -19,13 +20,13 @@ interface Waiting {
 }
 
 /**
- * What waits on the owner. The asks are the open Decisions and the Concepts and Specs awaiting a verdict (the artifact of an
+ * What waits on the owner. The asks are the Decisions that are with him (`decisionAtOwner`) and the Concepts and Specs awaiting a verdict (the artifact of an
  * Issue in a `review` wait, with no verdict on its newest revision); the human queue is the open Errands. Oldest first.
  */
 export async function readAsks(sql: SQL, now: Date): Promise<{ asks: ReadAsk[]; humanQueue: ReadAsk[] }> {
   const decisions: { id: string; issue_id: string; question: string; asked_at: Date }[] = await sql`
-    SELECT id, issue_id, question, asked_at FROM factory.decisions
-    WHERE answered_at IS NULL AND withdrawn_at IS NULL ORDER BY asked_at, id`
+    SELECT d.id, d.issue_id, d.question, d.asked_at FROM factory.decisions d
+    WHERE ${decisionAtOwner(sql)} ORDER BY d.asked_at, d.id`
   const reviews: { id: string; issue_id: string; title: string; created_at: Date }[] = await sql`
     SELECT a.id, a.issue_id, a.title, a.created_at FROM factory.artifacts a
     JOIN factory.issues i ON i.id = a.issue_id AND i.state = 'waiting' AND i.wait_reason = 'review'

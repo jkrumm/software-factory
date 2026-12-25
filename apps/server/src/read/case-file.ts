@@ -4,6 +4,7 @@ import { CASE_OUTCOMES } from '@software-factory/contract'
 import { legacyServed, servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { CaseRead, CaseSubject } from '../kernel/case-file.ts'
 import { scrub } from '../kernel/scrub.ts'
+import { currentSheet, type SheetRecord, sheetText } from '../kernel/sheet.ts'
 import { transcriptPathNow } from '../kernel/transcript-archive.ts'
 import { boundedRead } from './bounded.ts'
 import { callAnswer } from '../adapters/postgres/call-store.ts'
@@ -39,6 +40,7 @@ const cut = (text: string | null | undefined, max: number): string => scrub(text
 const iso = (at: Date): string => at.toISOString()
 
 const IssueRow = z.object({ id: z.string(), repo: z.string(), title: z.string().nullable() })
+const NoteText = z.object({ text: z.string().optional() })
 const NoteRow = z.object({ version: z.number().int(), actor: z.string(), at: z.date(), text: z.string().nullable() })
 const OpenRow = z.object({
   id: z.string(),
@@ -71,8 +73,9 @@ async function issueOfSubject(tx: SQL, subject: CaseSubject): Promise<string | n
 }
 
 /**
- * The Issue as filed: its title and the first signal's words (`text`), and the notes recorded while it settled (`facts`:
- * a plan row's facts, `issue new`'s text). The owner's later notes are their own part.
+ * The Issue as filed: its title and the first signal's words (`text`); `facts` is its current sheet (`currentSheet`: a
+ * corrected plan row or an amend included), then the other notes recorded while it settled. The owner's later notes are
+ * their own part.
  */
 async function issuePart(tx: SQL, id: string, title: string) {
   const [signal]: { text: string }[] = await tx`
@@ -80,18 +83,17 @@ async function issuePart(tx: SQL, id: string, title: string) {
   const [settled]: { version: number | null }[] = await tx`
     SELECT min(version)::int AS version FROM factory.issue_events
     WHERE issue_id = ${id} AND kind = 'settled' AND result = 'applied'`
-  const [amended]: { text: string; replaces: number[] }[] = await tx`
-    SELECT payload->>'text' AS text, payload->'replaces' AS replaces FROM factory.issue_events
-    WHERE issue_id = ${id} AND kind = 'amended' AND result = 'applied' ORDER BY version DESC LIMIT 1`
-  const notes = (
-    (await tx`
-      SELECT version, actor, at, payload->>'text' AS text FROM factory.issue_events
-      WHERE issue_id = ${id} AND kind = 'noted' AND result = 'applied' ORDER BY version`) as unknown[]
-  ).map((raw) => NoteRow.parse(raw))
+  const records: SheetRecord[] = await tx`
+    SELECT kind, payload, key, actor, at, version FROM factory.issue_events
+    WHERE issue_id = ${id} AND kind IN ('noted', 'amended') AND result = 'applied' ORDER BY version`
+  const current = currentSheet(records)
+  const notes = records
+    .filter((record) => record.kind === 'noted')
+    .map((record) => NoteRow.parse({ ...record, text: NoteText.parse(record.payload).text ?? null }))
   const settledAt = settled?.version ?? Number.POSITIVE_INFINITY
-  // an amend holds the facts notes it replaces: the latest one stands for them
-  const replaced = new Set(amended?.replaces ?? [])
-  const filing = notes.filter((note) => note.version < settledAt && !replaced.has(note.version))
+  // the current sheet holds the facts notes, whenever they were recorded: the other filing notes follow it
+  const held = new Set(current.notes)
+  const filing = notes.filter((note) => note.version < settledAt && !held.has(note.version))
   const owner = notes.filter(
     (note) =>
       note.version > settledAt &&
@@ -99,7 +101,7 @@ async function issuePart(tx: SQL, id: string, title: string) {
   )
   const text = [cut(title, CUT.title), cut(signal?.text, CUT.issueText)].filter(Boolean).join('\n\n')
   const facts = cut(
-    [amended?.text ?? '', ...filing.map((note) => note.text ?? '')].filter(Boolean).join('\n\n'),
+    [sheetText(current.sheet), ...filing.map((note) => note.text ?? '')].filter(Boolean).join('\n\n'),
     CUT.facts,
   )
   let room = CUT.notes
