@@ -988,6 +988,20 @@ describe('the watch', () => {
     expect(inside).toEqual([])
   })
 
+  test('an older watch that cannot be prepared is the pass’s error, and the newer one is still judged', async () => {
+    const older = await watching()
+    const newer = await watching()
+    clock.advance(30 * 60_000)
+    let looks = 0
+    const projects: WatchDeps['projects'] = {
+      checksOf: (repo, base) =>
+        looks++ === 0 ? Promise.resolve(err(portError('gone', 'no such repo'))) : watch().checksOf(repo, base),
+    }
+    expect(await checkWatches(watchDeps({ projects }))).toEqual(err(portError('gone', 'no such repo')))
+    expect(await stateOf(older)).toMatchObject({ state: 'watching' })
+    expect(await stateOf(newer)).toMatchObject({ state: 'closed', outcome: 'done' })
+  })
+
   test('a finished check restarts the watchdog’s count: the hang limit is for one check, not for the batch', async () => {
     await watching()
     clock.advance(30 * 60_000)

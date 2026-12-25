@@ -36,6 +36,7 @@ import {
   requestErrand,
 } from '../../src/app/checkpoints.ts'
 import { type PageDeps, sendDuePages } from '../../src/app/checkpoints-pages.ts'
+import { recheckOpen } from '../../src/app/checkpoints-recheck.ts'
 import { lookAtReview, recheckReviews } from '../../src/app/checkpoints-reviews.ts'
 import { screenErrands } from '../../src/app/checkpoints-errands.ts'
 import { routeSpecs } from '../../src/app/checkpoints-specs.ts'
@@ -1832,6 +1833,52 @@ describe('errands', () => {
       result: 'replayed',
     })
     expect(await effectsOf(issueId, 'note_lead')).toBe(1)
+  })
+
+  test('two closes at once are one close: the second is a replay', async () => {
+    const issueId = await workingIssue()
+    const raised = await raise(issueId)
+    const close = () => finishErrand(deps, { errandId: raised.errand.id, note: null, outcome: 'not_needed' })
+    // the Errand's row is held until both closes wait on it
+    const closes = await db.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM factory.errands WHERE id = ${raised.errand.id} FOR UPDATE`
+      const both = [close(), close()]
+      await Bun.sleep(300)
+      return { both }
+    })
+    const results = (await Promise.all(closes.both)).map((result) => value(result).result)
+    expect(results.toSorted()).toEqual(['applied', 'replayed'])
+    expect(await effectsOf(issueId, 'note_lead')).toBe(1)
+  })
+
+  test('a raise that meets an Errand closing under it does not wait on the closed one', async () => {
+    const first = await workingIssue()
+    const second = await workingIssue()
+    const open = await raise(first)
+    const racing = await db.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM factory.errands WHERE id = ${open.errand.id} FOR UPDATE`
+      const close = finishErrand(deps, { errandId: open.errand.id, note: null })
+      await Bun.sleep(200)
+      const join = raiseErrand(deps, { issueId: second, attempt: 1, raw: APPROVE })
+      await Bun.sleep(200)
+      return { close, join }
+    })
+    expect(value(await racing.close).result).toBe('applied')
+    const joined = await racing.join
+    expect(joined.ok && joined.value.result === 'joined').toBe(false)
+    expect(await db.sql`SELECT 1 FROM factory.errand_joins WHERE errand_id = ${open.errand.id}`).toHaveLength(0)
+  })
+
+  test('an Errand the recheck withdraws is closed by the loop as not needed, never as the owner’s done', async () => {
+    const issueId = await workingIssue()
+    const raised = await raise(issueId)
+    await db.sql`UPDATE factory.errands SET reached_owner_at = ${clock.now()} WHERE id = ${raised.errand.id}`
+    clock.set(new Date(clock.now().getTime() + 48 * 3_600_000))
+    await record(issueId, 'cancelled', { kind: 'cancelled', payload: { reason: 'not wanted' }, actor: 'owner' })
+
+    expect(value(await recheckOpen({ ...deps, recheckAfterMs: 3_600_000 }))).toMatchObject([{ outcome: 'withdrawn' }])
+    const [row] = await db.sql`SELECT closed_by, closed_kind FROM factory.errands WHERE id = ${raised.errand.id}`
+    expect(row).toEqual({ closed_by: 'loop', closed_kind: 'not_needed' })
   })
 
   test('the orchestrator closes an Errand only as done and with evidence, recorded as itself', async () => {

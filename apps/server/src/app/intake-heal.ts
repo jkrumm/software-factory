@@ -3,7 +3,7 @@ import { type Alert } from '../domains/intake/model.ts'
 import { type PendingRow, type UnroutedRow } from '../domains/intake/ports.ts'
 import { QUIET_RULE } from '../domains/intake/quiet.ts'
 import { alertSubjectOf, type Topology } from '../domains/intake/rules.ts'
-import { ok, type Result } from '../kernel/result.ts'
+import { err, ok, type Result } from '../kernel/result.ts'
 import { type IntakeError, type Out, type IntakeDeps } from './intake-kit.ts'
 import { type Alerts } from './intake-alerts.ts'
 import { createEvidence } from './intake-evidence.ts'
@@ -133,6 +133,8 @@ export function createHeal(d: {
    * Needs you, once.
    */
   async function fileUnrouted(topology: Topology): Promise<Result<void, IntakeError>> {
+    // one monitor that fails holds no other back: the first error is returned at the end
+    let failed: IntakeError | undefined
     const names = await deps.projects.names()
     if (!names.ok) return names
     const all = await uow.run(async (s) => ok(await s.intake.unrouted(200)))
@@ -143,6 +145,7 @@ export function createHeal(d: {
       const repo = await placeFor(row.source, row.monitor, names.value)
       if (!repo) continue
       const found = await deps.projects.find(repo)
+      if (!found.ok) failed ??= found.error
       if (!found.ok || !found.value || found.value.work) continue
       const info = found.value
       const out = await uow.run(async (s) => {
@@ -150,8 +153,8 @@ export function createHeal(d: {
         if (await s.intake.routeFor(row.source, row.monitor)) return ok(null)
         return routeIn(s, { source: row.source, monitor: row.monitor, repo: info.repo }, 'factory:name', info, topology)
       })
-      if (!out.ok) return out
-      routed++
+      if (!out.ok) failed ??= out.error
+      else routed++
     }
 
     const due = await uow.run(async (s) =>
@@ -161,7 +164,10 @@ export function createHeal(d: {
     for (const row of due.value) {
       const title = `${HOME_TITLE}${row.lastTitle}`
       const home = settings.homeRepo ? await deps.projects.find(settings.homeRepo) : null
-      if (home && !home.ok) return home
+      if (home && !home.ok) {
+        failed ??= home.error
+        continue
+      }
       const info = home?.ok ? home.value : null
       if (info && !info.work) {
         const received = unroutedSignal(row, info.repo, title, HOME_ASK)
@@ -172,7 +178,7 @@ export function createHeal(d: {
             await s.intake.markUnroutedFiled(row.source, row.monitor, row.lastEvent, filed.value.issue, clock.now())
           return filed
         })
-        if (!out.ok) return out
+        if (!out.ok) failed ??= out.error
         continue
       }
       if (!row.downSince || clock.now().getTime() - row.downSince.getTime() < settings.unroutedHeldMs) continue
@@ -183,9 +189,9 @@ export function createHeal(d: {
         if (stored.ok) await s.intake.markUnroutedHeld(row.source, row.monitor, row.lastEvent, clock.now())
         return stored
       })
-      if (!out.ok) return out
+      if (!out.ok) failed ??= out.error
     }
-    return ok(undefined)
+    return failed ? err(failed) : ok(undefined)
   }
 
   /** The heal pass: due `down`s run their runbook or file; an unrouted monitor that stayed down is filed once. */
@@ -196,11 +202,14 @@ export function createHeal(d: {
     if (!topology.ok) return topology
     const due = await uow.run(async (s) => ok(await s.intake.duePending(clock.now(), HEAL_BATCH)))
     if (!due.ok) return due
+    // a row that fails sorts first again on the next pass: it holds none of the others back
+    let failed: IntakeError | undefined
     for (const { source, subject } of due.value) {
       const healed = await healOne(source, subject, topology.value)
-      if (!healed.ok) return healed
+      if (!healed.ok) failed ??= healed.error
     }
-    return fileUnrouted(topology.value)
+    const filed = await fileUnrouted(topology.value)
+    return failed ? err(failed) : filed
   }
 
   return { heal }

@@ -1046,6 +1046,22 @@ describe('settle and heal', () => {
     expect(await issues()).toEqual([])
   })
 
+  test('a heal row that fails is the pass’s error and holds the next one back no longer', async () => {
+    projects.push(project('api', { heal: [{ when: 'kuma.down', graceMs: 300_000, runbook: 'make restart', max: 2 }] }))
+    done(await intake.receive(kumaDown('e1')))
+    clock.advance(1_000)
+    done(await intake.receive(down('kuma', 'api', 'e2', 'api')))
+    clock.advance(301_000)
+    const find = projectPort.find.bind(projectPort)
+    projectPort.find = (repo) => (repo === 'argo' ? Promise.resolve(err(portError('gone', 'argo moved'))) : find(repo))
+    try {
+      expect(await intake.heal()).toEqual(err(portError('gone', 'argo moved')))
+    } finally {
+      projectPort.find = find
+    }
+    expect(runbooks).toEqual([{ repo: 'api' }])
+  })
+
   test('a runbook that fixes the symptom files nothing', async () => {
     done(await intake.receive(kumaDown('e1')))
     clock.advance(301_000)
@@ -1978,6 +1994,23 @@ describe('quarantine', () => {
     const out = done(await intake.receive({ ...outside('x'), signal: { ...outside('x').signal, repo: 'chat' } }))
     expect(out).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
     expect(await db.sql`SELECT 1 FROM factory.intake_signals`).toHaveLength(0)
+  })
+
+  test('a dismiss that races a promote is refused: no dismissed signal leaves a filed Issue', async () => {
+    const held = done(await intake.receive(outside('Button is broken')))
+    const id = held.signal as string
+    // the signal's row is held until both wait on it
+    const racing = await db.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM factory.intake_signals WHERE id = ${id} FOR UPDATE`
+      const promote = intake.promote(id, { repo: 'argo' })
+      await Bun.sleep(200)
+      const dismiss = intake.dismiss(id, { reason: 'noise' })
+      await Bun.sleep(200)
+      return { promote, dismiss }
+    })
+    expect(await racing.promote).toMatchObject({ ok: true })
+    expect(await racing.dismiss).toMatchObject({ ok: false, error: { kind: 'not_held' } })
+    expect(await db.sql`SELECT state FROM factory.intake_signals WHERE id = ${id}`).toEqual([{ state: 'promoted' }])
   })
 
   test('dismiss records who, why and when, leaves the held list, files nothing, and cannot be repeated or undone', async () => {

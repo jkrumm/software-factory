@@ -14,7 +14,7 @@ import { gateNumber, gateRef } from '../domains/planning/gates.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import { type IssueId, idOf, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
-import { ok, portError, type PortError, type Result } from '../kernel/result.ts'
+import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import {
   type CheckpointDeps,
@@ -307,6 +307,8 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
     // a refused gate question has no ntfy page behind it: the owner would never hear of it
     if (placed.ok && placed.value.outcome === 'ntfy')
       report.problems.push(`iris refused the question of ${question.checkpoint}`)
+    if (placed.ok && placed.value.outcome === 'hold')
+      report.problems.push(`iris did not take the question of ${question.checkpoint}: ${placed.value.error.detail}`)
   }
   return ok(report)
 }
@@ -371,15 +373,21 @@ const refusal = (error: { kind: string; detail?: unknown }): Applied => {
   return { text: outcomeLine.refused(why), tone: 'warning' }
 }
 
+/** A database that did not answer says nothing about his answer: an error here, so the next pass records it. */
+const notRecorded = (error: { kind: string; detail?: unknown }): Result<Applied, PortError> =>
+  error.kind === 'timeout' || error.kind === 'gone'
+    ? err(portError(error.kind, String(error.detail)))
+    : ok(refusal(error))
+
 /** His answer, recorded through the code the Console's answer runs, as the owner's, with the form it was written for. */
-async function applyAnswer(deps: AskingDeps, ask: AskRecord): Promise<Applied> {
+async function applyAnswer(deps: AskingDeps, ask: AskRecord): Promise<Result<Applied, PortError>> {
   const reading = readAnswer(ask.readings, ask.answer ?? { option: null, text: null })
-  if (reading.kind === 'unknown') return { text: outcomeLine.refused('no option was chosen'), tone: 'warning' }
+  if (reading.kind === 'unknown') return ok({ text: outcomeLine.refused('no option was chosen'), tone: 'warning' })
 
   if (ask.kind === 'decision') {
-    if (reading.kind !== 'option') return { text: outcomeLine.refused('no option was chosen'), tone: 'warning' }
+    if (reading.kind !== 'option') return ok({ text: outcomeLine.refused('no option was chosen'), tone: 'warning' })
     const id = idOf('decision', ask.checkpoint)
-    if (!id) return refusal({ kind: 'not_found' })
+    if (!id) return ok(refusal({ kind: 'not_found' }))
     const answered = await answerDecision(deps, {
       decisionId: id,
       answer: reading.value,
@@ -394,35 +402,35 @@ async function applyAnswer(deps: AskingDeps, ask: AskRecord): Promise<Applied> {
       answered.error.by === 'owner' &&
       answered.error.answer === reading.value
     ) {
-      return { text: outcomeLine.recorded(head(ask.issueId), reading.value), tone: 'success' }
+      return ok({ text: outcomeLine.recorded(head(ask.issueId), reading.value), tone: 'success' })
     }
-    if (!answered.ok) return refusal(answered.error)
+    if (!answered.ok) return notRecorded(answered.error)
     if (answered.value.issue === null)
-      return { text: outcomeLine.refused('the Issue no longer waits for it'), tone: 'warning' }
-    return { text: outcomeLine.recorded(head(ask.issueId), reading.value), tone: 'success' }
+      return ok({ text: outcomeLine.refused('the Issue no longer waits for it'), tone: 'warning' })
+    return ok({ text: outcomeLine.recorded(head(ask.issueId), reading.value), tone: 'success' })
   }
 
   if (ask.kind === 'review') {
     const id = idOf('artifact', ask.checkpoint)
-    if (!id) return refusal({ kind: 'not_found' })
+    if (!id) return ok(refusal({ kind: 'not_found' }))
     // a typed note with no option is a request for changes
     const verdict = reading.kind === 'option' ? reading.value : 'changes'
     const note = reading.kind === 'option' ? reading.note : reading.text
     const revision = Number(ask.form.slice(1))
     const given = await giveVerdict(deps, { artifactId: id, verdict, note, revision, by: 'owner' })
-    if (!given.ok) return refusal(given.error)
-    return {
+    if (!given.ok) return notRecorded(given.error)
+    return ok({
       text: outcomeLine.recorded(head(ask.issueId), verdict === 'looks_good' ? 'looks good' : 'needs changes'),
       tone: 'success',
-    }
+    })
   }
 
   const gate = gateNumber(ask.checkpoint)
-  if (gate === null) return refusal({ kind: 'not_found' })
+  if (gate === null) return ok(refusal({ kind: 'not_found' }))
   const answer = reading.kind === 'option' ? reading.value : reading.text
   const answered = await answerGate(deps.asks.planning, { gate, answer, actor: 'owner' })
-  if (!answered.ok) return refusal(answered.error)
-  return { text: outcomeLine.recorded(head(ask.issueId), answer), tone: 'success' }
+  if (!answered.ok) return notRecorded(answered.error)
+  return ok({ text: outcomeLine.recorded(head(ask.issueId), answer), tone: 'success' })
 }
 
 export interface AnswersRead {
@@ -462,7 +470,10 @@ export async function readAnswers(deps: AskingDeps): Promise<Result<AnswersRead,
       continue
     }
     const stored = await storeReading(deps, ask, read.value)
-    if (!stored.ok) return stored
+    if (!stored.ok) {
+      report.problems.push(unwritten(ask, stored.error))
+      continue
+    }
     if (stored.value === 'answered') report.answered += 1
     else if (stored.value === 'closed') report.closed += 1
   }
@@ -473,12 +484,21 @@ export async function readAnswers(deps: AskingDeps): Promise<Result<AnswersRead,
     let applied = ask.applied
     if (ask.appliedAt === null) {
       const done = await applyAnswer(deps, ask)
+      if (!done.ok) {
+        report.problems.push(
+          `the answer to ${ask.checkpoint} is not recorded yet: ${done.error.kind}: ${done.error.detail}`,
+        )
+        continue
+      }
       const at = deps.clock.now()
       const recorded = await deps.uow.run(async ({ checkpoints }) =>
-        ok(await checkpoints.updateAsk(ask.key, { from: 'answered', appliedAt: at, applied: done.text })),
+        ok(await checkpoints.updateAsk(ask.key, { from: 'answered', appliedAt: at, applied: done.value.text })),
       )
-      if (!recorded.ok) return recorded
-      applied = done.text
+      if (!recorded.ok) {
+        report.problems.push(unwritten(ask, recorded.error))
+        continue
+      }
+      applied = done.value.text
       report.applied += 1
     }
     if (ask.reportedAt === null && ask.irisId !== null && applied !== null) {
@@ -494,12 +514,19 @@ export async function readAnswers(deps: AskingDeps): Promise<Result<AnswersRead,
       const marked = await deps.uow.run(async ({ checkpoints }) =>
         ok(await checkpoints.updateAsk(ask.key, { from: 'answered', reportedAt: at })),
       )
-      if (!marked.ok) return marked
+      if (!marked.ok) {
+        report.problems.push(unwritten(ask, marked.error))
+        continue
+      }
       report.reported += 1
     }
   }
   return ok(report)
 }
+
+/** An ask whose row could not be written is a problem of the pass; the asks behind it go on. */
+const unwritten = (ask: AskRecord, error: { kind: string }): string =>
+  `the ask of ${ask.checkpoint} could not be written: ${error.kind}`
 
 async function storeReading(
   deps: AskingDeps,

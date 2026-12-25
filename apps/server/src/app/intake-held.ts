@@ -45,7 +45,7 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
     if ((row.received.alert?.facts as { unrouted?: unknown } | null)?.unrouted === true)
       return promoteUnrouted(id, found.value, by)
     return uow.run(async (s): Out<Triaged> => {
-      await s.intake.lock(`promote:${id}`)
+      await s.intake.lock(`signal:${id}`)
       const current = await s.intake.signal(id)
       if (!current) return refuse('not_found', `no signal ${id}`)
       if (current.state !== 'held') return refuse('not_held', `signal ${id} is ${current.state}`)
@@ -107,7 +107,7 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
     const topology = await deps.topology.load()
     if (!topology.ok) return topology
     return uow.run(async (s): Out<Triaged> => {
-      await s.intake.lock(`promote:${id}`)
+      await s.intake.lock(`signal:${id}`)
       const current = await s.intake.signal(id)
       if (!current) return refuse('not_found', `no signal ${id}`)
       if (current.state !== 'held') return refuse('not_held', `signal ${id} is ${current.state}`)
@@ -140,7 +140,7 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
       return refuse('invalid', `a reason of 1 to ${MAX_DISMISS_REASON} characters is required`)
     }
     return uow.run(async (s): Out<SignalDismissed> => {
-      await s.intake.lock(`dismiss:${id}`)
+      await s.intake.lock(`signal:${id}`)
       const current = await s.intake.signal(id)
       if (!current) return refuse('not_found', `no signal ${id}`)
       if (current.state !== 'held') return refuse('not_held', `signal ${id} is ${current.state}`)
@@ -163,7 +163,7 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
     by: Releaser = 'screen',
   ): Out<{ signal: string; state: 'dismissed' | 'told' }> {
     const told = await uow.run(async (s): Out<boolean> => {
-      await s.intake.lock(`dismiss:${id}`)
+      await s.intake.lock(`signal:${id}`)
       const current = await s.intake.signal(id)
       if (!current) return refuse('not_found', `no signal ${id}`)
       if (current.state !== 'held') return refuse('not_held', `signal ${id} is ${current.state}`)
@@ -185,7 +185,7 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
    */
   async function join(id: string, body: { issue: string; reason: string }, by: Releaser = 'screen'): Out<Triaged> {
     return uow.run(async (s): Out<Triaged> => {
-      await s.intake.lock(`promote:${id}`)
+      await s.intake.lock(`signal:${id}`)
       const current = await s.intake.signal(id)
       if (!current) return refuse('not_found', `no signal ${id}`)
       if (current.state !== 'held') return refuse('not_held', `signal ${id} is ${current.state}`)

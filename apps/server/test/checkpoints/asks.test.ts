@@ -656,6 +656,36 @@ describe('the answer after a crash and the token not yet taken', () => {
     expect(iris.only().outcome?.text).toContain('Recorded: pino')
   })
 
+  test('an answer the database did not take is recorded on the next pass, never reported as refused', async () => {
+    const full = withIris()
+    const issueId = await workingIssue()
+    await db.sql`
+      INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at)
+      VALUES (${issueId}, 'owner', 'Which name should the verb have', 'row', ${clock.now()})`
+    value(await asksPass(full))
+    iris.answer(iris.only().id, null, 'factory plan')
+    let timeouts = 1
+    const run: typeof fullUow.run = (work) =>
+      timeouts-- > 0 ? Promise.resolve(err(portError('timeout', 'the database did not answer'))) : fullUow.run(work)
+    const slow = { ...full, asks: { ...full.asks, planning: { ...full.asks.planning, uow: { ...fullUow, run } } } }
+
+    const first = value(await readAnswers(slow))
+    expect(first).toMatchObject({ answered: 1, applied: 0, reported: 0 })
+    expect(first.problems).toEqual(['the answer to gate_1 is not recorded yet: timeout: the database did not answer'])
+    expect(value(await readAnswers(slow))).toMatchObject({ applied: 1, reported: 1, problems: [] })
+    expect(iris.only().outcome?.text).toContain('Recorded: factory plan')
+  })
+
+  test('a gate question the app does not take is a problem of the pass', async () => {
+    const full = withIris()
+    const issueId = await workingIssue()
+    await db.sql`
+      INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at)
+      VALUES (${issueId}, 'owner', 'Which name should the verb have', 'row', ${clock.now()})`
+    iris.state.mode = 'down'
+    expect(value(await asksPass(full)).problems).toContain('iris did not take the question of gate_1: iris is down')
+  })
+
   test('a refused question of a gate is said, and a wrong token is retried, never stored as refused', async () => {
     const full = withIris()
     const issueId = await workingIssue()
