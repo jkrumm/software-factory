@@ -1,13 +1,34 @@
-import { THREAD_AUTHORS, THREAD_KINDS } from '@software-factory/contract'
+import { THREAD_AUTHORS, THREAD_KINDS, THREAD_TITLE_CUT } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { ThreadMessage, ThreadStore } from '../../domains/threads/thread.ts'
+import type { Thread, ThreadMessage, ThreadStore } from '../../domains/threads/thread.ts'
 import { LOCKS } from './locks.ts'
+
+const ThreadRow = z.object({
+  thread: z.number().int(),
+  title: z.string(),
+  product: z.string().nullable(),
+  products: z.array(z.string()),
+  made_at: z.date(),
+  ended_at: z.date().nullable(),
+})
+
+function threadOf(raw: unknown): Thread {
+  const row = ThreadRow.parse(raw)
+  return {
+    thread: row.thread,
+    title: row.title,
+    product: row.product,
+    products: row.products,
+    madeAt: row.made_at,
+    endedAt: row.ended_at,
+  }
+}
 
 const Row = z.object({
   n: z.coerce.number().int(),
   id: z.string(),
-  product: z.string(),
+  thread: z.number().int(),
   plan: z.string().nullable(),
   author: z.enum(THREAD_AUTHORS),
   kind: z.enum(THREAD_KINDS),
@@ -26,7 +47,7 @@ function messageOf(raw: unknown): ThreadMessage {
   return {
     n: row.n,
     id: row.id,
-    product: row.product,
+    thread: row.thread,
     plan: row.plan,
     author: row.author,
     kind: row.kind,
@@ -43,11 +64,42 @@ function messageOf(raw: unknown): ThreadMessage {
 
 const first = (rows: unknown[]): ThreadMessage | null => (rows[0] === undefined ? null : messageOf(rows[0]))
 
-/** The conversations' table on one transaction's connection. */
+/** The chats' tables on one transaction's connection. */
 export function postgresThreadStore(tx: SQL): ThreadStore {
+  const select = () => tx`
+    SELECT t.thread, t.product, t.products, t.made_at, t.ended_at,
+      COALESCE(t.title, (
+        SELECT left(btrim(regexp_replace(m.text, '\\s+', ' ', 'g')), ${THREAD_TITLE_CUT}::int)
+        FROM factory.thread_messages m WHERE m.thread = t.thread ORDER BY m.n LIMIT 1
+      ), '') AS title
+    FROM factory.threads t`
+  const one = (rows: unknown[]): Thread | null => (rows[0] === undefined ? null : threadOf(rows[0]))
+
   return {
-    async lock(product) {
-      await tx`SELECT pg_advisory_xact_lock(${LOCKS.thread}, hashtext(${product}))`
+    async open({ madeId, product, products, at }) {
+      const rows: unknown[] = await tx`
+        INSERT INTO factory.threads (made_id, product, products, made_at)
+        VALUES (${madeId}, ${product}, ${tx.array(products, 'TEXT')}, ${at})
+        ON CONFLICT (made_id) DO NOTHING
+        RETURNING thread`
+      return rows[0] === undefined ? null : ThreadRow.pick({ thread: true }).parse(rows[0]).thread
+    },
+
+    async thread(thread) {
+      return one(await tx`${select()} WHERE t.thread = ${thread}`)
+    },
+
+    async madeBy(madeId) {
+      return one(await tx`${select()} WHERE t.made_id = ${madeId}`)
+    },
+
+    async threads() {
+      const rows: unknown[] = await tx`${select()} ORDER BY t.ended_at IS NOT NULL, t.thread DESC`
+      return rows.map(threadOf)
+    },
+
+    async lock(thread) {
+      await tx`SELECT pg_advisory_xact_lock(${LOCKS.thread}, ${thread}::int)`
     },
 
     async byId(id) {
@@ -61,8 +113,8 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async add(m) {
       return first(
         await tx`
-          INSERT INTO factory.thread_messages (id, product, plan, author, kind, to_n, text, stored_at)
-          VALUES (${m.id}, ${m.product}, ${m.plan}, ${m.author}, ${m.kind}, ${m.to}, ${m.text}, ${m.at})
+          INSERT INTO factory.thread_messages (id, thread, plan, author, kind, to_n, text, stored_at)
+          VALUES (${m.id}, ${m.thread}, ${m.plan}, ${m.author}, ${m.kind}, ${m.to}, ${m.text}, ${m.at})
           ON CONFLICT DO NOTHING
           RETURNING *`,
       )
@@ -72,10 +124,10 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       await tx`UPDATE factory.thread_messages SET answered_at = ${at} WHERE n = ${n} AND answered_at IS NULL`
     },
 
-    async page(product, { before, limit }) {
+    async page(thread, { before, limit }) {
       const below = before === undefined ? tx`` : tx`AND n < ${before}`
       const rows: unknown[] = await tx`
-        SELECT * FROM factory.thread_messages WHERE product = ${product} ${below} ORDER BY n DESC LIMIT ${limit}`
+        SELECT * FROM factory.thread_messages WHERE thread = ${thread} ${below} ORDER BY n DESC LIMIT ${limit}`
       return rows.map(messageOf).reverse()
     },
   }

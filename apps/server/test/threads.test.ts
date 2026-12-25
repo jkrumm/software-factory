@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { ErrorBody, ThreadMessageView, ThreadView } from '@software-factory/contract'
+import { ErrorBody, ThreadMessageView, ThreadsView, ThreadView } from '@software-factory/contract'
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
@@ -22,12 +22,13 @@ const PRODUCTS = {
   products: [
     { name: 'Planning Poker', repos: ['poker'] },
     { name: 'Mixed', repos: ['open-repo', 'day-job'] },
+    { name: 'Iris', repos: ['iris'] },
   ],
 }
 
 let db: TestCluster
 let app: ReturnType<typeof createApp>
-let conversations: Threads
+let chats: Threads
 let logged: string[]
 
 beforeAll(async () => {
@@ -61,83 +62,249 @@ beforeEach(async () => {
   await project('open-repo')
   await project('day-job', true)
   await project('unlisted')
+  await project('iris')
   logged = []
-  conversations = threads({
+  chats = chatsOf(['planning-poker', 'iris', 'mixed', 'nobody'])
+  app = appOf(chats)
+})
+
+const chatsOf = (listed: string[]) =>
+  threads({
     uow: composeUow(db.sql),
     clock: fixedClock(T0),
-    listed: ['planning-poker', 'mixed', 'nobody'],
+    listed,
     productsFile: async () => PRODUCTS,
     log: (line) => logged.push(line),
   })
-  app = createApp({
+const appOf = (wired: Threads) =>
+  createApp({
     tokens: TOKENS,
     health: { read: async () => ({ ok: true, reasons: [] }) as never },
-    threads: conversations,
+    threads: wired,
     log: () => {},
   })
-})
 
 const call = (who: Who, path: string, body?: unknown) =>
   app.handle(
-    new Request(`http://localhost/v1/threads/${path}`, {
+    new Request(`http://localhost/v1/threads${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: { authorization: `Bearer ${TOKENS[who]}`, 'content-type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }),
   )
-const send = (body: unknown, who: Who = 'owner', product = 'planning-poker') => call(who, `${product}/messages`, body)
-const stored = async (body: unknown) => ThreadMessageView.parse(await (await send(body)).json())
-const read = async (query = '') => ThreadView.parse(await (await call('owner', `planning-poker${query}`)).json())
+const begin = (body: object, who: Who = 'owner') => call(who, '', { text: 'hello', ...body })
+const begun = async (body: object) => ThreadView.parse(await (await begin(body)).json())
+const send = (thread: number, body: unknown, who: Who = 'owner') => call(who, `/${thread}/messages`, body)
+const stored = async (thread: number, body: unknown) => ThreadMessageView.parse(await (await send(thread, body)).json())
+const read = async (thread: number, query = '') =>
+  ThreadView.parse(await (await call('owner', `/${thread}${query}`)).json())
+const list = async () => ThreadsView.parse(await (await call('owner', '')).json()).threads
 const error = async (response: Response) => ErrorBody.parse(await response.json()).error
+/** The database's refusal of a statement; null when it took it. */
+const refusalOf = async (statement: PromiseLike<unknown>): Promise<string | null> => {
+  try {
+    await statement
+    return null
+  } catch (thrown) {
+    return String(thrown)
+  }
+}
 
-describe('a product conversation', () => {
+describe('beginning a chat', () => {
   test('a product is named by its slug', () => {
     expect(productSlug('Planning Poker')).toBe('planning-poker')
   })
 
+  test('a chat is made with its first message, as host', async () => {
+    const chat = await begun({ id: 'a', text: 'where does it stand?', product: 'planning-poker' })
+    expect(chat).toMatchObject({
+      title: 'where does it stand?',
+      product: 'planning-poker',
+      products: ['planning-poker'],
+      madeAt: T0.toISOString(),
+      endedAt: null,
+      more: false,
+    })
+    expect(chat.messages).toMatchObject([
+      {
+        id: 'a',
+        thread: chat.thread,
+        author: 'host',
+        kind: 'message',
+        state: 'received',
+        text: 'where does it stand?',
+      },
+    ])
+  })
+
+  test('one product has two chats, each with its own messages', async () => {
+    const one = await begun({ id: 'a', product: 'planning-poker' })
+    const two = await begun({ id: 'b', product: 'planning-poker' })
+    expect(two.thread).not.toBe(one.thread)
+    await stored(one.thread, { id: 'c', text: 'more' })
+    expect((await read(one.thread)).messages.map((m) => m.id)).toEqual(['a', 'c'])
+    expect((await read(two.thread)).messages.map((m) => m.id)).toEqual(['b'])
+  })
+
+  test('a chat touches three products, its home first and named once', async () => {
+    const chat = await begun({ id: 'a', product: 'iris', products: ['planning-poker', 'iris', 'unlisted'] })
+    expect([chat.product, chat.products]).toEqual(['iris', ['iris', 'planning-poker', 'unlisted']])
+  })
+
+  test('a chat without a home is on once a product is listed', async () => {
+    const chat = await begun({ id: 'a', product: null, products: ['iris', 'planning-poker'] })
+    expect([chat.product, chat.products]).toEqual([null, ['iris', 'planning-poker']])
+    expect((await begin({ id: 'b' })).status).toBe(200)
+    app = appOf(chatsOf([]))
+    expect((await begin({ id: 'c' })).status).toBe(404)
+    expect((await call('owner', `/${chat.thread}`)).status).toBe(404)
+    expect(await list()).toEqual([])
+  })
+
+  test('the same id again is the same chat, five at once too', async () => {
+    const same = await Promise.all(
+      ['v', 'w', 'x', 'y', 'z'].map((text) => begun({ id: 'a', text, product: 'planning-poker' })),
+    )
+    expect(new Set(same.map((chat) => chat.thread)).size).toBe(1)
+    expect(new Set(same.map((chat) => chat.messages[0]?.text)).size).toBe(1)
+    expect(await list()).toHaveLength(1)
+  })
+
+  test("an id that is another chat's message begins no chat", async () => {
+    const chat = await begun({ id: 'a' })
+    await stored(chat.thread, { id: 'b', text: 'x' })
+    expect((await begin({ id: 'b' })).status).toBe(409)
+    expect(await list()).toHaveLength(1)
+  })
+
+  test('a text or an id that is refused begins no chat', async () => {
+    expect((await begin({ id: 'a', text: ' ' })).status).toBe(422)
+    expect((await begin({ id: 'thread:answer:1' })).status).toBe(422)
+    expect((await begin({ id: 'a', author: 'owner' })).status).toBe(422)
+    expect(await list()).toEqual([])
+  })
+
+  test('a work repo, an unlisted home and an unknown product are refused with one answer', async () => {
+    const refused = [
+      { product: 'mixed' },
+      { product: 'unlisted' },
+      { product: 'nobody' },
+      { product: 'planning-poker', products: ['mixed'] },
+      { product: null, products: ['iris', 'day-job'] },
+      { product: null, products: ['no-such'] },
+    ]
+    for (const body of refused) {
+      const response = await begin({ id: 'a', ...body })
+      expect(response.status).toBe(404)
+      expect(await error(response)).toContain('FACTORY_THREADS names the products whose chats are on')
+    }
+    expect(await list()).toEqual([])
+  })
+
+  test('a chat is off once a product it touches has a work repo', async () => {
+    const chat = await begun({ id: 'a', product: 'planning-poker', products: ['iris'] })
+    await project('iris', true)
+    expect((await call('owner', `/${chat.thread}`)).status).toBe(404)
+    expect((await send(chat.thread, { id: 'b', text: 'x' })).status).toBe(404)
+    expect((await begin({ id: 'a', product: 'planning-poker' })).status).toBe(409)
+    expect(await list()).toEqual([])
+  })
+
+  test('the list: open ones first, the newest first, a title or the first 60 characters', async () => {
+    const [ended, long, named] = [
+      await begun({ id: 'a', product: 'iris' }),
+      await begun({ id: 'b', text: `  two\n\nlines ${'ä'.repeat(80)}` }),
+      await begun({ id: 'c' }),
+    ]
+    await stored(long.thread, { id: 'd', text: 'a later message' })
+    await db.sql`UPDATE factory.threads SET ended_at = ${T0} WHERE thread = ${ended.thread}`
+    await db.sql`UPDATE factory.threads SET title = 'Named' WHERE thread = ${named.thread}`
+    expect((await list()).map((chat) => [chat.thread, chat.title, chat.endedAt])).toEqual([
+      [named.thread, 'Named', null],
+      [long.thread, `two lines ${'ä'.repeat(50)}`, null],
+      [ended.thread, 'hello', T0.toISOString()],
+    ])
+  })
+})
+
+describe('what a chat holds', () => {
+  let chat: number
+  beforeEach(async () => {
+    chat = (await begun({ id: 'first', product: 'planning-poker' })).thread
+  })
+
+  test('one live session at a time, and a second after the first ended', async () => {
+    const start = () =>
+      db.sql`INSERT INTO factory.thread_sessions (thread, key, started_at) VALUES (${chat}, ${`thread-${chat}`}, ${T0})`
+    expect(await refusalOf(start())).toBeNull()
+    expect(await refusalOf(start())).toContain('thread_sessions_live')
+    await db.sql`UPDATE factory.thread_sessions SET ended_at = ${T0} WHERE thread = ${chat}`
+    expect(await refusalOf(start())).toBeNull()
+  })
+
+  test('many plans, and a plan in one chat at a time', async () => {
+    const other = (await begun({ id: 'other', product: 'planning-poker' })).thread
+    const hold = (thread: number, plan: string) =>
+      db.sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'poker', ${plan}, ${T0})`
+    expect(await refusalOf(hold(chat, 'talk'))).toBeNull()
+    expect(await refusalOf(hold(chat, 'desk'))).toBeNull()
+    expect(await refusalOf(hold(other, 'talk'))).toContain('thread_plans_held')
+    await db.sql`UPDATE factory.thread_plans SET until = ${T0} WHERE plan = 'talk'`
+    expect(await refusalOf(hold(other, 'talk'))).toBeNull()
+  })
+})
+
+describe('the messages of a chat', () => {
+  let chat: number
+  beforeEach(async () => {
+    chat = (await begun({ id: 'first', product: 'planning-poker' })).thread
+  })
+  /** the messages after the one it was made with */
+  const later = async (query = '') => (await read(chat, query)).messages.filter((m) => m.id !== 'first')
+
   test('a message is stored as host, received, and the same id again is the same row', async () => {
-    const first = await stored({ id: 'a', text: 'hello', plan: 'talk' })
+    const first = await stored(chat, { id: 'a', text: 'hello', plan: 'talk' })
     expect(first).toMatchObject({ author: 'host', kind: 'message', state: 'received', plan: 'talk', text: 'hello' })
-    const again = await stored({ id: 'a', text: 'hello again' })
+    const again = await stored(chat, { id: 'a', text: 'hello again' })
     expect(again).toEqual(first)
-    expect((await read()).messages).toEqual([first])
+    expect(await later()).toEqual([first])
   })
 
   test('a body that names an author is refused', async () => {
-    expect((await send({ id: 'a', text: 'hi', author: 'owner' })).status).toBe(422)
-    expect((await read()).messages).toEqual([])
+    expect((await send(chat, { id: 'a', text: 'hi', author: 'owner' })).status).toBe(422)
+    expect(await later()).toEqual([])
   })
 
   test('an id or plan the database cannot hold is refused', async () => {
-    expect((await send({ id: 'a\0', text: 'x' })).status).toBe(422)
-    expect((await send({ id: 'a', text: 'x', plan: 'p\0' })).status).toBe(422)
+    expect((await send(chat, { id: 'a\0', text: 'x' })).status).toBe(422)
+    expect((await send(chat, { id: 'a', text: 'x', plan: 'p\0' })).status).toBe(422)
   })
 
   test('five concurrent posts keep the order of n', async () => {
-    const posted = await Promise.all(['a', 'b', 'c', 'd', 'e'].map((id) => stored({ id, text: id })))
-    const { messages } = await read()
+    const posted = await Promise.all(['a', 'b', 'c', 'd', 'e'].map((id) => stored(chat, { id, text: id })))
+    const messages = await later()
     expect(messages.map((m) => m.n)).toEqual(posted.map((m) => m.n).toSorted((a, b) => a - b))
     expect(messages.map((m) => m.id).toSorted()).toEqual(['a', 'b', 'c', 'd', 'e'])
   })
 
   test('a read pages backwards', async () => {
-    for (const id of ['a', 'b', 'c']) await stored({ id, text: id })
-    const newest = await read('?limit=2')
+    for (const id of ['a', 'b', 'c']) await stored(chat, { id, text: id })
+    const newest = await read(chat, '?limit=2')
     expect([newest.messages.map((m) => m.id), newest.more]).toEqual([['b', 'c'], true])
-    const older = await read(`?limit=2&before=${newest.messages[0]?.n}`)
-    expect([older.messages.map((m) => m.id), older.more]).toEqual([['a'], false])
+    const older = await read(chat, `?limit=2&before=${newest.messages[0]?.n}`)
+    expect([older.messages.map((m) => m.id), older.more]).toEqual([['first', 'a'], false])
   })
 
   test("an id of the server's own is refused from a sender", async () => {
-    expect((await send({ id: 'thread:answer:1', text: 'x' })).status).toBe(422)
+    expect((await send(chat, { id: 'thread:answer:1', text: 'x' })).status).toBe(422)
   })
 
   test('a second answer is not stored', async () => {
-    const asked = await stored({ id: 'a', text: 'where does it stand?' })
-    const answer = (text: string) => conversations.answer('planning-poker', { to: asked.n, text })
+    const asked = await stored(chat, { id: 'a', text: 'where does it stand?' })
+    const answer = (text: string) => chats.answer(chat, { to: asked.n, text })
     expect(await answer('here')).toEqual({ ok: true, value: { stored: true } })
     expect(await answer('there')).toEqual({ ok: true, value: { stored: false } })
-    const { messages } = await read()
+    const messages = await later()
     expect(messages.map((m) => [m.kind, m.author, m.text, m.state])).toEqual([
       ['message', 'host', 'where does it stand?', 'answered'],
       ['answer', 'thread', 'here', null],
@@ -146,36 +313,56 @@ describe('a product conversation', () => {
 
   test('20,000 characters come back whole, 20,001 are refused with the number', async () => {
     const text = `${'ä'.repeat(19_999)}🙂`
-    await stored({ id: 'a', text })
-    expect((await read()).messages[0]?.text).toBe(text)
-    const long = await send({ id: 'b', text: `${text}x` })
+    await stored(chat, { id: 'a', text })
+    expect((await later())[0]?.text).toBe(text)
+    const long = await send(chat, { id: 'b', text: `${text}x` })
     expect(long.status).toBe(422)
     expect(await error(long)).toContain('20001 characters')
-    expect((await read()).messages).toHaveLength(1)
+    expect(await later()).toHaveLength(1)
   })
 
-  test('the change stream names the product and the number, never the text', async () => {
-    const message = await stored({ id: 'a', text: 'secret words' })
-    const rows = await db.sql`SELECT kind, detail FROM factory.changes WHERE kind = 'thread'`
-    expect([...rows]).toEqual([{ kind: 'thread', detail: { product: 'planning-poker', n: message.n } }])
+  test('the change stream names the chat and the number, never the text', async () => {
+    const message = await stored(chat, { id: 'a', text: 'secret words' })
+    const rows: unknown[] = await db.sql`SELECT kind, detail FROM factory.changes WHERE kind = 'thread'`
+    expect(rows).toHaveLength(2)
+    expect(rows).toContainEqual({ kind: 'thread', detail: { thread: chat, n: message.n } })
+  })
+
+  test("an id that is another chat's message is refused", async () => {
+    const other = (await begun({ id: 'other', product: 'planning-poker' })).thread
+    await stored(chat, { id: 'a', text: 'x' })
+    expect((await send(other, { id: 'a', text: 'x' })).status).toBe(409)
+    const asked = await stored(chat, { id: 'b', text: 'x' })
+    expect(await chats.answer(other, { to: asked.n, text: 'y' })).toMatchObject({
+      ok: false,
+      error: { kind: 'unknown_message' },
+    })
   })
 
   test('who may read and write', async () => {
-    expect((await call('read', 'planning-poker')).status).toBe(403)
-    expect((await call('agent', 'planning-poker')).status).toBe(200)
-    expect((await send({ id: 'a', text: 'x' }, 'agent')).status).toBe(403)
-    expect((await send({ id: 'a', text: 'x' }, 'orchestrator')).status).toBe(200)
+    for (const path of ['', `/${chat}`]) {
+      expect((await call('read', path)).status).toBe(403)
+      expect((await call('agent', path)).status).toBe(200)
+    }
+    expect((await send(chat, { id: 'a', text: 'x' }, 'agent')).status).toBe(403)
+    expect((await begin({ id: 'a' }, 'agent')).status).toBe(403)
+    expect((await send(chat, { id: 'a', text: 'x' }, 'orchestrator')).status).toBe(200)
+    expect((await begin({ id: 'b' }, 'orchestrator')).status).toBe(200)
   })
 
-  test('an unlisted product is 404, and a listed one with a work repo or with no project', async () => {
-    for (const product of ['unlisted', 'mixed', 'nobody']) {
-      expect((await call('owner', product)).status).toBe(404)
-      expect((await send({ id: product, text: 'x' }, 'owner', product)).status).toBe(404)
-    }
-    await conversations.check()
+  test('a number no chat has is 404, and what is no number 422', async () => {
+    expect((await call('owner', '/999')).status).toBe(404)
+    expect((await send(999, { id: 'a', text: 'x' })).status).toBe(404)
+    expect((await call('owner', '/planning-poker')).status).toBe(422)
+    expect((await call('owner', '/3000000000')).status).toBe(422)
+  })
+
+  test('a listed product that is off is told once', async () => {
+    await chats.check()
+    await chats.check()
     expect(logged).toEqual([
-      'the conversation of mixed (FACTORY_THREADS) is off: it has a work repo',
-      'the conversation of nobody (FACTORY_THREADS) is off: no project has it',
+      'the chats of mixed (FACTORY_THREADS) are off: it has a work repo',
+      'the chats of nobody (FACTORY_THREADS) are off: no project has it',
     ])
   })
 })

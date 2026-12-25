@@ -327,12 +327,15 @@ A team member is a charter, a figure and a refusal list. The server runs the mem
   - **Silent.** No hook event and no screen change for 20 minutes closes the shift `failed`. If its turn never ended it is interrupted and its session replaced; a screen that moves is never cut off.
   - **Paused.** The running shift is interrupted and closed `failed` on the next pass, and nothing is started: whoever runs the pass runs it at least every 30 seconds.
 
-## Conversations
+## Chats
 
-What the owner and the agent of a product say to each other is stored message by message (`factory.thread_messages`,
-`app/threads.ts`), for good. Only the products `FACTORY_THREADS` names have one, never a product with a work repo. The
-API stores what reaches it as `host`, not as the owner's word; the read token never reads the words, and the change
-stream carries the product and the number only. No agent reads or answers one yet (`docs/plan/talk/`).
+A chat belongs to one undertaking and is a thread with a number in code (`factory.threads`, `app/threads.ts`): a home
+product or none, and every product it touches. What is said in it is stored message by message (`factory.thread_messages`),
+for good. A chat is on while `FACTORY_THREADS` names its home product (one without a home: names any product) and no
+product it touches has a work repo; one that is off answers 404, as one that does not exist. The API stores what reaches
+it as `host`, not as the owner's word; the read token never reads the words, and the change stream carries the two numbers
+only. The indexes hold one live session a chat (`thread_sessions`) and one chat a plan (`thread_plans`); nothing writes
+these two tables yet, and no agent reads or answers a chat (`docs/plan/talk/`).
 
 ## API, client, CLI
 

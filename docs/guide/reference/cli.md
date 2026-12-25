@@ -365,8 +365,10 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
-| `factory thread send <product>` | store a message in a product's conversation; the same --id again answers the stored one |
-| `factory thread show <product>` | a product's conversation, oldest first, each message with its state |
+| `factory thread list` | every chat with its title and products, the open ones first |
+| `factory thread new` | begin a chat with its first message; the same --id again answers the same chat |
+| `factory thread send <thread>` | store a message in a chat; the same --id again answers the stored one |
+| `factory thread show <thread>` | a chat, its messages oldest first, each with its state |
 
 ## version
 

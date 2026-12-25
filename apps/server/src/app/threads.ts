@@ -5,6 +5,8 @@ import {
   OWN_IDS,
   productSlug,
   textRefusal,
+  type Thread,
+  touched,
   type ThreadMessage,
   type ThreadStore,
 } from '../domains/threads/thread.ts'
@@ -17,7 +19,7 @@ import type { UnitOfWork } from './unit-of-work.ts'
 export interface ThreadsDeps {
   uow: UnitOfWork<{ threads: ThreadStore; planning: Pick<PlanningStore, 'projects'> }>
   clock: Clock
-  /** the slugs of the products that have a conversation (`FACTORY_THREADS`) */
+  /** the slugs of the products whose chats are on (`FACTORY_THREADS`) */
   listed: readonly string[]
   /** the products file as parsed JSON (`config/products.json` with the host's overlay) */
   productsFile: () => Promise<unknown>
@@ -26,71 +28,156 @@ export interface ThreadsDeps {
 }
 
 export type ThreadError =
-  /** not listed, or off: a work repo or no project at all. One answer for all, so it tells nothing of a work repo */
-  | { kind: 'no_thread'; product: string }
+  /** no such chat, or one that is off. One answer for both, so it tells nothing of a work repo */
+  | { kind: 'no_thread'; thread: number }
+  /** not listed, or off: a work repo or no project at all. One answer for all, for the same reason; null: none is listed */
+  | { kind: 'no_product'; product: string | null }
   | { kind: 'text'; detail: string }
-  /** the sender's id is another product's message */
+  /** the sender's id is another chat's message */
   | { kind: 'taken'; id: string }
   | { kind: 'unknown_message'; n: number }
 
 type Stores = Parameters<Parameters<ThreadsDeps['uow']['run']>[0]>[0]
 
-/** The conversations of the products: what is stored and read, and which products have one. */
+/** The product that keeps a chat off, null when the chat is on: its home is listed and every product it touches is open. */
+type OffOf = (chat: Pick<Thread, 'product' | 'products'>) => { product: string } | null
+
+/** A chat with a page of its messages, oldest first. */
+export interface ThreadPage {
+  thread: Thread
+  messages: ThreadMessage[]
+  more: boolean
+}
+
+const idRefusal = (id: string): string | null =>
+  id.startsWith(OWN_IDS) ? `an id that starts with ${OWN_IDS} is the server's own` : null
+
+async function pageOf(
+  store: ThreadStore,
+  thread: Thread,
+  { before, limit = THREAD_PAGE }: { before?: number; limit?: number } = {},
+): Promise<ThreadPage> {
+  const rows = await store.page(thread.thread, { ...(before === undefined ? {} : { before }), limit: limit + 1 })
+  return { thread, messages: rows.slice(-limit), more: rows.length > limit }
+}
+
+/** The chats: what is stored and read, and which of them are on. */
 export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) {
-  /** the products already told off, so a reason is logged once and not once a poll */
+  /** the listed products already told off, so a reason is logged once and not once a poll */
   const told = new Set<string>()
 
-  /** why a listed product has no conversation now; null when it has one */
-  const offWhy = async (planning: Stores['planning'], file: unknown, slug: string): Promise<string | null> => {
+  /** says for a product's slug why no chat may touch it now; null when one may */
+  const offWhyOf = async (planning: Stores['planning'], file: unknown): Promise<(slug: string) => string | null> => {
     const stored = await planning.projects()
     const open = openProjectsOf(stored)
     const projects = stored.map((p) => ({ name: p.name, repo: p.repo, work: isWorkRepo(p.name, open) }))
     const products = productsOf(file, { order: [], of: () => 'Other' }, projects)
-    const repos = new Set(
-      projects
-        .map((p) => products.productOf(p.name))
-        .filter((product) => productSlug(product) === slug)
-        .flatMap((product) => products.reposOf(product)),
-    )
-    if (repos.size === 0) return 'no project has it'
-    return [...repos].some((repo) => products.isWork(repo)) ? 'it has a work repo' : null
+    const reposBySlug = new Map<string, Set<string>>()
+    for (const { name } of projects) {
+      const product = products.productOf(name)
+      const slug = productSlug(product)
+      reposBySlug.set(slug, new Set([...(reposBySlug.get(slug) ?? []), ...products.reposOf(product)]))
+    }
+    return (slug) => {
+      const repos = reposBySlug.get(slug)
+      if (!repos) return 'no project has it'
+      return [...repos].some((repo) => products.isWork(repo)) ? 'it has a work repo' : null
+    }
   }
 
+  /** Runs with the products as they are now: `offOf` names the first thing that keeps a chat off, null when it is on. */
   const run = async <T>(
-    product: string,
-    work: (stores: Stores) => Promise<Result<T, ThreadError>>,
+    work: (store: ThreadStore, offOf: OffOf) => Promise<Result<T, ThreadError>>,
   ): Promise<Result<T, ThreadError | PortError>> => {
-    if (!listed.includes(product)) return err({ kind: 'no_thread', product })
     const file = await productsFile()
-    return uow.run<T, ThreadError>(async (stores) => {
-      const why = await offWhy(stores.planning, file, product)
-      if (why === null) {
-        told.delete(product)
-        return work(stores)
+    return uow.run<T, ThreadError>(async ({ planning, threads: store }) => {
+      const offWhy = await offWhyOf(planning, file)
+      for (const product of listed) {
+        const why = offWhy(product)
+        if (why === null) told.delete(product)
+        else if (!told.has(product)) {
+          log(`the chats of ${product} (FACTORY_THREADS) are off: ${why}`)
+          told.add(product)
+        }
       }
-      if (!told.has(product)) log(`the conversation of ${product} (FACTORY_THREADS) is off: ${why}`)
-      told.add(product)
-      return err({ kind: 'no_thread', product })
+      return work(store, ({ product, products }) => {
+        if (product !== null && !listed.includes(product)) return { product }
+        const off = products.find((slug) => offWhy(slug) !== null)
+        return off === undefined ? null : { product: off }
+      })
+    })
+  }
+
+  /** Runs on one chat that is on. */
+  const inThread = async <T>(
+    number: number,
+    work: (store: ThreadStore, thread: Thread) => Promise<Result<T, ThreadError>>,
+  ): Promise<Result<T, ThreadError | PortError>> => {
+    if (listed.length === 0) return err({ kind: 'no_thread', thread: number })
+    return run<T>(async (store, offOf) => {
+      const thread = await store.thread(number)
+      return thread === null || offOf(thread) ? err({ kind: 'no_thread', thread: number }) : work(store, thread)
     })
   }
 
   return {
     /** logs what is off now, so a wrong setting shows at the start and not at the first message */
     async check(): Promise<void> {
-      for (const product of listed) await run(product, async () => ok(null))
+      if (listed.length > 0) await run(async () => ok(null))
+    },
+
+    /** begins a chat with its first message; the same id again answers the same chat */
+    create: async (input: {
+      id: string
+      text: string
+      product: string | null
+      products: readonly string[]
+      author: ThreadAuthor
+    }): Promise<Result<ThreadPage, ThreadError | PortError>> => {
+      if (listed.length === 0) return err({ kind: 'no_product', product: input.product })
+      return run<ThreadPage>(async (store, offOf) => {
+        const refusal = idRefusal(input.id) ?? textRefusal(input.text)
+        if (refusal !== null) return err({ kind: 'text', detail: refusal })
+        const products = touched(input.product, input.products)
+        const off = offOf({ product: input.product, products })
+        if (off) return err({ kind: 'no_product', product: off.product })
+        const at = clock.now()
+        const number = await store.open({ madeId: input.id, product: input.product, products, at })
+        if (number === null) {
+          const made = await store.madeBy(input.id)
+          return made === null || offOf(made) ? err({ kind: 'taken', id: input.id }) : ok(await pageOf(store, made))
+        }
+        const first = await store.add({
+          id: input.id,
+          thread: number,
+          plan: null,
+          author: input.author,
+          kind: 'message',
+          to: null,
+          text: input.text,
+          at,
+        })
+        // read after the message: the title is its start
+        const thread = first && (await store.thread(number))
+        return thread ? ok(await pageOf(store, thread)) : err({ kind: 'taken', id: input.id })
+      })
+    },
+
+    /** every chat that is on, the open ones first */
+    list: async (): Promise<Result<Thread[], ThreadError | PortError>> => {
+      if (listed.length === 0) return ok([])
+      return run<Thread[]>(async (store, offOf) => ok((await store.threads()).filter((thread) => !offOf(thread))))
     },
 
     /** stores a message; the same id again answers the stored one */
-    send: (product: string, input: { id: string; text: string; plan?: string; author: ThreadAuthor }) =>
-      run<ThreadMessage>(product, async ({ threads: store }) => {
-        const refusal = input.id.startsWith(OWN_IDS)
-          ? `an id that starts with ${OWN_IDS} is the server's own`
-          : textRefusal(input.text)
+    send: (number: number, input: { id: string; text: string; plan?: string; author: ThreadAuthor }) =>
+      inThread<ThreadMessage>(number, async (store) => {
+        const refusal = idRefusal(input.id) ?? textRefusal(input.text)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
-        await store.lock(product)
+        await store.lock(number)
         const added = await store.add({
           id: input.id,
-          product,
+          thread: number,
           plan: input.plan ?? null,
           author: input.author,
           kind: 'message',
@@ -99,21 +186,21 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
           at: clock.now(),
         })
         const message = added ?? (await store.byId(input.id))
-        return message?.product === product ? ok(message) : err({ kind: 'taken', id: input.id })
+        return message?.thread === number ? ok(message) : err({ kind: 'taken', id: input.id })
       }),
 
     /** the agent's answer to a message. A message has one: a second stores nothing and says so (`stored`) */
-    answer: (product: string, input: { to: number; text: string }) =>
-      run<{ stored: boolean }>(product, async ({ threads: store }) => {
+    answer: (number: number, input: { to: number; text: string }) =>
+      inThread<{ stored: boolean }>(number, async (store) => {
         const refusal = textRefusal(input.text)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
-        await store.lock(product)
+        await store.lock(number)
         const asked = await store.get(input.to)
-        if (asked?.product !== product) return err({ kind: 'unknown_message', n: input.to })
+        if (asked?.thread !== number) return err({ kind: 'unknown_message', n: input.to })
         const at = clock.now()
         const added = await store.add({
           id: answerId(asked.n),
-          product,
+          thread: number,
           plan: asked.plan,
           author: 'thread',
           kind: 'answer',
@@ -125,15 +212,8 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
         return ok({ stored: added !== null })
       }),
 
-    read: (product: string, input: { before?: number; limit?: number }) =>
-      run<{ messages: ThreadMessage[]; more: boolean }>(product, async ({ threads: store }) => {
-        const limit = input.limit ?? THREAD_PAGE
-        const rows = await store.page(product, {
-          ...(input.before === undefined ? {} : { before: input.before }),
-          limit: limit + 1,
-        })
-        return ok({ messages: rows.slice(-limit), more: rows.length > limit })
-      }),
+    read: (number: number, input: { before?: number; limit?: number }) =>
+      inThread<ThreadPage>(number, async (store, thread) => ok(await pageOf(store, thread, input))),
   }
 }
 

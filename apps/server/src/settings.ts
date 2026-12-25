@@ -45,7 +45,7 @@ const Env = z.object({
   FACTORY_TEST_MODE: z.enum(['0', '1']).optional(),
   /** the team members the server runs, comma-separated (`queue-manager`, `basalt-maintainer`); unset: none */
   FACTORY_TEAM: z.string().optional(),
-  /** the products that have a conversation, comma-separated slugs (`planning-poker`); unset: none */
+  /** the products whose chats are on, comma-separated slugs (`planning-poker`); unset: none */
   FACTORY_THREADS: z.string().optional(),
   /** the agw binary the server calls for agent work */
   FACTORY_AGW_BIN: z.string().min(1).optional(),
@@ -91,7 +91,7 @@ export interface Settings {
   projectGroupsFile: string
   /** the members whose wakes and shifts this server runs (`FACTORY_TEAM`) */
   team: readonly MemberName[]
-  /** the products that have a conversation (`FACTORY_THREADS`) */
+  /** the products whose chats are on (`FACTORY_THREADS`) */
   threads: readonly string[]
   /** the agw binary the review reads go through */
   agwBin: string
