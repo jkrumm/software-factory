@@ -1,3 +1,4 @@
+import { amendedText, type SheetRecord } from '../../kernel/sheet.ts'
 import { EFFORTS, TIERS } from '@software-factory/contract'
 import { EVENT_KINDS, isRetiredKind } from '@software-factory/contract/spool'
 import type { SQL } from 'bun'
@@ -169,7 +170,9 @@ export function postgresLeadStore(tx: SQL): LeadStore {
             (SELECT string_agg(s.title || chr(10) || s.text, chr(10) ORDER BY s.received_at, s.id)
               FROM factory.intake_signals s WHERE s.issue_id = ${issue}),
             (SELECT n.payload->>'text' FROM factory.issue_events n
-              WHERE n.issue_id = ${issue} AND n.kind IN ('noted', 'amended') AND n.result = 'applied' ORDER BY n.kind = 'amended' DESC, CASE WHEN n.kind = 'amended' THEN -n.version ELSE n.version END LIMIT 1)) AS text`
+              WHERE n.issue_id = ${issue} AND n.kind = 'noted' AND n.result = 'applied'
+                AND NOT EXISTS (SELECT 1 FROM factory.issue_events a WHERE a.issue_id = ${issue} AND a.kind = 'amended' AND a.result = 'applied')
+              ORDER BY n.version LIMIT 1)) AS text`
       const row = z
         .object({
           hygiene_key: z.string().nullable(),
@@ -177,10 +180,14 @@ export function postgresLeadStore(tx: SQL): LeadStore {
           text: z.string().nullable(),
         })
         .parse(raw)
+      const facts: SheetRecord[] = await tx`
+        SELECT kind, payload, key, actor, at, version FROM factory.issue_events
+        WHERE issue_id = ${issue} AND kind IN ('noted', 'amended') AND result = 'applied' ORDER BY version`
       return {
         hygieneKey: row.hygiene_key,
         unroutedMonitor: row.unrouted,
         text: row.text ?? '',
+        amended: amendedText(facts),
       }
     },
 

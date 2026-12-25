@@ -9,6 +9,10 @@ import type { EffectPorts } from '../../src/domains/work/ports.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import { issueDetail } from '../../src/read/issues.ts'
 import { amendIssue } from '../../src/app/issue-amend.ts'
+import { recordIn } from '../../src/app/issues.ts'
+import { key } from '../../src/kernel/keys.ts'
+import { plannedSeatTable } from '../../src/app/leads-seat-table.ts'
+import { readLeadSeats } from '../../src/read/seats.ts'
 import { startLead } from '../../src/app/leads-start.ts'
 import { startLead as startLeadEffect } from '../../src/domains/work/effects.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
@@ -580,6 +584,61 @@ describe('start_lead seats', () => {
       })
       expect(written.ok).toBe(true)
       expect((await startLead(w.deps, effect(amended))).ok).toBe(true)
+      expect(w.terminals.started.at(-1)?.prompt).toContain('rule `checklist`')
+    } finally {
+      delete w.deps.lightGate
+    }
+  })
+
+  test('an amend that settles the open choice of a signal starts the Issue light, and it is planned light', async () => {
+    const signal = [
+      'what: src/export/stream.ts',
+      'change: write it in pages.',
+      'acceptance: `bun test test/export.test.ts` passes.',
+      'decided: either 500 or 1000 rows.',
+      'not: the import path.',
+    ].join('\n')
+    w.deps.lightGate = async () => true
+    try {
+      const issue = await w.admitted([], undefined, 'bug', 'medium')
+      await w.db.sql`
+        INSERT INTO factory.intake_signals (id, source, trust, kind, title, text, repo, fingerprint, origin, state, issue_id, received_at)
+        VALUES ('signal_amend', 'agent:example', 'agent', 'request', 'Page the export', ${signal}, 'example', 'amend', 'you', 'filed', ${issue}, ${w.clock.now()})`
+      const written = await amendIssue(w.deps, {
+        issueId: issue,
+        set: ['decided=pages of 500.'],
+        reason: 'settled',
+        actor: 'owner',
+      })
+      expect(written.ok).toBe(true)
+
+      // a changed-facts note recorded after the amend: the rule reads it, as the brief does
+      const after = await w.admitted([], undefined, 'bug', 'medium')
+      await amendIssue(w.deps, {
+        issueId: after,
+        text: signal,
+        set: ['decided=pages of 500.'],
+        reason: 'r',
+        actor: 'owner',
+      })
+      await w.deps.uow.run(({ work }) =>
+        recordIn(work, w.deps, {
+          issueId: after,
+          key: key('plan', 'p', 'r', 'facts', 'abc123'),
+          event: {
+            kind: 'noted',
+            payload: { text: 'Plan row r changed.\nchange: add a migration.' },
+            actor: 'factory',
+          },
+        }),
+      )
+      expect((await startLead(w.deps, effect(after))).ok).toBe(true)
+      expect(w.terminals.started.at(-1)?.prompt).not.toContain('rule `checklist`')
+
+      const table = plannedSeatTable({ roles: w.deps.roles, light: w.deps })
+      const planned = await readLeadSeats(w.db.sql, [issue], table)
+      expect(planned.get(issue)).toMatchObject({ planned: true, rule: 'checklist' })
+      expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
       expect(w.terminals.started.at(-1)?.prompt).toContain('rule `checklist`')
     } finally {
       delete w.deps.lightGate

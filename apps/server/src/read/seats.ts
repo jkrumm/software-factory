@@ -1,3 +1,4 @@
+import { amendedText, type SheetRecord } from '../kernel/sheet.ts'
 import type { SQL } from 'bun'
 import { Effort, type LeadSeat, Tier } from '@software-factory/contract'
 import type { LightFacts } from '../domains/leads/light.ts'
@@ -63,6 +64,15 @@ interface PlanRow {
   text: string | null
 }
 
+/** The amended facts of each of these Issues that has any (`amendedText`), as the lead's start reads them. */
+async function amendedFacts(sql: SQL, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const rows: (SheetRecord & { issue_id: string })[] = await sql`
+    SELECT issue_id, kind, payload, key, actor, at, version FROM factory.issue_events
+    WHERE issue_id IN ${sql(ids)} AND kind IN ('noted', 'amended') AND result = 'applied' ORDER BY issue_id, version`
+  return new Map([...Map.groupBy(rows, (row) => row.issue_id)].map(([id, records]) => [id, amendedText(records)]))
+}
+
 async function planFacts(sql: SQL, ids: readonly string[]): Promise<Map<string, PlanRow>> {
   if (ids.length === 0) return new Map()
   const rows: PlanRow[] = await sql`
@@ -74,7 +84,9 @@ async function planFacts(sql: SQL, ids: readonly string[]): Promise<Map<string, 
       EXISTS (SELECT 1 FROM factory.intake_door_unrouted WHERE filed_issue = i.id) AS unrouted,
       concat_ws(chr(10),
         (SELECT string_agg(s.title || chr(10) || s.text, chr(10) ORDER BY s.received_at, s.id) FROM factory.intake_signals s WHERE s.issue_id = i.id),
-        (SELECT n.payload->>'text' FROM factory.issue_events n WHERE n.issue_id = i.id AND n.kind IN ('noted', 'amended') AND n.result = 'applied' ORDER BY n.kind = 'amended' DESC, CASE WHEN n.kind = 'amended' THEN -n.version ELSE n.version END LIMIT 1)) AS text
+        (SELECT n.payload->>'text' FROM factory.issue_events n WHERE n.issue_id = i.id AND n.kind = 'noted' AND n.result = 'applied'
+          AND NOT EXISTS (SELECT 1 FROM factory.issue_events a WHERE a.issue_id = i.id AND a.kind = 'amended' AND a.result = 'applied')
+          ORDER BY n.version LIMIT 1)) AS text
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
     WHERE i.id IN ${sql(ids)}`
@@ -129,6 +141,7 @@ export async function readLeadSeats(
   // What the light rule names now: the same facts and the same rule the lead's start reads (`seatOf` in `app/leads-start.ts`).
   const light = unstarted.length > 0 ? table?.light : undefined
   const facts = light ? await planFacts(sql, unstarted) : new Map<string, PlanRow>()
+  const amended = light ? await amendedFacts(sql, unstarted) : new Map<string, string>()
   const lightRow = light ? await light.row().catch(() => null) : null
   const gate = light ? await light.gate().catch(() => false) : false
   for (const id of unstarted) {
@@ -157,6 +170,7 @@ export async function readLeadSeats(
             unroutedMonitor: row.unrouted,
             movedUp: row.moved_up,
             text: `${typeof fields.title === 'string' ? fields.title : ''}\n${row.text ?? ''}`,
+            amended: amended.get(id) ?? '',
             tripwire: gate,
           })
         : null

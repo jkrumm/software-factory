@@ -5,6 +5,8 @@ paths:
   - apps/server/src/app/leads-start.ts
   - apps/server/src/adapters/leads/store.ts
   - apps/server/src/read/seats.ts
+issue: 11083
+outcome: done
 facts:
   why: |-
     Since 4758a21f1 (row sw-sf-filing-lines) every line of a signal's text is read. originOf joins the signal's text with the latest amended text, and the values of a repeated key are appended. A filer who follows the advice "one edit from the light seat: settle the open choice" and amends the facts still misses the checklist, because the old "either ... or" is read beside the new line. A second reader evaluated it. Re-check each line before acting.

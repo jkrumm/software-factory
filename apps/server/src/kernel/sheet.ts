@@ -107,6 +107,12 @@ export function currentSheet(records: readonly SheetRecord[]): CurrentSheet {
   return current
 }
 
+/** The current facts of an amended Issue as one text, a facts note recorded since the amend included; empty while nobody amended. */
+export function amendedText(records: readonly SheetRecord[]): string {
+  const current = currentSheet(records)
+  return current.amended ? sheetText(current.sheet) : ''
+}
+
 /** One key an amend changed, with its new text in full; null: the key is gone. */
 export const ChangedFact = z.object({ name: z.string().min(1), value: z.string().nullable() })
 export type ChangedFact = z.infer<typeof ChangedFact>
