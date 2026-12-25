@@ -39,7 +39,7 @@ export function artifactTextStore(
             FROM factory.artifact_revisions r
             JOIN factory.artifact_plans p ON p.artifact_id = r.artifact_id
             JOIN factory.plan_rows w ON w.project || '/' || w.plan = p.plan
-              AND w.head->>'measures' IS NULL AND split_part(COALESCE(w.head->>'template', ''), '@', 1) <> 'read'
+              AND (w.open OR w.path LIKE '%/done/%') AND w.head->>'measures' IS NULL AND split_part(COALESCE(w.head->>'template', ''), '@', 1) <> 'read'
             LEFT JOIN factory.planning_filed_rows f ON f.project = w.project AND f.row_key = w.key
             LEFT JOIN factory.issues i ON i.id = f.issue_id
             WHERE r.artifact_id = ${text.artifactId} AND r.n = ${text.revision} AND r.created_at > now() - interval '1 hour'

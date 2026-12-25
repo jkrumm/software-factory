@@ -190,7 +190,8 @@ async function readPlanSources(
         COALESCE(f.issue_id, 'issue_' || NULLIF(regexp_replace(COALESCE(r.head->>'issue', ''), '\\D', '', 'g'), '')) AS issue
       FROM factory.plan_rows r
       LEFT JOIN factory.planning_filed_rows f ON f.project = r.project AND f.row_key = r.key
-      WHERE r.project || '/' || r.plan IN ${ids}` as Promise<unknown[]>,
+      -- as servedFolderRows lists them: a removed open row is pruned, not built
+      WHERE r.project || '/' || r.plan IN ${ids} AND (r.open OR r.path LIKE '%/done/%')` as Promise<unknown[]>,
   ])
   const rows = steps.map((row) => StepRow.parse(row))
   const rowIssues = [...new Set(rows.flatMap((row) => row.issue ?? []))]

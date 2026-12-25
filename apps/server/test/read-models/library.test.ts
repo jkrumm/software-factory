@@ -44,12 +44,12 @@ const project = (name: string, work: boolean) =>
     syncedAt: NOW,
   })
 
-const step = (plan: string, key: string, open: boolean) =>
+const step = (plan: string, key: string, open: boolean, done = !open) =>
   postgresPlanningStore(sql).savePlanRow({
     project: 'app',
     key,
     plan,
-    path: `docs/plan/${plan}/${key}.yaml`,
+    path: `docs/plan/${plan}/${done ? 'done/' : ''}${key}.yaml`,
     open,
     blob: 'b',
     commit: 'c',
@@ -130,6 +130,8 @@ describe('the library', () => {
     await step('see', 'see-a', false)
     await step('see', 'see-b', true)
     await step('gone', 'gone-a', false)
+    // a removed open row: neither open nor done, so no step
+    await step('see', 'see-pruned', false, false)
     await file('both', { plans: ['app/see', 'app/other'] })
     await file('over', { plans: ['app/gone'], days: 30 })
     await file('loose')
