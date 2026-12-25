@@ -2437,8 +2437,8 @@ function requestedErrand(
     }
     const held = await declinedRefusal(errands, matchKey, at)
     if (held) return refusal('declined', held)
-    const answer = await answeredRefusal(errands, matchKey, at, asker, request.key)
-    if (answer) return refusal('recently_done', answer)
+    const answeredAlready = await answeredRefusal(errands, matchKey, at, asker, request.key)
+    if (answeredAlready) return refusal('recently_done', answeredAlready)
     if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
     const id = deps.ids.next('errand')
     // asked again after the first was closed: a new Errand, under a key of its own

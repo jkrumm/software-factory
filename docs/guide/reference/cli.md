@@ -95,7 +95,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 |-|-|
 | `factory errand approve <id>` | the owner's yes on an `approval` Errand: its command runs on the mini (server-side, secrets left out) and what it came to is recorded; the orchestrator gives it on his word (recorded as relayed by it), an agent's token is refused |
 | `factory errand check <id>` | run the Errand's check now instead of at the desk pass: exit 0 keeps it, exit 1..125 closes it and ends the wait if the check has exited 0 before (a reachability probe: passing closes it) |
-| `factory errand done <id>` | the owner did it, or found it not needed (`outcome`); the orchestrator may close one its operator confirmed, with `confirmedBy` (recorded as the orchestrator's); a lead closes an Errand its own Issue raised or joined, as `not_needed` and with a note (recorded as the lead's): the lead hears it as its next turn |
+| `factory errand done <id>` | the owner did it, found it not needed, or answers it with `note` (`outcome`); the orchestrator may close one its operator confirmed, with `confirmedBy` (recorded as the orchestrator's), or relay the owner's answer; a lead closes an Errand its own Issue raised or joined, as `not_needed` and with a note (recorded as the lead's): the lead hears it as its next turn |
 | `factory errand list` | Errands, newest first |
 | `factory errand raise <id>` | the lead needs the owner's hands: a portal step, a device run, a prompt |
 | `factory errand request` | a request for the owner's hands that no Issue raised (`ask-human.sh`): a command, a check that exits 0 while it is needed, an expiry, a key that replaces an older request; repo or plan says which product it is about |
