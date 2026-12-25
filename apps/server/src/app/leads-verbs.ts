@@ -62,7 +62,8 @@ export function closeIssue(
       if (marks.length > 0) return err({ kind: 'filing_refused', detail: marksOwed(marks, 'close') })
     }
     const recorded = await recordIn(work, deps, { issueId, key: eventKey, event })
-    if (!recorded.ok || recorded.value.result === 'refused' || body.outcome !== 'done') return recorded
+    // A repeat of a refused close answers `replayed`: the stored event says whether the Issue closed.
+    if (!recorded.ok || recorded.value.event.result !== 'applied' || body.outcome !== 'done') return recorded
     // The stored event answers, so a repeat of the call says what stands.
     const stored = recorded.value.event.payload as { measured?: unknown }
     if (stored.measured || !(await measuresRow(planning, issueId))) return recorded
