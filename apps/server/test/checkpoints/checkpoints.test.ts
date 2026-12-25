@@ -3432,6 +3432,19 @@ describe('one matter is one Errand', () => {
     expect(await open()).toHaveLength(2)
   })
 
+  test('the same check does not join two things, the same command does', async () => {
+    const step = (thing: string, more: Record<string, unknown>) =>
+      words(`Restart ${thing}`, { host: 'macbook', thing, ...more })
+    const check = { check: 'true' }
+    const then = await second(
+      step('device:a', { cmd: 'open -a Home', ...check }),
+      step('device:b', { cmd: 'open -a Shortcuts', ...check }),
+    )
+    expect(then.result).toBe('applied')
+    const run = await raise(await workingIssue(), step('device:c', { cmd: 'open -a Home' }))
+    expect(run.result).toBe('joined')
+  })
+
   test('one account can need two steps, so there the words still decide', async () => {
     const thing = 'account:example'
     const then = await second(

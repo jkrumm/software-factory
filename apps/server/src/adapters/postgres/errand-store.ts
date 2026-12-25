@@ -146,9 +146,9 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
             regexp_replace(errands.source, '^agent:', '')) AS repo) r
           WHERE s.name = r.repo OR s.repo = r.repo OR left(r.repo, length(s.repo) + 1) = s.repo || '/'))`
 
-  // never an Errand that names another thing (`differentThings`); the same command is the same run, whatever it names
-  const oneMatter = (thing: string | null) =>
-    tx`(${thing}::text IS NULL OR thing IS NULL OR thing = ${thing}::text OR match_key LIKE 'cmd:%')`
+  // never an Errand that names another thing (`differentThings`); `sameRun` excepts the same command, which one run does
+  const oneMatter = (thing: string | null, sameRun = tx`match_key LIKE 'cmd:%'`) =>
+    tx`(${thing}::text IS NULL OR thing IS NULL OR thing = ${thing}::text OR ${sameRun})`
 
   return {
     async insertErrand(e) {
@@ -353,7 +353,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
             OR (cardinality(${urlArray}) > 0 AND command IS NULL AND EXISTS (
                 SELECT 1 FROM regexp_matches(COALESCE(detail, ''), ${STEP_URL_SOURCE}::text, 'g') AS found(m)
                 WHERE regexp_replace((found.m)[1], '[.,;:!?''"]+$', '') = ANY(${urlArray}))))
-          AND ${oneMatter(thing)}
+          AND ${oneMatter(thing, tx`command = ${command}::text`)}
           AND ${readableBy(joinerRepo)}
         ORDER BY raised_at, id LIMIT 1`
       return row ? errandOf(row) : null
