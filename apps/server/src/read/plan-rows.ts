@@ -35,6 +35,25 @@ async function readRows(sql: SQL, project?: string): Promise<Map<string, StoredR
 
 const everyRow = whileUnchanged('factory.plan_rows', (sql) => readRows(sql))
 
+/** What resolves a row file to the Issue it was filed as. */
+export interface RowSources {
+  folderRows: ReadonlyMap<string, readonly StoredRowFile[]>
+  served: ReadonlySet<string>
+  resolve: (project: string, key: string) => string | null
+}
+
+/** The served row files of the plans given, each with the Issue it was filed as (null: none): the one reading of a plan's rows. */
+export const planRowsFiled = (shared: RowSources, plans: readonly string[]) =>
+  plans.flatMap((plan) => {
+    const [project = '', name = ''] = plan.split('/')
+    return (shared.folderRows.get(project) ?? [])
+      .filter((row) => row.plan === name && shared.served.has(`${project}:${row.key}`))
+      .map((row) => {
+        const id = shared.resolve(project, row.key)
+        return { plan, open: row.open, head: row.head, issue: id?.startsWith('issue_') ? id : null }
+      })
+  })
+
 /**
  * What holds a plan open and closes it: its rows, each by its Issue's state where it has one, else by where its file lies.
  * A plan with no row file (a legacy `plan.yaml`) counts its Issues instead.
@@ -42,11 +61,7 @@ const everyRow = whileUnchanged('factory.plan_rows', (sql) => readRows(sql))
 export async function readPlanRows(
   sql: SQL,
   input: {
-    shared: {
-      folderRows: ReadonlyMap<string, readonly StoredRowFile[]>
-      served: ReadonlySet<string>
-      resolve: (project: string, key: string) => string | null
-    }
+    shared: RowSources
     issues: readonly { id: string; plan: string; open: boolean }[]
     plans: readonly string[]
   },
@@ -60,13 +75,8 @@ export async function readPlanRows(
   dating: ReadonlySet<string>
 }> {
   const { shared } = input
-  const rows = input.plans.flatMap((plan) => {
-    const [project = '', name = ''] = plan.split('/')
-    return (shared.folderRows.get(project) ?? [])
-      .filter((row) => row.plan === name && shared.served.has(`${project}:${row.key}`))
-      .map((row) => ({ plan, open: row.open, id: shared.resolve(project, row.key) }))
-  })
-  const ids = rows.flatMap((row) => (row.id?.startsWith('issue_') ? [row.id] : []))
+  const rows = planRowsFiled(shared, input.plans)
+  const ids = rows.flatMap((row) => row.issue ?? [])
   const states: { id: string; open: boolean }[] =
     ids.length === 0 ? [] : await sql`SELECT id, state <> 'closed' AS open FROM factory.issues WHERE id IN ${sql(ids)}`
   const stateOf = new Map(states.map((row) => [row.id, row.open]))
@@ -74,18 +84,15 @@ export async function readPlanRows(
   const loose = input.issues.filter((issue) => !withRows.has(issue.plan))
   return {
     open: new Set([
-      ...rows.flatMap((row) => ((stateOf.get(row.id ?? '') ?? row.open) ? [row.plan] : [])),
+      ...rows.flatMap((row) => ((stateOf.get(row.issue ?? '') ?? row.open) ? [row.plan] : [])),
       ...loose.flatMap((issue) => (issue.open ? [issue.plan] : [])),
     ]),
     closed: new Set([
-      ...rows.flatMap((row) => ((stateOf.get(row.id ?? '') ?? row.open) ? [] : [row.plan])),
+      ...rows.flatMap((row) => ((stateOf.get(row.issue ?? '') ?? row.open) ? [] : [row.plan])),
       ...loose.flatMap((issue) => (issue.open ? [] : [issue.plan])),
     ]),
     // a row's Issue comes last, so it counts for the plan of its row file
-    issues: [
-      ...input.issues,
-      ...rows.flatMap((row) => (row.id?.startsWith('issue_') ? [{ id: row.id, plan: row.plan }] : [])),
-    ],
+    issues: [...input.issues, ...rows.flatMap((row) => (row.issue ? [{ id: row.issue, plan: row.plan }] : []))],
     dating: new Set([...ids, ...loose.map((issue) => issue.id)]),
   }
 }

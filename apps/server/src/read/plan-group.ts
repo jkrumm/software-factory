@@ -5,11 +5,12 @@ import {
   type PlanRoadmapEntry,
   type PlanRoadmapInitiative,
 } from '@software-factory/contract'
-import { type FolderRow, isReadRow, type StoredRowFile } from '@software-factory/contract/plan-folder'
+import { type FolderRow, isReadRow } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { type GroupPlanState, groupStateOf } from '../kernel/plan-state.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
+import { planRowsFiled, type RowSources } from './plan-rows.ts'
 
 /**
  * A group of plans (an initiative) as one: each of its plans with its state and build rows, the state of the whole
@@ -43,28 +44,13 @@ export async function readGroupCounts(
   input: {
     plans: readonly string[]
     issues: readonly { id: string; plan: string }[]
-    shared: {
-      folderRows: ReadonlyMap<string, readonly StoredRowFile[]>
-      served: ReadonlySet<string>
-      resolve: (project: string, key: string) => string | null
-    }
+    shared: RowSources
   },
 ): Promise<Map<string, PlanCounts>> {
-  const { shared } = input
-  const rows = input.plans.flatMap((plan) => {
-    const [project = '', name = ''] = plan.split('/')
-    return (shared.folderRows.get(project) ?? [])
-      .filter((row) => row.plan === name && shared.served.has(`${project}:${row.key}`))
-      .map((row) => {
-        const id = shared.resolve(project, row.key)
-        return {
-          plan,
-          open: row.open,
-          issue: id?.startsWith('issue_') ? id : null,
-          measures: isReadRow((row.head ?? undefined) as FolderRow['row'] | undefined),
-        }
-      })
-  })
+  const rows = planRowsFiled(input.shared, input.plans).map(({ head, ...row }) => ({
+    ...row,
+    measures: isReadRow((head ?? undefined) as FolderRow['row'] | undefined),
+  }))
   const wanted = new Set(input.plans)
   const withRows = new Set(rows.map((row) => row.plan))
   const loose = input.issues.filter((issue) => wanted.has(issue.plan) && !withRows.has(issue.plan))
