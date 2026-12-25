@@ -30,7 +30,8 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\
 /**
  * Takes away the branches a closed Issue's leads left, local and on origin. It asks the remote first; a failed fetch
  * leaves the old copy of origin's branches, so the delete on origin is leased to the commit that was judged, and one that
- * moved since stays. It never touches a branch that a worktree has checked out, and never a branch of another number. Nothing here throws: a failure on a branch keeps that branch and says why.
+ * moved since stays. It never touches a branch that a worktree has checked out, and never a branch of another number.
+ * Nothing here throws: a failure on a branch keeps that branch and says why.
  */
 export function gitBranches(options: GitBranchesOptions): LeadBranches {
   const { api, read, slugOf } = githubReader(options)
@@ -98,14 +99,14 @@ export function gitBranches(options: GitBranchesOptions): LeadBranches {
     ])
     if (listing.exitCode !== 0) return err(portError('gone', `git for-each-ref failed in ${repo}`))
     const own = new RegExp(`^(refs/heads/|refs/remotes/origin/)(factory/${escaped(String(issue))}-\\d+)$`)
-    /** `origin` is the commit origin's copy was at, as the last fetch left it */
-    const refs = new Map<string, { head: boolean; origin?: string }>()
+    /** the commit each copy was at; origin's as the last fetch left it */
+    const refs = new Map<string, { head?: string; origin?: string }>()
     for (const line of listing.stdout.split('\n')) {
       const [ref = '', sha = ''] = line.trim().split(' ')
       const [, where, name] = own.exec(ref) ?? []
       if (!where || !name) continue
-      const seen = refs.get(name) ?? { head: false }
-      refs.set(name, where === 'refs/heads/' ? { ...seen, head: true } : { ...seen, origin: sha })
+      const copy = where === 'refs/heads/' ? { head: sha } : { origin: sha }
+      refs.set(name, { ...refs.get(name), ...copy })
     }
 
     const base = await originDefaultOf(git, repo)
@@ -133,18 +134,20 @@ export function gitBranches(options: GitBranchesOptions): LeadBranches {
         keep(NOT_MERGED)
         continue
       }
-      // origin first: a refused delete leaves both copies
+      // local first: git refuses a branch a worktree uses, also one the listing above missed (a stopped rebase)
+      if (copies.head && (await git(repo, 'branch', '-D', name)) === undefined) {
+        keep('git branch -D failed')
+        continue
+      }
       if (copies.origin) {
         const lease = `--force-with-lease=refs/heads/${name}:${copies.origin}`
         const pushed = await raw(repo, ['push', lease, 'origin', `:refs/heads/${name}`], PUSH_TIMEOUT_MS)
         if (pushed.exitCode !== 0) {
-          keep('git push origin --delete failed')
+          // the empty old value: only a branch that is still gone is put back
+          const restored = !copies.head || (await git(repo, 'update-ref', `refs/heads/${name}`, copies.head, '')) === ''
+          keep(`git push origin --delete failed${restored ? '' : `; the local branch was at ${copies.head}`}`)
           continue
         }
-      }
-      if (copies.head && (await git(repo, 'branch', '-D', name)) === undefined) {
-        keep('git branch -D failed')
-        continue
       }
       result.deleted.push(name)
     }
