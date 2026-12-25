@@ -4,6 +4,8 @@ prio: 35
 paths:
   - apps/server/src/adapters/hygiene/probes/deps.ts
   - apps/server/test/basalt/sources.test.ts
+issue: 11275
+outcome: done
 facts:
   why: |-
     1. 7cb3b77b6 (row sw-sf-probe-truth) asks Docker Hub about each image without a registry host. homelab and vps build one themselves (build: beside image: host-agent:<version>). The hub answers 404, the look-up counts as not done, and each pass leaves the key deps unjudged: an open dependency Issue of these repos can never heal, which the row set out to end.

@@ -36,6 +36,10 @@ describe('a library read of a repo that publishes two packages', () => {
     await commit('basalt-config 1.1.2')
     await git(dir, 'tag', 'basalt-config@1.1.2')
     await commit('server feat')
+    await mkdir(join(dir, 'packages/basalt-config'), { recursive: true })
+    await writeFile(join(dir, 'packages/basalt-config/a.json'), '{}')
+    await git(dir, 'add', '.')
+    await commit('config fix')
     await git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
     await git(dir, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
     sources = createBasaltSources({ repos: { locate: async () => ok(dir) } })
@@ -53,7 +57,8 @@ describe('a library read of a repo that publishes two packages', () => {
   test("unreleased holds only the commits under the package's directory", async () => {
     const server = await sources.unreleased('basalt-server', 'basalt-server')
     expect(server.ok && server.value).toHaveLength(1)
-    expect(await sources.unreleased('basalt-server', 'basalt-config')).toEqual(ok([]))
+    const config = await sources.unreleased('basalt-server', 'basalt-config')
+    expect(config.ok && config.value).toHaveLength(1)
   })
 
   test("a library with no tag of its own reads no tag, not another package's", async () => {
@@ -63,7 +68,7 @@ describe('a library read of a repo that publishes two packages', () => {
 
   test('basalt-config counts its commits from its own newest tag', async () => {
     const read = await sources.library('basalt-server', 'basalt-config')
-    expect(read).toEqual(ok({ tag: 'basalt-config@1.1.2', commitsPast: 0, fragments: 0, countsSinceTag: true }))
+    expect(read).toEqual(ok({ tag: 'basalt-config@1.1.2', commitsPast: 1, fragments: 0, countsSinceTag: true }))
   })
 })
 
