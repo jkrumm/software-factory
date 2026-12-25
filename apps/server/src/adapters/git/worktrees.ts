@@ -399,8 +399,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     const answered = timeouts
     // The tree's own HEAD counts as much as the branch: a detached lead's commits sit on no branch.
     const safe = (await onBase(repo, branch, base)) && (path === null || (await refOnBase(gitIn, path, 'HEAD', base)))
-    if (!safe && !(await landed(repo, shipped, base)))
-      {
+    if (!safe && !(await landed(repo, shipped, base))) {
       // a check cut off says nothing about the commits: the next sweep asks again
       const unlanded = timeouts === answered ? ({ unlanded: true } as const) : {}
       return { kept: `its commits are not on ${base}`, path, ...unlanded }
