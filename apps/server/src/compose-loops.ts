@@ -29,7 +29,9 @@ import type { GithubMeter } from './adapters/github/meter.ts'
 import { gitMainCheckouts } from './adapters/quality/main-checkouts.ts'
 import { MakeAndProbes } from './adapters/quality/proof.ts'
 import type { loadEpoch } from './adapters/throughput-epoch.ts'
+import { shippedOffers } from '@software-factory/accounts'
 import { slotAimPass } from './app/capacity-aim.ts'
+import { resetErrandsPass } from './app/reset-errands.ts'
 import { tellCheckBroken } from './app/checkpoints.ts'
 import { type MarksPassDeps, marksPass } from './app/marks-close.ts'
 import { browserCrop } from './adapters/marks/crop.ts'
@@ -317,10 +319,16 @@ export function composeLoops(ctx: LoopContext) {
     loopSpec(wiring(CHECKPOINTS_LOOP), CHECKPOINTS_LOOP, async () => {
       const looked = await passOf(() => checkpoints.look(), 'the checkpoints pass')
       await marksPass({ uow, clock: ctx.clock, send: ctx.marks })
+      const resets = await resetErrandsPass({
+        clock: ctx.clock,
+        offers: () => shippedOffers().list,
+        accounts: () => planning.capacity.accounts(),
+        uses: checkpoints,
+      })
       // an Errand this pass let through to the owner has its dialog pushed now: the desk pass is due for a command never pushed
       const open = await uow.run(async ({ errands: store }) => ok(await store.openErrands(500)))
       if (open.ok && hasUnpushed(open.value, ctx.clock.now())) deskOnReturn()
-      return looked
+      return resets.ok ? looked : err(resets.error)
     }),
     passLoop(wiring(SEND_LOOP), {
       loop: SEND_LOOP,

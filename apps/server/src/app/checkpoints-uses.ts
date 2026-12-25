@@ -26,6 +26,7 @@ import {
 import { type PageDeps, lookAtCheckpoints, runCheckpointPass, sendDuePages } from './checkpoints-pages.ts'
 import { approveErrand } from './checkpoints-approve.ts'
 import { checkErrandNow } from './checkpoints-check.ts'
+import { resolveErrand } from './checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from './checkpoints-loop.ts'
 import { asksPass, NO_ASKS } from './checkpoints-asks.ts'
 import { ok } from '../kernel/result.ts'
@@ -52,6 +53,9 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps) {
     finishErrand: (input: Parameters<typeof finishErrand>[1]) => finishErrand(deps, input),
     turnBackErrand: (input: Parameters<typeof turnBackErrand>[1]) => turnBackErrand(deps, input),
     approveErrand: (input: Parameters<typeof approveErrand>[1]) => approveErrand(deps, input),
+    /** closes an Errand whose need ended by itself, with what says so */
+    resolveErrand: ({ id, why }: { id: Parameters<typeof resolveErrand>[1]; why: string }) =>
+      resolveErrand(deps, id, why),
     checkErrand: (input: Parameters<typeof checkErrandNow>[1]) => checkErrandNow(deps, input),
     requestErrand: (input: Parameters<typeof requestErrand>[1]) => requestErrand(deps, input),
     errands: (filter: Parameters<typeof listErrands>[1]) => listErrands(deps, filter),

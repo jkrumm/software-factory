@@ -30,6 +30,7 @@ import { type Forecast, type Held, type ResetEntry, type SampleLine, forecastWee
 import type { HealthSnapshot } from './health-cache.ts'
 import { type Factors, shippedFactors } from './factors.ts'
 import { type Pool, forecastPool } from './pool.ts'
+import { type OfferStatus, type Offers, offerStatus, shippedOffers } from './offers.ts'
 
 export const STATUS_SCHEMA_VERSION = 1
 
@@ -52,6 +53,8 @@ export interface StatusInput {
   health?: HealthSnapshot | null
   /** the dated usage factors; default: the ones this build ships with (factors.json) */
   factors?: Factors
+  /** the provider's offers; default: the ones this build ships with (offers.json) */
+  offers?: Offers
 }
 
 /** How many past resets each account row lists. */
@@ -157,6 +160,8 @@ export interface Status {
   /** the forecast of the whole pool (§Pool); null: `pool_reason` says why */
   pool: Pool | null
   pool_reason: string | null
+  /** the provider's offers that run now (§Offers); absent when the history was not read */
+  offers?: OfferStatus[]
 }
 
 /**
@@ -180,6 +185,13 @@ function poolOf(i: StatusInput, cache: Cache): { pool: Pool | null; pool_reason:
   const lines = Object.values(i.history).flatMap((h) => h.lines ?? [])
   const r = forecastPool({ nowMs: i.nowMs, accounts, lines, factors: i.factors ?? shippedFactors() })
   return { pool: r.pool, pool_reason: r.reason }
+}
+
+/** A use is read from the ledger, so a status without the history names no offers rather than calling every one unused. */
+function offersOf(i: StatusInput): { offers?: OfferStatus[] } {
+  if (!Object.keys(i.history).length) return {}
+  const resets = Object.fromEntries(Object.entries(i.history).map(([id, h]) => [id, h.resets]))
+  return { offers: offerStatus((i.offers ?? shippedOffers()).list, resets, i.nowMs) }
 }
 
 const limitsOf = (x: Sample | undefined, hasSession: boolean, nowMs: number): Record<string, unknown>[] => {
@@ -316,6 +328,7 @@ export function buildStatus(i: StatusInput): Status {
     accounts,
     health: i.health ?? null,
     ...poolOf(i, cache),
+    ...offersOf(i),
   }
 }
 
@@ -484,6 +497,26 @@ export const STATUS_SCHEMA = {
       },
     },
     pool_reason: STR_OR_NULL,
+    offers: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'kind', 'from', 'to', 'accounts', 'model', 'note', 'source', 'used', 'maybe_used'],
+        properties: {
+          id: str,
+          kind: { type: 'string', enum: ['reset', 'price'] },
+          from: str,
+          to: str,
+          // a count or 'all'
+          accounts: {},
+          model: STR_OR_NULL,
+          note: str,
+          source: str,
+          used: { type: 'array', items: str },
+          maybe_used: { type: 'array', items: str },
+        },
+      },
+    },
     health: {
       ...nullable('object'),
       required: ['at', 'rows'],

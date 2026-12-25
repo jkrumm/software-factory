@@ -82,6 +82,7 @@ import {
 } from './history-store.ts'
 import { parseSampleLine } from './history.ts'
 import { shippedFactors } from './factors.ts'
+import { shippedOffers } from './offers.ts'
 import { buildStatus, resetLine, statusLine } from './status.ts'
 
 const SPILL_EXIT = 3
@@ -511,6 +512,8 @@ function statusVerb(reg0: Registry, rest: string[]): number {
   })
   const { warning } = shippedFactors()
   if (warning) console.error(warning)
+  const offers = shippedOffers()
+  if (offers.warning) console.error(offers.warning)
   if (rest.includes('--json')) {
     console.log(JSON.stringify(status, null, 2))
     return 0

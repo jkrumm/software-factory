@@ -184,6 +184,7 @@ The same from a shell: `printf 'FACTORY-FINDING %s\n' '{"key":"orders-by-day","r
 | [`readme`](#readme) | auto | daily | file |
 | [`about`](#about) | auto | daily | tool |
 | [`need`](#need) | auto | daily | file |
+| [`offers`](#offers) | auto | daily | file |
 | [`stale`](#stale) | on | daily | file |
 | [`deadcode`](#deadcode) | auto | weekly | tool |
 | [`runrules`](#runrules) | auto | daily | file |
@@ -280,6 +281,14 @@ The places that describe the project, against the `about` record of its `project
 A published file (Markdown, MDX, Astro, HTML or an `llms.txt`, outside the archive directories) that holds `[NEED`, the mark of a fact nobody supplied. A mention in a code span or fence passes.
 
 - **Default:** on when detection finds what it reads: the repo has a `README.md`, an `llms.txt` or an `astro.config.*`.
+- **Runs:** in the daily pass and the weekly one; reads tracked files.
+- **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
+
+### offers
+
+The provider's offers that are kept by hand (`packages/accounts/src/offers.json`): a list whose `checkedAt` is more than seven days old, or that does not read, is one finding that says to read the help pages and correct it and `factors.json`.
+
+- **Default:** on when detection finds what it reads: the repo has `packages/accounts/src/offers.json`.
 - **Runs:** in the daily pass and the weekly one; reads tracked files.
 - **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
 
