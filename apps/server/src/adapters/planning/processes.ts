@@ -3,6 +3,16 @@ import { runProcess } from '../process.ts'
 import type { TextRunner } from './process.ts'
 import type { PsRow } from './ps.ts'
 
+const SESSION_AT = /(?:^|\s)FACTORY_SESSION=/g
+// in the environment the value is followed by the next `NAME=value` word or the line's end
+const SESSION_VALUE = /^(lead-\d+-\d+)(?=\s+[A-Za-z_][A-Za-z0-9_]*=|\s*$)/
+
+/** The lead session of a `ps -E` text: the last `FACTORY_SESSION=`, as the environment follows the arguments. */
+export function sessionOf(text: string): string | null {
+  const last = [...text.matchAll(SESSION_AT)].at(-1)
+  return last ? (SESSION_VALUE.exec(text.slice(last.index + last[0].length))?.[1] ?? null) : null
+}
+
 /** The working directories of `lsof -nP -a -d cwd -Fpn`: a `p<pid>` line, then the `n<path>` of that process. */
 export function parseLsofCwd(output: string): Map<number, string> {
   const cwds = new Map<number, string>()

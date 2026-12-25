@@ -17,7 +17,13 @@ test('ps rows keep the pid, parent, age, program and only a lead session from th
     'garbage line',
     '',
   ].join('\n')
-  const rows = parseSessionPs(out)
+  const args = [
+    '  412 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless',
+    '  413 /usr/bin/ssh',
+    '  414 /bin/zsh',
+    '  415 /bin/zsh',
+  ].join('\n')
+  const rows = parseSessionPs(out, args)
   expect(rows).toEqual([
     { pid: 412, ppid: 1, ageS: 349_323, comm: 'Google', session: 'lead-12-3' },
     { pid: 413, ppid: 412, ageS: 9, comm: 'ssh', session: 'lead-12-3' },
@@ -25,4 +31,25 @@ test('ps rows keep the pid, parent, age, program and only a lead session from th
     { pid: 415, ppid: 1, ageS: 600, comm: 'zsh', session: null },
   ])
   expect(JSON.stringify(rows)).not.toContain('hunter2')
+})
+
+const sessionFor = (args: string, env: string, listed: string = args) =>
+  parseSessionPs(`  7     1       00:09 ${args}${env}`, `  7 ${listed}`)[0]?.session
+
+test.each([
+  ['a quote in the middle of the arguments', 'grep FACTORY_SESSION=lead-9-1 log.txt', ' HOME=/h', null],
+  ['a quote as the last argument, an environment after it', 'pgrep -f FACTORY_SESSION=lead-9-1', ' HOME=/h', null],
+  ['a quote as the last argument, no environment', 'pgrep -f FACTORY_SESSION=lead-9-1', '', null],
+  [
+    'a quote and the real variable',
+    'pgrep -f FACTORY_SESSION=lead-9-1',
+    ' FACTORY_SESSION=lead-12-3 HOME=/h',
+    'lead-12-3',
+  ],
+])('%s', (_, args, env, session) => expect(sessionFor(args, env)).toBe(session))
+
+test('a pid without its arguments, or a line that does not start with them, has no session', () => {
+  expect(sessionFor('/bin/zsh', ' FACTORY_SESSION=lead-1-1', '/bin/bash')).toBeNull()
+  expect(sessionFor('/bin/zsh', ' FACTORY_SESSION=lead-1-1', '/bin/zs')).toBeNull()
+  expect(parseSessionPs('  7 1 00:09 /bin/zsh FACTORY_SESSION=lead-1-1', '')[0]?.session).toBeNull()
 })

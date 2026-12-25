@@ -2,10 +2,10 @@ import { basename } from 'node:path'
 import type { ProcessKiller, ReaperProcesses } from '../../domains/leads/ports.ts'
 import type { ReaperProc } from '../../domains/leads/reaper.ts'
 import { runProcess } from '../process.ts'
-import { readCwds } from './processes.ts'
+import { readCwds, sessionOf } from './processes.ts'
 
 const LINE = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/
-const SESSION = /(^|\s)FACTORY_SESSION=(lead-[0-9]+-[0-9]+)(\s|$)/
+const ARGS_LINE = /^\s*(\d+)\s+(\S.*?)\s*$/
 
 /** `ps` elapsed time, `[[dd-]hh:]mm:ss`, in seconds; null when it is not one. */
 export function parseEtime(text: string): number | null {
@@ -15,12 +15,31 @@ export function parseEtime(text: string): number | null {
   return Number(days ?? 0) * 86_400 + Number(hours ?? 0) * 3_600 + Number(minutes) * 60 + Number(seconds)
 }
 
+/** `ps -ww -Ao pid=,command=`: per pid the command line without the environment. */
+function parseArgsPs(output: string): Map<number, string> {
+  const args = new Map<number, string>()
+  for (const line of output.split('\n')) {
+    const match = ARGS_LINE.exec(line)
+    if (match) args.set(Number(match[1]), match[2] ?? '')
+  }
+  return args
+}
+
+/** What `-E` appended to `args`; empty when the line does not start with that text. */
+function environmentOf(command: string, args: string | undefined): string {
+  if (args === undefined || !command.startsWith(args)) return ''
+  const rest = command.slice(args.length)
+  return /^\s/.test(rest) ? rest : ''
+}
+
 /**
  * The rows of `ps -Eww -Ao pid=,ppid=,etime=,command=` (macOS `-E` appends the environment of the user's own processes to
- * the command): only the pid, parent, age, the executable's basename and the value of `FACTORY_SESSION` are kept, the
+ * the command), with `argsOutput` the same processes without it: the reaper kills by the session, so it is read only from
+ * what follows the arguments, never from an argument that quotes it. Only the pid, parent, age, the executable's basename and the value of `FACTORY_SESSION` are kept, the
  * command line itself is dropped here. A line that does not parse is skipped.
  */
-export function parseSessionPs(output: string): Omit<ReaperProc, 'cwd'>[] {
+export function parseSessionPs(output: string, argsOutput: string): Omit<ReaperProc, 'cwd'>[] {
+  const args = parseArgsPs(argsOutput)
   const rows: Omit<ReaperProc, 'cwd'>[] = []
   for (const line of output.split('\n')) {
     const match = LINE.exec(line)
@@ -34,7 +53,7 @@ export function parseSessionPs(output: string): Omit<ReaperProc, 'cwd'>[] {
       ppid: Number(match[2]),
       ageS,
       comm: comm === '' ? '?' : comm,
-      session: SESSION.exec(command)?.[2] ?? null,
+      session: sessionOf(environmentOf(command, args.get(Number(match[1])))),
     })
   }
   return rows
@@ -52,11 +71,13 @@ export function reaperProcesses(options: ReaperProcessesOptions): ReaperProcesse
   return {
     async read() {
       try {
-        const out = await runProcess([options.psBin, '-Eww', '-Ao', 'pid=,ppid=,etime=,command='], timeoutMs, {
-          group: true,
-        })
-        if (out.timedOut || out.exitCode !== 0) return null
-        const rows = parseSessionPs(out.stdout)
+        const ps = (...args: string[]) => runProcess([options.psBin, ...args], timeoutMs, { group: true })
+        const [out, args] = await Promise.all([
+          ps('-Eww', '-Ao', 'pid=,ppid=,etime=,command='),
+          ps('-ww', '-Ao', 'pid=,command='),
+        ])
+        if (out.timedOut || out.exitCode !== 0 || args.timedOut || args.exitCode !== 0) return null
+        const rows = parseSessionPs(out.stdout, args.stdout)
         if (rows.length === 0) return null
         const cwds = await readCwds(options.lsofBin, timeoutMs)
         if (cwds === null) return null

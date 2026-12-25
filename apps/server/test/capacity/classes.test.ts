@@ -83,6 +83,11 @@ test('ps -E: user, executable (a bundle keeps its spaces), session, slot holder 
   // a prompt that quotes FACTORY_SLOT_ACTIVE=1 in prose is no slot child either: a lead stays a lead
   expect(facts.get(33014)).toMatchObject({ name: 'claude', slotActive: false, session: 'lead-1045-1' })
   expect(facts.get(69768)?.slot).toBe('')
+  // the last one wins, and only where the environment goes on or the line ends
+  expect(parseCommandPs('  1     0 me  grep FACTORY_SESSION=lead-9-1 log').get(1)?.session).toBeNull()
+  expect(
+    parseCommandPs('  1     0 me  grep FACTORY_SESSION=lead-9-1 log FACTORY_SESSION=lead-2-1 HOME=/h').get(1)?.session,
+  ).toBe('lead-2-1')
   const quick = parseCommandPs(
     '  1     0 me               factory slot run --quick --name app layout -- bun test a.test.ts',
   )
