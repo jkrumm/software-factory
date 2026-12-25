@@ -177,8 +177,8 @@ export function irisPort(line: IrisLine, timeoutMs = CALL_TIMEOUT_MS): QuestionP
     async withdraw(id) {
       const sent = await call('DELETE', `/asks/${encodeURIComponent(id)}`)
       if (!sent.ok) return sent
-      // 404: gone already; 409: answered or lapsed meanwhile, which the next read finds
-      if ([200, 404, 409].includes(sent.value.status)) return ok(undefined)
+      // 404: gone already; 409: answered or lapsed meanwhile, so the ask stays open and the next read says which
+      if ([200, 404, 409].includes(sent.value.status)) return ok({ answered: sent.value.status === 409 })
       return err(failure(sent.value.status, sent.value.json))
     },
 

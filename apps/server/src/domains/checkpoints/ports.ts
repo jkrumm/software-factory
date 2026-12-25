@@ -443,7 +443,7 @@ export interface QuestionPort {
   /** a picture at its link, as Iris holds it: the `ref` a markdown image in an ask's context names; refused for a link that does not load or a file Iris will not take */
   upload(link: string): Promise<Result<{ ref: string }, PortError>>
   /** the factory settled it first: a missing or already closed ask is no failure */
-  withdraw(id: string): Promise<Result<void>>
+  withdraw(id: string): Promise<Result<{ answered: boolean }>>
   /** one sentence on the closed card */
   report(id: string, outcome: { text: string; tone: 'success' | 'warning' }): Promise<Result<void>>
 }

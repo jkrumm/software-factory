@@ -1307,6 +1307,13 @@ describe('a row file changed after its Issue was filed', () => {
     expect((await states())[0]?.plan?.rows[0]).toMatchObject({ key: 'a', state: 'done', issue: a })
   })
 
+  test('an owner gate whose date has passed when its row is filed stays open for a day', async () => {
+    await start({ a: rowFile('A', "gates: [{ owner: 'Ship the beta?', default: 'no', by: '2020-01-01' }]") })
+    const [gate] = await world.db.sql`
+      SELECT due, answered_at FROM factory.planning_gates WHERE issue_id = ${await filedIssue('app', 'a')}`
+    expect(gate).toEqual({ due: new Date(world.clock.now().getTime() + 86_400_000), answered_at: null })
+  })
+
   test('an owner gate restated with answers takes them and keeps the answer it was given', async () => {
     await start({ a: rowFile('A', "gates: [{ owner: 'Ship the beta?' }]") })
     const a = await filedIssue('app', 'a')

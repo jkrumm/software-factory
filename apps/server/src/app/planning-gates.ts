@@ -20,6 +20,7 @@ import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
+import { digest } from './checkpoints.ts'
 import { recordIn } from './issues.ts'
 import type { PlanningDeps, PlanningError } from './planning-deps.ts'
 
@@ -92,6 +93,10 @@ export interface GateAnswered {
   replaced: string | null
 }
 
+/** The terms of an owner gate as they were put to him: an answer written for other terms is not taken. */
+export const gateDigest = (gate: PlanningGate): string =>
+  digest(JSON.stringify([gate.ref, gate.answers ?? [], gate.defaultAnswer, gate.due?.toISOString() ?? null]))
+
 /**
  * The owner's answer to an owner gate, recorded under the caller's own actor and noted on the Issue for its lead; the
  * Issue is a candidate again at the next admission. A default taken for him can be overruled, and so can the
@@ -99,7 +104,7 @@ export interface GateAnswered {
  */
 export async function answerGate(
   deps: PlanningDeps,
-  input: { gate: number; answer: string; note?: string | undefined; actor: OwnerActor },
+  input: { gate: number; answer: string; note?: string | undefined; actor: OwnerActor; form?: string },
 ): Promise<Result<GateAnswered, PlanningError | PortError>> {
   const name = gateRef(input.gate)
   return deps.uow.run<GateAnswered, PlanningError>(async ({ planning, work, reads }) => {
@@ -117,6 +122,9 @@ export async function answerGate(
       return ok({ ...answered, result: 'replayed', replaced: null })
     }
     if ((await reads.statesOf([issue])).get(issue) === 'closed') return err({ kind: 'issue_closed', issue })
+    if (input.form !== undefined && input.form !== gateDigest(gate)) {
+      return err({ kind: 'refused', detail: 'the question was asked again since' })
+    }
     const at = deps.clock.now()
     const note = input.note ?? null
     if (!(await planning.answerGate({ id: gate.id, answer: input.answer, note, by: input.actor, at }))) {
@@ -143,7 +151,11 @@ export async function answerGate(
         actor: input.actor,
       },
     })
-    if (!told.ok) return err({ kind: 'refused', detail: JSON.stringify(told.error) })
+    if (!told.ok) {
+      return told.error.kind === 'version_conflict'
+        ? err({ kind: 'version_conflict', issue })
+        : err({ kind: 'refused', detail: JSON.stringify(told.error) })
+    }
     return ok(answered)
   })
 }
