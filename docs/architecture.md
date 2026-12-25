@@ -378,7 +378,7 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
   `reviewing`, `landing`, `going_live`, `unknown`), since when, what that station usually takes (median of seven days) and whether it is `stuck` (longer than nine of ten). The
   station rule is the spans read's (`stationOf`); the sources are read once for all of them and the host's merge line and deploy locks outside the transaction. A turn that
   ended by itself with nothing running is `landing` (CI or merge). No running review of a working change is stored, so its agent shows as `building`. Watches are `proving`,
-  waits `aside`. A work repo's change carries no words. Kept 10 s.
+  waits `aside`. A work repo's change carries no words. Kept 10 s, the usual times 5 min.
 - **The factory now** (`GET /v1/now?window=24h|7d|30d`, `read/now.ts`, not the read token's): the one read of the Factory card, the Overview and its rooms. Each word
   has its one definition in `packages/contract/src/now.ts`. The headline is the sum of the rows (the products and `other`, the work repos without a name), so they cannot disagree. Its buckets
   cover the window exactly: the first is cut at its start, the last ends now and is marked `running`. It is four readings (`work`, `queue`, `clock`, `lasts`), each with `readAt`: one that fails

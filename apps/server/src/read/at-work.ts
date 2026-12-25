@@ -226,7 +226,18 @@ function stationAt(
   }
 }
 
+/** The samples of the last seven days, none before the counting epoch. */
+export function readStationSamples(
+  sql: SQL,
+  { now, epoch }: { now: Date; epoch?: Date | null | undefined },
+): Promise<Map<AtWorkStation, Sample>> {
+  const since = new Date(now.getTime() - SAMPLE_DAYS * DAY_MS)
+  return boundedRead(sql, TIMEOUT_MS, (tx) => readSamples(tx, epoch && epoch > since ? epoch : since))
+}
+
 export interface AtWorkOptions {
+  /** the samples as a caller keeps them; absent, they are read with this answer */
+  samples?: (() => ReturnType<typeof readStationSamples>) | undefined
   now: Date
   productsFile: string
   seatTable?: SeatTable | undefined
@@ -238,13 +249,12 @@ export interface AtWorkOptions {
 }
 
 export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWork> {
-  const { now, epoch, mergeLine, lineTimeoutMs = LINE_TIMEOUT_MS } = options
-  const since = new Date(now.getTime() - SAMPLE_DAYS * DAY_MS)
+  const { now, mergeLine, lineTimeoutMs = LINE_TIMEOUT_MS } = options
   // the samples are the slowest part and need nothing of the rows: read beside them
   const [products, rows, samples] = await Promise.all([
     readProductRows(sql, options.productsFile),
     boundedRead(sql, TIMEOUT_MS, readRows),
-    boundedRead(sql, TIMEOUT_MS, (tx) => readSamples(tx, epoch && epoch > since ? epoch : since)),
+    options.samples ? options.samples() : readStationSamples(sql, options),
   ])
   const attemptsOf = Map.groupBy(rows.attempts, (a) => a.issue_id)
   const worktreeOf = (id: string) => attemptsOf.get(id)?.at(-1)?.worktree ?? null
