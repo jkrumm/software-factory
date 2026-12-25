@@ -107,6 +107,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory errand list` | Errands, newest first |
 | `factory errand raise <id>` | the lead needs the owner's hands: a portal step, a device run, a prompt |
 | `factory errand request` | a request for the owner's hands that no Issue raised (`ask-human.sh`): a command, a doneWhen that exits 0 once it is done (or the older check, exit 0 while needed), an expiry, a key that replaces an older request; repo or plan says which product it is about |
+| `factory errand return <id>` | send a handed-back or answered Errand to him again as the same matter, with --tried "&lt;ran and said>" or --say "&lt;words>": its raising or joining lead, its asker (--key), a member, the orchestrator, or he himself (any closed one) |
 | `factory errand show <id>` | one Errand |
 | `factory errand turn-back <id>` | the owner or the orchestrator turns an Errand back, not done: the note says what to do instead, and the lead hears it as its next turn |
 
