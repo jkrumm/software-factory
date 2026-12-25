@@ -496,7 +496,7 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
   return {
     now,
     runs,
-    greens: rows.ci.filter((run) => run.conclusion === 'success').map((run) => run.finished_at),
+    checks: rows.ci.map((run) => ({ head: run.head_sha, at: run.finished_at, passed: run.conclusion === 'success' })),
     exhausted: rows.budget.map((reading) => ({ from: reading.at, to: reading.reset_at })),
     waits: rows.steps.flatMap((step) => {
       if (step.host !== null && step.host !== 'mini') return []

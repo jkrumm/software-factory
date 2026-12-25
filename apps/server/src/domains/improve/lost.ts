@@ -32,8 +32,8 @@ export interface LostRun {
 export interface LostFacts {
   now: Date
   runs: readonly LostRun[]
-  /** when a CI run of the change went green at GitHub */
-  greens: readonly Date[]
+  /** the finished CI runs of the change, of every workflow, with whether each passed */
+  checks: readonly { head: string; at: Date; passed: boolean }[]
   /** when the hour's GitHub reads were used up: from the reading that said so to the window's reset */
   exhausted: readonly { from: Date; to: Date }[]
   /** waits of a check in line on the mini, with why its run stayed there (`step_placements.reason`) */
@@ -137,13 +137,23 @@ function knownRedRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
   })
 }
 
+/** When each head went green at GitHub: the end of its last run, where that one passed. A quick run passing before CI is no green. */
+function greensOf(checks: LostFacts['checks']): Date[] {
+  const last = new Map<string, LostFacts['checks'][number]>()
+  for (const check of checks) {
+    const seen = last.get(check.head)
+    if (!seen || check.at > seen.at) last.set(check.head, check)
+  }
+  return [...last.values()].flatMap((check) => (check.passed ? [check.at] : []))
+}
+
 /**
  * From a green CI to the next act (a turn or a place in the merge line), where the reads were used up when it went green.
  * It ends with that window: reads that run out later, or an act that never came, are no time lost to them. A reading can
  * say the reads ran out up to a sample after they did, and a poll can come that long after the reset.
  */
 function noAnswerRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
-  return facts.greens.flatMap((green): Range[] => {
+  return greensOf(facts.checks).flatMap((green): Range[] => {
     const at = green.getTime()
     const out = facts.exhausted.filter((e) => e.from.getTime() - GITHUB_SAMPLE_EVERY_MS <= at && e.to.getTime() > at)
     const acts = [

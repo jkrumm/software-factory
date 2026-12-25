@@ -20,10 +20,11 @@ const run = (from: string, to: string, red: boolean, head = 'abc'): LostRun => (
   red,
 })
 const held = (from: string, to: string, head: string): LostRun => ({ ...run(from, to, true, head), window: true })
+const passed = (at: string, head = 'def') => ({ head, at: t(at), passed: true })
 const facts = (over: Partial<LostFacts> = {}): LostFacts => ({
   now: t('13:00:00'),
   runs: [],
-  greens: [],
+  checks: [],
   exhausted: [],
   waits: [],
   hostsFree: [],
@@ -47,7 +48,8 @@ const theCase = facts({
     held('11:39:36', '11:46:19', 'rebased'),
     run('11:51:00', '11:59:00', false, 'def'),
   ],
-  greens: [t('11:59:00')],
+  // the quick workflow of the head passes long before its CI does
+  checks: [passed('11:52:07'), passed('11:59:00')],
   exhausted: [{ from: t('11:55:00'), to: t('12:03:00') }],
 })
 
@@ -61,7 +63,7 @@ describe('lostOf', () => {
   })
 
   test('a clean ship loses nothing', () => {
-    const clean = facts({ runs: [run('11:20:00', '11:28:00', false)], greens: [t('11:28:00')] })
+    const clean = facts({ runs: [run('11:20:00', '11:28:00', false)], checks: [passed('11:28:00')] })
     expect(
       lostOf([span('agent', '11:00:00', '12:00:00'), span('merge_window', '11:30:00', '11:40:00')], clean),
     ).toEqual([])
@@ -88,14 +90,14 @@ describe('lostOf', () => {
   })
 
   test('reads used up after the green, or a green nothing acted on, cost nothing', () => {
-    const green = [t('12:00:00')]
+    const green = [passed('12:00:00')]
     const later = [{ from: t('12:30:00'), to: t('13:00:00') }]
     const turn = [span('agent', '12:45:00', '12:50:00')]
-    expect(lostOf(turn, facts({ greens: green, exhausted: later }))).toEqual([])
-    expect(lostOf([], facts({ greens: green, exhausted: [{ from: t('11:59:00'), to: t('12:10:00') }] }))).toEqual([])
+    expect(lostOf(turn, facts({ checks: green, exhausted: later }))).toEqual([])
+    expect(lostOf([], facts({ checks: green, exhausted: [{ from: t('11:59:00'), to: t('12:10:00') }] }))).toEqual([])
     // a reading three minutes after the green still counts, up to the next act
     const late = [{ from: t('12:03:00'), to: t('13:00:00') }]
-    expect(lostSeconds(lostOf(turn, facts({ greens: green, exhausted: late })))).toEqual({ no_answer: 45 * 60 })
+    expect(lostSeconds(lostOf(turn, facts({ checks: green, exhausted: late })))).toEqual({ no_answer: 45 * 60 })
   })
 
   test('an open turn has its own step result, and a window that comes back red is heard when it returns', () => {
