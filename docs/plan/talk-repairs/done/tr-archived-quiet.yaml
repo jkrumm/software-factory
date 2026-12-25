@@ -1,6 +1,8 @@
 title: "A repo archived on GitHub gets no hygiene findings"
 kind: bug
 prio: 20
+issue: 11318
+outcome: done
 facts:
   why: |-
     Two hygiene probes each filed an Issue on an archived repo, and each lead then asked the owner what to do with it; a third had asked the day before. Nothing can be pushed to an archived repo, so such an Issue has no end but a question to him. The factory does not know the word: `rg -i isArchived apps/server/src` finds nothing.
