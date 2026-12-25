@@ -1260,13 +1260,15 @@ export async function replyAnnotation(
     if (!annotation || annotation.artifactId !== artifact.id) return err(notFound('annotation', input.annotationId))
     if (annotation.author !== 'owner')
       return err({ kind: 'invalid', detail: "only the owner's annotations are answered" })
-    // A standalone artifact has no lead and no attempt: whoever may call the verb answers.
+    // A standalone artifact has no lead and no attempt, nor has an Issue closed before one started: whoever may call
+    // the verb answers.
     const issue = artifact.issueId ? await issueOf(work, artifact.issueId) : null
     if (artifact.issueId && !issue) return err({ kind: 'unknown_issue', issueId: artifact.issueId })
-    if (issue && input.attempt === null) {
+    const led = issue !== null && (issue.attempt > 0 || issue.state !== 'closed')
+    if (led && input.attempt === null) {
       return err({ kind: 'missing_field', fields: ['attempt'], detail: 'an annotation reply needs: attempt' })
     }
-    if (issue && issue.attempt !== input.attempt) {
+    if (led && issue.attempt !== input.attempt) {
       return err({
         kind: 'invalid',
         detail: `attempt ${input.attempt} is not the Issue's current attempt (${issue.attempt}): only its own lead answers`,
