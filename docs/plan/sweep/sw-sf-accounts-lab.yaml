@@ -11,10 +11,11 @@ facts:
     - Remove readQuotaAtReset, quotaUsedAtReset and fableAccount; their assertions move to the functions the server calls.
     - accounts.md says that the three were rejected, when, and that they are gone.
   acceptance: |-
-    - Before landing: neither machine's registry names a removed rule (loadRegistry refuses an unknown one). Read the MacBook's too.
-    - claude-account pick --lane <lane> --dry gives the same account before and after for every lane. Lines removed.
+    - Before landing: neither machine's registry (MacBook too) names a removed rule: loadRegistry refuses it.
+    - claude-account pick --lane <lane> --dry gives the same account before and after for every lane.
+    - rg 'laxity|shadowPath|fableAccount|(quotaUsed|readQuota)AtReset\b' packages/accounts/src finds nothing.
   decided: |-
     - simulate, compare, the simulator and v1.9 stay: the sweep's.
-    - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
+    - Read at 575157208. Re-check each line, drop a point that no longer holds and say so.
   not: |-
     The defects in the same package: row sw-sf-accounts-faults.
