@@ -159,6 +159,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory issue seat <id>` | the owner sets the lead seat (tier and effort, or a role) of an Issue no lead has started; refused once one has |
 | `factory issue ship <id>` | the lead's ship: the merged commits, checked, as evidence |
 | `factory issue show <id>` | one Issue with its timeline, evidence, asks and sessions (issue_12 or 12) |
+| `factory issue spans <id>` | the life of one change as spans on a clock, per attempt (waits, turns, reviews, checks, CI, merge line and window, live, watch), with where an open one stands now and the kinds it has no source for |
 | `factory issue supersede <id>` | move a closed Issue's open after and needs dependents to the Issue that replaces it, and record that it supersedes it |
 | `factory issue unlink <id>` | remove open edges of any kind from a queued or settling Issue (refuses an edge it does not have) |
 | `factory issue withdraw <id>` | the filer of a signal takes back the Issue it made, while no lead has it (409 once one does, or when another source also filed it) |
