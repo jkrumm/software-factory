@@ -424,7 +424,7 @@ describe('the step before a start that hangs', () => {
     chmodSync(script, 0o755)
     const program = claudeCode({ pretrustBin: script, accountsFile: join(dir, 'no-accounts.json'), home: dir })
 
-    const prepared = await program.prepare({ cwd: dir, timeoutMs: 2000 })
+    const prepared = await program.prepare({ cwd: dir, account: 'default', timeoutMs: 2000 })
 
     expect(prepared).toEqual({
       ok: false,

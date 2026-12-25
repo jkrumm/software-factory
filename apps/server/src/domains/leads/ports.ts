@@ -105,8 +105,8 @@ export interface LeadProgram {
   }): string[]
   /** the variables of a session on `account`; `refused` is an account it cannot run on, which no retry fixes */
   environment(account: string): Promise<Result<Record<string, string>>>
-  /** runs before a start in `cwd` (Claude Code accepts the folder-trust dialog there); `refused` is a step no retry fixes */
-  prepare(input: { cwd: string; timeoutMs: number }): Promise<Result<void>>
+  /** runs before a start in `cwd` on `account` (Claude Code accepts the folder-trust dialog there); `refused` is a step no retry fixes */
+  prepare(input: { cwd: string; account: string; timeoutMs: number }): Promise<Result<void>>
   /** whether a terminal's arguments run this program, not the shell the core put in its place */
   runs(argv: readonly string[]): boolean
   /**

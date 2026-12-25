@@ -4,12 +4,15 @@ import { DEFAULT_PROGRAM, type LeadProgram } from '../../domains/leads/ports.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
 import { CannotExecute, EXIT_TIMEOUT, runProcess, withStderr } from '../process.ts'
 import { accountDialogKeys, apiErrorAbove, atPrompt, inputBoxText } from './claude-code-screen.ts'
+import { type ReadConfig, trustFolder, type TrustFile } from './claude-code-trust.ts'
 
 export interface ClaudeCodeOptions {
   /** the program the terminal runs; `claude`, a stub in tests */
   bin?: string
-  /** accepts the folder-trust dialog in every account's config before a start; unset skips it */
+  /** a stand-in for the folder-trust step, for tests; unset, the server writes the entry into each account's config itself */
   pretrustBin?: string
+  /** how that step reads a config file; tests stand in for a file that hangs or changes */
+  readConfig?: ReadConfig
   /** the registry that maps an account to its config directory */
   accountsFile: string
   home: string
@@ -56,6 +59,21 @@ const LEAD_SETTINGS = JSON.stringify({
 })
 
 const expand = (dir: string, home: string): string => dir.replace(/^~(?=\/|$)/, home)
+
+/** Each account's `.claude.json` (the default account's lies in the home, another's in its folder), the lead's marked. */
+async function trustFiles(accountsFile: string, home: string, account: string): Promise<TrustFile[]> {
+  const file = Bun.file(accountsFile)
+  const accounts = (await file.exists())
+    ? Registry.parse(JSON.parse(await file.text())).accounts
+    : { default: { dir: null } }
+  const pathOf = (dir: string | null): string => join(dir ? expand(dir, home) : home, '.claude.json')
+  const lead = pathOf(accounts[account]?.dir ?? null)
+  return Object.entries(accounts).map(([id, { dir }]) => ({
+    account: id,
+    path: pathOf(dir),
+    lead: pathOf(dir) === lead,
+  }))
+}
 
 /** Claude Code as a lead's program: the first profile, and the one a terminal without a `factory.program` label ran. */
 export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
@@ -128,8 +146,23 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
       })
     },
 
-    async prepare({ cwd, timeoutMs }) {
-      if (!options.pretrustBin) return ok(undefined)
+    async prepare({ cwd, account, timeoutMs }) {
+      if (!options.pretrustBin) {
+        let files: TrustFile[]
+        try {
+          files = await trustFiles(options.accountsFile, options.home, account)
+        } catch (cause) {
+          return err(
+            portError('gone', `trust entry for account ${account} failed at read: account registry: ${String(cause)}`),
+          )
+        }
+        return trustFolder({
+          cwd,
+          files,
+          timeoutMs,
+          ...(options.readConfig ? { read: options.readConfig } : {}),
+        })
+      }
       let result: Awaited<ReturnType<typeof runProcess>>
       try {
         // Its stderr names why a path could not be trusted: without it a start that failed here (a lead lost for good) says only "exited 1".
