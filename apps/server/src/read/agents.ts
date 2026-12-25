@@ -5,7 +5,8 @@ import { MEMBER_NAMES } from '../kernel/events.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { isNoiseFinding } from '../kernel/workers.ts'
 import { filedByOf } from './filing-agent.ts'
-import { costOfIssues, ownerDecision, ownerTouch, ownerVerdict, TOUCH_EVENTS } from './kpis.ts'
+import { type IssueCosts, issueCosts } from './issue-costs.ts'
+import { ownerDecision, ownerTouch, ownerVerdict, TOUCH_EVENTS } from './kpis.ts'
 import { loadProjects } from './project-page.ts'
 
 /**
@@ -65,7 +66,7 @@ async function ownerActsOn(sql: SQL, ids: readonly string[], now: Date) {
 }
 
 async function rowOf(
-  sql: SQL,
+  cost: IssueCosts,
   agent: string,
   filed: readonly Filed[],
   facts: { verdicts: ReadonlyMap<string, z.infer<typeof Verdict>['verdict']>; acts: readonly z.infer<typeof Act>[] },
@@ -89,7 +90,7 @@ async function rowOf(
     share: closed.length === 0 ? null : noise / closed.length,
     // an Errand several of its Issues wait on is one act
     ownerActs: new Set(facts.acts.filter((act) => own.has(act.issue_id)).map((act) => act.act)).size,
-    dollars: await costOfIssues(sql, ids),
+    dollars: await cost.ofIssues(ids),
   }
 }
 
@@ -113,9 +114,11 @@ export async function readAgents(sql: SQL, input: { now: Date; days: number }): 
   const byAgent = new Map<string, Filed[]>(AGENTS.map((agent) => [agent, []]))
   for (const issue of issues) byAgent.set(issue.filed_by, [...(byAgent.get(issue.filed_by) ?? []), issue])
 
-  // in turn: each price is a bounded transaction of its own, and ten at once would hold ten connections
+  // all of them at once first: each agent's price is then a sum in memory
+  const cost = issueCosts(sql)
+  await cost.ofIssues(ids)
   const agents: AgentRow[] = []
-  for (const [agent, filed] of byAgent) agents.push(await rowOf(sql, agent, filed, { verdicts, acts }))
+  for (const [agent, filed] of byAgent) agents.push(await rowOf(cost, agent, filed, { verdicts, acts }))
   agents.sort((a, b) => b.filed - a.filed || a.agent.localeCompare(b.agent))
   return { from: from.toISOString(), to: now.toISOString(), days, agents }
 }

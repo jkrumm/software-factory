@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { costOfIssues } from '../../src/read/kpis.ts'
+import { issueCosts } from '../../src/read/issue-costs.ts'
 import { readSeatKpis, readTripwire, factsOf } from '../../src/read/kpis-seats.ts'
 
 /**
@@ -93,12 +93,11 @@ afterAll(async () => {
 })
 
 // without the usage schema: unmeasured, never zero
-const costOf = (issues: readonly string[]) => costOfIssues(sql, issues, 5_000)
-const priced = costOf
+const costs = () => issueCosts(sql, 5_000)
 
 describe('the light seat delivers', () => {
   test('counts what finished on the seat, the move-ups apart, and leaves cost and bound unmeasured without usage', async () => {
-    const kpis = await readSeatKpis(sql, W, { now: NOW, cost: costOf })
+    const kpis = await readSeatKpis(sql, W, { now: NOW, cost: costs() })
     const { light, lead } = kpis.delivery
     // (a) two first watches shipped by the light lead: one passed, one regressed; L2's move-up shipped nothing on the seat
     expect(light).toMatchObject({
@@ -142,7 +141,7 @@ describe('the light seat delivers', () => {
       await sql`INSERT INTO usage.sessions VALUES (${i + 1}, ${`claude-${issue}-${attempt}`}, NULL)`
       await sql`INSERT INTO usage.records_unique VALUES (${i + 1}, ${cost})`
     }
-    const kpis = await readSeatKpis(sql, W, { now: NOW, cost: priced })
+    const kpis = await readSeatKpis(sql, W, { now: NOW, cost: costs() })
     // (3 - 0.2) / 3: light plus a follow-up costs more than the lead row only above 93.3 % moved up
     expect(kpis.tripwire.bound?.share).toBeCloseTo((3 - 0.2) / 3)
     expect(kpis.tripwire.bound).toMatchObject({ lightAttempt: expect.closeTo(0.2), leadAttempt: 3, followUpAttempt: 3 })
@@ -154,7 +153,7 @@ describe('the light seat delivers', () => {
     expect(kpis.tripwire.failing.join(' ')).toContain('2 of 10')
     // (d) every session of the light Issues: 0.1 + 0.2 + 1 + 0.3
     expect(kpis.delivery.light.cost).toBeCloseTo(1.6)
-    expect((await readTripwire(sql, { now: NOW, cost: priced })).met === true).toBe(false)
+    expect((await readTripwire(sql, { now: NOW, cost: costs() })).met === true).toBe(false)
   })
 
   test('opens on a measured window and closes on a broken one', async () => {
@@ -170,7 +169,7 @@ describe('the light seat delivers', () => {
       await started(`issue_${n}`, 2, 1, ago(9), null)
       await watch(`issue_${n}`, 1, 'passed')
     }
-    const open = await readSeatKpis(sql, W, { now: NOW, cost: priced })
+    const open = await readSeatKpis(sql, W, { now: NOW, cost: costs() })
     // light passed 9 of 10 finished (0.9) against lead 11 of 12 (0.917): the gap is not shown, the move-up share is far
     // under the bound, and light regressing 1 in 11 Issues against the lead row's 1 in 12 is shown, not a condition
     expect(open.tripwire.light.finishedWatches).toBe(10)
@@ -181,17 +180,17 @@ describe('the light seat delivers', () => {
     expect(open.tripwire.passGap?.lower).toBeLessThan(0)
     expect(open.tripwire.regressionGap?.perIssue).toBeGreaterThan(0)
     expect(open.tripwire).toMatchObject({ days: 14, confidence: 0.95, targetWatches: 100 })
-    expect((await readTripwire(sql, { now: NOW, cost: priced })).met === true).toBe(true)
+    expect((await readTripwire(sql, { now: NOW, cost: costs() })).met === true).toBe(true)
     // four more light first watches regressed: light passed 5 of 10, shown far under lead's rate
     await sql`UPDATE factory.quality_watches SET answer = 'regressed'
       WHERE key IN ('w:issue_10:1', 'w:issue_11:1', 'w:issue_12:1', 'w:issue_13:1')`
-    const closed = await readSeatKpis(sql, W, { now: NOW, cost: priced })
+    const closed = await readSeatKpis(sql, W, { now: NOW, cost: costs() })
     expect(closed.tripwire.met).toBe(false)
     expect(closed.tripwire.failing[0]).toContain('shown more than 3 points under')
-    expect((await readTripwire(sql, { now: NOW, cost: priced })).met === true).toBe(false)
+    expect((await readTripwire(sql, { now: NOW, cost: costs() })).met === true).toBe(false)
     // a window 15 days later holds none of them: nothing is measured, the gate narrows by itself
     const later = new Date(NOW.getTime() + 15 * 24 * 3_600_000)
-    expect((await readTripwire(sql, { now: later, cost: priced })).met).toBeNull()
+    expect((await readTripwire(sql, { now: later, cost: costs() })).met).toBeNull()
   })
 
   test('prices a subagent with its attempt and leaves an unreported session tagged to the Issue out', async () => {
@@ -201,7 +200,7 @@ describe('the light seat delivers', () => {
     await sql`INSERT INTO usage.records_unique VALUES (8, 0.5)`
     await sql`INSERT INTO usage.sessions VALUES (9, ${'claude-issue_2-9'}, '2')`
     await sql`INSERT INTO usage.records_unique VALUES (9, 7)`
-    const kpis = await readSeatKpis(sql, W, { now: NOW, cost: priced })
+    const kpis = await readSeatKpis(sql, W, { now: NOW, cost: costs() })
     // 11 light Issues; the moved-up attempts cost 0.2 + 0.5 (subagent) and 0.3, over the 11
     expect(kpis.delivery.light.issues).toBe(11)
     expect(kpis.delivery.light.movedUpCost).toBeCloseTo(1 / 11)
@@ -359,7 +358,7 @@ describe('the move-up steps, the filed seats and the move-up seat of the lead ro
   })
 
   test('splits the filed Issues by tier and effort, one row per pair', async () => {
-    const kpis = await readSeatKpis(sql, W2, { now: LATER, cost: null })
+    const kpis = await readSeatKpis(sql, W2, { now: LATER, cost: costs() })
     expect(kpis.rows.filter((row) => row.seat === 'filed').map((row) => [row.tier, row.effort, row.issues])).toEqual([
       ['opus', 'high', 1],
       ['sonnet', 'medium', 5],
@@ -373,7 +372,7 @@ describe('the move-up steps, the filed seats and the move-up seat of the lead ro
   })
 
   test('counts the move-ups of each step by sign and by where the Issue ended', async () => {
-    const kpis = await readSeatKpis(sql, W2, { now: LATER, cost: null })
+    const kpis = await readSeatKpis(sql, W2, { now: LATER, cost: costs() })
     expect(kpis.steps.light).toEqual({
       moved: 4,
       bySign: { outOfDepth: 1, regressed: 1, stalled: 1, refusedShips: 1 },
@@ -387,7 +386,7 @@ describe('the move-up steps, the filed seats and the move-up seat of the lead ro
   })
 
   test('delivers the lead row’s move-up seat: first pass, move-ups with their cost and minutes, regressions', async () => {
-    const kpis = await readSeatKpis(sql, W2, { now: LATER, cost: null })
+    const kpis = await readSeatKpis(sql, W2, { now: LATER, cost: costs() })
     const { leadMoveUp, lead } = kpis.delivery
     // the first watches that shipped on the move-up seat: one regressed (issue_113), one passed (issue_115)
     expect(leadMoveUp).toMatchObject({
@@ -397,8 +396,8 @@ describe('the move-up steps, the filed seats and the move-up seat of the lead ro
       movedUp: 4,
       regressions: 2,
       regressionsPerIssue: 0.4,
-      cost: null,
-      costPerIssue: null,
+      cost: 20,
+      costPerIssue: 4,
     })
     expect(leadMoveUp.movedUpShare).toBeCloseTo(0.8)
     // the moved-up attempts ran 20, 40, 60 and 30 minutes; their dollars 1 + 2 + 3 + 4 over the five Issues

@@ -47,8 +47,10 @@ export async function finders(
 ): Promise<FindersModel> {
   const all = await reads.allClassIssues()
   const finders: Finder[] = []
-  let priced = true
-  for (const entry of all.filter((e) => exists(e.loop, e.class))) {
+  const live = all.filter((e) => exists(e.loop, e.class))
+  // all of them at once first: `cost` finds each session once, and a finder's dollars are then a sum in memory
+  let priced = (await options.cost(live.flatMap((e) => e.issues.map((issue) => issue.issue)))) !== null
+  for (const entry of live) {
     const judged = verdictOf(judgedIssues(entry.class, entry.issues), now)
     const verdict =
       UNGATED.has(entry.loop) || recurs(entry.class)
