@@ -229,7 +229,8 @@ function ReviewBody({ item, onSent }: BodyProps) {
   const pinned = useArtifact(item.id, read, read !== undefined)
   const data = pinned.data ?? latest.data
   // pin only from a settled read: a copy kept from an earlier visit may trail the newer revision still on its way
-  if (data && latest.isFetchedAfterMount && !latest.isFetching && read === undefined) setRead(data.revision)
+  if (data && latest.isSuccess && latest.isFetchedAfterMount && !latest.isFetching && read === undefined)
+    setRead(data.revision)
   const [note, setNote] = useState('')
   const [quote, setQuote] = useState('')
   const [comment, setComment] = useState('')
