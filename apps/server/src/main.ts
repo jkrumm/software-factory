@@ -653,7 +653,7 @@ async function serve(booted: Booted): Promise<void> {
     letter: {
       notifier: makeNotifier(checkpointSettings.line),
       headline: async (now) => (await pulseModelAt(now)).headline.line,
-      plans: async (now) =>
+      plans: async (now, since) =>
         letterPlansOf(
           await readPlanRoadmap(sql, {
             now,
@@ -662,6 +662,7 @@ async function serve(booted: Booted): Promise<void> {
             seatTable,
             slate: slateOf,
           }),
+          since,
         ),
       hostLines: async (now) => (await readStepHostLines(sql, now)).map((line) => line.text),
     },

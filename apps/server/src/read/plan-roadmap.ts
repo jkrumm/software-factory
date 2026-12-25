@@ -30,7 +30,8 @@ import {
   readInitiatives,
   readLaterPlans,
 } from './later-plans.ts'
-import { type PlanGraphShared, readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
+import { readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
+import { readPlanRows } from './plan-rows.ts'
 import { productOfAbout } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readDrains } from './roadmap.ts'
@@ -504,51 +505,6 @@ function writtenGates(head: unknown): GateFact[] {
 }
 
 const DoneRow = z.object({ issue_id: z.string(), at: z.date(), outcome: z.string().nullable() })
-
-/**
- * What holds a plan open and closes it: its rows, each by its Issue's state where it has one, else by where its file lies.
- * A plan with no row file (a legacy `plan.yaml`) counts its Issues instead.
- */
-async function readPlanRows(
-  sql: SQL,
-  input: {
-    shared: PlanGraphShared
-    issues: readonly { id: string; plan: string; open: boolean }[]
-    plans: readonly string[]
-  },
-): Promise<{
-  open: ReadonlySet<string>
-  /** every Issue of each plan: its rows' and those filed into it */
-  issues: readonly { id: string; plan: string }[]
-  /** those whose close dates their plan: the rows', or the Issues of a plan with no row file */
-  dating: ReadonlySet<string>
-}> {
-  const { shared } = input
-  const rows = input.plans.flatMap((plan) => {
-    const [project = '', name = ''] = plan.split('/')
-    return (shared.folderRows.get(project) ?? [])
-      .filter((row) => row.plan === name && shared.served.has(`${project}:${row.key}`))
-      .map((row) => ({ plan, open: row.open, id: shared.resolve(project, row.key) }))
-  })
-  const ids = rows.flatMap((row) => (row.id?.startsWith('issue_') ? [row.id] : []))
-  const states: { id: string; open: boolean }[] =
-    ids.length === 0 ? [] : await sql`SELECT id, state <> 'closed' AS open FROM factory.issues WHERE id IN ${sql(ids)}`
-  const stateOf = new Map(states.map((row) => [row.id, row.open]))
-  const withRows = new Set(rows.map((row) => row.plan))
-  const loose = input.issues.filter((issue) => !withRows.has(issue.plan))
-  return {
-    open: new Set([
-      ...rows.flatMap((row) => ((stateOf.get(row.id ?? '') ?? row.open) ? [row.plan] : [])),
-      ...loose.flatMap((issue) => (issue.open ? [issue.plan] : [])),
-    ]),
-    // a row's Issue comes last, so it counts for the plan of its row file
-    issues: [
-      ...input.issues,
-      ...rows.flatMap((row) => (row.id?.startsWith('issue_') ? [{ id: row.id, plan: row.plan }] : [])),
-    ],
-    dating: new Set([...ids, ...loose.map((issue) => issue.id)]),
-  }
-}
 
 /** A quiet plan whose last row closed within the window: when that was, and how many of its Issues shipped. */
 interface Finished {

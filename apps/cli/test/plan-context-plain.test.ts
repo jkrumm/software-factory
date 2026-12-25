@@ -71,6 +71,7 @@ test('plan list --format plain prints later in the status column of a later plan
     plan: 'app/next',
     product: 'app',
     status: 'later',
+    state: 'later',
     rank: null,
     days: 0,
     ready: 0,

@@ -24,21 +24,20 @@ const days = (...rows: [string, number][]): ProgrammeInput['closed'] => rows.map
 
 const programme = (
   plan: string,
-  state: ProgrammeInput['state'],
-  extra: Partial<ProgrammeInput> = {},
+  state: ProgrammeInput['now']['state'],
+  extra: Partial<Omit<ProgrammeInput, 'now'>> & Partial<Pick<ProgrammeInput['now'], 'holder' | 'until'>> = {},
 ): ProgrammeInput => {
-  const rows = extra.rows ?? { done: 1, inWork: 0, waiting: 1, held: 0, total: 2 }
+  const { holder = null, until = null, ...rest } = extra
+  const rows = rest.rows ?? { done: 1, inWork: 0, waiting: 1, held: 0, total: 2 }
   return {
     plan,
     name: plan.split('/')[1] ?? plan,
-    state,
-    phase: 'building',
+    now: { state, holder, until },
     built: rows.done,
     buildTotal: rows.total,
     rows,
     closed: [],
-    marks: [],
-    ...extra,
+    ...rest,
   }
 }
 
@@ -176,25 +175,26 @@ describe('the board', () => {
       overview: { ...busy.overview, counts: { work: { running: 4 }, yours: 1 } },
       roadmap: {
         entries: [
-          programme('shutter/ui', 'runs_dry', { rows: { done: 0, inWork: 0, waiting: 20, held: 0, total: 20 } }),
-          programme('server/lean', 'waiting_for_date', {
+          programme('shutter/ui', 'waiting', { rows: { done: 0, inWork: 0, waiting: 20, held: 0, total: 20 } }),
+          programme('server/lean', 'waiting', {
+            holder: 'date',
+            until: '2026-12-28T12:00:00.000Z',
             closed: days(['2026-12-10', 2]),
-            marks: [
-              { kind: 'date', at: '2026-12-28T12:00:00.000Z' },
-              { kind: 'date', at: '2027-01-12T12:00:00.000Z' },
-            ],
             rows: { done: 43, inWork: 0, waiting: 3, held: 0, total: 46 },
           }),
           programme('iris/agents', 'building', {
             closed: days(['2026-12-16', 4]),
             rows: { done: 31, inWork: 1, waiting: 7, held: 0, total: 39 },
           }),
-          programme('poker/v9', 'waits_on_you', { rows: { done: 166, inWork: 0, waiting: 8, held: 0, total: 174 } }),
-          programme('argo/walk', 'next', { closed: days(['2026-12-15', 1]) }),
-          programme('old/retired', 'paused'),
-          programme('x/ghost', 'waits_on_you'),
-          programme('x/finished', 'done'),
-          programme('y/more', 'runs_dry'),
+          programme('poker/v9', 'waiting', {
+            holder: 'you',
+            rows: { done: 166, inWork: 0, waiting: 8, held: 0, total: 174 },
+          }),
+          programme('argo/walk', 'building', { closed: days(['2026-12-15', 1]) }),
+          programme('old/retired', 'later', { holder: 'you' }),
+          programme('x/ghost', 'waiting', { holder: 'you' }),
+          programme('x/finished', 'over'),
+          programme('y/more', 'waiting', { holder: 'stopped' }),
         ],
         folded: { items: [] },
       },
@@ -204,27 +204,26 @@ describe('the board', () => {
       ['v9', '166/174', 'wartet auf dich'],
       ['agents', '31/39', '1 läuft, 7 folgen'],
       ['walk', '1/2', 'startet als Nächstes'],
-      ['lean', '43/46', 'nächster Schritt 28. Dez.'],
-      ['ui', '0/20', 'wartet auf Vorarbeit'],
+      ['lean', '43/46', 'weiter am 28. Dez.'],
+      ['ui', '0/20', 'wartet'],
     ])
     expect(items[0]).toMatchObject({ tone: 'warning', meter: 166 / 174 })
     const fold = blocksOf(board.content).at(-1)
     expect(fold).toMatchObject({ type: 'list', items: [{ text: '2 weitere Programme' }] })
   })
 
-  test('a programme is its plan name and its build rows; a drained one is left out', () => {
+  test('a programme is its plan name and its build rows; a later one is left out', () => {
     const board = factoryBoard({
       ...busy,
       roadmap: {
         entries: [
           programme('app/one', 'building', {
             name: 'Agents',
-            phase: 'proving',
             built: 31,
             buildTotal: 39,
             rows: { done: 31, inWork: 0, waiting: 9, held: 0, total: 40 },
           }),
-          programme('app/drained', 'building', { phase: 'paused' }),
+          programme('app/drained', 'later'),
         ],
         folded: { items: [] },
       },
@@ -237,7 +236,7 @@ describe('the board', () => {
   test('a programme waits on him only where his own list has an item of that project', () => {
     const board = factoryBoard({
       ...busy,
-      roadmap: { entries: [programme('poker/v9', 'waits_on_you')], folded: { items: [] } },
+      roadmap: { entries: [programme('poker/v9', 'waiting', { holder: 'you' })], folded: { items: [] } },
     })
     expect(programmesOf(board).map((item) => item.hint)).toEqual(['wartet auf Vorarbeit'])
   })
@@ -246,23 +245,20 @@ describe('the board', () => {
     const board = factoryBoard({
       ...busy,
       needs: { items: [{ kind: 'long_wait', title: 'A quarantined signal', repo: 'poker', redacted: false }] },
-      roadmap: { entries: [programme('poker/v9', 'waits_on_you')], folded: { items: [] } },
+      roadmap: { entries: [programme('poker/v9', 'waiting', { holder: 'you' })], folded: { items: [] } },
     })
     expect(programmesOf(board).map((item) => item.hint)).toEqual(['wartet auf Vorarbeit'])
   })
 
-  test('a programme built as far as it goes says what it waits for, and sorts below the ones being built', () => {
+  test('a programme that is not being built says what it waits for, and sorts below the ones being built', () => {
     const board = factoryBoard({
       ...busy,
       roadmap: {
         entries: [
-          // only its checks are left: every row in work is in the Watch
-          programme('app/check', 'building', {
-            pending: 'watch',
-            rows: { done: 38, inWork: 1, waiting: 0, held: 0, total: 39 },
-            closed: days(['2026-12-17', 9]),
-          }),
-          programme('app/other', 'runs_dry', { pending: 'programme' }),
+          programme('app/other', 'waiting', { holder: 'plan' }),
+          programme('app/pr', 'waiting', { holder: 'pull_request' }),
+          programme('app/release', 'waiting', { holder: 'release' }),
+          programme('app/stuck', 'waiting', { holder: 'stopped' }),
           programme('app/run', 'building', { rows: { done: 3, inWork: 2, waiting: 1, held: 0, total: 6 } }),
         ],
         // only a dated read is open: folded by the roadmap
@@ -273,42 +269,28 @@ describe('the board', () => {
     })
     expect(programmesOf(board).map((item) => [item.label, item.hint, item.tone])).toEqual([
       ['run', '2 laufen, 1 folgt', 'info'],
-      ['check', 'wartet auf Prüfung', 'neutral'],
       ['other', 'wartet auf ein anderes Programm', 'neutral'],
-      ['read', 'fertig gebaut, Auswertung am 1. Jan.', 'neutral'],
+      ['pr', 'wartet auf einen Pull Request', 'neutral'],
+      ['release', 'wartet auf ein Release', 'neutral'],
+      ['stuck', 'angehalten', 'neutral'],
     ])
-    expect(programmesOf(board)[3]).toMatchObject({ value: '12/13', meter: 12 / 13 })
   })
 
-  test('a programme with only a dated read open names the date; one with the date in the past says it waits', () => {
-    const only = (marks: ProgrammeInput['marks']) =>
+  test('a dated wait and a measurement name their date; one with none says so', () => {
+    const only = (state: 'waiting' | 'proving', until: string | null) =>
       programmesOf(
         factoryBoard({
           ...busy,
           roadmap: {
-            entries: [programme('app/read', 'waiting_for_date', { pending: 'date', marks })],
+            entries: [programme('app/read', state, { holder: state === 'waiting' ? 'date' : null, until })],
             folded: { items: [] },
           },
         }),
       )[0]?.hint
-    expect(only([{ kind: 'date', at: '2027-01-01T09:00:00.000Z' }])).toBe('fertig gebaut, Auswertung am 1. Jan.')
-    expect(only([{ kind: 'date', at: '2026-12-01T09:00:00.000Z' }])).toBe('fertig gebaut, wartet auf einen Termin')
-    expect(only([])).toBe('fertig gebaut, wartet auf einen Termin')
-  })
-
-  test('a programme with only watches open says it waits for the check, and the date too where there is one', () => {
-    const only = (marks: ProgrammeInput['marks']) =>
-      programmesOf(
-        factoryBoard({
-          ...busy,
-          roadmap: {
-            entries: [programme('app/check', 'building', { pending: 'watch', marks })],
-            folded: { items: [] },
-          },
-        }),
-      )[0]?.hint
-    expect(only([])).toBe('wartet auf Prüfung')
-    expect(only([{ kind: 'date', at: '2026-12-28T12:00:00.000Z' }])).toBe('wartet auf Prüfung, Auswertung am 28. Dez.')
+    expect(only('waiting', '2027-01-01T09:00:00.000Z')).toBe('weiter am 1. Jan.')
+    expect(only('waiting', null)).toBe('wartet auf einen Termin')
+    expect(only('proving', '2027-01-01T09:00:00.000Z')).toBe('fertig gebaut, Auswertung am 1. Jan.')
+    expect(only('proving', null)).toBe('fertig gebaut, wird gemessen')
   })
 
   test('the last three finished in the last 24 h, newest first, by title', () => {

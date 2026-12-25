@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { type PlanGraphModel, type PlanGraphNode, PlanRoadmapModel } from '@software-factory/contract'
+import { type PlanGraphModel, type PlanGraphNode, PlanListModel, PlanRoadmapModel } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
 import { letterPlansOf } from '../../src/app/loops/letter.ts'
@@ -603,7 +603,7 @@ describe('GET /v1/plan-roadmap', () => {
         ],
       },
     ])
-    expect(letterPlansOf(model).map((plan) => plan.name)).not.toContain('Next year')
+    expect(letterPlansOf(model, NOW).map((plan) => plan.name)).not.toContain('Next year')
     await sql`DELETE FROM factory.initiatives`
     await sql`DELETE FROM factory.plan_rows WHERE plan = 'next-year'`
     await sql`DELETE FROM factory.plans WHERE id = 'app/next-year'`
@@ -643,6 +643,17 @@ describe('GET /v1/plan-roadmap', () => {
     await done('app/some-day', 'issue_9005', days(2))
     await sql`UPDATE factory.plans SET later = '{}'::jsonb WHERE id = 'app/some-day'`
     expect(await count()).toBe(1)
+    // the plan list says over by the same rule, however long ago it ended; a plan with an open row says nothing
+    const listed = async () => {
+      const response = await app.handle(
+        new Request('http://localhost/v1/plans', { headers: { authorization: `Bearer ${TOKENS.owner}` } }),
+      )
+      const { plans } = PlanListModel.parse(await response.json())
+      return new Map(plans.map((plan) => [plan.plan, plan.state]))
+    }
+    expect((await listed()).get('app/stale')).toBe('over')
+    expect((await listed()).get('app/some-day')).toBe('later')
+    expect((await listed()).get('app/tables')).toBeNull()
     // rows hold a plan open, not an Issue that joined it; a row is closed with its Issue, wherever its file lies
     await done('app/rowed', 'issue_9006', days(1))
     await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at) VALUES

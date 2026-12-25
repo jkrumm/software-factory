@@ -64,20 +64,22 @@ function seededDay(): TeamEvent[] {
   ]
 }
 
-const plan = (name: string, over: Partial<LetterPlan> = {}): LetterPlan => ({
+const plan = (name: string, counts: { built?: number; buildTotal?: number } = {}): LetterPlan => ({
   name,
-  phase: 'building',
+  state: 'building',
   built: 31,
   buildTotal: 39,
-  proofDate: null,
-  ...over,
+  ...counts,
 })
+const proving = (name: string, until: Date | null = null): LetterPlan => ({ name, state: 'proving', until })
 
-const PLANS = [
+const PLANS: LetterPlan[] = [
   plan('Agents'),
-  plan('Lean server', { phase: 'proving', proofDate: new Date(2026, 11, 28, 12) }),
+  proving('Lean server', new Date(2026, 11, 28, 12)),
   plan('Walk', { built: 1, buildTotal: 2 }),
-  plan('Cut over', { phase: 'proving' }),
+  proving('Cut over'),
+  { name: 'Asks', state: 'waiting_on_you' },
+  { name: 'Ended', state: 'over' },
 ]
 
 const facts = (over: Partial<LetterFacts> = {}): LetterFacts => ({
@@ -96,8 +98,10 @@ describe('letterOf', () => {
     expect(letterOf(facts({ plans: PLANS }))).toBe(text)
     expect(text.split('\n')).toEqual([
       HEADLINE,
+      'Waiting for you: Asks',
       'Building: Agents 31/39, Walk 1/2',
       'Proving: Lean server until 2026-12-28, Cut over',
+      'Over since yesterday: Ended',
       'Needs you: 1 referral past due: issue_5 (Queue Manager)',
       'Paused: the team by owner: core update',
       'Drain: weatherorb by owner: frozen',
@@ -146,19 +150,34 @@ describe('letterOf', () => {
     expect(letterOf(facts({ events: [], queuePauses: [], headline: null }))).toBe('The headline could not be read')
   })
 
-  test('the roadmap gives the plans being built or proved, in its order; a paused one is left out', () => {
-    const entry = { name: 'Agents', built: 31, buildTotal: 39, proofDate: null }
+  test('the roadmap gives the plans built, proved or waiting on him, and those over since the letter before', () => {
+    const entry = { name: 'Agents', built: 31, buildTotal: 39 }
+    const now = (state: string, holder: string | null = null, until: string | null = null) => ({
+      state,
+      holder,
+      until,
+    })
     const entries = [
-      { ...entry, phase: 'building' },
-      { ...entry, name: 'Shelved', phase: 'paused' },
-      { ...entry, name: 'Lean', phase: 'proving', proofDate: '2026-12-28T12:00:00.000Z' },
-    ] as Parameters<typeof letterPlansOf>[0]['entries']
-    expect(letterPlansOf({ entries })).toEqual([
+      { ...entry, now: now('building') },
+      { ...entry, name: 'Shelved', now: now('later', 'you') },
+      { ...entry, name: 'Lean', now: now('proving', null, '2026-12-28T12:00:00.000Z') },
+      { ...entry, name: 'Asks', now: now('waiting', 'you') },
+      { ...entry, name: 'Held', now: now('waiting', 'stopped') },
+    ] as Model['entries']
+    const recent = [
+      { name: 'Ended', now: now('over'), at: ago(20).toISOString() },
+      { name: 'Old', now: now('over'), at: ago(30).toISOString() },
+    ] as Model['recent']
+    expect(letterPlansOf({ entries, recent }, ago(24))).toEqual([
       plan('Agents'),
-      plan('Lean', { phase: 'proving', proofDate: new Date('2026-12-28T12:00:00.000Z') }),
+      proving('Lean', new Date('2026-12-28T12:00:00.000Z')),
+      { name: 'Asks', state: 'waiting_on_you' },
+      { name: 'Ended', state: 'over' },
     ])
   })
 })
+
+type Model = Parameters<typeof letterPlansOf>[0]
 
 describe('letterPass', () => {
   let db: TestCluster
@@ -206,6 +225,19 @@ describe('letterPass', () => {
     expect(letter?.openedAt).toBeNull()
     // a tap goes to Needs-you with the day, so the first visit by it is the letter's open
     expect(sent[0]?.link).toBe(`http://127.0.0.1:1/needs-you?letter=${WEEK}`)
+  })
+
+  test('a plan that ended yesterday is in the letter once and not the day after', async () => {
+    const sent: Message[] = []
+    const recent = [{ name: 'Ended', now: { state: 'over' }, at: ago(12).toISOString() }] as Model['recent']
+    const at = (day: number): LetterDeps => ({
+      ...deps(new Date(2026, 11, day, 7, 30), sent),
+      plans: async (_, since) => letterPlansOf({ entries: [], recent }, since),
+    })
+    await letterPass(at(7))
+    await letterPass(at(8))
+    expect(sent[0]?.body).toContain('Over since yesterday: Ended')
+    expect(sent[1]?.body).not.toContain('Over since')
   })
 
   test('a roadmap that cannot be read costs its lines, not the letter', async () => {
