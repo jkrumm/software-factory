@@ -8,6 +8,7 @@ import {
 import { isReadRow, type FolderRow, type StoredRowFile } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { projectOf } from '../kernel/project-of.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { plain } from './words.ts'
 
@@ -115,7 +116,7 @@ export async function readPlanClosing(
       served: ReadonlySet<string>
       resolve: (project: string, key: string) => string | null
     }
-    work: ReadonlyMap<string, boolean>
+    projects: readonly { name: string; repo: string; work: boolean }[]
   },
 ): Promise<Map<string, PlanClosingCard>> {
   const { shared } = input
@@ -159,20 +160,23 @@ export async function readPlanClosing(
             WHERE i.id IN ${sql(ids)} ORDER BY i.id` as Promise<unknown[]>,
           sql`
             SELECT issue_id, 'errand' AS kind, summary AS text, raised_at AS at FROM factory.errands
-            WHERE done_at IS NULL AND turned_away_at IS NULL AND issue_id IN ${sql(ids)}
+            WHERE done_at IS NULL AND turned_away_at IS NULL AND reached_owner_at IS NOT NULL AND issue_id IN ${sql(ids)}
             UNION ALL
             SELECT issue_id, 'decision', question, asked_at FROM factory.decisions
             WHERE answered_at IS NULL AND withdrawn_at IS NULL AND issue_id IN ${sql(ids)}
             ORDER BY at, issue_id` as Promise<unknown[]>,
         ])
-  const issues = issueRows.map((raw) => IssueRow.parse(raw)).filter((row) => input.work.get(row.repo) !== true)
+  const found = issueRows.map((raw) => IssueRow.parse(raw))
+  const hidden = new Set(found.flatMap((row) => (projectOf(input.projects, row.repo)?.work ? [row.id] : [])))
+  const issues = found.filter((row) => !hidden.has(row.id))
   const shown = new Set(issues.map((issue) => issue.id))
   const asks = askRows.map((raw) => AskRow.parse(raw)).filter((ask) => shown.has(ask.issue_id))
   return new Map(
     [...rowsOf].map(([plan, rows]) => [
       plan,
       closingCardOf({
-        rows,
+        // a row built in a work repo goes with its Issue
+        rows: rows.filter((row) => row.issue === null || !hidden.has(row.issue)),
         issues: issues
           .filter((issue) => planOf.get(issue.id) === plan)
           .map((issue): ClosingIssue => {

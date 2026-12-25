@@ -544,7 +544,7 @@ export function planStatsPlain(data: unknown): string {
 /**
  * `read plan-roadmap --format plain`: one line per plan, `<plan>\t<title>\t<state>\t<done/total rows>\t<in work>\t<waiting>\t<held>\t<critical path days or ->\t<next mark or ->`
  * The state is `now.state`, with `:<holder>` where someone holds it; then one `over\t<plan>\t<name>\t<day>` line per plan
- * that finished lately with its verdict and under it the lines of its closing card (`has`, `figure`, `not reached`,
+ * that finished lately, its verdict last, and under it the lines of its closing card (`has`, `figure`, `not reached`,
  * `goes on`, `for you`), one `folded <count>\t<next date or ->\t<plans>` line for the plans that wait on a date alone,
  * one `later\t<plan>\t<name>\t<window, else when, else ->\t<releasedBy>\t<outcome or ->` line per later plan and one
  * `initiative\t<id>\t<name>\t<plan names>` line per initiative.

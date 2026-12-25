@@ -640,7 +640,7 @@ export async function readPlanRoadmap(
     plans: ended.map((one) => one.plan),
     issues: planRowsOf.issues,
     shared,
-    work: workOf,
+    projects,
   })
   const recent = ended.flatMap((one): PlanRoadmapDone[] => {
     const [project = '', folder = ''] = one.plan.split('/')

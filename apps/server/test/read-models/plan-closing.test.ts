@@ -145,8 +145,9 @@ describe('the closing card of a finished plan', () => {
     const { sql } = db
     await seedPlan('app', 'plain', [{ key: 'pl-one-build' }])
     const joined = await seedIssue('app', 'app/plain', 'a follow-up that joined')
-    await sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at)
-      VALUES ('errand_1', 'e1', ${joined}, 1, 'Press the button', ${NOW})`
+    await sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, reached_owner_at)
+      VALUES ('errand_1', 'e1', ${joined}, 1, 'Press the button', ${NOW}, ${NOW}),
+        ('errand_2', 'e2', ${joined}, 1, 'Still in the screen', ${NOW}, NULL)`
     await sql`INSERT INTO factory.decisions (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at)
       VALUES ('decision_1', 'd1', ${joined}, 'app', 1, 'Keep it?', 'yes', 'looked', '[]'::jsonb, '{}'::jsonb, ${NOW})`
     const plan = (await read()).find((one) => one.plan === 'app/plain')
@@ -160,6 +161,19 @@ describe('the closing card of a finished plan', () => {
         { kind: 'errand', issue: joined, text: 'Press the button' },
         { kind: 'decision', issue: joined, text: 'Keep it?' },
       ],
+    })
+  })
+
+  test('a row and a joined Issue of a work repo are on no part of another plan’s card', async () => {
+    await seedPlan('app', 'mixed', [{ key: 'mx-one-build' }, { key: 'mx-one-work', outcome: 'cancelled' }])
+    await db.sql`UPDATE factory.issues SET repo = 'secret' WHERE plan = 'app/mixed' AND outcome = 'cancelled'`
+    await seedIssue('/src/secret', 'app/mixed', 'work words')
+    expect(await cardOf('app/mixed')).toEqual({
+      verdict: 'not_measured',
+      figures: [],
+      notReached: [],
+      elsewhere: [],
+      left: [],
     })
   })
 
