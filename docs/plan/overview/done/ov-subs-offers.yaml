@@ -1,6 +1,8 @@
 title: "Free resets and offers are a list with an end, checked once a week"
 prio: 69
 seat: { role: lead, moveUp: true }
+issue: 11502
+outcome: done
 facts:
   why: |-
     He used the free reset of 25 December 23 minutes before it ended, from memory: no tool knew it existed. Five offers came since September, and one may still run until March.
