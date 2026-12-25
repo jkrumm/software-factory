@@ -4,6 +4,7 @@ import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
 import { limitNowLook } from '../../src/app/limit-now.ts'
 import { composeUow } from '../../src/compose-store.ts'
+import { readNowInput } from '../../src/read/limit-now.ts'
 import type { SampleSet } from '../../src/domains/improve/limit-hour.ts'
 import {
   limitNow,
@@ -186,5 +187,33 @@ describe('the stored minute', () => {
       { kind: 'unknown', open: true },
     ])
     expect((await get('limit', 'read')).status).toBe(403)
+  })
+
+  test("only the owner's own override of places is his rule, and a takeover leaves no overlap", async () => {
+    await db.sql`
+      INSERT INTO factory.planning_projects (name, repo, source, project, synced_at)
+      VALUES ('a', '/r/a', 'file', '{"leads": 4, "ship": [{"via": "pr"}]}'::jsonb, ${NOW})`
+    const ruledBy = async (by: string) => {
+      await db.sql`DELETE FROM factory.queue_places`
+      await db.sql`
+        INSERT INTO factory.queue_places (project, places, until, by, at)
+        VALUES ('a', 3, ${new Date(NOW.getTime() + 60 * MINUTE)}, ${by}, ${NOW})`
+      return (await readNowInput(db.sql, NOW)).places.get('a')
+    }
+    expect(await ruledBy('orchestrator')).toEqual({ places: 3, ruled: false })
+    expect(await ruledBy('owner:hermes')).toEqual({ places: 3, ruled: true })
+    await db.sql`
+      INSERT INTO factory.wait_samples (at, kind, project, first_count, any_count) VALUES (${ago(1)}, 'total', '', 0, 0)`
+    await look([])
+    for (const minutes of [6, 11, 16]) {
+      now = new Date(NOW.getTime() + minutes * MINUTE)
+      await db.sql`
+        INSERT INTO factory.wait_samples (at, kind, project, first_count, any_count)
+        VALUES (${now}, 'window', 'a', 9, 9), (${now}, 'total', '', 10, 10)`
+      await look([])
+    }
+    const rows = await db.sql`SELECT since, ended_at FROM factory.limit_now ORDER BY id`
+    expect(rows).toHaveLength(2)
+    expect(rows[0].ended_at).toEqual(rows[1].since)
   })
 })

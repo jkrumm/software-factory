@@ -25,14 +25,16 @@ export async function readNowInput(sql: SQL, now: Date): Promise<Omit<NowInput, 
       WHERE at > ${new Date(now.getTime() - LIMIT_NOW_WINDOW_MS)} ORDER BY at`
     const [newest] = (await tx`SELECT max(at) AS at FROM factory.wait_samples`) as unknown[]
     const counted: unknown[] = await tx`SELECT project, places FROM factory.repo_places`
-    const ruled: unknown[] = await tx`SELECT project, places FROM factory.queue_places WHERE until > ${now}`
+    const ruled: unknown[] = await tx`
+      SELECT project, places, by IN ('owner', 'owner:hermes') AS his FROM factory.queue_places WHERE until > ${now}`
     const Count = z.array(z.object({ project: z.string(), places: z.coerce.number().int() }))
     const counts = new Map(Count.parse(counted).map((row) => [row.project, row.places]))
-    const overrides = new Map(Count.parse(ruled).map((row) => [row.project, row.places]))
+    const Override = z.array(z.object({ project: z.string(), places: z.coerce.number().int(), his: z.boolean() }))
+    const overrides = new Map(Override.parse(ruled).map((row) => [row.project, { places: row.places, ruled: row.his }]))
     const places = new Map(
       projects.flatMap((project): [string, PlaceCount][] => {
         const override = overrides.get(project.name)
-        if (override !== undefined) return [[project.name, { places: override, ruled: true }]]
+        if (override) return [[project.name, override]]
         const stored = counts.get(project.name)
         const count = placesOf(project.stored, stored === undefined ? undefined : { count: stored })
         return count === null ? [] : [[project.name, { places: count, ruled: false }]]

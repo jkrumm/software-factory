@@ -29,7 +29,8 @@ export function postgresLimitStore(tx: SQL): LimitStore & LimitNowStore {
         second: s.second && { project: s.second.project, places: s.second.places },
       })
       if (takeover) {
-        await tx`UPDATE factory.limit_now SET ended_at = ${s.seenAt} WHERE ended_at IS NULL`
+        // the closed stretch ends where the new one starts, so no minute counts twice
+        await tx`UPDATE factory.limit_now SET ended_at = GREATEST(since, ${s.since}) WHERE ended_at IS NULL`
         await tx`
           INSERT INTO factory.limit_now (kind, project, since, figures, second_kind, seen_at)
           VALUES (${s.kind}, ${s.project}, ${s.since}, ${figures}::text::jsonb, ${s.second?.kind ?? null}, ${s.seenAt})`
