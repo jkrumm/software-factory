@@ -58,6 +58,13 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory capacity get` | the accounts and their windows, the host, who holds which claim, the queue states and the test slots |
 | `factory capacity refresh` | poll the account picker now and store the readings |
 
+## change
+
+| Command | What it does |
+|-|-|
+| `factory change add` | record an act on the machine (a pace, a limit, a setting); the same --key again changes nothing |
+| `factory change judge <id>` | say what a recorded act did to its figure; a later judgment replaces it |
+
 ## decision
 
 | Command | What it does |
@@ -249,6 +256,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory read artifact-view <id>` | a view (an artifact of the format view) with its figures filled in: its latest revision's every binding is read now, in-process, as the caller's own token reads it (the read token's redaction stays), and the path taken from the answer |
 | `factory read capacity-loop` | what the capacity loop did over the last days (1 to 90, default 7): Issues closed, queued hours by reason, minutes over the load ceiling, test-slot wait, the steps and repos that take most memory, processes the reaper ended, and the settings in force that tune it |
 | `factory read chain` | the dependency chain across projects: open Issues and plan rows not yet filed as nodes, after edges, and what blocks each queued Issue now; `issue` narrows it to what that Issue waits on and what waits on it, `repo` to one repo |
+| `factory read changes` | changes to the machine over the last days (default 30), newest first: the acts written by `change add` and the throughput loop's findings, each worked, no effect, worse, taken back, waiting or never measured |
 | `factory read decided` | the Decided and Idea lines the leads stated on their ships (issue ship --decided, --idea) in one repo over the last days (1 to 90, default 30), one entry per stored line, newest ship first, at most 200 an answer (--offset skips the newest) with the count of the older rest: the Issue and its title, the ship time, its plan row key, the text and, for a decided line, the choice and the revert clause split at the last "Revert:"; --kind decided\|idea\|both (default both) |
 | `factory read done` | what was done in a fixed window, the same for every device and caller: `from` (an ISO instant, at most 31 days back; default 07:00 yesterday, host time) to `to` (default now, never later) |
 | `factory read finders` | the kinds of finding the hygiene, self-watch, throughput, telemetry-review and basalt-drift loops file, each open, on probation or muted for mostly dropped, cancelled or flat Issues, with its counts, the subjects it holds, when a muted finder is asked again, the figure it is judged by and the day it is read again, the Issues measured (moved, flat, worse) and unmeasured, and the list dollars of its Issues |
