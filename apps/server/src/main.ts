@@ -522,6 +522,7 @@ async function serve(booted: Booted): Promise<void> {
     uow,
     clock: systemClock,
     ids: systemIds,
+    threadUow: uow,
     settings: leadSettings,
     version: settings.version,
     capacity: planning.leads,

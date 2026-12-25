@@ -27,7 +27,12 @@ export type HookEventAnswer = z.infer<typeof HookEventAnswer>
 
 /** What the Stop hook sends the socket before it records the stop (`POST /sessions/:id/stop-check`). */
 export const StopCheckBody = z
-  .object({ stopHookActive: z.boolean(), backgroundTasks: z.boolean() })
+  .object({
+    stopHookActive: z.boolean(),
+    backgroundTasks: z.boolean(),
+    /** the closing text of a turn, sent by the agent of a chat only */
+    closingText: z.string().max(16_000).refine(isStorable, 'holds a NUL or a lone surrogate').optional(),
+  })
   .meta({ id: 'StopCheckBody' })
 export type StopCheckBody = z.infer<typeof StopCheckBody>
 

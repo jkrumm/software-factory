@@ -1,0 +1,102 @@
+import type { HookEventAnswer, StopCheck, StopCheckBody } from '@software-factory/contract'
+import type { SpoolLine } from '@software-factory/contract/spool'
+import {
+  answerId,
+  closingSha,
+  OWN_IDS,
+  readClosing,
+  SAME_STOP_MS,
+  sendBackText,
+  type ThreadStore,
+} from '../domains/threads/thread.ts'
+import type { Clock } from '../kernel/clock.ts'
+import type { Key } from '../kernel/keys.ts'
+import { ok, type PortError, type Result } from '../kernel/result.ts'
+import type { UnitOfWork } from './unit-of-work.ts'
+
+/** The unit of work over the chats, as the composition hands it on. */
+export type ThreadUow = UnitOfWork<{ threads: ThreadStore }>
+
+/** Stores what a closing text comes to, under the chat's lock, and says which message the agent is turned back for. */
+async function close(
+  store: ThreadStore,
+  thread: number,
+  input: StopCheckBody & { at: Date; canSendBack: boolean },
+): Promise<{ sendBack: number | null; stored: boolean }> {
+  const { at, closingText = '' } = input
+  const nothing = { sendBack: null, stored: false }
+  await store.lock(thread)
+  if (!(await store.thread(thread))) return nothing
+  const sourceSha = closingSha(closingText)
+  const from = new Date(at.getTime() - SAME_STOP_MS)
+  const to = new Date(at.getTime() + SAME_STOP_MS)
+  if (await store.said(thread, sourceSha, from, to)) return nothing
+  const open = await store.openAt(thread, at)
+  const closing = readClosing({ ...input, text: closingText, open: open.map((message) => message.n) })
+  let stored = false
+  const said = { thread, author: 'thread' as const, sourceSha, at }
+  for (const answer of closing.answers) {
+    const asked = open.find((message) => message.n === answer.n)
+    const added = await store.add({
+      ...said,
+      id: answerId(answer.n),
+      plan: asked?.plan ?? null,
+      kind: 'answer',
+      to: answer.n,
+      text: answer.text,
+    })
+    if (!added) continue
+    await store.answered(answer.n, at)
+    stored = true
+  }
+  if (closing.news !== null) {
+    const id = `${OWN_IDS}closing:${thread}:${at.toISOString()}:${sourceSha}` as Key
+    stored = (await store.add({ ...said, id, plan: null, kind: 'news', to: null, text: closing.news })) !== null || stored
+  }
+  return { sendBack: closing.sendBack, stored }
+}
+
+/** What the hooks of a chat's agent do: each line is written on the live session, and the closing text is the answer. */
+export function threadHooks(deps: { uow: ThreadUow; clock: Clock }) {
+  return {
+    async record(thread: number, line: SpoolLine): Promise<Result<HookEventAnswer, PortError>> {
+      const at = new Date(line.at)
+      const payload = line.payload ?? {}
+      const ended = line.kind === 'turn_ended'
+      return deps.uow.run(async ({ threads }) => {
+        const heard = await threads.heard(thread, {
+          kind: line.kind,
+          at,
+          transcript: typeof payload.transcriptPath === 'string' ? payload.transcriptPath : null,
+          background: ended ? payload.backgroundTasks === true : line.kind === 'turn_started' ? false : null,
+          walled: line.kind === 'limit_stop',
+          context: line.kind === 'session_started',
+        })
+        // the words are kept whichever session said them: only the row is the live one's
+        const closed =
+          ended && typeof payload.closingText === 'string'
+            ? await close(threads, thread, {
+                at,
+                closingText: payload.closingText,
+                backgroundTasks: payload.backgroundTasks === true,
+                stopHookActive: payload.stopHookActive === true,
+                canSendBack: false,
+              })
+            : null
+        return ok<HookEventAnswer>({ recorded: heard || (closed?.stored ?? false), reacted: null })
+      })
+    },
+
+    async stopCheck(thread: number, input: StopCheckBody): Promise<Result<StopCheck, PortError>> {
+      const at = deps.clock.now()
+      return deps.uow.run(async ({ threads }) => {
+        const { sendBack } = await close(threads, thread, { ...input, at, canSendBack: true })
+        return ok<StopCheck>(
+          sendBack === null ? { sendBack: false, message: null } : { sendBack: true, message: sendBackText(sendBack) },
+        )
+      })
+    },
+  }
+}
+
+export type ThreadHooks = ReturnType<typeof threadHooks>

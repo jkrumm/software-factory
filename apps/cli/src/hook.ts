@@ -38,7 +38,17 @@ const text = (value: unknown, max = 500): string | undefined => {
   return cut || undefined
 }
 
-/** Only what the server derives from: no prompt text, no assistant message, nothing large. */
+/** The most characters of a chat agent's closing text that are sent. */
+const CLOSING_TEXT_MAX = 16_000
+
+/**
+ * The closing text of a turn, for the agent of a chat only (`thread-<number>`): it is its answer. No other session's words
+ * leave the hook.
+ */
+const closingText = (input: Input, session: string | undefined): string | undefined =>
+  session?.startsWith('thread-') ? text(input.last_assistant_message, CLOSING_TEXT_MAX) : undefined
+
+/** Only what the server derives from: no prompt text, nothing large, and no assistant message but a chat agent's closing text. */
 function pick(entries: Record<string, unknown>): Record<string, unknown> | undefined {
   const defined = Object.entries(entries).filter(([, v]) => v !== undefined)
   return defined.length ? Object.fromEntries(defined) : undefined
@@ -95,6 +105,7 @@ export function toEvent(
           transcriptPath: text(input.transcript_path, 1024),
           stopHookActive: input.stop_hook_active === true || undefined,
           backgroundTasks: backgroundTasks(input) || undefined,
+          closingText: closingText(input, env.FACTORY_SESSION),
         }),
       }
     case 'stop-failure':
@@ -191,7 +202,7 @@ const STOP_CHECK_TIMEOUT_MS = 300
 async function askStopCheck(
   socket: string,
   session: string,
-  input: { stopHookActive: boolean; backgroundTasks: boolean },
+  input: { stopHookActive: boolean; backgroundTasks: boolean; closingText?: string | undefined },
 ): Promise<string | undefined> {
   try {
     const response = await fetch(`http://localhost/sessions/${encodeURIComponent(session)}/stop-check`, {
@@ -286,6 +297,7 @@ export async function runHook(event: string, io: HookIo): Promise<string | undef
     const sendBack = await askStopCheck(socket, session, {
       stopHookActive: input.stop_hook_active === true,
       backgroundTasks: backgroundTasks(input),
+      closingText: closingText(input, session),
     })
     if (sendBack) return sendBack
   }

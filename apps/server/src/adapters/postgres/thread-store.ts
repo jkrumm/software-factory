@@ -113,8 +113,8 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async add(m) {
       return first(
         await tx`
-          INSERT INTO factory.thread_messages (id, thread, plan, author, kind, to_n, text, stored_at)
-          VALUES (${m.id}, ${m.thread}, ${m.plan}, ${m.author}, ${m.kind}, ${m.to}, ${m.text}, ${m.at})
+          INSERT INTO factory.thread_messages (id, thread, plan, author, kind, to_n, text, source_sha, stored_at)
+          VALUES (${m.id}, ${m.thread}, ${m.plan}, ${m.author}, ${m.kind}, ${m.to}, ${m.text}, ${m.sourceSha ?? null}, ${m.at})
           ON CONFLICT DO NOTHING
           RETURNING *`,
       )
@@ -129,6 +129,37 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         SELECT * FROM factory.thread_messages
         WHERE thread = ${thread} AND kind IN ('message', 'marks') AND answered_at IS NULL ORDER BY n`
       return rows.map(messageOf)
+    },
+
+    async openAt(thread, at) {
+      const rows: unknown[] = await tx`
+        SELECT * FROM factory.thread_messages
+        WHERE thread = ${thread} AND kind IN ('message', 'marks') AND taken_at <= ${at}
+          AND (answered_at IS NULL OR answered_at > ${at}) ORDER BY n`
+      return rows.map(messageOf)
+    },
+
+    async said(thread, sourceSha, from, to) {
+      const rows: unknown[] = await tx`
+        SELECT 1 FROM factory.thread_messages
+        WHERE thread = ${thread} AND source_sha = ${sourceSha} AND stored_at BETWEEN ${from} AND ${to} LIMIT 1`
+      return rows.length > 0
+    },
+
+    async heard(thread, line) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.thread_sessions SET
+          last_hook = ${line.kind},
+          last_hook_at = ${line.at},
+          transcript = COALESCE(${line.transcript}::text, transcript),
+          background = COALESCE(${line.background}::boolean, background),
+          walled_at = CASE WHEN ${line.walled} THEN ${line.at}::timestamptz ELSE walled_at END,
+          context_at = CASE WHEN ${line.context} THEN ${line.at}::timestamptz ELSE context_at END
+        WHERE thread = ${thread} AND ended_at IS NULL
+          AND (last_hook_at IS NULL OR last_hook_at < ${line.at})
+          AND (started_at IS NULL OR started_at < ${line.at})
+        RETURNING id`
+      return rows.length > 0
     },
 
     async taken(ns, at) {
