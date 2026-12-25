@@ -583,17 +583,20 @@ export function composeLoops(ctx: LoopContext) {
     }),
   ]
 
-  const teamWakeDeps: TeamLoopDeps = {
-    uow,
-    clock: ctx.clock,
-    wakesPerDay: ctx.team.wakesPerDay,
-    checkBudget: ctx.team.checkBudget,
-    errands: (now) => readReachedErrands(sql, { now, days: ERRAND_REPEAT_DAYS }),
-    filedSince: (since) => readFiledSince(sql, since),
-    lastReadyAt: (now) => readLastReadyAt(sql, now),
-    staleWaits: async (now) =>
-      (await readStaleWaits(sql, { now, queue: await ctx.team.queueReasons(), redact: false })).entries,
-    openMatters: () => countYours(sql),
+  // a function: `teamSpecs` is called above, before a `const` here would exist
+  function teamWakeDeps(): TeamLoopDeps {
+    return {
+      uow,
+      clock: ctx.clock,
+      wakesPerDay: ctx.team.wakesPerDay,
+      checkBudget: ctx.team.checkBudget,
+      errands: (now) => readReachedErrands(sql, { now, days: ERRAND_REPEAT_DAYS }),
+      filedSince: (since) => readFiledSince(sql, since),
+      lastReadyAt: (now) => readLastReadyAt(sql, now),
+      staleWaits: async (now) =>
+        (await readStaleWaits(sql, { now, queue: await ctx.team.queueReasons(), redact: false })).entries,
+      openMatters: () => countYours(sql),
+    }
   }
 
   // The team is off until `FACTORY_TEAM` names a member: no loop, so no wake and no tab. The wake check is the Queue Manager's.
@@ -602,7 +605,7 @@ export function composeLoops(ctx: LoopContext) {
     if (members.length === 0) return []
     const shifts = shiftsLoop(wiring(SHIFTS_LOOP), { members, pass: (member) => leads.team.pass(member) })
     if (!members.includes('queue-manager')) return [shifts]
-    const wakeCheck = teamLoop(wiring(TEAM_LOOP), teamWakeDeps)
+    const wakeCheck = teamLoop(wiring(TEAM_LOOP), teamWakeDeps())
     return [wakeCheck, shifts]
   }
 
@@ -653,7 +656,7 @@ export function composeLoops(ctx: LoopContext) {
   }
   const teamOnReturn = () => {
     if (!ctx.team.members.includes('queue-manager')) return
-    void returnWakePass(teamWakeDeps).then(
+    void returnWakePass(teamWakeDeps()).then(
       (woke) => said('team-return', woke.ok ? [] : [woke.error.detail]),
       (error: unknown) => said('team-return', [error instanceof Error ? error.message : String(error)]),
     )
