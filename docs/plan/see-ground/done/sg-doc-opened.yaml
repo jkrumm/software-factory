@@ -1,6 +1,8 @@
 title: "A document knows when he last opened it, apart from \"read\""
 seat: { role: lead }
 prio: 25
+issue: 11447
+outcome: done
 facts:
   why: |-
     Of 156 documents marked read, 134 were marked together within five minutes. "Read" therefore says nothing about what he opened, and a list of what he last looked at cannot be built.
