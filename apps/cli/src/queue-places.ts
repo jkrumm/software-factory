@@ -84,13 +84,16 @@ const parse = (verb: string, usageLine: string, argv: readonly string[]) => {
   }
 }
 
+export const parseQueuePlacesArgs = (argv: readonly string[]) => parse('places', PLACES_USAGE, argv)
+export const parseQueueLendArgs = (argv: readonly string[]) => parse('lend', LEND_USAGE, argv)
+
 const formatOf = (given: string): Format => {
   if (given !== 'json' && given !== 'plain') throw usage(`--format must be json or plain, got: ${given}`)
   return given
 }
 
 export async function queuePlacesVerb(argv: readonly string[], io: Io): Promise<number> {
-  const { values, positionals } = parse('places', PLACES_USAGE, argv)
+  const { values, positionals } = parseQueuePlacesArgs(argv)
   const { project, until, why, clear, format = 'plain' } = values
   const [given, ...more] = positionals
   const as = formatOf(format)
@@ -117,7 +120,7 @@ export async function queuePlacesVerb(argv: readonly string[], io: Io): Promise<
 }
 
 export async function queueLendVerb(argv: readonly string[], io: Io): Promise<number> {
-  const { values, positionals } = parse('lend', LEND_USAGE, argv)
+  const { values, positionals } = parseQueueLendArgs(argv)
   const { project, until, why, clear, format = 'plain' } = values
   const [given, ...more] = positionals
   const as = formatOf(format)
