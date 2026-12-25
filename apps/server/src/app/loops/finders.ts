@@ -16,7 +16,7 @@ const HYGIENE_FINDERS: ReadonlySet<string> = new Set(HYGIENE_CATALOGUE.map((entr
  * Whether code still files for this finder: a ledger row of the friction loop (which files no finding any more), a removed
  * selfwatch condition or a removed hygiene probe stays in the table and out of the read.
  */
-function exists(loop: string, finder: string): boolean {
+export function finderExists(loop: string, finder: string): boolean {
   if (loop === 'friction') return false
   if (loop === 'selfwatch') return SELFWATCH_FINDERS.has(finder)
   if (loop === 'hygiene') return finder.startsWith('judgment:') || recurs(finder) || HYGIENE_FINDERS.has(finder)
@@ -47,7 +47,7 @@ export async function finders(
 ): Promise<FindersModel> {
   const all = await reads.allClassIssues()
   const finders: Finder[] = []
-  const live = all.filter((e) => exists(e.loop, e.class))
+  const live = all.filter((e) => finderExists(e.loop, e.class))
   // all of them at once first: `cost` finds each session once, and a finder's dollars are then a sum in memory
   let priced = (await options.cost(live.flatMap((e) => e.issues.map((issue) => issue.issue)))) !== null
   for (const entry of live) {

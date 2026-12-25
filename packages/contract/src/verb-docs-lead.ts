@@ -205,6 +205,24 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read limit',
     index: ['hermes'],
   },
+  'read insights': {
+    task: 'read',
+    line: 'what the fixed rules find worth an act',
+    example: 'factory read insights --format plain',
+    index: ['hermes'],
+  },
+  'read decision-results': {
+    task: 'read',
+    line: 'what came of the decisions, figure by figure',
+    example: 'factory read decision-results --days 90 --format plain',
+    index: ['hermes'],
+  },
+  'insight not-useful': {
+    task: 'steer',
+    line: 'end an insight that is not worth an act',
+    example: 'factory insight not-useful 4',
+    index: ['owner', 'orchestrator'],
+  },
   'read limits': {
     task: 'read',
     line: 'what held the factory back, hour by hour',

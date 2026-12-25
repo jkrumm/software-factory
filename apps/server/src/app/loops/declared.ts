@@ -25,6 +25,7 @@ import { TELEMETRY_REVIEW_LOOP } from './telemetry-review.ts'
 import { THREADS_LOOP } from './threads.ts'
 import { THROUGHPUT_LOOP } from './throughput.ts'
 import { TRIAGE_LOOP } from './triage.ts'
+import { WORTH_LOOP } from './worth.ts'
 
 /**
  * Every loop the server runs, as declared beside its pass. The cadence table (`settings.ts`), the loops table of
@@ -61,4 +62,5 @@ export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   MARK_CROPS_LOOP,
   PRODUCT_LIVE_LOOP,
   THREADS_LOOP,
+  WORTH_LOOP,
 ]

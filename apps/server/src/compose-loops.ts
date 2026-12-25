@@ -46,6 +46,10 @@ import { BASALT_DRIFT_LOOP, basaltDriftLoop } from './app/loops/basalt-drift.ts'
 import { CI_LEDGER_LOOP, ciLedgerLoop } from './app/loops/ci-ledger.ts'
 import { gitPublicRefs } from './adapters/git/product-ref.ts'
 import { PRODUCT_LIVE_LOOP, productLiveLoop } from './app/loops/product-live.ts'
+import { WORTH_LOOP, worthLoop } from './app/loops/worth.ts'
+import { DEFAULT_PRODUCTS_FILE } from './api/read-roadmap.ts'
+import { readProductsFile } from './read/roadmap.ts'
+import { readWorthFacts } from './read/worth-facts.ts'
 import { ASKS_LOOP, asksLoop } from './app/loops/asks.ts'
 import { PIN_LOOP, pinLoop } from './app/loops/pin.ts'
 import type { PinReads } from './compose-pin.ts'
@@ -478,6 +482,12 @@ export function composeLoops(ctx: LoopContext) {
       uow,
       clock: ctx.clock,
       refs: gitPublicRefs(repos, { timeoutMs: planningEnv.gitTimeoutMs }),
+    }),
+    worthLoop(wiring(WORTH_LOOP), {
+      uow,
+      clock: ctx.clock,
+      read: async (now, days) =>
+        readWorthFacts(sql, { now, days, productsFile: await readProductsFile(DEFAULT_PRODUCTS_FILE) }),
     }),
     telemetryReviewLoop(wiring(TELEMETRY_REVIEW_LOOP), {
       ...writes,

@@ -10,7 +10,9 @@ import {
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { LimitHours } from '../app/limit-hours.ts'
+import type { InsightVerbs } from '../app/insights.ts'
 import { callerOf, collabActorOf } from './auth.ts'
+import { insightRoutes } from './insights.ts'
 import { errorResponses } from './errors.ts'
 
 const failure = (status: number, error: string, code: string): Response =>
@@ -18,8 +20,10 @@ const failure = (status: number, error: string, code: string): Response =>
 const unwired = (): Response => failure(503, 'the limits of the hours are not wired in this process', 'unavailable')
 
 /** The limit of each hour over HTTP; unbound (the OpenAPI document alone), the routes answer 503. */
-export const limitRoutes = (limits: LimitHours | undefined) =>
+export const limitRoutes = (limits: LimitHours | undefined, insights: InsightVerbs | undefined) =>
   new Elysia({ prefix: '/v1' })
+    // here and not in `app.ts`: its chain is at the depth TypeScript can still type
+    .use(insightRoutes(insights))
     .get(
       '/limits',
       async ({ query }) => {

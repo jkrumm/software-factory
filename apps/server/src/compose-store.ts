@@ -3,6 +3,7 @@ import { postgresCheckpointStore } from './adapters/postgres/checkpoint-store.ts
 import { postgresCollectionStore } from './adapters/postgres/collection-store.ts'
 import { postgresDriftStore } from './adapters/postgres/basalt-store.ts'
 import { postgresProductLiveStore } from './adapters/postgres/product-live-store.ts'
+import { postgresInsightStore } from './adapters/postgres/insight-store.ts'
 import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { postgresDeskStore } from './adapters/postgres/desk-store.ts'
 import { postgresLaterStore } from './adapters/postgres/later-store.ts'
@@ -49,6 +50,7 @@ export const composeUow = (sql: SQL) =>
     later: postgresLaterStore(tx),
     basalt: postgresDriftStore(tx),
     productLive: postgresProductLiveStore(tx),
+    insights: postgresInsightStore(tx),
     basaltIssues: basaltIssuesReader(tx),
     basaltRows: basaltRowsReader(tx),
     marks: postgresMarkStore(tx),

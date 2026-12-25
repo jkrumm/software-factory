@@ -52,11 +52,11 @@ export function postgresProductLiveStore(tx: SQL): ProductLiveStore {
 
     async put(row) {
       await tx`
-        INSERT INTO factory.product_live (repo, ref, commit, issue_id, since, behind, bumps, checked_at, problem)
-        VALUES (${row.repo}, ${row.ref}, ${row.commit}, ${row.issue}, ${row.since}, ${row.behind}, ${row.bumps},
+        INSERT INTO factory.product_live (repo, ref, commit, issue_id, since, waiting_since, behind, bumps, checked_at, problem)
+        VALUES (${row.repo}, ${row.ref}, ${row.commit}, ${row.issue}, ${row.since}, ${row.waitingSince}, ${row.behind}, ${row.bumps},
                 ${row.checkedAt}, ${row.problem})
         ON CONFLICT (repo) DO UPDATE SET ref = excluded.ref, commit = excluded.commit, issue_id = excluded.issue_id,
-          since = excluded.since, behind = excluded.behind, bumps = excluded.bumps, checked_at = excluded.checked_at,
+          since = excluded.since, waiting_since = excluded.waiting_since, behind = excluded.behind, bumps = excluded.bumps, checked_at = excluded.checked_at,
           problem = excluded.problem`
     },
   }

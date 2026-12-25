@@ -244,6 +244,9 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/queue/next', SHARED),
   // an hour's parts and the why of a correction name projects
   rule('GET', '/v1/limits', SHARED),
+  // claims about a product's work, and the owner's words of a decision
+  rule('GET', '/v1/insights', SHARED),
+  rule('GET', '/v1/decision-results', SHARED),
   rule('GET', '/v1/*', READ),
 
   // -- collab: the team's verbs, beside the owner's (a member is recorded as itself) ----------------------------------
@@ -279,6 +282,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/changes/:id/judge', CHANGE_WRITERS),
   // a correction is a record beside the rule's verdict; nothing acts on it
   rule('POST', '/v1/limits/:hour/correct', SHARED),
+  rule('POST', '/v1/insights/:id/not-useful', byConsole(['owner', 'orchestrator'])),
   // the team record: a member logs and answers only as itself, writes a note, and pauses a member (the handler refuses `all`)
   rule('POST', '/v1/team/log', TEAM),
   rule('POST', '/v1/team/refer', TEAM),

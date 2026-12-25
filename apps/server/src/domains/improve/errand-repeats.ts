@@ -5,7 +5,6 @@
 
 /** Errands are counted over this window. */
 export const ERRAND_REPEAT_DAYS = 14
-const ERRAND_REPEAT_MS = ERRAND_REPEAT_DAYS * 86_400_000
 
 /** A group counts from this many episodes. */
 const ERRAND_REPEAT_MIN = 2
@@ -59,8 +58,10 @@ export function errandGroups(
   errands: readonly ReachedErrand[],
   now: Date,
   groupKeyOf: (errand: ReachedErrand) => string | null,
+  /** another window, or another floor of episodes, than the friction pass's */
+  over: { days?: number; min?: number } = {},
 ): ErrandGroup[] {
-  const from = now.getTime() - ERRAND_REPEAT_MS
+  const from = now.getTime() - (over.days ?? ERRAND_REPEAT_DAYS) * 86_400_000
   const groups = new Map<string, ReachedErrand[]>()
   for (const errand of errands) {
     const at = errand.reachedAt.getTime()
@@ -71,7 +72,7 @@ export function errandGroups(
   }
   return [...groups]
     .map(([key, found]) => ({ key, found, episodes: episodesOf(found) }))
-    .filter(({ episodes }) => episodes >= ERRAND_REPEAT_MIN)
+    .filter(({ episodes }) => episodes >= (over.min ?? ERRAND_REPEAT_MIN))
     .map(({ key, found, episodes }) => {
       const sorted = found.toSorted(
         (a, b) => a.reachedAt.getTime() - b.reachedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
