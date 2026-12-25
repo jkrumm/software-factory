@@ -289,6 +289,8 @@
       return
     }
     const range = sel.getRangeAt(0)
+    // text of the picture viewer lives outside <body> and is no passage of the document
+    if (!document.body.contains(range.startContainer)) return
     const path = headingPath(range.startContainer)
     const idx = index()
     const around = anchorAround(idx.flat, quote, startOf(idx, range))

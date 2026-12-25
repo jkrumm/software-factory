@@ -177,3 +177,69 @@ test('a comment on a picture, inline and at a spot in the lightbox, finds its pi
     'queue',
   ])
 })
+
+/** The viewer, open on one commented picture that is taller than it. */
+async function viewerOnComment(page: Page, apiUrl: string) {
+  const tall = `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="2400"><rect width="1600" height="2400" fill="#1d3557"/><text x="72" y="96" fill="#f4f4f5" font-size="32">${unique()}</text></svg>`,
+  )}`
+  const made = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
+    repo: 'ember',
+    title: `One screenshot with a comment ${unique()}`,
+    content: `<!doctype html><html><body><h1>Screens</h1><img id="home" src="${tall}" alt="${SHOTS[0].alt}" width="1600" height="2400"></body></html>`,
+    contentFormat: 'html',
+  })
+  await api(apiUrl, `/v1/artifacts/${made.artifact.id}/annotations`, {
+    author: 'owner',
+    image: { occurrence: 0, srcHash: '', label: SHOTS[0].alt, x: 0.5, y: 0.5 },
+    comment: 'A remark to click and to select.',
+  })
+  await page.goto(`/artifacts/${made.artifact.id}`)
+  const frame = await artifactFrame(page)
+  await expect.poll(() => badgeOn(frame, 'home')).toBe('1')
+  await frame.locator('#home').click()
+  const dialog = frame.locator('dialog.factory-lightbox')
+  const entry = dialog.locator('.factory-lightbox-side li')
+  await expect(entry).toHaveCount(1)
+  return { dialog, entry }
+}
+
+test("a click on the viewer's list redraws it and closes nothing", async ({ page, apiUrl }) => {
+  const { dialog, entry } = await viewerOnComment(page, apiUrl)
+  await entry.click()
+  await expect(entry).toHaveAttribute('data-active', '')
+  await expect(dialog).toBeVisible()
+})
+
+test('text selected inside the viewer opens no comment box', async ({ page, apiUrl }) => {
+  const { entry } = await viewerOnComment(page, apiUrl)
+  await entry.locator('.text').selectText()
+  // the annotator posts 150 ms after a selection settles
+  await page.waitForTimeout(500)
+  await expect(page.getByRole('form', { name: /^Comment on/ })).toHaveCount(0)
+})
+
+test('a tool of the viewer over a zoomed picture is not a click on the picture', async ({ page, apiUrl }) => {
+  const { dialog } = await viewerOnComment(page, apiUrl)
+  const image = dialog.locator('.factory-lightbox-holder img')
+  // beside the pin, which sits in the middle
+  await image.click({ position: { x: 20, y: 200 } })
+  const stage = dialog.locator('.factory-lightbox-stage')
+  await expect(stage).toHaveAttribute('data-zoom', '')
+  // to the bottom, at the left edge: the picture's box then reaches past the viewer's right side and above its stage
+  await stage.evaluate((node) => node.scrollTo(0, node.scrollHeight))
+  // the page scrolled to the picture: put the frame back below the page's own bar, so the click reaches the tool
+  await page.locator('iframe[title="Artifact"]').evaluate((node) => {
+    for (let el = node.parentElement; el; el = el.parentElement) el.scrollTop = 0
+  })
+  const spot = dialog.getByRole('button', { name: 'Mark a spot on this picture' })
+  const picture = await image.boundingBox()
+  const tool = await spot.boundingBox()
+  if (!picture || !tool) throw new Error('no box')
+  expect(picture.y).toBeLessThan(tool.y + tool.height / 2)
+  expect(picture.x).toBeLessThan(tool.x + tool.width / 2)
+  expect(picture.x + picture.width).toBeGreaterThan(tool.x + tool.width / 2)
+  await spot.click()
+  await expect(spot).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('form', { name: /^Comment on/ })).toHaveCount(0)
+})
