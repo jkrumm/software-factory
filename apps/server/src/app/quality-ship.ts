@@ -8,6 +8,7 @@ import {
   type Tier,
   UNMEASURED_NOTICE,
 } from '@software-factory/contract'
+import { releaseBumpOf } from '../domains/basalt/bumps.ts'
 import type { Repos } from '../domains/leads/ports.ts'
 import { repoNameOf } from '../domains/planning/sync.ts'
 import { type CiOutcome, judgeShip, type ReviewOutcome, type ShipVerdict } from '../domains/quality/gate.ts'
@@ -600,7 +601,11 @@ export async function shipIssue(
       afterCiRegression: regressedOnCi(view.watches),
       afterAlert: afterAlertRegression(history, view.watches, view.ships),
       filedAt: history[0]?.at ?? null,
-      upkeepFindings: await quality.onlyUpkeepFindings(input.issueId),
+      upkeep:
+        (await quality.onlyUpkeepFindings(input.issueId)) ||
+        // a library's own release files its bump with no loop finding: its title and filing source say what it is
+        releaseBumpOf(issue.title, (history[0]?.payload as { filer?: { source?: string } }).filer?.source ?? null) !==
+          null,
     })
   })
   if (!loaded.ok) return loaded
@@ -615,7 +620,7 @@ export async function shipIssue(
     afterCiRegression,
     afterAlert,
     filedAt,
-    upkeepFindings,
+    upkeep,
   } = loaded.value
 
   if (accepted) {
@@ -665,7 +670,7 @@ export async function shipIssue(
   // a file write, so before the transaction; one the ship then never names is the clean-up's
   const picture = verdict.accepted && input.picture !== undefined ? await storePicture(deps, input.picture) : null
   const seen = verdict.accepted
-    ? seenOfShip(input, { upkeep: upkeepFindings, deploys: verdict.commits.deploys })
+    ? seenOfShip(input, { upkeep, deploys: verdict.commits.deploys })
     : undefined
   const event = shipped(input, seen, picture?.name)
   return deps.uow.run<ShipAnswer, IssueWriteError>(async ({ work, quality, planning }) => {

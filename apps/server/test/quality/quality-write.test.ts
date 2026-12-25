@@ -239,15 +239,18 @@ const record = async (issueId: IssueId, name: string, event: AnyIssueEvent) =>
   value(await recordIssueEvent({ uow, clock, ids }, { issueId, key: key(name, issueId), event }))
 
 /** An Issue whose attempt 1 has a lead working. */
-async function working(extra: { checkpoint?: 'spec' | 'gate' } = {}): Promise<IssueId> {
+async function working(
+  extra: { checkpoint?: 'spec' | 'gate'; title?: string; source?: string } = {},
+): Promise<IssueId> {
   const filed = ev(
     'filed',
     {
       repo: '/repo/example',
-      title: 'the probe fails',
+      title: extra.title ?? 'the probe fails',
       kind: 'bug',
       origin: 'you',
       ...(extra.checkpoint ? { checkpoint: extra.checkpoint } : {}),
+      ...(extra.source ? { filer: { source: extra.source } } : {}),
     },
     'factory',
   )
@@ -2138,6 +2141,12 @@ describe('who can see the change a ship carries', () => {
     const said = await found()
     value(await shipSeen(said, 'others'))
     expect(await stored(said)).toEqual({ attempt: 1, seenBy: 'others' })
+  })
+
+  test('a bump a library’s own release filed is nobody by the code', async () => {
+    const issueId = await working({ title: 'bump basalt-ui to 3.4.0', source: 'agent:basalt-ui' })
+    value(await shipSeen(issueId))
+    expect(await stored(issueId)).toEqual({ attempt: 1, seenBy: 'nobody', seenByFrom: 'code' })
   })
 
   test('a ship that deploys nothing is nobody by the code, unless it has an address to look at', async () => {
