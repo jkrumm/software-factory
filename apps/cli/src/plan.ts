@@ -437,7 +437,7 @@ async function graphVerb(argv: readonly string[], io: Io): Promise<number> {
     throw usage(error instanceof Error ? error.message : String(error), GRAPH_USAGE)
   }
   const { values, positionals } = parsed
-  if (positionals.length > 1) throw usage('usage: plan graph [path]', 'factory plan graph docs/plan.yaml')
+  if (positionals.length > 1) throw usage('usage: plan graph [path]', 'factory plan graph docs/plan')
   const format = values.format ?? 'svg'
   if (format !== 'svg' && format !== 'json') throw usage(`--format must be svg or json, got: ${format}`)
   const base = io.cwd?.() ?? process.cwd()
@@ -456,7 +456,7 @@ async function graphVerb(argv: readonly string[], io: Io): Promise<number> {
   const path = resolve(base, file)
   const target = file === '-' ? null : planTarget(path)
   if (target !== null && values.home !== undefined)
-    throw usage('--home takes a plan file, not a folder', 'factory plan graph <fragment.yaml> --home docs/plan.yaml')
+    throw usage('--home takes a plan file, not a folder', 'factory plan graph <fragment.yaml> --home <plan.yaml>')
   // a file or folder always marks its longest chain, so `--critical` changes nothing here
   let graph: ReturnType<typeof planGraph>
   if (target !== null) graph = await folderGraph({ target, base, io })
@@ -489,14 +489,14 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
       'factory plan check [path] [--format json|plain] [--home <plan.yaml>]',
     )
   }
-  if (parsed.positionals.length > 1) throw usage('usage: plan check [path]', 'factory plan check docs/plan.yaml')
+  if (parsed.positionals.length > 1) throw usage('usage: plan check [path]', 'factory plan check docs/plan')
   const format = formatOf(parsed.values.format, 'plain')
   const base = io.cwd?.() ?? process.cwd()
   const file = parsed.positionals[0] ?? (isDirectory(resolve(base, DEFAULT_FOLDER)) ? DEFAULT_FOLDER : DEFAULT_FILE)
   const path = resolve(base, file)
   const target = file === '-' ? null : planTarget(path)
   if (target !== null && parsed.values.home !== undefined)
-    throw usage('--home takes a plan file, not a folder', 'factory plan check <fragment.yaml> --home docs/plan.yaml')
+    throw usage('--home takes a plan file, not a folder', 'factory plan check <fragment.yaml> --home <plan.yaml>')
   // warnings only: they never change the exit code
   if (file !== '-') for (const line of await publicScanOf(path)) io.err(`public scan: ${line}\n`)
   if (target !== null) return await checkFolderVerb({ arg: file, target, base, format, io })
@@ -565,6 +565,6 @@ export async function planVerb(argv: readonly string[], io: Io): Promise<number>
   if (argv[0] === 'graph') return await graphVerb(argv.slice(1), io)
   throw usage(
     'usage: plan schema | plan new <project>/<plan> | plan promote <project>/<plan> | plan shelve <project>/<plan> | plan check [path] | plan graph [file]',
-    'factory plan schema; factory plan check docs/plan.yaml',
+    'factory plan schema; factory plan check docs/plan',
   )
 }

@@ -379,7 +379,7 @@ describe('the binary', () => {
       code: 0,
       stderr: '',
       stdout:
-        "Context was compacted. Re-read Issue 62 with `factory issue show issue_62` and your brief's operating contract before acting.\n",
+        "Context was compacted. Before acting, re-read Issue 62 and your brief's operating contract: `factory issue show issue_62 --format plain` says where it stands; `factory issue show issue_62 --format json | jq -r '.filer.plan, .notes[].text'` gives its plan row (<project>:<key>) and what the owner or orchestrator wrote; the row's facts and their changes are in docs/plan/<plan>/<key>.yaml or its done/ (<plan> from the plain form's `plan:` line).\n",
     })
     expect(lines('lead-62-2')).toHaveLength(1)
     for (const quiet of [await compact('startup'), await compact('resume'), await compact('clear')]) {

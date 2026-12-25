@@ -147,7 +147,7 @@ export const auth = (tokens: Tokens | undefined, paused?: PauseLookup) =>
         : `only the ${rule.callers.join(', ')} token${rule.callers.length === 1 ? '' : 's'} may use it`
       const hint =
         caller === 'agent' && request.method === 'POST' && route === '/issues'
-          ? `: a lead files a signal, \`factory signal file --repo <repo>\`, and triage makes the Issue; Issues that must run in order are rows with \`after\` in docs/plan.yaml (\`factory plan schema\`) (${who})`
+          ? `: a lead files a signal, \`factory signal file --repo <repo>\`, and triage makes the Issue; Issues that must run in order are row files docs/plan/<plan>/<key>.yaml with \`after\` (\`factory plan schema\`; \`factory plan new\` where the repo has no plan) (${who})`
           : `: ${who}`
       const named = member ? `the member token (${member})` : `the ${caller} token`
       throw refusal(403, `${named} may not use ${request.method} ${route}${hint}`, 'forbidden')

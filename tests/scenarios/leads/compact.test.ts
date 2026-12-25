@@ -17,7 +17,7 @@ afterAll(async () => {
 
 const SESSION = 'lead-1-1'
 const LINE =
-  "Context was compacted. Re-read Issue 1 with `factory issue show issue_1` and your brief's operating contract before acting.\n"
+  "Context was compacted. Before acting, re-read Issue 1 and your brief's operating contract: `factory issue show issue_1 --format plain` says where it stands; `factory issue show issue_1 --format json | jq -r '.filer.plan, .notes[].text'` gives its plan row (<project>:<key>) and what the owner or orchestrator wrote; the row's facts and their changes are in docs/plan/<plan>/<key>.yaml or its done/ (<plan> from the plain form's `plan:` line).\n"
 
 test('compact: a session-start with source compact prints the one line; every other hook prints nothing', async () => {
   const compact = await w.hook('session-start', SESSION, {

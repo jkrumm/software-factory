@@ -203,14 +203,17 @@ const seatTaken = (ctx: Ctx<'seated'>): Cell =>
 
 const noteWorking = (ctx: Ctx<'noted'>): Cell => ({
   to: 'working',
-  effects: [noteLead(ctx.issue.id, ctx.issue.attempt, next(ctx.issue), next(ctx.issue))],
+  effects: ctx.event.payload.partial
+    ? []
+    : [noteLead(ctx.issue.id, ctx.issue.attempt, next(ctx.issue), next(ctx.issue))],
 })
 /** A shipped Issue's lead has no turn to take on a recovery: its Watch reads the alerts. */
 const noteWatching = (ctx: Ctx<'noted'>): Cell => ({
   to: 'watching',
-  effects: ctx.event.payload.recovered
-    ? []
-    : [noteLead(ctx.issue.id, ctx.issue.attempt, next(ctx.issue), next(ctx.issue))],
+  effects:
+    ctx.event.payload.recovered || ctx.event.payload.partial
+      ? []
+      : [noteLead(ctx.issue.id, ctx.issue.attempt, next(ctx.issue), next(ctx.issue))],
 })
 
 /** An amend that leaves every fact as it was is no event of the Issue's. */

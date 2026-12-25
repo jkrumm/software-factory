@@ -318,7 +318,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   'plan check': {
     task: 'plan',
     line: 'check a plan file offline',
-    example: 'factory plan check docs/plan.yaml',
+    example: 'factory plan check docs/plan',
     callers: ['agent', 'owner', 'orchestrator'],
     index: ['agent'],
   },

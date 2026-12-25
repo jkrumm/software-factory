@@ -55,7 +55,7 @@ export const DEFER_DATED_MAX_DAYS = 30
 
 /** What the answer of a cut `issue defer --until` says. */
 export const DATED_WORK_NOTICE =
-  'a wait over a day is dated work: commit a plan row with not_before to docs/plan.yaml with your change (factory plan schema), ship what is built, and say what is still to be counted. An Issue that is filed and has to wait for a dated event (a release cooldown) waits with --dated --until <date> --reason "<the event>", up to 30 days.'
+  'a wait over a day is dated work: commit a plan row with not_before as docs/plan/<plan>/<key>.yaml with your change (factory plan schema; factory plan new where the repo has no plan; check with factory plan check docs/plan), ship what is built, and say what is still to be counted. An Issue that is filed and has to wait for a dated event (a release cooldown) waits with --dated --until <date> --reason "<the event>", up to 30 days.'
 
 /** What the answer of a `--dated` `issue defer --until` says when the date is past `DEFER_DATED_MAX_DAYS`. */
 export const DATED_DEFER_CUT_NOTICE =
