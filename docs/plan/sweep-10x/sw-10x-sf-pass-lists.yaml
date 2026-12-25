@@ -12,14 +12,16 @@ facts:
   what: |-
     One new migration, apps/server/src/adapters/postgres/capacity-store.ts:550-590, apps/server/src/read/throughput.ts:415-460, apps/server/src/read/test-failures.ts:70-95, their tests.
   change: |-
-    - A dictionary of cases (repo, file, suite, name, id) and one row a run with the number of results and the ids of the cases that passed at the first try. Fail, flaky, skip and every result with attempts over 1 stay full rows in test_results.
-    - The flake read takes its passes from the lists, the failures read its count from the run's row. Both also read the old rows until they have aged out after 14 days; nothing is copied or deleted by hand.
-    - Lists go with their step cost and with the 14 day prune, as rows do today. A case no list names any more leaves the dictionary in the same prune.
+    - A dictionary of cases (repo, file, suite, name, id) and one row a run with the number of results and the ids of the cases that passed at the first try, each once. Fail, flaky, skip and every result with attempts over 1 stay full rows, but in a new table with the columns of test_results; test_results itself gets no new row.
+    - The flake read takes its passes from the lists, the failures read and the count of results in the throughput read (throughput.ts:427) take theirs from the run's row. Every read of failed and flaky rows (BAD_RUN, hit, per_run) goes over the old and the new table; all counts and passes also read the old one. Nothing is copied.
+    - The 14 day prune goes on in test_results. Once it holds no row the prune truncates it, once: a DELETE gives neither its pages nor its indexes back.
+    - Lists and the new rows go with their step cost and with the 14 day prune, as rows do today. That prune runs every minute (app/loops/host.ts), so it never unnests the lists: a case carries the day it was last seen, written at most once a day by the insert, and leaves the dictionary 16 days after it.
   acceptance: |-
-    - throughput-tests.test.ts and test-failures tests give the same figures on a fixture stored the old way, the new way and mixed.
-    - 15 days after the deploy pg_total_relation_size of the three tables together is under 1 GB (7.9 GB on 25 December). The ship note gives the size after one day and the projection.
+    - throughput-tests.test.ts and test-failures tests give the same figures on a fixture stored the old way, the new way and mixed. A case named twice in one run is stored without an error; an emptied test_results is truncated once; a case still named by a list stays. slot-costs.test.ts:160-195 reads the new form.
+    - 15 days after the deploy pg_total_relation_size of the new tables and test_results together is under 1 GB (7.9 GB on 25 December). The ship note gives the size after one day and the projection.
   decided: |-
     - Close it dropped if the table has fallen under 2 GB by then for another reason: the sweep's.
+    - The duration of a pass at the first try is no longer kept, no code reads it: the sweep's.
     - The target of about 0.3 GB is arithmetic (4 bytes an id), no trial was run.
     - Read at 2c817545f; two second readers, verdict confirmed. Re-check each line before acting.
   not: |-

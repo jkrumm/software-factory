@@ -9,10 +9,10 @@ facts:
   what: |-
     apps/server/src/read/sessions.ts, apps/server/src/read/flow-trend.ts, their tests.
   change: |-
-    - loadAttempts with liveOnly: bound in SQL, before the LIMIT, to attempts whose Issue is not closed or whose first_try_at is under a day old, and leave out those whose hook events hold a session_ended with no later session_started that is not a compact. Both bounds are needed: 36 old attempts of closed Issues never got a session_ended and would come back as live without the first.
-    - flow-trend.ts, first query: join only Issues that are not closed or whose closed_at is after the origin. Look at the plan; if it still scans every event, read per Issue with a LATERAL.
+    - loadAttempts with liveOnly: bound in SQL, before the LIMIT, to attempts whose Issue is not closed or closed under a day ago (closed_at), or whose first_try_at is under a day old, and leave out those whose hook events hold a session_ended with no later session_started that is not a compact. Later is by (at, seq); a start without a source counts as a start (IS DISTINCT FROM 'compact'), as in deriveSession. Look the events up by session ('lead-<n>-<attempt>', index lead_hook_events_by_session): issue_id has no index. Both bounds are needed: 36 old attempts of closed Issues never got a session_ended and would come back as live without the first.
+    - flow-trend.ts, first query: join only Issues that are not closed, whose closed_at is null or whose closed_at is after the origin. Look at the plan; if it still scans every event, read per Issue with a LATERAL.
   acceptance: |-
-    - Test for the live list: a running lead, an ended one, a running one of an Issue just closed, an old one of a closed Issue without an end, and a new one without any hook event. Only the running ones and the new one are listed.
+    - Test for the live list: a running lead, an ended one, one that ended and started again without a source, a running one started two days ago whose Issue just closed, an old one of a closed Issue without an end, and a new one without any hook event. Only the running ones and the new one are listed.
     - Test for the trend: the same series as today's query with an Issue closed before the window, one inside it and one reopened.
     - Mean time of both statements before and after from pg_stat_statements; p50 of GET /v1/sessions a day before (93 ms) and after.
   decided: |-

@@ -1,7 +1,7 @@
 title: "A test run's results cost a fifth of the write log"
 kind: chore
 prio: 10
-seat: { tier: opus, effort: medium, why: "Seat: opus because it rebuilds the largest index inside a boot migration" }
+seat: { tier: opus, effort: medium, why: "Seat: opus because it rebuilds the largest index under a live server" }
 after:
   - sw-sf-throughput-read
   - sw-sf-digests
@@ -12,13 +12,14 @@ facts:
   what: |-
     One new migration, apps/server/src/adapters/postgres/improve-store.ts:241-257 (recordCiRuns) and its tests.
   change: |-
-    - Migration: build an index on factory.test_results (vcs_ref_head_revision, repo, test_suite_name, test_case_name) and drop test_results_case. The one query that uses it (read/throughput.ts, per_run) compares all four columns by equality, so the order is free.
+    - Build the index before the merge, outside a migration: on the live database, by CREATE INDEX CONCURRENTLY test_results_commit ON factory.test_results (vcs_ref_head_revision, repo, test_suite_name, test_case_name), in a session with statement_timeout and lock_timeout 0. Check pg_index.indisvalid; an invalid one is dropped and built again. A plain build in the migration would run twice: in the deploy's dry check beside the live server (limit 120 s, over it every deploy is refused; step cost writes fail after 10 s) and again in the boot (180 s to be healthy).
+    - Migration: CREATE INDEX IF NOT EXISTS with the same name and columns (a no-op on the live database), then DROP INDEX test_results_case. Its name in the comment at read/throughput.ts:419 changes too. The one query that uses it (read/throughput.ts, per_run) compares all four columns by equality, so the order is free.
     - recordCiRuns: read the stored rows of these run ids first and insert only runs that are new or differ in a column. No WHERE on the DO UPDATE instead: Postgres still locks each row, which dirties the same pages.
   acceptance: |-
     - pg_stat_statements, two readings a day apart: wal_bytes per row of the INSERT INTO factory.test_results from 5,900 to under 1,500; calls of INSERT INTO factory.ci_runs from about 242,000 to under 5,000 a day.
     - EXPLAIN of the flake query of the throughput read uses the new index, and its mean time is no worse.
     - Test: a second pass over the same runs writes nothing; a changed conclusion, a new attempt and a workflow_file that was null are written.
-    - The ship note names the build time of the index: writes of step costs wait for it during the boot.
+    - The ship note names the build time and size of the index, that it was valid before the merge, and that the deploy's migration dry check passed without building it.
   decided: |-
     - Reorder first, since it is one migration; keeping passes in another form is row sw-10x-sf-pass-lists: the sweep's.
     - The factor of 5 to 7 is an estimate from the page images, not measured.

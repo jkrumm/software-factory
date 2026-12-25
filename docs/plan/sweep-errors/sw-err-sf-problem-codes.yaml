@@ -22,9 +22,10 @@ facts:
     - Work repos leave the throughput packets (isWork, domains/planning/signals.ts:39) and the CI ledger. For the ledger filter on project.work === true only, never isWork: it also drops own projects with default settings. projectBudgets carries the flags; its other callers still see every project.
     - The claim stall is said only when two passes, one retry interval (6 minutes) apart, find the same one.
     - findMainCheckout asks throwIfStopping() before it reports a failed git read.
-    - Desk, errand and shift states that wait for the owner's machine or a lead are warnings.
+    - Desk, errand and shift states that wait for the owner's machine or a lead are warnings. A push that failed for another reason, and a shift that waits because its member's session could not be started (team-shifts.ts, pass()), stay errors.
+    - Where a summary joins problems into text (desk.ts:269, reviews.ts:99, the planning pass), it still prints their words.
   acceptance: |-
-    One test a point. Query on ClickStack: software-factory error logs "loops.problem", 439 in 14 days today, by code after; the ship names the count of the day after the deploy. No request for the five work repos in a day of github intake.
+    One test a point; for the ledger: a project with work: true is not in the list it reads, one with default settings and one own project are. Query on ClickStack: software-factory error logs "loops.problem", 439 in 14 days today, by code after; the ship names the query, and the count of the day after the deploy is no condition of the ship. The local log has no "ci ledger <repo>: github 404" line for a work repo after the restart of the deploy; today each of the five has one after every start.
   decided: |-
     The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
   not: |-
