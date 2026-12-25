@@ -1,4 +1,5 @@
 import { LOST_CAUSES, type LostCause, type SpanKind } from '@software-factory/contract'
+import { GITHUB_SAMPLE_EVERY_MS } from '../../kernel/github-cadence.ts'
 
 /**
  * Which minutes of a change were for nothing (plan row `ov-ship-lost`), and where each minute of it went. Pure: the spans of
@@ -119,23 +120,21 @@ function knownRedRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
   )
 }
 
-/** The budget is sampled every few minutes: a reading can say the reads ran out this long after they did, and a poll can come this long after the reset. */
-const SAMPLE_MS = 5 * 60_000
-
 /**
  * From a green CI to the next act (a turn or a place in the merge line), where the reads were used up when it went green.
- * It ends with that window: reads that run out later, or an act that never came, are no time lost to them.
+ * It ends with that window: reads that run out later, or an act that never came, are no time lost to them. A reading can
+ * say the reads ran out up to a sample after they did, and a poll can come that long after the reset.
  */
 function noAnswerRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
   return facts.greens.flatMap((green): Range[] => {
     const at = green.getTime()
-    const out = facts.exhausted.filter((e) => e.from.getTime() - SAMPLE_MS <= at && e.to.getTime() > at)
+    const out = facts.exhausted.filter((e) => e.from.getTime() - GITHUB_SAMPLE_EVERY_MS <= at && e.to.getTime() > at)
     const acts = [
       nextAct(spans, at, facts.now),
       ...spans.filter((s) => s.kind === 'merge_line' && s.from.getTime() >= at).map((s) => s.from.getTime()),
     ].filter((act) => act !== null)
     if (out.length === 0 || acts.length === 0) return []
-    const end = Math.min(...acts, Math.max(...out.map((e) => e.to.getTime())) + SAMPLE_MS)
+    const end = Math.min(...acts, Math.max(...out.map((e) => e.to.getTime())) + GITHUB_SAMPLE_EVERY_MS)
     return end > at ? [[at, end]] : []
   })
 }

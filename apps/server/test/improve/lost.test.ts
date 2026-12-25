@@ -89,6 +89,9 @@ describe('lostOf', () => {
     const turn = [span('agent', '12:45:00', '12:50:00')]
     expect(lostOf(turn, facts({ greens: green, exhausted: later }))).toEqual([])
     expect(lostOf([], facts({ greens: green, exhausted: [{ from: t('11:59:00'), to: t('12:10:00') }] }))).toEqual([])
+    // a reading three minutes after the green still counts, up to the next act
+    const late = [{ from: t('12:03:00'), to: t('13:00:00') }]
+    expect(lostSeconds(lostOf(turn, facts({ greens: green, exhausted: late })))).toEqual({ no_answer: 45 * 60 })
   })
 
   test('a turn open when the red came heard of it at once', () => {
