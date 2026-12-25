@@ -1133,6 +1133,13 @@ describe('an Errand that needs only his yes', () => {
       ok: false,
       error: { kind: 'machine_refused', detail: expect.stringContaining('Quote the whole remote part') },
     })
+    // the same for a second part hidden behind a comment
+    const hidden = "ssh mini make x # it's gone\necho SECOND # that's it"
+    await db.sql`UPDATE factory.errands SET command = ${hidden} WHERE id = ${raised.errand.id}`
+    expect(await approveErrand(deps, { errandId: raised.errand.id })).toMatchObject({
+      ok: false,
+      error: { kind: 'machine_refused' },
+    })
     expect(ran).toEqual([])
 
     const before = await db.sql`SELECT count(*)::int AS n FROM factory.errands`

@@ -78,17 +78,28 @@ const SSH_MINI = /^\s*ssh\s+(?:-\S+\s+(?:\S+\s+)?)*mini\s+([\s\S]+)$/
 /** Everything after the host of a command addressed to the mini, a line break right after it included. */
 const AFTER_MINI = /^\s*ssh\s+(?:-\S+\s+(?:\S+\s+)?)*mini(?![\w.-])([\s\S]*)$/
 
-/** What the shell takes as text: an escaped character, a single-quoted and a double-quoted string. */
-const SHELL_TEXT = /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g
+/**
+ * What the shell takes as text: an escaped character, a single-quoted and a double-quoted string. Also matched, to be
+ * refused rather than read (`unreadable`): a `#` that may open a comment, and `$'`.
+ */
+const SHELL_TEXT = /\\[\s\S]|(?<=[\s()`])#|\$'|'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g
 
 /**
- * A command addressed to the mini with an unquoted `; & | < >` or line break after the host. The shell that reads the line
+ * Quoting this file does not follow: a comment or `$'…'` can hold a quote that opens nothing, and a substitution inside
+ * double quotes has quotes and comments of its own.
+ */
+const unreadable = (text: string): boolean =>
+  text === '#' || text === "$'" || (text.startsWith('"') && /\$\(|`/.test(text.replace(/\\[\s\S]/g, '')))
+
+/**
+ * A command addressed to the mini with an unquoted `; & | < >` or line break after the host, or with quoting that
+ * cannot be read for one (`unreadable`). The shell that reads the line
  * splits it there: what follows does not run as part of the ssh, and the exit code reported may be the other part's. So the
  * line the owner read is not what would run.
  */
 export function splitsMiniLine(command: string): boolean {
   const after = AFTER_MINI.exec(command.trim())?.[1]
-  return after !== undefined && /[;&|<>\n\r]/.test(after.replace(SHELL_TEXT, ''))
+  return after !== undefined && /[;&|<>\n\r]/.test(after.replace(SHELL_TEXT, (text) => (unreadable(text) ? ';' : '')))
 }
 
 /** A split line (`splitsMiniLine`) whose command names no secret. The words around a command never excuse the split. */
