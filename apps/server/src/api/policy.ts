@@ -181,6 +181,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/issues/:id/spans', SHARED),
   // the now read: the Console, the owner's agents and the leads; the read token has the pulse
   rule('GET', '/v1/now', SHARED),
+  // every agent at work: titles and plans, which the read token gets from the read models alone
+  rule('GET', '/v1/at-work', SHARED),
   rule('GET', '/v1/artifact-collections', SHARED),
   rule('GET', '/v1/artifact-collections/:id', SHARED),
   // by id only, and the handler answers the read token with an artifact outside the work repos (a Decision aside), 404 for any other

@@ -906,6 +906,7 @@ async function serve(booted: Booted): Promise<void> {
     readModels: {
       sql,
       mergeLine: mergeWindow,
+      mergeStandings: mergeWindow,
       dataDir,
       archiveDir: leadSettings.archiveDir,
       epoch,
