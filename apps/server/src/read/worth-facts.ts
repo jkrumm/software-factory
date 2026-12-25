@@ -16,7 +16,12 @@ import { loadProjects } from './project-page.ts'
 
 const DAY_MS = 86_400_000
 
-const Live = z.object({ repo: z.string(), behind: z.number().int().nullable(), waiting_since: z.date().nullable() })
+const Live = z.object({
+  repo: z.string(),
+  ref: z.string().nullable(),
+  behind: z.number().int().nullable(),
+  waiting_since: z.date().nullable(),
+})
 const Paused = z.object({ project: z.string(), set_at: z.date() })
 const Since = z.object({ repo: z.string(), closed_at: z.date() })
 
@@ -48,11 +53,21 @@ export async function readWorthFacts(
     return name === null ? null : products.productOf(name)
   }
 
-  const live = ((await sql`SELECT repo, behind, waiting_since FROM factory.product_live`) as unknown[]).flatMap(
+  const live = ((await sql`SELECT repo, ref, behind, waiting_since FROM factory.product_live`) as unknown[]).flatMap(
     (raw) => {
       const row = Live.parse(raw)
       const product = productOf(row.repo)
-      return product === null ? [] : [{ product, repo: row.repo, behind: row.behind, waitingSince: row.waiting_since }]
+      return product === null
+        ? []
+        : [
+            {
+              product,
+              repo: row.repo,
+              behind: row.behind,
+              waitingSince: row.waiting_since,
+              unread: row.behind === null && row.ref !== null,
+            },
+          ]
     },
   )
 

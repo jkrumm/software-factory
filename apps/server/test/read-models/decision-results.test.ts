@@ -74,6 +74,15 @@ beforeAll(async () => {
   await row('app', 'measured', 'base', { title: 'Old build', issue: 6 })
   await row('app', 'measured', 'overdue', read([{ row: 'base', days: 28 }]))
   await row('app', 'measured', 'waiting', read([{ row: 'nothing-yet', days: 1 }]))
+  // the key was filed for another row whose Issue has closed: that Issue's figures are not this row's
+  await closed('issue_7', 'app', '2026-12-09', figure('missed'))
+  await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+    VALUES ('ev_other', 'issue_7', 'key_other', 'filed', ${{ repo: 'app', title: 'Something else' }}, 'owner',
+      ${at('2026-12-01')}, 'applied', 100, 'filed')`
+  await db.sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at, plan)
+    VALUES ('app', 'reused', 'issue_7', ${at('2026-12-01')}, 'measured')`
+  await row('app', 'measured', 'reused', read(undefined))
+  await db.sql`UPDATE factory.plan_rows SET facts = ${{ why: 'another matter' }} WHERE key = 'reused'`
   await row('app', 'silent', 'only-build', { title: 'Build' })
   await row('work-app', 'secret', 'read', read(undefined))
 })
@@ -98,6 +107,7 @@ test('met, missed, unclear, due, overdue, waiting; no figure named; a work repo 
     due: ['due', '2026-12-27', undefined],
     overdue: ['never_read', '2026-11-29', undefined],
     waiting: ['waiting', null, undefined],
+    reused: ['waiting', null, undefined],
   })
   expect(noFigureNamed).toEqual({ count: 1, plans: ['app/silent'] })
 })

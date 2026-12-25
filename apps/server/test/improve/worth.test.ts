@@ -19,6 +19,7 @@ const repo = (behind: number | null, days: number, name = 'app') => ({
   repo: name,
   behind,
   waitingSince: ago(days),
+  unread: false,
 })
 
 describe('each rule, just under and over its mark', () => {
@@ -111,11 +112,17 @@ describe('how an insight lives', () => {
     const at = (figure: number) => new Map([[keyOf(standing), figure]])
     expect(planInsights(twice, [], at(5)).open).toHaveLength(0)
     expect(planInsights(twice, [], at(4)).open).toHaveLength(1)
+    // a share cannot be half as bad again past two thirds: all of them brings it back
+    const rest = { product: 'q', due: 100, followed: 10 }
+    const all = found({ redone: [{ product: 'p', due: 30, followed: 30 }, rest] })
+    expect(planInsights(all, [], new Map([[keyOf({ rule: 'redone', product: 'p' }), 0.83]])).open).toHaveLength(1)
   })
 
   test('a product whose live state cannot be read keeps its insight', () => {
     const live: StandingInsight = { id: 2, rule: 'not-live', product: 'p', figure: 60, done: null }
-    const unread = found({ live: [repo(null, 1)] })
+    const unread = found({ live: [{ ...repo(null, 1), unread: true }] })
     expect(planInsights(unread, [live], none).end).toEqual([])
+    // a repo with no ship ever seen live is not known for good: it holds nothing open
+    expect(planInsights(found({ live: [repo(null, 1)] }), [live], none).end).toEqual([{ id: 2, how: 'no longer true' }])
   })
 })

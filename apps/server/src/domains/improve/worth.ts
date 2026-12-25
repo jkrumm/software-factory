@@ -20,8 +20,8 @@ const FINDER_FINDINGS = 20
 const DISMISSED_AGAIN = 1.5
 
 export interface WorthFacts {
-  /** one repo of a product: the shipped changes its users do not have and when the oldest shipped; `behind` null: not known */
-  live: readonly { product: string; repo: string; behind: number | null; waitingSince: Date | null }[]
+  /** one repo of a product: the shipped changes its users do not have and when the oldest shipped; `behind` null: not known; `unread`: its public ref could not be read this time */
+  live: readonly { product: string; repo: string; behind: number | null; waitingSince: Date | null; unread: boolean }[]
   /** one paused product: the changes shipped since the pause, security fixes aside */
   paused: readonly { product: string; since: Date; changed: number }[]
   /** one measurement of a plan with a decision that is missed, or past its date with no figure */
@@ -77,7 +77,7 @@ function notLive(facts: WorthFacts, now: Date, next: string): Findings {
     const oldest = waiting.flatMap((repo) => repo.waitingSince?.getTime() ?? []).toSorted((a, b) => a - b)[0]
     const stale = oldest !== undefined && now.getTime() - oldest >= NOT_LIVE_DAYS * DAY_MS
     if (total < NOT_LIVE_CHANGES && !stale) {
-      if (repos.some((repo) => repo.behind === null)) unknown.push({ rule: 'not-live', product })
+      if (repos.some((repo) => repo.unread)) unknown.push({ rule: 'not-live', product })
       continue
     }
     candidates.push({
@@ -256,6 +256,10 @@ export interface InsightPlan {
   end: { id: number; how: InsightEnd }[]
 }
 
+/** The figure that brings a dismissed insight back. A share ends at 1, so it needs no more than all of them. */
+const againAt = ({ unit }: Candidate, dismissed: number): number =>
+  unit === 'share' && dismissed < 1 ? Math.min(dismissed * DISMISSED_AGAIN, 1) : dismissed * DISMISSED_AGAIN
+
 /**
  * What one pass writes: `standing` is the open insights, `dismissed` the figure at which each rule and product was last
  * called not useful (absent: never, or its newest ended insight ended otherwise).
@@ -275,7 +279,7 @@ export function planInsights(
     if (before) plan.still.push({ id: before.id, candidate })
     else {
       const at = dismissed.get(key)
-      if (at === undefined || candidate.figure >= at * DISMISSED_AGAIN) plan.open.push(candidate)
+      if (at === undefined || candidate.figure >= againAt(candidate, at)) plan.open.push(candidate)
     }
   }
   for (const one of found.unknown) seen.add(keyOf(one))

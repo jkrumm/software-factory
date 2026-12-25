@@ -8,12 +8,13 @@ import {
   notBeforeMs,
   type DecisionMeasure,
 } from '@software-factory/contract'
-import { isReadRow, type FolderRow } from '@software-factory/contract/plan-folder'
+import { isReadRow, servedFolderRows, type FolderRow } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { plain } from './words.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
+import { reusedRows } from './chain.ts'
 import { readFolderRows } from './plan-rows.ts'
 
 const DAY_MS = 86_400_000
@@ -101,6 +102,11 @@ export async function readDecisionResults(
       return [`${row.project}:${row.row_key}`, row.issue_id] as const
     }),
   )
+  // a key filed for another row that has closed is no Issue of this one (the chain's rule)
+  const served = [...folder].flatMap(([project, stored]) =>
+    servedFolderRows(stored, new Set()).map(({ row }) => ({ project, row })),
+  )
+  for (const ref of await reusedRows(sql, served, filed)) filed.delete(ref as `${string}:${string}`)
   const rows: Row[] = [...folder].flatMap(([project, stored]) =>
     stored.flatMap((one) => {
       const head = Head.safeParse(one.head)
