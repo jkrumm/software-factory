@@ -321,7 +321,9 @@ export function readJudgments(
     const judges = []
     for (const judge of LEDGER_JUDGES) {
       const rows = (await answersOf(tx, judge, span)).map(({ repo, checked, ...row }) => {
-        if (options.redact && isWorkRepo(repo, open)) return { ...row, subject: REDACTED_SUMMARY, answer: '' }
+        // a case with no repo may be about a work repo
+        if (options.redact && (repo === null || isWorkRepo(repo, open)))
+          return { ...row, subject: REDACTED_SUMMARY, answer: '' }
         return checked ? { ...row, checked } : row
       })
       judges.push(foldAnswers(judge, rows, options.newest))

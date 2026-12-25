@@ -28,7 +28,9 @@ import { readRetroSettings } from './retro-settings.ts'
 import { readWaste } from './retro-waste.ts'
 import { readTaste } from './retro-taste.ts'
 import { readWorkers } from './retro-workers.ts'
-import { loadOpenProjects } from './work.ts'
+import { isWorkRepo, loadOpenProjects, type OpenProject, REDACTED_REPO } from './work.ts'
+import { redactKpis } from './kpis-redact.ts'
+import { redactCapacityLoop, redactThroughput } from './throughput-redact.ts'
 import { REGRESSION_CAUSES, regressionCause } from './kpis-flow.ts'
 import { windowOf } from './stats.ts'
 import { boundedRead } from './bounded.ts'
@@ -271,10 +273,18 @@ const THROUGHPUT_MAX_HOURS = 336
 /** The throughput figures of the retro's window (capped at 14 days): the host's classes, pressure and swap, the lead split, the scorecard, the improvements. */
 async function throughputOf(
   sql: SQL,
-  options: { now: Date; days: number; epoch: Date | null; queue: QueueReasons | null },
+  options: {
+    now: Date
+    days: number
+    epoch: Date | null
+    queue: QueueReasons | null
+    /** the open projects when the read is redacted: the names of work repos and tenants go */
+    open: readonly OpenProject[] | null
+  },
 ): Promise<RetroThroughput> {
   const hours = Math.min(THROUGHPUT_MAX_HOURS, options.days * 24)
-  const model = await readThroughput(sql, { now: options.now, hours, epoch: options.epoch, queue: options.queue })
+  const read = await readThroughput(sql, { now: options.now, hours, epoch: options.epoch, queue: options.queue })
+  const model = options.open ? redactThroughput(read, options.open) : read
   const { minutes, signals, byCause } = model.host
   const { issues: _issues, ...lead } = model.lead
   return {
@@ -379,7 +389,7 @@ export async function toolErrorsOf(sql: SQL, w: Window): Promise<RetroToolErrors
  * What the weekly retro reads from the database over the last `days` days: the KPI table (with its history, so the window
  * before is in it), the friction counts, the lead sessions with their transcript paths (the CLI reads those), samples of
  * the Issues worth reading, the owner's caps that bound, the ledger of the earlier retro signals and the owner's taste (his verdict notes and annotations). `redact` (the read token) drops transcript paths
- * and the words of the samples: a work repository's words never leave it.
+ * and the words of the samples: a work repository's words and name never leave it.
  */
 export async function readRetro(
   sql: SQL,
@@ -419,6 +429,7 @@ export async function readRetro(
         epoch: options.epoch ?? null,
       })
     : null
+  const open = options.redact ? await loadOpenProjects(sql) : null
   const model: RetroModel = {
     at: now.toISOString(),
     days,
@@ -439,17 +450,34 @@ export async function readRetro(
     capacity,
     build,
     toolErrors: await toolErrorsOf(sql, w),
-    throughput: await throughputOf(sql, { now, days, epoch: options.epoch ?? null, queue: options.queue ?? null }),
+    throughput: await throughputOf(sql, {
+      now,
+      days,
+      epoch: options.epoch ?? null,
+      queue: options.queue ?? null,
+      open,
+    }),
     settings: await readRetroSettings(sql, w, options.epoch ?? null),
     ...(await readWaste(sql, options.epoch && options.epoch > w.from ? { from: options.epoch, to: w.to } : w)),
     workers: await readWorkers(sql, { now, epoch: options.epoch ?? null, ...(options.redact ? { redact: true } : {}) }),
     workersMinAnswers: THRESHOLDS.judges.minAnswers,
     workersDays: THRESHOLDS.judges.windowDays,
   }
-  if (!options.redact) return model
+  if (!open) return model
+  const named = (repo: string): boolean => !isWorkRepo(repo, open)
+  const repoOf = <T extends { repo: string }>(row: T): T => (named(row.repo) ? row : { ...row, repo: REDACTED_REPO })
   const bare = (list: RetroSample[]): RetroSample[] => list.map((s) => ({ ...s, why: '' }))
   return {
     ...model,
+    kpis: redactKpis(model.kpis, open),
+    capacity: model.capacity && { ...model.capacity, loop: redactCapacityLoop(model.capacity.loop, open) },
+    settings: model.settings.filter((row) => named(row.project)),
+    drain: { ...model.drain, repos: model.drain.repos.filter(named) },
+    build: {
+      ...model.build,
+      repos: model.build.repos.filter((row) => named(row.repo)),
+      unreadable: model.build.unreadable.filter((row) => named(row.repo)),
+    },
     sessions: sessions.map((s) => ({ ...s, transcriptPath: null })),
     checkouts: [],
     samples: {
@@ -461,10 +489,10 @@ export async function readRetro(
     },
     ledger: model.ledger.map((e) => ({ ...e, title: '' })),
     taste: {
-      verdicts: model.taste.verdicts.map((v) => ({ ...v, title: '', note: null })),
-      decisions: model.taste.decisions.map((d) => ({ ...d, question: '', recommendation: '', answer: '' })),
+      verdicts: model.taste.verdicts.map((v) => ({ ...repoOf(v), title: '', note: null })),
+      decisions: model.taste.decisions.map((d) => ({ ...repoOf(d), question: '', recommendation: '', answer: '' })),
       annotations: model.taste.annotations.map((a) => ({
-        ...a,
+        ...repoOf(a),
         title: '',
         quote: '',
         comment: '',

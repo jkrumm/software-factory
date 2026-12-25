@@ -86,6 +86,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
       command: hide ? null : item.command,
       sourceLink: hide ? null : item.sourceLink,
       tried: hide ? null : item.tried,
+      unrouted: hide ? null : item.unrouted,
       redacted: hide,
     }
   })
@@ -565,7 +566,8 @@ export async function readNeeds(
         joined: 0,
         joinedIssues: [],
         wait: null,
-        work: isWorkRepo(row.repo, open),
+        // a signal with no repo yet may be about a work repo, as a request with none
+        work: row.repo === null || isWorkRepo(row.repo, open),
       }
     }),
     ...longWaits.map((wait): Unseated => ({

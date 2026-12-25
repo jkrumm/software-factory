@@ -163,7 +163,7 @@ function needLine(item: NeedItem, repos: Repos): string {
     item.joined > 0 ? `joined ${item.joined}: ${item.joinedIssues.join(', ')}` : null,
     item.tried ? `tried: ${oneLine(item.tried)}` : null,
   ].filter(Boolean)
-  // a quarantined signal with no repo is not marked redacted, yet may be about a work repo
+  // words only for an item of an open repo: one with no repo may be about a work repo
   const words = !item.redacted && repos.open(item.repo)
   return `${parts}, ${facts.join('; ')}${words ? `: ${oneLine(item.title)}` : ''}`
 }
