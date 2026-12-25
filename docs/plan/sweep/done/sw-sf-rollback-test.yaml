@@ -1,6 +1,8 @@
 title: "A failed deploy's own way back has a test"
 kind: chore
 prio: 20
+issue: 10782
+outcome: done
 facts:
   why: |-
     When a new release does not become healthy, deploy.sh stops it and starts the last one (roll_back, scripts/deploy.sh:380). No test in the repo runs that function or prune_releases, although dozens of deploys a day rely on them and roll_back has been fixed twice (1ce7c5d92, 77133303b).
