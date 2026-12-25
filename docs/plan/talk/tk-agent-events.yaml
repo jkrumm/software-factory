@@ -4,6 +4,7 @@ prio: 52
 seat: { tier: opus, effort: medium, why: "Seat: opus because about 90,000 events a day must be folded without ever holding an agent back or losing the order" }
 after:
   - sg-hook-trial
+  - sg-hook-live
 facts:
   why: |-
     In one real session of 25 December the terminal showed a spinner for 10 of 16 minutes and a flood of 30 edits in one second; the agent's own three sentences told the story. Claude Code hands out each sentence and each act. The trial sg-hook-trial says by which way.
@@ -11,13 +12,7 @@ facts:
     apps/server/src/adapters/programs/claude-code.ts (settings of leads and chats), new apps/server/src/api/session-events.ts, new apps/server/src/domains/leads/story.ts, new apps/server/src/app/session-events.ts, a migration (factory.session_story), new apps/server/src/adapters/postgres/story-store.ts, apps/server/src/api/read.ts (`/sessions/:id`, 164), apps/server/src/api/policy.ts, packages/contract/src/leads.ts, new apps/server/test/leads/story.test.ts.
     Read first: the Report of sg-hook-trial (`factory plan show software-factory/see-ground` names its Issue).
   change: |-
-    - The way in follows the trial's result:
-    | Result | This row builds |
-    |-|-|
-    | A met every mark | HTTP hooks to a loopback route, timeout 1 s |
-    | B met them | the command hook that appends to a file; the server reads the file each second |
-    | neither | sentences and acts read from the end of the transcript, once a second while somebody looks and once a minute else; an entry it cannot read is skipped and counted |
-    - It is keyed by the session's terminal name, so leads have it at once and the sessions of chats (`thread-<number>`) by the same settings.
+    - The way in is the one of sg-hook-live: a background command appends each event to the session's own file (the trial, Issue 11450, refused HTTP hooks: a receiver that hangs held the agent for a second on every call). Build no second way. Give the sessions of chats (`thread-<number>`) the same hooks, and read the files here once a second while somebody looks, else once a minute, from the last byte read.
     - Whatever the way: a receiver that is slow or gone costs the agent nothing; an event is never asked for again.
     - story.ts, pure, folds events in memory into entries: a sentence of the agent (whole, at most 2,000 characters); a stretch of work of one kind (reading, changing, checking, reviewing, landing) with from, to, count and the files or commands behind it, at most 40 names; a helper with start, end and its title; a compaction. The kind comes from tool and command (a test slot, `agw review`, `factory land`), else reading or changing.
     - One row is stored for a sentence and one for a finished stretch, never one a call. Stories of building agents are kept 30 days after the Issue closed, those of a chat 90.
@@ -28,6 +23,6 @@ facts:
     - After the deploy over one day: rows stored, events received, the load of the route, and the median time an event adds to an agent (at most 20 ms). In the ship note.
   decided: |-
     Stored are sentences and stretches, never the output of a tool. This plan's.
-    Where neither way works the transcript is read, tolerantly: the no-go of the first plan is dropped, since a terminal picture answers nothing. This plan's.
+    sg-hook-live keeps its file out of the database and drops it with the session. This row stores the folded sentences and stretches all the same, because the page of an agent is also read afterwards. This plan's.
   not: |-
     Drawing it: tk-side-agents. The life of a change with its waits: sg-spans.
