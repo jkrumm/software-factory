@@ -31,10 +31,12 @@ describe('linked pictures', () => {
     const content = [
       '![a](https://images.example.com/a.png)',
       '<img alt="b" src="https://images.example.com/b.png?x=1&amp;y=2">',
+      '![r][ref]\n\n[ref]: https://images.example.com/r.png',
       '![c](https://other.example.org/c.png) ![d](http://images.example.com/d.png) <img src="data:image/png;base64,AA">',
     ].join('\n')
     expect(linkedPictures(content, HOSTS)).toEqual([
       'https://images.example.com/a.png',
+      'https://images.example.com/r.png',
       'https://images.example.com/b.png?x=1&y=2',
     ])
   })
@@ -69,6 +71,24 @@ describe('linked pictures', () => {
       expect(await keepPictures(bad.copies, `![a](${link})`)).toEqual(new Set())
       expect(await picturesOf(bad.copies, `![a](${link})`)).toEqual([{ hash: srcHash(link), path: null }])
     }
+  })
+
+  test('a body over 10 MB is left unread past the limit and not held', async () => {
+    let sent = 0
+    const copies = filePictureCopies(`${dir}/big`, HOSTS, async () => {
+      const chunk = new Uint8Array(1024 * 1024)
+      chunk.set(JPEG)
+      return new Response(
+        new ReadableStream({
+          pull(controller) {
+            sent++
+            controller.enqueue(chunk)
+          },
+        }),
+      )
+    })
+    expect(await keepPictures(copies, '![a](https://images.example.com/big.jpg)')).toEqual(new Set())
+    expect(sent).toBeLessThan(15)
   })
 
   test('a hand-over refuses no picture the factory holds', () => {

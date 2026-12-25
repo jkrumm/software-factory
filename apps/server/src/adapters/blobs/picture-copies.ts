@@ -12,6 +12,19 @@ const TIMEOUT_MS = 15_000
 const sha256Of = (content: string | Uint8Array): string => createHash('sha256').update(content).digest('hex')
 const why = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
+/** The body, read chunk by chunk and left as soon as it passes `most` bytes (null); a length header may be absent. */
+async function bytesWithin(response: Response, most: number): Promise<Uint8Array | null> {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of response.body ?? []) {
+    size += chunk.length
+    // leaving the loop cancels the body
+    if (size > most) return null
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
 /**
  * The copies under `<data dir>/pictures`: each picture as `<sha256>.<type>`, and `by-src/<sha256 of its address>` naming
  * it. Nothing sweeps them. `keep` follows no redirect, so a listed host cannot send the server elsewhere.
@@ -45,11 +58,8 @@ export function filePictureCopies(
         if (have) return ok(have)
         const response = await fetching(src, { redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) })
         if (!response.ok) return err(portError('refused', `the picture answered ${response.status}`))
-        if (Number(response.headers.get('content-length')) > MAX_BYTES) {
-          return err(portError('refused', 'the picture is over 10 MB'))
-        }
-        const bytes = new Uint8Array(await response.arrayBuffer())
-        if (bytes.length > MAX_BYTES) return err(portError('refused', 'the picture is over 10 MB'))
+        const bytes = await bytesWithin(response, MAX_BYTES)
+        if (!bytes) return err(portError('refused', 'the picture is over 10 MB'))
         const type = typeOf(bytes)
         if (!type) return err(portError('refused', 'the picture is no png, jpeg or webp'))
         const name = `${sha256Of(bytes)}.${type}`

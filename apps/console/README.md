@@ -277,7 +277,7 @@ Markdown is rendered with `basalt-ui/content`'s untrusted arm: raw HTML is dropp
 `mailto:`, `tel:` and same-origin addresses. An image loads
 only over `https` from a host the owner lists in `FACTORY_CONSOLE_IMAGE_HOSTS` (comma-separated `host` or `*.domain`, in
 `~/.config/factory/env`, none by default, a restart applies it): the page's CSP is `img-src 'self' data:` plus those
-hosts. Any other image, or one that fails (an expired presigned link), shows a dashed "picture not shown" block with the alt text and the reason; `factory artifact submit` and `revise` refuse such a picture up front (an HTML artifact's `<img>` must be a `data:` URL). A lead links shots from a listed
+hosts. A picture linked from a listed host is copied at hand-over and shown from the copy, so the link's end does not matter; in an HTML artifact the server inlines the copies. Any other image, or one with no copy whose link fails, shows a dashed "picture not shown" block with the alt text and the reason; `factory artifact submit` and `revise` refuse such a picture up front (an HTML artifact's `<img>` is a `data:` URL or a copied picture). A lead links shots from a listed
 host (for a private bucket a presigned URL, `imgcli private <file> --json`; `raw.githubusercontent.com` is not listed) or inlines
 them in an HTML artifact. A blocked image's alt text names the host in its tooltip, and `factory artifact submit --help --full` says so to the lead. HTML runs in
 `<iframe sandbox="allow-scripts" src="/frame.html">`, a separate document: the listener serves `/frame.html` and `/frame/*`

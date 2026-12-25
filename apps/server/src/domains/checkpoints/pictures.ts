@@ -76,6 +76,8 @@ function markdownProblem(src: string, hosts: readonly string[], now: Date): stri
 }
 
 const MD_LINK = /!\[[^\]]*\]\(\s*(<[^>\n]*>|[^\s)]*)/g
+/** A reference definition (`[name]: url`), which a `![alt][name]` image shows. */
+const MD_DEFINITION = /^ {0,3}\[[^\]\n]+\]:[ \t]*(<[^>\n]*>|\S+)/gm
 const IMG_TAG = /<img\b[^>]*>/gi
 
 const listedLink = (src: string, hosts: readonly string[]): boolean => {
@@ -89,8 +91,9 @@ const listedLink = (src: string, hosts: readonly string[]): boolean => {
  */
 export function linkedPictures(content: string, hosts: readonly string[]): string[] {
   const found = new Set<string>()
-  for (const match of content.matchAll(MD_LINK))
+  for (const match of [...content.matchAll(MD_LINK), ...content.matchAll(MD_DEFINITION)]) {
     found.add((match[1] ?? '').replace(/^<|>$/g, '').replaceAll('&amp;', '&'))
+  }
   for (const [tag] of content.matchAll(IMG_TAG)) found.add(attributeOf(tag, 'src')?.trim() ?? '')
   return [...found].filter((src) => listedLink(src, hosts))
 }
