@@ -42,7 +42,7 @@ export interface RowSources {
   resolve: (project: string, key: string) => string | null
 }
 
-/** The served row files of the plans given, each with the Issue it was filed as (null: none): the one reading of a plan's rows. */
+/** The served row files of the plans given, each with the Issue it was filed as (null: none). */
 export const planRowsFiled = (shared: RowSources, plans: readonly string[]) =>
   plans.flatMap((plan) => {
     const [project = '', name = ''] = plan.split('/')
@@ -50,7 +50,7 @@ export const planRowsFiled = (shared: RowSources, plans: readonly string[]) =>
       .filter((row) => row.plan === name && shared.served.has(`${project}:${row.key}`))
       .map((row) => {
         const id = shared.resolve(project, row.key)
-        return { plan, open: row.open, head: row.head, issue: id?.startsWith('issue_') ? id : null }
+        return { plan, key: row.key, open: row.open, head: row.head, issue: id?.startsWith('issue_') ? id : null }
       })
   })
 

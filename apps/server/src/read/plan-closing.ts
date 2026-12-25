@@ -5,11 +5,12 @@ import {
   type PlanClosingCard,
   type PlanVerdict,
 } from '@software-factory/contract'
-import { isReadRow, type FolderRow, type StoredRowFile } from '@software-factory/contract/plan-folder'
+import { isReadRow, type FolderRow } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { projectOf } from '../kernel/project-of.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
+import { planRowsFiled, type RowSources } from './plan-rows.ts'
 import { plain } from './words.ts'
 
 /**
@@ -111,31 +112,22 @@ export async function readPlanClosing(
   input: {
     plans: readonly string[]
     issues: readonly { id: string; plan: string }[]
-    shared: {
-      folderRows: ReadonlyMap<string, readonly StoredRowFile[]>
-      served: ReadonlySet<string>
-      resolve: (project: string, key: string) => string | null
-    }
+    shared: RowSources
     projects: readonly { name: string; repo: string; work: boolean }[]
   },
 ): Promise<Map<string, PlanClosingCard>> {
-  const { shared } = input
   const rowsOf = new Map(
-    input.plans.map((plan): [string, ClosingRow[]] => {
-      const [project = '', name = ''] = plan.split('/')
-      const rows = (shared.folderRows.get(project) ?? [])
-        .filter((row) => row.plan === name && shared.served.has(`${project}:${row.key}`))
-        .map((row): ClosingRow => {
-          const id = shared.resolve(project, row.key)
-          const head = Head.safeParse(row.head)
-          return {
-            title: plain((head.success ? head.data.title : undefined) ?? row.key, 120),
-            measures: isReadRow((row.head ?? undefined) as FolderRow['row'] | undefined),
-            issue: id?.startsWith('issue_') ? id : null,
-          }
-        })
-      return [plan, rows]
-    }),
+    input.plans.map((plan): [string, ClosingRow[]] => [
+      plan,
+      planRowsFiled(input.shared, [plan]).map(({ key, head, issue }): ClosingRow => {
+        const parsed = Head.safeParse(head)
+        return {
+          title: plain((parsed.success ? parsed.data.title : undefined) ?? key, 120),
+          measures: isReadRow((head ?? undefined) as FolderRow['row'] | undefined),
+          issue,
+        }
+      }),
+    ]),
   )
   // the last entry of an Issue wins: a row file's plan comes after the plan the Issue was filed into
   const planOf = new Map(input.issues.map((issue) => [issue.id, issue.plan]))

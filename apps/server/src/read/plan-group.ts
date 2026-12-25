@@ -47,8 +47,10 @@ export async function readGroupCounts(
     shared: RowSources
   },
 ): Promise<Map<string, PlanCounts>> {
-  const rows = planRowsFiled(input.shared, input.plans).map(({ head, ...row }) => ({
-    ...row,
+  const rows = planRowsFiled(input.shared, input.plans).map(({ plan, open, issue, head }) => ({
+    plan,
+    open,
+    issue,
     measures: isReadRow((head ?? undefined) as FolderRow['row'] | undefined),
   }))
   const wanted = new Set(input.plans)
