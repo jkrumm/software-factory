@@ -2,6 +2,8 @@ title: "The Console shows the five states and never calls a dated plan stalled"
 prio: 30
 after:
   - tg-plan-state
+issue: 11396
+outcome: done
 facts:
   why: |-
     "Stalled, no row can start" stood on four plans on 24 December and was false for each. The Plan tab of a project calls the queued rows of a shelved plan "In flight".
