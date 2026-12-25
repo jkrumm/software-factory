@@ -398,6 +398,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread notes <thread>` | a chat's page of notes; --write takes the whole page on stdin |
 | `factory thread pin <thread>` | keep a chat in the rail |
 | `factory thread read <thread>` | mark a chat read up to message n; never moves back |
+| `factory thread retry <thread>` | Try again: the chat's waiting messages get new starts |
 | `factory thread say <thread>` | say a question or news in a chat; a question with --to closes that message |
 | `factory thread send <thread>` | store a message in a chat; the same --id again answers the stored one |
 | `factory thread show <thread>` | a chat, its messages oldest first, each with its state |

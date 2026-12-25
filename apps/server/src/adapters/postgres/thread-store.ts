@@ -89,13 +89,24 @@ function marksOf(rows: unknown[]): ThreadMarks {
   return { thread: row.thread, readN: row.read_n, pinned: row.pinned }
 }
 
+const Stamp = z.union([z.date(), z.string().transform((text) => new Date(text))])
+
 const SessionRow = z.object({
   id: z.coerce.string(),
   address: z.string().nullable(),
+  account: z.string().nullable(),
+  transcript: z.string().nullable(),
   started_at: z.date(),
   last_hook: z.string().nullable(),
   last_hook_at: z.date().nullable(),
   background: z.boolean(),
+  walled_at: z.date().nullable(),
+  screen_seen: z.string().nullable(),
+  screen_at: z.date().nullable(),
+  tries: z.number().int(),
+  typings: z.number().int(),
+  resumes: z.number().int(),
+  resumed_at: z.date().nullable(),
 })
 
 function sessionOf(raw: unknown): ThreadSession {
@@ -103,14 +114,29 @@ function sessionOf(raw: unknown): ThreadSession {
   return {
     id: row.id,
     address: row.address,
+    account: row.account,
+    transcript: row.transcript,
     startedAt: row.started_at,
     lastHook: row.last_hook,
     lastHookAt: row.last_hook_at,
     background: row.background,
+    walledAt: row.walled_at,
+    screenSeen: row.screen_seen,
+    screenAt: row.screen_at,
+    tries: row.tries,
+    typings: row.typings,
+    resumes: row.resumes,
+    resumedAt: row.resumed_at,
   }
 }
 
-const Stamp = z.string().transform((text) => new Date(text))
+const LatestRow = z.object({
+  tries: z.number().int(),
+  started_at: z.date(),
+  end_why: z.string().nullable(),
+  ended_at: z.date().nullable(),
+  account: z.string().nullable(),
+})
 
 const DueRow = z.object({
   thread: z.number().int(),
@@ -291,6 +317,10 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async answered(n, at) {
       await tx`
         UPDATE factory.thread_messages SET answered_at = ${at}, held_why = NULL WHERE n = ${n} AND answered_at IS NULL`
+      // an answer is the sign that the agent works: its counts start over
+      await tx`
+        UPDATE factory.thread_sessions SET typings = 0, resumes = 0
+        WHERE ended_at IS NULL AND thread = (SELECT m.thread FROM factory.thread_messages m WHERE m.n = ${n})`
     },
 
     async read(thread, n) {
@@ -352,8 +382,9 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async due() {
       const rows: unknown[] = await tx`
-        SELECT t.thread, t.product, t.products, s.id, s.address, s.started_at, s.last_hook, s.last_hook_at, s.background,
-          COALESCE(o.open, '[]'::jsonb) AS open
+        SELECT t.thread, t.product, t.products, s.id, s.address, s.account, s.transcript, s.started_at, s.last_hook,
+          s.last_hook_at, s.background, s.walled_at, s.screen_seen, s.screen_at, s.tries, s.typings, s.resumes,
+          s.resumed_at, COALESCE(o.open, '[]'::jsonb) AS open
         FROM factory.threads t
         LEFT JOIN factory.thread_sessions s ON s.thread = t.thread AND s.ended_at IS NULL
         LEFT JOIN LATERAL (
@@ -372,15 +403,71 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows[0] === undefined ? null : sessionOf(rows[0])
     },
 
-    async seat({ thread, key, account, at }) {
+    async seat({ thread, key, account, at, tries }) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.thread_sessions (thread, key, account, started_at)
-        VALUES (${thread}, ${key}, ${account}, ${at}) RETURNING id`
+        INSERT INTO factory.thread_sessions (thread, key, account, started_at, tries)
+        VALUES (${thread}, ${key}, ${account}, ${at}, ${tries}) RETURNING id`
       return SessionRow.pick({ id: true }).parse(rows[0]).id
     },
 
-    async seatAgain(id, { account, at }) {
-      await tx`UPDATE factory.thread_sessions SET account = ${account}, started_at = ${at} WHERE id = ${id}`
+    async seatAgain(id, { account, at, tries }) {
+      await tx`
+        UPDATE factory.thread_sessions SET account = ${account}, started_at = ${at}, tries = ${tries} WHERE id = ${id}`
+    },
+
+    async latest(thread) {
+      const rows: unknown[] = await tx`
+        SELECT tries, started_at, end_why, ended_at, account FROM factory.thread_sessions
+        WHERE thread = ${thread} ORDER BY id DESC LIMIT 1`
+      if (rows[0] === undefined) return null
+      const row = LatestRow.parse(rows[0])
+      return {
+        tries: row.tries,
+        startedAt: row.started_at,
+        endWhy: row.end_why,
+        endedAt: row.ended_at,
+        account: row.account,
+      }
+    },
+
+    async movedAt(thread) {
+      const rows: unknown[] = await tx`
+        SELECT GREATEST(
+          max(stored_at) FILTER (WHERE kind IN ('message', 'marks') AND answered_at IS NULL), max(answered_at)) AS moved
+        FROM factory.thread_messages WHERE thread = ${thread}`
+      return z.object({ moved: z.date().nullable() }).parse(rows[0]).moved
+    },
+
+    async sawScreen(id, { screen, at }) {
+      await tx`UPDATE factory.thread_sessions SET screen_seen = ${screen}, screen_at = ${at} WHERE id = ${id}`
+    },
+
+    async pointed(id, again) {
+      await tx`
+        UPDATE factory.thread_sessions SET typings = CASE WHEN ${again} THEN typings + 1 ELSE 1 END WHERE id = ${id}`
+    },
+
+    async resumed(id, at) {
+      await tx`UPDATE factory.thread_sessions SET resumes = resumes + 1, resumed_at = ${at} WHERE id = ${id}`
+    },
+
+    async retry(thread) {
+      await tx`
+        UPDATE factory.thread_sessions SET tries = 0
+        WHERE id = (SELECT max(id) FROM factory.thread_sessions WHERE thread = ${thread})`
+      await tx`
+        UPDATE factory.thread_messages SET held_why = NULL
+        WHERE thread = ${thread} AND answered_at IS NULL AND held_why IS NOT NULL`
+    },
+
+    async renewals(thread) {
+      const rows: unknown[] = await tx`
+        SELECT s.ended_at AS at, s.end_why AS why, s.account FROM factory.thread_sessions s
+        WHERE s.thread = ${thread} AND s.ended_at IS NOT NULL AND EXISTS (
+          SELECT 1 FROM factory.thread_sessions n
+          WHERE n.thread = s.thread AND n.id > s.id AND n.address IS NOT NULL)
+        ORDER BY s.id`
+      return rows.map((row) => z.object({ at: z.date(), why: z.string(), account: z.string().nullable() }).parse(row))
     },
 
     async startedIn(id, address) {

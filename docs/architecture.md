@@ -371,16 +371,24 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
 
 **Its seat** (`domains/threads/seat.ts`) is a full Claude Code session with every permission and no repo's MCP server, role row `thread`, key `thread-<number>`. It starts in the main checkout of the home product's first repo (the factory's own for a chat over several products), with the charter `config/thread/charter.md` appended to the system prompt, no tool refused and `bashOutputMaxChars` 128000. Its environment adds `FACTORY_THREAD`, `FACTORY_THREAD_REPOS` (every repo of its products) and `FACTORY_THREAD_DIR` (`<data dir>/threads/<number>`, its drafts, kept between sessions). `scripts/charters.ts` holds the charter to 6 KB and every `factory` command it names to the `thread` rows of `api/policy.ts`. Like a team member's it is never resumed, but it may start in a checkout.
 
-**Its runner** (`app/thread-sessions.ts`, the `threads` loop; not composed while `FACTORY_THREADS` is empty) looks every 2 seconds, and at once when a message is stored, at the open chats with an unanswered message or a live session. Whoever wrote the message, it wakes the agent.
+**Its runner** (`app/thread-sessions.ts`, the `threads` loop) looks every 2 seconds, and at once when a message is stored, at the open chats with an unanswered message or a live session. Whoever wrote the message, it wakes the agent.
 
 - **Every decision is read from the tables and the terminal**, so a restart of the server between any two steps loses and doubles nothing. The first pass after a start waits until the hooks' spool was replayed: an answer may lie in it.
-- **Start.** An open message and no live terminal under the key: the session's row is written (`started_at`), then the terminal started on the account a new lead would get, then its address stored. A live terminal found under the key is taken over; a row without an address is used again. A terminal that is gone ends its row with `crash`. No second start within 30 seconds.
+- **Start.** An open message and no live terminal under the key: the session's row is written (`started_at`), then the terminal started on the account a new lead would get, then its address stored. A live terminal found under the key is taken over; a row without an address is used again. A terminal that is gone ends its row with `crash`. No second start within 30 seconds. An agent is never resumed: each is fresh.
 - **Point.** A message this session was not pointed at gets the line `Message <n> waits. Run: factory thread take`, into a running turn too, and never its words. `typed_at` is written after the send; an uncertain send counts as typed.
 - **Again.** Taken or not, a message without an answer is pointed at again once the agent sits at its prompt, has no background work, and 30 seconds passed since the last line or hook.
 - **Draft.** Text in the input box is the owner's: nothing is typed and `held_why` is `draft` until the box is empty. The grey hint of a fresh session and the runner's own line, which an interrupt puts back into the box, are no draft.
 - **Side by side.** A pass leaves out the chats another pass works on, so a slow start holds no other chat. Nothing here resets, cleans or switches the shared checkout.
 
-What it does not do yet: end a quiet session, move off a full account, or give up on a hang (`docs/plan/talk/tk-runner-ends.yaml`).
+**Ending an agent** (`domains/threads/keep.ts`). Every row keeps why it ended (`end_why`), and what the decision needs lies on it too, so a restart starts no count anew.
+
+- `quiet`: nothing open, no background work, no running turn, no hook and no change of the screen (kept as a hash) for 60 minutes; 15 when the last model call read over 200,000 tokens. Text in the input box keeps it.
+- `account`: a `limit_stop` marks the account (`windows.hit`), and a fresh agent starts on another one. With none open the messages wait as `no account until <time>` and go in by themselves then.
+- `hang`: a message open, the agent not at its prompt and no sign for 20 minutes (interrupt, close); or three lines typed without an answer.
+- `crash`: the terminal is gone, or an API error that three `continue`, each after 60 seconds, did not heal.
+- `asked`: the chat went off (its product left the list).
+
+A message gets three starts. After the third it waits as `stuck: <reason>` until a new message, an answer or `factory thread retry <n>` (`POST /v1/threads/:thread/retry`). A read of a chat gives `renewals`: each end that another session followed, with its time, reason and account.
 
 ## API, client, CLI
 

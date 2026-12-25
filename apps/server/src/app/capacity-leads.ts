@@ -4,7 +4,9 @@ import {
   accountOf,
   moveSpent,
   moveWalled,
+  type FreshPick,
   pickFreshAccount,
+  pickNextAccount,
   releaseClaim,
   type ResumeDeps,
   resumeClaim,
@@ -31,9 +33,12 @@ export function capacityForLeads(
   windows: Windows
   /** the account a team member's fresh session starts on (`pickFreshAccount`); null when none is open */
   freshAccount: (except: string | null) => Promise<Result<string | null, PortError>>
+  /** the same pick, with when the first account opens when none is */
+  nextAccount: (except: string | null) => Promise<Result<FreshPick, PortError>>
 } {
   return {
     freshAccount: (except) => pickFreshAccount(deps, except),
+    nextAccount: (except) => pickNextAccount(deps, except),
     seats: {
       seat: async ({ issue, attempt }) => {
         const account = await accountOf(deps, issue, attempt)
