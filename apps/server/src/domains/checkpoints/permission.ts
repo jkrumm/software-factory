@@ -84,9 +84,11 @@ export function refuseUnder(
 ): string | null {
   const again = 'Ask again with `--under none` or with no --under. Nothing was raised.'
   if (word === null) return `${id} is no standing word. ${again}`
-  if (word.kind !== 'answer') return `${id} is a "do it yourself" word of an Errand, not an answer to a Decision. ${again}`
+  if (word.kind !== 'answer')
+    return `${id} is a "do it yourself" word of an Errand, not an answer to a Decision. ${again}`
   if (word.withdrawnAt) return `${id} was taken back on ${saidOn(word.withdrawnAt)}. ${again}`
-  if (word.project !== asked.project) return `${id} is a word of the project ${word.project}, not ${asked.project}. ${again}`
+  if (word.project !== asked.project)
+    return `${id} is a word of the project ${word.project}, not ${asked.project}. ${again}`
   if (word.class !== asked.class) return `${id} covers the class ${word.class}, not ${asked.class}. ${again}`
   return null
 }

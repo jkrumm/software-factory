@@ -53,13 +53,15 @@ const flagHelp = (op: Operation, field: BodyField): string => {
 /** The flags the contract gives a verb, one line each; the flags every verb has are added by each help. */
 function ownFlags(op: Operation): string[] {
   return [
-    ...op.queryParams.filter((name) => !op.args.includes(name)).map((name) => {
-      const bare = op.queryFlags.find((flag) => flag.name === name)
-      if (op.issueParams?.includes(name)) return `--${name} <issue-id>  issue_<n> or a bare <n>`
-      const bound = op.queryBounds?.find((b) => b.name === name)
-      if (bound) return queryBoundHelp(bound)
-      return bare?.boolean ? `--${name} [true|false]` : bare ? `--${name}` : `--${name} <text>`
-    }),
+    ...op.queryParams
+      .filter((name) => !op.args.includes(name))
+      .map((name) => {
+        const bare = op.queryFlags.find((flag) => flag.name === name)
+        if (op.issueParams?.includes(name)) return `--${name} <issue-id>  issue_<n> or a bare <n>`
+        const bound = op.queryBounds?.find((b) => b.name === name)
+        if (bound) return queryBoundHelp(bound)
+        return bare?.boolean ? `--${name} [true|false]` : bare ? `--${name}` : `--${name} <text>`
+      }),
     ...op.bodyFields.filter((field) => !op.args.includes(field.name)).map((field) => flagHelp(op, field)),
     ...(extensionOf(op)?.flags ?? []).map((flag) => `--${flag.name} <text>  repeatable  ${flag.help}`),
   ]

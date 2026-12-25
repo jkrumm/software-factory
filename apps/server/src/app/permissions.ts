@@ -5,9 +5,7 @@ import type { CheckpointDeps, CheckpointResult } from './checkpoints.ts'
 
 /** `factory permission list [project]`: every standing word, the taken back ones too, newest first. */
 export function listPermissions(deps: CheckpointDeps, project?: string): Promise<CheckpointResult<Permission[]>> {
-  return deps.uow.run(async ({ checkpoints }) =>
-    ok(await checkpoints.permissions.list(project ? { project } : {})),
-  )
+  return deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.permissions.list(project ? { project } : {})))
 }
 
 /** `factory permission withdraw <id>`: the word holds no longer. What was done under it stays; a second call changes nothing. */

@@ -108,7 +108,12 @@ async function answered(repo = 'app', patch: Record<string, unknown> = {}) {
   const asked = value(await ask(await workingIssue(repo), patch))
   if (asked.decision === null) throw new Error('expected a Decision')
   return value(
-    await answerDecision(deps, { decisionId: asked.decision.id, answer: 'pino', note: 'Always pino.', fromNowOn: true }),
+    await answerDecision(deps, {
+      decisionId: asked.decision.id,
+      answer: 'pino',
+      note: 'Always pino.',
+      fromNowOn: true,
+    }),
   )
 }
 
@@ -133,7 +138,9 @@ describe('an answer given from now on', () => {
     expect(await stateOf(issue)).toBe('working')
     expect(await offeredOf(await workingIssue(), { class: 'spend' })).toEqual([])
     expect(await offeredOf(await workingIssue('other'))).toEqual([])
-    expect(refusal(await ask(await workingIssue('other'), { under: 'permission_1' }))).toContain('project app, not other')
+    expect(refusal(await ask(await workingIssue('other'), { under: 'permission_1' }))).toContain(
+      'project app, not other',
+    )
     expect(refusal(await ask(await workingIssue(), { class: 'spend', under: 'permission_1' }))).toContain(
       'covers the class direction',
     )

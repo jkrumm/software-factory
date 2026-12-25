@@ -467,7 +467,10 @@ export async function askDecision(
       const refused = refuseUnder(under, word, { project: seen.value.project, class: decisionClass })
       if (refused) return err({ kind: 'invalid', detail: refused })
       if (issue.state === 'closed' || issue.attempt !== input.attempt)
-        return err({ kind: 'invalid', detail: `${input.issueId} has no open attempt ${input.attempt}. Nothing was raised.` })
+        return err({
+          kind: 'invalid',
+          detail: `${input.issueId} has no open attempt ${input.attempt}. Nothing was raised.`,
+        })
     } else if (under === null) {
       const words = await checkpoints.permissions.openAnswers(seen.value.project, decisionClass)
       if (words.length > 0)
@@ -685,7 +688,14 @@ async function giveAnswerWord(
  */
 export function answerDecision(
   deps: CheckpointDeps,
-  input: { decisionId: DecisionId; answer: unknown; note?: string; form?: string; by?: OwnerActor; fromNowOn?: boolean },
+  input: {
+    decisionId: DecisionId
+    answer: unknown
+    note?: string
+    form?: string
+    by?: OwnerActor
+    fromNowOn?: boolean
+  },
 ): Promise<CheckpointResult<Answered>> {
   const text = typeof input.answer === 'string' ? input.answer.trim() : ''
   const note = input.note?.trim() || null
@@ -704,9 +714,7 @@ export function answerDecision(
     if (!outcome.ok) return outcome
     if (outcome.value.status === 'withdrawn') return ok<Answered>({ decision: outcome.value.decision, issue: null })
     const { recorded } = outcome.value
-    const word = input.fromNowOn
-      ? await giveAnswerWord(stores, deps, outcome.value.decision, { text, note, by })
-      : {}
+    const word = input.fromNowOn ? await giveAnswerWord(stores, deps, outcome.value.decision, { text, note, by }) : {}
     return ok<Answered>({
       decision: outcome.value.decision,
       issue: moveOf(recorded.issue, recorded.effects),
@@ -2661,11 +2669,7 @@ async function endHandsWords(
 }
 
 /** Why a raise or request is answered with a standing word of his, or refused under one; null lets it through. */
-function standingRefusal(
-  words: readonly Permission[],
-  under: string | null,
-  tried: string | undefined,
-): string | null {
+function standingRefusal(words: readonly Permission[], under: string | null, tried: string | undefined): string | null {
   const [first] = words
   if (under === null)
     return first ? refuseStanding({ id: first.id, on: saidOn(first.givenAt), words: first.words }) : null

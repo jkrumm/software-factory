@@ -8,8 +8,7 @@ import { anyRepoKeyOf } from './match.ts'
 /** The needs that take a word. A `secret` and an `approval` are his alone: security, never a standing word. */
 const STANDING_NEEDS: readonly string[] = ['hands', 'place']
 
-export const takesStandingWord = (need: string | null): need is string =>
-  need !== null && STANDING_NEEDS.includes(need)
+export const takesStandingWord = (need: string | null): need is string => need !== null && STANDING_NEEDS.includes(need)
 
 interface Matter {
   thing: string | null
@@ -23,9 +22,11 @@ const keyMatter = (matchKey: string | null): string | null =>
 
 /** Every way an Errand can be matched, the first the one a word is stored under: its thing, its `--about` words, its match key. */
 export function mattersOf({ thing, about, matchKey }: Matter): string[] {
-  return [thing === null ? null : `thing:${thing}`, about === null ? null : `about:${about}`, keyMatter(matchKey)].filter(
-    (matter): matter is string => matter !== null,
-  )
+  return [
+    thing === null ? null : `thing:${thing}`,
+    about === null ? null : `about:${about}`,
+    keyMatter(matchKey),
+  ].filter((matter): matter is string => matter !== null)
 }
 
 export function refuseStanding(word: { id: string; on: string; words: string }): string {

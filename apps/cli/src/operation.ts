@@ -397,9 +397,14 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
   const query: Record<string, string> = {}
   for (const name of op.queryParams) {
     const positional = op.args.indexOf(name)
-    if (positional !== -1 && invocation.args[op.pathParams.length + positional] !== undefined && invocation.flags[name] !== undefined)
+    if (
+      positional !== -1 &&
+      invocation.args[op.pathParams.length + positional] !== undefined &&
+      invocation.flags[name] !== undefined
+    )
       throw usage(`${commandOf(op)}: ${name} is the positional [${name}], not a flag too`)
-    const value = invocation.flags[name] ?? (positional === -1 ? undefined : invocation.args[op.pathParams.length + positional])
+    const value =
+      invocation.flags[name] ?? (positional === -1 ? undefined : invocation.args[op.pathParams.length + positional])
     if (typeof value !== 'string') continue
     const bare = op.queryFlags.find((flag) => flag.name === name)
     const bound = op.queryBounds?.find((b) => b.name === name)
