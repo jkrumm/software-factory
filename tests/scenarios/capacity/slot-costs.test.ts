@@ -167,7 +167,7 @@ test('the JUnit a step leaves in FACTORY_JUNIT_DIR is stored with its cost; a st
   expect(result.code).toBe(1)
   const rows = await sql()`
     SELECT t.test_suite_name AS suite, t.test_case_name AS name, t.test_case_result_status AS status, t.duration_ms,
-      t.test_case_file AS file, t.attempts, t.step_cost_id = c.id AS linked
+      t.test_case_file AS file, t.attempts, c.test_results AS stored
     FROM factory.test_results t JOIN factory.step_costs c ON c.id = t.step_cost_id
     WHERE c.name = 'with-junit' ORDER BY t.id`
   expect(
@@ -178,13 +178,13 @@ test('the JUnit a step leaves in FACTORY_JUNIT_DIR is stored with its cost; a st
       Number(r.duration_ms),
       r.file,
       r.attempts,
-      r.linked,
+      r.stored,
     ]),
   ).toEqual([
-    ['a.test.ts', 'ok', 'pass', 500, null, 1, true],
-    ['a.test.ts', 'bad', 'fail', 100, null, 1, true],
-    ['a.test.ts', 'later', 'skip', 0, null, 1, true],
-    ['a.test.ts', 'again', 'flaky', 0, 'a.test.ts', 3, true],
+    ['a.test.ts', 'ok', 'pass', 500, null, 1, 4],
+    ['a.test.ts', 'bad', 'fail', 100, null, 1, 4],
+    ['a.test.ts', 'later', 'skip', 0, null, 1, 4],
+    ['a.test.ts', 'again', 'flaky', 0, 'a.test.ts', 3, 4],
   ])
   await lab.cli(['slot', 'run', '--name', 'no-junit', '--', 'true'], env)
   expect(

@@ -36,9 +36,9 @@ async function run(input: {
   results?: [suite: string, name: string, status: Status][]
 }): Promise<void> {
   const [row] = await sql`
-    INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, vcs_ref_head_revision, dirty, host, disagreed)
+    INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, vcs_ref_head_revision, dirty, host, disagreed, test_results)
     VALUES (${input.at}, 'app check', ${input.repo}, ${input.ms}, ${input.wait ?? 0}, ${input.exit}, ${input.commit ?? null}, ${input.dirty ?? null},
-      ${input.host ?? null}, ${input.disagreed ?? null})
+      ${input.host ?? null}, ${input.disagreed ?? null}, ${input.results?.length ?? 0})
     RETURNING id`
   for (const [suite, name, status] of input.results ?? [])
     await sql`
@@ -181,18 +181,15 @@ describe('readThroughput tests', () => {
     expect(byProject[1]).toMatchObject({ runs: 1, failedRuns: 0, runMinutes: 1.5, testResults: 0, flakeRate: null })
   })
 
-  test('the flake rate is the flaky (test, commit) pairs over the pairs seen in two or more clean runs', async () => {
+  test('a test is flaky with a pass and a fail on one clean commit; no flake rate is read', async () => {
     const [app] = (await read()).tests.byProject
-    // pairs with two runs: (T,c1) flaky, (V,c1) passes, (W,c1) fails, (X,c1) one run only; dirty Z does not count
-    expect(app?.flakyTests).toBe(1)
-    expect(app?.flakeRate).toBeCloseTo(1 / 3, 3)
+    // T is flaky on c1; V passes twice, W fails twice, X has one run only, Z ran on a dirty tree
+    expect(app).toMatchObject({ flakyTests: 1, flakeRate: null })
   })
 
-  test('a window over a day counts the flaky pairs and tests and reads no flake rate', async () => {
-    const [day] = (await read()).tests.byProject
+  test('a window over a day counts the flaky tests', async () => {
     const [week] = (await read(168)).tests.byProject
-    expect(day?.flakeRate).not.toBeNull()
-    expect(week).toMatchObject({ repo: 'app', flakyTests: 1, flakeRate: null })
+    expect(week).toMatchObject({ repo: 'app', flakyTests: 1 })
     expect((await read(168)).tests.flaky.map((row) => row.name)).toEqual(
       (await read()).tests.flaky.map((row) => row.name),
     )
@@ -219,15 +216,15 @@ describe('readThroughput tests', () => {
     const repo = 'retry'
     const seeded = async (at_: Date, results: [file: string, status: Status][]) => {
       const [row] = await sql`
-        INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, vcs_ref_head_revision, dirty)
-        VALUES (${at_}, 'retry check', ${repo}, 1000, 0, 0, 'r1', false) RETURNING id`
+        INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, vcs_ref_head_revision, dirty, test_results)
+        VALUES (${at_}, 'retry check', ${repo}, 1000, 0, 0, 'r1', false, ${results.length}) RETURNING id`
       for (const [path, status] of results)
         await sql`
           INSERT INTO factory.test_results (step_cost_id, at, repo, vcs_ref_head_revision, dirty, test_suite_name,
             test_case_name, test_case_result_status, duration_ms, test_case_file)
           VALUES (${row.id}, ${at_}, ${repo}, 'r1', false, 's', 'N', ${status}, 5, ${path})`
     }
-    // a.ts retried in its first run, passed in the second; b.ts and c.ts passed once: the runner retries, so they count
+    // a.ts retried in its first run, passed in the second; b.ts and c.ts passed once
     await seeded(at('11:40'), [
       ['a.ts', 'flaky'],
       ['b.ts', 'pass'],
@@ -237,8 +234,7 @@ describe('readThroughput tests', () => {
     try {
       const { byProject, flaky } = (await read()).tests
       const project = byProject.find((row) => row.repo === repo)
-      expect(project?.flakyTests).toBe(1)
-      expect(project?.flakeRate).toBeCloseTo(1 / 3, 3)
+      expect(project).toMatchObject({ flakyTests: 1, testResults: 4, flakeRate: null })
       expect(flaky.filter((row) => row.repo === repo)).toEqual([
         {
           repo,

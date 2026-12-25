@@ -111,13 +111,19 @@ const SECONDS = (column: string) =>
  * close to its close.
  *
  * The planner expects one wall where a day has hundreds, so every set joined onto `walls` is MATERIALIZED: without it
- * the set is built again for each wall, and the read outlasts its statement timeout.
+ * the set is built again for each wall, and the read outlasts its statement timeout. The events and hooks are read for the
+ * Issues closed in the window only, the hooks by whole sessions: a turn ends at its session's next event.
  */
 async function readLeadSplits(tx: SQL, from: Date, to: Date) {
+  // a plan kept for any window expects one wall and nests every join: 12 s over 336 hours, where a plan of its own takes under 1 s
+  await tx`SELECT set_config('plan_cache_mode', 'force_custom_plan', true)`
   const rows: unknown[] = await tx`
-    WITH closings AS (
+    WITH closed AS MATERIALIZED (
+      SELECT DISTINCT issue_id FROM factory.issue_events
+      WHERE result = 'applied' AND to_state = 'closed' AND at >= ${from} AND at < ${to}),
+    closings AS (
       SELECT issue_id, at AS closed_at, lag(at) OVER (PARTITION BY issue_id ORDER BY version) AS prev_closed
-      FROM factory.issue_events WHERE result = 'applied' AND to_state = 'closed'),
+      FROM factory.issue_events WHERE result = 'applied' AND to_state = 'closed' AND issue_id IN (SELECT issue_id FROM closed)),
     walls AS (
       SELECT c.issue_id, i.repo, c.closed_at, tstzrange(min(a.started_at), c.closed_at, '[)') AS wall
       FROM closings c
@@ -126,9 +132,9 @@ async function readLeadSplits(tx: SQL, from: Date, to: Date) {
           AND (c.prev_closed IS NULL OR a.started_at > c.prev_closed)
       WHERE c.closed_at >= ${from} AND c.closed_at < ${to}
       GROUP BY c.issue_id, i.repo, c.closed_at),
-    states AS (
+    states AS MATERIALIZED (
       SELECT issue_id, at AS s, lead(at) OVER (PARTITION BY issue_id ORDER BY version) AS e, to_state, wait->>'reason' AS reason
-      FROM factory.issue_events WHERE result = 'applied'),
+      FROM factory.issue_events WHERE result = 'applied' AND issue_id IN (SELECT issue_id FROM closed)),
     owner AS MATERIALIZED (
       SELECT w.issue_id, w.closed_at, range_agg(tstzrange(s.s, greatest(s.s, s.e), '[)') * w.wall) AS mr
       FROM walls w JOIN states s ON s.issue_id = w.issue_id AND s.to_state = 'waiting' AND s.e IS NOT NULL
@@ -173,11 +179,12 @@ async function readLeadSplits(tx: SQL, from: Date, to: Date) {
         JOIN factory.lead_attempts a ON a.issue_id = w.issue_id
         JOIN factory.ci_runs r ON r.repo = w.repo AND r.head_branch = a.branch AND ${tx.unsafe(newestAttempt('r'))}
       GROUP BY w.issue_id, w.closed_at),
-    hook AS (
+    hook AS MATERIALIZED (
       SELECT issue_id, session, kind, at, lead(at) OVER (PARTITION BY session ORDER BY at, seq) AS e
       FROM factory.lead_hook_events
-      WHERE kind IN ('turn_started', 'turn_ended', 'api_error', 'session_ended', 'pane_gone')
-         OR (kind = 'session_started' AND coalesce(payload->>'source', '') <> 'compact')),
+      WHERE session IN (SELECT session FROM factory.lead_hook_events WHERE issue_id IN (SELECT issue_id FROM closed))
+        AND (kind IN ('turn_started', 'turn_ended', 'api_error', 'session_ended', 'pane_gone')
+          OR (kind = 'session_started' AND coalesce(payload->>'source', '') <> 'compact'))),
     turned AS MATERIALIZED (
       SELECT w.issue_id, w.closed_at,
         range_agg(tstzrange(h.at, greatest(h.at, coalesce(h.e, upper(w.wall))), '[)') * w.wall) AS mr
