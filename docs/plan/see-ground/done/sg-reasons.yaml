@@ -1,6 +1,8 @@
 title: "Every reason that holds a change is kept, not only the first"
 seat: { role: lead, moveUp: true }
 prio: 40
+issue: 11455
+outcome: done
 facts:
   why: |-
     Admission stops at the first rule that says no. With a high load that is always the load, so a project whose places are full looks as if only the machine held it. In the night to 25 December every waiting change read "host load".
