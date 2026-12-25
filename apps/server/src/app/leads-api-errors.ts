@@ -372,6 +372,8 @@ async function resumePlans(
     const done = memory.plans.get(name)
     const count = done?.count ?? 0
     if (count >= PLAN_RESUMES_MAX || (done && now - done.at < (at.rules.delaysMs[0] ?? 60_000))) continue
+    // Counted before the send: a pass beside this one reads the memory while the send runs.
+    memory.plans.set(name, { count: count + 1, at: now })
     const sent = await deps.terminals.resumePlan({
       name,
       text: resumeText(OFFLINE_KIND, count + 1, PLAN_RESUMES_MAX),
@@ -379,8 +381,11 @@ async function resumePlans(
     // A send that may have typed (the adapter's "uncertain" timeout) is counted like one that did, so the cap and the minute between
     // hold; a refusal or a failure before it typed anything is not.
     const mayHaveTyped = !sent.ok && sent.error.kind === 'timeout' && sent.error.detail.startsWith('uncertain')
-    if (sent.ok ? sent.value !== 'continued' : !mayHaveTyped) continue
-    memory.plans.set(name, { count: count + 1, at: now })
+    if (sent.ok ? sent.value !== 'continued' : !mayHaveTyped) {
+      if (done) memory.plans.set(name, done)
+      else memory.plans.delete(name)
+      continue
+    }
     return sent.ok ? 1 : 0
   }
   return 0

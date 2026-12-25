@@ -9,6 +9,7 @@ import { postgresCapacityStore } from '../../src/adapters/postgres/capacity-stor
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { readIssues } from '../../src/read/planning.ts'
 import { fileIn, recordIn } from '../../src/app/issues.ts'
+import { LeadGuard } from '../../src/app/lead-guard.ts'
 import type { LeadDeps, LeadsUow } from '../../src/app/leads.ts'
 import type {
   Claims,
@@ -139,10 +140,12 @@ class FakeTerminals implements Terminals {
   }
   async revive(input: StartTerminal & { session: string }) {
     if (this.reviveError) return err(this.reviveError)
+    const running = this.terminals.get(input.key)?.find((t) => t.live && t.agent)
+    if (running) return ok({ ...running, wasRunning: true })
     this.revived.push(input)
     const made = { ...info(`t${this.next++}`), tabName: input.tabName }
     this.terminals.set(input.key, [made])
-    return ok(made)
+    return ok({ ...made, wasRunning: false })
   }
   async close(k: string) {
     this.closed.push(k)
@@ -413,6 +416,7 @@ export async function startWorld(): Promise<World> {
     clock,
     ids: sequentialIds(),
     terminals,
+    guard: new LeadGuard(),
     worktrees,
     branches,
     repos,

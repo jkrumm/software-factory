@@ -27,6 +27,7 @@ import type { MemberName } from '../kernel/events.ts'
 import type { SpoolLine } from '@software-factory/contract/spool'
 import type { IssueWriteError } from './issues.ts'
 import type { IdSource, IssueId } from '../kernel/ids.ts'
+import type { LeadGuard } from './lead-guard.ts'
 import type { DeferStores } from './planning-chain.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
@@ -41,6 +42,8 @@ export interface LeadDeps {
   clock: Clock
   ids: IdSource
   terminals: Terminals
+  /** held by a note, a start over a shell and quiescing: one instance for every pass of the process */
+  guard: LeadGuard
   worktrees: Worktrees
   branches: LeadBranches
   repos: Repos

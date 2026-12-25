@@ -195,6 +195,16 @@ describe('a lead program', () => {
     expect(terminal.labels['factory.program']).toBe('claude-code')
   })
 
+  test('a revive that finds the agent running says so and starts nothing', async () => {
+    const first = await terminals().start(input('lead-11-1', { program: 'stub' }))
+    const again = await terminals().revive({ ...input('lead-11-1', { program: 'stub' }), session: 's-11' })
+    expect(first.ok && again.ok && again.value).toMatchObject({
+      address: first.ok ? first.value.address : '',
+      wasRunning: true,
+    })
+    expect(only('lead-11-1').argv[1]).toBe('go')
+  })
+
   test('findMany looks several keys up in one terminal.list with no label filter, finished terminals included', async () => {
     await withState(statePath, (state) => {
       const at = (address: string, key: string, live: boolean) => {

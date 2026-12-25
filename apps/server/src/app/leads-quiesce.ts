@@ -25,6 +25,22 @@ interface Candidate {
 }
 
 /**
+ * Whether the lead still is as the look found it: the Issue moved nowhere, the mark stands as it stood, and nothing was typed
+ * after the session's last event. A text typed since then started a turn that has not reported yet.
+ */
+async function unchanged(
+  { work, leads }: Pick<Parameters<Parameters<LeadDeps['uow']['run']>[0]>[0], 'work' | 'leads'>,
+  { row, version, view }: Candidate,
+): Promise<boolean> {
+  const loaded = await loadIssue(work, row.issueId)
+  if (loaded?.issue.version !== version) return false
+  const now = await leads.attempt(row.issueId, row.attempt)
+  if (!now || (now.dormantAt === null) !== (row.dormantAt === null)) return false
+  const lastTyped = (await leads.typedAt(row.issueId, row.attempt)).at(-1)
+  return !lastTyped || lastTyped.getTime() <= (view.lastEventAt?.getTime() ?? 0)
+}
+
+/**
  * Quiesces the leads whose Issue waits: a lead that waits for a person, a timer or another Issue needs no process, and a
  * `claude` of 200 to 290 MiB that idles for hours is memory the host counts as used. The factory ends it
  * (`terminals.quiesce`) and keeps the attempt, its worktree and its session id; the wake that ends the wait starts the
@@ -32,7 +48,8 @@ interface Candidate {
  * its tree, no slot in its worktree, a wait that gave its claim up.
  *
  * Marked before it is ended: a pass that dies between the two finds the mark with the process still running and ends it.
- * One step of the lead tick, before the outbox, so a wake never meets a lead half dormant. Returns how many were dormant.
+ * One step of the lead tick, before the outbox. Another pass may wake or tell the same lead meanwhile, so each is ended under
+ * its guard: a lead that is held is skipped, one that changed since the look is left alone. Returns how many were dormant.
  */
 export async function quiesceLeads(deps: LeadDeps): Promise<number> {
   const ports = deps.quiesce
@@ -70,10 +87,15 @@ export async function quiesceLeads(deps: LeadDeps): Promise<number> {
   })
   if (!looked.ok) return 0
 
-  for (const { row, name } of looked.value.unfinished) {
-    // The claim a Decision wait took goes back first: a release that failed at the mark is tried again here.
-    const released = await deps.claims.release({ issue: row.issueId, attempt: row.attempt })
-    if (released.ok) await deps.terminals.quiesce(name)
+  for (const candidate of looked.value.unfinished) {
+    const { row, name } = candidate
+    await deps.guard.tryHold(name, async () => {
+      const same = await deps.uow.run(async (stores) => ok(await unchanged(stores, candidate)))
+      if (!same.ok || !same.value) return
+      // The claim a Decision wait took goes back first: a release that failed at the mark is tried again here.
+      const released = await deps.claims.release({ issue: row.issueId, attempt: row.attempt })
+      if (released.ok) await deps.terminals.quiesce(name)
+    })
   }
   if (looked.value.waiting.length === 0) return 0
 
@@ -84,7 +106,7 @@ export async function quiesceLeads(deps: LeadDeps): Promise<number> {
   const processes = await ports.processes()
   let dormant = 0
   for (const candidate of looked.value.waiting) {
-    const { row, name, view, waitSince, version } = candidate
+    const { row, name, view, waitSince } = candidate
     const verdict = quiesceVerdict({
       now,
       afterMs: ports.afterMs,
@@ -98,20 +120,21 @@ export async function quiesceLeads(deps: LeadDeps): Promise<number> {
       slotCwds: slots.value,
     })
     if (!verdict.quiesce) continue
-    // Marked only while the Issue still waits as it did: a wake since is not interrupted.
-    const marked = await deps.uow.run(async ({ work, leads }) => {
-      const loaded = await loadIssue(work, row.issueId)
-      if (!loaded || loaded.issue.version !== version) return ok(false)
-      await leads.markDormant(row.issueId, row.attempt, deps.clock.now())
-      return ok(true)
+    const slept = await deps.guard.tryHold(name, async () => {
+      // Marked only while the Issue still waits as it did: a wake since is not interrupted.
+      const marked = await deps.uow.run(async (stores) => {
+        if (!(await unchanged(stores, candidate))) return ok(false)
+        await stores.leads.markDormant(row.issueId, row.attempt, deps.clock.now())
+        return ok(true)
+      })
+      if (!marked.ok || !marked.value) return false
+      // A lead a late note woke in its Decision wait took a claim for it: asleep again, it has no place to hold. A failed
+      // release leaves the process running, which the next pass ends after the release (`unfinished`).
+      const released = await deps.claims.release({ issue: row.issueId, attempt: row.attempt })
+      if (!released.ok) return false
+      return (await deps.terminals.quiesce(name)).ok
     })
-    if (!marked.ok || !marked.value) continue
-    // A lead a late note woke in its Decision wait took a claim for it: asleep again, it has no place to hold. A failed
-    // release leaves the process running, which the next pass ends after the release (`unfinished`).
-    const released = await deps.claims.release({ issue: row.issueId, attempt: row.attempt })
-    if (!released.ok) continue
-    const ended = await deps.terminals.quiesce(name)
-    if (ended.ok) dormant++
+    if (slept) dormant++
   }
   return dormant
 }

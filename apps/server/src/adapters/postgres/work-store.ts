@@ -214,13 +214,19 @@ export function postgresWorkStore(tx: SQL): WorkStore {
     async claimEffects({ now, until, limit }) {
       const rows: unknown[] = await tx`
         WITH head AS (
-          SELECT DISTINCT ON (issue_id) key FROM factory.issue_effects
-          WHERE done_at IS NULL AND cancelled_at IS NULL
+          SELECT DISTINCT ON (issue_id) key FROM (
+            SELECT key, issue_id, version, position FROM factory.issue_effects
+            WHERE done_at IS NULL AND cancelled_at IS NULL
+            UNION ALL
+            -- cancelled while its call runs: what the call makes is there only once it ends
+            SELECT key, issue_id, version, position FROM factory.issue_effects
+            WHERE done_at IS NULL AND cancelled_at IS NOT NULL AND claimed_until > ${now}
+          ) standing
           ORDER BY issue_id, version, position
         ),
         due AS (
           SELECT e.key FROM factory.issue_effects e JOIN head USING (key)
-          WHERE (e.not_before IS NULL OR e.not_before <= ${now}) AND (e.claimed_until IS NULL OR e.claimed_until <= ${now})
+          WHERE e.cancelled_at IS NULL AND (e.not_before IS NULL OR e.not_before <= ${now}) AND (e.claimed_until IS NULL OR e.claimed_until <= ${now})
           ORDER BY e.planned_at, e.key
           LIMIT ${limit}
           FOR UPDATE OF e SKIP LOCKED
@@ -264,7 +270,7 @@ export function postgresWorkStore(tx: SQL): WorkStore {
     async releaseDeadClaims() {
       const rows: unknown[] = await tx`
         UPDATE factory.issue_effects SET claimed_until = NULL
-        WHERE claimed_until IS NOT NULL AND done_at IS NULL AND cancelled_at IS NULL
+        WHERE claimed_until IS NOT NULL AND done_at IS NULL
         RETURNING key`
       return rows.length
     },

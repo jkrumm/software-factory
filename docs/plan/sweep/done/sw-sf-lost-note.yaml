@@ -2,6 +2,8 @@ title: "A note to a lead that is being woken is not lost, and a woken lead is no
 kind: bug
 prio: 20
 seat: { tier: opus, effort: medium, why: "Seat: opus because it fixes races between passes in the lead lifecycle" }
+issue: 10780
+outcome: done
 facts:
   why: |-
     Up to four leads passes overlap. Three interleavings give a wrong result (read in the code, none looked up in the records):

@@ -349,6 +349,26 @@ describe('the outbox: claim, commit, call, record', () => {
     expect(value(await release())).toBe(0)
   })
 
+  test('an effect cancelled while its call runs holds finalize back until its claim ends, and is never claimed again', async () => {
+    const id = await newIssue()
+    value(await record(id, 'settled', ev('settled', {}, 'factory')))
+    value(await record(id, 'admitted', ev('admitted', {}, 'factory')))
+    const claim = () => {
+      const now = clock.now()
+      const until = new Date(now.getTime() + 1_000)
+      return uow.run(async ({ work }) => ok(await work.claimEffects({ now, until, limit: 5 })))
+    }
+    expect(value(await claim()).map((effect) => effect.kind)).toEqual(['start_lead'])
+    value(await record(id, 'cancel', ev('cancelled', { reason: 'not now' }, 'owner')))
+    expect(value(await claim())).toEqual([])
+
+    // the process died: boot gives the cancelled claim back too, so finalize need not wait out the lease
+    expect(value(await uow.run(async ({ work }) => ok(await work.releaseDeadClaims())))).toBe(1)
+    expect(value(await claim()).map((effect) => effect.kind)).toEqual(['finalize'])
+    clock.advance(1_000)
+    expect(value(await claim()).map((effect) => effect.kind)).toEqual(['finalize'])
+  })
+
   test('a drain starts no effect and gives the claim back: the next pass runs it at once, not after the lease', async () => {
     await shippedIssue()
     const fake = fakePorts()

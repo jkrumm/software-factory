@@ -218,9 +218,10 @@ export interface Terminals {
   /**
    * Starts a dormant lead's session again, `claude --resume <session>` with the prompt as its first message, under the same
    * key and tab. The model and effort it ran on are read from the finished terminal's argv; `tier` and `effort` are only
-   * for a core that no longer has it. A live agent under the key is the lead already running: nothing is started.
+   * for a core that no longer has it. A live agent under the key is the lead already running: nothing is started, the
+   * prompt reached nobody, and `wasRunning` says so.
    */
-  revive(input: StartTerminal & { session: string }): Promise<Result<TerminalInfo>>
+  revive(input: StartTerminal & { session: string }): Promise<Result<TerminalInfo & { wasRunning: boolean }>>
   /** ends the key's terminals and takes them away; none left is what was asked for */
   close(key: string): Promise<Result<void>>
   /**

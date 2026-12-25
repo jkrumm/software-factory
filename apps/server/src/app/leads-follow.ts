@@ -171,19 +171,22 @@ async function reviveShell(
   const told = movedTo ? await tellMoved(deps, row.account, movedTo, restarted) : ok(restarted)
   if (!told.ok) return
   // A failure is counted by the start itself: the third one, or one a retry cannot fix, takes the lost path.
-  await reviveAndTell(deps, {
-    issue: row.issueId,
-    attempt: row.attempt,
-    name,
-    text: told.value,
-    dormant: {
-      session,
-      branch: row.branch,
-      worktree: row.worktreePath,
-      repoPath: row.repoPath,
-      account: row.account,
-      issue,
-    },
-    ...(movedTo ? { account: movedTo } : {}),
-  })
+  // A lead another pass holds is being told or started there: the next pass looks again.
+  await deps.guard.tryHold(name, () =>
+    reviveAndTell(deps, {
+      issue: row.issueId,
+      attempt: row.attempt,
+      name,
+      text: told.value,
+      dormant: {
+        session,
+        branch: row.branch,
+        worktree: row.worktreePath,
+        repoPath: row.repoPath,
+        account: row.account,
+        issue,
+      },
+      ...(movedTo ? { account: movedTo } : {}),
+    }),
+  )
 }

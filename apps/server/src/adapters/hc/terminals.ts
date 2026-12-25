@@ -288,13 +288,14 @@ export class HcTerminals implements Terminals {
     }
   }
 
-  async revive(input: StartTerminal & { session: string }): Promise<Result<TerminalInfo>> {
+  async revive(input: StartTerminal & { session: string }): Promise<Result<TerminalInfo & { wasRunning: boolean }>> {
     if (input.prompt.startsWith('-')) return err(portError('refused', 'a prompt cannot start with "-"'))
     const budget = this.budget()
     try {
       const outcome = await this.serialized(() => this.findOrRun(input, budget, input.session))
-      if (!outcome.proven) await this.prove(outcome.terminal.address, budget)
-      return ok(this.info(outcome.terminal))
+      // Another's start: there is nothing of this one to prove.
+      if (!outcome.wasRunning && !outcome.proven) await this.prove(outcome.terminal.address, budget)
+      return ok({ ...this.info(outcome.terminal), wasRunning: outcome.wasRunning })
     } catch (error) {
       return err(asPortError(error))
     }
@@ -542,16 +543,16 @@ export class HcTerminals implements Terminals {
     input: StartTerminal,
     budget: Budget,
     resume?: string,
-  ): Promise<{ terminal: Terminal; proven: boolean }> {
+  ): Promise<{ terminal: Terminal; proven: boolean; wasRunning: boolean }> {
     const found = await this.findAll(input.key, budget)
     // A kept terminal whose program was killed lives on as the shell the core put in its place, under the same label: that is no agent.
     const live = found.find((t) => t.state === 'live' && this.isAgent(t))
-    if (live) return { terminal: live, proven: false }
+    if (live) return { terminal: live, proven: false, wasRunning: true }
     // A terminal that did its work and ended ran the prompt: a second run would do the same work twice.
     // A dormant lead's finished terminal did its work too, and is exactly what a resume replaces.
     // A member's session has no prompt to repeat: a finished one is replaced by a fresh session.
     const worked = found.find((t) => t.state === 'finished' && (t.reported || t.status !== null || t.turn >= 1))
-    if (worked && !resume && !input.member) return { terminal: worked, proven: true }
+    if (worked && !resume && !input.member) return { terminal: worked, proven: true, wasRunning: false }
     const program = this.programFor(input, resume ? found : [])
     if (input.member) await this.checkMember(program, input.member, input.cwd)
     const env = await this.environment(program, input)
@@ -587,7 +588,7 @@ export class HcTerminals implements Terminals {
       Terminal,
       budget,
     )
-    return { terminal: created, proven: false }
+    return { terminal: created, proven: false, wasRunning: false }
   }
 
   /**

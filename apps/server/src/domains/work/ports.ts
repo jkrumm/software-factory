@@ -44,12 +44,15 @@ export interface WorkStore {
   /** cancels the Issue's open effects but those of the kinds kept */
   /** cancels the Issue's open effects but the kinds in `keep` and the keys in `spare` (a note planned by the event that cancels the rest) */
   cancelOpenEffects(issueId: IssueId, keep: readonly EffectKind[], at: Date, spare?: readonly Key[]): Promise<void>
-  /** each Issue's oldest open effect that is due and free, held until `until` */
+  /**
+   * each Issue's oldest open effect that is due and free, held until `until`. An effect cancelled while its call runs still
+   * holds its Issue's later ones back until the call is recorded (or its claim lapses), and is never claimed again
+   */
   claimEffects(input: { now: Date; until: Date; limit: number }): Promise<ClaimedEffect[]>
   recordRun(key: Key, run: EffectRun): Promise<void>
   /** gives claimed effects back, unrun and uncounted: the next pass may take them at once instead of after the lease */
   releaseEffects(keys: readonly Key[]): Promise<void>
-  /** boot only: gives back every claim on an open effect and answers how many; the process lock makes each a dead process's */
+  /** boot only: gives back every claim on an effect not done, a cancelled one too, and answers how many; the process lock makes each a dead process's */
   releaseDeadClaims(): Promise<number>
 }
 
