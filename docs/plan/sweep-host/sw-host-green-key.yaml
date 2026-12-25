@@ -9,9 +9,9 @@ facts:
   change: |-
     - Add the three names to VOLATILE.
     - Replace every PATH entry under fnm_multishells by its real path: it is a link to the Node version in use, the same in every shell. Dropping it would answer a run on one Node version with a green of another. An entry that cannot be resolved stays as it is.
-    - Drop every PATH entry under .claude/rm-guard. The rest of PATH keeps its order and counts.
+    - Drop every PATH entry under .claude*/rm-guard (each account has its own config directory, .claude or .claude-<name>). The rest of PATH keeps its order and counts.
   acceptance: |-
-    - `bun test apps/cli/test/slot-green.test.ts` passes with three cases: another fnm shell and prompt session on the same Node version is answered by the earlier green; an fnm shell linked to another version runs; another real PATH entry runs. The test makes real links in a temp directory.
+    - `bun test apps/cli/test/slot-green.test.ts` passes with three cases: another fnm shell, prompt session and account's rm-guard entry on the same Node version is answered by the earlier green; an fnm shell linked to another version runs; another real PATH entry runs. The test makes real links in a temp directory.
   decided: |-
     - An unknown variable stays part of the key and only costs a run, as the comment there says.
     - Read at 2b458f968, confirmed by a second reader; re-check each line before acting.
