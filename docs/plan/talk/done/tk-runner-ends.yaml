@@ -4,6 +4,8 @@ prio: 54
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-runner
+issue: 11576
+outcome: done
 facts:
   why: |-
     He does the machine's housekeeping today: 33 of 136 compactions in 14 days were typed by hand, and hand-over prompts with them. That is the server's work. Kept open past an hour a session pays its whole context again: ending after 60 minutes was priced at 23 dollars a week, never ending at 139.
