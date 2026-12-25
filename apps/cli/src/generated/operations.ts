@@ -2283,7 +2283,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/errands/{id}/done',
     summary:
-      "the owner did it, or found it not needed (`outcome`); the orchestrator may close one its operator confirmed, with `confirmedBy` (recorded as the orchestrator's); a lead closes an Errand its own Issue raised or joined, as `not_needed` and with a note (recorded as the lead's): the lead hears it as its next turn",
+      "the owner did it, found it not needed, or answers it with `note` (`outcome`); the orchestrator may close one its operator confirmed, with `confirmedBy` (recorded as the orchestrator's), or relay the owner's answer; a lead closes an Errand its own Issue raised or joined, as `not_needed` and with a note (recorded as the lead's): the lead hears it as its next turn",
     pathParams: ['id'],
     queryParams: [],
     body: true,
