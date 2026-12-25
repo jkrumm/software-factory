@@ -623,7 +623,7 @@ const Checks = z.strictObject({
     .optional()
     .meta(
       about(
-        "`true`: `fast` and `full` take their own test slots inside, so a `factory slot run` around either one takes none and each inner step is queued and placed on its own. Leave it out where a check has no inner slot step: its load would go uncounted. No whole run is recorded, so a `budgets.fast` needs an inner step named with the check's last word",
+        "`true`: `fast` and `full` take their own test slots inside, so a lead's `factory slot run` around either one takes none and each inner step is queued and placed on its own. Leave it out where a check has no inner slot step: its load would go uncounted. No whole run is recorded, so a `budgets.fast` needs an inner step named with the check's last word",
         '`factory slot run` and the brief',
       ),
     ),

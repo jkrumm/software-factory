@@ -7,7 +7,7 @@ import { z } from 'zod'
 const Declared = z.object({
   checks: z
     .object({ fast: z.string(), full: z.string().default('make check'), ownSlots: z.boolean().default(false) })
-    .optional(),
+    .nullish(),
 })
 
 export type OwnSlots = { kind: 'no' } | { kind: 'yes' } | { kind: 'unread'; why: string }

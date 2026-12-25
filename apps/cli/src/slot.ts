@@ -603,7 +603,7 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * count; `FACTORY_SLOT_MEMORY_MIB`, 16 GiB) is stopped the same way and exits 137.
  * `quick` (`--quick`) takes the quick lane's one place instead of a test slot: no line, no server grant, a run limit of
  * 2 min, and a cost recorded as the step `<name> quick` so the full step's learned size stays its own.
- * **A check that takes its own slots** (`checks.ownSlots`, `own-slots.ts`) runs as it is, so each of its steps queues and is
+ * **A lead's check that takes its own slots** (`checks.ownSlots`, `own-slots.ts`) runs as it is, so each of its steps queues and is
  * placed on its own.
  * **A step already green on the same tree answers at once:** the same step, command, environment and directory on the
  * same tree as the newest run of that step in that directory, if it was green in the last day, prints one line naming that
@@ -640,8 +640,9 @@ async function slotRun(
   if (offMini && io.env.FACTORY_SLOT_ACTIVE === '1') return notOffMini('this process already holds a slot on the mini')
   // Inside a slot already (the whole `make check` runs in one): the steps below it are that slot's, they do not queue again.
   if (io.env.FACTORY_SLOT_ACTIVE === '1') return runHeld(program, args, io)
-  // A check that takes slots inside holds none around them, or every step of it would stay with this one on the mini.
-  if (!offMini && !input.quick) {
+  // A lead's check that takes slots inside holds none around them, or every step of it would stay with this one on the
+  // mini. Leads only: the hygiene passes read the outer slot's exit 75 ("no slot"), which `make` turns into 2.
+  if (!offMini && !input.quick && io.env.FACTORY_SESSION?.startsWith('lead-')) {
     const own = ownSlotsCheck(input.command, callerCwd())
     if (own.kind === 'unread') io.err(`factory: project.yaml cannot be read (${own.why}); the command takes one slot\n`)
     if (own.kind === 'yes') {

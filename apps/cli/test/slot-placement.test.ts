@@ -183,13 +183,17 @@ describe('where factory slot run runs a command', () => {
     expect(names()).toEqual(['layout-fast'])
 
     writeFileSync(join(repo, 'project.yaml'), 'checks: { fast: make check-fast, ownSlots: true }\n')
-    const own = await slotRun(['make', 'check-fast', 'RC=0'], undefined, local)
+    // not a lead (a hygiene pass): it keeps the outer slot
+    await slotRun(['make', 'check-fast', 'RC=0'], undefined, local)
+    expect(names()).toEqual(['layout-fast'])
+    const lead = { ...local, FACTORY_SESSION: 'lead-1-1' }
+    const own = await slotRun(['make', 'check-fast', 'RC=0'], undefined, lead)
     expect(own.stderr).toContain('takes its own test slots')
     expect(names()).toEqual(['inner'])
-    expect((await slotRun(['make', 'check-fast', 'RC=1'], undefined, local)).exitCode).toBe(2)
+    expect((await slotRun(['make', 'check-fast', 'RC=1'], undefined, lead)).exitCode).toBe(2)
     expect(names()).toEqual(['inner'])
 
-    await slotRun(['make', 'other'], undefined, local)
+    await slotRun(['make', 'other'], undefined, lead)
     expect(names()).toEqual(['layout-fast'])
   })
 

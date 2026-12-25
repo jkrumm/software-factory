@@ -297,7 +297,7 @@ checks: { fast: make check-fast, full: make check, ci: true }
   step**, typecheck, lint, build and pack test as much as the tests: a part left outside runs in every lead of the repo
   at once, and no slot, cores fit or load tripwire sees it. Slot each part, not the whole target, where one part already
   is a step of its own (a nested `slot run` takes no slot, name or step host of its own). Where the check slots its
-  parts itself, say **`ownSlots: true`**: `factory slot run -- <that check>` then takes no outer slot, so each part is
+  parts itself, say **`ownSlots: true`**: a lead's `factory slot run -- <that check>` then takes no outer slot, so each part is
   still queued and placed on its own (read from the worktree's `project.yaml`; a check chained with ` && ` matches only
   as the whole string). **`full`** (default `make check`): the complete gate.
   **`ci: true`**: CI runs `full` on the pull request head, so the lead relies on that run; hosted runners for a public
@@ -430,7 +430,7 @@ list's entry, `<name>` a map's key.
 | `checks.fast` | string | required | what a lead runs locally before each push (`make check-fast`, `npm run typecheck && npm test`) |
 | `checks.full` | string | `"make check"` | the complete gate; `factory land` runs it where no CI proves the head |
 | `checks.ci` | boolean | `false` | `true`: CI runs `full` on the pull request head (a push repo: on the pushed head), so the lead runs only `fast` and relies on that run (`make merge-guard` still demands it green; a push repo's `factory land` checks a rebased head with `fast`) |
-| `checks.ownSlots` | boolean | — | `true`: `fast` and `full` take their own test slots inside, so a `factory slot run` around either one takes none and each inner step is queued and placed on its own. Leave it out where a check has no inner slot step: its load would go uncounted. No whole run is recorded, so a `budgets.fast` needs an inner step named with the check's last word |
+| `checks.ownSlots` | boolean | — | `true`: `fast` and `full` take their own test slots inside, so a lead's `factory slot run` around either one takes none and each inner step is queued and placed on its own. Leave it out where a check has no inner slot step: its load would go uncounted. No whole run is recorded, so a `budgets.fast` needs an inner step named with the check's last word |
 | `checks.offMini` | list of string | — | the steps that together are the full gate off the mini: where a CI job of a pull request head waits for a hosted runner, `factory land` runs them on the step hosts and merges on whichever proof is green first. Each names an entry of `steps` with `remote: true`; unset: the land waits for CI |
 | `ciWorkflow` | string | `"ci.yml"` | the file name of the repo's CI workflow (`ci.yml`, `build.yml`; `ci.yml` in a repo that holds no such file and one other workflow means that workflow): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges |
 | `doctor` | string or null | `null` | `make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running |
