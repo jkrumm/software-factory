@@ -2,21 +2,18 @@ title: "The factory's Reports, Specs and pictures are backed up beside the datab
 kind: chore
 prio: 20
 repo: vps
-after:
-  - vps:sw-vps-backup-truth
 facts:
   why: |-
     The nightly backup of the mini dumps Postgres only. The texts and pictures of Specs, Reports, Concepts and Decisions are files under the factory's data folder (blobs and marks, about 110 MB); the database holds their names. After a lost disk the rows come back and every one of them opens empty. It is the one loss found by the sweep that cannot be made again.
   what: |-
     scripts/backup-pg-dev.sh, the restore drill beside it, docs/disaster-recovery.md. For the names of the files, in the factory repo: apps/server/src/adapters/blobs/filesystem.ts:18-38 and apps/server/src/checkpoint-settings.ts:21-32.
   change: |-
-    - The job copies the folders blobs and marks to the place of the dumps, without ever deleting there. The source folder comes from a variable.
-    - After the dump it compares the names in factory.artifact_revisions with the copy; a missing file fails the job and names the count.
-    - The restore drill opens one file of the copy by its name in the restored database.
+    - A new step after the database backup is uploaded, drilled and pruned, so that its failure stops none of those: read the names (column blob, relative to blobs/) from factory.artifact_revisions in database shared, THEN copy the folders blobs and marks (without marks/.work and *.partial) to a folder beside the dated dumps, mode 700, never deleting there, then check every name read against the copy. A missing file fails the run before the heartbeat and names the count. Names before copy, because the factory writes rows all night. The source folder comes from a variable.
+    - The restore drill opens one file of the copy by its name in the restored database. With PG_DEV_DRILL_LOCAL set (the job's own verify step, which runs before the copy) it skips this.
     - The recovery page gets the step.
   acceptance: |-
     - After one night the copy holds every name in artifact_revisions; the counts are in the ship note.
-    - A test copy with one file taken away makes the job fail.
+    - A test run whose source folder lacks one listed file, into an empty test folder, fails and names the count (a file taken from the copy alone is just copied again).
     - The next nights copy new files only.
   decided: |-
     - The copy goes where the dumps go, since the files hold the same kind of words as the database: the sweep's.
