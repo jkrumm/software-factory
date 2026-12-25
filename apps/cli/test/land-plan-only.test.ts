@@ -166,6 +166,16 @@ describe('factory land of a plan-only range', () => {
     expect(await calls()).toContain('factory plan check docs/plan/demo/demo-one.yaml')
   })
 
+  test('a push repo checks a range of one plan.md alone, and a refused one stops the land', async () => {
+    await onMaster(PUSH)
+    await writeFile(join(state, 'plan-check-fails'), '')
+    await branchWith({ 'docs/plan/demo/plan.md': '---\nbroken\n---\n' })
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.err).toContain('factory plan check docs/plan/demo/plan.md failed')
+    expect(await masterOf()).toBe(before)
+  })
+
   test('a push repo keeps its check for other Markdown in the range', async () => {
     await onMaster(PUSH)
     await masterMoves('.fail-check', '')

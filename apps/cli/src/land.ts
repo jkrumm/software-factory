@@ -2432,7 +2432,8 @@ class Lander {
             : `plan-only: ${paths.length} path(s), plan files and Markdown docs only: no pull request and no CI wait, checked here and pushed to ${this.origin}`,
         )
     }
-    for (const file of planFilesOf(paths)) {
+    // in a push repo nothing else reads the range, so each plan.md is checked as the rows are
+    for (const file of planOnlyPush ? paths : planFilesOf(paths)) {
       if (!existsSync(join(this.repo.root, file))) continue
       const ran = await this.sh.run(['factory', 'plan', 'check', file])
       if (ran.code !== 0)
