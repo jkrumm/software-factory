@@ -66,7 +66,12 @@ test('an unread row is bold with its dot, Enter opens it and clears the dot', as
   await expect(mine).toContainText('Never')
 
   await mine.focus()
+  const marked = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith(`/v1/artifacts/${id}/read`),
+  )
   await page.keyboard.press('Enter')
+  // the opened page says it was opened, not only read
+  expect((await marked).postDataJSON()).toEqual({ revision: 1, opened: true })
   await expect(page).toHaveURL(new RegExp(`/artifacts/${id}`))
   // the document marks itself read and the table keeps its row, now without the dot
   const open = row(page, title)
@@ -105,7 +110,9 @@ test('Mark read takes the dot off, and the search narrows the table by title', a
   await expect(rows).toHaveCount(1)
   const mine = row(page, title)
   await mine.getByRole('button', { name: 'Row actions' }).click()
+  const marked = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/read'))
   await page.getByRole('menuitem', { name: 'Mark read' }).click()
+  expect((await marked).postDataJSON()).toEqual({})
   await expect(mine.locator('[data-unread]')).toHaveCount(0)
 })
 

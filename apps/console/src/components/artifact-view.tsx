@@ -183,7 +183,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
   const shown = peek || glance ? undefined : primary.data?.revision
   useEffect(() => {
     if (shown === undefined) return
-    void markArtifactRead(id, shown)
+    void markArtifactRead(id, { revision: shown, opened: true })
       .then(() =>
         Promise.all(
           ['artifact-list', 'artifact-collections', 'needs'].map((key) =>

@@ -397,6 +397,8 @@ const ArtifactSummary = z.object({
   openComments: z.number().int().default(0),
   /** when the owner last looked (his seen mark); null while he has not */
   readAt: iso.nullable().default(null),
+  /** when the owner last opened its page, unlike `readAt` never set by a list's "mark read" or a relayed mark */
+  openedAt: iso.nullable().default(null),
   /** the revision he had seen at that mark; null while he has not looked. Only the list reads it */
   readRevision: z.number().int().nullable().default(null),
   /** whether it is addressed to him (`addressedToOwner`): a Report no Issue owns, not retired, that asks or that he commented on */
@@ -643,7 +645,13 @@ export const EditCollectionBody = z
   .meta({ id: 'EditCollectionBody' })
 
 /** `artifact read`: the owner's look at an artifact; `revision` is the one he saw (the latest when absent). */
-export const ReadBody = z.object({ revision: z.number().int().min(1).optional() }).meta({ id: 'ReadBody' })
+export const ReadBody = z
+  .object({
+    revision: z.number().int().min(1).optional(),
+    /** its page was opened, not only marked read */
+    opened: z.boolean().optional(),
+  })
+  .meta({ id: 'ReadBody' })
 
 export const ArtifactList = z.object({ artifacts: z.array(ArtifactSummary) }).meta({ id: 'ArtifactList' })
 export type ArtifactList = z.infer<typeof ArtifactList>

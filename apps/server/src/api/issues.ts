@@ -75,6 +75,8 @@ export interface IssueApi {
     revision?: number | undefined
     /** the orchestrator marks it on his word */
     relayedBy?: 'orchestrator' | undefined
+    /** its page was opened */
+    opened?: boolean | undefined
   }): Promise<Result<StandaloneArtifact, StandaloneArtifactError | PortError>>
   /** hide a Report from the artifact list, or bring it back */
   retireArtifact(input: {
@@ -413,7 +415,9 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         const artifactId = idOf('artifact', params.id)
         if (!artifactId) return Response.json(failure(`no artifact ${params.id}`, 'not_found'), { status: 404 })
         const relayedBy = delegateActorOf(request) === 'orchestrator' ? ('orchestrator' as const) : undefined
-        return standaloneResponse(await api.readArtifact({ artifactId, revision: body.revision, relayedBy }))
+        return standaloneResponse(
+          await api.readArtifact({ artifactId, revision: body.revision, relayedBy, opened: body.opened }),
+        )
       },
       {
         params: Params,

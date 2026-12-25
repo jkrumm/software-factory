@@ -274,8 +274,8 @@ export const turnBackErrand = (id: string, note: string) =>
 export const markVisit = (letter?: string) =>
   postJson('/v1/since/visit', letter === undefined ? {} : { letter }, SinceVisit)
 /** The owner's look at an artifact revision: opening it marks it seen, and the lists stop saying it changed. */
-export const markArtifactRead = (id: string, revision?: number) =>
-  postJson(`/v1/artifacts/${encodeURIComponent(id)}/read`, revision === undefined ? {} : { revision }, ArtifactReply)
+export const markArtifactRead = (id: string, mark: { revision?: number; opened?: boolean } = {}) =>
+  postJson(`/v1/artifacts/${encodeURIComponent(id)}/read`, mark, ArtifactReply)
 /** The owner's look at a collection: what the list said changed in it is seen. */
 export const markCollectionRead = (id: string) =>
   postJson(`/v1/artifact-collections/${encodeURIComponent(id)}/read`, {}, CollectionReply)

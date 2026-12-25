@@ -34,6 +34,7 @@ const artifact = (id: string, issueId: string | null, kind: Artifact['kind'], cr
   latestRevisionAt: null,
   openComments: 0,
   readAt: null,
+  openedAt: null,
   readRevision: null,
   forOwner: false,
   writer: null,

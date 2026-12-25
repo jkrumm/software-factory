@@ -33,6 +33,7 @@ const report = (id: string, title: string, minute: number): Artifact => ({
   latestRevisionAt: null,
   openComments: 0,
   readAt: null,
+  openedAt: null,
   readRevision: null,
   forOwner: true,
   writer: null,

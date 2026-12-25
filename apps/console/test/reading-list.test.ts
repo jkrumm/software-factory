@@ -54,6 +54,7 @@ const artifact = (
   latestRevisionAt: null,
   openComments: 0,
   readAt: null,
+  openedAt: null,
   readRevision: null,
   forOwner: false,
   writer: null,

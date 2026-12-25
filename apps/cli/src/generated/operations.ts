@@ -1504,12 +1504,13 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['artifact', 'list'],
     method: 'GET',
     path: '/v1/artifacts',
-    summary: 'artifacts, newest first, of one plan with `plan`; a retired one only with `retired=true`',
+    summary:
+      'artifacts, newest first (by when the owner last opened them with `opened`), of one plan with `plan`; a retired one only with `retired=true`',
     pathParams: [],
-    queryParams: ['issue', 'plan', 'kind', 'contentFormat', 'title', 'retired', 'limit', 'before'],
+    queryParams: ['issue', 'plan', 'kind', 'contentFormat', 'title', 'retired', 'opened', 'limit', 'before'],
     body: false,
     issueParams: ['issue'],
-    queryFlags: [],
+    queryFlags: [{ name: 'opened', boolean: false, value: 'true' }],
     queryBounds: [
       { name: 'plan', minLength: 1, maxLength: 250 },
       { name: 'kind', values: ['concept', 'spec', 'decision', 'report'] },
@@ -1714,6 +1715,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [
       { name: 'revision', flag: 'revision', kind: 'integer', repeatable: false, required: false, untyped: false },
+      { name: 'opened', flag: 'opened', kind: 'boolean', repeatable: false, required: false, untyped: false },
     ],
     args: [],
     callers: ['owner', 'orchestrator', 'console'],

@@ -52,6 +52,7 @@ import { lookAtReview, recheckReviews } from '../../src/app/checkpoints-reviews.
 import { closeLeftErrand, resolveErrand, screenErrands, turnBackRunItself } from '../../src/app/checkpoints-errands.ts'
 import { routeSpecs } from '../../src/app/checkpoints-specs.ts'
 import { type CheckpointLoopDeps, tryAnswer, tryAnswerOpen } from '../../src/app/checkpoints-loop.ts'
+import { readArtifact } from '../../src/app/artifact-new.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import { readNeeds } from '../../src/read/needs.ts'
 import { readSince } from '../../src/read/since.ts'
@@ -839,6 +840,49 @@ describe('artifacts', () => {
     }
     expect(paged).toEqual(whole)
     expect(errorOf(await listArtifacts(deps, { limit: 2, before: deps.ids.next('artifact') })).kind).toBe('not_found')
+  })
+
+  test('an opened page is counted apart from the read mark, once in ten minutes, and orders the list', async () => {
+    const issueId = await workingIssue()
+    const report = async (title: string) =>
+      value(await submitArtifact(deps, { issueId, attempt: 1, raw: { kind: 'report', title, content: `# ${title}` } }))
+        .artifact.id
+    const older = await report('Older')
+    const newer = await report('Newer')
+    const markOf = async (id: ArtifactId) => {
+      const [mark] = await db.sql`SELECT opened_at, opened_count FROM factory.artifact_seen WHERE subject_id = ${id}`
+      return mark
+    }
+    const read = async (id: ArtifactId, mark: { opened?: boolean; relayedBy?: 'orchestrator' } = {}) =>
+      // a mark reads and writes the checkpoint store only, so the checkpoint unit of work is enough
+      value(await readArtifact(deps as unknown as Parameters<typeof readArtifact>[0], { artifactId: id, ...mark }))
+
+    // "mark read" in a list, and a mark the orchestrator relays, are no opening
+    await read(older)
+    expect(await markOf(older)).toEqual({ opened_at: null, opened_count: 0 })
+    await read(older, { opened: true, relayedBy: 'orchestrator' })
+    expect(await markOf(older)).toEqual({ opened_at: null, opened_count: 0 })
+
+    const first = deps.clock.now()
+    const shown = await read(older, { opened: true })
+    expect(shown.artifact.openedAt).toEqual(first)
+    expect(await markOf(older)).toEqual({ opened_at: first, opened_count: 1 })
+    clock.set(new Date('2026-03-01T12:09:00Z'))
+    await read(older, { opened: true })
+    expect(await markOf(older)).toEqual({ opened_at: first, opened_count: 1 })
+    clock.set(new Date('2026-03-01T12:10:00Z'))
+    await read(older, { opened: true })
+    expect(await markOf(older)).toEqual({ opened_at: deps.clock.now(), opened_count: 2 })
+    // a later list mark keeps what the page recorded
+    await read(older)
+    expect(await markOf(older)).toMatchObject({ opened_count: 2 })
+
+    const ids = async (filter: { byOpened?: boolean; before?: ArtifactId }) =>
+      value(await listArtifacts(deps, { limit: 50, ...filter })).map((entry) => entry.artifact.id)
+    expect(await ids({})).toEqual([newer, older])
+    expect(await ids({ byOpened: true })).toEqual([older, newer])
+    expect(await ids({ byOpened: true, before: older })).toEqual([newer])
+    expect(await ids({ byOpened: true, before: newer })).toEqual([])
   })
 
   test('the list carries revisions, open comments, the seen mark and who it is for; a collection carries them over its pages', async () => {
