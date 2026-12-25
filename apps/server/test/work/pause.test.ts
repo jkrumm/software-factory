@@ -183,6 +183,8 @@ test('a pause reads by who made it: the owner, a chat’s agent on its own, or o
   const refused = apply(byAgent, e('shipped', { attempt: 1 }, 'lead'), { now: T0 })
   expect(refused.result === 'refused' && refused.detail).toContain('the agent of a chat paused it')
   const onHisWord = step(running(), e('paused', { reason: 'message 7: stop' }, 'thread:3'), T0)
-  const wake = apply(onHisWord, e('woken', { since: onHisWord.wait?.since ?? 1, detail: 'go' }, 'thread:3'), { now: T0 })
+  const wake = apply(onHisWord, e('woken', { since: onHisWord.wait?.since ?? 1, detail: 'go' }, 'thread:3'), {
+    now: T0,
+  })
   expect(wake.result === 'refused' && wake.detail).toContain('only a later word of the owner ends it')
 })
