@@ -868,12 +868,13 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
    */
   const lendPlace = (look: LendLook): void => {
     if (entries.some((e) => e.account !== null)) return
-    const open = new Map(ordered.map((row) => [row.issue.id, row.issue]))
+    // an Issue the queue order itself holds (chain, date, gate, plan) is nothing to start: it is never a candidate here
+    const open = new Map(ordered.filter((row) => row.reason === null).map((row) => [row.issue.id, row.issue]))
     const startable = new Set(look.letIn)
     for (const entry of entries) {
       const issue = open.get(entry.issue)
       const project = entry.project === null ? undefined : projectByName.get(entry.project)
-      if (!issue || !project || !entry.reason || entry.reason.kind === 'chain') continue
+      if (!issue || !project || !entry.reason) continue
       if (verdictFor(issue, project, roomFor(issue, project), true).admit) startable.add(project.name)
     }
     for (const [at, entry] of entries.entries()) {

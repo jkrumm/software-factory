@@ -788,6 +788,15 @@ describe('lending a place while nobody else could start', () => {
     expect(more).toBeDefined()
   })
 
+  test("another project's dated Issue is nothing to start, so it holds no lending back", async () => {
+    await lend(true)
+    const app = await queued('app', 3)
+    const [lab] = await queued('lab', 1)
+    await world.db.sql`UPDATE factory.issues SET not_before = ${new Date('2027-01-01T00:00:00Z')} WHERE id = ${lab as string}`
+    expect(await look()).toEqual(app.slice(0, 2))
+    expect(await look()).toEqual([app[2] as never])
+  })
+
   test('never where the file says leads: 1, and never on a loaded host', async () => {
     await lend(true)
     const [solo] = await queued('solo', 2)
