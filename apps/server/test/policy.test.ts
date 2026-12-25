@@ -133,15 +133,30 @@ describe('the policy table', () => {
   })
 
   test('the read token reads one artifact by id (the handler hides a work repo’s), never the list', () => {
-    expect(allowed('GET', '/v1/artifacts/:id')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member', 'read'])
+    expect(allowed('GET', '/v1/artifacts/:id')).toEqual([
+      'owner',
+      'orchestrator',
+      'hermes',
+      'agent',
+      'member',
+      'read',
+      'thread',
+    ])
   })
 
   test('the throughput read names tenants and repos of work repos: a lead gets it redacted, the read token not at all', () => {
-    expect(allowed('GET', '/v1/throughput')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
+    expect(allowed('GET', '/v1/throughput')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'])
   })
 
   test('failed test names are a repo’s own words: a lead reads them, the read token does not', () => {
-    expect(allowed('GET', '/v1/test-failures')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
+    expect(allowed('GET', '/v1/test-failures')).toEqual([
+      'owner',
+      'orchestrator',
+      'hermes',
+      'agent',
+      'member',
+      'thread',
+    ])
   })
 
   test('the project digests are a read route: owner, orchestrator, agent and the read token (which gets no words of a work repo)', async () => {
@@ -152,14 +167,15 @@ describe('the policy table', () => {
       'agent',
       'read',
       'member',
+      'thread',
     ])
     // the letter quotes the team's words: its narrow row stands before `GET /v1/*`
-    expect(allowed('GET', '/v1/letter')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
+    expect(allowed('GET', '/v1/letter')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'])
     expect(ruleFor('GET', '/v1/projects/digests')?.route).toBe('/v1/projects/digests')
     expect((await routes()).some(({ method, route }) => method === 'GET' && route === '/v1/projects/digests')).toBe(
       true,
     )
-    expect(allowed('GET', '/projects')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
+    expect(allowed('GET', '/projects')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'])
   })
 
   test("a project's plan rows are a read route: a lead reads them, and so is project show", async () => {
@@ -170,11 +186,12 @@ describe('the policy table', () => {
       'agent',
       'read',
       'member',
+      'thread',
     ])
     expect((await routes()).some(({ method, route }) => method === 'GET' && route === '/v1/projects/:name/plan')).toBe(
       true,
     )
-    expect(allowed('GET', '/projects/:name')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
+    expect(allowed('GET', '/projects/:name')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'])
   })
 
   test('the planning context packet is a read route: a sitting, a lead and the read token read it', async () => {
@@ -185,6 +202,7 @@ describe('the policy table', () => {
       'agent',
       'read',
       'member',
+      'thread',
     ])
     expect((await routes()).some(({ method, route }) => method === 'GET' && route === '/v1/planning/context')).toBe(
       true,
@@ -249,14 +267,22 @@ describe('the policy table', () => {
   })
 
   test('a lead may read the capacity in force, and nothing else of the capacity routes', () => {
-    expect(allowed('GET', '/capacity')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
+    expect(allowed('GET', '/capacity')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'])
     for (const route of ['/capacity/refresh', '/capacity/admit'] as const) {
       expect(allowed('POST', route)).toEqual(['owner', 'orchestrator', 'hermes'])
     }
   })
 
   test("the accounts' status is a read route; a mode override is the owner's and the orchestrator's, never a lead's or the read token's", () => {
-    expect(allowed('GET', '/v1/accounts')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'])
+    expect(allowed('GET', '/v1/accounts')).toEqual([
+      'owner',
+      'orchestrator',
+      'hermes',
+      'agent',
+      'read',
+      'member',
+      'thread',
+    ])
     for (const method of ['POST', 'DELETE'] as const) {
       expect(allowed(method, '/v1/accounts/:id/mode')).toEqual(['owner', 'orchestrator', 'hermes'])
     }
@@ -275,7 +301,7 @@ describe('the policy table', () => {
       ['GET', '/projects/:name'],
       ['GET', '/queue'],
     ] as const) {
-      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
+      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'])
     }
     for (const [method, route] of [
       ['POST', '/door/routes'],
@@ -362,6 +388,18 @@ describe('the policy table', () => {
       'agent',
     ])
     expect(allowed('POST', '/v1/artifacts/:id/annotations')).toEqual(['owner'])
+  })
+
+  test('the thread caller reads what a member reads and writes its take and say alone', () => {
+    const rows = POLICY.filter((rule) => rule.callers !== 'public' && rule.callers.includes('thread'))
+    expect(rows.filter((rule) => rule.method !== 'GET').map((rule) => rule.route)).toEqual([
+      '/v1/threads/:thread/take',
+      '/v1/threads/:thread/say',
+    ])
+    const members = POLICY.filter((rule) => rule.callers !== 'public' && rule.callers.includes('member'))
+    expect(rows.filter((rule) => rule.method === 'GET').map((rule) => rule.route)).toEqual(
+      members.filter((rule) => rule.method === 'GET' && rule.route !== '/v1/packet/:member').map((rule) => rule.route),
+    )
   })
 
   test('a route without a row has no entry', () => {

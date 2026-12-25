@@ -61,6 +61,10 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'change.judge',
   // the same kind and why on the same hour changes nothing
   'limit.correct',
+  // a repeat hands out the same messages and moves no time
+  'thread.take',
+  // the same say is the same message: it answers the stored one
+  'thread.say',
   // an answer to a referral is one event by its referral and receiver: a repeat answers replayed
   'team.decline',
   'team.take',

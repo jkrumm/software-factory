@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { type ThreadAuthor, type ThreadKind, type ThreadState, THREAD_TEXT_MAX } from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
 
@@ -53,6 +54,19 @@ export function stateOf(message: Pick<ThreadMessage, 'kind' | 'takenAt' | 'answe
   return message.takenAt ? 'reading' : 'received'
 }
 
+/** How many of the messages one take hands out: whole ones, oldest first, until the next would pass `max` characters. */
+export function takeCount(messages: readonly Pick<ThreadMessage, 'text'>[], max: number): number {
+  let used = 0
+  const over = messages.findIndex((message) => (used += Array.from(message.text).length) > max)
+  return over === -1 ? messages.length : over
+}
+
+/** The id of what the agent says on its own: the same say again is the same message. */
+export const sayId = (input: { thread: number; kind: ThreadKind; to: number | null; text: string }): Key =>
+  `${OWN_IDS}say:${createHash('sha256')
+    .update(JSON.stringify([input.thread, input.kind, input.to, input.text]))
+    .digest('hex')}` as Key
+
 /** Why a text is not stored; null when it is. A message is never cut. */
 export function textRefusal(text: string): string | null {
   if (text.trim() === '') return 'the text is empty'
@@ -95,6 +109,10 @@ export interface ThreadStore {
   /** stores the message; null when its id, or a second answer to one message, is taken */
   add(message: NewThreadMessage): Promise<ThreadMessage | null>
   answered(n: number, at: Date): Promise<void>
+  /** what was said to the chat's agent and has no answer yet, oldest first */
+  unanswered(thread: number): Promise<ThreadMessage[]>
+  /** marks the messages the agent has in hand; one taken before keeps its first time */
+  taken(ns: readonly number[], at: Date): Promise<void>
   /** the newest `limit` messages below `before`, oldest first */
   page(thread: number, input: { before?: number; limit: number }): Promise<ThreadMessage[]>
 }

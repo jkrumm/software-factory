@@ -44,6 +44,8 @@ function tokenRefIn(template: string, name: string): string | undefined {
 export async function credentialOf(env: Env): Promise<Credential> {
   const given = tokenFromEnv(env)
   if (given) return { token: given }
+  // the agent of a chat acts under its own name: resolving the owner's or a lead's token would record it as theirs
+  if (env.FACTORY_THREAD) return { token: undefined, failure: 'a thread session (FACTORY_THREAD) resolves no token' }
   const template = templateOf(env)
   const ref = template ? tokenRefIn(template, refNameOf(env)) : undefined
   if (!ref) return { token: undefined }

@@ -136,7 +136,8 @@ and no OpenAPI route.
   no merge window.
 - On the host a call with neither `FACTORY_TOKEN` nor `FACTORY_READ_TOKEN` resolves a token itself; the CLI does not read `FACTORY_HERMES_TOKEN`, so Hermes sets it as `FACTORY_TOKEN`
   (`apps/cli/src/credentials.ts`: the deployed release's `.env.tpl` through `secrets-run`): the owner's, and in a session
-  the factory started (`FACTORY_SESSION` set) the agent's, never the owner's. A set token always wins, so an
+  the factory started (`FACTORY_SESSION` set) the agent's, never the owner's. The agent of a chat (`FACTORY_THREAD` set)
+  resolves none: it acts under its own token or not at all. A set token always wins, so an
   interactive `claude` session on the mini (which starts with the orchestrator token set) is the orchestrator, not the owner:
   it may close an Errand its operator confirmed (`factory errand done <id> --confirmed-by "…"`, recorded as the orchestrator's),
   relay the owner's answer to an Errand (`factory errand done <id> --outcome answered --note "<his words>"`),

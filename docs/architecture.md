@@ -335,7 +335,9 @@ for good. A chat is on while `FACTORY_THREADS` names its home product (one witho
 product it touches has a work repo; one that is off answers 404, as one that does not exist. The API stores what reaches
 it as `host`, not as the owner's word; the read token never reads the words, and the change stream carries the two numbers
 only. The indexes hold one live session a chat (`thread_sessions`) and one chat a plan (`thread_plans`); nothing writes
-these two tables yet, and no agent reads or answers a chat (`docs/plan/talk/`).
+these two tables yet.
+
+The agent behind a chat is its own API caller, `thread`, whose token is `<number>.<hex>`, derived from the owner's (`kernel/thread-token.ts`). It reads what a member reads, other chats included, and writes only through two commands, each on its own chat while that chat is open. `factory thread take` hands it the unanswered messages, each between two lines naming the author (at most 90,000 characters per take), and records `taken_at`. `factory thread say --kind question|news [--to <n>]` is what it says on its own; a question about a message closes that message. Nothing stores its answers (its closing text) yet, and no session holds the token (`docs/plan/talk/`).
 
 ## API, client, CLI
 
@@ -343,7 +345,8 @@ these two tables yet, and no agent reads or answers a chat (`docs/plan/talk/`).
   the tests. A body that does not parse is exit 9.
 - **The CLI is generated** from the OpenAPI document (`apps/cli/scripts/generate.ts`) and keeps agw's contract (`docs/operations.md` "The CLI"). Hook, slot,
   lock, land, follow, retro, role and issue schema verbs are hand-written. Retired commands answer with the way to the same thing (`apps/cli/src/retired.ts`).
-- **`factory --help` is the caller's index**, from the environment alone (it works with the server down): an agent (`FACTORY_SESSION`) reads its verbs by task, each as an example call;
+- **`factory --help` is the caller's index**, from the environment alone (it works with the server down): the agent of a conversation (`FACTORY_THREAD`, which also
+  resolves no token of its own) reads the `thread` index, another agent (`FACTORY_SESSION`) its verbs by task, each as an example call;
   `FACTORY_CALLER` names another class of the policy table, else the owner, by noun; a class with no entries reads the owner's. The entries are `packages/contract/src/verb-docs-*.ts`;
   `--help --all` lists every verb and `factory schema --index` one JSON line per verb. A lead's brief prints the same agent index under `# Verbs`
   (`app/leads-start.ts`): nothing is typed there, so a verb a lead should see gets `index: ['agent']` in its entry, and its policy row must let `agent` call it.
@@ -356,7 +359,7 @@ these two tables yet, and no agent reads or answers a chat (`docs/plan/talk/`).
   (`DEPLOY_ROUNDS`) and dry-runs the migrations in a rolled-back transaction (`apps/server/src/migrate-check.ts`) before stopping the old process.
   No gapless handover: `docs/decisions.md` NL31.
 - **Callers and tokens.** The bearer token alone decides the caller: `owner` (required), `orchestrator`, `agent` (a lead), `machine` (the door), `signal`
-  (Hermes) and `read`; a caller whose token is unset does not exist. The orchestrator has every owner row except five
+  (Hermes), `read`, a team member and `thread`; a caller whose token is unset does not exist. The orchestrator has every owner row except five
   (an artifact's annotations with edit and delete, a collection's read mark, the visit mark). On the owner's word it records a verdict, a read mark
   and an Approve as his, relayed by it. `ownerTouch` (`read/kpis.ts`) counts the owner alone, a relayed verdict among his.
 - **Reads** (`/v1/*`, `read/`): the Console's data and the change stream (`read/stream.ts`, resumes from an opaque cursor). `GET /v1/since` (`read/since.ts`) is what

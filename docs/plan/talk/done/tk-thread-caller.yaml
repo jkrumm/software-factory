@@ -5,6 +5,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - tk-record
   - tk-chat-store
+issue: 11398
+outcome: done
 facts:
   why: |-
     The agent behind a chat acts under its own name: with the owner's token its acts would be recorded as his, and a team member's name belongs to another. In the trial a `take` as receipt and answers that carry a number gave each message exactly one answer.

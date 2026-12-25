@@ -50,6 +50,7 @@ export type RequestCaller =
   | 'signal'
   | 'read'
   | 'member'
+  | 'thread'
   | 'hermes'
   | 'console'
 

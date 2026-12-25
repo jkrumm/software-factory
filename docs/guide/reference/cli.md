@@ -369,8 +369,10 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 |-|-|
 | `factory thread list` | every chat with its title and products, the open ones first |
 | `factory thread new` | begin a chat with its first message; the same --id again answers the same chat |
+| `factory thread say <thread>` | say a question or news in a chat; a question with --to closes that message |
 | `factory thread send <thread>` | store a message in a chat; the same --id again answers the stored one |
 | `factory thread show <thread>` | a chat, its messages oldest first, each with its state |
+| `factory thread take <thread>` | take the unanswered messages of a chat, oldest first: the agent's receipt |
 
 ## version
 
