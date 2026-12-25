@@ -134,7 +134,8 @@ describe('what GET /v1/limit carries', () => {
     const old = await cures('memory')
     const fresh = await cures('memory')
     await limit('memory', 90)
-    await world.db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done', closed_at = ${ago(3 * 1440)} WHERE id = ${old}`
+    await world.db
+      .sql`UPDATE factory.issues SET state = 'closed', outcome = 'done', closed_at = ${ago(3 * 1440)} WHERE id = ${old}`
     await world.db.sql`UPDATE factory.issues SET state = 'watching' WHERE id = ${fresh}`
     await world.db.sql`
       INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
