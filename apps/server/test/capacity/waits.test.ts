@@ -108,6 +108,12 @@ describe('what the intervals are told by', () => {
     ])
   })
 
+  test('a second reason that comes or goes splits no interval', () => {
+    const open = [{ id: 1, issue: 'issue_1', kind: 'load', message: 'm' }]
+    const seen = { issue: 'issue_1', project: 'p', kind: 'load', message: 'm', reasons: ['load', 'claim'] }
+    expect(planWaits(open, [seen])).toEqual({ close: [], start: [] })
+  })
+
   test("a claim wait that passes between the places count and the file's leads is a new interval", () => {
     const counted = 'no claim: 2 is its places count'
     const open = [

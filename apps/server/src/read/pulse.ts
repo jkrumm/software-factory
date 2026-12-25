@@ -18,6 +18,7 @@ import {
 } from '@software-factory/contract'
 import { liveQueueRows, QueueRow, type QueueReasons, readOpenIssueRows, readShippedHourly, switchesOf } from './flow.ts'
 import { projectOf } from '../kernel/project-of.ts'
+import { countKinds } from '../kernel/refusals.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO } from './work.ts'
 
 const HOUR_MS = 3_600_000
@@ -38,7 +39,7 @@ export interface PulseIssue {
   waitReason: string | null
   since: Date
   /** `gate` and `ref`: a gate reason's kind and what it names */
-  queue: { kind: string; message: string; opensAt: string | null; gate?: string; ref?: string } | null
+  queue: { kind: string; message: string; opensAt: string | null; gate?: string; ref?: string; kinds?: string[] } | null
 }
 
 /** The test line as the slots show it now. */
@@ -421,6 +422,19 @@ export function pulseOf(facts: PulseFacts): PulseReading {
     oldest,
     holds,
     limit,
+    reasonCounts: countKinds(
+      facts.issues.flatMap((issue) =>
+        issue.queue
+          ? [
+              {
+                project: facts.projectOf(issue.repo),
+                first: issue.queue.kind,
+                all: issue.queue.kinds ?? [issue.queue.kind],
+              },
+            ]
+          : [],
+      ),
+    ),
     notLimits: notLimitsOf(facts, limiting),
   }
 }

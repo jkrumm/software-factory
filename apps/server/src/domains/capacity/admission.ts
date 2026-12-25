@@ -1,4 +1,5 @@
 import { queueSwitchWords } from '@software-factory/contract'
+import { REFUSALS, type RefusalKind } from '../../kernel/refusals.ts'
 import { type AccountReading, pickAccount } from './accounts.ts'
 import { type BootInputs, bootRefusal } from './boot.ts'
 import { type Claimant, claimRoom } from './claims.ts'
@@ -16,24 +17,7 @@ import { type DiskFit, diskRefusal } from './disk.ts'
 import { type LaneInput, laneRoom } from './lanes.ts'
 import type { QueueState, QueueSwitch } from './queue-state.ts'
 
-/**
- * Why a queued Issue that the chain lets through still stays queued, in the order the rules are looked at (the first
- * that says no wins). "Hold" is retired: an Issue is not waiting, it stays queued, and this names why.
- */
-const REFUSALS = [
-  'drain',
-  'doctor',
-  'boot',
-  'load',
-  'memory',
-  'disk',
-  'tests',
-  'lane',
-  'claim',
-  'window',
-  'aim',
-] as const
-export type RefusalKind = (typeof REFUSALS)[number]
+export type { RefusalKind }
 
 /** The refusals in the order `checkAdmission` looks at them: `docs/pictures/limits.svg` is held to it (`scripts/pictures.ts`). */
 export const ADMISSION_ORDER: readonly RefusalKind[] = REFUSALS
@@ -127,11 +111,6 @@ export interface LeadAimGate {
   pace?: number | undefined
 }
 
-const no = (kind: RefusalKind, message: string, opensAt: Date | null = null): Admission => ({
-  admit: false,
-  refusal: { kind, message, opensAt },
-})
-
 /**
  * Why a drain holds an Issue, since when, who set it and why, and how it ends: a project's drain names the project, the
  * queue's names the whole queue.
@@ -146,36 +125,38 @@ const drainMessage = (project: string | null, set: QueueSwitch | null): string =
 }
 
 /**
- * Whether a new lead may start now, in the order of the rules: the queue state (`drain` starts nothing, but an incident passes its project's drain), the host's
+ * Every rule that says no to a new lead now, in the order of the rules: the queue state (`drain` starts nothing, but an incident passes its project's drain), the host's
  * boot grace, its load (the tripwire: sustained minutes over the ceiling), its memory (the reading), its disk (the learned worktree footprint of the candidate's repo against the free disk), the host's test line (`lineRefusal`), the candidate's lane (the repo's
  * cap on a resource), the repo's claims (`leads: N` plus one for a fix), an account with an open window, and last
- * the lead aim (`aimRefusal`).
- * Never spills: with every account closed the answer is to wait for the first opening. Pure: the readings are passed
- * in, and the caller decides again at every claim, inside one transaction.
+ * the lead aim (`aimRefusal`). A kind appears once. Pure: the readings are passed in.
  */
-export function checkAdmission(input: AdmissionInputs): Admission {
+function judge(input: AdmissionInputs): { refusals: Refusal[]; pick: ReturnType<typeof pickAccount> } {
+  const refusals: Refusal[] = []
+  const no = (kind: RefusalKind, message: string, opensAt: Date | null = null): void => {
+    refusals.push({ kind, message, opensAt })
+  }
   // An incident passes its project's drain: the fix of a red line must not wait behind the drain it is in. The queue's drain
   // still starts nothing, and the other rules below still apply to the incident.
   const drained = input.state === 'drain' && !(input.candidate.urgent && input.stateProject)
-  if (input.quiet) return no('drain', input.quiet)
-  if (drained) return no('drain', drainMessage(input.stateProject ?? null, input.stateSwitch ?? null))
-  if (input.doctor) return no('doctor', input.doctor)
+  if (input.quiet) no('drain', input.quiet)
+  else if (drained) no('drain', drainMessage(input.stateProject ?? null, input.stateSwitch ?? null))
+  if (input.doctor) no('doctor', input.doctor)
   const booting = input.boot ? bootRefusal(input.boot, input.now) : null
-  if (booting) return no('boot', booting.message, booting.opensAt)
+  if (booting) no('boot', booting.message, booting.opensAt)
   const trip = input.loadTrip
-  if (trip?.tripped) return no('load', `the machine is busy: ${describeTrip(trip, input.loadCeiling)}`)
-  if (!trip && input.load !== null && overLoad(input.load, input.loadCeiling)) {
-    return no('load', `the machine is busy: ${describeLoad(input.load, input.loadCeiling)}`)
+  if (trip?.tripped) no('load', `the machine is busy: ${describeTrip(trip, input.loadCeiling)}`)
+  else if (!trip && input.load !== null && overLoad(input.load, input.loadCeiling)) {
+    no('load', `the machine is busy: ${describeLoad(input.load, input.loadCeiling)}`)
   }
   if (input.memory !== null && overMemory(input.memory, input.memoryCeilings)) {
-    return no('memory', `the host is short of memory: ${describeMemory(input.memory, input.memoryCeilings)}`)
+    no('memory', `the host is short of memory: ${describeMemory(input.memory, input.memoryCeilings)}`)
   }
   const diskFull = input.diskFit ? diskRefusal(input.diskFit) : null
-  if (diskFull) return no('disk', diskFull)
+  if (diskFull) no('disk', diskFull)
   const line = input.tests && !input.candidate.urgent && !input.runsNoTests ? lineRefusal(input.tests) : null
-  if (line) return no('tests', line)
+  if (line) no('tests', line)
   const laneFree = laneRoom({ lane: input.lane, urgent: input.candidate.urgent })
-  if (!laneFree.granted) return no('lane', laneFree.message)
+  if (!laneFree.granted) no('lane', laneFree.message)
   const room = claimRoom({
     leads: input.leads,
     holders: input.holders,
@@ -183,7 +164,7 @@ export function checkAdmission(input: AdmissionInputs): Admission {
     candidate: input.candidate,
     counted: input.counted,
   })
-  if (!room.granted) return no('claim', `no claim free in the repo: ${room.message}`)
+  if (!room.granted) no('claim', `no claim free in the repo: ${room.message}`)
   const pick = pickAccount({
     readings: input.accounts,
     loaded: input.loaded,
@@ -191,19 +172,35 @@ export function checkAdmission(input: AdmissionInputs): Admission {
     now: input.now,
     allowed: input.allowed,
   })
-  if (!pick.picked) return no('window', pick.why, pick.opensAt)
-  // Last: the aim holds back only a lead every other rule lets in, so its reason is the true one and what it holds back is
+  if (!pick.picked) no('window', pick.why, pick.opensAt)
+  // Last: the aim holds back only a lead every other rule lets in when it is the first reason, so what it holds back is
   // what the aim's count binds (`leadWaiters`).
   const signalRead = (input.tests ?? null) !== null || (input.loadTrip ?? null) !== null
   // Who passes the line passes the count that steps down on it, a fix or a lead that runs no test (a tripped load holds
   // both by its own rule above); with neither signal read they wait like any other.
   const passes = input.candidate.urgent || input.runsNoTests === true
   const aim = passes && signalRead ? null : (input.leadAim ?? null)
-  if (!aim) return { admit: true, account: pick.picked }
-  const aimed = aimRefusal(aim, signalRead)
-  if (aimed) return no('aim', aimed)
-  const paced = paceRefusal(aim, input.now)
-  return paced ? no('aim', paced.message, paced.opensAt) : { admit: true, account: pick.picked }
+  const aimed = aim ? aimRefusal(aim, signalRead) : null
+  const paced = aim && !aimed ? paceRefusal(aim, input.now) : null
+  if (aimed) no('aim', aimed)
+  if (paced) no('aim', paced.message, paced.opensAt)
+  return { refusals, pick }
+}
+
+/** Every rule that keeps the candidate out, the first one first (`judge`); empty when `checkAdmission` admits it. */
+export const admissionRefusals = (input: AdmissionInputs): Refusal[] => judge(input).refusals
+
+/**
+ * Whether a new lead may start now: the first rule of `judge` that says no, else the account it runs on.
+ * Never spills: with every account closed the answer is to wait for the first opening. The caller decides again at every
+ * claim, inside one transaction.
+ */
+export function checkAdmission(input: AdmissionInputs): Admission {
+  const { refusals, pick } = judge(input)
+  const [refusal] = refusals
+  if (refusal) return { admit: false, refusal }
+  if (!pick.picked) throw new Error('a closed pick is the window refusal')
+  return { admit: true, account: pick.picked }
 }
 
 /**

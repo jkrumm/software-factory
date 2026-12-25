@@ -1010,6 +1010,20 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       return [...byRepo.values()]
     },
 
+    async newestWaitSample() {
+      const [raw] = (await tx`SELECT max(at) AS at FROM factory.wait_samples`) as unknown[]
+      return z.object({ at: z.date().nullable() }).parse(raw).at
+    },
+
+    async recordWaitSample(at, rows, keepSince) {
+      for (const row of rows) {
+        await tx`
+          INSERT INTO factory.wait_samples (at, kind, project, first_count, any_count)
+          VALUES (${at}, ${row.kind}, ${row.project}, ${row.first}, ${row.any})`
+      }
+      await tx`DELETE FROM factory.wait_samples WHERE at < ${keepSince}`
+    },
+
     async openWaits() {
       const rows: unknown[] = await tx`
         SELECT id, issue_id, kind, message FROM factory.queue_intervals WHERE to_at IS NULL`

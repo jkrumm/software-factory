@@ -9,6 +9,7 @@ import {
 import type { BootSample } from '../domains/capacity/boot.ts'
 import {
   type AdmissionInputs,
+  admissionRefusals,
   aimRefusal,
   checkAdmission,
   paceRefusal,
@@ -43,7 +44,7 @@ import {
 } from '../domains/capacity/claims.ts'
 import type { Places } from '../domains/capacity/places.ts'
 import { placesOf } from '../kernel/places.ts'
-import { planWaits, type SeenWait } from '../domains/capacity/waits.ts'
+import { planWaits, SAMPLE_EVERY_MS, SAMPLES_KEEP_MS, sampleRows, type SeenWait } from '../domains/capacity/waits.ts'
 import { type Edge, holds, type PendingEdge } from '../domains/planning/chain.ts'
 import type { CapacityFacts } from '../domains/improve/ports.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
@@ -136,6 +137,11 @@ export interface QueueEntry {
   byProjectPrio: boolean
   /** null: nothing keeps it out; it is admitted when it is its turn */
   reason: QueueReason | null
+  /**
+   * Every admission rule that holds it, `reason` first. Absent when no rule was asked: nothing keeps it out, or the chain,
+   * a date or a plan does.
+   */
+  reasons?: QueueReason[]
   /** the account it would run on, when nothing keeps it out */
   account: string | null
   /**
@@ -598,7 +604,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
    * rules that read the host's room: boot, load, memory, disk, the test line and the lead aim. A project's red doctor
    * stays: its lead could not run.
    */
-  const verdictFor = (issue: OpenIssue, project: StoredProject, room = roomFor(issue, project), hostless = false) => {
+  const inputsFor = (issue: OpenIssue, project: StoredProject, room = roomFor(issue, project)): AdmissionInputs => {
     const leadsByAccount = leadsOnAccounts(claims, owed, snap.owedAccounts)
     const worktree = host.worktrees?.get(project.name)
     const diskFit: DiskFit | null = host.disk
@@ -670,6 +676,11 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       loaded,
       leadsByAccount,
     }
+    return inputs
+  }
+
+  const verdictFor = (issue: OpenIssue, project: StoredProject, room = roomFor(issue, project), hostless = false) => {
+    const inputs = inputsFor(issue, project, room)
     if (!hostless) return checkAdmission(inputs)
     const unread = { boot: null, load: null, loadTrip: null, memory: null, diskFit: null, tests: null, leadAim: null }
     return checkAdmission({ ...inputs, ...unread })
@@ -727,7 +738,9 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     if (!project) return { ...base, reason: null, account: null }
     const verdict = verdictFor(issue, project)
     if (!verdict.admit) {
-      const refused = { ...base, reason: placed(verdict.refusal), account: null }
+      const reason = placed(verdict.refusal)
+      const rest = admissionRefusals(inputsFor(issue, project)).slice(1)
+      const refused = { ...base, reason, reasons: [reason, ...rest], account: null }
       if (HOST_WIDE.has(verdict.refusal.kind)) ahead.push(row.planRank)
       return wantsPlace(issue, project) ? { ...refused, wantsPlace: true } : refused
     }
@@ -853,6 +866,35 @@ async function recordWaits(deps: CapacityDeps, queue: readonly QueueEntry[], not
 }
 
 /**
+ * Samples every reason of the queue the pass looked at (`factory.wait_samples`, `sampleRows`), when the newest sample is
+ * `SAMPLE_EVERY_MS` old: the intervals keep the first reason only. A failure is a note, never the pass's.
+ */
+async function recordSample(deps: CapacityDeps, queue: readonly QueueEntry[], notes: string[]): Promise<void> {
+  const waiting = queue.flatMap((entry) =>
+    entry.reason
+      ? [
+          {
+            project: entry.project ?? entry.repo,
+            first: entry.reason.kind,
+            all: (entry.reasons ?? [entry.reason]).map((r) => r.kind),
+          },
+        ]
+      : [],
+  )
+  const stored = await deps.uow.run(async ({ capacity }) => {
+    await capacity.lock()
+    const now = deps.clock.now()
+    const newest = await capacity.newestWaitSample()
+    if (newest && now.getTime() - newest.getTime() < SAMPLE_EVERY_MS) return ok(undefined)
+    const { quiet } = await capacity.queueStates(now)
+    const rows = sampleRows(waiting, Boolean(quiet && !quiet.endedAt))
+    await capacity.recordWaitSample(now, rows, new Date(now.getTime() - SAMPLES_KEEP_MS))
+    return ok(undefined)
+  })
+  if (!stored.ok) notes.push(`the reasons' sample could not be stored (${stored.error.detail})`)
+}
+
+/**
  * Records, on the unsatisfied edges of each Issue the chain holds, whether this look would have admitted it without them
  * (`planning_edges.ready_since`). A failure is a note, never the pass's.
  */
@@ -922,6 +964,7 @@ export async function admissionPass(
     admitted.push(step.value.admitted)
   }
   await recordWaits(deps, queue, notes)
+  await recordSample(deps, queue, notes)
   await recordReadiness(deps, queue, notes)
   return ok({ admitted, queue, notes })
 }

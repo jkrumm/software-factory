@@ -4,6 +4,7 @@
  */
 
 import { PLACES_MARK } from '../../kernel/places.ts'
+import { countKinds, type Held, heldByCapacity, type RefusalKind } from '../../kernel/refusals.ts'
 
 /** The interval an Issue has open. */
 export interface OpenWait {
@@ -47,4 +48,34 @@ export function planWaits(open: readonly OpenWait[], seen: readonly SeenWait[]):
       return before === undefined || !sameWait(before, s)
     }),
   }
+}
+
+/** The samples of the reasons are taken this far apart at least (`factory.wait_samples`). */
+export const SAMPLE_EVERY_MS = 5 * 60_000
+
+/** The samples are kept this long. */
+export const SAMPLES_KEEP_MS = 30 * 86_400_000
+
+/** One row of a sample: a kind of one project, or a mark for the whole look (`project` empty). */
+export interface SampleRow {
+  kind: RefusalKind | 'total' | 'quiet'
+  project: string
+  first: number
+  any: number
+}
+
+/**
+ * The rows of one sample: per project and kind, one `total` with every Issue a capacity rule holds (0 included, so
+ * "nothing waits" differs from "not sampled"), and a `quiet` one while a quiet window is set.
+ */
+export function sampleRows(waiting: readonly Held[], quiet: boolean): SampleRow[] {
+  const held = heldByCapacity(waiting)
+  const projects = [...new Set(held.map((w) => w.project))].sort()
+  const rows: SampleRow[] = projects.flatMap((project) =>
+    countKinds(held.filter((w) => w.project === project)).map((count) => ({ ...count, project })),
+  )
+  const all = { project: '', first: held.length, any: held.length }
+  rows.push({ kind: 'total', ...all })
+  if (quiet) rows.push({ kind: 'quiet', ...all })
+  return rows
 }

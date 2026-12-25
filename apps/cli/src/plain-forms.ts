@@ -93,8 +93,9 @@ export function followUpsPlain(data: unknown): string {
 
 /** `read pulse --format plain`: the headline as the first line, then the rest of the answer, one field per line; the runway is `read runway`'s. */
 export function pulsePlain(data: unknown): string {
-  const { headline, runway: _runway, ...rest } = data as PulseModel
-  return [headline.line, plain(rest)].join('\n')
+  const { headline, runway: _runway, reasonCounts, ...rest } = data as PulseModel
+  const waits = reasonCounts.map((count) => `waits on ${count.kind}: first ${count.first}, in all ${count.any}`)
+  return [headline.line, ...waits, plain(rest)].join('\n')
 }
 
 /**
