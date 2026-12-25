@@ -1,0 +1,20 @@
+title: "A branch a worktree still uses keeps its copy on origin"
+kind: bug
+prio: 35
+paths:
+  - apps/server/src/adapters/git/branches.ts
+facts:
+  why: |-
+    65be13bc5 (row sw-ship-sf-branch-kept) deletes origin's copy first and the local branch after it. Before, git's own refusal to delete a branch a worktree uses came first and saved both. checkedOut() misses such a branch when "git worktree list" fails or times out, and when the tree stopped in a rebase (listed as detached). For a dropped or cancelled Issue nothing else guards it: origin's copy goes, then "branch -D" refuses and the result says kept.
+  what: |-
+    apps/server/src/adapters/git/branches.ts:30-34 (the promise), 51-62 (checkedOut), 108-150 (clean), and its test.
+  change: |-
+    Delete the local branch first again, so that git's refusal guards both cases. When the push to origin is refused, put the local branch back at the commit the listing gave (git update-ref with an empty old value). Not %(worktreepath): it may miss a rebase as well.
+  acceptance: |-
+    - New tests, red before, for a dropped Issue: "worktree list" fails, and a tree stopped in a rebase: origin's branch stays and the result says kept.
+    - The refused-lease test still finds both copies, the local one at its old commit.
+    - make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    worktrees.ts; the merge questions of the row before.

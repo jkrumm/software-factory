@@ -1,0 +1,20 @@
+title: "A wake settled by the lead's first turn stores where the lead runs now"
+kind: bug
+prio: 35
+paths:
+  - apps/server/src/app/leads-note.ts
+  - apps/server/test
+facts:
+  why: |-
+    When a dormant lead's wake times out and its session comes up all the same, the note's retry settles it by the turn that began, with markRevived and no terminal. The row keeps the removed terminal's address and, for a lead moved to another account, the old account. The next note then sees a move again, marks the running lead dormant, ends it and starts it once more: an open turn is cut. 2da9622d4 (row sw-ship-sf-waking-lead) lets more leads reach this path.
+  what: |-
+    apps/server/src/app/leads-note.ts:86-95 (the retry), 189-224 (the move), 379-407 (error and success of a wake), apps/server/src/adapters/leads/store.ts:242-257 (markRevived).
+  change: |-
+    The retry no longer finishes inside its transaction. It leaves it, asks for the live agent terminal by its name and for the seat, then records in a new transaction: typed, revived, with the address, tab and space, and the seat's account as the success path stores it. No live terminal found: as today. No port is called inside a transaction.
+  acceptance: |-
+    - New tests, red before: after a timed-out wake and a turn, the stored terminal is the new one; for a lead moved to another account the second note ends no session.
+    - make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    Rows lh-wake and lh-checkout, which rebuild the wake for several hosts.

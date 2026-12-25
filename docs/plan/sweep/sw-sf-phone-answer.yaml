@@ -15,8 +15,9 @@ facts:
     - A review answered after another verdict was stored (the factory's after 24 hours, or one in the Console): giveVerdict answers ok with the OLD verdict (replayed), and applyAnswer says "Recorded". Compare the verdict that came back: when it is not his, or his note is not in it, the phone reads "Not recorded" with the verdict that stands. A replay of his own stays "Recorded".
     - An answer to a gate is checked against the options he saw, as a Decision's is. Old options: refused, and said on the phone. Only a default taken meanwhile: his answer replaces it.
     - A gate that is written with a date in the past gets one day from now.
+    - An answer that meets a version conflict (another event of the same Issue commits in those milliseconds) stays unapplied for the next pass, as a timeout does since e31b9da8c: notRecorded in checkpoints-asks.ts returns an error for version_conflict, and answerGate returns kind version_conflict (PlanningError has it) where it wraps it as refused today. Today the phone reads "Not recorded: version_conflict" and the ask counts as answered.
   acceptance: |-
-    Tests, red on today's master: answer, then default, then a pass: his answer stands and the phone gets the outcome. Answer, then other options: refused with a line. A row filed with a past date: the gate is open for 24 h. A Concept answered "needs changes" on the phone, then the factory's looks_good, then a pass: the phone gets "Not recorded", never "Recorded".
+    Tests, red on today's master: answer, then default, then a pass: his answer stands and the phone gets the outcome. Answer, then other options: refused with a line. A row filed with a past date: the gate is open for 24 h. A Concept answered "needs changes" on the phone, then the factory's looks_good, then a pass: the phone gets "Not recorded", never "Recorded". A version conflict on the first pass, for a Decision and for a gate: recorded on the second.
   decided: |-
     - One day for a gate that comes too late: the sweep's.
     - Read at 575157208 by one reader who tried to refute it. Re-check each line before acting, drop a point whose line no longer holds and say so.
