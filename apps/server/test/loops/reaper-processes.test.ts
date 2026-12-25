@@ -53,3 +53,17 @@ test('a pid without its arguments, or a line that does not start with them, has 
   expect(sessionFor('/bin/zsh', ' FACTORY_SESSION=lead-1-1', '/bin/zs')).toBeNull()
   expect(parseSessionPs('  7 1 00:09 /bin/zsh FACTORY_SESSION=lead-1-1', '')[0]?.session).toBeNull()
 })
+
+const environmentFor = (env: string) => sessionFor('pgrep -f FACTORY_SESSION=lead-9-1', env)
+
+test.each([
+  ['a bare quote after the real variable', ' FACTORY_SESSION=lead-12-3 NOTE=" FACTORY_SESSION="', 'lead-12-3'],
+  [
+    'a quoted full id with no NAME= after it',
+    ' FACTORY_SESSION=lead-12-3 NOTE=" FACTORY_SESSION=lead-9-1 "',
+    'lead-12-3',
+  ],
+  ['a second full id after the real variable', ' FACTORY_SESSION=lead-12-3 HOME=/h FACTORY_SESSION=lead-9-1', null],
+  ['a second full id before the real variable', ' FACTORY_SESSION=lead-9-1 HOME=/h FACTORY_SESSION=lead-12-3', null],
+  ['the same full id twice', ' FACTORY_SESSION=lead-12-3 HOME=/h FACTORY_SESSION=lead-12-3', 'lead-12-3'],
+])('the environment names one lead: %s', (_, env, session) => expect(environmentFor(env)).toBe(session))

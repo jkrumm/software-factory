@@ -2,10 +2,30 @@ import { basename } from 'node:path'
 import type { ProcessKiller, ReaperProcesses } from '../../domains/leads/ports.ts'
 import type { ReaperProc } from '../../domains/leads/reaper.ts'
 import { runProcess } from '../process.ts'
-import { readCwds, sessionOf } from './processes.ts'
+import { readCwds } from './processes.ts'
 
 const LINE = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/
 const ARGS_LINE = /^\s*(\d+)\s+(\S.*?)\s*$/
+
+/** A lead's session id as the environment writes it: `lead-<issue>-<attempt>`. */
+const LEAD_SESSION = /^lead-\d+-\d+$/
+/** A `FACTORY_SESSION=` word of the environment: its value runs to the next `NAME=` word or the line's end. */
+const SESSION_WORD = /(?:^|\s)FACTORY_SESSION=(\S+)(?=\s+[A-Za-z_][A-Za-z0-9_]*=|\s*$)/g
+
+/**
+ * The lead session of a process's environment: the one lead id that its `FACTORY_SESSION=` words name, or none. A quote in
+ * another variable's value is no word of the environment, so it hides nothing; two different ids, before or after the real
+ * one, say the process is not one lead's.
+ */
+function environmentSession(environment: string): string | null {
+  const ids = new Set<string>()
+  for (const match of environment.matchAll(SESSION_WORD)) {
+    const value = match[1] ?? ''
+    if (LEAD_SESSION.test(value)) ids.add(value)
+  }
+  const [only] = ids
+  return ids.size === 1 ? (only ?? null) : null
+}
 
 /** `ps` elapsed time, `[[dd-]hh:]mm:ss`, in seconds; null when it is not one. */
 export function parseEtime(text: string): number | null {
@@ -53,7 +73,7 @@ export function parseSessionPs(output: string, argsOutput: string): Omit<ReaperP
       ppid: Number(match[2]),
       ageS,
       comm: comm === '' ? '?' : comm,
-      session: sessionOf(environmentOf(command, args.get(Number(match[1])))),
+      session: environmentSession(environmentOf(command, args.get(Number(match[1])))),
     })
   }
   return rows
