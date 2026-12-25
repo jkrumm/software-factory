@@ -6,9 +6,10 @@
 import { anyRepoKeyOf } from './match.ts'
 
 /** The needs that take a word. A `secret` and an `approval` are his alone: security, never a standing word. */
-const STANDING_NEEDS: readonly string[] = ['hands', 'place']
+const STANDING_NEEDS = ['hands', 'place'] as const
 
-export const takesStandingWord = (need: string | null): need is string => need !== null && STANDING_NEEDS.includes(need)
+export const takesStandingWord = (need: string | null): need is (typeof STANDING_NEEDS)[number] =>
+  STANDING_NEEDS.some((name) => name === need)
 
 interface Matter {
   thing: string | null
