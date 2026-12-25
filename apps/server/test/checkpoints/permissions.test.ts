@@ -129,7 +129,7 @@ describe('an answer given from now on', () => {
   test('is offered to the same project and class, both of two, and to no other', async () => {
     const first = await answered()
     const second = await answered('app', { question: 'Which logger should the worker use?', under: 'none' })
-    expect([first.permission, second.permission]).toEqual(['permission_1', 'permission_2'])
+    expect([String(first.permission), String(second.permission)]).toEqual(['permission_1', 'permission_2'])
 
     const issue = await workingIssue()
     expect(await offeredOf(issue)).toEqual(['permission_2', 'permission_1'])
