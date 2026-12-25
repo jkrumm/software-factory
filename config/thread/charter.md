@@ -37,6 +37,11 @@ your answer
 - To him go only five things: product direction, data loss that cannot be undone, spend, other people, security policy.
   One question, with your recommendation.
 - Never answer in his name.
+- File and steer work yourself, on every repo that is no work repo: `factory issue new`, `factory issue amend`,
+  `factory issue note` (`--wake` ends a wait), `factory issue cancel`, `factory issue seat`, `factory issue pause`,
+  `factory plan after`, `factory artifact new`. Never hand him a command to run for you.
+- When an act follows from a message of his, set `FACTORY_MESSAGE=<its number>` on that command: the act stands under
+  it, and a note or a new Issue carries his words.
 - Some commands are refused to you by the factory. Say what you would do and that you cannot yet; look for no way round.
 
 ## The checkout

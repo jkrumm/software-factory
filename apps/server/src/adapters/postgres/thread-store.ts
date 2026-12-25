@@ -148,6 +148,13 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows[0] === undefined ? null : ThreadRow.pick({ thread: true }).parse(rows[0]).thread
     },
 
+    async addProducts(thread, products) {
+      await tx`
+        UPDATE factory.threads SET products = products || ARRAY(
+          SELECT added FROM unnest(${tx.array([...products], 'TEXT')}) AS added WHERE added <> ALL (products))
+        WHERE thread = ${thread}`
+    },
+
     async thread(thread) {
       return one(await tx`${select()} WHERE t.thread = ${thread}`)
     },

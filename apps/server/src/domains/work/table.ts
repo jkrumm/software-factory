@@ -1,5 +1,5 @@
 import type { IssueOutcome, IssueState } from '@software-factory/contract'
-import type { Actor } from '../../kernel/events.ts'
+import { type Actor, isThreadActor } from '../../kernel/events.ts'
 import { type Effect, finalize, finalizeClosed, noteLead, startLead, startWatch } from './effects.ts'
 import type { EventKind, IssueEvent } from './events.ts'
 import {
@@ -394,13 +394,26 @@ const deferWatching = (ctx: Ctx<'deferred'>): Cell => {
   return { ...deferred, wait: { ...deferred.wait, watching: true } }
 }
 
-/** The owner's pause as a wait: until his word, or the time he gave, which must still be ahead. */
+/** The reason a chat's agent gives a pause the owner ordered in a message: the server begins it so. */
+const ORDERED_PAUSE = /^message [1-9][0-9]*: /
+
+/** Whether a chat's agent set this pause on its own: it may end that one, and no other without a later message of the owner. */
+const ownPause = (wait: Wait & { reason: 'paused' }, actor: Actor): boolean =>
+  wait.by === actor && !ORDERED_PAUSE.test(wait.detail)
+
+/** A pause as a wait: until the owner's word, or the time given, which must still be ahead. */
 function pausedWait(ctx: Ctx<'paused'>): WaitSpec | string {
+  const { actor } = ctx.event
   const { reason, until } = ctx.event.payload
   if (until !== undefined && Date.parse(until) <= ctx.now.getTime()) {
     return `paused needs a time ahead of now: \`factory issue pause ${ctx.issue.id} --reason "..." --until <a time in the future>\``
   }
-  return { reason: 'paused', detail: reason, ...(until === undefined ? {} : { until }) }
+  return {
+    reason: 'paused',
+    detail: reason,
+    ...(until === undefined ? {} : { until }),
+    ...(isThreadActor(actor) ? { by: actor } : {}),
+  }
 }
 
 /** A working lead hears the pause now, once: the wait begins told, so the resume does not repeat it. */
@@ -434,6 +447,12 @@ const pauseWaiting = (ctx: Ctx<'paused'>): Cell => {
         : `${show(issue)} says what it waits for`
     return refuse(
       `it already waits (${wait.reason}: ${WAITS[wait.reason].ends}), and a pause would lose that exit: ${how}`,
+    )
+  }
+  const { actor } = ctx.event
+  if (wait.reason === 'paused' && isThreadActor(actor) && !ownPause(wait, actor)) {
+    return refuse(
+      `it is paused already, and not by you on your own: only the owner's word ends or replaces that pause (${show(issue)})`,
     )
   }
   const spec = pausedWait(ctx)
@@ -614,8 +633,10 @@ const answerOf = (wait: Wait): string =>
 
 /** A pause ends with the owner's word (or the orchestrator's), or when the factory's clock reaches the time he gave. */
 function endsPause(ctx: Ctx<'woken'>, wait: Wait & { reason: 'paused' }): Cell {
-  const { actor } = ctx.event
+  const { actor, payload } = ctx.event
   if (actor === 'owner' || actor === 'orchestrator' || actor === 'owner:hermes') return resume(ctx.issue)
+  // a chat's agent: its own pause, or any on a later message of the owner (the server checked the message)
+  if (isThreadActor(actor) && (ownPause(wait, actor) || payload.message !== undefined)) return resume(ctx.issue)
   if (actor === 'factory' && wait.until !== undefined && Date.parse(wait.until) <= ctx.now.getTime()) {
     return resume(ctx.issue)
   }

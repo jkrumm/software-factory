@@ -1,0 +1,98 @@
+import { ErrorBody } from '@software-factory/contract'
+import type { Admitted, Threads, WriteRefs } from '../app/threads.ts'
+import { type ArtifactId, type CollectionId } from '../domains/checkpoints/artifact.ts'
+import { idOf, type IssueId } from '../kernel/ids.ts'
+import { callerFilerOf } from './filer.ts'
+import { issueRef } from './issue-ref.ts'
+import { refused } from './threads.ts'
+
+/** The chat's own verbs check their own chat, and a test slot is a lease on the host: neither writes on a repo. */
+const UNGATED = ['/v1/threads', '/slots']
+
+type Fields = Record<string, unknown>
+const fields = (value: unknown): Fields => (typeof value === 'object' && value !== null ? (value as Fields) : {})
+const words = (...values: unknown[]): string[] =>
+  values.flat().filter((v): v is string => typeof v === 'string' && v !== '')
+
+const issues = (...values: unknown[]): IssueId[] => words(...values).flatMap((text) => issueRef(text) ?? [])
+const artifacts = (...values: unknown[]): ArtifactId[] =>
+  words(...values).flatMap((text) => idOf('artifact', text) ?? [])
+const collections = (...values: unknown[]): CollectionId[] =>
+  words(...values).flatMap((text) => idOf('collection', text) ?? [])
+
+const onIssue = (id: unknown): WriteRefs => ({ issues: issues(id) })
+const onReport = (id: unknown): WriteRefs => ({ reports: artifacts(id) })
+const onEdges = (id: unknown, body: Fields): WriteRefs => ({
+  issues: issues(id, body.after, body.needs, body.follows, body.supersedes, body.relax),
+})
+
+/**
+ * Every write a chat's agent has a policy row for, and what it writes on. A write with no entry here is refused to it,
+ * so a new row in `policy.ts` comes with its entry.
+ */
+const WRITES: Readonly<Record<string, (id: unknown, body: Fields) => WriteRefs>> = {
+  'POST /issues': (_, body) => ({ repos: words(body.repo), issues: issues(body.after), plans: words(body.plan) }),
+  'POST /v1/issues/:id/amend': onIssue,
+  'POST /issues/:id/cancel': (id, body) => ({ issues: issues(id, body.by), movedFrom: body.by ? issues(id) : [] }),
+  'POST /issues/:id/seat': onIssue,
+  'POST /issues/:id/prio': onIssue,
+  'POST /issues/:id/note': onIssue,
+  'POST /issues/:id/pause': onIssue,
+  'POST /issues/:id/refile': (id) => ({ issues: issues(id), movedFrom: issues(id) }),
+  'POST /issues/:id/link': onEdges,
+  'POST /issues/:id/unlink': onEdges,
+  'POST /issues/:id/supersede': (id, body) => ({ issues: issues(id, body.by), movedFrom: issues(id) }),
+  'POST /planning/after': (_, body) => ({ issues: issues(body.issue, body.after) }),
+  'POST /planning/unafter': (_, body) => ({ issues: issues(body.issue, body.after) }),
+  'POST /v1/artifacts': (_, body) => ({ repos: words(body.repo), issues: issues(body.issue), plans: words(body.plan) }),
+  'POST /v1/artifacts/:id/links': (id, body) => ({ ...onReport(id), issues: issues(body.issue) }),
+  'POST /v1/artifacts/:id/revisions': onReport,
+  'POST /v1/artifacts/:id/retire': onReport,
+  'POST /v1/artifacts/:id/restore': onReport,
+  'POST /v1/artifacts/:id/annotations/:annotationId/reply': onReport,
+  'POST /v1/artifact-collections': (_, body) => ({
+    repos: words(body.repo),
+    artifacts: artifacts(body.add, body.lead),
+  }),
+  'POST /v1/artifact-collections/:id': (id, body) => ({
+    collections: collections(id),
+    artifacts: artifacts(body.add, body.remove, body.lead),
+  }),
+  'POST /v1/artifact-collections/:id/pin': (id) => ({ collections: collections(id) }),
+  'POST /v1/artifact-collections/:id/unpin': (id) => ({ collections: collections(id) }),
+}
+
+/** What the gate found about an admitted write of a chat's agent. */
+export type ThreadCall = Admitted & { thread: number }
+
+const calls = new WeakMap<Request, ThreadCall>()
+
+/** The chat whose agent makes this write, and the owner's message it follows; null for every other caller. */
+export const threadCallOf = (request: Request): ThreadCall | null => calls.get(request) ?? null
+
+const forbidden = (error: string): Response =>
+  Response.json(ErrorBody.parse({ error, code: 'forbidden' }), { status: 403 })
+
+/** Lets a write of the chat's agent through, or answers why not. */
+export async function admitWrite(
+  threads: Pick<Threads, 'admit'> | undefined,
+  input: { request: Request; route: string; thread: number; params: unknown; body: unknown },
+): Promise<Response | undefined> {
+  const { request, route, thread, params, body } = input
+  if (request.method === 'GET') return
+  if (UNGATED.some((prefix) => route === prefix || route.startsWith(`${prefix}/`))) return
+  if (!threads) {
+    return Response.json(ErrorBody.parse({ error: 'the chats are not wired in this process', code: 'unavailable' }), {
+      status: 503,
+    })
+  }
+  const refsOf = WRITES[`${request.method} ${route}`]
+  if (!refsOf) return forbidden(`the agent of a chat has no ${request.method} ${route}`)
+  const done = await threads.admit(thread, {
+    ...refsOf(fields(params).id, fields(body)),
+    message: callerFilerOf(request)?.message ?? null,
+  })
+  if (!done.ok) return refused(done.error)
+  calls.set(request, { thread, ...done.value })
+  return
+}

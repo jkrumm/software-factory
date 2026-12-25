@@ -187,6 +187,8 @@ export interface ThreadAct {
 export type ReadThreadAct = ThreadAct & { title: string | null; state: string | null }
 
 export const LANDED_ACT = 'plan.landed'
+/** The act of a write that brought a product into the chat: its target is the product's slug. */
+export const JOIN_ACT = 'thread.product'
 const FILING_ACTS: ReadonlySet<string> = new Set(['issue.new', 'issue.refile'])
 
 /** How many Issues and plan rows an act brought in: an Issue filed is one, a landing its added rows. */
@@ -290,6 +292,8 @@ export interface ThreadStore {
   madeBy(madeId: string): Promise<Thread | null>
   /** every chat, the open ones first, the newest first in each half */
   threads(): Promise<Thread[]>
+  /** adds products to the ones the chat touches, at the end */
+  addProducts(thread: number, products: readonly string[]): Promise<void>
   /** takes the chat's turn to write, held until the transaction ends: the order of n is the order of commit */
   lock(thread: number): Promise<void>
   byId(id: string): Promise<ThreadMessage | null>

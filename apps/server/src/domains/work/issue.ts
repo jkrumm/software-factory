@@ -8,6 +8,7 @@ import type {
   Tier,
   WaitKind,
 } from '@software-factory/contract'
+import type { ThreadActor } from '../../kernel/events.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 
 /** What a person must act on to end a wait: a Decision, an artifact under review, an Errand. */
@@ -73,8 +74,11 @@ export type WaitSpec =
   | { reason: 'dependency'; after: IssueId[]; gates?: string[]; watching?: true }
   | { reason: StallCause; detail: string }
   | { reason: Exclude<PersonReason, 'review' | 'paused'>; holds: Checkpoint }
-  /** the owner paused it (`issue pause`): it ends with his word, or at `until` when he gave one */
-  | { reason: 'paused'; detail: string; until?: string }
+  /**
+   * paused (`issue pause`): it ends with the owner's word, or at `until` when one was given. `by`: the chat's agent that
+   * paused it, which may end its own pause unless `detail` starts `message <n>: ` (the owner ordered it)
+   */
+  | { reason: 'paused'; detail: string; until?: string; by?: ThreadActor }
   /** a pull request waits on a review by someone else: `holds.id` names it (a URL or `#<number>`), the poll wakes the wait */
   | { reason: 'external'; holds: Checkpoint }
   /**

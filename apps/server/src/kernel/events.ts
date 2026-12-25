@@ -21,11 +21,15 @@ export const ACTORS = [
   'team:production-analyst',
 ] as const
 
+/** The agent of a chat (`factory.threads`) acting on the factory: `thread:<number>`, never the owner's act. */
+export type ThreadActor = `thread:${number}`
+export const threadActor = (thread: number): ThreadActor => `thread:${thread}`
+export const isThreadActor = (actor: string): actor is ThreadActor => /^thread:[0-9]+$/.test(actor)
 /** A planning commit's own act on an Issue a row filed: `plan:<commit>`, beside the closed list (`PLAN_SENDS`). */
 export type PlanActor = `plan:${string}`
 export const planActor = (commit: string): PlanActor => `plan:${commit}`
 export const isPlanActor = (actor: string): actor is PlanActor => /^plan:[0-9a-zA-Z]+$/.test(actor)
-export type Actor = (typeof ACTORS)[number] | PlanActor
+export type Actor = (typeof ACTORS)[number] | PlanActor | ThreadActor
 
 /** The factory's own code and its loops: what they do to an Issue is no person's act or words. */
 export const LOOP_ACTORS = ['factory', 'steward', 'judge', 'plan-steward'] as const satisfies readonly Actor[]
@@ -58,8 +62,8 @@ const isMemberName = (name: string): name is MemberName => (MEMBER_NAMES as read
 export const isMemberActor = (actor: string): actor is MemberActor =>
   actor.startsWith('team:') && isMemberName(actor.slice('team:'.length))
 
-/** Who a collaborative verb is recorded as: the owner, his delegate, or a member under its own actor. */
-export type CollabActor = OwnerActor | MemberActor
+/** Who a collaborative verb is recorded as: the owner, his delegate, a member or a chat's agent under its own actor. */
+export type CollabActor = OwnerActor | MemberActor | ThreadActor
 
 /**
  * One fact about an Issue, as it is stored. Facts are stored, state is derived: the Issue is what its events made it.

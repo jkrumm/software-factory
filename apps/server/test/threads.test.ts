@@ -634,7 +634,7 @@ describe('what the agent did', () => {
     await db.sql`INSERT INTO factory.issues (id, repo, state, version, title) VALUES ('issue_1', 'poker', 'queued', 1, 'Faster votes')`
   })
 
-  /** the hook over routes that only answer: no write but take, say and landed is the agent's yet (tk-thread-rights) */
+  /** the hook over routes that only answer: what the routes themselves do is `thread-rights.test.ts`'s */
   const writes = () =>
     new Elysia()
       .use(
@@ -691,7 +691,7 @@ describe('what the agent did', () => {
     await write('/issues/1/cancel')
     expect(await rows()).toHaveLength(2)
     const refused = await app.handle(
-      new Request('http://localhost/issues', {
+      new Request('http://localhost/issues/1/answer', {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: '{}',

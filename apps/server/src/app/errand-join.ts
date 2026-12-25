@@ -15,7 +15,7 @@ import {
   waitingOn,
 } from './checkpoints.ts'
 import { recordIn } from './issues.ts'
-import type { CollabActor } from '../kernel/events.ts'
+import type { MemberActor, OwnerActor } from '../kernel/events.ts'
 
 /**
  * `factory errand join <id> <into>`: two open Errands ask one thing. The first closes as superseded, and its Issue and all
@@ -24,7 +24,7 @@ import type { CollabActor } from '../kernel/events.ts'
  */
 export function joinErrands(
   deps: CheckpointDeps,
-  input: { errandId: ErrandId; into: ErrandId; by: CollabActor },
+  input: { errandId: ErrandId; into: ErrandId; by: OwnerActor | MemberActor },
 ): Promise<CheckpointResult<ErrandWritten>> {
   const { errandId, into, by } = input
   return deps.uow.run<ErrandWritten, CheckpointError>(async (stores) => {

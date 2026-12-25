@@ -4,11 +4,14 @@ import { planStatus, slateOf } from '../domains/planning/slate.ts'
 import { projectOf, repoNameOf, repoTextOf } from '../domains/planning/sync.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { factsOf, type Sheet, sheetText } from '../kernel/sheet.ts'
-import type { CollabActor } from '../kernel/events.ts'
+import { createHash } from 'node:crypto'
+import { type CollabActor, isThreadActor } from '../kernel/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { fileIn, type IssueWriteError, recordIn } from './issues.ts'
+import { noteHis } from './issue-owner.ts'
+import type { HisMessage } from './threads.ts'
 import { attachReport, type FiledReportDeps, type StoredReport, storeReportBlob } from './filed-report.ts'
 import { laterPlansOf } from './plan-later.ts'
 import { addEdges } from './planning-chain.ts'
@@ -43,8 +46,10 @@ export interface NewIssueInput {
   notBefore?: string | undefined
   /** the plan it belongs to, as `<project>/<plan>`: it must be synced and neither shelved nor closed */
   plan?: string | undefined
-  /** who files it: the owner, the orchestrator for him, a member as itself (a filing is not a touch either way), or a loop of the factory */
+  /** who files it: the owner, the orchestrator for him, a member or a chat's agent as itself (a filing is not a touch either way), or a loop of the factory */
   actor: CollabActor | 'factory'
+  /** the owner's message the agent of a chat follows: its text is added as a note of his */
+  his?: HisMessage | null | undefined
   /** the calling session, as the request said it; absent when it said none */
   filer?: Filer | undefined
 }
@@ -78,13 +83,17 @@ export const ALERT_NOTICE =
  * What a hand-filed Issue is. `source: alert` is an incident, the Issue that stops its repo's other work, under the
  * owner's own token only; the orchestrator's alert is a bug, so nothing waits behind it.
  */
-export function filedAs(input: Pick<NewIssueInput, 'source' | 'actor'>): {
+export function filedAs(input: Pick<NewIssueInput, 'source' | 'actor' | 'his'>): {
   kind: 'incident' | 'bug' | 'feature' | 'chore'
   origin: 'application' | 'you' | 'factory'
   notice?: string
 } {
   // a loop's own filing is upkeep, never an incident
   if (input.actor === 'factory') return { kind: 'chore', origin: 'factory' }
+  // a chat's agent files his work when it follows a message of his, else its own; never an incident
+  if (isThreadActor(input.actor)) {
+    return { kind: input.source === 'alert' ? 'bug' : 'feature', origin: input.his ? 'you' : 'factory' }
+  }
   if (input.source !== 'alert') return { kind: 'feature', origin: 'you' }
   if (input.actor === 'owner') return { kind: 'incident', origin: 'application' }
   return { kind: 'bug', origin: 'you', notice: ALERT_NOTICE }
@@ -143,7 +152,13 @@ export async function fileNewIssue(
       ? err({ kind: 'repo_outside_roots', detail: located.error.detail })
       : located
   }
-  const request = key('request', input.key ?? deps.ids.next('request'))
+  const title = cleanText(input.title) || 'untitled'
+  // the same filing of a chat's agent is one Issue: by the message it follows, else by repo and title
+  const own = isThreadActor(input.actor)
+    ? `${input.actor}:${input.his?.n ?? 'own'}:${createHash('sha256').update(`${located.value}\n${title}`).digest('hex')}`
+    : undefined
+  const given = input.key ?? own
+  const request = key('request', given ?? deps.ids.next('request'))
   let seat: ResolvedSeat | undefined
   let seatNotice: { seatNotice?: string } = {}
   if (input.seat !== undefined) {
@@ -151,7 +166,7 @@ export async function fileNewIssue(
     if (!parsed.ok) return err({ kind: 'seat_refused', field: parsed.field, detail: parsed.detail })
     // A repeated key files nothing, so its replay never reads the role table: the Issue is there whatever the table says.
     const before =
-      input.key === undefined ? null : await deps.uow.run(async ({ work }) => ok(await work.eventByKey(request)))
+      given === undefined ? null : await deps.uow.run(async ({ work }) => ok(await work.eventByKey(request)))
     if (before !== null && !before.ok) return before
     if (!before?.value) {
       const resolved = await resolveSeat(deps.roles, parsed.seat)
@@ -160,7 +175,6 @@ export async function fileNewIssue(
       if (resolved.value.notice) seatNotice = { seatNotice: resolved.value.notice }
     }
   }
-  const title = cleanText(input.title) || 'untitled'
   let report: StoredReport | undefined
   if (input.spec !== undefined) {
     const stored = await storeReportBlob(deps, { content: input.spec, given: input.specTitle, fallback: title })
@@ -235,12 +249,18 @@ export async function fileNewIssue(
     const answered = { filed: true, ...notice, ...seatNotice, ...ranked }
     const sheet = requestSheet(input)
     const text = sheetText(sheet)
-    if (!text) return ok({ issue, ...answered })
-    const noted = await recordIn(stores.work, deps, {
-      issueId: issue.id,
-      key: key('request', request, 'note'),
-      event: { kind: 'noted', payload: { text, sheet, ...filer }, actor: input.actor },
-    })
-    return noted.ok ? ok({ issue: noted.value.issue, ...answered }) : noted
+    let stands = issue
+    if (text) {
+      const noted = await recordIn(stores.work, deps, {
+        issueId: issue.id,
+        key: key('request', request, 'note'),
+        event: { kind: 'noted', payload: { text, sheet, ...filer }, actor: input.actor },
+      })
+      if (!noted.ok) return noted
+      stands = noted.value.issue
+    }
+    if (!input.his) return ok({ issue: stands, ...answered })
+    const his = await noteHis(stores.work, deps, issue.id, stands, input.his)
+    return his.ok ? ok({ issue: stands, ...answered }) : his
   })
 }

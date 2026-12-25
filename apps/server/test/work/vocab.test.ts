@@ -18,8 +18,9 @@ const LISTED = {
 /** A CHECK that pairs a word list with another column ("a filed signal has an Issue"): a pairing, not a vocabulary. */
 const PAIRINGS = new Set(['intake_signals.intake_signals_check'])
 
-/** The second branch is the one open shape beside a list: a planning commit's actor, `plan:<commit>`. */
-const ENUM_CHECK = /^CHECK \(\(\(?(\w+) = ANY \(ARRAY\[(.+)\]\)\)(?: OR \(actor ~ '\^plan:[^']+'::text\)\))?\)$/
+/** The later branches are the open shapes beside a list: a planning commit's actor, `plan:<commit>`, and a chat's, `thread:<n>`. */
+const ENUM_CHECK =
+  /^CHECK \(\(\(?(\w+) = ANY \(ARRAY\[(.+)\]\)\)(?:(?: OR \(actor ~ '\^(?:plan|thread):[^']+'::text\))+\))?\)$/
 
 let db: TestCluster
 

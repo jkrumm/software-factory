@@ -519,6 +519,7 @@ async function serve(booted: Booted): Promise<void> {
     ...writes,
     listed: settings.threads,
     productsFile: () => readProductsFile(DEFAULT_PRODUCTS_FILE),
+    locate: (repo) => repos.locate(repo),
     log: (message) => reportLine('error', message, 'threads.off'),
     // the loops are composed further down; no message is stored before the listeners start
     kick: () => void runner.runNow('threads'),
