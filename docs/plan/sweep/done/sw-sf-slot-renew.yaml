@@ -2,6 +2,8 @@ title: "A slot renewal costs one lease write, not a whole grant pass"
 kind: chore
 prio: 30
 seat: { tier: opus, effort: medium, why: "Seat: opus because it changes the path every test step of every repo runs through" }
+issue: 10783
+outcome: done
 facts:
   why: |-
     PUT /slots/:id is the factory's most called route: 882,163 calls in the 7 days to 2026-12-24 21:37Z, 80,625 s of answers, 57 % of all its server spans. A holder that only renews still runs the whole grant pass, although touchSlots then returns its grant unchanged. Every changed row is deleted and inserted again (24.4 million inserts for a table of a handful of rows), and slot_holds gets a release UPDATE on each call. A renewal with an owner-side token also ends the kept answers of all polled screens.
