@@ -2,6 +2,8 @@ title: "He can answer an Errand instead of turning it back"
 prio: 30
 after:
   - sw-sf-wrong-taps
+issue: 11346
+outcome: done
 facts:
   why: |-
     Of 21 Errands he turned back in 14 days 6 were an answer or a question of his. There is one note field with Done and Turn back, so the lead read his answer as a refusal.
