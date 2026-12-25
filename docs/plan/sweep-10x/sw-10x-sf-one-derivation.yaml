@@ -1,0 +1,39 @@
+title: "An idle planning pass derives the plan rows once, not four times"
+kind: chore
+prio: 10
+seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance change in the pass that files every row" }
+after:
+  - sw-sf-sync-errors
+  - sw-sf-phone-answer
+paths:
+  - "apps/server/src/app/planning-pass.ts"
+  - "apps/server/src/app/planning-rows.ts"
+  - "apps/server/src/app/planning-row-states.ts"
+  - "apps/server/src/domains/planning/ports.ts"
+  - "apps/server/src/read/planning.ts"
+  - "apps/server/test/planning"
+  - "apps/server/test/loops/hygiene.test.ts"
+facts:
+  why: |-
+    Every 10 s the pass derives all plan rows ever filed (3,883, of which 3,569 are closed) four times: the due rows, resendFacts, reconcileGates and, while a pending edge is live, resolvePendingEdges. Requests that read plans derive them again. Together about 44,000 runs and 1,150 to 1,650 s of Postgres a day (three readings of pg_stat_statements over 198 s and over 2.9 h in the night to 25 December).
+    Two thirds of that is closedAtOf, which searches the event log once per closed Issue although issues.closed_at holds the same time: 0 differences on all 10,520 closed Issues.
+    resendFacts then loads the whole history of each open filed Issue, about 314 round trips a pass and 2.6 million a day. The rows grow by about 900 a week.
+  what: |-
+    planViews in app/planning-row-states.ts:149; its callers planning-pass.ts:61, 117, 222 and 579 and planning-rows.ts:220 and 247; statesOf, outcomesOf and closedAtOf in read/planning.ts:120-163; readFiledTexts in read/filed-text.ts. Lines of master c41dc9dfe.
+  change: |-
+    1. One read gives planViews state, outcome and closing time of its Issues, joined from planning_filed_rows and not by a list of ids (the list costs twice as much); the Issues of adopted rows (row.issue) are added by id. The closing time is issues.closed_at, for closed Issues only. PLAN_OUTCOME_SQL stays the one rule for the outcome. A row schema is a module constant, not built per row.
+    2. The pass derives once and hands the views to resendFacts, reconcileGates and resolvePendingEdges. When any row was due, filed or not, it derives once more after the filing loop and before resendFacts: fileRow waits for the capacity lock, and a sync may have changed rows meanwhile. If that derivation fails, it is an entry in errors, the steps that need the views are skipped and the others still run.
+       resolvePendingEdges runs under the lock with views from before it. Before it writes an edge to a plan row it reads servedPlans and filedRows again, without a derivation. If the row is gone or its Issue (row.issue, else filedRows) is another one, the edge stays pending for the next pass.
+    3. resendFacts reads the notes of all open filed Issues with one filedTextsOf, without titles, inside its own transaction, and skips an Issue without a filing note as today.
+  acceptance: |-
+    - Test with counted reads: a pass with nothing due, one live pending edge and three open filed rows runs one derivation (today four), and resendFacts calls work.history for none of them (today three).
+    - Stay green (they pass today), test/planning/pass.test.ts: "a filed row whose facts change…" and "every folder row of a merge project files in one pass…". Guards on the new read: an adopted, a reopened, a cancelled and a shipped-elsewhere Issue keep state, outcome and closing time.
+    - New test: a row is due, and a sync changes the facts of another open row while fileRow waits for the lock. The lead gets no note with the old facts.
+    - A day before and after, in the ship note: calls and mean time of the statement of closedAtOf (today about 45,000 a day at 20 to 26 ms) and p50 of GET /projects/:name (265 ms).
+  decided: |-
+    - fileRow keeps its own derivation under the capacity lock: it decides again from fresh reads.
+    - The texts and digests of the notes stay byte for byte, or every lead is told its facts again.
+    - No kept state between passes: that is a second step, only if the figures after this one ask for it. The sweep's.
+    - Read at 1d83327ed by two hunters and two second readers, all Opus; lines opened again on c41dc9dfe. Re-check each line before acting.
+  not: |-
+    How often the pass runs. The histories reconcileGates reads for its gate rows (12). The same lookup in read/flow-trend.ts: row sw-10x-sf-open-reads.

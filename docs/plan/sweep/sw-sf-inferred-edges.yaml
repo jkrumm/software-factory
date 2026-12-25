@@ -2,6 +2,7 @@ title: "The sweep for guessed edges goes, since nothing guesses them"
 kind: chore
 prio: 0
 after:
+  - sw-10x-sf-one-derivation
   - sw-sf-sync-errors
 facts:
   why: |-
