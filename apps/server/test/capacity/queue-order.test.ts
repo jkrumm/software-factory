@@ -68,7 +68,12 @@ describe('queue next', () => {
     }).map((row) => issueNumber(row.issue.id))
 
   test('an entry stands before plan rank 1 and after an incident, the oldest entry first', () => {
-    const issues = [open(1), open(2, { plan: undefined }), open(3, { plan: undefined }), open(4, { kind: 'incident', project: 'other' })]
+    const issues = [
+      open(1),
+      open(2, { plan: undefined }),
+      open(3, { plan: undefined }),
+      open(4, { kind: 'incident', project: 'other' }),
+    ]
     expect(order(issues, [3, 2])).toEqual([4, 3, 2, 1])
   })
 
@@ -97,10 +102,15 @@ describe('queue next', () => {
     const next = queueNext(world.deps)
     const first = value(await next.add({ issue, why: 'first', by: 'owner' }))
     world.clock.set(new Date(world.clock.now().getTime() + HOUR))
-    expect(value(await next.add({ issue, why: 'again', by: 'agent' }))).toEqual({ entry: first.entry, stored: false, notice: null })
+    expect(value(await next.add({ issue, why: 'again', by: 'agent' }))).toEqual({
+      entry: first.entry,
+      stored: false,
+      notice: null,
+    })
     expect(value(await next.undo(issue))).toMatchObject({ stored: true })
     expect(value(await next.undo(issue))).toMatchObject({ stored: false })
-    const rows: unknown[] = await world.db.sql`SELECT kind, verdict, ended_at IS NOT NULL AS ended FROM factory.machine_changes`
+    const rows: unknown[] = await world.db
+      .sql`SELECT kind, verdict, ended_at IS NOT NULL AS ended FROM factory.machine_changes`
     expect(rows).toEqual([{ kind: 'order', verdict: 'taken back', ended: true }])
   })
 

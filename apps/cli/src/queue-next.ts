@@ -103,8 +103,12 @@ export async function queueNextVerb(argv: readonly string[], io: Io): Promise<nu
     undo ? await answer(UNDO, [issue], {}, io) : await answer(ADD, [], { body: JSON.stringify({ issue, why }) }, io),
   )
   const word = undo
-    ? reply.stored ? `${issue} is no longer next` : `${issue} was not next`
-    : reply.stored ? `${issue} is next` : `${issue} was next already`
+    ? reply.stored
+      ? `${issue} is no longer next`
+      : `${issue} was not next`
+    : reply.stored
+      ? `${issue} is next`
+      : `${issue} was next already`
   if (reply.notice) io.err(`${noticeLine({ kind: 'correction', message: reply.notice, fix: '' })}\n`)
   return out(reply, word)
 }

@@ -98,7 +98,11 @@ export function queueNext(deps: PlanningDeps) {
     },
 
     /** Puts the Issue first. An open entry stays as it is; an Issue that cannot start is refused. */
-    async add(input: { issue: IssueId; why: string; by: string }): Promise<Result<NextWritten, PlanningError | PortError>> {
+    async add(input: {
+      issue: IssueId
+      why: string
+      by: string
+    }): Promise<Result<NextWritten, PlanningError | PortError>> {
       return deps.uow.run(async (stores) => {
         await stores.capacity.lock()
         const now = deps.clock.now()
@@ -106,9 +110,14 @@ export function queueNext(deps: PlanningDeps) {
         const open = facts.next.find((entry) => entry.issue === input.issue)
         const how = endedNow(input.issue, facts)
         if (how !== null && how !== 'undone') {
-          const known = facts.issues.some((i) => i.id === input.issue) || (await stores.reads.statesOf([input.issue])).size > 0
+          const known =
+            facts.issues.some((i) => i.id === input.issue) || (await stores.reads.statesOf([input.issue])).size > 0
           if (!known) return err({ kind: 'unknown_issue' as const, issue: input.issue })
-          return err({ kind: 'wrong_state' as const, issue: input.issue, detail: `Issue ${issueNumber(input.issue)} ${ENDED_WORDS[how]}` })
+          return err({
+            kind: 'wrong_state' as const,
+            issue: input.issue,
+            detail: `Issue ${issueNumber(input.issue)} ${ENDED_WORDS[how]}`,
+          })
         }
         if (open) return ok({ entry: open, stored: false, notice: null })
         const entry: NextEntry = { issue: input.issue, at: now, by: input.by, why: input.why, auto: false }

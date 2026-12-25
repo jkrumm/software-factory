@@ -142,7 +142,10 @@ describe('/v1/queue/next', () => {
     const issue = await world.queued({ repo: 'app' })
     const added = await next('POST', '', { issue, why: 'the merge line waits' })
     expect(added.status).toBe(200)
-    expect(added.body).toMatchObject({ stored: true, entry: { issue, by: 'owner', why: 'the merge line waits', auto: false } })
+    expect(added.body).toMatchObject({
+      stored: true,
+      entry: { issue, by: 'owner', why: 'the merge line waits', auto: false },
+    })
     expect((await next('GET')).body.entries).toMatchObject([{ issue }])
     expect((await next('DELETE', `/${issue}`)).body).toMatchObject({ stored: true, entry: null })
     expect((await next('GET')).body.entries).toEqual([])
