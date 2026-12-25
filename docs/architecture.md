@@ -260,7 +260,7 @@ count and the steps the plan had when a fresh revision was stored (unknown for a
 
 `read library` (`read/library.ts`, rules in `domains/checkpoints/shelf.ts`) lists the documents: open again, current by
 plan, what asks him, open comments, past. Specs, Decisions and an Issue's evidence (its Reports with no comment of his,
-no ask, no collection and no study or plan title) are none; a collection is one. Past, computed at each read: its plan is
+no ask, no collection and no study or plan title) are none; a collection with a lead page is one. Past, computed at each read: its plan is
 over for 14 days, or a newer document of the same kind stands at it, or it has no plan and was not touched for 14 days;
 an open question, an unanswered comment or a pin holds it current. Plan states come off the plan rows alone, with no live
 chain, so the read answers a page; never the read token.

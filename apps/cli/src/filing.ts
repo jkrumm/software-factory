@@ -424,7 +424,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: planStatsPlain,
   },
   'read.library': {
-    help: "The documents in one order: again (the four he opened last), current by plan (plan, name, product, state, steps built of total, its documents and its measured figures; without a plan last), what asks him, his comments without an answer, and past. Past, computed at each read: its plan is over for 14 days, or a newer document of the same kind stands at the same plan, or it has no plan and nobody touched it for 14 days; an open question, a comment without an answer or a pin keeps it current. Specs, Decisions and an Issue's evidence are no documents; a collection is one. --past true lists the past by month; --product narrows it. --format plain prints one line per document (part, id, kind, new/changed, minutes, title).",
+    help: "The documents in one order: again (the four he opened last), current by plan (plan, name, product, state, steps built of total, its documents and its measured figures; without a plan last), what asks him, his comments without an answer, and past. Past, computed at each read: its plan is over for 14 days, or a newer document of the same kind stands at the same plan, or it has no plan and nobody touched it for 14 days; an open question, a comment without an answer or a pin keeps it current. Specs, Decisions and an Issue's evidence are no documents; a collection with a lead page is one (without a lead each page is listed). --past true lists the past by month; --product narrows it. --format plain prints one line per document (part, id, kind, new/changed, minutes, title).",
     plain: libraryPlain,
   },
   'read.plan-roadmap': {
