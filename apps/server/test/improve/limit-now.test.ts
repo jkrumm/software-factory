@@ -79,6 +79,13 @@ describe('the rule of this minute', () => {
     expect(top({ lines: [line()] }).project).toBe('software-factory')
   })
 
+  test('a full lane states no places count, and an Issue both hold counts once', () => {
+    expect(top({ sets: sets({ lane: 7 }) })).toMatchObject({ kind: 'places', places: null })
+    const rows = (kind: string, project: string, first: number, any: number) => ({ kind, project, first, any })
+    const twice = [rows('claim', 'a', 4, 4), rows('lane', 'a', 0, 4), rows('claim', 'b', 6, 6)]
+    expect(top({ sets: sets({}, { rows: twice }) }).project).toBe('b')
+  })
+
   test('a merge line holds with three lands in line, or the oldest 15 minutes there, and a held window', () => {
     const kind = (over: Partial<ProjectLine>) => top({ lines: [line(over)] }).kind
     expect(kind({ inLine: 2, oldestAt: ago(14) })).toBe('other')

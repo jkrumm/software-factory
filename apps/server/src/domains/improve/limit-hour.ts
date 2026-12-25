@@ -78,11 +78,14 @@ const count = (set: SampleSet, kind: string, field: 'first' | 'any'): number =>
  * the Issues each holds first are others, and either kind's count is a floor. Never above the true number.
  */
 const places = (set: SampleSet): number =>
-  [...new Set(set.rows.map((row) => row.project))].reduce((sum, project) => {
-    const own = { ...set, rows: set.rows.filter((row) => row.project === project) }
-    const first = count(own, 'claim', 'first') + count(own, 'lane', 'first')
-    return sum + Math.max(count(own, 'claim', 'any'), count(own, 'lane', 'any'), first)
-  }, 0)
+  [...new Set(set.rows.map((row) => row.project))].reduce((sum, project) => sum + placesOfProject(set, project), 0)
+
+/** One project's share of `places`: an Issue both `claim` and `lane` hold counts once. */
+export function placesOfProject(set: SampleSet, project: string): number {
+  const own = { ...set, rows: set.rows.filter((row) => row.project === project) }
+  const first = count(own, 'claim', 'first') + count(own, 'lane', 'first')
+  return Math.max(count(own, 'claim', 'any'), count(own, 'lane', 'any'), first)
+}
 
 /** "Most": more than half of the set's waiting Issues. */
 const most = (held: number, set: SampleSet): boolean => held * 2 > set.total

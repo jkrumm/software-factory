@@ -5,7 +5,7 @@
  */
 
 import { LIMIT_NOW_STALE_MS, type LimitKind } from '@software-factory/contract'
-import { type SampleSet, setFits } from './limit-hour.ts'
+import { placesOfProject, type SampleSet, setFits } from './limit-hour.ts'
 
 const MINUTE_MS = 60_000
 /** Another kind takes over when it fits in two looks this far apart. */
@@ -87,13 +87,19 @@ function mergeFit(lines: readonly ProjectLine[], now: Date): Judged | null {
   }
 }
 
-/** The project whose places hold the most waiting Issues over the sets. */
-function placesProject(sets: readonly SampleSet[]): string | null {
-  const held = new Map<string, number>()
-  for (const row of sets.flatMap((set) => set.rows))
-    if (row.kind === 'claim' || row.kind === 'lane') held.set(row.project, (held.get(row.project) ?? 0) + row.any)
-  const [top] = [...held].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  return top?.[0] ?? null
+/**
+ * The project whose places hold the most waiting Issues over the sets; `byClaim`: its places count is what holds them,
+ * not a full lane, so the count may be said.
+ */
+function placesProject(sets: readonly SampleSet[]): { project: string; byClaim: boolean } | null {
+  const rows = sets.flatMap((set) => set.rows).filter((row) => row.kind === 'claim' || row.kind === 'lane')
+  const [top] = [...new Set(rows.map((row) => row.project))]
+    .map((project) => ({ project, held: sets.reduce((sum, set) => sum + placesOfProject(set, project), 0) }))
+    .toSorted((a, b) => b.held - a.held || a.project.localeCompare(b.project))
+  if (!top) return null
+  const any = (kind: string): number =>
+    rows.reduce((sum, row) => (row.project === top.project && row.kind === kind ? sum + row.any : sum), 0)
+  return { project: top.project, byClaim: any('claim') >= any('lane') }
 }
 
 export function limitNow({ now, sets, lastSample, lines, places }: NowInput): Look {
@@ -114,11 +120,11 @@ export function limitNow({ now, sets, lastSample, lines, places }: NowInput): Lo
       ...unread,
     ]
     if (fit.kind !== 'places') return plain(fit.kind, proof)
-    const project = placesProject(sets)
-    const count = (project && places.get(project)) || null
+    const top = placesProject(sets)
+    const count = (top?.byClaim && places.get(top.project)) || null
     return {
       kind: 'places',
-      project,
+      project: top?.project ?? null,
       places: count,
       proof: count ? [{ words: 'places', value: count.places, unit: 'places' }, ...proof] : proof,
     }
@@ -169,7 +175,8 @@ export function nextStretch(open: OpenStretch | null, look: Look, now: Date): { 
   const still = look.fits.find((fit) => same(fit, open))
   if (same(top, open))
     return { takeover: false, stretch: { ...open, ...top, candidate: null, second: secondTo(top), seenAt: now } }
-  if (look.unknownSince) return opened(look.unknownSince)
+  // never before the stretch it closes: no minute counts twice
+  if (look.unknownSince) return opened(look.unknownSince > open.since ? look.unknownSince : open.since)
   if (open.kind === 'unknown') return opened(now)
   const candidate =
     open.candidate && same(open.candidate, top) ? open.candidate : { kind: top.kind, project: top.project, at: now }
