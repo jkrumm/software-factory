@@ -145,7 +145,7 @@ describe('parsers', () => {
     const text = `  - uses: a/b@${sha} # v1.2.3\n  - uses: c/d/sub@${sha} # 2.0 pinned\n  - uses: e/f@${sha} # 3 retries\n`
     expect(actionUses(text)).toEqual([
       { name: 'a/b', current: '1.2.3' },
-      { name: 'c/d', current: '2.0' },
+      { name: 'c/d', current: '2.0', imprecise: true },
     ])
   })
 
@@ -259,6 +259,20 @@ describe('depsProbe', () => {
     const bare = await depsProbe(defaultTools(), repo(uses(pin('a/b'))), table)
     expect(bare.outcome).toBe('clean')
     expect(bare.unjudged).toBeUndefined()
+  })
+
+  test('a commit pin whose comment states only a major is a row at the newest release; a tag or a full comment is not', async () => {
+    const sha = 'a'.repeat(40)
+    const table = lookup({ 'actions:a/b': '1.9.0' })
+    const run = (lines: string) =>
+      depsProbe(defaultTools(), repo({ '.github/workflows/ci.yml': `jobs:\n  a:\n    steps:\n${lines}` }), table)
+    const behind = await run(`      - uses: a/b@${sha} # v1\n`)
+    expect(behind.findings[0]?.rows).toMatchObject([{ name: 'a/b', current: '1', latest: '1.9.0', size: 'minor' }])
+    expect((await run('      - uses: a/b@v1\n')).outcome).toBe('clean')
+    expect((await run(`      - uses: a/b@${sha} # v1.9.0\n`)).outcome).toBe('clean')
+    // a tag and a commit of one action stay two entries: the commit's mark is not merged away
+    const both = await run(`      - uses: a/b@v1\n      - uses: a/b@${sha} # v1\n`)
+    expect(both.findings[0]?.rows).toMatchObject([{ name: 'a/b', current: '1', latest: '1.9.0' }])
   })
 
   test('green', async () => {

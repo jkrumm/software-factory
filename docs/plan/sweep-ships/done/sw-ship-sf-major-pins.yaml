@@ -1,9 +1,11 @@
 title: "A commit pin that names only its major is told when a newer release exists"
 kind: bug
 prio: 35
-after: [sw-ship-sf-built-image]
+after: [ sw-ship-sf-built-image ]
 paths:
   - apps/server/src/adapters/hygiene/probes/deps.ts
+issue: 11309
+outcome: done
 facts:
   why: |-
     89cd93a66 (row sw-sf-action-pins) reads the version of an action pinned by commit from its comment. A comment such as "# v1" is judged like the moving tag v1, which counts as current until 2.0. A commit does not move: free-planning-poker's deploy-next.yml pins an action at the commit of v1.10.0 with "# v1" while 1.10.1 is out, and 1.11 would pass too. 43 lines in five repos have such a comment. The run says that nothing is behind.
