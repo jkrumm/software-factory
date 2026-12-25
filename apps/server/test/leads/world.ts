@@ -67,9 +67,28 @@ const info = (address: string, live = true): TerminalInfo => ({
   space: 'sp-1',
 })
 
-/** Fake herdr-core: terminals by key, with the answers a test scripts. */
-class FakeTerminals implements Terminals {
+/**
+ * Fake herdr-core: terminals by key, with the answers a test scripts. Unscripted, it answers as the real one does:
+ * `test/support/terminal-contract.ts` holds both to it.
+ */
+export class FakeTerminals implements Terminals {
   terminals = new Map<string, TerminalInfo[]>()
+  /** what a terminal's screen shows, by address; empty when nothing is set */
+  screens = new Map<string, string>()
+  /** the terminals whose turn a stop key does not end */
+  ignoresStop = new Set<string>()
+  /** the terminal at the address, of any key */
+  at(address: string): TerminalInfo | undefined {
+    return [...this.terminals.values()].flat().find((t) => t.address === address)
+  }
+  /** why nothing may be typed into the address, as the real one says it; undefined: an agent hears it */
+  private deaf(address: string): PortError | undefined {
+    const found = this.at(address)
+    if (!found) return portError('refused', `no terminal ${address}`)
+    if (!found.live) return portError('gone', `${address} has finished; nothing was typed`)
+    if (!found.agent) return portError('refused', `${address} runs a shell, not the agent; nothing was typed`)
+    return undefined
+  }
   started: StartTerminal[] = []
   typed: { terminal: string; text: string; force: boolean; idle?: boolean }[] = []
   closed: string[] = []
@@ -88,8 +107,12 @@ class FakeTerminals implements Terminals {
   }
   async start(input: StartTerminal) {
     if (this.startError) return err(this.startError)
-    const existing = this.terminals.get(input.key)?.find((t) => t.live)
+    const found = this.terminals.get(input.key)
+    const existing = found?.find((t) => t.live && t.agent)
     if (existing) return ok(existing)
+    // The work a finished terminal did is not done a second time; a member's session has no prompt to repeat.
+    const worked = found?.find((t) => !t.live && t.reported)
+    if (worked && !input.member) return ok(worked)
     this.started.push(input)
     const made = { ...info(`t${this.next++}`), tabName: input.tabName }
     this.terminals.set(input.key, [made])
@@ -97,19 +120,32 @@ class FakeTerminals implements Terminals {
   }
   async type(input: { terminal: string; text: string; force: boolean; idle?: boolean }) {
     this.typed.push(input)
-    return this.typeAnswers.shift() ?? ok('typed' as const)
+    const scripted = this.typeAnswers.shift()
+    if (scripted) return scripted
+    const deaf = this.deaf(input.terminal)
+    if (deaf) return err(deaf)
+    const status = this.at(input.terminal)?.status
+    if (status === 'blocked' || (status === 'working' && !input.force)) return ok('busy' as const)
+    return ok('typed' as const)
   }
-  async hears() {
-    return ok(undefined)
+  async hears(terminal: string) {
+    const deaf = this.deaf(terminal)
+    return deaf ? err(deaf) : ok(undefined)
   }
-  async screen() {
-    return ok('')
+  async screen(terminal: string) {
+    if (!this.at(terminal)) return err(portError('refused', `no terminal ${terminal}`))
+    return ok(this.screens.get(terminal) ?? '')
   }
-  async interrupt() {
+  async interrupt(terminal: string) {
+    const found = this.at(terminal)
+    if (!found?.live) return err(portError('refused', `${terminal} has finished`))
+    if (this.ignoresStop.has(terminal)) return ok('still_working' as const)
+    found.status = 'idle'
     return ok('stopped' as const)
   }
   puts: { terminal: string; name: string; text: string }[] = []
   async put(input: { terminal: string; name: string; text: string }) {
+    if (!this.at(input.terminal)?.live) return err(portError('refused', `no live terminal ${input.terminal}`))
     this.puts.push(input)
     return ok(`/tmp/hc-put/${input.name}`)
   }
@@ -118,8 +154,10 @@ class FakeTerminals implements Terminals {
     return this.resumeAnswers.shift() ?? ok('continued' as const)
   }
   drafts = new Set<string>()
-  async holdsDraft(k: string) {
-    return ok(this.drafts.has(k))
+  /** the keys whose program reads its input box (OpenCode): Claude Code's is read for the owner's draft only */
+  readsBox = new Set<string>()
+  async holdsDraft(k: string, options: { owner?: boolean } = {}) {
+    return ok((options.owner === true || this.readsBox.has(k)) && this.drafts.has(k))
   }
   planErrored: string[] = []
   async planErrors() {
@@ -178,6 +216,10 @@ class FakeTerminals implements Terminals {
     this.revived = []
     this.reviveError = null
     this.quiesceError = null
+    this.screens.clear()
+    this.ignoresStop.clear()
+    this.drafts.clear()
+    this.readsBox.clear()
   }
 }
 

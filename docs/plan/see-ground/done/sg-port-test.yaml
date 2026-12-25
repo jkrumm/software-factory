@@ -1,6 +1,8 @@
 title: "Twelve cases hold the terminal port to its word, real and stand-in"
 seat: { role: lead, moveUp: true }
 prio: 30
+issue: 11454
+outcome: done
 facts:
   why: |-
     All agents live in terminals behind one port. Its stand-in in the tests was written by hand, and nothing shows that it behaves like the real program. An update of Herdr Core is a guess until agents run on it.
