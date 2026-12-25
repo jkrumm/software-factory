@@ -1,6 +1,8 @@
 title: "A command the owner signed for his absence runs by itself"
 kind: bug
 prio: 20
+issue: 10829
+outcome: done
 seat: { tier: opus, effort: medium, why: "Seat: opus because it makes the server run signed commands without a caller" }
 after:
   - dotfiles-private:sw-sec-approve-line
