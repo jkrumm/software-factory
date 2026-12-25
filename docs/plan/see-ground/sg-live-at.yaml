@@ -1,0 +1,29 @@
+title: "A ship remembers when its version was seen live"
+seat: { role: lead, moveUp: true }
+prio: 40
+facts:
+  why: |-
+    Nothing stores when a finished change reached the people who use it. The proof is made at the ship and at the watch, and the positive answer is thrown away, so "live since" can only be guessed from the merge.
+  what: |-
+    - apps/server/src/app/quality-ship.ts, around 476 to 496: in deploy mode `make` the ship proves that the deployed commit holds the change (deployedHolds, apps/server/src/adapters/quality/git.ts near 997).
+    - apps/server/src/adapters/quality/proof.ts, `version`: the watch asks the same and answers a check named "deployed version".
+    - apps/server/src/app/quality-watch.ts records the watch. `factory.quality_ships` has at, event_key and result, no live time.
+    - packages/contract/src/project-file.ts, Deploy: `auto` asks no `make version`, `agentic` and `none` neither.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. A new migration adds three nullable columns to factory.quality_ships: live_seen_at, live_seen_by (`ship`, `watch` or `verify`) and live_commit. No default, no rewrite.
+    2. The ship writes them when its own proof is positive; else the first watch pass whose "deployed version" check is green does. The first write stays.
+    3. In mode `auto` the first watch whose verify is green writes `verify` and no commit: healthy after the deploy, not proven to hold the change.
+    4. Where nothing can prove it (`none`, `agentic` without a target) the columns stay null.
+    5. A ship whose commits deploy nothing (`deploys` false) stays null too.
+    6. QualityView carries the three as optional fields.
+  acceptance: |-
+    - `bun test apps/server/test/quality/watch.test.ts apps/server/test/quality/quality-write.test.ts --bail` passes, with new cases: proof at the ship, proof at the first green watch, a second green watch changes nothing, mode auto gives `verify`, mode none stays null.
+    - The ship note quotes the three fields of its own ship.
+  decided: |-
+    - Columns, not a new evidence kind: an older release parses evidence as a closed union and would throw on a rollback. This plan's.
+    - It is the time it was first seen live, so an upper bound. The field's comment says so. This plan's.
+    - No backfill: old ships stay unknown.
+  not: |-
+    What the public has at a product: sg-live-product. The spans that show this time: sg-spans. No new call of `make version`.

@@ -1,0 +1,27 @@
+title: "Twelve cases hold the terminal port to its word, real and stand-in"
+seat: { role: lead, moveUp: true }
+prio: 30
+facts:
+  why: |-
+    All agents live in terminals behind one port. Its stand-in in the tests was written by hand, and nothing shows that it behaves like the real program. An update of Herdr Core is a guess until agents run on it.
+  what: |-
+    - apps/server/src/domains/leads/ports.ts, Terminals: 16 methods.
+    - apps/server/src/adapters/hc/terminals.ts and client.ts: the real one, Herdr Core 0.1.23.
+    - apps/server/test/leads/world.ts and apps/server/test/support/member-terminals.ts: stand-ins. tests/scenarios/fakes/hc.ts: a stand-in for the program.
+    - .github/workflows/ci.yml: jobs on ubuntu-latest. The program runs on Linux (tried in a container on 23 December): https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz, its sha256 in https://releases.herdr.dev/core/latest.json under targets (looked up 2026-12-25).
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. apps/server/test/support/terminal-contract.ts: one function that takes a way to make a port and declares the twelve cases: start once under one key; the environment arrives; find by key; type when idle; refuse at a question; keep a draft apart; stop and say what happened; read the screen; put a file; survive a restart of the server; come back after a crash; end cleanly.
+    2. It runs against the stand-in of world.ts in apps/server/test/leads/terminal-contract.test.ts, and against the real program in terminal-contract.hc.test.ts beside it, which is skipped without HC_CONTRACT=1.
+    3. The agent in the terminal is a small script that prints the screens of an idle, a busy and an asking agent, taken from recorded ones without private text.
+    4. A step in ci.yml installs 0.1.23 with its checksum in the workflow and runs the second file, with its own home and socket.
+    5. Where the stand-in differs from the real program the stand-in is corrected. Where the real one cannot do a case with the script, the case is a skip with its reason.
+  acceptance: |-
+    - `bun test apps/server/test/leads/terminal-contract.test.ts --bail` passes, and CI shows the same twelve names for the real program. At most two are skipped.
+    - The step takes under 90 seconds; its time is in the ship note, with each difference found.
+  decided: |-
+    - It never runs against the core that holds the live agents: own home, own socket, or it stops. This plan's.
+    - An installed version is raised only with this test green. This plan's.
+  not: |-
+    Another program behind the port. A change of the port. The update itself.

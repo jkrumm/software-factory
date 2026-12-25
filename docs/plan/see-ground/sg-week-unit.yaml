@@ -1,0 +1,32 @@
+title: "Usage is stored in percent of a week, with dated weights"
+seat: { role: lead, moveUp: true }
+repo: usage-tracker
+prio: 30
+facts:
+  why: |-
+    The cost of an agent is shown in list dollars, which overstate one model family and understate two others by up to 2.6 times against what they take from the subscription. The right weights are measured by a command and thrown away.
+  what: |-
+    In the repo usage-tracker:
+    - src/window-fit.ts (`make window-fit`): measures the weight of each model family on the weekly window; nothing is stored.
+    - src/window.ts and src/weekly.ts: the share of a window per session, lane, repo and model.
+    - migrations/pg/0022_factory_read.sql: the role factory may read three relations; a new one needs its own grant.
+    - Usage counted half from 2026-12-21 to 2027-01-04T00:00Z.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. The fit pools the accounts of one kind; a bin inside a dated offer is brought to the normal rate by its factor before the fit, so the factor is never counted twice.
+    2. A new migration: usage.week_weights (account kind, model family, valid_from, valid_to, percent of a week per million weighted tokens, error, samples, measured_at), and the view usage.session_week_share: session, day, model, percent of a week, in the unit "one week of one Max account".
+    3. `make window-fit STORE=1` writes a row when the fit has enough samples and closes the row before it. The ingest runs it once a week.
+    4. The holiday factor is a dated column of the weights, so a week in December and one in January compare.
+    5. A session without a weight has null, never zero.
+    6. Grant select on both to the role factory.
+    7. The README names the unit and its error.
+  acceptance: |-
+    - `make check` passes, with tests: two weights with a border inside a session's day, no weight, the holiday factor.
+    - Summed over the last two full weeks the view is within 10 % of what the accounts' own weekly percentages rose; the ship note has both figures per account kind; a miss is reported, not tuned away.
+  decided: |-
+    - One unit for all accounts: a week of one Max account; an Ultra week is 2. This plan's.
+    - Dollars stay where they are and are not removed.
+    - An error over 25 % stores the weight and marks it rough.
+  not: |-
+    Reading it in the factory: sg-week-spend. Work accounts paid by use.

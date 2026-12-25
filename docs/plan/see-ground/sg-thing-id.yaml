@@ -1,0 +1,29 @@
+title: "A matter carries the exact thing it is about"
+seat: { role: lead, moveUp: true }
+prio: 30
+facts:
+  why: |-
+    Two agents who need the same battery changed write different words, and he gets two cards. The words an Errand is about landed on 25 December (#2042). Words are compared; a lamp, an alert or an account has an id that needs no comparing.
+  what: |-
+    - apps/server/src/domains/errands/match.ts, aboutKeyOf: same need and same words in any order are one Errand. Migration 1179 (column about).
+    - packages/contract/src/checkpoints.ts, ErrandBody.about and .needKey.
+    - apps/server/src/app/checkpoints.ts: a raise that joined nothing lists at most five open Errands with the same need.
+    - apps/server/src/adapters/postgres/errand-store.ts, openMatching with its rule who may see what.
+    - Tests: apps/server/test/errands/match.test.ts.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. An optional `--thing <kind>:<id>`: accessory, alert, account, repo, host, device or credential, and an id of letters, digits, dot, dash and underscore, at most 120 characters. An unknown kind is stored as given, with a notice.
+    2. A nullable column `thing` on factory.errands, with an index over the open ones.
+    3. For accessory, alert and device: same need and same thing is one Errand, before the words are compared. An account, a repo, a host or a credential can need two different steps, so there the words still decide. Different things: never one, even with the same words.
+    4. Two different commands stay two Errands, as today.
+    5. An Errand raised from an alert's Issue takes the alert's key by itself.
+    6. ErrandView and `factory read needs` carry it (redacted for a work repo with the summary), and the answer of a raise names the thing of each open Errand it could join.
+  acceptance: |-
+    - `bun test apps/server/test/errands/match.test.ts apps/server/test/checkpoints/checkpoints.test.ts --bail` passes: same thing with other words, other thing with same words, two commands, two steps for one account, one with a thing and one without (the words decide), a work repo's Errand stays unseen by others.
+    - `factory errand raise --help` names the flag and stays under 2 KB.
+  decided: |-
+    - An id is text the raiser gives; nothing checks that the thing exists. This plan's.
+    - Never the id of a secret: a credential is named by what it opens. This plan's.
+  not: |-
+    Decisions and Reports about the same thing. Merging Errands that are open twice now.

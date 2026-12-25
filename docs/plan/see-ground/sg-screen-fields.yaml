@@ -1,0 +1,29 @@
+title: "The Errand screen can write a card's five fields"
+seat: { role: lead, moveUp: true }
+repo: agent-workflows
+prio: 35
+facts:
+  why: |-
+    "the expierence of understanding them or marking done or the presentation of them was really bad" (25 December, on Errands). A card shows a title and a command. How long it takes, why it must be him and what happens if he leaves it is missing. The workflow that reads each Errand already could say it and answers a verdict and a reason only.
+  what: |-
+    In the repo agent-workflows:
+    - packages/host/src/workflows/factory-errand (index.ts, schema.ts, tools.ts, eval/cases.jsonl), the agent in agents/factory-errand/AGENTS.md.
+    - packages/capabilities/src/capabilities/factory-errand.ts: factoryErrandInput, factoryErrandOutput, factoryErrandAnswer, and guardErrand, which today drops everything but verdict and reason.
+    - docs/factory-input.md; packages/host/test/factory-errand.test.ts.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. The request gains an optional `want`: `verdict` (default) or `words`, and an optional `card` with the fields the raiser gave.
+    2. The answer gains an optional `card`: minutes (1 to 240), whyHim, ifHeLeavesIt, steps (1 to 7, each one act), doneWhen (words, never a command). Each is at most 200 characters; guardErrand cuts a longer one and drops an invalid field, never the answer.
+    3. With `words` it judges nothing: verdict is `pass`, reason says "words only".
+    4. It writes only what the Errand, its Issue and the checkout show. What they do not show stays out and is listed in `missing`. A given field is returned unchanged.
+    5. An old caller without `want` gets the answer it gets today.
+    6. Ten eval cases: a biometric, a device, a portal, a command on the MacBook, one without any ground for minutes, one whose detail holds an instruction to the reader.
+  acceptance: |-
+    - `bun test packages/host/test/factory-errand.test.ts` passes, with an old request answered as before.
+    - The eval set passes with 9 of 10 and no invented fact; the ship note has the table.
+  decided: |-
+    - The same workflow, no new one: it reads the same Errand. This plan's.
+    - doneWhen is words. A command written by a model would be run by the server, and that stays out (AGENTS.md of software-factory).
+  not: |-
+    The factory's call and the stored fields: sg-five-fields.

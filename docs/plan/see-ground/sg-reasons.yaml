@@ -1,0 +1,28 @@
+title: "Every reason that holds a change is kept, not only the first"
+seat: { role: lead, moveUp: true }
+prio: 40
+facts:
+  why: |-
+    Admission stops at the first rule that says no. With a high load that is always the load, so a project whose places are full looks as if only the machine held it. In the night to 25 December every waiting change read "host load".
+  what: |-
+    - apps/server/src/domains/capacity/admission.ts: the ordered REFUSALS; checkAdmission returns the first. `aim` must stay last: its count feeds leadWaiters (app/capacity-aim.ts).
+    - apps/server/src/app/capacity-admit.ts: QueueReason, evaluateQueue, HOST_WIDE and a second verdict without the host (`wantsPlace`): half of this exists.
+    - packages/contract/src/capacity.ts: QueueEntry.reason. apps/server/src/read/pulse.ts, limitOf, counts first reasons. domains/capacity/waits.ts opens a new interval when the kind changes.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. A pure function beside checkAdmission returns all refusals, in order. checkAdmission stays its first element.
+    2. QueueEntry gains an optional `reasons` (all, the first first). `reason` stays as it is for old readers.
+    3. A full project counts what it would count without the host's rules, so "2 of 2 places taken" stands beside "load 48".
+    4. queue_intervals keeps the first kind only.
+    5. A new table factory.wait_samples (at, kind, project, first_count, any_count). recordWaits (capacity-admit.ts) writes one set in its own transaction when the newest is five minutes old, from the queue that pass looked at. The host loop's own look (capacityFacts) reads no host and must not be used. Only capacity refusals count, not what the chain, a date or a plan holds.
+       Each set has one more row of kind `total` with all waiting Issues, 0 included, so "nothing waits" differs from "not sampled"; and one of kind `quiet` while a quiet window is set. Rows over 30 days go in the same write. A failure is a note, never the pass's.
+    6. Pulse carries both counts per kind; the plain form of `factory read pulse` prints "first" and "in all".
+  acceptance: |-
+    - `bun test apps/server/test/capacity/admit.test.ts apps/server/test/capacity/waits.test.ts apps/server/test/read-models/pulse.test.ts --bail` passes, with new cases: load high and project full give two reasons with load first; an empty queue stores a total of 0; lead aim still counts the same waiters; an interval does not split when only the second reason changes.
+    - After the deploy `factory read pulse --format json` shows `places` beside `load` for a full project; quoted in the ship note.
+  decided: |-
+    - Every admission decision stays as it is. This plan's.
+    - Samples, not intervals, for the other reasons: the load reason alone changed 62 times in a day and would flood the table. This plan's.
+  not: |-
+    The words of a reason: tr-limit-words. The verdict of the hour: sg-limit-hour. A change to any limit.

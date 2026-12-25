@@ -1,0 +1,36 @@
+title: "Every document finds its plan, and a plan lists its documents"
+seat: { role: lead, moveUp: true }
+prio: 35
+needs:
+  - sg-doc-session
+facts:
+  why: |-
+    In a test on 20 documents of one week 16 belonged to a plan. A click leads there for 6 today, and for 15 with five plain rules.
+  what: |-
+    - factory.artifact_plans and the kept writer (sg-doc-session).
+    - packages/contract/src/plan-folder.ts, PlanMdFront.concept: where a plan names its document; no code on the server reads it. factory.plans keeps no text of plan.md; factory.plan_rows keeps each row's facts.
+    - packages/contract/src/plan-roadmap.ts and apps/server/src/read/plan-roadmap.ts: a plan's card, without documents.
+    - apps/server/src/app/planning-sync.ts: reads plan.md and the rows. apps/server/src/app/artifact-new.ts.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. A pure function in domains/checkpoints/plan-of.ts takes a document and gives plans with `how`. The first rule that finds one wins:
+       a. stated with `--plan`;
+       b. its Issue, or a linked one, belongs to a plan;
+       c. a plan.md or the facts of a row name the document's id or address (`concept` included);
+       d. its session landed a plan (factory.plan_landings): the last one before it, within 24 hours;
+       e. the plan's name or title stands in the document's title, at least two words, one plan only.
+    2. Without any: the product of its repo.
+    3. A nullable column factory.plans.documents: the ids and addresses the sync finds in plan.md. Null makes the next sync read the file once more, as migration 1160 did with `about`.
+    4. The rules run at the filing and in a pass of the checkpoints loop, 100 documents at a time, for documents and plans that changed; never in the planning loop, which starts the leads. The old documents are its first work. A stated plan is never replaced. They have no session, so rule d finds nothing for them.
+    5. The plan's card and `factory plan show` list its documents: title, kind, date, how.
+    6. `factory artifact list --plan <project>/<plan>`.
+  acceptance: |-
+    - `bun test apps/server/test/checkpoints/plan-of.test.ts --bail` passes: each rule, two rules that disagree, a title that fits two plans (none is taken), a document that names a plan of another product.
+    - Over the stored documents the ship note gives the count per rule and "none", and 20 drawn at random checked by hand with at most one wrong.
+  decided: |-
+    - No model decides it. This plan's.
+    - Rule d has a limit of 24 hours, so a long session does not collect every document. This plan's.
+    - The list for a work repo's plan is not on the read token.
+  not: |-
+    A page of documents, moving a document by hand beyond `--plan`, the vault's pages.

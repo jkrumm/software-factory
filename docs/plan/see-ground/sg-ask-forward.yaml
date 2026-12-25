@@ -1,0 +1,29 @@
+title: "A lead's fallback request is sent on when the factory is back"
+seat: { role: lead, moveUp: true }
+repo: dotfiles
+prio: 40
+facts:
+  why: |-
+    When the factory does not answer, ask-human keeps the request in a file and sends it later. A lead's request is left out of that: it stays in the file, the agent waits, and he never hears of it.
+  what: |-
+    In the repo dotfiles, scripts/ask-human.sh:
+    - replay_pending (207 to 248) skips a file with a session.
+    - `ask` (504 to 510) never posts for a lead: "its answer reaches the lead as a factory session note, which an Errand with no Issue cannot send".
+    In software-factory `factory errand request --issue <n>` exists, a lead may call it, and it joins the Errand to the Issue, whose lead hears the answer. So the reason no longer holds. Only the agent token may name an Issue: with any other caller the server drops the number without a word (apps/server/src/api/checkpoints.ts, 918 to 924), and a replay runs in whatever session calls ask-human next.
+    - The suite: scripts/human-queue.test.sh. Issue 11424 changes post_errand in the same file (`--repo`, `--plan`).
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. The file keeps the Issue number, read from FACTORY_SESSION (`lead-<issue>-<attempt>`), and HC_TERMINAL_ID, beside the session.
+    2. `ask` of a lead posts with `--issue` when the number is known, and falls back to the file as now.
+    3. replay_pending in a lead's shell sends a lead's file with its Issue. A refusal because the Issue is closed or unknown resolves the file with a line in the log.
+    4. The same `--key` on both ways, so a request sent and replayed is one Errand.
+    5. In any other shell, or with no number, a file is sent after ten minutes without an Issue, its session named in the text, and the asking terminal hears the end through watch_errand, as for a planning session.
+    6. The comment at 504 says the new rule.
+  acceptance: |-
+    - The script's own suite passes (`make check` runs it), with new cases against a stand-in for `factory`: a lead with a number, a file replayed by its lead and by another session, a closed Issue, no number, the same key twice.
+    - `bash -n scripts/ask-human.sh` passes.
+  decided: |-
+    - Ten minutes, so that a factory restarting has time and he is not asked twice. This plan's.
+  not: |-
+    The factory's side: nothing is missing there. The away dialogs and the MacBook's own queue.

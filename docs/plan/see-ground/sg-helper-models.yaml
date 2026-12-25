@@ -1,0 +1,30 @@
+title: "Sweep helpers run on Sonnet, Opus only where a judgment is made"
+repo: dotfiles
+prio: 35
+gates:
+  - { date: 2027-01-03T08:00:00Z }
+facts:
+  why: |-
+    In one night helpers on Opus took 1,425 of 3,421 list dollars. The general helper is on Sonnet already; two skills order Opus for every helper, in their text and in their scripts. From 4 January usage counts in full again.
+  what: |-
+    In the repo dotfiles:
+    - skills/sweep/kit/orders.md, 7: "model: 'opus', effort: 'medium' in every agent() call".
+    - skills/sweep/kit/brief.md, 66: the same.
+    - skills/sweep/kit/sweep.js, 48 (find) and 52 (refute): `model: 'opus'` in the code itself; the texts alone change nothing.
+    - skills/lenses/scripts/lens-workflow.js, 22: MODEL is `opus` for research (128) and repair (139).
+    - skills/lenses/reference/wide-form.md, 40 and 79: Opus for research, repair, dossiers, writing and review.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    - orders.md and brief.md: finders and collectors run on `sonnet` at medium effort, the final judgment over the findings on `opus` at medium. Both name the model in every call, as now.
+    - sweep.js: find on `sonnet`, refute stays on `opus`. lens-workflow.js: MODEL defaults to `sonnet`.
+    - wide-form.md: research, repair and dossiers on `sonnet` at medium; writing and review stay on `opus`; the audit stays on Haiku.
+    - Change every other sentence of these files that states the old rule.
+  acceptance: |-
+    - `rg -n -i "opus" skills/sweep/kit/*.md skills/sweep/kit/sweep.js skills/lenses/reference/wide-form.md skills/lenses/scripts/lens-workflow.js` shows only the lines of the judgment, writing, review, page building and the seat of a row.
+    - `make check` passes.
+  decided: |-
+    - The date is the day before the offer ends. This plan's.
+    - A run may still name Opus where its brief gives a reason in one line. This plan's.
+  not: |-
+    The scripts under skills/sweep/kit/out: written for one run each. agents/general-purpose.md and agents/Explore.md: right already. Seats of building agents: config/roles.json in software-factory.

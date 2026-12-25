@@ -1,0 +1,28 @@
+title: "A temporary setting carries its end and ends by itself"
+seat: { role: lead, moveUp: true }
+prio: 50
+facts:
+  why: |-
+    Since 23 December every lead lands its own work while the tokens are plentiful. A comment in the settings file says "back on after 3 January". Nothing reads a comment, so it stays until somebody remembers.
+  what: |-
+    - apps/server/src/adapters/leads/settings.ts, 58 and 171: FACTORY_LANDING_HANDOVER, on or off, read once at the start.
+    - apps/server/src/app/landing-handover.ts, handOverLanding (handsOver); apps/server/src/compose-leads.ts wires it.
+    - scripts/env-file.sh, 23: the allow-list. docs/settings.md, 44.
+    - Test: apps/server/test/leads/landing-handover.test.ts.
+    - ~/.config/factory/env on the mini holds the line and its comment.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. The setting takes a second form: `off until 2027-01-04T00:00:00Z`. Before that instant it is off, from it on, judged by the clock at each question, not at the start: landingHandover becomes a function of the time, and compose-leads.ts, 249, asks it per call.
+    2. A form that does not read stops the start with the setting's name, as other settings do.
+    3. A small helper in apps/server/src/kernel reads `<value> until <time>`, so the next temporary setting uses the same form. Only this setting uses it now.
+    4. GET /health is left alone; read/set-by-you.ts (shown by `factory read needs`) lists the setting with its end while it holds.
+    5. After the deploy the lead changes the line in ~/.config/factory/env, drops the comment and restarts with `make deploy`.
+  acceptance: |-
+    - `bun test apps/server/test/leads/landing-handover.test.ts apps/server/test/leads/adapters.test.ts --bail` passes: one second before and after the end, plain on, plain off, an end that is no date.
+    - The ship note quotes the line of the settings file and the read that shows its end.
+  decided: |-
+    - The new form goes into the file only after the release that reads it is live, and goes back to `off` before a rollback: the old release refuses it. This plan's.
+    - The end is the end of the holiday offer, not 3 January at midnight. This plan's.
+  not: |-
+    Other settings. The check on the day before: sg-offer-ends. The helpers' models: sg-helper-models.

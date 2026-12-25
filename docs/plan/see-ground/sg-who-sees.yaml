@@ -1,0 +1,28 @@
+title: "A ship says who can see the change"
+seat: { role: lead, moveUp: true }
+prio: 35
+facts:
+  why: |-
+    He asked "how much achieved and shipped". A count of ships does not answer it: by a hand count over four weeks, about one change in five can be seen by a person and more than a third by nobody. The ship does not say which.
+  what: |-
+    - packages/contract/src/quality.ts, ShipBody: look, live, tried and picture landed with #2046; the new word goes beside them.
+    - apps/server/src/domains/work/events.ts (shipped), apps/server/src/app/quality-ship.ts (shipped()), apps/server/src/api/quality.ts.
+    - apps/server/src/domains/leads/brief.ts, SHOWN_AT_SHIP; the size of the standing orders is held by apps/server/test/leads/domain.test.ts.
+    - apps/server/src/read/ship-split.ts, shipClassOf: knows basalt bumps (loop basalt) and what each finder filed; a dependency update is a hygiene finding of key `deps` in factory.loop_findings. The commits evidence has `deploys` (packages/contract/src/quality.ts, 44): false when no changed path reaches production.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. ShipBody and the shipped event gain an optional `seenBy`: others, him, library, agents, nobody. Flag `--seen-by`.
+    2. One line in SHOWN_AT_SHIP: which word means what, in under 200 characters.
+    3. Without the word the code sets it where it is certain: a library bump or a dependency update is nobody; a ship whose commits have `deploys` false and that carries no `look` is nobody. It is stored as `seenByFrom: code`.
+    4. Else it stays empty and is counted as "not said". Nothing is refused, an unknown word neither: it is left out with a notice, as a bad picture is.
+    5. ship-split gives the counts per word and "not said", per product and week, and the plain form prints them.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/ship-split.test.ts apps/server/test/quality/quality-write.test.ts apps/server/test/leads/domain.test.ts --bail` passes: each word, a bump, a ship that deploys nothing, a missing word, a repeat with another word keeps the first.
+    - After the deploy the row's own ship carries the word, quoted in the note.
+  decided: |-
+    - One word, the widest audience: a change others and he can see is `others`. This plan's.
+    - The lead's word wins over the code's. This plan's.
+    - No history: it starts the day the field exists.
+  not: |-
+    Judging old ships, a model that guesses the word, a card on a screen. Checking 50 words by hand: sg-read.

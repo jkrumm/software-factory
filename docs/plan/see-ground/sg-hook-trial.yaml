@@ -1,0 +1,29 @@
+title: "Trial: can a session's sentences and acts arrive by hooks"
+kind: chore
+seat: { role: lead, moveUp: true }
+prio: 30
+measures: "Added time per event, order, completeness, and what a slow or dead receiver costs the agent"
+facts:
+  why: |-
+    To show what an agent does, the factory reads its terminal once a second. Claude Code can send each sentence and each act by itself. The docs describe it; nobody has tried it here, and one thing must be certain first: a receiver that is slow or gone never holds an agent.
+  what: |-
+    - The provider's hooks page (code.claude.com/docs/en/hooks), read 2026-12-25: MessageDisplay, PostToolUse, PostCompact, SubagentStart and SubagentStop take type `http`. An HTTP hook has no `async`, a command hook has; the default timeout of an HTTP hook is 600 s, for MessageDisplay 10 s, and the terminal waits for it before it shows a batch of lines. A refused connection or an error status does not block.
+    - apps/server/src/adapters/programs/claude-code.ts, 52: LEAD_SETTINGS, for every lead.
+    - integrations/claude-code/hooks.json: today's hooks are commands with 5 s that write to a spool first.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    No change in the repo. A receiver of about 60 lines outside it, on loopback, that writes each event with its arrival time.
+    1. Sessions: one lead that does a small real Issue, and one planning session (`rd work software-factory --tab hooktrial`), both started with an extra settings file that holds the five hooks, timeout 1 s. The lead is this row's own: a second session in its worktree that does the small part.
+    2. Two ways: A, `type: http`; B, a command hook with `async: true` that only appends the event to a file (a shell line, no `factory` start), which the receiver reads. Each way with three receivers: well; accepts and never answers; not there.
+    3. Pass marks, fixed now, on at least 300 events: added time median 20 ms and 95th percentile 100 ms, the same with all three receivers, and no failed call: a dead receiver that costs a second an event would hold an agent for minutes; order: sorted by message and index the text equals the transcript in 99 % of messages; helpers' acts carry their agent id.
+    4. Also note: do acts inside a script of the REPL tool appear, bytes per hour, processor time per event of B, what comes after a compaction.
+  acceptance: |-
+    - The row closes with `factory issue close --measured '<JSON array>'`: one figure per mark, with target, now and verdict.
+    - A Report has the table of runs and one of three results: A meets all marks: a row that builds it over HTTP; else B meets them: a row that builds it with the background command over the spool; neither, or an event the program does not send: no row, the terminal stays the source.
+    - That row is written with `factory plan put` in the same sitting. No receiver and no settings file is left.
+  decided: |-
+    - The marks are this plan's and are not moved after the runs.
+    - The trial stores no text beyond its own folder and deletes it at the end.
+  not: |-
+    Building it. Storing sentences. The other harness. Words typed into a session.

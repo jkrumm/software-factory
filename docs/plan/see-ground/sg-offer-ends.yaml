@@ -1,0 +1,30 @@
+title: "Before 4 January everything that was loosened for the holidays is dated"
+kind: chore
+seat: { role: lead }
+prio: 50
+gates:
+  - { date: 2027-01-02T08:00:00Z }
+facts:
+  why: |-
+    From 4 January, 01:00 Berlin, the same work takes twice the share of a week. At last week's pace that would be about one and a half weeks per week. Whatever was loosened for the holidays has to end by itself that night.
+  what: |-
+    - ~/.config/factory/env on the mini: every line changed since 21 December, with its comment.
+    - config/roles.json and `git log --since=2026-12-20 -- config/ docs/settings.md`.
+    - `claude-account status --json`, the field pool (sg-pool-forecast); packages/accounts/src/factors.json.
+    - docs/decisions.md, the entries since NL90.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. List each setting, seat and limit changed since 20 December with the words "while", "until", "plentiful" or "holiday" in its comment, commit or decision.
+    2. For each: does it end by itself on 4 January? If not, give it an end or set it back now, whichever its own text says. FACTORY_LANDING_HANDOVER, if sg-setting-ends is not live: set it back to `on` now, two days early costs little.
+    3. Read the provider's help page again: is the end still 4 January, 01:00 Berlin, or was the offer extended? Then correct factors.json.
+    4. Read the pool forecast for the week from 4 January; if sg-pool-forecast is not live, take the last seven days times two from `claude-account status --json`. If the usual case runs out before a reset, say which seat change of config/roles.json closes the gap and write it as a row with `factory plan put` (a lead cannot file an Issue).
+  acceptance: |-
+    - The closing note lists each setting with its end, and the forecast for the seven days from 4 January with its source.
+    - `grep -n "January" ~/.config/factory/env` finds no promise that only a comment holds.
+  decided: |-
+    - The date is 2 January, so that two days are left for a repair. This plan's.
+    - It waits for no other row: a late one must not carry this check past 4 January. This plan's.
+    - It changes no seat by itself: which work is worth which model is his direction.
+  not: |-
+    Building. The forecast itself: sg-pool-forecast.
