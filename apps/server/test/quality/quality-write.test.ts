@@ -1,7 +1,9 @@
+import { CloseBody, ShipBody, UNMEASURED_NOTICE } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { until } from 'basalt-server/test'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
+import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
@@ -183,7 +185,11 @@ beforeEach(async () => {
   await resetMigrated(db.sql)
   clock.set(new Date('2026-03-01T12:00:00Z'))
   ids = sequentialIds()
-  uow = postgresUnitOfWork(db.sql, (tx) => ({ work: postgresWorkStore(tx), quality: postgresQualityStore(tx) }))
+  uow = postgresUnitOfWork(db.sql, (tx) => ({
+    work: postgresWorkStore(tx),
+    quality: postgresQualityStore(tx),
+    planning: postgresPlanningStore(tx),
+  }))
   inside = []
   commitReads = 0
   commitAnswer = ok(landed())
@@ -261,6 +267,24 @@ const shipStating = (issueId: IssueId, call: string, stated: { decided?: string[
 
 const shippedPayloads = (issueId: IssueId) =>
   db.sql`SELECT payload FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'shipped'`
+
+/** Files the Issue for a plan row whose file says what it measures. */
+const measureRow = async (issueId: IssueId) => {
+  await db.sql`
+    INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, synced_at)
+    VALUES ('example', ${issueId}, 'p', 'docs/plan/p/r.yaml', true, 'b', 'c', ${{ measures: 'release lag' }}, ${clock.now()})`
+  await db.sql`
+    INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at)
+    VALUES ('example', ${issueId}, ${issueId}, ${clock.now()})`
+}
+
+const FIGURE = {
+  figure: 'release lag',
+  before: '9 days',
+  target: 'under 2 days',
+  now: '3 days',
+  verdict: 'missed' as const,
+}
 
 const stateOf = async (issueId: IssueId) => {
   const [row] = await db.sql`SELECT state, wait_reason, outcome, version FROM factory.issues WHERE id = ${issueId}`
@@ -818,6 +842,65 @@ describe('the ship gate', () => {
     const issueId = await working()
     value(await ship(issueId))
     expect(inside).toEqual([])
+  })
+})
+
+describe('the figures of a measurement', () => {
+  const payloadOf = async (issueId: IssueId, kind: string) => {
+    const [row] = await db.sql`SELECT payload FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = ${kind}`
+    return (row as { payload: unknown }).payload
+  }
+  const shipFigures = (issueId: IssueId, measured?: (typeof FIGURE)[]) =>
+    shipIssue(deps(), {
+      issueId,
+      attempt: 1,
+      call: 'call-1',
+      commits: [SHA],
+      acceptance: { statements: [] },
+      ...(measured ? { measured } : {}),
+    })
+  const closeFigures = (issueId: IssueId, call: string, measured?: (typeof FIGURE)[]) =>
+    closeIssue({ uow, clock, ids }, issueId, {
+      attempt: 1,
+      outcome: 'done',
+      reason: 'read',
+      call,
+      ...(measured ? { measured } : {}),
+    })
+
+  test('are stored on a ship and on a close, and no notice is answered', async () => {
+    const shipped = await working()
+    await measureRow(shipped)
+    expect(value(await shipFigures(shipped, [FIGURE])).notice).toBeUndefined()
+    expect(await payloadOf(shipped, 'shipped')).toMatchObject({ measured: [FIGURE] })
+
+    const closed = await working()
+    await measureRow(closed)
+    expect(value(await closeFigures(closed, 'c-1', [FIGURE])).notice).toBeUndefined()
+    expect(await payloadOf(closed, 'closed')).toMatchObject({ measured: [FIGURE] })
+  })
+
+  test('a measurement without them ships and closes, and answers the notice, on the repeat too', async () => {
+    const shipped = await working()
+    await measureRow(shipped)
+    expect(value(await shipFigures(shipped)).notice).toContain('not measured')
+    const again = value(await shipFigures(shipped, [FIGURE]))
+    expect(again).toMatchObject({ result: 'replayed', decidedKept: true })
+    expect(again.notice).toContain('not measured')
+
+    const closed = await working()
+    await measureRow(closed)
+    expect(value(await closeFigures(closed, 'c-1'))).toMatchObject({ result: 'applied', notice: UNMEASURED_NOTICE })
+    expect(value(await closeFigures(closed, 'c-1'))).toMatchObject({ result: 'replayed', notice: UNMEASURED_NOTICE })
+    expect(await stateOf(closed)).toMatchObject({ state: 'closed', outcome: 'done' })
+  })
+
+  test('an Issue of no measurement row hears nothing, and a verdict outside the three is refused', async () => {
+    const id = await working()
+    expect(value(await closeFigures(id, 'c-1'))).not.toHaveProperty('notice')
+    const body = { attempt: 1, outcome: 'done', reason: 'read', call: 'c', measured: [{ ...FIGURE, verdict: 'half' }] }
+    expect(CloseBody.safeParse(body).success).toBe(false)
+    expect(ShipBody.safeParse({ attempt: 1, call: 'c', measured: body.measured }).success).toBe(false)
   })
 })
 

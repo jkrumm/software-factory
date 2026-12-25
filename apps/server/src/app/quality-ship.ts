@@ -1,4 +1,4 @@
-import { EFFORTS, type Effort, TIERS, type Tier } from '@software-factory/contract'
+import { EFFORTS, type Effort, type Measurement, TIERS, type Tier, UNMEASURED_NOTICE } from '@software-factory/contract'
 import type { Repos } from '../domains/leads/ports.ts'
 import { repoNameOf } from '../domains/planning/sync.ts'
 import { type CiOutcome, judgeShip, type ReviewOutcome, type ShipVerdict } from '../domains/quality/gate.ts'
@@ -23,11 +23,12 @@ import { type IdSource, type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { type IssueWriteError, type Recorded, recordIn } from './issues.ts'
+import { type MeasureReads, measuresRow } from './measured.ts'
 import { moveUpIfDue } from './move-up.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 /** The stores the quality use cases write: the Issue's own, and the quality domain's. */
-export type QualityUnit = UnitOfWork<{ work: WorkStore; quality: QualityStore }>
+export type QualityUnit = UnitOfWork<{ work: WorkStore; quality: QualityStore; planning: MeasureReads }>
 
 export interface ShipDeps {
   uow: QualityUnit
@@ -71,6 +72,8 @@ export interface ShipInput {
   decided?: readonly string[]
   /** the ideas the lead states, stored as given on the shipped event; unset or empty: none */
   idea?: readonly string[]
+  /** the figures of a measurement row, stored as given on the shipped event; unset or empty: none */
+  measured?: readonly Measurement[]
 }
 
 export interface ShipAnswer {
@@ -84,6 +87,8 @@ export interface ShipAnswer {
   acceptanceKept?: boolean
   /** a repeat of the call that states Decided or Idea lines other than the first ship stored: the stored lines stand */
   decidedKept?: boolean
+  /** a measurement row shipped without figures */
+  notice?: string
 }
 
 /** What an owner gate's ship is refused with until its lead has submitted a Spec. */
@@ -110,12 +115,13 @@ export function marksOwed(owed: readonly UndisposedMark[], verb: 'ship' | 'close
   return `${verb} refused: ${owed.length} mark(s) of the owner on this Issue have no answer: ${list.join(', ')}; answer each with \`factory mark reply <id> --disposition applied|deferred|declined --note <what is true now>\``
 }
 
-const shipped = (input: Pick<ShipInput, 'attempt' | 'decided' | 'idea'>): AnyIssueEvent => ({
+const shipped = (input: Pick<ShipInput, 'attempt' | 'decided' | 'idea' | 'measured'>): AnyIssueEvent => ({
   kind: 'shipped',
   payload: {
     attempt: input.attempt,
     ...(input.decided?.length ? { decided: [...input.decided] } : {}),
     ...(input.idea?.length ? { idea: [...input.idea] } : {}),
+    ...(input.measured?.length ? { measured: [...input.measured] } : {}),
   },
   actor: 'lead',
 })
@@ -132,11 +138,26 @@ const sameTexts = (stored: unknown, stated: readonly string[] | undefined): bool
   return have.length === want.length && have.every((text, i) => text === want[i])
 }
 
-/** Whether a repeat states Decided or Idea lines the stored `shipped` event does not hold: an event is never rewritten. */
-function statesOtherLines(payload: unknown, input: Pick<ShipInput, 'decided' | 'idea'>): boolean {
-  const stored = (payload ?? {}) as { decided?: unknown; idea?: unknown }
-  const stated = (input.decided?.length ?? 0) + (input.idea?.length ?? 0) > 0
-  return stated && !(sameTexts(stored.decided, input.decided) && sameTexts(stored.idea, input.idea))
+/** Whether a repeat states Decided, Idea or measured entries the stored `shipped` event does not hold: an event is never rewritten. */
+function statesOtherLines(payload: unknown, input: Pick<ShipInput, 'decided' | 'idea' | 'measured'>): boolean {
+  const stored = (payload ?? {}) as { decided?: unknown; idea?: unknown; measured?: readonly Measurement[] }
+  const stated = (input.decided?.length ?? 0) + (input.idea?.length ?? 0) + (input.measured?.length ?? 0) > 0
+  return (
+    stated &&
+    !(
+      sameTexts(stored.decided, input.decided) &&
+      sameTexts(stored.idea, input.idea) &&
+      sameTexts(stored.measured?.map(figures), input.measured?.map(figures))
+    )
+  )
+}
+
+const figures = (m: Measurement): string => JSON.stringify([m.figure, m.before, m.target, m.now, m.verdict])
+
+/** The notice of an accepted ship: the row measures and the stored `shipped` event holds no figures. */
+async function unmeasured(planning: MeasureReads, issueId: IssueId, payload: unknown): Promise<{ notice?: string }> {
+  const stored = (payload ?? {}) as { measured?: unknown }
+  return !stored.measured && (await measuresRow(planning, issueId)) ? { notice: UNMEASURED_NOTICE } : {}
 }
 
 const sameLines = (
@@ -506,7 +527,7 @@ export async function shipIssue(
       storedCommits && repoOf
         ? await provenAcceptance(deps, { repo: repoOf, acceptance: input.acceptance, commits: storedCommits })
         : input.acceptance
-    return deps.uow.run(async ({ work, quality }) => {
+    return deps.uow.run(async ({ work, quality, planning }) => {
       const recorded = await recordIn(work, deps, { issueId: input.issueId, key: eventKey, event })
       if (!recorded.ok) return recorded
       if (stated.statements.length > 0) await quality.stateAcceptance(eventKey, stated)
@@ -522,6 +543,9 @@ export async function shipIssue(
         evidence,
         ...(acceptanceKept ? { acceptanceKept } : {}),
         ...(decidedKept ? { decidedKept } : {}),
+        ...(resultOf(recorded.value) === 'refused'
+          ? {}
+          : await unmeasured(planning, input.issueId, recorded.value.event.payload)),
       })
     })
   }
@@ -533,7 +557,7 @@ export async function shipIssue(
       : unanswered.length > 0
         ? { verdict: { accepted: false, error: marksOwed(unanswered) }, reported: input.commits }
         : await judge(deps, issue, input, { afterCiRegression, afterAlert, filedAt })
-  return deps.uow.run<ShipAnswer, IssueWriteError>(async ({ work, quality }) => {
+  return deps.uow.run<ShipAnswer, IssueWriteError>(async ({ work, quality, planning }) => {
     const at = deps.clock.now()
     const ship = {
       id: deps.ids.next('ship'),
@@ -568,6 +592,7 @@ export async function shipIssue(
       ...(verdict.ci ? [{ id: deps.ids.next('evidence'), kind: 'ci' as const, payload: verdict.ci }] : []),
     ]
     await quality.recordShip({ ...ship, result: 'accepted', detail: null }, evidence)
-    return ok({ result, detail: null, issue: recorded.value.issue, evidence })
+    const notice = await unmeasured(planning, input.issueId, recorded.value.event.payload)
+    return ok({ result, detail: null, issue: recorded.value.issue, evidence, ...notice })
   })
 }

@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { EFFORTS, TIERS } from './roles.ts'
+import { Measured } from './measurement.ts'
 
 /** The Issue as a quality verb answers: where it stands after the call. */
 export const QualityIssue = z
@@ -153,6 +154,8 @@ export const ShipBody = z
       .max(20)
       .optional()
       .describe('an idea for later: "<idea>. Why: <evidence>"; repeatable, stored as given'),
+    /** the figures of a measurement row, stored as given on the shipped event */
+    measured: Measured.optional(),
   })
   .meta({ id: 'ShipBody' })
 
@@ -165,6 +168,8 @@ export const ShipAnswer = z
     acceptanceKept: z.boolean().optional(),
     /** a repeat of the call that states Decided or Idea lines other than the first ship stored: the stored lines stand, a stated line is never replaced */
     decidedKept: z.boolean().optional(),
+    /** an answer given despite a flaw: a measurement row shipped without figures */
+    notice: z.string().optional(),
   })
   .meta({ id: 'ShipAnswer' })
 export type ShipAnswer = z.infer<typeof ShipAnswer>

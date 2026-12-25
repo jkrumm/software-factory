@@ -37,6 +37,7 @@ import { key } from '../kernel/keys.ts'
 import { currentSheet, sheetParts, sheetText } from '../kernel/sheet.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { START_STEPS, startCommandOf, type StartStep } from '../kernel/start-steps.ts'
+import { measuresRow } from './measured.ts'
 import { recordIn } from './issues.ts'
 import { moveUpIfDue } from './move-up.ts'
 import { type LeadDeps, loadIssue, toPortError } from './leads.ts'
@@ -61,6 +62,8 @@ type Look =
       previous: PreviousAttempt | null
       signals: BriefSignal[]
       filedReport: BriefReport | null
+      /** the Issue's plan row measures: the brief asks for the figures */
+      measures: boolean
       reopened: { at: Date; reason: string | null } | null
       /** the earlier attempt's worktree and branch this one goes on in: a handed-over landing */
       carried: Carried | null
@@ -165,7 +168,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
   const own = leadBranch(issue, attempt)
   const name = leadKey(issue, attempt)
 
-  const looked = await deps.uow.run<Look, never>(async ({ work, leads }) => {
+  const looked = await deps.uow.run<Look, never>(async ({ work, leads, planning }) => {
     const loaded = await loadIssue(work, issue)
     // An Issue that closed meanwhile, or moved to a later attempt, has no use for this lead.
     if (!loaded || loaded.issue.state === 'closed' || loaded.issue.attempt !== attempt) return ok({ stop: true })
@@ -249,6 +252,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       previous,
       signals,
       filedReport,
+      measures: await measuresRow(planning, issue),
       origin,
       movedFrom,
       carried,
@@ -264,6 +268,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     previous,
     signals,
     filedReport,
+    measures,
     origin,
     movedFrom,
     carried,
@@ -340,6 +345,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       merge: policy.ok ? policy.value : null,
       signals,
       filedReport,
+      measures,
       ...(previous ? { previous } : {}),
       light: role.value.rule,
       moveUp: role.value.moveUp === true,

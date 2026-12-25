@@ -451,6 +451,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     notice: (data) => (data as { notice?: string | null }).notice ?? '',
   },
   'issue.close': {
+    notice: (data) => (data as { notice?: string }).notice ?? '',
     rules: [
       'An alert closed without a ship is quiet 24 h: write the reason for the lead that gets it next.',
       "Name `cause owner: <repo>` when the cause is another repo's.",

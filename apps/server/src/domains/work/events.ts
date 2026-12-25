@@ -8,6 +8,7 @@ import {
   LaneName,
   MAX_AFTER_IDS,
   MAX_DEFER_GATES,
+  Measured,
   SEAT_WHY_MAX,
   TIERS,
 } from '@software-factory/contract'
@@ -261,6 +262,8 @@ export const PAYLOADS = {
     decided: z.array(z.string().min(1).max(500)).max(20).optional(),
     /** the ideas the lead stated (`<idea>. Why: <evidence>`) */
     idea: z.array(z.string().min(1).max(500)).max(20).optional(),
+    /** the figures a measurement row's lead stated */
+    measured: Measured.optional(),
   }),
   /** verify ended the watch green */
   watch_passed: z.object({ watch: z.number().int().min(1) }),
@@ -281,6 +284,7 @@ export const PAYLOADS = {
     attempt: attempt.nullable(),
     outcome: z.enum(ISSUE_OUTCOMES).extract(['done', 'dropped', 'healed']),
     reason: text,
+    measured: Measured.optional(),
   }),
 } as const
 
