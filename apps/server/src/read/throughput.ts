@@ -197,6 +197,8 @@ const RunRow = z.object({
   failed_runs: num,
   run_ms: num,
   failed_ms: num,
+  stopped_runs: num,
+  stopped_ms: num,
   results: num,
   flaky_tests: num,
 })
@@ -415,6 +417,8 @@ export async function readThroughput(
         SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, count(*) AS runs, count(*) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0) AS failed_runs,
           sum(duration_ms) AS run_ms,
           coalesce(sum(duration_ms) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0), 0) AS failed_ms,
+          count(*) FILTER (WHERE stopped) AS stopped_runs,
+          coalesce(sum(duration_ms) FILTER (WHERE stopped), 0) AS stopped_ms,
           sum(test_results) AS results
         FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1),
       hit AS MATERIALIZED (
@@ -444,7 +448,7 @@ export async function readThroughput(
       flakes AS (
         SELECT repo, count(DISTINCT (file, suite, name)) AS flaky_tests FROM per_pair GROUP BY repo)
       SELECT runs.repo, runs.runs, runs.failed_runs, runs.run_ms, runs.failed_ms,
-        runs.results, coalesce(flakes.flaky_tests, 0) AS flaky_tests
+        runs.stopped_runs, runs.stopped_ms, runs.results, coalesce(flakes.flaky_tests, 0) AS flaky_tests
       FROM runs LEFT JOIN flakes USING (repo)
       ORDER BY runs.repo`
     const hostRows: unknown[] = await tx`
@@ -744,6 +748,8 @@ export async function readThroughput(
             failedRuns: r.failed_runs,
             runMinutes: round(r.run_ms / 60_000, 1),
             failedRunMinutes: round(r.failed_ms / 60_000, 1),
+            stoppedRuns: r.stopped_runs,
+            stoppedRunMinutes: round(r.stopped_ms / 60_000, 1),
             testResults: r.results,
             flakyTests: r.flaky_tests,
             flakeRate: null,

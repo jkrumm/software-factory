@@ -2329,6 +2329,10 @@ export const ThroughputModel = z
           runMinutes: z.number(),
           /** the same over the failed runs: the slot-minutes that bought nothing */
           failedRunMinutes: z.number(),
+          /** runs a caller's signal ended (land stopping its proof, a session ending): no failed runs */
+          stoppedRuns: z.number().int(),
+          /** their slot-minutes: used, and bought nothing */
+          stoppedRunMinutes: z.number(),
           /** test results the runs of the window stored */
           testResults: z.number().int(),
           /** distinct tests with a flake in the window */

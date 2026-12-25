@@ -210,6 +210,33 @@ const runs = () => readFileSync(join(dir, 'runs'), 'utf8').trim().split('\n')
 const FAST = { FACTORY_SLOT_POLL_MS: '100' }
 
 describe('factory slot run with two step hosts', () => {
+  test("a run the caller's signal ends is stopped, not failed; a red one stays failed", async () => {
+    hosts = []
+    const started = join(dir, 'started')
+    writeFileSync(join(repo, 'step.sh'), `touch ${started}; sleep 30\n`)
+    const proc = Bun.spawn(['bun', CLI, 'slot', 'run', '--name', 'layout-fast', '--', 'sh', 'step.sh'], {
+      cwd: repo,
+      env: {
+        PATH: process.env.PATH,
+        HOME: dir,
+        FACTORY_URL: `http://127.0.0.1:${server.port}`,
+        FACTORY_TOKEN: 'test',
+        ...GIT_ENV,
+      },
+      stdout: 'ignore',
+      stderr: 'ignore',
+    })
+    while (!existsSync(started)) await Bun.sleep(20)
+    proc.kill('SIGTERM')
+    await proc.exited
+    expect(costs).toMatchObject([{ exitCode: null, stopped: true }])
+
+    writeFileSync(join(repo, 'step.sh'), 'exit 2\n')
+    await slotRun({ alpha: 0, beta: 0 })
+    expect(costs[1]).toMatchObject({ exitCode: 2 })
+    expect(costs[1]?.stopped).toBeUndefined()
+  })
+
   test('an install that fails is reported as no start, with its last error, and a step that ran as a start', async () => {
     const run = await slotRun({ alpha: 0, beta: 0 }, [], '', '1')
     expect(run.exitCode).toBe(0)

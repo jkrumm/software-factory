@@ -869,6 +869,7 @@ async function slotRun(
   // reaches the command as well, and a command that is told twice still ends), and the slot goes back when it has ended.
   const onSignal = (signal: NodeJS.Signals) => {
     stopped = signal
+    if (!commandOver) cutShort = true
     if (child) signalGroup(child, signal)
     stopBox?.()
   }
@@ -878,10 +879,14 @@ async function slotRun(
   let cancelled = false
   // the command has ended: what it ended with is this part's own, and a late signal changes nothing
   let commandOver = false
+  // the caller's signal found the command still running: a non-zero end of it judged nothing
+  let cutShort = false
   // the parent says it once: kept even where the finished run keeps its own end, so no further command is started
   let siblingRed = false
   const onSiblingRed = (): void => {
     siblingRed = true
+    // the caller's own signal is already ending it: that row is a stopped one, with its minutes read as such
+    if (stopped !== undefined) return
     if (commandOver || (child !== undefined && (child.exitCode !== null || child.signalCode !== null))) return
     cancelled = true
     input.onCancelled?.()
@@ -1067,6 +1072,7 @@ async function slotRun(
       const confirmed = confirms !== null && exitCode !== 0 && !limited && !stopped && !hostsRed && !miniOnlyRed
       // the record a trusted red is read from, like a red run on the mini: only on the tree the first red ran on
       const agreed = confirmed && confirms.red.judged && ranOn.tree !== null && ranOn.tree === confirms.red.tree
+      const cut = cutShort && !cancelled && !limited && exitCode !== 0
       await reportCost({
         base,
         path,
@@ -1083,7 +1089,8 @@ async function slotRun(
           cpuSeconds: result.cpuSeconds,
           durationMs: Date.now() - startedAt,
           waitMs: input.waitedMs + (part?.waitedMs ?? 0),
-          exitCode: cancelled ? null : exitCode,
+          exitCode: cancelled || cut ? null : exitCode,
+          ...(cut ? { stopped: true } : {}),
           host: input.host,
           ...(part === undefined ? {} : { call: part.call }),
           ...(trusted ? { redTrusted: true } : {}),
@@ -1458,6 +1465,7 @@ async function slotRun(
       // red on the mini too: the record that lets a later red of this step there be the answer
       const agreed = exitCode !== 0 && !limited && overMib === undefined && !stopped && sameTree?.red.judged === true
       const proved = await provedBy(ranTree, exitCode)
+      const cut = cutShort && !cancelled && !limited && overMib === undefined && exitCode !== 0
       await reportCost({
         base,
         path,
@@ -1472,7 +1480,8 @@ async function slotRun(
           cpuSeconds: cpuOfRun(meter.cpuSeconds, child?.resourceUsage()),
           durationMs: Date.now() - startedAt,
           waitMs: waitedMs + (part?.waitedMs ?? 0),
-          exitCode: cancelled ? null : exitCode,
+          exitCode: cancelled || cut ? null : exitCode,
+          ...(cut ? { stopped: true } : {}),
           // red off the mini, green here: the step loses its place on that host for a while
           ...(confirmed === null
             ? {}

@@ -278,6 +278,8 @@ export interface StepCostRow {
   durationMs: number
   waitMs: number
   exitCode: number | null
+  /** the caller's signal ended the run (`exitCode` null): no failed run, and no measure of the step */
+  stopped?: boolean | undefined
   /** the directory the step ran in: a lead's steps run inside its worktree */
   cwd: string | null
   /** the commit the step ran on, and whether the tree had uncommitted changes (null: not read) */
