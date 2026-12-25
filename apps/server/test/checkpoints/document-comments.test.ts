@@ -307,24 +307,48 @@ describe('what happens to a sent comment', () => {
     expect(await store().unanswered(chat)).toEqual([])
   })
 
+  const reply = async (artifactId: ArtifactId, note: string) =>
+    value(
+      await replyAnnotation(deps, {
+        artifactId,
+        annotationId: (await only(artifactId)).annotation.id,
+        attempt: null,
+        raw: { disposition: 'applied', note },
+      }),
+    )
+
   test('a reply closes the message and its note is the answer', async () => {
     const id = await report()
     await comment(id)
     await take()
-    await edit(id, 'Why not the second?')
-    const annotation = (await only(id)).annotation.id
-    value(
-      await replyAnnotation(deps, {
-        artifactId: id,
-        annotationId: annotation,
-        attempt: null,
-        raw: { disposition: 'applied', note: 'Moved it up.' },
-      }),
-    )
+    await reply(id, 'Moved it up.')
     const sent = await messages()
     expect(await store().unanswered(nth(sent).thread)).toEqual([])
-    expect(sent.filter((m) => m.kind === 'answer')).toMatchObject([{ text: 'Moved it up.', to: nth(sent, 1).n }])
+    expect(sent.filter((m) => m.kind === 'answer')).toMatchObject([{ text: 'Moved it up.', to: nth(sent).n }])
     expect((await only(id)).state).toBe('answered')
+  })
+
+  test('a reply to the old words leaves a change it has not taken open', async () => {
+    const id = await report()
+    await comment(id)
+    await take()
+    await edit(id, 'Why not the second?')
+    await reply(id, 'Moved it up.')
+    const sent = await messages()
+    expect((await store().unanswered(nth(sent).thread)).map((m) => m.n)).toEqual([nth(sent, 1).n])
+    expect((await only(id)).state).toBe('sent')
+  })
+
+  test("his own verdict over his delegate's sends its note as well", async () => {
+    const id = await report()
+    const verdict = (note: string, by: 'orchestrator' | 'owner') =>
+      giveVerdict(deps, { artifactId: id, verdict: 'changes', note, revision: null, by, his: by === 'owner' })
+    value(await verdict('Relayed.', 'orchestrator'))
+    value(await verdict('My own words.', 'owner'))
+    expect(await messages()).toMatchObject([
+      { id: `verdict:${id}:1`, author: 'host' },
+      { id: `verdict:${id}:1:reopened`, author: 'owner' },
+    ])
   })
 
   test('his verdict with a note is a message too', async () => {

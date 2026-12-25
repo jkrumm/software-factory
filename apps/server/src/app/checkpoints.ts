@@ -1509,7 +1509,7 @@ export async function verdictIn(
     const unowned = !issue || issue.state === 'closed'
     if (input.chat && note && by === 'owner' && unowned && threads && planning) {
       const sent = await input.chat.post({ threads, planning }, documentOf(artifact, issue), {
-        id: verdictMessageId(artifact.id, revision),
+        id: verdictMessageId(artifact.id, revision, reopens),
         text: pageText(note, [
           `document: ${artifact.title}`,
           `artifact: ${artifact.id}, revision ${revision}`,

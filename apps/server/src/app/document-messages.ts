@@ -14,7 +14,9 @@ import { storeAnswer } from './threads.ts'
 const QUOTE_MAX = 2000
 
 export const commentId = (annotation: string): string => `annotation:${annotation}`
-export const verdictMessageId = (artifact: string, revision: number): string => `verdict:${artifact}:${revision}`
+/** His own verdict that replaces his delegate's on a revision is a second message. */
+export const verdictMessageId = (artifact: string, revision: number, reopens: boolean): string =>
+  `verdict:${artifact}:${revision}${reopens ? ':reopened' : ''}`
 
 const CHANGED = 'He changed his comment:'
 const PAGE = '--- from the page, not his words ---'
@@ -86,16 +88,26 @@ export async function withdrawComment(store: ThreadStore, annotation: string, at
   }
 }
 
-/** The agent's reply closes what the comment asked; its note is the chat's one line. */
+/**
+ * The agent's reply closes what it was handed of the comment; its note is the chat's one line. A change of his it has
+ * not taken stays open, for the next take.
+ */
 export async function replyToComment(
   store: ThreadStore,
   annotation: string,
   input: { note: string; at: Date },
 ): Promise<void> {
-  const open = (await store.family(commentId(annotation))).filter((message) => !message.answeredAt)
+  const id = commentId(annotation)
+  const first = (await store.family(id))[0]
+  if (!first) return
+  await store.lock(first.thread)
+  // read under the lock: a take may run beside this
+  const unanswered = (await store.family(id)).filter((message) => !message.answeredAt)
+  const taken = unanswered.filter((message) => message.takenAt)
+  // none taken: a reply before the take answers the comment itself, never a change that waits
+  const open = taken.length > 0 ? taken : unanswered.filter((message) => message.id === id)
   const last = open.pop()
   if (!last) return
-  await store.lock(last.thread)
   await storeAnswer(store, last, { text: cut(input.note, THREAD_TEXT_MAX).toWellFormed(), at: input.at })
   for (const earlier of open) await store.answered(earlier.n, input.at)
 }

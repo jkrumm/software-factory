@@ -361,7 +361,7 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
 
 **Rights** (`domains/threads/rights.ts`, `api/thread-gate.ts`): the agent files and steers work as `thread:<number>`, never as the owner.
 
-- It may run `issue new|amend|cancel|seat|prio|note|pause|refile|link|unlink|supersede` and `plan after|unafter`, and write Reports (new, links, revisions, retire, restore, annotation replies) and collections. No answer, verdict, approve, read mark or steer of the factory (queue, capacity, away, accounts, loops, team record) names it.
+- It may run `issue new|amend|cancel|seat|prio|note|pause|refile|link|unlink|supersede` and `plan after|unafter`, write Reports (new, links, revisions, retire, restore), answer annotations on any document that is no work repo's, and write collections. No answer, verdict, approve, read mark or steer of the factory (queue, capacity, away, accounts, loops, team record) names it.
 - Before each write the gate resolves the repos it concerns. A work repo refuses it (a repo nobody listed counts as one), as do a chat that is off or ended and a write with no entry in the gate. A cascade cancel stays the owner's.
 - A repo of a product the chat does not touch adds the product to the chat, stored as the act `thread.product`. A product with a work repo is never added: it would switch the chat off.
 - With `FACTORY_MESSAGE` naming a message of the owner, `issue new` and `issue note` add that message whole as a second note of the owner, once an Issue and not on one that waits. A new Issue's origin is then `you`, else `factory`. Without `--key` the same message, repo and title file one Issue.
