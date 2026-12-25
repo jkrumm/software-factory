@@ -1,4 +1,4 @@
-import type { DoMachine, DoThis, NeedKind, SetByYou } from '@software-factory/contract'
+import type { DoMachine, DoThis, ErrandCard, NeedKind, SetByYou } from '@software-factory/contract'
 import type { Host } from '../kernel/hands.ts'
 
 /**
@@ -62,6 +62,8 @@ export interface DoThisFacts {
   command: string | null
   host: Host | null
   need: 'secret' | 'hands' | 'approval' | 'place' | null
+  /** an Errand's card: its steps replace the general first sentence */
+  card?: ErrandCard | null
   /** a quarantined signal: the repo the screen proposes for an unrouted monitor, and whether it is one */
   unrouted: { proposal: string | null } | null
   /** a long wait: when its time ends and how many Issues wait behind it */
@@ -88,8 +90,14 @@ function errandPlan(facts: DoThisFacts): Plan {
     host === 'any' && (facts.need === 'place' || facts.need === 'secret') ? 'macbook' : MACHINE_OF_HOST[host]
   const where = WHERE_WORDS[machine]
   const first = facts.command ? `${where}, run the command.` : `${where}, do what the detail says.`
+  const written = facts.card?.steps
   return {
-    steps: [first, 'Then press Done, or write a note and press Answer or Turn back.'],
+    steps: [
+      ...(written ?? [first]),
+      // the words of the workflow are data: he is told they were written for him
+      ...(written && facts.card?.from.steps === 'screen' ? ['The factory wrote the steps above for you.'] : []),
+      'Then press Done, or write a note and press Answer or Turn back.',
+    ],
     machine,
     command: facts.command,
     ends: null,

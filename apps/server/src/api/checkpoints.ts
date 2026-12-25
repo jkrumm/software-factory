@@ -39,6 +39,7 @@ import { PICTURE_NAME, pictureTypeOfName } from '../kernel/picture.ts'
 import { ARTIFACT_KINDS, type ArtifactId, commentsAnswer, FORMATS } from '../domains/checkpoints/artifact.ts'
 import type { ChangedSinceSeen } from '../domains/checkpoints/seen.ts'
 import { defaultAt } from '../domains/checkpoints/decision.ts'
+import { cardNotice, missingOf } from '../kernel/errand-card.ts'
 import {
   type AnnotationRecord,
   type ArtifactRecord,
@@ -221,6 +222,8 @@ const errandView = (e: ErrandWritten['errand']) => ({
   ...(e.answered ? { answered: true } : {}),
   closedBy: e.closedBy,
   checkNote: e.checkNote,
+  card: e.card ?? null,
+  missing: missingOf(e.card ?? null),
   lastRun:
     e.runStatus && e.runAt
       ? {
@@ -814,6 +817,8 @@ export const checkpointRoutes = (
             issue: result.value.issue,
             ...joinedNothing(result.value),
             ...(result.value.notice ? { notice: result.value.notice } : {}),
+            // a raise that stored a new Errand, once: a replay or a join says nothing
+            ...(result.value.result === 'applied' ? { cardNotice: cardNotice(result.value.errand.card ?? null) } : {}),
             ...(result.value.open?.length
               ? { join: `factory errand raise ${issueNumber(issueId)} <your flags> --join <errand>` }
               : {}),
@@ -995,6 +1000,7 @@ export const checkpointRoutes = (
             errand: errandView(result.value.errand),
             superseded: result.value.superseded,
             ...joinedNothing(result.value),
+            ...(result.value.result === 'applied' ? { cardNotice: cardNotice(result.value.errand.card ?? null) } : {}),
             notice: result.value.notice,
           }),
         )

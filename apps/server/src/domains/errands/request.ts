@@ -3,6 +3,8 @@ import { type Host, HOSTS, hostOf } from '../../kernel/hands.ts'
 import type { MissingFields } from '../../kernel/missing-fields.ts'
 import { THING_FORM, thingOf } from './match.ts'
 import { STATED_NEEDS, type StatedNeed } from './triage.ts'
+import type { ErrandCard } from '@software-factory/contract'
+import { givenCard } from '../../kernel/errand-card.ts'
 
 export { CHECK_BROKEN_NOTE } from '../../kernel/run.ts'
 
@@ -55,6 +57,8 @@ export interface RequestInput {
   need: StatedNeed | null
   /** `null`: never; otherwise the instant it expires */
   expiresAt: Date | null
+  /** the card fields the asker gave; null or absent when none */
+  card?: ErrandCard | null
 }
 
 const DURATION = /^(\d+)([mhd])$/
@@ -126,6 +130,7 @@ export function readRequest(raw: unknown, now: Date): Result<RequestInput, Missi
     about: asText(body.about),
     thing: thing.thing,
     need: need as StatedNeed | null,
+    card: givenCard(body),
     // neither a command that says when it is done nor an expiry given: the default; such a command keeps it until it says so
     expiresAt:
       expiresAt === undefined

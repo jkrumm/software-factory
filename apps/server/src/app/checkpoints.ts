@@ -1967,6 +1967,7 @@ async function raiseChecked(
       matchKey,
       about,
       thing,
+      card: read.card,
     })
     if (!stored) return err({ kind: 'version_conflict', issueId: input.issueId, expected: issue.version })
     const errand = await errands.errand(id)
@@ -2647,6 +2648,7 @@ function requestedErrand(
       matchKey,
       about,
       thing: request.thing,
+      card: request.card,
     })
     if (!stored) return err({ kind: 'invalid', detail: `the request ${errandKey} is stored already` })
     await joinLead(id)

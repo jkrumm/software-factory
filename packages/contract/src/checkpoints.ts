@@ -650,6 +650,58 @@ export type ArtifactList = z.infer<typeof ArtifactList>
 
 // -- Errands ----------------------------------------------------------------------------------------------------------
 
+/**
+ * The card of an Errand: what the owner reads before he stands up. Every field is optional. A raise may give them
+ * (`--minutes`, `--why-you`, `--if-left`, `--step`, `--done-means`); the `factory-errand` workflow writes what is still missing.
+ */
+export const ERRAND_CARD_CHARS = 200
+export const ERRAND_CARD_STEPS = 7
+export const ERRAND_CARD_MINUTES = 240
+export const ERRAND_CARD_FIELDS = ['minutes', 'whyHim', 'ifHeLeavesIt', 'steps', 'doneWhen'] as const
+export type ErrandCardField = (typeof ERRAND_CARD_FIELDS)[number]
+
+/** who wrote a field: the one who raised the Errand, or the screen */
+const CARD_WRITERS = ['raiser', 'screen'] as const
+
+const cardLine = z.string().min(1).max(ERRAND_CARD_CHARS)
+const cardMinutes = z.number().int().min(1).max(ERRAND_CARD_MINUTES)
+
+export const ErrandCardFields = z.object({
+  minutes: cardMinutes.optional(),
+  whyHim: cardLine.optional(),
+  ifHeLeavesIt: cardLine.optional(),
+  steps: z.array(cardLine).min(1).max(ERRAND_CARD_STEPS).optional(),
+  /** how he sees it is done, in words: never a command (that is the Errand's `doneWhen`) */
+  doneWhen: cardLine.optional(),
+})
+export type ErrandCardFields = z.infer<typeof ErrandCardFields>
+
+/** The stored and shown card: each field, and in `from` who wrote it. */
+export const ErrandCard = ErrandCardFields.extend({
+  from: z.object({
+    minutes: z.enum(CARD_WRITERS).optional(),
+    whyHim: z.enum(CARD_WRITERS).optional(),
+    ifHeLeavesIt: z.enum(CARD_WRITERS).optional(),
+    steps: z.enum(CARD_WRITERS).optional(),
+    doneWhen: z.enum(CARD_WRITERS).optional(),
+  }),
+}).meta({ id: 'ErrandCard' })
+export type ErrandCard = z.infer<typeof ErrandCard>
+
+/** The raiser's card on a raise or a request. A missing field is never a refusal. */
+const CardInput = {
+  /** how long it takes him, in minutes */
+  minutes: cardMinutes.optional(),
+  /** why it must be him */
+  whyYou: z.string().max(ERRAND_CARD_CHARS).optional(),
+  /** what happens if he leaves it */
+  ifLeft: z.string().max(ERRAND_CARD_CHARS).optional(),
+  /** what he does, one act a line, repeatable */
+  step: z.array(z.string().max(ERRAND_CARD_CHARS)).max(ERRAND_CARD_STEPS).optional(),
+  /** how he sees it is done, in words (the command that says so is `doneWhen`) */
+  doneMeans: z.string().max(ERRAND_CARD_CHARS).optional(),
+}
+
 export const ErrandBody = z
   .object({
     attempt: z.number().int().min(1),
@@ -703,6 +755,7 @@ export const ErrandBody = z
      * has not reached the owner
      */
     join: z.string().max(64).optional(),
+    ...CardInput,
     /** makes a repeated call one event, as on `ship` and `defer` */
     call: z.string().trim().min(1).max(128).optional(),
   })
@@ -801,6 +854,7 @@ export const ErrandRequestBody = z
      * request then joins that Issue, which may close it as not_needed (`errand done`), as it closes an Errand it raised.
      */
     issue: z.string().min(1).max(64).optional().meta(ISSUE_ID_META),
+    ...CardInput,
   })
   .meta({ id: 'ErrandRequestBody' })
 
@@ -856,6 +910,10 @@ export const ErrandView = z
       .nullable(),
     /** the last run of its check or look of the still-needed workflow: what it said */
     checkNote: z.string().nullable(),
+    /** what he reads before he stands up; null while nothing is known */
+    card: ErrandCard.nullable().optional(),
+    /** the card's fields still empty */
+    missing: z.array(z.enum(ERRAND_CARD_FIELDS)).optional(),
     /** the last pushed run that left it open: it failed, timed out, is still running, or exited 0 and the check still says it is needed; null when none did */
     lastRun: z
       .object({
@@ -879,6 +937,8 @@ const JoinedNothing = {
   join: z.string().optional(),
   /** what this raise did not say */
   missing: z.string().optional(),
+  /** a new Errand raised without minutes or why it is him: the flags that say so */
+  cardNotice: z.string().optional(),
 }
 
 /** What `factory errand request` answers: the Errand and the older open requests it replaced. */
@@ -890,6 +950,7 @@ export const ErrandRequestReply = z
     superseded: z.array(z.string()),
     open: JoinedNothing.open,
     missing: JoinedNothing.missing,
+    cardNotice: JoinedNothing.cardNotice,
     /** the ask belongs to no product, or names a project or plan the factory does not know; it is taken all the same */
     notice: z.string().optional(),
   })
@@ -938,6 +999,10 @@ export const ErrandScreenRequest = z
     /** the repo's main checkout, when the factory has one to name */
     checkout: CheckoutPath.optional(),
     case: JudgeCase.optional(),
+    /** `verdict`: judge and write the card; `words`: the card only (nothing judged). Absent: the verdict alone */
+    want: z.enum(['verdict', 'words']).optional(),
+    /** the fields the raiser gave: kept as they are */
+    card: ErrandCardFields.optional(),
   })
   .meta({ id: 'ErrandScreenRequest' })
 export type ErrandScreenRequest = z.infer<typeof ErrandScreenRequest>
@@ -947,6 +1012,9 @@ export const ErrandScreenAnswer = z
   .object({
     verdict: z.enum(['pass', 'turn_away']),
     reason: z.string().trim().min(1).max(300),
+    /** only for a request with `want`; a card the factory cannot read costs the card, never the verdict */
+    card: ErrandCardFields.optional().catch(undefined),
+    missing: z.array(z.enum(ERRAND_CARD_FIELDS)).optional().catch(undefined),
   })
   .meta({ id: 'ErrandScreenAnswer' })
 export type ErrandScreenAnswer = z.infer<typeof ErrandScreenAnswer>

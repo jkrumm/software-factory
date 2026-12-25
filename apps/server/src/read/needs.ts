@@ -3,6 +3,7 @@ import * as z from 'zod'
 import type { ChainModel, NeedDefaulted, NeedItem, NeedKind, NeedsModel, OwnerLoad } from '@software-factory/contract'
 import {
   ERRAND_NEEDS,
+  ErrandCard,
   GateOption,
   INTAKE_KINDS,
   NEED_KINDS,
@@ -11,6 +12,7 @@ import {
 } from '@software-factory/contract'
 import { readChain } from './chain.ts'
 import { doThisOf, gateCommand, REDACTED_DO_THIS } from './do-this.ts'
+import { missingOf } from '../kernel/errand-card.ts'
 import { type CommentAsk, readCommentAsks } from './comment-asks.ts'
 import { holdsOf, nodeName } from './holds.ts'
 import { nextOf, type Planning, type PlanningAsk, planningOf, windowsOf } from './needs-next.ts'
@@ -116,6 +118,8 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
       command: hide ? null : item.command,
       sourceLink: hide ? null : item.sourceLink,
       tried: hide ? null : item.tried,
+      // the card is the words of the work too
+      ...(hide && item.kind === 'errand' ? { card: null, missing: [] } : {}),
       unrouted: hide ? null : item.unrouted,
       redacted: hide,
     }
@@ -216,6 +220,7 @@ const ErrandRow = z.object({
   check_note: z.string().nullable(),
   screen_wait: z.enum(SCREEN_WAITS).nullable(),
   need: z.enum(ERRAND_NEEDS).nullable(),
+  card: ErrandCard.nullable(),
   joined: z.number().int(),
   joined_issues: z.array(z.string()),
   ask_repo: z.string().nullable(),
@@ -398,7 +403,7 @@ async function readYoursRows(sql: SQL): Promise<{
   const errands: unknown[] = await sql`
     SELECT r.id, r.issue_id, i.repo, r.summary, r.detail, r.raised_at, r.screen_note, r.source, r.command, r.host,
       r.run_status, r.run_exit, r.run_at, r.run_attempts, r.run_head, r.check_at, r.check_note, r.screen_wait,
-      r.need, r.ask_repo, r.ask_plan, r.thing,
+      r.need, r.card, r.ask_repo, r.ask_plan, r.thing,
       (SELECT count(*)::int FROM factory.errand_joins j WHERE j.errand_id = r.id) AS joined,
       ARRAY(SELECT j.issue_id FROM factory.errand_joins j WHERE j.errand_id = r.id ORDER BY j.joined_at, j.issue_id) AS joined_issues,
       (SELECT f.payload->>'origin' FROM factory.issue_events f WHERE f.issue_id = r.issue_id AND f.kind = 'filed' AND f.version = 1) AS origin
@@ -625,6 +630,8 @@ export async function readNeeds(
         screenWait: row.screen_wait === null ? null : SCREEN_WAIT_LINES[row.screen_wait],
         need: row.need,
         ...(row.thing === null ? {} : { thing: row.thing }),
+        card: row.card,
+        missing: missingOf(row.card),
         joined: row.joined,
         joinedIssues: row.joined_issues,
         wait: null,
@@ -731,6 +738,7 @@ export async function readNeeds(
       command: item.command,
       host: item.host,
       need: item.need,
+      card: item.card,
       unrouted: item.unrouted,
       wait: item.wait,
     }),

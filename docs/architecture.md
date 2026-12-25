@@ -295,7 +295,7 @@ docs-check` fails when it is stale):
 | `host` | 1 min | none |
 | `reaper` | 5 min | none |
 | `digest` | 3 h | none |
-| `errands` | 1 h | `factory-errand-needed` |
+| `errands` | 1 h | `factory-errand`, `factory-errand-needed` |
 | `reviews` | 15 min | none |
 | `desk` | 15 min | `factory-errand` |
 | `throughput` | 24 h | `factory-throughput` |

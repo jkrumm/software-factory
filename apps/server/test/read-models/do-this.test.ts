@@ -37,6 +37,14 @@ test('a decision is answered with the Console button; its default date says what
   expect(doThisOf(facts({ kind: 'decision', id: 'decision_1' })).ends).toBeNull()
 })
 
+test("an Errand's steps replace the general sentence, marked when the factory wrote them", () => {
+  const card = { steps: ['Open the box.'], from: { steps: 'screen' as const } }
+  const written = doThisOf(facts({ kind: 'errand', id: 'errand_8', host: 'portal', card }))
+  expect(written.steps.slice(0, 2)).toEqual(['Open the box.', 'The factory wrote the steps above for you.'])
+  const given = doThisOf(facts({ kind: 'errand', id: 'errand_9', card: { ...card, from: { steps: 'raiser' } } }))
+  expect(given.steps).toHaveLength(2)
+})
+
 test('a review is a verdict in the Console and never ends by itself', () => {
   expect(parsed(doThisOf(facts({ kind: 'review', id: 'artifact_1' })))).toMatchObject({
     machine: 'console',

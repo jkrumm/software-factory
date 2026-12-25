@@ -3,6 +3,7 @@ import { repoNameOf } from '../../kernel/repo-name.ts'
 import { DECLINERS, type ErrandStore, type ErrandRecord } from '../../domains/errands/ports.ts'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { ErrandCard } from '@software-factory/contract'
 import { RUN_STATUSES, SCREEN_WAITS } from '../../kernel/run.ts'
 import type { ErrandId } from '../../domains/errands/errand.ts'
 import { cmdKeyOf, STEP_URL_SOURCE } from '../../domains/errands/match.ts'
@@ -69,6 +70,15 @@ const ErrandRow = z.object({
   match_key: z.string().nullable(),
   about: z.string().nullable(),
   thing: z.string().nullable(),
+  card: ErrandCard.nullable(),
+  card_asked_at: z.date().nullable(),
+  card_tries: z.number().int(),
+})
+
+const CardlessRow = z.object({
+  issue_repo: z.string().nullable(),
+  issue_title: z.string().nullable(),
+  issue_kind: z.string().nullable(),
 })
 
 const JoinRow = z.object({
@@ -126,6 +136,9 @@ const errandOf = (raw: unknown): ErrandRecord => {
     matchKey: row.match_key,
     about: row.about,
     thing: row.thing,
+    card: row.card,
+    cardAskedAt: row.card_asked_at,
+    cardTries: row.card_tries,
   }
 }
 
@@ -154,9 +167,10 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     async insertErrand(e) {
       const rows: unknown[] = await tx`
         INSERT INTO factory.errands (id, key, issue_id, attempt, summary, detail, raised_at, reached_owner_at, screen_by,
-          source, command, check_command, done_when, host, expires_at, request_key, need, match_key, about, thing)
+          source, command, check_command, done_when, host, expires_at, request_key, need, match_key, about, thing, card)
         VALUES (${e.id}, ${e.key}, ${e.issueId}, ${e.attempt}, ${e.summary}, ${e.detail}, ${e.raisedAt}, ${e.reachedOwnerAt},
-          ${e.screenBy}, ${e.source}, ${e.command}, ${e.checkCommand}, ${e.doneWhen}, ${e.host}, ${e.expiresAt}, ${e.requestKey}, ${e.need}, ${e.matchKey}, ${e.about}, ${e.thing})
+          ${e.screenBy}, ${e.source}, ${e.command}, ${e.checkCommand}, ${e.doneWhen}, ${e.host}, ${e.expiresAt}, ${e.requestKey}, ${e.need}, ${e.matchKey}, ${e.about}, ${e.thing},
+          ${e.card ? JSON.stringify(e.card) : null}::text::jsonb)
         ON CONFLICT (key) DO NOTHING
         RETURNING id`
       return rows.length === 1
@@ -195,6 +209,39 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     async errand(id) {
       const [row] = await tx`SELECT * FROM factory.errands WHERE id = ${id}`
       return row ? errandOf(row) : null
+    },
+
+    async cardlessErrands({ limit, tries }) {
+      const rows: unknown[] = await tx`
+        SELECT e.*, i.repo AS issue_repo, i.title AS issue_title, i.kind AS issue_kind
+        FROM factory.errands e LEFT JOIN factory.issues i ON i.id = e.issue_id
+        WHERE e.done_at IS NULL AND e.turned_away_at IS NULL AND e.reached_owner_at IS NOT NULL
+          AND e.card_asked_at IS NULL AND e.card_tries < ${tries}
+        ORDER BY e.card_tries, e.raised_at
+        LIMIT ${limit}`
+      return rows.map((raw) => {
+        const errand = errandOf(raw)
+        const issue = CardlessRow.parse(raw)
+        return {
+          errand,
+          issue:
+            errand.issueId && issue.issue_repo !== null && issue.issue_title !== null && issue.issue_kind !== null
+              ? { id: errand.issueId, repo: issue.issue_repo, title: issue.issue_title, kind: issue.issue_kind }
+              : null,
+        }
+      })
+    },
+
+    async recordCard(id, card, at) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.errands SET card = ${JSON.stringify(card)}::text::jsonb, card_asked_at = ${at}
+        WHERE id = ${id} AND done_at IS NULL
+        RETURNING id`
+      return rows.length === 1
+    },
+
+    async failCard(id) {
+      await tx`UPDATE factory.errands SET card_tries = card_tries + 1 WHERE id = ${id}`
     },
 
     async errandByKey(key) {
