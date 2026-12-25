@@ -5,12 +5,13 @@ facts:
   why: |-
     Both ps parsers take the first FACTORY_SESSION=... they find, and ps -E prints the arguments before the environment. A process that only quotes a closed lead's session in its command line (a grep, an agent prompt) is counted as that lead's and can be sent SIGTERM, then SIGKILL. Not observed so far.
   what: |-
-    apps/server/src/adapters/planning/reaper-processes.ts:8-37, apps/server/src/adapters/planning/snapshot.ts, apps/server/src/adapters/planning/host.ts:79-91, their tests.
+    apps/server/src/adapters/planning/reaper-processes.ts:8-37, apps/server/src/adapters/planning/snapshot.ts, apps/server/src/adapters/planning/host.ts:69-91, their tests (apps/server/test/loops/reaper-processes.test.ts, apps/server/test/capacity/classes.test.ts and adapters.test.ts), the fake ps and sysctl in tests/scenarios/host.ts.
   change: |-
-    - One shared parser that takes the last match and accepts it only where the next word is NAME= or the line ends, as SLOT_ACTIVE does.
-    - In the same adapter: memory() asks sysctl for its four names in one call, not four.
+    - One shared function that takes the last match and accepts it only where the next word is NAME= or the line ends, as SLOT_ACTIVE does. Both parsers use it.
+    - That rule alone still takes a quote that is the last argument (pgrep -f FACTORY_SESSION=lead-12-3): the environment follows it at once, and for a system binary the line ends there. So the reaper, which kills, also reads `ps -ww -Ao pid=,command=` (no -E: the same text without the environment) and looks for the session only in what follows that text. A pid missing there, or a line that does not start with that text, has no session. A failed second ps makes read() null, like the first. The snapshot only counts and needs no second ps.
+    - In the same adapter: memory() asks sysctl for its four names in one call, not four (one line a name, in the order asked). The fakes answer a single name by "$2": adapters.test.ts and SYSCTL in tests/scenarios/host.ts must answer all four, and PS there the reaper's second form, from what setSessionProcesses gets.
   acceptance: |-
-    A test with a command line that quotes another session, and one with both the quote and the real variable. The memory readings of the fixtures stay the same with one spawn.
+    Tests of the reaper's read: a quote in the middle of the arguments, a quote as the last argument with an environment after it and with none, and both a quote and the real variable (only this one has a session, the real one). `bun test --bail tests/scenarios/loops/reaper.test.ts` stays green. The memory readings of the fixtures stay the same with one spawn.
   decided: |-
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
   not: |-

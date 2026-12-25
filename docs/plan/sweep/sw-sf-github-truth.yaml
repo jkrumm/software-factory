@@ -10,15 +10,16 @@ facts:
     - The clean-up of a closed Issue's branch accepts any merged pull request of that name. Commits pushed after the merge are deleted with the branch.
     - A checkout that cannot be fast-forwarded reports "Updating a..b"; git writes the reason to stderr, which is dropped.
   what: |-
-    apps/server/src/adapters/intake/github.ts:740-770, apps/server/src/adapters/github/reader.ts:86, apps/server/src/adapters/git/branches.ts:58-119, apps/server/src/adapters/git/worktrees.ts:309-315 and 394-405, apps/server/src/adapters/quality/git.ts:952, their tests.
+    apps/server/src/adapters/intake/github.ts:740-770, apps/server/src/adapters/github/reader.ts:86, apps/server/src/adapters/git/branches.ts:58-119, apps/server/src/adapters/git/worktrees.ts:309-315 and 394-405, apps/server/src/adapters/quality/git.ts:952, apps/server/src/app/leads-sweep.ts:40-42, their tests.
   change: |-
     - accepted() asks rateLimited() of adapters/github/checks.ts first (retry-after too) and throws an error that is tried again.
     - slugOf answers timeout for a GitTimeout, refused only for a real refusal or another host.
     - A merged pull request settles a branch only when every tip of it, local and origin, is the pull request's head or an ancestor of that head. A head git does not have keeps the branch.
     - A shipped sha settles a tip only when each commit of the tip that is not on the base is among the recorded commits. This check comes first today, in branches.ts clean() and in worktrees.ts remove(): change both, or the loss stays.
+    - The hourly sweep passes only commits, where finalize passes commits and branchCommits: pass both there too, or a squash-merged tree it takes today is kept for good. A merge commit whose merged-in parent is on the base needs no record: branchCommits leaves such merges out (adapters/quality/git.ts:839), and remove() asks no pull request.
     - The blocked detail carries the first lines of stderr.
   acceptance: |-
-    Tests: a 403 with x-ratelimit-remaining 0 is posted on the next pass, a plain 403 is not; a timeout leaves the repo in the next ledger pass; a branch with a commit after its merged pull request stays, local and remote, with the shipped commits recorded as finalize passes them (leads/branches.test.ts changes); the blocked detail names the file git names.
+    Tests: a 403 with x-ratelimit-remaining 0 is posted on the next pass, a plain 403 is not; a timeout leaves the repo in the next ledger pass; a branch with a commit after its merged pull request stays, local and remote, with the shipped commits recorded as finalize passes them (leads/branches.test.ts and leads/adapters.test.ts:692 change); the sweep still takes a squash-merged tree whose own commits are recorded as branchCommits, also with a merge of the base in it (true today, a guard); the blocked detail names the file git names.
   decided: |-
     - When in doubt the branch stays: the sweep's.
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.

@@ -15,7 +15,7 @@ facts:
     - A run on his signature begins only where approved_at is still null, checked inside the UPDATE of startApprovedRun and not on a list read before: the loop and the owner's pass can now meet.
   acceptance: |-
     - A test with the loop alone, no caller of the pass: a signed command of an open Errand runs once while he is away, not before, and not a second time on the next tick.
-    - Two passes at once over one signed Errand whose command fails at once run it one time.
+    - After the signed command ran once and failed, a second approveErrand with relayedBy 'away' on that Errand (what a pass does whose list was read before the first run) is refused and runs nothing; the owner's own Approve still runs it again. Two passes merely started together prove nothing: the second one meets run_status 'running' and is refused today already.
     - A command that still differs after normalizeCommand (another SHA) does not run.
     - A failing first step still leaves the Spec step running.
   decided: |-
