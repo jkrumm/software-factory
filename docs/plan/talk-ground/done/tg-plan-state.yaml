@@ -1,6 +1,8 @@
 title: "One function says where a plan stands, whom it waits for and when it is over"
 seat: { role: lead, moveUp: true }
 prio: 40
+issue: 11351
+outcome: done
 facts:
   why: |-
     He asked 17 times in 14 days whether something is finished. On 24 December 74 of 102 "active" plans were over, the plan he ranked first was on no list, and all four plans called stalled only waited for a date.
