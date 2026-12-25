@@ -8,6 +8,9 @@ const dayOf = (now: number, back: number): string => new Date(now - back * DAY).
 const closes = (now: number, byBack: Record<number, number>): { day: string; rows: number }[] =>
   Array.from({ length: 14 }, (_, at) => ({ day: dayOf(now, 13 - at), rows: byBack[13 - at] ?? 0 }))
 
+/** Where each plan stands: the page draws the older fields, the contract asks for it. */
+const stands = { state: 'building', holder: null, since: null, until: null, sentence: 'Work is under way.' }
+
 const plan = (
   over: {
     rows: { done: number; inWork: number; waiting: number; held: number; total: number }
@@ -15,6 +18,7 @@ const plan = (
   } & Record<string, unknown>,
 ) => ({
   name: over.title,
+  now: stands,
   about: [],
   unknownAbout: [],
   outcome: null,
@@ -52,6 +56,7 @@ export const roadmapOf = (now: number) => ({
       product: 'alpha',
       name: 'Search',
       outcome: 'Search answers in one step.',
+      now: stands,
       shipped: 12,
       at: new Date(now - 2 * DAY).toISOString(),
     },
@@ -60,6 +65,7 @@ export const roadmapOf = (now: number) => ({
       product: 'beta',
       name: 'Alerts',
       outcome: null,
+      now: stands,
       shipped: 4,
       at: new Date(now - 5 * DAY).toISOString(),
     },
@@ -68,6 +74,7 @@ export const roadmapOf = (now: number) => ({
       product: 'alpha',
       name: 'Single sign-on',
       outcome: null,
+      now: stands,
       shipped: 9,
       at: new Date(now - 9 * DAY).toISOString(),
     },
