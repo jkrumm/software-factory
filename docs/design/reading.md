@@ -45,8 +45,8 @@ screen note). For you empty: "Nothing is addressed to you. A Report a lead hands
 
 ## Rules of the page
 
-- For you holds what is addressed to the owner (`forOwner` of the contract): a Report no Issue owns, or a collection with one
-  among its pages. Agent output holds the rest, a lead's evidence included. A Spec or Concept that waits for his verdict is in
+- For you holds what is addressed to the owner (`forOwner` of the contract): a Report no Issue owns that asks for comments or has one of his, or a
+  collection with one among its pages. Agent output holds the rest, a lead's evidence included. A Spec or Concept that waits for his verdict is in
   Needs you.
 - A row is unread while the server says something changed since the owner looked (a new item, a revision, a reply): the dot,
   the bold title. Older items he never opened are unread too: the table shows what he has not read, whatever its age.

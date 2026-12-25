@@ -14,6 +14,8 @@ export interface ArtifactAddress {
   kind: string
   /** when `artifact retire` hid it; null while it is shown */
   retiredAt: string | Date | null
+  /** it was handed over with `--comments-within`, or the owner has a comment on it, answered or not */
+  asks: boolean
 }
 
 /** What the rule needs of a collection: its pages (a retired page is not one). */
@@ -29,13 +31,14 @@ export const isLeadEvidence = (artifact: Pick<ArtifactAddress, 'issueId' | 'kind
   artifact.issueId !== null && artifact.kind === 'report'
 
 /**
- * Whether a subject is addressed to the owner. An artifact is when it is a Report no Issue owns (made by `artifact new`)
- * and not retired; a collection is when one of its pages is. A lead's evidence (an Issue owns it), a Spec or Concept
- * (owned by an Issue; one that waits for his verdict is already in Needs you) and a finished Spec are not.
+ * Whether a subject is addressed to the owner. An artifact is when it is a Report no Issue owns (made by `artifact new`),
+ * not retired, and it asks something of him or he commented on it; a collection is when one of its pages is. A lead's
+ * evidence (an Issue owns it), a Spec or Concept (owned by an Issue; one that waits for his verdict is already in Needs
+ * you), a finished Spec and a Report that asks nothing are not.
  */
 export function addressedToOwner(subject: ArtifactAddress | CollectionAddress): boolean {
   if (isCollection(subject)) return subject.members.some(addressedToOwner)
-  return subject.issueId === null && subject.kind === 'report' && subject.retiredAt === null
+  return subject.issueId === null && subject.kind === 'report' && subject.retiredAt === null && subject.asks
 }
 
 /** The order of the list: what he has not opened, then what has comments waiting, then what changed since he looked. */

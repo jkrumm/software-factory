@@ -10,8 +10,8 @@ import * as z from 'zod'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO, REDACTED_SUMMARY, REDACTED_TITLE } from './work.ts'
 
 /**
- * What is open for the owner to read: the Reports no Issue owns and the collections of them (`addressedToOwner`), as far as
- * he has not read them, has comments the lead has not answered, or they changed since he looked. A lead's evidence, a
+ * What is open for the owner to read: the Reports no Issue owns that ask something of him or that he commented on, and the
+ * collections holding one (`addressedToOwner`), as far as he has not read them, has comments the lead has not answered, or they changed since he looked. A lead's evidence, a
  * finished Spec and what waits for his verdict (Needs you) are not here. A page of a collection is read through its
  * collection, never listed beside it.
  */
@@ -23,6 +23,7 @@ const Row = z.object({
   repo: z.string().nullable(),
   issue_id: z.string().nullable(),
   retired_at: z.date().nullable(),
+  comments_by: z.date().nullable(),
   collection_id: z.string().nullable(),
   created_at: z.date(),
   latest: z.number().nullable(),
@@ -40,6 +41,14 @@ const Collection = z.object({
   repo: z.string(),
   created_at: z.date(),
   seen_at: z.date().nullable(),
+})
+
+/** A page as the address rule reads it; `asks` is for the caller: the pages of a collection are taken whether they ask or not. */
+const addressOf = (page: Page, asks = page.comments_by !== null || page.comments > 0) => ({
+  issueId: page.issue_id,
+  kind: page.kind,
+  retiredAt: page.retired_at,
+  asks,
 })
 
 const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`
@@ -121,7 +130,7 @@ function collectionItem(collection: z.infer<typeof Collection>, pages: readonly 
 export async function readOpenForYou(sql: SQL, options: { now: Date; redact: boolean }): Promise<OpenForYouModel> {
   const [rawPages, rawCollections, open] = await Promise.all([
     sql`
-      SELECT a.id, a.kind, a.title, a.repo, a.issue_id, a.retired_at, a.collection_id, a.created_at,
+      SELECT a.id, a.kind, a.title, a.repo, a.issue_id, a.retired_at, a.comments_by, a.collection_id, a.created_at,
         (SELECT max(r.n) FROM factory.artifact_revisions r WHERE r.artifact_id = a.id)::int AS latest,
         s.seen_at, s.revision_seen,
         (SELECT count(*) FROM factory.annotations n WHERE n.artifact_id = a.id AND n.author = 'owner')::int AS comments,
@@ -138,16 +147,16 @@ export async function readOpenForYou(sql: SQL, options: { now: Date; redact: boo
       LEFT JOIN factory.artifact_seen s ON s.subject_id = c.id` as Promise<unknown[]>,
     loadOpenProjects(sql),
   ])
-  const pages = rawPages
-    .map((raw) => Row.parse(raw))
-    .filter((page) => addressedToOwner({ issueId: page.issue_id, kind: page.kind, retiredAt: page.retired_at }))
+  // every Report that could be addressed to him: a collection counts all of them, asking or not
+  const pages = rawPages.map((raw) => Row.parse(raw)).filter((page) => addressedToOwner(addressOf(page, true)))
   const scoped: Scoped[] = []
-  for (const page of pages.filter((p) => p.collection_id === null)) {
+  for (const page of pages.filter((p) => p.collection_id === null && addressedToOwner(addressOf(p)))) {
     const item = artifactItem(page)
     if (item) scoped.push({ item, work: isWorkRepo(page.repo, open) })
   }
   for (const collection of rawCollections.map((raw) => Collection.parse(raw))) {
     const members = pages.filter((p) => p.collection_id === collection.id)
+    if (!addressedToOwner({ members: members.map((page) => addressOf(page)) })) continue
     const item = collectionItem(collection, members)
     if (item) scoped.push({ item, work: isWorkRepo(collection.repo, open) })
   }

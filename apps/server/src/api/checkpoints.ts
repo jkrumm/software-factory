@@ -143,6 +143,7 @@ export const summaryOf = (
       issueId: artifact.issueId,
       kind: artifact.kind,
       retiredAt: artifact.retiredAt ?? null,
+      asks: (artifact.commentsBy ?? null) !== null || artifact.ownerCommented === true,
     }),
     revisions: revisions.map((r) => ({
       n: r.n,

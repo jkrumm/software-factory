@@ -1,6 +1,8 @@
 title: "Only a Report that asks something, or that he commented on, is listed as for him"
 kind: feature
 prio: 10
+issue: 11324
+outcome: done
 facts:
   why: |-
     75 of 81 texts addressed to the owner are unopened. Every Report no Issue owns counts as addressed to him, whether it asks him anything or not, so the list says nothing about what needs him. "Needs you" already has the right rule: it lists a Report only when it asks for comments.

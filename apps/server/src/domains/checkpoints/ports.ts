@@ -81,6 +81,8 @@ export interface ArtifactRecord {
   retiredAt?: Date | null
   /** the collection it belongs to (at most one); null while it stands alone */
   collectionId?: CollectionId | null
+  /** whether the owner has a comment on it, answered or not; read by `artifacts()`, `artifact()` and `artifactByKey()` */
+  ownerCommented?: boolean
   /** read by `artifacts()` only: whether the owning Issue is closed; null for a standalone artifact, absent from every other read */
   issueClosed?: boolean | null
   /** the owning Issue's repo, read by `artifacts()` and `artifact()`; null for a standalone artifact */
@@ -119,7 +121,7 @@ export interface CollectionStats {
   revisionCount: number
   latestRevisionAt: Date | null
   /** what the address rule needs of each page (`addressedToOwner`); a retired page is not listed */
-  addresses: { issueId: string | null; kind: string; retiredAt: null }[]
+  addresses: { issueId: string | null; kind: string; retiredAt: null; asks: boolean }[]
   /** the owner's mark on the collection itself; null while he has not looked */
   seen: SeenMark | null
   /** what is newer than that mark: pages added, members revised, replies to his comments */
