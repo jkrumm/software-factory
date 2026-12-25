@@ -1,0 +1,25 @@
+title: "Sessions that nobody started are listed once a day"
+kind: feature
+prio: 28
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    A Claude Code session that no lead, no member and no tab explains is seen by nobody: hooks without FACTORY_SESSION send the factory nothing (integrations/claude-code/hooks.json), and the reaper leaves unknown processes alone. In the 24 hours to 25 December 126 of 799 sessions on this host were not the factory's. Most are surely his tabs; nothing says which are not.
+  what: |-
+    apps/server/src/domains/leads/ports.ts (Terminals), apps/server/src/adapters/hc/terminals.ts (findMany reads terminal.list, :252; the schema Terminal needs `parent`), apps/server/src/app/loops/host.ts, a migration, apps/server/src/adapters/postgres/improve-store.ts, new apps/server/src/read/unstarted.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts, packages/contract/src/read-models.ts, packages/contract/src/verb-docs-lead.ts, apps/server/src/domains/team/letter.ts and app/loops/letter.ts, new apps/server/test/read-models/unstarted.test.ts.
+    Facts to join: usage.sessions (source claude-code, parent_session_id null, first_ts, repo; the factory's role may read it; read/usage.ts shows the guard for a database without it) and factory.lead_hook_events (kind session_started, payload claudeSessionId).
+  change: |-
+    - Once a minute the host loop's pass asks herdr-core for its terminals and keeps for each label `jk.claude.session` (set by a dotfiles hook at each start) in factory.session_terminals: session, terminal, tab (label `herdr.tab`), `factory.key`, parent, first and last seen. 60 days. A failed look costs that minute.
+    - `GET /v1/sessions/unstarted?day=`, `factory read unstarted`: the top-level sessions of a day that are none of these: a session of the factory's hooks; one seen in a terminal with a tab and no parent (his); one in a terminal with a factory.key.
+    - What is left, by project: count, when, how long, and what is known: "in a terminal another agent opened" with that terminal's address, or "in no terminal that was seen".
+    - The daily letter gets one line when the count is above zero: "7 sessions nobody started yesterday: 5 in argo, 2 with no project". Report only: nothing is ended, refused or filed.
+    - The policy row is SHARED and stands before `GET /v1/*`: project names of work repos are in it.
+    - Sessions shorter than a minute can be missed by the look and appear on the list; the answer says so.
+  acceptance: |-
+    - `bun test --bail apps/server/test/read-models/unstarted.test.ts apps/server/test/policy.test.ts apps/server/test/loops apps/cli/test/verb-docs.test.ts --parallel=4` with cases: a lead, a member, a tab of his, a tab after a clear (new session, same terminal), a terminal opened by an agent, a session with no terminal, a database without the usage schema, herdr-core not answering.
+    - After the first full day the ship note quotes the list and says for at least three entries what they were.
+  decided: |-
+    - Label and terminal list in place of a new hook: one repo, and nothing added to the start of his sessions. This plan's.
+    - Whoever opens a tab counts as him: rd and the plan skill open tabs on his word.
+  not: |-
+    Ending such a session, limits on starting one, sessions on his laptop. Programs that call a model without Claude Code: the usage side has them by lane.

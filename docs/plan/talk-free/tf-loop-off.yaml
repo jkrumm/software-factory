@@ -1,0 +1,25 @@
+title: "A loop that is set to 0 shows red in health and in the heartbeat outside"
+kind: bug
+prio: 40
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    A setting in the host's file can switch a loop off (FACTORY_LOOP_SELFWATCH_MS=0): after the next restart it never starts, and health calls it fine. With the leads loop at 0 the heartbeat stays green as well, because a tick of 0 is never judged. Only a stopped server is noticed from outside.
+  what: |-
+    apps/server/src/read/health.ts (judgeTick returns ok at tickMs 0, line 104; healthLoops, line 155; healthOf), apps/server/src/main.ts (readHealth, line 763; loopSettings), apps/server/src/settings.ts (FACTORY_TEST_MODE, line 45, not in Settings today), apps/server/src/read/lines.ts (readHealthLines: the loop lines), apps/server/src/domains/improve/selfwatch.ts (heartbeatClass, line 136), docs/architecture.md ("Health"), tests/scenarios/harness.ts, apps/server/test/read/health-judge.test.ts, tests/scenarios/health.test.ts.
+    Read: apps/server/src/app/loops/runner.ts:409 (starts only intervalMs above 0), scripts/deploy.sh:232 (is_healthy), scripts/verify.sh:42.
+  change: |-
+    - healthOf takes offLoops: the names in runner.view() with intervalMs 0. It is empty with FACTORY_TEST_MODE=1: the scenarios run with a tick of 0 and drive the loops by hand. The harness sets that mode only for a moved clock today (tests/scenarios/harness.ts:182); it sets it for every server now, unless a scenario says 0.
+    - With one or more: heartbeat.ok is false and its reason is "loop off: selfwatch, leads (set to 0 in the host's settings file)"; a stopped factory's reason goes first. The entry of such a loop in `loops` has ok false.
+    - `status` stays ok and the answer stays 200. deploy.sh and verify.sh read the status: a red one would roll back every deploy, the one that sets it right too. The monitor outside reads heartbeat.ok alone.
+    - One health line of kind `loop` for each, id `loop-off:<name>`, with the setting to change. Selfwatch files from that kind already (standing.ts, FILED_LINES).
+    - heartbeatClass gets the class `loop` for this reason, so self-watch does not file it as a dead database; heartbeatFindings leaves it out, the line covers it.
+  acceptance: |-
+    - `bun test --bail apps/server/test/read/health-judge.test.ts apps/server/test/loops/selfwatch.test.ts` with new cases, red before: one loop at 0, all at 0 through the tick, a loop at 0 beside a dead tick (the tick's reason first), test mode with all at 0 (green), no loop at 0 (as today).
+    - `bun test --bail tests/scenarios/health.test.ts`: a server started with FACTORY_TEST_MODE=0, FACTORY_TICK_MS left at its default and FACTORY_LOOP_SELFWATCH_MS=0 answers 200, status ok, heartbeat.ok false.
+    - After the deploy `factory health get` shows heartbeat.ok true.
+  decided: |-
+    - Red outside, never a wall: a loop may still be set to 0, and it pages him until it is back. This plan's.
+    - The names of the heartbeat stay as they are (AGENTS.md).
+  not: |-
+    A loop that is not composed because its feature is unset (the team, the phone): it is on no list. A loop that hangs: loopHung has it.

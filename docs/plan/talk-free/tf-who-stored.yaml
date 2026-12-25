@@ -1,0 +1,23 @@
+title: "An answer, a verdict and an approval keep the session that gave them"
+kind: feature
+prio: 39
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    A session with no factory token of its own gets the owner's (apps/cli/src/credentials.ts:27), so what an agent does in a tab is stored as his. The command line sends the calling session with every write (apps/cli/src/operation.ts, callerHeaders), and notes, filings and cancels keep it: in the 14 days to 25 December 33 of 58 notes stored as the owner's came from three sessions. His 18 answers in that time keep none, and neither do verdicts, approvals and closed Errands.
+  what: |-
+    apps/server/src/api/checkpoints.ts (answer :356, verdict :692, done, turn-back :834, approve :856), apps/server/src/api/planning.ts (:837, the answer of a gate), apps/server/src/app/checkpoints.ts (answerDecision, answerIn, verdictIn, finishErrand), apps/server/src/app/checkpoints-approve.ts (approveErrand), apps/server/src/app/planning-gates.ts (answerGate), apps/server/src/domains/work/events.ts (answered, verdict_given, errand_done, errand_turned_back), apps/server/src/adapters/postgres/checkpoint-store.ts, errand-store.ts and planning-store.ts, a migration, apps/server/test/checkpoints/checkpoints.test.ts.
+    Pattern: callerFilerOf (apps/server/src/api/filer.ts), as api/issues.ts:466 uses it for a note.
+  change: |-
+    - Each of the six calls passes callerFilerOf(request) down. Stored as jsonb `filer` {session, folder}: on decisions, verdicts and planning_gates for the answer, on errands as `closed_filer` and `approval_filer`. Null where the call named no session: a click in the Console, his phone, the factory itself.
+    - The four events get the optional `filer` that noted and filed have. The note a gate's answer writes gets it too.
+    - A verdict that replaces another replaces its filer. An answer sent twice keeps the first.
+    - settled_by, by, closed_by and the event's actor stay as they are: they say with whose rights it was given.
+  acceptance: |-
+    - `bun test --bail apps/server/test/checkpoints/checkpoints.test.ts apps/server/test/errands apps/server/test/planning --parallel=4` with new cases: each of the six calls with the header stores session and folder on the row, without it null; a broken header stores null and refuses nothing; a replaced verdict; a repeated answer.
+    - `make issue-rows-check` passes. After the deploy the ship note names one answer or verdict with its stored session, read with `factory log` or SQL.
+  decided: |-
+    - The session a caller names is taken as it says it. It keeps the record of an honest agent true and stops nobody. This plan's.
+    - No history is filled in: nothing holds it.
+  not: |-
+    Showing it and what the counts make of it: tf-who-shown. Pauses, wakes and the queue's switches. The agent of a product: it has an actor of its own (plan talk, tk-thread-rights).

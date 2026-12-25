@@ -1,0 +1,25 @@
+title: "What a session answered in his name reads as that session's, not as his"
+kind: feature
+prio: 30
+seat: { role: lead, moveUp: true }
+needs:
+  - tf-who-stored
+facts:
+  why: |-
+    Once the session is stored, the screens and the weekly retro still say "you". The retro takes the words of his answers as his taste and makes rules of what it sees twice, so an agent's wording can become a rule nobody asked for.
+  what: |-
+    packages/contract/src/checkpoints.ts (DecisionView, the verdict's view, ErrandView), packages/contract/src/read.ts (the asks of an Issue, :227), packages/contract/src/read-models.ts (RetroTaste), apps/server/src/api/checkpoints.ts (decisionView and the views beside it), apps/server/src/read/issues.ts (:515), apps/server/src/read/retro-taste.ts, apps/server/src/domains/improve/retro.ts (part 2d), apps/console/src/lib/issue.ts (answeredByWords, verdictWords), apps/console/src/components/issue/checkpoints.tsx, apps/console/src/components/artifact-panel.tsx, apps/server/test/read-models/retro-taste.test.ts.
+  change: |-
+    - The views carry `via`: {session, folder} or null.
+    - In words: with a session "given with your rights by a session in argo"; the words for a click in the Console stay as they are. The session id stands in the plain form of `factory decision show` and `factory issue show`, on a screen only as the title of that text.
+    - readTaste gives each verdict and answer its `via`. Part 2d of the retro says: an entry with a session is an agent's wording; it counts as his taste only if the transcript shows him saying it.
+    - An artifact given with a session offers him his own verdict again ("Reopen"), as one relayed by his delegate does today. That needs verdictIn's `reopens` to take it.
+    - The read token sees `via` without the folder for a work repo.
+  acceptance: |-
+    - `bun test --bail apps/server/test/read-models/retro-taste.test.ts apps/server/test/checkpoints/checkpoints.test.ts apps/console/test --parallel=4` with new cases: an answer with and without a session in both forms; a verdict given by a session is replaced by his own; the taste entry carries the session.
+    - `make e2e E2E_FILES="issue artifact"` passes. A shot round of both places at 1800x1200 and 390 with no P1 open; the pictures are on the pull request.
+  decided: |-
+    - The figure owner_acts keeps its count, so its history stays one line. This plan's.
+    - He is told in the words of the place itself, no list and no alarm.
+  not: |-
+    A gate's answer on a screen: the plain form of issue show has it, no more. Older answers: they read as today.

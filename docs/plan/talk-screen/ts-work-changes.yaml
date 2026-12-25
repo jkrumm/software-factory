@@ -1,0 +1,24 @@
+title: "One look at what a building agent has changed so far"
+kind: feature
+prio: 10
+seat: { role: lead, moveUp: true }
+needs:
+  - ts-work-live
+facts:
+  why: |-
+    The text of a terminal shows steps, not the result so far. In a tab he asks for the diff.
+  what: |-
+    New apps/server/src/adapters/git/changes.ts (pattern for calling git: apps/server/src/adapters/quality/git.ts, the diff calls), apps/server/src/domains/leads/ports.ts, apps/server/src/app/lead-screen.ts (ts-work-live), apps/server/src/api/leads.ts, apps/server/src/api/policy.ts, packages/contract/src/leads.ts, new apps/server/test/leads/lead-changes.test.ts, apps/console/src/components/talk/work-tab.tsx, apps/console/src/lib/api.ts.
+    The worktree of an attempt is factory.lead_attempts.worktree_path.
+  change: |-
+    - `GET /v1/sessions/:id/changes`: from the merge base with the default branch to the working tree, committed or not: files with lines added and removed, untracked files by name, and the unified text up to 200 KB; what is over is named. Read-only git (`--no-optional-locks`), 5 seconds at most, no external diff or text conversion program (`--no-ext-diff --no-textconv`).
+    - The text of a file whose name says secret (.env and its like, *.pem, *.key) is never sent: name and counts only.
+    - Same rows and the same 404 as the screen read.
+    - Button "Changes so far" over the agent's text: the files with counts, a file opens its text (CodeBlock of basalt-ui/content). Asked on the click and by a button "Again", never by a timer. No change yet: one line.
+  acceptance: |-
+    - `bun test apps/server/test/leads/lead-changes.test.ts apps/server/test/policy.test.ts --bail` on a scratch repo: committed, uncommitted and untracked; a binary file; 300 KB cut and named; a .env by name alone; a worktree that is gone answers 404 with "ended"; the read token is 403; the index of the worktree is untouched (its time does not change).
+    - `make e2e E2E_FILES="talk"`: the list opens and one file shows its lines.
+  decided: |-
+    On a click and not live: a git call over a large tree costs more than a screen read. This plan's.
+  not: |-
+    Comments on lines, reviews, a whole code view: the pull request has them.

@@ -1,0 +1,29 @@
+title: "Work, Reading and the project pages go; one Issue and one Report keep their page"
+kind: chore
+prio: 7
+seat: { role: lead, moveUp: true }
+needs:
+  - { row: ts-home-rail, days: 14 }
+  - ts-work-write
+  - ts-report-answer
+  - ts-result-tab
+facts:
+  why: |-
+    Once plan, results, reports and agents stand at the product, these lists are a second way to the same things.
+  what: |-
+    Goes: apps/console/src/routes/work.tsx, chain.tsx and apps/console/src/components/work, the list of apps/console/src/routes/_reading.tsx, the tabs overview, plan, work, shipped and marks of apps/console/src/routes/projects.$name.*. Stays: issues.$id.tsx, _reading.artifacts.$id.tsx, collections, the project's health and setup, the Factory page as System, components/chain/graph.tsx if ts-screen-plan uses it.
+    Also: apps/console/src/lib/nav.ts, screens.ts, filters.ts, peek.ts (its links), tests/e2e, apps/console/DESIGN.md, docs/console-app.md, apps/console/README.md.
+  change: |-
+    - As in ts-old-needs: a screen he asked to keep stays and is named.
+    - Before they go: a search over all Issues and Reports, open and closed, is in the palette (it lists both today; check that a closed Issue of last month is found by a word of its title). A list of every open Issue is one page under System, read-only, from the same read: the factory needs it when something hangs.
+    - Addresses: `/work` leads to that list with its filters; `/reading` to All projects; `/projects/<name>` to `/talk/<product>` where the conversation is on, else to its health; `/projects/<name>/plan` to the Plan tab, `/marks` to Result. `/artifacts/<id>` and `/issues/<n>` stay: they are in old Reports, pull requests and notifications.
+    - grep for every import of what goes. One commit that a revert brings back whole. If tests/e2e/demo.e2e.ts exists, it changes with this row.
+    - Order with ts-old-needs is free: the second one rebases nav.ts and screens.ts.
+  acceptance: |-
+    - `bun test apps/console/test --bail --parallel=4` and `make e2e E2E_FILES="home shell keyboard palette talk issue artifact phone-fit"` pass; a test for each old address.
+    - The rail has Home, products, All projects, Find and System and nothing folded, once both rows are in.
+    - The ship note names each deleted route, where its address leads now, and the lines removed.
+  decided: |-
+    One Issue and one Report keep a page of their own: links to them are everywhere. This plan's.
+  not: |-
+    Health, setup, targets and accounts: they are System's. The server's reads.

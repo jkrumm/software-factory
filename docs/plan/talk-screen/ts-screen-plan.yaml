@@ -1,0 +1,31 @@
+title: "The conversation gets the plan of its product beside it"
+kind: feature
+prio: 22
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-talk-page
+  - tg-plan-state
+facts:
+  why: |-
+    In a tab he asks where a plan stands and gets text that scrolls away. Beside the conversation the plan stands still, and it is what he and the agent talk about.
+  what: |-
+    apps/console/src/routes/talk.$product.tsx and apps/console/src/components/talk/conversation.tsx (tk-talk-page), new apps/console/src/components/talk/side.tsx and apps/console/src/components/talk/plan-tab.tsx, new apps/console/src/lib/talk.ts with apps/console/test/talk.test.ts, apps/console/src/lib/api.ts, new apps/console/src/queries/plans.ts, apps/console/src/lib/policy.ts (BY_ROOT), tests/e2e/talk.e2e.ts and seed-thread.ts.
+    Read: apps/console/src/components/chain/graph.tsx (ChainView of basalt-ui/cards in use), apps/console/src/queries/figures.ts, PlanRoadmapEntry in packages/contract/src/plan-roadmap.ts, PlanGraphModel in packages/contract/src/read-models.ts, apps/console/DESIGN.md. Drawings: s2-plan.png and s2-phone.png in ~/.local/state/lenses-factory-next-2026-12/final/screens/.
+  change: |-
+    - From 1200 px the page has two panes: the conversation left (about 500 px at 1440), the side right. Each scrolls on its own, the composer stays at the foot of the left one. SplitPage of basalt-ui/page with `scroll="panes"` and `resize`.
+    - Below that one pane shows, with tabs: Talk, Plan. On the wide page the tabs are those of the side alone. Later rows add Result, Reports and At work to one list in lib/talk.ts; a tab nobody fills is not drawn.
+    - Tab and plan stand in the address (`?tab=plan&plan=<project>/<plan>`, defineControls), so a link opens them and Back walks them. The draft and the scroll of the conversation survive a change of tab.
+    - The Plan tab: the outcome sentence as its title; a bar with "14 of 18" and the end (`until` of the field `now`, else the days of estimateDays as "about 8 January"; neither: no date); the `now` sentence; the order graph.
+    - The graph: `GET /v1/plan-graph?plan=<project>/<plan>` drawn with ChainView. A node has the row's title and one line: built with its time, at work, waits for <title>, waits until <date>, you. A click opens the Issue in the peek; a row not filed yet has none. Over 40 open nodes, done ones are left out and counted.
+    - Which plan: a picker at the end of the tab row with the product's plans that are Building, Waiting or Proving, then those over in the last 14 days. Default: the plan named last in the conversation, else the first Building one, else none with one line "No plan is open. Say what you want."
+    - The three plan lines tk-talk-page draws above the conversation go from 1200 px on: the side says it.
+    - `plan-graph` is a slow read (it walks the whole chain): asked for the open plan only, refreshed as `plan-roadmap` is (debounced).
+    - If a demo build of the Console with recorded data exists by then (`make demo-record` in the Makefile), run it once for the new read; absolute addresses go through its one base-address helper.
+  acceptance: |-
+    - `bun test apps/console/test/talk.test.ts --bail`: which plan is the default in each of the four cases; the end from `until`, from estimateDays and from neither; the line of a node in each state.
+    - `make e2e E2E_FILES="talk phone-fit"`: a link with tab and plan opens both; a message half typed survives a tab change; Back returns to the tab before; at 390 px nothing scrolls sideways.
+    - A shot round (basalt-design skill) at 1800x1200 and 390, dark and light, beside s2-plan.png and s2-phone.png: no P1 open. The pictures are on the pull request.
+  decided: |-
+    The plan-graph read is the source of the order, not a second one. The first tab ships with the frame: a frame alone shows nothing. This plan's.
+  not: |-
+    "You said", "Decided for you", Stop and Change: ts-screen-said. The rail and Home: ts-home-rail, ts-home-page. Editing steps in the graph: he says it.

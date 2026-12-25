@@ -1,0 +1,26 @@
+title: "Every Issue event is copied off the machine within a minute"
+kind: feature
+prio: 38
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    Every process on this host can change or delete rows of factory.issue_events: the table has no guard, and each program of the user reaches the database. The nightly dump is too late and too coarse to show it. The telemetry already leaves the machine each minute.
+  what: |-
+    apps/server/src/kernel/telemetry.ts (LogRecord has the levels warn and error; ATTRIBUTE_NAMES; WORD, at most 64 safe characters), apps/server/src/adapters/otel/sink.ts (SEVERITY), apps/server/src/app/loops/host.ts (hostPass, once a minute), new apps/server/src/app/event-copies.ts, new apps/server/src/adapters/postgres/copy-store.ts, a migration, apps/server/src/compose-loops.ts, docs/operations.md ("Logs and traces"), new apps/server/test/loops/event-copies.test.ts.
+    Volume: 2,500 to 4,200 events a day in the week to 25 December.
+  change: |-
+    - Table factory.event_copies (event_id primary key, digest, sent_at) and one row that holds the time the copying began. No history before it is sent.
+    - Once a minute the host loop's pass reads the events since then that have no row, oldest first, at most 500; writes one log record `issue.event` for each; then stores the rows in a new transaction. A crash between the two sends some twice, which the compare allows.
+    - Read committed rows only, never from inside the transaction that writes an event: one that rolls back must not be copied.
+    - A record holds event.id, issue, event.kind, actor, session (payload.filer.session), version and digest, nothing else: no title, no text, no repo. These names join ATTRIBUTE_NAMES; the level info joins LogRecord.
+    - The digest is made in SQL from the stored row, so it is the same after each release: the hex sha256 of id, issue_id, key, kind, payload::text, actor, at in UTC, result and version. One function in the migration, used here and by tf-copy-compare.
+    - With no telemetry endpoint nothing is read or written.
+    - A failure costs the pass its copies and nothing else: the host's figures are stored as before.
+  acceptance: |-
+    - `bun test --bail apps/server/test/loops/event-copies.test.ts apps/server/test/otel apps/server/test/host.test.ts --parallel=4` with cases: an event is sent once over two passes; 1,200 waiting events take three passes; a changed payload changes the digest, a new release does not; a value with a space is left out and the record still goes; a store that fails leaves the host sample stored.
+    - After the deploy the ship note holds the count of issue.event records of one hour from `agw hdx query clickstack_table` beside the count of the same hour in the table.
+  decided: |-
+    - Through the telemetry that is there: no second channel, no new secret. This plan's.
+    - Within a minute and not in the same instant: a loop that reads what is committed cannot copy what never was.
+  not: |-
+    Comparing: tf-copy-compare. A guard on the table: a determined agent has the same rights, and migrations 1012 and 1152 changed payloads for good reasons. Leads can reach the log store's server today; ending that is work on logins, not this row.

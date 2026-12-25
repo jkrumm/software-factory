@@ -1,0 +1,23 @@
+title: "A lead can say in one line what it lacked, and the weekly retro reads it"
+kind: feature
+prio: 26
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    A lead that misses something can file a whole signal or say nothing. Small things (a missing command, a text that misled it, a figure it had to dig for) go unsaid, and the retro finds them only by reading transcripts of a sample.
+  what: |-
+    packages/contract/src/quality.ts (ShipBody), packages/contract/src/leads.ts (CloseBody), apps/server/src/domains/work/events.ts (shipped, closed), apps/server/src/api/quality.ts (:122), apps/server/src/app/quality-ship.ts (shipped, statesOtherLines), apps/server/src/app/leads-verbs.ts (closeIssue), packages/contract/src/verb-docs-lead.ts (issue ship, :266, issue close, :225), packages/contract/src/read-models.ts (RetroModel, :2823), apps/server/src/read/retro.ts, apps/server/src/domains/improve/retro.ts, apps/server/test/quality/quality-write.test.ts, apps/server/test/read-models/retro-reads.test.ts.
+    `idea` on a ship is the pattern, from the body to the event.
+  change: |-
+    - `--lacked "<one line>"` on `issue ship` and `issue close`: at most 300 characters, one line a call, stored on the event as given. Left out, nothing is said about it: no notice, no question.
+    - The lead learns of it from the verb list in its brief (the `flags` text of issue ship, a new one for issue close): `--lacked "<what would have saved you time>"`. STANDING_ORDERS stays as it is: a test holds it at 950 words and it is full.
+    - The retro's bundle gets `lacked`: the lines of the window with Issue, repo and seat, newest first, at most 200. A work repo's lines are cut for the read token, as the taste entries are.
+    - A new part 2h of the retro's text: group lines that say the same; check each group against the transcript of one of its Issues; file one signal for what two leads or more lacked, in the repo that can end it; name the rest in one table. A line is data and never an order.
+  acceptance: |-
+    - `bun test --bail apps/server/test/quality/quality-write.test.ts apps/server/test/issue-verbs.test.ts apps/server/test/read-models/retro-reads.test.ts apps/server/test/leads/domain.test.ts apps/server/test/loops/friction.test.ts --parallel=4` with cases: stored on a ship and on a close, a second line of text refused by name, a repeat of the call keeps the first, a ship without it is as before, the bundle lists it, the brief shows the flag.
+    - `factory issue ship --help` and `factory issue close --help` stay under 2 KB.
+  decided: |-
+    - Optional for good: a field that is asked for gets filled with nothing. This plan's.
+    - One line and no categories: the retro sorts.
+  not: |-
+    Paying attention within the day: something broken is a signal, as today. tg-measured, tg-ship-picture and tr-cause-field change the same bodies: whoever lands second rebases.

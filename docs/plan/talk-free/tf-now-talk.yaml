@@ -1,0 +1,28 @@
+title: "In the conversation \"from now on\" is enough to give a permission, and one word takes it back"
+kind: feature
+prio: 20
+seat: { role: lead, moveUp: true }
+needs:
+  - tf-now-ask
+  - tk-thread-rights
+  - tk-thread-packet
+facts:
+  why: |-
+    In the conversation he speaks and does not tick. The agent there also asks him itself, so it has to know what he already allowed.
+  what: |-
+    apps/server/src/api/checkpoints.ts and apps/server/src/api/policy.ts (the routes of tf-now-ask), apps/server/src/app/checkpoints.ts, apps/server/src/adapters/postgres/permission-store.ts, apps/server/src/read/thread-state.ts (tk-thread-packet), config/thread/charter.md (tk-thread-seat), packages/contract/src/verb-docs-owner.ts, apps/server/test/thread-rights.test.ts, apps/server/test/checkpoints/permissions.test.ts.
+  change: |-
+    - `factory permission give --project <p> --class <c> --quote "<his words>"` for the caller `thread` alone, with FACTORY_MESSAGE. The server keeps the whole message as the words, never a text of the agent's.
+    - Taken only if that message is of the author `owner` in this product and the quote stands in it word for word (spaces apart). Else the answer names which of the two failed, and nothing is stored.
+    - The project is one of the product. One call gives one class. For spend, people and security the quote has to be the passage that names it; the agent picks it, the record shows it beside the class.
+    - `factory permission withdraw` is open to it with a message of his, and without one too: taking a right away from agents needs no proof.
+    - The state handed over with a message lists the open permissions of the product: id, class, date, words. The agent looks there before it puts a question to him.
+    - An act under one carries it: `FACTORY_PERMISSION=<id>` beside FACTORY_MESSAGE, kept as `filer.permission` on the event and shown under the act in the conversation.
+    - The charter: "from now on", "always" and "never ask me that again" give one, and you say in one line what it now covers; "stop that" or "ask me again" takes it back. What his words do not name stays a question.
+  acceptance: |-
+    - `bun test --bail apps/server/test/checkpoints/permissions.test.ts apps/server/test/thread-rights.test.ts apps/server/test/read/thread-state.test.ts apps/server/test/policy.test.ts --parallel=4` with cases: given from his message; a quote that is not in it; a message of the author `host`; another product's message; withdrawn with and without a message; the state lists it and drops it after the withdrawal; a lead's token is 403 on give.
+    - `bun scripts/charters.ts` passes. Live: the agent gives and withdraws one in the conversation of the first product; the ship quotes the three lines.
+  decided: |-
+    - The agent decides whether his words are such a sentence. It can misread him: he sees the line at once, and the list in the Console holds it. This plan's.
+  not: |-
+    A permission for an act the server does not let the agent do at all (an answer in his name, a verdict, an approval): none can be given.
