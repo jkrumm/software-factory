@@ -1,6 +1,8 @@
 title: "One command adds or changes a step of a plan and lands it"
 seat: { role: lead, moveUp: true }
 prio: 20
+issue: 11350
+outcome: done
 facts:
   why: |-
     An agent that speaks for a product must turn his words into a step of a plan. No command writes one: it would have to edit files in a checkout, commit and push, and by hand that is a worktree, five commands and a clean-up, each a place to fail.
