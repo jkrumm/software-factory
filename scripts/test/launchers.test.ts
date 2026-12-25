@@ -69,6 +69,14 @@ esac
   }
 }
 
+test('the ClickStack endpoint of the server template is a literal loopback value, not a ref, and reaches the launch', async () => {
+  const tpl = await readFile(join(ROOT, '.env.server.tpl'), 'utf8')
+  expect(tpl).toContain('FACTORY_OTEL_ENDPOINT=http://127.0.0.1:4417\n')
+  expect(tpl).not.toContain('FACTORY_OTEL_KEY')
+  const run = await launch([])
+  expect(run.out).toContain('FACTORY_OTEL_ENDPOINT')
+})
+
 test('the server launches without the optional signal token when its ref does not resolve', async () => {
   const run = await launch(['FACTORY_SIGNAL_TOKEN'])
   expect(run.err).toContain('optional FACTORY_SIGNAL_TOKEN')

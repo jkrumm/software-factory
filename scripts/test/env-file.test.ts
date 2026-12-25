@@ -17,8 +17,9 @@ const NEVER: Record<string, string> = {
   FACTORY_GITHUB_TOKEN: 'secret (.env.tpl)',
   FACTORY_DB_PASSWORD: 'secret (.env.tpl); launch.sh builds DATABASE_URL from it',
   FACTORY_UPTIME_TOKEN: 'secret (.env.server.tpl)',
-  FACTORY_OTEL_KEY: 'secret (.env.server.tpl)',
-  FACTORY_OTEL_ENDPOINT: 'a ref of .env.server.tpl: the ingest host is not for a file anyone reads',
+  FACTORY_OTEL_KEY: 'secret, no longer read: the scrub list keeps it out of a child (adapters/secret-env.ts)',
+  FACTORY_OTEL_ENDPOINT:
+    "a literal of .env.server.tpl (the host agent's loopback URL): the launcher copies it, the settings file does not carry it",
   FACTORY_VERSION: "the plist's: the deployed sha",
   FACTORY_LAUNCH_ENTRY:
     "deploy.sh's, for one launch of the migration dry check: a settings file must never redirect the server's start",

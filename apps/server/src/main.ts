@@ -202,7 +202,6 @@ async function main(env: Environment): Promise<void> {
       gitSha: settings.version,
       hostName: 'mini',
       endpoint: otelEnv.endpoint ?? undefined,
-      headers: otelEnv.key ? { authorization: otelEnv.key } : undefined,
       metricIntervalMs: otelEnv.everyMs,
     })
     // last, so that what the stop itself recorded goes out before the process does, and on a failed boot too

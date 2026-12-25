@@ -34,9 +34,9 @@ load_env_file "${FACTORY_ENV_FILE:-$HOME/.config/factory/env}" || exit 78
 limit=()
 if command -v timeout >/dev/null 2>&1; then limit=(timeout 20); elif command -v gtimeout >/dev/null 2>&1; then limit=(gtimeout 20); fi
 
-# .env.server.tpl holds the refs only the server reads; each is optional. One that resolves joins the template the rest of the
-# launch reads, one that does not is said once on stderr and the server starts without it. The effective template is refs only
-# (no secret), at a fixed path because exec below leaves no moment to remove a temp file.
+# .env.server.tpl holds the refs only the server reads, each optional, and its literal non-secret settings. One ref that resolves joins
+# the template the rest of the launch reads, one that does not is said once on stderr and the server starts without it; a literal
+# line is copied as it is. The effective template holds no secret, at a fixed path because exec below leaves no moment to remove a temp file.
 SERVER_TPL="$DIR/.env.server.tpl"
 if [[ -f "$SERVER_TPL" ]]; then
   EFFECTIVE="$HOME/.software-factory/env.launch.tpl"
@@ -50,6 +50,8 @@ if [[ -f "$SERVER_TPL" ]]; then
       ef_err "software-factory: optional $key ($ref) does not resolve; starting without it."
     fi
   done < <(grep -hE '^[A-Za-z_][A-Za-z0-9_]*=op://[^[:space:]]+' "$SERVER_TPL")
+  # A literal line (no op:// ref) is a setting that is not a secret, such as the host agent's loopback endpoint: copied as it is.
+  grep -hE '^[A-Za-z_][A-Za-z0-9_]*=' "$SERVER_TPL" | grep -v '=op://' >> "$EFFECTIVE" || true
   TPL="$EFFECTIVE"
 fi
 

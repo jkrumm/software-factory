@@ -1,5 +1,5 @@
 # Read only by scripts/launch.sh and deploy.sh's check_refs; clients (the CLI, verify, import, the gameday drill) never read it.
-# Refs only the server needs. Every ref here is optional: one that does not resolve is said once and the server starts without it.
+# Refs only the server needs, plus one literal non-secret setting (FACTORY_OTEL_ENDPOINT), copied as it is. Every ref here is optional: one that does not resolve is said once and the server starts without it.
 # Hermes' filing bearer: POST /signals only, as owner:hermes. Must differ from every other token.
 FACTORY_SIGNAL_TOKEN=op://mini/software-factory/FACTORY_SIGNAL_TOKEN
 # The owner's delegate agent (the orchestrator): the owner's rights bar nine judgment routes (policy.ts), its own actor in the log. Must differ from every other token.
@@ -8,8 +8,8 @@ FACTORY_ORCHESTRATOR_TOKEN=op://mini/software-factory/FACTORY_ORCHESTRATOR_TOKEN
 FACTORY_HERMES_TOKEN=op://mini/software-factory/FACTORY_HERMES_TOKEN
 # The uptime count in the overview (Argo's Kuma snapshot), off without FACTORY_UPTIME_URL; FACTORY_UPTIME_URL is a non-secret setting in ~/.config/factory/env.
 FACTORY_UPTIME_TOKEN=op://common/api/SECRET
-# The capacity figures pushed to ClickStack (adapters/otel/), off without the endpoint. The same two refs Argo's exporter reads: the ingest URL and key.
-FACTORY_OTEL_ENDPOINT=op://mini/agent-workflows/OTEL_EXPORTER_OTLP_ENDPOINT
-FACTORY_OTEL_KEY=op://vps/argo/HYPERDX_API_KEY_PROD
+# The capacity figures, spans and logs pushed to ClickStack (adapters/otel/, basalt-server's startTelemetry), off without the endpoint.
+# A literal, not a ref: the host agent's loopback OTLP receiver on this machine (dotfiles docs/host-agent.md). It holds the ClickStack key and a disk queue, so a restart of ClickStack loses nothing; no secret here.
+FACTORY_OTEL_ENDPOINT=http://127.0.0.1:4417
 # The owner's questions on his phone (Iris): the factory's own caller token, off without it and without FACTORY_IRIS_URL (a non-secret setting in ~/.config/factory/env). Must be one of the tokens Iris's IRIS_DEVICE_TOKENS names.
 IRIS_TOKEN=op://mini/software-factory/IRIS_TOKEN
