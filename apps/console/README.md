@@ -292,7 +292,8 @@ occurrence it is (its 0-based number among the quote's matches in that text) and
 the page and the frame paint, scroll to and open a passage by the same resolver (`resolveQuote` in `lib/artifact.ts`,
 mirrored between `anchor:begin` and `anchor:end` in `frame/annotator.js`, both run by `test/anchor.test.ts`): the occurrence
 with the same text around it, then the number, then the first one under the stored heading path, then the first one, which is
-all a comment made without them gets.
+all a comment made without them gets. In a later revision the server says where a comment stands (`now`: the words the
+answer stated, else its own words, what replaced them, or its heading, "About here"), and the page paints that.
 
 **Comments on pictures.** A picture is commented like a passage, with an `image` anchor in place of the quote: its place among the
 document's pictures (the lightbox's list), the hash of its `src` as written (`srcHash` in `packages/contract/src/image-anchor.ts`,

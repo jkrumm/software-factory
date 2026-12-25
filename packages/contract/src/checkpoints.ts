@@ -538,12 +538,17 @@ export const EditAnnotationBody = z.object({ comment: z.string().optional() }).m
 /** How a lead handled one of the owner's annotations: made the change, filed it for later, or said no. */
 export const DISPOSITIONS = ['applied', 'deferred', 'declined'] as const
 
+/** How a comment's place in a later revision was found: stated by the answerer, his own words, the words around them, the heading. */
+export const PLACE_HOWS = ['stated', 'same', 'around', 'heading'] as const
+
 /** The lead's answer to an annotation: the disposition, and a note (a deferral names the Issue or signal it filed, a decline its reason). */
 export const AnnotationReplyBody = z
   .object({
     attempt: z.number().int().min(1).optional(),
     disposition: z.enum(DISPOSITIONS).optional(),
     note: z.string().optional(),
+    /** words of the newest revision where the comment is answered */
+    now: z.string().optional(),
   })
   .meta({ id: 'AnnotationReplyBody' })
 
@@ -611,6 +616,21 @@ const AnnotationView = z.object({
   editedAt: iso.nullable(),
   /** the lead's answer; null until it gives one */
   disposition: AnnotationDisposition.nullable(),
+  /** where it stands in the revision shown; null on a comment on the whole document, on a picture still there, and an unanchored one */
+  now: z
+    .object({
+      quote: z.string(),
+      occurrence: z.number().int().nullable(),
+      prefix: z.string().nullable(),
+      suffix: z.string().nullable(),
+      path: z.string().nullable(),
+      /** `heading`: only about here */
+      how: z.enum(PLACE_HOWS),
+    })
+    .nullable()
+    .default(null),
+  /** his quote, where the passage shown says something else */
+  was: z.string().nullable().default(null),
 })
 
 export const ArtifactDetail = z
@@ -626,9 +646,9 @@ export const ArtifactDetail = z
      * the factory's copy; null: there is none, and the link ends when it ends
      */
     pictures: z.array(z.object({ hash: z.string(), path: z.string().nullable() })),
-    /** annotations whose quote is still in the revision shown */
+    /** annotations with a place in the revision shown (`now`), and those on the whole document or a picture still there */
     annotations: z.array(AnnotationView),
-    /** annotations whose quote is gone from it: the "Unanchored" group */
+    /** annotations no place was found for: the "Unanchored" group */
     unanchored: z.array(AnnotationView),
     verdicts: z.array(VerdictView),
   })

@@ -558,7 +558,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     rules: ['Inside a herdr-core terminal --terminal is its HC_TERMINAL_ID.'],
   },
   'artifact.annotation-reply': {
-    help: "The owner's annotations are comments, often wider than the page: answer each one. A deferral's --note names the Issue or signal you filed for it, a decline's its reason. `factory issue ship` and `factory issue close --outcome done` are refused while one is unanswered.",
+    help: "The owner's annotations are comments, often wider than the page: answer each one. A deferral's --note names the Issue or signal you filed for it, a decline's its reason. --now takes words of the newest revision where the comment is answered. `factory issue ship` and `factory issue close --outcome done` are refused while one is unanswered.",
   },
   'issue.ask': {
     rules: [

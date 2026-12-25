@@ -31,7 +31,14 @@ import {
   type Step,
   type VerdictRecord,
 } from '../../domains/checkpoints/ports.ts'
-import { STORED_DECISION_CLASSES, Exhibit, ImageAnchor, SPEC_SOURCES, Filer } from '@software-factory/contract'
+import {
+  STORED_DECISION_CLASSES,
+  Exhibit,
+  ImageAnchor,
+  PLACE_HOWS,
+  SPEC_SOURCES,
+  Filer,
+} from '@software-factory/contract'
 import type { RecheckCandidate } from '../../domains/checkpoints/recheck.ts'
 import { type IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
@@ -123,6 +130,15 @@ const RevisionRow = z.object({
   filer: Filer.nullable().optional(),
 })
 
+const PlaceColumn = z.object({
+  quote: z.string(),
+  occurrence: z.number().int().nullable(),
+  prefix: z.string().nullable(),
+  suffix: z.string().nullable(),
+  path: z.string().nullable(),
+  how: z.enum(PLACE_HOWS),
+})
+
 const AnnotationRow = z.object({
   id: z.string(),
   key: z.string(),
@@ -141,6 +157,8 @@ const AnnotationRow = z.object({
   disposition: z.enum(DISPOSITIONS).nullable(),
   disposition_note: z.string().nullable(),
   disposed_at: z.date().nullable(),
+  now_place: PlaceColumn.nullable(),
+  now_revision: z.number().int().nullable(),
 })
 
 const VerdictRow = z.object({
@@ -309,6 +327,7 @@ const annotationOf = (raw: unknown): AnnotationRecord => {
     disposition: row.disposition,
     dispositionNote: row.disposition_note,
     disposedAt: row.disposed_at,
+    place: row.now_place && row.now_revision !== null ? { revision: row.now_revision, place: row.now_place } : null,
   }
 }
 
@@ -868,6 +887,31 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         WHERE id = ${id} AND (disposition IS DISTINCT FROM ${disposition} OR disposition_note IS DISTINCT FROM ${note})
         RETURNING id`
       return rows.length === 1
+    },
+
+    async placeAnnotation(id, revision, place) {
+      const json = place ? JSON.stringify(place) : null
+      const rows: unknown[] = await tx`
+        UPDATE factory.annotations SET now_revision = ${revision}, now_place = ${json}::text::jsonb
+        WHERE id = ${id} AND (now_revision IS DISTINCT FROM ${revision} OR now_place IS DISTINCT FROM ${json}::text::jsonb)
+        RETURNING id`
+      return rows.length === 1
+    },
+
+    async placeUnplaced(id, revision, place) {
+      const json = place ? JSON.stringify(place) : null
+      await tx`
+        UPDATE factory.annotations SET now_revision = ${revision}, now_place = ${json}::text::jsonb
+        WHERE id = ${id} AND now_revision IS NULL`
+    },
+
+    async unplacedAnnotations(limit) {
+      const rows: unknown[] = await tx`
+        SELECT n.* FROM factory.annotations n
+        WHERE n.now_revision IS NULL AND n.author = 'owner' AND n.path IS DISTINCT FROM 'global'
+          AND EXISTS (SELECT 1 FROM factory.artifact_revisions r WHERE r.artifact_id = n.artifact_id AND r.n > n.revision)
+        ORDER BY n.at, n.id LIMIT ${limit}`
+      return rows.map(annotationOf)
     },
 
     async annotations(id) {

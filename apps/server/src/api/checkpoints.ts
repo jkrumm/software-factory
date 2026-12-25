@@ -59,6 +59,7 @@ import {
   statusOf,
   type VerdictRecord,
 } from '../domains/checkpoints/ports.ts'
+import type { Place } from '../domains/checkpoints/place.ts'
 import { idOf, issueNumber } from '../kernel/ids.ts'
 import type { PortError } from '../kernel/result.ts'
 import type { SessionFacts } from '../read/artifact-writers.ts'
@@ -203,7 +204,9 @@ const verdictView = (v: VerdictRecord) => ({
   ...(v.relayedBy ? { relayedBy: v.relayedBy } : {}),
 })
 
-const annotationView = (a: AnnotationRecord) => ({
+const annotationView = (a: AnnotationRecord, now: Place | null = null) => ({
+  now,
+  was: now && now.quote !== a.quote ? a.quote : null,
   id: a.id,
   revision: a.revision,
   quote: a.quote,
@@ -684,10 +687,14 @@ export const checkpointRoutes = (
             pictures: detail.pictures,
             annotations: redact
               ? []
-              : detail.annotations.filter((a) => a.anchor === 'anchored').map((a) => annotationView(a.annotation)),
+              : detail.annotations
+                  .filter((a) => a.anchor === 'anchored')
+                  .map((a) => annotationView(a.annotation, a.now)),
             unanchored: redact
               ? []
-              : detail.annotations.filter((a) => a.anchor === 'unanchored').map((a) => annotationView(a.annotation)),
+              : detail.annotations
+                  .filter((a) => a.anchor === 'unanchored')
+                  .map((a) => annotationView(a.annotation, a.now)),
             verdicts: redact ? [] : detail.verdicts.map(verdictView),
           }),
         )
@@ -820,16 +827,17 @@ export const checkpointRoutes = (
           artifactId: id as string as ArtifactId,
           annotationId: params.annotationId,
           attempt: body.attempt ?? null,
-          raw: { disposition: body.disposition, note: body.note },
+          raw: { disposition: body.disposition, note: body.note, now: body.now },
         })
         if (!result.ok) return failed(result.error)
-        const { artifact, revisions, issue } = result.value
+        const { artifact, revisions, issue, notice } = result.value
         return Response.json(
           ArtifactReply.parse({
             result: result.value.result,
             artifact: summaryOf(artifact, revisions, result.value.links),
             verdict: null,
             issue,
+            ...(notice ? { notice } : {}),
           }),
         )
       },

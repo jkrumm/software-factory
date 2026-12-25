@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { srcHash } from '@software-factory/contract'
+import { resolveImage, srcHash } from '@software-factory/contract'
 import { filePictureCopies } from '../../src/adapters/blobs/picture-copies.ts'
 import { inlinedHtml, keepPictures, picturesOf } from '../../src/app/picture-copies.ts'
-import { imageAnchorOf } from '../../src/domains/checkpoints/artifact.ts'
+import { imageRefs } from '../../src/domains/checkpoints/artifact.ts'
 import { linkedPictures, unloadedPictures } from '../../src/domains/checkpoints/pictures.ts'
 
 const HOSTS = ['images.example.com']
@@ -55,9 +55,8 @@ describe('linked pictures', () => {
     expect(served).toContain('could%20not%20be%20had')
     expect(served).not.toContain('https://images.example.com')
     // the comment is stored against the written address, and the stored document still resolves it
-    expect(imageAnchorOf(html, 'html', { occurrence: 0, srcHash: srcHash(src), label: 'held', x: null, y: null })).toBe(
-      'anchored',
-    )
+    const commented = { occurrence: 0, srcHash: srcHash(src), label: 'held', x: null, y: null }
+    expect(resolveImage(imageRefs(html, 'html'), commented)).toBe(0)
   })
 
   test('a held picture is not fetched again, and one that answers no picture is not held', async () => {

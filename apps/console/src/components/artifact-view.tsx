@@ -278,7 +278,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
         }))
         return
       }
-      const found = stored.filter((i) => i.anchored && i.path !== GLOBAL_PATH && i.quote === quote)
+      const found = stored.filter((i) => i.anchored && i.path !== GLOBAL_PATH && paintAnchorOf(i).quote === quote)
       // the passage clicked names its comment; with equal quotes the owner's own comes first
       const item = found.find((i) => i.id === id) ?? found.find((i) => i.author === 'owner') ?? found[0]
       if (!item) return

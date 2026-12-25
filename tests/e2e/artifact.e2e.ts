@@ -19,6 +19,7 @@ interface Detail {
     revision: number
     editedAt: string | null
     disposition: { disposition: string; note: string; at: string } | null
+    now: { how: string } | null
   }[]
   unanchored: { quote: string; path: string | null; comment: string }[]
   verdicts: { revision: number; verdict: string; note: string | null }[]
@@ -413,8 +414,12 @@ test('a new revision keeps one anchored comment and resolves the other; compare 
 }) => {
   const { revised } = seeded()
   const shown = await detail(apiUrl, revised, 2)
-  expect(shown.annotations.map((a) => a.quote)).toEqual([KEPT])
-  expect(shown.unanchored.map((a) => a.quote)).toEqual([DROPPED])
+  // the dropped sentence's heading is still there, so its comment stands about there; neither is unanchored
+  expect(shown.annotations.map((a) => [a.quote, a.now?.how])).toEqual([
+    [KEPT, 'same'],
+    [DROPPED, 'heading'],
+  ])
+  expect(shown.unanchored).toEqual([])
 
   await page.goto(`/artifacts/${revised}?revision=2`)
   // both comments were made on revision 1: they fold under "Previous revision", marked by what the new text did to them
@@ -426,9 +431,10 @@ test('a new revision keeps one anchored comment and resolves the other; compare 
   await expect(previous.getByRole('listitem').filter({ hasText: 'Why a minute?' })).toContainText(
     'resolved by revision',
   )
+  await expect(previous.getByRole('listitem').filter({ hasText: 'Why a minute?' })).toContainText('About here')
   await expect
     .poll(() => page.evaluate("[...(CSS.highlights.get('annotation') ?? [])].map((range) => range.toString())"))
-    .toEqual([KEPT])
+    .toEqual([KEPT, 'Risk'])
   await expect(region(page, 'Revision 2')).toBeVisible()
   await expect(region(page, 'Revision 2')).not.toContainText(DROPPED)
 

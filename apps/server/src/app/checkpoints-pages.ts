@@ -1,5 +1,6 @@
 import { fillArtifactTexts } from './artifact-search.ts'
 import { documentPlansPass } from './document-plans.ts'
+import { placesPass } from './checkpoints-places.ts'
 import { awayStateAt } from '../domains/capacity/away.ts'
 import { isQuiet, PAGE_LEASE_MS, pageBackoffMs } from '../domains/checkpoints/page.ts'
 import type { Page } from '../domains/checkpoints/page.ts'
@@ -165,6 +166,7 @@ async function lookSteps(deps: CheckpointLoopDeps & PageDeps): Promise<{ looked:
   const specs = await step('specs', () => routeSpecs(deps), [])
   await step('document-plans', () => documentPlansPass(deps), 0)
   await step('texts', () => fillArtifactTexts(deps), 0)
+  await step('places', () => placesPass(deps), 0)
   return {
     looked: { decisions, errands, signed: signed.map((run) => run.errand.id), specs, rechecks, reviews },
     failure: failureOf(failures),

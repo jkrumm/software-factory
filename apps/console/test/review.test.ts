@@ -18,6 +18,8 @@ const base: Annotation = {
   at: '2026-11-19T10:00:00.000Z',
   editedAt: null,
   disposition: null,
+  now: null,
+  was: null,
 }
 const text: Annotation = { ...base, id: 'a2', quote: 'The queue', image: null, comment: 'Why?' }
 const detail = (annotations: Annotation[], unanchored: Annotation[] = []) =>

@@ -3,15 +3,14 @@ import { carryRest, type LaterStore } from './matters-later.ts'
 import { DECISION_CLASSES, type DecisionClass, type Filer } from '@software-factory/contract'
 import {
   type Anchor,
-  anchorOf,
   type AnnotationInput,
-  imageAnchorOf,
   type ArtifactId,
   type ArtifactKind,
   type Format,
   readAnnotation,
   readComment,
   readDisposition,
+  type DispositionInput,
   readSubmission,
   viewRefusals,
   renderDecisionForm,
@@ -45,6 +44,8 @@ import {
   refuseNoOpDefault,
   type Answerer,
 } from '../domains/checkpoints/decision.ts'
+import { type Place, placeComment } from '../domains/checkpoints/place.ts'
+import { type PlaceAnswer, answeredPlace, readDocs, revisionsFor } from './checkpoints-places.ts'
 import type { Away } from '../domains/capacity/away.ts'
 import { picturesRefusal } from '../domains/checkpoints/pictures.ts'
 import { inlinedHtml, keepPictures, picturesOf } from './picture-copies.ts'
@@ -1194,6 +1195,7 @@ export function annotateArtifact(
       disposition: null,
       dispositionNote: null,
       disposedAt: null,
+      place: null,
     })
     const issue = artifact.issueId && artifact.kind === 'spec' ? await issueOf(work, artifact.issueId) : null
     if (input.author === 'owner' && issue && issue.state !== 'closed' && !waitingOn(issue, 'review', artifact.id)) {
@@ -1243,12 +1245,14 @@ export function editAnnotation(
  * note says why). The lead of the Issue's current attempt only; a later reply replaces an earlier one and the same
  * reply again is a replay. The Issue's ship waits until every annotation has one.
  */
-export function replyAnnotation(
+export async function replyAnnotation(
   deps: CheckpointDeps,
   input: { artifactId: ArtifactId; annotationId: string; attempt: number | null; raw: unknown },
-): Promise<CheckpointResult<ArtifactWritten>> {
+): Promise<CheckpointResult<ArtifactWritten & { notice: string | null }>> {
   const read = readDisposition(input.raw)
-  if (!read.ok) return Promise.resolve(read)
+  if (!read.ok) return read
+  const answered = await lookForPlace(deps, input, read.value)
+  if (!answered.ok) return answered
   return deps.uow.run(async ({ work, checkpoints }) => {
     const artifact = await checkpoints.artifact(input.artifactId)
     if (!artifact) return err(notFound('artifact', input.artifactId))
@@ -1274,8 +1278,33 @@ export function replyAnnotation(
       read.value.note,
       deps.clock.now(),
     )
-    return ok(await written(checkpoints, artifact.id, changed ? 'applied' : 'replayed', null))
+    const { revision, place, notice } = answered.value ?? { revision: 0, place: null, notice: null }
+    const moved = place ? await checkpoints.placeAnnotation(annotation.id, revision, place) : false
+    return ok({ ...(await written(checkpoints, artifact.id, changed || moved ? 'applied' : 'replayed', null)), notice })
   })
+}
+
+/** Reads the revisions outside any transaction and looks where the answered comment stands; null when there is nothing to look for. */
+async function lookForPlace(
+  deps: CheckpointDeps,
+  input: { artifactId: ArtifactId; annotationId: string },
+  answer: DispositionInput,
+): Promise<CheckpointResult<PlaceAnswer | null>> {
+  if (answer.disposition !== 'applied' && answer.now === null) return ok(null)
+  const rows = await deps.uow.run(async ({ checkpoints }) =>
+    ok({
+      artifact: await checkpoints.artifact(input.artifactId),
+      annotation: await checkpoints.annotation(input.annotationId),
+      revisions: await checkpoints.revisions(input.artifactId),
+    }),
+  )
+  if (!rows.ok) return rows
+  const { artifact, annotation, revisions } = rows.value
+  const newest = revisions.at(-1)?.n
+  // the refusals are the write's: here there is just nothing to look for
+  if (!artifact || !annotation || annotation.artifactId !== artifact.id || newest === undefined) return ok(null)
+  const docs = await readDocs(deps, artifact.format, revisionsFor(revisions, [annotation], newest))
+  return docs.ok ? ok(answeredPlace(annotation, docs.value, newest, answer)) : docs
 }
 
 /** The owner removes an annotation. One that is already gone is a replay; one that belongs to another artifact is not found. */
@@ -1477,8 +1506,8 @@ export interface ArtifactDetail {
   imageHosts: readonly string[]
   /** the pictures the revision links from those hosts, and where each copy is served */
   pictures: { hash: string; path: string | null }[]
-  /** every annotation, anchored or not in the revision shown; an unanchored one is the "Unanchored" group */
-  annotations: { annotation: AnnotationRecord; anchor: Anchor }[]
+  /** every annotation, placed (`now`) or not in the revision shown; an unanchored one is the "Unanchored" group */
+  annotations: { annotation: AnnotationRecord; anchor: Anchor; now: Place | null }[]
   verdicts: VerdictRecord[]
   links: IssueId[]
 }
@@ -1508,6 +1537,11 @@ export async function showArtifact(
   if (!revision) return err({ kind: 'invalid', detail: `${artifact.id} has no revision ${shown}` })
   const content = await deps.blobs.get(revision.blob)
   if (!content.ok) return content
+  const docs = await readDocs(deps, artifact.format, revisionsFor(revisions, annotations, revision.n), {
+    n: revision.n,
+    content: content.value,
+  })
+  if (!docs.ok) return docs
   return ok({
     artifact,
     revisions,
@@ -1517,12 +1551,10 @@ export async function showArtifact(
       input.inlined && artifact.format === 'html' ? await inlinedHtml(deps.copies, content.value) : content.value,
     imageHosts: deps.imageHosts ?? [],
     pictures: await picturesOf(deps.copies, content.value),
-    annotations: annotations.map((annotation) => ({
-      annotation,
-      anchor: annotation.image
-        ? imageAnchorOf(content.value, artifact.format, annotation.image)
-        : anchorOf(content.value, artifact.format, annotation.quote),
-    })),
+    annotations: annotations.map((annotation) => {
+      const { anchored, now } = placeComment(annotation, annotation.place, docs.value, revision.n)
+      return { annotation, anchor: anchored ? ('anchored' as const) : ('unanchored' as const), now }
+    }),
     verdicts,
     links,
   })
