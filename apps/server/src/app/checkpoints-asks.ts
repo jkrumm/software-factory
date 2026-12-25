@@ -435,7 +435,7 @@ async function applyAnswer(deps: AskingDeps, ask: AskRecord): Promise<Result<App
     if (standing.by !== 'owner' || standing.verdict !== verdict || !(standing.note ?? '').includes(said)) {
       const by = standing.by === 'owner' ? 'you' : `the ${standing.by}`
       return ok({
-        text: outcomeLine.refused(`the verdict "${VERDICT_WORDS[standing.verdict]}" by ${by} stands`),
+        text: outcomeLine.stands(head(ask.issueId), `the verdict "${VERDICT_WORDS[standing.verdict]}" by ${by}`),
         tone: 'warning',
       })
     }

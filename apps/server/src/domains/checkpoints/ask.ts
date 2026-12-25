@@ -275,4 +275,7 @@ export function readAnswer(
 export const outcomeLine = {
   recorded: (head: string, answer: string): string => cut(`Recorded: ${answer}. ${head} goes on.`, 400),
   refused: (why: string): string => cut(`Not recorded: ${why}. Answer it in the Console.`, 400),
+  /** a verdict that stands is not replaced in the Console either: what changes the build now is a note */
+  stands: (head: string, standing: string): string =>
+    cut(`Not recorded: ${standing} stands. A note on ${head} still reaches its lead.`, 400),
 }
