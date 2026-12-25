@@ -108,6 +108,8 @@ const THREAD_WRITES = [
   'POST /v1/threads/:thread/take',
   'POST /v1/threads/:thread/say',
   'POST /v1/threads/:thread/landed',
+  'PUT /v1/threads/:thread/notes',
+  'POST /v1/threads/:thread/name',
 ]
 
 const RELEASE_ROUTES = [

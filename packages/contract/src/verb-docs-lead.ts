@@ -11,6 +11,24 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory thread take',
     index: ['thread'],
   },
+  'thread notes': {
+    task: 'read',
+    line: 'the page of notes of your chat; --write takes it on stdin',
+    example: 'factory thread notes',
+    index: ['thread', 'hermes'],
+  },
+  'thread write-notes': {
+    task: 'steer',
+    line: 'what `thread notes --write` sends',
+    example: 'factory thread write-notes 12 --text - --base 3',
+    index: ['thread'],
+  },
+  'thread name': {
+    task: 'steer',
+    line: 'give your chat its title',
+    example: 'factory thread name "Queue speed"',
+    index: ['thread'],
+  },
   'thread say': {
     task: 'steer',
     line: 'ask or tell him on your own; the text on stdin',

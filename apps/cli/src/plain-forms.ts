@@ -55,6 +55,8 @@ import type {
   StaleWaitsModel,
   TeamFigure,
   TeamModel,
+  ThreadNamedView,
+  ThreadNotesView,
   ThreadSaidView,
   ThreadsView,
   ThreadTakeView,
@@ -1135,6 +1137,18 @@ export const threadListPlain = (data: unknown): string => {
 /** `thread take`: the messages between their frame lines; the tag is new for each take. */
 export const takePlain = (data: unknown): string =>
   threadTakeText(data as ThreadTakeView, crypto.randomUUID().slice(0, 8))
+
+export const notesPlain = (data: unknown): string => (data as ThreadNotesView).text
+
+export const notesWrittenPlain = (data: unknown): string => {
+  const { version, note } = data as ThreadNotesView
+  return [`notes version ${version}`, ...(note === null ? [] : [note])].join('\n')
+}
+
+export const namedPlain = (data: unknown): string => {
+  const { thread, title } = data as ThreadNamedView
+  return `chat ${thread} is named: ${title}`
+}
 
 export const sayPlain = (data: unknown): string => {
   const { message, stored } = data as ThreadSaidView

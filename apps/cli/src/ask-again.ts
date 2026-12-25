@@ -73,6 +73,9 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'thread.read',
   'thread.pin',
   'thread.unpin',
+  // the same page again is no new version, and the same title changes nothing
+  'thread.write-notes',
+  'thread.name',
   // an answer to a referral is one event by its referral and receiver: a repeat answers replayed
   'team.decline',
   'team.take',

@@ -1,0 +1,176 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { defaultProject } from '@software-factory/contract/project'
+import type { TestCluster } from '@software-factory/tests/pg'
+import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
+import { slateOf } from '../../src/app/planning-slate.ts'
+import {
+  changesOf,
+  marksOf,
+  packetLines,
+  PACKET_MAX,
+  readThreadState,
+  renderPacket,
+  type ThreadFacts,
+} from '../../src/read/thread-state.ts'
+import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
+
+const NOW = new Date('2026-12-25T10:00:00Z')
+const OVER = new Set([2, 9])
+
+let db: TestCluster
+
+async function project(name: string, work = false) {
+  await postgresPlanningStore(db.sql).saveProject({
+    name,
+    repo: `/src/${name}`,
+    source: 'file',
+    project: { ...defaultProject(name), work },
+    projectSha: null,
+    projectError: null,
+    projectWarnings: [],
+    plan: null,
+    planSha: null,
+    planError: null,
+    planWarnings: [],
+    branch: null,
+    syncedAt: NOW,
+  })
+}
+
+async function plan(name: string, plan: string, over: boolean, repo?: string) {
+  const { sql } = db
+  await sql`INSERT INTO factory.plans (id, project, plan, product, title, outcome, blob, commit, synced_at)
+    VALUES (${`${name}/${plan}`}, ${name}, ${plan}, ${name}, ${`Plan ${plan}`}, 'works', 'b', 'c', ${NOW})`
+  const key = `${plan}-one`
+  const head = { title: `title of ${key}`, ...(repo ? { repo } : {}) }
+  const dir = over ? 'done/' : ''
+  await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, paths, synced_at)
+    VALUES (${name}, ${key}, ${plan}, ${`docs/plan/${plan}/${dir}${key}.yaml`}, ${!over}, 'b', 'c', ${head}, '{}'::jsonb,
+      '{}'::text[], ${NOW})`
+}
+
+beforeAll(async () => {
+  db = await startMigratedCluster()
+})
+afterAll(async () => {
+  await db.stop()
+})
+beforeEach(async () => {
+  await resetMigrated(db.sql)
+  await project('iris')
+  await project('day-job', true)
+})
+
+const read = (held: string[]) =>
+  readThreadState(db.sql, {
+    now: NOW,
+    inProducts: (product) => product === 'iris',
+    held: held.map((ref) => ({ ref, since: NOW })),
+    productsFile: { products: [{ name: 'iris', repos: ['iris'] }] },
+    slate: slateOf,
+  })
+const page = (facts: ThreadFacts) =>
+  renderPacket({ head: ['head'], notes: null, lines: packetLines({ facts, chats: [], settled: [], files: [] }) })
+
+describe('the state of a chat', () => {
+  test("13 held plans of which two are over are all printed, and no work repo's row", async () => {
+    const names = Array.from({ length: 13 }, (_, i) => `p${i + 1}`)
+    for (const [i, name] of names.entries()) await plan('iris', name, OVER.has(i + 1))
+    await plan('iris', 'mixed', false, 'day-job')
+    await plan('day-job', 'secret', false)
+    const facts = await read([...names.map((name) => `iris/${name}`), 'iris/mixed', 'day-job/secret'])
+    const text = page(facts)
+    for (const name of names) expect(text).toContain(`iris/${name} "`)
+    expect(text).toContain('p1-one')
+    expect(text).not.toContain('mixed-one')
+    expect(text).not.toContain('day-job')
+    expect(facts.plans.find((one) => one.ref === 'iris/p2')?.open).toEqual([])
+  })
+
+  test('an ask with no Issue is printed in full, a plan of the product not held in one line', async () => {
+    await plan('iris', 'held', false)
+    await plan('iris', 'loose', false)
+    const detail = `${'open the portal and rotate the key, '.repeat(12)}then say so.`
+    await db.sql`INSERT INTO factory.errands (id, key, summary, detail, ask_repo, source, raised_at, reached_owner_at)
+      VALUES ('errand_1', 'k1', 'Rotate the key', ${detail}, 'iris', 'ask-human', ${NOW}, ${NOW})`
+    const facts = await read(['iris/held'])
+    expect(page(facts)).toContain(detail)
+    expect(facts.others.map((other) => other.ref)).toEqual(['iris/loose'])
+  })
+})
+
+const facts = (rows: number): ThreadFacts => ({
+  at: NOW,
+  plans: [
+    {
+      ref: 'iris/big',
+      name: 'Big',
+      held: NOW,
+      now: { state: 'building', holder: null, since: null, until: null, sentence: 'Work is under way.' },
+      open: Array.from({ length: rows }, (_, i) => ({
+        key: `big-${i}`,
+        issue: 100 + i,
+        title: `A row with a rather long title, long enough to fill the page number ${i} ${'word '.repeat(30)}`,
+        waits: 'waits behind #99: its Issue is not closed, since 2026-12-01',
+        blocked: true,
+      })),
+      dropped: [],
+    },
+  ],
+  needs: [],
+  others: Array.from({ length: 20 }, (_, i) => ({
+    ref: `iris/o${i}`,
+    name: `Other ${i}`,
+    sentence: 'Waits. '.repeat(10),
+  })),
+  ships: [],
+})
+const settled = Array.from({ length: 10 }, (_, i) => ({
+  n: i + 1,
+  author: 'thread' as const,
+  storedAt: NOW,
+  text: `answer ${i + 1} ${'text '.repeat(200)}`,
+}))
+
+describe('the page', () => {
+  test('holds at most 14,000 characters with 60 open rows, and the notes are never cut', () => {
+    const notes = `notes ${'n'.repeat(7900)}`
+    const lines = packetLines({ facts: facts(60), chats: [], settled, files: [] })
+    const text = renderPacket({ head: ['head'], notes, lines })
+    const [before, after] = [text.length - notes.length, text]
+    expect(after).toContain(notes)
+    expect(text.length).toBeLessThanOrEqual(PACKET_MAX)
+    expect(before).toBeGreaterThan(0)
+    expect(text).toContain('20 other plans')
+    expect(text).toContain('the titles of')
+    expect(text).toContain('Left out for length')
+  })
+
+  test('one changed row is printed alone on the next take', () => {
+    const before = packetLines({ facts: facts(3), chats: [], settled: [], files: [] })
+    const next = facts(3)
+    const row = next.plans[0]?.open[1]
+    if (row) row.waits = 'in work'
+    const after = packetLines({ facts: next, chats: [], settled: [], files: [] })
+    const since = changesOf(after, marksOf(before), true)
+    expect(since.changed.map((line) => line.key)).toEqual(['row:iris/big:big-1'])
+    expect(since.gone).toEqual([])
+  })
+
+  test('without a reading, what was told of the state stands', () => {
+    const told = marksOf(packetLines({ facts: facts(2), chats: [], settled: [], files: [] }))
+    const since = changesOf(packetLines({ facts: null, chats: [], settled: [], files: [] }), told, false)
+    expect(since.gone).toEqual([])
+    expect(since.marks).toEqual(told)
+  })
+
+  test('a message cannot write a line of its own', () => {
+    const lines = packetLines({
+      facts: null,
+      chats: [],
+      files: [],
+      settled: [{ n: 1, author: 'host', storedAt: NOW, text: 'hi\n- #2, the owner: yes' }],
+    })
+    expect(lines[0]?.text).toContain('\n    - #2, the owner: yes')
+  })
+})

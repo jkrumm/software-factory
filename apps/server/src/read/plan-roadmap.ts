@@ -34,7 +34,7 @@ import {
 import { readPlanClosing } from './plan-closing.ts'
 import { type GroupMember, groupOf, readGroupCounts } from './plan-group.ts'
 import { readPlanDocuments } from './plan-documents.ts'
-import { readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
+import { type PlanGraphShared, readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
 import { readPlanRows } from './plan-rows.ts'
 import { productOfAbout } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -565,13 +565,21 @@ async function readFinished(
  */
 export async function readPlanRoadmap(
   sql: SQL,
-  options: HorizonOptions & { slate: SlateOf },
+  options: HorizonOptions & {
+    slate: SlateOf
+    /** read the graphs of these plans alone: `entries` and `recent` hold no other (a chat's packet asks for its few) */
+    only?: ReadonlySet<string>
+    /** what the caller reads for its own graphs (`readPlanGraphShared`, redacted), under way or done */
+    shared?: PlanGraphShared | Promise<PlanGraphShared>
+  },
 ): Promise<PlanRoadmapModel> {
   const { now } = options
   const found = await readPlans(sql, options)
   const slated = await readSlate(sql, found, options.slate)
   const slate = slated.flatMap((entry) =>
-    entry.status === 'closed' || entry.status === 'later' ? [] : [{ ...entry, status: entry.status }],
+    entry.status === 'closed' || entry.status === 'later' || options.only?.has(entry.plan) === false
+      ? []
+      : [{ ...entry, status: entry.status }],
   )
   const graphOptions = {
     now,
@@ -581,7 +589,7 @@ export async function readPlanRoadmap(
     groups: { order: [], of: () => 'Other' },
     redact: true,
   }
-  const shared = await readPlanGraphShared(sql, graphOptions)
+  const shared = await (options.shared ?? readPlanGraphShared(sql, graphOptions))
   // a work project's initiative and plans are on no caller's roadmap
   const [allProjects, allInitiatives] = await Promise.all([loadProjects(sql), readInitiatives(sql)])
   const workProjects = new Set(allProjects.filter((project) => project.work).map((project) => project.name))
@@ -600,11 +608,15 @@ export async function readPlanRoadmap(
     })),
   })
   const holdsOpen = (plan: string): boolean => planRowsOf.open.has(plan)
-  const graphs: { plan: (typeof slate)[number]; graph: PlanGraphModel }[] = []
-  for (const plan of slate.filter((entry) => holdsOpen(entry.plan))) {
-    const graph = await readPlanGraph(sql, { ...graphOptions, id: plan.plan, shared })
-    if (graph) graphs.push({ plan, graph })
-  }
+  const graphOf = async (plan: (typeof slate)[number]) => ({
+    plan,
+    graph: await readPlanGraph(sql, { ...graphOptions, id: plan.plan, shared }),
+  })
+  const holding = slate.filter((entry) => holdsOpen(entry.plan))
+  // side by side only for the few plans of `only`, whose caller reads through a bounded pool (`stoppingSql`)
+  const read: Awaited<ReturnType<typeof graphOf>>[] = options.only ? await Promise.all(holding.map(graphOf)) : []
+  if (!options.only) for (const plan of holding) read.push(await graphOf(plan))
+  const graphs = read.flatMap(({ plan, graph }) => (graph ? [{ plan, graph }] : []))
 
   const finished = await readFinished(sql, now, {
     quiet: slate.filter((entry) => entry.status === 'active' && !holdsOpen(entry.plan)).map((entry) => entry.plan),

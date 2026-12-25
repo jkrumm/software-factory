@@ -1,4 +1,4 @@
-import { THREAD_AUTHORS, THREAD_KINDS, THREAD_TITLE_CUT } from '@software-factory/contract'
+import { THREAD_AUTHORS, THREAD_KINDS, THREAD_NOTE_AUTHORS, THREAD_TITLE_CUT } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type {
@@ -125,6 +125,28 @@ function dueOf(raw: unknown): DueThread {
   return { ...row, session: id === null ? null : sessionOf(raw) }
 }
 
+const NotesRow = z.object({
+  version: z.number().int(),
+  text: z.string(),
+  author: z.enum(THREAD_NOTE_AUTHORS),
+  at: z.date(),
+})
+
+const Marks = z.object({
+  notes: z.number().int(),
+  marks: z.record(z.string(), z.object({ hash: z.string(), label: z.string() })),
+})
+
+const ToldRow = z.object({
+  id: z.coerce.number().int(),
+  context_at: z.date().nullable(),
+  told_at: z.date().nullable(),
+  told_marks: z.unknown(),
+  notes_seen: z.number().int(),
+})
+
+const HeldRow = z.object({ ref: z.string(), since: z.date() })
+
 const first = (rows: unknown[]): ThreadMessage | null => (rows[0] === undefined ? null : messageOf(rows[0]))
 
 /** The chats' tables on one transaction's connection. */
@@ -139,6 +161,82 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
   const one = (rows: unknown[]): Thread | null => (rows[0] === undefined ? null : threadOf(rows[0]))
 
   return {
+    async first(thread) {
+      return first(await tx`SELECT * FROM factory.thread_messages WHERE thread = ${thread} ORDER BY n LIMIT 1`)
+    },
+
+    async notes(thread) {
+      const rows: unknown[] = await tx`
+        SELECT version, text, author, at FROM factory.thread_notes WHERE thread = ${thread} ORDER BY version DESC LIMIT 1`
+      return rows[0] === undefined ? null : NotesRow.parse(rows[0])
+    },
+
+    async addNotes(thread, { version, text, author, at, session }) {
+      await tx`
+        INSERT INTO factory.thread_notes (thread, version, text, author, session, message, at)
+        VALUES (${thread}, ${version}, ${text}, ${author}, ${session},
+          (SELECT max(n) FROM factory.thread_messages WHERE thread = ${thread}), ${at})`
+    },
+
+    async wroteSince(thread, version, author) {
+      const rows: unknown[] = await tx`
+        SELECT 1 FROM factory.thread_notes
+        WHERE thread = ${thread} AND version > ${version} AND author = ${author} LIMIT 1`
+      return rows.length > 0
+    },
+
+    async name(thread, title) {
+      await tx`UPDATE factory.threads SET title = ${title} WHERE thread = ${thread}`
+    },
+
+    async toldSession(thread) {
+      const rows: unknown[] = await tx`
+        SELECT id, context_at, told_at, told_marks, notes_seen FROM factory.thread_sessions
+        WHERE thread = ${thread} AND ended_at IS NULL`
+      if (rows[0] === undefined) return null
+      const row = ToldRow.parse(rows[0])
+      const kept = Marks.safeParse(typeof row.told_marks === 'string' ? JSON.parse(row.told_marks) : row.told_marks)
+      return {
+        id: row.id,
+        contextAt: row.context_at,
+        seen: row.notes_seen,
+        told: row.told_at && kept.success ? { at: row.told_at, ...kept.data } : null,
+      }
+    },
+
+    async saw(session, version) {
+      await tx`UPDATE factory.thread_sessions SET notes_seen = GREATEST(notes_seen, ${version}::int) WHERE id = ${session}`
+    },
+
+    async tell(session, { at, notes, marks, whole }) {
+      await tx`
+        UPDATE factory.thread_sessions
+        SET told_at = ${at}, told_marks = ${{ notes, marks }}, told = COALESCE(${whole}::text, told)
+        WHERE id = ${session}`
+    },
+
+    async settled(thread, limit) {
+      const rows: unknown[] = await tx`
+        SELECT * FROM factory.thread_messages
+        WHERE thread = ${thread} AND NOT (kind IN ('message', 'marks') AND answered_at IS NULL)
+        ORDER BY n DESC LIMIT ${limit}`
+      return rows.map(messageOf).reverse()
+    },
+
+    async ownMessages(thread, ns) {
+      if (ns.length === 0) return []
+      const rows: unknown[] = await tx`
+        SELECT n FROM factory.thread_messages WHERE thread = ${thread} AND author = 'owner' AND n IN ${tx([...ns])}`
+      return rows.map((raw) => Row.pick({ n: true }).parse(raw).n)
+    },
+
+    async heldPlans(thread) {
+      const rows: unknown[] = await tx`
+        SELECT project || '/' || plan AS ref, since FROM factory.thread_plans
+        WHERE thread = ${thread} AND until IS NULL ORDER BY since, id`
+      return rows.map((raw) => HeldRow.parse(raw))
+    },
+
     async open({ madeId, product, products, at }) {
       const rows: unknown[] = await tx`
         INSERT INTO factory.threads (made_id, product, products, made_at)

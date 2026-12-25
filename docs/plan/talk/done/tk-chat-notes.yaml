@@ -4,6 +4,8 @@ prio: 56
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-seat
+issue: 11549
+outcome: done
 facts:
   why: |-
     Forty folders on disk do this job unseen: 45 hold a ledger, 19 a brief, one a resume.md the agent wrote at 00:50 and no screen shows. He starts a fresh agent today by finding the id of an old session, and it reads 300,000 tokens to catch up. One page has to be enough, and it has to come with the message: with the state handed over, first words took 12 seconds in the median, without it 64. Both wrong answers of that trial came from gaps in the list.

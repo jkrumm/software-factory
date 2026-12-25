@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto'
-import { type ThreadAuthor, type ThreadKind, type ThreadState, THREAD_TEXT_MAX } from '@software-factory/contract'
+import {
+  type ThreadAuthor,
+  type ThreadKind,
+  type ThreadNoteAuthor,
+  type ThreadState,
+  THREAD_TEXT_MAX,
+} from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
 
 /**
@@ -285,7 +291,53 @@ export interface NewThreadMessage {
   at: Date
 }
 
+/** One version of a chat's page of notes. */
+export interface ThreadNotes {
+  version: number
+  text: string
+  author: ThreadNoteAuthor
+  at: Date
+}
+
+/** A thing printed to a session, by its stable key: a hash of its words and what to call it when it is gone. */
+export type ToldMarks = Record<string, { hash: string; label: string }>
+
+/** What the live session of a chat holds of what it was told. */
+export interface ToldSession {
+  id: number
+  /** when its context began: at its start and after a compaction */
+  contextAt: Date | null
+  /** the newest version of the notes it was shown */
+  seen: number
+  told: { at: Date; notes: number; marks: ToldMarks } | null
+}
+
+/** A plan a chat holds. */
+export interface HeldPlan {
+  ref: string
+  since: Date
+}
+
 export interface ThreadStore {
+  /** the chat's first message; null: none */
+  first(thread: number): Promise<ThreadMessage | null>
+  /** the newest version of the page; null: nobody has written one */
+  notes(thread: number): Promise<ThreadNotes | null>
+  /** stores the next version, on the live session and the newest message */
+  addNotes(thread: number, notes: ThreadNotes & { session: number | null }): Promise<void>
+  /** whether `author` wrote a version above `version` */
+  wroteSince(thread: number, version: number, author: ThreadNoteAuthor): Promise<boolean>
+  name(thread: number, title: string): Promise<void>
+  toldSession(thread: number): Promise<ToldSession | null>
+  /** records that the session was shown this version of the notes */
+  saw(session: number, version: number): Promise<void>
+  /** keeps what the session was told; `whole` is the page printed to a new session, null keeps the one held */
+  tell(session: number, told: { at: Date; notes: number; marks: ToldMarks; whole: string | null }): Promise<void>
+  /** the newest `limit` messages that wait for nothing, oldest first */
+  settled(thread: number, limit: number): Promise<ThreadMessage[]>
+  /** the numbers among `ns` that are messages of the owner in this chat */
+  ownMessages(thread: number, ns: readonly number[]): Promise<number[]>
+  heldPlans(thread: number): Promise<HeldPlan[]>
   /** makes a chat and answers its number; null when its `madeId` is taken */
   open(input: { madeId: string; product: string | null; products: string[]; at: Date }): Promise<number | null>
   thread(thread: number): Promise<Thread | null>

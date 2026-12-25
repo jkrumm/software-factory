@@ -47,6 +47,9 @@ import {
   syncNotice,
   throughputPlain,
   sayPlain,
+  notesPlain,
+  notesWrittenPlain,
+  namedPlain,
   takePlain,
   threadListPlain,
 } from './plain-forms.ts'
@@ -343,6 +346,9 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'thread.list': { plain: threadListPlain },
   'thread.take': { plain: takePlain },
   'thread.say': { plain: sayPlain },
+  'thread.notes': { plain: notesPlain },
+  'thread.write-notes': { plain: notesWrittenPlain },
+  'thread.name': { plain: namedPlain },
   'project.show': {
     help: planLimitsHelp,
     plain: projectShowPlain,
