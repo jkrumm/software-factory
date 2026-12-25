@@ -151,7 +151,7 @@ test('a stale Decision and a stale Errand whose Issue is closed are withdrawn wi
   expect(shown).toMatchObject({ status: 'withdrawn', withdrawnReason: 'the Issue is closed' })
   const [done]: { done_note: string | null }[] = await world.db.sql`
     SELECT done_note FROM factory.errands WHERE id = ${raised.errand.id}`
-  expect(done?.done_note).toBe('the Issue is closed')
+  expect(done?.done_note).toBe('No longer needed: the Issue is closed')
 
   expect(await rechecks(decided.id)).toMatchObject([
     { outcome: 'withdrawn', by: 'factory', reason: 'the Issue is closed' },
