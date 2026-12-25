@@ -35,6 +35,7 @@ import { Elysia } from 'elysia'
 import * as z from 'zod'
 import { type CheckpointError, type ErrandWritten, type ListedArtifact, PLAN_ANSWER } from '../app/checkpoints.ts'
 import type { CheckpointUses } from '../app/checkpoints-uses.ts'
+import { PICTURE_NAME, pictureTypeOfName } from '../kernel/picture.ts'
 import { ARTIFACT_KINDS, type ArtifactId, commentsAnswer, FORMATS } from '../domains/checkpoints/artifact.ts'
 import type { ChangedSinceSeen } from '../domains/checkpoints/seen.ts'
 import { defaultAt } from '../domains/checkpoints/decision.ts'
@@ -487,11 +488,34 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
       },
     )
     .get(
+      '/artifact-pictures/:name',
+      async ({ params }) => {
+        const found = PICTURE_NAME.test(params.name) ? await uses.picture(params.name) : null
+        if (!found?.ok) return failure(404, 'no picture', 'not_found')
+        return new Response(Uint8Array.from(found.value), {
+          // the name is the content's hash, so the address never answers anything else
+          headers: {
+            'content-type': `image/${pictureTypeOfName(params.name)}`,
+            'cache-control': 'private, max-age=31536000, immutable',
+          },
+        })
+      },
+      {
+        params: z.object({ name: z.string() }),
+        response: errorResponses(404, 422),
+        detail: { 'x-cli': { hidden: true } },
+      },
+    )
+    .get(
       '/artifacts/:id',
       async ({ params, query, request }) => {
         const id = idOf('artifact', params.id) ?? idOf('decision', params.id)
         if (!id) return unknownId('artifact', params.id)
-        const result = await uses.artifact({ artifactId: id as string as ArtifactId, revision: query.revision ?? null })
+        const result = await uses.artifact({
+          artifactId: id as string as ArtifactId,
+          revision: query.revision ?? null,
+          inlined: callerOf(request) === 'console',
+        })
         const redact = callerOf(request) === 'read'
         // a failure (a revision it has not got) must not tell the read token that an artifact exists; a database that did
         // not answer says nothing about it, and is a 503 to retry, never a missing artifact
@@ -512,6 +536,7 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
             revision: detail.revision,
             content: detail.content,
             imageHosts: detail.imageHosts,
+            pictures: detail.pictures,
             annotations: redact
               ? []
               : detail.annotations.filter((a) => a.anchor === 'anchored').map((a) => annotationView(a.annotation)),

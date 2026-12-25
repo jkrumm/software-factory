@@ -21,6 +21,7 @@ import { askQueueDir, queuedAsksIn } from './adapters/checkpoints/queued-asks.ts
 import { shellCheckRunner } from './adapters/shell/check-runner.ts'
 import { macbookCheckRunner } from './adapters/shell/macbook-check-runner.ts'
 import { fileBlobStore } from './adapters/blobs/filesystem.ts'
+import { filePictureCopies } from './adapters/blobs/picture-copies.ts'
 import { irisPort } from './adapters/iris/iris.ts'
 import { makeNotifier } from './adapters/ntfy/ntfy.ts'
 import { DEFAULT_PRODUCTS_FILE } from './api/read-roadmap.ts'
@@ -420,7 +421,13 @@ async function serve(booted: Booted): Promise<void> {
   disagreementSignals.file = (body) => intake.api.file(body, 'agent')
   const checkpointSettings = loadCheckpointSettings(env, { home: leadSettings.home })
   const macbookVerbs = askHumanVerbs({ host: loopSettings.askHumanHost })
+  // the copies of the pictures artifacts link: a presigned link ends after seven days, the copy does not
+  const copies = filePictureCopies(
+    join(factoryDataDir(env, { home: leadSettings.home }), 'pictures'),
+    loadConsoleSettings(env).imageHosts,
+  )
   const checkpointDeps = {
+    copies,
     ...writes,
     // every checkpoints pass first makes the queue's drains follow the away record
     away: writes,
@@ -632,6 +639,7 @@ async function serve(booted: Booted): Promise<void> {
     },
     roles,
     blobs: fileBlobStore(checkpointSettings.blobDir),
+    copies,
   }
   const send = marksSend({ ...writes, file: (input) => fileNewIssue(filing, input), type: leads.type })
   const conversations = threads({

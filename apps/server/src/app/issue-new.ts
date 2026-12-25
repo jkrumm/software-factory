@@ -90,7 +90,7 @@ export function filedAs(input: Pick<NewIssueInput, 'source' | 'actor'>): {
   return { kind: 'bug', origin: 'you', notice: ALERT_NOTICE }
 }
 
-export interface NewIssueDeps extends Omit<PlanningDeps, 'uow'>, Pick<FiledReportDeps, 'blobs'> {
+export interface NewIssueDeps extends Omit<PlanningDeps, 'uow'>, Pick<FiledReportDeps, 'blobs' | 'copies'> {
   /** planning's stores, and the checkpoints' for the document a filer attaches */
   uow: UnitOfWork<PlanningStores & { checkpoints: CheckpointStore; collections: CollectionStore }>
   /** the trust boundary: the repo's real path, or a refusal when it is outside the roots (`adapters/git/repos.ts`) */

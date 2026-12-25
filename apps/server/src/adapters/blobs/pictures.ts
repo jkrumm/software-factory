@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rename, stat, unlink, utimes, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import { PICTURE_NAME } from '../../domains/quality/pictures.ts'
+import { PICTURE_NAME } from '../../kernel/picture.ts'
 import type { Pictures } from '../../domains/quality/ports.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
 

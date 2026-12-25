@@ -167,6 +167,7 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/artifact-collections/:id', SHARED),
   // by id only, and the handler answers the read token with an artifact outside the work repos (a Decision aside), 404 for any other
   rule('GET', '/v1/artifacts/:id', [...SHARED, 'read']),
+  rule('GET', '/v1/artifact-pictures/:name', [...SHARED, 'read']),
   // a view's figures are read with the caller's own class, so the read token's redaction of the reads it binds to stays; the artifact is as visible as above
   rule('GET', '/v1/artifacts/:id/view', [...SHARED, 'read']),
   rule('GET', '/v1/pages', SHARED),

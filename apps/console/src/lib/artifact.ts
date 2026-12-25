@@ -323,7 +323,8 @@ const IMG_TAG = /<img\b[^>]*>/gi
 const NAMED_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 
 /** A source a thumbnail may load from: the page's CSP lets only `data:` and the listed hosts through. */
-const thumbnailSource = (src: string): boolean => src.startsWith('data:image/') || src.startsWith('https://')
+const thumbnailSource = (src: string): boolean =>
+  src.startsWith('data:image/') || src.startsWith('https://') || src.startsWith('/v1/artifact-pictures/')
 
 /** The `src` of an `<img>` tag as the browser reads the attribute (quotes off, entities decoded), or null. */
 function srcOfTag(tag: string): string | null {
@@ -340,18 +341,28 @@ function srcOfTag(tag: string): string | null {
 /**
  * The sources of an artifact's pictures by their `srcHash`, to show a comment's thumbnail: an HTML artifact's `<img src>` or a
  * Markdown image's link, read from the text (nothing is parsed into a document, so nothing loads or runs). An inline svg has none.
+ * The factory's copy stands for a linked picture it holds (`pictures`; in HTML the server inlines it and keeps the hash).
  */
-export function pictureSources(content: string, format: ArtifactFormat): Map<string, string> {
+export function pictureSources(
+  content: string,
+  format: ArtifactFormat,
+  pictures: ReadonlyArray<{ hash: string; path: string | null }> = [],
+): Map<string, string> {
   const found = new Map<string, string>()
   if (format === 'view') return found
-  const note = (src: string | null) => {
-    if (src && thumbnailSource(src) && !found.has(srcHash(src))) found.set(srcHash(src), src)
+  const copies = new Map(pictures.map(({ hash, path }) => [hash, path]))
+  const note = (src: string | null, written?: string) => {
+    if (!src) return
+    const hash = written ?? srcHash(src)
+    const shown = copies.get(hash) ?? src
+    if (thumbnailSource(shown) && !found.has(hash)) found.set(hash, shown)
   }
   if (format === 'markdown') {
     for (const match of content.matchAll(MD_IMAGE)) note(match[2] ?? null)
     return found
   }
-  for (const tag of content.matchAll(IMG_TAG)) note(srcOfTag(tag[0]))
+  for (const tag of content.matchAll(IMG_TAG))
+    note(srcOfTag(tag[0]), /\sdata-src-hash="([0-9a-f]{8})"/.exec(tag[0])?.[1])
   return found
 }
 

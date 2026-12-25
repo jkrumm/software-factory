@@ -4,6 +4,8 @@ import { PlusIcon } from '@phosphor-icons/react'
 import {
   type ComponentProps,
   type ReactNode,
+  createContext,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -73,6 +75,8 @@ export interface ContentProps {
   content: string
   /** the hosts a Markdown picture may load from, as the page's `img-src` lists them */
   imageHosts: readonly string[]
+  /** the factory's copies of the pictures a Markdown artifact links: the copy is shown in place of the link */
+  pictures?: ReadonlyArray<{ hash: string; path: string | null }>
   /** the primary revision: its selections can be commented on and its annotations are highlighted */
   primary: boolean
   /** the passages of the anchored annotations to paint */
@@ -151,12 +155,17 @@ function hostOf(src?: string): string | null {
   }
 }
 
+/** The copies of the document's linked pictures by `srcHash` of the address as written: where the factory serves each. */
+const CopiesContext = createContext<ReadonlyMap<string, string>>(new Map())
+
 /** The alt text, shown where an image is not loaded; its tooltip names the host the page would not load from. */
-function ImageAlt({ alt, src }: { alt?: string; src?: string }) {
+function ImageAlt({ alt, src, refused }: { alt?: string; src?: string; refused: boolean }) {
   const host = hostOf(src)
   const reason = !src?.startsWith('https://')
     ? 'only https images load'
-    : `${host} is not in FACTORY_CONSOLE_IMAGE_HOSTS, or the link has expired`
+    : refused
+      ? `${host} is not in FACTORY_CONSOLE_IMAGE_HOSTS`
+      : 'its link has ended and the factory holds no copy'
   return (
     <span
       className="block rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted-foreground"
@@ -184,6 +193,7 @@ function MarkdownImage({
   refused: boolean
   annotate: boolean
 }) {
+  const copy = useContext(CopiesContext).get(src ? srcHash(src) : '')
   return (
     // the picture a comment hangs on: its src hash and label are what the comment records and finds it by
     <span
@@ -195,9 +205,9 @@ function MarkdownImage({
       <Photo
         fit="natural"
         // a refused or non-https URL is never requested: without a src the fallback shows at once
-        src={!refused && src?.startsWith('https://') ? src : undefined}
+        src={copy ?? (!refused && src?.startsWith('https://') ? src : undefined)}
         alt={alt ?? ''}
-        fallback={<ImageAlt alt={alt} src={src} />}
+        fallback={<ImageAlt alt={alt} src={src} refused={refused} />}
       />
       {annotate ? (
         <span className="absolute top-5 right-2 hidden group-focus-within/image:flex group-hover/image:flex pointer-coarse:flex">
@@ -298,6 +308,7 @@ function MarkdownContent({
   jump,
   reading,
   imageHosts,
+  pictures,
 }: Omit<ContentProps, 'format'>) {
   const root = useRef<HTMLDivElement>(null)
   const hover = useRef(0)
@@ -494,14 +505,16 @@ function MarkdownContent({
     >
       {/* basalt's reading typography; `artifact-prose` adds the reader's size and the line length */}
       <Prose measure={false} className="artifact-prose">
-        <Markdown
-          contentTrust="untrusted"
-          images={{ hosts: imageHosts }}
-          remarkPlugins={REMARK_PLUGINS}
-          components={primary ? MARKDOWN_COMPONENTS : MARKDOWN_COMPONENTS_PLAIN}
-        >
-          {content}
-        </Markdown>
+        <CopiesContext value={new Map(pictures?.flatMap(({ hash, path }) => (path ? [[hash, path]] : [])))}>
+          <Markdown
+            contentTrust="untrusted"
+            images={{ hosts: imageHosts }}
+            remarkPlugins={REMARK_PLUGINS}
+            components={primary ? MARKDOWN_COMPONENTS : MARKDOWN_COMPONENTS_PLAIN}
+          >
+            {content}
+          </Markdown>
+        </CopiesContext>
       </Prose>
       {placed.map(({ slot, count, id }) =>
         createPortal(<ImageBadge count={count} onClick={() => onOpen('', id)} />, slot, id),

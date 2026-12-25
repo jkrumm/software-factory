@@ -532,6 +532,11 @@ export const ArtifactDetail = z
     content: z.string(),
     /** the hosts the Console loads Markdown pictures from over https (`FACTORY_CONSOLE_IMAGE_HOSTS`) */
     imageHosts: z.array(z.string()),
+    /**
+     * the pictures the revision links from those hosts, each by the hash of its address (`srcHash`), with the address of
+     * the factory's copy; null: there is none, and the link ends when it ends
+     */
+    pictures: z.array(z.object({ hash: z.string(), path: z.string().nullable() })),
     /** annotations whose quote is still in the revision shown */
     annotations: z.array(AnnotationView),
     /** annotations whose quote is gone from it: the "Unanchored" group */

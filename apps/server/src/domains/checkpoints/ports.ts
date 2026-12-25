@@ -379,6 +379,17 @@ export interface CollectionStore {
 }
 
 /** Where artifact revisions live: files under the factory's data directory, never in git. A blob is named by its content. */
+/** The factory's copies of the pictures artifacts link from listed hosts (`adapters/blobs/picture-copies.ts`). */
+export interface PictureCopies {
+  /** the hosts a picture is copied from */
+  hosts: readonly string[]
+  /** the stored name of the copy of the picture at `src`, or null */
+  held(src: string): Promise<string | null>
+  /** fetches the picture at `src` and keeps it, unless it is held already; its stored name */
+  keep(src: string): Promise<Result<string>>
+  read(name: string): Promise<Result<Uint8Array>>
+}
+
 export interface BlobStore {
   put(content: string): Promise<Result<{ path: string; sha256: string; bytes: number }>>
   get(path: string): Promise<Result<string>>

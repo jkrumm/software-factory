@@ -19,6 +19,7 @@ import {
   raiseErrand,
   reviseArtifact,
   showArtifact,
+  showPicture,
   showDecision,
   submitArtifact,
 } from './checkpoints.ts'
@@ -45,6 +46,7 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps) {
     deleteAnnotation: (input: Parameters<typeof deleteAnnotation>[1]) => deleteAnnotation(deps, input),
     verdict: (input: Parameters<typeof giveVerdict>[1]) => giveVerdict(deps, input),
     artifact: (input: Parameters<typeof showArtifact>[1]) => showArtifact(deps, input),
+    picture: (name: Parameters<typeof showPicture>[1]) => showPicture(deps, name),
     artifacts: (filter: Parameters<typeof listArtifacts>[1]) => listArtifacts(deps, filter),
     raiseErrand: (input: Parameters<typeof raiseErrand>[1]) => raiseErrand(deps, input),
     finishErrand: (input: Parameters<typeof finishErrand>[1]) => finishErrand(deps, input),

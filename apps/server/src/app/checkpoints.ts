@@ -27,6 +27,7 @@ import {
 } from '../domains/checkpoints/decision.ts'
 import type { Away } from '../domains/capacity/away.ts'
 import { picturesRefusal } from '../domains/checkpoints/pictures.ts'
+import { inlinedHtml, keepPictures, picturesOf } from './picture-copies.ts'
 import { type ChangedSinceSeen, changedSince } from '../domains/checkpoints/seen.ts'
 import { specFormRefusal } from '../domains/checkpoints/spec-form.ts'
 import { PLAN_REASON, readReplanBlock, specPathOf, specSourceOf } from '../domains/checkpoints/spec-path.ts'
@@ -90,6 +91,7 @@ import type {
   ArtifactRecord,
   ArtifactStats,
   BlobStore,
+  PictureCopies,
   CheckpointStore,
   DecisionFilter,
   DecisionRecord,
@@ -127,6 +129,8 @@ export interface CheckpointDeps extends WriteDeps {
    * would show as alt text is refused. Absent, pictures are not checked.
    */
   imageHosts?: readonly string[]
+  /** copies the pictures a hand-over links from those hosts; absent, none is copied */
+  copies?: PictureCopies
   /** runs an Errand's `check` when the owner marks it done (outside any transaction) */
   checks: CheckRunner
   /** runs the command of an Errand the owner approved, on this host (outside any transaction); absent, Approve is refused */
@@ -763,8 +767,9 @@ export async function submitArtifact(
   const submission = read.value
   const unfit = submission.kind === 'spec' ? specFormRefusal(submission.content, submission.format) : null
   if (unfit) return err({ kind: 'invalid', detail: unfit })
+  const held = await keepPictures(deps.copies, submission.content)
   const unloaded = deps.imageHosts
-    ? picturesRefusal(submission.content, submission.format, deps.imageHosts, deps.clock.now())
+    ? picturesRefusal(submission.content, submission.format, deps.imageHosts, deps.clock.now(), held)
     : null
   if (unloaded) return err({ kind: 'invalid', detail: unloaded })
   const blob = await deps.blobs.put(submission.content)
@@ -878,6 +883,7 @@ export async function reviseArtifact(
   }
   const blob = await deps.blobs.put(content)
   if (!blob.ok) return blob
+  const held = await keepPictures(deps.copies, content)
   return deps.uow.run(async ({ work, checkpoints }) => {
     const artifact = await checkpoints.artifact(input.artifactId)
     if (!artifact) return err(notFound('artifact', input.artifactId))
@@ -889,7 +895,7 @@ export async function reviseArtifact(
     const unviewable = viewRefusals(content, artifact.format)
     if (unviewable.length > 0) return err({ kind: 'invalid', detail: unviewable.join('\n') })
     const unloaded = deps.imageHosts
-      ? picturesRefusal(content, artifact.format, deps.imageHosts, deps.clock.now())
+      ? picturesRefusal(content, artifact.format, deps.imageHosts, deps.clock.now(), held)
       : null
     if (unloaded) return err({ kind: 'invalid', detail: unloaded })
     const revisions = await checkpoints.revisions(artifact.id)
@@ -1317,6 +1323,8 @@ export interface ArtifactDetail {
   content: string
   /** the hosts the Console loads Markdown pictures from */
   imageHosts: readonly string[]
+  /** the pictures the revision links from those hosts, and where each copy is served */
+  pictures: { hash: string; path: string | null }[]
   /** every annotation, anchored or not in the revision shown; an unanchored one is the "Unanchored" group */
   annotations: { annotation: AnnotationRecord; anchor: Anchor }[]
   verdicts: VerdictRecord[]
@@ -1326,7 +1334,7 @@ export interface ArtifactDetail {
 /** An artifact with one revision's content and its annotations sorted into anchored and "Unanchored" by that content. */
 export async function showArtifact(
   deps: CheckpointDeps,
-  input: { artifactId: ArtifactId; revision: number | null },
+  input: { artifactId: ArtifactId; revision: number | null; inlined?: boolean },
 ): Promise<CheckpointResult<ArtifactDetail>> {
   const rows = await deps.uow.run(async ({ checkpoints }) => {
     const artifact = await checkpoints.artifact(input.artifactId)
@@ -1352,8 +1360,11 @@ export async function showArtifact(
     artifact,
     revisions,
     revision: revision.n,
-    content: content.value,
+    // the Console's frame loads `data:` pictures only, so it asks for an HTML artifact with the copies inlined
+    content:
+      input.inlined && artifact.format === 'html' ? await inlinedHtml(deps.copies, content.value) : content.value,
     imageHosts: deps.imageHosts ?? [],
+    pictures: await picturesOf(deps.copies, content.value),
     annotations: annotations.map((annotation) => ({
       annotation,
       anchor: annotation.image
@@ -1363,6 +1374,12 @@ export async function showArtifact(
     verdicts,
     links,
   })
+}
+
+/** The bytes of a held picture copy by its stored name. */
+export async function showPicture(deps: CheckpointDeps, name: string): Promise<CheckpointResult<Uint8Array>> {
+  if (!deps.copies) return err(notFound('picture', name))
+  return deps.copies.read(name)
 }
 
 /** One entry of the artifact list: the artifact and what the list says about it. */
