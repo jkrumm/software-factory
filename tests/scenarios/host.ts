@@ -13,16 +13,19 @@ export interface AccountRow {
 const dir = (bin: string): string => join(bin, 'host')
 
 const SYSCTL = (host: string) => `#!/bin/sh
-case "$2" in
+shift
+for name in "$@"; do
+case "$name" in
   hw.pagesize) echo 16384;;
-  vm.page_pageable_internal_count) printf '600000\n5648\n16384\n';;
-  vm.compressor.swapper.swapouts_total) cat "${host}/swapouts";;
+  vm.page_pageable_internal_count) printf '600000\n5648\n16384\n'; break;;
+  vm.compressor.swapper.swapouts_total) echo "$(cat "${host}/swapouts")";;
   hw.memsize) echo 34359738368;;
   kern.memorystatus_vm_pressure_level) echo 1;;
   kern.boottime) echo "{ sec = $(( $(date +%s) - 86400 )), usec = 0 } a day ago";;
   vm.loadavg) echo "{ $(cat "${host}/load") 0.50 0.50 }";;
   vm.swapusage) echo "total = 40960.00M  used = $(cat "${host}/swapused").00M  free = 1.00M  (encrypted)";;
 esac
+done
 `
 
 /**
@@ -49,11 +52,12 @@ const PS_ROWS = `    1     0   0.1    12288 /sbin/launchd
 `
 
 /**
- * The host's `ps` in three shapes: the capacity reading (`ps.txt`), the reaper's table with the environment appended
- * (`-Eww`, `ps-env.txt`; a file `ps-env.fail` makes it fail) and the age of one pid (`-o etime= -p`: a day, always older than a test's row).
+ * The host's `ps` in four shapes: the capacity reading (`ps.txt`), the reaper's table with the environment appended
+ * (`-Eww`, `ps-env.txt`; a file `ps-env.fail` makes it fail), the same without it (`-ww`, `ps-args.txt`) and the age of one pid (`-o etime= -p`: a day, always older than a test's row).
  */
 const PS = (host: string) => `#!/bin/sh
 case "$*" in
+  "-ww "*) cat "${host}/ps-args.txt";;
   *-Eww*) [ -e "${host}/ps-env.fail" ] && exit 1; [ -e "${host}/ps-env.hang" ] && exec sleep 60; cat "${host}/ps-env.txt";;
   *etime=*) echo "1-00:00:00";;
   *) cat "${host}/ps.txt";;
@@ -236,9 +240,12 @@ export async function setSessionProcesses(
   options: { psFails?: boolean } = {},
 ): Promise<void> {
   const host = dir(bin)
+  const command = (p: SessionProcess) => p.command ?? '/bin/sleep 300'
   const rows = processes.map((p) =>
-    `${p.pid} ${p.ppid ?? 1} ${p.etime ?? '30:00'} ${p.command ?? '/bin/sleep 300'} ${(p.env ?? []).join(' ')}`.trimEnd(),
+    `${p.pid} ${p.ppid ?? 1} ${p.etime ?? '30:00'} ${command(p)} ${(p.env ?? []).join(' ')}`.trimEnd(),
   )
+  const args = processes.map((p) => `${p.pid} ${command(p)}`)
+  await writeFile(join(host, 'ps-args.txt'), `    1 /sbin/launchd\n${args.join('\n')}\n`)
   await writeFile(join(host, 'ps-env.txt'), `    1     0 10-00:00:00 /sbin/launchd\n${rows.join('\n')}\n`)
   await rm(join(host, 'ps-env.fail'), { force: true })
   if (options.psFails) await writeFile(join(host, 'ps-env.fail'), '')

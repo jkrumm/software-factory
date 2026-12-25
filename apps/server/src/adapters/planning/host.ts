@@ -53,9 +53,10 @@ export function hostReader(options: HostOptions): HostReader {
   let ram: number | null = null
   let loadRead: { at: number; value: number } | null = null
 
-  const sysctl = async (name: string): Promise<Result<string, PortError>> => {
+  const sysctl = async (...names: string[]): Promise<Result<string, PortError>> => {
+    const name = names.join(' ')
     try {
-      const out = await runProcess([options.sysctlBin, '-n', name], timeoutMs, { group: true })
+      const out = await runProcess([options.sysctlBin, '-n', ...names], timeoutMs, { group: true })
       const text = out.stdout.trim()
       if (out.timedOut) return err(portError('timeout', `sysctl ${name} did not answer within ${timeoutMs} ms`))
       if (out.exitCode !== 0 || text === '') return err(portError('unreadable', `sysctl ${name} gave no answer`))
@@ -71,11 +72,12 @@ export function hostReader(options: HostOptions): HostReader {
       const at = now()
       if (reading && last && at - last.at < options.minSampleMs) return ok(reading)
       const names = ['hw.pagesize', 'vm.compressor.swapper.swapouts_total', 'hw.memsize', 'vm.swapusage'] as const
-      const texts: string[] = []
-      for (const name of names) {
-        const value = await sysctl(name)
-        if (!value.ok) return value
-        texts.push(value.value)
+      // one spawn for all four: one line a name, in the order asked
+      const answer = await sysctl(...names)
+      if (!answer.ok) return answer
+      const texts = answer.value.split('\n')
+      if (texts.length !== names.length) {
+        return err(portError('unreadable', `sysctl gave ${texts.length} lines for ${names.length} names`))
       }
       const [pageSize, pages, ram] = [
         count(names[0], texts[0] ?? ''),

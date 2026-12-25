@@ -3,6 +3,7 @@ import { basename } from 'node:path'
 import type { SnapshotProc } from '../../domains/capacity/classes.ts'
 import type { HostSnapshotReader } from '../../domains/capacity/ports.ts'
 import type { CpuCounters } from './cpu.ts'
+import { sessionOf } from './processes.ts'
 import type { TextRunner } from './process.ts'
 import type { TopSnapshot } from './top.ts'
 
@@ -19,7 +20,6 @@ export interface CommandFacts {
 }
 
 const PS_LINE = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/
-const SESSION = /(?:^|\s)FACTORY_SESSION=(lead-\d+-\d+)(?:\s|$)/
 // in the environment (appended last, as `NAME=value` words): the next word is another entry or the line's end, so a prompt
 // that quotes the variable in prose (a lead's brief, an Issue's text) never files its claude session as a step
 const SLOT_ACTIVE = /(?:^|\s)FACTORY_SLOT_ACTIVE=1(?=\s+[A-Za-z_][A-Za-z0-9_]*=|\s*$)/
@@ -63,7 +63,7 @@ export function parseCommandPs(output: string): Map<number, CommandFacts> {
       user: match[3] ?? '',
       exe,
       name: basename(exe) || '?',
-      session: SESSION.exec(command)?.[1] ?? null,
+      session: sessionOf(command),
       slot: holder ? (holder[1]?.trim() ?? '') : null,
       slotActive: SLOT_ACTIVE.test(command),
       vm: limaInstance(command),

@@ -24,12 +24,15 @@ describe('the host reader', () => {
   const sysctl = (swapout: number, used: string) =>
     script(
       `sysctl-${swapout}`,
-      `case "$2" in
+      `shift
+for name in "$@"; do
+case "$name" in
   hw.pagesize) echo 16384;;
   vm.compressor.swapper.swapouts_total) echo ${swapout};;
   hw.memsize) echo 34359738368;;
   vm.swapusage) echo "total = 10240.00M  used = ${used}  free = 1.00M  (encrypted)";;
-esac`,
+esac
+done`,
     )
 
   test('the first reading has no rate: swap in use is a share of RAM', async () => {
@@ -42,12 +45,15 @@ esac`,
     let counter = 1000
     const bin = await script(
       'sysctl-live',
-      `case "$2" in
+      `shift
+for name in "$@"; do
+case "$name" in
   hw.pagesize) echo 16384;;
-  vm.compressor.swapper.swapouts_total) cat ${dir}/counter;;
+  vm.compressor.swapper.swapouts_total) echo "$(cat ${dir}/counter)";;
   hw.memsize) echo 34359738368;;
   vm.swapusage) echo "total = 10240.00M  used = 1024.00M  free = 1.00M";;
-esac`,
+esac
+done`,
     )
     const write = (n: number) => writeFile(join(dir, 'counter'), String(n))
     await write(counter)
@@ -65,12 +71,15 @@ esac`,
     let clock = 0
     const bin = await script(
       'sysctl-burst',
-      `case "$2" in
+      `shift
+for name in "$@"; do
+case "$name" in
   hw.pagesize) echo 16384;;
-  vm.compressor.swapper.swapouts_total) cat ${dir}/counter;;
+  vm.compressor.swapper.swapouts_total) echo "$(cat ${dir}/counter)";;
   hw.memsize) echo 34359738368;;
   vm.swapusage) echo "total = 10240.00M  used = 1024.00M  free = 1.00M";;
-esac`,
+esac
+done`,
     )
     const write = (n: number) => writeFile(join(dir, 'counter'), String(n))
     await write(1000)
