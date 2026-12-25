@@ -1,6 +1,8 @@
 title: "A measurement ends with its figures and met, missed or unclear"
 seat: { role: lead, moveUp: true }
 prio: 40
+issue: 11349
+outcome: done
 facts:
   why: |-
     Seven measurement rows had closed by 24 December, all as done. One of their Reports says "5 of 6 figures met, release lag not met"; its plan stands as finished like any other. RollHook's five figures stand only in a closing note.
