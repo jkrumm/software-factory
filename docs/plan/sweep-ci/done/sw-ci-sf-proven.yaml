@@ -4,6 +4,8 @@ prio: 30
 paths:
   - "scripts/ci-proven.ts"
   - "scripts/test/ci-proven.test.ts"
+issue: 10798
+outcome: done
 facts:
   why: |-
     When a land merges on a proven or batch tree, the merged head has no run of its own and scripts/ci-proven.ts looks for a green run on the same tree. It reads 100 runs, 1,252,430 bytes, through spawnSync, whose buffer ends at 1 MiB: Bun returns status 0, error ENOBUFS and half a JSON text, so gh() gives null and all nine jobs run. 7 of 9 sampled full master runs since 23 December say "the pull_request runs of the workflow cannot be read". In 14 days 31 full master runs had a green run on their tree, 946 job-minutes, nearly all on 23 and 24 December.

@@ -1,5 +1,8 @@
-import { describe, expect, test } from 'bun:test'
-import { judge, report, type ProvenPorts, type PullRef, type Run } from '../ci-proven.ts'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ghPorts, judge, report, type ProvenPorts, type PullRef, type Run } from '../ci-proven.ts'
 
 const SHA = 'c'.repeat(40)
 const PARENT = 'b'.repeat(40)
@@ -116,6 +119,52 @@ describe('judge', () => {
       const verdict = judge({ ports: ports({ [name]: () => null }), sha: SHA })
       expect(verdict).toMatchObject({ stands: false })
     }
+  })
+})
+
+describe('ghPorts', () => {
+  const path = process.env.PATH
+  let dir = ''
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'ci-proven-'))
+    process.env.PATH = `${dir}:${path}`
+  })
+  afterEach(() => {
+    process.env.PATH = path
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('an answer of more than 1 MiB is read', () => {
+    const run = {
+      id: 60,
+      event: 'pull_request',
+      status: 'completed',
+      conclusion: 'success',
+      html_url: 'https://ci/60',
+      head_sha: HEAD,
+      head_commit: { tree_id: 'T' },
+      head_repository: { full_name: 'o/r', description: 'dropped by the filter' },
+    }
+    // a kept field carries the size, so the answer is over 1 MiB with the filter too
+    const runs = Array.from({ length: 100 }, () => ({ ...run, html_url: 'x'.repeat(20_000) }))
+    const answer = join(dir, 'answer.json')
+    writeFileSync(answer, JSON.stringify({ workflow_runs: runs }))
+    // the stub runs the --jq filter it is given, as gh does, and fails a call without one
+    writeFileSync(
+      join(dir, 'gh'),
+      `#!/bin/sh
+while [ $# -gt 0 ]; do [ "$1" = --jq ] && exec jq -c "$2" '${answer}'; shift; done
+exit 1
+`,
+    )
+    chmodSync(join(dir, 'gh'), 0o755)
+    expect(ghPorts({ repo: 'o/r', ref: 'master', runId: 1 }).pullRuns()?.[99]).toMatchObject({ id: 60, tree: 'T' })
+  })
+
+  test('a spawn that failed runs the full gate and names the cause', () => {
+    process.env.PATH = dir
+    const verdict = judge({ ports: ghPorts({ repo: 'o/r', ref: 'master', runId: 1 }), sha: SHA })
+    expect(verdict).toMatchObject({ stands: false, reason: expect.stringContaining('Executable not found') })
   })
 })
 
