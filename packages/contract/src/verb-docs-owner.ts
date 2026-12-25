@@ -223,6 +223,20 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     callers: ['owner', 'orchestrator', 'member', 'agent'],
     index: ['owner', 'orchestrator'],
   },
+  'queue places': {
+    task: 'steer',
+    line: "a product's places until a time, or back to its own",
+    example: 'factory queue places 6 --project software-factory --until 2026-12-26T08:00:00+01:00 --why "one night"',
+    callers: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator'],
+  },
+  'queue lend': {
+    task: 'steer',
+    line: 'lend a place while nobody else could start',
+    example: 'factory queue lend on --project software-factory --why "idle nights"',
+    callers: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator'],
+  },
   'queue order': {
     task: 'read',
     line: 'the queued Issues in the order they are looked at, with why',

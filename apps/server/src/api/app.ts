@@ -35,6 +35,7 @@ import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
 import { type TeamApi, teamRoutes } from './team.ts'
 import { changeRoutes } from './changes.ts'
 import { queueNextRoutes } from './queue-next.ts'
+import type { QueuePlacesApi } from './queue-places.ts'
 import type { MachineChanges } from '../app/machine-changes.ts'
 import type { QueueNext } from '../app/queue-next.ts'
 import { limitRoutes } from './limits.ts'
@@ -98,6 +99,7 @@ export interface ApiDeps {
   threads?: Threads
   changes?: MachineChanges
   queueNext?: QueueNext
+  queuePlaces?: QueuePlacesApi
   limits?: LimitHours
   /** aborted when the server stops: the change streams end at once */
   draining?: AbortSignal
@@ -278,7 +280,7 @@ export function createApp(deps: ApiDeps) {
     .use(markCropRoutes(deps.marks))
     .use(threadRoutes(deps.threads))
     .use(changeRoutes(deps.changes))
-    .use(queueNextRoutes(deps.queueNext))
+    .use(queueNextRoutes(deps.queueNext, deps.queuePlaces))
     .use(limitRoutes(deps.limits))
     .use(viewRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, views))
   for (const route of app.routes) {

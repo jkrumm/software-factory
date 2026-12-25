@@ -252,6 +252,10 @@ export const POLICY: readonly Rule[] = [
   // `queue next` stores a place in the order: it starts nothing, changes no Issue and one call takes it back
   rule('POST', '/v1/queue/next', byConsole(CHANGE_WRITERS)),
   rule('DELETE', '/v1/queue/next/:issue', byConsole(CHANGE_WRITERS)),
+  // how many places a product has until a time, and lending while nobody else could start: the owner's and his delegate's
+  rule('PUT', '/v1/queue/places/:project', byConsole(OWNER_AND_DELEGATE)),
+  rule('DELETE', '/v1/queue/places/:project', byConsole(OWNER_AND_DELEGATE)),
+  rule('PUT', '/v1/queue/lend', byConsole(OWNER_AND_DELEGATE)),
   rule('POST', '/v1/changes/:id/judge', CHANGE_WRITERS),
   // a correction is a record beside the rule's verdict; nothing acts on it
   rule('POST', '/v1/limits/:hour/correct', SHARED),

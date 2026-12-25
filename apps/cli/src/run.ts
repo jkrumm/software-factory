@@ -34,6 +34,7 @@ import { planMergeVerb } from './plan-merge.ts'
 import { planSplitVerb } from './plan-split.ts'
 import { planTidyVerb } from './plan-tidy.ts'
 import { queueNextVerb } from './queue-next.ts'
+import { queueLendVerb, queuePlacesVerb } from './queue-places.ts'
 import { retroVerb } from './retro.ts'
 import { extensionOf, type FlagValue, type Io, type Operation, runOperation } from './operation.ts'
 import { type Format, render } from './output.ts'
@@ -187,6 +188,14 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   [
     'queue next [<issue> --why <words> | --undo <issue>] [--format json|plain]',
     'put a queued Issue, and what must close before it, ahead of every plan rank (after incidents and landings; a full repo, a date, a gate or the host still hold it); it ends when the Issue starts, closes or is held by a pause; --undo takes it back; no argument lists the entries, oldest first',
+  ],
+  [
+    'queue places <n> --project <name> --until <time> [--why <words>] | --clear --project <name>',
+    "a product's places until a time (at most 14 days), in place of its leads and places count, up or down; it lifts no lane, date or host rule; --clear takes it back",
+  ],
+  [
+    'queue lend on|off [--project <name>] [--why <words>]',
+    'off by default: on, an Issue its leads alone hold takes a place beyond them while no other project has something to start and the host has room; one a look, two a project; never for leads: 1',
   ],
   ['hook <event>', 'the Claude Code hook (reads FACTORY_SESSION; never fails the session)'],
 ]
@@ -647,6 +656,8 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'artifact' && argv[1] === 'check') return await artifactCheckVerb(argv.slice(2), io)
     if (argv[0] === 'mark' && argv[1] === 'doctor') return await markDoctorVerb(argv.slice(2), io)
     if (argv[0] === 'queue' && argv[1] === 'next') return await queueNextVerb(argv.slice(2), io)
+    if (argv[0] === 'queue' && argv[1] === 'places') return await queuePlacesVerb(argv.slice(2), io)
+    if (argv[0] === 'queue' && argv[1] === 'lend') return await queueLendVerb(argv.slice(2), io)
     if (argv[0] === 'plan' && ['schema', 'new', 'put', 'promote', 'shelve', 'check', 'graph'].includes(argv[1] ?? ''))
       return await planVerb(argv.slice(1), io)
     if (argv[0] === 'plan' && argv[1] === 'split') return await planSplitVerb(argv.slice(2), io)

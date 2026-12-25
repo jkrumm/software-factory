@@ -7,6 +7,7 @@ import type { AccountReading } from '../../domains/capacity/accounts.ts'
 import { type Away, type AwayLog, awayFromRecord, awayToRecord } from '../../domains/capacity/away.ts'
 import type { Claim } from '../../domains/capacity/claims.ts'
 import type { PeakRun } from '../../domains/capacity/costs.ts'
+import { EVERY_PROJECT } from '../../domains/capacity/places-override.ts'
 import type { NextEntry } from '../../domains/capacity/queue-next.ts'
 import { BASELINE_WINDOW_MS } from '../../kernel/remote-pressure.ts'
 import type { Assignment, CapacityStore, HostSampleFact, WorktreeSizes } from '../../domains/capacity/ports.ts'
@@ -92,6 +93,7 @@ const ClaimRow = z.object({
   urgent: z.boolean(),
   account: z.string().nullable(),
   taken_at: z.date(),
+  lent: z.boolean(),
 })
 
 const AssignmentRow = z.object({
@@ -153,6 +155,21 @@ const HostFactRow = z.object({
   swapout_mb_per_300s: z.number().nullable(),
   pressure_level: z.number().int().nullable(),
   kernel_free_pct: z.number().int().nullable(),
+})
+const PlaceOverrideRow = z.object({
+  project: z.string(),
+  places: z.number().int(),
+  until: z.date(),
+  by: OwnerActorWord,
+  why: z.string().nullable(),
+  at: z.date(),
+})
+const LendSwitchRow = z.object({
+  project: z.string(),
+  on: z.boolean(),
+  by: OwnerActorWord,
+  why: z.string().nullable(),
+  at: z.date(),
 })
 const PlacesRow = z.object({
   project: z.string(),
@@ -313,14 +330,15 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           urgent: row.urgent,
           account: row.account,
           takenAt: row.taken_at,
+          lent: row.lent,
         }
       })
     },
 
     async takeClaim(claim) {
       await tx`
-        INSERT INTO factory.capacity_claims (issue_id, repo, urgent, account, taken_at)
-        VALUES (${claim.issue}, ${claim.repo}, ${claim.urgent}, ${claim.account}, ${claim.takenAt})
+        INSERT INTO factory.capacity_claims (issue_id, repo, urgent, account, taken_at, lent)
+        VALUES (${claim.issue}, ${claim.repo}, ${claim.urgent}, ${claim.account}, ${claim.takenAt}, ${claim.lent ?? false})
         ON CONFLICT (issue_id) DO NOTHING`
     },
 
@@ -457,6 +475,62 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         FROM factory.quiet_window WHERE ends_at > ${now}`
       const [window] = quiet.map((raw) => QuietWindowRow.parse(raw))
       return { ...states, quiet: window ?? null }
+    },
+
+    async placeOverrides() {
+      const rows: unknown[] = await tx`SELECT project, places, until, by, why, at FROM factory.queue_places`
+      return new Map(
+        rows.map((raw) => {
+          const { project, ...override } = PlaceOverrideRow.parse(raw)
+          return [project, override]
+        }),
+      )
+    },
+
+    async savePlaceOverride(project, { places, until, by, why, at }) {
+      await tx`
+        INSERT INTO factory.queue_places (project, places, until, by, why, at)
+        VALUES (${project}, ${places}, ${until}, ${by}, ${why}, ${at})
+        ON CONFLICT (project) DO UPDATE SET places = EXCLUDED.places, until = EXCLUDED.until, by = EXCLUDED.by,
+          why = EXCLUDED.why, at = EXCLUDED.at`
+    },
+
+    async dropPlaceOverride(project) {
+      await tx`DELETE FROM factory.queue_places WHERE project = ${project}`
+    },
+
+    async lendSwitches() {
+      const rows: unknown[] = await tx`SELECT project, lending AS on, by, why, at FROM factory.queue_lending`
+      return new Map(
+        rows.map((raw) => {
+          const { project, ...set } = LendSwitchRow.parse(raw)
+          return [project, set]
+        }),
+      )
+    },
+
+    async setLendSwitch(project, { on, by, why, at }) {
+      if (project === EVERY_PROJECT) await tx`DELETE FROM factory.queue_lending`
+      await tx`
+        INSERT INTO factory.queue_lending (project, lending, by, why, at)
+        VALUES (${project}, ${on}, ${by}, ${why}, ${at})
+        ON CONFLICT (project) DO UPDATE SET lending = EXCLUDED.lending, by = EXCLUDED.by, why = EXCLUDED.why,
+          at = EXCLUDED.at`
+    },
+
+    async lendStretches() {
+      const rows: unknown[] = await tx`SELECT project, since FROM factory.queue_lend_stretches`
+      return rows.map((raw) => z.object({ project: z.string(), since: z.date() }).parse(raw))
+    },
+
+    async openLendStretch({ project, since }) {
+      await tx`
+        INSERT INTO factory.queue_lend_stretches (project, since) VALUES (${project}, ${since})
+        ON CONFLICT (project) DO NOTHING`
+    },
+
+    async endLendStretch(project) {
+      await tx`DELETE FROM factory.queue_lend_stretches WHERE project = ${project}`
     },
 
     async setQuietWindow(window) {

@@ -33,6 +33,8 @@ import {
 import { capacityForLeads } from './app/capacity-leads.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import { type AwayDeps, endAway, getAway, setAway } from './app/away.ts'
+import type { QueuePlacesApi } from './api/queue-places.ts'
+import { clearPlaces, setLending, setPlaces } from './app/queue-places.ts'
 import { getQueueStates, setProjectPrio, setQueueState, setQuietWindow, switchesFor } from './app/capacity-queue.ts'
 import { type QuietDeps, watchQuiet } from './app/capacity-quiet.ts'
 import { hostMergeLine } from './adapters/selfwatch/merge-line.ts'
@@ -82,6 +84,7 @@ export interface PlanningComposition {
   planning: PlanningApi
   /** the capacity API; the away letter's preview is added where the checkpoints are composed (`main.ts`) */
   capacity: Omit<CapacityApi, 'awayLetter'>
+  queuePlaces: QueuePlacesApi
   /** capacity's side of the leads' ports: the account, the repo claim, the window */
   leads: ReturnType<typeof capacityForLeads>
   /** the host loop's port: the claims, the queue and the load ceiling of this minute */
@@ -227,6 +230,21 @@ export function composePlanning(input: {
     return ok(known.value?.name ?? basename(located.value))
   }
 
+  /** The name, of a project the factory has read. */
+  async function knownProject(text: string) {
+    const name = await projectName(text)
+    if (!name.ok) return name
+    const known = await writes.uow.run(async ({ planning }) =>
+      ok((await planning.projects()).some((p) => p.name === name.value)),
+    )
+    if (!known.ok) return known
+    if (known.value) return name
+    return err({
+      kind: 'unknown_project' as const,
+      detail: `no project named ${name.value}: the factory has not read its project.yaml`,
+    })
+  }
+
   let fetchedAt = Number.NEGATIVE_INFINITY
   /** One pass: the planning pass, then admission, which decides again at every claim. */
   async function pass(): Promise<string[]> {
@@ -281,6 +299,21 @@ export function composePlanning(input: {
           actor: request.actor,
           key: key('prio', request.key ?? writes.ids.next('prio')),
         }),
+    },
+    queuePlaces: {
+      set: async (request) => {
+        const name = await knownProject(request.project)
+        return name.ok ? setPlaces(writes, { ...request, project: name.value }) : name
+      },
+      clear: async (request) => {
+        const name = await knownProject(request.project)
+        return name.ok ? clearPlaces(writes, { project: name.value }) : name
+      },
+      lend: async (request) => {
+        if (request.project === null) return setLending(writes, request)
+        const name = await knownProject(request.project)
+        return name.ok ? setLending(writes, { ...request, project: name.value }) : name
+      },
     },
     capacity: {
       limits: { ...limits, slots: settings.slots },
