@@ -627,6 +627,8 @@ export interface LeadStore {
   orphaned(): Promise<LeadAttempt[]>
   /** the lead is dormant (marking twice keeps the first time) */
   markDormant(issue: IssueId, attempt: number, at: Date, account?: string): Promise<void>
+  /** the account the attempt's session is started on, and nothing else */
+  saveAccount(issue: IssueId, attempt: number, account: string): Promise<void>
   /** the dormant lead runs again: the mark and the failed resumes are cleared */
   markRevived(
     issue: IssueId,
@@ -675,8 +677,11 @@ export interface LeadStore {
   delivery(key: string): Promise<Delivery | null>
   /** false when the key is claimed already */
   claimDelivery(delivery: Omit<Delivery, 'sentAt' | 'typedAt' | 'forced'>): Promise<boolean>
-  /** set before a call that may reach the lead, set back to what it was when it answered that nothing did */
-  markSent(key: string, at: Date | null): Promise<void>
+  /**
+   * set before a call that may reach the lead, set back to what it was when it answered that nothing did; `text`
+   * replaces the delivery's words when the call says more than they did
+   */
+  markSent(key: string, at: Date | null, text?: string): Promise<void>
   markTyped(key: string, at: Date, forced: boolean): Promise<void>
   /** the typing times of an attempt's deliveries: what tells a turn the factory started from one the owner did */
   typedAt(issue: IssueId, attempt: number): Promise<Date[]>

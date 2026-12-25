@@ -315,7 +315,7 @@ describe('note_lead', () => {
   })
 
   /** The wake answers an error, yet the session came up in terminal `t9` and began a turn; the retry settles the note. */
-  async function settleTimedOutWake(issue: IssueId, effect: Parameters<typeof noteLead>[1]) {
+  async function settleTimedOutWake(issue: IssueId, effect: Parameters<typeof noteLead>[1], beforeRetry?: () => void) {
     w.terminals.reviveError = portError('timeout', 'hc timed out')
     expect((await noteLead(w.deps, effect)).ok).toBe(false)
     const [before] = w.terminals.terminals.get('lead-1-1') ?? []
@@ -326,6 +326,7 @@ describe('note_lead', () => {
       VALUES ('lead-1-1:turn_started:9', 'lead-1-1', ${issue}, 1, 'turn_started',
         ${new Date(w.clock.now().getTime() + 1_000)}, ${w.clock.now()})`
     w.terminals.reviveError = null
+    beforeRetry?.()
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
   }
 
@@ -364,6 +365,39 @@ describe('note_lead', () => {
     expect((await noteLead(w.deps, asEffect(next, 'note_lead', issue))).ok).toBe(true)
     expect(w.terminals.dormant).toHaveLength(ended)
     expect(w.terminals.typed).toMatchObject([{ terminal: 't9' }])
+  })
+
+  test('a seat that moves after a timed-out wake is not booked on it: the next note ends the session and moves it', async () => {
+    const { issue, effect } = await wokenByTimer()
+    await settleTimedOutWake(issue, effect, () => {
+      w.seatAccount = 'other'
+    })
+    expect(await leadRow(issue)).toMatchObject({ terminal: 't9', account: 'me' })
+
+    const noted = (await w.event(issue, 'note:2', {
+      kind: 'noted',
+      payload: { text: 'and the index' },
+      actor: 'owner',
+    })) as { effects: Effect[] }
+    const next = noted.effects.find((e) => e.kind === 'note_lead')
+    if (!next) throw new Error('no effect planned')
+    const ended = w.terminals.dormant.length
+    expect((await noteLead(w.deps, asEffect(next, 'note_lead', issue))).ok).toBe(true)
+    expect(w.terminals.dormant).toHaveLength(ended + 1)
+    expect(w.terminals.revived.at(-1)).toMatchObject({ account: 'other', session: 'c-1' })
+  })
+
+  test('a moved wake that timed out is retried on the new account and still says so', async () => {
+    const { issue, effect } = await wokenByTimer()
+    w.spentMovesTo = 'other'
+    w.windowSpent = true
+    w.terminals.reviveError = portError('timeout', 'hc timed out')
+    expect((await noteLead(w.deps, effect)).ok).toBe(false)
+    expect(await leadRow(issue)).toMatchObject({ account: 'other' })
+    w.terminals.reviveError = null
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.revived.at(-1)).toMatchObject({ account: 'other' })
+    expect(w.terminals.revived.at(-1)?.prompt).toContain('continues on account other')
   })
 
   test('a lead on the account its attempt belongs to is typed to, never moved', async () => {

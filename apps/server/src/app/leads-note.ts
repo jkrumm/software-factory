@@ -273,8 +273,9 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
 
 /**
  * The delivery a turn proved. A resumed session's first turn is that proof too, after a wake that answered an error: the
- * lead runs again, in a terminal the row does not know yet and on the account the wake started it on, and both are stored
- * as the wake's success stores them. The row's own terminal still live is a note typed: nothing moved.
+ * lead runs again, in a terminal the row does not know yet, which is stored as the wake's success stores it. Its account
+ * was stored before the start, and the seat may have moved since. The row's own terminal still live is a note typed:
+ * nothing moved.
  */
 async function settleByTurn(
   deps: LeadDeps,
@@ -285,23 +286,13 @@ async function settleByTurn(
   if (!found.ok) return found
   const live = found.value.find((terminal) => terminal.live && terminal.agent)
   const restarted = live && live.address !== input.terminal ? live : null
-  const seat = restarted ? await deps.seats.seat({ issue, attempt }) : null
-  if (seat && !seat.ok) return seat
-  const account = seat?.value.account
   return deps.uow.run(async ({ leads }) => {
     await leads.markTyped(deliveryKey, input.turnAt, false)
     if (live) await leads.markAgentFound(issue, attempt, deps.clock.now())
     await leads.markRevived(
       issue,
       attempt,
-      restarted
-        ? {
-            address: restarted.address,
-            tab: restarted.tab,
-            space: restarted.space,
-            ...(account && account !== 'default' ? { account } : {}),
-          }
-        : undefined,
+      restarted ? { address: restarted.address, tab: restarted.tab, space: restarted.space } : undefined,
     )
     return ok(undefined)
   })
@@ -393,8 +384,14 @@ export async function reviveAndTell(
     path: dormant.worktree,
   })
   const prompt = tree.ok && tree.value.restored ? `${WORKTREE_RESTORED}\n\n${text}` : text
+  // A start that answers an error can still bring the session up: the account it runs on is on the row before the call, and
+  // a moved lead's note keeps the sentence that says so, since the retry sees no move.
   if (tree.ok && deliveryKey) {
-    const sent = await markSent(deps, deliveryKey, deps.clock.now())
+    const sent = await deps.uow.run(async ({ leads }) => {
+      if (input.account) await leads.saveAccount(issue, attempt, input.account)
+      await leads.markSent(deliveryKey, deps.clock.now(), input.account ? text : undefined)
+      return ok(undefined)
+    })
     if (!sent.ok) return sent
   }
   const started = !tree.ok
@@ -424,6 +421,8 @@ export async function reviveAndTell(
     // The `sentAt` above was written for a start that never was: it goes, or a turn of that session would read as its proof.
     if (deliveryKey) {
       const unclaimed = await deps.uow.run(async ({ leads }) => {
+        // The session that was running is still on the account it had.
+        if (input.account && dormant.account) await leads.saveAccount(issue, attempt, dormant.account)
         await leads.unclaimDelivery(deliveryKey)
         return ok(undefined)
       })

@@ -246,6 +246,12 @@ export function postgresLeadStore(tx: SQL): LeadStore {
       }
     },
 
+    async saveAccount(issue, attempt, account) {
+      await tx`
+        UPDATE factory.lead_attempts SET account = ${account}
+        WHERE issue_id = ${issue} AND attempt = ${attempt}`
+    },
+
     async markRevived(issue, attempt, terminal) {
       await tx`
         UPDATE factory.lead_attempts SET dormant_at = NULL, revive_tries = 0
@@ -410,8 +416,9 @@ export function postgresLeadStore(tx: SQL): LeadStore {
       return rows.length === 1
     },
 
-    async markSent(key, at) {
+    async markSent(key, at, text) {
       await tx`UPDATE factory.lead_deliveries SET sent_at = ${at} WHERE key = ${key}`
+      if (text !== undefined) await tx`UPDATE factory.lead_deliveries SET text = ${text} WHERE key = ${key}`
     },
 
     async markTyped(key, at, forced) {
