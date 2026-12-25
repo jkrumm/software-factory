@@ -1458,7 +1458,8 @@ describe('what a red Actions job says', () => {
   test("a log refused for GitHub's rate limit is a warning, not an error", async () => {
     const red = await redJob({ logStatus: 403, logHeaders: { 'x-ratelimit-remaining': '0' }, levels: true })
     await red.gh.poller.pass()
-    expect(red.facts()).toMatchObject({ log: 'not read: github rate limit' })
+    // nothing is filed without its evidence
+    expect(red.gh.received).toEqual([])
     expect(red.gh.warned).toEqual([
       "github intake: o/r job 141316747053 log not read: github rate limit, GitHub's rate limit: the pass stops",
     ])

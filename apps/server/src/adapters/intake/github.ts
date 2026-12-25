@@ -405,8 +405,11 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
         })
         if (evidence.log.startsWith('not read:')) {
           const line = `github intake: ${repo} job ${ref.job} log ${evidence.log}`
-          if (evidence.log.endsWith(JOB_RATE_LIMITED)) failed(new GithubHttpError(403, true), line)
-          else if (/ github 5\d\d$/.test(evidence.log)) warn(line)
+          if (evidence.log.endsWith(JOB_RATE_LIMITED)) {
+            failed(new GithubHttpError(403, true), line)
+            continue
+          }
+          if (/ github 5\d\d$/.test(evidence.log)) warn(line)
           else log(line)
         }
       }
@@ -447,7 +450,8 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       kept.set(run, workflow)
       found.set(check, workflow)
     }
-    workflowsRead.set(repo, kept)
+    // a fallback for a refused read is not the run's workflow
+    if (!limited) workflowsRead.set(repo, kept)
     return found
   }
 
@@ -638,6 +642,8 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       const evidence = await evidenceOf(repo, sent, open)
       step = 'workflows'
       const workflows = await workflowsOf(repo, sent)
+      // nothing is filed from a refused read: a filed subject is never read again, so the next pass files it whole
+      if (limited) return []
       return sent.map((check) => checkReceived(project, repo, branch, check, evidence.get(check), workflows.get(check)))
     } catch (error) {
       failed(error, `github intake: ${repo} ${step} ${statusOf(error)}`)
