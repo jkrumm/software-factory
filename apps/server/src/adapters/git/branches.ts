@@ -70,7 +70,10 @@ export function gitBranches(options: GitBranchesOptions): LeadBranches {
     for (const pull of pulls.value) {
       const merged = pull.merged_at ? pull.head?.sha : undefined
       // a head git does not have fails the ancestry check, and keeps the branch
-      if (merged && (await every(tips, async (tip) => (await git(repo, 'merge-base', '--is-ancestor', tip, merged)) === ''))) {
+      if (
+        merged &&
+        (await every(tips, async (tip) => (await git(repo, 'merge-base', '--is-ancestor', tip, merged)) === ''))
+      ) {
         return true
       }
     }

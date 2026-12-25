@@ -182,9 +182,7 @@ describe('lead branches', () => {
 
     expect((await clean(work, 11, 'other', [], options([{ merged_at: null, head: { sha } }]))).deleted).toEqual([])
     expect((await clean(work, 11, 'other', [], options([], 500))).deleted).toEqual([])
-    expect(
-      (await clean(work, 11, 'other', [], options([mergedAt], 200, null))).deleted,
-    ).toEqual([])
+    expect((await clean(work, 11, 'other', [], options([mergedAt], 200, null))).deleted).toEqual([])
     expect(asked).toHaveLength(2)
 
     // a head git does not have says nothing about the tips

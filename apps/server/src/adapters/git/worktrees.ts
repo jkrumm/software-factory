@@ -306,8 +306,6 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     }
   }
 
-  const onBase = (repo: string, branch: string, base: string) => refOnBase(gitIn, repo, `refs/heads/${branch}`, base)
-
   /** Every path `git worktree list --porcelain` gives, with the branch it has checked out (none when detached). */
   async function entries(repo: string): Promise<{ path: string; branch: string | null }[]> {
     const listing = (await gitIn(repo, 'worktree', 'list', '--porcelain')) ?? ''
