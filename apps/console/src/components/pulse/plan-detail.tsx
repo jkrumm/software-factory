@@ -6,6 +6,7 @@ import { Facts, Heading, QueryState } from 'basalt-ui/page'
 import { Meter } from 'basalt-ui/ui/meter'
 import { format } from '@/lib/format'
 import { LINK } from '@/components/project/parts'
+import { ShipPicture } from '@/components/ship-picture'
 import {
   endAt,
   figureLine,
@@ -185,6 +186,27 @@ function CardPart({ title, lines }: { title: string; lines: string[] }) {
   )
 }
 
+/** The finished plan's changes to look at, newest first. */
+function Pictures({ pictures }: { pictures: PlanClosingCard['pictures'] }) {
+  if (pictures.length === 0) return null
+  return (
+    <ul className="flex min-w-0 flex-col gap-4 text-sm">
+      {pictures.map((one) => (
+        <li key={one.issue} className="flex min-w-0 flex-col gap-1">
+          <ShipPicture issue={one.issue} title={one.title} />
+          <Link
+            to="/issues/$id"
+            params={{ id: one.issue.replace('issue_', '') }}
+            className={`${LINK} inline-flex min-h-6 items-center underline wrap-anywhere`}
+          >
+            {one.title}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function DonePlan({ done }: { done: PlanRoadmapDone }) {
   const { card } = done
   return (
@@ -199,6 +221,7 @@ function DonePlan({ done }: { done: PlanRoadmapDone }) {
           { label: 'Issues shipped', value: format.number(done.shipped) },
         ]}
       />
+      <Pictures pictures={card.pictures} />
       <CardPart title="Figures" lines={card.figures.map(figureLine)} />
       <CardPart title="Not reached" lines={card.notReached.map(notReachedLine)} />
       <CardPart title="Goes on elsewhere" lines={card.elsewhere.map((one) => one.title)} />

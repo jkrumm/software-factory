@@ -136,6 +136,7 @@ import { readJudgments } from '../read/judgments.ts'
 import { loopReads } from '../read/loops.ts'
 import { needsModel, needsOfProduct, readNeeds } from '../read/needs.ts'
 import type { SeatTable } from '../read/seats.ts'
+import type { KeptPicture } from '../read/ship-shown.ts'
 import { type BlobStore, readYours } from '../read/yours.ts'
 import { readSince, storedSince } from '../read/since.ts'
 import { readTestFailures } from '../read/test-failures.ts'
@@ -155,6 +156,8 @@ const projectParam = (value: string): string => value.replace(/%2F/gi, '/')
 /** What the read models read from: the database, and the reasons the capacity use case gives queued Issues. */
 export interface ReadModelDeps {
   sql: SQL
+  /** whether a ship's picture is still kept, for a finished plan's card; absent, the card shows none */
+  keptPicture?: KeptPicture
   /** why each queued Issue stays queued; absent or failing, the Flow screen shows the Issues without a reason */
   queueReasons?: () => Promise<QueueReasons | null>
   /** the open queue in admission order, for `read ready`; absent: Issue order */
@@ -1011,7 +1014,7 @@ export const readModelRoutes = (
       '/plan-roadmap',
       async () => {
         if (!deps) return unavailable
-        const options = { ...(await horizonOptions()), slate: slateOf }
+        const options = { ...(await horizonOptions()), slate: slateOf, keptPicture: deps.keptPicture }
         return Response.json(PlanRoadmapModel.parse(await readPlanRoadmap(deps.sql, options)))
       },
       {

@@ -234,6 +234,7 @@ describe('the read token', () => {
       ranOn: null,
       edges: { after: [], before: [] },
       atOwner: { decisions: [], review: null },
+      shown: { look: 'https://secret', live: 'secret', tried: 'live', picture: true },
       errands: [
         {
           id: 'errand_1',
@@ -334,6 +335,8 @@ describe('the read token', () => {
     // an open repo's Issue keeps its words, never its filer: the folder may be a work repo's name
     expect(redactIssueDetail({ ...detail, visible: false }).filer).toBeNull()
     expect(JSON.stringify(red)).not.toContain('secret')
+    // whether it was tried is the lead's word on the change too
+    expect(red.shown).toBeNull()
     expect(red.timeline[0]).toMatchObject({ kind: 'asked', text: 'asked', session: 'lead-12-1' })
     expect(red.asks[0]).toMatchObject({
       id: 'decision_1',

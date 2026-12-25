@@ -131,6 +131,8 @@ export interface Pictures {
   /** a picture already there is kept and its time renewed */
   put(picture: { name: string; bytes: Uint8Array }): Promise<Result<void>>
   get(name: string): Promise<Result<Uint8Array>>
+  /** false only for a picture that is not there; one that cannot be looked at answers true, and reading it says why */
+  has(name: string): Promise<boolean>
   /** deletes each file older than `olderThan` that `keep` does not name, and answers how many */
   sweep(input: { keep: ReadonlySet<string>; olderThan: Date }): Promise<Result<number>>
 }

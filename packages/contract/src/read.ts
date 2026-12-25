@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { Filer } from './filer.ts'
+import { ShipShown } from './quality.ts'
 import { LeadSeat } from './roles.ts'
 import { SEEN_BY } from './seen-by.ts'
 import { ISSUE_STATES } from './vocab.ts'
@@ -421,6 +422,8 @@ export const ReadIssueDetail = ReadIssueCard.extend({
   asks: z.array(ReadAskLine),
   artifacts: z.array(ReadArtifactLine),
   shipping: z.array(ReadShipLine),
+  /** what the last accepted ship shows; null before one */
+  shown: ShipShown.nullable().default(null),
   /** the Issue's Errands, oldest first, with when each one's check ran and runs */
   errands: z.array(ReadErrandLine),
   sessions: z.array(ReadSessionCard),

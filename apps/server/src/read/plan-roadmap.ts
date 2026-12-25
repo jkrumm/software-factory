@@ -32,6 +32,7 @@ import {
   readLaterPlans,
 } from './later-plans.ts'
 import { readPlanClosing } from './plan-closing.ts'
+import type { KeptPicture } from './ship-shown.ts'
 import { type GroupMember, groupOf, readGroupCounts } from './plan-group.ts'
 import { readPlanDocuments } from './plan-documents.ts'
 import { type PlanGraphShared, readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
@@ -571,6 +572,8 @@ export async function readPlanRoadmap(
     only?: ReadonlySet<string>
     /** what the caller reads for its own graphs (`readPlanGraphShared`, redacted), under way or done */
     shared?: PlanGraphShared | Promise<PlanGraphShared>
+    /** whether a ship's picture is still kept (`Pictures.has`); absent, no card shows one */
+    keptPicture?: KeptPicture
   },
 ): Promise<PlanRoadmapModel> {
   const { now } = options
@@ -667,6 +670,7 @@ export async function readPlanRoadmap(
     issues: planRowsOf.issues,
     shared,
     projects,
+    keptPicture: options.keptPicture,
   })
   const counts = await readGroupCounts(sql, { plans: grouped, issues: planRowsOf.issues, shared, projects })
   const closedPlans = new Set(slated.flatMap((entry) => (entry.status === 'closed' ? [entry.plan] : [])))

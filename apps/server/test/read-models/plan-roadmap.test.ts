@@ -132,7 +132,7 @@ describe('planRoadmapOf: four plans of 9 December', () => {
     nodes: [node('s-one-x', { root: root('stranded', 'a shelved plan') }), closedIssue(9, 's-one-done')],
   })
 
-  const card = { verdict: 'not_measured' as const, figures: [], notReached: [], elsewhere: [], left: [] }
+  const card = { verdict: 'not_measured' as const, figures: [], notReached: [], elsewhere: [], left: [], pictures: [] }
   const model = planRoadmapOf({
     now: NOW,
     plans: [building, gated, dated, shelved],
@@ -488,7 +488,14 @@ describe('planRoadmapOf: state words', () => {
 })
 
 describe('groupOf', () => {
-  const card = (verdict: 'met' | 'missed') => ({ verdict, figures: [], notReached: [], elsewhere: [], left: [] })
+  const card = (verdict: 'met' | 'missed') => ({
+    verdict,
+    figures: [],
+    notReached: [],
+    elsewhere: [],
+    left: [],
+    pictures: [],
+  })
 
   test('one missed among 79 makes the card missed, lists that one and counts the rest', () => {
     const plans = Array.from({ length: 79 }, (_, index) => ({
@@ -719,7 +726,7 @@ describe('GET /v1/plan-roadmap', () => {
         name: 'app/fresh',
         outcome: null,
         now: planOver({ now: NOW, at: days(3), built: 1 }),
-        card: { verdict: 'not_measured', figures: [], notReached: [], elsewhere: [], left: [] },
+        card: { verdict: 'not_measured', figures: [], notReached: [], elsewhere: [], left: [], pictures: [] },
         shipped: 1,
         at: days(3).toISOString(),
         documents: [],

@@ -1,9 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PlanRoadmapModel } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
+import { filePictures } from '../../src/adapters/blobs/pictures.ts'
 import { createApp } from '../../src/api/app.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
+const pictureDir = mkdtempSync(join(tmpdir(), 'factory-closing-'))
+const pictures = filePictures(pictureDir)
 const NOW = new Date('2026-12-09T12:00:00Z')
 const TOKEN = 'owner-token-0123456789'
 
@@ -97,12 +104,13 @@ describe('the closing card of a finished plan', () => {
       tokens: { owner: TOKEN, read: 'read-token-0123456789' },
       health: { read: () => Promise.reject(new Error('unused')) },
       log: () => {},
-      readModels: { sql, now: () => NOW },
+      readModels: { sql, now: () => NOW, keptPicture: (name) => pictures.has(name) },
     })
   }, 120_000)
 
   afterAll(async () => {
     await db?.stop()
+    await rm(pictureDir, { recursive: true, force: true })
   })
 
   test('a cancelled build row gives missed, with its title and reason', async () => {
@@ -117,6 +125,7 @@ describe('the closing card of a finished plan', () => {
       notReached: [{ title: 'title of ca-one-apply', why: 'cancelled', reason: 'no longer needed' }],
       elsewhere: [],
       left: [],
+      pictures: [],
     })
   })
 
@@ -161,6 +170,7 @@ describe('the closing card of a finished plan', () => {
         { kind: 'errand', issue: joined, text: 'Press the button' },
         { kind: 'decision', issue: joined, text: 'Keep it?' },
       ],
+      pictures: [],
     })
   })
 
@@ -174,6 +184,7 @@ describe('the closing card of a finished plan', () => {
       notReached: [],
       elsewhere: [],
       left: [],
+      pictures: [],
     })
   })
 
@@ -232,5 +243,46 @@ describe('the closing card of a finished plan', () => {
   test('a work repo’s plan has no card', async () => {
     await seedPlan('secret', 'hidden', [{ key: 'hd-one-x' }])
     expect(JSON.stringify(await read())).not.toMatch(/secret|hidden|hd-one/)
+  })
+
+  test('a finished plan shows at most three kept pictures, the newest ship first', async () => {
+    const { sql } = db
+    const keys = ['pi-old', 'pi-one', 'pi-two', 'pi-gone', 'pi-none', 'pi-new', 'pi-again']
+    await seedPlan(
+      'app',
+      'pictures',
+      keys.map((key) => ({ key })),
+    )
+    const issues: { id: string }[] = await sql`SELECT id FROM factory.issues WHERE plan = 'app/pictures'
+      ORDER BY substring(id from 7)::int`
+    const ship = async (at: number, minute: number, picture?: string) => {
+      const id = issues[at]?.id ?? ''
+      const payload = { live: 'the mini', tried: 'live', look: 'https://example.com/', ...(picture ? { picture } : {}) }
+      await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+        VALUES (${`${id}_s${minute}`}, ${id}, ${`${id}_s${minute}`}, 'shipped', ${JSON.stringify(payload)}::text::jsonb,
+          'owner', ${new Date(NOW.getTime() + minute * 60_000)}, 'applied', ${10 + minute}, 'working')`
+    }
+    const name = (n: number) => `${String(n).repeat(64)}.png`
+    for (const n of [1, 2, 3, 6]) await pictures.put({ name: name(n), bytes: new Uint8Array([n]) })
+    await ship(0, 1, name(1))
+    await ship(1, 2, name(2))
+    await ship(2, 3, name(3))
+    await ship(3, 4, name(4))
+    await ship(4, 5)
+    await ship(5, 6, name(6))
+    // the last accepted ship speaks: its predecessor's picture does not stand in for it
+    await ship(6, 7, name(1))
+    await ship(6, 8)
+
+    const card = await cardOf('app/pictures')
+    expect(card?.pictures).toEqual(
+      [5, 2, 1].map((at) => ({
+        issue: issues[at]?.id ?? '',
+        title: `title of ${keys[at]}`,
+        look: 'https://example.com/',
+        live: 'the mini',
+        tried: 'live',
+      })),
+    )
   })
 })

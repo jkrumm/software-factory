@@ -16,6 +16,7 @@ import {
   regressionCount,
   SESSION_TONES,
   shipStatus,
+  shownLine,
   sizeLetter,
   milestoneActivity,
   milestoneLines,
@@ -547,4 +548,11 @@ test('an activity label is run through the plain words', () => {
     closed: true,
   })
   expect(groups[0]?.steps[0]?.label).toBe('Self-watch: the lead idle')
+})
+
+test('what a ship shows says whether it was tried in use', () => {
+  expect(shownLine({ tried: 'live', live: 'the mini' })).toBe('Live on the mini, tried live')
+  expect(shownLine({ tried: 'tested', live: 'the mini' })).toBe('Tested, not tried live')
+  expect(shownLine({ tried: null, live: 'the mini' })).toBe('Live on the mini')
+  expect(shownLine({ tried: null, live: null })).toBeNull()
 })

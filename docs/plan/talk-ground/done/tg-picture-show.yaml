@@ -3,6 +3,8 @@ prio: 20
 needs:
   - tg-ship-picture
   - tg-closing
+issue: 11465
+outcome: done
 facts:
   why: |-
     He judges results by looking; that is about a quarter of his time at the desk. A stored picture nobody shows changes nothing.

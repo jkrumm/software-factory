@@ -144,6 +144,7 @@ export {
   ReopenBody,
   ShipAnswer,
   ShipBody,
+  ShipShown,
 } from './quality.ts'
 export { decodeEntities } from './html-text.ts'
 export { type SpecHead, specHead } from './spec-head.ts'
