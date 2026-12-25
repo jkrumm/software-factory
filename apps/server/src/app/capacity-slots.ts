@@ -764,7 +764,7 @@ export async function touchSlot(
     // `--off-mini`: the mini's line is not joined either; where no host would ever take the step, the caller is told so
     const offMini = input.offMini === true ? (pinned ?? options[0]) : undefined
     if (input.offMini === true && offMini === undefined) {
-      const why = staysWords(stays) ?? neverWhy({ input, hosts: hosts.length, stay: undefined }).why
+      const why = staysWords(stays) ?? neverWhy({ input, hosts: hosts.length, stay: undefined, key: mine.key }).why
       return ok({ ...grantView(newWaiter(input, now), runMs), why, never: true, remote: null })
     }
     const outOfLine = pinned ?? offMini
@@ -1005,7 +1005,7 @@ export async function touchSlot(
         const placed =
           eligible && input.confirms !== true
             ? keptWhy({ allBenched, stays, refused: refusedAway.get(input.id), freeSlot: beatsFreeSlot })
-            : neverWhy({ input, hosts: hosts.length, stay: staysWords(stays) })
+            : neverWhy({ input, hosts: hosts.length, stay: staysWords(stays), key: mine.key })
         await capacity.recordPlacement({ at: now, name: mine.key, host: MINI, ...placed })
         refusedAway.delete(input.id)
       }
@@ -1161,8 +1161,11 @@ function neverWhy(input: {
   hosts: number
   /** what every host asked said on why the step stays off it */
   stay: string | undefined
+  key: string
 }): { reason: PlacementReason; why: string } {
   const { remote, stays, pin, notOn } = input.input
+  // over what the caller saw (a path outside the worktree): without that, the step would stay all the same
+  if (exclusiveStepOf(input.key) === 'apple') return { reason: 'stays', why: APPLE_STAYS }
   if ((notOn?.length ?? 0) > 0) return { reason: 'back', why: stays ?? 'back on the mini after a run off it' }
   const why =
     remote !== true
@@ -1176,6 +1179,8 @@ function neverWhy(input: {
           : (input.stay ?? 'no step host can take it')
   return { reason: 'stays', why }
 }
+
+const APPLE_STAYS = 'an apple step runs on the mini only'
 
 /** A run estimate when no step in the line has one learned: five minutes. */
 const DEFAULT_SLOT_RUN_ESTIMATE_MS = 5 * 60_000
@@ -1263,12 +1268,13 @@ function declaredRemoteStep(input: {
   const name = nameOf(host)
   const { remote, pin, notOn } = input.input
   if (remote !== true || (pin !== undefined && pin !== name) || notOn?.includes(name)) return null
+  // an Apple step is the mini's (its simulators and signing keychain), whatever a file says. It is said before anything
+  // that could change: an admission would not move it, and the throughput loop counts "not admitted" as time to win
+  if (exclusiveStepOf(key) === 'apple') return APPLE_STAYS
   if (!owner) return 'the step belongs to no project'
   if (!host.projects.includes(owner.name))
     return `${owner.name} is not admitted to ${hostLabel(name)} (FACTORY_STEP_HOSTS, or FACTORY_STEP_REMOTE_PROJECTS)`
   const kind = stepKindOf(key)
-  // an Apple step is the mini's (its simulators and signing keychain), whatever a file says
-  if (exclusiveStepOf(key) === 'apple') return 'an apple step runs on the mini only'
   // a step the project does not name is learned like one that says nothing about `remote` (`unnamedStep` has its needs)
   const step = stepRuleOf(owner.name, owner.project.steps, key, input.typed, owner.project.stepDefaults)
   if (!step) return `${owner.name}'s step "${kind}" is not named \`<project> <step>\``
