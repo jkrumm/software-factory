@@ -103,12 +103,10 @@ async function readSamples(tx: SQL, from: Date): Promise<Map<AtWorkStation, Samp
   return new Map(rows.map((row) => SampleRow.parse(row)).map((row) => [row.station, row]))
 }
 
-async function readRows(tx: SQL, { now, epoch }: Pick<AtWorkOptions, 'now' | 'epoch'>) {
+async function readRows(tx: SQL) {
   const open = (await readOpenIssueRows(tx)).filter((row) => ['working', 'waiting', 'watching'].includes(row.state))
-  const since = new Date(now.getTime() - SAMPLE_DAYS * DAY_MS)
-  const samples = await readSamples(tx, epoch && epoch > since ? epoch : since)
   const ids = open.map((row) => row.id)
-  if (ids.length === 0) return { open, samples, attempts: [], hooks: [], slots: [], plans: [], watches: [] }
+  if (ids.length === 0) return { open, attempts: [], hooks: [], slots: [], plans: [], watches: [] }
   const attempts: unknown[] = await tx`
     SELECT issue_id, attempt, branch, worktree_path AS worktree, started_at, first_try_at, gone_at
     FROM factory.lead_attempts WHERE issue_id IN ${tx(ids)} ORDER BY issue_id, attempt`
@@ -131,7 +129,6 @@ async function readRows(tx: SQL, { now, epoch }: Pick<AtWorkOptions, 'now' | 'ep
     WHERE issue_id IN ${tx(ids)} AND answered_at IS NULL ORDER BY issue_id, watch DESC`
   return {
     open,
-    samples,
     attempts: attempts.map((row) => AttemptRow.parse(row)),
     hooks: hooks.map((row) => HookRow.parse(row)),
     slots: slots.map((row) => SlotRow.parse(row)),
@@ -241,10 +238,13 @@ export interface AtWorkOptions {
 }
 
 export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWork> {
-  const { now, mergeLine, lineTimeoutMs = LINE_TIMEOUT_MS } = options
-  const [products, rows] = await Promise.all([
+  const { now, epoch, mergeLine, lineTimeoutMs = LINE_TIMEOUT_MS } = options
+  const since = new Date(now.getTime() - SAMPLE_DAYS * DAY_MS)
+  // the samples are the slowest part and need nothing of the rows: read beside them
+  const [products, rows, samples] = await Promise.all([
     readProductRows(sql, options.productsFile),
-    boundedRead(sql, TIMEOUT_MS, (tx) => readRows(tx, options)),
+    boundedRead(sql, TIMEOUT_MS, readRows),
+    boundedRead(sql, TIMEOUT_MS, (tx) => readSamples(tx, epoch && epoch > since ? epoch : since)),
   ])
   const attemptsOf = Map.groupBy(rows.attempts, (a) => a.issue_id)
   const worktreeOf = (id: string) => attemptsOf.get(id)?.at(-1)?.worktree ?? null
@@ -278,7 +278,7 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
     const worktree = worktreeOf(row.id)
     const line = worktree ? (lines ? lines.get(worktree) : null) : undefined
     const found = stationAt(row, attemptsOf.get(row.id) ?? [], { hooks: hooksOf(row.id), slots: rows.slots }, line, now)
-    const sample = rows.samples.get(found.station)
+    const sample = samples.get(found.station)
     const usual = sample && sample.n >= SAMPLE_MIN ? sample : null
     const at = change(row)
     return {
