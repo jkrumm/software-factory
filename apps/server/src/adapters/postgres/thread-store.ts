@@ -1,7 +1,7 @@
 import { THREAD_AUTHORS, THREAD_KINDS, THREAD_TITLE_CUT } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { Thread, ThreadMessage, ThreadStore } from '../../domains/threads/thread.ts'
+import type { ReadThreadAct, Thread, ThreadMessage, ThreadStore } from '../../domains/threads/thread.ts'
 import { LOCKS } from './locks.ts'
 
 const ThreadRow = z.object({
@@ -61,6 +61,18 @@ function messageOf(raw: unknown): ThreadMessage {
     answeredAt: row.answered_at,
   }
 }
+
+const ActRow = z.object({
+  act: z.string(),
+  target: z.string(),
+  message: z.coerce.number().int().nullable(),
+  detail: z.record(z.string(), z.unknown()),
+  at: z.date(),
+  title: z.string().nullable(),
+  state: z.string().nullable(),
+})
+
+const actOf = (raw: unknown): ReadThreadAct => ActRow.parse(raw)
 
 const first = (rows: unknown[]): ThreadMessage | null => (rows[0] === undefined ? null : messageOf(rows[0]))
 
@@ -172,6 +184,43 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.thread_messages WHERE thread = ${thread} ${below} ORDER BY n DESC LIMIT ${limit}`
       return rows.map(messageOf).reverse()
+    },
+
+    async act(thread, a) {
+      await tx`
+        INSERT INTO factory.thread_acts AS held (thread, act, target, message, wrong, detail, at)
+        VALUES (${thread}, ${a.act}, ${a.target}, ${a.message}, ${a.wrong}, ${a.detail}::jsonb, ${a.at})
+        ON CONFLICT ON CONSTRAINT thread_acts_once DO UPDATE SET wrong = EXCLUDED.wrong, told_at = NULL
+        WHERE EXCLUDED.wrong IS NOT NULL AND EXCLUDED.wrong IS DISTINCT FROM held.wrong`
+    },
+
+    async acts(thread) {
+      // a plan's state is the fold of its events, which the use case reads
+      const rows: unknown[] = await tx`
+        SELECT a.act, a.target, a.message, a.detail, a.at,
+          COALESCE(i.title, p.title, r.title) AS title,
+          i.state
+        FROM factory.thread_acts a
+        LEFT JOIN factory.issues i ON i.id = a.target
+        LEFT JOIN factory.plans p ON p.id = split_part(a.target, '@', 1)
+        LEFT JOIN factory.artifacts r ON r.id = a.target
+        WHERE a.thread = ${thread} ORDER BY a.at, a.id`
+      return rows.map(actOf)
+    },
+
+    async tellWrong(thread, at) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.thread_acts SET told_at = ${at}
+        WHERE thread = ${thread} AND wrong IS NOT NULL AND told_at IS NULL RETURNING wrong`
+      const numbers = rows.map((row) => z.object({ wrong: z.coerce.number().int() }).parse(row).wrong)
+      return [...new Set(numbers)].toSorted((a, b) => a - b)
+    },
+
+    async holdPlan({ thread, project, plan, at }) {
+      await tx`
+        INSERT INTO factory.thread_plans (thread, project, plan, since)
+        VALUES (${thread}, ${project}, ${plan}, ${at})
+        ON CONFLICT (project, plan) WHERE until IS NULL DO NOTHING`
     },
   }
 }

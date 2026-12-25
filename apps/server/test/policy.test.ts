@@ -391,11 +391,12 @@ describe('the policy table', () => {
     expect(allowed('POST', '/v1/artifacts/:id/annotations')).toEqual(['owner'])
   })
 
-  test('the thread caller reads what a member reads and writes its take and say alone', () => {
+  test('the thread caller reads what a member reads and writes its take, say and landing alone', () => {
     const rows = POLICY.filter((rule) => rule.callers !== 'public' && rule.callers.includes('thread'))
     expect(rows.filter((rule) => rule.method !== 'GET').map((rule) => rule.route)).toEqual([
       '/v1/threads/:thread/take',
       '/v1/threads/:thread/say',
+      '/v1/threads/:thread/landed',
     ])
     const members = POLICY.filter((rule) => rule.callers !== 'public' && rule.callers.includes('member'))
     expect(rows.filter((rule) => rule.method === 'GET').map((rule) => rule.route)).toEqual(

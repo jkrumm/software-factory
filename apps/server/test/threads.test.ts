@@ -10,11 +10,13 @@ import {
   ThreadView,
 } from '@software-factory/contract'
 import { defaultProject } from '@software-factory/contract/project'
+import { Elysia } from 'elysia'
 import type { TestCluster } from '@software-factory/tests/pg'
 import type { SpoolLine } from '@software-factory/contract/spool'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
 import { createApp } from '../src/api/app.ts'
 import { threadHooks } from '../src/app/thread-hooks.ts'
+import { threadActs } from '../src/api/thread-acts.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
 import { productSlug, sendBackText } from '../src/domains/threads/thread.ts'
@@ -280,7 +282,7 @@ describe('the messages of a chat', () => {
     expect(first).toMatchObject({ author: 'host', kind: 'message', state: 'received', plan: 'talk', text: 'hello' })
     const again = await stored(chat, { id: 'a', text: 'hello again' })
     expect(again).toEqual(first)
-    expect(await later()).toEqual([first])
+    expect(await later()).toEqual([{ ...first, acts: [] }])
   })
 
   test('a body that names an author is refused', async () => {
@@ -614,5 +616,133 @@ describe("the hooks of a chat's agent", () => {
       walled_at: null,
       context_at: null,
     })
+  })
+})
+
+describe('what the agent did', () => {
+  let chat: number
+  let token: string
+  let asked: number
+  beforeEach(async () => {
+    chat = (await begun({ id: 'first', product: 'planning-poker' })).thread
+    token = threadToken(TOKENS.owner, chat)
+    const sent = await chats.send(chat, { id: 'yes', text: 'yes, do that', author: 'owner' })
+    asked = sent.ok ? sent.value.n : 0
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version, title) VALUES ('issue_1', 'poker', 'queued', 1, 'Faster votes')`
+  })
+
+  /** the hook over routes that only answer: no write but take, say and landed is the agent's yet (tk-thread-rights) */
+  const writes = () =>
+    new Elysia()
+      .use(
+        threadActs({
+          tokens: TOKENS,
+          threads: chats,
+          operations: new Map([
+            ['POST /issues', 'issue.new'],
+            ['POST /issues/:id/cancel', 'issue.cancel'],
+          ]),
+          log: (line) => logged.push(line),
+        }),
+      )
+      .post('/issues', ({ body }) => Response.json({ issue: (body as { issue: string }).issue }))
+      .post('/issues/:id/cancel', () => Response.json({ ok: true }))
+      .post('/issues/:id/pause', ({ status }) => status(409, { error: 'closed' }))
+  const write = (path: string, body: object = {}, message?: number) =>
+    writes().handle(
+      new Request(`http://localhost${path}`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          ...(message === undefined ? {} : { 'x-factory-filer': `message=${message}` }),
+        },
+        body: JSON.stringify(body),
+      }),
+    )
+  const thread = (path: string, body: unknown) =>
+    app.handle(
+      new Request(`http://localhost/v1/threads/${chat}${path}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    )
+  const take = async () => ThreadTakeView.parse(await (await thread('/take', {})).json())
+  const under = async (n: number) => (await read(chat)).messages.find((m) => m.n === n)?.acts
+  const rows = async () => (await db.sql`SELECT act, target, message FROM factory.thread_acts ORDER BY id`) as unknown[]
+
+  test('an act with his message stands under it, one without under own, each with title and state', async () => {
+    expect((await write('/issues/1/cancel', {}, asked)).status).toBe(200)
+    await write('/issues', { issue: 'issue_1' })
+    const seen = { target: 'issue_1', title: 'Faster votes', state: 'queued' }
+    expect(await under(asked)).toMatchObject([{ act: 'issue.cancel', ...seen }])
+    expect((await read(chat)).own).toMatchObject([{ act: 'issue.new', ...seen }])
+    expect(logged.filter((line) => line.includes('act'))).toEqual([])
+  })
+
+  test('the same call twice is one row, and a refused call stores none', async () => {
+    await write('/issues/1/cancel', {}, asked)
+    await write('/issues/1/cancel', {}, asked)
+    await write('/issues/1/cancel')
+    await write('/issues/1/cancel')
+    expect(await rows()).toHaveLength(2)
+    const refused = await app.handle(
+      new Request('http://localhost/issues', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: '{}',
+      }),
+    )
+    expect(refused.status).toBe(403)
+    expect((await write('/issues/1/pause')).status).toBe(409)
+    expect(await rows()).toHaveLength(2)
+  })
+
+  test('a number that is no message of his here is stored as none and told at the next take, once', async () => {
+    const host = (await stored(chat, { id: 'h', text: 'from the host' })).n
+    const other = (await begun({ id: 'other', product: 'iris' })).thread
+    const theirs = await chats.send(other, { id: 'x', text: 'x', author: 'owner' })
+    const foreignN = theirs.ok ? theirs.value.n : 0
+    await write('/issues', { issue: 'issue_1' }, host)
+    await write('/issues/1/cancel', {}, foreignN)
+    await write('/issues/2/cancel', {}, 999_999)
+    expect((await rows()).map((row) => (row as { message: unknown }).message)).toEqual([null, null, null])
+    const first = await take()
+    expect(first.wrong).toEqual([host, foreignN, 999_999].toSorted((a, b) => a - b))
+    expect(threadTakeText(first, 't')).toContain(`has the number ${first.wrong.join(', ')}`)
+    expect((await take()).wrong).toEqual([])
+  })
+
+  test('a landing told twice for one commit is one act, the plan is the chat’s, and no one else tells one', async () => {
+    const landing = { plan: 'poker/talk', commit: 'a'.repeat(40), added: 3, changed: 1, dropped: 0, message: asked }
+    expect(await (await thread('/landed', landing)).json()).toEqual({ stored: true })
+    expect(await (await thread('/landed', landing)).json()).toEqual({ stored: false })
+    expect(await under(asked)).toMatchObject([
+      { act: 'plan.landed', target: `poker/talk@${'a'.repeat(40)}`, detail: { added: 3, dollars: null } },
+    ])
+    // the state is the slate's: a plan no sync has read has none, a synced one is the fold of its events
+    expect((await under(asked))?.[0]?.state).toBeNull()
+    await db.sql`INSERT INTO factory.plans (id, project, plan, title, blob, commit, synced_at) VALUES ('poker/talk', 'poker', 'talk', 'Talk', 'b', 'c', ${T0})`
+    expect((await under(asked))?.[0]).toMatchObject({ title: 'Talk', state: 'active' })
+    await db.sql`INSERT INTO factory.plan_events (plan_id, kind, actor, at) VALUES ('poker/talk', 'paused', 'owner', ${T0})`
+    expect((await under(asked))?.[0]?.state).toBe('paused')
+    expect(await db.sql`SELECT thread, project, plan FROM factory.thread_plans`).toEqual([
+      { thread: chat, project: 'poker', plan: 'talk' },
+    ])
+    for (const who of ['owner', 'orchestrator', 'agent'] as const) {
+      expect((await call(who, `/${chat}/landed`, landing)).status).toBe(403)
+    }
+  })
+
+  test('the 21st filing makes one notice, and is filed', async () => {
+    for (let i = 2; i <= 21; i++) await write('/issues', { issue: `issue_${i}` })
+    const notices = async () => (await read(chat)).messages.filter((m) => m.author === 'factory')
+    expect(await notices()).toEqual([])
+    expect((await write('/issues', { issue: 'issue_22' })).status).toBe(200)
+    await write('/issues', { issue: 'issue_23' })
+    expect(await notices()).toMatchObject([{ kind: 'news' }])
+    expect((await notices())[0]?.text).toStartWith('21 Issues and plan rows')
+    expect(await rows()).toHaveLength(22)
   })
 })

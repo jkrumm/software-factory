@@ -17,6 +17,13 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory thread say --kind question --to 7',
     index: ['thread'],
   },
+  'thread landed': {
+    task: 'steer',
+    line: 'tell the chat a plan you landed',
+    example:
+      'factory thread landed 12 --plan poker/talk --commit 0123456789abcdef0123456789abcdef01234567 --added 4 --changed 0 --dropped 0',
+    index: ['thread'],
+  },
   'accounts status': {
     task: 'read',
     line: 'accounts, limits and running leads',

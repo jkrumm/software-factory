@@ -98,6 +98,22 @@ export const ThreadMessageView = z
   .meta({ id: 'ThreadMessageView' })
 export type ThreadMessageView = z.infer<typeof ThreadMessageView>
 
+/** One thing the agent of a chat did; its target's title and state are read now, null where it has none. */
+export const ThreadActView = z
+  .object({
+    /** the operation id (`issue.cancel`), or `plan.landed` */
+    act: z.string(),
+    /** what it acted on: an Issue, a plan at a commit, an artifact; empty when the act names nothing */
+    target: z.string(),
+    title: z.string().nullable(),
+    state: z.string().nullable(),
+    /** of a landing: the plan, the commit, the rows added, changed and dropped, the dollars */
+    detail: z.record(z.string(), z.unknown()),
+    at: Iso,
+  })
+  .meta({ id: 'ThreadActView' })
+export type ThreadActView = z.infer<typeof ThreadActView>
+
 export const ThreadQuery = z.object({
   /** only messages whose n is below this one */
   before: z.coerce.number().int().min(1).optional(),
@@ -106,7 +122,14 @@ export const ThreadQuery = z.object({
 
 /** A chat with a page of its messages, oldest first; `more` says older messages exist (`before` the first n). */
 export const ThreadView = z
-  .object({ ...chatShape, messages: z.array(ThreadMessageView), more: z.boolean() })
+  .object({
+    ...chatShape,
+    /** each with what it led to */
+    messages: z.array(ThreadMessageView.extend({ acts: z.array(ThreadActView) })),
+    /** what the agent did on its own idea, in the time of these messages */
+    own: z.array(ThreadActView),
+    more: z.boolean(),
+  })
   .meta({ id: 'ThreadView' })
 export type ThreadView = z.infer<typeof ThreadView>
 
@@ -119,9 +142,37 @@ export type ThreadTakenView = z.infer<typeof ThreadTakenView>
 
 /** What one take hands out, oldest first; `left` numbers the unanswered messages that did not fit. */
 export const ThreadTakeView = z
-  .object({ thread: z.number().int(), messages: z.array(ThreadTakenView), left: z.array(z.number().int()) })
+  .object({
+    thread: z.number().int(),
+    messages: z.array(ThreadTakenView),
+    left: z.array(z.number().int()),
+    /** numbers the agent gave with an act that are no message of the owner here, each told once */
+    wrong: z.array(z.number().int()).default([]),
+  })
   .meta({ id: 'ThreadTakeView' })
 export type ThreadTakeView = z.infer<typeof ThreadTakeView>
+
+/** A plan the agent of a chat agreed there and landed. */
+export const ThreadLandedBody = z
+  .strictObject({
+    /** `<project>/<plan>` */
+    plan: Name.regex(/^[^/\s@]+\/[^/\s@]+$/, 'is <project>/<plan>'),
+    /** the commit that landed it, 40 hex digits */
+    commit: z.string().regex(/^[0-9a-f]{40}$/, 'is a full commit sha'),
+    /** rows added, changed and dropped */
+    added: z.number().int().min(0).max(1000),
+    changed: z.number().int().min(0).max(1000),
+    dropped: z.number().int().min(0).max(1000),
+    /** what the rows are expected to cost; null or left out: no price */
+    dollars: z.number().min(0).nullable().optional(),
+    /** the owner's message it follows; null or left out: the agent's own idea */
+    message: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).nullable().optional(),
+  })
+  .meta({ id: 'ThreadLandedBody' })
+export type ThreadLandedBody = z.infer<typeof ThreadLandedBody>
+
+/** `stored` is false when this commit of the plan was told before. */
+export const ThreadLandedView = z.object({ stored: z.boolean() }).meta({ id: 'ThreadLandedView' })
 
 /** The kinds the agent says on its own. An answer is its closing text, never a say. */
 export const THREAD_SAY_KINDS = ['question', 'news'] as const
@@ -155,7 +206,12 @@ const AUTHOR_WORDS: Readonly<Record<ThreadAuthor, string>> = {
  * take and stands in every such line, so a message that writes a line of its own cannot pose as another author's.
  */
 export function threadTakeText(take: ThreadTakeView, tag: string): string {
-  if (take.messages.length === 0 && take.left.length === 0) return 'nothing open'
+  const wrong = take.wrong.length
+    ? [
+        `no message of the owner in this chat has the number ${take.wrong.join(', ')}: what named it stands as your own idea`,
+      ]
+    : []
+  if (take.messages.length === 0 && take.left.length === 0) return wrong[0] ?? 'nothing open'
   const blocks = take.messages.map((m) => {
     const head = [
       `message ${m.n}`,
@@ -168,5 +224,5 @@ export function threadTakeText(take: ThreadTakeView, tag: string): string {
   const rest = take.left.length
     ? [`not printed, answer these first and take again: messages ${take.left.join(', ')}`]
     : []
-  return [...blocks, ...rest].join('\n')
+  return [...blocks, ...rest, ...wrong].join('\n')
 }

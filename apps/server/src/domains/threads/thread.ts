@@ -166,6 +166,40 @@ export interface ThreadHeard {
   context: boolean
 }
 
+/** One thing the agent of a chat did. */
+export interface ThreadAct {
+  act: string
+  target: string
+  /** the owner's message it follows; null: its own idea */
+  message: number | null
+  detail: Record<string, unknown>
+  at: Date
+}
+
+/** An act with its target's title and state as they are now. */
+export type ReadThreadAct = ThreadAct & { title: string | null; state: string | null }
+
+export const LANDED_ACT = 'plan.landed'
+const FILING_ACTS: ReadonlySet<string> = new Set(['issue.new', 'issue.refile'])
+
+/** How many Issues and plan rows an act brought in: an Issue filed is one, a landing its added rows. */
+export const filedBy = (act: Pick<ThreadAct, 'act' | 'detail'>): number => {
+  if (act.act === LANDED_ACT) return typeof act.detail.added === 'number' ? act.detail.added : 0
+  return FILING_ACTS.has(act.act) ? 1 : 0
+}
+
+/** A day's Issues and plan rows are worth a word past this many and past twice the busiest day before. */
+const PACE_FLOOR = 20
+export const PACE_DAYS = 14
+
+export const paceWords = (today: number, busiest: number): string | null =>
+  today > PACE_FLOOR && today > 2 * busiest
+    ? `${today} Issues and plan rows from this chat today; its busiest day of the last ${PACE_DAYS} had ${busiest}. Nothing is limited.`
+    : null
+
+/** The id of a chat's pace notice: one a day. */
+export const paceId = (thread: number, day: string): Key => `${OWN_IDS}pace:${thread}:${day}` as Key
+
 export interface NewThreadMessage {
   id: string
   thread: number
@@ -205,4 +239,12 @@ export interface ThreadStore {
   taken(ns: readonly number[], at: Date): Promise<void>
   /** the newest `limit` messages below `before`, oldest first */
   page(thread: number, input: { before?: number; limit: number }): Promise<ThreadMessage[]>
+  /** stores the act; the same act, target and message again is the same row. `wrong` is a number that names no message */
+  act(thread: number, act: ThreadAct & { wrong: number | null }): Promise<void>
+  /** the chat's acts, oldest first */
+  acts(thread: number): Promise<ReadThreadAct[]>
+  /** the wrong numbers no take has told yet, marked as told */
+  tellWrong(thread: number, at: Date): Promise<number[]>
+  /** the chat holds the plan from now, unless a chat already does */
+  holdPlan(input: { thread: number; project: string; plan: string; at: Date }): Promise<void>
 }

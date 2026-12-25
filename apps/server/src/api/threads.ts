@@ -1,5 +1,7 @@
 import {
   ErrorBody,
+  ThreadLandedBody,
+  ThreadLandedView,
   ThreadMessageView,
   ThreadNewBody,
   ThreadNumber,
@@ -66,8 +68,16 @@ const chat = (thread: Thread) => ({
   madeAt: thread.madeAt.toISOString(),
   endedAt: thread.endedAt?.toISOString() ?? null,
 })
-const page = ({ thread, messages, more }: ThreadPage): Response =>
-  Response.json(ThreadView.parse({ ...chat(thread), messages: messages.map(view), more }))
+const actView = (act: ThreadPage['own'][number]) => ({ ...act, at: act.at.toISOString() })
+const page = ({ thread, messages, own, more }: ThreadPage): Response =>
+  Response.json(
+    ThreadView.parse({
+      ...chat(thread),
+      messages: messages.map((m) => ({ ...view(m), acts: m.acts.map(actView) })),
+      own: own.map(actView),
+      more,
+    }),
+  )
 
 const ByNumber = z.object({ thread: ThreadNumber })
 
@@ -159,12 +169,13 @@ export const threadRoutes = (threads: Threads | undefined) =>
         if (!threads) return unwired()
         const done = await threads.take(params.thread)
         if (!done.ok) return refused(done.error)
-        const { messages, left } = done.value
+        const { messages, left, wrong } = done.value
         return Response.json(
           ThreadTakeView.parse({
             thread: params.thread,
             messages: messages.map((m) => ({ ...view(m), again: m.again })),
             left,
+            wrong,
           }),
         )
       },
@@ -174,6 +185,28 @@ export const threadRoutes = (threads: Threads | undefined) =>
         detail: {
           operationId: 'thread.take',
           summary: "take the unanswered messages of a chat, oldest first: the agent's receipt",
+        },
+      },
+    )
+    .post(
+      '/threads/:thread/landed',
+      async ({ params, body, request }) => {
+        const refusal =
+          callerOf(request) === 'thread'
+            ? foreign(request, params.thread)
+            : failure(403, "a landing is the chat's agent's own to tell", 'forbidden')
+        if (refusal) return refusal
+        if (!threads) return unwired()
+        const done = await threads.landed(params.thread, body)
+        return done.ok ? Response.json(ThreadLandedView.parse(done.value)) : refused(done.error)
+      },
+      {
+        params: ByNumber,
+        body: ThreadLandedBody,
+        response: { 200: ThreadLandedView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.landed',
+          summary: 'tell the chat a plan its agent landed; the same commit again is the same act',
         },
       },
     )

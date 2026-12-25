@@ -4,6 +4,8 @@ prio: 62
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-caller
+issue: 11535
+outcome: done
 facts:
   why: |-
     The agent may act on his message and on its own. In the replay of 23 December both agents took a yes for more than he had said. Nothing refuses that any more, so he has to see at each answer what it set going, and what nobody asked for.

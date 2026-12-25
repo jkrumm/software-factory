@@ -529,6 +529,8 @@ function callerHeaders(io: Io): Record<string, string> {
   const value = filerHeader({
     session: io.env.CLAUDE_CODE_SESSION_ID || io.env.FACTORY_SESSION,
     folder: cwd && cwd !== io.env.HOME ? basename(cwd) : undefined,
+    // the owner's message the agent of a chat acts on; what is no whole number is dropped
+    message: io.env.FACTORY_MESSAGE ? Number(io.env.FACTORY_MESSAGE) : undefined,
   })
   return value ? { [FILER_HEADER]: value } : {}
 }

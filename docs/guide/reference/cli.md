@@ -371,6 +371,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
+| `factory thread landed <thread>` | tell the chat a plan its agent landed; the same commit again is the same act |
 | `factory thread list` | every chat with its title and products, the open ones first |
 | `factory thread new` | begin a chat with its first message; the same --id again answers the same chat |
 | `factory thread say <thread>` | say a question or news in a chat; a question with --to closes that message |

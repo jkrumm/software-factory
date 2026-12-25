@@ -277,6 +277,8 @@ describe('runOperation', () => {
     expect(await send('POST', { HOME: '/home/someone' }, '/home/someone')).toBeNull()
     expect(await send('POST', {})).toBeNull()
     expect(await send('GET', claude, '/src/my-repo')).toBeNull()
+    expect(await send('POST', { FACTORY_MESSAGE: '12' })).toEqual({ message: '12' })
+    expect(await send('POST', { FACTORY_MESSAGE: 'the last one' })).toBeNull()
   })
 
   test('the ship, a loop pass and a project sync wait past the transport default; the rest keep it', () => {
