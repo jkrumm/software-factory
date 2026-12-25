@@ -1,6 +1,8 @@
 title: "Refusals and guides send agents to plan folders and short answers, and a partial recovery costs no turn"
 kind: chore
 prio: 10
+issue: 10776
+outcome: done
 facts:
   why: |-
     The filing guide, a refusal hint and the Replan playbook still say to write rows into docs/plan.yaml. All 16 such files are empty; plans are folders, and a leftover row becomes a plan error once ch-contract-code lands. After a compaction a lead is told to run factory issue show without a format: 114 KB of JSON for an alert Issue against about 1 KB plain. And when one of several alerts of an Issue recovers, the lead gets a typed note that asks for nothing: 20 turns in one lead from 20 to 24 December.
