@@ -9,10 +9,10 @@ import { type SampleSet, setFits } from './limit-hour.ts'
 
 const MINUTE_MS = 60_000
 /** Another kind takes over when it fits in two looks this far apart. */
-export const TAKEOVER_MS = 5 * MINUTE_MS
+const TAKEOVER_MS = 5 * MINUTE_MS
 /** A held merge window is the limit with this many lands in line, or with the oldest there this long. */
-export const MERGE_LINE_LANDS = 3
-export const MERGE_LINE_WAIT_MS = 15 * MINUTE_MS
+const MERGE_LINE_LANDS = 3
+const MERGE_LINE_WAIT_MS = 15 * MINUTE_MS
 /** The sets that find the memory held: the hour's 3 of its 12, over a window half as long. */
 const MEMORY_SETS = 2
 /** The stretches are kept this long. */

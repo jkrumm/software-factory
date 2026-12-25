@@ -3,7 +3,7 @@ import * as z from 'zod'
 
 const Places = z.object({ places: z.number().int(), ruled: z.boolean() }).nullable()
 
-export const Figures = z.object({
+const Figures = z.object({
   proof: z.array(z.object({ words: z.string(), value: z.number(), unit: z.string().nullable() })),
   places: Places,
   second: z.object({ project: z.string().nullable(), places: Places }).nullable(),
