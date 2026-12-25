@@ -1691,7 +1691,9 @@ async function raiseChecked(
           issue.repo,
           deps.clock.now(),
         )
-    const same = exact ?? like.open
+    let same = exact ?? like.open
+    // the Errand before the Issue, the order of every close; one closed since it was read is no match any more
+    if (same && same.issueId !== input.issueId && (await errands.lockErrand(same.id))?.doneAt) same = null
     if (same) {
       if (same.issueId === input.issueId)
         return ok<ErrandWritten>({ result: 'replayed', errand: same, issue: moveOf(issue) })
@@ -2029,7 +2031,8 @@ function closeErrand(
   const { outcome } = input
   const by = input.by ?? 'owner'
   return deps.uow.run(async ({ work, checkpoints, errands }) => {
-    const errand = await errands.errand(input.errandId)
+    // the Errand first, then the Issue (as `endRequest`): a second close waits here and then finds it done
+    const errand = await errands.lockErrand(input.errandId)
     if (!errand) return err(notFound('Errand', input.errandId))
     const issue = errand.issueId ? await issueOf(work, errand.issueId) : null
     if (errand.issueId && !issue) return err({ kind: 'unknown_issue', issueId: errand.issueId })

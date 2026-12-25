@@ -129,13 +129,16 @@ export async function checkWatches(deps: WatchDeps): Promise<Result<WatchPass, P
   if (now < deps.checksFrom || deps.signal.aborted) return ok(pass)
   const open = await deps.uow.run(async ({ quality }) => ok(await quality.openWatches(now)))
   if (!open.ok) return open
+  // one watch that cannot be prepared (its repo moved) holds no other back: the first error is the pass's, at the end
+  let failed: PortError | undefined
   for (const watch of open.value) {
+    if (deps.signal.aborted) break
     if (nextCheckAt(watch, watch.ran, deps.timing) > now) continue
     const checked = await checkOne(deps, watch, pass)
-    if (!checked.ok) return checked
-    passMoved()
+    if (checked.ok) passMoved()
+    else failed ??= checked.error
   }
-  return ok(pass)
+  return failed ? err(failed) : ok(pass)
 }
 
 /** Whether the Issue is still in the watch this record opened: not cancelled, not on another ship. */

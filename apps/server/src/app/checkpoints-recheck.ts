@@ -1,6 +1,7 @@
 import type { ErrandScreenRequest } from '@software-factory/contract'
 import type { DecisionId } from '../domains/checkpoints/decision.ts'
 import { checkErrandScreen, type ErrandId, errandScreenFields } from '../domains/errands/errand.ts'
+import { closedNote } from '../domains/errands/request.ts'
 import { type DecisionRecord, statusOf } from '../domains/checkpoints/ports.ts'
 import { type ErrandRecord } from '../domains/errands/ports.ts'
 import {
@@ -99,7 +100,11 @@ async function lookErrand(deps: CheckpointLoopDeps, seen: Seen, errand: ErrandRe
     const ended = await endJoined(stores, deps, errand, { turnedAway: `${reason}: raise it again if it still applies` })
     if (!ended.ok)
       throw new Error(`errand ${errand.id} could not end its joined Issues: ${JSON.stringify(ended.error)}`)
-    await stores.errands.finishErrand(errand.id, at, reason)
+    // closed without him: the default of `finishErrand` would record it as his done
+    await stores.errands.finishErrand(errand.id, at, closedNote('not_needed', reason), {
+      kind: 'not_needed',
+      by: 'loop',
+    })
     await stores.checkpoints.cancelPages(errand.id, at)
     await record(stores, deps, { ...base, outcome: 'withdrawn', by: 'factory', reason })
     return { action: 'done', outcome: 'withdrawn' }
