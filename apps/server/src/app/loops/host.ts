@@ -26,7 +26,7 @@ import type {
 import type { StepHostSample } from '../../kernel/host-lines.ts'
 import type { LoopStore } from './stores.ts'
 import type { Clock } from '../../kernel/clock.ts'
-import { ok, type PortError, type Result } from '../../kernel/result.ts'
+import { err, ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
@@ -49,6 +49,8 @@ export interface HostPassDeps {
   sizer?: { reader: WorktreeSizer; measuredAt: Map<string, number> }
   /** deletes the shipped pictures nothing keeps, once a day; `sweptAt` is when it last ran, kept between passes. Absent: none */
   pictures?: { sweep: (now: Date) => Promise<Result<number>>; sweptAt: { current: number | null } }
+  /** judges the hours whose limit is due (`app/limit-hours.ts`), and says how many; absent: none is judged */
+  judgeHours?: () => Promise<Result<number, PortError>>
   /** what the capacity layer holds now; an error is nulls in the sample */
   facts: () => Promise<Result<CapacityFacts, PortError>>
   /** what each configured step host gives now; absent: no step hosts */
@@ -271,6 +273,15 @@ async function sweepDue(deps: Pick<HostPassDeps, 'clock' | 'pictures'>): Promise
     : `; shipped pictures not cleaned: ${swept.error.detail}`
 }
 
+/** The hours' limits that are due, outside the pass's transaction: its line, empty while none is. */
+async function judgeDue({ judgeHours }: Pick<HostPassDeps, 'judgeHours'>): Promise<string> {
+  if (!judgeHours) return ''
+  // a read that throws is said in the line too: the host was sampled all the same
+  const judged = await judgeHours().catch((thrown: unknown) => err({ detail: String(thrown) }))
+  if (!judged.ok) return `; hour limits not judged: ${judged.error.detail}`
+  return judged.value > 0 ? `; judged the limit of ${judged.value} hour(s)` : ''
+}
+
 /** The host loop: its cadence, whether a change kicks it, and its limit for one pass. */
 export const HOST_LOOP = declareLoop({
   name: 'host',
@@ -292,7 +303,7 @@ export const hostLoop = (
       const pass = await hostPass(deps)
       if (!pass.ok) return pass
       const moved = await aim()
-      const swept = await sweepDue(deps)
+      const swept = (await sweepDue(deps)) + (await judgeDue(deps))
       return ok(
         moved.ok
           ? `${hostSummary(pass.value)}; ${moved.value}${swept}`

@@ -11,6 +11,7 @@ import {
   UPKEEP_CLASSES,
 } from '@software-factory/contract'
 import type {
+  LimitsView,
   ArtifactList,
   OpenForYouModel,
   ChainModel,
@@ -168,6 +169,27 @@ export function decidedPlain(data: unknown): string {
   return (
     model.hidden > 0 ? [...lines, `(${model.hidden} more not shown: --offset ${model.total - model.hidden})`] : lines
   ).join('\n')
+}
+
+/**
+ * `read limits --format plain`: one line per hour, newest first, `<hour UTC>\t<kind>\t<figure and unit, of threshold>\t
+ * <second kind or ->\t<correction or ->`; an hour the rule has not judged says so in place of the kind.
+ */
+export function limitsPlain(data: unknown): string {
+  const { limits } = data as LimitsView
+  return limits
+    .map((row) => {
+      const figure =
+        row.figure === null ? '-' : `${row.figure}${row.threshold === null ? '' : ` of ${row.threshold}`} ${row.unit}`
+      return [
+        row.hour.slice(0, 13),
+        row.judged ? row.kind : 'not judged yet',
+        figure,
+        row.second ?? '-',
+        row.corrected ? `${row.corrected.kind}: ${row.corrected.why}` : '-',
+      ].join('\t')
+    })
+    .join('\n')
 }
 
 const minutes = (value: number | null): string => (value === null ? '-' : `${value.toFixed(1)}m`)

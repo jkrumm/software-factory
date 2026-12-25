@@ -43,6 +43,11 @@ The cost cap of one call cannot be sent: the CLI reads the packet from stdin onl
 **Changes by hand** (`factory.machine_changes`): an agent or the owner that turns a pace, a limit or a setting records it with `factory change add` and judges it with `factory change judge`.
 `factory read changes` lists these with the loop's findings. Each reads worked, no effect, worse, taken back, waiting or never measured (also after 7 days with no verdict).
 
+**The limit of an hour** (`factory.limit_hours`): what held the factory back, by a fixed rule with no model (`domains/improve/limit-hour.ts`, its marks under `RULE_VERSION`), from
+the hour's `wait_samples`, merge windows and CI job spans. The host loop judges each hour once, 90 minutes after its end, and catches up on missed ones. `factory read limits`
+lists them; `factory limit correct <hour> --kind --why` (UTC) records what a person or an agent says instead, beside the verdict. The CI cap in the rule is 40 jobs until
+it is a setting (Issue 11422). Nothing acts on a limit.
+
 **A binding cap** (NL57; `read/retro-settings.ts`): the weekly retro lists every cap below the default that held an Issue queued. Its lead
 writes them under "Owner's settings" in the Report and files no signal that changes `leads:`, a lane's cap, the switch or a priority.
 

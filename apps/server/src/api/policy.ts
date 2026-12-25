@@ -206,6 +206,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/packet/:member', COLLAB),
   // the words of acts and findings, a work repo's too: the read token never sees them
   rule('GET', '/v1/changes', SHARED),
+  // an hour's parts and the why of a correction name projects
+  rule('GET', '/v1/limits', SHARED),
   rule('GET', '/v1/*', READ),
 
   // -- collab: the team's verbs, beside the owner's (a member is recorded as itself) ----------------------------------
@@ -225,6 +227,8 @@ export const POLICY: readonly Rule[] = [
   // the record of what was turned on the machine: a lead writes it too, Hermes does not
   rule('POST', '/v1/changes', CHANGE_WRITERS),
   rule('POST', '/v1/changes/:id/judge', CHANGE_WRITERS),
+  // a correction is a record beside the rule's verdict; nothing acts on it
+  rule('POST', '/v1/limits/:hour/correct', SHARED),
   // the team record: a member logs and answers only as itself, writes a note, and pauses a member (the handler refuses `all`)
   rule('POST', '/v1/team/log', TEAM),
   rule('POST', '/v1/team/refer', TEAM),
