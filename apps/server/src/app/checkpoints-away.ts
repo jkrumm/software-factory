@@ -50,7 +50,7 @@ export async function runSignedErrands(
     )
       continue
     const approved = await approveErrand(deps, { errandId: errand.id, relayedBy: 'away' })
-    // a refusal is a race lost (it closed or began running under the call): nothing to run
+    // a refusal is a race lost (it closed, or another pass or the owner began it under the call): nothing to run
     if (approved.ok) started.push(approved.value)
   }
   return ok(started)

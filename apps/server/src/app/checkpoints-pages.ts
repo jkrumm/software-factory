@@ -9,7 +9,7 @@ import { type AwayLetterSources, planAwayLetter } from './away-letter.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 import { type CheckpointDeps, type CheckpointError } from './checkpoints.ts'
 import { awayEndedAt, awayRecord, runSignedErrands } from './checkpoints-away.ts'
-import { screenErrands, type ErrandScreened } from './checkpoints-errands.ts'
+import { assignNeeds, screenErrands, type ErrandScreened } from './checkpoints-errands.ts'
 import { routeSpecs, type SpecRouted } from './checkpoints-specs.ts'
 import { recheckOpen, type Rechecked } from './checkpoints-recheck.ts'
 import { recheckReviews, type ReviewLooked } from './checkpoints-reviews.ts'
@@ -117,39 +117,64 @@ export interface PassReport {
 }
 
 /** The away reconcile as a pass's first step; once per pass, a no-op with no record. */
-export async function reconcileAwayOf(deps: PageDeps): Promise<Result<null, PortError>> {
+async function reconcileAwayOf(deps: PageDeps): Promise<Result<null, PortError>> {
   if (!deps.away) return ok(null)
   const reconciled = await reconcileAway(deps.away)
   return reconciled.ok ? ok(null) : reconciled
 }
 
-/** Look again at what stayed with the owner, answer what can be answered and screen the Errands, then send the pages that settling planned. One call for the loops' tick and the CLI. */
-export async function runCheckpointPass(
-  deps: CheckpointLoopDeps & PageDeps,
-): Promise<Result<PassReport, CheckpointError | PortError>> {
-  const away = await reconcileAwayOf(deps)
-  if (!away.ok) return away
-  const rechecks = await recheckOpen(deps)
-  if (!rechecks.ok) return rechecks
-  const reviews = await recheckReviews(deps)
-  if (!reviews.ok) return reviews
-  const decisions = await tryAnswerOpen(deps)
-  if (!decisions.ok) return decisions
-  const errands = await screenErrands(deps)
-  if (!errands.ok) return errands
-  const signed = await runSignedErrands(deps)
-  if (!signed.ok) return signed
-  const specs = await routeSpecs(deps)
-  if (!specs.ok) return specs
+type StepError = CheckpointError | PortError
+type Looked = Omit<PassReport, 'pages'>
+
+/** One error for what failed in a pass, null when nothing did: a single failure as it is, several named by their step. */
+function failureOf(failures: readonly { step: string; error: StepError }[]): StepError | null {
+  const [first, ...more] = failures
+  if (!first) return null
+  if (more.length === 0) return first.error
+  return portError('refused', failures.map(({ step, error }) => `${step}: ${JSON.stringify(error)}`).join('; '))
+}
+
+/**
+ * The steps of a pass without the send, the one list the loop's tick and `runCheckpointPass` share. A step that fails or
+ * throws never stops the later ones; what failed is `failure`. The end of a signed command is never waited for.
+ */
+async function lookSteps(deps: CheckpointLoopDeps & PageDeps): Promise<{ looked: Looked; failure: StepError | null }> {
+  const failures: { step: string; error: StepError }[] = []
+  const step = async <T>(name: string, run: () => Promise<Result<T, StepError>>, none: T): Promise<T> => {
+    try {
+      const result = await run()
+      if (result.ok) return result.value
+      failures.push({ step: name, error: result.error })
+    } catch (cause) {
+      failures.push({ step: name, error: portError('refused', `${name} threw: ${String(cause)}`) })
+    }
+    return none
+  }
+  await step('away', () => reconcileAwayOf(deps), null)
+  // The second look first: it owns the reason for anything older than the threshold.
+  const rechecks = await step('rechecks', () => recheckOpen(deps), [])
+  const reviews = await step('reviews', () => recheckReviews(deps), [])
+  const decisions = await step('decisions', () => tryAnswerOpen(deps), [])
+  const errands = await step('errands', () => screenErrands(deps), [])
+  await step('needs', () => assignNeeds(deps), 0)
+  const signed = await step('signed', () => runSignedErrands(deps), [])
+  const specs = await step('specs', () => routeSpecs(deps), [])
+  return {
+    looked: { decisions, errands, signed: signed.map((run) => run.errand.id), specs, rechecks, reviews },
+    failure: failureOf(failures),
+  }
+}
+
+/** The loop's half of a pass: every step but the send, which has a timer of its own, so a slow screen call never holds the owner's line. */
+export async function lookAtCheckpoints(deps: CheckpointLoopDeps & PageDeps): Promise<Result<Looked, StepError>> {
+  const { looked, failure } = await lookSteps(deps)
+  return failure ? err(failure) : ok(looked)
+}
+
+/** The whole pass in one call (`POST /v1/checkpoints/pass`): the loop's steps, then the pages they planned, sent even when a step failed. */
+export async function runCheckpointPass(deps: CheckpointLoopDeps & PageDeps): Promise<Result<PassReport, StepError>> {
+  const { looked, failure } = await lookSteps(deps)
   const pages = await sendDuePages(deps)
-  if (!pages.ok) return pages
-  return ok({
-    decisions: decisions.value,
-    errands: errands.value,
-    signed: signed.value.map((run) => run.errand.id),
-    specs: specs.value,
-    rechecks: rechecks.value,
-    reviews: reviews.value,
-    pages: pages.value,
-  })
+  if (failure) return err(failure)
+  return pages.ok ? ok({ ...looked, pages: pages.value }) : pages
 }

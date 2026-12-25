@@ -365,6 +365,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
         UPDATE factory.errands
         SET approved_at = ${at}, approval_relayed_by = ${relayedBy ?? null}, run_status = 'running', run_at = ${at}, run_head = NULL, run_tail = NULL, run_exit = NULL
         WHERE id = ${id} AND done_at IS NULL AND (run_status IS DISTINCT FROM 'running' OR run_at < ${staleBefore})
+          AND (${relayedBy !== 'away'} OR approved_at IS NULL)
         RETURNING id`
       return rows.length === 1
     },

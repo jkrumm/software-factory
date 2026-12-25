@@ -10,9 +10,11 @@ import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { askDecision, raiseErrand } from '../../src/app/checkpoints.ts'
 import { awayParked, runSignedErrands } from '../../src/app/checkpoints-away.ts'
+import { approveErrand } from '../../src/app/checkpoints-approve.ts'
 import { screenErrands } from '../../src/app/checkpoints-errands.ts'
 import { type CheckpointLoopDeps, tryAnswer, tryAnswerOpen } from '../../src/app/checkpoints-loop.ts'
 import { type PageDeps, runCheckpointPass, sendDuePages } from '../../src/app/checkpoints-pages.ts'
+import { checkpointUses } from '../../src/app/checkpoints-uses.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import type { Away } from '../../src/domains/capacity/away.ts'
 import { awayLookDue, type DecisionForm } from '../../src/domains/checkpoints/decision.ts'
@@ -50,6 +52,8 @@ let deps: CheckpointLoopDeps & PageDeps
 let record: Away | null
 let sent: string[]
 let ran: string[]
+/** what the approved command exits with */
+let exit: number
 
 const awayFrom = (from: Date, days: number, patch: Partial<Away> = {}): Away => ({
   from,
@@ -75,6 +79,7 @@ beforeEach(async () => {
   record = awayFrom(new Date(NOON.getTime() - HOUR), 14)
   sent = []
   ran = []
+  exit = 0
   const uow = postgresUnitOfWork(db.sql, (tx) => ({
     work: postgresWorkStore(tx),
     checkpoints: postgresCheckpointStore(tx),
@@ -90,7 +95,7 @@ beforeEach(async () => {
     commands: {
       run: async (command) => {
         ran.push(command)
-        return { exit: 0, timedOut: false, output: 'released' }
+        return { exit, timedOut: false, output: 'released' }
       },
     },
     agw: fakeAgw({ errandScreen: () => Promise.resolve(ok({ verdict: 'pass', reason: 'a person must approve it' })) }),
@@ -297,6 +302,103 @@ describe('an Errand while he is away', () => {
     await Promise.resolve()
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(ran).toHaveLength(1)
+  })
+})
+
+describe('the loop alone, with no caller of the pass', () => {
+  const raise = async (cmd: string) =>
+    value(
+      await raiseErrand(deps, {
+        issueId: await workingIssue(),
+        attempt: 1,
+        raw: { summary: 'Release it', need: 'hands', tried: 'looked for a route: none', cmd },
+      }),
+    ).errand
+  /** the tick never waits for the command, so the test does: until no run is marked as going */
+  const settled = async () => {
+    for (let i = 0; i < 200; i++) {
+      const [row] =
+        await db.sql`SELECT count(*)::int AS n FROM factory.errands WHERE run_status = 'running' AND done_at IS NULL`
+      if (row?.n === 0) return
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    throw new Error('the approved run did not end')
+  }
+
+  test('a signed command runs once while he is away, not before and not on the next tick; another SHA never', async () => {
+    record = awayFrom(new Date(NOON.getTime() + HOUR), 14, { signed: [RELEASE] })
+    const signed = await raise(RELEASE)
+    const other = await raise(OTHER_RELEASE)
+    const uses = checkpointUses(deps)
+    exit = 1
+    expect(value(await uses.look()).signed).toEqual([])
+    expect(await errandRow(signed.id)).toMatchObject({ approved_at: null, run_status: null })
+
+    clock.advance(2 * HOUR)
+    expect(value(await uses.look()).signed).toEqual([signed.id])
+    await settled()
+    // it failed, so the Errand is still open: only the approval keeps the next tick from it
+    expect(await errandRow(signed.id)).toMatchObject({ done_at: null, run_status: 'failed' })
+    expect(value(await uses.look()).signed).toEqual([])
+    expect(ran).toHaveLength(1)
+    expect(ran[0]).toContain('SHA=78088f16')
+    expect(await errandRow(other.id)).toMatchObject({ approved_at: null, run_status: null })
+  })
+
+  test('a pass whose list was read before the first run is refused; his own Approve runs it again', async () => {
+    record = awayFrom(new Date(NOON.getTime() - HOUR), 14, { signed: [RELEASE] })
+    const errand = await raise(RELEASE)
+    exit = 1
+    value(await checkpointUses(deps).look())
+    await settled()
+
+    const late = await approveErrand(deps, { errandId: errand.id, relayedBy: 'away' })
+    expect(late).toMatchObject({ ok: false, error: { kind: 'machine_refused' } })
+    expect(ran).toHaveLength(1)
+    expect(await errandRow(errand.id)).toMatchObject({ run_status: 'failed', run_attempts: 1 })
+
+    exit = 0
+    await value(await approveErrand(deps, { errandId: errand.id })).done
+    expect(ran).toHaveLength(2)
+    expect(await errandRow(errand.id)).toMatchObject({ closed_kind: 'done', approval_relayed_by: null })
+  })
+
+  test('a failing first step is reported and leaves the later ones running, the Spec step among them', async () => {
+    record = awayFrom(new Date(NOON.getTime() - HOUR), 14, { signed: [RELEASE] })
+    const errand = await raise(RELEASE)
+    let specsAsked = 0
+    const broken: typeof deps = {
+      ...deps,
+      away: {
+        clock,
+        get uow(): never {
+          throw new Error('the away stores are gone')
+        },
+      } as unknown as NonNullable<PageDeps['away']>,
+      uow: {
+        ...deps.uow,
+        run: (work) =>
+          deps.uow.run((stores) =>
+            work({
+              ...stores,
+              checkpoints: {
+                ...stores.checkpoints,
+                undecidedSpecs: (now, limit) => {
+                  specsAsked++
+                  return stores.checkpoints.undecidedSpecs(now, limit)
+                },
+              },
+            }),
+          ),
+      },
+    }
+    const looked = await checkpointUses(broken).look()
+    expect(looked).toMatchObject({ ok: false, error: { kind: 'refused' } })
+    expect(JSON.stringify(looked)).toContain('the away stores are gone')
+    expect(specsAsked).toBe(1)
+    await settled()
+    expect(ran).toHaveLength(1)
+    expect(await errandRow(errand.id)).toMatchObject({ approval_relayed_by: 'away' })
   })
 })
 

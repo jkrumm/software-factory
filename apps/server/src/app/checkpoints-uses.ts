@@ -22,14 +22,10 @@ import {
   showDecision,
   submitArtifact,
 } from './checkpoints.ts'
-import { type PageDeps, reconcileAwayOf, runCheckpointPass, sendDuePages } from './checkpoints-pages.ts'
+import { type PageDeps, lookAtCheckpoints, runCheckpointPass, sendDuePages } from './checkpoints-pages.ts'
 import { approveErrand } from './checkpoints-approve.ts'
 import { checkErrandNow } from './checkpoints-check.ts'
-import { assignNeeds, screenErrands } from './checkpoints-errands.ts'
-import { routeSpecs } from './checkpoints-specs.ts'
-import { recheckOpen } from './checkpoints-recheck.ts'
-import { recheckReviews } from './checkpoints-reviews.ts'
-import { type CheckpointLoopDeps, tryAnswerOpen } from './checkpoints-loop.ts'
+import type { CheckpointLoopDeps } from './checkpoints-loop.ts'
 import { asksPass, NO_ASKS } from './checkpoints-asks.ts'
 import { ok } from '../kernel/result.ts'
 
@@ -61,21 +57,7 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps) {
     pages: (limit: number) => listPages(deps, limit),
     pass: () => runCheckpointPass(deps),
     /** the two halves of a pass, for timers of their own: a slow screen call never holds the owner's line */
-    look: async () => {
-      const away = await reconcileAwayOf(deps)
-      if (!away.ok) return away
-      // The second look first: it owns the reason for anything older than the threshold.
-      const rechecks = await recheckOpen(deps)
-      if (!rechecks.ok) return rechecks
-      const reviews = await recheckReviews(deps)
-      if (!reviews.ok) return reviews
-      const decisions = await tryAnswerOpen(deps)
-      const errands = await screenErrands(deps)
-      await assignNeeds(deps)
-      const specs = await routeSpecs(deps)
-      if (!decisions.ok) return decisions
-      return errands.ok ? specs : errands
-    },
+    look: () => lookAtCheckpoints(deps),
     send: () => sendDuePages(deps),
     /** the asks loop's pass: his phone's questions follow the checkpoints and his answers come in; nothing while Iris is not set */
     asks: async () => (deps.asks ? asksPass({ ...deps, asks: deps.asks }) : ok(NO_ASKS)),
