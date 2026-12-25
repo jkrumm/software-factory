@@ -204,7 +204,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'queue set': {
     task: 'steer',
-    line: 'run, drain or pause a queue; a drain takes an end time and a reason',
+    line: 'run, drain or pause a queue',
     example:
       'factory queue set drain --project software-factory --until 2026-12-08T06:00:00Z --reason "mini maintenance"',
     index: ['owner', 'orchestrator', 'hermes'],
