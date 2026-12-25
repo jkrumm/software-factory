@@ -143,13 +143,22 @@ describe('ghPorts', () => {
       html_url: 'https://ci/60',
       head_sha: HEAD,
       head_commit: { tree_id: 'T' },
-      head_repository: { full_name: 'o/r' },
-      padding: 'x'.repeat(2 * 1024 * 1024),
+      head_repository: { full_name: 'o/r', description: 'dropped by the filter' },
     }
-    writeFileSync(join(dir, 'answer.json'), JSON.stringify({ workflow_runs: [run] }))
-    writeFileSync(join(dir, 'gh'), `#!/bin/sh\ncat '${join(dir, 'answer.json')}'\n`)
+    // a kept field carries the size, so the answer is over 1 MiB with the filter too
+    const runs = Array.from({ length: 100 }, () => ({ ...run, html_url: 'x'.repeat(20_000) }))
+    const answer = join(dir, 'answer.json')
+    writeFileSync(answer, JSON.stringify({ workflow_runs: runs }))
+    // the stub runs the --jq filter it is given, as gh does
+    writeFileSync(
+      join(dir, 'gh'),
+      `#!/bin/sh
+while [ $# -gt 0 ]; do [ "$1" = --jq ] && exec jq -c "$2" '${answer}'; shift; done
+exec cat '${answer}'
+`,
+    )
     chmodSync(join(dir, 'gh'), 0o755)
-    expect(ghPorts({ repo: 'o/r', ref: 'master', runId: 1 }).pullRuns()).toMatchObject([{ id: 60, tree: 'T' }])
+    expect(ghPorts({ repo: 'o/r', ref: 'master', runId: 1 }).pullRuns()?.[99]).toMatchObject({ id: 60, tree: 'T' })
   })
 
   test('a spawn that failed runs the full gate and names the cause', () => {
