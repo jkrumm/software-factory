@@ -10,6 +10,8 @@ import {
   rmSync,
   statSync,
   writeFileSync,
+  lstatSync,
+  symlinkSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -63,6 +65,16 @@ describe('the folder-trust entry', () => {
     expect(statSync(mine()).mode & 0o777).toBe(0o600)
     expect(existsSync(join(home, 'never'))).toBe(false)
     expect(readdirSync(home).filter((name) => name.endsWith('.tmp'))).toEqual([])
+  })
+
+  test('a linked config file stays a link, and its target gets the entry', async () => {
+    const target = join(home, 'elsewhere.json')
+    writeFileSync(target, '{}')
+    rmSync(mine())
+    symlinkSync(target, mine())
+    expect((await prepare()).ok).toBe(true)
+    expect(lstatSync(mine()).isSymbolicLink()).toBe(true)
+    expect(parsed(target).projects[cwd]).toEqual(trusted)
   })
 
   test('a trusted folder writes nothing, dead entries or not', async () => {

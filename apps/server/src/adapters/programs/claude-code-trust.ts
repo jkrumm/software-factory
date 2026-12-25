@@ -60,7 +60,7 @@ async function deadWorktrees(keys: readonly string[], keep: string): Promise<str
 
 /** Sets the entry in one file; a file that does not exist (an account never logged in) is left alone. */
 async function trustIn(
-  path: string,
+  file: string,
   folder: string,
   read: ReadConfig,
   at: { step: Step },
@@ -69,8 +69,11 @@ async function trustIn(
   for (let attempt = 0; attempt <= RETRIES; attempt++) {
     at.step = 'read'
     limit.throwIfAborted()
+    let path: string
     let before: { ctimeNs: bigint; mode: bigint }
     try {
+      // A linked file is written where it lies: a rename onto the link would replace the link.
+      path = await realpath(file)
       before = await stat(path, { bigint: true })
     } catch (error) {
       if (isMissing(error)) return
@@ -104,7 +107,7 @@ async function trustIn(
       await rm(temporary, { force: true })
     }
   }
-  throw new Error(`${path} changed under each of ${RETRIES + 1} reads`)
+  throw new Error(`${file} changed under each of ${RETRIES + 1} reads`)
 }
 
 const within = <T>(work: Promise<T>, limit: AbortSignal): Promise<T> =>
