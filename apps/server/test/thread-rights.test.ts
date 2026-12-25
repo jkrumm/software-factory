@@ -461,6 +461,14 @@ describe('his hands', () => {
     expect((await issueRow(issue))?.state).toBe('working')
   })
 
+  test("a session note to a work repo's lead is refused", async () => {
+    const issue = (await filed('day-job', 'theirs', { owner: true })).issue
+    await started(issue)
+    const lead = `lead-${issue.slice('issue_'.length)}-1`
+    expect((await post(`/v1/sessions/${lead}/note`, { text: 'look again' })).status).toBe(403)
+    expect((await notesOf(issue)).some((note) => note.actor === `thread:${chat}`)).toBe(false)
+  })
+
   test('a session note is fenced, and a signal has an agent’s ceiling', async () => {
     const issue = (await filed('poker', 'mine')).issue
     await started(issue)

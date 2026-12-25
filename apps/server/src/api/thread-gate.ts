@@ -102,7 +102,8 @@ export async function admitWrite(
   const refsOf = WRITES[`${request.method} ${route}`]
   if (!refsOf) return forbidden(`the agent of a chat has no ${request.method} ${route}`)
   const done = await threads.admit(thread, {
-    ...refsOf(fields(params).id, fields(body)),
+    // a route names its target `:id`, the session note `:session`
+    ...refsOf(fields(params).id ?? fields(params).session, fields(body)),
     message: callerFilerOf(request)?.message ?? null,
   })
   if (!done.ok) return refused(done.error)
