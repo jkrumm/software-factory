@@ -5,7 +5,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { RUN_STATUSES, SCREEN_WAITS } from '../../kernel/run.ts'
 import type { ErrandId } from '../../domains/errands/errand.ts'
-import { STEP_URL_SOURCE } from '../../domains/errands/match.ts'
+import { cmdKeyOf, STEP_URL_SOURCE } from '../../domains/errands/match.ts'
 import { NEEDS } from '../../domains/errands/need.ts'
 import { HOSTS, KEYED_SETTLE_MS } from '../../domains/errands/request.ts'
 import type { IssueId } from '../../kernel/ids.ts'
@@ -353,7 +353,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
             OR (cardinality(${urlArray}) > 0 AND command IS NULL AND EXISTS (
                 SELECT 1 FROM regexp_matches(COALESCE(detail, ''), ${STEP_URL_SOURCE}::text, 'g') AS found(m)
                 WHERE regexp_replace((found.m)[1], '[.,;:!?''"]+$', '') = ANY(${urlArray}))))
-          AND ${oneMatter(thing, tx`command = ${command}::text`)}
+          AND ${oneMatter(thing, tx`(command = ${command}::text OR match_key = ${command === null ? null : cmdKeyOf(command)}::text)`)}
           AND ${readableBy(joinerRepo)}
         ORDER BY raised_at, id LIMIT 1`
       return row ? errandOf(row) : null

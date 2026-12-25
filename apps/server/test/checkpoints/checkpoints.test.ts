@@ -3441,7 +3441,7 @@ describe('one matter is one Errand', () => {
       step('device:b', { cmd: 'open -a Shortcuts', ...check }),
     )
     expect(then.result).toBe('applied')
-    const run = await raise(await workingIssue(), step('device:c', { cmd: 'open -a Home' }))
+    const run = await raise(await workingIssue(), step('device:c', { cmd: 'open  -a Home;' }))
     expect(run.result).toBe('joined')
   })
 

@@ -125,6 +125,9 @@ export function aboutKeyOf(about: string | null): string | null {
   return words.length < 2 ? null : words.toSorted().join(' ')
 }
 
+/** The match key of a command: what a person would call the same command has the same one (`normalizeCommand`). */
+export const cmdKeyOf = (command: string): string => `cmd:${digest(normalizeCommand(command))}`
+
 /** A thing as `--thing` names it: `<kind>:<id>`, stored lowercase. */
 const THING_RE = /^[a-z][a-z0-9_-]{0,39}:[a-z0-9._-]{1,120}$/
 const THING_KINDS = ['accessory', 'alert', 'account', 'repo', 'host', 'device', 'credential'] as const
@@ -216,7 +219,7 @@ export function matchKeyOf(input: {
   summary: string
 }): string | null {
   if (input.needKey !== null) return `need:${input.repo}:${input.needKey}`
-  if (input.command !== null) return `cmd:${digest(normalizeCommand(input.command))}`
+  if (input.command !== null) return cmdKeyOf(input.command)
   const ask = normalizeAsk(input.summary)
   return ask === '' ? null : `ask:${input.repo}:${digest(ask)}`
 }
