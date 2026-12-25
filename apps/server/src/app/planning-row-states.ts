@@ -158,11 +158,13 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
   const adopted = plans.flatMap(({ plan }) =>
     plan.rows.flatMap((row) => (row.issue === undefined ? [] : [issueIdOf(row.issue)])),
   )
-  const ids = [...filed.values(), ...adopted]
-  const states = await stores.reads.statesOf(ids)
-  const closedAt = await stores.reads.closedAtOf(ids)
+  const issues = await stores.reads.planIssues(adopted)
+  const states = new Map([...issues].map(([id, { state }]) => [id, state]))
+  const outcomes = new Map(
+    [...issues].flatMap(([id, { outcome }]) => (outcome === null ? [] : [[id, outcome] as const])),
+  )
+  const closedAt = new Map([...issues].flatMap(([id, { closedAt: at }]) => (at === null ? [] : [[id, at] as const])))
   const pruned = new Map(plans.map(({ project, plan }) => [project, prunedOf(project, plan, filed)] as const))
-  const outcomes = await stores.reads.outcomesOf(ids)
   const chunks = chunksOf(await stores.planning.plans())
   const named = new Set(plans.flatMap(({ project, plan }) => plan.rows.map((row) => `${project}:${row.key}`)))
   const filedClosed = [...filed].flatMap(([ref, id]) => (named.has(ref) && states.get(id) === 'closed' ? [id] : []))
@@ -243,6 +245,21 @@ function prunedOf(project: string, plan: { rows: readonly PlanRow[] }, filed: Re
 }
 
 const issueIdOf = (n: number): IssueId => `issue_${n}` as IssueId
+
+/** The Issue each stored row names now (the adopted one, else the one filed for it), by `project:key`: read fresh, no state derived. */
+export async function namedIssues(planning: PlanningStores['planning']): Promise<Map<string, IssueId>> {
+  const plans = await servedPlans(planning)
+  const filed = await planning.filedRows()
+  return new Map(
+    plans.flatMap(({ project, plan }) =>
+      plan.rows.flatMap((row) => {
+        const ref = `${project}:${row.key}`
+        const id = row.issue === undefined ? filed.get(ref) : issueIdOf(row.issue)
+        return id ? [[ref, id] as const] : []
+      }),
+    ),
+  )
+}
 
 /** The Issue of every row of the plans, by `project:key` (null: the row has none yet). */
 export const rowIssues = (views: readonly PlanView[]): Map<string, IssueId | null> =>

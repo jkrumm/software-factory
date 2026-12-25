@@ -57,6 +57,15 @@ const TimerRow = z.object({
   wait: z.object({ since: z.number().int(), until: z.string() }),
 })
 
+const StateRow = z.object({ id: z.string(), state: z.string() })
+
+const PlanIssueRow = z.object({
+  id: z.string(),
+  state: z.string(),
+  outcome: z.string().nullable(),
+  closed_at: z.date().nullable(),
+})
+
 /**
  * What planning reads of the Issues, which the work domain owns. Read-only SQL on the work tables, on the caller's
  * transaction: the Issue row, its `filed` event (the kind), its open `finalize` effect and the wait its last applied
@@ -129,7 +138,7 @@ export function readIssues(tx: SQL): IssueReads {
       const rows: unknown[] = await tx`SELECT id, state FROM factory.issues WHERE id IN ${tx([...ids])}`
       return new Map(
         rows.map((raw) => {
-          const row = z.object({ id: z.string(), state: z.string() }).parse(raw)
+          const row = StateRow.parse(raw)
           return [idOf(row.id), row.state === 'closed' ? ('closed' as const) : ('open' as const)] as const
         }),
       )
@@ -140,7 +149,7 @@ export function readIssues(tx: SQL): IssueReads {
       const rows: unknown[] = await tx`SELECT id, state FROM factory.issues WHERE id IN ${tx([...ids])}`
       return new Map(
         rows.map((raw) => {
-          const row = z.object({ id: z.string(), state: z.string() }).parse(raw)
+          const row = StateRow.parse(raw)
           return [idOf(row.id), row.state] as const
         }),
       )
@@ -148,34 +157,24 @@ export function readIssues(tx: SQL): IssueReads {
 
     filedTextsOf: (ids, titles) => readFiledTexts(tx, ids, titles),
 
-    async outcomesOf(ids) {
-      if (ids.length === 0) return new Map()
+    async planIssues(adopted) {
+      // joined, not a list of every filed Issue's id: the list costs twice as much
       const rows: unknown[] = await tx`
-        SELECT i.id, ${tx.unsafe(PLAN_OUTCOME_SQL)} AS outcome FROM factory.issues i
-        WHERE i.state = 'closed' AND i.outcome IS NOT NULL AND i.id IN ${tx([...ids])}`
+        SELECT i.id, i.state,
+          CASE WHEN i.state = 'closed' THEN ${tx.unsafe(PLAN_OUTCOME_SQL)} END AS outcome,
+          CASE WHEN i.state = 'closed' THEN i.closed_at END AS closed_at
+        FROM (
+          SELECT issue_id AS id FROM factory.planning_filed_rows
+          UNION SELECT unnest(${tx.array([...adopted], 'TEXT')})
+        ) named
+        JOIN factory.issues i ON i.id = named.id`
       return new Map(
         rows.map((raw) => {
-          const row = z.object({ id: z.string(), outcome: z.string() }).parse(raw)
-          return [idOf(row.id), row.outcome] as const
-        }),
-      )
-    },
-
-    async closedAtOf(ids) {
-      if (ids.length === 0) return new Map()
-      const rows: unknown[] = await tx`
-        SELECT i.id, c.at
-        FROM factory.issues i
-        JOIN LATERAL (
-          SELECT x.at FROM factory.issue_events x
-          WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed' AND x.from_state IS DISTINCT FROM 'closed'
-          ORDER BY x.version DESC LIMIT 1
-        ) c ON true
-        WHERE i.state = 'closed' AND i.id IN ${tx([...ids])}`
-      return new Map(
-        rows.map((raw) => {
-          const row = z.object({ id: z.string(), at: z.date() }).parse(raw)
-          return [idOf(row.id), row.at] as const
+          const row = PlanIssueRow.parse(raw)
+          return [
+            idOf(row.id),
+            { state: row.state === 'closed' ? 'closed' : 'open', outcome: row.outcome, closedAt: row.closed_at },
+          ] as const
         }),
       )
     },

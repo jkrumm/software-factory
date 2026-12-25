@@ -36,7 +36,7 @@ import { removeInferredEdge } from './planning-chain.ts'
 import { laterPlansOf } from './plan-later.ts'
 import { checkGates } from './planning-gates.ts'
 import { reconcileGates, writeRowWaits } from './planning-rows.ts'
-import { type PlanView, planViews, rowIssues } from './planning-row-states.ts'
+import { namedIssues, type PlanView, planViews, rowIssues } from './planning-row-states.ts'
 import { resolveSeat } from './seat.ts'
 import { type SyncDeps, type SyncResult, syncProjects } from './planning-sync.ts'
 
@@ -106,15 +106,23 @@ const rowOfFile = (key: string, file: PlanRowFile): PlanRow => ({
 /**
  * Turns the pending edges whose target has an Issue now into stored edges: the pending one is `removed` and the edge to
  * the Issue `added`, with the same kind, days and source. A holding edge that would close a cycle stays pending and is
- * named in the errors. Only an open Issue's edges move; run under the capacity lock, as every writer of an edge.
+ * named in the errors. Only an open Issue's edges move; run under the capacity lock, as every writer of an edge. `views`
+ * are from before the lock, so an edge to a row whose Issue is another one by now stays pending for the next pass.
  */
-async function resolvePendingEdges(stores: PlanningStores, now: Date): Promise<{ resolved: number; errors: string[] }> {
+async function resolvePendingEdges(
+  stores: PlanningStores,
+  now: Date,
+  views: readonly PlanView[],
+): Promise<{ resolved: number; errors: string[] }> {
   const pending = await stores.planning.pendingEdges()
   if (pending.length === 0) return { resolved: 0, errors: [] }
   const open = await stores.reads.statesOf(pending.map((p) => p.issue))
   const live = pending.filter((p) => open.get(p.issue) === 'open')
   if (live.length === 0) return { resolved: 0, errors: [] }
-  const issues = rowIssues(await planViews(stores, now))
+  const issues = rowIssues(views)
+  const current = live.some((p) => issues.get(p.target))
+    ? await namedIssues(stores.planning)
+    : new Map<string, IssueId>()
   const numbered = live.flatMap((p) => {
     const n = /^issue:#([1-9][0-9]*)$/.exec(p.target)?.[1]
     return n === undefined ? [] : [issueId(Number(n))]
@@ -123,7 +131,8 @@ async function resolvePendingEdges(stores: PlanningStores, now: Date): Promise<{
   const targetOf = (edge: PendingEdge): IssueId | null => {
     const n = /^issue:#([1-9][0-9]*)$/.exec(edge.target)?.[1]
     if (n !== undefined) return known.has(issueId(Number(n))) ? issueId(Number(n)) : null
-    return issues.get(edge.target) ?? null
+    const id = issues.get(edge.target) ?? null
+    return id !== null && current.get(edge.target) === id ? id : null
   }
   let resolved = 0
   const errors: string[] = []
@@ -218,25 +227,26 @@ async function fileFor(
  * note naming the changed facts with their new text, keyed by row and content so a replayed pass sends nothing twice.
  * A closed Issue, a row nobody filed (an adopted one) and an unchanged row get nothing.
  */
-async function resendFacts(stores: PlanningStores, deps: PlanningDeps): Promise<Result<number, PortError>> {
-  const views = await planViews(stores, deps.clock.now())
+async function resendFacts(
+  stores: PlanningStores,
+  deps: PlanningDeps,
+  views: readonly PlanView[],
+): Promise<Result<number, PortError>> {
   const filed = await stores.planning.filedRows()
+  const isOpen = (status: PlanView['rows'][number]) =>
+    status.state === 'open' && filed.has(`${status.project}:${status.key}`)
+  // no titles: the notes of an Issue filed under its row's very title are read too
+  const filedTexts = await stores.reads.filedTextsOf(
+    views.flatMap((view) => view.rows.flatMap((s) => (isOpen(s) && s.issue !== null ? [s.issue] : []))),
+  )
   let sent = 0
   for (const view of views) {
     for (const status of view.rows) {
-      if (status.state !== 'open' || status.issue === null || !filed.has(`${status.project}:${status.key}`)) continue
+      if (!isOpen(status) || status.issue === null) continue
       const row = view.written.find((w) => w.row.key === status.key)?.row
-      const history = await stores.work.history(status.issue)
-      if (!row || !history) continue
-      const texts = factsNotesOf(
-        row.key,
-        history.flatMap((record) => {
-          const payload = record.payload as { text?: unknown; planNote?: unknown } | null
-          // a plan commit's amend carries the facts it changed in `planNote`: the Issue holds them already
-          const text = record.kind === 'amended' ? payload?.planNote : record.actor === 'factory' && payload?.text
-          return (record.kind === 'noted' || record.kind === 'amended') && typeof text === 'string' ? [text] : []
-        }),
-      )
+      const held = filedTexts.get(status.issue)
+      if (!row || !held) continue
+      const texts = factsNotesOf(row.key, held.notes)
       if (!texts.some((text) => text.split('\n', 1)[0] === factsHead(row.key))) continue
       const sheet = changedFactsSheet(row, texts)
       if (sheet === null) continue
@@ -576,23 +586,32 @@ export async function planningPass(
   const resumed = await deps.uow.run(async (stores) => ok(await resumeLaterPlans(stores, deps.clock.now())))
   if (!resumed.ok) errors.push(`later plans: ${resumed.error.detail}`)
 
-  const due = await deps.uow.run(async (stores) => ok(dueRows(await planViews(stores, deps.clock.now()))))
-  if (!due.ok) return due
-  errors.push(...due.value.cycles)
+  const derive = () => deps.uow.run(async (stores) => ok(await planViews(stores, deps.clock.now())))
+  const first = await derive()
+  if (!first.ok) return first
+  const due = dueRows(first.value)
+  errors.push(...due.cycles)
 
   const filed: Filed[] = []
-  for (const at of due.value.rows) {
+  for (const at of due.rows) {
     throwIfStopping()
     const result = await deps.uow.run((stores) => fileRow(stores, deps, at))
     if (!result.ok) errors.push(`${at.project}:${at.row}: ${result.error.detail}`)
     else if (result.value) filed.push(result.value)
   }
 
-  const resent = await deps.uow.run((stores) => resendFacts(stores, deps))
-  if (!resent.ok) errors.push(`facts: ${resent.error.detail}`)
+  // filing waits for the capacity lock, and a sync may have changed rows meanwhile: only a pass with nothing due keeps its views
+  const latest = due.rows.length === 0 ? first : await derive()
+  if (!latest.ok) errors.push(`plan rows: ${latest.error.detail}`)
+  const views = latest.ok ? latest.value : null
 
-  const owed = await deps.uow.run((stores) => reconcileGates(stores, deps))
-  if (!owed.ok) errors.push(`gates: ${owed.error.detail}`)
+  if (views) {
+    const resent = await deps.uow.run((stores) => resendFacts(stores, deps, views))
+    if (!resent.ok) errors.push(`facts: ${resent.error.detail}`)
+
+    const owed = await deps.uow.run((stores) => reconcileGates(stores, deps, views))
+    if (!owed.ok) errors.push(`gates: ${owed.error.detail}`)
+  }
 
   const gated = await checkGates(deps)
   if (!gated.ok) errors.push(`gates: ${gated.error.detail}`)
@@ -602,8 +621,7 @@ export async function planningPass(
   const chain = await deps.uow.run(async (stores) => {
     // a `defer` writes its edges under this lock: taken before any edge is touched here, so neither side deadlocks
     await stores.capacity.lock()
-    const pending = await resolvePendingEdges(stores, deps.clock.now())
-    errors.push(...pending.errors)
+    if (views) errors.push(...(await resolvePendingEdges(stores, deps.clock.now(), views)).errors)
     const satisfied = await satisfyEdges(stores, deps)
     if (!satisfied.ok) return satisfied
     await retireAbandonedWaits(stores, deps.clock.now())

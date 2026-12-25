@@ -215,12 +215,36 @@ describe('the write path', () => {
     )
     const outcomes = await db.sql`SELECT id, outcome FROM factory.issues ORDER BY id`
     expect(outcomes.map((row: { outcome: string }) => row.outcome)).toEqual(['cancelled', 'cancelled'])
-    expect(await readIssues(db.sql).outcomesOf([plain, elsewhere])).toEqual(
-      new Map([
-        [plain, 'cancelled'],
-        [elsewhere, 'shipped_elsewhere'],
-      ]),
+    const read = await readIssues(db.sql).planIssues([plain, elsewhere])
+    expect([...read].map(([id, { outcome }]) => [id, outcome]).toSorted()).toEqual([
+      [plain, 'cancelled'],
+      [elsewhere, 'shipped_elsewhere'],
+    ])
+  })
+
+  test('the plan reads a filed and an adopted Issue with state, outcome and closing time; a reopened one is open again', async () => {
+    const [filed, adopted, reopened, unnamed] = [await newIssue(), await newIssue(), await newIssue(), await newIssue()]
+    for (const id of [filed, adopted, reopened, unnamed])
+      value(await record(id, 'cancel', ev('cancelled', { reason: 'not now' }, 'owner')))
+    value(await record(reopened, 'reopen', ev('reopened', { reason: 'needed after all' }, 'owner')))
+    for (const id of [filed, reopened])
+      await db.sql`
+        INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('app', ${id}, ${id}, now())`
+    const closes: { issue_id: string; at: Date }[] = await db.sql`
+      SELECT issue_id, at FROM factory.issue_events WHERE to_state = 'closed' AND result = 'applied'`
+    const closedAt = (id: string) => closes.find((e) => e.issue_id === id)?.at
+    const open = { state: 'open', outcome: null, closedAt: null }
+    const reads = readIssues(db.sql)
+    expect(await reads.planIssues([])).toEqual(
+      new Map<IssueId, unknown>([
+        [filed, { state: 'closed', outcome: 'cancelled', closedAt: closedAt(filed) }],
+        [reopened, open],
+      ]) as never,
     )
+    // an Issue both filed and adopted is read once, an unknown one is absent
+    const all = await reads.planIssues([adopted, filed, 'issue_404' as IssueId])
+    expect([...all.keys()].toSorted()).toEqual([filed, adopted, reopened].toSorted())
+    expect(all.get(adopted)).toEqual({ state: 'closed', outcome: 'cancelled', closedAt: closedAt(adopted) as Date })
   })
 
   test('the tables take every state, wait reason and outcome of the machine', async () => {

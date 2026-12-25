@@ -13,7 +13,7 @@ import { factsChangeHead } from '../kernel/row-facts.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { factsOf, sheetText } from '../kernel/sheet.ts'
 import { amendFromPlan } from './issue-amend.ts'
-import { planViews, rowIssues, servedPlans, splitsOf } from './planning-row-states.ts'
+import { type PlanView, planViews, rowIssues, servedPlans, splitsOf } from './planning-row-states.ts'
 import { recordIn } from './issues.ts'
 import type { PlanningStores } from './planning-deps.ts'
 import { resolveSeat } from './seat.ts'
@@ -256,8 +256,12 @@ async function openIssue(stores: PlanningStores, issue: IssueId | undefined) {
  * `checkpoint: gate` before `edited` carried it is never a change again, so this reads the rows as they stand. Keyed by
  * the commit that stored the gate, as `edited` keys it, so a replayed pass records nothing twice.
  */
-export async function reconcileGates(stores: PlanningStores, deps: SyncDeps): Promise<Result<void, PortError>> {
-  for (const view of await planViews(stores, deps.clock.now())) {
+export async function reconcileGates(
+  stores: PlanningStores,
+  deps: SyncDeps,
+  views: readonly PlanView[],
+): Promise<Result<void, PortError>> {
+  for (const view of views) {
     for (const status of view.rows) {
       const served = view.written.find((w) => w.row.key === status.key)
       if (served?.row.checkpoint !== 'gate' || served.plan === null || served.error !== null) continue

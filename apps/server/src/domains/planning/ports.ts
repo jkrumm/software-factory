@@ -259,6 +259,15 @@ export interface TimerWait {
   until: string
 }
 
+/** An Issue as the state of its plan row is derived from it. */
+export interface PlanIssue {
+  state: 'open' | 'closed'
+  /** how it closed (`done`, `healed`, `dropped`, `cancelled` or `shipped_elsewhere`); null while it is open */
+  outcome: string | null
+  /** when it closed; null while it is open */
+  closedAt: Date | null
+}
+
 /**
  * What planning reads of the Issues, which another domain owns: read-only, implemented under `read/` on the same
  * transaction.
@@ -278,10 +287,8 @@ export interface IssueReads {
   issueStatesOf(ids: readonly IssueId[]): Promise<Map<IssueId, string>>
   /** of these Issues, what each was filed with (`FiledText`); an unknown Issue is absent */
   filedTextsOf(ids: readonly IssueId[], titles?: ReadonlyMap<IssueId, string>): Promise<Map<IssueId, FiledText>>
-  /** of these Issues, how each closed: `done`, `healed`, `dropped` or `cancelled` (an Issue that is not closed is absent) */
-  outcomesOf(ids: readonly IssueId[]): Promise<Map<IssueId, string>>
-  /** of these Issues, when each closed (an Issue that is not closed is absent) */
-  closedAtOf(ids: readonly IssueId[]): Promise<Map<IssueId, Date>>
+  /** every Issue a plan row was filed as, and the `adopted` ones, as the plan reads them (an unknown Issue is absent) */
+  planIssues(adopted: readonly IssueId[]): Promise<Map<IssueId, PlanIssue>>
   /** of these Issues, how each closed, with the reason of the close and its time (an Issue that is not closed is absent) */
   closuresOf(ids: readonly IssueId[]): Promise<Map<IssueId, Closure>>
   /** of these Issues, the repo text each was filed for and whether it is open (an unknown Issue is absent) */
