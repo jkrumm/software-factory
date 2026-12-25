@@ -49,7 +49,7 @@ export const QUEUE_REASON_MEANS: Record<StoredQueueKind, string> = {
   plan_shelved: 'its plan is shelved: stranded and out of every count until `plan resume`',
   plan_later: 'its plan is later: `factory plan promote` ends it',
   unknown_project: 'no project describes its repo',
-  drain: 'the queue or its project is draining; an incident passes a project drain',
+  drain: 'the queue or its project is draining; an incident passes a project drain, only a security fix a pause',
   doctor: "the project's `doctor` is red: this host cannot run it yet",
   boot: 'the host has just started and is not yet read',
   load: 'the host load is over its ceiling',

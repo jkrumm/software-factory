@@ -50,7 +50,8 @@ export async function readGate(
   return ok({
     paused: (repo) => paused.has(repo),
     allows(key, repo, security) {
-      if (paused.has(repo) && !security) return false
+      // nothing but a security finding, and that one whatever the finder's record says: a paused product still gets its fix
+      if (paused.has(repo)) return security === true
       const name = finderOf(input.loop, key)
       if (!mayFile(verdicts.get(name) ?? NEW_FINDER, { repo, key }, claimed.has(name))) return false
       claimed.add(name)

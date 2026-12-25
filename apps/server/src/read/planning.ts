@@ -72,7 +72,7 @@ export function readIssues(tx: SQL): IssueReads {
     },
     async securityFixIssues() {
       const rows: unknown[] = await tx`
-        SELECT issue_id AS id FROM factory.loop_findings WHERE security`
+        SELECT issue_id AS id FROM factory.loop_findings GROUP BY issue_id HAVING bool_and(security)`
       return rows.map((raw) => idOf(z.object({ id: z.string() }).parse(raw).id))
     },
     async open() {

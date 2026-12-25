@@ -207,6 +207,13 @@ async function fileBatch(
 ): Promise<void> {
   const { sections } = input
   if (sections.length === 0) return
+  // A security finding is an Issue of its own: a paused product starts it, and nothing beside it may ride along
+  const secure = sections.filter((section) => section.security)
+  if (secure.length > 0 && secure.length < sections.length) {
+    await fileBatch(deps, gate, { ...input, sections: secure }, added)
+    await fileBatch(deps, gate, { ...input, sections: sections.filter((section) => !section.security) }, added)
+    return
+  }
   // `via`: the project whose probe measured these findings, filed in the project that owns them (`name`, `repoText`)
   const swept: Swept = { repo: input.via ?? input.name, ref: input.ref }
   const title = batchTitle(sections, { repo: input.name, ref: input.ref })
@@ -590,10 +597,21 @@ async function sweepPass(
       ...report,
       findings: resolveOwners({ findings: report.findings, owners: target.owners ?? new Map(), self: target.repoText }),
     }
+    // In a paused product an advisory on an Issue that carries other findings is filed anew, on its own: that Issue stays held
+    const sharedSecurity = new Set(
+      report.findings
+        .filter((finding) => finding.security && gate.paused(target.repoText))
+        .map((finding) => finding.key),
+    )
+    const issues = known.value.filter(
+      (entry) =>
+        !sharedSecurity.has(entry.key) ||
+        !known.value.some((other) => other.issue === entry.issue && other.key !== entry.key),
+    )
     const plan = planLifecycle({
       red: report.findings,
       runs: report.runs,
-      issues: known.value,
+      issues,
       now,
       swept: `${target.name} @ ${checkout.ref.slice(0, 7)}`,
       waived: target.waived,

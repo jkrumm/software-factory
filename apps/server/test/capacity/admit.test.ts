@@ -1371,6 +1371,16 @@ describe('a paused product', () => {
     expect((await pass()).admitted.map((a) => a.issue)).toContain(incident)
   })
 
+  test('an Issue that carries another finding beside the advisory stays held', async () => {
+    const shared = await world.queued({ repo: 'app', title: 'Hygiene: two findings', kind: 'chore' })
+    await advised(shared)
+    await world.db.sql`
+      INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at)
+      VALUES (${shared}, 'hygiene', 'app', 'links', 'links:a.md', ${world.clock.now()})`
+    await pause()
+    expect(reasons(await pass())).toEqual({ [shared]: 'drain' })
+  })
+
   test('the whole queue draining holds the security update too', async () => {
     const security = await world.queued({ repo: 'app', title: 'Hygiene: dependency refresh', kind: 'chore' })
     await advised(security)
