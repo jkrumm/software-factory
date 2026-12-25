@@ -137,9 +137,11 @@ describe('what GET /v1/limit carries', () => {
       const issue = await world.queued({ repo: 'app' })
       const subject = itemSubject({ kind } as ReviewItem, 'memory')
       const opened = findingKeyOf({ loop: 'throughput', class: 'queued_minutes', subject }, 'app')
-      await world.db.sql`
-        INSERT INTO factory.intake_subjects (source, subject, issue_id, filed_at, last_seen)
-        VALUES ('agent:app', ${opened}, ${issue}, ${NOW}, ${NOW})`
+      // an Issue filed before finding keys carries its fingerprint row first
+      for (const stored of [`fingerprint-${issue}`, opened])
+        await world.db.sql`
+          INSERT INTO factory.intake_subjects (source, subject, issue_id, filed_at, last_seen)
+          VALUES ('agent:app', ${stored}, ${issue}, ${NOW}, ${NOW})`
       // the row the loop writes: the plain subject, whatever the item was
       await world.db.sql`
         INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, figure, target, direction, unit, cost_minutes)

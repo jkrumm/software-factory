@@ -40,9 +40,9 @@ export async function readCureFacts(sql: SQL, hours: number): Promise<CureFacts>
     // the plain subject; only the key intake opened their Issue under says what they are (`itemSubject`).
     const found = z.array(z.object({ issue_id: Id, class: z.string(), key: z.string() })).parse(
       await tx`SELECT f.issue_id, f.class, f.key FROM factory.loop_findings f
-        WHERE f.loop = 'throughput' AND coalesce(
-          (SELECT s.subject FROM factory.intake_subjects s WHERE s.issue_id = f.issue_id ORDER BY s.id LIMIT 1), ''
-        ) !~ '^finding:throughput:[^:]*:[^:]*:(revert-ask|mute-finder)%3A'`,
+        WHERE f.loop = 'throughput' AND NOT EXISTS (
+          SELECT 1 FROM factory.intake_subjects s WHERE s.issue_id = f.issue_id
+            AND s.subject ~ '^finding:throughput:[^:]*:[^:]*:(revert-ask|mute-finder)%3A')`,
     )
     const undone = z.array(z.object({ issue_id: Id })).parse(
       await tx`SELECT DISTINCT issue_id FROM factory.machine_changes
