@@ -156,7 +156,7 @@ describe('the product-live pass', () => {
   test('a ref that is not there is not known', async () => {
     await fourShips('app')
     const { rows } = await pass([project('app', { branch: 'gone' })])
-    expect(rows).toMatchObject([{ behind: null }])
+    expect(rows).toMatchObject([{ behind: null, ref: 'origin/gone' }])
     expect(rows[0]?.problem).toContain('branch gone')
   })
 })

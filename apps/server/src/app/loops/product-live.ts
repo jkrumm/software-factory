@@ -57,7 +57,8 @@ export async function productLivePass({ uow, clock, refs }: ProductLiveWiring) {
       )
       if (answer.ok) state = liveByRef(ships, answer.value)
       else {
-        state = unknownLive(answer.error.detail.slice(0, 300))
+        const named = 'branch' in asked ? `origin/${asked.branch}` : asked.tag
+        state = unknownLive(answer.error.detail.slice(0, 300), named)
         problems.push(`${project.name}: ${answer.error.kind}: ${answer.error.detail}`.slice(0, 300))
       }
     }
