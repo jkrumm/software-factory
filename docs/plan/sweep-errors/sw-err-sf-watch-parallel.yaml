@@ -1,0 +1,22 @@
+title: "One slow verify no longer delays the verdict on every other ship"
+kind: bug
+prio: 20
+seat: {tier: opus, effort: medium, why: "Seat: opus because the change makes a serial loop concurrent"}
+after: [sw-sf-one-bad-item]
+paths:
+  - "apps/server/src/app/quality-watch.ts"
+  - "apps/server/src/app/loops/composed.ts"
+  - "apps/server/test/quality"
+facts:
+  why: |-
+    The watch loop judges due ships one after another. On 23 December the first check after a ship came 764 s late at p95 (190 s on the 18th, 323 s on the 24th). From 22 to 24 December 114 first checks were over 300 s late; 76 of them met no hung verify at all, so it is the line itself, not one bad repo.
+  what: |-
+    Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/sf-process.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entry 1. apps/server/src/app/quality-watch.ts:132-137 (each checkOne is awaited: make version, make verify, targets, up to 10 minutes each, adapters/quality/proof.ts:8), app/loops/composed.ts:14, tests in apps/server/test/quality.
+  change: |-
+    Judge due watches side by side, at most two at once, in order within one watched repo: the key is the checkout they share (watchedRepo, today only resolved after the claim). Await every branch before the pass returns, also after an error.
+  acceptance: |-
+    Tests: a verify of repo A that hangs does not hold repo B; two watches of one repo never overlap; a pass ends only when all branches ended. p95 from due to first verdict over a day before and after, without basalt-native-lab, in the ship note (23 December: 753 s). The ship names the host's CPU while two verifies run.
+  decided: |-
+    The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
+  not: |-
+    The 10 minute limit of a verify and what counts as a regression. More than two at once: the mini's CPU is short.

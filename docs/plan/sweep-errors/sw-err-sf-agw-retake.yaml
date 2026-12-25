@@ -1,0 +1,26 @@
+title: "A deploy in the middle of an agw call takes up the running answer instead of losing it"
+kind: bug
+prio: 20
+seat: {tier: opus, effort: medium, why: "Seat: opus because the retake crosses the port, the claim and five loops"}
+after: [sw-sf-loop-errors, sw-sf-old-words]
+paths:
+  - "apps/server/src/adapters/agw/port.ts"
+  - "apps/server/src/kernel/agw.ts"
+  - "apps/server/src/app/case-agw.ts"
+  - "apps/server/src/app/loops/claim.ts"
+  - "apps/server/src/app/loops/throughput.ts"
+  - "apps/server/src/app/checkpoints-errands.ts"
+facts:
+  why: |-
+    After a restart the factory sends an open agw call again with the same key, but it builds the input anew (time, checkout paths, case file), so agw answers 409 "already used for a different input". Two throughput reviews were paid (0.32 and 1.53 USD), finished, and thrown away (20 and 23 December). The desk's hourly recheck meets the same refusal: 16 times in two days, because the case file inside the request had moved.
+  what: |-
+    Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/sf-agw.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entries 0 and 1, and sf-silent-errors.json entry 0.
+    apps/server/src/adapters/agw/port.ts:184-186 (the conflict becomes "gone"), app/loops/claim.ts:25-31, app/loops/throughput.ts:476-510, app/case-agw.ts:140-156, app/checkpoints-errands.ts:443; the promise in kernel/agw.ts:25-29.
+  change: |-
+    A call may say that it is a retake, or that its key holds for a time window. When agw refuses such a call because the input differs, the port reads the run named in the refusal (agw run wait) and uses its answer. The throughput loop files a retaken answer against the figures of its first request: keep what it needs with the claimed call. Any other conflict stays a failure. Correct the promise in kernel/agw.ts.
+  acceptance: |-
+    Tests: a retake with a changed input gives the first run's answer, finished or still running; a conflict without the mark still fails; the desk's second ask in an hour buys no new model run. Query: factory log port.failed with port agw and error kind gone, 21 in 14 days today; loop_calls that failed with "already used for a different input", 2.
+  decided: |-
+    The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
+  not: |-
+    A digest of the input in the key: it would buy a new model run on nearly every desk pass.

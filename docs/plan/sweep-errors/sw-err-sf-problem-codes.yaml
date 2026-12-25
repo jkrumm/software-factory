@@ -1,0 +1,29 @@
+title: "A loop problem names its cause, and a waiting state is no error"
+kind: bug
+prio: 10
+after: [sw-sf-log-noise, sw-host-checkout-reads, sw-sf-digests, sw-err-sf-agw-retake]
+paths:
+  - "apps/server/src/app/loops/runner.ts"
+  - "apps/server/src/compose-loops.ts"
+  - "apps/server/src/app/loops/steward.ts"
+  - "apps/server/src/app/loops/desk.ts"
+  - "apps/server/src/app/loops/errands.ts"
+  - "apps/server/src/app/team-shifts.ts"
+facts:
+  why: |-
+    439 error records in 14 days say only which loop had a problem; the cause stood in a local file. Taken apart: 345 are work repos the token cannot see, asked again after every restart (about 1,700 wasted GitHub requests); 26 say "claim stall" for a note that was only waiting for its next try (all delivered); 20 are git reads that our own deploy ended; 15 are findings for work repos, which were always going to be dropped; 11 are Errands that wait for the MacBook or for a lead.
+  what: |-
+    Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/sf-silent-errors.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entries 1 to 6.
+    apps/server/src/app/loops/runner.ts (createSaid), compose-loops.ts:221-226 and :436, app/loops/steward.ts:1045-1047 and :1140-1155, app/loops/desk.ts:231, app/loops/errands.ts:136-157, app/team-shifts.ts:369, test/otel/telemetry.test.ts:842-854.
+  change: |-
+    - A said problem carries a fixed code beside its level; one record per code. A plain text stays code "other".
+    - Work repos (isWork, domains/planning/signals.ts:39) leave the CI ledger and the throughput packets.
+    - The claim stall is said only when two passes, one retry interval (6 minutes) apart, find the same one.
+    - findMainCheckout asks throwIfStopping() before it reports a failed git read.
+    - Desk, errand and shift states that wait for the owner's machine or a lead are warnings.
+  acceptance: |-
+    One test a point. Query on ClickStack: software-factory error logs "loops.problem", 439 in 14 days today, by code after; the ship names the count of the day after the deploy. No request for the five work repos in a day of github intake.
+  decided: |-
+    The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
+  not: |-
+    Which problems a loop reports. The alert rule (vps repo). The text in the local log.

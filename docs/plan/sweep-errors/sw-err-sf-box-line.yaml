@@ -1,0 +1,22 @@
+title: "A warm step box is not ended by a disk line its host is always above"
+kind: bug
+prio: 30
+after: [dotfiles-private:sw-sec-step-mounts]
+paths:
+  - "apps/server/src/adapters/remote/boxes.ts"
+  - "apps/server/src/domains/capacity/remote.ts"
+  - "apps/server/src/adapters/remote/probe.ts"
+facts:
+  why: |-
+    Six of the 14 boxes that ended on 24 December were ended by the 75 % disk line, not by being idle; one lead's box went twice in 12 minutes. The next step then pays checkout and install again. The VPS stood above 75 % in 49 of 72 hourly readings, and a box is 1 to 3 GiB, under two points of that disk.
+  what: |-
+    Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/sf-remote.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entries 1, 4 and 5. apps/server/src/adapters/remote/boxes.ts:159 uses DISK_TRIM_PCT (75) of domains/capacity/remote.ts:72; adapters/remote/probe.ts:251 and :274; test/remote/boxes.test.ts, docs/operations.md:358-366.
+  change: |-
+    Boxes get a line of their own, 82 %. The trim keeps its 75. In probe.ts both failure lines carry ssh's last output line, and a VPS that does not answer is said once an outage and once when it is back, not once a pass (43 lines with only "exit 255" in 14 days).
+  acceptance: |-
+    Tests: a quiet box at 78 % stays, at 83 % it goes; three failed probes give one line with ssh's words and one when it is back. In the local log "the disk line" ended 6 boxes on 24 December; count again after a day.
+  decided: |-
+    The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
+    82 % is the sweep's figure.
+  not: |-
+    What the trim removes. Why the VPS disk grew: sw-err-vps-disk-rows. The MacBook's own status lines.

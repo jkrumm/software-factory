@@ -10,6 +10,9 @@ facts:
     - Slow answers and step retention stay as local lines and leave the telemetry. The architecture page sends the reader to server spans of 2 s and more.
     - A said problem carries a level: a refused ledger read is a warning, everything else stays an error. It is still said once a start.
     - The uptime poller reports through reportLine with a fixed event name; its line leaves console-sites.allow.
+    - The host collector's ps, top and lsof run with expectedFailure (adapters/planning/process.ts): 79 errors in 14 days, 44 minutes without a process row, nothing else lost.
+    - adapters/intake/github.ts:214: a 5xx, a rate limit and a lost network are warnings with a fixed event, the budget wait is said once a window; other 4xx stay errors. The poller's "stale" and "warming" are warnings, said once a change. adapters/intake/schedule.ts: an overrun at a deploy is a warning.
+    - api/telemetry.ts:53: api.request_refused names the caller.
   acceptance: |-
     - Tests: a slow answer writes no telemetry record and one local line; a refused ledger is a warning, another problem an error.
     - Warnings and errors a day over two days before and after (agw hdx query on the log source); before: about 1,350 warnings and 86 errors.

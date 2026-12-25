@@ -1,0 +1,20 @@
+title: "A lead start that hangs in its preparation says so and leaves no process behind"
+kind: bug
+prio: 10
+after: [agent-workflows:sw-hist-lead-skills, sw-sf-lost-note]
+paths:
+  - "apps/server/src/adapters/programs/claude-code.ts"
+  - "apps/server/src/adapters/hc/terminals.ts"
+facts:
+  why: |-
+    20 lead starts in 14 days (116 since 10 November) lost their first try because the trust script was still running after 10 s. All 20 started 32 to 42 s later. The message says "exited -1", the kill leaves the script's child running, and nobody can tell why it hangs: 1,336 calls took under 4 s, 4 took longer, 20 were cut.
+  what: |-
+    Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/sf-process.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entry 0. apps/server/src/adapters/programs/claude-code.ts:103-112, adapters/hc/terminals.ts:689-692. The script is dotfiles/scripts/claude-pretrust.sh (row sw-err-dot-pretrust writes its step log).
+  change: |-
+    On a timeout say "did not finish in 10 s", and run the script in its own process group, so its child ends with it.
+  acceptance: |-
+    Tests: a script that sleeps gives that message and no process of its group is left. Query: factory.issue_effect_runs of start_lead with "exited -1", 20 in 14 days today.
+  decided: |-
+    The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
+  not: |-
+    A longer limit: if it is a hang, each try would cost more.
