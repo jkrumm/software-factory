@@ -36,9 +36,14 @@ export async function readCureFacts(sql: SQL, hours: number): Promise<CureFacts>
     const said = z
       .array(z.object({ issue_id: Id, limit_kind: z.string(), project: z.string() }))
       .parse(await tx`SELECT issue_id, limit_kind, project FROM factory.limit_cures`)
-    const found = z
-      .array(z.object({ issue_id: Id, class: z.string(), key: z.string() }))
-      .parse(await tx`SELECT issue_id, class, key FROM factory.loop_findings WHERE loop = 'throughput'`)
+    // The review's questions to the owner are filed under the figure they ask about and repair nothing. The ledger keeps
+    // the plain subject; only the key intake opened their Issue under says what they are (`itemSubject`).
+    const found = z.array(z.object({ issue_id: Id, class: z.string(), key: z.string() })).parse(
+      await tx`SELECT f.issue_id, f.class, f.key FROM factory.loop_findings f
+        WHERE f.loop = 'throughput' AND coalesce(
+          (SELECT s.subject FROM factory.intake_subjects s WHERE s.issue_id = f.issue_id ORDER BY s.id LIMIT 1), ''
+        ) !~ '^finding:throughput:[^:]*:[^:]*:(revert-ask|mute-finder)%3A'`,
+    )
     const undone = z.array(z.object({ issue_id: Id })).parse(
       await tx`SELECT DISTINCT issue_id FROM factory.machine_changes
         WHERE kind = 'order' AND by = 'factory' AND verdict = 'taken back' AND issue_id IS NOT NULL`,

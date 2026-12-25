@@ -2,6 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { IssueCureAnswer, LimitNowReply } from '@software-factory/contract'
 import { freeButForCapacity } from '../../src/app/capacity-admit.ts'
 import { sayCure } from '../../src/app/limit-cures.ts'
+import { itemSubject, type ReviewItem } from '../../src/domains/improve/throughput-review.ts'
+import { findingKeyOf } from '../../src/domains/intake/rules.ts'
 import { limitCure, nextCure } from '../../src/app/next-cure.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { queueNext } from '../../src/app/queue-next.ts'
@@ -128,6 +130,29 @@ describe('what GET /v1/limit carries', () => {
     LimitNowReply.shape.cure.parse(reply.cure)
     // a work repo's Issues are not named
     expect(await limitCure(world.db.sql, NOW, () => false)).toEqual({ cure: 'none', others: [] })
+  })
+
+  test('a finding cures by its figure; a question of the review filed under the same figure does not', async () => {
+    const file = async (kind: ReviewItem['kind']): Promise<IssueId> => {
+      const issue = await world.queued({ repo: 'app' })
+      const subject = itemSubject({ kind } as ReviewItem, 'memory')
+      const opened = findingKeyOf({ loop: 'throughput', class: 'queued_minutes', subject }, 'app')
+      await world.db.sql`
+        INSERT INTO factory.intake_subjects (source, subject, issue_id, filed_at, last_seen)
+        VALUES ('agent:app', ${opened}, ${issue}, ${NOW}, ${NOW})`
+      // the row the loop writes: the plain subject, whatever the item was
+      await world.db.sql`
+        INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, figure, target, direction, unit, cost_minutes)
+        VALUES (${issue}, 'throughput', 'app', 'queued_minutes', 'queued_minutes:memory', ${NOW}, 2, 1, 'down', 'min', 60)`
+      return issue
+    }
+    const asked = [await file('revert-ask'), await file('mute-finder')]
+    const repair = await file('file')
+    await limit('memory', 90)
+    const reply = await limitCure(world.db.sql, NOW, () => true)
+    expect(reply.cure).toMatchObject({ issue: repair })
+    expect(reply.others.map((one) => one.issue)).not.toContain(asked[0])
+    expect(await look()).toBe(`cure next: ${repair}`)
   })
 
   test('a shipped one still watched is live since its ship, and newer than one closed days ago', async () => {

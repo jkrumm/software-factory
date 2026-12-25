@@ -51,6 +51,11 @@ describe('which limit has stood long enough', () => {
     expect(standingLimits({ now: NOW, present: null, hours: old })).toEqual([])
   })
 
+  test('one hour of each of two merge lines is no standing limit', () => {
+    const merges = ['a', 'b'].map((project, i) => ({ hour: ago(150 + i * 60), kind: 'merge', project }))
+    expect(standingLimits({ now: NOW, present: null, hours: merges })).toEqual([])
+  })
+
   test('the present one first; a stale look and a limit nothing repairs count for nothing', () => {
     const both = standingLimits({ now: NOW, present: present({ kind: 'processor' }), hours: hours('memory', 'memory') })
     expect(both.map((limit) => limit.kind)).toEqual(['processor', 'memory'])
@@ -93,10 +98,7 @@ test('what a finding cures is read from its figure', () => {
     expect(findingCure(kpi, '*')?.kind).toBe('processor')
   for (const kpi of ['step_peak_mib', 'process_growth_mib', 'tenant_class_mib', 'tenant_growth_mib'])
     expect(findingCure(kpi, '*')?.kind).toBe('memory')
-  expect(findingCure('lost_minutes', 'x')).toBeNull()
-  expect(findingCure('kept_home_minutes', 'revert-ask:factory')).toBeNull()
-  expect(findingCure('step_peak_mib', 'mute-finder:check')).toBeNull()
-})
+  expect(findingCure('lost_minutes', 'x')).toBeNull()})
 
 test('the read names what is next, then built, then shipped, then waiting; the others are the open rest', () => {
   const issue = (n: number, state: CureIssue['state']): CureIssue => ({
