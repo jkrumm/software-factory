@@ -12,7 +12,7 @@ export const THREAD_PAGE_MAX = 200
 export const THREAD_AUTHORS = ['owner', 'host', 'thread', 'factory', 'probe'] as const
 export type ThreadAuthor = (typeof THREAD_AUTHORS)[number]
 
-export const THREAD_KINDS = ['message', 'answer', 'question', 'news', 'marks'] as const
+export const THREAD_KINDS = ['message', 'answer', 'question', 'news', 'marks', 'comment'] as const
 export type ThreadKind = (typeof THREAD_KINDS)[number]
 
 /** Where a message to the agent stands, derived from its times. */

@@ -20,6 +20,7 @@ const base: Annotation = {
   disposition: null,
   now: null,
   was: null,
+  state: null,
 }
 const text: Annotation = { ...base, id: 'a2', quote: 'The queue', image: null, comment: 'Why?' }
 const detail = (annotations: Annotation[], unanchored: Annotation[] = []) =>

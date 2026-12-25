@@ -457,6 +457,12 @@ async function serve(booted: Booted): Promise<void> {
         return err(portError('refused', `his list could not be read: ${String(cause)}`))
       }
     },
+    // a comment of his on a document reaches the agent of its chat
+    // bound late: the chats are composed further down, and no request is served before that
+    chats: {
+      prepare: () => conversations.documents.prepare(),
+      kick: () => conversations.documents.kick(),
+    },
     copies,
     // the product of a document no plan takes: config/products.json over the projects the factory has read
     productOf: async () => {

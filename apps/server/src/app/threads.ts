@@ -1,6 +1,7 @@
 import {
   THREAD_PAGE,
   THREAD_TAKE_MAX,
+  THREAD_TITLE_CUT,
   type ThreadAuthor,
   type ThreadLandedBody,
   THREAD_NOTE_AUTHORS,
@@ -17,6 +18,7 @@ import { replay } from '../domains/work/machine.ts'
 import { laterPlansOf } from './plan-later.ts'
 import {
   answerId,
+  ASKED_KINDS,
   filedBy,
   JOIN_ACT,
   LANDED_ACT,
@@ -187,8 +189,67 @@ export async function storeAnswer(
   return added !== null
 }
 
-const idRefusal = (id: string): string | null =>
-  id.startsWith(OWN_IDS) ? `an id that starts with ${OWN_IDS} is the server's own` : null
+/** The starts of the ids only the server makes. */
+const SERVER_IDS = [OWN_IDS, 'annotation:', 'verdict:']
+
+const idRefusal = (id: string): string | null => {
+  const start = SERVER_IDS.find((own) => id.startsWith(own))
+  return start ? `an id that starts with ${start} is the server's own` : null
+}
+
+/** A document as its chat is looked for. */
+export interface DocumentRef {
+  id: ArtifactId
+  title: string
+  /** the project it is filed under, or its Issue's */
+  repo: string | null
+  /** `<project>/<plan>` */
+  plans: readonly string[]
+}
+
+/** The id of the chat made for a document that had none; a number follows once an earlier one has ended. */
+const documentChatId = (artifact: string): string => `${OWN_IDS}doc:${artifact}`
+
+/**
+ * The chat of a document, the one place that says which: the chat whose agent wrote it, else the one that holds its plan,
+ * else the one made for it. An open chat goes before an ended one; null: it has none yet.
+ */
+async function chatOfDocument(store: ThreadStore, document: DocumentRef): Promise<Thread | null> {
+  const numbers = [await store.writerOf(document.id)]
+  for (const plan of document.plans) numbers.push(await store.holderOf(plan))
+  const chats: Thread[] = []
+  for (const number of numbers) {
+    const chat = number === null ? null : await store.thread(number)
+    if (chat) chats.push(chat)
+  }
+  for (let round = 1; ; round++) {
+    const made = await store.madeBy(`${documentChatId(document.id)}${round === 1 ? '' : `:${round}`}`)
+    if (!made) break
+    chats.push(made)
+  }
+  return chats.find((chat) => chat.endedAt === null) ?? chats[0] ?? null
+}
+
+/** The stores a message about a document is written with, on the caller's transaction. */
+export interface DocumentStores {
+  threads: ThreadStore
+  planning: Pick<PlanningStore, 'projects'>
+}
+
+/** Stores one message in the document's chat; false when the chats are off for it, or the id is there already. */
+export type PostToChat = (
+  stores: DocumentStores,
+  document: DocumentRef,
+  message: { id: string; text: string; his: boolean; at: Date },
+) => Promise<boolean>
+
+/** How a comment on a document reaches the agent of a chat (`app/checkpoints.ts`). */
+export interface DocumentChats {
+  /** reads the products file, so before the transaction; null when no chat is on */
+  prepare(): Promise<PostToChat | null>
+  /** after the commit: a message waits */
+  kick(): void
+}
 
 /** The acts with each landed plan's state as the slate says it; a plan no sync has read yet has none. */
 async function withPlanStates(stores: Stores, acts: ReadThreadAct[]): Promise<ReadThreadAct[]> {
@@ -335,7 +396,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
   const told = new Set<string>()
 
   /** the products by slug: their repos, and why no chat may touch one now (null when one may) */
-  const productsNow = async (planning: Stores['planning'], file: unknown) => {
+  const productsNow = async (planning: DocumentStores['planning'], file: unknown) => {
     const stored = await planning.projects()
     const open = openProjectsOf(stored)
     const projects = stored.map((p) => ({ name: p.name, repo: p.repo, work: isWorkRepo(p.name, open) }))
@@ -359,6 +420,47 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
     }
     return { reposOf: (slug: string): readonly string[] => [...(reposBySlug.get(slug) ?? [])], offWhy, rightsRepo }
   }
+
+  const post =
+    (file: unknown): PostToChat =>
+    async ({ planning, threads: store }, document, message) => {
+      if (document.repo === null) return false
+      const { offWhy, rightsRepo } = await productsNow(planning, file)
+      const home = rightsRepo(document.repo)
+      // a work repo's words stay out of every chat
+      if (home.work || home.productHasWork) return false
+      const on = (chat: Pick<Thread, 'product' | 'products'>) =>
+        (chat.product === null || listed.includes(chat.product)) && chat.products.every((slug) => offWhy(slug) === null)
+      let chat = await chatOfDocument(store, document)
+      if (chat && !on(chat)) return false
+      if (chat?.endedAt !== null) {
+        if (!listed.includes(home.product)) return false
+        const opening = { product: home.product, products: [home.product], at: message.at }
+        const title = Array.from(document.title).slice(0, THREAD_TITLE_CUT).join('').toWellFormed()
+        let number: number | null = null
+        for (let round = 1; number === null; round++) {
+          const madeId = `${documentChatId(document.id)}${round === 1 ? '' : `:${round}`}`
+          number = await store.open({ ...opening, madeId, title })
+          if (number !== null) break
+          const made = await store.madeBy(madeId)
+          if (made?.endedAt === null) number = made.thread
+        }
+        chat = await store.thread(number)
+        if (!chat) return false
+      }
+      await store.lock(chat.thread)
+      const added = await store.add({
+        id: message.id,
+        thread: chat.thread,
+        plan: document.plans[0] ?? null,
+        author: message.his ? 'owner' : 'host',
+        kind: 'comment',
+        to: null,
+        text: message.text,
+        at: message.at,
+      })
+      return added !== null
+    }
 
   /** Runs with the products as they are now: `offOf` names the first thing that keeps a chat off, null when it is on. */
   const run = async <T, E = ThreadError>(
@@ -532,7 +634,14 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
     }
   }
 
+  const documents: DocumentChats = {
+    prepare: async () => (listed.length === 0 ? null : post(await productsFile())),
+    kick: () => kick?.(),
+  }
+
   return {
+    documents,
+
     /**
      * Whether the agent of a chat may make this write (`domains/threads/rights.ts`), before it happens. Only a chat that
      * is on and open writes; the products it gains are stored with the act, after the write.
@@ -797,7 +906,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
         const to = input.to ?? null
         const asked = to === null ? null : await store.get(to)
         if (to !== null && asked?.thread !== number) return err({ kind: 'unknown_message', n: to })
-        if (input.kind === 'question' && asked && asked.kind !== 'message' && asked.kind !== 'marks')
+        if (input.kind === 'question' && asked && !ASKED_KINDS.includes(asked.kind))
           return err({
             kind: 'text',
             detail: `message ${asked.n} is not one to you: a question closes a message to you`,

@@ -151,6 +151,8 @@ export { type SpecHead, specHead } from './spec-head.ts'
 export {
   AnnotateBody,
   AnnotationReplyBody,
+  COMMENT_STATES,
+  type CommentState,
   DISPOSITIONS,
   PLACE_HOWS,
   AnswerBody,

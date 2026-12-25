@@ -6,6 +6,8 @@ needs:
   - tk-thread-rights
 after:
   - sg-doc-session
+issue: 11591
+outcome: done
 facts:
   why: |-
     He commented on the plan page five times on 25 December and then had to say in a tab that he did: annotateArtifact sends a note only for a Spec of an open Issue. A comment on any other Report reaches nobody.

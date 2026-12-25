@@ -60,9 +60,12 @@ export interface ThreadMessage {
   answeredAt: Date | null
 }
 
+/** The kinds that are said to the agent and wait for its answer. */
+export const ASKED_KINDS: readonly ThreadKind[] = ['message', 'marks', 'comment']
+
 /** The state of what was said to the agent; null for its own words, which wait for nothing. */
 export function stateOf(message: Pick<ThreadMessage, 'kind' | 'takenAt' | 'answeredAt'>): ThreadState | null {
-  if (message.kind !== 'message' && message.kind !== 'marks') return null
+  if (!ASKED_KINDS.includes(message.kind)) return null
   if (message.answeredAt) return 'answered'
   return message.takenAt ? 'reading' : 'received'
 }
@@ -355,13 +358,27 @@ export interface ThreadStore {
   ownMessages(thread: number, ns: readonly number[]): Promise<number[]>
   heldPlans(thread: number): Promise<HeldPlan[]>
   /** makes a chat and answers its number; null when its `madeId` is taken */
-  open(input: { madeId: string; product: string | null; products: string[]; at: Date }): Promise<number | null>
+  open(input: {
+    madeId: string
+    product: string | null
+    products: string[]
+    at: Date
+    title?: string
+  }): Promise<number | null>
   thread(thread: number): Promise<Thread | null>
   madeBy(madeId: string): Promise<Thread | null>
   /** every chat, the open ones first, the newest first in each half */
   threads(): Promise<Thread[]>
   /** adds products to the ones the chat touches, at the end */
   addProducts(thread: number, products: readonly string[]): Promise<void>
+  /** the chat whose agent filed this document (its `artifact new`); null: none did */
+  writerOf(artifact: string): Promise<number | null>
+  /** the chat that holds the plan (`<project>/<plan>`) now */
+  holderOf(plan: string): Promise<number | null>
+  /** the message with this id and those whose id continues it after a colon, oldest first */
+  family(id: string): Promise<ThreadMessage[]>
+  /** replaces what a message that has not been taken says, and by which way it now came */
+  retext(n: number, text: string, author: ThreadAuthor): Promise<void>
   /** takes the chat's turn to write, held until the transaction ends: the order of n is the order of commit */
   lock(thread: number): Promise<void>
   byId(id: string): Promise<ThreadMessage | null>

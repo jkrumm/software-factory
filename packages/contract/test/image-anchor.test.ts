@@ -93,6 +93,7 @@ describe('the contract', () => {
       at: '2026-11-19T10:00:00Z',
       editedAt: null,
       disposition: null,
+      state: null,
     }
     const shape = ArtifactDetail.shape.annotations.element
     expect(shape.parse(base).image).toBeNull()

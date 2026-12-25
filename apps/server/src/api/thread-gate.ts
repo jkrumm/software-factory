@@ -49,7 +49,8 @@ const WRITES: Readonly<Record<string, (id: unknown, body: Fields) => WriteRefs>>
   'POST /v1/artifacts/:id/revisions': onReport,
   'POST /v1/artifacts/:id/retire': onReport,
   'POST /v1/artifacts/:id/restore': onReport,
-  'POST /v1/artifacts/:id/annotations/:annotationId/reply': onReport,
+  // a comment on any document of his may reach a chat, so its reply is not held to Reports
+  'POST /v1/artifacts/:id/annotations/:annotationId/reply': (id) => ({ artifacts: artifacts(id) }),
   'POST /v1/artifact-collections': (_, body) => ({
     repos: words(body.repo),
     artifacts: artifacts(body.add, body.lead),

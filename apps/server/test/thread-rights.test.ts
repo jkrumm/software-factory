@@ -4,6 +4,7 @@ import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { fileBlobStore } from '../src/adapters/blobs/filesystem.ts'
 import { filePictureCopies } from '../src/adapters/blobs/picture-copies.ts'
+import { postgresThreadStore } from '../src/adapters/postgres/thread-store.ts'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
 import { createApp } from '../src/api/app.ts'
 import { ruleFor } from '../src/api/policy.ts'
@@ -195,6 +196,18 @@ describe('filing', () => {
     const acts = await db.sql`SELECT act, target FROM factory.thread_acts ORDER BY id`
     expect(acts).toContainEqual({ act: 'thread.product', target: 'iris' })
     expect((await filed('iris', 'an idea')).filed).toBe(false)
+  })
+
+  test("the chat's `artifact new` records the document it wrote, which makes it the document's writer", async () => {
+    const ids: string[] = []
+    for (const title of ['Findings', 'More findings']) {
+      const made = await post('/v1/artifacts', { repo: 'poker', title, content: `# ${title}` })
+      expect(made.status).toBe(200)
+      ids.push(((await made.json()) as { artifact: { id: string } }).artifact.id)
+    }
+    const acts = await db.sql`SELECT target FROM factory.thread_acts WHERE act = 'artifact.new' ORDER BY id`
+    expect(acts.map((row: { target: string }) => row.target)).toEqual(ids)
+    expect(await postgresThreadStore(db.sql).writerOf(ids[1] ?? '')).toBe(chat)
   })
 
   test("another product's cancel is taken and the product joins the chat", async () => {
