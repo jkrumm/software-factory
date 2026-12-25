@@ -82,6 +82,9 @@ export interface ArtifactText {
   body: string
   /** why the text could not be read or indexed; null when it was */
   failed: string | null
+  /** the first paragraph (`sentenceOf`) and the number of words, stored so that a list reads no file */
+  sentence: string
+  words: number
 }
 
 /** The owner's comment that a search hit, with the answer to it. */

@@ -30,6 +30,50 @@ export function searchableText(content: string, format: Format): string {
   return readable.slice(0, TEXT_CUT).toWellFormed().replaceAll('\0', '')
 }
 
+/** What the list shows of a document before it is opened. */
+const SENTENCE_MAX = 160
+
+/** The first paragraph of the source: after the title, past headings, tables, code, comments and front matter. */
+function firstParagraph(content: string, format: Format): string {
+  if (format === 'view') {
+    const strings: string[] = []
+    viewStrings(JSON.parse(content), strings)
+    return strings.find((text) => text.split(' ').length > 6) ?? ''
+  }
+  if (format === 'html') {
+    const body = content.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')
+    const title = /<\/h1>/i.exec(body)
+    const after = title ? body.slice(title.index) : body
+    return /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(after)?.[0] ?? ''
+  }
+  const text = content
+    .replace(/^---\n[\s\S]*?\n---\n/, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, '')
+  const blocks = text.split(/\n[ \t]*\n/).map((block) =>
+    block
+      .split('\n')
+      .filter((line) => !/^\s*(#{1,6}\s|\||!\[|---+\s*$|===+\s*$)/.test(line))
+      .join('\n')
+      .trim(),
+  )
+  return blocks.find((block) => block !== '') ?? ''
+}
+
+/** The first sentence-sized piece of a document, at most 160 characters; empty when it has no paragraph. */
+export function sentenceOf(content: string, format: Format): string {
+  const paragraph = firstParagraph(content, format)
+  const readable = readableText(paragraph, format === 'html' ? 'html' : 'markdown')
+    .toWellFormed()
+    .replaceAll('\0', '')
+  if (readable.length <= SENTENCE_MAX) return readable
+  const cut = readable.slice(0, SENTENCE_MAX - 1)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > SENTENCE_MAX / 2 ? cut.slice(0, space) : cut).toWellFormed()}…`
+}
+
+export const wordCount = (text: string): number => text.split(/\s+/).filter(Boolean).length
+
 /** The words a passage is looked for by: the quoted phrases first, then the single words; what a minus excludes is left out. */
 export function searchTerms(query: string): string[] {
   const phrases: string[] = []

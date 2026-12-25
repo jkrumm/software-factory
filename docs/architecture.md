@@ -254,7 +254,15 @@ plan's panel and `artifact list --plan` list them; a work repo's document is on 
 their text, Postgres full text with the `simple` configuration (English and German): title hits first, then rank, an opened
 document counting double; never the read token. `factory.artifact_texts` holds the newest revision's text, cut at 200,000
 characters, filled by the checkpoints pass (50 a pass, newest first) and never by the write of a revision; a text that
-cannot be read or indexed is stored empty with the reason in `failed`.
+cannot be read or indexed is stored empty with the reason in `failed`. It also holds the first paragraph, the word
+count and the steps the plan had when a fresh revision was stored (unknown for an older one).
+
+`read library` (`read/library.ts`, rules in `domains/checkpoints/shelf.ts`) lists the documents: open again, current by
+plan, what asks him, open comments, past. Specs, Decisions and an Issue's evidence (its Reports with no comment of his,
+no ask, no collection and no study or plan title) are none; a collection is one. Past, computed at each read: its plan is
+over for 14 days, or a newer document of the same kind stands at it, or it has no plan and was not touched for 14 days;
+an open question, an unanswered comment or a pin holds it current. Plan states come off the plan rows alone, with no live
+chain, so the read answers a page; never the read token.
 
 ## Loops and agw
 

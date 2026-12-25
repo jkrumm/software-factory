@@ -1,0 +1,275 @@
+import type { SQL } from 'bun'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { LibraryModel } from '@software-factory/contract'
+import type { TestCluster } from '@software-factory/tests/pg'
+import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
+import { postgresCollectionStore } from '../../src/adapters/postgres/collection-store.ts'
+import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
+import type { ArtifactId, CollectionId } from '../../src/domains/checkpoints/artifact.ts'
+import { defaultProject } from '@software-factory/contract/project'
+import * as shelf from '../../src/domains/checkpoints/shelf.ts'
+import type { Key } from '../../src/kernel/keys.ts'
+import { readLibrary } from '../../src/read/library.ts'
+import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
+
+let cluster: TestCluster
+let sql: SQL
+
+beforeAll(async () => {
+  cluster = await startMigratedCluster()
+  sql = cluster.sql
+})
+afterAll(async () => {
+  await cluster.stop()
+})
+
+const NOW = new Date('2026-12-25T12:00:00Z')
+const daysAgo = (days: number) => new Date(NOW.getTime() - days * 86_400_000)
+const id = (name: string) => `artifact_${name}` as ArtifactId
+
+const project = (name: string, work: boolean) =>
+  postgresPlanningStore(sql).saveProject({
+    name,
+    repo: `/src/${name}`,
+    source: 'file',
+    project: { ...defaultProject(name), work },
+    projectSha: null,
+    projectError: null,
+    projectWarnings: [],
+    plan: null,
+    planSha: null,
+    planError: null,
+    planWarnings: [],
+    branch: null,
+    syncedAt: NOW,
+  })
+
+const step = (plan: string, key: string, open: boolean) =>
+  postgresPlanningStore(sql).savePlanRow({
+    project: 'app',
+    key,
+    plan,
+    path: `docs/plan/${plan}/${key}.yaml`,
+    open,
+    blob: 'b',
+    commit: 'c',
+    head: { title: key },
+    facts: null,
+    paths: [],
+    parseError: null,
+    syncedAt: NOW,
+  })
+
+interface Filed {
+  repo?: string
+  title?: string
+  days?: number
+  plans?: string[]
+  collection?: string
+  asks?: boolean
+}
+
+const file = async (name: string, filed: Filed = {}) => {
+  const store = postgresCheckpointStore(sql)
+  const { repo = 'app', title = `Study ${name}`, days = 3 } = filed
+  const at = daysAgo(days)
+  await store.insertArtifact({
+    id: id(name),
+    key: `k-${name}` as Key,
+    issueId: null,
+    repo,
+    kind: 'report',
+    title,
+    format: 'markdown',
+    author: 'lead',
+    createdAt: at,
+    ...(filed.asks ? { commentsBy: daysAgo(-1) } : {}),
+  })
+  await store.insertRevision({
+    artifactId: id(name),
+    n: 1,
+    key: `r-${name}` as Key,
+    blob: 'blob',
+    sha256: 'sha',
+    bytes: 1,
+    note: null,
+    createdAt: at,
+    filer: null,
+  })
+  await store.saveArtifactText({
+    artifactId: id(name),
+    revision: 1,
+    title,
+    body: 'words',
+    failed: null,
+    sentence: `About ${name}.`,
+    words: 660,
+  })
+  await store.addArtifactPlans(
+    id(name),
+    (filed.plans ?? []).map((plan) => ({ plan, how: 'stated' as const })),
+    at,
+  )
+  if (filed.collection)
+    await postgresCollectionStore(sql).setArtifactCollection(id(name), filed.collection as CollectionId, null)
+}
+
+const read = async (options: { product?: string; past?: boolean } = {}) =>
+  LibraryModel.parse(await readLibrary(sql, { now: NOW, productsFile: { products: [] }, shelf, ...options }))
+
+const ids = (documents: readonly { id: string }[]) => documents.map((one) => one.id.slice('artifact_'.length))
+
+beforeEach(async () => {
+  await resetMigrated(sql)
+  await project('app', false)
+  await project('client', true)
+})
+
+describe('the library', () => {
+  test('current by plan with its state and steps, two plans, no plan and past', async () => {
+    await step('see', 'see-a', false)
+    await step('see', 'see-b', true)
+    await step('gone', 'gone-a', false)
+    await file('both', { plans: ['app/see', 'app/other'] })
+    await file('over', { plans: ['app/gone'], days: 30 })
+    await file('loose')
+    await file('stale', { days: 20 })
+    await step('other', 'other-a', true)
+
+    const model = await read({ past: true })
+
+    expect(model.current.map((group) => [group.plan, ids(group.documents)])).toEqual([
+      ['app/other', ['both']],
+      ['app/see', ['both']],
+      [null, ['loose']],
+    ])
+    expect(model.current[1]).toMatchObject({ built: 1, total: 2, state: 'waiting', product: 'app' })
+    expect(model.current[1]?.documents[0]).toMatchObject({ sentence: 'About both.', minutes: 3, mark: 'new' })
+    expect(model.past.count).toBe(2)
+    expect(model.past.months?.map((month) => [month.month, ids(month.documents)])).toEqual([
+      ['2026-12', ['stale']],
+      ['2026-11', ['over']],
+    ])
+    expect((await read()).past.months).toBeUndefined()
+  })
+
+  test('a question, an unanswered comment and a pin hold a document in current', async () => {
+    const store = postgresCheckpointStore(sql)
+    await file('asked', { days: 40, asks: true })
+    await file('said', { days: 40 })
+    await store.insertAnnotation({
+      id: 'annotation_1',
+      key: 'a-1' as Key,
+      artifactId: id('said'),
+      revision: 1,
+      quote: 'words',
+      path: null,
+      occurrence: null,
+      prefix: null,
+      suffix: null,
+      image: null,
+      comment: 'why?',
+      author: 'owner',
+      at: daysAgo(30),
+      editedAt: null,
+      disposition: null,
+      dispositionNote: null,
+      disposedAt: null,
+    })
+    await postgresCollectionStore(sql).insertCollection({
+      id: 'collection_pinned' as CollectionId,
+      key: 'c-1' as Key,
+      title: 'Pinned',
+      repo: 'app',
+      leadArtifactId: null,
+      pinnedAt: daysAgo(30),
+      createdAt: daysAgo(40),
+    })
+    await file('pinned', { days: 40, collection: 'collection_pinned' })
+
+    const model = await read()
+
+    expect(ids(model.current[0]?.documents ?? []).sort()).toEqual(['asked', 'pinned', 'said'])
+    expect(ids(model.asks)).toEqual(['asked'])
+    expect(model.comments).toEqual([
+      { id: id('said'), title: 'Study said', count: 1, since: daysAgo(30).toISOString() },
+    ])
+    expect(model.past.count).toBe(0)
+  })
+
+  test('a collection of six is one document, shown as its lead page', async () => {
+    await postgresCollectionStore(sql).insertCollection({
+      id: 'collection_six' as CollectionId,
+      key: 'c-6' as Key,
+      title: 'Six',
+      repo: 'app',
+      leadArtifactId: null,
+      pinnedAt: null,
+      createdAt: daysAgo(3),
+    })
+    for (const n of [1, 2, 3, 4, 5, 6]) await file(`page${n}`, { collection: 'collection_six' })
+    await sql`UPDATE factory.artifact_collections SET lead_artifact_id = ${id('page2')} WHERE id = 'collection_six'`
+
+    const model = await read()
+
+    expect(model.current.map((group) => ids(group.documents))).toEqual([['page2']])
+    expect(model.current[0]?.documents[0]?.pages).toBe(6)
+  })
+
+  test('open again, and a revision after his last look is changed', async () => {
+    const store = postgresCheckpointStore(sql)
+    for (const n of [1, 2, 3, 4, 5]) await file(`seen${n}`)
+    for (const n of [1, 2, 3, 4, 5])
+      await store.markArtifactSeen(id(`seen${n}`), 1, daysAgo(3 - n / 10), undefined, true)
+    await store.insertRevision({
+      artifactId: id('seen5'),
+      n: 2,
+      key: 'r2' as Key,
+      blob: 'blob',
+      sha256: 'sha2',
+      bytes: 1,
+      note: null,
+      createdAt: daysAgo(1),
+      filer: null,
+    })
+
+    const model = await read()
+
+    expect(ids(model.again)).toEqual(['seen5', 'seen4', 'seen3', 'seen2'])
+    expect(model.again.map((one) => one.mark)).toEqual(['changed', null, null, null])
+  })
+
+  test("a work repo's document is listed with its plan, and --product narrows the list", async () => {
+    await file('theirs', { repo: 'client', plans: ['client/job'] })
+    await file('ours')
+
+    expect((await read()).current.flatMap((group) => ids(group.documents)).sort()).toEqual(['ours', 'theirs'])
+    expect((await read({ product: 'client' })).current.flatMap((group) => ids(group.documents))).toEqual(['theirs'])
+  })
+
+  test('written for the steps the plan had when a fresh revision was stored; unknown for an old one', async () => {
+    await step('see', 'see-a', true)
+    await step('see', 'see-b', true)
+    const store = postgresCheckpointStore(sql)
+    await file('old', { plans: ['app/see'], title: 'Plan: old' })
+    await file('fresh', { plans: ['app/see'] })
+    await sql`UPDATE factory.artifact_revisions SET created_at = now() WHERE artifact_id = ${id('fresh')}`
+    await sql`DELETE FROM factory.artifact_texts WHERE artifact_id = ${id('fresh')}`
+    await store.saveArtifactText({
+      artifactId: id('fresh'),
+      revision: 1,
+      title: 'Study fresh',
+      body: 'words',
+      failed: null,
+      sentence: '',
+      words: 1,
+    })
+
+    const documents = (await read()).current[0]?.documents ?? []
+
+    expect(Object.fromEntries(documents.map((one) => [one.title, one.writtenFor]))).toEqual({
+      'Study fresh': 2,
+      'Plan: old': null,
+    })
+  })
+})

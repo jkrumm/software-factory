@@ -1,5 +1,5 @@
 import type { ArtifactTextDue, SearchRow } from '../domains/checkpoints/ports.ts'
-import { passageOf, searchableText, searchTerms } from '../domains/checkpoints/search.ts'
+import { passageOf, searchableText, searchTerms, sentenceOf, wordCount } from '../domains/checkpoints/search.ts'
 import { err, ok } from '../kernel/result.ts'
 import type { CheckpointDeps, CheckpointResult } from './checkpoints.ts'
 
@@ -30,15 +30,23 @@ export async function fillArtifactTexts(deps: CheckpointDeps): Promise<Checkpoin
 
 async function storeText(deps: CheckpointDeps, document: ArtifactTextDue): Promise<CheckpointResult<void>> {
   const { artifactId, revision, title } = document
-  const save = (body: string, failed: string | null) =>
+  const save = (body: string, failed: string | null, sentence = '') =>
     deps.uow.run(async ({ checkpoints }) => {
-      await checkpoints.saveArtifactText({ artifactId, revision, title, body, failed })
+      await checkpoints.saveArtifactText({
+        artifactId,
+        revision,
+        title,
+        body,
+        failed,
+        sentence,
+        words: wordCount(body),
+      })
       return ok(undefined)
     })
   const content = await deps.blobs.get(document.blob)
   if (!content.ok) return save('', content.error.detail)
   try {
-    return await save(searchableText(content.value, document.format), null)
+    return await save(searchableText(content.value, document.format), null, sentenceOf(content.value, document.format))
   } catch (error) {
     // the database refused this text (a tsvector over its limit), or the content is not what its format says
     const stored = await save('', messageOf(error))

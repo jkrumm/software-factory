@@ -35,6 +35,8 @@ import type {
   ReadyModel,
   ReadyRoot,
   PlanRoadmapMark,
+  LibraryDocument,
+  LibraryModel,
   PlanRoadmapModel,
   RoadmapModel,
   HorizonFigure,
@@ -520,6 +522,31 @@ export function horizonPlain(data: unknown): string {
     line('all', all),
     ...(queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
     ...products.map((p) => line(p.product, p)),
+  ].join('\n')
+}
+
+/**
+ * `read library --format plain`: one line per document, `<part>\t<id>\t<kind>\t<mark or ->\t<minutes>m\t<title>`, the part
+ * `again`, a plan or `no-plan:<product>`, `asks` or `past:<month>`; then his open comments and the past count.
+ */
+export function libraryPlain(data: unknown): string {
+  const model = data as LibraryModel
+  const line = (part: string, d: LibraryDocument): string =>
+    [part, d.id, d.kind, d.mark ?? '-', `${d.minutes}m`, d.title].join('\t')
+  return [
+    ...model.again.map((d) => line('again', d)),
+    ...model.current.flatMap((group) => {
+      const part = group.plan ?? `no-plan:${group.product ?? '-'}`
+      return [
+        ...(group.plan ? [`${part}\t${group.state ?? '-'}\t${group.built}/${group.total} built\t${group.name}`] : []),
+        ...group.documents.map((d) => line(part, d)),
+        ...group.measurements.map((m) => `${part}\t${m.id}\tmeasured\t${m.title}`),
+      ]
+    }),
+    ...model.asks.map((d) => line('asks', d)),
+    ...model.comments.map((c) => `comments\t${c.id}\t${c.count}\tsince ${c.since.slice(0, 10)}\t${c.title}`),
+    ...(model.past.months ?? []).flatMap((m) => m.documents.map((d) => line(`past:${m.month}`, d))),
+    `past\t${model.past.count}`,
   ].join('\n')
 }
 

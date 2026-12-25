@@ -56,6 +56,8 @@ import {
   StaleWaitsModel,
   TeamModel,
   LetterModel,
+  LibraryModel,
+  LibraryQuery,
   LetterQuery,
   PacketModel,
   PacketQuery,
@@ -95,6 +97,8 @@ import { readPlanGraph } from '../read/plan-graph.ts'
 import { readPlanRoadmap } from '../read/plan-roadmap.ts'
 import { readReady } from '../read/ready.ts'
 import { readHorizon, readPlanList } from '../read/horizon.ts'
+import * as shelf from '../app/library-shelf.ts'
+import { readLibrary } from '../read/library.ts'
 import { readRunway } from '../read/runway.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import { readPlanStats } from '../read/plan-stats.ts'
@@ -1064,6 +1068,29 @@ export const readModelRoutes = (
           operationId: 'read.runway',
           summary:
             "how long the filed work lasts, per project and in all: the running, ready and work-blocked Issues, each at its seat tier's median working minutes of 7 days, over the working minutes the leads delivered a day, as a range of the 7 and 14 day paces with the weekday it runs dry; leads running, Issues ready and blocked and shipped per day over 14 days; date and owner waits are listed apart and counted nowhere. Work repos are never on it",
+        },
+      },
+    )
+    .get(
+      '/library',
+      async ({ query }) => {
+        if (!deps) return unavailable
+        const model = await readLibrary(deps.sql, {
+          now: now(),
+          shelf,
+          productsFile: await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
+          product: query.product,
+          past: query.past === 'true',
+        })
+        return Response.json(LibraryModel.parse(model))
+      },
+      {
+        query: LibraryQuery,
+        response: { 200: LibraryModel, ...errorResponses(422, 503) },
+        detail: {
+          operationId: 'read.library',
+          summary:
+            "the documents in one order: the four he opened last, the current ones by plan (name, product, state, built of total), what asks him, his comments without an answer, and the past ones as a number (--past true lists them by month); --product narrows it. Specs, Decisions and an Issue's evidence are no documents; a collection is one",
         },
       },
     )

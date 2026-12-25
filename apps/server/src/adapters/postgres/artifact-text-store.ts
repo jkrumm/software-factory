@@ -1,3 +1,4 @@
+import { PLAN_SHIPPED_OUTCOMES } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import type { ArtifactId, ArtifactKind, Disposition, Format } from '../../domains/checkpoints/artifact.ts'
 import type { CheckpointStore } from '../../domains/checkpoints/ports.ts'
@@ -15,7 +16,7 @@ export function artifactTextStore(
         CROSS JOIN LATERAL (SELECT r.n, r.blob FROM factory.artifact_revisions r
           WHERE r.artifact_id = a.id ORDER BY r.n DESC LIMIT 1) r
         LEFT JOIN factory.artifact_texts t ON t.artifact_id = a.id
-        WHERE t.artifact_id IS NULL OR t.revision < r.n OR t.title <> a.title
+        WHERE t.artifact_id IS NULL OR t.revision < r.n OR t.title <> a.title OR t.sentence IS NULL
         ORDER BY a.created_at DESC, a.id DESC LIMIT ${limit}`
       return rows.map((row) => ({
         artifactId: row.id as ArtifactId,
@@ -27,12 +28,27 @@ export function artifactTextStore(
     },
 
     async saveArtifactText(text) {
+      // the steps of its plan are those of now only for a revision just written; an older one's stay unknown
       await tx`
-        INSERT INTO factory.artifact_texts (artifact_id, revision, title, body, failed, tsv)
+        INSERT INTO factory.artifact_texts (artifact_id, revision, title, body, failed, tsv, sentence, words, plan_steps)
         VALUES (${text.artifactId}, ${text.revision}, ${text.title}, ${text.body}, ${text.failed},
-          setweight(to_tsvector('simple', ${text.title}::text), 'A') || setweight(to_tsvector('simple', ${text.body}::text), 'D'))
+          setweight(to_tsvector('simple', ${text.title}::text), 'A') || setweight(to_tsvector('simple', ${text.body}::text), 'D'),
+          ${text.sentence}, ${text.words},
+          (SELECT NULLIF(count(w.key), 0)::int
+            FROM factory.artifact_revisions r
+            JOIN factory.artifact_plans p ON p.artifact_id = r.artifact_id
+            JOIN factory.plan_rows w ON w.project || '/' || w.plan = p.plan
+              AND w.head->>'measures' IS NULL AND split_part(COALESCE(w.head->>'template', ''), '@', 1) <> 'read'
+            LEFT JOIN factory.planning_filed_rows f ON f.project = w.project AND f.row_key = w.key
+            LEFT JOIN factory.issues i ON i.id = f.issue_id
+            WHERE r.artifact_id = ${text.artifactId} AND r.n = ${text.revision} AND r.created_at > now() - interval '1 hour'
+              AND (SELECT count(DISTINCT o.plan) FROM factory.artifact_plans o WHERE o.artifact_id = r.artifact_id) = 1
+              AND (i.state IS DISTINCT FROM 'closed' OR i.outcome IS NULL OR i.outcome = ANY(${tx.array([...PLAN_SHIPPED_OUTCOMES], 'TEXT')}))))
         ON CONFLICT (artifact_id) DO UPDATE SET revision = EXCLUDED.revision, title = EXCLUDED.title,
-          body = EXCLUDED.body, failed = EXCLUDED.failed, tsv = EXCLUDED.tsv
+          body = EXCLUDED.body, failed = EXCLUDED.failed, tsv = EXCLUDED.tsv, sentence = EXCLUDED.sentence,
+          words = EXCLUDED.words,
+          plan_steps = CASE WHEN factory.artifact_texts.revision = EXCLUDED.revision
+            THEN factory.artifact_texts.plan_steps ELSE EXCLUDED.plan_steps END
         WHERE factory.artifact_texts.revision <= EXCLUDED.revision`
     },
 
