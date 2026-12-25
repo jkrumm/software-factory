@@ -3,6 +3,8 @@ seat: { role: lead, moveUp: true }
 prio: 35
 needs:
   - sg-doc-session
+issue: 11487
+outcome: done
 facts:
   why: |-
     In a test on 20 documents of one week 16 belonged to a plan. A click leads there for 6 today, and for 15 with five plain rules.
