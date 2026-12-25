@@ -1,0 +1,32 @@
+title: "At work lists the agents that build for the product and shows what one of them is doing now"
+kind: feature
+prio: 20
+seat: { role: lead, moveUp: true }
+needs:
+  - ts-screen-plan
+facts:
+  why: |-
+    He opens Herdr to see whether something moves and what it does. The Console shows a word for the state and no text at all.
+  what: |-
+    apps/server/src/domains/leads/ports.ts (Terminals.screen), apps/server/src/adapters/hc/terminals.ts (screen), apps/server/src/adapters/programs/claude-code-screen.ts, new apps/server/src/app/lead-screen.ts, apps/server/src/api/leads.ts and its composition apps/server/src/compose-leads.ts, apps/server/src/api/policy.ts, packages/contract/src/leads.ts, new apps/server/test/leads/lead-screen.test.ts, new apps/console/src/components/talk/work-tab.tsx, apps/console/src/lib/api.ts, tests/e2e/talk.e2e.ts.
+    Herdr Core: `terminal.read` takes `lines` of history and answers text; the port asks for none today. Measured on 25 December with `hc read --lines 300` and 400: 50 to 94 ms a call; of twelve leads nine gave about 120 lines, three about 60. Drawing: s5-work.png in ~/.local/state/lenses-factory-next-2026-12/final/screens/.
+  change: |-
+    - The port's screen takes an optional number of history lines; other callers stay as they are.
+    - `GET /v1/sessions/:id/screen?since=<hash>`: the lead's terminal by its key (`Terminals.find`), its screen and up to 400 lines of history as text, without the program's input box and foot (a pure function beside inputBoxText, with real screens as tests), the time and a hash. The same hash: `{unchanged: true}`. An ended session is 404 with "ended". At most 200 KB, cut at the top.
+    - The server keeps one answer a session for one second and one call in flight, whoever asks: two open pages cost one process. Nothing is written to a table, a log or a trace.
+    - Rows: owner and orchestrator, and `console` (tk-console-caller); placed before `GET /v1/*`, or the read token would see it. A lead of a work repo: 404 here.
+    - Tab At work with the number of leads at work: the live sessions (`GET /v1/sessions?live=1`) of the product's repos: Issue title, the state in words (at work, waits for <reason>, its account is full), how long. First the ones that work.
+    - One picked (`?tab=work&session=<key>`; one alone is picked) shows its text in the mono face, following its end unless he scrolled up, then with a button to the end. The page asks once a second while the tab is visible, and stops when it is hidden or another tab is open. Over the text: "live, 1 s ago"; after 10 seconds without an answer "last seen 14:36".
+    - One line says what it is: "The last lines of its terminal. Older text is not kept."
+    - If a demo build of the Console with recorded data exists by then (`make demo-record` in the Makefile), run it once for the new read; absolute addresses go through its one base-address helper.
+  acceptance: |-
+    - `bun test apps/server/test/leads/lead-screen.test.ts apps/server/test/policy.test.ts --bail` with the fake port: text with history; the box and foot cut from three real screens (at work, at its prompt, with a draft); unchanged; ended; ten calls in a second are one call to the port; the read token and a lead's token are 403; a work repo's lead is 404.
+    - `make e2e E2E_FILES="talk"`: the text changes without a reload; a hidden tab asks nothing for five seconds; scrolled up it stays where he is.
+    - Live: the ship note gives the time of 60 calls in a row (median, 95th percentile) and the load at that moment.
+    - A shot round (basalt-design skill) at 1800x1200 and 390, dark and light, beside s5-work.png: no P1 open. The pictures are on the pull request.
+  decided: |-
+    Text asked for once a second and no stream: terminal.attach gives raw terminal bytes on a framed connection and would need a terminal program in the browser. This plan's.
+    The transcript is not read for its words, as in plan talk.
+    The sentence of the drawing under each title has no source and is left out. This plan's.
+  not: |-
+    Writing and stopping: ts-work-write. The changed files: ts-work-changes. Subagents, and sessions of the conversation itself.

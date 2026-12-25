@@ -1,0 +1,27 @@
+title: "An answer of his can hold from now on, and the next question finds it before it reaches him"
+kind: feature
+prio: 24
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    A question he has answered comes back with the next Issue: an answer ends one wait and nothing else. A preference becomes a rule only when the weekly retro has seen it twice (docs/language.md, Taste pass). He wants fewer questions, not better ones.
+  what: |-
+    A migration, new apps/server/src/adapters/postgres/permission-store.ts, apps/server/src/domains/checkpoints/decision.ts (ANSWERERS), packages/contract/src/checkpoints.ts (AskBody, AskReply, AnswerBody, ANSWERERS), apps/server/src/app/checkpoints.ts (askDecision, answerIn, answerDecision), apps/server/src/api/checkpoints.ts, apps/server/src/api/policy.ts, packages/contract/src/verb-docs-owner.ts, docs/language.md, new apps/server/test/checkpoints/permissions.test.ts.
+  change: |-
+    - Table factory.permissions: id, project, class, question, words, decision_id, message_n (null), given_at, filer, withdrawn_at, withdrawn_filer.
+    - `factory decision answer <id> <answer> --from-now-on` (body `fromNowOn`) stores one in the same transaction: the project and class of that Decision, its question, and his answer with his note, word for word.
+    - `issue ask` in a class and project with open permissions stores nothing the first time. It answers {decision: null, permissions: [{id, words, question, given}], say}: "He allowed this kind before. If his words cover your case, ask again with --under <id>; if not, with --under none."
+    - With `--under <id>` the Decision is stored and answered in one transaction: the lead's recommendation, settled_by `permission`, source with id, date and his words. The Issue goes on at once and he hears nothing. With `--under none` it goes to him as today, and names the permission that did not fit.
+    - An id that is withdrawn, or of another project or class, is refused by name.
+    - `factory permission list [project]`, `factory permission withdraw <id>`: open Decisions are not touched, what was done stays. List: SHARED, placed before `GET /v1/*`. Withdraw and the flag: owner and orchestrator.
+    - A work project takes no permission: the flag is refused there by name, and the answer alone is still taken.
+    - An older release cannot read a Decision settled by `permission`: say so in the migration.
+  acceptance: |-
+    - `bun test --bail apps/server/test/checkpoints apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts --parallel=4` with cases: a permission given on a question of direction is not offered for one of spend; two open ones are both offered; under one, the Issue never waits and no page is sent; none goes to him; withdrawn between the two calls; the same ask twice; another project; a work repo.
+    - `factory read kpis` counts an answer under a permission as no act of his (settled_by is not `owner`).
+  decided: |-
+    - The class is the scope: one given on spend was given in words about spend. Spend, people and security are so covered only where he was asked about them. This plan's.
+    - The agent that asks reads his words and says whether they fit. No model of the server judges it, and the record shows both side by side.
+    - No end date: he withdraws it.
+  not: |-
+    The Console: tf-now-show. A permission he gives in the conversation: tf-now-talk. Errands and owner gates of a plan.

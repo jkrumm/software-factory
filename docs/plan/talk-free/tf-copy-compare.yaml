@@ -1,0 +1,29 @@
+title: "Each night the copies are compared with the record, and a changed or missing event is named"
+kind: feature
+prio: 32
+seat: { role: lead, moveUp: true }
+needs:
+  - tf-copy-send
+facts:
+  why: |-
+    A copy nobody compares shows nothing. The question to answer each morning is one line: did somebody change or remove an event of yesterday.
+  what: |-
+    New apps/server/src/adapters/otel/copies.ts (the reader), apps/server/src/app/event-copies.ts and apps/server/src/adapters/postgres/copy-store.ts (tf-copy-send), a migration (factory.copy_checks), apps/server/src/app/loops/host.ts, apps/server/src/compose-loops.ts, apps/server/src/read/lines.ts (readHealthLines), apps/server/src/domains/improve/standing.ts (FILED_LINES), docs/operations.md, apps/server/test/loops/event-copies.test.ts.
+    The way out: `agw hdx query clickstack_table '<json>' --env prod --max-chars 500000 --format json`, a read with no model. It answers {isError, truncated, text}, and text is JSON with result.data. Find the source of kind log with clickstack_list_sources. Limit 10,000 rows a call. Tried on 25 December 2026.
+  change: |-
+    - Once a host day, from 03:00, for the day before: ask in four windows of six hours, grouped by LogAttributes['event.id'], with max and count_distinct of the digest, for ServiceName software-factory and Body issue.event. The windows are the times of sending and reach two hours past the day's end.
+    - Compare with the day's rows of issue_events, their digests made anew by the SQL function. Four counts: same; changed (another digest, or two for one id); gone here (copied, no row any more); lost on the way (a row, no copy).
+    - Lost on the way is sent again by deleting its row in event_copies, and is no finding: telemetry may drop.
+    - factory.copy_checks keeps a row a day: the four counts and at most 20 event ids with their Issue for changed and gone.
+    - Changed or gone above zero is one health line of kind `record`: "2 events of 24 December were changed after they were written: Issues 11204, 11310". It stands for seven days. If a migration was applied in that day or since (factory.schema_migrations), the line names it.
+    - Self-watch files it as a finding: `record` joins FILED_LINES.
+    - A call that fails, is cut or answers isError: no row, tried again each hour until noon, then a row that says "not compared", and one line after two such days.
+    - The call is made outside a transaction with a process timeout of 60 seconds.
+  acceptance: |-
+    - `bun test --bail apps/server/test/loops/event-copies.test.ts apps/server/test/loops/selfwatch-standing.test.ts` with a fake reader: a clean day; one payload changed; one row deleted here; ten lost and sent again; the same event copied twice; a cut answer; a restart in the middle; a migration named.
+    - After the deploy: one event of a test Issue changed by hand in a copy of the database, the line quoted in the ship note, and the first real night's counts.
+  decided: |-
+    - The compare runs on this host, so whoever can stop the server can stop it too; tf-loop-off shows the loop that is off. This plan's.
+    - The day before and no older: a dump holds the rest.
+  not: |-
+    Who changed it: nothing records that. Transcripts, answers and verdicts as rows of their own: their events are in here.

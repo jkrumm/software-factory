@@ -1,0 +1,31 @@
+title: "The agent of a product keeps its goals: it wakes when one breaks or a plan fell short, and starts the next step"
+kind: feature
+prio: 18
+seat: { tier: opus, effort: medium, why: "Seat: opus because three sources of waking meet the restarts of the runner, and one wrong rule wakes an agent for ever" }
+needs:
+  - tf-goal-list
+  - tk-plan-ends
+  - tg-closing
+facts:
+  why: |-
+    tk-plan-ends wakes the agent for plans landed from the conversation. A plan from elsewhere that missed its figures, or a product that grows slower, still waits until he notices. The weekly telemetry review stops filing at its budget (at most five Issues a week), and what is over it stays a line in a log (apps/server/src/app/loops/telemetry-review.ts:421).
+  what: |-
+    apps/server/src/app/loops/threads.ts and apps/server/src/app/threads.ts (tk-thread-runner, tk-plan-ends), apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/app/loops/telemetry-review.ts (fileFindings), apps/server/src/domains/improve/goals.ts (tf-goal-list), apps/server/src/read/thread-state.ts, config/thread/charter.md, docs/loops.md, apps/server/test/threads-runner.test.ts, apps/server/test/loops/telemetry-review.test.ts. Read: apps/server/src/read/plan-closing.ts (tg-closing).
+  change: |-
+    - Three more events make one message of the author `factory` for a product whose conversation is on, by the way of tk-plan-ends:
+      1. A plan of the product that was not landed from the conversation is over with the verdict missed or unclear. Id `plan:<plan>:over:<since>`.
+      2. A stored reading turned a goal from holds to broken, and it was not this agent's own. Id `goal:<project>/<key>:<reading>`. A goal that stays broken makes no second one.
+      3. The weekly telemetry review of a project was answered. Id `review:<project>:<ISO week>`. The text names the Issues it filed, the findings over the budget with evidence and figure, and the goals that are due.
+    - So the budget holds back no finding any more. With no conversation it stays as it is today.
+    - What falls in the same minute is one typed line. A plan he paused or closed makes none. At the first pass after the deploy what is already so is marked as seen.
+    - The charter: read each due goal and store its reading. When one is broken or a plan fell short, find the cause, then plan and start the next step yourself: an Issue, or a small plan with `plan put`. No message of his is named, so the record says that it was your idea. Look first whether an open Issue or plan already does it. His no-gos in the upkeep plan and the five kinds that are his hold. Tell him in three lines: what is off, what you started, what "stop" stops. If all goals hold, say nothing.
+    - A turn that ends with nothing to say stores the answer "nothing to report", and the page does not show it.
+    - The state handed over lists the goals with their state.
+  acceptance: |-
+    - `bun test --bail apps/server/test/threads-runner.test.ts apps/server/test/loops/telemetry-review.test.ts apps/server/test/read/thread-state.test.ts --parallel=4` with cases: each event wakes once, also over two restarts; a goal broken twice in a row wakes once, again after it held; the agent's own reading wakes none; a finding over the budget stands in the message; a product without a conversation files and notes as today; three events in a minute are one typed line; "nothing to report" is not drawn. `bun scripts/charters.ts` passes.
+    - After the first weekly review: its message, what the agent did and the seconds and dollars of the turn stand in the ship note or in a note on the Issue.
+  decided: |-
+    - Its own next step needs no yes: "waaayy more autonomy" (the owner, 2026-12-25). What is his stays his.
+    - About one wake a week and product, on an event and not on a clock. This plan's; n21 priced 22 wakes a day above all his messages.
+  not: |-
+    Goals of one product that need another product changed: a note or an Issue there, as tk-thread-rights lets it.

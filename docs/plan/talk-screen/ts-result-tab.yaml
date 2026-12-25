@@ -1,0 +1,29 @@
+title: "The Result tab shows the page or picture of what was built, with his marks and what became of them"
+kind: feature
+prio: 18
+seat: { role: lead, moveUp: true }
+needs:
+  - ts-screen-plan
+  - tg-ship-picture
+  - tk-marks-view
+facts:
+  why: |-
+    Judging a result is about a quarter of his desk time. Each result has another address, and what he marked last time stands somewhere else.
+  what: |-
+    packages/contract/src/read-models.ts, new apps/server/src/read/results.ts, apps/server/src/api/read-models.ts, new apps/server/test/read-models/results.test.ts, packages/contract/src/verb-docs-lead.ts, new apps/console/src/components/talk/result-tab.tsx, apps/console/src/components/talk/marks-message.tsx (tk-marks-view), apps/console/src/lib/api.ts, tests/e2e/talk.e2e.ts.
+    Drawing: s4-result.png in ~/.local/state/lenses-factory-next-2026-12/final/screens/.
+  change: |-
+    - `GET /v1/results?product=<slug>` (`factory read results --product`): the ships of the last 30 days of the product that carry a picture or an address (fields `look`, `live`, `tried`, `picture` of tg-ship-picture), newest first, at most 50: Issue, title, plan, time and these fields. Work repos are left out for the read token.
+    - The tab shows one: title, "Live on <where>, tried live" or "Tested, not tried live", the picture (`/v1/issues/<n>/picture`) as wide as the pane, "Open full size" (Lightbox) and "Open the page" (the address in a new tab; the marks toolbar is on it where the project has it).
+    - A picker at the end of the tab row lists the others, grouped by plan. `?tab=result&issue=<n>`. "Look at it" in an answer, a link to such an address, opens the tab.
+    - Under it the marks of his that belong to this page or this Issue (`GET /v1/marks?repo=&state=all`, matched by the Issue, else by the path of the address), drawn by the part of tk-marks-view: number, words, state, answer, before and after.
+    - No picture and an address: the address as a card. Nothing of either in 30 days: the tab is not drawn.
+    - If a demo build of the Console with recorded data exists by then (`make demo-record` in the Makefile), run it once for the new read; absolute addresses go through its one base-address helper.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/results.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts --bail`: a ship with a picture, one with an address alone, one with neither, one of 31 days ago, one of another product, a work repo's.
+    - `make e2e E2E_FILES="talk marks"`: "Look at it" opens the tab; two marks stand under the picture with their answers; a picture whose file is gone says so in one line.
+    - A shot round (basalt-design skill) at 1800x1200 and 390, dark and light, beside s4-result.png: no P1 open. The pictures are on the pull request.
+  decided: |-
+    The page itself is not framed: the Console's policy lets it frame itself alone (pageCsp, frame-src), and most pages refuse to be framed. The picture shows it, the page opens beside. This plan's.
+  not: |-
+    Marking on the picture: ts-result-mark. Taking pictures: the lead does.

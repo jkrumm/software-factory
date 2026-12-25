@@ -1,0 +1,26 @@
+title: "He ticks \"and from now on\" beside an answer, sees what he allowed and takes it back with one click"
+kind: feature
+prio: 22
+seat: { role: lead, moveUp: true }
+needs:
+  - tf-now-ask
+facts:
+  why: |-
+    A permission that can only be given and found on the command line is one he never gives and forgets. The Console has a list of what he set himself and the factory keeps to; permissions belong there.
+  what: |-
+    apps/console/src/components/needs/decision-case.tsx (the answer), apps/console/src/components/needs/set-by-you.tsx, apps/console/src/lib/api.ts (:251), apps/server/src/read/set-by-you.ts, packages/contract/src/read-models.ts (SetByYou, :132), apps/server/src/api/console.ts (WRITES, :128), apps/cli/src/plain-forms.ts (setByYou), docs/operations.md ("The Console listener"), apps/server/test/read-models/owner-list.test.ts, apps/server/test/console.test.ts, tests/e2e/needs-you.e2e.ts.
+  change: |-
+    - Beside the answer of a Decision a tick "And from now on", off each time. With it the answer carries fromNowOn. Under it one line says what it will cover: "Questions about spend in argo". A work project shows no tick.
+    - SetByYou gets the kind `permission`: title the project and class, summary his words, since the date, and how often it was used since (Decisions with its id as source).
+    - Each has a button "Take back". It answers with a toast (`notify`), and the line is gone.
+    - The listener forwards `POST /v1/permissions/:id/withdraw`: it only takes something back and starts nothing. Write that beside the rule in docs/operations.md, and add it to the test's list of the Console's writes. If the caller `console` (plan talk, tk-console-caller) is there, both policy rows name it.
+    - An Issue page shows a Decision settled so as "Under your permission of 25 December", with his words.
+  acceptance: |-
+    - `bun test --bail apps/server/test/read-models/owner-list.test.ts apps/server/test/console.test.ts apps/server/test/policy.test.ts apps/console/test --parallel=4`.
+    - `make e2e E2E_FILES="needs-you"`: an answer with the tick appears in the list; "Take back" removes it; without the tick nothing is stored.
+    - A shot round (basalt-design skill) at 1800x1200 and 390, dark and light: no P1 open; the pictures are on the pull request.
+  decided: |-
+    - The tick is off by default: from now on is his word each time. This plan's.
+    - No page of its own.
+  not: |-
+    Changing the words of a permission: take it back and give a new one. His phone's questions keep their plain answer.

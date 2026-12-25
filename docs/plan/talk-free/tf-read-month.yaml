@@ -1,0 +1,32 @@
+title: "After a month: fewer questions, steps of its own that hold, and a record without gaps"
+kind: chore
+prio: 10
+seat: { role: lead }
+measures: "Questions put to him a week, own steps that held, unexplained sessions and changed events, 30 days after against 30 days before"
+needs:
+  - tf-now-show
+  - tf-copy-compare
+  - tf-sessions-list
+  - tf-lacked-line
+  - { row: tf-goal-wake, days: 30 }
+  - { row: tf-now-talk, days: 30 }
+facts:
+  why: |-
+    Freedom is worth it only if he is asked less and what the agent starts by itself holds. The record is worth it only if somebody reads what it shows. Both are to be read once, with figures, before more is built on them.
+  what: |-
+    Reads, no build: `factory permission list`, `factory read kpis`, `factory read goals`, `factory read unstarted`, `factory read fix-follow`, `GET /v1/threads/:product` (acts under `own`), and by SQL factory.decisions, factory.copy_checks, factory.permissions. One Report.
+  change: |-
+    Compare the 30 days before tf-goal-wake shipped with the 30 days after, for each product with a conversation:
+    1. Questions that reached him a week, and how many were answered under a permission. Read each of these: did his words cover it?
+    2. Steps the agent started as its own idea: shipped, cancelled by him, undone or followed by a fix, against the same shares of work he ordered. Dollars and wakes a week.
+    3. Goals: broken, how long until they held again.
+    4. The record: nights compared and not compared, changed or missing events with their cause; sessions nobody started, by what they were.
+    5. Lines of --lacked: how many, how many became a change.
+    Say for each of the seven parts of the plan: keep, change or remove. A part nobody read or used in the month is proposed for removal.
+  acceptance: |-
+    - A Report with the five tables, each figure with its command or query, and a verdict met, missed or unclear for: questions down by a third; own steps fixed or undone no more often than ordered ones; every changed or missing event explained.
+    - What should change is a plan row in this repo, committed with the Report's link.
+  decided: |-
+    - A third, and the comparison with ordered work: this plan's marks, no words of his.
+  not: |-
+    Changing a rule within this row.
