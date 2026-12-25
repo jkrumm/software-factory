@@ -382,6 +382,18 @@ describe('what leaves for a model', () => {
     const id = 'errand_01a28e50-e812-772a-be22-88da60fd90ff'
     expect(scrub(`superseded by ${id}`)).toContain(id)
   })
+  test('a secret flag with a space loses its value, as with an equals sign', () => {
+    expect(scrub('x --api-key abcd1234efgh --token "wxyz9876abcd" --db-password\thunter2hunter2')).toBe(
+      'x --api-key [redacted] --token "[redacted]" --db-password\t[redacted]',
+    )
+    for (const kept of [
+      'run --token --next-flag-here',
+      'the token expired yesterday, rotate the password tomorrow',
+      'retry --token errand_01a28e50-e812-772a-be22-88da60fd90ff',
+      'gh auth --with-token\nauthenticated',
+    ])
+      expect(scrub(kept)).toBe(kept)
+  })
   test('secrets are scrubbed from what leaves for the model', () => {
     expect(scrub('use token=abcd1234efgh and Bearer abcdefghijkl1234 at https://u:p@host/x')).not.toMatch(
       /abcd1234efgh|abcdefghijkl1234|u:p@/,

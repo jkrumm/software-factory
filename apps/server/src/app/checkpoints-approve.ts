@@ -1,4 +1,4 @@
-import { miniShellLine, needOf, QUOTE_REMOTE_PART, splitsMiniLine } from '../domains/errands/need.ts'
+import { miniShellLine, needOf, QUOTE_REMOTE_PART, splitsMiniLine, splitsWithoutSecret } from '../domains/errands/need.ts'
 import type { ErrandRecord } from '../domains/errands/ports.ts'
 import type { ErrandId } from '../domains/errands/errand.ts'
 import { err, ok, portError, err as fail, type Result } from '../kernel/result.ts'
@@ -46,7 +46,11 @@ export async function approveErrand(
     if (errand.doneAt) return refused(`${errand.id} is closed already`)
     if (errand.reachedOwnerAt === null) return refused(`${errand.id} has not reached the owner yet`)
     // an older row may have stored `approval` for a line the rule no longer vouches for
-    if (errand.command !== null && splitsMiniLine(errand.command) && (errand.need ?? needOf(errand)) !== 'secret')
+    if (
+      errand.command !== null &&
+      (splitsWithoutSecret(errand.command) ||
+        (splitsMiniLine(errand.command) && (errand.need ?? needOf(errand)) === 'approval'))
+    )
       return refused(`${errand.id} is not run: ${QUOTE_REMOTE_PART}. Raise it again so.`)
     if (errand.command === null || (errand.need ?? needOf(errand)) !== 'approval')
       return refused(`${errand.id} is not an approval: it needs ${errand.need ?? needOf(errand)}, not his yes alone`)

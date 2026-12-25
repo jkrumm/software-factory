@@ -2,7 +2,7 @@ const REDACTED = '[redacted]'
 
 /**
  * Credential-looking strings out of text that goes to a model provider, and out of a command's output before it is stored:
- * private key blocks, `Bearer` tokens, `key=value` pairs whose key names a secret, well-known token prefixes,
+ * private key blocks, `Bearer` tokens, `key=value` pairs and long flags whose name says secret, well-known token prefixes,
  * `user:password@` in a URL and any long unbroken token but a factory id. A heuristic, not a guarantee.
  */
 export function scrub(value: string): string {
@@ -12,6 +12,11 @@ export function scrub(value: string): string {
       .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, `Bearer ${REDACTED}`)
       .replace(
         /\b([A-Za-z0-9_.-]*(?:token|secret|passw(?:or)?d|passwd|api[_-]?key|apikey|app(?:lication)?[_-]?key|access[_-]?key|auth|credential|private[_-]?key)[A-Za-z0-9_.-]*)(["']?\s*[:=]\s*["']?)[^\s"',}&]{4,}/gi,
+        `$1$2${REDACTED}`,
+      )
+      // the same names as a long flag with its value after a space; the value of such a flag is never another flag
+      .replace(
+        /(--[A-Za-z0-9-]*(?:token|secret|password|api[_-]?key)[A-Za-z0-9_-]*)([ \t]+["']?)(?!-|[a-z]+_[0-9a-f]{8}-)[^\s"',}&]{8,}/gi,
         `$1$2${REDACTED}`,
       )
       .replace(/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{10,}/g, REDACTED)

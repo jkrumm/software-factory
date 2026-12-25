@@ -10,7 +10,7 @@ import {
   needByRule,
   needOf,
   QUOTE_REMOTE_PART,
-  splitsMiniLine,
+  splitsWithoutSecret,
 } from './need.ts'
 
 /**
@@ -48,11 +48,11 @@ const needsHim = (input: TriageInput): boolean => {
 
 /**
  * A command addressed to the mini with an unquoted operator after the host (`splitsMiniLine`): it is no approval, and as
- * `place` or `hands` its other part would run on the MacBook. The one exception is a step the rule settles as `secret`: it
+ * `place` or `hands` its other part would run on the MacBook. The one exception is a command that names a secret itself: it
  * runs whole on his MacBook, where the local part belongs (an `op read` fed to ssh).
  */
 export function refuseSplitLine(input: TriageInput): string | null {
-  if (input.command === null || !splitsMiniLine(input.command) || needByRule(input) === 'secret') return null
+  if (input.command === null || !splitsWithoutSecret(input.command)) return null
   return `${QUOTE_REMOTE_PART}. Nothing was raised.`
 }
 
