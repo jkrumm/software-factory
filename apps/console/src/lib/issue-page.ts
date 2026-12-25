@@ -258,6 +258,14 @@ export function tabCounts(
 }
 
 /** A ship's standing in a few words and the tone it is painted in (the kit's `Tone` members); never green over a statement not met. */
+/** Whether the change was tried in use and where it runs; null when the ship said neither. */
+export function shownLine({ tried, live }: { tried: 'live' | 'tested' | null; live: string | null }): string | null {
+  if (tried === 'tested') return 'Tested, not tried live'
+  const where = live ? `Live on ${live}` : null
+  if (tried === 'live') return where ? `${where}, tried live` : 'Tried live'
+  return where
+}
+
 export function shipStatus(ship: Ship): { label: string; tone: 'good' | 'bad' | 'neutral' | 'warn' } {
   if (ship.result === 'refused') return { label: 'Refused', tone: 'bad' }
   const answer = ship.watch?.answer

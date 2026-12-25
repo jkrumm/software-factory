@@ -234,6 +234,7 @@ describe('the read token', () => {
       ranOn: null,
       edges: { after: [], before: [] },
       atOwner: { decisions: [], review: null },
+      shown: { look: 'https://secret', live: 'secret', tried: 'live', picture: true },
       errands: [
         {
           id: 'errand_1',

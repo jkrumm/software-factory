@@ -2,6 +2,19 @@ import * as z from 'zod'
 import { EFFORTS, TIERS } from './roles.ts'
 import { Measured } from './measurement.ts'
 
+/** What an Issue's last accepted ship shows of the change. */
+export const ShipShown = z.strictObject({
+  /** the address to look at it; null: none stated */
+  look: z.string().nullable(),
+  /** where it runs, in words; null: none stated */
+  live: z.string().nullable(),
+  /** null: not said */
+  tried: z.enum(['live', 'tested']).nullable(),
+  /** its picture is still kept: `GET /v1/issues/:id/picture` answers it */
+  picture: z.boolean(),
+})
+export type ShipShown = z.infer<typeof ShipShown>
+
 /** The Issue as a quality verb answers: where it stands after the call. */
 export const QualityIssue = z
   .object({

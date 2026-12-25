@@ -10,6 +10,7 @@ import type { Clock } from '../kernel/clock.ts'
 import { transcriptPathNow } from '../kernel/transcript-archive.ts'
 import { cut, plainText } from './plain.ts'
 import type { SeatTable } from './seats.ts'
+import type { KeptPicture } from './ship-shown.ts'
 import { loadUsage, type IssueUsage, type UsageFigures } from './usage.ts'
 
 /**
@@ -30,6 +31,8 @@ export interface SessionDeps {
   usageTimeoutMs?: number
   /** the transcript archive: a finished attempt's transcript path names its archived copy once Claude's own is gone */
   archiveDir?: string
+  /** whether a ship's picture is still kept; absent, an Issue shows none */
+  keptPicture?: KeptPicture
 }
 
 /** What a session card needs to know of its Issue. */

@@ -10,7 +10,8 @@ import { Section } from '@/components/kit/section'
 import { type Step, StepRail } from '@/components/kit/step-rail'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { agoWords, reviewWords, watchWords } from '@/lib/issue'
-import { checkPassed, shipStatus } from '@/lib/issue-page'
+import { checkPassed, shipStatus, shownLine } from '@/lib/issue-page'
+import { ShipPicture } from '@/components/ship-picture'
 import { Ago } from './ago'
 import { SourceLink } from './source-link'
 
@@ -96,6 +97,31 @@ function Acceptance({ ship }: { ship: Ship }) {
   )
 }
 
+/** What the last accepted ship shows: its picture, whether it was tried, and the address to look at it. */
+function Shown({
+  issue,
+  title,
+  shown,
+}: {
+  issue: string
+  title: string
+  shown: NonNullable<ReadIssueDetail['shown']>
+}) {
+  const line = shownLine(shown)
+  if (!shown.picture && !line && !shown.look) return null
+  return (
+    <div className="flex min-w-0 flex-col gap-2 text-sm">
+      {shown.picture ? <ShipPicture key={issue} issue={issue} title={title} /> : null}
+      {line ? <p>{line}</p> : null}
+      {shown.look ? (
+        <SourceLink href={shown.look}>
+          <span className="min-w-0 wrap-anywhere">{shown.look}</span>
+        </SourceLink>
+      ) : null}
+    </div>
+  )
+}
+
 function ShipSection({ ship, now }: { ship: Ship; now: number }) {
   const status = shipStatus(ship)
   return (
@@ -120,6 +146,7 @@ export function Evidence({ issue, now }: { issue: ReadIssueDetail; now: number }
   const ships = [...issue.shipping].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
   return (
     <div className="flex flex-col gap-8">
+      {issue.shown ? <Shown issue={issue.ref} title={issue.title} shown={issue.shown} /> : null}
       {ships.map((ship) => (
         <ShipSection key={`${ship.at}|${ship.attempt}`} ship={ship} now={now} />
       ))}

@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { Measurement } from './measurement.ts'
+import { ShipShown } from './quality.ts'
 import { PlanDocument } from './plan-document.ts'
 import { PLAN_GATE_KINDS } from './read-models.ts'
 
@@ -166,6 +167,8 @@ export const PLAN_VERDICT_WORDS: Record<PlanVerdict, string> = {
   not_measured: 'not measured',
 }
 
+export const PLAN_CARD_PICTURES = 3
+
 /** What a finished plan came to, from the record (`read/plan-closing.ts`). What he has now is its `outcome`. */
 export const PlanClosingCard = z.strictObject({
   /** missed: a figure was missed or a build row dropped or cancelled; not_measured: it has no measurement row */
@@ -184,6 +187,11 @@ export const PlanClosingCard = z.strictObject({
   elsewhere: z.array(z.strictObject({ issue: z.string(), title: z.string() })),
   /** open Errands and Decisions of its Issues */
   left: z.array(z.strictObject({ kind: z.enum(['errand', 'decision']), issue: z.string(), text: z.string() })),
+  /** the Issues whose last accepted ship kept a picture, the newest ship first */
+  pictures: z
+    .array(ShipShown.omit({ picture: true }).extend({ issue: z.string(), title: z.string() }))
+    .max(PLAN_CARD_PICTURES)
+    .default([]),
 })
 export type PlanClosingCard = z.infer<typeof PlanClosingCard>
 

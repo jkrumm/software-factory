@@ -44,6 +44,16 @@ export function filePictures(root: string): Pictures {
       }
     },
 
+    async has(name) {
+      if (!PICTURE_NAME.test(name)) return false
+      try {
+        await stat(join(root, name))
+        return true
+      } catch (error) {
+        return !missing(error)
+      }
+    },
+
     async sweep({ keep, olderThan }) {
       try {
         let removed = 0

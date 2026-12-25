@@ -17,6 +17,7 @@ import type { SQL } from 'bun'
 import { DESK_EVERY_MS } from '../kernel/run.ts'
 import { filedByOf } from './filing-agent.ts'
 import { loadArtifacts, loadNotes, loadShipping, loadTriage } from './issue-history.ts'
+import { shipShown } from './ship-shown.ts'
 import { loadAtOwner } from './at-owner.ts'
 import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
@@ -541,6 +542,8 @@ export async function issueDetail(
   const started = events.findLast((event) => event.kind === 'lead_started')
   const ranOn = isRecord(started?.payload) ? seatOf(started.payload.seat) : null
   const filer = Filer.safeParse(row.filed?.filer)
+  const ship = events.findLast((event) => event.kind === 'shipped')
+  const shown = ship ? await shipShown(ship.payload, deps.keptPicture) : null
   return {
     ...card,
     filer: filer.success ? filer.data : null,
@@ -561,6 +564,7 @@ export async function issueDetail(
     asks,
     artifacts,
     shipping,
+    shown,
     errands: await loadErrands(sql, row.id, deps.clock.now()),
     sessions,
     edges: await loadEdges(sql, row.id),

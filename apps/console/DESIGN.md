@@ -248,7 +248,7 @@ Each screen answers one question. The question is the design's, and no screen pr
   it came to be, and one closed Fold "How the agent worked" whose line says attempts, active time, turns and cost, and
   which holds the four cards, a table of attempts and the seat, models, account, weekly quota and window points. History is
   the milestones, one row with day and time each; "Show agent steps" (ghost) swaps in the full log by attempt with its
-  durations (the agents' steps: lead admitted, started, seated, woken and gone, and the notes that reached it; the owner's own are on Asks). Evidence keeps each ship's detail,
+  durations (the agents' steps: lead admitted, started, seated, woken and gone, and the notes that reached it; the owner's own are on Asks). Evidence starts with what the last accepted ship shows (its picture at its own proportions, opened in full on a click, then whether it was tried in use and the address; no picture, no frame), then keeps each ship's detail,
   review, watch and acceptance and folds the attempt number, the commits and the CI rail ("Commits and checks"), then
   the recorded evidence. A right panel ("About") holds the project, kind, size, origin, waits behind and the chain around.
 - **Artifact**: a header band (a link back to its Issue with the Issue's Lozenge and project, the title, kind, format,

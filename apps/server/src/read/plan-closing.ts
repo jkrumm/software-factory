@@ -1,6 +1,7 @@
 import {
   type Measurement,
   Measured,
+  PLAN_CARD_PICTURES,
   PLAN_SHIPPED_OUTCOMES,
   type PlanClosingCard,
   type PlanVerdict,
@@ -11,6 +12,7 @@ import * as z from 'zod'
 import { projectOf } from '../kernel/project-of.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { planRowsFiled, type RowSources } from './plan-rows.ts'
+import { shipShown, type KeptPicture } from './ship-shown.ts'
 import { plain } from './words.ts'
 
 /**
@@ -46,6 +48,7 @@ interface ClosingFacts {
   /** every Issue of the plan, its rows' among them */
   issues: readonly ClosingIssue[]
   asks: PlanClosingCard['left']
+  pictures: PlanClosingCard['pictures']
 }
 
 /** Missed: a figure was missed or a build row never came. Else unclear over met; a plan that measures nothing says so. */
@@ -60,7 +63,7 @@ function verdictOf(
   return unsure || card.notReached.length > 0 ? 'unclear' : 'met'
 }
 
-function closingCardOf({ rows, issues, asks }: ClosingFacts): PlanClosingCard {
+function closingCardOf({ rows, issues, asks, pictures }: ClosingFacts): PlanClosingCard {
   const byId = new Map(issues.map((issue) => [issue.id, issue]))
   const figures: Measurement[] = []
   const notReached: PlanClosingCard['notReached'] = []
@@ -81,7 +84,7 @@ function closingCardOf({ rows, issues, asks }: ClosingFacts): PlanClosingCard {
   const elsewhere = issues
     .filter((issue) => issue.open && !ofRows.has(issue.id))
     .map((issue) => ({ issue: issue.id, title: issue.title }))
-  const card = { figures, notReached, elsewhere, left: asks }
+  const card = { figures, notReached, elsewhere, left: asks, pictures }
   return {
     verdict: verdictOf(
       card,
@@ -101,6 +104,8 @@ const IssueRow = z.object({
   title: z.string(),
   reason: z.string().nullable(),
   measured: z.unknown(),
+  shipped_at: z.coerce.date().nullable(),
+  shipped: z.unknown(),
 })
 const AskRow = z.object({ issue_id: z.string(), kind: z.enum(['errand', 'decision']), text: z.string() })
 
@@ -114,6 +119,7 @@ export async function readPlanClosing(
     issues: readonly { id: string; plan: string }[]
     shared: RowSources
     projects: readonly { name: string; repo: string; work: boolean }[]
+    keptPicture?: KeptPicture | undefined
   },
 ): Promise<Map<string, PlanClosingCard>> {
   const rowsOf = new Map(
@@ -146,9 +152,13 @@ export async function readPlanClosing(
               (SELECT e.payload->'measured' FROM factory.issue_events e
                 WHERE e.issue_id = i.id AND e.result = 'applied' AND e.kind IN ('shipped', 'closed')
                   AND e.payload->'measured' IS NOT NULL
-                ORDER BY e.version DESC LIMIT 1) AS measured
+                ORDER BY e.version DESC LIMIT 1) AS measured,
+              s.at AS shipped_at, s.payload AS shipped
             FROM factory.issues i
             LEFT JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.result = 'applied'
+            LEFT JOIN LATERAL (SELECT e.at, e.payload FROM factory.issue_events e
+              WHERE e.issue_id = i.id AND e.result = 'applied' AND e.kind = 'shipped'
+              ORDER BY e.version DESC LIMIT 1) s ON true
             WHERE i.id IN ${sql(ids)} ORDER BY i.id` as Promise<unknown[]>,
           sql`
             SELECT issue_id, 'errand' AS kind, summary AS text, raised_at AS at FROM factory.errands
@@ -163,10 +173,24 @@ export async function readPlanClosing(
   const issues = found.filter((row) => !hidden.has(row.id))
   const shown = new Set(issues.map((issue) => issue.id))
   const asks = askRows.map((raw) => AskRow.parse(raw)).filter((ask) => shown.has(ask.issue_id))
+  // newest ship first; a file is looked at only until a plan's card is full
+  const newest = issues
+    .flatMap((row) => (row.shipped_at ? [{ row, at: row.shipped_at.getTime() }] : []))
+    .sort((a, b) => b.at - a.at)
+  const picturesOf = new Map<string, PlanClosingCard['pictures']>()
+  for (const { row } of newest) {
+    const plan = planOf.get(row.id)
+    if (plan === undefined) continue
+    const pictures = picturesOf.get(plan) ?? []
+    if (pictures.length >= PLAN_CARD_PICTURES) continue
+    const { picture, ...shown } = await shipShown(json(row.shipped), input.keptPicture)
+    if (picture) picturesOf.set(plan, [...pictures, { issue: row.id, title: plain(row.title, 120), ...shown }])
+  }
   return new Map(
     [...rowsOf].map(([plan, rows]) => [
       plan,
       closingCardOf({
+        pictures: picturesOf.get(plan) ?? [],
         // a row built in a work repo goes with its Issue
         rows: rows.filter((row) => row.issue === null || !hidden.has(row.issue)),
         issues: issues
