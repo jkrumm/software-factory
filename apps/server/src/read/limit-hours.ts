@@ -1,7 +1,7 @@
 import { LIMIT_KINDS, LimitParts, type LimitHourView } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { HourInput } from '../domains/improve/limit-hour.ts'
+import type { HourInput, SampleSet } from '../domains/improve/limit-hour.ts'
 import { boundedRead } from './bounded.ts'
 import { overlapOf } from './throughput-account.ts'
 
@@ -115,6 +115,19 @@ const SpanRow = z.object({ s: z.date(), e: z.date() })
 /** A full lane says its name in the wait's message (`domains/capacity/lanes.ts`). */
 const LANE = /^lane (.+) is full /
 
+/** The sets of samples in the rows of `factory.wait_samples`, in the rows' order. */
+export function setsOf(samples: unknown[]): SampleSet[] {
+  const sets = new Map<number, SampleSet & { rows: SampleSet['rows'][number][] }>()
+  for (const row of z.array(SampleRow).parse(samples)) {
+    const set = sets.get(row.at.getTime()) ?? { at: row.at, total: 0, quiet: false, rows: [] }
+    if (row.kind === 'total') set.total = row.first_count
+    else if (row.kind === 'quiet') set.quiet = true
+    else set.rows.push({ kind: row.kind, project: row.project, first: row.first_count, any: row.any_count })
+    sets.set(row.at.getTime(), set)
+  }
+  return [...sets.values()]
+}
+
 /** What the rule judges an hour from: stored rows only, the verdict of the hour before among them. */
 export async function readHourInput(sql: SQL, hour: Date, ciCap: number): Promise<HourInput> {
   const to = new Date(hour.getTime() + HOUR_MS)
@@ -139,20 +152,9 @@ export async function readHourInput(sql: SQL, hour: Date, ciCap: number): Promis
     const beforeHour = new Date(hour.getTime() - HOUR_MS)
     const before = (await rowsFrom(tx, beforeHour, hour)).get(beforeHour.getTime())
 
-    const sets = new Map<
-      number,
-      { at: Date; total: number; quiet: boolean; rows: HourInput['sets'][number]['rows'][number][] }
-    >()
-    for (const row of z.array(SampleRow).parse(samples)) {
-      const set = sets.get(row.at.getTime()) ?? { at: row.at, total: 0, quiet: false, rows: [] }
-      if (row.kind === 'total') set.total = row.first_count
-      else if (row.kind === 'quiet') set.quiet = true
-      else set.rows.push({ kind: row.kind, project: row.project, first: row.first_count, any: row.any_count })
-      sets.set(row.at.getTime(), set)
-    }
     return {
       hour,
-      sets: [...sets.values()],
+      sets: setsOf(samples),
       windows: z
         .array(WindowRow)
         .parse(windows)

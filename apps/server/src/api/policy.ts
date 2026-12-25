@@ -183,6 +183,7 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/issues/:id/spans', SHARED),
   // the now read: the Console, the owner's agents and the leads; the read token has the pulse
   rule('GET', '/v1/now', SHARED),
+  rule('GET', '/v1/limit', SHARED),
   // every agent at work: titles and plans, which the read token gets from the read models alone
   rule('GET', '/v1/at-work', SHARED),
   rule('GET', '/v1/artifact-collections', SHARED),

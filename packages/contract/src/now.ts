@@ -86,6 +86,10 @@ export const NowLimit = z.strictObject({
 })
 export type NowLimit = z.infer<typeof NowLimit>
 
+/** `GET /v1/limit`; null: no look was ever stored. */
+export const LimitNowReply = z.object({ limit: NowLimit.nullable() }).meta({ id: 'LimitNowReply' })
+export type LimitNowReply = z.infer<typeof LimitNowReply>
+
 /** A queue reason with its name (`limitName`) and the Issues it holds. */
 export const NowReason = z.strictObject({ kind: z.string(), words: z.string(), count })
 export type NowReason = z.infer<typeof NowReason>

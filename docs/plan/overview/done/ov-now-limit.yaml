@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - sg-limit-hour
   - ov-now-read
+issue: 11564
+outcome: done
 facts:
   why: |-
     The largest words of the Overview say what holds the factory back now. The stored verdict of an hour comes 90 minutes late (sg-limit-hour). Today's quick answer takes the first reason of the most Issues, which changed 62 times in 24 hours, and can never name the merge line, since that holds agents already at work.

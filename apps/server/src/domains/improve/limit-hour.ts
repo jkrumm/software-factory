@@ -59,7 +59,7 @@ export interface HourVerdict {
   ruleVersion: number
 }
 
-interface Fit {
+export interface Fit {
   kind: LimitKind
   figure: number
   unit: 'sets' | 'min'
@@ -78,11 +78,14 @@ const count = (set: SampleSet, kind: string, field: 'first' | 'any'): number =>
  * the Issues each holds first are others, and either kind's count is a floor. Never above the true number.
  */
 const places = (set: SampleSet): number =>
-  [...new Set(set.rows.map((row) => row.project))].reduce((sum, project) => {
-    const own = { ...set, rows: set.rows.filter((row) => row.project === project) }
-    const first = count(own, 'claim', 'first') + count(own, 'lane', 'first')
-    return sum + Math.max(count(own, 'claim', 'any'), count(own, 'lane', 'any'), first)
-  }, 0)
+  [...new Set(set.rows.map((row) => row.project))].reduce((sum, project) => sum + placesOfProject(set, project), 0)
+
+/** One project's share of `places`: an Issue both `claim` and `lane` hold counts once. */
+export function placesOfProject(set: SampleSet, project: string): number {
+  const own = { ...set, rows: set.rows.filter((row) => row.project === project) }
+  const first = count(own, 'claim', 'first') + count(own, 'lane', 'first')
+  return Math.max(count(own, 'claim', 'any'), count(own, 'lane', 'any'), first)
+}
 
 /** "Most": more than half of the set's waiting Issues. */
 const most = (held: number, set: SampleSet): boolean => held * 2 > set.total
@@ -155,13 +158,16 @@ function partsOf(input: HourInput, merge: ReturnType<typeof mergeHeld>): LimitPa
   }
 }
 
-/** Every kind that fits the hour, in the rule's order. */
-function fits(input: HourInput, merge: ReturnType<typeof mergeHeld>): Fit[] {
-  const n = input.sets.length
+/**
+ * The kinds the sets alone say, in the rule's order: those looked at before the merge line and CI, and those after.
+ * The limit of this minute (`limit-now.ts`) shares them over its own window.
+ */
+export function setFits(sets: readonly SampleSet[], memorySets: number): { before: Fit[]; after: Fit[] } {
+  const n = sets.length
   const half = Math.ceil(n / 2)
-  const found: Fit[] = []
+  let found: Fit[] = []
   const bySets = (kind: LimitKind, threshold: number, holds: (set: SampleSet) => boolean): void => {
-    const held = input.sets.filter(holds)
+    const held = sets.filter(holds)
     if (held.length >= threshold)
       found.push({
         kind,
@@ -182,9 +188,20 @@ function fits(input: HourInput, merge: ReturnType<typeof mergeHeld>): Fit[] {
 
   bySets('quiet', half, (set) => set.quiet)
   bySets('idle', half, (set) => set.total === 0)
-  bySets('memory', MEMORY_SETS, (set) => count(set, 'memory', 'first') > 0)
+  bySets('memory', memorySets, (set) => count(set, 'memory', 'first') > 0)
   bySets('accounts', half, firstMost('window'))
-  if (input.sets.filter(firstMost(...HOST_KINDS)).length < half) bySets('places', half, (set) => most(places(set), set))
+  if (sets.filter(firstMost(...HOST_KINDS)).length < half) bySets('places', half, (set) => most(places(set), set))
+  const before = found
+  found = []
+  bySets('processor', half, firstMost('load', 'tests'))
+  bySets('ramp', half, firstMost('aim', 'boot'))
+  return { before, after: found }
+}
+
+/** Every kind that fits the hour, in the rule's order. */
+function fits(input: HourInput, merge: ReturnType<typeof mergeHeld>): Fit[] {
+  const { before, after } = setFits(input.sets, MEMORY_SETS)
+  const found: Fit[] = [...before]
   if (merge && merge.ms > MERGE_HELD_SHARE * HOUR_MS)
     found.push({
       kind: 'merge',
@@ -203,9 +220,7 @@ function fits(input: HourInput, merge: ReturnType<typeof mergeHeld>): Fit[] {
       share: input.ci.minutesAtCap / 60,
       since: input.hour,
     })
-  bySets('processor', half, firstMost('load', 'tests'))
-  bySets('ramp', half, firstMost('aim', 'boot'))
-  return found
+  return [...found, ...after]
 }
 
 export function judgeHour(input: HourInput): HourVerdict {

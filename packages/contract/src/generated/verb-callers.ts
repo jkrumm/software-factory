@@ -125,6 +125,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'read judgments': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read kpis': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read letter': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
+  'read limit': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'read limits': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'limit correct': ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
   'loop list': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],

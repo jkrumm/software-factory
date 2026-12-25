@@ -51,6 +51,8 @@ export interface HostPassDeps {
   pictures?: { sweep: (now: Date) => Promise<Result<number>>; sweptAt: { current: number | null } }
   /** judges the hours whose limit is due (`app/limit-hours.ts`), and says how many; absent: none is judged */
   judgeHours?: () => Promise<Result<number, PortError>>
+  /** looks at what holds the factory back this minute and stores it (`app/limit-now.ts`); absent: nothing is looked at */
+  limitNow?: () => Promise<Result<string, PortError>>
   /** writes where the time of each newly closed Issue went (`app/way-time.ts`), and says how many; absent: none is written */
   recordWayTimes?: () => Promise<Result<number, PortError>>
   /** what the capacity layer holds now; an error is nulls in the sample */
@@ -284,6 +286,14 @@ async function judgeDue({ judgeHours }: Pick<HostPassDeps, 'judgeHours'>): Promi
   return judged.value > 0 ? `; judged the limit of ${judged.value} hour(s)` : ''
 }
 
+/** The look at this minute's limit, outside the pass's transaction: its line, empty while nothing changed. */
+async function limitNowDue({ limitNow }: Pick<HostPassDeps, 'limitNow'>): Promise<string> {
+  if (!limitNow) return ''
+  const looked = await limitNow().catch((thrown: unknown) => err({ detail: String(thrown) }))
+  if (!looked.ok) return `; limit now not judged: ${looked.error.detail}`
+  return looked.value ? `; ${looked.value}` : ''
+}
+
 /** The way times that are due, outside the pass's transaction: its line, empty while none is. */
 async function wayTimesDue({ recordWayTimes }: Pick<HostPassDeps, 'recordWayTimes'>): Promise<string> {
   if (!recordWayTimes) return ''
@@ -313,7 +323,8 @@ export const hostLoop = (
       const pass = await hostPass(deps)
       if (!pass.ok) return pass
       const moved = await aim()
-      const swept = (await sweepDue(deps)) + (await judgeDue(deps)) + (await wayTimesDue(deps))
+      const swept =
+        (await sweepDue(deps)) + (await judgeDue(deps)) + (await limitNowDue(deps)) + (await wayTimesDue(deps))
       return ok(
         moved.ok
           ? `${hostSummary(pass.value)}; ${moved.value}${swept}`

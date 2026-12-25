@@ -1,8 +1,9 @@
 import { lstat, readdir, readFile, readlink, realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX, QUEUE_ENTRY } from '@software-factory/contract'
 import type {
   MergeLine,
+  MergeLines,
   MergeStanding,
   MergeStandings,
   MergeWindowHolder,
@@ -21,7 +22,7 @@ const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).co
 interface Caller {
   pid: number
   start: string | undefined
-  /** the project of the window it holds; absent for a caller in line */
+  /** the project of the window it holds or stands in line for */
   project?: string
   /** when it asked (its entry's name) or took the window (its lock's time) */
   at?: Date
@@ -70,7 +71,8 @@ async function callersInLine(dir: string): Promise<Caller[]> {
     if (!(pid > 0)) return []
     try {
       const text = await readFile(path, 'utf8')
-      return [{ pid, start: /^[0-9]+@(.+)$/.exec(text)?.[1], at: new Date(Number(asked)) }]
+      const project = basename(dirname(path)).slice(0, -MERGE_QUEUE_SUFFIX.length)
+      return [{ pid, start: /^[0-9]+@(.+)$/.exec(text)?.[1], project, at: new Date(Number(asked)) }]
     } catch (error) {
       // the call left the line since the directory was listed
       if (missing(error)) return []
@@ -113,7 +115,7 @@ export function hostMergeLine(options: {
   dir: string
   lsofBin: string
   psBin: string
-}): MergeLine & MergeWindowHolder & MergeWindowProjects & MergeStanding & MergeStandings {
+}): MergeLine & MergeLines & MergeWindowHolder & MergeWindowProjects & MergeStanding & MergeStandings {
   /** The callers that still live: the pid runs, and it is the process that wrote the entry. */
   async function alive<C extends Caller>(callers: readonly C[]): Promise<Result<C[], PortError>> {
     if (callers.length === 0) return ok([])
@@ -209,6 +211,33 @@ export function hostMergeLine(options: {
           }),
         ),
       )
+    },
+    lines: async () => {
+      try {
+        const [line, held] = await Promise.all([callersInLine(options.dir), callersHolding(options.dir)])
+        const living = await alive([
+          ...line.map((caller) => ({ ...caller, holds: false })),
+          ...held.map((caller) => ({ ...caller, holds: true })),
+        ])
+        if (!living.ok) return living
+        const projects = [...new Set(living.value.flatMap((caller) => caller.project ?? []))].sort()
+        return ok(
+          projects.map((project) => {
+            const own = living.value.filter((caller) => caller.project === project)
+            const holder = own.find((caller) => caller.holds)
+            // the holder keeps its entry until it gives the window back: it does not stand in line
+            const waiting = own.filter((caller) => !caller.holds && caller.pid !== holder?.pid)
+            return {
+              project,
+              holder: holder?.at ? { pid: holder.pid, since: holder.at } : null,
+              inLine: waiting.length,
+              oldestAt: earliest(waiting),
+            }
+          }),
+        )
+      } catch (error) {
+        return err(portError('unreadable', `the merge lines could not be read: ${String(error)}`))
+      }
     },
     heldProjects: async () => {
       try {

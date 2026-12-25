@@ -175,6 +175,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory limit correct 2026-12-25T13 --kind accounts --why "Both accounts at their window"',
     index: ['owner', 'orchestrator', 'member'],
   },
+  'read limit': {
+    task: 'read',
+    line: 'what holds the factory back this minute, with its proof',
+    example: 'factory read limit',
+    index: ['hermes'],
+  },
   'read limits': {
     task: 'read',
     line: 'what held the factory back, hour by hour',

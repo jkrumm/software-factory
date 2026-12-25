@@ -3,6 +3,7 @@ import {
   limitName,
   NOW_BUCKETS,
   NOW_CAN_START,
+  type NowLimit,
   type NowModel,
   type NowPart,
   type NowPartName,
@@ -18,6 +19,7 @@ import type { SQL } from 'bun'
 import { projectOf } from '../kernel/project-of.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import { type QueueReasons, readOpenIssueRows } from './flow.ts'
+import { readLimitNow } from './limit-now.ts'
 import { readStateIntervals } from './flow-trend.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -222,6 +224,21 @@ async function readReasons({ queueReasons }: NowSources): Promise<QueueReasons> 
   return queue
 }
 
+/** The limit of this minute with its product's name; null where it cannot be read, which is said in the log. */
+async function readNowLimit(
+  { sql }: Pick<NowSources, 'sql'>,
+  rowsRead: ReturnType<typeof readProductRows>,
+  now: Date,
+): Promise<NowLimit | null> {
+  try {
+    const rows = await rowsRead
+    return await readLimitNow(sql, now, { productOf: (project) => rows.rowOf(project) || null })
+  } catch (error) {
+    reportLine('warn', `the now read has no limit: ${String(error)}`, 'read.now_part_failed', { part: 'limit' })
+    return null
+  }
+}
+
 /** A read of the factory now; it holds the last good figures of each part, for the time a newer try fails. */
 export function nowReader(sources: NowSources): (options: { now: Date; window: NowWindow }) => Promise<NowModel> {
   const last = new Map<string, { at: Date; value: unknown }>()
@@ -300,6 +317,7 @@ export function nowReader(sources: NowSources): (options: { now: Date; window: N
     ]
       .filter((name) => name !== OTHER)
       .sort((a, b) => a.localeCompare(b))
+    const limit = await readNowLimit(sources, rowsRead, now)
     const stateOf = ({ state, readAt }: NowPart): NowPart => ({ state, readAt })
 
     return {
@@ -307,7 +325,7 @@ export function nowReader(sources: NowSources): (options: { now: Date; window: N
       window,
       bucket: NOW_BUCKETS[window],
       parts: { work: stateOf(work), queue: stateOf(queue), clock: stateOf(clock), lasts: stateOf(lasts) },
-      limit: null,
+      limit,
       counts: { ...figures(sumOf), lastsHours: lasts.value?.all ?? null },
       cannotYetReasons: queue.value?.reasons ?? [],
       buckets: clock.value?.buckets ?? [],

@@ -52,6 +52,11 @@ the hour's `wait_samples`, merge windows and CI job spans. The host loop judges 
 lists them; `factory limit correct <hour> --kind --why` (UTC) records what a person or an agent says instead, beside the verdict. The CI cap in the rule is 40 jobs until
 it is a setting (Issue 11422). Nothing acts on a limit.
 
+**The limit of this minute** (`factory.limit_now`, `domains/improve/limit-now.ts`): the same kinds and order over the last 30 minutes of
+`wait_samples`, with the live merge line for finished windows (three lands in line, or the oldest there 15 minutes); `ci` is left to the
+hour. The host loop looks every minute; another kind takes over only when it fits in two looks five minutes apart. A row per stretch, kept
+90 days; the open one is `limit` of `GET /v1/now` and `factory read limit`. No sample or look for 15 minutes reads `unknown`.
+
 **A binding cap** (NL57; `read/retro-settings.ts`): the weekly retro lists every cap below the default that held an Issue queued. Its lead
 writes them under "Owner's settings" in the Report and files no signal that changes `leads:`, a lane's cap, the switch or a priority.
 
