@@ -240,7 +240,7 @@ function hostOfProject(topology: Topology, repo: string, project: HostNames): st
   const named = project.host ? [project.host] : (project.targetHosts ?? [])
   if (named.length === 0) return topology.hostOfListed.get(repo) ?? null
   const name = named.length === 1 ? named[0]?.toLowerCase() : undefined
-  const host = name ? (HOST_ALIASES.get(name) ?? name) : undefined
+  const host = name ? (topology.hosts.has(name) ? name : (HOST_ALIASES.get(name) ?? name)) : undefined
   return host && topology.hosts.has(host) ? host : null
 }
 

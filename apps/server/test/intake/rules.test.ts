@@ -177,6 +177,8 @@ describe('correlation, origin and kind', () => {
     expect(of('nexus', { host: 'mini' })).toBe('host:macmini')
     expect(of('argo', { targetHosts: ['mini'] })).toBe('host:macmini')
     expect(of('argo', { targetHosts: ['mini', 'vps'] })).toBeNull()
+    const owned = { ...topology, hosts: new Set(['mini', 'vps']) }
+    expect(groupOf(owned, received({ source: 'kuma' }), 'argo', { host: 'mini', targetHosts: [] })).toBe('host:mini')
   })
 
   test('origin is a word a person uses; an alert is an incident, a failing check on the default branch too', () => {
