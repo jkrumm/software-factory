@@ -58,6 +58,11 @@ describe('a line for the mini with an unquoted operator', () => {
     ).toMatchObject({ rule: 'split_line' })
   })
 
+  test('a secret word in the summary alone does not excuse the split', () => {
+    const asked = { summary: 'Type the password', command: 'ssh mini make x && rm -rf dir', host: 'macbook' as const }
+    expect(decide(asked)).toMatchObject({ action: 'refuse', rule: 'split_line' })
+  })
+
   test('a quoted line and a secret fed to ssh are not this refusal', () => {
     for (const command of ["ssh mini 'make x 2>&1'", "ssh mini 'sudo -S x' < <(op read op://vault/item/password)"])
       expect(refuseSplitLine(input({ summary: 'Run it', command, host: 'macbook' }))).toBeNull()
