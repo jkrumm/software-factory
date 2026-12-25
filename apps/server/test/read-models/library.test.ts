@@ -216,6 +216,69 @@ describe('the library', () => {
     expect(model.current[0]?.documents[0]?.pages).toBe(6)
   })
 
+  test('a page added to a collection after his look marks it changed', async () => {
+    await postgresCollectionStore(sql).insertCollection({
+      id: 'collection_grown' as CollectionId,
+      key: 'c-g' as Key,
+      title: 'Grown',
+      repo: 'app',
+      leadArtifactId: null,
+      pinnedAt: null,
+      createdAt: daysAgo(5),
+    })
+    await file('first', { days: 5, collection: 'collection_grown' })
+    await postgresCheckpointStore(sql).markArtifactSeen(id('first'), 1, daysAgo(4), undefined, true)
+    expect((await read()).current[0]?.documents[0]?.mark).toBeNull()
+
+    await file('added', { days: 1, collection: 'collection_grown' })
+
+    expect((await read()).current[0]?.documents[0]?.mark).toBe('changed')
+  })
+
+  test('a plan reads building while a row is watched, later until released, over when its rows shipped elsewhere', async () => {
+    const planning = postgresPlanningStore(sql)
+    for (const [plan, later] of [
+      ['see', null],
+      ['next', { after: ['app/see'] }],
+    ] as const) {
+      await planning.savePlan({
+        id: `app/${plan}`,
+        project: 'app',
+        plan,
+        product: 'app',
+        title: plan,
+        name: null,
+        about: ['app'],
+        outcome: null,
+        appetite: null,
+        decided: null,
+        chunks: null,
+        later: later ? { after: [...later.after] } : null,
+        documents: [],
+        blob: 'blob',
+        commit: 'commit',
+        parseError: null,
+        syncedAt: NOW,
+      })
+    }
+    await step('see', 'see-a', true)
+    await step('next', 'next-a', true)
+    await sql`INSERT INTO factory.issues (id, repo, state, title, kind, origin, filed_at, updated_at, version, seat, size, checkpoint, attempt)
+      VALUES ('issue_1', 'app', 'watching', 't', 'feature', 'factory', ${NOW}, ${NOW}, 1, '"lead"', 'm', 'none', 1)`
+    await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('app', 'see-a', 'issue_1', ${NOW})`
+    await file('one', { plans: ['app/see'] })
+    await file('two', { plans: ['app/next'] })
+    const stateOf = async () => Object.fromEntries((await read()).current.map((group) => [group.plan, group.state]))
+
+    expect(await stateOf()).toEqual({ 'app/see': 'building', 'app/next': 'later' })
+
+    await sql`UPDATE factory.issues SET state = 'closed', outcome = 'cancelled', closed_at = ${NOW} WHERE id = 'issue_1'`
+    await sql`INSERT INTO factory.issue_events (id, issue_id, version, kind, result, to_state, payload, at, key, actor)
+      VALUES (1, 'issue_1', 1, 'cancelled', 'applied', 'closed', '{"shippedElsewhere": true}'::jsonb, ${NOW}, 'e-1', 'owner')`
+
+    expect(await stateOf()).toEqual({ 'app/see': 'over', 'app/next': 'waiting' })
+  })
+
   test('open again, and a revision after his last look is changed', async () => {
     const store = postgresCheckpointStore(sql)
     for (const n of [1, 2, 3, 4, 5]) await file(`seen${n}`)

@@ -1,4 +1,5 @@
 import {
+  LEAD_ACTIVE_ISSUE_STATES,
   type LibraryDocument,
   type LibraryModel,
   type LibraryPlan,
@@ -10,8 +11,11 @@ import type * as Shelf from '../domains/checkpoints/shelf.ts'
 import { planStateOf, type PlanStateRow } from '../kernel/plan-state.ts'
 import { readSessionFacts } from './artifact-writers.ts'
 import { type Products, productOfStored, productsOf } from './products.ts'
+import { readLater } from './plan-later.ts'
+import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { loadProjects } from './project-page.ts'
 import { shortNameOf } from './short-name.ts'
+import { specAtOwner } from './spec-path.ts'
 
 /**
  * The library (`read library`): every live document with what the list shows of it, placed by the rules of `shelf`, the
@@ -22,6 +26,7 @@ import { shortNameOf } from './short-name.ts'
 const AGAIN = 4
 const FILE_PLAN = 'plan.yaml'
 const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
+const UNDER_WAY: ReadonlySet<string> = new Set([...LEAD_ACTIVE_ISSUE_STATES, 'queued'])
 
 const ArtifactRow = z.object({
   id: z.string(),
@@ -45,6 +50,8 @@ const ArtifactRow = z.object({
   opened_at: z.date().nullable(),
   seen_at: z.date().nullable(),
   revision_seen: z.number().int().nullable(),
+  /** his mark on the collection it is a page of */
+  collection_seen_at: z.date().nullable(),
   owner_commented: z.boolean(),
   unanswered: z.number().int(),
   unanswered_since: z.date().nullable(),
@@ -59,10 +66,12 @@ const artifactRows = async (sql: SQL): Promise<ArtifactRow[]> => {
   const rows: unknown[] = await sql`
     SELECT a.id, a.kind, a.title, a.issue_id, COALESCE(a.repo, i.repo) AS repo, a.plan_product, a.collection_id,
       c.lead_artifact_id = a.id AS lead, c.pinned_at IS NOT NULL AS pinned, a.created_at, a.comments_by,
-      a.kind = 'concept' AND i.state IS DISTINCT FROM 'closed' AND a.issue_id IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM factory.verdicts v WHERE v.artifact_id = a.id) AS awaits_verdict,
+      -- the review of readAsks (asks.ts): the Issue waits for it, no verdict on the newest revision, and it is with him
+      COALESCE(a.kind = 'concept' AND i.state = 'waiting' AND i.wait_reason = 'review'
+        AND NOT EXISTS (SELECT 1 FROM factory.verdicts v WHERE v.artifact_id = a.id AND v.revision = r.n)
+        AND ${specAtOwner(sql)}, false) AS awaits_verdict,
       t.sentence, t.words, t.plan_steps, r.n AS revision, r.created_at AS revised_at, r.filer->>'session' AS session,
-      s.opened_at, s.seen_at, s.revision_seen,
+      s.opened_at, s.seen_at, s.revision_seen, cs.seen_at AS collection_seen_at,
       COALESCE(n.owner_commented, false) AS owner_commented, COALESCE(n.unanswered, 0) AS unanswered,
       n.unanswered_since, n.commented_at,
       (SELECT json_agg(json_build_object('plan', p.plan, 'how', p.how) ORDER BY p.at, p.plan)
@@ -72,6 +81,7 @@ const artifactRows = async (sql: SQL): Promise<ArtifactRow[]> => {
     LEFT JOIN factory.artifact_collections c ON c.id = a.collection_id
     LEFT JOIN factory.artifact_texts t ON t.artifact_id = a.id
     LEFT JOIN factory.artifact_seen s ON s.subject_id = a.id
+    LEFT JOIN factory.artifact_seen cs ON cs.subject_id = a.collection_id
     LEFT JOIN LATERAL (SELECT r.n, r.created_at, r.filer FROM factory.artifact_revisions r
       WHERE r.artifact_id = a.id ORDER BY r.n DESC LIMIT 1) r ON true
     LEFT JOIN (SELECT artifact_id, true AS owner_commented,
@@ -92,6 +102,18 @@ function changedSince(row: ArtifactRow): boolean {
   if (opened === null) return false
   if (row.revision_seen !== null) return (row.revision ?? 0) > row.revision_seen
   return (row.revised_at ?? row.created_at) > opened
+}
+
+/** Whether he opened the document (any page, or its collection), and whether a page is newer than that look. */
+function markOf(pages: readonly ArtifactRow[]): LibraryDocument['mark'] {
+  const looks = pages.flatMap((p) => [p.opened_at, p.seen_at, p.collection_seen_at]).filter((at) => at !== null)
+  if (looks.length === 0) return 'new'
+  const last = latest(...looks)
+  // a page he never opened itself counts from his last look at the document: added or revised since
+  const changed = pages.some((p) =>
+    p.opened_at === null && p.seen_at === null ? (p.revised_at ?? p.created_at) > last : changedSince(p),
+  )
+  return changed ? 'changed' : null
 }
 
 /** A collection is one document: its lead page (else its newest), with what any of its pages holds. */
@@ -126,7 +148,6 @@ const PlanRecord = z.object({
   title: z.string().nullable(),
   name: z.string().nullable(),
   about: z.unknown(),
-  parked: z.boolean(),
 })
 const EventRow = z.object({ plan_id: z.string(), kind: z.string(), at: z.date() })
 const StepRow = z.object({
@@ -158,9 +179,9 @@ async function readPlanSources(
 ): Promise<PlanSources> {
   if (wanted.length === 0) return { plans: new Map(), measured: new Set() }
   const ids = sql([...wanted])
-  const [records, events, steps] = await Promise.all([
-    sql`SELECT id, title, name, about, later IS NOT NULL AND later <> 'null'::jsonb AS parked
-      FROM factory.plans WHERE id IN ${ids}` as Promise<unknown[]>,
+  const [later, records, events, steps] = await Promise.all([
+    readLater(sql),
+    sql`SELECT id, title, name, about FROM factory.plans WHERE id IN ${ids}` as Promise<unknown[]>,
     sql`SELECT DISTINCT ON (plan_id) plan_id, kind, at FROM factory.plan_events WHERE kind <> 'ranked' AND plan_id IN ${ids}
       ORDER BY plan_id, id DESC` as Promise<unknown[]>,
     sql`SELECT r.project || '/' || r.plan AS plan, r.key, r.open,
@@ -174,7 +195,7 @@ async function readPlanSources(
   const rowIssues = [...new Set(rows.flatMap((row) => row.issue ?? []))]
   const issueRows: unknown[] = await sql`
     SELECT * FROM (
-      SELECT i.id, i.state, i.outcome, i.closed_at,
+      SELECT i.id, i.state, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome, i.closed_at,
         COALESCE(i.plan, f.plan, r.project || '/' || r.plan, f.project || '/' || ${FILE_PLAN}) AS plan
       FROM factory.issues i
       LEFT JOIN factory.planning_filed_rows f ON f.issue_id = i.id
@@ -211,7 +232,7 @@ async function readPlanSources(
     const stateRows = counted.map((row): PlanStateRow => ({
       open: row.open,
       measurement: row.measurement,
-      underway: row.issue?.state === 'working' || row.issue?.state === 'queued',
+      underway: UNDER_WAY.has(row.issue?.state ?? ''),
       holder: null,
       why: null,
       since: null,
@@ -219,7 +240,7 @@ async function readPlanSources(
       closedAt: row.issue?.closed_at ?? null,
     }))
     const closed = event?.kind === 'closed'
-    const parked = !closed && (record?.parked || event?.kind === 'paused' || event?.kind === 'shelved')
+    const parked = !closed && (later.has(plan) || event?.kind === 'paused' || event?.kind === 'shelved')
     const state = closed
       ? 'over'
       : planStateOf({ now, parked: parked ? { kind: 'paused' } : null, rows: stateRows }).state
@@ -285,9 +306,6 @@ export async function readLibrary(
     const openedAt = latest(...pages.map((p) => p.opened_at))
     const writtenAt = latest(...pages.map((p) => p.revised_at ?? p.created_at))
     const own = [...linked.keys()].flatMap((plan) => plans.get(plan)?.product ?? [])[0]
-    const opened = pages.some((p) => p.opened_at !== null || p.seen_at !== null)
-    let mark: LibraryDocument['mark'] = 'new'
-    if (opened) mark = pages.some(changedSince) ? 'changed' : null
     const document: LibraryDocument = {
       id: page.id,
       title: page.title,
@@ -295,7 +313,7 @@ export async function readLibrary(
       sentence: page.sentence ?? '',
       minutes: shelf.minutesOf(page.words ?? 0),
       at: writtenAt.toISOString(),
-      mark,
+      mark: markOf(pages),
       openedAt: openedAt.getTime() > 0 ? openedAt.toISOString() : null,
       writer: page.session ? { session: page.session, ...facts.get(page.session) } : null,
       plans: [...linked.values()],
@@ -315,7 +333,10 @@ export async function readLibrary(
         id: document.id,
         kind: document.kind,
         writtenAt,
-        touchedAt: latest(writtenAt, ...pages.flatMap((p) => [p.created_at, p.opened_at, p.seen_at, p.commented_at])),
+        touchedAt: latest(
+          writtenAt,
+          ...pages.flatMap((p) => [p.created_at, p.opened_at, p.seen_at, p.collection_seen_at, p.commented_at]),
+        ),
         plans: [...linked.keys()].filter((plan) => plans.has(plan)),
         held: pages.some(asked) || unanswered > 0 || pinned,
       },

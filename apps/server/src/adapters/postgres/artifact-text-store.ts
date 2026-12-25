@@ -3,6 +3,7 @@ import type { SQL } from 'bun'
 import type { ArtifactId, ArtifactKind, Disposition, Format } from '../../domains/checkpoints/artifact.ts'
 import type { CheckpointStore } from '../../domains/checkpoints/ports.ts'
 import type { IssueId } from '../../kernel/ids.ts'
+import { PLAN_OUTCOME_SQL } from '../../read/plan-outcome.ts'
 
 /** The text of each document and the search over it (`factory.artifact_texts`), a part of the checkpoint store. */
 export function artifactTextStore(
@@ -43,7 +44,7 @@ export function artifactTextStore(
             LEFT JOIN factory.issues i ON i.id = f.issue_id
             WHERE r.artifact_id = ${text.artifactId} AND r.n = ${text.revision} AND r.created_at > now() - interval '1 hour'
               AND (SELECT count(DISTINCT o.plan) FROM factory.artifact_plans o WHERE o.artifact_id = r.artifact_id) = 1
-              AND (i.state IS DISTINCT FROM 'closed' OR i.outcome IS NULL OR i.outcome = ANY(${tx.array([...PLAN_SHIPPED_OUTCOMES], 'TEXT')}))))
+              AND (i.state IS DISTINCT FROM 'closed' OR i.outcome IS NULL OR ${tx.unsafe(PLAN_OUTCOME_SQL)} = ANY(${tx.array([...PLAN_SHIPPED_OUTCOMES], 'TEXT')}))))
         ON CONFLICT (artifact_id) DO UPDATE SET revision = EXCLUDED.revision, title = EXCLUDED.title,
           body = EXCLUDED.body, failed = EXCLUDED.failed, tsv = EXCLUDED.tsv, sentence = EXCLUDED.sentence,
           words = EXCLUDED.words,
