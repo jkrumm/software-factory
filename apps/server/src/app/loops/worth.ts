@@ -1,5 +1,5 @@
 import { errandGroups, newestSummary } from '../../domains/improve/errand-repeats.ts'
-import { judgedIssues, verdictOf, type FinderIssue } from '../../domains/improve/finders.ts'
+import type { FinderIssue } from '../../domains/improve/finders.ts'
 import type { InsightStore } from '../../domains/improve/insight-store.ts'
 import {
   CAUSE_DAYS,
@@ -14,7 +14,7 @@ import type { Clock } from '../../kernel/clock.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
 import type { WorthReading } from '../../read/worth-facts.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { finderExists } from './finders.ts'
+import { finderExists, statusOf } from './finders.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export interface WorthWiring {
@@ -44,7 +44,7 @@ function findersOf({ finders, productOf }: WorthReading, now: Date): WorthFacts[
   return finders
     .filter((entry) => finderExists(entry.loop, entry.finder))
     .flatMap((entry) => {
-      const verdict = verdictOf(judgedIssues(entry.finder, entry.issues), now)
+      const verdict = statusOf({ loop: entry.loop, class: entry.finder, issues: entry.issues }, now)
       const perProduct = new Map<string, FinderIssue[]>()
       for (const issue of entry.issues) {
         const product = productOf(issue.repo)

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { statusOf } from '../../src/app/loops/finders.ts'
 import {
   findings,
   keyOf,
@@ -71,6 +72,20 @@ describe('each rule, just under and over its mark', () => {
     const muted = found({ finders: [{ ...finder, judged: 20, moved: 0, mutedUntil: ago(-3) }] }).candidates[0]
     expect(muted?.done).toContain('2026-12-28')
   })
+})
+
+test('a finder that is never gated is never called muted', () => {
+  const closed = Array.from({ length: 10 }, (_, n) => ({
+    issue: `issue_${n + 1}`,
+    filedAt: ago(2),
+    closedAt: ago(1),
+    outcome: 'dropped' as const,
+    verdict: 'unmeasured' as const,
+    repo: 'app',
+    keys: [],
+  }))
+  expect(statusOf({ loop: 'hygiene', class: 'deps', issues: closed }, NOW).status).toBe('muted')
+  expect(statusOf({ loop: 'basalt', class: 'bump', issues: closed }, NOW).status).toBe('open')
 })
 
 describe('how an insight lives', () => {

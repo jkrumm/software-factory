@@ -1,6 +1,6 @@
 import type { Finder, FindersModel } from '@software-factory/contract'
 import { HYGIENE_CATALOGUE } from '@software-factory/contract'
-import { judgedIssues, verdictOf, type FinderIssue } from '../../domains/improve/finders.ts'
+import { judgedIssues, verdictOf, type FinderIssue, type FinderVerdict } from '../../domains/improve/finders.ts'
 import { figureName, READ_AFTER_DAYS } from '../../domains/improve/ledger.ts'
 import { recurs } from '../../kernel/recurring-findings.ts'
 import { FINDING_KINDS } from '../../domains/improve/selfwatch-model.ts'
@@ -35,6 +35,17 @@ function verdictCounts(issues: readonly FinderIssue[]) {
   return { measured: moved + flat + worse, moved, flat, worse, unmeasured: count('unmeasured') }
 }
 
+/** A finder's verdict as it acts on filing: one with no gate (`UNGATED`, a recurring key) is never muted or held. */
+export function statusOf(
+  entry: { loop: string; class: string; issues: readonly FinderIssue[] },
+  now: Date,
+): FinderVerdict {
+  const judged = verdictOf(judgedIssues(entry.class, entry.issues), now)
+  return UNGATED.has(entry.loop) || recurs(entry.class)
+    ? { ...judged, status: 'open', mutedUntil: null, held: [] }
+    : judged
+}
+
 /**
  * Every finder the hygiene, self-watch, throughput, telemetry-review and basalt-drift loops file for in code and have filed for, with its verdict
  * (muted first), the figure it is judged by and what became of that figure. `cost` prices the lead sessions of Issues in
@@ -51,11 +62,7 @@ export async function finders(
   // all of them at once first: `cost` finds each session once, and a finder's dollars are then a sum in memory
   let priced = (await options.cost(live.flatMap((e) => e.issues.map((issue) => issue.issue)))) !== null
   for (const entry of live) {
-    const judged = verdictOf(judgedIssues(entry.class, entry.issues), now)
-    const verdict =
-      UNGATED.has(entry.loop) || recurs(entry.class)
-        ? { ...judged, status: 'open' as const, mutedUntil: null, held: [] }
-        : judged
+    const verdict = statusOf(entry, now)
     const dollars = priced ? await options.cost(entry.issues.map((issue) => issue.issue)) : null
     if (dollars === null) priced = false
     finders.push({
