@@ -17,7 +17,7 @@ const Env = z.object({
   FACTORY_NTFY_URL: z.string().optional(),
   /** the ntfy topic the owner's line posts to (letters, digits, - and _) */
   FACTORY_NTFY_TOPIC: z.string().regex(TOPIC).default('factory'),
-  /** the bearer token for the ntfy server, when it needs one */
+  /** the bearer token for the ntfy server; unset, nothing is pushed */
   NTFY_TOKEN: z.string().optional(),
   /** the Console's base URL, where a checkpoint is answered; unset, it is the Console listener on loopback (FACTORY_CONSOLE_PORT) */
   FACTORY_CONSOLE_URL: z.string().min(1).optional(),

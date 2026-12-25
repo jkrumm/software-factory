@@ -228,7 +228,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory project list` | the projects the factory has read, with their plans |
 | `factory project schema` | the project file's author page, docs/project.md, with the generated key reference (offline) |
 | `factory project show <name>` | one project: its project.yaml in force and every plan row with its state (the plan format: docs/plan.md) |
-| `factory project sync` | read project.yaml and docs/plan.yaml of every repo from its default branch |
+| `factory project sync` | read project.yaml, the plans (docs/plan/ and docs/plan.yaml) and docs/roadmap/ of every repo from its default branch |
 
 ## queue
 

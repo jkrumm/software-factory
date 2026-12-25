@@ -12,7 +12,7 @@ export { DEFAULT_STEWARD_RULES }
 const ms = z.coerce.number().int().min(0)
 
 const Env = z.object({
-  /** the interval of every loop that has no setting of its own; 0 turns them all off (the scenarios drive them) */
+  /** the interval of every loop with no setting and no fixed interval of its own (never more often than the least interval a loop declares); 0 turns off every loop without a setting (the scenarios drive them) */
   FACTORY_TICK_MS: ms.optional(),
   /** a loop's own interval, set where a scenario drives that loop; 0 is off */
   FACTORY_LOOP_LEADS_MS: ms.optional(),
@@ -34,7 +34,7 @@ const Env = z.object({
   FACTORY_LOOP_THROUGHPUT_MS: ms.optional(),
   /** how often the mark-crops loop runs */
   FACTORY_LOOP_MARK_CROPS_MS: ms.optional(),
-  /** the `gh` config directory the review poll uses in a work repo, whose account is not the owner's */
+  /** the `gh` config directory for work repos, whose account is not the owner's: their leads (as `GH_CONFIG_DIR`), the review poll, the `pr` gate and the `dependabot` probe */
   FACTORY_GH_CONFIG_DIR_WORK: z.string().trim().min(1).optional(),
   /** the script the desk pass pushes a MacBook command through; unset, the dotfiles' own copy */
   FACTORY_ASK_HUMAN_BIN: z.string().trim().min(1).optional(),

@@ -35,7 +35,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   'plan graph': {
     task: 'plan',
     line: 'draw a plan, or its live chain, as an SVG',
-    example: 'factory plan graph docs/plan.yaml',
+    example: 'factory plan graph docs/plan',
     index: ['owner', 'orchestrator'],
     callers: ['owner', 'orchestrator', 'agent'],
   },

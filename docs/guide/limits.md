@@ -23,7 +23,7 @@ The Issue was filed for a date still ahead. It queues like any other until the i
 
 ## On a gate
 
-The Issue waits for something outside the chain: a date, or a pull request's review. The planning pass reads the gate (a pull request every 15 minutes) and the Issue queues like any other once it has passed. The queue names the gate, what it waits for and when it is read next.
+The Issue waits for something outside the chain: a date, a pull request's review, a package release or your answer. The planning pass reads the gate (a pull request or a release every 15 minutes) and the Issue queues like any other once it has passed. The queue names the gate, what it waits for and when it is read next.
 
 ## Cannot run here
 
@@ -53,13 +53,13 @@ Code: [`host.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/se
 
 ### Test slots
 
-A **test slot** is a lease on the host's test capacity that `factory slot run` takes for a check, a test or an end-to-end step. A step is sized by what its name used before. The first two start on memory alone; more need the load under its ceiling (an Apple step does not: it already holds the lock other builds wait for) and room in the cores. A short step may pass a long one in the line, and a step passed for ten minutes has its memory reserved. A run of a few test files (`--quick`) takes no slot.
+A **test slot** is a lease on the host's test capacity that `factory slot run` takes for a check, a test or an end-to-end step. A step is sized by what its name used before. The first step always starts. Up to the base count (`FACTORY_SLOTS`, 2 by default) a step needs steady swap and room in memory, and while the load tripwire holds only one starts every five minutes; more need the load under its ceiling (an Apple step does not: it already holds the lock other builds wait for) and room in the cores. A short step may pass a long one in the line, and a step passed for ten minutes has its memory reserved. A run of a few test files (`--quick`) takes no slot.
 
 Code: [`slots.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/capacity/slots.ts).
 
 ## The repo
 
-- **Places.** `leads: N` in `project.yaml` caps the repo's leads, plus one place only a fix may use. Unset, the maximum applies and the host decides.
+- **Places.** `leads: N` in `project.yaml` caps the leads that build in the repo (one in its watch does not count), plus one place only a fix may use. Unset, the maximum (64) applies and the host decides. A repo that lands by pull request also has a places count under that cap: it starts at 2 and moves by at most one an hour with how long its merges wait.
 - **Lanes** cap a class of work inside a repo (`lanes: {apple: 1}`), within `leads`.
 - **Owed first.** A lead that waits on a person, a clock or another Issue gives its claim back. When the wait ends it is served before any new lead. A stalled lead keeps its claim.
 

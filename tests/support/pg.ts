@@ -16,7 +16,8 @@ export interface TestClusterOptions {
   /**
    * A cluster of the file's own, as its superuser, instead of a database on the run's one cluster: for a file that reads
    * the commit horizon (transaction ids are cluster-wide, so another file's open transaction holds it back), signals
-   * backends or changes server settings (`docs/spikes/s5.md` "What is not isolated").
+   * backends, changes server settings, installs an extension that needs a superuser, or creates a role by a name that
+   * another file uses (roles are cluster-wide too).
    */
   own?: boolean
 }

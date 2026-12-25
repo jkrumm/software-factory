@@ -17,7 +17,6 @@ decided:
 ## Appetite
 
 - Issues a week: <n>, at most 5. Default, this plan's, 2026-12-06: 3.
-- Dollars a week: <usd>, the most the telemetry review may spend in a week. Default, this plan's, 2026-12-06: 2, one review run at its per-run cap.
 
 ## Bounds
 
@@ -32,7 +31,6 @@ No-gos: a member files no Issue that touches these. Default, this plan's, 2026-1
 ## Members
 
 - Production Analyst: files the telemetry review's findings into this plan, under its own actor, inside the Destination's figure.
-- Basalt Maintainer: files library bumps into this plan, under its own actor. Only for a product that consumes basalt-ui, basalt-server or basalt-config.
 
 ## Reviewed
 

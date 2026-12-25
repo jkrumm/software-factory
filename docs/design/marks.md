@@ -16,7 +16,3 @@ Needs you carries one line after its list (below "Taken by default", where there
 ## Form
 
 No chart. Rows with hairlines, a Lozenge for the answer (good for applied, else neutral), pictures at their own size.
-
-## Rounds
-
-Design reviewer not run: a lead starts no second agent. Frames at 1800 (light, dark) and 390 read by the lead.

@@ -9,7 +9,7 @@ You plan before the work and read after it. In between, code checks the lead's r
 
 ## Plan
 
-You and a planning session settle what the product does and write it as a plan: one row per Issue-to-be, in a project's `docs/plan.yaml`. A row carries its own brief, because the lead that builds it sees neither the plan nor the session that wrote it. [From a plan to parallel work](plan-to-work.md) shows what happens to a row.
+You and a planning session settle what the product does and write it as a plan: one row file per Issue-to-be, in a folder `docs/plan/<plan>/` of a project. A row carries its own brief, because the lead that builds it sees neither the plan nor the session that wrote it. [From a plan to parallel work](plan-to-work.md) shows what happens to a row.
 
 ## Build
 
@@ -30,7 +30,7 @@ Code: [`brief.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/s
 Parallel leads merge into one default branch, so two gates stand in front of it.
 
 - **The merge window** is one lead at a time per repo. `factory land` proves the head green first, then takes the window for the rebase, one confirming CI read and the merge; where the repo's `make merge-disjoint` clears a rebase that brought in only disjoint files, the merge follows the rebase without that read. Without it, leads rebase against each other for ever.
-- **The merge guard** is the repo's `make merge-guard`. It refuses a branch without master, a migration number master already uses, a head with no finished green CI run (unless `factory land` proved that tree on the step hosts while a CI job waited for a runner), and a red master. Each refusal names its reason and the next command.
+- **The merge guard** is the repo's `make merge-guard`. It refuses a branch without master, a migration number master already uses, a head with no finished green CI run (unless `factory land` proved that very tree: on the step hosts while a CI job waited for a runner, or by a CI run of the lands stacked with it), and a red master. Each refusal names its reason and the next command.
 
 Code: [`deploy-lock.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/deploy-lock.ts) (the lock behind the window), [`merge-guard.ts`](https://github.com/jkrumm/software-factory/blob/master/scripts/merge-guard.ts).
 
@@ -93,7 +93,7 @@ Code: [`decision.ts`](https://github.com/jkrumm/software-factory/blob/master/app
 
 ## Owner gate
 
-An owner gate is a stop you place yourself: an Issue or plan row with the checkpoint `gate`, the one checkpoint there is. Its Spec waits for your verdict, with no default and no settling by rule. It holds only what needs your answer: after two hours with work behind it, a replan frees what stands under every answer.
+An owner gate is a stop you place yourself: an Issue or plan row with the checkpoint `gate`, the one checkpoint there is. Its Spec waits for your verdict, with no default and no settling by rule. It holds only what needs your answer.
 
 ## Errand
 

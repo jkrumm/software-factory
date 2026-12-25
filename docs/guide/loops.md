@@ -8,7 +8,7 @@
 A loop is a recurring job inside the server with one way to act. Select a box to jump to its section.
 
 - **Trigger:** an interval, or a kick when something changed. The clock runs from the last recorded pass, so a restart does not skip one.
-- **One pass at a time,** and a filing loop files at most five signals per pass.
+- **One pass at a time** (`leads` and `shifts` run several), and a filing loop files at most five signals per pass.
 - **A pass claims, commits, calls, records,** so a replayed pass acts once. A change a loop made never kicks it again.
 - **Code first.** The counting is deterministic. A model is asked, through a workflow, only where a judgment is left.
 
@@ -37,7 +37,7 @@ Plain code on a timer that moves work along.
 The loops that ask a workflow, and only for what no lead can answer.
 
 - `screen` decides quarantined signals.
-- `hygiene` checks each project's health. Probes read a throwaway checkout; a project declares its own probes in `project.yaml`; a finding has a stable key, so next week's repeat amends the open Issue. A workflow judges the documents against the code. The catalogue is [`docs/hygiene.md`](https://github.com/jkrumm/software-factory/blob/master/docs/hygiene.md).
+- `hygiene` checks each project's health. Probes read a throwaway checkout; a project declares its own probes in `project.yaml`; a finding has a stable key, so next week's repeat files nothing while its Issue is open, and reopens it when it closed as done within the last 29 days. A workflow judges the documents against the code. The catalogue is [`docs/hygiene.md`](https://github.com/jkrumm/software-factory/blob/master/docs/hygiene.md).
 - `triage` sorts signals, see [Signals](parts.md#signals).
 - `steward` ends stalls, see [Waiting](states.md#waiting).
 - `checkpoints`, `errands` and `desk` recheck what waits on a person, turn away the Errands a token could do and push the rest when you are back at your desk.

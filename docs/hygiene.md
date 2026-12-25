@@ -61,7 +61,7 @@ those Issues and from the next pass's verdict, never stored.
 
 | The probe says | The newest Issue of the key is | The pass does |
 |-|-|-|
-| red | none, or closed healed, dropped or cancelled | files a section of the pass's Issue (a new Issue when none is open) |
+| red | none, or closed: healed, dropped, cancelled, or done over 29 days ago (none filed in the last day) | files a section of the pass's Issue (a new Issue when none is open) |
 | red | open | nothing: the Issue is the finding's life |
 | red | closed done, within 29 days | reopens that Issue with the evidence of its red keys; no second Issue |
 | red | closed done and already reopened twice | leaves it for the weekly round (below), and says so on the Health tab |
@@ -128,7 +128,7 @@ Issue in the old one is left to its lead. A declared probe's name must be unique
 **The cap and a first batch.** The cap of a pass is unchanged: at most 3 probe findings (and 5 sections in all) per pass of the probing
 project, all owners together, ranked by key; the rest are named in the pass record and on the Health tab, never dropped. A key
 with an open Issue is not filed again, so each weekly pass takes the next three that are not held: a first run that holds 35
-findings spreads over about twelve weekly passes. A finder that mostly ends dropped, cancelled or flat stops filing for 14 days.
+findings starts with three, and what was left out for 14 days also goes into the weekly round (above), up to 15 in one Issue. A finder that mostly ends dropped, cancelled or flat stops filing for 14 days.
 
 **A worked example** (the repos and the numbers are placeholders). In `project.yaml`:
 
@@ -225,7 +225,7 @@ The repo's own retired-words check (`scripts/retired-words.ts`) over the living 
 
 ### project
 
-The `project.yaml` itself, linted like `factory project check`: keys nothing reads, a `make` target the Makefile lacks, a header that cites a missing document, a `doctor` or `verify` target the Makefile has but the file does not name, deploy targets with mode `none`, constants without a stated reason. And its `docs/plan.yaml`, which holds open rows only (`docs/plan.md` "Pruning"): more than 20 done rows that no open or waiting row names in `after` are one finding that names them. And its held rows, of `docs/plan.yaml` or the plan folder: a row with `after_needs: shipped` (in a folder, `needs`) that waits held (a row it needs closed `dropped` or `cancelled`) while rows not yet done wait for it is one finding that names it and what it blocks. And its plan folder `docs/plan/`: row files whose Issue is closed and that still sit outside `done/` are one finding that names them (`factory plan tidy` moves them); it is filed anew at most once a day, never reopened. And, until the move to plan folders is over, a `docs/plan.yaml` that still holds rows in a repo with no `docs/plan/` is one finding with the row count and the procedure to split it (`factory plan split`); it names a repo whose file is the same byte for byte, and none is filed for a drained project or the factory itself, whose own plan row moves it.
+The `project.yaml` itself, linted like `factory project check`: keys nothing reads, a `make` target the Makefile lacks, a header that cites a missing document, a `doctor` or `verify` target the Makefile has but the file does not name, deploy targets with mode `none`, constants without a stated reason. And its `docs/plan.yaml`, which holds open rows only (`docs/plan.md` "Pruning"): more than 20 done rows that no open or waiting row names in `after` are one finding that names them. And its held rows, of `docs/plan.yaml` or the plan folder: a row with `after_needs: shipped` (in a folder, `needs`) that waits held (a row it needs closed `dropped` or `cancelled`) while rows not yet done wait for it is one finding that names it and what it blocks. And its plan folder `docs/plan/`: row files whose Issue is closed and that still sit outside `done/` are one finding that names them (`factory plan tidy` moves them); it is filed anew at most once a day, never reopened. And, until the move to plan folders is over, a `docs/plan.yaml` that still holds rows in a repo with no `docs/plan/` is one finding with the row count and the procedure to split it (`factory plan split`); it names a repo whose file is the same byte for byte, and none is filed for a drained project or the factory itself.
 
 - **Default:** on when detection finds what it reads: the repo has a `project.yaml`.
 - **Runs:** in the daily pass and the weekly one; reads tracked files.
@@ -259,7 +259,7 @@ The repo contract for agent files (dotfiles `docs/agents-md.md`): no `CLAUDE.md`
 
 ### readme
 
-Every command (`make <target>`, `bun run <script>`) and path a `README.md` names exists in the repo. The root `README.md` also has no shields licence badge that names a licence other than the one in `LICENSE` (MIT, GPL-3.0 or Apache-2.0; any other text is not judged), and a public GitHub repo with no `about` record has an About line (with a record the `about` probe judges it); with `hygiene.readme: sells` it shows a picture (not a badge) before its first shell command or inline `make`/`bun` command. The detail line gives the words outside code of each README; length is reported, never refused.
+Every command (`make <target>`, `bun run <script>`) and path a `README.md` names exists in the repo. The root `README.md` also has no shields licence badge that names a licence other than the one in `LICENSE` (MIT, GPL-3.0, AGPL-3.0 or Apache-2.0; any other text is not judged), and a public GitHub repo with no `about` record has an About line (with a record the `about` probe judges it); with `hygiene.readme: sells` it shows a picture (not a badge) before its first shell command or inline `make`/`bun` command. The detail line gives the words outside code of each README; length is reported, never refused.
 
 - **Default:** on when detection finds what it reads: the repo has a `README.md`.
 - **Runs:** in the daily pass and the weekly one; reads tracked files.
@@ -283,12 +283,12 @@ A published file (Markdown, MDX, Astro, HTML or an `llms.txt`, outside the archi
 
 ### stale
 
-Remote branches merged into the default branch (or whose pull request merged at their tip) or untouched for 30 days (unless one heads an open pull request), and leftover worktrees of branches that are gone.
+Remote branches merged into the default branch (or whose pull request merged at their tip) or untouched for 30 days (unless one heads an open pull request), and linked worktrees that git calls prunable, that are merged and idle for two days, or that are untouched for 30 days (never a lead's).
 
 - **Default:** on for every project.
 - **Runs:** in the daily pass and the weekly one; reads tracked files.
 - **Silence it:** Name it under `hygiene.skip` in `project.yaml` with a reason; the pass shows the reason.
-- **Scripted fix:** Deletes the remote branches merged into the default branch, or whose pull request merged at the tip of the branch (a squash or rebase merge), or whose pull request closed unmerged at the tip (GitHub keeps that head, so no commit is lost; a branch of a lead is never one of these), with `git push origin --delete`; prunes worktrees git calls prunable and removes the merged ones that are idle (`git worktree remove`, never `--force`: a dirty or locked one stays). The worktree of a lead (branch `factory/<issue>-<attempt>`, or its directory `factory-<issue>-<attempt>` once the branch is gone) is never touched: its finalization removes it. On the remote and the project checkout at once. Branches only untouched for 30 days (unless their pull request closed unmerged at the tip, or they head an open one) and worktrees only untouched are not deleted: they stay a finding for a lead.
+- **Scripted fix:** Deletes the remote branches merged into the default branch, or whose pull request merged at the tip of the branch (a squash or rebase merge), or whose pull request closed unmerged at the tip (GitHub keeps that head, so no commit is lost; a branch of a lead is never one of these), with `git push --force-with-lease` on the tip it was judged at (a branch that moved since is refused); prunes worktrees git calls prunable and removes the merged ones that are idle (`git worktree remove`, never `--force`: a dirty or locked one stays). The worktree of a lead (branch `factory/<issue>-<attempt>`, or its directory `factory-<issue>-<attempt>` once the branch is gone) is never touched: its finalization removes it. On the remote and the project checkout at once. Branches only untouched for 30 days (unless their pull request closed unmerged at the tip, or they head an open one) and worktrees only untouched are not deleted: they stay a finding for a lead.
 
 ### deadcode
 
@@ -344,7 +344,7 @@ One agent reads the living documents whose code moved on since they were last ed
 
 - **Default:** on for every project.
 - **Runs:** in the weekly pass, and only monthly on an idle repo; one model call on the cheap seat.
-- **Silence it:** Not switchable: it takes at most two sections of a pass and a muted finder stops it.
+- **Silence it:** Not switchable: it takes the sections the probes leave of the pass's five, at least two, and a muted finder stops it.
 
 ## For a repo author
 

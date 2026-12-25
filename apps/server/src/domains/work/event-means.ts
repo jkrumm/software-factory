@@ -12,7 +12,7 @@ export const EVENT_MEANS: Record<EventKind, string> = {
   lead_started:
     "The attempt's lead runs in its terminal, on the seat it records (tier, effort, the role row: `lead`, `light`, or the filed seat's, and the program when it is not Claude Code)",
   lead_gone:
-    "The attempt's lead was refused at its start (any other failed start is tried again, uncapped) or ended; twice a new attempt, the third time a stall, which the steward requeues at once with a note, else an hour after it stalled",
+    "The attempt's lead was refused at its start (any other failed start is tried again, uncapped) or ended; twice a new attempt, the third time a stall, which the steward requeues at once with a note, else once, an hour after it stalled; after three new starts in all only a note starts another, and one signal is filed for the cause",
   seated:
     'The owner set the seat (tier and effort, or a role of the table, resolved now) the next lead starts on; taken while the Issue is `settling` or `queued`, refused once a lead has started, and a seat that asks to move up is refused once the Issue was moved up; it ends the strong row a move-up named',
   noted:

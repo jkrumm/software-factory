@@ -9,18 +9,16 @@ A plan row waits only for what it needs, so unrelated rows run side by side. Sel
 
 ## Plan row
 
-A plan is a project's `docs/plan.yaml`: the work not yet filed. The server reads it from the repo's default branch.
+A plan is a folder `docs/plan/<plan>/` of a project, a `plan.md` and one file per row: the work not yet filed. The server reads it from the repo's default branch.
 
 - **The row is the brief.** `facts` holds why, what, change, acceptance, what is decided and what is not.
-- **Conditions are keys:** `after`, `after_needs: shipped`, `after_days`, `not_before`, `lane`, `repo`, `checkpoint`.
+- **Conditions are keys:** `after`, `needs` (a row that must have shipped, or `{row, days}`), `gates` (a date, a release, a pull request, your answer), `lane`, `repo`, `checkpoint`.
 - **Four states, derived, never stored:** `waiting`, `filable`, `open` (an Issue exists) and `done`.
 - **Strict and checked offline.** `factory plan check` reports every problem with its line. The server keeps the last valid plan in force.
 
-Many leads append rows at once, faster than CI runs. A git merge driver keeps appends from conflicting; a change to an existing line stays a conflict a person reads.
-
 **Replan** is an Issue whose lead rereads a project's plan against its open and closed Issues and proposes changes as a Spec. The edit lands on a Looks good, which the factory gives by rule unless the replan changes an owner gate's row.
 
-The file's format: [`docs/plan.md`](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md). Code: [`plan.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/plan.ts), [`plan-merge.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/plan-merge.ts), [`replan.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/replan.ts).
+The file's format: [`docs/plan.md`](https://github.com/jkrumm/software-factory/blob/master/docs/plan.md). Code: [`plan.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/plan.ts), [`replan.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/replan.ts).
 
 ## Issue
 
@@ -50,9 +48,9 @@ An Issue closes as done, dropped, healed or cancelled. Closing is what an edge w
 
 The four rows of the picture are the whole idea: A and B start together, C starts when A closes, D when B and C have closed.
 
-- **An edge waits for a close,** in any outcome. A row that needs the blocker to have shipped says `after_needs: shipped`; work the owner shipped outside the factory ends its Issue with `factory issue cancel --shipped-elsewhere`, which counts as shipped.
+- **An `after` edge waits for a close,** in any outcome. A row that needs the blocker to have shipped names it under `needs`; work the owner shipped outside the factory ends its Issue with `factory issue cancel --shipped-elsewhere`, which counts as shipped.
 - **Satisfied once.** A blocker that reopens holds nobody back. No cycles, and edges cross repos (`other-project:key`).
 - **An edge names real need.** An `after` belongs where one row uses the other's output. A shared file or topic is no reason: triage once chained an incident fix behind unrelated work that way, and it adds no edge now.
-- **Inferred edges are measured and taken back.** The planning pass removes one when both Issues shipped with no file in common, or when the blocker waited on you for more than 6 hours.
+- 
 
 Code: [`chain.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/planning/chain.ts).

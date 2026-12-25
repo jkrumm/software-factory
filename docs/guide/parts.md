@@ -17,7 +17,7 @@ Anything that may become work arrives as a **signal**: a monitor's `down`, a Git
 
 **Triage** decides what a signal becomes before any lead spends a token: a new Issue, a note on an open one, part of an incident, held, or dropped. Rules go first:
 
-1. **The gate.** An unknown repo hears no one. A work repo hears you and a lead. A project hears the automatic sources its `signals:` list names.
+1. **The gate.** An unknown repo hears no one. A work repo hears you and a lead. A project hears Kuma and HyperDX alerts through a door route, red checks of its default branch unless it says `signals.github.checks: false`, and the other automatic sources its `signals:` names.
 2. **A match.** A title that clearly names an open Issue amends it. A **fingerprint** (repo and title, digits and punctuation removed, release versions like `3.2.0` kept) finds the same ask under another day's words.
 3. **A finding's key.** Every loop files under a stable key, so a repeat is a note, not a second Issue.
 
@@ -25,7 +25,7 @@ Only when the rules cannot say does a workflow, `factory-triage`, choose among t
 
 - **Incidents.** Alerts of one host join one Issue, so a server that is down opens one, not three. The failing checks of one CI workflow on a default branch are one Issue too. A `down` waits out a grace first, and an `up` inside it files nothing.
 - **Outside text is quarantined.** It reaches a lead only after you or the **Judge** promote it, and the Judge decides it at the first look.
-- **The door** is a separate process for alerts and feedback from outside. It holds only its own token, picks the repo from its own route registry and never from the payload, and writes to no database.
+- **The door** is a separate process for alerts and feedback from outside. It holds only its own factory token and one token per source, and writes to no database. The server picks the repo, from the door routes it stores (`factory door routes`) and never from the payload.
 
 Code: [`intake-receive.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/app/intake-receive.ts), [`rules.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/intake/rules.ts), [`apps/door`](https://github.com/jkrumm/software-factory/tree/master/apps/door).
 
@@ -54,7 +54,7 @@ The factory types the brief into the lead first: the operating contract, then th
 
 ### Seats
 
-A **seat** is the tier and effort a lead starts on, read from [`config/roles.json`](https://github.com/jkrumm/software-factory/blob/master/config/roles.json). The file names roles, never model ids. A rule picks the cheap seat for mechanical work a check proves, and a lead that struggles (a second stall or refused ship, a regression, or it says the work is beyond it) is **moved up**: the next one starts on a stronger row with the leaving one's handover. A seat above the lead row needs a stated reason.
+A **seat** is the tier and effort a lead starts on, read from [`config/roles.json`](https://github.com/jkrumm/software-factory/blob/master/config/roles.json). The file names roles, never model ids. A rule picks the cheap seat for mechanical work a check proves, and when that lead struggles (a second stall or refused ship, a regression of its first watch, or it says the work is beyond it), it is **moved up**: the next one starts on a stronger row with the leaving one's handover. So is a lead whose seat was filed with `moveUp: true` or that runs on the open lead row; no other lead is moved. A seat above the lead row needs a stated reason.
 
 ### Verbs
 
@@ -74,7 +74,7 @@ Code: [`ports.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/s
 
 ## Workflows
 
-A workflow is one model call with one narrow question, made through `agw` outside the server, and the server checks the answer before it records it. It is asked only where no lead is placed to answer: triage of a signal, a stall the rules cannot read, a quarantined signal, an Errand that may not need you, a document's judgment. The [loops reference](reference/loops.md) shows which loop asks which.
+A workflow is one model call or one agent run with one narrow question, made through `agw` outside the server, and the server checks the answer before it records it. It is asked only where no lead is placed to answer: triage of a signal, a stall the rules cannot read, a quarantined signal, an Errand that may not need you, a document's judgment, a product's telemetry, the throughput figures. The [loops reference](reference/loops.md) shows which loop asks which.
 
 Code: [`workflows.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/kernel/workflows.ts).
 

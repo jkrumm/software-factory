@@ -44,7 +44,7 @@ export const QUEUE_REASON_MEANS: Record<StoredQueueKind, string> = {
   finalizing: 'the previous attempt is still being finalized',
   spec: 'history: a Spec filed with the Issue waited for the owner; no admission answers it any more',
   date: 'filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts',
-  gate: 'a gate outside the chain is open (a date, a pull request): the planning pass reads it and nobody acts',
+  gate: 'a gate outside the chain is open: a date, a release or a pull request, which the planning pass reads, or a question to the owner, which ends with his answer (`factory gate answer`) or its default',
   plan_paused: 'its plan is paused (`factory plan pause`): `plan resume` ends it',
   plan_shelved: 'its plan is shelved: stranded and out of every count until `plan resume`',
   plan_later: 'its plan is later: `factory plan promote` ends it',

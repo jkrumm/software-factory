@@ -14,7 +14,7 @@ below say whether the factory gets better.
    over the window (24 h, 7 d, 14 d, in the section's head): who does the work (a row a machine; the MacBook says in use,
    idle, away or off), CPU hours by machine stacked over time with a strip per other machine for when it was away, and
    what stays on the mini by cause, each with its largest steps in a fold. Every part calls a machine by the owner's word
-   (mini, VPS, MacBook; `lib/machines.ts`), an unknown one by its own name. Closed folds hold the host over time (with
+   (mini, VPS, MacBook; `lib/machines.ts`), an unknown one by its own name. At the foot of the page, after Friction and Team, closed folds (`MachineDetails`) hold the host over time (with
    the mini's CPU and memory together), the queue over time, the queue's reasons, the cost and the capacity loop.
 3. Projects: the projects that need a look (`docs/design/projects.md`), the worst first, each line with its Issues left, hygiene
    and production; the clean ones are one folded line.

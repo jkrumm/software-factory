@@ -115,7 +115,7 @@ those Issues and from the next pass's verdict, never stored.
 
 | The probe says | The newest Issue of the key is | The pass does |
 |-|-|-|
-| red | none, or closed healed, dropped or cancelled | files a section of the pass's Issue (a new Issue when none is open) |
+| red | none, or closed: healed, dropped, cancelled, or done over 29 days ago (none filed in the last day) | files a section of the pass's Issue (a new Issue when none is open) |
 | red | open | nothing: the Issue is the finding's life |
 | red | closed done, within 29 days | reopens that Issue with the evidence of its red keys; no second Issue |
 | red | closed done and already reopened twice | leaves it for the weekly round (below), and says so on the Health tab |
@@ -182,7 +182,7 @@ Issue in the old one is left to its lead. A declared probe's name must be unique
 **The cap and a first batch.** The cap of a pass is unchanged: at most 3 probe findings (and 5 sections in all) per pass of the probing
 project, all owners together, ranked by key; the rest are named in the pass record and on the Health tab, never dropped. A key
 with an open Issue is not filed again, so each weekly pass takes the next three that are not held: a first run that holds 35
-findings spreads over about twelve weekly passes. A finder that mostly ends dropped, cancelled or flat stops filing for 14 days.
+findings starts with three, and what was left out for 14 days also goes into the weekly round (above), up to 15 in one Issue. A finder that mostly ends dropped, cancelled or flat stops filing for 14 days.
 
 **A worked example** (the repos and the numbers are placeholders). In \`project.yaml\`:
 

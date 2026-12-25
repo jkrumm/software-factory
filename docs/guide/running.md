@@ -14,10 +14,10 @@ This factory runs on one always-on machine with Bun, Postgres, herdr-core, `agw`
 ## What one host needs
 
 - **Bun** runs the server, the CLI and the tests, on exact pinned versions.
-- **Postgres** holds everything in the schema `factory`. Migrations apply at start and are never edited once applied.
+- **Postgres** holds the state in the schema `factory`; the contents of artifacts and the pictures of marks are files under `FACTORY_DATA_DIR`, so a backup needs both. Migrations apply at start and are never edited once applied.
 - **herdr-core** owns the terminals, so a lead outlives a server restart.
 - **agw** is where every judgment goes. No model SDK is in the repo.
-- **Claude Code subscriptions** run the leads, always interactive.
+- **Claude Code subscriptions** run the leads, always interactive; up to two at once may run on OpenCode with a metered key while its credit lasts (`FACTORY_OPEN_WHEN`).
 
 ```sh
 bun install
@@ -67,7 +67,7 @@ A caller is decided by its bearer token alone, and one table says which caller e
 |-|-|-|
 | `owner` | `FACTORY_TOKEN`, required | every route, including the person-only ones |
 | `orchestrator` | `FACTORY_ORCHESTRATOR_TOKEN` | the owner's rights bar those, so the log tells them apart |
-| `hermes` | `FACTORY_HERMES_TOKEN` | the owner's verbs bar the owner's own judgment and hands (a verdict, an Errand approve, an annotation, the read and visit marks), an Errand's done and the team record; recorded as `owner:hermes` |
+| `hermes` | `FACTORY_HERMES_TOKEN` | the owner's verbs bar the owner's own judgment and hands (a verdict, an Errand approve, an annotation, the read and visit marks), an Errand's done, the away record, the holds on marks and the team record; recorded as `owner:hermes` |
 | `agent` | `FACTORY_AGENT_TOKEN` | a lead's verbs on its own Issue, and reads |
 | `machine` | `FACTORY_DOOR_TOKEN` | alerts, feedback and door reports |
 | `signal` | `FACTORY_SIGNAL_TOKEN` | filing signals, as one narrow filer |
