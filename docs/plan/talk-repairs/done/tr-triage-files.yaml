@@ -1,6 +1,8 @@
 title: "A request is never turned away because a closed Issue looks the same"
 kind: bug
 prio: 20
+issue: 11329
+outcome: done
 facts:
   why: |-
     When a person or an agent files a signal, triage may answer that a recently closed Issue already covers it. The signal is then stored as dismissed and nobody works on it. Of 21 such dismissals from 10 to 24 December 2026, a reader who did not know the first count found 17 wrong; in several the reason itself said "it is new work, not settled". Three hid a failing deploy of a site.

@@ -6,6 +6,7 @@ import { type Key, key as keyOf } from '../kernel/keys.ts'
 import { ok, type Result } from '../kernel/result.ts'
 import {
   type Decision,
+  closingReason,
   dropped,
   eventKeyOf,
   type IntakeError,
@@ -28,13 +29,16 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
   const { note, store } = d.ledger
   const { fileNew } = d.alerts
 
-  /** The workflow found the ask already covered by a recently closed Issue: stored dismissed by triage, nothing filed. */
-  async function coveredBy(s: Stores, r: Received, decision: Decision): Out<Triaged> {
-    const id = decision.settled as IssueId
-    const head = `already covered by ${id}`
-    const reason = (decision.reason ? `${head} — ${decision.reason}` : head).slice(0, MAX_DISMISS_REASON)
-    const stored = await store(s, r, null, 'dismissed', null, { reason, by: 'triage', at: clock.now() })
-    return ok(triaged('dropped', 'settled', null, stored, head))
+  /**
+   * The workflow named a recently closed Issue for the ask. The ask is filed anew all the same, its text saying which Issue
+   * triage took it for, how that one closed and why: a lead looks there first, and nothing is dismissed on the workflow's word.
+   */
+  async function namingClosed(s: Stores, r: Received, closedId: IssueId): Promise<Received> {
+    const issue = await loadIssue(s.work, closedId)
+    const reason = closingReason((await s.work.history(closedId)) ?? [])?.slice(0, MAX_DISMISS_REASON)
+    const how = issue?.outcome ? `closed ${issue.outcome}` : 'closed'
+    const line = `Triage took this for ${closedId}, ${how}${reason ? `: ${reason}` : ''}. Look there first; if nothing is left to do, close this one dropped.`
+    return { ...r, signal: { ...r.signal, text: [r.signal.text, line].filter(Boolean).join('\n\n') } }
   }
 
   /** A signal whose fingerprint an Issue still carries: not closed, or filed in the window. */
@@ -139,10 +143,9 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
           )
         : null
     if (repeat) return repeat
-    if (decision.settled) return coveredBy(s, r, decision)
     // A lead at work reads a note as data and cannot tell whether new acceptance lines are its own: they are filed apart.
     let blocker: IssueId | null = null
-    if (decision.amend) {
+    if (decision.amend && !decision.settled) {
       const issue = await loadIssue(s.work, decision.amend)
       if (isOpen(issue) && issue.attempt > 0 && statesAcceptance(signal.text) && !decision.fold) blocker = issue.id
       else if (isOpen(issue)) {
@@ -161,7 +164,8 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
     }
     const id = ids.next('signal')
     const follows = signal.trust === 'agent' && filer ? await loadIssue(s.work, filer) : null
-    const filedOut = await fileNew(s, r, keyOf('filed', 'signal', id), {
+    const filing = decision.settled ? await namingClosed(s, r, decision.settled) : r
+    const filedOut = await fileNew(s, filing, keyOf('filed', 'signal', id), {
       groupKey: null,
       stateKey: null,
       follows,
