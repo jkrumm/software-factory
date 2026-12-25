@@ -1266,6 +1266,24 @@ describe('quiet after a close without a change', () => {
     expect((await issues())[0]).toMatchObject({ state: 'watching' })
   })
 
+  test('a move held by a grace that ends after the quiet still regresses nothing in the new repo', async () => {
+    projects[1] = project('argo', { heal: [{ when: 'kuma.down', graceMs: 600_000, runbook: null, max: 1 }] })
+    const other = done(await intake.receive(down('kuma', 'cache', 'c1', 'argo')))
+    expect(other).toMatchObject({ outcome: 'held' })
+    clock.advance(10 * 60_000)
+    expect((await intake.heal()).ok).toBe(true)
+    await start('issue_1' as IssueId)
+    await send('issue_1' as IssueId, 'shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' })
+    await fire('e1')
+    await closeAs('issue_2' as IssueId, 'dropped', 'cause owner: argo')
+    clock.advance(24 * HOUR - 5 * 60_000)
+    expect(await fire('e2')).toMatchObject({ outcome: 'held' })
+    clock.advance(10 * 60_000)
+    expect((await intake.heal()).ok).toBe(true)
+    expect(await filedIn('issue_3')).toBe('argo')
+    expect((await issues())[0]).toMatchObject({ state: 'watching' })
+  })
+
   test('a close with a ship leaves no quiet', async () => {
     await fire('e1')
     await start('issue_1' as IssueId)

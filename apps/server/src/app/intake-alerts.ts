@@ -339,6 +339,10 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
 
     // A moved alert is the other project's own: no incident, workflow or triage answer of the first repo takes it, and
     // no heal rule of the first repo runs.
+    // A held move files after its grace, which may end after the quiet did: it is still the move it was held as.
+    const heldMove =
+      ctx.heal !== undefined && before && stillFiring && closedWithoutChange(before) && signal.repo !== before.repo
+    if (heldMove && signal.repo === ctx.causeOwner?.repo) moved = ctx.causeOwner
     const info = moved ?? ctx.info
     const firing: Received = moved ? { ...r, signal: { ...signal, repo: moved.repo } } : r
     const groupKey = moved ? null : groupOf(ctx.topology, r, signal.repo as string, info)
