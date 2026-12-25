@@ -5,11 +5,19 @@ import type { WorkStore } from '../domains/work/ports.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 import { fence } from '../domains/intake/rules.ts'
 import { replay } from '../domains/work/machine.ts'
-import { type CollabActor, isMemberActor, type MemberActor, type OwnerActor } from '../kernel/events.ts'
+import {
+  type CollabActor,
+  isMemberActor,
+  isThreadActor,
+  type MemberActor,
+  type OwnerActor,
+  type ThreadActor,
+} from '../kernel/events.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { resolveSeat, type SeatRefused, type SeatRoles } from './seat.ts'
+import type { HisMessage } from './threads.ts'
 import {
   type IssueWriteError,
   type IssueWrites,
@@ -100,19 +108,28 @@ function planRowOf(history: readonly { kind: string; payload: unknown }[]): stri
 }
 
 /**
- * The owner pauses a started Issue: the machine records `paused` and the Issue waits until his word or `until`
+ * The owner (or the agent of a chat) pauses a started Issue: the machine records `paused` and the Issue waits until his word or `until`
  * (`docs/language.md`, Wait). Resuming is `noteIssue` with `wake`. The call id (or one made now) is in the key.
  */
 export function pauseIssue(
   deps: Deps,
-  input: { issueId: IssueId; reason: string; until?: string | undefined; actor: OwnerActor; call?: string | undefined },
+  input: {
+    issueId: IssueId
+    reason: string
+    until?: string | undefined
+    actor: OwnerActor | ThreadActor
+    call?: string | undefined
+    /** the owner's message the agent of a chat follows: the pause is then his order, and the stored reason says so */
+    his?: HisMessage | null | undefined
+  },
 ): Promise<Result<Recorded, IssueWriteError | PortError>> {
+  const reason = isThreadActor(input.actor) && input.his ? `message ${input.his.n}: ${input.reason}` : input.reason
   return recordIssueEvent(deps, {
     issueId: input.issueId,
     key: key('paused', input.issueId, input.call ?? deps.ids.next('call')),
     event: {
       kind: 'paused',
-      payload: { reason: input.reason, ...(input.until === undefined ? {} : { until: input.until }) },
+      payload: { reason, ...(input.until === undefined ? {} : { until: input.until }) },
       actor: input.actor,
     },
   })
@@ -178,8 +195,10 @@ export const took = (recorded: Recorded): boolean =>
 export interface NoteInput {
   issueId: IssueId
   text: string
-  /** `owner`, `orchestrator` or `owner:hermes` for their tokens (text unfenced); `factory` for an agent's and a member's actor for a member's, whose text the lead reads fenced as data */
-  actor: OwnerActor | MemberActor | 'factory'
+  /** `owner`, `orchestrator` or `owner:hermes` for their tokens (text unfenced); `factory` for an agent's, a member's or a chat's actor for theirs, whose text the lead reads fenced as data */
+  actor: OwnerActor | MemberActor | ThreadActor | 'factory'
+  /** the owner's message the agent of a chat follows: added whole as a note of his, once an Issue, unless it still waits */
+  his?: HisMessage | null | undefined
   wake?: boolean | undefined
   call?: string | undefined
   /** the orchestrator steering a lead on the owner's token: not an owner touch */
@@ -203,7 +222,9 @@ export function noteIssue(deps: Deps, input: NoteInput): Promise<Result<NoteOutc
         kind: 'noted',
         payload: {
           text:
-            input.actor === 'factory' || isMemberActor(input.actor) ? fence(input.text.slice(0, 4_000)) : input.text,
+            input.actor === 'factory' || isMemberActor(input.actor) || isThreadActor(input.actor)
+              ? fence(input.text.slice(0, 4_000))
+              : input.text,
           ...(input.via ? { via: input.via } : {}),
           ...(input.filer ? { filer: input.filer } : {}),
         },
@@ -215,21 +236,65 @@ export function noteIssue(deps: Deps, input: NoteInput): Promise<Result<NoteOutc
     // The owner's note on a review wait ended the wait itself (the table): that is the wake, and a `woken` after it would
     // find a working Issue and report a wake that failed.
     const { event } = noted.value
-    if (took(noted.value) && event.from === 'waiting' && event.transition?.to !== 'waiting') {
-      return ok({ noted: noted.value, woken: noted.value })
+    const resumed = took(noted.value) && event.from === 'waiting' && event.transition?.to !== 'waiting'
+    let woken: Recorded | null = resumed ? noted.value : null
+    if (!resumed && input.wake && !isMemberActor(input.actor) && took(noted.value)) {
+      const laterMessage = isThreadActor(input.actor) ? await saidSincePause(work, input.issueId, input.his) : null
+      const wake = await recordIn(work, deps, {
+        issueId: input.issueId,
+        key: key('woken', input.issueId, 'note', call),
+        event: {
+          kind: 'woken',
+          payload: {
+            since: noted.value.issue.wait?.since ?? 1,
+            detail: isThreadActor(input.actor)
+              ? `the agent of chat ${input.actor.slice('thread:'.length)} woke it with a note`
+              : 'the owner woke it with a note',
+            ...(laterMessage === null ? {} : { message: laterMessage }),
+          },
+          actor: input.actor,
+        },
+      })
+      if (!wake.ok) return wake
+      woken = wake.value
     }
-    if (!input.wake || isMemberActor(input.actor) || !took(noted.value)) return ok({ noted: noted.value, woken: null })
-    const woken = await recordIn(work, deps, {
-      issueId: input.issueId,
-      key: key('woken', input.issueId, 'note', call),
-      event: {
-        kind: 'woken',
-        payload: { since: noted.value.issue.wait?.since ?? 1, detail: 'the owner woke it with a note' },
-        actor: input.actor === 'orchestrator' || input.actor === 'owner:hermes' ? input.actor : 'owner',
-      },
-    })
-    return woken.ok ? ok({ noted: noted.value, woken: woken.value }) : woken
+    if (input.his && took(noted.value)) {
+      const his = await noteHis(work, deps, input.issueId, (woken ?? noted.value).issue, input.his)
+      if (!his.ok) return his
+    }
+    return ok({ noted: noted.value, woken })
   })
+}
+
+/** The number of the owner's message, when he sent it after the Issue was last paused; else null. */
+async function saidSincePause(
+  work: WorkStore,
+  issueId: IssueId,
+  his: HisMessage | null | undefined,
+): Promise<number | null> {
+  if (!his) return null
+  const paused = (await work.history(issueId))?.findLast((record) => record.kind === 'paused')
+  return paused && his.at > paused.at ? his.n : null
+}
+
+/**
+ * The owner's message an agent's write follows, stored whole as a note of his, once an Issue. Not on an Issue that
+ * waits: a note of his would end a review wait by itself.
+ */
+export async function noteHis(
+  work: WorkStore,
+  deps: WriteDeps,
+  issueId: IssueId,
+  issue: { state: string },
+  his: HisMessage,
+): Promise<Result<null, IssueWriteError>> {
+  if (issue.state === 'waiting' || issue.state === 'closed') return ok(null)
+  const noted = await recordIn(work, deps, {
+    issueId,
+    key: key('noted', issueId, 'his', his.n),
+    event: { kind: 'noted', payload: { text: his.text }, actor: 'owner' },
+  })
+  return noted.ok ? ok(null) : noted
 }
 
 export type SessionNoteError = IssueWriteError | { kind: 'no_session'; session: string }

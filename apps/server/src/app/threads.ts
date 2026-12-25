@@ -1,11 +1,17 @@
 import { THREAD_PAGE, THREAD_TAKE_MAX, type ThreadAuthor, type ThreadLandedBody } from '@software-factory/contract'
 import { dateIn, hostTimeZone } from '../domains/capacity/away.ts'
+import type { ArtifactId, CollectionId } from '../domains/checkpoints/artifact.ts'
+import type { CheckpointStore, CollectionStore } from '../domains/checkpoints/ports.ts'
 import type { PlanningStore } from '../domains/planning/ports.ts'
 import { planStatus } from '../domains/planning/slate.ts'
+import { rightsOf, type RightsRepo } from '../domains/threads/rights.ts'
+import type { WorkStore } from '../domains/work/ports.ts'
+import { replay } from '../domains/work/machine.ts'
 import { laterPlansOf } from './plan-later.ts'
 import {
   answerId,
   filedBy,
+  JOIN_ACT,
   LANDED_ACT,
   OWN_IDS,
   PACE_DAYS,
@@ -24,6 +30,7 @@ import {
   type ThreadStore,
 } from '../domains/threads/thread.ts'
 import type { Clock } from '../kernel/clock.ts'
+import type { IssueId } from '../kernel/ids.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { productsOf } from '../read/products.ts'
 import { isWorkRepo, openProjectsOf } from '../read/work.ts'
@@ -32,7 +39,10 @@ import type { UnitOfWork } from './unit-of-work.ts'
 export interface ThreadsDeps {
   uow: UnitOfWork<{
     threads: ThreadStore
-    planning: Pick<PlanningStore, 'projects' | 'plans' | 'planEvents' | 'planRows' | 'filedRows'>
+    work: Pick<WorkStore, 'history'>
+    checkpoints: Pick<CheckpointStore, 'artifact' | 'artifactLinks'>
+    collections: Pick<CollectionStore, 'collection'>
+    planning: Pick<PlanningStore, 'projects' | 'plans' | 'planEvents' | 'planRows' | 'filedRows' | 'edges'>
     reads: Parameters<typeof laterPlansOf>[0]['reads']
   }>
   clock: Clock
@@ -40,6 +50,8 @@ export interface ThreadsDeps {
   listed: readonly string[]
   /** the products file as parsed JSON (`config/products.json` with the host's overlay) */
   productsFile: () => Promise<unknown>
+  /** the real path of a repo a request names (`adapters/git/repos.ts`); absent: it is taken as said */
+  locate?: ((repo: string) => Promise<Result<string, PortError>>) | undefined
   /** one error line for a listed product that is off */
   log: (message: string) => void
   /** a message to an agent was stored: the runner looks now and not at its next beat */
@@ -61,6 +73,40 @@ export type ThreadError =
   /** the sender's id is another chat's message */
   | { kind: 'taken'; id: string }
   | { kind: 'unknown_message'; n: number }
+  /** a write of the agent's on a work repo */
+  | { kind: 'work_repo'; repo: string }
+  /** a write of the agent's on an artifact that is no Report */
+  | { kind: 'not_report'; artifact: string }
+
+/** What a write of the agent concerns (`api/thread-gate.ts`); an id nothing has is the route's to refuse. */
+export interface WriteRefs {
+  /** repos the request names, as a path or a name */
+  repos?: readonly string[]
+  issues?: readonly IssueId[]
+  /** Issues whose dependents the write moves or cancels: they are written too */
+  movedFrom?: readonly IssueId[]
+  /** artifacts that must be Reports */
+  reports?: readonly ArtifactId[]
+  artifacts?: readonly ArtifactId[]
+  collections?: readonly CollectionId[]
+  /** plans, as `<project>/<plan>` */
+  plans?: readonly string[]
+  /** the owner's message the write says it follows */
+  message?: number | null
+}
+
+/** A message of the owner in the chat, as the write that follows it may quote it. */
+export interface HisMessage {
+  n: number
+  text: string
+  at: Date
+}
+
+export interface Admitted {
+  /** the products the chat gains once the write has happened */
+  joins: string[]
+  his: HisMessage | null
+}
 
 type Stores = Parameters<Parameters<ThreadsDeps['uow']['run']>[0]>[0]
 
@@ -168,7 +214,7 @@ async function noticePace(store: ThreadStore, thread: number, at: Date): Promise
 }
 
 /** The chats: what is stored and read, and which of them are on. */
-export function threads({ uow, clock, listed, productsFile, log, kick }: ThreadsDeps) {
+export function threads({ uow, clock, listed, productsFile, locate, log, kick }: ThreadsDeps) {
   /** the listed products already told off, so a reason is logged once and not once a poll */
   const told = new Set<string>()
 
@@ -184,24 +230,34 @@ export function threads({ uow, clock, listed, productsFile, log, kick }: Threads
       const slug = productSlug(product)
       reposBySlug.set(slug, new Set([...(reposBySlug.get(slug) ?? []), ...products.reposOf(product)]))
     }
-    return {
-      reposOf: (slug: string): readonly string[] => [...(reposBySlug.get(slug) ?? [])],
-      offWhy: (slug: string): string | null => {
-        const repos = reposBySlug.get(slug)
-        if (!repos) return 'no project has it'
-        return [...repos].some((repo) => products.isWork(repo)) ? 'it has a work repo' : null
-      },
+    const offWhy = (slug: string): string | null => {
+      const repos = reposBySlug.get(slug)
+      if (!repos) return 'no project has it'
+      return [...repos].some((repo) => products.isWork(repo)) ? 'it has a work repo' : null
     }
+    /** a repo as the rights rule reads it: by its project's name, its path or a folder below it */
+    const rightsRepo = (repo: string): RightsRepo => {
+      const project = stored.find((p) => p.name === repo || p.repo === repo || repo.startsWith(`${p.repo}/`))
+      const slug = productSlug(products.productOf(project?.name ?? repo))
+      return { repo, work: isWorkRepo(repo, open), product: slug, productHasWork: offWhy(slug) !== null }
+    }
+    return { reposOf: (slug: string): readonly string[] => [...(reposBySlug.get(slug) ?? [])], offWhy, rightsRepo }
   }
 
   /** Runs with the products as they are now: `offOf` names the first thing that keeps a chat off, null when it is on. */
   const run = async <T, E = ThreadError>(
-    work: (store: ThreadStore, offOf: OffOf, stores: Stores, reposOf: ThreadDesk['reposOf']) => Promise<Result<T, E>>,
+    work: (
+      store: ThreadStore,
+      offOf: OffOf,
+      stores: Stores,
+      reposOf: ThreadDesk['reposOf'],
+      rightsRepo: (repo: string) => RightsRepo,
+    ) => Promise<Result<T, E>>,
   ): Promise<Result<T, E | PortError>> => {
     const file = await productsFile()
     return uow.run<T, E>(async (stores) => {
       const { planning, threads: store } = stores
-      const { offWhy, reposOf } = await productsNow(planning, file)
+      const { offWhy, reposOf, rightsRepo } = await productsNow(planning, file)
       for (const product of listed) {
         const why = offWhy(product)
         if (why === null) told.delete(product)
@@ -215,7 +271,7 @@ export function threads({ uow, clock, listed, productsFile, log, kick }: Threads
         const off = products.find((slug) => offWhy(slug) !== null)
         return off === undefined ? null : { product: off }
       }
-      return work(store, offOf, stores, reposOf)
+      return work(store, offOf, stores, reposOf, rightsRepo)
     })
   }
 
@@ -228,12 +284,19 @@ export function threads({ uow, clock, listed, productsFile, log, kick }: Threads
   /** Runs on one chat that is on. */
   const inThread = async <T>(
     number: number,
-    work: (store: ThreadStore, thread: Thread, stores: Stores) => Promise<Result<T, ThreadError>>,
+    work: (
+      store: ThreadStore,
+      thread: Thread,
+      stores: Stores,
+      rightsRepo: (repo: string) => RightsRepo,
+    ) => Promise<Result<T, ThreadError>>,
   ): Promise<Result<T, ThreadError | PortError>> => {
     if (listed.length === 0) return err({ kind: 'no_thread', thread: number })
-    return run<T>(async (store, offOf, stores) => {
+    return run<T>(async (store, offOf, stores, _reposOf, rightsRepo) => {
       const thread = await store.thread(number)
-      return thread === null || offOf(thread) ? err({ kind: 'no_thread', thread: number }) : work(store, thread, stores)
+      return thread === null || offOf(thread)
+        ? err({ kind: 'no_thread', thread: number })
+        : work(store, thread, stores, rightsRepo)
     })
   }
 
@@ -243,7 +306,70 @@ export function threads({ uow, clock, listed, productsFile, log, kick }: Threads
       thread.endedAt === null ? work(store) : err({ kind: 'no_thread', thread: number }),
     )
 
+  /** Every repo a write concerns, or why it is refused whatever the repo. */
+  const reposOfWrite = async (stores: Stores, refs: WriteRefs): Promise<Result<string[], ThreadError>> => {
+    const { work, planning, checkpoints, collections } = stores
+    const repos = [...(refs.repos ?? []), ...(refs.plans ?? []).map((plan) => plan.split('/')[0] ?? plan)]
+    const issues = new Set(refs.issues)
+    for (const issue of refs.movedFrom ?? []) {
+      for (const edge of await planning.edges()) if (edge.after === issue) issues.add(edge.issue)
+    }
+    const artifacts = new Set(refs.artifacts)
+    for (const id of refs.collections ?? []) {
+      const repo = (await collections.collection(id))?.repo
+      if (repo) repos.push(repo)
+    }
+    for (const id of refs.reports ?? []) {
+      const artifact = await checkpoints.artifact(id)
+      if (artifact && artifact.kind !== 'report') return err({ kind: 'not_report', artifact: id })
+      artifacts.add(id)
+    }
+    for (const id of artifacts) {
+      const artifact = await checkpoints.artifact(id)
+      const repo = artifact?.repo ?? artifact?.issueRepo
+      if (repo) repos.push(repo)
+    }
+    if (artifacts.size > 0) {
+      for (const linked of (await checkpoints.artifactLinks([...artifacts])).values()) {
+        for (const issue of linked) issues.add(issue)
+      }
+    }
+    for (const issue of issues) {
+      const history = await work.history(issue)
+      if (history) repos.push(replay(issue, history).repo)
+    }
+    return ok(repos)
+  }
+
   return {
+    /**
+     * Whether the agent of a chat may make this write (`domains/threads/rights.ts`), before it happens. Only a chat that
+     * is on and open writes; the products it gains are stored with the act, after the write.
+     */
+    admit: async (number: number, refs: WriteRefs): Promise<Result<Admitted, ThreadError | PortError>> => {
+      const named: string[] = []
+      for (const repo of refs.repos ?? []) {
+        const found = locate ? await locate(repo) : null
+        // a repo the trust boundary refuses is the route's to refuse
+        if (found && !found.ok && found.error.kind !== 'refused') return found
+        named.push(found?.ok ? found.value : repo)
+      }
+      return inThread<Admitted>(number, async (store, thread, stores, rightsRepo) => {
+        if (thread.endedAt !== null) return err({ kind: 'no_thread', thread: number })
+        const repos = await reposOfWrite(stores, { ...refs, repos: named })
+        if (!repos.ok) return repos
+        const rights = rightsOf(repos.value.map(rightsRepo), thread.products)
+        if (!rights.allowed) return err({ kind: 'work_repo', repo: rights.repo })
+        const given = refs.message ?? null
+        const message = given === null ? null : await store.get(given)
+        const his =
+          message?.thread === number && message.author === 'owner'
+            ? { n: message.n, text: message.text, at: message.storedAt }
+            : null
+        return ok({ joins: rights.joins, his })
+      })
+    },
+
     /** logs what is off now, so a wrong setting shows at the start and not at the first message */
     async check(): Promise<void> {
       if (listed.length > 0) await run(async () => ok(null))
@@ -407,13 +533,21 @@ export function threads({ uow, clock, listed, productsFile, log, kick }: Threads
      * What the agent did through a write of its own, the message it names kept only if it is the owner's here. The
      * write has happened, so a chat that is off or ended by now keeps it too.
      */
-    record: (number: number, input: { act: string; target: string; message: number | null }) =>
+    record: (
+      number: number,
+      input: { act: string; target: string; message: number | null; joins?: readonly string[] },
+    ) =>
       uow.run<null, ThreadError>(async ({ threads: store }) => {
         if ((await store.thread(number)) === null) return err({ kind: 'no_thread', thread: number })
         await store.lock(number)
         const at = clock.now()
         const { message, wrong } = await followed(store, number, input.message)
         await store.act(number, { act: input.act, target: input.target, message, wrong, detail: {}, at })
+        const joins = input.joins ?? []
+        if (joins.length > 0) await store.addProducts(number, joins)
+        for (const product of joins) {
+          await store.act(number, { act: JOIN_ACT, target: product, message, wrong: null, detail: {}, at })
+        }
         await noticePace(store, number, at)
         return ok(null)
       }),

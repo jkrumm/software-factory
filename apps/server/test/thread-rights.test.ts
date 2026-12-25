@@ -1,0 +1,387 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { defaultProject } from '@software-factory/contract/project'
+import type { TestCluster } from '@software-factory/tests/pg'
+import { fileBlobStore } from '../src/adapters/blobs/filesystem.ts'
+import { filePictureCopies } from '../src/adapters/blobs/picture-copies.ts'
+import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
+import { createApp } from '../src/api/app.ts'
+import { ruleFor } from '../src/api/policy.ts'
+import { type NewIssueDeps } from '../src/app/issue-new.ts'
+import { recordIssueEvent } from '../src/app/issues.ts'
+import { threads, type Threads } from '../src/app/threads.ts'
+import { composeIssues } from '../src/compose-issues.ts'
+import { composeUow } from '../src/compose-store.ts'
+import { rightsOf } from '../src/domains/threads/rights.ts'
+import { type IssueId, systemIds } from '../src/kernel/ids.ts'
+import { key } from '../src/kernel/keys.ts'
+import { ok } from '../src/kernel/result.ts'
+import { threadToken } from '../src/kernel/thread-token.ts'
+import { ownerTouch } from '../src/read/kpis.ts'
+import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
+
+const T0 = new Date('2026-12-25T10:00:00Z')
+const TOKENS = { owner: 'owner-token-0000000001', agent: 'agent-token-000000000001' }
+const PRODUCTS = {
+  products: [
+    { name: 'Planning Poker', repos: ['poker'] },
+    { name: 'Iris', repos: ['iris'] },
+    { name: 'Mixed', repos: ['open-repo', 'day-job'] },
+  ],
+}
+
+let db: TestCluster
+let dir: string
+let now = T0
+let chats: Threads
+let writes: Pick<NewIssueDeps, 'uow' | 'clock' | 'ids'>
+let app: ReturnType<typeof createApp>
+let chat: number
+
+beforeAll(async () => {
+  db = await startMigratedCluster()
+  dir = await mkdtemp(`${process.env.TMPDIR ?? '/tmp'}/thread-rights-`)
+})
+afterAll(async () => {
+  await db.stop()
+  await rm(dir, { recursive: true, force: true })
+})
+
+async function project(name: string, work = false) {
+  await postgresPlanningStore(db.sql).saveProject({
+    name,
+    repo: `/src/${name}`,
+    source: 'file',
+    project: { ...defaultProject(name), work },
+    projectSha: null,
+    projectError: null,
+    projectWarnings: [],
+    plan: null,
+    planSha: null,
+    planError: null,
+    planWarnings: [],
+    branch: null,
+    syncedAt: T0,
+  })
+}
+
+/** every call moves the clock, so what is said after a pause is later than it */
+const clock = { now: () => (now = new Date(now.getTime() + 1_000)) }
+const locate = async (repo: string) => ok(repo.startsWith('/') ? repo : `/src/${repo}`)
+
+beforeEach(async () => {
+  await resetMigrated(db.sql)
+  for (const name of ['poker', 'iris', 'open-repo']) await project(name)
+  await project('day-job', true)
+  const uow = composeUow(db.sql)
+  writes = { uow, clock, ids: systemIds }
+  chats = threads({
+    uow,
+    clock,
+    listed: ['planning-poker', 'iris'],
+    productsFile: async () => PRODUCTS,
+    locate,
+    log: () => {},
+  })
+  const filing: NewIssueDeps = {
+    ...writes,
+    locate,
+    roles: undefined as never,
+    blobs: fileBlobStore(dir),
+    copies: filePictureCopies(`${dir}/pictures`, []),
+  }
+  app = createApp({
+    tokens: TOKENS,
+    health: { read: async () => ({ ok: true, reasons: [] }) as never },
+    threads: chats,
+    issues: composeIssues({ writes: { ...writes, uow }, filing, checkpoints: undefined as never }),
+    log: () => {},
+  })
+  const made = await chats.create({
+    id: 'first',
+    text: 'clean it up',
+    product: 'planning-poker',
+    products: [],
+    author: 'owner',
+  })
+  if (!made.ok) throw new Error(made.error.kind)
+  chat = made.value.thread.thread
+})
+
+/** A message of the owner in the chat, stored now. */
+async function said(text: string): Promise<number> {
+  const sent = await chats.send(chat, { id: `m-${text}`, text, author: 'owner' })
+  if (!sent.ok) throw new Error(sent.error.kind)
+  return sent.value.n
+}
+
+const post = (path: string, body: unknown, options: { message?: number; owner?: true; method?: string } = {}) =>
+  app.handle(
+    new Request(`http://localhost${path}`, {
+      method: options.method ?? 'POST',
+      headers: {
+        authorization: `Bearer ${options.owner ? TOKENS.owner : threadToken(TOKENS.owner, chat)}`,
+        'content-type': 'application/json',
+        ...(options.message === undefined ? {} : { 'x-factory-filer': `message=${options.message}` }),
+      },
+      body: JSON.stringify(body),
+    }),
+  )
+
+async function filed(repo: string, title: string, options: { message?: number; owner?: true } = {}) {
+  const response = await post('/issues', { repo, title, text: `do ${title}` }, options)
+  expect(response.status).toBe(200)
+  return (await response.json()) as { issue: IssueId; filed: boolean }
+}
+
+const notesOf = async (issue: IssueId) =>
+  (await db.sql`
+    SELECT actor, payload->>'text' AS text FROM factory.issue_events
+    WHERE issue_id = ${issue} AND kind = 'noted' AND result = 'applied' ORDER BY version`) as {
+    actor: string
+    text: string
+  }[]
+const issueRow = async (issue: IssueId) =>
+  ((await db.sql`SELECT state, origin, repo FROM factory.issues WHERE id = ${issue}`) as Record<string, string>[])[0]
+const chatProducts = async () =>
+  ((await db.sql`SELECT products FROM factory.threads WHERE thread = ${chat}`) as { products: string[] }[])[0]?.products
+
+/** Records what the factory and the lead would, so the Issue has a working lead. */
+async function started(issue: IssueId) {
+  const events = [
+    { kind: 'settled', payload: {}, actor: 'factory' },
+    { kind: 'admitted', payload: {}, actor: 'factory' },
+    { kind: 'lead_started', payload: { attempt: 1, terminal: 't' }, actor: 'factory' },
+  ] as const
+  for (const event of events) {
+    const done = await recordIssueEvent(writes, { issueId: issue, key: key(event.kind, issue), event })
+    expect(done.ok && done.value.result).toBe('applied')
+  }
+}
+
+describe('the rule', () => {
+  const repo = { repo: 'iris', work: false, product: 'iris', productHasWork: false }
+
+  test('a work repo is refused, a new product joins, a product with a work repo does not', () => {
+    expect(rightsOf([repo, { ...repo, repo: 'day-job', work: true }], [])).toEqual({ allowed: false, repo: 'day-job' })
+    expect(rightsOf([repo, repo], ['planning-poker'])).toEqual({ allowed: true, joins: ['iris'] })
+    expect(rightsOf([repo], ['iris'])).toEqual({ allowed: true, joins: [] })
+    expect(rightsOf([{ ...repo, productHasWork: true }], [])).toEqual({ allowed: true, joins: [] })
+  })
+})
+
+describe('filing', () => {
+  test('one message files three Issues, the same filing twice is one, and each holds his words whole', async () => {
+    const text = `clean up all of it, ${'really all of it. '.repeat(400)}`
+    const message = await said(text)
+    const issues = []
+    for (const title of ['one', 'two', 'three']) issues.push(await filed('poker', title, { message }))
+    expect(new Set(issues.map((i) => i.issue)).size).toBe(3)
+    const again = await filed('poker', 'one', { message })
+    expect(again).toMatchObject({ issue: issues[0]?.issue, filed: false })
+    const [first] = issues
+    if (!first) throw new Error('none')
+    expect(await issueRow(first.issue)).toMatchObject({ origin: 'you', state: 'settling' })
+    const notes = await notesOf(first.issue)
+    expect(notes.map((n) => n.actor)).toEqual([`thread:${chat}`, 'owner'])
+    expect(notes[1]?.text).toBe(text)
+  })
+
+  test("its own idea is the factory's, on another product, which joins the chat as an act", async () => {
+    const made = await filed('iris', 'an idea')
+    expect(await issueRow(made.issue)).toMatchObject({ origin: 'factory' })
+    expect((await notesOf(made.issue)).map((n) => n.actor)).toEqual([`thread:${chat}`])
+    expect(await chatProducts()).toEqual(['planning-poker', 'iris'])
+    const acts = await db.sql`SELECT act, target FROM factory.thread_acts ORDER BY id`
+    expect(acts).toContainEqual({ act: 'thread.product', target: 'iris' })
+    expect((await filed('iris', 'an idea')).filed).toBe(false)
+  })
+
+  test("another product's cancel is taken and the product joins the chat", async () => {
+    const theirs = await filed('iris', 'theirs', { owner: true })
+    const response = await post(`/issues/${theirs.issue}/cancel`, { reason: 'not needed' })
+    expect(response.status).toBe(200)
+    expect(await issueRow(theirs.issue)).toMatchObject({ state: 'closed' })
+    expect(await chatProducts()).toEqual(['planning-poker', 'iris'])
+  })
+
+  test('a chain cancel stays the owner’s', async () => {
+    const mine = await filed('poker', 'mine')
+    expect((await post(`/issues/${mine.issue}/cancel`, { reason: 'x', cascade: true })).status).toBe(403)
+  })
+})
+
+describe('a work repo', () => {
+  test('is refused for each act', async () => {
+    const work = (await filed('day-job', 'theirs', { owner: true })).issue
+    const mine = (await filed('poker', 'mine')).issue
+    await db.sql`
+      INSERT INTO factory.artifacts (id, key, repo, kind, title, format, author, created_at)
+      VALUES ('artifact_work', 'k-work', 'day-job', 'report', 'T', 'markdown', 'lead', ${T0}),
+        ('artifact_spec', 'k-spec', 'poker', 'spec', 'T', 'markdown', 'lead', ${T0})`
+    const acts: [string, unknown][] = [
+      ['/issues', { repo: 'day-job', title: 'x' }],
+      ['/issues', { repo: '/src/day-job/sub', title: 'x' }],
+      ['/issues', { repo: 'poker', title: 'x', after: [work] }],
+      [`/v1/issues/${work}/amend`, { reason: 'x', set: ['a=b'] }],
+      [`/issues/${work}/cancel`, { reason: 'x' }],
+      [`/issues/${mine}/cancel`, { by: work }],
+      [`/issues/${work}/seat`, { role: 'light' }],
+      [`/issues/${work}/prio`, { value: 1, key: 'k' }],
+      [`/issues/${work}/note`, { text: 'x' }],
+      [`/issues/${work}/pause`, { reason: 'x' }],
+      [`/issues/${work}/refile`, {}],
+      [`/issues/${mine}/link`, { after: [work] }],
+      [`/issues/${work}/unlink`, { after: [mine] }],
+      [`/issues/${mine}/supersede`, { by: work }],
+      ['/planning/after', { issue: work, after: [mine] }],
+      ['/planning/unafter', { issue: mine, after: [work] }],
+      ['/v1/artifacts', { repo: 'day-job', title: 'T', content: '# T' }],
+      ['/v1/artifacts/artifact_work/links', { issue: mine }],
+      ['/v1/artifacts/artifact_work/revisions', { content: '# T2' }],
+      ['/v1/artifacts/artifact_work/retire', {}],
+      ['/v1/artifacts/artifact_work/restore', {}],
+      ['/v1/artifacts/artifact_work/annotations/a/reply', { disposition: 'applied', note: 'x' }],
+      ['/v1/artifact-collections', { title: 'T', add: ['artifact_work'] }],
+      ['/v1/artifact-collections', { title: 'T', repo: 'day-job' }],
+    ]
+    for (const [path, body] of acts) {
+      const response = await post(path, body)
+      const answer = (await response.json()) as { error?: string }
+      expect({ path, status: response.status, error: answer.error }).toMatchObject({
+        path,
+        status: 403,
+        error: expect.stringContaining('work repo'),
+      })
+    }
+    // a write that moves a work repo's edge is refused too
+    await postgresPlanningStore(db.sql).addEdge({
+      issue: work,
+      after: mine,
+      key: '',
+      at: T0,
+      kind: 'needs',
+      actor: 'owner',
+    })
+    for (const [path, body] of [
+      [`/issues/${mine}/refile`, {}],
+      [`/issues/${mine}/supersede`, { by: mine }],
+      [`/issues/${mine}/cancel`, { by: mine }],
+    ] as const) {
+      expect({ path, status: (await post(path, body)).status }).toEqual({ path, status: 403 })
+    }
+    const spec = await post('/v1/artifacts/artifact_spec/revisions', { content: '# T2' })
+    expect(spec.status).toBe(403)
+    expect(await chatProducts()).toEqual(['planning-poker'])
+    expect((await issueRow(work))?.state).toBe('settling')
+  })
+})
+
+describe('notes and pauses', () => {
+  const wait = async (issue: IssueId) => (await issueRow(issue))?.state
+  const wake = (issue: IssueId, message?: number) =>
+    post(`/issues/${issue}/note`, { text: 'go on', wake: true }, message === undefined ? {} : { message })
+
+  test("the agent's note is fenced, and his message stands whole as a note of his, once", async () => {
+    const issue = (await filed('poker', 'mine')).issue
+    await started(issue)
+    const message = await said('yes, ship it')
+    await post(`/issues/${issue}/note`, { text: 'he said yes' }, { message })
+    await post(`/issues/${issue}/note`, { text: 'and again' }, { message })
+    const notes = (await notesOf(issue)).slice(1)
+    expect(notes.map((n) => n.actor)).toEqual([`thread:${chat}`, 'owner', `thread:${chat}`])
+    expect(notes[0]?.text).not.toBe('he said yes')
+    expect(notes[0]?.text).toContain('he said yes')
+    expect(notes[1]?.text).toBe('yes, ship it')
+  })
+
+  test('a pause of his ends only with a later message of his', async () => {
+    const issue = (await filed('poker', 'mine')).issue
+    await started(issue)
+    const before = await said('start it')
+    expect((await post(`/issues/${issue}/pause`, { reason: 'hold' }, { owner: true })).status).toBe(200)
+    await wake(issue)
+    await wake(issue, before)
+    expect(await wait(issue)).toBe('waiting')
+    // the agent does not replace it with a pause of its own either
+    expect((await post(`/issues/${issue}/pause`, { reason: 'mine now' })).status).toBe(409)
+    await wake(issue, await said('go on then'))
+    expect(await wait(issue)).toBe('working')
+  })
+
+  test('the agent ends its own pause, and one it set on his message only with a later one', async () => {
+    const issue = (await filed('poker', 'mine')).issue
+    await started(issue)
+    expect((await post(`/issues/${issue}/pause`, { reason: 'let me check' })).status).toBe(200)
+    await wake(issue)
+    expect(await wait(issue)).toBe('working')
+    const stop = await said('stop that one')
+    expect((await post(`/issues/${issue}/pause`, { reason: 'he said stop' }, { message: stop })).status).toBe(200)
+    await wake(issue)
+    await wake(issue, stop)
+    expect(await wait(issue)).toBe('waiting')
+    await wake(issue, await said('fine, continue'))
+    expect(await wait(issue)).toBe('working')
+  })
+
+  test("none of the agent's acts counts as the owner's", async () => {
+    const issue = (await filed('poker', 'mine', { message: await said('file it') })).issue
+    await started(issue)
+    await post(`/issues/${issue}/note`, { text: 'x' }, { message: await said('tell it') })
+    await post(`/issues/${issue}/pause`, { reason: 'x' })
+    await wake(issue)
+    await post(`/issues/${issue}/cancel`, { reason: 'x' })
+    const [row] = (await db.sql`
+      SELECT count(*)::int AS n FROM factory.issue_events
+      WHERE ${ownerTouch(db.sql, ['noted', 'amended', 'cancelled', 'paused', 'woken', 'seated', 'reopened'])}`) as {
+      n: number
+    }[]
+    expect(row?.n).toBe(0)
+  })
+})
+
+test('nothing that answers, approves or steers the factory itself is open to the agent', async () => {
+  const never: [string, string][] = [
+    ['POST', '/issues/:id/answer'],
+    ['POST', '/issues/:id/reopen'],
+    ['POST', '/v1/gates/:id/answer'],
+    ['POST', '/v1/decisions/:id/answer'],
+    ['POST', '/v1/artifacts/:id/verdict'],
+    ['POST', '/v1/artifacts/:id/read'],
+    ['POST', '/v1/artifacts/:id/annotations'],
+    ['POST', '/v1/artifact-collections/:id/read'],
+    ['POST', '/v1/errands/:id/approve'],
+    ['POST', '/v1/errands/:id/done'],
+    ['POST', '/v1/since/visit'],
+    ['PUT', '/queue'],
+    ['PUT', '/queue/prio'],
+    ['PUT', '/queue/quiet'],
+    ['POST', '/v1/queue/next'],
+    ['DELETE', '/v1/queue/next/:issue'],
+    ['POST', '/capacity/admit'],
+    ['POST', '/capacity/refresh'],
+    ['PUT', '/v1/away'],
+    ['POST', '/v1/away/end'],
+    ['POST', '/v1/accounts/:id/mode'],
+    ['DELETE', '/v1/accounts/:id/mode'],
+    ['POST', '/v1/loops/:name/run'],
+    ['POST', '/v1/team/log'],
+    ['POST', '/v1/team/note'],
+    ['POST', '/v1/team/pause'],
+    ['POST', '/v1/team/resume'],
+  ]
+  for (const [method, route] of never) {
+    const rule = ruleFor(method, route)
+    expect({
+      route,
+      rule: rule !== undefined,
+      thread: rule?.callers !== 'public' && rule?.callers.includes('thread'),
+    }).toEqual({
+      route,
+      rule: true,
+      thread: false,
+    })
+    const path = route.replaceAll(/:[a-zA-Z]+/g, '1')
+    expect({ route, status: (await post(path, {}, { method })).status }).toEqual({ route, status: 403 })
+  }
+})

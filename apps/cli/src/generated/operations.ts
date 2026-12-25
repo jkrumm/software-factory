@@ -414,7 +414,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'plan', flag: 'plan', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
     bodySchema: NewIssueBody,
     responses: {
       200: NewIssueAnswer,
@@ -484,7 +484,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'call', flag: 'call', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
     bodySchema: CancelBody,
     responses: {
       200: LeadVerbAnswer,
@@ -519,7 +519,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
     bodySchema: LinkBody,
     responses: {
       200: LinkAnswer,
@@ -551,7 +551,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'via', flag: 'via', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: ['text'],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'],
     bodySchema: NoteBody,
     responses: {
       200: NoteAnswer,
@@ -582,7 +582,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'call', flag: 'call', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes'],
+    callers: ['owner', 'orchestrator', 'hermes', 'thread'],
     bodySchema: PauseBody,
     responses: {
       200: LeadVerbAnswer,
@@ -611,7 +611,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'key', flag: 'key', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: ['value'],
-    callers: ['owner', 'orchestrator', 'hermes', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
     bodySchema: PrioBody,
     responses: {
       200: PrioAnswer,
@@ -666,7 +666,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'call', flag: 'call', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes'],
+    callers: ['owner', 'orchestrator', 'hermes', 'thread'],
     bodySchema: RefileBody,
     responses: {
       200: RefileAnswer,
@@ -729,7 +729,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'call', flag: 'call', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
     bodySchema: SeatBody,
     responses: {
       200: LeadVerbAnswer,
@@ -801,7 +801,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
     bodySchema: SupersedeBody,
     responses: {
       200: SupersedeAnswer,
@@ -833,7 +833,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
     bodySchema: UnlinkBody,
     responses: {
       200: UnlinkAnswer,
@@ -893,7 +893,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'after', flag: 'after', kind: 'string', repeatable: true, required: true, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
     bodySchema: AfterBody,
     responses: {
       200: AfterAnswer,
@@ -1006,7 +1006,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'after', flag: 'after', kind: 'string', repeatable: true, required: true, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
     bodySchema: UnafterBody,
     responses: {
       200: UnafterAnswer,
@@ -1405,7 +1405,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'key', flag: 'key', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'thread'],
     bodySchema: NewCollectionBody,
     responses: {
       200: CollectionReply,
@@ -1451,7 +1451,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'remove', flag: 'remove', kind: 'string', repeatable: true, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'thread'],
     bodySchema: EditCollectionBody,
     responses: {
       200: CollectionReply,
@@ -1477,7 +1477,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent', 'console'],
+    callers: ['owner', 'orchestrator', 'agent', 'console', 'thread'],
     responses: {
       200: CollectionReply,
       401: ErrorBody,
@@ -1576,7 +1576,7 @@ export const OPERATIONS: readonly Operation[] = [
       },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'],
     bodySchema: NewArtifactBody,
     responses: {
       200: ArtifactReply,
@@ -1669,7 +1669,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'note', flag: 'note', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'thread'],
     bodySchema: AnnotationReplyBody,
     responses: {
       200: ArtifactReply,
@@ -1694,7 +1694,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [{ name: 'issue', flag: 'issue', kind: 'string', repeatable: false, required: false, untyped: false }],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'thread'],
     bodySchema: LinkArtifactBody,
     responses: {
       200: ArtifactReply,
@@ -1749,7 +1749,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'thread'],
     responses: {
       200: ArtifactReply,
       400: ErrorBody,
@@ -1779,7 +1779,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'note', flag: 'note', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'thread'],
     bodySchema: ReviseBody,
     responses: {
       200: ArtifactReply,
@@ -2831,7 +2831,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'call', flag: 'call', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
     bodySchema: AmendBody,
     responses: {
       200: LeadVerbAnswer,

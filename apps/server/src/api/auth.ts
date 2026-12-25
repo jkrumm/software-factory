@@ -1,7 +1,15 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { ErrorBody } from '@software-factory/contract'
 import { Elysia } from 'elysia'
-import { type CollabActor, MEMBER_NAMES, memberActor, type MemberName, type OwnerActor } from '../kernel/events.ts'
+import {
+  type CollabActor,
+  MEMBER_NAMES,
+  type MemberActor,
+  memberActor,
+  type MemberName,
+  type OwnerActor,
+  threadActor,
+} from '../kernel/events.ts'
 import { memberToken } from '../kernel/member-token.ts'
 import { threadNumberOf, threadToken } from '../kernel/thread-token.ts'
 import type { Tokens } from '../settings.ts'
@@ -124,10 +132,18 @@ export function delegateActorOf(request: Request): 'owner' | 'orchestrator' {
   return actor
 }
 
-/** Who a collab verb (`policy.ts`) is recorded as: a member under its own actor, else as `ownerActorOf`. */
-export function collabActorOf(request: Request): CollabActor {
+/** Who a team verb with no row for a chat's agent (an Errand, a session note) is recorded as; one that reaches it is a policy fault. */
+export function teamActorOf(request: Request): OwnerActor | MemberActor {
   const member = memberOf(request)
   return member ? memberActor(member) : ownerActorOf(request)
+}
+
+/** Who a collab verb (`policy.ts`) is recorded as: a member or a chat's agent under its own actor, else as `ownerActorOf`. */
+export function collabActorOf(request: Request): CollabActor {
+  const member = memberOf(request)
+  if (member) return memberActor(member)
+  const thread = threadOf(request)
+  return thread === null ? ownerActorOf(request) : threadActor(thread)
 }
 
 /**

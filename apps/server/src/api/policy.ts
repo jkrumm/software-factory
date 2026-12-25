@@ -110,6 +110,9 @@ const CHANGE_WRITERS: readonly Caller[] = ['owner', 'orchestrator', 'agent', 'me
 /** A chat, held by its agent */
 const THREAD: readonly Caller[] = ['owner', 'orchestrator', 'thread']
 
+/** A row the agent of a chat passes too, on any repo that is no work repo (`thread-gate.ts`): files and steers work. */
+const byThread = (callers: readonly Caller[]): readonly Caller[] => [...callers, 'thread']
+
 /** A row the Console listener's own token passes beyond the `/v1` reads: each write named so is one it forwards (`console.ts`). */
 const byConsole = (callers: readonly Caller[]): readonly Caller[] => [...callers, 'console']
 
@@ -145,29 +148,29 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/issues/:id/errands', LEAD),
   rule('POST', '/v1/errands/requests', LEAD),
   rule('POST', '/v1/errands/:id/check', LEAD),
-  rule('POST', '/v1/artifacts', SHARED),
-  rule('POST', '/v1/artifacts/:id/links', LEAD),
-  rule('POST', '/v1/artifacts/:id/retire', LEAD),
-  rule('POST', '/v1/artifacts/:id/restore', LEAD),
-  rule('POST', '/v1/artifacts/:id/revisions', LEAD),
-  rule('POST', '/v1/artifact-collections', LEAD),
-  rule('POST', '/v1/artifact-collections/:id', LEAD),
-  rule('POST', '/v1/artifacts/:id/annotations/:annotationId/reply', LEAD),
+  rule('POST', '/v1/artifacts', byThread(SHARED)),
+  rule('POST', '/v1/artifacts/:id/links', byThread(LEAD)),
+  rule('POST', '/v1/artifacts/:id/retire', byThread(LEAD)),
+  rule('POST', '/v1/artifacts/:id/restore', byThread(LEAD)),
+  rule('POST', '/v1/artifacts/:id/revisions', byThread(LEAD)),
+  rule('POST', '/v1/artifact-collections', byThread(LEAD)),
+  rule('POST', '/v1/artifact-collections/:id', byThread(LEAD)),
+  rule('POST', '/v1/artifacts/:id/annotations/:annotationId/reply', byThread(LEAD)),
   rule('POST', '/v1/marks/:id/reply', LEAD),
   rule('POST', '/v1/sessions/:session/note', SHARED),
   rule('POST', '/issues/:id/ship', LEAD),
   rule('POST', '/issues/:id/withdraw', LEAD),
   // an agent's note is recorded as the factory's, a member's as its own, both fenced as data, and neither may wake; any Issue, as a session note reaches any lead
-  rule('POST', '/issues/:id/note', SHARED),
+  rule('POST', '/issues/:id/note', byThread(SHARED)),
   rule('GET', '/issues/:id/quality', SHARED),
   rule('GET', '/v1/issues/:id/lead', SHARED),
   rule('POST', '/signals', FILE),
-  rule('PUT', '/slots/:id', LEAD),
-  rule('DELETE', '/slots/:id', LEAD),
-  rule('POST', '/slots/:id/cost', LEAD),
-  rule('POST', '/slots/:id/start', LEAD),
-  rule('POST', '/slots/green', LEAD),
-  rule('POST', '/slots/answered', LEAD),
+  rule('PUT', '/slots/:id', byThread(LEAD)),
+  rule('DELETE', '/slots/:id', byThread(LEAD)),
+  rule('POST', '/slots/:id/cost', byThread(LEAD)),
+  rule('POST', '/slots/:id/start', byThread(LEAD)),
+  rule('POST', '/slots/green', byThread(LEAD)),
+  rule('POST', '/slots/answered', byThread(LEAD)),
   rule('POST', '/merge-windows', LEAD),
 
   // -- inside /v1 where a wider row would let a reader in -----------------------------------------------------------
@@ -235,18 +238,18 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/*', READ),
 
   // -- collab: the team's verbs, beside the owner's (a member is recorded as itself) ----------------------------------
-  rule('POST', '/issues', COLLAB),
-  rule('POST', '/v1/issues/:id/amend', COLLAB),
+  rule('POST', '/issues', byThread(COLLAB)),
+  rule('POST', '/v1/issues/:id/amend', byThread(COLLAB)),
   // a member's cancel of an Issue a plan row filed needs shippedElsewhere: `cancelIssue` refuses the rest, 403 naming the row
-  rule('POST', '/issues/:id/cancel', COLLAB),
-  rule('POST', '/issues/:id/seat', COLLAB),
-  rule('POST', '/issues/:id/prio', COLLAB),
-  rule('POST', '/planning/after', COLLAB),
-  rule('POST', '/planning/unafter', COLLAB),
+  rule('POST', '/issues/:id/cancel', byThread(COLLAB)),
+  rule('POST', '/issues/:id/seat', byThread(COLLAB)),
+  rule('POST', '/issues/:id/prio', byThread(COLLAB)),
+  rule('POST', '/planning/after', byThread(COLLAB)),
+  rule('POST', '/planning/unafter', byThread(COLLAB)),
   // edges by verb (`link --relax` is the link route); a lead's own waits are `defer`
-  rule('POST', '/issues/:id/link', COLLAB),
-  rule('POST', '/issues/:id/unlink', COLLAB),
-  rule('POST', '/issues/:id/supersede', COLLAB),
+  rule('POST', '/issues/:id/link', byThread(COLLAB)),
+  rule('POST', '/issues/:id/unlink', byThread(COLLAB)),
+  rule('POST', '/issues/:id/supersede', byThread(COLLAB)),
   rule('POST', '/v1/errands/:id/turn-back', byConsole(COLLAB)),
   // two Errands of one matter become one: the Queue Manager's and the orchestrator's (`app/errand-join.ts`)
   rule('POST', '/v1/errands/:id/join', TEAM),
@@ -290,8 +293,8 @@ export const POLICY: readonly Rule[] = [
   // -- owner only: everything else that exists today -----------------------------------------------------------------
   rule('POST', '/issues/:id/reopen', OWNER),
   // files an Issue and moves what needed the old one: a member gets filing only through `POST /issues`
-  rule('POST', '/issues/:id/refile', OWNER),
-  rule('POST', '/issues/:id/pause', OWNER),
+  rule('POST', '/issues/:id/refile', byThread(OWNER)),
+  rule('POST', '/issues/:id/pause', byThread(OWNER)),
   rule('POST', '/issues/:id/answer', OWNER),
   // an owner gate's answer, recorded under the caller's own actor, so his delegate's reads as its own
   rule('POST', '/v1/gates/:id/answer', OWNER),
@@ -313,8 +316,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/errands/:id/done', byConsole(['owner', 'orchestrator', 'agent', 'member'])),
   rule('POST', '/v1/errands/:id/approve', byConsole(OWNER_AND_DELEGATE)),
   // a pin is one reversible timestamp, and an Issue may be filed for the owner to have one pinned: a lead pins like it retires
-  rule('POST', '/v1/artifact-collections/:id/pin', byConsole(LEAD)),
-  rule('POST', '/v1/artifact-collections/:id/unpin', byConsole(LEAD)),
+  rule('POST', '/v1/artifact-collections/:id/pin', byThread(byConsole(LEAD))),
+  rule('POST', '/v1/artifact-collections/:id/unpin', byThread(byConsole(LEAD))),
   rule('POST', '/v1/checkpoints/pass', OWNER),
   rule('POST', '/v1/loops/:name/run', OWNER),
   rule('POST', '/v1/desk/push', OWNER),

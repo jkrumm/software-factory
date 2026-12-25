@@ -121,7 +121,7 @@ import type { IssueEvent } from '../domains/work/events.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
-import { type CollabActor, isMemberActor, type MemberActor, type OwnerActor } from '../kernel/events.ts'
+import { isMemberActor, type MemberActor, type OwnerActor } from '../kernel/events.ts'
 import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
 import type { MissingFields } from '../kernel/missing-fields.ts'
@@ -2621,7 +2621,7 @@ function closeErrand(
  */
 export function turnBackErrand(
   deps: CheckpointDeps,
-  input: { errandId: ErrandId; note: string; by: CollabActor; self?: boolean },
+  input: { errandId: ErrandId; note: string; by: OwnerActor | MemberActor; self?: boolean },
 ): Promise<CheckpointResult<ErrandWritten>> {
   // "from now on" is his alone: a member's turn-back holds for its one Errand
   if (input.self && isMemberActor(input.by))

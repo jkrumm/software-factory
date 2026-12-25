@@ -58,7 +58,7 @@ import {
 import { idOf, issueNumber } from '../kernel/ids.ts'
 import type { PortError } from '../kernel/result.ts'
 import type { SessionFacts } from '../read/artifact-writers.ts'
-import { callerOf, collabActorOf, delegateActorOf, ownerActorOf } from './auth.ts'
+import { callerOf, delegateActorOf, ownerActorOf, teamActorOf } from './auth.ts'
 import { callerFilerOf } from './filer.ts'
 import { type ErrorStatus, errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
@@ -957,7 +957,7 @@ export const checkpointRoutes = (
         const result = await uses.finishErrand({
           errandId: id,
           note: body.note ?? null,
-          by: lead ? 'lead' : collabActorOf(request),
+          by: lead ? 'lead' : teamActorOf(request),
           ...(leadIssue ? { issue: leadIssue } : {}),
           ...(body.confirmedBy ? { confirmedBy: body.confirmedBy } : {}),
           ...(body.outcome ? { outcome: body.outcome } : {}),
@@ -990,7 +990,7 @@ export const checkpointRoutes = (
         if (!id) return unknownId('Errand', params.id)
         const into = idOf('errand', body.into)
         if (!into) return unknownId('Errand', body.into)
-        const result = await uses.joinErrands({ errandId: id, into, by: collabActorOf(request) })
+        const result = await uses.joinErrands({ errandId: id, into, by: teamActorOf(request) })
         if (!result.ok) return failed(result.error)
         return Response.json(
           ErrandReply.parse({
@@ -1020,7 +1020,7 @@ export const checkpointRoutes = (
         const result = await uses.turnBackErrand({
           errandId: id,
           note: body.note,
-          by: collabActorOf(request),
+          by: teamActorOf(request),
           ...(body.self ? { self: true } : {}),
         })
         if (!result.ok) return failed(result.error)
@@ -1065,7 +1065,7 @@ export const checkpointRoutes = (
             ? { kind: 'lead', issueId: leadIssue }
             : agent
               ? { kind: 'asker', key: requestKey ?? '' }
-              : { kind: 'actor', by: collabActorOf(request) },
+              : { kind: 'actor', by: teamActorOf(request) },
           tried,
           say,
           change: { summary, detail, command: cmd, host, doneWhen, need },

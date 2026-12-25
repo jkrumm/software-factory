@@ -5,6 +5,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-seat
   - tk-thread-acts
+issue: 11563
+outcome: done
 facts:
   why: |-
     In the replay of 23 December both agents handed him a command to run because they had no right to order work, and he was angry. "B2 yes of course I guess" (the owner, 2026-12-25). Undertakings cross products: the cleanup has 56 plans in 26 repos.

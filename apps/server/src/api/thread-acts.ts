@@ -3,6 +3,7 @@ import type { Threads } from '../app/threads.ts'
 import type { Tokens } from '../settings.ts'
 import { resolvePrincipal } from './auth.ts'
 import { callerFilerOf } from './filer.ts'
+import { admitWrite, threadCallOf } from './thread-gate.ts'
 
 /** The routes whose writes are no act: the chat's own verbs store what they say, and a test slot is a lease. */
 const NO_ACT = ['/v1/threads', '/slots']
@@ -28,44 +29,53 @@ function targetOf(route: string, params: unknown, made: Record<string, unknown>,
 }
 
 /**
+ * Admits each write of the agent of a chat before it happens (`thread-gate.ts`: no work repo), then stores it.
+ *
  * Stores each write the agent of a chat made as an act of that chat, after a 2xx answer and before the caller has it, so
  * its next take sees what this one set going. One hook for every route: a row of the policy table is all a new one needs.
  * The write has happened, so an act that cannot be stored is logged and the answer stands.
  */
 export const threadActs = (options: {
   tokens: Tokens | undefined
-  threads: Pick<Threads, 'record'> | undefined
+  threads: Pick<Threads, 'admit' | 'record'> | undefined
   /** `<METHOD> <route>` to the operation id */
   operations: ReadonlyMap<string, string>
   log: (message: string) => void
 }) =>
-  new Elysia({ name: 'thread-acts' }).onAfterHandle({ as: 'global' }, async (context) => {
-    const { request, set, params, body, route } = context
-    const { threads, tokens, operations, log } = options
-    if (!threads || request.method === 'GET') return
-    if (NO_ACT.some((prefix) => route === prefix || route.startsWith(`${prefix}/`))) return
-    const principal = resolvePrincipal(tokens, request.headers.get('authorization'))
-    if (principal?.thread === undefined) return
-    const response: unknown = context.response
-    // a handler's `status(403, …)` is no Response and has not set `set.status` yet
-    const status =
-      response instanceof Response
-        ? response.status
-        : response instanceof ElysiaCustomStatusResponse
-          ? Number(response.code)
-          : Number(set.status ?? 200)
-    if (status < 200 || status > 299) return
-    const act = operations.get(`${request.method} ${route}`) ?? `${request.method} ${route}`
-    try {
-      const done = await threads.record(principal.thread, {
-        act,
-        target: targetOf(route, params, await answered(response), body),
-        message: callerFilerOf(request)?.message ?? null,
-      })
-      if (!done.ok) log(`the act ${act} of chat ${principal.thread} is not stored: ${done.error.kind}`)
-    } catch (error) {
-      log(
-        `the act ${act} of chat ${principal.thread} is not stored: ${error instanceof Error ? error.message : String(error)}`,
-      )
-    }
-  })
+  new Elysia({ name: 'thread-acts' })
+    .onBeforeHandle({ as: 'global' }, ({ request, route, params, body }) => {
+      const thread = resolvePrincipal(options.tokens, request.headers.get('authorization'))?.thread
+      if (thread === undefined) return
+      return admitWrite(options.threads, { request, route, thread, params, body })
+    })
+    .onAfterHandle({ as: 'global' }, async (context) => {
+      const { request, set, params, body, route } = context
+      const { threads, tokens, operations, log } = options
+      if (!threads || request.method === 'GET') return
+      if (NO_ACT.some((prefix) => route === prefix || route.startsWith(`${prefix}/`))) return
+      const principal = resolvePrincipal(tokens, request.headers.get('authorization'))
+      if (principal?.thread === undefined) return
+      const response: unknown = context.response
+      // a handler's `status(403, …)` is no Response and has not set `set.status` yet
+      const status =
+        response instanceof Response
+          ? response.status
+          : response instanceof ElysiaCustomStatusResponse
+            ? Number(response.code)
+            : Number(set.status ?? 200)
+      if (status < 200 || status > 299) return
+      const act = operations.get(`${request.method} ${route}`) ?? `${request.method} ${route}`
+      try {
+        const done = await threads.record(principal.thread, {
+          act,
+          target: targetOf(route, params, await answered(response), body),
+          message: callerFilerOf(request)?.message ?? null,
+          joins: threadCallOf(request)?.joins ?? [],
+        })
+        if (!done.ok) log(`the act ${act} of chat ${principal.thread} is not stored: ${done.error.kind}`)
+      } catch (error) {
+        log(
+          `the act ${act} of chat ${principal.thread} is not stored: ${error instanceof Error ? error.message : String(error)}`,
+        )
+      }
+    })

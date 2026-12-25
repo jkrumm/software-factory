@@ -82,6 +82,34 @@ const COLLAB_ROUTES = [
   ['POST', '/v1/team/pause'],
 ] as const
 
+/** A chat agent's writes: what files and steers work, its own chat's verbs and the test slots. Never an answer, a verdict or a steer of the factory. */
+const THREAD_WRITES = [
+  'POST /issues',
+  'POST /v1/issues/:id/amend',
+  ...['cancel', 'seat', 'prio', 'note', 'pause', 'refile', 'link', 'unlink', 'supersede'].map(
+    (verb) => `POST /issues/:id/${verb}`,
+  ),
+  'POST /planning/after',
+  'POST /planning/unafter',
+  'POST /v1/artifacts',
+  ...['links', 'revisions', 'retire', 'restore', 'annotations/:annotationId/reply'].map(
+    (verb) => `POST /v1/artifacts/:id/${verb}`,
+  ),
+  'POST /v1/artifact-collections',
+  'POST /v1/artifact-collections/:id',
+  'POST /v1/artifact-collections/:id/pin',
+  'POST /v1/artifact-collections/:id/unpin',
+  'PUT /slots/:id',
+  'DELETE /slots/:id',
+  'POST /slots/:id/cost',
+  'POST /slots/:id/start',
+  'POST /slots/green',
+  'POST /slots/answered',
+  'POST /v1/threads/:thread/take',
+  'POST /v1/threads/:thread/say',
+  'POST /v1/threads/:thread/landed',
+]
+
 const RELEASE_ROUTES = [
   ['POST', '/signals/:id/promote'],
   ['POST', '/signals/:id/dismiss'],
@@ -328,7 +356,9 @@ describe('the policy table', () => {
   test('an agent is not allowed on an owner verb', () => {
     for (const [method, route] of COLLAB_ROUTES) {
       const hermes: Caller[] = route.startsWith('/v1/team/') ? [] : ['hermes']
-      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', ...hermes, 'member'])
+      // what files and steers work, a chat's agent does too (`THREAD_WRITES`)
+      const thread: Caller[] = THREAD_WRITES.includes(`${method} ${route}`) ? ['thread'] : []
+      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', ...hermes, 'member', ...thread])
     }
     for (const [method, route] of [
       ['POST', '/issues/:id/reopen'],
@@ -340,7 +370,8 @@ describe('the policy table', () => {
       ['POST', '/v1/loops/:name/run'],
       ...RELEASE_ROUTES,
     ] as const) {
-      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'hermes'])
+      const thread: Caller[] = THREAD_WRITES.includes(`${method} ${route}`) ? ['thread'] : []
+      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'hermes', ...thread])
     }
     for (const [method, route] of [
       ['POST', '/v1/artifacts/:id/verdict'],
@@ -383,7 +414,14 @@ describe('the policy table', () => {
       'agent',
       'member',
     ])
-    expect(allowed('POST', '/issues/:id/note')).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member'])
+    expect(allowed('POST', '/issues/:id/note')).toEqual([
+      'owner',
+      'orchestrator',
+      'hermes',
+      'agent',
+      'member',
+      'thread',
+    ])
     expect(allowed('POST', '/issues/:id/ship')).toEqual(['owner', 'orchestrator', 'agent'])
     expect(allowed('POST', '/v1/decisions/:id/take-default')).toEqual(['owner', 'orchestrator', 'agent'])
     // a lead answers the owner's annotations on its own Issue (the use case gates the attempt); the owner's own annotation verbs stay person-only
@@ -391,17 +429,19 @@ describe('the policy table', () => {
       'owner',
       'orchestrator',
       'agent',
+      'thread',
     ])
     expect(allowed('POST', '/v1/artifacts/:id/annotations')).toEqual(['owner'])
   })
 
-  test('the thread caller reads what a member reads and writes its take, say and landing alone', () => {
+  test('the thread caller reads what a member reads, and writes what files and steers work', () => {
     const rows = POLICY.filter((rule) => rule.callers !== 'public' && rule.callers.includes('thread'))
-    expect(rows.filter((rule) => rule.method !== 'GET').map((rule) => rule.route)).toEqual([
-      '/v1/threads/:thread/take',
-      '/v1/threads/:thread/say',
-      '/v1/threads/:thread/landed',
-    ])
+    expect(
+      rows
+        .filter((rule) => rule.method !== 'GET')
+        .map((rule) => `${rule.method} ${rule.route}`)
+        .toSorted(),
+    ).toEqual(THREAD_WRITES.toSorted())
     const members = POLICY.filter((rule) => rule.callers !== 'public' && rule.callers.includes('member'))
     expect(rows.filter((rule) => rule.method === 'GET').map((rule) => rule.route)).toEqual(
       members.filter((rule) => rule.method === 'GET' && rule.route !== '/v1/packet/:member').map((rule) => rule.route),
@@ -584,7 +624,7 @@ describe('the auth plugin over HTTP', () => {
       'the orchestrator token may not use POST /v1/since/visit: only the owner token may use it',
     )
     expect(await body('/issues', TOKENS.agent)).toContain(
-      '(only the owner, orchestrator, hermes, member tokens may use it)',
+      '(only the owner, orchestrator, hermes, member, thread tokens may use it)',
     )
   })
 
@@ -748,7 +788,7 @@ describe('the member caller', () => {
         const body = (await response.json()) as { error: string; code: string }
         expect(body.code).toBe('forbidden')
         expect(body.error).toBe(
-          `the member token (${member}) may not use ${method} ${route}: only the owner, orchestrator${route.endsWith('/verdict') ? '' : ', hermes'} tokens may use it`,
+          `the member token (${member}) may not use ${method} ${route}: only the owner, orchestrator${route.endsWith('/verdict') ? '' : ', hermes'}${route.endsWith('/pause') ? ', thread' : ''} tokens may use it`,
         )
       }
     }

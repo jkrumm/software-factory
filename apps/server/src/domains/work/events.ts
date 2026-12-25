@@ -258,7 +258,12 @@ export const PAYLOADS = {
     handover: text.optional(),
   }),
   /** a wait ended without a person; `since` names the wait */
-  woken: z.object({ since: z.number().int().min(1), detail: text }),
+  /** `message`: a chat's agent ends a pause on a later message of the owner, which the server has checked */
+  woken: z.object({
+    since: z.number().int().min(1),
+    detail: text,
+    message: z.number().int().positive().optional(),
+  }),
   /** the lead landed and deployed: the watch begins */
   shipped: z.object({
     attempt,
@@ -326,6 +331,19 @@ const MEMBERS: readonly Actor[] = MEMBER_NAMES.map(memberActor)
 /** Who may send each event; anyone else is refused. The owner is never the only way out of a machine wait. */
 /** The events a planning commit (`plan:<commit>`) may send beside its factory acts. */
 export const PLAN_SENDS: readonly EventKind[] = ['seated', 'amended']
+
+/** The events the agent of a chat (`thread:<number>`) may send: what files and steers work, never an answer or a verdict. */
+export const THREAD_SENDS: readonly EventKind[] = [
+  'filed',
+  'noted',
+  'amended',
+  'seated',
+  'cancelled',
+  'paused',
+  'woken',
+  'errand_done',
+  'errand_turned_back',
+]
 
 export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   filed: ['factory', 'owner', 'orchestrator', 'owner:hermes', PRODUCTION_ANALYST, ...MEMBERS],

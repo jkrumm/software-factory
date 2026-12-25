@@ -1,7 +1,7 @@
 import { ISSUE_OUTCOMES, QUEUE_REASON_MEANS, REASONS, type ReasonCount } from '@software-factory/contract'
 import { ACTORS } from '../../kernel/events.ts'
 import { EVENT_MEANS } from './event-means.ts'
-import { EVENT_KINDS, PLAN_SENDS, SENDERS } from './events.ts'
+import { EVENT_KINDS, PLAN_SENDS, SENDERS, THREAD_SENDS } from './events.ts'
 import { type Edge, edges } from './explore.ts'
 import { WAITS, WAIT_REASONS } from './issue.ts'
 
@@ -76,6 +76,7 @@ const events = (): string[] =>
       [
         ...ACTORS.filter((actor) => SENDERS[kind].includes(actor)),
         ...(PLAN_SENDS.includes(kind) ? ['`plan:<commit>`'] : []),
+        ...(THREAD_SENDS.includes(kind) ? ['`thread:<n>`'] : []),
       ].join(', '),
     ]),
   )

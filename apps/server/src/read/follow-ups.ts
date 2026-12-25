@@ -60,6 +60,8 @@ export async function readFollowUps(
         SELECT e.issue_id, e.kind, e.at
         FROM factory.issue_events e JOIN inrepo r ON r.id = e.issue_id
         WHERE e.kind IN ('noted', 'amended') AND e.actor = 'owner' AND e.result = 'applied'
+          -- his chat message, quoted on an Issue by the chat's agent, is no act of his on it
+          AND e.key NOT LIKE 'noted:%:his:%'
           AND NOT (e.version = 2 AND e.at - r.filed_at < make_interval(secs => ${FILING_NOTE_SECONDS}))
           AND NOT (e.kind = 'noted' AND coalesce(e.payload->>'text', '') ~ ${FOLLOW_UP_ERRAND_NOTE}))
       SELECT a.issue_id, r.kind, a.act, a.at, r.title,

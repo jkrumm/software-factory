@@ -34,7 +34,7 @@ const failure = (status: number, error: string, code: string): Response =>
   Response.json(ErrorBody.parse({ error, code }), { status })
 const unwired = (): Response => failure(503, 'the chats are not wired in this process', 'unavailable')
 
-function refused(error: ThreadError | PortError): Response {
+export function refused(error: ThreadError | PortError): Response {
   switch (error.kind) {
     case 'no_thread':
       return failure(404, `no chat ${error.thread}`, 'not_found')
@@ -52,6 +52,14 @@ function refused(error: ThreadError | PortError): Response {
       return failure(409, `the id ${error.id} is another chat's message`, 'refused')
     case 'unknown_message':
       return failure(404, `no message ${error.n}`, 'not_found')
+    case 'work_repo':
+      return failure(
+        403,
+        `${error.repo} is a work repo: the agent of a chat files and steers nothing there`,
+        'forbidden',
+      )
+    case 'not_report':
+      return failure(403, `${error.artifact} is no Report: the agent of a chat writes on Reports only`, 'forbidden')
     default:
       return failure(503, error.detail, 'unavailable')
   }

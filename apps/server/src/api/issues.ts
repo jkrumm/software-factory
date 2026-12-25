@@ -37,12 +37,21 @@ import { took } from '../app/issue-owner.ts'
 import type { IssueWriteError, Recorded } from '../app/issues.ts'
 import type { Written } from './written.ts'
 import { err, portError, type PortError, type Result } from '../kernel/result.ts'
-import { type CollabActor, memberActor, type MemberActor, type OwnerActor } from '../kernel/events.ts'
+import {
+  type CollabActor,
+  memberActor,
+  type MemberActor,
+  type OwnerActor,
+  threadActor,
+  type ThreadActor,
+} from '../kernel/events.ts'
+import type { HisMessage } from '../app/threads.ts'
 import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type ArtifactId, type CollectionId, commentsAnswer } from '../domains/checkpoints/artifact.ts'
 import type { CollectionRecord, CollectionStats } from '../domains/checkpoints/ports.ts'
 import type { Cascade, SupersedeRefused } from '../app/planning-chain.ts'
-import { callerOf, collabActorOf, delegateActorOf, memberOf, ownerActorOf } from './auth.ts'
+import { callerOf, collabActorOf, delegateActorOf, memberOf, ownerActorOf, teamActorOf, threadOf } from './auth.ts'
+import { threadCallOf } from './thread-gate.ts'
 import { failureOf as planningFailure } from './planning.ts'
 import { callerFilerOf } from './filer.ts'
 import { decisionView, failed as checkpointFailure, summaryOf } from './checkpoints.ts'
@@ -120,8 +129,9 @@ export interface IssueApi {
     issueId: IssueId
     reason: string
     until?: string | undefined
-    actor: OwnerActor
+    actor: OwnerActor | ThreadActor
     call?: string | undefined
+    his?: HisMessage | null | undefined
   }): Promise<Written>
   withdraw(input: {
     issueId: IssueId
@@ -329,6 +339,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           notBefore: body.notBefore,
           plan: body.plan,
           actor: collabActorOf(request),
+          his: threadCallOf(request)?.his,
           filer: callerFilerOf(request),
         })
         if (!filed.ok) return fileFailure(filed.error)
@@ -500,11 +511,11 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         if (by === null) return unknownIssue(body.by ?? '')
         // cancelling a chain cancels unshipped plan rows, which the server withholds from members
         const member = memberOf(request)
-        if (body.cascade && member) {
-          return Response.json(
-            failure(`the member token (${member}) may not cancel a chain: cascade is the owner's`, 'forbidden'),
-            { status: 403 },
-          )
+        const held = member ? `the member token (${member})` : threadOf(request) === null ? null : 'the agent of a chat'
+        if (body.cascade && held) {
+          return Response.json(failure(`${held} may not cancel a chain: cascade is the owner's`, 'forbidden'), {
+            status: 403,
+          })
         }
         const cancelled = await api.cancel({
           issueId,
@@ -582,12 +593,14 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
       async ({ params, body, request }) => {
         const issueId = issueRef(params.id)
         if (!issueId) return unknownIssue(params.id)
+        const thread = threadOf(request)
         return verbResponse(
           await api.pause({
             issueId,
             reason: body.reason,
             until: body.until,
-            actor: ownerActorOf(request),
+            actor: thread === null ? ownerActorOf(request) : threadActor(thread),
+            his: threadCallOf(request)?.his,
             call: body.call,
           }),
         )
@@ -652,6 +665,13 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           return noteResponse(
             await api.note({ issueId, text: body.text, actor: memberActor(member), call: body.call, filer }),
           )
+        }
+        const thread = threadOf(request)
+        if (thread !== null) {
+          const filer = callerFilerOf(request)
+          const his = threadCallOf(request)?.his
+          const note = { issueId, text: body.text, actor: threadActor(thread), wake: body.wake, call: body.call }
+          return noteResponse(await api.note({ ...note, his, filer }))
         }
         return noteResponse(
           await api.note({
@@ -748,7 +768,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         const sent = await api.sessionNote({
           session: params.session,
           text: body.text,
-          actor: callerOf(request) === 'agent' ? 'factory' : collabActorOf(request),
+          actor: callerOf(request) === 'agent' ? 'factory' : teamActorOf(request),
           call: body.call ?? body.id,
           via: body.via,
           filer: callerFilerOf(request),

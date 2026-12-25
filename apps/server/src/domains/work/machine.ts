@@ -1,8 +1,16 @@
 import type { IssueOutcome, IssueState } from '@software-factory/contract'
-import { isPlanActor, type Actor } from '../../kernel/events.ts'
+import { isPlanActor, isThreadActor, type Actor } from '../../kernel/events.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Effect } from './effects.ts'
-import { type AnyIssueEvent, type EventKind, type IssueEvent, PAYLOADS, PLAN_SENDS, SENDERS } from './events.ts'
+import {
+  type AnyIssueEvent,
+  type EventKind,
+  type IssueEvent,
+  PAYLOADS,
+  PLAN_SENDS,
+  SENDERS,
+  THREAD_SENDS,
+} from './events.ts'
 import type { Issue, Wait } from './issue.ts'
 import { type Cell, type Ctx, TABLE } from './table.ts'
 
@@ -30,10 +38,14 @@ export interface AppliedRecord {
   transition: Transition
 }
 
+const sends = ({ kind, actor }: { kind: EventKind; actor: Actor }): boolean => {
+  if (isPlanActor(actor)) return PLAN_SENDS.includes(kind)
+  if (isThreadActor(actor)) return THREAD_SENDS.includes(kind)
+  return SENDERS[kind].includes(actor)
+}
+
 const senderRefusal = (event: { kind: EventKind; actor: Actor }): string | null =>
-  (isPlanActor(event.actor) ? PLAN_SENDS.includes(event.kind) : SENDERS[event.kind].includes(event.actor))
-    ? null
-    : `${event.kind} is not the ${event.actor}'s to send`
+  sends(event) ? null : `${event.kind} is not the ${event.actor}'s to send`
 
 /** The counts and times an event changes besides the state. */
 function evolve(
