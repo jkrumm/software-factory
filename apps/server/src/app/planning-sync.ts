@@ -14,6 +14,7 @@ import {
   type StoredProject,
 } from '../domains/planning/sync.ts'
 import { key } from '../kernel/keys.ts'
+import { mapBounded } from '../kernel/bounded.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import { fileIn, recordIn } from './issues.ts'
@@ -111,7 +112,7 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
   }
 
   // results come back in the order of the refs, so the errors and the names of a clash keep that order whatever ends first
-  const fetched = await boundedMap([...refs.values()], READ_CONCURRENCY, async (ref) => {
+  const fetched = await mapBounded([...refs.values()], READ_CONCURRENCY, async (ref) => {
     const blobs = known.value.blobs.get(ref.path)
     return { ref, read: await deps.source.read(ref, { ...options, ...(blobs ? { known: blobs } : {}) }) }
   })
@@ -248,20 +249,6 @@ async function syncInitiatives(
   })
   for (const id of found.removed) await planning.removeInitiative(id)
   for (const initiative of found.initiatives) await planning.saveInitiative(initiative)
-}
-
-/** Runs `task` on every item, at most `limit` at once; the results are in the order of the items. */
-async function boundedMap<T, R>(items: readonly T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = []
-  let next = 0
-  const lane = async (): Promise<void> => {
-    while (next < items.length) {
-      const index = next++
-      results[index] = await task(items[index] as T)
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane))
-  return results
 }
 
 /** A stored project whose repo is gone (a deleted checkout, a worktree) is retired: never read, never planned. */
