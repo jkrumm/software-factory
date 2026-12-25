@@ -14,6 +14,7 @@ import { readSpend } from './adapters/leads/spend.ts'
 import { awayCappedAgw } from './app/away-cap.ts'
 import { casedAgw } from './app/case-agw.ts'
 import { roadmapPlans } from './app/roadmap-plans.ts'
+import { readSessionFacts } from './read/artifact-writers.ts'
 import { isWorkRepo, loadOpenProjects } from './read/work.ts'
 import { readCaseFile } from './read/case-file.ts'
 import { readSeatCost, seatCostLine } from './read/seat-cost.ts'
@@ -875,6 +876,7 @@ async function serve(booted: Booted): Promise<void> {
     },
     checkpoints,
     openProjects: () => loadOpenProjects(sql),
+    sessionFacts: (sessions) => readSessionFacts(sql, sessions),
     leads: leads.routes,
     loops: Object.assign(runner, { pushDesk }),
     read: readApi,

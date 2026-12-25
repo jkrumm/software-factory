@@ -41,11 +41,20 @@ export interface ProjectSource {
   read(repo: RepoRef, options: { fetch: boolean; known?: ReadonlyMap<string, string> }): Promise<Result<RepoRead>>
 }
 
+export interface PlanLanding {
+  plan: string
+  key: string
+  session: string
+  at: Date
+}
+
 export interface PlanningStore {
   projects(): Promise<StoredProject[]>
   saveProject(project: StoredProject): Promise<void>
   /** drops a project's row; the plan rows it filed stay recorded, so the repo coming back files none twice */
   removeProject(name: string): Promise<void>
+  /** a session landed a plan row (`factory plan put`); `plan` is `<project>/<plan>` */
+  addPlanLanding(landing: PlanLanding): Promise<void>
 
   edges(): Promise<Edge[]>
   edgeEvents(issue?: IssueId): Promise<EdgeEvent[]>

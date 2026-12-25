@@ -24,6 +24,7 @@ import {
   ProjectList,
   ProjectPlanModel,
   ProjectSyncAnswer,
+  ProjectSyncQuery,
   ProjectView,
   ciAfterPush,
   ReplanAnswer,
@@ -77,7 +78,11 @@ rowStatesMatch satisfies true
 export interface PlanningApi {
   /** `signal` aborted, no further query is sent and the call throws its reason */
   projects(signal?: AbortSignal): Promise<Result<ProjectState[], PortError>>
-  sync(input: { fetch: boolean }): Promise<Result<SyncResult, PortError>>
+  /** `landed`: the plan row the caller just landed, kept with its session before the sync reads anything */
+  sync(input: {
+    fetch: boolean
+    landed?: { plan: string; key: string; session: string } | undefined
+  }): Promise<Result<SyncResult, PortError>>
   pass(input: { fetch: boolean }): Promise<Result<PassResult, PortError>>
   settle(input: {
     issue: IssueId
@@ -520,13 +525,16 @@ export const planningRoutes = (
     )
     .post(
       '/projects/sync',
-      async ({ query, status }) => {
+      async ({ query, request, status }) => {
         if (!api) return status(503, unbound)
-        const synced = await api.sync({ fetch: query.fetch === 'true' })
+        const [project, plan, key] = query.landed?.split('/') ?? []
+        const session = callerFilerOf(request)?.session
+        const landed = project && plan && key && session ? { plan: `${project}/${plan}`, key, session } : undefined
+        const synced = await api.sync({ fetch: query.fetch === 'true', landed })
         return synced.ok ? status(200, syncAnswer(synced.value)) : status(503, failureOf(synced.error).body)
       },
       {
-        query: FetchQuery,
+        query: ProjectSyncQuery,
         response: { 200: ProjectSyncAnswer, ...errorResponses(400, 422, 503) },
         detail: {
           operationId: 'project.sync',

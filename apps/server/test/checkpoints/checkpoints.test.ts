@@ -275,6 +275,21 @@ describe('asking', () => {
     value(await reviseArtifact(deps, { artifactId: stored.id, attempt: null, content: view('two'), note: null }))
   })
 
+  test('a hand-over and each revision keep their own writer and time', async () => {
+    const issueId = await workingIssue()
+    const filer = { session: 'session-a', folder: 'app' }
+    const { artifact } = value(
+      await submitArtifact(deps, { issueId, attempt: 1, raw: { kind: 'report', title: 'W', content: 'one' }, filer }),
+    )
+    clock.set(new Date('2026-03-01T14:00:00Z'))
+    value(await reviseArtifact(deps, { artifactId: artifact.id, attempt: null, content: 'two', note: null }))
+    const { revisions } = value(await showArtifact(deps, { artifactId: artifact.id, revision: null }))
+    expect(revisions.map((r) => [r.filer, r.createdAt.toISOString()])).toEqual([
+      [filer, '2026-03-01T12:00:00.000Z'],
+      [null, '2026-03-01T14:00:00.000Z'],
+    ])
+  })
+
   test('a Decision names a Spec of its own Issue, and its pictures must be ones that Spec holds', async () => {
     const issueId = await workingIssue()
     const other = await workingIssue()

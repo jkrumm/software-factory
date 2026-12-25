@@ -16,7 +16,7 @@ export interface Run {
 export interface VerbsWorld {
   w: LeadsWorld
   /** `factory <args>` as a caller (the owner by default), the way a person, a lead or a client would call it */
-  run(args: string[], as?: Caller): Promise<Run>
+  run(args: string[], as?: Caller, env?: Record<string, string>): Promise<Run>
   /** the events of an Issue of a kind, oldest first */
   events(issue: string, kind: string): Promise<{ actor: string; payload: Record<string, unknown>; result: string }[]>
   issueCount(): Promise<number>
@@ -50,8 +50,8 @@ export async function startVerbsWorld(env: Record<string, string> = {}): Promise
   await symlink('/tmp', join(w.root, 'escape'))
   return {
     w,
-    async run(args, as = 'owner') {
-      const raw = await factory(w.world, args, { FACTORY_URL: w.server.url }, { as })
+    async run(args, as = 'owner', env = {}) {
+      const raw = await factory(w.world, args, { FACTORY_URL: w.server.url, ...env }, { as })
       const failed = raw.code === 0 ? null : parse(raw.err.trim().split('\n').at(-1) ?? '')
       return {
         ...raw,

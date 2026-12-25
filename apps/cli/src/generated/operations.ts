@@ -1020,10 +1020,13 @@ export const OPERATIONS: readonly Operation[] = [
     summary:
       'read project.yaml, the plans (docs/plan/ and docs/plan.yaml) and docs/roadmap/ of every repo from its default branch',
     pathParams: [],
-    queryParams: ['fetch'],
+    queryParams: ['fetch', 'landed'],
     body: false,
     queryFlags: [],
-    queryBounds: [{ name: 'fetch', values: ['true', 'false'] }],
+    queryBounds: [
+      { name: 'fetch', values: ['true', 'false'] },
+      { name: 'landed', maxLength: 300 },
+    ],
     bodyFields: [],
     args: [],
     callers: ['owner', 'orchestrator', 'agent'],
@@ -1535,6 +1538,7 @@ export const OPERATIONS: readonly Operation[] = [
       },
       { name: 'content', flag: 'content', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'issue', flag: 'issue', kind: 'string', repeatable: true, required: false, untyped: false },
+      { name: 'plan', flag: 'plan', kind: 'string', repeatable: true, required: false, untyped: false },
       { name: 'key', flag: 'key', kind: 'string', repeatable: false, required: false, untyped: false },
       {
         name: 'commentsWithin',

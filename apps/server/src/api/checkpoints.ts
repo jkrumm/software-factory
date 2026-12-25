@@ -50,7 +50,9 @@ import {
 } from '../domains/checkpoints/ports.ts'
 import { idOf, issueNumber } from '../kernel/ids.ts'
 import type { PortError } from '../kernel/result.ts'
+import type { SessionFacts } from '../read/artifact-writers.ts'
 import { callerOf, collabActorOf, delegateActorOf, ownerActorOf } from './auth.ts'
+import { callerFilerOf } from './filer.ts'
 import { type ErrorStatus, errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
 import { isWorkRepo, type OpenProject } from '../read/work.ts'
@@ -116,7 +118,12 @@ export const summaryOf = (
   links: readonly string[],
   changed?: ChangedSinceSeen,
   listed?: Pick<ListedArtifact, 'stats' | 'readRevision'>,
+  facts: SessionFacts = new Map(),
 ) => {
+  const writerOf = (revision: RevisionRecord | undefined) => {
+    const session = revision?.filer?.session
+    return session ? { session, ...facts.get(session) } : null
+  }
   const latestRevisionAt = listed?.stats.latestRevisionAt ?? revisions.at(-1)?.createdAt
   return {
     id: artifact.id,
@@ -145,7 +152,10 @@ export const summaryOf = (
       retiredAt: artifact.retiredAt ?? null,
       asks: (artifact.commentsBy ?? null) !== null || artifact.ownerCommented === true,
     }),
+    writer: writerOf(revisions.at(-1)),
+    plans: (artifact.plans ?? []).map((p) => ({ plan: p.plan, how: p.how })),
     revisions: revisions.map((r) => ({
+      writer: writerOf(r),
       n: r.n,
       sha256: r.sha256,
       bytes: r.bytes,
@@ -295,7 +305,11 @@ const unknownId = (what: string, id: string): Response => failure(404, `no ${wha
  * The checkpoints routes. The lead's verbs (`issue ask`, `artifact submit`, `errand raise`) and the owner's (`decision
  * answer`, `artifact verdict`, `errand done`) share the contract; `policy.ts` says who may call which.
  */
-export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjects) =>
+export const checkpointRoutes = (
+  uses: CheckpointUses,
+  openProjects?: OpenProjects,
+  sessionFacts: (sessions: readonly string[]) => Promise<SessionFacts> = async () => new Map(),
+) =>
   new Elysia({ prefix: '/v1' })
     // -- Decisions ---------------------------------------------------------------------------------------------------
     .post(
@@ -420,11 +434,11 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
     // -- Artifacts ---------------------------------------------------------------------------------------------------
     .post(
       '/issues/:id/artifacts',
-      async ({ params, body }) => {
+      async ({ params, body, request }) => {
         const issueId = issueRef(params.id)
         if (!issueId) return unknownId('Issue', params.id)
         const { attempt, ...raw } = body
-        const result = await uses.submit({ issueId, attempt, raw })
+        const result = await uses.submit({ issueId, attempt, raw, filer: callerFilerOf(request) })
         if (!result.ok) return failed(result.error)
         const { artifact, revisions, issue } = result.value
         const next = result.value.plan ? PLAN_ANSWER : commentsAnswer(artifact)
@@ -532,9 +546,20 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
           const open = openProjects ? await openProjects() : []
           if (!readTokenSees(detail.artifact, open)) return unknownId('artifact', params.id)
         }
+        const facts = redact
+          ? new Map()
+          : await sessionFacts([...new Set(detail.revisions.flatMap((r) => r.filer?.session ?? []))])
+        // the read token is told neither who wrote it nor its plans
+        const shown = redact
+          ? summaryOf(
+              { ...detail.artifact, plans: [] },
+              detail.revisions.map((revision) => ({ ...revision, filer: null })),
+              detail.links,
+            )
+          : summaryOf(detail.artifact, detail.revisions, detail.links, undefined, undefined, facts)
         return Response.json(
           ArtifactDetail.parse({
-            artifact: summaryOf(detail.artifact, detail.revisions, detail.links),
+            artifact: shown,
             revision: detail.revision,
             content: detail.content,
             imageHosts: detail.imageHosts,
@@ -562,10 +587,11 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
     )
     .post(
       '/artifacts/:id/revisions',
-      async ({ params, body }) => {
+      async ({ params, body, request }) => {
         const id = idOf('artifact', params.id)
         if (!id) return unknownId('artifact', params.id)
         const result = await uses.revise({
+          filer: callerFilerOf(request),
           artifactId: id,
           attempt: body.attempt ?? null,
           content: body.content,

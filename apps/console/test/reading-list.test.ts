@@ -56,6 +56,8 @@ const artifact = (
   readAt: null,
   readRevision: null,
   forOwner: false,
+  writer: null,
+  plans: [],
   revisions: [],
   ...extra,
 })

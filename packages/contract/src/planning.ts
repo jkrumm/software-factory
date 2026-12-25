@@ -144,6 +144,15 @@ export const BrokenFile = z.object({
 /** `--fetch true` asks the remote for new commits first; absent, the default branch is read as last fetched. */
 export const FetchQuery = z.object({ fetch: z.enum(['true', 'false']).optional() })
 
+/** `landed`: the plan row the caller just landed (`<project>/<plan>/<key>`), kept with the caller's session. */
+export const ProjectSyncQuery = FetchQuery.extend({
+  landed: z
+    .string()
+    .max(300)
+    .regex(/^[A-Za-z0-9._~-]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/, 'landed is <project>/<plan>/<key>')
+    .optional(),
+})
+
 export const ProjectSyncAnswer = z
   .object({
     synced: z.number().int(),

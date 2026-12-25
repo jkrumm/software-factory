@@ -335,7 +335,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: planContextPlain,
   },
   'project.sync': {
-    help: "--fetch true asks every repo's remote for new commits first (the way to read a plan you just pushed); omitted or false, the default branch is read as last fetched. A fetching sync can take over 20 s. A project.yaml or a plan that does not parse is listed under `broken` on every sync until it is fixed, and named on stderr.",
+    help: "--landed <project>/<plan>/<key> (`plan put` sends it) keeps which session landed that row. --fetch true asks every repo's remote for new commits first (the way to read a plan you just pushed); omitted or false, the default branch is read as last fetched. A fetching sync can take over 20 s. A project.yaml or a plan that does not parse is listed under `broken` on every sync until it is fixed, and named on stderr.",
     notice: syncNotice,
   },
   'issue.show': {
@@ -539,7 +539,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     ],
     help: submitHelp,
   },
-  'artifact.new': { help: [commentsHelp, imagesHelp, htmlHelp].join(' ') },
+  'artifact.new': { help: [commentsHelp, imagesHelp, htmlHelp].join(' '), notice: askNotice },
   'artifact.revise': {
     rules: [
       'Answers a verdict of `changes`. A Concept or Spec needs --attempt, a Report none.',

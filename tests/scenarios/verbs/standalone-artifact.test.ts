@@ -171,3 +171,90 @@ test('only a Report can be retired, and an unknown artifact is refused', async (
   const [spec] = await v.w.world.db.sql`SELECT id FROM factory.artifacts WHERE kind <> 'report' LIMIT 1`
   if (spec) expect((await v.run(['artifact', 'retire', String(spec.id)], 'agent')).code).not.toBe(0)
 })
+
+type Written = {
+  id: string
+  links: string[]
+  writer: { session: string } | null
+  plans: { plan: string; how: string }[]
+  revisions: { writer: { session: string } | null }[]
+}
+const writtenOf = (out: { json: Record<string, unknown> | null }) => out.json?.artifact as Written
+const as = (session: string) => ({ CLAUDE_CODE_SESSION_ID: session })
+const newReport = (title: string, ...more: string[]) => [
+  'artifact',
+  'new',
+  '--repo',
+  'example',
+  '--title',
+  title,
+  '--content',
+  title,
+  ...more,
+]
+
+test('every revision keeps the session that wrote it, and a call without one names no writer', async () => {
+  const made = await v.run(newReport('Writers'), 'agent', as('session-a'))
+  const id = writtenOf(made).id
+  await v.run(['artifact', 'revise', id, '--content', 'two'], 'agent', as('session-b'))
+  await v.run(['artifact', 'revise', id, '--content', 'three'], 'agent')
+  const shown = writtenOf(await v.run(['artifact', 'show', id]))
+  expect(shown.revisions.map((r) => r.writer)).toEqual([{ session: 'session-a' }, { session: 'session-b' }, null])
+  expect(shown.writer).toBeNull()
+
+  const read = writtenOf(await v.run(['artifact', 'show', id], 'read'))
+  expect(read.revisions.map((r) => r.writer)).toEqual([null, null, null])
+  expect(read.plans).toEqual([])
+})
+
+test('--plan is stored as stated; one the server does not know is stored and noticed', async () => {
+  await v.w.world.db.sql`INSERT INTO factory.plans (id, project, plan, blob, commit, synced_at)
+    VALUES ('example/known', 'example', 'known', 'b', 'c', now())`
+  const known = await v.run(newReport('Planned', '--plan', 'example/known'), 'agent')
+  expect(writtenOf(known).plans).toEqual([{ plan: 'example/known', how: 'stated' }])
+  expect(known.err).not.toContain('no plan')
+
+  const unknown = await v.run(newReport('Unplanned', '--plan', 'example/known', '--plan', 'example/none'), 'agent')
+  expect(unknown.code).toBe(0)
+  expect(unknown.err).toContain('no plan example/none is known')
+  const shown = writtenOf(await v.run(['artifact', 'show', writtenOf(unknown).id]))
+  expect(shown.plans.map((p) => p.plan)).toEqual(['example/known', 'example/none'])
+
+  const malformed = await v.run(newReport('Bad', '--plan', 'nothing'), 'agent')
+  expect(malformed.code).not.toBe(0)
+})
+
+test("a lead's Report without --issue is linked to the lead's own Issue, by either name of its session", async () => {
+  await v.w.world.db
+    .sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
+    VALUES ('hook-1', 'lead-1-1', 'issue_1', 1, 'session_started', now(), now(), ${{ claudeSessionId: 'claude-lead' }})`
+  const byClaude = await v.run(newReport('From the lead'), 'agent', as('claude-lead'))
+  expect(writtenOf(byClaude).links).toEqual(['issue_1'])
+  const byKey = await v.run(newReport('From its key'), 'agent', { FACTORY_SESSION: 'lead-1-1' })
+  expect(writtenOf(byKey).links).toEqual(['issue_1'])
+  const other = await v.run(newReport('From nobody'), 'agent', as('someone-else'))
+  expect(writtenOf(other).links).toEqual([])
+})
+
+test('a landing is kept with its session, also when a sync read the row before', async () => {
+  await v.run(['project', 'sync'], 'agent', as('planner'))
+  const landed = await v.run(['project', 'sync', '--landed', 'example/known/step'], 'agent', as('planner'))
+  expect(landed.code).toBe(0)
+  await v.run(['project', 'sync', '--landed', 'example/known/other'], 'agent')
+  // a second checkout of a directory name is the project `<name>~<hash>`
+  const suffixed = await v.run(newReport('Suffixed', '--plan', 'example~1a2b/known'), 'agent')
+  expect(suffixed.code).toBe(0)
+  expect((await v.run(['project', 'sync', '--landed', 'example~1a2b/known/step'], 'agent')).code).toBe(0)
+  const rows = await v.w.world.db.sql`SELECT plan, key, session FROM factory.plan_landings`
+  expect([...rows]).toEqual([{ plan: 'example/known', key: 'step', session: 'planner' }])
+})
+
+test('artifact show says the tool and machine of the writing session, as the usage data knows them', async () => {
+  const { sql } = v.w.world.db
+  await sql`CREATE SCHEMA IF NOT EXISTS usage`
+  await sql`CREATE TABLE usage.sessions (source_session_id text, source text, machine text)`
+  await sql`INSERT INTO usage.sessions VALUES ('session-c', 'claude-code', 'a machine')`
+  const made = await v.run(newReport('Measured'), 'agent', as('session-c'))
+  const shown = writtenOf(await v.run(['artifact', 'show', writtenOf(made).id]))
+  expect(shown.writer).toEqual({ session: 'session-c', tool: 'claude-code', machine: 'a machine' } as never)
+})
