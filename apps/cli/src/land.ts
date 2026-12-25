@@ -69,9 +69,9 @@ import {
 } from '@software-factory/contract'
 import { CheckCommand, checkSteps, type Merger, MERGERS, projectMerger } from '@software-factory/contract/project'
 import { parse } from 'yaml'
-import { type Held, type WindowFacts, withLock } from './deploy-lock.ts'
+import { type Held, lockDirOf, type WindowFacts, withLock } from './deploy-lock.ts'
 import { FactoryError, usage } from './exit.ts'
-import type { Batch, Line, StandingHead } from './merge-heads.ts'
+import { type Batch, type Line, type Red, type StandingHead, treeVerdicts } from './merge-heads.ts'
 import type { Io } from './operation.ts'
 import { exitCodeOf, signalGroup } from './slot.ts'
 
@@ -155,6 +155,8 @@ class Refused extends Error {
     readonly step: string,
     readonly why: string,
     readonly next: string,
+    /** set where CI itself failed: what the other lands of the line are told about the tree */
+    readonly red?: Red,
   ) {
     super(why)
   }
@@ -299,6 +301,19 @@ function createdBefore(run: HeadRun, asked: Date): boolean {
 
 const short = (sha: string) => sha.slice(0, 7)
 const lastLines = (text: string, n = 8) => text.trim().split('\n').slice(-n).join('\n')
+
+/** The end of a job's log: the lines up to its last error mark, else its last ones, without the timestamps. */
+function logTail(log: string): string {
+  const lines = log
+    .trimEnd()
+    .split('\n')
+    .map((line) => line.replace(/^.*?\d{4}-\d\d-\d\dT[\d:.]+Z /, ''))
+  const error = lines.findLastIndex((line) => line.startsWith('##[error]'))
+  return lines
+    .slice(0, error < 0 ? lines.length : error + 1)
+    .slice(-15)
+    .join('\n')
+}
 
 // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- callers name the parsed shape per call site: json<Shape>(text)
 function json<T>(text: string): T | null {
@@ -1074,6 +1089,8 @@ class Lander {
   private mergedWithout: WindowFacts['ci']
   /** The head this land pushed and merged without CI, and when the merge was asked for: its runs are looked for after the window. */
   private lateRuns: { head: string; asked: Date } | undefined
+  /** what CI said about a tree, for every land of the repo */
+  private readonly verdicts: ReturnType<typeof treeVerdicts>
   /** the merge line, once the window is asked for */
   private line: Line | undefined
   private standing: Standing | undefined
@@ -1081,7 +1098,7 @@ class Lander {
   private run: Run | undefined
   /** the remote-tracking name a rebase goes onto instead of the base's, while it goes onto the land ahead */
   private onto: string | undefined
-  /** trees of lands ahead this change conflicted with or was red on */
+  /** trees of lands ahead this change conflicted with */
   private readonly tried = new Set<string>()
   /** whether the base takes a merge on a proof of the tree (`takesTreeProof`), once read */
   private treeProof: boolean | undefined
@@ -1107,6 +1124,7 @@ class Lander {
     this.pollBatchMs = number(sh.io.env.FACTORY_DEPLOY_LOCK_POLL_MS, DEFAULT_BATCH_POLL_MS)
     this.lateRunMs = number(sh.io.env.FACTORY_LAND_LATE_RUN_MS, DEFAULT_LATE_RUN_MS)
     this.lateRunGapMs = number(sh.io.env.FACTORY_LAND_LATE_RUN_GAP_MS, DEFAULT_LATE_RUN_GAP_MS)
+    this.verdicts = treeVerdicts(join(lockDirOf(sh.io.env), `${repo.project}.merge.trees`))
     this.renamed = this.keptRenamed()
     this.regenerated = readRegenerated(this.regeneratedFile)
     this.partial = options.partial ?? this.keptPartial()
@@ -1192,7 +1210,8 @@ class Lander {
     await this.review(base)
     await this.planChecks(head, 'line')
     if (this.options.noCi) await this.check('--no-ci', 'line')
-    const green = found ? await this.greenEarlier(found, base, head) : null
+    // a tree read red is proven anew here, before the line: the window does not run it
+    const green = found && !(await this.knownRed(head)) ? await this.greenEarlier(found, base, head) : null
     if (found && green) {
       this.out(
         `line: on the green run ${green.run} of ${short(green.head)}: ${short(head)} is that change on ${this.origin} with no edit, so it is not pushed now and the window proves it`,
@@ -1434,6 +1453,13 @@ class Lander {
     this.line = line
     try {
       if (this.standing) {
+        const red = await this.ownRed(this.standing)
+        if (red)
+          throw new Refused(
+            'ci',
+            `the change of this land is red: ${red.job} failed on the tree it makes of a green one${red.url ? ` (${red.url})` : ''}\n${red.tail}`,
+            'fix it and commit, then factory land again (a flake: factory land again runs CI anew)',
+          )
         const why = await this.standsNoMore(this.standing)
         if (why === undefined) {
           if (line) await this.runAsTop(line, this.standing, pr)
@@ -1471,6 +1497,29 @@ class Lander {
       return undefined
     }
     return `the land ahead no longer tests ${short(base.head)}`
+  }
+
+  /**
+   * The failure CI read on the tree this land stands on, when the tree under it is green (proven, or what the default branch
+   * holds): then the red is this change's, and it leaves the line now. With the tree under it unjudged, nobody can tell.
+   */
+  private async ownRed({ tree, base }: Standing): Promise<Red | undefined> {
+    const red = this.verdicts.read(tree)
+    if (!red || red.green) return undefined
+    const under = this.verdicts.read(base.tree)
+    if (under) return under.green ? red : undefined
+    return base.tree === (await this.treeOf(this.origin)) ? red : undefined
+  }
+
+  private async judged(head: string, verdict: { green: true } | ({ green: false } & Red)): Promise<void> {
+    const tree = await this.treeOf(head)
+    if (tree) this.verdicts.write(tree, verdict)
+  }
+
+  private async knownRed(head: string): Promise<Red | undefined> {
+    const tree = await this.treeOf(head)
+    const verdict = tree ? this.verdicts.read(tree) : undefined
+    return verdict?.green === false ? verdict : undefined
   }
 
   private treeOfEntry(entry: string): string | undefined {
@@ -1547,6 +1596,8 @@ class Lander {
       if (standing.run.green !== undefined) verdict(standing.run.green, standing.run.proof)
       return
     }
+    // another land already ran CI on this tree and it failed: it is not run again
+    if (this.verdicts.read(standing.tree)?.green === false) return verdict(false)
     this.out(
       `ahead: top of ${batch.members.length} lands: ${short(standing.head)} is tested for all of them; ${pr ? 'its CI' : 'its check'} runs while this land waits`,
     )
@@ -2537,10 +2588,41 @@ class Lander {
   private async ci(pr: PullRequest, head: string, confirm = false): Promise<number | null> {
     const proof = new OffMiniProof()
     try {
-      return await this.ciWait(pr, head, confirm, proof)
+      const stopped = await this.ciWait(pr, head, confirm, proof)
+      if (stopped === null) await this.judged(head, { green: true })
+      return stopped
+    } catch (error) {
+      if (error instanceof Refused && error.red) await this.judged(head, { green: false, ...error.red })
+      throw error
     } finally {
       await proof.stop()
     }
+  }
+
+  /** The first failed check with the end of its job's log. */
+  private async failedCheck(failed: readonly Check[]): Promise<Red | undefined> {
+    const [first] = failed
+    if (!first) return undefined
+    const job = /\/job\/(\d+)/.exec(first.link ?? '')?.[1]
+    return {
+      job: first.name,
+      url: first.link,
+      tail: job ? await this.jobLog(['gh', 'api', `repos/{owner}/{repo}/actions/jobs/${job}/logs`]) : '',
+    }
+  }
+
+  private async failedRun(url: string | undefined): Promise<Red> {
+    const id = /\/runs\/(\d+)/.exec(url ?? '')?.[1]
+    return {
+      job: this.repo.ciWorkflow,
+      url,
+      tail: id ? await this.jobLog(['gh', 'run', 'view', id, '--log-failed']) : '',
+    }
+  }
+
+  private async jobLog(command: string[]): Promise<string> {
+    const ran = await this.sh.run(command)
+    return ran.code === 0 ? logTail(ran.out) : `(its log cannot be read: ${lastLines(ran.err || ran.out, 1)})`
   }
 
   /** Waits for CI on the head; where a job of it queues, `checks.offMini` runs beside it and the first green proof ends the wait. */
@@ -2594,15 +2676,19 @@ class Lander {
         if ('blip' in read) blipped(read.blip)
         const checks = 'checks' in read ? read.checks : []
         const reading = readChecks(checks)
-        if (reading.state === 'red')
+        if (reading.state === 'red') {
+          // a cancelled check says nothing about the change
+          const red = await this.failedCheck(checks.filter((c) => c.bucket === 'fail'))
           throw new Refused(
             'ci',
             `CI on ${short(head)} is red: ${checks
               .filter((c) => reading.failed.includes(c.name))
               .map((c) => `${c.name} ${c.bucket}${c.link ? ` (${c.link})` : ''}`)
-              .join('; ')}`,
+              .join('; ')}${red ? `\n${red.tail}` : ''}`,
             'fix it and commit (a flake: gh run rerun --failed <run id>), then factory land again',
+            red,
           )
+        }
         const runRead = await headCiRun(
           this.sh,
           this.repo.ciWorkflow,
@@ -2619,12 +2705,15 @@ class Lander {
           if (owed && reading.state === 'green' && !run) unrunSince ??= Date.now()
           else unrunSince = null
         }
-        if (run?.status === 'completed' && run.conclusion !== 'success')
+        if (run?.status === 'completed' && run.conclusion !== 'success') {
+          const red = run.conclusion === 'failure' ? await this.failedRun(run.url) : undefined
           throw new Refused(
             'ci',
-            `CI on ${short(head)} finished ${run.conclusion} (${run.url})`,
+            `CI on ${short(head)} finished ${run.conclusion} (${run.url})${red ? `\n${red.tail}` : ''}`,
             'fix it and commit (a flake: gh run rerun --failed <run id>), then factory land again',
+            red,
           )
+        }
         // a set that is all skipped (a path or `if` filter) is no CI at all, as the hygiene pass reads it
         anyCheck = reading.state !== 'none'
         if (!blip) {
@@ -3396,6 +3485,14 @@ class Lander {
     }
     await this.review(base)
     await this.planChecks(head, 'window')
+    const red =
+      this.repo.mode === 'pr' && !this.options.noCi && !this.options.allowRed ? await this.knownRed(head) : undefined
+    if (red)
+      throw new Refused(
+        'ci',
+        `CI already failed on the tree of ${short(head)}, and it is not run again: ${red.job}${red.url ? ` (${red.url})` : ''}\n${red.tail}`,
+        'fix it and commit, then factory land again (a flake: factory land again runs CI before the line)',
+      )
     // from here the land behind can stand on this head
     const tree = await this.treeOf(head)
     if (tree) line?.publish({ base: this.repo.base, head, tree, under: (await this.treeOf(base)) ?? undefined })

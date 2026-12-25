@@ -352,20 +352,20 @@ describe('factory land on top of the land ahead', () => {
     expect(await subjects(before)).toEqual(['feat: two.txt'])
   })
 
-  test('a red run on top of the first is dropped, and the second runs in full once it has the window', async () => {
+  test('a red run on top of a proven first is the second’s: it leaves while the first still holds the window', async () => {
     const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
     const a = await holding(first)
     const b = second.start()
     await b.says('place 2 in line')
     await second.ci(RED)
     await b.says(ON_TOP)
-    await b.says('land: ahead: CI on')
-    await second.ci(GREEN)
+    const result = await b.done
+    expect(result.err).toContain('land: ci: refused: the change of this land is red: ci failed')
+    expect(result.code).toBe(1)
+    expect(a.proc.exitCode).toBeNull()
     await first.ci(GREEN)
     expect((await a.done).code).toBe(0)
-    const result = await b.done
-    expect(result.err).not.toContain('proven-tree')
-    expect(result.code).toBe(0)
+    expect(await git(origin, 'ls-tree', '--name-only', 'master', 'two.txt')).toBe('')
   })
 
   test('master takes a commit from outside in between: the second runs again', async () => {
@@ -508,13 +508,10 @@ describe('factory land on top of the land ahead', () => {
    * Four lands, green before, wait for a window that another process holds; master then moves by hand, so none of the
    * four has a green run of the tree it will merge.
    */
-  async function four(breaks?: string, hangTop = false) {
-    const leads = [
-      await lead(8, 'one.txt'),
-      await lead(9, 'two.txt'),
-      await lead(10, 'three.txt'),
-      await lead(11, 'four.txt'),
-    ]
+  async function four(breaks?: string, hangTop = false, count = 4) {
+    const leads: Lead[] = []
+    for (const [at, file] of ['one.txt', 'two.txt', 'three.txt', 'four.txt'].slice(0, count).entries())
+      leads.push(await lead(8 + at, file))
     for (const each of leads) await each.set('squash', '')
     const holder = Bun.spawn(['sleep', '60'])
     sleepers.push(holder)
@@ -569,6 +566,94 @@ describe('factory land on top of the land ahead', () => {
       for (const file of ['one.txt', 'two.txt', 'three.txt', 'four.txt'].filter((each) => each !== broken))
         expect(await git(origin, 'show', `master:${file}`)).toBe(file)
     })
+
+  test('in a batch of three the red second leaves with the job named before the window is its own', async () => {
+    const { leads, runs } = await four('two.txt', false, 3)
+    await (leads[1] as Lead).set(
+      'job-log',
+      '2026-01-01T00:00:00.0000000Z line budget exceeded\n2026-01-01T00:00:01.0000000Z ##[error]Process completed with exit code 1.\n2026-01-01T00:00:02.0000000Z Post job cleanup.\n',
+    )
+    const [first, second, third] = await Promise.all(runs.map((run) => run.done))
+    expect([first?.code, second?.code, third?.code]).toEqual([0, 1, 0])
+    expect(second?.err).toContain('land: ci: refused: the change of this land is red: ci failed')
+    expect(second?.err).toContain('https://github.com/o/app/actions/runs/1/job/1')
+    expect(second?.err).toContain('line budget exceeded')
+    expect(second?.err).not.toContain('Post job cleanup')
+    expect(second?.err).not.toContain('lock: holding')
+    // the third was red on a red tree: nobody could say whose that was, so it stayed
+    expect(third?.err).not.toContain('the change of this land is red')
+    expect(await git(origin, 'ls-tree', '--name-only', 'master', 'two.txt')).toBe('')
+    for (const file of ['one.txt', 'three.txt']) expect(await git(origin, 'show', `master:${file}`)).toBe(file)
+  })
+
+  test('with the tree under it never green, a land with a red run keeps its place', async () => {
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    await second.set('squash', '')
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const a = first.start()
+    await a.says('place 1 in line')
+    const b = second.start()
+    await b.says('place 2 in line')
+    // master moves, so the first land's head in the window is a tree nobody has judged
+    const other = join(dir, 'other')
+    await writeFile(join(other, 'outside.txt'), 'o\n')
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore: outside')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    await first.ci(PENDING)
+    await second.ci(PENDING)
+    holder.kill()
+    await b.says(ON_TOP)
+    await pushedOnTop(second)
+    await second.ci(RED)
+    await b.says('land: ahead: CI on')
+    // the run on top is red and the wait goes on: a published verdict is looked at every 20 ms
+    await Bun.sleep(1000)
+    if (b.proc.exitCode !== null) throw new Error(`the land ended:\n${b.said()}`)
+    await second.ci(GREEN)
+    await first.ci(RED)
+    expect((await a.done).code).toBe(1)
+    const result = await b.done
+    expect(result.err).not.toContain('the change of this land is red')
+    expect(result.err).toContain('lock: holding')
+    expect(result.code).toBe(0)
+  })
+
+  test('a tree already read red is not run a second time in the window', async () => {
+    const only = await lead(8, 'one.txt')
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const run = only.start()
+    await run.says('place 1 in line')
+    const other = join(dir, 'other')
+    await writeFile(join(other, 'outside.txt'), 'o\n')
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore: outside')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    await git(only.tree, 'fetch', '--quiet', 'origin', 'master')
+    // the tree the window's rebase makes, as another land's run read it
+    const tree = (await git(only.tree, 'merge-tree', '--write-tree', 'origin/master', 'HEAD')).split('\n')[0] as string
+    await mkdir(join(locks, 'app.merge.trees'), { recursive: true })
+    await writeFile(
+      join(locks, 'app.merge.trees', tree),
+      JSON.stringify({ green: false, job: 'unit', tail: 'boom', url: RUN }),
+    )
+    const before = (await only.calls()).length
+    holder.kill()
+    const result = await run.done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain(`it is not run again: unit (${RUN})`)
+    expect(result.err).toContain('boom')
+    const inWindow = (await only.calls()).slice(before)
+    expect(inWindow).not.toContain('gh pr checks')
+    expect(inWindow).not.toContain('gh pr merge')
+    expect(await git(origin, 'rev-parse', only.branch)).not.toBe(await git(only.tree, 'rev-parse', 'HEAD'))
+  })
 
   test('the top is killed before its verdict: the holder stops waiting, and the rest still lands', async () => {
     const { runs } = await four(undefined, true)

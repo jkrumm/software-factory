@@ -130,6 +130,11 @@ export async function withLock(
   return code
 }
 
+/** Where the locks, the merge line and what its lands tell each other are kept. */
+export function lockDirOf(env: Record<string, string | undefined>): string {
+  return env.FACTORY_DEPLOY_LOCK_DIR || join(env.HOME || homedir(), DEPLOY_LOCK_HOME_DIR)
+}
+
 /** When a call asked for its lock and when it got it, filled in as it goes. */
 interface Timing {
   requestedAt?: Date
@@ -189,7 +194,7 @@ async function holdAndRun(
 ): Promise<number> {
   const kind = input.kind
 
-  const dir = io.env.FACTORY_DEPLOY_LOCK_DIR || join(io.env.HOME || homedir(), DEPLOY_LOCK_HOME_DIR)
+  const dir = lockDirOf(io.env)
   const waitMs =
     kind === 'merge'
       ? number(io.env.FACTORY_MERGE_LOCK_WAIT_MS, DEFAULT_MERGE_WAIT_MS)

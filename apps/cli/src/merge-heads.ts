@@ -2,7 +2,7 @@
 // top of it (NL83), and the batch one run proves (NL89). One file per entry in `<project>.merge.heads` and one batch file
 // beside them; an entry's own text is read by CLIs and servers of other releases, which take nothing but a pid there.
 // All of it is a hint, never a proof: a reader checks the tree.
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as z from 'zod'
 import { entryAlive } from './pid-lock.ts'
@@ -27,6 +27,43 @@ const Batch = z.object({
   proof: z.enum(['run', 'step-hosts']).optional(),
 })
 export type Batch = z.infer<typeof Batch>
+
+const Red = z.object({ green: z.literal(false), job: z.string(), tail: z.string(), url: z.string().optional() })
+const TreeVerdict = z.union([z.object({ green: z.literal(true) }), Red])
+/** What CI last said about a tree: green, or the job that failed, its log's last lines and the run's address. */
+export type TreeVerdict = z.infer<typeof TreeVerdict>
+export type Red = Omit<z.infer<typeof Red>, 'green'>
+
+/** A tree holds its base, so an old verdict is about a base that is long gone. */
+const VERDICT_KEPT_MS = 24 * 60 * 60_000
+
+/**
+ * CI's verdicts by tree, one file each in `dir`, shared by the lands of a repo: the newest one stands, so a rerun that turns
+ * green clears a red. A hint like the heads: a failed read is a tree nobody judged.
+ */
+export function treeVerdicts(dir: string) {
+  return {
+    read(tree: string): TreeVerdict | undefined {
+      try {
+        return TreeVerdict.safeParse(JSON.parse(readFileSync(join(dir, tree), 'utf8'))).data
+      } catch {
+        return undefined
+      }
+    },
+    write(tree: string, verdict: TreeVerdict): void {
+      try {
+        mkdirSync(dir, { recursive: true })
+        for (const name of readdirSync(dir))
+          if (Date.now() - statSync(join(dir, name)).mtimeMs > VERDICT_KEPT_MS) rmSync(join(dir, name), { force: true })
+        const part = join(dir, `.${tree}.${process.pid}`)
+        writeFileSync(part, JSON.stringify(verdict))
+        renameSync(part, join(dir, tree))
+      } catch {
+        // the land then waits for its own run in the window, as it did before
+      }
+    },
+  }
+}
 
 /** The merge line as one land in it sees it. */
 export interface Line {
