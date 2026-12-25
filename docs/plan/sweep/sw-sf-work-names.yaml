@@ -10,13 +10,13 @@ facts:
   why: |-
     GET /v1/throughput is closed to the read token because it names work repos. GET /v1/retro hands it the same rows, the capacity loop, settings and builds unredacted, and GET /v1/kpis its parts by repo. In GET /v1/needs a held signal with no repo yet shows its title and text, although Errands with no repo are hidden there.
   what: |-
-    apps/server/src/read/retro.ts:277 and 442-449, apps/server/src/read/kpis.ts, read/kpis-cycle.ts, read/kpis-flow.ts, read/needs.ts:562-596, apps/server/src/api/read-models.ts, their tests.
+    apps/server/src/read/retro.ts:277 and 442-449, apps/server/src/read/kpis.ts, read/kpis-cycle.ts, read/kpis-flow.ts, read/needs.ts:562-596, read/judgments.ts:324, apps/server/src/api/read-models.ts, their tests.
   change: |-
     - For the read token: the retro runs redactThroughput and redactCapacityLoop before it picks fields, leaves work repos out of settings, drains and builds, names a work repo REDACTED_REPO in taste.verdicts, taste.decisions and taste.annotations (their repo stays today), and redacts its own kpis as GET /v1/kpis does.
-    - KPI parts of work repos are merged into one nameless part, where the rows still carry their counts (the per-repo builders in kpis.ts, kpis-cycle.ts, kpis-flow.ts). After sw-sf-chain-once GET /v1/kpis is a shared run keyed by days: put redact into its key, or one caller gets the other's kept answer.
-    - A signal without a repo counts as a work signal for this caller; its unrouted monitor name goes too. Ids and counts stay.
+    - KPI parts of work repos are merged into one nameless part, where the rows still carry their counts (the per-repo builders in kpis-cycle.ts and kpis-flow.ts; fix_follow in kpis.ts already has no work repo, read/fix-follow.ts:92). After sw-sf-chain-once GET /v1/kpis is a shared run keyed by days: put redact into its key, or one caller gets the other's kept answer.
+    - A signal without a repo counts as a work signal for this caller; its unrouted monitor name goes too. Ids and counts stay. Under redact the same holds for a judge case with no repo (read/judgments.ts:324, so retro workers and GET /v1/judgments): hide subject and answer there, isWorkRepo itself stays.
   acceptance: |-
-    One test a route with a work project whose name and words are marked: the read token's retro and kpis bodies contain none of them (the retro fixture has a verdict, an annotation, a Decision answer, a bound cap, a drain and a CI repo of that project), and its needs body none of the words or unrouted names (a work item keeps its repo field: units.test.ts pins that). Bodies for the other callers are byte for byte as before.
+    One test a route with a work project whose name and words are marked: the read token's retro and kpis bodies contain none of them (the retro fixture has a verdict, an annotation, a Decision answer, a bound cap, a drain and a CI repo of that project, and a screen-dismissed signal with no repo that came back; for the KPI parts also a queued hour with room and a closed Issue with a counted CI run of it, so room_wait and ci_runs parts exist), and its needs body none of the words or unrouted names (a work item keeps its repo field: units.test.ts pins that). Bodies for the other callers are byte for byte as before.
   decided: |-
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
   not: |-
