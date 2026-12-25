@@ -28,6 +28,7 @@ export * from './plan-document.ts'
 export * from './plan-roadmap.ts'
 export * from './horizon.ts'
 export * from './runway.ts'
+export * from './limit-cure.ts'
 export * from './now.ts'
 export * from './vocab.ts'
 export * from './acceptance.ts'
@@ -366,6 +367,7 @@ export {
   PlanningPassAnswer,
   PlanRowStatus,
   PlanRowView,
+  IssueCureAnswer,
   PrioAnswer,
   PrioBody,
   ProjectJsonSchema,

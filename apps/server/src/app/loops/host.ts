@@ -53,6 +53,8 @@ export interface HostPassDeps {
   judgeHours?: () => Promise<Result<number, PortError>>
   /** looks at what holds the factory back this minute and stores it (`app/limit-now.ts`); absent: nothing is looked at */
   limitNow?: () => Promise<Result<string, PortError>>
+  /** puts the cure of a standing limit first (`app/next-cure.ts`); absent: none is put */
+  nextCure?: () => Promise<Result<string, PortError>>
   /** writes where the time of each newly closed Issue went (`app/way-time.ts`), and says how many; absent: none is written */
   recordWayTimes?: () => Promise<Result<number, PortError>>
   /** what the capacity layer holds now; an error is nulls in the sample */
@@ -294,6 +296,14 @@ async function limitNowDue({ limitNow }: Pick<HostPassDeps, 'limitNow'>): Promis
   return looked.value ? `; ${looked.value}` : ''
 }
 
+/** The cure of a standing limit, after both looks at the limit: its line, empty while nothing was put first. */
+async function cureDue({ nextCure }: Pick<HostPassDeps, 'nextCure'>): Promise<string> {
+  if (!nextCure) return ''
+  const put = await nextCure().catch((thrown: unknown) => err({ detail: String(thrown) }))
+  if (!put.ok) return `; next cure: ${put.error.detail}`
+  return put.value ? `; ${put.value}` : ''
+}
+
 /** The way times that are due, outside the pass's transaction: its line, empty while none is. */
 async function wayTimesDue({ recordWayTimes }: Pick<HostPassDeps, 'recordWayTimes'>): Promise<string> {
   if (!recordWayTimes) return ''
@@ -324,7 +334,11 @@ export const hostLoop = (
       if (!pass.ok) return pass
       const moved = await aim()
       const swept =
-        (await sweepDue(deps)) + (await judgeDue(deps)) + (await limitNowDue(deps)) + (await wayTimesDue(deps))
+        (await sweepDue(deps)) +
+        (await judgeDue(deps)) +
+        (await limitNowDue(deps)) +
+        (await cureDue(deps)) +
+        (await wayTimesDue(deps))
       return ok(
         moved.ok
           ? `${hostSummary(pass.value)}; ${moved.value}${swept}`

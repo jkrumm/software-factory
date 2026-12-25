@@ -117,6 +117,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory issue pause issue_5301 --reason "mini maintenance" --until 2026-12-08T09:00:00Z',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'issue cures': {
+    task: 'steer',
+    line: 'say which limit an Issue cures, so it can go first',
+    example: 'factory issue cures issue_5301 merge:basalt-ui',
+    index: ['owner', 'orchestrator'],
+  },
   'issue prio': {
     task: 'steer',
     line: "set an Issue's priority: higher runs first in its plan rank",

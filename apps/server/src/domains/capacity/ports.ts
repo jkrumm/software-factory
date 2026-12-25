@@ -97,6 +97,8 @@ export interface CapacityStore {
   nextEntries(): Promise<NextEntry[]>
   /** opens the Issue's entry; an earlier, ended one of it is replaced */
   openNext(entry: NextEntry): Promise<void>
+  /** stores what an Issue cures (`limit_cures`); false: it said so already */
+  addCure(cure: { issue: IssueId; kind: string; project: string | null; by: string; at: Date }): Promise<boolean>
   /** ends the Issue's open entry; says which entry it ended, null: none was open */
   endNext(issue: IssueId, how: NextEnd, at: Date): Promise<NextEntry | null>
 

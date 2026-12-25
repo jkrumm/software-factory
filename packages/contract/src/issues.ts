@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { CheckpointName, LaneName } from './lane.ts'
+import { CureText } from './limit-cure.ts'
 import { NotBefore } from './not-before.ts'
 import { QualityIssue } from './quality.ts'
 import { BARE_TIERS, EFFORTS, RoleName } from './roles.ts'
@@ -60,6 +61,8 @@ export const NewIssueBody = z
     notBefore: NotBefore.optional(),
     /** the running plan the work belongs to, as `<project>/<plan>` (404 `unknown_plan`; shelved or closed: 409 `plan_not_open`) */
     plan: z.string().trim().min(1).max(512).optional(),
+    /** the limit the Issue cures, as `<limit>[:<project>]`: it goes first by itself while that limit holds */
+    cures: CureText.optional(),
   })
   .meta({ id: 'NewIssueBody' })
 

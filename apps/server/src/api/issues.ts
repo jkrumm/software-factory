@@ -338,6 +338,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           alone: body.alone,
           notBefore: body.notBefore,
           plan: body.plan,
+          cures: body.cures,
           actor: collabActorOf(request),
           his: threadCallOf(request)?.his,
           filer: callerFilerOf(request),

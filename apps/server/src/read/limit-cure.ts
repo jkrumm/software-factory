@@ -1,0 +1,84 @@
+import type { SQL } from 'bun'
+import * as z from 'zod'
+import { StretchRow } from '../adapters/postgres/limit-now-rows.ts'
+import type { JudgedHour, PresentLimit } from '../domains/improve/next-cure.ts'
+import type { IssueId } from '../kernel/ids.ts'
+import { boundedRead } from './bounded.ts'
+
+const TIMEOUT_MS = 5_000
+
+const Id = z.string().transform((id) => id as IssueId)
+
+/** What a person said an Issue cures, and the throughput loop's findings, whose cure their figure says. */
+export interface CureRows {
+  said: { issue: IssueId; kind: string; project: string | null }[]
+  found: { issue: IssueId; kpi: string; subject: string }[]
+}
+
+export interface CureFacts extends CureRows {
+  present: PresentLimit | null
+  /** the newest judged hours, newest first */
+  hours: JudgedHour[]
+  /** the Issues whose automatic place was taken back: the record of changes keeps it */
+  undone: Set<IssueId>
+}
+
+/** The open stretch, the newest `hours` judged hours, every cure, and what was taken back. */
+export async function readCureFacts(sql: SQL, hours: number): Promise<CureFacts> {
+  return boundedRead(sql, TIMEOUT_MS, async (tx) => {
+    const judged = z
+      .array(z.object({ hour: z.date(), kind: z.string(), project: z.string().nullable() }))
+      .parse(
+        await tx`SELECT hour, coalesce(corrected_kind, kind) AS kind,
+            CASE WHEN coalesce(corrected_kind, kind) = 'merge' THEN parts -> 'merge' ->> 'project' END AS project
+          FROM factory.limit_hours WHERE rule_version IS NOT NULL ORDER BY hour DESC LIMIT ${hours}`,
+      )
+    const [raw] = (await tx`SELECT * FROM factory.limit_now WHERE ended_at IS NULL`) as unknown[]
+    const open = raw ? StretchRow.parse(raw) : null
+    const said = z
+      .array(z.object({ issue_id: Id, limit_kind: z.string(), project: z.string() }))
+      .parse(await tx`SELECT issue_id, limit_kind, project FROM factory.limit_cures`)
+    const found = z
+      .array(z.object({ issue_id: Id, class: z.string(), key: z.string() }))
+      .parse(await tx`SELECT issue_id, class, key FROM factory.loop_findings WHERE loop = 'throughput'`)
+    const undone = z.array(z.object({ issue_id: Id })).parse(
+      await tx`SELECT DISTINCT issue_id FROM factory.machine_changes
+        WHERE kind = 'order' AND by = 'factory' AND verdict = 'taken back' AND issue_id IS NOT NULL`,
+    )
+    return {
+      present: open && { kind: open.kind, project: open.project, since: open.since, seenAt: open.seen_at },
+      hours: judged,
+      said: said.map((row) => ({ issue: row.issue_id, kind: row.limit_kind, project: row.project || null })),
+      found: found.map((row) => ({
+        issue: row.issue_id,
+        kpi: row.class,
+        subject: row.key.slice(row.class.length + 1),
+      })),
+      undone: new Set(undone.map((row) => row.issue_id)),
+    }
+  })
+}
+
+const IssueRow = z.object({
+  id: Id,
+  repo: z.string(),
+  title: z.string().nullable(),
+  state: z.string(),
+  closed_at: z.date().nullable(),
+  next_at: z.date().nullable(),
+  next_auto: z.boolean().nullable(),
+})
+export type CureIssueRow = z.infer<typeof IssueRow>
+
+/** Those of `ids` that are open, or shipped after `shippedSince`, each with its open `queue next` entry. */
+export async function readCureIssues(sql: SQL, ids: readonly IssueId[], shippedSince: Date): Promise<CureIssueRow[]> {
+  if (ids.length === 0) return []
+  return boundedRead(sql, TIMEOUT_MS, async (tx) => {
+    const rows: unknown[] = await tx`
+      SELECT i.id, i.repo, i.title, i.state, i.closed_at, q.at AS next_at, q.auto AS next_auto
+      FROM factory.issues i LEFT JOIN factory.queue_next q ON q.issue_id = i.id AND q.ended_at IS NULL
+      WHERE i.id IN ${tx(ids)}
+        AND (i.state <> 'closed' OR (i.outcome IN ('done', 'healed') AND i.closed_at > ${shippedSince}))`
+    return z.array(IssueRow).parse(rows)
+  })
+}

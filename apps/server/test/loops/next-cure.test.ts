@@ -1,0 +1,125 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { IssueCureAnswer, LimitNowReply } from '@software-factory/contract'
+import { freeButForCapacity } from '../../src/app/capacity-admit.ts'
+import { sayCure } from '../../src/app/limit-cures.ts'
+import { limitCure, nextCure } from '../../src/app/next-cure.ts'
+import { syncProjects } from '../../src/app/planning-sync.ts'
+import { queueNext } from '../../src/app/queue-next.ts'
+import type { IssueId } from '../../src/kernel/ids.ts'
+import { account, startWorld, value, type World } from '../planning/support.ts'
+
+/** The rule over the real stores and the real queue: a standing limit puts its cure first, one at a time. */
+const NOW = new Date('2026-12-25T10:30:00.000Z')
+const ago = (minutes: number): Date => new Date(NOW.getTime() - minutes * 60_000)
+
+let world: World
+
+beforeAll(async () => {
+  world = await startWorld()
+})
+afterAll(async () => {
+  await world.stop()
+})
+
+beforeEach(async () => {
+  await world.reset()
+  world.clock.set(NOW)
+  world.source.add('app', {
+    project: { state: 'text' as const, sha: 'sha-app', value: { apiVersion: 'factory/v2', name: 'app', leads: 1 } },
+  })
+  value(await syncProjects(world.deps, { fetch: false }))
+  world.accounts.rows = [account('a')]
+})
+
+/** The open stretch of the minute, held for so many minutes. */
+async function limit(kind: string, minutes: number, project: string | null = null): Promise<void> {
+  await world.db.sql`DELETE FROM factory.limit_now`
+  await world.db.sql`
+    INSERT INTO factory.limit_now (kind, project, since, figures, seen_at)
+    VALUES (${kind}, ${project}, ${ago(minutes)}, ${{ proof: [], places: null, second: null }}, ${ago(1)})`
+}
+
+const look = async (): Promise<string> =>
+  value(
+    await nextCure({ ...world.deps, sql: world.db.sql, freeButForCapacity: () => freeButForCapacity(world.deps) }),
+  )
+const cures = async (limit: string, input: { notBefore?: string } = {}): Promise<IssueId> => {
+  const issue = await world.queued({ repo: 'app', ...input })
+  value(await sayCure(world.deps, { issue, limit, by: 'agent' }))
+  return issue
+}
+const next = async () => value(await queueNext(world.deps).list())
+
+describe('the rule in the host loop', () => {
+  test('after 60 minutes, not 59, the oldest cure gets the place, auto, with its why', async () => {
+    const first = await cures('memory')
+    await cures('memory')
+    await limit('memory', 59)
+    expect(await look()).toBe('')
+    await limit('memory', 60)
+    expect(await look()).toBe(`cure next: ${first}`)
+    expect(await next()).toMatchObject([{ issue: first, auto: true, why: 'cures memory', by: 'factory' }])
+    // one at a time, and the entry stays when the limit changes
+    await limit('processor', 90)
+    expect(await look()).toBe('')
+    expect((await next()).map((entry) => entry.issue)).toEqual([first])
+  })
+
+  test('one held by a date is passed over', async () => {
+    await cures('memory', { notBefore: '2027-01-05T00:00:00.000Z' })
+    const free = await cures('memory')
+    await limit('memory', 90)
+    expect(await look()).toBe(`cure next: ${free}`)
+  })
+
+  test('an undone one is not chosen again', async () => {
+    const issue = await cures('memory')
+    await limit('memory', 90)
+    await look()
+    value(await queueNext(world.deps).undo(issue))
+    world.clock.set(new Date(NOW.getTime() + 60_000))
+    expect(await look()).toBe('')
+    expect(await next()).toEqual([])
+  })
+
+  test('a limit without a cure, and a cure of another project, put nothing first', async () => {
+    await cures('merge:app')
+    await limit('ci', 90)
+    expect(await look()).toBe('')
+    world.source.add('other', {
+      project: { state: 'text' as const, sha: 'sha-o', value: { apiVersion: 'factory/v2', name: 'other', leads: 1 } },
+    })
+    value(await syncProjects(world.deps, { fetch: false }))
+    await limit('merge', 90, 'other')
+    expect(await look()).toBe('')
+    expect(await next()).toEqual([])
+  })
+})
+
+describe('what GET /v1/limit carries', () => {
+  test('none when no repair is written; the cure and the others when there is one', async () => {
+    await limit('memory', 90)
+    const named = (repo: string) => repo === 'app'
+    expect(await limitCure(world.db.sql, NOW, named)).toEqual({ cure: 'none', others: [] })
+    const first = await cures('memory')
+    const second = await cures('memory')
+    expect(await limitCure(world.db.sql, NOW, named)).toMatchObject({
+      cure: { issue: first, state: 'waiting', auto: false, undone: false },
+      others: [{ issue: second }],
+    })
+    await look()
+    const reply = await limitCure(world.db.sql, NOW, named)
+    expect(reply.cure).toMatchObject({ issue: first, state: 'next', auto: true, since: NOW.toISOString() })
+    LimitNowReply.shape.cure.parse(reply.cure)
+    // a work repo's Issues are not named
+    expect(await limitCure(world.db.sql, NOW, () => false)).toEqual({ cure: 'none', others: [] })
+  })
+
+  test('issue cures: the same words again change nothing; an unknown project is refused', async () => {
+    const issue = await world.queued({ repo: 'app' })
+    expect(value(await sayCure(world.deps, { issue, limit: 'merge:app', by: 'owner' })).stored).toBe(true)
+    expect(value(await sayCure(world.deps, { issue, limit: 'merge:app', by: 'owner' })).stored).toBe(false)
+    expect((await sayCure(world.deps, { issue, limit: 'merge:nope', by: 'owner' })).ok).toBe(false)
+    IssueCureAnswer.parse({ issue, limit: 'merge', project: 'app', stored: true })
+  })
+})

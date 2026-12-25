@@ -1,4 +1,12 @@
-import { cleanBody, cleanText, type Filer, notBeforeMs, parseSeat, type ResolvedSeat } from '@software-factory/contract'
+import {
+  cleanBody,
+  cleanText,
+  type Filer,
+  notBeforeMs,
+  parseCure,
+  parseSeat,
+  type ResolvedSeat,
+} from '@software-factory/contract'
 import type { CheckpointStore, CollectionStore } from '../domains/checkpoints/ports.ts'
 import { planStatus, slateOf } from '../domains/planning/slate.ts'
 import { projectOf, repoNameOf, repoTextOf } from '../domains/planning/sync.ts'
@@ -12,6 +20,7 @@ import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { fileIn, type IssueWriteError, recordIn } from './issues.ts'
 import { noteHis } from './issue-owner.ts'
 import type { HisMessage } from './threads.ts'
+import { cureRefusal } from './limit-cures.ts'
 import { attachReport, type FiledReportDeps, type StoredReport, storeReportBlob } from './filed-report.ts'
 import { laterPlansOf } from './plan-later.ts'
 import { addEdges } from './planning-chain.ts'
@@ -46,6 +55,8 @@ export interface NewIssueInput {
   notBefore?: string | undefined
   /** the plan it belongs to, as `<project>/<plan>`: it must be synced and neither shelved nor closed */
   plan?: string | undefined
+  /** the limit the Issue cures, as `<limit>[:<project>]` (`limit_cures`) */
+  cures?: string | undefined
   /** who files it: the owner, the orchestrator for him, a member or a chat's agent as itself (a filing is not a touch either way), or a loop of the factory */
   actor: CollabActor | 'factory'
   /** the owner's message the agent of a chat follows: its text is added as a note of his */
@@ -158,6 +169,7 @@ export async function fileNewIssue(
     ? `${input.actor}:${input.his?.n ?? 'own'}:${createHash('sha256').update(`${located.value}\n${title}`).digest('hex')}`
     : undefined
   const given = input.key ?? own
+  const cure = input.cures === undefined ? null : parseCure(input.cures)
   const request = key('request', given ?? deps.ids.next('request'))
   let seat: ResolvedSeat | undefined
   let seatNotice: { seatNotice?: string } = {}
@@ -228,6 +240,11 @@ export async function fileNewIssue(
     }
     const edges = await addEdges(stores, deps, issue.id, input.after, { actor: input.actor, source: 'verb' })
     if (!edges.ok) return edges
+    if (cure) {
+      const refused = await cureRefusal(stores.planning, cure)
+      if (refused) return err(refused)
+      await stores.capacity.addCure({ issue: issue.id, ...cure, by: input.actor, at: deps.clock.now() })
+    }
     if (deps.setup && viaAllow) {
       const setup = await setupBlocker(stores, deps, {
         project,

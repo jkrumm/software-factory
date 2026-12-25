@@ -1037,6 +1037,14 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           auto = EXCLUDED.auto, ended_at = NULL, ended_how = NULL`
     },
 
+    async addCure({ issue, kind, project, by, at }) {
+      const rows: unknown[] = await tx`
+        INSERT INTO factory.limit_cures (issue_id, limit_kind, project, by, at)
+        VALUES (${issue}, ${kind}, ${project ?? ''}, ${by}, ${at})
+        ON CONFLICT DO NOTHING RETURNING issue_id`
+      return rows.length > 0
+    },
+
     async endNext(issue, how, at) {
       const [raw] = (await tx`
         UPDATE factory.queue_next SET ended_at = ${at}, ended_how = ${how}

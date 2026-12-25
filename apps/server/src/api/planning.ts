@@ -18,6 +18,8 @@ import {
   PlanSlateAnswer,
   PlanStatusBody,
   PlanningPassAnswer,
+  IssueCureAnswer,
+  IssueCureBody,
   PrioAnswer,
   PrioBody,
   ProjectJsonSchema,
@@ -45,6 +47,7 @@ import * as z from 'zod'
 import { LEGACY_PLAN_PATH } from '@software-factory/contract/plan-folder'
 import { rowStandsOf, type RowState } from '../domains/planning/plan.ts'
 import type { EdgeTargets, SupersedeInput } from '../app/planning-chain.ts'
+import type { CureSaid } from '../app/limit-cures.ts'
 import type { PlanningError } from '../app/planning-deps.ts'
 import type { GateAnswered } from '../app/planning-gates.ts'
 import type { SlateError, SlateVerb, Slated } from '../app/planning-slate.ts'
@@ -136,6 +139,11 @@ export interface PlanningApi {
     key: string | undefined
     actor: CollabActor
   }): Promise<Result<{ recorded: boolean }, PlanningError | PortError>>
+  cures(input: {
+    issue: IssueId
+    limit: string
+    by: string
+  }): Promise<Result<CureSaid, PlanningError | PortError>>
   rankPlan(input: {
     plan: string
     to: RankTarget
@@ -908,6 +916,32 @@ export const planningRoutes = (
           operationId: 'issue.prio',
           summary: "set an Issue's priority, the owner's: higher runs first within its plan rank",
           'x-cli': { args: ['value'] },
+        },
+      },
+    )
+    .post(
+      '/issues/:id/cures',
+      async ({ params, body, request, status }) => {
+        if (!api) return status(503, unbound)
+        const issue = issueRef(params.id)
+        if (!issue) return status(404, failure(`no Issue ${params.id}`, 'not_found'))
+        const by = callerOf(request) === 'agent' ? 'agent' : collabActorOf(request)
+        const said = await api.cures({ issue, limit: body.limit, by })
+        if (!said.ok) {
+          const out = failureOf(said.error)
+          return out.status === 404 ? status(404, out.body) : status(503, out.body)
+        }
+        const { kind, project, stored } = said.value
+        return status(200, IssueCureAnswer.parse({ issue, limit: kind, project, stored }))
+      },
+      {
+        params: z.object({ id: z.string() }),
+        body: IssueCureBody,
+        response: { 200: IssueCureAnswer, ...errorResponses(400, 404, 422, 503) },
+        detail: {
+          operationId: 'issue.cures',
+          summary: 'say which limit an Issue cures: it goes first by itself while that limit holds',
+          'x-cli': { args: ['limit'] },
         },
       },
     )
