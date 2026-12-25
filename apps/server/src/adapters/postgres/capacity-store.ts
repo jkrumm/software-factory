@@ -489,6 +489,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       const kept = new Set(rows.map((r) => r.id))
       const gone = [...stored.keys()].filter((id) => !kept.has(id))
       if (gone.length > 0) await tx`DELETE FROM factory.capacity_slots WHERE id = ANY(${tx.array(gone, 'TEXT')})`
+      // a hold ends only when its row goes or gets another grant: a renewal closes none
+      let ends = gone.length > 0
       for (const r of rows) {
         const before = stored.get(r.id)
         if (
@@ -496,20 +498,28 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           isDeepStrictEqual(before, { ...r, host: r.host ?? null, window: r.window ?? false, short: r.short ?? false })
         )
           continue
-        if (before) await tx`DELETE FROM factory.capacity_slots WHERE id = ${r.id}`
+        if (before && (before.slot !== r.slot || before.grantedAt?.getTime() !== r.grantedAt?.getTime())) ends = true
         await tx`
           INSERT INTO factory.capacity_slots (id, name, requested_at, seen_at, slot, leased_until, granted_at, run_ms, rss_mib,
              peak_rss_mib, why, cwd, passed_at, passed_by, why_kind, wait_split, host, window_step, short_step)
           VALUES (${r.id}, ${r.name}, ${r.requestedAt}, ${r.seenAt}, ${r.slot}, ${r.leasedUntil}, ${r.grantedAt}, ${r.runMs},
                   ${r.rssMib}, ${r.peakRssMib}, ${r.why}, ${r.cwd}, ${r.passedAt}, ${r.passedBy}, ${r.whyKind},
                   ${JSON.stringify(r.waitSplit)}::text::jsonb, ${r.host}, ${r.window ?? false},
-                  ${r.short ?? false})`
+                  ${r.short ?? false})
+          ON CONFLICT (id) DO UPDATE
+          SET name = EXCLUDED.name, requested_at = EXCLUDED.requested_at, seen_at = EXCLUDED.seen_at,
+            slot = EXCLUDED.slot, leased_until = EXCLUDED.leased_until, granted_at = EXCLUDED.granted_at,
+            run_ms = EXCLUDED.run_ms, rss_mib = EXCLUDED.rss_mib, peak_rss_mib = EXCLUDED.peak_rss_mib,
+            why = EXCLUDED.why, cwd = EXCLUDED.cwd, passed_at = EXCLUDED.passed_at, passed_by = EXCLUDED.passed_by,
+            why_kind = EXCLUDED.why_kind, wait_split = EXCLUDED.wait_split, host = EXCLUDED.host,
+            window_step = EXCLUDED.window_step, short_step = EXCLUDED.short_step`
         if (r.slot === null || r.grantedAt === null || r.leasedUntil === null) continue
         await tx`
           INSERT INTO factory.slot_holds (slot_id, granted_at, name, cwd, host, leased_until)
           VALUES (${r.id}, ${r.grantedAt}, ${r.name}, ${r.cwd}, ${r.host}, ${r.leasedUntil})
           ON CONFLICT (slot_id, granted_at) DO UPDATE SET leased_until = EXCLUDED.leased_until`
       }
+      if (!ends) return
       await tx`
         UPDATE factory.slot_holds h SET released_at = LEAST(${at}::timestamptz, h.leased_until)
         WHERE h.released_at IS NULL AND NOT EXISTS (

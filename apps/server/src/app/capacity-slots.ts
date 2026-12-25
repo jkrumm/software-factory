@@ -101,6 +101,7 @@ import {
   SHORT_STEP_WINDOW_MS,
   shortPlaceFree,
   pacedWithin,
+  seenAgain,
   touchSlots,
   TRIPPED_STEP_MS,
   windowStepOf,
@@ -482,6 +483,34 @@ export async function touchSlot(
     const rows = all.filter((row) => !away(row))
     const holders = rows.filter((row) => row.slot !== null && (row.leasedUntil?.getTime() ?? 0) >= now.getTime())
     const waiting = rows.filter((row) => row.slot === null && row.seenAt.getTime() >= now.getTime() - WAITER_TTL_MS)
+    // The step hosts' pressure, one sample per probe reading. The slot calls are its only writer, so a renewal writes it too.
+    const recordSamples = async (): Promise<void> => {
+      for (const host of hosts) {
+        const name = nameOf(host)
+        const probed = probes.get(name)
+        // production's pressure at each reading, with how many step containers ran: the samples with none are the baseline
+        // a MacBook that does not serve has no reading of its load to sample
+        if (!probed || probed.offer?.serving === false) continue
+        if ((sampledAt.get(host) ?? 0) >= probed.reading.at.getTime()) continue
+        sampledAt.set(host, probed.reading.at.getTime())
+        await capacity.recordRemoteSample({
+          host: name,
+          at: probed.reading.at,
+          memoryPressure: probed.reading.memoryPressure,
+          ioPressure: probed.reading.ioPressure,
+          stepsRunning: probed.steps.length,
+        })
+      }
+    }
+    // A live holder that renews keeps the grant it has, so nothing is decided and no step is sized. One whose lease lapsed
+    // takes the whole pass, which takes its slot back.
+    const mineHere = input.holding === true ? holders.find((row) => row.id === input.id) : undefined
+    if (mineHere !== undefined) {
+      const renewed = seenAgain(mineHere, input, now)
+      await recordSamples()
+      await capacity.saveSlots([...all.filter((row) => row.id !== input.id && alive(row)), renewed], now)
+      return ok({ ...grantView(renewed, runMs), remote: null, ...splitOf(projects, input) })
+    }
     const owner = ownerIn(projects, input.cwd)
     const window =
       input.landing === 'window' &&
@@ -718,22 +747,10 @@ export async function touchSlot(
     }
     const allBenched = eligible && options.length === 0 && benchedOn > 0
     for (const [id, refusal] of refusedAway) if (now.getTime() - refusal.at > REFUSAL_KEPT_MS) refusedAway.delete(id)
+    await recordSamples()
     const lines = new Map<string, PressureBaseline | null>()
     for (const host of hosts) {
       const name = nameOf(host)
-      const probed = probes.get(name)
-      // production's pressure at each reading, with how many step containers ran: the samples with none are the baseline
-      // a MacBook that does not serve has no reading of its load to sample
-      if (probed && probed.offer?.serving !== false && (sampledAt.get(host) ?? 0) < probed.reading.at.getTime()) {
-        sampledAt.set(host, probed.reading.at.getTime())
-        await capacity.recordRemoteSample({
-          host: name,
-          at: probed.reading.at,
-          memoryPressure: probed.reading.memoryPressure,
-          ioPressure: probed.reading.ioPressure,
-          stepsRunning: probed.steps.length,
-        })
-      }
       let baseline = baselines.get(host) ?? null
       if (baseline === null || now.getTime() - baseline.at >= BASELINE_REREAD_MS) {
         baseline = { at: now.getTime(), value: await capacity.pressureBaseline(now, name) }

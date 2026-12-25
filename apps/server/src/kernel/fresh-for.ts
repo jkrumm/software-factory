@@ -20,7 +20,7 @@ export function noteWrite(): void {
  * background run replaces it: a poll never waits for the run that its own age started (2026-12-17: the first poll after each
  * 30 s keep waited 3 to 14 s on the full run and those waiters were the slow answers of the route p95).
  * With `line`, a run waits for its turn there, and a repeat joins the run in flight whatever was written since it began: a
- * pile of one read is what the line is for, and an orchestrator's slot renewal counts as a write every few seconds.
+ * pile of one read is what the line is for.
  * A caller that passes its `AbortSignal` can leave: once the last one has, a waiting run never starts and `signal`, which
  * `read` was given, aborts. A caller without a signal never leaves.
  */

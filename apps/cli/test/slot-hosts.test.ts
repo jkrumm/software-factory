@@ -34,6 +34,10 @@ let server: ReturnType<typeof Bun.serve>
 let away: number
 let refusing: boolean
 let attempts: number
+// the ids that hold a place, as the server would keep them, and how long it takes over a renewal
+let held: Set<string>
+let renewalMs: number
+let renewals: number
 
 const executable = (path: string, script: string) => {
   writeFileSync(path, `#!/bin/sh\n${script}\n`)
@@ -71,6 +75,7 @@ echo factory:step-started >&2
 { printf '%s' "$TARGET \${DOCKER_HOST:-default} $*" | tr '\\n' ' '; echo; } >> "${join(dir, 'runs')}"
 # a step whose child the memory ceiling killed: the cgroup's count lands in the run directory beside its exit code
 if [ -n "$OOM" ]; then for word in "$@"; do case "$word" in *:/factory) echo 1 > "\${word%:/factory}/oom" ;; esac; done; fi
+if [ -n "$NAP" ]; then sleep "$NAP"; fi
 if [ -n "$SAY" ]; then echo "$SAY"; fi
 if [ -n "$WRITES" ]; then for word in "$@"; do case "$word" in *:/factory) echo ./out.txt > "\${word%:/factory}/wrote" ;; esac; done; fi
 case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac`,
@@ -86,13 +91,17 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
   away = 0
   refusing = false
   attempts = 0
+  held = new Set()
+  renewalMs = 0
+  renewals = 0
   hosts = HOSTS
   busy = 0
   learned = false
   server = Bun.serve({
     port: 0,
     async fetch(request) {
-      if (request.method === 'DELETE') return Response.json({ released: true })
+      const place = new URL(request.url).pathname
+      if (request.method === 'DELETE') return Response.json({ released: held.delete(place) })
       if (new URL(request.url).pathname === '/slots/green') return Response.json({ green: null })
       if (new URL(request.url).pathname.endsWith('/start')) {
         starts.push(StepStart.parse(await request.json()))
@@ -110,6 +119,10 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
       }
       const body = SlotBody.parse(await request.json())
       asked.push(body)
+      if (body.holding === true) {
+        renewals++
+        await Bun.sleep(renewalMs)
+      }
       if (body.confirms === true && busy > 0) {
         busy--
         return Response.json({
@@ -125,6 +138,7 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
           remote: null,
         })
       }
+      held.add(place)
       const host = body.remote === true ? hosts.find((name) => !body.notOn?.includes(name)) : undefined
       const grant: RemoteGrant | null =
         host === undefined
@@ -291,6 +305,29 @@ describe('factory slot run with two step hosts', () => {
     expect(runs()).toHaveLength(1)
     expect(asked.at(-1)?.confirms).toBeUndefined()
     expect(asked.at(-1)?.remote).toBeUndefined()
+  })
+
+  test("a renewal answered after the run's end leaves no holder", async () => {
+    renewalMs = 1_500
+    const run = await slotRun({ alpha: 0, beta: 0 }, [], '', '', { NAP: '1.5', FACTORY_SLOT_RENEW_MS: '1000' })
+    expect(run.exitCode).toBe(0)
+    expect(renewals).toBeGreaterThan(0)
+    await Bun.sleep(renewalMs)
+    expect([...held]).toEqual([])
+  })
+
+  test('a red whose wait for the mini runs out is named in the last line, and the exit stays 75', async () => {
+    busy = 1
+    const run = await slotRun({ alpha: 1, beta: 1 }, [], '', '', {
+      ...FAST,
+      FACTORY_SLOT_WAIT_MS: '0',
+      SAY: 'error: the layout moved',
+    })
+    expect(run.exitCode).toBe(75)
+    expect(run.stderr).toContain('not running')
+    const last = run.stderr.trim().split('\n').at(-1)
+    expect(last).toContain('was red (error: the layout moved) on alpha')
+    expect(last).toContain('exit 75')
   })
 
   test('--confirm asks for the mini, not for another host', async () => {

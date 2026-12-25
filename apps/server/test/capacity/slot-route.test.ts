@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createApp } from '../../src/api/app.ts'
 import type { CapacityApi } from '../../src/api/capacity.ts'
+import { sharedRun } from '../../src/kernel/fresh-for.ts'
 import { ok } from '../../src/kernel/result.ts'
 
 const OWNER = 'owner-token-0123456789'
@@ -29,5 +30,25 @@ describe('PUT /slots/:id', () => {
     )
     expect(response.status).toBe(200)
     expect(asked[0]?.landing).toBe('window')
+  })
+
+  test("the owner's slot call leaves a kept answer standing, his other writes end it", async () => {
+    const app = createApp({ tokens: { owner: OWNER }, health: { read: () => Promise.reject(new Error('unused')) } })
+    let runs = 0
+    const read = sharedRun(async (_key: string) => ++runs, { keepMs: 60_000 })
+    const call = async (method: string, path: string) => {
+      await app.handle(
+        new Request(`http://localhost${path}`, { method, headers: { authorization: `Bearer ${OWNER}` } }),
+      )
+      // the answered write is noted after the answer is handed back
+      await Bun.sleep(10)
+    }
+    expect(await read('needs')).toBe(1)
+    await call('PUT', '/slots/a')
+    await call('DELETE', '/slots/a')
+    await call('POST', '/slots/a/cost')
+    expect(await read('needs')).toBe(1)
+    await call('POST', '/v1/issues/1/note')
+    expect(await read('needs')).toBe(2)
   })
 })
