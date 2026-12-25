@@ -1790,7 +1790,13 @@ describe('the minutes ships lost', () => {
     const issue = `issue_${1900 + filed.length}`
     filed.push({ title: body.title, text: body.text, repo: body.repo ?? '' })
     await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${issue}, ${body.repo ?? ''}, 'queued', 1)`
-    return ok({ outcome: 'filed' as const, detail: 'filed' as never, issue: issue as never, signal: null as never, reason: null })
+    return ok({
+      outcome: 'filed' as const,
+      detail: 'filed' as never,
+      issue: issue as never,
+      signal: null as never,
+      reason: null,
+    })
   }
   const deps = () => ({
     uow,

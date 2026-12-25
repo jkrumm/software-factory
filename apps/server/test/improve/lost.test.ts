@@ -38,21 +38,29 @@ const spans: LostSpan[] = [
   span('merge_line', '12:03:15', '12:04:00'),
 ]
 const theCase = facts({
-  runs: [run('11:20:00', '11:28:00', true), run('11:39:36', '11:46:19', true), run('11:51:00', '11:59:00', false, 'def')],
+  runs: [
+    run('11:20:00', '11:28:00', true),
+    run('11:39:36', '11:46:19', true),
+    run('11:51:00', '11:59:00', false, 'def'),
+  ],
   greens: [t('11:59:00')],
   exhausted: [{ from: t('11:55:00'), to: t('12:03:00') }],
 })
 
 describe('lostOf', () => {
   test('a known red, the same red again and a green nobody read', () => {
-    expect(lostSeconds(lostOf(spans, theCase))).toEqual({ known_red: 11 * 60 + 36, same_red: 6 * 60 + 43, no_answer: 255 })
+    expect(lostSeconds(lostOf(spans, theCase))).toEqual({
+      known_red: 11 * 60 + 36,
+      same_red: 6 * 60 + 43,
+      no_answer: 255,
+    })
   })
 
   test('a clean ship loses nothing', () => {
     const clean = facts({ runs: [run('11:20:00', '11:28:00', false)], greens: [t('11:28:00')] })
-    expect(lostOf([span('agent', '11:00:00', '12:00:00'), span('merge_window', '11:30:00', '11:40:00')], clean)).toEqual(
-      [],
-    )
+    expect(
+      lostOf([span('agent', '11:00:00', '12:00:00'), span('merge_window', '11:30:00', '11:40:00')], clean),
+    ).toEqual([])
   })
 
   test('two causes that claim a stretch count it once', () => {

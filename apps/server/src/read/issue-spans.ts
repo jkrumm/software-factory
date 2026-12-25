@@ -1,6 +1,13 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { LOST_CAUSES, SPAN_KINDS, type IssueSpans, type LostCause, type Span, type SpanKind } from '@software-factory/contract'
+import {
+  LOST_CAUSES,
+  SPAN_KINDS,
+  type IssueSpans,
+  type LostCause,
+  type Span,
+  type SpanKind,
+} from '@software-factory/contract'
 import { CAUSE_WORDS, lostOf, lostSentence, splitOf, type LostFacts, type LostRun } from '../domains/improve/lost.ts'
 import type { MergeStanding } from '../domains/improve/ports.ts'
 import { CI_LEDGER_KEEP_DAYS } from '../kernel/ci-retention.ts'

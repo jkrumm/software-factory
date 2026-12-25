@@ -76,10 +76,7 @@ const subtract = (a: readonly Range[], taken: readonly Range[]): Range[] =>
     (left, [f, t]) =>
       left.flatMap(([from, to]): Range[] => {
         if (t <= from || f >= to) return [[from, to]]
-        return [
-          ...(f > from ? ([[from, f]] as Range[]) : []),
-          ...(t < to ? ([[t, to]] as Range[]) : []),
-        ]
+        return [...(f > from ? ([[from, f]] as Range[]) : []), ...(t < to ? ([[t, to]] as Range[]) : [])]
       }),
     a,
   ) as Range[]
@@ -195,7 +192,7 @@ export function lostSeconds(stretches: readonly Stretch[]): Partial<Record<LostC
   return out
 }
 
-export const minutesAndSeconds = (seconds: number): string =>
+const minutesAndSeconds = (seconds: number): string =>
   `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`
 
 /** The sentence for the largest cause; null where nothing was lost. */

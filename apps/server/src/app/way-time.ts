@@ -32,9 +32,7 @@ export async function recordWayTimes({ uow, sql, clock }: WayTimeDeps): Promise<
       return null
     })
     if (!spans) continue
-    const lost = lostSeconds(
-      spans.lost.map((s) => ({ from: new Date(s.from), to: new Date(s.to), cause: s.cause })),
-    )
+    const lost = lostSeconds(spans.lost.map((s) => ({ from: new Date(s.from), to: new Date(s.to), cause: s.cause })))
     const stored = await uow.run(async ({ loops }) =>
       ok(await loops.recordWayTime({ issue, project, closedAt, seconds: spans.split, lost })),
     )
