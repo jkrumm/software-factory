@@ -558,8 +558,8 @@ was left. A day outside the band is a finding to report, not a reason to tune th
 `{checkedAt, offers: [{id, kind: reset|price, from, to, accounts: <count>|all, note, source}]}`. A file that does not read
 is no offers and a line on stderr of `status`. `status --json` adds `offers`, those that run now, absent when the history was
 not read; a reset names `used` (accounts whose ledger has an early reset inside its time) and `maybe_used` (that reset also
-falls inside another reset offer's time). A reset that drops the weekly figure by less than the ledger reads as a reset (a
-model reset may) does not show. The factory's hygiene probe `offers` files a finding when `checkedAt` is older than seven days,
+falls inside another full reset offer's time, or the offer is a reset of one model's usage, which the ledger cannot tell
+apart). The factory's hygiene probe `offers` files a finding when `checkedAt` is older than seven days,
 and the server raises one Errand per account for an unused reset that ends within 24 hours on an account over 60 % of its week,
 between 08:00 and 22:00 host time (`apps/server/src/app/reset-errands.ts`).
 

@@ -97,7 +97,7 @@ describe('GET /v1/accounts, the offers', () => {
     mkdirSync(history, { recursive: true })
     writeFileSync(ledgerPath(history), `${JSON.stringify({ ...reset, modes: [], rule: null, closed_hours: 0 })}\n`)
     const body = AccountsView.parse(await (await call('GET', '/v1/accounts', READER)).json())
-    expect(body.offers).toMatchObject([{ id: 'fable-5-2-launch-reset', kind: 'reset', used: ['b'], maybe_used: [] }])
+    expect(body.offers).toMatchObject([{ id: 'fable-5-2-launch-reset', kind: 'reset', used: [], maybe_used: ['b'] }])
   })
 })
 

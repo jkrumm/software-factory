@@ -70,6 +70,15 @@ describe('the offers that run', () => {
     ])
   })
 
+  test("a model's reset is only ever maybe used, and leaves a full reset of the same time certain", () => {
+    const offers = list({ ...entry, id: 'model', model: 'Fable' }, { ...entry, id: 'full' })
+    const resets = { a: [early('2026-12-01T10:00:00Z')] }
+    expect(offerStatus(offers, resets, NOW)).toMatchObject([
+      { id: 'model', used: [], maybe_used: ['a'] },
+      { id: 'full', used: ['a'], maybe_used: [] },
+    ])
+  })
+
   test('a price offer names no account', () => {
     const offers = list({ ...entry, kind: 'price' })
     expect(offerStatus(offers, { a: [early('2026-12-01T10:00:00Z')] }, NOW)).toMatchObject([

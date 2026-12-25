@@ -26,7 +26,7 @@
       "to": "2027-03-09T08:00:00Z",
       "accounts": "all",
       "model": "Fable",
-      "note": "One to three Fable resets per account by how long it has paid; unused ones lapse on March 8 at 11:59pm PT. A Fable reset may not show in the ledger: it need not drop the weekly figure by half.",
+      "note": "One to three Fable resets per account by how long it has paid; unused ones lapse on March 8 at 11:59pm PT. The ledger cannot tell a Fable reset apart.",
       "source": "https://support.claude.com/en/articles/17506494, read 2026-12-25"
     }
   ]
