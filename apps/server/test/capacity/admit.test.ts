@@ -748,7 +748,7 @@ describe('lending a place while nobody else could start', () => {
 
   test('off by default: nobody is let in beyond leads', async () => {
     const [one, two] = await queued('app', 4)
-    expect([...(await look()), ...(await look()), ...(await look())]).toEqual([one, two] as string[])
+    expect([...(await look()), ...(await look()), ...(await look())]).toEqual([one, two] as never)
   })
 
   test('on: one a look and two a project, a fix still finds its place, and the stretch ends with the last lent claim', async () => {
