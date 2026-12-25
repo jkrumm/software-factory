@@ -334,7 +334,12 @@ export function composeLoops(ctx: LoopContext) {
         uses: checkpoints,
       })
       // an Errand this pass let through to the owner has its dialog pushed now: the desk pass is due for a command never pushed
-      const open = await uow.run(async ({ errands: store }) => ok(await store.openErrands(500)))
+      // a resting one is pushed by no desk pass, so it makes none due
+      const open = await checkpointDeps.uow.run(async ({ errands: store, later }) => {
+        const now = ctx.clock.now()
+        const resting = await restingIds({ later, errands: store }, now)
+        return ok((await store.openErrands(500)).filter((errand) => !resting.has(errand.id)))
+      })
       if (open.ok && hasUnpushed(open.value, ctx.clock.now())) deskOnReturn()
       return resets.ok ? looked : err(resets.error)
     }),

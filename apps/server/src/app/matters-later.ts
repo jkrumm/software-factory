@@ -3,7 +3,7 @@ import type { IssueId } from '../kernel/ids.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import type { ErrandRecord } from '../domains/errands/ports.ts'
 import { type IssueWriteError, type WriteDeps } from './issues.ts'
-import { noteIssue } from './issue-owner.ts'
+import { noteIssue, took } from './issue-owner.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
@@ -159,7 +159,8 @@ export async function matterLater(
       call: `later-${matter.ids[0]}-${stored.value.getTime()}-${until?.getTime() ?? sign}`,
     })
     if (!noted.ok) return noted
-    told.push(issueId)
+    // a closed Issue refuses the note: nobody there heard it
+    if (took(noted.value.noted)) told.push(issueId)
   }
   return ok({ ids: matter.ids, until, sign, notice: noticeOf(matter, until, now), told })
 }
