@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { TestCluster } from '@software-factory/tests/pg'
-import { teamLoop, type TeamLoopDeps, teamWakePass } from '../../src/app/loops/team.ts'
+import { returnWakePass, teamLoop, type TeamLoopDeps, teamWakePass } from '../../src/app/loops/team.ts'
+import { registerVisit, type VisitMarker, type VisitStore } from '../../src/app/visit.ts'
 import type { AccountReading } from '../../src/domains/capacity/accounts.ts'
 import type { ReachedErrand } from '../../src/domains/improve/errand-repeats.ts'
 import type { FiledIssue } from '../../src/domains/team/queue-manager-wakes.ts'
@@ -70,6 +71,8 @@ function world() {
     room: true,
     /** leads running against a lead aim of 4 */
     leads: 1,
+    /** what is open with the owner */
+    matters: 0,
   }
   const deps: TeamLoopDeps = {
     uow: {
@@ -91,6 +94,7 @@ function world() {
     filedSince: async (since) => facts.filed.filter((issue) => issue.at > since),
     lastReadyAt: async (now) => (facts.lastReady === 'now' ? now : facts.lastReady),
     staleWaits: async () => facts.stale,
+    openMatters: async () => facts.matters,
   }
   const wakes = () =>
     store.rows.flatMap((event) =>
@@ -416,6 +420,53 @@ describe('the sweep', () => {
     w.facts.stale = [{ issue: 'issue_9', hours: 80 }]
     const out = await teamWakePass(w.deps, false)
     expect(out).toEqual({ ok: true, value: { swept: false, woke: 0 } })
+  })
+})
+
+describe('the looks at what is open with him', () => {
+  test('one wake a morning from 06:30, and none with nothing open', async () => {
+    const w = world()
+    await w.run(24 * HOUR)
+    expect(w.wakes()).toEqual([])
+    w.facts.matters = 8
+    w.clock.set(local(8, 6, 29))
+    await w.run(MINUTE)
+    expect(w.wakes()).toEqual([])
+    await w.run(3 * HOUR)
+    expect(w.wakes()).toEqual([{ wake: 'matters:2026-12-08', reason: 'the morning look: 8 matters open' }])
+    // past the window a late matter waits for the next morning
+    w.clock.set(local(9, 14))
+    await w.run(HOUR)
+    expect(w.wakes()).toHaveLength(1)
+  })
+
+  test('his return after five hours wakes once a day, after three not at all', async () => {
+    const w = world()
+    w.facts.matters = 2
+    let marker: VisitMarker | null = null
+    const visits: VisitStore = {
+      marker: async () => marker,
+      save: async (next) => {
+        marker = next
+      },
+    }
+    const uow = {
+      run: async (work: (stores: { visits: VisitStore }) => unknown) => work({ visits }),
+      inTransaction: () => false,
+    } as unknown as Parameters<typeof registerVisit>[0]
+    const comeBack = async (at: Date) => {
+      w.clock.set(at)
+      const visit = await registerVisit(uow, at)
+      if (visit.ok && visit.value.longAway) await returnWakePass(w.deps)
+    }
+    await comeBack(local(8, 10))
+    await comeBack(local(8, 13))
+    expect(w.wakes()).toEqual([])
+    await comeBack(local(8, 18))
+    await comeBack(local(8, 23))
+    expect(w.wakes()).toEqual([
+      { wake: 'matters:2026-12-08:back', reason: 'the owner is back after four hours or more; 2 matters open' },
+    ])
   })
 })
 

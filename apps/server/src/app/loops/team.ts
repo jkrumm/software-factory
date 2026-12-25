@@ -8,7 +8,10 @@ import {
   ERRAND_AGAIN_MS,
   eventWakes,
   type FiledIssue,
+  isMorningLook,
+  mattersWakes,
   QUEUE_MANAGER,
+  type WakeCandidate,
   sweepWakes,
 } from '../../domains/team/queue-manager-wakes.ts'
 import type { Clock } from '../../kernel/clock.ts'
@@ -32,6 +35,8 @@ export interface TeamLoopDeps {
   lastReadyAt(now: Date): Promise<Date | null>
   /** the entries of `read stale-waits`, with the queue reasons so that holds count */
   staleWaits(now: Date): Promise<{ issue: string; hours: number }[]>
+  /** what is open with the owner (`read/needs.ts` `countYours`) */
+  openMatters(): Promise<number>
 }
 
 export interface TeamPass {
@@ -56,10 +61,11 @@ export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<
   // the friction loop's grouping, over the Errands of 48 hours: a group is a need that came back within them
   const repeats = errandGroups(raisedLately, now, groupKeyOf).map((group) => group.errands)
   const filed = await deps.filedSince(new Date(now.getTime() - BURST_MS))
+  const morning = isMorningLook(now) ? mattersWakes({ now, open: await deps.openMatters(), back: false }) : []
   const swept = sweep ? { stale: await deps.staleWaits(now), lastReadyAt: await deps.lastReadyAt(now) } : null
   return deps.uow.run(async ({ team, capacity }) => {
     const events = await team.events()
-    const candidates = eventWakes({ events, repeats, episodeGapMs: EPISODE_GAP_MS, filed, now })
+    const candidates = [...eventWakes({ events, repeats, episodeGapMs: EPISODE_GAP_MS, filed, now }), ...morning]
     if (swept) {
       const accountHasRoom = (await capacity.latestReadings()).some((reading) => hasRoom(reading, now))
       const aim = await capacity.leadAim()
@@ -67,19 +73,36 @@ export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<
       const hostHasRoom = aim === null || (await capacity.claims()).length < aim.target
       candidates.push(...sweepWakes({ ...swept, accountHasRoom, hostHasRoom, now }))
     }
-    let woke = 0
-    for (const candidate of candidates) {
-      const outcome = await queueWake(team, {
-        ...candidate,
-        member: QUEUE_MANAGER,
-        now,
-        cap: deps.wakesPerDay,
-        ownerTyping: false,
-      })
-      if (outcome !== 'duplicate' && outcome !== 'refused') woke += 1
-    }
-    return ok({ swept: swept !== null, woke })
+    return ok({ swept: swept !== null, woke: await queueAll(team, deps, candidates, now) })
   })
+}
+
+async function queueAll(
+  team: TeamStore,
+  deps: Pick<TeamLoopDeps, 'wakesPerDay'>,
+  candidates: readonly WakeCandidate[],
+  now: Date,
+): Promise<number> {
+  let woke = 0
+  for (const candidate of candidates) {
+    const outcome = await queueWake(team, {
+      ...candidate,
+      member: QUEUE_MANAGER,
+      now,
+      cap: deps.wakesPerDay,
+      ownerTyping: false,
+    })
+    if (outcome !== 'duplicate' && outcome !== 'refused') woke += 1
+  }
+  return woke
+}
+
+/** The owner is back after a long absence (`app/visit.ts`): the second look, at once and not at the loop's next tick. */
+export async function returnWakePass(deps: TeamLoopDeps): Promise<Result<number, PortError>> {
+  await deps.checkBudget(QUEUE_MANAGER)
+  const now = deps.clock.now()
+  const open = await deps.openMatters()
+  return deps.uow.run(async ({ team }) => ok(await queueAll(team, deps, mattersWakes({ now, open, back: true }), now)))
 }
 
 /** The Queue Manager's wake check: events within a minute (the shift loop's beat included), the sweep every `SWEEP_MS`. */

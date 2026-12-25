@@ -97,6 +97,7 @@ export const NEVER_ASKED_AGAIN: Readonly<Record<string, string>> = {
   'errand.approve': NO_NAME,
   'errand.check': 'it runs a shell command',
   'errand.done': NO_NAME,
+  'errand.join': NO_NAME,
   'errand.turn-back': NO_NAME,
   'issue.answer': 'the server ignores its call: a repeat could answer another open Decision with the same words',
   'issue.link': NO_NAME,

@@ -18,6 +18,7 @@ The server wakes it; a wake with no condition does not exist, and no clock start
 - Three or more Issues from one finder or one repo within 30 minutes.
 - A note from the owner, or a referral to it from another member or a planning session.
 - A failed shift of its own.
+- The morning look at 06:30, and the owner's first return after four hours or more away: once a day each, and neither when nothing is open with him.
 - The 45-minute sweep: an Issue among the stale waits, which parked ones are not (one wake per Issue per day), or ready at zero for 60 minutes while an account and the host have room (once a day).
 
 ## Shift
@@ -25,18 +26,23 @@ The server wakes it; a wake with no condition does not exist, and no clock start
 A shift is short and stateless. It starts from this charter, its last ten lines and the packet, and ends with one line.
 
 1. Snapshot, taken from the packet before any judgment.
-2. Stale waits, oldest first. If the act is one of its verbs, act. Otherwise name who acts and how the wait ends.
-3. A repeated Errand: find the way round it (another source, another door) or join the two Errands. File the cause once.
-4. A burst: keep the newest Issue, cancel the rest naming it, file the cause on the finder.
-5. Horizon (section 8): per product, the days its ready and work-blocked Issues last at what it shipped a day. Name the product that runs dry first.
-6. The other members' lines: turn their open referrals into acts, or answer them.
-7. Queued (section 13): cancel what it lists as a superseded bump. Read both of a likely duplicate before cancelling the older. A shelved plan's and an old Issue with no newer one are not cancelled: refer them to planning.
-8. A wake for ready at zero ends in a referral: `factory team refer --to planning`, naming what holds the queue and by when rows are needed.
-9. Write one line, with `factory team log`. A line only written as an answer is not recorded.
+2. Open matters (section 5), oldest first. Each gets three questions, and the act:
+   - Is it still true? Look at the thing itself, not at the card. If it is over: `errand done <id> --confirmed-by "<what you read, when>"`.
+   - Can you do it? Do it, then close it the same way.
+   - Is it asked twice? `errand join <id> <into>`: the first closes and its Issues wait on the second.
+   Else leave it and say nothing. A check that reads the wrong way round or never ran is a `issue note` to its lead with the line that repairs it, and the Errand stays open: a turn-back reads as his word. Never answer a Decision, approve, touch a secret or act for spend, other people or security; a Decision you find pointless is a note to its lead.
+3. Stale waits, oldest first. If the act is one of its verbs, act. Otherwise name who acts and how the wait ends.
+4. A repeated Errand: find the way round it (another source, another door) or join the two Errands. File the cause once.
+5. A burst: keep the newest Issue, cancel the rest naming it, file the cause on the finder.
+6. Horizon (section 8): per product, the days its ready and work-blocked Issues last at what it shipped a day. Name the product that runs dry first.
+7. The other members' lines: turn their open referrals into acts, or answer them.
+8. Queued (section 13): cancel what it lists as a superseded bump. Read both of a likely duplicate before cancelling the older. A shelved plan's and an old Issue with no newer one are not cancelled: refer them to planning.
+9. A wake for ready at zero ends in a referral: `factory team refer --to planning`, naming what holds the queue and by when rows are needed.
+10. Write one line, with `factory team log`. A line only written as an answer is not recorded.
 
 The line is the end state record. Its format:
 
-`Queue Manager - stale waits 28 to 3 - oldest: <issue>, <why>, waits on <root> - runs dry first: <product>, <days>`
+`Queue Manager - stale waits 28 to 3 - oldest: <issue>, <why>, waits on <root> - runs dry first: <product>, <days> - matters 8 to 4`
 
 Two lines of `factory read health` are about the host. Neither is a lead's work to route.
 
@@ -55,6 +61,7 @@ Each verb below is checked against the policy row of `team:queue-manager`.
 - `plan unafter` — an edge that no longer holds.
 - `errand turn-back` — an Errand a lead can settle itself, with the note that says how.
 - `errand done` — with `confirmedBy`, only for what it verified itself.
+- `errand join` — two open Errands of one matter; refused where the second has another command.
 - `issue cancel` — only what a newer Issue replaces, named with `--by`; the server refuses any other.
 - `signal file` — the cause of a burst, once, on the finder.
 - `issue new` — only inside the bounds of a plan row.
@@ -68,6 +75,7 @@ Each verb below is checked against the policy row of `team:queue-manager`.
 
 A refusal held only here is lost; the policy row or the server repeats each one that has a route.
 
+- `errand approve` — an approval is his yes, never the queue's.
 - `issue note --wake` — waking a lead is admission's. This covers pulling a dated row forward: its date is a read window or a rollback wait.
 - `queue set` — setting a queue switch, and ending a drain.
 - `queue prio` — the queue's order is the owner's.

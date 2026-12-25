@@ -3,6 +3,8 @@ prio: 62
 seat: { role: lead, moveUp: true }
 after:
   - sg-thing-id
+issue: 11521
+outcome: done
 facts:
   why: |-
     "there's like so many, many stuff open, also open errands and so on that we could have probably resolved on our own." On 25 December eight cards were four matters, three of them about a battery that read 100 %.

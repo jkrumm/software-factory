@@ -1,5 +1,4 @@
 import type { HorizonModel, MachineEntry, NeedItem, SinceModel, StaleWaitsModel } from '@software-factory/contract'
-import { YOURS_KINDS } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { readChain } from './chain.ts'
@@ -9,6 +8,7 @@ import { type LaterPlanFacts, namedLater, readLaterPlans } from './later-plans.t
 import { readMachines, type StepHostReading } from './machines.ts'
 import { needsModel, readNeeds } from './needs.ts'
 import { chainSection, staleSection } from './packet-chain.ts'
+import { mattersSection } from './packet-matters.ts'
 import type { PacketSection } from './packet.ts'
 import { type PulseHost, type PulseReading, readPulse, type SlotsReading } from './pulse.ts'
 import type { SeatTable } from './seats.ts'
@@ -39,7 +39,7 @@ const CAPS = [
   ['Since your last shift', 700],
   ['Flow now', 600],
   ['Stale holds and waits', 600],
-  ["The owner's list", 700],
+  ['Open matters, the oldest first', 1_600],
   ['Repeated Errands (raised twice or more in 48 hours)', 300],
   ['Blocked chain', 1_000],
   ['Horizon', 400],
@@ -168,15 +168,6 @@ function needLine(item: NeedItem, repos: Repos): string {
   return `${parts}, ${facts.join('; ')}${words ? `: ${oneLine(item.title)}` : ''}`
 }
 
-function ownerSection(items: readonly NeedItem[], repos: Repos): string[] {
-  const yours = items.filter((item) => (YOURS_KINDS as readonly string[]).includes(item.kind))
-  const rest = items.filter((item) => !yours.includes(item))
-  return [
-    `- ${yours.length} wait on the owner, ${rest.length} in intake`,
-    ...[...yours, ...rest].map((item) => needLine(item, repos)),
-  ]
-}
-
 const ErrandRow = z.object({
   id: z.string(),
   summary: z.string(),
@@ -294,7 +285,7 @@ export async function readQueueManagerPacket(
     sinceSection(since, repos),
     flowSection(pulse, input.staleWaits),
     staleSection(input.staleWaits),
-    ownerSection(needs.items, repos),
+    await mattersSection(sql, needs.items, repos, (item) => needLine(item, repos)),
     await repeatedErrands(sql, now, repos, input.groupKeyOf),
     chainSection(chain, now),
     horizonSection(horizon.model, later),

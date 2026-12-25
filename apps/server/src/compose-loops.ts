@@ -79,7 +79,7 @@ import { LETTER_LOOP, type LetterDeps, letterLoop } from './app/loops/letter.ts'
 import { readCommentAsks } from './read/comment-asks.ts'
 import { readQueuePauses } from './read/letter.ts'
 import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
-import { TEAM_LOOP, teamLoop } from './app/loops/team.ts'
+import { returnWakePass, TEAM_LOOP, type TeamLoopDeps, teamLoop } from './app/loops/team.ts'
 import { gitBlobText } from './adapters/planning/git-projects.ts'
 import { TELEMETRY_REVIEW_LOOP, telemetryReviewLoop } from './app/loops/telemetry-review.ts'
 import {
@@ -115,6 +115,7 @@ import { WORKFLOWS } from './kernel/workflows.ts'
 import { alreadyOwned } from './read/lines.ts'
 import { readReachedErrands } from './read/errand-repeats.ts'
 import type { QueueReasons } from './read/flow.ts'
+import { countYours } from './read/needs.ts'
 import { readStaleWaits } from './read/stale-waits.ts'
 import { readFiledSince, readLastReadyAt } from './read/team-wake-facts.ts'
 import { readFriction, readFrictionRefusalNewest } from './read/friction.ts'
@@ -582,23 +583,29 @@ export function composeLoops(ctx: LoopContext) {
     }),
   ]
 
-  // The team is off until `FACTORY_TEAM` names a member: no loop, so no wake and no tab. The wake check is the Queue Manager's.
-  function teamSpecs(): LoopSpec[] {
-    const { members, wakesPerDay, checkBudget, queueReasons } = ctx.team
-    if (members.length === 0) return []
-    const shifts = shiftsLoop(wiring(SHIFTS_LOOP), { members, pass: (member) => leads.team.pass(member) })
-    if (!members.includes('queue-manager')) return [shifts]
-    const wakeCheck = teamLoop(wiring(TEAM_LOOP), {
+  // a function: `teamSpecs` is called above, before a `const` here would exist
+  function teamWakeDeps(): TeamLoopDeps {
+    return {
       uow,
       clock: ctx.clock,
-      wakesPerDay,
-      checkBudget,
+      wakesPerDay: ctx.team.wakesPerDay,
+      checkBudget: ctx.team.checkBudget,
       errands: (now) => readReachedErrands(sql, { now, days: ERRAND_REPEAT_DAYS }),
       filedSince: (since) => readFiledSince(sql, since),
       lastReadyAt: (now) => readLastReadyAt(sql, now),
       staleWaits: async (now) =>
-        (await readStaleWaits(sql, { now, queue: await queueReasons(), redact: false })).entries,
-    })
+        (await readStaleWaits(sql, { now, queue: await ctx.team.queueReasons(), redact: false })).entries,
+      openMatters: () => countYours(sql),
+    }
+  }
+
+  // The team is off until `FACTORY_TEAM` names a member: no loop, so no wake and no tab. The wake check is the Queue Manager's.
+  function teamSpecs(): LoopSpec[] {
+    const { members } = ctx.team
+    if (members.length === 0) return []
+    const shifts = shiftsLoop(wiring(SHIFTS_LOOP), { members, pass: (member) => leads.team.pass(member) })
+    if (!members.includes('queue-manager')) return [shifts]
+    const wakeCheck = teamLoop(wiring(TEAM_LOOP), teamWakeDeps())
     return [wakeCheck, shifts]
   }
 
@@ -647,5 +654,12 @@ export function composeLoops(ctx: LoopContext) {
       said('throughput-rollout', [error instanceof Error ? error.message : String(error)])
     }
   }
-  return { runner, pushDesk, deskOnReturn, hostTop: () => hostSamples.top(), reviewRollout }
+  const teamOnReturn = () => {
+    if (!ctx.team.members.includes('queue-manager')) return
+    void returnWakePass(teamWakeDeps()).then(
+      (woke) => said('team-return', woke.ok ? [] : [woke.error.detail]),
+      (error: unknown) => said('team-return', [error instanceof Error ? error.message : String(error)]),
+    )
+  }
+  return { runner, pushDesk, deskOnReturn, teamOnReturn, hostTop: () => hostSamples.top(), reviewRollout }
 }

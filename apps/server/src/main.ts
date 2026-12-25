@@ -667,7 +667,7 @@ async function serve(booted: Booted): Promise<void> {
     log: (message) => reportLine('error', message, 'threads.off'),
   })
   await conversations.check()
-  const { runner, pushDesk, deskOnReturn, hostTop, reviewRollout } = composeLoops({
+  const { runner, pushDesk, deskOnReturn, teamOnReturn, hostTop, reviewRollout } = composeLoops({
     marks: send,
     team: {
       members: settings.team,
@@ -934,6 +934,7 @@ async function serve(booted: Booted): Promise<void> {
       capacityConstants,
       visits: uow,
       onReturn: deskOnReturn,
+      onLongReturn: teamOnReturn,
       longWaitMs: needsSettings.longWaitMs,
       timed: leadSettings.timed,
       host: { version: settings.version, startedAt, top: hostTop },

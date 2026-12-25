@@ -241,6 +241,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/unlink', COLLAB),
   rule('POST', '/issues/:id/supersede', COLLAB),
   rule('POST', '/v1/errands/:id/turn-back', byConsole(COLLAB)),
+  // two Errands of one matter become one: the Queue Manager's and the orchestrator's (`app/errand-join.ts`)
+  rule('POST', '/v1/errands/:id/join', TEAM),
   // the record of what was turned on the machine: a lead writes it too, Hermes does not
   rule('POST', '/v1/changes', CHANGE_WRITERS),
   // `queue next` stores a place in the order: it starts nothing, changes no Issue and one call takes it back

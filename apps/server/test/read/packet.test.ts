@@ -267,6 +267,20 @@ describe('the Queue Manager packet of a busy day', () => {
     expect(text).not.toMatch(/- no plan:.*orb/)
   })
 
+  test('lists two open matters of one thing, the oldest first, each naming the other', async () => {
+    await db.sql`INSERT INTO factory.errands (id, key, source, summary, raised_at, reached_owner_at, thing, command)
+      VALUES ('errand_900', 'ek900', 'ask-human', 'battery one', ${ago(500)}, ${ago(500)}, 'device:switch', 'true'),
+             ('errand_901', 'ek901', 'ask-human', 'battery two', ${ago(400)}, ${ago(400)}, 'device:switch', NULL)`
+    const { text } = await build()
+    await db.sql`DELETE FROM factory.errands WHERE id IN ('errand_900', 'errand_901')`
+    const first = text.indexOf('- errand errand_900')
+    expect(first).toBeGreaterThan(-1)
+    expect(text.indexOf('- errand errand_901')).toBeGreaterThan(first)
+    expect(text).toContain('same thing as errand_901')
+    expect(text).toContain('same thing as errand_900')
+    expect(text).toMatch(/- \d+ open matters, \d+ in intake/)
+  })
+
   test('counts a need raised again as a join', async () => {
     expect((await build()).text).toMatch(/- x2 since 12-06 14:00, 1 open, app: errand_31: Title 31/)
   })

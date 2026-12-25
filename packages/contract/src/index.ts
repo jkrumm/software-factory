@@ -187,6 +187,7 @@ export {
   ErrandCheckReply,
   ErrandDoneBody,
   ErrandTurnBackBody,
+  ErrandJoinBody,
   ErrandList,
   ErrandReply,
   ErrandNeededAnswer,

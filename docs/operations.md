@@ -172,7 +172,7 @@ and no OpenAPI route.
     `artifact retire`, `artifact revise`, `artifact submit`, `artifact verdict`,
     `capacity refresh`, `decision answer`, `decision take-default`,
     `desk push`, `door report`, `door route-remove`, `door route-set`, `errand approve`,
-    `errand done`, `errand turn-back`, `issue link`, `issue unlink`, `plan after`, `plan pass`, `plan replan`, `plan settle`,
+    `errand done`, `errand join`, `errand turn-back`, `issue link`, `issue unlink`, `plan after`, `plan pass`, `plan replan`, `plan settle`,
     `plan unafter`, `project sync`, `queue prio`, `queue quiet`, `queue set`, `signal dismiss`,
     `signal file`, `signal promote`, `team log`, `team note`, `team pause`, `team resume`.
 
@@ -875,6 +875,8 @@ there with the script; its failure message says what to do.
 The team's first member (charter `team/queue-manager.md`). It runs only while `FACTORY_TEAM` in `~/.config/factory/env` names `queue-manager` (comma-separated
 for more members); `make deploy` restarts the server when that file changed. Its tab starts on its first wake, never before.
 
+- **The looks at the open matters:** a wake at 06:30 (`matters:<day>`, still taken until 09:00) and one at the owner's first return after four
+  hours or more away (`matters:<day>:back`, from the Console's visit mark), neither when nothing is open. Its closing line says the count before and after.
 - **Read the tab:** it is `Queue Manager` in the factory's space of the Herdr app; `hc ls` names the terminal `team-queue-manager`, and `hc attach <address>` with that row's address opens it.
 - **Wake it:** `factory team note --text "..."` as the owner. A wake is picked up within a minute; a killed or closed tab is started fresh by the next wake.
 - **Stop it:** `factory team pause --member queue-manager --reason "..."`, or `factory team pause --all --reason "..."` for the whole team. The member's token is refused at once and the running shift is

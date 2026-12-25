@@ -1,4 +1,5 @@
 import type { CheckpointResult } from './checkpoints.ts'
+import { joinErrands } from './errand-join.ts'
 import {
   annotateArtifact,
   deleteAnnotation,
@@ -52,6 +53,7 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps) {
     raiseErrand: (input: Parameters<typeof raiseErrand>[1]) => raiseErrand(deps, input),
     finishErrand: (input: Parameters<typeof finishErrand>[1]) => finishErrand(deps, input),
     turnBackErrand: (input: Parameters<typeof turnBackErrand>[1]) => turnBackErrand(deps, input),
+    joinErrands: (input: Parameters<typeof joinErrands>[1]) => joinErrands(deps, input),
     approveErrand: (input: Parameters<typeof approveErrand>[1]) => approveErrand(deps, input),
     /** closes an Errand whose need ended by itself, with what says so */
     resolveErrand: ({ id, why }: { id: Parameters<typeof resolveErrand>[1]; why: string }) =>

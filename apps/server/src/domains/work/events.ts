@@ -318,7 +318,7 @@ export type AnyIssueEvent = { [K in EventKind]: IssueEvent<K> }[EventKind]
 
 /**
  * What a team member's verbs write (the charters of row tm-actors): filing, notes, amends, seats, a duplicate's cancel, an Errand
- * turned back and one closed on evidence. Withheld, because they harm when agents race: waking a lead, a pause, an answer and a
+ * turned back, joined to another (`errand_raised` off the first one) and one closed on evidence. Withheld, because they harm when agents race: waking a lead, a pause, an answer and a
  * verdict. The queue switch and the drain are no Issue events: their route holds them (`api/policy.ts`).
  */
 const MEMBERS: readonly Actor[] = MEMBER_NAMES.map(memberActor)
@@ -341,7 +341,8 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   answered: ['owner', 'orchestrator', 'owner:hermes', 'judge', 'factory'],
   submitted: ['lead'],
   verdict_given: ['owner', 'orchestrator', 'factory'],
-  errand_raised: ['lead', 'steward'],
+  // beside its lead and the steward, a join of two Errands (`app/errand-join.ts`) moves a wait from one to the other
+  errand_raised: ['lead', 'steward', 'owner', 'orchestrator', ...MEMBERS],
   errand_done: ['owner', 'orchestrator', 'judge', 'factory', ...MEMBERS],
   errand_turned_back: ['owner', 'orchestrator', 'owner:hermes', ...MEMBERS],
   paused: ['owner', 'orchestrator', 'owner:hermes'],
