@@ -324,7 +324,29 @@ export const DecisionList = z.object({ decisions: z.array(DecisionView) }).meta(
 
 // -- Artifacts --------------------------------------------------------------------------------------------------------
 
+/** A plan as `<project>/<plan>`. */
+const PlanName = z
+  .string()
+  .max(200)
+  // a second checkout of a directory name is the project `<name>~<hash>`
+  .regex(/^[A-Za-z0-9._~-]+\/[A-Za-z0-9._-]+$/, 'a plan is <project>/<plan>')
+
+/** The session that wrote a revision; `tool` and `machine` as the usage data knows that session, absent when it does not. */
+const ArtifactWriter = z.object({
+  session: z.string(),
+  tool: z.string().optional(),
+  machine: z.string().optional(),
+})
+
+/** A plan an artifact belongs to, and how that was found (`stated`: `artifact new --plan`). */
+const ArtifactPlan = z.object({
+  plan: z.string(),
+  how: z.enum(['stated', 'issue', 'named', 'session', 'title']),
+})
+
 const RevisionView = z.object({
+  /** null: the factory wrote it, the call said no session, or the reader may not know it */
+  writer: ArtifactWriter.nullable().default(null),
   n: z.number().int(),
   sha256: z.string(),
   bytes: z.number().int(),
@@ -379,6 +401,10 @@ const ArtifactSummary = z.object({
   readRevision: z.number().int().nullable().default(null),
   /** whether it is addressed to him (`addressedToOwner`): a Report no Issue owns, not retired, that asks or that he commented on */
   forOwner: z.boolean().default(false),
+  /** who wrote its latest revision; null when unsaid, and in a list, which carries no revisions */
+  writer: ArtifactWriter.nullable().default(null),
+  /** the plans it belongs to; empty for the read token */
+  plans: z.array(ArtifactPlan).default([]),
   revisions: z.array(RevisionView),
 })
 
@@ -413,6 +439,8 @@ export const NewArtifactBody = z
     contentFormat: z.enum(ARTIFACT_FORMATS).optional(),
     content: z.string().optional(),
     issue: z.array(IssueRefInput).max(MAX_AFTER_IDS).optional(),
+    /** the plans it belongs to, each `<project>/<plan>`; one the server does not know is stored and noticed */
+    plan: z.array(PlanName).max(20).optional(),
     key: z.string().trim().min(1).max(200).optional(),
     commentsWithin: CommentsWithin,
   })
@@ -496,6 +524,8 @@ export const ArtifactReply = z
     verdict: VerdictView.nullable(),
     issue: IssueMove.nullable(),
     next: z.string().optional(),
+    /** what the caller should know of an answer given all the same: a plan the server does not know */
+    notice: z.string().optional(),
   })
   .meta({ id: 'ArtifactReply' })
 

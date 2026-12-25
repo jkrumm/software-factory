@@ -1,3 +1,4 @@
+import type { Filer } from '@software-factory/contract'
 import { commentsByOf, readSubmission } from '../domains/checkpoints/artifact.ts'
 import type {
   ArtifactRecord,
@@ -34,6 +35,8 @@ export interface StandaloneArtifact {
   artifact: ArtifactRecord
   revisions: RevisionRecord[]
   links: IssueId[]
+  /** the stated plans the server does not know; stored all the same */
+  unknownPlans: string[]
 }
 
 const detailOf = async (
@@ -44,18 +47,26 @@ const detailOf = async (
   const artifact = await checkpoints.artifact(id)
   if (!artifact) throw new Error(`artifact ${id} vanished inside its own transaction`)
   const links = (await checkpoints.artifactLinks([id])).get(id) ?? []
-  return { result, artifact, revisions: await checkpoints.revisions(id), links }
+  return { result, artifact, revisions: await checkpoints.revisions(id), links, unknownPlans: [] }
 }
 
 /**
  * `factory artifact new`: a Report no Issue owns, for the owner's comments, stored under the project its repo resolves to
  * (as `issue new` does) and linked to the Issues it concerns. It never waits and pages no one; with `commentsWithin` it is on
  * Needs you until he opens it. The same `key` again
- * files nothing; without a key, the same repo, title and content are the same Report.
+ * files nothing; without a key, the same repo, title and content are the same Report. It keeps the caller as its writer
+ * and the plans stated (a replay adds those it lacks); a lead's, filed with no Issue, is linked to the lead's own.
  */
 export async function newStandaloneArtifact(
   deps: StandaloneArtifactDeps,
-  input: { repo: string; raw: unknown; issues: readonly IssueId[]; key?: string | undefined },
+  input: {
+    repo: string
+    raw: unknown
+    issues: readonly IssueId[]
+    key?: string | undefined
+    plans?: readonly string[] | undefined
+    filer?: Filer | undefined
+  },
 ): Promise<Result<StandaloneArtifact, StandaloneArtifactError | PortError>> {
   const raw = typeof input.raw === 'object' && input.raw !== null ? input.raw : {}
   const read = readSubmission({ ...raw, kind: 'report' })
@@ -82,8 +93,18 @@ export async function newStandaloneArtifact(
   )
   return deps.uow.run<StandaloneArtifact, StandaloneArtifactError>(async (stores) => {
     const { checkpoints } = stores
+    const stated = [...new Set(input.plans ?? [])]
+    const known = new Set(stated.length > 0 ? (await stores.planning.plans()).map((plan) => plan.id) : [])
+    const answer = async (id: ArtifactId, result: StandaloneArtifact['result']) => {
+      await checkpoints.addArtifactPlans(
+        id,
+        stated.map((plan) => ({ plan, how: 'stated' })),
+        deps.clock.now(),
+      )
+      return ok({ ...(await detailOf(checkpoints, id, result)), unknownPlans: stated.filter((p) => !known.has(p)) })
+    }
     const existing = await checkpoints.artifactByKey(submitKey)
-    if (existing) return ok(await detailOf(checkpoints, existing.id, 'replayed'))
+    if (existing) return answer(existing.id, 'replayed')
     for (const issueId of input.issues) {
       if (!(await issueOf(stores.work, issueId))) return err({ kind: 'unknown_issue', issueId })
     }
@@ -112,9 +133,14 @@ export async function newStandaloneArtifact(
       bytes: blob.value.bytes,
       note: null,
       createdAt: at,
+      filer: input.filer ?? null,
     })
-    for (const issueId of input.issues) await checkpoints.linkArtifact(id, issueId, at)
-    return ok(await detailOf(checkpoints, id, 'applied'))
+    const own =
+      input.issues.length === 0 && input.filer?.session
+        ? await checkpoints.leadIssueOfSession(input.filer.session)
+        : null
+    for (const issueId of own ? [own] : input.issues) await checkpoints.linkArtifact(id, issueId, at)
+    return answer(id, 'applied')
   })
 }
 

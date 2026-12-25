@@ -1,4 +1,4 @@
-import type { ImageAnchor, SpecSource } from '@software-factory/contract'
+import type { Filer, ImageAnchor, SpecSource } from '@software-factory/contract'
 import type { SpecOrigin } from './spec-path.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
@@ -87,6 +87,14 @@ export interface ArtifactRecord {
   issueClosed?: boolean | null
   /** the owning Issue's repo, read by `artifacts()` and `artifact()`; null for a standalone artifact */
   issueRepo?: string | null
+  /** the plans it belongs to, read by `artifacts()` and `artifact()`, oldest first */
+  plans?: readonly ArtifactPlanRecord[]
+}
+
+export interface ArtifactPlanRecord {
+  /** `<project>/<plan>` */
+  plan: string
+  how: 'stated' | 'issue' | 'named' | 'session' | 'title'
 }
 
 /** A named set of artifacts with one lead page; pinned, it leads the Artifacts screen. */
@@ -137,6 +145,8 @@ export interface RevisionRecord {
   bytes: number
   note: string | null
   createdAt: Date
+  /** the session and folder that wrote it; null or absent when the factory did or the call said none */
+  filer?: Filer | null
 }
 
 export interface AnnotationRecord {
@@ -283,6 +293,10 @@ export interface CheckpointStore {
   /** the Issues each artifact is linked to, oldest link first (an artifact with none has an empty list) */
   artifactLinks(ids: readonly ArtifactId[]): Promise<Map<ArtifactId, IssueId[]>>
   insertRevision(revision: RevisionRecord & { key: Key }): Promise<boolean>
+  /** a plan already kept under the same `how` stays as it was */
+  addArtifactPlans(artifact: ArtifactId, plans: readonly ArtifactPlanRecord[], at: Date): Promise<void>
+  /** the Issue of the lead that runs this session, by the factory's name of it or Claude's own id; null: no lead's */
+  leadIssueOfSession(session: string): Promise<IssueId | null>
   revisions(id: ArtifactId): Promise<RevisionRecord[]>
   insertAnnotation(annotation: AnnotationRecord): Promise<boolean>
   annotationByKey(key: Key): Promise<AnnotationRecord | null>

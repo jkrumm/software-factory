@@ -1,6 +1,8 @@
 title: "A Report keeps the session that wrote it and the plan it names"
 seat: { role: lead, moveUp: true }
 prio: 40
+issue: 11448
+outcome: done
 facts:
   why: |-
     "the artifacts are so hard to find and not linked well etc." Of 495 Reports 336 have no Issue, and none says which session wrote it. The caller sends its session with every call; notes keep it, documents drop it.

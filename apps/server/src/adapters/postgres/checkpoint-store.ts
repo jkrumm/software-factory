@@ -28,7 +28,7 @@ import {
   type Step,
   type VerdictRecord,
 } from '../../domains/checkpoints/ports.ts'
-import { STORED_DECISION_CLASSES, Exhibit, ImageAnchor, SPEC_SOURCES } from '@software-factory/contract'
+import { STORED_DECISION_CLASSES, Exhibit, ImageAnchor, SPEC_SOURCES, Filer } from '@software-factory/contract'
 import type { RecheckCandidate } from '../../domains/checkpoints/recheck.ts'
 import { type IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
@@ -101,6 +101,10 @@ const ArtifactRow = z.object({
   issue_closed: z.boolean().nullable().optional(),
   issue_repo: z.string().nullable().optional(),
   owner_commented: z.boolean().optional(),
+  plans: z
+    .array(z.object({ plan: z.string(), how: z.enum(['stated', 'issue', 'named', 'session', 'title']) }))
+    .nullable()
+    .optional(),
 })
 
 const RevisionRow = z.object({
@@ -111,6 +115,7 @@ const RevisionRow = z.object({
   bytes: z.number().int(),
   note: z.string().nullable(),
   created_at: z.date(),
+  filer: Filer.nullable().optional(),
 })
 
 const AnnotationRow = z.object({
@@ -248,6 +253,7 @@ const artifactOf = (raw: unknown): ArtifactRecord => {
     issueClosed: row.issue_closed ?? null,
     issueRepo: row.issue_repo ?? null,
     ownerCommented: row.owner_commented ?? false,
+    plans: row.plans ?? [],
   }
 }
 
@@ -261,6 +267,7 @@ const revisionOf = (raw: unknown): RevisionRecord => {
     bytes: row.bytes,
     note: row.note,
     createdAt: row.created_at,
+    filer: row.filer ?? null,
   }
 }
 
@@ -513,7 +520,9 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
     async artifact(id) {
       const [row] = await tx`
         SELECT artifacts.*, (SELECT i.repo FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_repo,
-          EXISTS (SELECT 1 FROM factory.annotations n WHERE n.artifact_id = artifacts.id AND n.author = 'owner') AS owner_commented
+          EXISTS (SELECT 1 FROM factory.annotations n WHERE n.artifact_id = artifacts.id AND n.author = 'owner') AS owner_commented,
+          (SELECT json_agg(json_build_object('plan', p.plan, 'how', p.how) ORDER BY p.at, p.plan)
+            FROM factory.artifact_plans p WHERE p.artifact_id = artifacts.id) AS plans
         FROM factory.artifacts WHERE id = ${id}`
       return row ? artifactOf(row) : null
     },
@@ -530,7 +539,9 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         SELECT artifacts.*,
           (SELECT i.state = 'closed' FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_closed,
           (SELECT i.repo FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_repo,
-          EXISTS (SELECT 1 FROM factory.annotations n WHERE n.artifact_id = artifacts.id AND n.author = 'owner') AS owner_commented
+          EXISTS (SELECT 1 FROM factory.annotations n WHERE n.artifact_id = artifacts.id AND n.author = 'owner') AS owner_commented,
+          (SELECT json_agg(json_build_object('plan', p.plan, 'how', p.how) ORDER BY p.at, p.plan)
+            FROM factory.artifact_plans p WHERE p.artifact_id = artifacts.id) AS plans
         FROM factory.artifacts
         WHERE (${filter.issueId ?? null}::text IS NULL OR issue_id = ${filter.issueId ?? null}
             OR EXISTS (SELECT 1 FROM factory.artifact_links l
@@ -665,11 +676,28 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
 
     async insertRevision(r) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.artifact_revisions (artifact_id, n, key, blob, sha256, bytes, note, created_at)
-        VALUES (${r.artifactId}, ${r.n}, ${r.key}, ${r.blob}, ${r.sha256}, ${r.bytes}, ${r.note}, ${r.createdAt})
+        INSERT INTO factory.artifact_revisions (artifact_id, n, key, blob, sha256, bytes, note, created_at, filer)
+        VALUES (${r.artifactId}, ${r.n}, ${r.key}, ${r.blob}, ${r.sha256}, ${r.bytes}, ${r.note}, ${r.createdAt},
+          ${r.filer ? JSON.stringify(r.filer) : null}::text::jsonb)
         ON CONFLICT DO NOTHING
         RETURNING n`
       return rows.length === 1
+    },
+
+    async addArtifactPlans(artifact, plans, at) {
+      for (const { plan, how } of plans) {
+        await tx`
+          INSERT INTO factory.artifact_plans (artifact_id, plan, how, at) VALUES (${artifact}, ${plan}, ${how}, ${at})
+          ON CONFLICT DO NOTHING`
+      }
+    },
+
+    async leadIssueOfSession(session) {
+      const [row] = await tx`
+        SELECT issue_id FROM factory.lead_hook_events
+        WHERE session = ${session} OR payload->>'claudeSessionId' = ${session}
+        ORDER BY at DESC LIMIT 1`
+      return row ? (z.object({ issue_id: z.string() }).parse(row).issue_id as IssueId) : null
     },
 
     async revisions(id) {

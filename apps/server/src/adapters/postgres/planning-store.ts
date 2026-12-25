@@ -238,6 +238,11 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
           OR planning_projects.synced_at IS NULL OR planning_projects.synced_at <= EXCLUDED.synced_at - interval '1 minute'`
     },
 
+    async addPlanLanding({ plan, key, session, at }) {
+      await tx`
+        INSERT INTO factory.plan_landings (plan, key, session, at) VALUES (${plan}, ${key}, ${session}, ${at})`
+    },
+
     async removeProject(name) {
       // the folder's plans and rows are a copy of the repo: they go with the project and are read again when it returns
       await tx`DELETE FROM factory.plan_rows WHERE project = ${name}`

@@ -253,7 +253,7 @@ async function put(
   // the row is landed: a server that cannot be asked leaves its state unknown, never a failed put
   let row: { state: string; reason: string | null } | undefined
   try {
-    await commands.must(['factory', 'project', 'sync', '--fetch', 'true'])
+    await commands.must(['factory', 'project', 'sync', '--fetch', 'true', '--landed', `${project}/${plan}/${key}`])
     const read = await commands.json<{ rows: ShownRow[] }>(['factory', 'plan', 'show', project])
     const found = read.rows.find((each) => each.key === key)
     if (found) row = { state: found.state, reason: found.reason }
@@ -262,7 +262,7 @@ async function put(
   }
   if (!row)
     io.err(
-      `plan put: ${commit.slice(0, 9)} is landed, the row's state is not read: factory project sync --fetch true\n`,
+      `plan put: ${commit.slice(0, 9)} is landed, the row's state is not read: factory project sync --fetch true --landed ${project}/${plan}/${key}\n`,
     )
   return answer(io, format, { project, plan, key, result, dryRun, commit, row: row ?? null })
 }

@@ -1,3 +1,4 @@
+import type { Filer } from '@software-factory/contract'
 import {
   type Anchor,
   anchorOf,
@@ -764,7 +765,7 @@ async function recordedAsPlan(
  */
 export async function submitArtifact(
   deps: CheckpointDeps,
-  input: { issueId: IssueId; attempt: number; raw: unknown },
+  input: { issueId: IssueId; attempt: number; raw: unknown; filer?: Filer | undefined },
 ): Promise<CheckpointResult<ArtifactWritten>> {
   const read = readSubmission(input.raw)
   if (!read.ok) return read
@@ -820,6 +821,7 @@ export async function submitArtifact(
       bytes: blob.value.bytes,
       note: null,
       createdAt: at,
+      filer: input.filer ?? null,
     })
     const unread =
       submission.kind === 'spec'
@@ -879,7 +881,13 @@ export async function submitArtifact(
  */
 export async function reviseArtifact(
   deps: CheckpointDeps,
-  input: { artifactId: ArtifactId; attempt: number | null; content: unknown; note: string | null },
+  input: {
+    artifactId: ArtifactId
+    attempt: number | null
+    content: unknown
+    note: string | null
+    filer?: Filer | undefined
+  },
 ): Promise<CheckpointResult<ArtifactWritten>> {
   const content = typeof input.content === 'string' ? input.content : ''
   if (content.trim() === '') {
@@ -926,6 +934,7 @@ export async function reviseArtifact(
       bytes: blob.value.bytes,
       note: input.note?.trim() || null,
       createdAt: at,
+      filer: input.filer ?? null,
     })
     if (!stored) {
       return issue

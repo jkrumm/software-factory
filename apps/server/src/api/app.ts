@@ -4,6 +4,7 @@ import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { CheckpointUses } from '../app/checkpoints-uses.ts'
 import type { Tokens } from '../settings.ts'
+import type { SessionFacts } from '../read/artifact-writers.ts'
 import { auth, Refusal, resolveCaller } from './auth.ts'
 import { type CapacityApi, capacityRoutes } from './capacity.ts'
 import type { Caller } from './policy.ts'
@@ -54,6 +55,8 @@ export interface ApiDeps {
   checkpoints?: CheckpointUses
   /** the projects that are not work, for the read token's by-id artifact read; absent, that token reads no artifact */
   openProjects?: OpenProjects
+  /** the tool and machine of the sessions that wrote an artifact; absent, `artifact show` names the session alone */
+  sessionFacts?: (sessions: readonly string[]) => Promise<SessionFacts>
   /** the quality use cases (ship, reopen, what was recorded); absent, they answer unavailable */
   quality?: QualityWrites
   /** the lead's verbs and its session read (package 4); absent, the routes answer 503 */
@@ -237,7 +240,7 @@ export function createApp(deps: ApiDeps) {
     .use(healthRoutes(deps.health))
     .use(qualityRoutes(deps.quality ?? unwiredQuality))
     .use(shipPictureRoutes(deps.quality ?? unwiredQuality, deps.openProjects))
-    .use(checkpointRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects))
+    .use(checkpointRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, deps.sessionFacts))
     .use(leadRoutes(deps.leads))
     .use(issueRoutes(deps.issues))
     .use(collectionRoutes(deps.issues))

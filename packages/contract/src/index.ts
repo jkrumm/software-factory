@@ -343,6 +343,7 @@ export {
   ProjectList,
   ProjectPlanModel,
   ProjectSyncAnswer,
+  ProjectSyncQuery,
   ProjectView,
   ReplanAnswer,
   ReplanApplyAnswer,

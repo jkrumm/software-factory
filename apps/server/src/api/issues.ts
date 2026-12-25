@@ -62,6 +62,8 @@ export interface IssueApi {
     raw: unknown
     issues: IssueId[]
     key?: string | undefined
+    plans?: readonly string[] | undefined
+    filer?: Filer | undefined
   }): Promise<Result<StandaloneArtifact, StandaloneArtifactError | PortError>>
   linkArtifact(input: {
     artifactId: ArtifactId
@@ -273,6 +275,7 @@ function standaloneResponse(
   }
   const { artifact, revisions, links } = result.value
   const next = options.asks ? commentsAnswer(artifact) : null
+  const unknown = result.value.unknownPlans.join(', ')
   return Response.json(
     ArtifactReply.parse({
       result: result.value.result,
@@ -280,6 +283,7 @@ function standaloneResponse(
       verdict: null,
       issue: null,
       ...(next ? { next } : {}),
+      ...(unknown ? { notice: `no plan ${unknown} is known to the server: stored all the same` } : {}),
     }),
   )
 }
@@ -360,15 +364,17 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
     )
     .post(
       '/v1/artifacts',
-      async ({ body }) => {
+      async ({ body, request }) => {
         const issues: IssueId[] = []
         for (const text of body.issue ?? []) {
           const id = issueRef(text)
           if (!id) return Response.json(failure(`issue: no Issue ${text}`, 'not_found'), { status: 404 })
           issues.push(id)
         }
-        const { repo, issue: _issues, key, ...raw } = body
-        return standaloneResponse(await api.newArtifact({ repo: repo ?? '', raw, issues, key }), { asks: true })
+        const { repo, issue: _issues, key, plan: plans, ...raw } = body
+        const filer = callerFilerOf(request)
+        const filed = await api.newArtifact({ repo: repo ?? '', raw, issues, key, plans, filer })
+        return standaloneResponse(filed, { asks: true })
       },
       {
         body: NewArtifactBody,

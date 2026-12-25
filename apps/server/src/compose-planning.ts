@@ -253,7 +253,15 @@ export function composePlanning(input: {
   return {
     planning: {
       projects: (signal) => projectStates(writes, signal),
-      sync: (options) => syncProjects(sync, options),
+      sync: async ({ landed, ...options }) => {
+        if (landed) {
+          const kept = await writes.uow.run(async ({ planning }) =>
+            ok(await planning.addPlanLanding({ ...landed, at: writes.clock.now() })),
+          )
+          if (!kept.ok) return kept
+        }
+        return syncProjects(sync, options)
+      },
       pass: (options) => planningPass(sync, options),
       answerGate: (request) => answerGate(writes, request),
       rankPlan: (request) => rankPlan(writes, request),
