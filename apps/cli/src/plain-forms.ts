@@ -4,8 +4,10 @@ import {
   OPEN_ISSUE_STATES,
   PLAN_SHIPPED_OUTCOMES,
   PLAN_VERDICT_WORDS,
+  groupedPlans,
   PRODUCT_HEALTH,
   REASON_COUNT_WORDS,
+  shownPlanGroups,
   sumWorkCounts,
   SEEN_BY,
   UPKEEP_CLASSES,
@@ -572,10 +574,18 @@ export function planStatsPlain(data: unknown): string {
  * that finished lately, its verdict last, and under it the lines of its closing card (`has`, `figure`, `not reached`,
  * `goes on`, `for you`), one `folded <count>\t<next date or ->\t<plans>` line for the plans that wait on a date alone,
  * one `later\t<plan>\t<name>\t<window, else when, else ->\t<releasedBy>\t<outcome or ->` line per later plan and one
- * `initiative\t<id>\t<name>\t<plan names>` line per initiative.
+ * `initiative\t<id>\t<name>\t<state>\t<built/total steps>\t<plans over/plans>` line per group with a line of its own, its verdict last once over.
+ * A group with a line of its own (`shownPlanGroups`) stands for its plans: they have no line of theirs.
  */
 export function planRoadmapPlain(data: unknown): string {
-  const { entries, recent, folded, later, initiatives } = data as PlanRoadmapModel
+  const model = data as PlanRoadmapModel
+  const { folded, initiatives } = model
+  const grouped = groupedPlans(model)
+  const shown = new Set(shownPlanGroups(model).map((one) => one.id))
+  const alone = <T extends { plan: string }>(plans: readonly T[]): T[] => plans.filter(({ plan }) => !grouped.has(plan))
+  const entries = alone(model.entries)
+  const recent = alone(model.recent)
+  const later = alone(model.later)
   const markOf = (mark: PlanRoadmapMark): string => {
     const when = mark.at ? mark.at.slice(0, 10) : mark.days ? `${mark.days}d after its blocker` : '-'
     return `${mark.kind} ${mark.row ?? '-'} ${when}`
@@ -602,9 +612,20 @@ export function planRoadmapPlain(data: unknown): string {
   const waiting = later.map((plan) =>
     ['later', plan.plan, plan.name, aimed(plan), plan.releasedBy, plan.outcome ?? '-'].join('\t'),
   )
-  const named = initiatives.map((one) =>
-    ['initiative', one.id, one.name, one.plans.map((plan) => plan.name).join(', ')].join('\t'),
-  )
+  // a later group has no line, and one over too long ago has left, as a plan does
+  const named = initiatives
+    .filter((one) => shown.has(one.id))
+    .map((one) =>
+      [
+        'initiative',
+        one.id,
+        one.name,
+        one.now.holder ? `${one.now.state}:${one.now.holder}` : one.now.state,
+        `${one.built}/${one.total}`,
+        `${one.over}/${one.plans.length}`,
+        ...(one.card ? [PLAN_VERDICT_WORDS[one.card.verdict]] : []),
+      ].join('\t'),
+    )
   const ended = recent.flatMap(({ plan, name, at, outcome, card }) =>
     [
       ['over', plan, name, at.slice(0, 10), PLAN_VERDICT_WORDS[card.verdict]],

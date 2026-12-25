@@ -32,6 +32,7 @@ import {
   readLaterPlans,
 } from './later-plans.ts'
 import { readPlanClosing } from './plan-closing.ts'
+import { type GroupMember, groupOf, readGroupCounts } from './plan-group.ts'
 import { readPlanDocuments } from './plan-documents.ts'
 import { readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
 import { readPlanRows } from './plan-rows.ts'
@@ -421,21 +422,23 @@ export function planRoadmapOf(input: {
   now: Date
   plans: readonly PlanRoadmapFacts[]
   /** the plans that finished lately, the latest first */
-  recent: readonly PlanRoadmapDone[]
+  recent: readonly Omit<PlanRoadmapDone, 'initiative'>[]
   later?: readonly LaterPlanFacts[]
   /** by id; a work project's and its plans are already left out */
   initiatives?: readonly InitiativeFacts[]
   /** the stored plans that are neither later nor an entry, by `<project>/<plan>` */
   outside?: ReadonlyMap<string, OutsidePlan>
+  /** the rows, closes and cards of the plans of a group, by `<project>/<plan>` */
+  members?: ReadonlyMap<string, GroupMember>
 }): PlanRoadmapModel {
-  const { initiatives = [], outside = new Map<string, OutsidePlan>() } = input
+  const { initiatives = [], outside = new Map<string, OutsidePlan>(), members = new Map<string, GroupMember>() } = input
   const later = laterOf(input.later ?? [], initiatives)
+  const initiativeOf = (plan: string): string | null => initiatives.find((one) => one.plans.includes(plan))?.id ?? null
   const entries = input.plans.flatMap((facts) => {
     const entry = entryOf(facts, input.now)
-    const initiative = initiatives.find((one) => one.plans.includes(facts.plan))?.id ?? null
-    return entry ? [{ ...entry, initiative, documents: [], documentCount: 0 }] : []
+    return entry ? [{ ...entry, initiative: initiativeOf(facts.plan), documents: [], documentCount: 0 }] : []
   })
-  const planned = (ref: string): PlanRoadmapInitiative['plans'][number] => {
+  const planned = (ref: string): { plan: string; name: string; phase: PlanRoadmapPhase } => {
     const waiting = later.find((plan) => plan.plan === ref)
     if (waiting) return { plan: ref, name: waiting.name, phase: 'later' }
     const entry = entries.find((one) => one.plan === ref)
@@ -447,17 +450,17 @@ export function planRoadmapOf(input: {
   return {
     at: input.now.toISOString(),
     doneRecently: input.recent.length,
-    recent: [...input.recent],
+    recent: input.recent.map((done) => ({ ...done, initiative: initiativeOf(done.plan) })),
     planned: plannedOf(input.plans),
     entries,
     later,
-    initiatives: initiatives.map(({ id, name, outcome, window, plans }) => ({
-      id,
-      name,
-      outcome,
-      window,
-      plans: plans.map(planned),
-    })),
+    initiatives: initiatives.map((one) =>
+      groupOf(one, {
+        plans: one.plans.map(planned),
+        entries: new Map(entries.map((entry) => [entry.plan, entry])),
+        members,
+      }),
+    ),
     folded: { count: 0, items: [], next: null, plans: [] },
   }
 }
@@ -579,10 +582,17 @@ export async function readPlanRoadmap(
     redact: true,
   }
   const shared = await readPlanGraphShared(sql, graphOptions)
+  // a work project's initiative and plans are on no caller's roadmap
+  const [allProjects, allInitiatives] = await Promise.all([loadProjects(sql), readInitiatives(sql)])
+  const workProjects = new Set(allProjects.filter((project) => project.work).map((project) => project.name))
+  const initiatives = allInitiatives
+    .filter((one) => !workProjects.has(one.project))
+    .map((one) => ({ ...one, plans: one.plans.filter((ref) => !workProjects.has(projectOfRef(ref))) }))
+  const grouped = [...new Set(initiatives.flatMap((one) => one.plans))]
   const counted = new Set(found.counted.map((issue) => `${issue.id}>${issue.plan}`))
   const planRowsOf = await readPlanRows(sql, {
     shared,
-    plans: slate.map((entry) => entry.plan),
+    plans: [...new Set([...slate.map((entry) => entry.plan), ...grouped])],
     issues: found.read.issues.map((issue) => ({
       id: issue.id,
       plan: issue.plan,
@@ -607,9 +617,8 @@ export async function readPlanRoadmap(
       graphs.flatMap(({ graph }) => [...graph.nodes.map((node) => node.id), ...graph.edges.map((edge) => edge.from)]),
     ),
   ].filter((id) => id.startsWith('issue_'))
-  const [planRows, projects, drains, gateRows, closeRows, initiatives] = await Promise.all([
+  const [planRows, drains, gateRows, closeRows] = await Promise.all([
     sql`SELECT id, title, name, about, outcome FROM factory.plans` as Promise<unknown[]>,
-    loadProjects(sql),
     readDrains(sql, now),
     issueIds.length === 0
       ? []
@@ -623,8 +632,8 @@ export async function readPlanRoadmap(
           JOIN factory.issues i ON i.id = e.issue_id AND i.state = 'closed'
           WHERE e.result = 'applied' AND e.to_state = 'closed' AND e.issue_id IN ${sql(issueIds)}
           GROUP BY e.issue_id` as Promise<unknown[]>),
-    readInitiatives(sql),
   ])
+  const projects = allProjects
   const planOf = new Map(planRows.map((raw) => PlanRow.parse(raw)).map((row) => [row.id, row] as const))
   const workOf = new Map(projects.map((project) => [project.name, project.work] as const))
   const closedAt = new Map(closeRows.map((raw) => CloseRow.parse(raw)).map((row) => [row.issue_id, row.at] as const))
@@ -642,12 +651,20 @@ export async function readPlanRoadmap(
   // a work project's plan is on no caller's roadmap
   const ended = finished.filter((one) => workOf.get(projectOfRef(one.plan)) !== true)
   const cards = await readPlanClosing(sql, {
-    plans: ended.map((one) => one.plan),
+    plans: [...new Set([...ended.map((one) => one.plan), ...grouped])],
     issues: planRowsOf.issues,
     shared,
     projects,
   })
-  const recent = ended.flatMap((one): PlanRoadmapDone[] => {
+  const counts = await readGroupCounts(sql, { plans: grouped, issues: planRowsOf.issues, shared, projects })
+  const closedPlans = new Set(slated.flatMap((entry) => (entry.status === 'closed' ? [entry.plan] : [])))
+  const members = new Map(
+    grouped.map((plan): [string, GroupMember] => [
+      plan,
+      { counts: counts.get(plan), closed: closedPlans.has(plan), card: cards.get(plan) },
+    ]),
+  )
+  const recent = ended.flatMap((one): Omit<PlanRoadmapDone, 'initiative'>[] => {
     const [project = '', folder = ''] = one.plan.split('/')
     const card = cards.get(one.plan)
     if (!card) return []
@@ -690,10 +707,8 @@ export async function readPlanRoadmap(
     now,
     recent,
     later: await readLaterPlans(sql, { now, products: found.read.products, open }),
-    // a work project's initiative and plans are on no caller's roadmap
-    initiatives: initiatives
-      .filter((one) => workOf.get(one.project) !== true)
-      .map((one) => ({ ...one, plans: one.plans.filter((ref) => workOf.get(projectOfRef(ref)) !== true) })),
+    initiatives,
+    members,
     outside,
     plans: graphs.map(({ plan, graph }) => {
       const [project = '', folder = ''] = plan.plan.split('/')

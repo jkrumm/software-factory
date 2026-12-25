@@ -17,7 +17,7 @@ export const RoadmapFront = z.strictObject({
   plans: z
     .array(PlanRef)
     .min(2)
-    .max(12)
+    .max(200)
     .refine((refs) => new Set(refs).size === refs.length, 'names each plan once'),
 })
 export type RoadmapFront = z.output<typeof RoadmapFront>

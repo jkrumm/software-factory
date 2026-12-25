@@ -9,6 +9,7 @@ import { LINK } from '@/components/project/parts'
 import {
   endAt,
   figureLine,
+  groupStandsWords,
   notReachedLine,
   markLine,
   PLAN_WORDS,
@@ -18,7 +19,13 @@ import {
   standsWords,
 } from '@/lib/plan-roadmap'
 import { usePlanRoadmap } from '@/queries/roadmap'
-import { PLAN_VERDICT_WORDS, type PlanRoadmapDone, type PlanRoadmapEntry } from '@software-factory/contract'
+import {
+  PLAN_VERDICT_WORDS,
+  type PlanClosingCard,
+  type PlanRoadmapDone,
+  type PlanRoadmapEntry,
+  type PlanRoadmapInitiative,
+} from '@software-factory/contract'
 
 const day = (at: number): string => format.date(at, 'day', { timeZone: 'UTC' })
 
@@ -202,9 +209,71 @@ function DonePlan({ done }: { done: PlanRoadmapDone }) {
   )
 }
 
+/** What of one plan of a finished group needs a look: the figures and rows it did not reach, and what it leaves him. */
+const lookLines = (card: PlanClosingCard): string[] => [
+  ...card.figures.filter((figure) => figure.verdict !== 'met').map(figureLine),
+  ...card.notReached.map(notReachedLine),
+  ...card.left.map((one) => `For you: ${one.text}`),
+]
+
+/** The count of the plans a group's card does not list. */
+function restLine(card: NonNullable<PlanRoadmapInitiative['card']>): string {
+  const rest = format.number(card.rest)
+  return card.plans.length === 0 ? `All ${rest} plans need nothing.` : `${rest} other plans need nothing.`
+}
+
+/** A group: while open its plans, each with where it stands; once over, one card of the plans' cards. */
+function GroupOfPlans({ group }: { group: PlanRoadmapInitiative }) {
+  const { card } = group
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <p className="text-sm">{group.outcome}</p>
+      <Facts
+        rows={[
+          { label: 'Stands', value: groupStandsWords(group) },
+          ...(card ? [{ label: 'Verdict', value: PLAN_VERDICT_WORDS[card.verdict] }] : []),
+          ...(group.overAt ? [{ label: 'Finished', value: day(Date.parse(group.overAt)) }] : []),
+          { label: 'Built', value: `${format.number(group.built)} of ${format.number(group.total)} steps` },
+          { label: 'Plans over', value: `${format.number(group.over)} of ${format.number(group.plans.length)}` },
+        ]}
+      />
+      {card ? (
+        <>
+          {card.plans.map((one) => (
+            <CardPart
+              key={one.plan}
+              title={`${one.name}: ${PLAN_VERDICT_WORDS[one.card.verdict]}`}
+              lines={lookLines(one.card)}
+            />
+          ))}
+          <p className="text-sm text-muted-foreground">{restLine(card)}</p>
+        </>
+      ) : (
+        <ul className="flex min-w-0 flex-col gap-1 text-sm">
+          {group.plans.map((plan) => (
+            <li key={plan.plan} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3">
+              <Link
+                to="/projects/$name/plan"
+                params={{ name: projectOfPlan(plan.plan) }}
+                className={`${LINK} inline-flex min-h-6 min-w-0 items-center underline wrap-anywhere`}
+              >
+                {plan.name}
+              </Link>
+              <span className="text-muted-foreground">
+                {`${PLAN_WORDS[plan.state]}, ${format.number(plan.built)} of ${format.number(plan.total)}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 /**
  * One plan in the side panel a row of Building or Done opens: what it is for, its rows by where they stand, its facts, what
- * it shipped in 14 days, its chunks and the dates and gates ahead. It reads the roadmap the tables read.
+ * it shipped in 14 days, its chunks and the dates and gates ahead. A group's line opens its plans. It reads the roadmap the
+ * tables read.
  */
 export function PlanDetailBody({ plan, now }: { plan: string; now: number }) {
   const query = shotState(usePlanRoadmap())
@@ -222,6 +291,7 @@ export function PlanDetailBody({ plan, now }: { plan: string; now: number }) {
       >
         {found?.kind === 'open' ? <OpenPlan entry={found.entry} now={now} /> : null}
         {found?.kind === 'done' ? <DonePlan done={found.done} /> : null}
+        {found?.kind === 'group' ? <GroupOfPlans group={found.group} /> : null}
       </QueryState>
     </div>
   )

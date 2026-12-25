@@ -129,3 +129,43 @@ export function planStateOf(input: { now: Date; parked: PlanParked | null; rows:
     until,
   })
 }
+
+/** One plan of a group, as `groupStateOf` reads it; a plan nobody has written yet is `later` with no rows. */
+export interface GroupPlanState {
+  state: PlanNow['state']
+  holder: PlanHolder | null
+  since: Date | null
+  until: Date | null
+  built: number
+  total: number
+  /** the last close among its rows */
+  at: Date | null
+}
+
+/**
+ * Where a group of plans stands, the first that fits: over when every plan is over; building when one is; waiting when
+ * one waits, for the owner if any of those does; proving; else later.
+ */
+export function groupStateOf(plans: readonly GroupPlanState[]): PlanNow {
+  const built = plans.reduce((sum, plan) => sum + plan.built, 0)
+  const total = plans.reduce((sum, plan) => sum + plan.total, 0)
+  const over = plans.filter((plan) => plan.state === 'over')
+  const counts = [`${built} of ${total} steps, ${over.length} of ${plans.length} plans over.`]
+  const inState = (state: PlanNow['state']) => plans.filter((plan) => plan.state === state)
+
+  if (plans.length > 0 && over.length === plans.length)
+    return answer('over', counts, { since: sorted(plans.map((plan) => plan.at)).at(-1) })
+  if (inState('building').length > 0) return answer('building', counts)
+  const waiting = inState('waiting')
+  if (waiting.length > 0) {
+    const holder = HOLDERS.find((one) => waiting.some((plan) => plan.holder === one)) ?? null
+    return answer('waiting', counts, {
+      holder,
+      since: sorted(waiting.filter((plan) => plan.holder === holder).map((plan) => plan.since))[0],
+      until: sorted(waiting.map((plan) => plan.until))[0],
+    })
+  }
+  const proving = inState('proving')
+  if (proving.length > 0) return answer('proving', counts, { until: sorted(proving.map((plan) => plan.until)).at(-1) })
+  return answer('later', counts)
+}

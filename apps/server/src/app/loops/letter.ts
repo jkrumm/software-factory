@@ -1,4 +1,4 @@
-import type { PlanRoadmapModel } from '@software-factory/contract'
+import { groupedPlans, type PlanRoadmapModel, shownPlanGroups } from '@software-factory/contract'
 import { isQuiet, redact } from '../../domains/checkpoints/page.ts'
 import type { Line } from '../../domains/checkpoints/ports.ts'
 import { type LetterAsk, letterLink, letterOf, type LetterPlan, type QueuePause } from '../../domains/team/letter.ts'
@@ -37,19 +37,41 @@ export type LetterPass =
 /** How far back the first letter ever looks for plans that ended. */
 const FIRST_LETTER_MS = 24 * 3_600_000
 
-/** The roadmap's plans the letter names, in its order: built, proved or waiting on him, then those over since `since`. */
-export const letterPlansOf = (model: Pick<PlanRoadmapModel, 'entries' | 'recent'>, since: Date): LetterPlan[] => [
-  ...model.entries.flatMap(({ name, now, phase, built, buildTotal }): LetterPlan[] => {
-    // a drain is no plan state, and nothing of a drained plan starts
-    if (phase === 'paused') return []
-    if (now.state === 'building') return [{ name, state: 'building', built, buildTotal }]
-    if (now.state === 'proving') return [{ name, state: 'proving', until: now.until ? new Date(now.until) : null }]
-    return now.state === 'waiting' && now.holder === 'you' ? [{ name, state: 'waiting_on_you' }] : []
-  }),
-  ...model.recent.flatMap(({ name, now, at, card }): LetterPlan[] =>
-    now.state === 'over' && new Date(at) > since ? [{ name, state: 'over', verdict: card.verdict }] : [],
-  ),
-]
+/** The line of a plan, or of a group of plans, that is not over; none where it waits for something other than him. */
+function letterLineOf({ name, now, built, total }: LineFacts): LetterPlan[] {
+  if (now.state === 'building') return [{ name, state: 'building', built, buildTotal: total }]
+  if (now.state === 'proving') return [{ name, state: 'proving', until: now.until ? new Date(now.until) : null }]
+  return now.state === 'waiting' && now.holder === 'you' ? [{ name, state: 'waiting_on_you' }] : []
+}
+
+type LineFacts = Pick<PlanRoadmapModel['initiatives'][number], 'name' | 'now' | 'built' | 'total'>
+
+/**
+ * The roadmap's plans the letter names, in its order: built, proved or waiting on him, then those over since `since`. A
+ * group with a line of its own stands for its plans.
+ */
+export const letterPlansOf = (
+  model: Pick<PlanRoadmapModel, 'at' | 'entries' | 'recent' | 'initiatives'>,
+  since: Date,
+): LetterPlan[] => {
+  const grouped = groupedPlans(model)
+  const groups = shownPlanGroups(model)
+  return [
+    ...model.entries.flatMap(({ plan, name, now, phase, built, buildTotal }): LetterPlan[] =>
+      // a drain is no plan state, and nothing of a drained plan starts
+      phase === 'paused' || grouped.has(plan) ? [] : letterLineOf({ name, now, built, total: buildTotal }),
+    ),
+    ...groups.flatMap((group) => (group.now.state === 'over' ? [] : letterLineOf(group))),
+    ...model.recent.flatMap(({ plan, name, now, at, card }): LetterPlan[] =>
+      !grouped.has(plan) && now.state === 'over' && new Date(at) > since
+        ? [{ name, state: 'over', verdict: card.verdict }]
+        : [],
+    ),
+    ...groups.flatMap(({ name, overAt, card }): LetterPlan[] =>
+      overAt !== null && card && new Date(overAt) > since ? [{ name, state: 'over', verdict: card.verdict }] : [],
+    ),
+  ]
+}
 
 /** Today's stored letter; builds and stores it when there is none, the reads outside any transaction. */
 async function todaysLetter(deps: LetterDeps, now: Date): Promise<Result<Letter, PortError>> {

@@ -31,10 +31,10 @@ describe('parseRoadmapMd', () => {
     expect(parseRoadmapMd(file(plans(12))).ok).toBe(true)
   })
 
-  test('refuses 1 and 13 plans, a repeat, an unknown key and a missing frontmatter', () => {
+  test('refuses 1 and 201 plans, a repeat, an unknown key and a missing frontmatter', () => {
     for (const text of [
       file(plans(1)),
-      file(plans(13)),
+      file(plans(201)),
       file([...plans(1), ...plans(1)]),
       file(plans(2), ['status: open']),
       'no frontmatter',

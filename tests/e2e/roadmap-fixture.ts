@@ -80,6 +80,7 @@ export const roadmapOf = (now: number) => ({
       at: new Date(now - 2 * DAY).toISOString(),
       documents: [],
       documentCount: 0,
+      initiative: null,
     },
     {
       plan: 'beta/alerts',
@@ -92,6 +93,7 @@ export const roadmapOf = (now: number) => ({
       at: new Date(now - 5 * DAY).toISOString(),
       documents: [],
       documentCount: 0,
+      initiative: null,
     },
     {
       plan: 'alpha/sso',
@@ -104,6 +106,7 @@ export const roadmapOf = (now: number) => ({
       at: new Date(now - 9 * DAY).toISOString(),
       documents: [],
       documentCount: 0,
+      initiative: null,
     },
   ],
   later: [],

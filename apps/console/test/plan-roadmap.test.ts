@@ -5,6 +5,7 @@ import {
   doneRows,
   endAt,
   isBuilding,
+  openOnDone,
   markLine,
   pausedCount,
   planDetailOf,
@@ -155,6 +156,7 @@ test('Done lists the finished plans latest first, then the open ones by their ne
           documentCount: 0,
           at: '2026-12-01T10:00:00Z',
           card: { verdict: 'not_measured', figures: [], notReached: [], elsewhere: [], left: [] },
+          initiative: null,
         },
       ],
     ),
@@ -186,6 +188,7 @@ test('the panel finds an open plan, then a finished one, else none; its title is
         documentCount: 0,
         at: '2026-12-01T10:00:00Z',
         card: { verdict: 'not_measured', figures: [], notReached: [], elsewhere: [], left: [] },
+        initiative: null,
       },
     ],
   )
@@ -209,4 +212,63 @@ test('a mark says its title and when', () => {
       default: 'yes',
     }),
   ).toBe('Ship it: needs you until 30 Dec, default yes')
+})
+
+const group = (
+  over: Partial<PlanRoadmapModel['initiatives'][number]> = {},
+): PlanRoadmapModel['initiatives'][number] => ({
+  id: 'app/sweep',
+  name: 'The cleanup',
+  outcome: 'It is clean',
+  window: null,
+  now: { ...now, state: 'building' },
+  built: 287,
+  total: 718,
+  over: 31,
+  overAt: null,
+  card: null,
+  plans: ['app/a', 'app/b'].map((plan) => ({
+    plan,
+    name: plan,
+    phase: 'building',
+    state: 'building',
+    built: 1,
+    total: 2,
+  })),
+  ...over,
+})
+
+const withGroup = (one: PlanRoadmapModel['initiatives'][number]): PlanRoadmapModel => ({
+  ...model([
+    entry({ plan: 'app/a', name: 'A' }),
+    entry({ plan: 'app/alone', name: 'Alone' }),
+    entry({ plan: 'app/b', name: 'B', now: { ...now, state: 'proving' } }),
+  ]),
+  initiatives: [one],
+})
+
+test('a group is one line in the table of its state, and its plans stand nowhere else', () => {
+  const read = withGroup(group())
+  expect(buildingRows(read, NOW).map((row) => [row.plan, row.built, row.total, row.atWork])).toEqual([
+    ['group:app/sweep', 287, 718, 2],
+    ['app/alone', 2, 4, 1],
+  ])
+  expect(doneRows(read)).toEqual([])
+  expect(openOnDone(read)).toBe(0)
+  expect(planNameOf(read, 'group:app/sweep')).toBe('The cleanup')
+  expect(planDetailOf(read, 'group:app/sweep')?.kind).toBe('group')
+})
+
+test('a waiting group moves to Done, whose footer counts its open plans', () => {
+  const read = withGroup(group({ now: { ...now, state: 'waiting', holder: 'date' } }))
+  expect(doneRows(read).map((row) => row.plan)).toEqual(['group:app/sweep'])
+  expect(openOnDone(read)).toBe(2)
+})
+
+test('an over group stays 14 days; a later one has no line and its plans stand as themselves', () => {
+  const over = (at: string) => group({ now: { ...now, state: 'over' }, overAt: at })
+  expect(doneRows(withGroup(over('2026-12-01T00:00:00Z'))).map((row) => row.plan)).toEqual(['group:app/sweep'])
+  expect(planDetailOf(withGroup(over('2026-11-01T00:00:00Z')), 'group:app/sweep')).toBeNull()
+  const later = withGroup(group({ now: { ...now, state: 'later' } }))
+  expect(buildingRows(later, NOW).map((row) => row.plan)).toEqual(['app/a', 'app/alone'])
 })
