@@ -243,6 +243,39 @@ describe('lead branches', () => {
     expect(await exists(origin, 'refs/heads/factory/15-1')).toBe(true)
   })
 
+  test('a failed "git worktree list" leaves both copies of a branch a worktree uses, even when dropped', async () => {
+    const { work, origin } = await repo()
+    await branch(work, 'factory/19-1')
+    await git(work, 'worktree', 'add', '-q', join(base, 'tree-19'), 'factory/19-1')
+    const unlisted: Run = (cmd, timeoutMs, options) =>
+      cmd.includes('worktree') && cmd.includes('list')
+        ? Promise.resolve({ exitCode: EXIT_TIMEOUT, stdout: '' })
+        : runProcess(cmd, timeoutMs, options)
+
+    expect(await clean(work, 19, 'dropped', [], { run: unlisted })).toEqual({
+      deleted: [],
+      kept: [{ branch: 'factory/19-1', why: 'git branch -D failed' }],
+    })
+    expect(await exists(origin, 'refs/heads/factory/19-1')).toBe(true)
+    expect(await exists(work, 'refs/heads/factory/19-1')).toBe(true)
+  })
+
+  test('a worktree stopped in a rebase keeps both copies of its branch, even when dropped', async () => {
+    const { work, origin } = await repo()
+    await branch(work, 'factory/20-1')
+    const tree = join(base, 'tree-20')
+    await git(work, 'worktree', 'add', '-q', tree, 'factory/20-1')
+    await expect(git(tree, 'rebase', '-q', '--force-rebase', '--exec', 'false', 'HEAD~1')).rejects.toThrow()
+    expect(await git(tree, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD')
+
+    expect(await clean(work, 20, 'dropped')).toEqual({
+      deleted: [],
+      kept: [{ branch: 'factory/20-1', why: 'git branch -D failed' }],
+    })
+    expect(await exists(origin, 'refs/heads/factory/20-1')).toBe(true)
+    expect(await exists(work, 'refs/heads/factory/20-1')).toBe(true)
+  })
+
   test('a probe for the ref that times out keeps the branch', async () => {
     const { work } = await repo()
     await branch(work, 'factory/17-1', false)
@@ -267,6 +300,7 @@ describe('lead branches', () => {
     await git(other, 'commit', '-q', '-m', 'theirs')
     await git(other, 'push', '-q', 'origin', 'factory/18-1')
     const theirs = await git(other, 'rev-parse', 'HEAD')
+    const ours = await git(work, 'rev-parse', 'refs/heads/factory/18-1')
     const offline: Run = (cmd, timeoutMs, options) =>
       cmd.includes('fetch') ? Promise.resolve({ exitCode: 128, stdout: '' }) : runProcess(cmd, timeoutMs, options)
 
@@ -274,7 +308,7 @@ describe('lead branches', () => {
     expect(result.deleted).toEqual([])
     expect(result.kept.map((k) => k.branch)).toEqual(['factory/18-1'])
     expect(await git(origin, 'rev-parse', 'refs/heads/factory/18-1')).toBe(theirs)
-    expect(await exists(work, 'refs/heads/factory/18-1')).toBe(true)
+    expect(await git(work, 'rev-parse', 'refs/heads/factory/18-1')).toBe(ours)
   })
 
   test('a repo that is no repo is an error, not a throw', async () => {
