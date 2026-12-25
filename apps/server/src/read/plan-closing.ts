@@ -20,14 +20,14 @@ import { plain } from './words.ts'
 const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 
 /** One row of a finished plan: whether it measures, and the Issue it was filed as (null: none). */
-export interface ClosingRow {
+interface ClosingRow {
   title: string
   measures: boolean
   issue: string | null
 }
 
 /** One Issue of a finished plan, as the record holds it. */
-export interface ClosingIssue {
+interface ClosingIssue {
   id: string
   title: string
   open: boolean
@@ -39,7 +39,7 @@ export interface ClosingIssue {
   figures: readonly Measurement[]
 }
 
-export interface ClosingFacts {
+interface ClosingFacts {
   rows: readonly ClosingRow[]
   /** every Issue of the plan, its rows' among them */
   issues: readonly ClosingIssue[]
@@ -58,7 +58,7 @@ function verdictOf(
   return unsure || card.notReached.length > 0 ? 'unclear' : 'met'
 }
 
-export function closingCardOf({ rows, issues, asks }: ClosingFacts): PlanClosingCard {
+function closingCardOf({ rows, issues, asks }: ClosingFacts): PlanClosingCard {
   const byId = new Map(issues.map((issue) => [issue.id, issue]))
   const figures: Measurement[] = []
   const notReached: PlanClosingCard['notReached'] = []
