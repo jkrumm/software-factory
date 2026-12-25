@@ -98,7 +98,8 @@ test('what a finding cures is read from its figure', () => {
     expect(findingCure(kpi, '*')?.kind).toBe('processor')
   for (const kpi of ['step_peak_mib', 'process_growth_mib', 'tenant_class_mib', 'tenant_growth_mib'])
     expect(findingCure(kpi, '*')?.kind).toBe('memory')
-  expect(findingCure('lost_minutes', 'x')).toBeNull()})
+  expect(findingCure('lost_minutes', 'x')).toBeNull()
+})
 
 test('the read names what is next, then built, then shipped, then waiting; the others are the open rest', () => {
   const issue = (n: number, state: CureIssue['state']): CureIssue => ({
