@@ -375,6 +375,9 @@ list's entry, `<name>` a map's key.
 | `deploy.targets[].verify` | string | required | how a deploy is proved: `make verify` (or another `make <target>`) run in the repo, or an http(s) URL the Watch GETs and expects 200 from |
 | `deploy.hold` | duration | `"0m"` | how long a shipped change is watched before it counts as done (`30m`, `2h`, `1d`, at most 7d). Give an asynchronous deploy (CI, a rolling swap) its time here |
 | `deploy.paths` | list of string | `[]` | globs of the paths a deploy carries (`apps/**`, `Makefile`). Empty: every path that is not inert deploys. Set: a ship touching none of them records no deploy and no deployed-version check, as a rewrite built beside the running system must |
+| `deploy.public` | object | — | the ref the users' version is built from: `{branch: <name>}` or `{tag: <glob>}` (the newest matching tag by version). Set it only when that is not the default branch; unset, a change counts as live once a ship was seen live |
+| `deploy.public.branch` | string | required | the branch of origin the public version is built from |
+| `deploy.public.tag` | string | required | a glob of release tags (`v*`); the newest match by version is the public one |
 | `deploy.probes` | list of object | `[]` | HTTP probes the Watch runs after every deploy, beside the targets |
 | `deploy.probes[].name` | string | required | the probe's name in the Watch's evidence |
 | `deploy.probes[].http` | string | required | the URL the Watch GETs |

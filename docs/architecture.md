@@ -210,6 +210,7 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
   CI: the pull request's head CI (`adapters/quality/ci.ts`); red or missing is friction (`unproven_ci`). A project that ships by push records no `ci` evidence.
 - **Which paths deploy** (`domains/quality/evidence.ts`): the built-in inert paths equal `scripts/verify.sh`'s; `deploy.paths` globs narrow that.
 - **First seen live** (`quality_ships.live_seen_at`, `_by`, `live_commit`; `liveProof`): the first positive proof stays. The ship's own `make version` proof (`ship`), else a watch's green deployed-version check (`watch`), or under deploy mode `auto` and `agentic` a green watch in which a make target or probe ran (`verify`, no commit). A ship that deploys nothing, and mode `none`, stay empty; so does every ship from before.
+- **What the users have** (`factory.product_live`, loop `product-live`, `factory read products`): per repo, the newest ship the ref of `deploy.public` holds (without the key, the newest seen live) and the deploying ships after it that they lack, library bumps apart. A repo with no answer is not known, never all waiting; work repos get no row.
 - **Watch and verify** (`domains/quality/watch.ts`, `app/quality-watch.ts`): the project's `make verify` and probes run on the `watch` loop, so a slow verify
   never holds the leads' pass. A pass judges two watches at once, never two in one checkout, and takes in those that fall due while one runs. A ship with a `--base` is judged by that branch's committed `project.yaml`. A red check is retried with a doubling delay before it is a regression; a red whose failing lines are all host
   reachability is rechecked and counts only six hours after the window (`REACHABILITY_MAX_MS`). A regression returns the Issue to its lead twice, then
@@ -307,6 +308,7 @@ docs-check` fails when it is stale):
 | `asks` | 15 s | none |
 | `pin` | 5 min | none |
 | `mark-crops` | 30 s | none |
+| `product-live` | 1 h | none |
 
 <!-- loops-table:end -->
 

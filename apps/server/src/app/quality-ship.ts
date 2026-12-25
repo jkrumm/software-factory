@@ -8,7 +8,7 @@ import {
   type Tier,
   UNMEASURED_NOTICE,
 } from '@software-factory/contract'
-import { releaseBumpOf } from '../domains/basalt/bumps.ts'
+import { filedSource, releaseBumpOf } from '../domains/basalt/bumps.ts'
 import type { Repos } from '../domains/leads/ports.ts'
 import { repoNameOf } from '../domains/planning/sync.ts'
 import { type CiOutcome, judgeShip, type ReviewOutcome, type ShipVerdict } from '../domains/quality/gate.ts'
@@ -171,10 +171,6 @@ export function marksOwed(owed: readonly UndisposedMark[], verb: 'ship' | 'close
   const list = owed.map((mark) => `${mark.id} (${JSON.stringify(cut(mark.comment))})`)
   return `${verb} refused: ${owed.length} mark(s) of the owner on this Issue have no answer: ${list.join(', ')}; answer each with \`factory mark reply <id> --disposition applied|deferred|declined --note <what is true now>\``
 }
-
-/** The signal source a `filed` event says filed the Issue; null where it names none. */
-const filedSource = (payload: unknown): string | null =>
-  (payload as { filer?: { source?: string } } | undefined)?.filer?.source ?? null
 
 /** `picture`: the name the picture is stored under, where one is. */
 const shipped = (input: Omit<ShipInput, 'picture' | 'seenBy'>, seen?: Seen, picture?: string): AnyIssueEvent => ({

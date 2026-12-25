@@ -94,6 +94,9 @@ const evidenceOf = (raw: unknown): StoredEvidence => {
   }
 }
 
+/** A `factory.loop_findings` row that is upkeep: a library bump or a dependency update. */
+export const UPKEEP_FINDING = "loop = 'basalt' OR (loop = 'hygiene' AND key = 'deps')"
+
 /** The quality domain's tables on one transaction's connection. */
 export function postgresQualityStore(tx: SQL): QualityStore {
   return {
@@ -126,7 +129,7 @@ export function postgresQualityStore(tx: SQL): QualityStore {
 
     async onlyUpkeepFindings(issueId) {
       const [row] = await tx`
-        SELECT bool_and(loop = 'basalt' OR (loop = 'hygiene' AND key = 'deps')) AS only
+        SELECT bool_and(${tx.unsafe(UPKEEP_FINDING)}) AS only
         FROM factory.loop_findings WHERE issue_id = ${issueId}`
       return row?.only === true
     },
