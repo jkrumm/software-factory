@@ -8,6 +8,7 @@ import type { Claim } from './claims.ts'
 import type { HostStartFault } from '../../kernel/host-hold.ts'
 import type { SnapshotProc } from './classes.ts'
 import type { MemoryReading } from './host.ts'
+import type { NextEnd, NextEntry } from './queue-next.ts'
 import type { ProcInfo } from './leadcost.ts'
 import type { QueueState, QueueStates, QueueSwitch } from './queue-state.ts'
 import type { QuietWindow } from './quiet-window.ts'
@@ -79,6 +80,13 @@ export interface CapacityStore {
   setProjectPrio(project: string, prio: number, at: Date): Promise<void>
   /** drops a project's state and priority; the global one stays */
   removeQueueState(project: string): Promise<void>
+
+  /** the open entries of `queue next`, oldest first (`queue-next.ts`) */
+  nextEntries(): Promise<NextEntry[]>
+  /** opens the Issue's entry; an earlier, ended one of it is replaced */
+  openNext(entry: NextEntry): Promise<void>
+  /** ends the Issue's open entry; says which entry it ended, null: none was open */
+  endNext(issue: IssueId, how: NextEnd, at: Date): Promise<NextEntry | null>
 
   slots(): Promise<SlotRow[]>
   /** replaces the slots with `rows` and keeps the ledger of holds: a holder no longer in them is closed at `at`, at the latest at its lease's end */

@@ -209,6 +209,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/packet/:member', COLLAB),
   // the words of acts and findings, a work repo's too: the read token never sees them
   rule('GET', '/v1/changes', SHARED),
+  // the why of an Issue put first is the owner's and his agents' words
+  rule('GET', '/v1/queue/next', SHARED),
   // an hour's parts and the why of a correction name projects
   rule('GET', '/v1/limits', SHARED),
   rule('GET', '/v1/*', READ),
@@ -229,6 +231,9 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/errands/:id/turn-back', byConsole(COLLAB)),
   // the record of what was turned on the machine: a lead writes it too, Hermes does not
   rule('POST', '/v1/changes', CHANGE_WRITERS),
+  // `queue next` stores a place in the order: it starts nothing, changes no Issue and one call takes it back
+  rule('POST', '/v1/queue/next', byConsole(CHANGE_WRITERS)),
+  rule('DELETE', '/v1/queue/next/:issue', byConsole(CHANGE_WRITERS)),
   rule('POST', '/v1/changes/:id/judge', CHANGE_WRITERS),
   // a correction is a record beside the rule's verdict; nothing acts on it
   rule('POST', '/v1/limits/:hour/correct', SHARED),

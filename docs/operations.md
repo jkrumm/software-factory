@@ -10,7 +10,7 @@ shaped as it is: `docs/architecture.md` "Perimeter".
 gateway's). The tailnet reaches it through the mini's dev door, `https://factory.<dev domain>` (the `factory.test` block of
 dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Console is built.
 
-- It answers 405 to anything but `GET` and `HEAD`, bar the seventeen write verbs below and the toolbar's calls under `/marks`.
+- It answers 405 to anything but `GET` and `HEAD`, bar the nineteen write verbs below and the toolbar's calls under `/marks`.
 - `/marks/toolbar.js` and `/marks/r/*` go to the marks listener's own handler ("The marks listener" below), called in
   process, with no `cookie` or `tailscale-*` header and no token. `GET` and `HEAD` pass untouched; `POST`, `PATCH` and
   `DELETE` pass the same JSON and same-origin gates as a verb, with a body of at most 256 KiB; another method is 405, and
@@ -58,11 +58,13 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   the page keeps `script-src 'self'`.
 - The page's CSP is `img-src 'self' data:` plus the https hosts of `FACTORY_CONSOLE_IMAGE_HOSTS` (empty by default; the
   frame stays `data:` only), so a Markdown artifact can show screenshots from the owner's own bucket and nothing else; a picture linked from a listed host is copied at hand-over and served from the copy, in Markdown and HTML alike; a submit or revision whose picture would not show (other host, http, an expired link with no copy, any other non-`data:` HTML `<img>`) is refused with the reason.
-- A verb that starts work or changes an Issue goes through the Issue, not this list.
+- A verb that starts work or changes an Issue goes through the Issue, not this list. `queue next` (`POST /v1/queue/next`,
+  `DELETE /v1/queue/next/:issue`) is on it: it stores a place in the queue order, starts nothing, changes no Issue and one call
+  takes it back.
 
 Residual, accepted (`docs/architecture.md` "Perimeter", NL25): there is no per-request identity and the ACL tag grant is
 the perimeter, so any tagged node granted the Console's dev door and any process on the mini reads what the owner reads (including what
-the read token is denied). The node can make those seventeen writes, promote among them (and so pause or drain an account
+the read token is denied). The node can make those nineteen writes, promote among them (and so pause or drain an account
 until its mode ends or is cleared); so can a process on the mini that forges the proxy's header. Through `/marks` the same
 nodes reach all the marks listener takes, for any factory project: a Send files an Issue or types a note into the terminal
 that holds the repo. The `origin` check compares with the
@@ -753,7 +755,7 @@ there with the script; its failure message says what to do.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
-  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its seventeen `WRITES` verbs
+  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its nineteen `WRITES` verbs
   (`api/console.ts`). `/marks` is apart: the marks listener's handler answers it, with no token. Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`. A server that refuses the

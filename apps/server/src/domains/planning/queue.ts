@@ -87,6 +87,8 @@ export interface Ordered {
   planRank: number
   /** true when the project priorities put this Issue in another place, ahead or behind, than it would have with every project at 0 */
   byProjectPrio: boolean
+  /** set when `queue next` put it, or what waits for it, before every plan rank: the entry's place, 0 the oldest */
+  next: number | null
   /** set when the chain keeps this Issue out of the candidates */
   reason: ChainReason | null
   /** for an Issue its `after` edges hold: what would keep it out with those edges gone (null: nothing of the chain's) */
@@ -168,6 +170,8 @@ function loopBehind(issue: OpenIssue, now: Date | undefined): number {
  * Within one rank, project and prio a loop's Issue stands behind the others (`loopBehind`: an order, nothing is held), and
  * otherwise the order is for throughput: what finishes sooner first (`throughputKey`, with
  * ageing), then the lower Issue number.
+ * An Issue of `next` (`queue next`, oldest first), and whatever open Issue of its chain must close before it, stands
+ * right after the fixes and landings and before every plan rank; that passes nothing else that holds it.
  * Only the places of one project's Issues of one rank and prio are exchanged among themselves: the plan rank, the owner's
  * prio, the chain and the interleaving of projects stay as the first rules made them.
  */
@@ -182,7 +186,10 @@ export function orderQueue(input: {
   now?: Date | undefined
   /** the paused projects: their incidents never start, so no line of theirs stops and holds the security fix */
   paused?: ReadonlySet<string> | undefined
+  /** the open entries of `queue next`, oldest first */
+  next?: readonly IssueId[] | undefined
 }): Ordered[] {
+  const nextPlaces = placesOfNext(input.next ?? [], input.edges)
   const stopped = stoppedProjects(input.open, input.edges, input.now)
   for (const project of input.paused ?? []) stopped.delete(project)
   const ranks = effectiveRanks(input.open, input.edges, input.planRank ?? new Map())
@@ -198,10 +205,20 @@ export function orderQueue(input: {
       projectPrio: issue.project === null ? 0 : (input.projectPrio?.get(issue.project) ?? 0),
       byProjectPrio: false,
       planRank: rankOfPlan(issue),
+      next: nextPlaces.get(issue.id) ?? null,
       reason: reasonOf(issue, input.edges, stopped, input.now),
       withoutEdges: reasonOf(issue, [], stopped, input.now),
     }))
-  const rank = (row: Ordered): number => (row.reason !== null ? 2 : isFix(row.issue) || row.issue.landing ? 0 : 1)
+  const rank = (row: Ordered): number => {
+    if (row.reason !== null) return 3
+    if (isFix(row.issue) || row.issue.landing) return 0
+    return row.next === null ? 2 : 1
+  }
+  /** Between two `queue next` rows the older entry goes first, whatever their ranks say; any other pair: 0. */
+  const byEntry = (a: Ordered, b: Ordered): number =>
+    rank(a) === 1 && rank(b) === 1
+      ? (a.next as number) - (b.next as number) || issueNumber(a.issue.id) - issueNumber(b.issue.id)
+      : 0
   const sooner = (a: Ordered, b: Ordered): number =>
     loopBehind(a.issue, input.now) - loopBehind(b.issue, input.now) ||
     throughputKey(a.issue, input.now) - throughputKey(b.issue, input.now) ||
@@ -212,6 +229,7 @@ export function orderQueue(input: {
     const sorted = [...rows].sort(
       (a, b) =>
         rank(a) - rank(b) ||
+        byEntry(a, b) ||
         a.planRank - b.planRank ||
         b.prio - a.prio ||
         projectPrioOf(b) - projectPrioOf(a) ||
@@ -219,7 +237,8 @@ export function orderQueue(input: {
     )
     const groups = new Map<string, number[]>()
     sorted.forEach((row, at) => {
-      if (row.reason !== null) return
+      // the order of `queue next` is the owner's: no size changes it
+      if (row.reason !== null || rank(row) === 1) return
       const groupKey = `${rank(row)}|${row.planRank}|${row.prio}|${row.issue.project ?? ''}`
       groups.set(groupKey, [...(groups.get(groupKey) ?? []), at])
     })
@@ -240,6 +259,20 @@ export function orderQueue(input: {
     row.byProjectPrio = without.get(row.issue.id) !== at
   })
   return placed
+}
+
+/** Each `queue next` entry's place, shared by the open blockers of its chain; the oldest entry that needs one wins. */
+function placesOfNext(next: readonly IssueId[], edges: readonly Edge[]): Map<IssueId, number> {
+  const places = new Map<IssueId, number>()
+  next.forEach((entry, at) => {
+    const walk = [entry]
+    for (let issue = walk.pop(); issue !== undefined; issue = walk.pop()) {
+      if (places.has(issue)) continue
+      places.set(issue, at)
+      walk.push(...openBlockers(edges, issue))
+    }
+  })
+  return places
 }
 
 /** What an Issue's pending edges say: the row or Issue each waits for, and why it has no Issue yet. */

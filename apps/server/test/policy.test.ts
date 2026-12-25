@@ -375,6 +375,7 @@ describe('the Console listener caller', () => {
   const CONSOLE_WRITES = [
     'DELETE /v1/accounts/:id/mode',
     'DELETE /v1/artifacts/:id/annotations/:annotationId',
+    'DELETE /v1/queue/next/:issue',
     'PATCH /v1/artifacts/:id/annotations/:annotationId',
     'POST /signals/:id/dismiss',
     'POST /signals/:id/promote',
@@ -389,6 +390,7 @@ describe('the Console listener caller', () => {
     'POST /v1/errands/:id/approve',
     'POST /v1/errands/:id/done',
     'POST /v1/errands/:id/turn-back',
+    'POST /v1/queue/next',
     'POST /v1/since/visit',
   ]
 

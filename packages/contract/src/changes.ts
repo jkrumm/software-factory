@@ -10,6 +10,10 @@ export type ChangeWord = (typeof CHANGE_WORDS)[number]
 export const CHANGE_VERDICTS = ['worked', 'no-effect', 'worse', 'taken-back', 'waiting', 'never-measured'] as const
 export type ChangeVerdict = (typeof CHANGE_VERDICTS)[number]
 
+/** `order`: an entry of `queue next`, which has no figure and is never `never measured`; `tuning`: every other act. */
+export const ACT_KINDS = ['tuning', 'order'] as const
+export type ActKind = (typeof ACT_KINDS)[number]
+
 export const CHANGE_DAYS = 30
 export const CHANGE_DAYS_MAX = 365
 
@@ -76,6 +80,9 @@ export const ChangeView = z.object({
   verdict: z.enum(CHANGE_WORDS),
   judgedAt: z.string().nullable(),
   source: z.string().nullable(),
+  kind: z.enum(ACT_KINDS),
+  /** when an order ended; null for a tuning, and while the order stands */
+  endedAt: z.string().nullable(),
 })
 export type ChangeView = z.infer<typeof ChangeView>
 

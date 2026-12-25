@@ -216,6 +216,13 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
       'factory queue quiet --project basalt-native-lab --at 2026-12-27T01:00:00Z --minutes 240 --reason "campaign"',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'queue next': {
+    task: 'steer',
+    line: 'put an Issue first, before every plan rank',
+    example: 'factory queue next 5128 --why "the merge line waits for it"',
+    callers: ['owner', 'orchestrator', 'member', 'agent'],
+    index: ['owner', 'orchestrator'],
+  },
   'queue order': {
     task: 'read',
     line: 'the queued Issues in the order they are looked at, with why',

@@ -1,4 +1,4 @@
-import type { ChangeValue, ChangeVerdict, ChangeWord } from '@software-factory/contract'
+import type { ActKind, ChangeValue, ChangeVerdict, ChangeWord } from '@software-factory/contract'
 import { WORD_OF_VERDICT } from '../../kernel/machine-change.ts'
 
 /** One act on the machine, written by hand (`factory.machine_changes`). */
@@ -18,9 +18,16 @@ export interface MachineChange {
   verdict: ChangeWord | null
   judgedAt: Date | null
   source: string | null
+  /** `order`: an entry of `queue next`, with no figure; `tuning`: every other act */
+  kind: ActKind
+  /** when an order ended; null for a tuning, and while it stands */
+  endedAt: Date | null
 }
 
-export type NewChange = Omit<MachineChange, 'id' | 'after' | 'verdict' | 'judgedAt'>
+export type NewChange = Omit<MachineChange, 'id' | 'after' | 'verdict' | 'judgedAt' | 'kind' | 'endedAt'> & {
+  /** absent: `tuning` */
+  kind?: ActKind
+}
 
 export interface ChangeStore {
   /** null: the key is there already, and nothing changed */
@@ -29,6 +36,8 @@ export interface ChangeStore {
   /** locks the row for the transaction */
   byId(id: number): Promise<MachineChange | null>
   judge(id: number, verdict: ChangeWord, after: ChangeValue | null, at: Date): Promise<MachineChange | null>
+  /** ends the order of this key; `verdict` null leaves it unjudged */
+  end(key: string, at: Date, verdict: ChangeWord | null): Promise<void>
 }
 
 /**

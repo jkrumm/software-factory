@@ -1,8 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { admissionPass } from '../../src/app/capacity-admit.ts'
+import { setQueueState } from '../../src/app/capacity-queue.ts'
+import { queueNext } from '../../src/app/queue-next.ts'
+import type { Edge } from '../../src/domains/planning/chain.ts'
+import { type OpenIssue, orderQueue } from '../../src/domains/planning/queue.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { setPrio } from '../../src/app/planning-chain.ts'
-import type { IssueId } from '../../src/kernel/ids.ts'
+import { type IssueId, issueId, issueNumber } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
@@ -41,6 +45,81 @@ const orderOf = async (): Promise<string[]> => {
   const pass = value(await admissionPass(world.deps))
   return [...pass.admitted.map((a) => a.issue), ...pass.queue.map((q) => q.issue)]
 }
+
+describe('queue next', () => {
+  const id = (n: number) => issueId(n)
+  const open = (n: number, extra: Partial<OpenIssue> = {}): OpenIssue => ({
+    id: id(n),
+    project: 'solo',
+    kind: 'feature',
+    state: 'queued',
+    waitReason: null,
+    finalizing: false,
+    plan: 'first',
+    ...extra,
+  })
+  const order = (issues: OpenIssue[], next: number[], edges: Edge[] = []) =>
+    orderQueue({
+      open: issues,
+      edges,
+      prio: new Map(),
+      planRank: new Map([['first', 1]]),
+      next: next.map(id),
+    }).map((row) => issueNumber(row.issue.id))
+
+  test('an entry stands before plan rank 1 and after an incident, the oldest entry first', () => {
+    const issues = [open(1), open(2, { plan: undefined }), open(3, { plan: undefined }), open(4, { kind: 'incident', project: 'other' })]
+    expect(order(issues, [3, 2])).toEqual([4, 3, 2, 1])
+  })
+
+  test('what must close before an entry takes its place', () => {
+    const edge: Edge = { issue: id(2), after: id(3), kind: 'after', source: 'owner', satisfied: false }
+    const issues = [open(1), open(2, { plan: undefined }), open(3, { plan: undefined })]
+    expect(order(issues, [2], [edge])).toEqual([3, 1, 2])
+  })
+
+  test('the pass starts it first; a full project still holds it; the start ends the entry', async () => {
+    const small = await sized('small')
+    const large = await sized('large')
+    value(await queueNext(world.deps).add({ issue: large as IssueId, why: 'the owner waits', by: 'owner' }))
+    expect(await admitted()).toEqual([large])
+    expect(value(await queueNext(world.deps).list())).toEqual([])
+
+    value(await queueNext(world.deps).add({ issue: small as IssueId, why: 'and then this', by: 'agent' }))
+    const pass = value(await admissionPass(world.deps))
+    expect(pass.admitted).toEqual([])
+    expect(pass.queue.find((entry) => entry.issue === small)?.reason?.kind).toBe('claim')
+    expect(value(await queueNext(world.deps).list())).toHaveLength(1)
+  })
+
+  test('a repeated call changes nothing, an undo ends the entry and its change reads taken back', async () => {
+    const issue = (await sized('small')) as IssueId
+    const next = queueNext(world.deps)
+    const first = value(await next.add({ issue, why: 'first', by: 'owner' }))
+    world.clock.set(new Date(world.clock.now().getTime() + HOUR))
+    expect(value(await next.add({ issue, why: 'again', by: 'agent' }))).toEqual({ entry: first.entry, stored: false, notice: null })
+    expect(value(await next.undo(issue))).toMatchObject({ stored: true })
+    expect(value(await next.undo(issue))).toMatchObject({ stored: false })
+    const rows: unknown[] = await world.db.sql`SELECT kind, verdict, ended_at IS NOT NULL AS ended FROM factory.machine_changes`
+    expect(rows).toEqual([{ kind: 'order', verdict: 'taken back', ended: true }])
+  })
+
+  test('the eleventh entry is taken with a notice that names the oldest, and a pause ends the entries', async () => {
+    const issues: IssueId[] = []
+    for (let i = 0; i < 11; i++) issues.push((await sized('small')) as IssueId)
+    const next = queueNext(world.deps)
+    const replies = []
+    for (const issue of issues) replies.push(value(await next.add({ issue, why: 'x', by: 'owner' })))
+    expect(replies.slice(0, 10).every((reply) => reply.notice === null)).toBe(true)
+    expect(replies[10]?.notice).toContain(`Issue ${issueNumber(issues[0] as IssueId)}`)
+
+    value(await setQueueState(world.deps, { project: 'solo', state: 'drain', by: 'owner', paused: true }))
+    value(await admissionPass(world.deps))
+    expect(value(await next.list())).toEqual([])
+    const refused = await next.add({ issue: issues[0] as IssueId, why: 'x', by: 'owner' })
+    expect(refused.ok).toBe(false)
+  })
+})
 
 describe('the queue order within a priority', () => {
   test('a small Issue filed after a large one of the same prio starts first', async () => {

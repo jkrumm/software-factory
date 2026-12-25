@@ -4,6 +4,7 @@ import { createApp } from '../../src/api/app.ts'
 import type { CapacityApi } from '../../src/api/capacity.ts'
 import { admissionPass } from '../../src/app/capacity-admit.ts'
 import { getQueueStates, setProjectPrio, setQueueState } from '../../src/app/capacity-queue.ts'
+import { queueNext } from '../../src/app/queue-next.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { readProjectQueues } from '../../src/read/project-queue.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
@@ -36,6 +37,7 @@ beforeEach(async () => {
     setQueueState: (input: Parameters<CapacityApi['setQueueState']>[0]) => setQueueState(world.deps, input),
   } as unknown as CapacityApi
   app = createApp({
+    queueNext: queueNext(world.deps),
     tokens: { owner: OWNER, orchestrator: ORCHESTRATOR },
     health: { read: () => Promise.reject(new Error('unused')) },
     capacity,
@@ -121,6 +123,34 @@ describe('PUT /queue', () => {
       reason: null,
       until: null,
     })
+  })
+})
+
+describe('/v1/queue/next', () => {
+  const next = async (method: 'GET' | 'POST' | 'DELETE', path = '', body?: unknown) => {
+    const response = await app.handle(
+      new Request(`http://localhost/v1/queue/next${path}`, {
+        method,
+        headers: { authorization: `Bearer ${OWNER}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+    )
+    return { status: response.status, body: (await response.json()) as Record<string, unknown> }
+  }
+
+  test('puts an Issue first with its why, lists it and takes it back', async () => {
+    const issue = await world.queued({ repo: 'app' })
+    const added = await next('POST', '', { issue, why: 'the merge line waits' })
+    expect(added.status).toBe(200)
+    expect(added.body).toMatchObject({ stored: true, entry: { issue, by: 'owner', why: 'the merge line waits', auto: false } })
+    expect((await next('GET')).body.entries).toMatchObject([{ issue }])
+    expect((await next('DELETE', `/${issue}`)).body).toMatchObject({ stored: true, entry: null })
+    expect((await next('GET')).body.entries).toEqual([])
+  })
+
+  test('an Issue that is not there is 404, a why is required', async () => {
+    expect((await next('POST', '', { issue: 'issue_999', why: 'x' })).status).toBe(404)
+    expect((await next('POST', '', { issue: 'issue_999' })).status).toBe(422)
   })
 })
 

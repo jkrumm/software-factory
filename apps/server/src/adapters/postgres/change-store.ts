@@ -1,4 +1,4 @@
-import { CHANGE_WORDS, ChangeValue } from '@software-factory/contract'
+import { ACT_KINDS, CHANGE_WORDS, ChangeValue } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { ChangeStore, MachineChange } from '../../domains/improve/changes.ts'
@@ -19,11 +19,13 @@ const ChangeRow = z.object({
   verdict: z.enum(CHANGE_WORDS).nullable(),
   judged_at: z.date().nullable(),
   source: z.string().nullable(),
+  kind: z.enum(ACT_KINDS),
+  ended_at: z.date().nullable(),
 })
 
 function changeOf(raw: unknown): MachineChange {
-  const { issue_id, limit_kind, judged_at, ...row } = ChangeRow.parse(raw)
-  return { ...row, issue: issue_id, limit: limit_kind, judgedAt: judged_at }
+  const { issue_id, limit_kind, judged_at, ended_at, ...row } = ChangeRow.parse(raw)
+  return { ...row, issue: issue_id, limit: limit_kind, judgedAt: judged_at, endedAt: ended_at }
 }
 
 const first = (rows: unknown[]): MachineChange | null => (rows[0] === undefined ? null : changeOf(rows[0]))
@@ -36,9 +38,10 @@ export function postgresChangeStore(tx: SQL): ChangeStore {
     async insert(change) {
       return first(
         await tx`
-        INSERT INTO factory.machine_changes (key, at, what, project, issue_id, ref, by, figure, limit_kind, before, source)
+        INSERT INTO factory.machine_changes (key, at, what, project, issue_id, ref, by, figure, limit_kind, before, source, kind)
         VALUES (${change.key}, ${change.at}, ${change.what}, ${change.project}, ${change.issue}, ${change.ref}, ${change.by},
-          ${change.figure}, ${change.limit}, ${jsonOf(change.before)}::text::jsonb, ${change.source})
+          ${change.figure}, ${change.limit}, ${jsonOf(change.before)}::text::jsonb, ${change.source},
+          ${change.kind ?? 'tuning'})
         ON CONFLICT (key) DO NOTHING
         RETURNING *`,
       )
@@ -57,6 +60,13 @@ export function postgresChangeStore(tx: SQL): ChangeStore {
         WHERE id = ${id}
         RETURNING *`,
       )
+    },
+    async end(key, at, verdict) {
+      await tx`
+        UPDATE factory.machine_changes
+        SET ended_at = ${at}, verdict = COALESCE(${verdict}, verdict),
+          judged_at = CASE WHEN ${verdict}::text IS NULL THEN judged_at ELSE ${at}::timestamptz END
+        WHERE key = ${key}`
     },
   }
 }

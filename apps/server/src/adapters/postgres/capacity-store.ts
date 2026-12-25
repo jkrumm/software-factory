@@ -7,6 +7,7 @@ import type { AccountReading } from '../../domains/capacity/accounts.ts'
 import { type Away, type AwayLog, awayFromRecord, awayToRecord } from '../../domains/capacity/away.ts'
 import type { Claim } from '../../domains/capacity/claims.ts'
 import type { PeakRun } from '../../domains/capacity/costs.ts'
+import type { NextEntry } from '../../domains/capacity/queue-next.ts'
 import { BASELINE_WINDOW_MS } from '../../kernel/remote-pressure.ts'
 import type { Assignment, CapacityStore, HostSampleFact, WorktreeSizes } from '../../domains/capacity/ports.ts'
 import type { AimState, LeadAim } from '../../domains/capacity/slot-aim.ts'
@@ -227,6 +228,13 @@ const QuietWindowRow = z
     setBy: r.set_by,
     reason: r.reason,
   }))
+
+const NextRow = z.object({ issue_id: z.string(), at: z.date(), by: z.string(), why: z.string(), auto: z.boolean() })
+
+const nextOf = (raw: unknown): NextEntry => {
+  const { issue_id, ...row } = NextRow.parse(raw)
+  return { issue: idOf(issue_id), ...row }
+}
 
 /** Capacity's tables on one transaction's connection. */
 export function postgresCapacityStore(tx: SQL): CapacityStore {
@@ -939,6 +947,28 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           kernelFreePct: row.kernel_free_pct,
         }
       })
+    },
+
+    async nextEntries() {
+      const rows: unknown[] = await tx`
+        SELECT issue_id, at, by, why, auto FROM factory.queue_next WHERE ended_at IS NULL ORDER BY at, issue_id`
+      return rows.map(nextOf)
+    },
+
+    async openNext(entry) {
+      await tx`
+        INSERT INTO factory.queue_next (issue_id, at, by, why, auto)
+        VALUES (${entry.issue}, ${entry.at}, ${entry.by}, ${entry.why}, ${entry.auto})
+        ON CONFLICT (issue_id) DO UPDATE SET at = EXCLUDED.at, by = EXCLUDED.by, why = EXCLUDED.why,
+          auto = EXCLUDED.auto, ended_at = NULL, ended_how = NULL`
+    },
+
+    async endNext(issue, how, at) {
+      const [raw] = (await tx`
+        UPDATE factory.queue_next SET ended_at = ${at}, ended_how = ${how}
+        WHERE issue_id = ${issue} AND ended_at IS NULL
+        RETURNING issue_id, at, by, why, auto`) as unknown[]
+      return raw === undefined ? null : nextOf(raw)
     },
 
     async slotAim() {

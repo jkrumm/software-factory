@@ -21,12 +21,13 @@ export interface Written {
   notice: string | null
 }
 
-const viewOf = ({ at, judgedAt, verdict, ...change }: MachineChange, now: Date): ChangeView => ({
+const viewOf = ({ at, judgedAt, endedAt, verdict, ...change }: MachineChange, now: Date): ChangeView => ({
   ...change,
   origin: 'hand',
   at: at.toISOString(),
   judgedAt: judgedAt?.toISOString() ?? null,
-  verdict: wordOfAct({ verdict, at }, now),
+  endedAt: endedAt?.toISOString() ?? null,
+  verdict: wordOfAct({ verdict, at, kind: change.kind }, now),
 })
 
 /** The changes to the machine: written and judged by hand, read together with the throughput loop's findings. */
