@@ -2,6 +2,8 @@ title: "The letter, the phone board, the command line and the fleet skill say wh
 prio: 30
 after:
   - tg-plan-state
+issue: 11395
+outcome: done
 facts:
   why: |-
     Four places outside the Console turn the old state fields into words of their own, so the same plan reads differently on the phone, in the letter and in a terminal.

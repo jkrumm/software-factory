@@ -38,15 +38,15 @@ export interface LetterAsk {
   by: Date
 }
 
-/** A plan the factory is building, or one that is built and waits to be read. */
-export interface LetterPlan {
-  name: string
-  phase: 'building' | 'proving'
-  built: number
-  buildTotal: number
-  /** the day its last dated read is due; null: no date is known */
-  proofDate: Date | null
-}
+/** A plan the letter names, by where it stands (`kernel/plan-state.ts`); a waiting one only when the owner holds it. */
+export type LetterPlan = { name: string } & (
+  | { state: 'building'; built: number; buildTotal: number }
+  /** `until`: the day its last dated read is due; null: no date is known */
+  | { state: 'proving'; until: Date | null }
+  | { state: 'waiting_on_you' }
+  /** it ended since the letter before */
+  | { state: 'over' }
+)
 
 export interface LetterFacts {
   /** in the roadmap's order */
@@ -85,15 +85,27 @@ function listLine(head: string, items: readonly string[]): string[] {
 const buildingLines = ({ plans }: LetterFacts): string[] =>
   listLine(
     'Building',
-    plans.flatMap((plan) => (plan.phase === 'building' ? [`${plan.name} ${plan.built}/${plan.buildTotal}`] : [])),
+    plans.flatMap((plan) => (plan.state === 'building' ? [`${plan.name} ${plan.built}/${plan.buildTotal}`] : [])),
+  )
+
+const waitingLines = ({ plans }: LetterFacts): string[] =>
+  listLine(
+    'Waiting for you',
+    plans.flatMap((plan) => (plan.state === 'waiting_on_you' ? [plan.name] : [])),
+  )
+
+const overLines = ({ plans }: LetterFacts): string[] =>
+  listLine(
+    'Over since yesterday',
+    plans.flatMap((plan) => (plan.state === 'over' ? [plan.name] : [])),
   )
 
 const provingLines = ({ plans }: LetterFacts): string[] =>
   listLine(
     'Proving',
     plans.flatMap((plan) => {
-      if (plan.phase !== 'proving') return []
-      return [plan.proofDate ? `${plan.name} until ${localDay(plan.proofDate)}` : plan.name]
+      if (plan.state !== 'proving') return []
+      return [plan.until ? `${plan.name} until ${localDay(plan.until)}` : plan.name]
     }),
   )
 
@@ -151,8 +163,10 @@ function commentLines({ commentAsks, now }: LetterFacts): string[] {
 /** The registry: the letter's sections in their order. */
 const LETTER_SECTIONS: readonly LetterSection[] = [
   { key: 'headline', lines: ({ headline }) => [headline ?? 'The headline could not be read'] },
+  { key: 'waiting', lines: waitingLines },
   { key: 'building', lines: buildingLines },
   { key: 'proving', lines: provingLines },
+  { key: 'over', lines: overLines },
   { key: 'owner', lines: ownerLines },
   { key: 'hosts', lines: ({ hostLines }) => [...(hostLines ?? [])] },
   { key: 'comments', lines: commentLines },

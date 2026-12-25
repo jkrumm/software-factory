@@ -488,16 +488,18 @@ export function runwayPlain(data: unknown): string {
 }
 
 /**
- * `plan list --format plain`: one line per plan in rank order, `<rank or ->\t<status>\t<product>\t<plan>\t<days>\t<ready>\t<blocked by class>\t<held>\t<appetite used or ->`.
+ * `plan list --format plain`: one line per plan in rank order, `<rank or ->\t<status, or over>\t<product>\t<plan>\t<days>\t<ready>\t<blocked by class>\t<held>\t<appetite used or ->`, then
+ * `over <count>` when any plan is over.
  */
 export function planListPlain(data: unknown): string {
   const { plans, queueRead } = data as PlanListModel
+  const over = plans.filter((p) => p.state === 'over').length
   return [
     ...(queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
     ...plans.map((p) =>
       [
         p.rank ?? '-',
-        p.status,
+        p.state === 'over' ? 'over' : p.status,
         p.product,
         p.plan,
         `${p.days}d`,
@@ -508,6 +510,7 @@ export function planListPlain(data: unknown): string {
         p.appetite ? `${p.appetite.usedUsd ?? '?'} of ${p.appetite.usd} usd` : '-',
       ].join('\t'),
     ),
+    ...(over > 0 ? [`over ${over}`] : []),
   ].join('\n')
 }
 
@@ -539,12 +542,13 @@ export function planStatsPlain(data: unknown): string {
 
 /**
  * `read plan-roadmap --format plain`: one line per plan, `<plan>\t<title>\t<state>\t<done/total rows>\t<in work>\t<waiting>\t<held>\t<critical path days or ->\t<next mark or ->`
- * (a shelved plan reads `shelved` for its state); then one `folded <count>\t<next date or ->\t<plans>` line for the plans that wait on a date alone,
+ * The state is `now.state`, with `:<holder>` where someone holds it; then one `over\t<plan>\t<name>\t<day>` line per plan
+ * that finished lately, one `folded <count>\t<next date or ->\t<plans>` line for the plans that wait on a date alone,
  * one `later\t<plan>\t<name>\t<window, else when, else ->\t<releasedBy>\t<outcome or ->` line per later plan and one
  * `initiative\t<id>\t<name>\t<plan names>` line per initiative.
  */
 export function planRoadmapPlain(data: unknown): string {
-  const { entries, folded, later, initiatives } = data as PlanRoadmapModel
+  const { entries, recent, folded, later, initiatives } = data as PlanRoadmapModel
   const markOf = (mark: PlanRoadmapMark): string => {
     const when = mark.at ? mark.at.slice(0, 10) : mark.days ? `${mark.days}d after its blocker` : '-'
     return `${mark.kind} ${mark.row ?? '-'} ${when}`
@@ -553,7 +557,7 @@ export function planRoadmapPlain(data: unknown): string {
     [
       entry.plan,
       entry.title,
-      entry.shelved ? 'shelved' : entry.state,
+      entry.now.holder ? `${entry.now.state}:${entry.now.holder}` : entry.now.state,
       `${entry.rows.done}/${entry.rows.total}`,
       entry.rows.inWork,
       entry.rows.waiting,
@@ -574,7 +578,8 @@ export function planRoadmapPlain(data: unknown): string {
   const named = initiatives.map((one) =>
     ['initiative', one.id, one.name, one.plans.map((plan) => plan.name).join(', ')].join('\t'),
   )
-  return [...lines, ...fold, ...waiting, ...named].join('\n')
+  const ended = recent.map((plan) => ['over', plan.plan, plan.name, plan.at.slice(0, 10)].join('\t'))
+  return [...lines, ...ended, ...fold, ...waiting, ...named].join('\n')
 }
 
 /**

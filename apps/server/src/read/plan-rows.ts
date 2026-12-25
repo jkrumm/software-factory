@@ -34,3 +34,58 @@ async function readRows(sql: SQL, project?: string): Promise<Map<string, StoredR
 }
 
 const everyRow = whileUnchanged('factory.plan_rows', (sql) => readRows(sql))
+
+/**
+ * What holds a plan open and closes it: its rows, each by its Issue's state where it has one, else by where its file lies.
+ * A plan with no row file (a legacy `plan.yaml`) counts its Issues instead.
+ */
+export async function readPlanRows(
+  sql: SQL,
+  input: {
+    shared: {
+      folderRows: ReadonlyMap<string, readonly StoredRowFile[]>
+      served: ReadonlySet<string>
+      resolve: (project: string, key: string) => string | null
+    }
+    issues: readonly { id: string; plan: string; open: boolean }[]
+    plans: readonly string[]
+  },
+): Promise<{
+  open: ReadonlySet<string>
+  /** plans with at least one row (without row files: Issue) closed */
+  closed: ReadonlySet<string>
+  /** every Issue of each plan: its rows' and those filed into it */
+  issues: readonly { id: string; plan: string }[]
+  /** those whose close dates their plan: the rows', or the Issues of a plan with no row file */
+  dating: ReadonlySet<string>
+}> {
+  const { shared } = input
+  const rows = input.plans.flatMap((plan) => {
+    const [project = '', name = ''] = plan.split('/')
+    return (shared.folderRows.get(project) ?? [])
+      .filter((row) => row.plan === name && shared.served.has(`${project}:${row.key}`))
+      .map((row) => ({ plan, open: row.open, id: shared.resolve(project, row.key) }))
+  })
+  const ids = rows.flatMap((row) => (row.id?.startsWith('issue_') ? [row.id] : []))
+  const states: { id: string; open: boolean }[] =
+    ids.length === 0 ? [] : await sql`SELECT id, state <> 'closed' AS open FROM factory.issues WHERE id IN ${sql(ids)}`
+  const stateOf = new Map(states.map((row) => [row.id, row.open]))
+  const withRows = new Set(rows.map((row) => row.plan))
+  const loose = input.issues.filter((issue) => !withRows.has(issue.plan))
+  return {
+    open: new Set([
+      ...rows.flatMap((row) => ((stateOf.get(row.id ?? '') ?? row.open) ? [row.plan] : [])),
+      ...loose.flatMap((issue) => (issue.open ? [issue.plan] : [])),
+    ]),
+    closed: new Set([
+      ...rows.flatMap((row) => ((stateOf.get(row.id ?? '') ?? row.open) ? [] : [row.plan])),
+      ...loose.flatMap((issue) => (issue.open ? [] : [issue.plan])),
+    ]),
+    // a row's Issue comes last, so it counts for the plan of its row file
+    issues: [
+      ...input.issues,
+      ...rows.flatMap((row) => (row.id?.startsWith('issue_') ? [{ id: row.id, plan: row.plan }] : [])),
+    ],
+    dating: new Set([...ids, ...loose.map((issue) => issue.id)]),
+  }
+}

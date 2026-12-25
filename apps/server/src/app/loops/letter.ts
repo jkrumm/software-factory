@@ -17,8 +17,8 @@ export interface LetterDeps {
   link: string
   /** the Pulse's headline line (`read/pulse-headline.ts`) */
   headline(now: Date): Promise<string>
-  /** the plans being built or proved (`letterPlansOf` over `read plan-roadmap`) */
-  plans(now: Date): Promise<LetterPlan[]>
+  /** the plans the letter names, those over since `since` among them (`letterPlansOf` over `read plan-roadmap`) */
+  plans(now: Date, since: Date): Promise<LetterPlan[]>
   /** the queue switches that are not `run` */
   queuePauses(now: Date): Promise<QueuePause[]>
   /** the unopened Reports that ask for his comments (`read/comment-asks.ts`) */
@@ -34,28 +34,38 @@ export type LetterPass =
   | { outcome: 'sent'; day: string }
   | { outcome: 'unsent'; day: string; problem: string }
 
-/** The roadmap's plans the letter names, in its order: the ones being built or proved. */
-export const letterPlansOf = (model: Pick<PlanRoadmapModel, 'entries'>): LetterPlan[] =>
-  model.entries.flatMap(({ name, phase, built, buildTotal, proofDate }) =>
-    phase === 'building' || phase === 'proving'
-      ? [{ name, phase, built, buildTotal, proofDate: proofDate === null ? null : new Date(proofDate) }]
-      : [],
-  )
+/** How far back the first letter ever looks for plans that ended. */
+const FIRST_LETTER_MS = 24 * 3_600_000
+
+/** The roadmap's plans the letter names, in its order: built, proved or waiting on him, then those over since `since`. */
+export const letterPlansOf = (model: Pick<PlanRoadmapModel, 'entries' | 'recent'>, since: Date): LetterPlan[] => [
+  ...model.entries.flatMap(({ name, now, phase, built, buildTotal }): LetterPlan[] => {
+    // a drain is no plan state, and nothing of a drained plan starts
+    if (phase === 'paused') return []
+    if (now.state === 'building') return [{ name, state: 'building', built, buildTotal }]
+    if (now.state === 'proving') return [{ name, state: 'proving', until: now.until ? new Date(now.until) : null }]
+    return now.state === 'waiting' && now.holder === 'you' ? [{ name, state: 'waiting_on_you' }] : []
+  }),
+  ...model.recent.flatMap(({ name, now, at }): LetterPlan[] =>
+    now.state === 'over' && new Date(at) > since ? [{ name, state: 'over' }] : [],
+  ),
+]
 
 /** Today's stored letter; builds and stores it when there is none, the reads outside any transaction. */
 async function todaysLetter(deps: LetterDeps, now: Date): Promise<Result<Letter, PortError>> {
   const day = localDay(now)
   const found = await deps.uow.run(async ({ letters, team }) => {
     const stored = await letters.of(day)
-    return ok(stored ? { stored } : { stored, events: await team.events() })
+    return ok(stored ? { stored } : { stored, events: await team.events(), before: await letters.newest() })
   })
   if (!found.ok) return found
-  const { stored, events } = found.value
+  const { stored, events, before } = found.value
   if (stored) return ok(stored)
   // a headline that cannot be read costs its line, not the letter
   const headline = await deps.headline(now).catch(() => null)
-  // nor can a roadmap that cannot be read: it costs its two lines
-  const plans = await deps.plans(now).catch(() => [])
+  // nor can a roadmap that cannot be read: it costs its plan lines
+  const since = before?.at ?? new Date(now.getTime() - FIRST_LETTER_MS)
+  const plans = await deps.plans(now, since).catch(() => [])
   const queuePauses = await deps.queuePauses(now)
   // names, titles and reasons are somebody's words: redacted as a page's are
   const commentAsks = await deps.commentAsks()
@@ -107,8 +117,8 @@ export const letterLoop = (wiring: LoopWiring, deps: LetterDeps): LoopSpec =>
     pass: () =>
       letterPass({
         ...deps,
-        plans: (now) =>
-          deps.plans(now).then(
+        plans: (now, since) =>
+          deps.plans(now, since).then(
             (plans) => {
               // forgets the last failure, so the same one is said again
               wiring.said('letter plans', [])

@@ -1,7 +1,6 @@
 import {
   type NeedItem,
   type PlanRoadmapEntry,
-  type PlanRoadmapMark,
   type PlanRoadmapModel,
   type ReadHealthLine,
   type ReadUptime,
@@ -19,11 +18,9 @@ const PROGRAMME_LIMIT = 5
 
 export type ProgrammeInput = Pick<
   PlanRoadmapEntry,
-  'plan' | 'name' | 'state' | 'phase' | 'built' | 'buildTotal' | 'rows' | 'closed'
+  'plan' | 'name' | 'phase' | 'built' | 'buildTotal' | 'rows' | 'closed'
 > & {
-  marks: readonly Pick<PlanRoadmapMark, 'kind' | 'at'>[]
-  /** what it waits on while nothing of it is built; absent for a programme being built */
-  pending?: PlanRoadmapEntry['pending']
+  now: Pick<PlanRoadmapEntry['now'], 'state' | 'holder' | 'until'>
 }
 
 /** A programme the roadmap folds because every open row of it is a dated read. */
@@ -106,58 +103,44 @@ const projectOf = (plan: string): string => plan.split('/')[0] ?? plan
 /** The day a programme last closed a row, '' for none: the order of the rest. */
 const lastProgress = (entry: ProgrammeInput): string => entry.closed.findLast((day) => day.rows > 0)?.day ?? ''
 
-/** The next date ahead of its programme, if one is known. */
-function nextDate(entry: ProgrammeInput, now: Date): Date | null {
-  const ahead = entry.marks
-    .flatMap((mark) => (mark.kind === 'date' && mark.at !== null ? [Date.parse(mark.at)] : []))
-    .filter((at) => at > now.getTime())
-  return ahead.length > 0 ? new Date(Math.min(...ahead)) : null
-}
-
-/** The line of a programme that is built as far as it will be and waits: on a date, a check or another programme. */
-function pendingLine(entry: ProgrammeInput, now: Date): string | null {
-  const next = nextDate(entry, now)
-  switch (entry.pending) {
-    case 'date':
-      return next ? `fertig gebaut, Auswertung am ${dayWord(next)}` : 'fertig gebaut, wartet auf einen Termin'
-    case 'watch':
-      return next ? `wartet auf Prüfung, Auswertung am ${dayWord(next)}` : 'wartet auf Prüfung'
-    case 'programme':
-      return 'wartet auf ein anderes Programm'
-    default:
-      return null
-  }
-}
-
-function lineOf(entry: ProgrammeInput, confirmed: boolean, now: Date): string {
-  const waiting = pendingLine(entry, now)
-  if (waiting !== null) return waiting
-  switch (entry.state) {
-    case 'waits_on_you':
+/** What a plan waits for, by its holder; a wait on him is said only where `read needs` has an item of his. */
+function waitingLine({ holder, until }: ProgrammeInput['now'], confirmed: boolean): string {
+  switch (holder) {
+    case 'you':
       return confirmed ? 'wartet auf dich' : 'wartet auf Vorarbeit'
-    case 'building': {
-      const { inWork, waiting: queued } = entry.rows
-      const running = inWork === 1 ? '1 läuft' : `${inWork} laufen`
-      if (queued === 0) return running
-      return `${running}, ${queued === 1 ? '1 folgt' : `${queued} folgen`}`
-    }
-    case 'next':
-      return 'startet als Nächstes'
-    case 'waiting_for_date': {
-      const next = nextDate(entry, now)
-      return next ? `nächster Schritt ${dayWord(next)}` : 'wartet auf einen Termin'
-    }
-    default:
-      return 'wartet auf Vorarbeit'
+    case 'stopped':
+      return 'angehalten'
+    case 'plan':
+      return 'wartet auf ein anderes Programm'
+    case 'release':
+      return 'wartet auf ein Release'
+    case 'pull_request':
+      return 'wartet auf einen Pull Request'
+    case 'date':
+      return until ? `weiter am ${dayWord(new Date(until))}` : 'wartet auf einen Termin'
+    case null:
+      return 'wartet'
   }
 }
 
-/** A folded programme (only dated reads open) as the card draws any programme: built, and waiting for its date. */
+function lineOf(entry: ProgrammeInput, confirmed: boolean): string {
+  const { state, until } = entry.now
+  if (state === 'proving')
+    return until ? `fertig gebaut, Auswertung am ${dayWord(new Date(until))}` : 'fertig gebaut, wird gemessen'
+  if (state !== 'building') return waitingLine(entry.now, confirmed)
+  const { inWork, waiting: queued } = entry.rows
+  if (inWork === 0) return 'startet als Nächstes'
+  const running = inWork === 1 ? '1 läuft' : `${inWork} laufen`
+  if (queued === 0) return running
+  return `${running}, ${queued === 1 ? '1 folgt' : `${queued} folgen`}`
+}
+
+/** A folded programme (only dated reads open) as the card draws any programme: built, and measured until its date. */
 const foldedAsProgramme = (item: FoldedProgrammeInput): ProgrammeInput => ({
   plan: item.plan,
   name: item.title,
-  state: 'waiting_for_date',
-  phase: 'building',
+  now: { state: 'proving', holder: null, until: item.next },
+  phase: 'proving',
   built: item.rows.done,
   buildTotal: item.rows.total,
   rows: {
@@ -168,30 +151,28 @@ const foldedAsProgramme = (item: FoldedProgrammeInput): ProgrammeInput => ({
     total: item.rows.total,
   },
   closed: [],
-  marks: [{ kind: 'date', at: item.next }],
-  pending: 'date',
 })
 
 /**
- * The programmes the card shows: the ones that wait on him first, then those being built, then the rest by their last
- * progress (a programme built as far as it goes and waiting on a date, a check or another programme is among the rest);
- * finished, shelved, retired and drained ones are left out. A programme says it waits on him only where the same project has an item
- * of his in `read needs`.
+ * The programmes the card shows: the ones that wait on him first, then those being built, then the rest (proving or
+ * waiting) by their last progress; later, over and drained ones are left out. A programme says it waits on him only where the same
+ * project has an item of his in `read needs`.
  */
 function programmesOf(read: BoardInput): { items: unknown[]; more: number } {
   const owned = new Set(
     read.needs.items.filter((item) => item.repo !== null && isYours(item.kind)).map((item) => item.repo),
   )
   const live = [...read.roadmap.entries, ...read.roadmap.folded.items.map(foldedAsProgramme)]
-    .filter((entry) => entry.state !== 'paused' && entry.phase !== 'paused' && entry.state !== 'done')
+    // `phase` alone says a drain, which is no plan state
+    .filter((entry) => entry.phase !== 'paused' && entry.now.state !== 'later' && entry.now.state !== 'over')
     .map((entry, index) => ({
       entry,
       index,
-      confirmed: entry.state === 'waits_on_you' && owned.has(projectOf(entry.plan)),
+      confirmed: entry.now.state === 'waiting' && entry.now.holder === 'you' && owned.has(projectOf(entry.plan)),
     }))
   const rank = (one: (typeof live)[number]): number => {
     if (one.confirmed) return 0
-    return one.entry.state === 'building' && !one.entry.pending ? 1 : 2
+    return one.entry.now.state === 'building' ? 1 : 2
   }
   live.sort(
     (a, b) =>
@@ -201,8 +182,8 @@ function programmesOf(read: BoardInput): { items: unknown[]; more: number } {
     label: cut(entry.name, 80),
     value: `${entry.built}/${entry.buildTotal}`,
     meter: entry.buildTotal > 0 ? Math.min(1, entry.built / entry.buildTotal) : 0,
-    hint: lineOf(entry, confirmed, read.now),
-    tone: confirmed ? 'warning' : entry.state === 'building' && !entry.pending ? 'info' : 'neutral',
+    hint: lineOf(entry, confirmed),
+    tone: confirmed ? 'warning' : entry.now.state === 'building' ? 'info' : 'neutral',
   }))
   return { items, more: live.length - items.length }
 }

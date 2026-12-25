@@ -14,13 +14,14 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { SlateEntry } from '../domains/planning/slate.ts'
 import { issueId } from '../kernel/ids.ts'
+import { planStateOf } from '../kernel/plan-state.ts'
 import type { LaterSince } from '../kernel/plan-later.ts'
 import type { PlanEventKind } from '../kernel/plan-status.ts'
 import { readChain } from './chain.ts'
 import type { QueueReasons } from './flow.ts'
 import { costOfIssueAttempts } from './kpis-seats.ts'
 import { readLater } from './plan-later.ts'
-import { readFolderRows } from './plan-rows.ts'
+import { readFolderRows, readPlanRows } from './plan-rows.ts'
 import { productOfStored, type Products, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readReady, type ReadyOptions } from './ready.ts'
@@ -478,6 +479,37 @@ export async function readSlate(sql: SQL, found: Reading, slate: SlateOf): Promi
   return slate(planIds(found), events, await readLater(sql))
 }
 
+/**
+ * The plans with no open row and at least one closed, as `planStateOf` calls them over. A plan with an open row is
+ * building, proving or waiting: `read plan-roadmap` says which, off the live chain this table does not read per plan.
+ */
+async function readOverPlans(sql: SQL, now: Date, found: Reading, plans: readonly string[]): Promise<Set<string>> {
+  let served: ReadonlySet<string> = new Set()
+  let resolve: (project: string, key: string) => string | null = () => null
+  const [folderRows] = await Promise.all([
+    readFolderRows(sql),
+    readChain(sql, now, {
+      onPlans: (read) => {
+        served = read.folderRows
+        resolve = read.resolve
+      },
+    }),
+  ])
+  const rows = await readPlanRows(sql, {
+    shared: { folderRows, served, resolve },
+    plans,
+    issues: found.read.issues,
+  })
+  const closed = { open: false, measurement: false, underway: false, holder: null, why: null, since: null }
+  return new Set(
+    plans.filter((plan) => {
+      if (rows.open.has(plan) || !rows.closed.has(plan)) return false
+      const stands = planStateOf({ now, parked: null, rows: [{ ...closed, date: null, closedAt: null }] })
+      return stands.state === 'over'
+    }),
+  )
+}
+
 /** The slate as a table: one line per plan in rank order, the unranked after them. */
 export async function readPlanList(
   sql: SQL,
@@ -509,6 +541,13 @@ export async function readPlanList(
     return { usd, usedUsd, share: usedUsd === null || usd === 0 ? null : round(usedUsd / usd) }
   }
 
+  const active = slate.flatMap((entry) => (entry.status === 'active' ? [entry.plan] : []))
+  const over = await readOverPlans(sql, options.now, found, active)
+  const stateOf = ({ plan, status }: SlateEntry): PlanListEntry['state'] => {
+    if (status === 'later' || status === 'paused' || status === 'shelved') return 'later'
+    return over.has(plan) ? 'over' : null
+  }
+
   return {
     at: options.now.toISOString(),
     queueRead: (options.queue ?? null) !== null,
@@ -526,6 +565,7 @@ export async function readPlanList(
         plan: entry.plan,
         product,
         status: entry.status,
+        state: stateOf(entry),
         rank: entry.rank,
         days: figure.days,
         supply: figure.supply,
