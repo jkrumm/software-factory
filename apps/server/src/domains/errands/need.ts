@@ -107,7 +107,7 @@ export const splitsWithoutSecret = (command: string): boolean => splitsMiniLine(
 
 /** What every refusal of such a line says to do. */
 export const QUOTE_REMOTE_PART =
-  "an unquoted `; & | < >` or line break after the mini's host name splits the line, so part of it would not run as the mini's command and the exit code would not be its own. Quote the whole remote part: `ssh <host> '<a> && <b>'`"
+  "an unquoted `; & | < >`, line break, `#` or `$'`, or a `$(` or backtick inside double quotes, after the mini's host name can split the line, so part of it would not run as the mini's command and the exit code would not be its own. Quote the whole remote part: `ssh <host> '<a> && <b>'`"
 
 /** The deploy gate's release of a commit: whoever types it, it is one yes of the owner's. */
 const GATE_RELEASE = /\bdeploy-release\b|\bgate\.py\s+release\b|\bgate\s+release\b/i
