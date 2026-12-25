@@ -255,7 +255,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
   const images = useMemo(() => imageComments(items), [items])
   // the sources of the artifact's pictures by hash: what a picture comment's card shows as its thumbnail
   const sources = useMemo(
-    () => (detail ? pictureSources(detail.content, detail.artifact.format) : new Map<string, string>()),
+    () =>
+      detail ? pictureSources(detail.content, detail.artifact.format, detail.pictures) : new Map<string, string>(),
     [detail],
   )
   // a click on a highlighted passage opens its comment: for the owner's own, in edit mode; the passage is already in view
@@ -323,6 +324,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       format={artifact.format}
       content={detail.content}
       imageHosts={detail.imageHosts}
+      pictures={detail.pictures}
       primary
       quotes={quotes}
       images={images}
@@ -364,6 +366,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
               format={other.data.artifact.format}
               content={other.data.content}
               imageHosts={other.data.imageHosts}
+              pictures={other.data.pictures}
               primary={false}
               quotes={[]}
               images={[]}

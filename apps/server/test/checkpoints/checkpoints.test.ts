@@ -7,6 +7,7 @@ import { createApp } from '../../src/api/app.ts'
 import { checkpointUses } from '../../src/app/checkpoints-uses.ts'
 import { healthOf } from '../../src/read/health.ts'
 import { fileBlobStore } from '../../src/adapters/blobs/filesystem.ts'
+import { filePictureCopies } from '../../src/adapters/blobs/picture-copies.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
 import { postgresCollectionStore } from '../../src/adapters/postgres/collection-store.ts'
 import { summaryOf } from '../../src/api/checkpoints.ts'
@@ -31,6 +32,7 @@ import {
   reviseArtifact,
   showArtifact,
   showDecision,
+  showPicture,
   submitArtifact,
   takeDefault,
   requestErrand,
@@ -1233,6 +1235,34 @@ describe('artifacts', () => {
       errorOf(await reviseArtifact(hosts, { artifactId: artifact.id, attempt: 1, content: bad, note: null })),
     ).toMatchObject({ kind: 'invalid' })
     expect(await rows('artifact_revisions')).toBe(1)
+  })
+
+  test('a document with an allowed linked picture still shows it once the link has ended', async () => {
+    const issueId = await workingIssue()
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1])
+    // signed at the clock's time for one hour; the server answers only while the link lives
+    const link = 'https://images.example.com/y.png?X-Amz-Date=20260301T120000Z&X-Amz-Expires=3600'
+    let served = 0
+    const copies = filePictureCopies(`${blobDir}/pictures`, ['images.example.com'], async (url) => {
+      served++
+      return url === link && clock.now() < new Date('2026-03-01T13:00:00Z')
+        ? new Response(png)
+        : new Response('expired', { status: 403 })
+    })
+    const hosts = { ...deps, imageHosts: copies.hosts, copies }
+    const spec = `# Spec\n\n## Build\n\nIt.\n\n## Decided\n\nIt: why.\n\n![shot](${link})`
+    const { artifact } = value(
+      await submitArtifact(hosts, { issueId, attempt: 1, raw: { kind: 'spec', title: 'S', content: spec } }),
+    )
+
+    clock.set(new Date('2026-03-09T12:00:00Z'))
+    const shown = value(await showArtifact(hosts, { artifactId: artifact.id, revision: null }))
+    const path = shown.pictures[0]?.path ?? ''
+    expect(shown.pictures).toEqual([{ hash: srcHash(link), path: expect.stringContaining('/v1/artifact-pictures/') }])
+    expect(value(await showPicture(hosts, path.split('/').at(-1) ?? ''))).toEqual(Buffer.from(png))
+    // a revision that keeps the ended link is taken: the copy stands for it, and nothing is fetched again
+    value(await reviseArtifact(hosts, { artifactId: artifact.id, attempt: 1, content: `${spec}\n\nMore.`, note: null }))
+    expect(served).toBe(1)
   })
 
   test('a verdict on a Decision is invalid: it is answered', async () => {

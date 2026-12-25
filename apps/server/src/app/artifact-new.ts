@@ -1,5 +1,11 @@
 import { commentsByOf, readSubmission } from '../domains/checkpoints/artifact.ts'
-import type { ArtifactRecord, CheckpointStore, CollectionStore, RevisionRecord } from '../domains/checkpoints/ports.ts'
+import type {
+  ArtifactRecord,
+  CheckpointStore,
+  CollectionStore,
+  PictureCopies,
+  RevisionRecord,
+} from '../domains/checkpoints/ports.ts'
 import { projectOf, repoNameOf, repoTextOf } from '../domains/planning/sync.ts'
 import type { ArtifactId } from '../domains/checkpoints/artifact.ts'
 import type { IssueId } from '../kernel/ids.ts'
@@ -7,11 +13,14 @@ import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { type CheckpointError, digest, issueOf } from './checkpoints.ts'
 import type { NewIssueDeps } from './issue-new.ts'
+import { keepPictures } from './picture-copies.ts'
 import type { PlanningStores } from './planning-deps.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 /** What `artifact new` and `artifact link` need: the filing's dependencies (the repo's trust boundary, the blob store, the planning stores). */
 export type StandaloneArtifactDeps = Pick<NewIssueDeps, 'locate' | 'blobs' | 'clock' | 'ids'> & {
+  /** copies the pictures the Report links from listed hosts; absent, none is copied */
+  copies?: PictureCopies | undefined
   uow: UnitOfWork<PlanningStores & { checkpoints: CheckpointStore; collections: CollectionStore }>
 }
 
@@ -63,6 +72,7 @@ export async function newStandaloneArtifact(
   }
   const blob = await deps.blobs.put(submission.content)
   if (!blob.ok) return blob
+  await keepPictures(deps.copies, submission.content)
   const submitKey = key(
     'artifact-new',
     input.key ??

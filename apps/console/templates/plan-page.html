@@ -9,7 +9,7 @@
   The page of one planning sitting: one Report in the collection "plans" (artifact.html is the template for every other HTML
   artifact). Copy this file, keep the sections and their order, replace every example in the body (none is
   kept), keep the <style> block as it is. No external request is possible (the Console frames it under a closed policy), so a
-  picture is inline SVG or a data: URL and a font is the system font. File it, and revise it, with:
+  picture is inline SVG, a data: URL or a listed host's link (copied at hand-over) and a font is the system font. File it, and revise it, with:
     factory artifact new --repo <repo> --title "..." --content @plan-page.html --content-format html
     factory artifact revise <artifact> --content @plan-page.html --note "what changed"
   The owner's annotations are the next round: answer each with artifact annotation-reply. The page keeps no section for them.

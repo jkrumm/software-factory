@@ -1,9 +1,10 @@
 import { NEW_ISSUE_SPEC_TITLE_MAX } from '@software-factory/contract'
-import type { BlobStore, CheckpointStore } from '../domains/checkpoints/ports.ts'
+import type { BlobStore, CheckpointStore, PictureCopies } from '../domains/checkpoints/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
 import type { IdSource, IssueId } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
+import { keepPictures } from './picture-copies.ts'
 
 /**
  * The key of the document a filer attached to an Issue (`issue new --spec`): one per Issue, and how the brief finds it
@@ -20,6 +21,8 @@ function reportTitleOf(input: { content: string; given: string | undefined; fall
 /** What `fileNewIssue` needs beside planning to store a document with the Issue. */
 export interface FiledReportDeps {
   blobs: BlobStore
+  /** copies the pictures a filed document links from listed hosts; absent, none is copied */
+  copies?: PictureCopies | undefined
   clock: Clock
   ids: IdSource
 }
@@ -32,9 +35,10 @@ export interface StoredReport {
 
 /** Puts the document in the blob store, outside any transaction. */
 export async function storeReportBlob(
-  deps: Pick<FiledReportDeps, 'blobs'>,
+  deps: Pick<FiledReportDeps, 'blobs' | 'copies'>,
   input: { content: string; given: string | undefined; fallback: string },
 ): Promise<Result<StoredReport, PortError>> {
+  await keepPictures(deps.copies, input.content)
   const blob = await deps.blobs.put(input.content)
   if (!blob.ok) return blob
   return ok({ title: reportTitleOf(input), blob: blob.value })

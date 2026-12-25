@@ -57,7 +57,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
 - `/frame.html` and `/frame/*`, the artifact's sandboxed frame, are served under their own CSP (scripts, no network);
   the page keeps `script-src 'self'`.
 - The page's CSP is `img-src 'self' data:` plus the https hosts of `FACTORY_CONSOLE_IMAGE_HOSTS` (empty by default; the
-  frame stays `data:` only), so a Markdown artifact can show screenshots from the owner's own bucket and nothing else; a submit or revision whose picture would not load (other host, http, expired presigned link, a non-`data:` HTML `<img>`) is refused with the reason.
+  frame stays `data:` only), so a Markdown artifact can show screenshots from the owner's own bucket and nothing else; a picture linked from a listed host is copied at hand-over and served from the copy, in Markdown and HTML alike; a submit or revision whose picture would not show (other host, http, an expired link with no copy, any other non-`data:` HTML `<img>`) is refused with the reason.
 - A verb that starts work or changes an Issue goes through the Issue, not this list.
 
 Residual, accepted (`docs/architecture.md` "Perimeter", NL25): there is no per-request identity and the ACL tag grant is
@@ -648,6 +648,11 @@ it there:
   one transaction each.
 - **Shipped pictures** (`ships/<sha256>.<type>`, apart from the blobs, which are backed up) hold what the ships of the last
   90 days name; once a day the host loop deletes every other file older than a day (`app/quality-read.ts` `sweepShipPictures`).
+- **Picture copies** (`pictures/<sha256>.<type>`, and `pictures/by-src/<sha256 of the address>` naming it) hold every picture
+  an artifact links from a `FACTORY_CONSOLE_IMAGE_HOSTS` host, copied at hand-over (`adapters/blobs/picture-copies.ts`),
+  because a presigned link ends after seven days. Nothing sweeps them. A picture with no copy shows a line that says so; for
+  one whose object is still in the bucket, fetch it through a fresh presigned link and keep it under the old address
+  (25 December 2026: all 751 ended links of the older documents came back this way).
 - **One-off material** (`spikes/`, `snapshots/`, or any new measurement or export) is kept compressed, one `.tar.zst` per
   directory, never as loose files: nothing bounds it by itself. Read one back with
   `zstd -dc <name>.tar.zst | tar -xf - -C <an empty directory>`.

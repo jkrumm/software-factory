@@ -1,4 +1,4 @@
-import { type PictureType, pictureTypeOfName } from '../domains/quality/pictures.ts'
+import { type PictureType, pictureTypeOfName } from '../kernel/picture.ts'
 import type { Pictures } from '../domains/quality/ports.ts'
 import type { QualityView } from '../domains/quality/store.ts'
 import type { IssueId } from '../kernel/ids.ts'

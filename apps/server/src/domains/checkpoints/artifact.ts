@@ -296,7 +296,7 @@ export function anchorOf(content: string, format: Format, quote: string): Anchor
 }
 
 /** The value of an attribute of one tag as written (quotes stripped, entities decoded), or null when the tag has none. */
-function attributeOf(tag: string, name: string): string | null {
+export function attributeOf(tag: string, name: string): string | null {
   const found = new RegExp(`(?<=[\\s"'/])${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag)
   if (!found) return null
   return decodeEntities(found[1] ?? found[2] ?? found[3] ?? '')

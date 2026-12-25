@@ -212,8 +212,11 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
   const MAX_LABEL = 300
   const labelOf = (picture) => fold(captionOf(picture)).slice(0, MAX_LABEL)
   const hashOf = (picture) => {
-    const src = picture.media.localName === 'img' ? picture.media.getAttribute('src') : ''
-    return src ? srcHash(src) : ''
+    const image = picture.media.localName === 'img'
+    // a picture inlined from the factory's copy carries the hash of the address it was written with
+    const written = image ? picture.media.getAttribute('data-src-hash') : null
+    const src = image ? picture.media.getAttribute('src') : ''
+    return written || (src ? srcHash(src) : '')
   }
   const refsOf = (list) => list.map((picture) => ({ hash: hashOf(picture), label: labelOf(picture) }))
   const anchorOf = (list, index) => ({ occurrence: index, srcHash: hashOf(list[index]), label: labelOf(list[index]) })
