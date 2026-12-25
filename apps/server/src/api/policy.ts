@@ -51,6 +51,7 @@ import type { MemberName } from '../kernel/events.ts'
  * - person: the owner's own judgment and hands, never the orchestrator's: `POST /v1/artifacts/:id/annotations` and its `PATCH`/`DELETE /v1/artifacts/:id/annotations/:annotationId`, `POST /v1/artifact-collections/:id/read` (his read mark on a collection) and `POST /v1/since/visit` (his visit mark: what "since you were here" counts from).
  * - relayed: `POST /v1/artifacts/:id/read` (his read mark) and `POST /v1/errands/:id/approve` (his yes: the server runs the Errand's command on the mini) are owner rows; the orchestrator calls them when he tells it to, and the record says it was relayed by it (one host: a second token guards nothing the machine does not already hold).
  * - Signal release (`POST /signals/:id/promote` and `/dismiss`) is an owner row: the orchestrator may release or refuse a quarantined signal (it may already file an Issue with any text), recorded as `orchestrator`, never `owner`. A lead and the outside callers still may not.
+ * - The agent of a chat (`thread`) asks for his hands (`errands/requests`, naming a product), runs an Errand's check, closes one as a member does (`done` with `confirmedBy`, never an approval), turns back one a lead or it can do itself, notes a session and files a signal with an agent's ceiling, as `agent:<repo>`; a work repo is refused.
  * - Errand done (`POST /v1/errands/:id/done`) is the owner's, with two narrower closers: the orchestrator may close an Errand its operator confirmed, with `confirmedBy`
  *   and only as `done`, or as `answered` to relay the owner's words (the server refuses the rest, 422), recorded as `orchestrator`, never `owner`; a lead (the agent token, naming its Issue) may close an Errand that Issue raised or joined, only as `not_needed` and with a note (another Issue's Errand is 403, a `done` is 422), recorded as `lead`, never `owner`. An `approval` Errand ends only by an Approve.
  * - verdict: `POST /v1/artifacts/:id/verdict` is an owner row. The orchestrator's verdict on a Spec that is no owner gate is recorded as its own (`by: orchestrator`); on an owner gate, a Concept or a Report it is the owner's, relayed on his word (`relayedBy`). His own verdict on the same revision replaces either.
@@ -146,8 +147,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/issues/:id/replan', LEAD),
   rule('POST', '/v1/issues/:id/artifacts', LEAD),
   rule('POST', '/v1/issues/:id/errands', LEAD),
-  rule('POST', '/v1/errands/requests', LEAD),
-  rule('POST', '/v1/errands/:id/check', LEAD),
+  rule('POST', '/v1/errands/requests', byThread(LEAD)),
+  rule('POST', '/v1/errands/:id/check', byThread(LEAD)),
   rule('POST', '/v1/artifacts', byThread(SHARED)),
   rule('POST', '/v1/artifacts/:id/links', byThread(LEAD)),
   rule('POST', '/v1/artifacts/:id/retire', byThread(LEAD)),
@@ -157,14 +158,14 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/artifact-collections/:id', byThread(LEAD)),
   rule('POST', '/v1/artifacts/:id/annotations/:annotationId/reply', byThread(LEAD)),
   rule('POST', '/v1/marks/:id/reply', LEAD),
-  rule('POST', '/v1/sessions/:session/note', SHARED),
+  rule('POST', '/v1/sessions/:session/note', byThread(SHARED)),
   rule('POST', '/issues/:id/ship', LEAD),
   rule('POST', '/issues/:id/withdraw', LEAD),
   // an agent's note is recorded as the factory's, a member's as its own, both fenced as data, and neither may wake; any Issue, as a session note reaches any lead
   rule('POST', '/issues/:id/note', byThread(SHARED)),
   rule('GET', '/issues/:id/quality', SHARED),
   rule('GET', '/v1/issues/:id/lead', SHARED),
-  rule('POST', '/signals', FILE),
+  rule('POST', '/signals', byThread(FILE)),
   rule('PUT', '/slots/:id', byThread(LEAD)),
   rule('DELETE', '/slots/:id', byThread(LEAD)),
   rule('POST', '/slots/:id/cost', byThread(LEAD)),
@@ -257,7 +258,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/link', byThread(COLLAB)),
   rule('POST', '/issues/:id/unlink', byThread(COLLAB)),
   rule('POST', '/issues/:id/supersede', byThread(COLLAB)),
-  rule('POST', '/v1/errands/:id/turn-back', byConsole(COLLAB)),
+  rule('POST', '/v1/errands/:id/turn-back', byThread(byConsole(COLLAB))),
   // `matter later`: one matter moves one time and starts nothing, `--now` takes it back
   rule('POST', '/v1/matters/:id/later', byConsole(OWNER_AND_DELEGATE)),
   // two Errands of one matter become one: the Queue Manager's and the orchestrator's (`app/errand-join.ts`)
@@ -326,7 +327,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/artifacts/:id/verdict', byConsole(OWNER_AND_DELEGATE)),
   // the orchestrator and a member close an Errand only with evidence, as `done`, recorded as themselves; a lead closes its own
   // Issue's Errand as `not_needed` with a note, recorded as the lead (`finishErrand` checks each); an approve is his, or relayed
-  rule('POST', '/v1/errands/:id/done', byConsole(['owner', 'orchestrator', 'agent', 'member'])),
+  rule('POST', '/v1/errands/:id/done', byThread(byConsole(['owner', 'orchestrator', 'agent', 'member']))),
   rule('POST', '/v1/errands/:id/approve', byConsole(OWNER_AND_DELEGATE)),
   // a pin is one reversible timestamp, and an Issue may be filed for the owner to have one pinned: a lead pins like it retires
   rule('POST', '/v1/artifact-collections/:id/pin', byThread(byConsole(LEAD))),

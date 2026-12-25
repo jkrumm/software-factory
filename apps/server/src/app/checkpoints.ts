@@ -123,7 +123,7 @@ import type { IssueEvent } from '../domains/work/events.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
-import { isMemberActor, type MemberActor, type OwnerActor } from '../kernel/events.ts'
+import { isMemberActor, isThreadActor, type MemberActor, type OwnerActor, type ThreadActor } from '../kernel/events.ts'
 import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
 import type { MissingFields } from '../kernel/missing-fields.ts'
@@ -2413,12 +2413,16 @@ export interface ErrandRun {
   output?: string | undefined
 }
 
-/** Who closes an Errand by a verb: the owner, his delegate, a member (as itself) or a lead. */
-export type ErrandCloser = OwnerActor | 'lead' | MemberActor
+/** Who closes an Errand by a verb: the owner, his delegate, a member or a chat's agent (as itself) or a lead. */
+export type ErrandCloser = OwnerActor | 'lead' | MemberActor | ThreadActor
 
-/** The orchestrator and a member close only on evidence, as `done`, recorded as themselves. */
+/** The orchestrator, a member and a chat's agent close only on evidence, as `done`, recorded as themselves. */
 const isDelegate = (by: ErrandCloser | undefined): boolean =>
-  by === 'orchestrator' || (by !== undefined && isMemberActor(by))
+  by === 'orchestrator' || (by !== undefined && (isMemberActor(by) || isThreadActor(by)))
+
+/** A closer as a sentence names it. */
+const closerWords = (by: ErrandCloser): string =>
+  by === 'orchestrator' ? 'the orchestrator' : isThreadActor(by) ? 'the agent of a chat' : by
 
 /**
  * Marks an Errand done, unless it is not: a run that came back unsuccessful (a non-zero exit, a timeout, still running)
@@ -2450,7 +2454,7 @@ export async function finishErrand(
   }
   const outcome = input.outcome ?? 'done'
   const delegate = isDelegate(input.by)
-  const who = input.by === 'orchestrator' ? 'the orchestrator' : input.by
+  const who = input.by === undefined ? '' : closerWords(input.by)
   if (input.by === 'lead') {
     if (outcome !== 'not_needed')
       return err({
@@ -2693,7 +2697,7 @@ function closeErrand(
         : outcome === 'not_needed'
           ? `${by === 'lead' ? `The lead of ${input.issue} says` : 'The owner says'} the Errand "${errand.summary}" is not needed${note ? `: ${note}` : ''}. Go on without it.`
           : isDelegate(by)
-            ? `${by === 'orchestrator' ? "The owner's delegate (the orchestrator)" : `The team member ${by}`} closed the Errand "${errand.summary}" on ${evidence ?? 'evidence'}${said0 ? `: ${said0}` : ''}.`
+            ? `${by === 'orchestrator' ? "The owner's delegate (the orchestrator)" : isThreadActor(by) ? 'The agent of a chat' : `The team member ${by}`} closed the Errand "${errand.summary}" on ${evidence ?? 'evidence'}${said0 ? `: ${said0}` : ''}.`
             : note
               ? `The owner did the Errand "${errand.summary}": ${note}`
               : null
@@ -2757,13 +2761,17 @@ function closeErrand(
  */
 export function turnBackErrand(
   deps: CheckpointDeps,
-  input: { errandId: ErrandId; note: string; by: OwnerActor | MemberActor; self?: boolean },
+  input: { errandId: ErrandId; note: string; by: OwnerActor | MemberActor | ThreadActor; self?: boolean },
 ): Promise<CheckpointResult<ErrandWritten>> {
-  // "from now on" is his alone: a member's turn-back holds for its one Errand
-  if (input.self && isMemberActor(input.by))
+  // "from now on" is his alone: a member's or an agent's turn-back holds for its one Errand
+  if (input.self && (isMemberActor(input.by) || isThreadActor(input.by)))
     return Promise.resolve(
-      err({ kind: 'invalid', detail: `--self is the owner's: ${input.by} turns back this one Errand, without it` }),
+      err({
+        kind: 'invalid',
+        detail: `--self is the owner's: ${closerWords(input.by)} turns back this one Errand, without it`,
+      }),
     )
+  if (isThreadActor(input.by)) return turnBackByAgent(deps, { ...input, by: input.by })
   return closeErrand(deps, {
     errandId: input.errandId,
     note: input.note,
@@ -2771,6 +2779,25 @@ export function turnBackErrand(
     by: input.by,
     self: input.self,
   })
+}
+
+/** The needs only he meets: an agent turns neither back, as neither it nor a lead can do them. */
+const HIS_NEEDS: ReadonlySet<Need> = new Set(['approval', 'secret'])
+
+/** The agent of a chat turns back only what a lead or it can do itself; the note says the way. */
+async function turnBackByAgent(
+  deps: CheckpointDeps,
+  input: { errandId: ErrandId; note: string; by: ThreadActor },
+): Promise<CheckpointResult<ErrandWritten>> {
+  const held = await deps.uow.run(async ({ errands }) => ok(await errands.errand(input.errandId)))
+  if (!held.ok) return held
+  const need = held.value && !held.value.doneAt ? (held.value.need ?? needOf(held.value)) : null
+  if (need !== null && HIS_NEEDS.has(need))
+    return err({
+      kind: 'invalid',
+      detail: `this Errand needs his ${need === 'approval' ? 'yes (approval)' : 'secret'}: no lead and no agent can do it, so it stays with him`,
+    })
+  return closeErrand(deps, { ...input, outcome: 'turned_back' })
 }
 
 /** "Do it yourself", from now on: stored for the Errand's need and matter, or the reason why none is. */

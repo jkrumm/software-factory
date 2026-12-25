@@ -1086,17 +1086,21 @@ export const ErrandView = z
     /** set on a `not_needed` close that was the owner's answer: `doneNote` holds his words */
     answered: z.boolean().optional(),
     closedBy: z
-      .enum([
-        'owner',
-        'orchestrator',
-        'owner:hermes',
-        'lead',
-        'check',
-        'judge',
-        'loop',
-        'request',
-        'team:queue-manager',
-        'team:basalt-maintainer',
+      .union([
+        z.enum([
+          'owner',
+          'orchestrator',
+          'owner:hermes',
+          'lead',
+          'check',
+          'judge',
+          'loop',
+          'request',
+          'team:queue-manager',
+          'team:basalt-maintainer',
+        ]),
+        /** `thread:<number>`: the agent of that chat */
+        z.string().regex(/^thread:[0-9]+$/),
       ])
       .nullable(),
     /** the last run of its check or look of the still-needed workflow: what it said */

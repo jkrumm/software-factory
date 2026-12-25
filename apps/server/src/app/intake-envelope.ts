@@ -19,13 +19,17 @@ export function envelopeOfRequest(body: SignalRequest, caller: RequestCaller): R
     return refuse('trust_refused', `the ${caller} token may file only as ${SIGNAL_SOURCE}, not as ${body.from}`)
   }
   const [kind, who] = body.from.split(':') as [string, string | undefined]
+  // a chat's agent files as an agent of a repo, so the repo it names is the one its gate checked (`thread-gate.ts`)
+  if (caller === 'thread' && (kind !== 'agent' || !who)) {
+    return refuse('trust_refused', `the thread token may file only as agent:<repo>, not as ${body.from}`)
+  }
   const claimed = kind === 'owner' ? 'owner' : kind === 'agent' ? 'agent' : 'outside'
   // The orchestrator files with the owner's ceiling: it is his delegate, and the trust column is not widened for it. A member
-  // is an agent: it files with an agent's ceiling.
+  // or a chat's agent is an agent: it files with an agent's ceiling.
   const ceiling =
     caller === 'owner' || caller === 'orchestrator' || caller === 'signal' || caller === 'hermes'
       ? 'owner'
-      : caller === 'agent' || caller === 'member'
+      : caller === 'agent' || caller === 'member' || caller === 'thread'
         ? 'agent'
         : 'outside'
   if (TRUST_RANK[claimed] > TRUST_RANK[ceiling]) {

@@ -1,5 +1,5 @@
 import type { ErrandCard } from '@software-factory/contract'
-import { MEMBER_NAMES, memberActor, type MemberActor } from '../../kernel/events.ts'
+import { MEMBER_NAMES, memberActor, type MemberActor, type ThreadActor } from '../../kernel/events.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 import type { Result } from '../../kernel/result.ts'
@@ -144,6 +144,7 @@ export type ClosedBy =
   | 'loop'
   | 'request'
   | MemberActor
+  | ThreadActor
 
 /** Whose turn-back declines a need, so the same need raised again soon is held: the owner, his delegate and the members. */
 export const DECLINERS: readonly ClosedBy[] = [

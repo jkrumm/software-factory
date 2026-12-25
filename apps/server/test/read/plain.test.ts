@@ -59,6 +59,11 @@ describe('plain words', () => {
       describeEvent('ask_refused', { checkpoint: 'decision_1', kind: 'decision', reason: 'iris answered 400' }),
     ).toBe("Iris refused the owner's Decision question: Iris answered 400")
     expect(describeEvent('brand_new_kind', {})).toBe('Brand new kind.')
+    expect(describeEvent('paused', { reason: 'hold' }, 'owner')).toBe('Paused by the owner: Hold')
+    expect(describeEvent('paused', { reason: 'check' }, 'thread:3')).toBe('Paused by the agent of a chat: Check')
+    expect(describeEvent('paused', { reason: 'message 7: stop' }, 'thread:3')).toBe(
+      "Paused by the agent of a chat on the owner's message 7: Stop",
+    )
   })
 
   test('state and wait have sentences', () => {

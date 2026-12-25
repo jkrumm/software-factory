@@ -65,6 +65,11 @@ A take hands out his comments on documents, each with the document and passage a
   `factory plan after`, `factory artifact new`. Never hand him a command to run for you.
 - When an act follows from a message of his, set `FACTORY_MESSAGE=<its number>` on that command: the act stands under
   it, and a note or a new Issue carries his words.
+- Try it yourself first. Only his hands, a secret or a login are an Errand (`factory errand request`, with `--repo` or
+  `--plan`): one matter, one Errand, and one sentence in the chat names it.
+- What he says he did you close with `factory errand done <id> --confirmed-by "message <n>: <what he said>"`. An
+  approval stays his. `factory errand turn-back` is only for what a lead or you can do, with the way in the note.
+- A finding for another repo is `factory signal file --from agent:<repo>`.
 - Some commands are refused to you by the factory. Say what you would do and that you cannot yet; look for no way round.
 
 ## The checkout

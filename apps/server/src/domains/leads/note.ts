@@ -1,5 +1,6 @@
 import type { IssueId } from '../../kernel/ids.ts'
 import { issueNumber } from '../../kernel/ids.ts'
+import { isThreadActor, ORDERED_PAUSE } from '../../kernel/events.ts'
 import { field, type HistoryRecord } from './history.ts'
 
 /** A longest note: Claude Code's input box takes more, but a lead reads a line, not a document. */
@@ -12,6 +13,20 @@ export const movedNote = (from: string, to: string): string =>
   `account ${from} is out until its window resets: the lead continues on account ${to} (its session resumes there; the first turn reads the context uncached)`
 
 const oneLine = (value: unknown): string => JSON.stringify(typeof value === 'string' ? value : String(value))
+
+/** Who paused, by the event's actor, and why: the agent of a chat says so, with the owner's message where it followed one. */
+function pauseOf(record: HistoryRecord): { who: string; reason: string; message: string | null } {
+  const reason = String(field(record, 'reason'))
+  if (!isThreadActor(record.actor ?? '')) return { who: 'the owner', reason, message: null }
+  const message = ORDERED_PAUSE.exec(reason)?.[1] ?? null
+  return {
+    who: `the agent of a chat`,
+    reason: message === null ? reason : reason.replace(ORDERED_PAUSE, ''),
+    message,
+  }
+}
+
+const onMessage = (message: string | null): string => (message === null ? '' : ` on the owner's message ${message}`)
 
 function item(record: HistoryRecord): string | null {
   switch (record.kind) {
@@ -58,12 +73,21 @@ function item(record: HistoryRecord): string | null {
         return `the Errand ${oneLine(field(record, 'errand'))} was turned away before it reached the owner: ${oneLine(turnedAway)}. Do it yourself, or raise it again with a different summary if it needs a person's hands (the same words are the same Errand)`
       return `the Errand ${oneLine(field(record, 'errand'))} is done`
     }
-    case 'errand_turned_back':
-      return `the Errand ${oneLine(field(record, 'errand'))} was turned back by the owner, not done: ${oneLine(field(record, 'note'))}. He says: do it yourself. Try it with every right you have. If it cannot be done: \`factory errand return ${oneLine(field(record, 'errand'))} --tried "<what you ran and what it said>"\`, and it goes back to him as the same matter`
+    case 'errand_turned_back': {
+      const agent = isThreadActor(record.actor ?? '')
+      return `the Errand ${oneLine(field(record, 'errand'))} was turned back by ${agent ? 'the agent of a chat' : 'the owner'}, not done: ${oneLine(field(record, 'note'))}. ${agent ? 'It says' : 'He says'}: do it yourself. Try it with every right you have. If it cannot be done: \`factory errand return ${oneLine(field(record, 'errand'))} --tried "<what you ran and what it said>"\`, and it goes back to him as the same matter`
+    }
     case 'paused': {
       const until = field(record, 'until')
       const ends = typeof until === 'string' ? `, or at ${until}` : ''
-      return `the owner paused this Issue: ${oneLine(field(record, 'reason'))}. A paused Issue takes none of your verbs and a block is refused: end your turn; only his word${ends} ends the pause`
+      const { who, reason, message } = pauseOf(record)
+      const word =
+        who === 'the owner'
+          ? 'only his word'
+          : message === null
+            ? "only the owner's word or that agent's own"
+            : 'only a later word of the owner'
+      return `${who} paused this Issue${onMessage(message)}: ${oneLine(reason)}. A paused Issue takes none of your verbs and a block is refused: end your turn; ${word}${ends} ends the pause`
     }
     case 'moved_up':
       // Only the lead row's step asks (`ask`): the light step has never asked for one.
@@ -86,6 +110,11 @@ function item(record: HistoryRecord): string | null {
   }
 }
 
+function hadPaused(record: HistoryRecord): string {
+  const { who, reason, message } = pauseOf(record)
+  return `${who} had paused this Issue${onMessage(message)}: ${oneLine(reason)}`
+}
+
 /**
  * What the lead is told for the events in `records`, as one line (a typed prompt is one line, and JSON quoting keeps
  * outside text from breaking out of it). Never starts with `-`. An empty range still says there is news to read.
@@ -100,11 +129,7 @@ export function noteText(issue: IssueId, records: readonly HistoryRecord[]): str
   })
   const endedPause = (record: HistoryRecord) =>
     record.kind === 'paused' && wakes.some((wake) => wake.since <= record.version && record.version < wake.version)
-  const items = records.flatMap((record) =>
-    endedPause(record)
-      ? [`the owner had paused this Issue: ${oneLine(field(record, 'reason'))}`]
-      : (item(record) ?? []),
-  )
+  const items = records.flatMap((record) => (endedPause(record) ? [hadPaused(record)] : (item(record) ?? [])))
   const body = items.length > 0 ? items.join(' | ') : `there is news; read it with \`factory issue show ${issue}\``
   const text = `${head} ${body}`
   const limit = records.some((record) => record.kind === 'amended') ? MAX_AMENDED_NOTE_CHARS : MAX_NOTE_CHARS

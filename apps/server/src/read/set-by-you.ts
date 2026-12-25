@@ -50,6 +50,22 @@ const switchSummary = (row: z.infer<typeof SwitchRow> & { lapsed: boolean }, who
   return `${who}${who.endsWith('…') ? '' : '.'} ${switchWords(row, wholeDrained)}`
 }
 
+/** Over a row's newest wait `e.wait`: a chat's agent set it on its own, so it is nothing the owner set. */
+const agentOwnPause = (sql: SQL) =>
+  sql`COALESCE(e.wait->>'by', '') <> '' AND e.wait->>'detail' !~ '^message [1-9][0-9]*: '`
+
+/** The Issues a chat's agent paused on its own: their pause is not one of the owner's. */
+export async function readAgentPauses(sql: SQL): Promise<ReadonlySet<string>> {
+  const rows: unknown[] = await sql`
+    SELECT i.id FROM factory.issues i
+    JOIN LATERAL (
+      SELECT x.wait FROM factory.issue_events x
+      WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1
+    ) e ON true
+    WHERE i.state = 'waiting' AND i.wait_reason = 'paused' AND ${agentOwnPause(sql)}`
+  return new Set(rows.map((raw) => z.object({ id: z.string() }).parse(raw).id))
+}
+
 /**
  * What the owner set himself and the factory keeps to: each project whose switch is not run (the whole queue's has no
  * project), then each Issue he paused, the oldest first in each, then each setting with an end that has not passed
@@ -74,7 +90,7 @@ export async function readSetByYou(
       WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1
     ) e ON true
     JOIN factory.issue_events s ON s.issue_id = i.id AND s.result = 'applied' AND s.version = (e.wait->>'since')::int
-    WHERE i.state = 'waiting' AND i.wait_reason = 'paused'
+    WHERE i.state = 'waiting' AND i.wait_reason = 'paused' AND NOT (${agentOwnPause(sql)})
     ORDER BY s.at, i.id`
   const rows = switches.map((raw) => SwitchRow.parse(raw)).map((row) => ({ ...row, lapsed: drainLapsed(row, now) }))
   // a lapsed drain is listed (with its end) but holds nothing, so it does not make the incident exception moot

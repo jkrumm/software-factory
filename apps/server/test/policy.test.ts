@@ -110,6 +110,10 @@ const THREAD_WRITES = [
   'POST /v1/threads/:thread/landed',
   'PUT /v1/threads/:thread/notes',
   'POST /v1/threads/:thread/name',
+  'POST /signals',
+  'POST /v1/sessions/:session/note',
+  'POST /v1/errands/requests',
+  ...['check', 'done', 'turn-back'].map((verb) => `POST /v1/errands/:id/${verb}`),
 ]
 
 const RELEASE_ROUTES = [
@@ -319,7 +323,7 @@ describe('the policy table', () => {
   })
 
   test('a lead and a member close an Errand; Hermes does not', () => {
-    expect(allowed('POST', '/v1/errands/:id/done')).toEqual(['owner', 'orchestrator', 'agent', 'member'])
+    expect(allowed('POST', '/v1/errands/:id/done')).toEqual(['owner', 'orchestrator', 'agent', 'member', 'thread'])
   })
 
   test("a lead has the routes it was refused for routine acts; the queue's order and prio stay the owner's", () => {
@@ -415,6 +419,7 @@ describe('the policy table', () => {
       'hermes',
       'agent',
       'member',
+      'thread',
     ])
     expect(allowed('POST', '/issues/:id/note')).toEqual([
       'owner',

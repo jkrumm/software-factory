@@ -64,7 +64,7 @@ import type { Place } from '../domains/checkpoints/place.ts'
 import { idOf, issueNumber } from '../kernel/ids.ts'
 import type { PortError } from '../kernel/result.ts'
 import type { SessionFacts } from '../read/artifact-writers.ts'
-import { callerOf, delegateActorOf, ownerActorOf, teamActorOf } from './auth.ts'
+import { callerOf, collabActorOf, delegateActorOf, ownerActorOf, teamActorOf, threadOf } from './auth.ts'
 import { callerFilerOf } from './filer.ts'
 import { type ErrorStatus, errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
@@ -1006,7 +1006,7 @@ export const checkpointRoutes = (
         const result = await uses.finishErrand({
           errandId: id,
           note: body.note ?? null,
-          by: lead ? 'lead' : teamActorOf(request),
+          by: lead ? 'lead' : collabActorOf(request),
           ...(leadIssue ? { issue: leadIssue } : {}),
           ...(body.confirmedBy ? { confirmedBy: body.confirmedBy } : {}),
           ...(body.outcome ? { outcome: body.outcome } : {}),
@@ -1069,7 +1069,7 @@ export const checkpointRoutes = (
         const result = await uses.turnBackErrand({
           errandId: id,
           note: body.note,
-          by: teamActorOf(request),
+          by: collabActorOf(request),
           ...(body.self ? { self: true } : {}),
         })
         if (!result.ok) return failed(result.error)
@@ -1228,6 +1228,12 @@ export const checkpointRoutes = (
         const lead = callerOf(request) === 'agent'
         const leadIssue = lead && body.issue ? issueRef(body.issue) : undefined
         if (lead && body.issue && !leadIssue) return unknownId('Issue', body.issue)
+        // the agent of a chat says which product it asks about, which is also what its gate checked
+        if (threadOf(request) !== null && !body.repo && !body.plan)
+          return failed({
+            kind: 'invalid',
+            detail: 'name the product the ask belongs to: --repo <project> or --plan <project>/<plan>',
+          })
         const result = await uses.requestErrand({ raw: body, ...(leadIssue ? { issue: leadIssue } : {}) })
         if (!result.ok) return failed(result.error)
         return Response.json(

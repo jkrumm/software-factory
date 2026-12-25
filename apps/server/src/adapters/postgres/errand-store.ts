@@ -1,6 +1,7 @@
 import { projectOf } from '../../kernel/project-of.ts'
 import { repoNameOf } from '../../kernel/repo-name.ts'
 import { DECLINERS, type ErrandStore, type ErrandRecord } from '../../domains/errands/ports.ts'
+import { isThreadActor, type ThreadActor } from '../../kernel/events.ts'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { ErrandCard } from '@software-factory/contract'
@@ -37,17 +38,20 @@ const ErrandRow = z.object({
   request_key: z.string().nullable(),
   closed_kind: z.enum(['done', 'not_needed', 'expired', 'superseded', 'turned_away', 'turned_back']).nullable(),
   closed_by: z
-    .enum([
-      'owner',
-      'orchestrator',
-      'owner:hermes',
-      'lead',
-      'check',
-      'judge',
-      'loop',
-      'request',
-      'team:queue-manager',
-      'team:basalt-maintainer',
+    .union([
+      z.enum([
+        'owner',
+        'orchestrator',
+        'owner:hermes',
+        'lead',
+        'check',
+        'judge',
+        'loop',
+        'request',
+        'team:queue-manager',
+        'team:basalt-maintainer',
+      ]),
+      z.custom<ThreadActor>((value) => typeof value === 'string' && isThreadActor(value)),
     ])
     .nullable(),
   answered: z.boolean().nullable(),

@@ -9,6 +9,7 @@ import {
   type CollabActor,
   isMemberActor,
   isThreadActor,
+  ORDERED_PAUSE,
   type MemberActor,
   type OwnerActor,
   type ThreadActor,
@@ -123,7 +124,12 @@ export function pauseIssue(
     his?: HisMessage | null | undefined
   },
 ): Promise<Result<Recorded, IssueWriteError | PortError>> {
-  const reason = isThreadActor(input.actor) && input.his ? `message ${input.his.n}: ${input.reason}` : input.reason
+  // only the server says a pause follows his message: an agent's own words never begin with that claim
+  const reason = !isThreadActor(input.actor)
+    ? input.reason
+    : input.his
+      ? `message ${input.his.n}: ${input.reason}`
+      : input.reason.replace(ORDERED_PAUSE, '')
   return recordIssueEvent(deps, {
     issueId: input.issueId,
     key: key('paused', input.issueId, input.call ?? deps.ids.next('call')),
@@ -308,10 +314,12 @@ export async function noteSession(
   input: {
     session: string
     text: string
-    actor: OwnerActor | MemberActor | 'factory'
+    actor: OwnerActor | MemberActor | ThreadActor | 'factory'
     call?: string | undefined
     via?: 'orchestrator' | undefined
     filer?: Filer | undefined
+    /** the owner's message the agent of a chat follows (`NoteInput.his`) */
+    his?: HisMessage | null | undefined
   },
 ): Promise<Result<NoteOutcome, SessionNoteError | PortError>> {
   const parsed = parseLeadKey(input.session)
@@ -329,6 +337,7 @@ export async function noteSession(
     call: input.call,
     via: input.via,
     filer: input.filer,
+    his: input.his,
   })
 }
 

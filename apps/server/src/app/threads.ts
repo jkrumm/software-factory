@@ -9,6 +9,9 @@ import {
 } from '@software-factory/contract'
 import { dateIn, hostTimeZone } from '../domains/capacity/away.ts'
 import type { ArtifactId, CollectionId } from '../domains/checkpoints/artifact.ts'
+import type { ErrandStore } from '../domains/errands/ports.ts'
+import { parseLeadKey } from '../domains/leads/names.ts'
+import type { ErrandId } from '../domains/errands/errand.ts'
 import type { CheckpointStore, CollectionStore } from '../domains/checkpoints/ports.ts'
 import type { PlanningStore } from '../domains/planning/ports.ts'
 import { planStatus } from '../domains/planning/slate.ts'
@@ -67,7 +70,8 @@ export interface ThreadsDeps {
   uow: UnitOfWork<{
     threads: ThreadStore
     work: Pick<WorkStore, 'history'>
-    checkpoints: Pick<CheckpointStore, 'artifact' | 'artifactLinks'>
+    checkpoints: Pick<CheckpointStore, 'artifact' | 'artifactLinks' | 'permissions'>
+    errands: Pick<ErrandStore, 'errand' | 'joinsOf'>
     collections: Pick<CollectionStore, 'collection'>
     planning: Pick<PlanningStore, 'projects' | 'plans' | 'planEvents' | 'planRows' | 'filedRows' | 'edges'>
     reads: Parameters<typeof laterPlansOf>[0]['reads']
@@ -135,6 +139,10 @@ export interface WriteRefs {
   reports?: readonly ArtifactId[]
   artifacts?: readonly ArtifactId[]
   collections?: readonly CollectionId[]
+  /** Errands: their own Issue and product, and every Issue that joined them */
+  errands?: readonly ErrandId[]
+  /** leads by session key (`lead-<n>-<attempt>`): their Issues */
+  sessions?: readonly string[]
   /** plans, as `<project>/<plan>` */
   plans?: readonly string[]
   /** the owner's message the write says it follows */
@@ -529,6 +537,20 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
     const { work, planning, checkpoints, collections } = stores
     const repos = [...(refs.repos ?? []), ...(refs.plans ?? []).map((plan) => plan.split('/')[0] ?? plan)]
     const issues = new Set(refs.issues)
+    for (const session of refs.sessions ?? []) {
+      // a key that names no lead is the route's to refuse
+      const lead = parseLeadKey(session)
+      if (lead) issues.add(lead.issue)
+    }
+    for (const id of refs.errands ?? []) {
+      const errand = await stores.errands.errand(id)
+      // an Errand that does not exist is the route's to refuse
+      if (!errand) continue
+      const repo = await checkpoints.permissions.errandRepo(id)
+      if (repo) repos.push(repo)
+      if (errand.issueId) issues.add(errand.issueId)
+      for (const join of await stores.errands.joinsOf(id)) issues.add(join.issueId)
+    }
     for (const issue of refs.movedFrom ?? []) {
       for (const edge of await planning.edges()) if (edge.after === issue) issues.add(edge.issue)
     }
