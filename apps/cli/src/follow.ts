@@ -1,10 +1,11 @@
 import { parseArgs } from 'node:util'
 import { type SseEvent, StreamError, streamEvents } from '@software-factory/client'
-import { ErrorBody, ReadChange, StreamHello } from '@software-factory/contract'
+import { ErrorBody, ReadChange, ReadIssueDetail, StreamHello } from '@software-factory/contract'
 import { issueIdOf } from './body-schema.ts'
 import { EXIT, FactoryError, kindForStatus, usage } from './exit.ts'
 import { authHint, credentialOf } from './credentials.ts'
-import { DEFAULT_URL, type Io } from './operation.ts'
+import { OPERATIONS } from './generated/operations.ts'
+import { DEFAULT_URL, type Io, runOperation } from './operation.ts'
 import type { Format } from './output.ts'
 
 const BIN = 'factory'
@@ -23,7 +24,7 @@ export interface FollowInput {
   issue?: string
   /** resume after this cursor; none, the stream starts at the server's current one */
   since?: string
-  /** return once a change of `issue` shows it closed */
+  /** return once a change of `issue` shows it closed, or its hello finds it closed */
   untilClosed: boolean
   format: Format
 }
@@ -72,6 +73,45 @@ function show(frame: SseEvent): Shown {
     plain: [clock(at), ref ?? '-', `${kind}${subject ? ` ${subject}` : ''}${to}`],
     closed: kind === 'issue' && detail.to === 'closed',
   }
+}
+
+/**
+ * The Issue as the server reads it, when it is closed. The stream starts at the cursor of its hello, so a close before that
+ * cursor is in no frame: under `untilClosed` the state is read once, after the hello.
+ */
+async function closedIssue(issue: string, io: Io): Promise<ReadIssueDetail | null> {
+  const op = OPERATIONS.find((one) => one.operationId === 'issue.show')
+  if (!op) throw new Error('the generated operations have no issue.show')
+  let out = ''
+  await runOperation(
+    op,
+    { args: [issueIdOf(issue)], flags: {}, order: [], format: 'json' },
+    {
+      ...io,
+      out: (text) => {
+        out += text
+      },
+    },
+  )
+  const detail = ReadIssueDetail.parse(JSON.parse(out))
+  return detail.state === 'closed' ? detail : null
+}
+
+/** The line of a closed Issue read at the hello: a change of its own, as the close of its stream would have been. */
+function closedLine(detail: ReadIssueDetail, format: Format): string {
+  const at = detail.closedAt ?? new Date().toISOString()
+  if (format === 'json') {
+    const change = {
+      kind: 'issue',
+      issue: detail.id,
+      ref: detail.ref,
+      subject: 'closed',
+      detail: { to: 'closed', outcome: detail.outcome },
+      at,
+    }
+    return `${JSON.stringify({ event: 'issue', id: null, data: change })}\n`
+  }
+  return `${[clock(at), detail.ref, `issue closed as ${detail.outcome ?? 'no outcome'}`].join('\t')}\n`
 }
 
 /** A refusal of the stream as the failure it is: 410 says to read again, 401/403 are auth as everywhere. */
@@ -140,6 +180,13 @@ export async function follow(
             : `${shown.plain.join('\t')}\n`,
         )
         if (input.untilClosed && shown.closed) return
+        if (input.untilClosed && frame.event === 'hello' && input.issue !== undefined) {
+          const closed = await closedIssue(input.issue, io)
+          if (closed) {
+            io.out(closedLine(closed, input.format))
+            return
+          }
+        }
       }
     } catch (error) {
       if (!(error instanceof StreamError)) throw error
