@@ -1,4 +1,4 @@
-import { cleanText, type Filer, notBeforeMs, parseSeat, type ResolvedSeat } from '@software-factory/contract'
+import { cleanBody, cleanText, type Filer, notBeforeMs, parseSeat, type ResolvedSeat } from '@software-factory/contract'
 import type { CheckpointStore, CollectionStore } from '../domains/checkpoints/ports.ts'
 import { planStatus, slateOf } from '../domains/planning/slate.ts'
 import { projectOf, repoNameOf, repoTextOf } from '../domains/planning/sync.ts'
@@ -103,7 +103,7 @@ export interface NewIssueDeps extends Omit<PlanningDeps, 'uow'>, Pick<FiledRepor
 
 /** The request as the filing note keeps it: the text, then the facts. */
 export const requestSheet = (input: Pick<NewIssueInput, 'text' | 'facts'>): Sheet => ({
-  body: input.text ? cleanText(input.text) : '',
+  body: input.text ? cleanBody(input.text) : '',
   facts: factsOf(input.facts ?? {}),
 })
 

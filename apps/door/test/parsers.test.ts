@@ -245,6 +245,11 @@ describe('feedback', () => {
     })
   })
 
+  test('the text keeps its line breaks and tabs', () => {
+    const parsed = parseFeedback('weather', { ...payload, text: 'one\r\ntwo\rthree\n\tfour\u0007' })
+    expect(parsed.text).toBe('one\ntwo\nthree\n\tfour')
+  })
+
   test('a probe flag is forwarded untouched', () => {
     expect(parseFeedback('weather', { ...payload, probe: true }).probe).toBe(true)
   })

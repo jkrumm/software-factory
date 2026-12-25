@@ -1,5 +1,6 @@
 import {
   type AlertRequest,
+  cleanBody,
   cleanText,
   type FeedbackRequest,
   MAX_TEXT_CHARS as MAX_FEEDBACK_CHARS,
@@ -242,7 +243,7 @@ export function parseFeedback(app: string, payload: unknown): FeedbackRequest {
     version: required('version', body.version, 64),
     route: required('route', body.route, 256),
     title: required('title', body.title, MAX_TITLE_CHARS),
-    text: cut(cleanText(body.text ?? ''), MAX_FEEDBACK_CHARS),
+    text: cut(cleanBody(body.text ?? ''), MAX_FEEDBACK_CHARS),
     link: body.link ? cut(withoutUserinfo(cleanText(body.link)).replace(/#.*$/s, ''), MAX_LINK_CHARS) : null,
     probe: body.probe ?? false,
   }

@@ -1,5 +1,6 @@
 import {
   type AlertRequest,
+  cleanBody,
   cleanText,
   type DoorReport,
   FEEDBACK_ROUTE_SOURCE,
@@ -197,7 +198,7 @@ export function createEntry(d: { deps: IntakeDeps; receive: Receive }) {
     const head = [`app: ${raw.app}`, `version: ${raw.version}`, `route: ${raw.route}`].map((line) =>
       cleanText(line).slice(0, 300),
     )
-    const text = [head.join('\n'), cleanText(raw.text)].filter(Boolean).join('\n\n')
+    const text = [head.join('\n'), cleanBody(raw.text)].filter(Boolean).join('\n\n')
     const out = await receive({
       signal: {
         source: feedbackSource(raw.app),

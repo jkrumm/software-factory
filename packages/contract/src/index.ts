@@ -226,6 +226,7 @@ export {
 export { isStorable } from './storable.ts'
 export {
   AlertRequest,
+  cleanBody,
   cleanText,
   DISMISSERS,
   DismissRequest,

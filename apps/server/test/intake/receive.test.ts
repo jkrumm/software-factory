@@ -7,7 +7,10 @@ import {
   MAX_FACTS_BYTES,
   type Signal,
   type SignalRequest,
+  textFacts,
 } from '@software-factory/contract'
+import { type LightFacts, lightRule } from '../../src/domains/leads/light.ts'
+import { fingerprintOf } from '../../src/domains/intake/rules.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { passIssueRows } from '../../src/adapters/postgres/issue-rows.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
@@ -2617,6 +2620,39 @@ describe('the token decides the trust, the claimed from only lowers it', () => {
       ok: false,
       error: { kind: 'trust_refused' },
     })
+  })
+
+  test('a body keeps its lines, loses its other control characters, and its fingerprint is the title’s', async () => {
+    const lines = [
+      'why: the export times out',
+      'what: src/export/stream.ts',
+      'change: write it in pages of 500 rows.',
+      'acceptance: `bun test test/export.test.ts` passes.',
+      'decided: pages of 500, no job.',
+      'not: the import path.',
+    ]
+    const text = `${lines.join('\r\n')}\u0001\u001b`
+    const filed = done(await intake.file(request('agent:argo', { text }), 'agent'))
+    expect(envelopeOfRequest(request('agent:argo'), 'agent')).toMatchObject({
+      value: { fingerprint: fingerprintOf('argo', 'Fix the footer') },
+    })
+    const stored = (await intake.list(null)) as { ok: true; value: { received: Received }[] }
+    const kept = stored.value[0]?.received.signal.text ?? ''
+    expect(kept).toBe(lines.join('\n'))
+    expect(Object.keys(textFacts(kept))).toEqual(['why', 'what', 'change', 'acceptance', 'decided', 'not'])
+    const origin = await composeUow(db.sql).run(async (s) => ok(await s.leads.originOf(filed.issue as IssueId)))
+    if (!origin.ok) throw new Error(origin.error.kind)
+    const facts: LightFacts = {
+      kind: 'bug',
+      size: 'medium',
+      movedUp: 0,
+      hygieneKey: null,
+      unroutedMonitor: false,
+      gate: false,
+      tripwire: true,
+      text: origin.value.text,
+    }
+    expect(lightRule(facts)).toBe('checklist')
   })
 
   test('the signal token: owner:hermes is owner, any other from is refused', () => {
