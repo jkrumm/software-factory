@@ -721,6 +721,12 @@ describe('what the agent did', () => {
     expect(await under(asked)).toMatchObject([
       { act: 'plan.landed', target: `poker/talk@${'a'.repeat(40)}`, detail: { added: 3, dollars: null } },
     ])
+    // the state is the slate's: a plan no sync has read has none, a synced one is the fold of its events
+    expect((await under(asked))?.[0]?.state).toBeNull()
+    await db.sql`INSERT INTO factory.plans (id, project, plan, title, blob, commit, synced_at) VALUES ('poker/talk', 'poker', 'talk', 'Talk', 'b', 'c', ${T0})`
+    expect((await under(asked))?.[0]).toMatchObject({ title: 'Talk', state: 'active' })
+    await db.sql`INSERT INTO factory.plan_events (plan_id, kind, actor, at) VALUES ('poker/talk', 'paused', 'owner', ${T0})`
+    expect((await under(asked))?.[0]?.state).toBe('paused')
     expect(await db.sql`SELECT thread, project, plan FROM factory.thread_plans`).toEqual([
       { thread: chat, project: 'poker', plan: 'talk' },
     ])

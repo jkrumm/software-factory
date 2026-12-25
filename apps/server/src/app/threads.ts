@@ -1,6 +1,8 @@
 import { THREAD_PAGE, THREAD_TAKE_MAX, type ThreadAuthor, type ThreadLandedBody } from '@software-factory/contract'
 import { dateIn, hostTimeZone } from '../domains/capacity/away.ts'
 import type { PlanningStore } from '../domains/planning/ports.ts'
+import { planStatus } from '../domains/planning/slate.ts'
+import { laterPlansOf } from './plan-later.ts'
 import {
   answerId,
   filedBy,
@@ -26,7 +28,11 @@ import { isWorkRepo, openProjectsOf } from '../read/work.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 export interface ThreadsDeps {
-  uow: UnitOfWork<{ threads: ThreadStore; planning: Pick<PlanningStore, 'projects'> }>
+  uow: UnitOfWork<{
+    threads: ThreadStore
+    planning: Pick<PlanningStore, 'projects' | 'plans' | 'planEvents' | 'planRows' | 'filedRows'>
+    reads: Parameters<typeof laterPlansOf>[0]['reads']
+  }>
   clock: Clock
   /** the slugs of the products whose chats are on (`FACTORY_THREADS`) */
   listed: readonly string[]
@@ -82,15 +88,29 @@ export async function storeAnswer(
 const idRefusal = (id: string): string | null =>
   id.startsWith(OWN_IDS) ? `an id that starts with ${OWN_IDS} is the server's own` : null
 
+/** The acts with each landed plan's state as the slate says it; a plan no sync has read yet has none. */
+async function withPlanStates(stores: Stores, acts: ReadThreadAct[]): Promise<ReadThreadAct[]> {
+  if (!acts.some((act) => act.act === LANDED_ACT)) return acts
+  const known = new Set((await stores.planning.plans()).map((plan) => plan.id))
+  const later = await laterPlansOf(stores)
+  const events = Map.groupBy(await stores.planning.planEvents(), (event) => event.plan)
+  return acts.map((act) => {
+    const plan = String(act.detail.plan)
+    if (act.act !== LANDED_ACT || !known.has(plan)) return act
+    return { ...act, state: later.has(plan) ? 'later' : planStatus(events.get(plan) ?? []) }
+  })
+}
+
 async function pageOf(
-  store: ThreadStore,
+  stores: Stores,
   thread: Thread,
   { before, limit = THREAD_PAGE }: { before?: number; limit?: number } = {},
 ): Promise<ThreadPage> {
+  const store = stores.threads
   const rows = await store.page(thread.thread, { ...(before === undefined ? {} : { before }), limit: limit + 1 })
   const messages = rows.slice(-limit)
   const more = rows.length > limit
-  const acts = await store.acts(thread.thread)
+  const acts = await withPlanStates(stores, await store.acts(thread.thread))
   // an older page ends where the next one begins, and a page with older ones above it begins at its first message
   const from = more ? messages[0]?.storedAt : undefined
   const until = before === undefined ? undefined : (await store.get(before))?.storedAt
@@ -163,10 +183,11 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
 
   /** Runs with the products as they are now: `offOf` names the first thing that keeps a chat off, null when it is on. */
   const run = async <T>(
-    work: (store: ThreadStore, offOf: OffOf) => Promise<Result<T, ThreadError>>,
+    work: (store: ThreadStore, offOf: OffOf, stores: Stores) => Promise<Result<T, ThreadError>>,
   ): Promise<Result<T, ThreadError | PortError>> => {
     const file = await productsFile()
-    return uow.run<T, ThreadError>(async ({ planning, threads: store }) => {
+    return uow.run<T, ThreadError>(async (stores) => {
+      const { planning, threads: store } = stores
       const offWhy = await offWhyOf(planning, file)
       for (const product of listed) {
         const why = offWhy(product)
@@ -176,23 +197,24 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
           told.add(product)
         }
       }
-      return work(store, ({ product, products }) => {
+      const offOf: OffOf = ({ product, products }) => {
         if (product !== null && !listed.includes(product)) return { product }
         const off = products.find((slug) => offWhy(slug) !== null)
         return off === undefined ? null : { product: off }
-      })
+      }
+      return work(store, offOf, stores)
     })
   }
 
   /** Runs on one chat that is on. */
   const inThread = async <T>(
     number: number,
-    work: (store: ThreadStore, thread: Thread) => Promise<Result<T, ThreadError>>,
+    work: (store: ThreadStore, thread: Thread, stores: Stores) => Promise<Result<T, ThreadError>>,
   ): Promise<Result<T, ThreadError | PortError>> => {
     if (listed.length === 0) return err({ kind: 'no_thread', thread: number })
-    return run<T>(async (store, offOf) => {
+    return run<T>(async (store, offOf, stores) => {
       const thread = await store.thread(number)
-      return thread === null || offOf(thread) ? err({ kind: 'no_thread', thread: number }) : work(store, thread)
+      return thread === null || offOf(thread) ? err({ kind: 'no_thread', thread: number }) : work(store, thread, stores)
     })
   }
 
@@ -217,7 +239,7 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
       author: ThreadAuthor
     }): Promise<Result<ThreadPage, ThreadError | PortError>> => {
       if (listed.length === 0) return err({ kind: 'no_product', product: input.product })
-      return run<ThreadPage>(async (store, offOf) => {
+      return run<ThreadPage>(async (store, offOf, stores) => {
         const refusal = idRefusal(input.id) ?? textRefusal(input.text)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         const products = touched(input.product, input.products)
@@ -227,7 +249,7 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
         const number = await store.open({ madeId: input.id, product: input.product, products, at })
         if (number === null) {
           const made = await store.madeBy(input.id)
-          return made === null || offOf(made) ? err({ kind: 'taken', id: input.id }) : ok(await pageOf(store, made))
+          return made === null || offOf(made) ? err({ kind: 'taken', id: input.id }) : ok(await pageOf(stores, made))
         }
         const first = await store.add({
           id: input.id,
@@ -241,7 +263,7 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
         })
         // read after the message: the title is its start
         const thread = first && (await store.thread(number))
-        return thread ? ok(await pageOf(store, thread)) : err({ kind: 'taken', id: input.id })
+        return thread ? ok(await pageOf(stores, thread)) : err({ kind: 'taken', id: input.id })
       })
     },
 
@@ -372,7 +394,7 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
       }),
 
     read: (number: number, input: { before?: number; limit?: number }) =>
-      inThread<ThreadPage>(number, async (store, thread) => ok(await pageOf(store, thread, input))),
+      inThread<ThreadPage>(number, async (_, thread, stores) => ok(await pageOf(stores, thread, input))),
   }
 }
 

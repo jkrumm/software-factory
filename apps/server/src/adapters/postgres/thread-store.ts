@@ -195,14 +195,11 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     },
 
     async acts(thread) {
-      // a plan's state is the newest of its events that is no ranking; none, or a resume, leaves it open
+      // a plan's state is the fold of its events, which the use case reads
       const rows: unknown[] = await tx`
         SELECT a.act, a.target, a.message, a.detail, a.at,
           COALESCE(i.title, p.title, r.title) AS title,
-          COALESCE(i.state, CASE WHEN p.id IS NOT NULL THEN COALESCE((
-            SELECT NULLIF(e.kind, 'resumed') FROM factory.plan_events e
-            WHERE e.plan_id = p.id AND e.kind <> 'ranked' ORDER BY e.id DESC LIMIT 1
-          ), 'open') END) AS state
+          i.state
         FROM factory.thread_acts a
         LEFT JOIN factory.issues i ON i.id = a.target
         LEFT JOIN factory.plans p ON p.id = split_part(a.target, '@', 1)
