@@ -46,6 +46,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'read.since-visit',
   'errand.raise',
   'errand.request',
+  // a word taken back stays so: a repeat changes nothing and answers the same word
+  'permission.withdraw',
   'issue.ask',
   // one handover per attempt: the same attempt asking again is answered yes again and records nothing
   'issue.hand-over',

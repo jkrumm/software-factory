@@ -13,7 +13,7 @@ export const LANGUAGE = {
   answer:
     "The owner's words to an Errand that was a question or met one (factory errand done <id> --outcome answered --note ..., the Console's Answer button; the orchestrator may relay them): the wait ends, the lead hears them and that the step was not done. Stored as not_needed with answered; the same need is not raised again for 48 hours",
   answerer:
-    'Who answered a Decision: default or owner; or orchestrator, answering for the owner. Stored rows may say judge, from when a model answered first. Stored as settled_by, a column name kept',
+    'Who answered a Decision: default or owner; or orchestrator, answering for the owner; or permission, a standing word of his. Stored rows may say judge, from when a model answered first. Stored as settled_by, a column name kept',
   artifact:
     "What a lead hands to a person. One model, four kinds: Concept, Spec, Decision, Report. An Issue owns it, or none does (a standalone Report, artifact new); links name the other Issues it concerns; it may belong to one collection (a named set with one lead page, pinned or not). Each revision keeps the session that wrote it, and it may name plans (artifact new --plan); a lead's Report without --issue is linked to its own Issue",
   ask: "The lead's verb that raises a Decision (factory issue ask)",
@@ -264,6 +264,8 @@ export const LANGUAGE = {
   'stale waits':
     'Issues held or waiting 72 hours with no act, or working that long with no live lead; parked ones left out',
   stall: "A wait with a machine cause, the steward's to end",
+  'standing word':
+    'What he answered "from now on" holds (factory permission list [project]; factory permission withdraw <id> takes it back and what was done stays). Of a Decision (factory decision answer <id> <answer> --from-now-on): scoped to the project and the class, offered to the next issue ask of both, which asks again with --under <id> (settled at once with the lead\'s recommendation, answerer permission, no wait, no page) or --under none. "Do it yourself" (factory errand turn-back <id> --note ... --self): scoped to the need (hands or place; a secret or approval takes none) and to the thing, --about words or match key; the next raise or request of both is answered with it, and --under <id> with what was tried reaches him. His own done on such a matter ends the word. A work project takes none',
   starting: 'Session state: no hook yet',
   state:
     'The stored name of where an Issue is, never a word a screen shows (screens show the words of "Where work stands" below): settling (triage is not done; shown as Not started, cannot run here), queued (no lead has started it; shown as Not started with its queue reason), working (a lead is running now; shown as In work, Running), waiting (a lead started and the Issue waits on a named wait; shown as In work with the wait\'s reason), watching (shipped and deployed, the watch is on: the factory runs Verify and the probes, and the Issue closes when they pass; shown as Checking), closed. Every count is of Issues, never sessions',
@@ -302,7 +304,7 @@ export const LANGUAGE = {
   'turn away':
     "An Errand the screen refuses because a token or CLI could do it: the Issue's errand wait ends and the lead hears the reason",
   'turn back':
-    "The owner's or the orchestrator's verb that ends an Errand wait without doing it (factory errand turn-back <id> --note ..., the Console's Turn back button): the Errand closes turned_back and the lead hears the note as its next turn, with \"do it yourself\"",
+    "The owner's or the orchestrator's verb that ends an Errand wait without doing it (factory errand turn-back <id> --note ..., the Console's Turn back button): the Errand closes turned_back and the lead hears the note as its next turn, with \"do it yourself\". With --self the note also holds from now on (Standing word)",
   turns:
     'How many times a lead was prompted and worked until it stopped: the brief, each note, each wake. What to do: many turns on a small Issue means the lead was steered a lot; read the notes in History',
   'upkeep plan': "A product's standing plan: a figure's bound, a weekly budget, no-gos",

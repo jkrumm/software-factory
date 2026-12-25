@@ -178,6 +178,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/yours', SHARED),
   rule('GET', '/v1/decisions', SHARED),
   rule('GET', '/v1/decisions/:id', SHARED),
+  // the standing words hold his own words, as a Decision does
+  rule('GET', '/v1/permissions', SHARED),
   rule('GET', '/v1/artifacts', SHARED),
   // the read token gets no spans: a wait's reason may hold a work repo's words
   rule('GET', '/v1/issues/:id/spans', SHARED),
@@ -294,6 +296,7 @@ export const POLICY: readonly Rule[] = [
   // an owner gate's answer, recorded under the caller's own actor, so his delegate's reads as its own
   rule('POST', '/v1/gates/:id/answer', OWNER),
   rule('POST', '/v1/decisions/:id/answer', byConsole(OWNER)),
+  rule('POST', '/v1/permissions/:id/withdraw', OWNER_AND_DELEGATE),
   rule('POST', '/v1/artifacts/:id/annotations', byConsole(PERSON)),
   // his look at an artifact: his own, or relayed by the orchestrator on his word; never a lead's
   rule('POST', '/v1/artifacts/:id/read', byConsole(OWNER_AND_DELEGATE)),

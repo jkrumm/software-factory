@@ -1,4 +1,5 @@
 import type { PlacedDocument, Placement, PlanHow, PlanOfFacts } from './plan-of.ts'
+import type { PermissionStore } from './permission.ts'
 import type { Filer, ImageAnchor, SpecSource } from '@software-factory/contract'
 import type { SpecOrigin } from './spec-path.ts'
 import type { IssueId } from '../../kernel/ids.ts'
@@ -233,6 +234,8 @@ export type PageRun = { at: Date; ok: true } | { at: Date; ok: false; error: Por
  * unit of work turns it into a `PortError`. Every insert answers false when its key is stored already.
  */
 export interface CheckpointStore {
+  /** the standing words (`permission.ts`) */
+  permissions: PermissionStore
   insertDecision(
     decision: Omit<
       DecisionRecord,

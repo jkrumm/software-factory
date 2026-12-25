@@ -381,8 +381,13 @@ async function extensionFields(op: Operation, invocation: Invocation, io: Io): P
 
 async function request(op: Operation, invocation: Invocation, ioOf: Io) {
   const want = op.pathParams.length + op.args.length
-  if (invocation.args.length !== want) {
-    const names = [...op.pathParams, ...op.args].map((name) => `<${name}>`).join(' ')
+  // a query parameter given as a positional may be left out
+  const optional = op.args.filter((name) => op.queryParams.includes(name)).length
+  if (invocation.args.length > want || invocation.args.length < want - optional) {
+    const names = [
+      ...op.pathParams.map((name) => `<${name}>`),
+      ...op.args.map((name) => (op.queryParams.includes(name) ? `[${name}]` : `<${name}>`)),
+    ].join(' ')
     throw usage(`usage: ${commandOf(op)}${names ? ` ${names}` : ''}`)
   }
   let path = op.path
@@ -391,7 +396,15 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
   })
   const query: Record<string, string> = {}
   for (const name of op.queryParams) {
-    const value = invocation.flags[name]
+    const positional = op.args.indexOf(name)
+    if (
+      positional !== -1 &&
+      invocation.args[op.pathParams.length + positional] !== undefined &&
+      invocation.flags[name] !== undefined
+    )
+      throw usage(`${commandOf(op)}: ${name} is the positional [${name}], not a flag too`)
+    const value =
+      invocation.flags[name] ?? (positional === -1 ? undefined : invocation.args[op.pathParams.length + positional])
     if (typeof value !== 'string') continue
     const bare = op.queryFlags.find((flag) => flag.name === name)
     const bound = op.queryBounds?.find((b) => b.name === name)
@@ -421,6 +434,7 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
   }
   const entries: [BodyField, Label, FlagValue][] = []
   op.args.forEach((name, i) => {
+    if (op.queryParams.includes(name)) return
     const field = op.bodyFields.find((f) => f.name === name)
     if (!field) throw new FactoryError('general', `${commandOf(op)}: positional ${name} is not a body property`)
     if (invocation.flags[field.flag] !== undefined) {

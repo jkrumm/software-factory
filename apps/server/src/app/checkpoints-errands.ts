@@ -416,6 +416,10 @@ export async function rescreenErrand(deps: CheckpointLoopDeps, id: ErrandId): St
     if (!errand || errand.doneAt || !errand.reachedOwnerAt) return ok('dropped')
     // a return that records no wait is his to answer: no screen turns it away with nobody left to tell
     if (errand.unwaited) return ok('dropped')
+    // raised under his own "do it yourself", after a try: it is his, and no screen turns it away
+    const [first] = errand.exchange ?? []
+    if (errand.returns === undefined && first && ['owner', 'orchestrator', 'owner:hermes'].includes(first.who))
+      return ok('dropped')
     const screened = errand.issueId !== null || (errand.source !== null && SCREENED_SOURCES.includes(errand.source))
     if (!screened) return ok('dropped')
     const issue = errand.issueId ? await issueOf(stores.work, errand.issueId) : null

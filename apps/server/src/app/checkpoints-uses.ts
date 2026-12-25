@@ -24,6 +24,7 @@ import {
   showDecision,
   submitArtifact,
 } from './checkpoints.ts'
+import { listPermissions, withdrawPermission } from './permissions.ts'
 import { type PageDeps, lookAtCheckpoints, runCheckpointPass, sendDuePages } from './checkpoints-pages.ts'
 import { approveErrand } from './checkpoints-approve.ts'
 import { returnErrand } from './errand-return.ts'
@@ -38,6 +39,8 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps) {
   return {
     ask: (input: Parameters<typeof askDecision>[1]) => askDecision(deps, input),
     answer: (input: Parameters<typeof answerDecision>[1]) => answerDecision(deps, input),
+    permissions: (project?: string) => listPermissions(deps, project),
+    withdrawPermission: (input: Parameters<typeof withdrawPermission>[1]) => withdrawPermission(deps, input),
     takeDefault: (input: Parameters<typeof takeDefault>[1]) => takeDefault(deps, input),
     decision: (id: Parameters<typeof showDecision>[1]) => showDecision(deps, id),
     decisions: (filter: Parameters<typeof ledger>[1]) => ledger(deps, filter),

@@ -61,6 +61,8 @@ export interface RequestInput {
   card?: ErrandCard | null
   /** what the asker ran before asking; a command for the mini reaches him only with it quoted (`triage.ts`) */
   tried?: string
+  /** the standing "do it yourself" word the asker asks under, having tried; absent with none */
+  under?: string
 }
 
 const DURATION = /^(\d+)([mhd])$/
@@ -134,6 +136,7 @@ export function readRequest(raw: unknown, now: Date): Result<RequestInput, Missi
     need: need as StatedNeed | null,
     card: givenCard(body),
     ...(asText(body.tried) === null ? {} : { tried: asText(body.tried) as string }),
+    ...(asText(body.under) === null ? {} : { under: asText(body.under) as string }),
     // neither a command that says when it is done nor an expiry given: the default; such a command keeps it until it says so
     expiresAt:
       expiresAt === undefined

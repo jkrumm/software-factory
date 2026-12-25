@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - dk-back-return
   - sg-thing-id
+issue: 11568
+outcome: done
 facts:
   why: |-
     "ours usually wants waaayy more autonomy and less friciton and way more agentic enablement and autonomy maximum". An answer ends one wait and nothing else, so a question he has answered comes back with the next change. "Do it yourself" is the reply he gives most, 9 of 21 returns in 14 days, and each holds for one Errand.
