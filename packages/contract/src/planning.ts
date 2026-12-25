@@ -116,7 +116,9 @@ export const ProjectView = z
     /** the test-slot run limit, `45m`; null: the default */
     slotRun: z.string().nullable(),
     /** the check tiers (`checks:`): `fast` is the lead's local check, `full` the complete gate, run by CI when `ci`; null: one `make check` */
-    checks: z.object({ fast: z.string(), full: z.string(), ci: z.boolean() }).nullable(),
+    checks: z
+      .object({ fast: z.string(), full: z.string(), ci: z.boolean(), ownSlots: z.boolean().optional() })
+      .nullable(),
     /** `checks.ci` with no `via: pr` ship rule: CI runs after the push and gates nothing */
     ciAfterPush: z.boolean(),
     /** the automatic sources the project listens to; a work repo lists none and hears the owner only */

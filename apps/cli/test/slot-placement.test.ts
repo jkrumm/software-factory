@@ -171,6 +171,32 @@ describe('where factory slot run runs a command', () => {
     }
   })
 
+  test('a wrapped check that takes its own slots holds none around them; any other wrapped make keeps the one', async () => {
+    writeFileSync(
+      join(repo, 'Makefile'),
+      `check-fast:\n\t@bun ${CLI} slot run --name inner -- sh -c 'exit $(RC)'\nother:\n\t@bun ${CLI} slot run --name inner -- true\n`,
+    )
+    const local = { FACTORY_SLOT_REMOTE: '0' }
+    const names = () => [...new Set(asked.splice(0).map((body) => body.name))]
+
+    await slotRun(['make', 'check-fast', 'RC=0'], undefined, local)
+    expect(names()).toEqual(['layout-fast'])
+
+    writeFileSync(join(repo, 'project.yaml'), 'checks: { fast: make check-fast, ownSlots: true }\n')
+    // not a lead (a hygiene pass): it keeps the outer slot
+    await slotRun(['make', 'check-fast', 'RC=0'], undefined, local)
+    expect(names()).toEqual(['layout-fast'])
+    const lead = { ...local, FACTORY_SESSION: 'lead-1-1' }
+    const own = await slotRun(['make', 'check-fast', 'RC=0'], undefined, lead)
+    expect(own.stderr).toContain('takes its own test slots')
+    expect(names()).toEqual(['inner'])
+    expect((await slotRun(['make', 'check-fast', 'RC=1'], undefined, lead)).exitCode).toBe(2)
+    expect(names()).toEqual(['inner'])
+
+    await slotRun(['make', 'other'], undefined, lead)
+    expect(names()).toEqual(['layout-fast'])
+  })
+
   test('a command naming a path outside the worktree is not offered the step host: it runs on the mini', async () => {
     const script = join(dir, 'outside.sh')
     writeFileSync(script, 'exit 0\n')

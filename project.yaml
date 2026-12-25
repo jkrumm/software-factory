@@ -21,6 +21,7 @@ checks:
   fast: make check-fast
   full: make check
   ci: true
+  ownSlots: true # `check-fast` and `check` slot their heavy steps themselves (Makefile `slot`)
   offMini:
     - static
     - unit

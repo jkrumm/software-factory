@@ -312,6 +312,8 @@ export interface Repos {
 
 /** The project's check tiers (`project.yaml` `checks:`), as the brief states them. */
 export interface CheckTiers {
+  /** `fast` and `full` take their own test slots, so a lead runs them bare */
+  ownSlots?: boolean | undefined
   fast: string
   full: string
   /** CI runs `full` on the pull request head, so the lead relies on that run */
