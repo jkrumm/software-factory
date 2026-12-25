@@ -9,13 +9,13 @@ paths:
   - docs/operations.md
 facts:
   why: |-
-    Since faf562bc1 (row sw-sf-signed-errands) a signed command runs once by itself while the owner is away. The daily letter still leaves out each open Errand with a signed command, because "it runs by itself". When the run fails, times out, ends with its check still saying needed, or is killed by a restart of the server, it does not run again on the signature, the lead is not told, and the letter says nothing. No signed command has run in production yet. A second reader confirmed it by walking the code. Re-check each line before acting.
+    Since faf562bc1 (row sw-sf-signed-errands) a signed command runs once by itself while the owner is away. The daily letter still leaves out each open Errand with a signed command, because "it runs by itself". When the run fails, times out, ends with its check still saying needed, or is killed by a restart of the server, it does not run again on the signature, the lead is not told, and the letter says nothing. Re-check each line before acting.
   what: |-
     apps/server/src/app/away-letter.ts:77-79, apps/server/src/app/checkpoints-away.ts:43 (awayParked), apps/server/src/adapters/postgres/errand-store.ts:366-368, docs/operations.md:819.
   change: |-
-    awayParked also carries approvedAt, runStatus and runAt. The letter leaves a signed Errand out only while it has not been approved yet, or while its run is going and younger than APPROVED_RUN_STALE_MS. Each other open one stands under Errands, with "signed command failed", "ran, still needed" or "cut off, no result". Correct the two comments and the point in docs/operations.md.
+    awayParked also carries approvedAt, runStatus and runAt. The letter leaves a signed Errand out only while it has not been approved yet, or while its run is going and younger than APPROVED_RUN_STALE_MS. Each other open one goes first in the Errands line (it names three, oldest first, and is cut at 160 characters), these words before its summary: "signed command failed" (or timeout), "ran, still needed" (run_status done, or null after clearRun), "cut off, no result". Correct the two comments and the point in docs/operations.md.
   acceptance: |-
-    - New tests, red before: a signed command that exits 1 is named in the letter; one with run_status running since 36 minutes is named as cut off, one since 5 minutes is not; one that has not run yet stays out.
+    - New tests, red before: a signed command that exits 1 is named with its words, beside three older Errands with 200-character summaries; one that exits 0 with its check still needed is named; one with run_status running since 36 minutes is named as cut off, one since 5 minutes is not; one that has not run yet stays out.
     - make check-fast passes.
   decided: |-
     The sweep's: the smallest change that closes the fault. It repeats nothing by itself: a half-run command must not run twice.

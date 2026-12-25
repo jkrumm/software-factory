@@ -6,16 +6,16 @@ paths:
   - apps/server/src/adapters/git/branches.ts
 facts:
   why: |-
-    Two holes on the lines 592eae6dc (row sw-sf-github-truth) rewrote, both older. A second reader confirmed it by walking the code.
-    1. refOnBase answers yes when rev-parse gives nothing. A timeout gives nothing too, so a branch with unmerged commits counts as merged before the other rules are asked, and is deleted here and on origin. A second reader ran it with a probe that fails only that call.
+    Two holes on the lines 592eae6dc (row sw-sf-github-truth) rewrote, both older.
+    1. refOnBase answers yes when rev-parse gives nothing. A timeout gives nothing too, so a branch with unmerged commits counts as merged before the other rules are asked, and is deleted here and on origin.
     2. The clean-up ignores a failed fetch and deletes the origin branch by name. A commit pushed from another clone since the last fetch is judged by the old tip and lost with the branch. Re-check each line before acting.
   what: |-
     apps/server/src/adapters/git/worktrees.ts:91-105 (refOnBase) and 397-443 (remove), apps/server/src/adapters/git/branches.ts:30-49, 90-108 and 143.
   change: |-
-    1. For a ref under refs/ ask for-each-ref: empty output with exit 0 means the ref is gone; a fault falls through to the later checks, which answer no. HEAD must not take this path.
+    1. For a ref under refs/ ask for-each-ref: empty output with exit 0 means the ref is gone; a fault falls through to the later checks, which answer no. HEAD and an object name (part 2) skip the question, rev-parse too.
     2. Read the refs with their object name, judge the origin copy by it, and delete with --force-with-lease=refs/heads/<name>:<sha>. A refusal keeps the branch. Correct the comment at branches.ts:30-31.
   acceptance: |-
-    - New tests, red before: the probe times out on that call: clean() and remove() keep the branch; a branch that is really gone still settles.
+    - New tests, red before: the probe times out on that call: clean() and remove() keep the branch; remove() keeps unmerged commits on a detached HEAD when its rev-parse fails; a branch that is really gone still settles.
     - New test, red before: a second clone pushes a commit and the fetch fails: the origin branch stays.
     - make check-fast passes.
   decided: |-
