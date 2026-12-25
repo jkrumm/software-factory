@@ -2054,6 +2054,29 @@ describe('errands', () => {
     expect(value(await ask({ key: 'mini-restart' }))).toMatchObject({ result: 'applied' })
   })
 
+  test("an answer is quoted to an open repo from an open repo's Errand only", async () => {
+    await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+      VALUES ('example', 'example', 'file', '{}'), ('open-b', 'open-b', 'file', '{}'),
+        ('closed-c', 'closed-c', 'file', '{"work": true}')`
+    const answered = async (source: string, command: string) => {
+      const made = value(
+        await requestErrand(deps, { raw: { source, text: `Run it for ${source}`, command, need: 'place' } }),
+      )
+      value(await finishErrand(deps, { errandId: made.errand.id, note: `words of ${source}`, outcome: 'answered' }))
+    }
+    await answered('agent:open-b', 'make open-step')
+    await answered('agent:closed-c', 'make closed-step')
+    const again = async (cmd: string) =>
+      raiseErrand(deps, {
+        issueId: await workingIssue(),
+        attempt: 1,
+        raw: { summary: 'Say what to do', need: 'place', tried: 'looked: none', cmd },
+      })
+
+    expect(JSON.stringify(errorOf(await again('make open-step')))).toContain('words of agent:open-b')
+    expect(value(await again('make closed-step'))).toMatchObject({ result: 'applied' })
+  })
+
   test("the orchestrator relays the owner's answer with no confirmedBy, and the lead reads that it was relayed", async () => {
     const issueId = await workingIssue()
     const raised = await raise(issueId)

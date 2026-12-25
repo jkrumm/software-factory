@@ -126,6 +126,22 @@ const errandOf = (raw: unknown): ErrandRecord => {
 }
 
 export function postgresErrandStore(tx: SQL): ErrandStore {
+  // `shown`: the repos whose words may be read, a known project that is not a work repo (`read/work.ts` `isWorkRepo`).
+  // An Errand's words (its summary, his note, the note on each Issue that joins it) reach the joiner, so an open repo reads
+  // an open repo's Errand only, whatever the match; a work repo's joiner, and a caller with no repo (null), reads any.
+  const readableBy = (joinerRepo: string | null) => tx`(
+    WITH shown AS (
+      SELECT name, repo FROM factory.planning_projects
+      WHERE source = 'file' AND COALESCE(project->>'work', 'false') <> 'true')
+    SELECT NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
+          OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
+        OR EXISTS (SELECT 1 FROM shown s, LATERAL (SELECT COALESCE(
+            (SELECT i.repo FROM factory.issues i WHERE i.id = errands.issue_id),
+            (SELECT i.repo FROM factory.errand_joins j JOIN factory.issues i ON i.id = j.issue_id
+              WHERE j.errand_id = errands.id AND j.joined_at = errands.raised_at LIMIT 1),
+            regexp_replace(errands.source, '^agent:', '')) AS repo) r
+          WHERE s.name = r.repo OR s.repo = r.repo OR left(r.repo, length(s.repo) + 1) = s.repo || '/'))`
+
   return {
     async insertErrand(e) {
       const rows: unknown[] = await tx`
@@ -309,13 +325,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       if (command === null && check === null && matchKey === null && anyRepoKey === null && urls.length === 0)
         return null
       const urlArray = tx.array(urls, 'TEXT')
-      // `shown`: the repos whose words may be read, a known project that is not a work repo (`read/work.ts` `isWorkRepo`).
-      // An Errand's words (its summary and the note on each Issue that joins it) reach the joiner, so an open repo joins an
-      // open repo's Errand only, whatever the match; a work repo's joiner joins any.
       const [row] = await tx`
-        WITH shown AS (
-          SELECT name, repo FROM factory.planning_projects
-          WHERE source = 'file' AND COALESCE(project->>'work', 'false') <> 'true')
         SELECT * FROM factory.errands
         WHERE done_at IS NULL AND turned_away_at IS NULL
           AND (issue_id IS NULL OR EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = errands.issue_id AND i.state <> 'closed'))
@@ -327,37 +337,19 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
             OR (cardinality(${urlArray}) > 0 AND command IS NULL AND EXISTS (
                 SELECT 1 FROM regexp_matches(COALESCE(detail, ''), ${STEP_URL_SOURCE}::text, 'g') AS found(m)
                 WHERE regexp_replace((found.m)[1], '[.,;:!?''"]+$', '') = ANY(${urlArray}))))
-          AND (NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
-                OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
-              OR EXISTS (SELECT 1 FROM shown s, LATERAL (SELECT COALESCE(
-                  (SELECT i.repo FROM factory.issues i WHERE i.id = errands.issue_id),
-                  (SELECT i.repo FROM factory.errand_joins j JOIN factory.issues i ON i.id = j.issue_id
-                    WHERE j.errand_id = errands.id AND j.joined_at = errands.raised_at LIMIT 1),
-                  regexp_replace(errands.source, '^agent:', '')) AS repo) r
-                WHERE s.name = r.repo OR s.repo = r.repo OR left(r.repo, length(s.repo) + 1) = s.repo || '/'))
+          AND ${readableBy(joinerRepo)}
         ORDER BY raised_at, id LIMIT 1`
       return row ? errandOf(row) : null
     },
 
     async similarNeeds({ joinerRepo, since }) {
-      // the visibility rule of `openMatching`: an open repo's lead reads only an open repo's Errand
       const rows: unknown[] = await tx`
-        WITH shown AS (
-          SELECT name, repo FROM factory.planning_projects
-          WHERE source = 'file' AND COALESCE(project->>'work', 'false') <> 'true')
         SELECT * FROM factory.errands
         WHERE turned_away_at IS NULL
           AND ((done_at IS NULL
                 AND (issue_id IS NULL OR EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = errands.issue_id AND i.state <> 'closed')))
             OR ((closed_kind = 'done' OR answered) AND done_at >= ${since}))
-          AND (NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
-                OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
-              OR EXISTS (SELECT 1 FROM shown s, LATERAL (SELECT COALESCE(
-                  (SELECT i.repo FROM factory.issues i WHERE i.id = errands.issue_id),
-                  (SELECT i.repo FROM factory.errand_joins j JOIN factory.issues i ON i.id = j.issue_id
-                    WHERE j.errand_id = errands.id AND j.joined_at = errands.raised_at LIMIT 1),
-                  regexp_replace(errands.source, '^agent:', '')) AS repo) r
-                WHERE s.name = r.repo OR s.repo = r.repo OR left(r.repo, length(s.repo) + 1) = s.repo || '/'))
+          AND ${readableBy(joinerRepo)}
         ORDER BY raised_at DESC, id DESC LIMIT 200`
       return rows.map(errandOf)
     },
@@ -374,18 +366,10 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     },
 
     async answeredMatch({ matchKey, since, joinerRepo }) {
-      // the visibility rule of `openMatching`: a command's key names no repo, and the refusal quotes his words
       const [row] = await tx`
-        WITH shown AS (
-          SELECT name, repo FROM factory.planning_projects
-          WHERE source = 'file' AND COALESCE(project->>'work', 'false') <> 'true')
         SELECT * FROM factory.errands
         WHERE match_key = ${matchKey} AND answered AND done_at >= ${since}
-          AND (NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
-                OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
-              OR EXISTS (SELECT 1 FROM shown s, LATERAL (SELECT COALESCE(
-                  (SELECT i.repo FROM factory.issues i WHERE i.id = errands.issue_id), errands.source) AS repo) r
-                WHERE s.name = r.repo OR s.repo = r.repo OR left(r.repo, length(s.repo) + 1) = s.repo || '/'))
+          AND ${readableBy(joinerRepo)}
         ORDER BY done_at DESC LIMIT 1`
       return row ? errandOf(row) : null
     },
