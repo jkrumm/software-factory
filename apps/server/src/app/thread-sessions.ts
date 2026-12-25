@@ -49,7 +49,7 @@ const RESUME_TEXT =
 export interface ThreadSessionDeps {
   clock: Clock
   uow: ThreadUow
-  /** the chats to look at, those that are off left out */
+  /** the chats to look at; one that is off and still has a session is marked, else left out */
   desk: Threads['desk']
   terminals: Pick<
     Terminals,
@@ -299,10 +299,10 @@ export function threadSessions(deps: ThreadSessionDeps) {
   async function recover(chat: DueThread, { session, terminal }: Seated): Promise<Kept> {
     const next = afterApiError(session, deps.clock.now())
     if (next === 'wait') return ok({ did: 'held', why: 'its turn ended on an API error' })
-    if (next === 'give_up') return ok({ end: 'crash' })
     const draft = await ownerDraft(chat.thread)
     if (!draft.ok) return draft
     if (draft.value) return draftHeld(chat.open.map((m) => m.n))
+    if (next === 'give_up') return ok({ end: 'crash' })
     const said = await deps.terminals.resume({ terminal: terminal.address, text: RESUME_TEXT })
     if (!said.ok && !said.error.detail.startsWith('uncertain')) return said
     if (said.ok && said.value === 'busy') return ok({ did: 'held', why: 'the agent is not at its prompt' })
@@ -318,8 +318,12 @@ export function threadSessions(deps: ThreadSessionDeps) {
     const seated = looked.value
     if (chat.open.length === 0) return rest(chat.thread, seated)
     const { session } = seated
-    if (!atPrompt(seated) && deps.clock.now().getTime() - lastSign(session) >= HUNG_MS)
-      return ok({ end: 'hang', interrupt: true })
+    if (!atPrompt(seated) && deps.clock.now().getTime() - lastSign(session) >= HUNG_MS) {
+      // no turn runs after an API error: what he typed into its box is kept, as `recover` keeps it
+      const draft = session.lastHook === 'api_error' ? await ownerDraft(chat.thread) : ok(false)
+      if (!draft.ok) return draft
+      if (!draft.value) return ok({ end: 'hang', interrupt: true })
+    }
     if (session.lastHook === 'api_error') return recover(chat, seated)
     return point(chat, seated, false)
   }

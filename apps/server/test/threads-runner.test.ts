@@ -682,6 +682,32 @@ describe('a chat that goes off', () => {
   })
 })
 
+describe('an empty list and a draft', () => {
+  test('with nothing listed, a chat over several products is closed too', async () => {
+    const { thread } = await begun(null, ['argo', 'software-factory'])
+    await beat()
+    const off = serverOf([])
+    expect(await beat(off)).toEqual([{ thread, did: 'ended' }])
+    expect(await endWhys(thread)).toEqual(['asked'])
+    expect(core.started).toHaveLength(1)
+  })
+
+  test('his draft in the box of an agent stopped on an API error is never closed away', async () => {
+    const { thread } = await begun()
+    await beat()
+    await turnStarts(thread)
+    await take(thread)
+    pass(1_000)
+    await hook(thread, 'api_error', { error: 'overloaded' })
+    status(thread, 'blocked')
+    core.box.set(`thread-${thread}`, 'wait, one thing')
+    await beat()
+    pass(30 * MIN)
+    expect(await beat()).toMatchObject([{ did: 'held' }])
+    expect([core.closed, core.resumed]).toEqual([[], []])
+  })
+})
+
 describe('the read of a chat', () => {
   test('shows one entry for each change of agent, none for an end that nothing followed', async () => {
     const { thread } = await settled()

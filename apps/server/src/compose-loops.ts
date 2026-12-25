@@ -587,7 +587,7 @@ export function composeLoops(ctx: LoopContext) {
       signal: ctx.draining,
     }),
     ...teamSpecs(),
-    // the chats are off until `FACTORY_THREADS` names a product: no loop, so no table is read
+    // runs with `FACTORY_THREADS` empty too: the agent of a chat that went off is still closed
     threadsLoop(wiring(THREADS_LOOP), { pass: () => leads.threads.pass() }),
     letterLoop(wiring(LETTER_LOOP), {
       uow,

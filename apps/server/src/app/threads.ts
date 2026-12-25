@@ -619,7 +619,8 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
       return run<ThreadDesk, never>(async (_store, offOf, _stores, reposOf) =>
         ok({
           chats: chats.flatMap((chat) => {
-            if (offOf(chat) === null) return [chat]
+            // with nothing listed every chat is off, one without a home product too
+            if (listed.length > 0 && offOf(chat) === null) return [chat]
             return chat.session ? [{ ...chat, off: true }] : []
           }),
           reposOf,

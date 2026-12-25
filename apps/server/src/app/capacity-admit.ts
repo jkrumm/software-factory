@@ -1559,9 +1559,13 @@ export async function pickNextAccount(
 ): Promise<Result<FreshPick, PortError>> {
   return deps.uow.run(async (stores) => {
     const snap = await snapshotOf(stores, deps.clock.now())
+    const load = accountLoad(snap)
     const readings = snap.readings.filter((r) => r.account !== except)
-    const pick = pickAccount({ readings, ...accountLoad(snap), now: snap.now })
-    return ok(pick.picked ? { account: pick.picked.account, opensAt: null } : { account: null, opensAt: pick.opensAt })
+    const pick = pickAccount({ readings, ...load, now: snap.now })
+    if (pick.picked) return ok<FreshPick>({ account: pick.picked.account, opensAt: null })
+    // the account left out may still be the first one to open again
+    const all = pickAccount({ readings: snap.readings, ...load, now: snap.now })
+    return ok({ account: null, opensAt: (all.picked ? null : all.opensAt) ?? pick.opensAt })
   })
 }
 
