@@ -3,6 +3,7 @@ import * as z from 'zod'
 import { SPAN_KINDS, type IssueSpans, type Span, type SpanKind } from '@software-factory/contract'
 import type { LostFacts, LostRun, LostSpan } from '../domains/improve/lost.ts'
 import type { MergeStanding } from '../domains/improve/ports.ts'
+import { conclusionVerdict } from '../kernel/checks.ts'
 import { CI_LEDGER_KEEP_DAYS } from '../kernel/ci-retention.ts'
 import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import { WAITER_TTL_MS } from '../kernel/step-hosts.ts'
@@ -496,7 +497,12 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
   return {
     now,
     runs,
-    greens: rows.ci.filter((run) => run.conclusion === 'success').map((run) => run.finished_at),
+    checks: rows.ci.flatMap((run) => {
+      const verdict = conclusionVerdict(run.conclusion)
+      return verdict
+        ? [{ head: run.head_sha, workflow: run.workflow, at: run.finished_at, passed: verdict === 'green' }]
+        : []
+    }),
     exhausted: rows.budget.map((reading) => ({ from: reading.at, to: reading.reset_at })),
     waits: rows.steps.flatMap((step) => {
       if (step.host !== null && step.host !== 'mini') return []
