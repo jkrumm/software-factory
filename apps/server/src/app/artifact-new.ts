@@ -13,6 +13,7 @@ import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { type CheckpointError, digest, issueOf } from './checkpoints.ts'
+import { placeFiled } from './document-plans.ts'
 import type { NewIssueDeps } from './issue-new.ts'
 import { keepPictures } from './picture-copies.ts'
 import type { PlanningStores } from './planning-deps.ts'
@@ -98,7 +99,7 @@ export async function newStandaloneArtifact(
     const answer = async (id: ArtifactId, result: StandaloneArtifact['result']) => {
       await checkpoints.addArtifactPlans(
         id,
-        stated.map((plan) => ({ plan, how: 'stated' })),
+        stated.map((plan) => ({ plan, how: 'stated' as const })),
         deps.clock.now(),
       )
       return ok({ ...(await detailOf(checkpoints, id, result)), unknownPlans: stated.filter((p) => !known.has(p)) })
@@ -140,6 +141,12 @@ export async function newStandaloneArtifact(
         ? await checkpoints.leadIssueOfSession(input.filer.session)
         : null
     for (const issueId of own ? [own] : input.issues) await checkpoints.linkArtifact(id, issueId, at)
+    await checkpoints.addArtifactPlans(
+      id,
+      stated.map((plan) => ({ plan, how: 'stated' as const })),
+      at,
+    )
+    await placeFiled(checkpoints, id, at)
     return answer(id, 'applied')
   })
 }

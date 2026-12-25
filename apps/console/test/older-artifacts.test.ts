@@ -37,6 +37,7 @@ const report = (id: string, title: string, minute: number): Artifact => ({
   forOwner: true,
   writer: null,
   plans: [],
+  product: null,
   revisions: [],
 })
 

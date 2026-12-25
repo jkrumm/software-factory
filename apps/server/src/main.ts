@@ -32,6 +32,8 @@ import { readQueuePauses } from './read/letter.ts'
 import { letterPlansOf } from './app/loops/letter.ts'
 import { slateOf } from './app/planning-slate.ts'
 import { readPlanRoadmap } from './read/plan-roadmap.ts'
+import { loadProjects } from './read/project-page.ts'
+import { productsOf } from './read/products.ts'
 import { readProductsFile } from './read/roadmap.ts'
 import { awayDrains, readAwayLetter } from './app/away-letter.ts'
 import { ledgerQuotaReader } from './adapters/planning/accounts-source.ts'
@@ -434,6 +436,12 @@ async function serve(booted: Booted): Promise<void> {
   )
   const checkpointDeps = {
     copies,
+    // the product of a document no plan takes: config/products.json over the projects the factory has read
+    productOf: async () => {
+      const [file, projects] = await Promise.all([readProductsFile(DEFAULT_PRODUCTS_FILE), loadProjects(sql)])
+      const products = productsOf(file, { order: [], of: () => 'Other' }, projects)
+      return (repo: string) => products.productOf(repo)
+    },
     ...writes,
     // every checkpoints pass first makes the queue's drains follow the away record
     away: writes,

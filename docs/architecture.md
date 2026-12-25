@@ -243,6 +243,12 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
 
 A Decision, Errand, Spec or Concept verdict and a pull request review, and how each wait ends: [checkpoints.md](checkpoints.md).
 
+A document (Concept, Spec, Report) belongs to plans (`factory.artifact_plans`), found by rules, never a model
+(`domains/checkpoints/plan-of.ts`, first that finds one): stated with `--plan`, its Issue's plan, a `plan.md` or row facts
+that name it, the plan its session landed within 24 hours before, the plan's name in its title; else the product of its
+repo. The rules run at the filing and in the checkpoints pass (`app/document-plans.ts`). `plan show <project>/<plan>`, the
+plan's panel and `artifact list --plan` list them; a work repo's document is on no list the read token or the roadmap reads.
+
 ## Loops and agw
 
 A loop is a named tick (`app/loops/runner.ts`: `LoopSpec`, `passLoop`) with a trigger (an interval, or a kick when something

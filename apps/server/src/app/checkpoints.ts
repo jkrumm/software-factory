@@ -1,3 +1,4 @@
+import { placeFiled } from './document-plans.ts'
 import type { Filer } from '@software-factory/contract'
 import {
   type Anchor,
@@ -877,6 +878,7 @@ export async function submitArtifact(
         at,
       )
     }
+    await placeFiled(checkpoints, id, at)
     return ok({ ...(await written(checkpoints, id, 'applied', move)), plan })
   })
 }
@@ -1422,6 +1424,7 @@ export function listArtifacts(
     kind?: ArtifactKind
     format?: Format
     title?: string
+    plan?: string
     retired?: boolean
     before?: ArtifactId
     limit: number

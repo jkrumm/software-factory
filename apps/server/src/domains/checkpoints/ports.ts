@@ -1,3 +1,4 @@
+import type { PlacedDocument, Placement, PlanHow, PlanOfFacts } from './plan-of.ts'
 import type { Filer, ImageAnchor, SpecSource } from '@software-factory/contract'
 import type { SpecOrigin } from './spec-path.ts'
 import type { IssueId } from '../../kernel/ids.ts'
@@ -89,12 +90,14 @@ export interface ArtifactRecord {
   issueRepo?: string | null
   /** the plans it belongs to, read by `artifacts()` and `artifact()`, oldest first */
   plans?: readonly ArtifactPlanRecord[]
+  /** the product of its repo, set by the plan rules on a document with no plan */
+  product?: string | null
 }
 
 export interface ArtifactPlanRecord {
   /** `<project>/<plan>` */
   plan: string
-  how: 'stated' | 'issue' | 'named' | 'session' | 'title'
+  how: PlanHow
 }
 
 /** A named set of artifacts with one lead page; pinned, it leads the Artifacts screen. */
@@ -263,6 +266,8 @@ export interface CheckpointStore {
     format?: Format
     /** exact title */
     title?: string
+    /** only the documents of this `<project>/<plan>` */
+    plan?: string
     retired?: boolean
     /** only what comes after this artifact in that order: the next page */
     before?: ArtifactId
@@ -295,6 +300,14 @@ export interface CheckpointStore {
   insertRevision(revision: RevisionRecord & { key: Key }): Promise<boolean>
   /** a plan already kept under the same `how` stays as it was */
   addArtifactPlans(artifact: ArtifactId, plans: readonly ArtifactPlanRecord[], at: Date): Promise<void>
+  /** the documents the plan rules have to read: never read, or changed (or a plan changed) since; never read ones first */
+  documentsToPlace(limit: number): Promise<PlacedDocument[]>
+  /** these documents as the plan rules read them; a Decision is no document */
+  documents(ids: readonly ArtifactId[]): Promise<PlacedDocument[]>
+  /** what the plan rules read besides the documents */
+  planFacts(documents: readonly PlacedDocument[]): Promise<PlanOfFacts>
+  /** replaces every plan found by a rule (a stated one is never replaced); `checked` null leaves it for the next pass */
+  placeArtifact(artifact: ArtifactId, placement: Placement, at: Date, checked: Date | null): Promise<void>
   /** the Issue of the lead that runs this session, by the factory's name of it or Claude's own id; null: no lead's */
   leadIssueOfSession(session: string): Promise<IssueId | null>
   revisions(id: ArtifactId): Promise<RevisionRecord[]>

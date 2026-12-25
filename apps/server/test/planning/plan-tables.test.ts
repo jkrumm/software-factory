@@ -35,6 +35,7 @@ const plan: PlanRecord = {
   decided: ['rank lives in events'],
   chunks: { Launch: ['v1', 'cutover'] },
   later: { when: 'the home server is unboxed' },
+  documents: ['artifact_1'],
   blob: 'blob-1',
   commit: 'commit-1',
   parseError: null,

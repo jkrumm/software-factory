@@ -40,6 +40,7 @@ import {
 } from '@software-factory/contract'
 import { projectJsonSchema } from '@software-factory/contract/project'
 import { Elysia } from 'elysia'
+import { readPlanDocuments } from '../read/plan-documents.ts'
 import * as z from 'zod'
 import { LEGACY_PLAN_PATH } from '@software-factory/contract/plan-folder'
 import { rowStandsOf, type RowState } from '../domains/planning/plan.ts'
@@ -403,7 +404,27 @@ export const planningRoutes = (
       }
       const chunks = model.chunks[plan]
       // the pruned count is the project's, of rows that no longer say which plan they were in
-      return { status: 200, body: { ...model, rows, chunks: chunks ? { [plan]: chunks } : {}, pruned: 0 } }
+      const id = `${name}/${plan}`
+      const documents = reads
+        ? await readPlanDocuments(stoppingSql(reads.sql, signal), {
+            plans: [id],
+            open: redact
+              ? projects.value
+                  .filter((p) => !isWorkProject(p))
+                  .map((p) => ({ name: p.project.name, repo: p.project.repo }))
+              : undefined,
+          })
+        : null
+      return {
+        status: 200,
+        body: {
+          ...model,
+          rows,
+          chunks: chunks ? { [plan]: chunks } : {},
+          pruned: 0,
+          documents: documents?.get(id) ?? [],
+        },
+      }
     },
     { line },
   )

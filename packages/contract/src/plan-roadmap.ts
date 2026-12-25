@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { Measurement } from './measurement.ts'
+import { PlanDocument } from './plan-document.ts'
 import { PLAN_GATE_KINDS } from './read-models.ts'
 
 /**
@@ -58,6 +59,9 @@ export const PlanNow = z.strictObject({
   sentence: z.string().max(160),
 })
 export type PlanNow = z.infer<typeof PlanNow>
+
+/** The documents a card carries at most; `documentCount` says how many there are. */
+export const PLAN_CARD_DOCUMENTS = 20
 
 /** One open read row of a plan: the figure it measures and when it is read. */
 export const PlanRoadmapMeasure = z.strictObject({
@@ -146,6 +150,9 @@ export const PlanRoadmapEntry = z.strictObject({
   marks: z.array(PlanRoadmapMark),
   /** the id of the initiative that names the plan; null when none does */
   initiative: z.string().nullable(),
+  /** the newest documents of the plan, at most PLAN_CARD_DOCUMENTS, of `documentCount` */
+  documents: z.array(PlanDocument),
+  documentCount: z.number().int().min(0),
 })
 export type PlanRoadmapEntry = z.infer<typeof PlanRoadmapEntry>
 
@@ -194,6 +201,9 @@ export const PlanRoadmapDone = z.strictObject({
   shipped: z.number().int().min(0),
   /** when its last row closed (its last Issue, for a plan with no row file) */
   at: z.string().describe('an ISO timestamp'),
+  /** as on an entry */
+  documents: z.array(PlanDocument),
+  documentCount: z.number().int().min(0),
 })
 export type PlanRoadmapDone = z.infer<typeof PlanRoadmapDone>
 

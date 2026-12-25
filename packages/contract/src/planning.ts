@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { PlanDocument } from './plan-document.ts'
 import { ISSUE_ID_META, MAX_AFTER_IDS } from './issues.ts'
 
 /** An Issue as the API names it: `issue_<n>`, the number being "Issue 286". */
@@ -87,6 +88,8 @@ export const ProjectPlanModel = z
     rows: z.array(PlanRowView),
     /** the `chunks` of each plan.md that writes any, by plan folder: chunk name to row-key segments; a plan without them is absent */
     chunks: z.record(z.string(), z.record(z.string(), z.array(z.string()))),
+    /** the documents of the one plan asked for (`<project>/<plan>`), newest first; empty for a whole project */
+    documents: z.array(PlanDocument).default([]),
   })
   .meta({ id: 'ProjectPlanModel' })
 export type ProjectPlanModel = z.infer<typeof ProjectPlanModel>
