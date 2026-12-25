@@ -3,6 +3,7 @@ import { dirname } from 'node:path'
 import * as z from 'zod'
 import { GITHUB_SAME_WINDOW_MS } from '@software-factory/contract'
 import type { GithubCalls, GithubSpend, GithubWindow } from '../../domains/improve/ports.ts'
+import { reportLine } from '../../kernel/telemetry.ts'
 import { githubHeaders, rateLimited } from './checks.ts'
 
 /** Under this share of the hour's core budget the factory's own polls wait for the reset, so a lead's land is not refused. */
@@ -60,6 +61,8 @@ export interface GithubMeterOptions {
   now?: () => number
   /** where the kept answers are written when a 200 adds or changes one, so a restart keeps the ETag cache; none: memory only */
   cacheFile?: string
+  /** where a kept answer that cannot be written is reported; the server's warning line when none is given */
+  warn?: (line: string) => void
 }
 
 export interface GithubMeter {
@@ -80,6 +83,7 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
   const api = options.apiUrl.replace(/\/+$/, '')
   const inner = options.fetch ?? fetch
   const now = options.now ?? Date.now
+  const warn = options.warn ?? ((line: string) => reportLine('warn', line, 'github.cache_fault'))
   const kept = readKept(options.cacheFile)
   let keptChars = [...kept.values()].reduce((sum, entry) => sum + entry.body.length, 0)
   let dirty = false
@@ -101,23 +105,26 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
     observe(of('used'), of('limit'), of('reset'))
   }
 
-  function forget(url: string): void {
+  /** Whether an answer was kept under `url` and is gone now. */
+  function forget(url: string): boolean {
     const entry = kept.get(url)
-    if (!entry) return
+    if (!entry) return false
     keptChars -= entry.body.length
     kept.delete(url)
+    return true
   }
 
-  /** Kept last, so the first in the map is the one used longest ago. */
-  function keep(url: string, entry: KeptAnswer): void {
+  /** Kept last, so the first in the map is the one used longest ago. Whether the kept answers changed. */
+  function keep(url: string, entry: KeptAnswer): boolean {
+    if (entry.body.length > MAX_ENTRY_CHARS) return forget(url)
     forget(url)
-    if (entry.body.length > MAX_ENTRY_CHARS) return
     kept.set(url, entry)
     keptChars += entry.body.length
     for (const oldest of kept.keys()) {
       if (keptChars <= MAX_CACHE_CHARS) break
       forget(oldest)
     }
+    return true
   }
 
   function count(caller: GithubCaller, kind: keyof GithubCalls): void {
@@ -129,8 +136,13 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
   /** Writes the kept answers when a 200 added or changed one since the last write. */
   function persist(): void {
     if (!dirty || !options.cacheFile) return
-    writeKept(options.cacheFile, kept)
-    dirty = false
+    try {
+      writeKept(options.cacheFile, kept)
+      dirty = false
+    } catch (error) {
+      // the cache costs a full pass after a restart; the poll that asked for the write goes on, and the next pass tries again
+      warn(`github: the ETag cache is not written to ${options.cacheFile} (${String(error)})`)
+    }
   }
 
   const fetchFor = (caller: GithubCaller): typeof fetch =>
@@ -157,8 +169,7 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
         const etag = response.headers.get('etag')
         if (get && response.status === 200 && etag) {
           const body = await response.clone().text()
-          keep(url, { etag, body, type: response.headers.get('content-type') ?? 'application/json' })
-          dirty = true
+          if (keep(url, { etag, body, type: response.headers.get('content-type') ?? 'application/json' })) dirty = true
         }
         return response
       },

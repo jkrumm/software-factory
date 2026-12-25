@@ -134,6 +134,27 @@ describe('the kept answers', () => {
     }
   })
 
+  test('a cache that cannot be written costs the cache, not the pass', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'github-etags-'))
+    const lines: string[] = []
+    try {
+      writeFileSync(join(dir, 'blocked'), '')
+      const meter = githubMeter({
+        apiUrl: API,
+        token: 't',
+        fetch: github(() => 10),
+        now: () => NOW,
+        cacheFile: join(dir, 'blocked', 'github-etags.json'),
+        warn: (line) => lines.push(line),
+      })
+      await meter.fetchFor('intake')(`${API}/a`)
+      expect((await meter.sample())?.calls).toEqual({ intake: { counted: 1, free: 0, refused: 0 } })
+      expect(lines).toHaveLength(1)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   test('a cache file that does not read is no cache: the first poll pays in full', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'github-etags-'))
     const cacheFile = join(dir, 'github-etags.json')
