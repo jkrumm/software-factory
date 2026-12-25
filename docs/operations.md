@@ -729,7 +729,7 @@ there with the script; its failure message says what to do.
 - **One contract.** A body that does not parse is exit 9. The server builds every body through its schema.
 - **Migrations** are advisory-locked, qualify every name, are expand then contract, and are never edited once applied (a
   checksum refuses it). Only `0993` is a shared number. `DATABASE_URL` comes from `secrets-run`, never a tracked file.
-- **Settings.** Secrets in `.env.tpl` (server-only optional refs in `.env.server.tpl`, the door's in `.env.door.tpl`);
+- **Settings.** Secrets in `.env.tpl` (server-only optional refs in `.env.server.tpl`, with its literal ClickStack endpoint, and the door's in `.env.door.tpl`);
   non-secret settings in `~/.config/factory/env`, which `scripts/env-file.sh` allow-lists (a key not on its list refuses the
   start). An edit takes a restart.
 - **A request's `check`** is a shell command the server runs (`adapters/shell/check-runner.ts`); only owner, orchestrator or
