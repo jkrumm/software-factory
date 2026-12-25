@@ -14,6 +14,7 @@ import {
 } from '../src/lib/plan-roadmap.ts'
 
 const NOW = Date.parse('2026-12-09T12:00:00Z')
+const now: PlanRoadmapEntry['now'] = { state: 'building', holder: null, since: null, until: null, sentence: '' }
 
 const entry = (over: Partial<PlanRoadmapEntry> = {}): PlanRoadmapEntry => ({
   plan: 'app/launch',
@@ -23,6 +24,7 @@ const entry = (over: Partial<PlanRoadmapEntry> = {}): PlanRoadmapEntry => ({
   about: [],
   unknownAbout: [],
   outcome: null,
+  now,
   phase: 'building',
   built: 2,
   buildTotal: 4,
@@ -121,7 +123,7 @@ test('Done lists the finished plans latest first, then the open ones by their ne
         entry({ plan: 'app/dry', name: 'Dry', state: 'runs_dry' }),
         entry({ plan: 'app/off', name: 'Off', phase: 'paused', state: 'paused' }),
       ],
-      [{ plan: 'app/old', product: 'app', name: 'Old', outcome: null, shipped: 7, at: '2026-12-01T10:00:00Z' }],
+      [{ plan: 'app/old', product: 'app', name: 'Old', outcome: null, now, shipped: 7, at: '2026-12-01T10:00:00Z' }],
     ),
   )
   expect(rows.map((row) => [row.name, row.standing, row.when, `${row.built}/${row.total}`])).toEqual([
@@ -139,7 +141,7 @@ test('the paused plans are counted for the footer', () => {
 test('the panel finds an open plan, then a finished one, else none; its title is the plan name', () => {
   const m = model(
     [entry({ plan: 'app/open', name: 'Open' })],
-    [{ plan: 'app/old', product: 'app', name: 'Old', outcome: null, shipped: 2, at: '2026-12-01T10:00:00Z' }],
+    [{ plan: 'app/old', product: 'app', name: 'Old', outcome: null, now, shipped: 2, at: '2026-12-01T10:00:00Z' }],
   )
   expect(planDetailOf(m, 'app/open')?.kind).toBe('open')
   expect(planDetailOf(m, 'app/old')?.kind).toBe('done')
