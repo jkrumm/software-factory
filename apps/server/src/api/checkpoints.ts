@@ -480,7 +480,8 @@ export const checkpointRoutes = (
           ...(query.plan ? { plan: query.plan } : {}),
           ...(query.retired === 'true' ? { retired: true } : {}),
           ...(query.before ? { before: query.before as ArtifactId } : {}),
-          limit: query.limit ?? 50,
+          // one plan's documents come whole: they are few beside every artifact
+          limit: query.limit ?? (query.plan ? 500 : 50),
         })
         if (!result.ok) return failed(result.error)
         // The list shows each artifact without its revisions' detail; `artifact show` has them.
