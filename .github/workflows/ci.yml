@@ -63,9 +63,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # A pull request only restores the Actions caches (.github/actions/setup): a cache it saved is its own, no other run
-  # can read it, and it fills the quota. master saves them. Its matrix is mostly skipped (proven), so this job saves an
-  # entry after the lock, the Playwright pin or the setup action changed, and costs one checkout otherwise.
+  # A pull request only restores the Playwright cache (.github/actions/setup): a cache it saved is its own, no other run
+  # can read it, and it fills the quota. master saves it. Its matrix is mostly skipped (proven), so this job saves an
+  # entry after the Playwright pin or the setup action changed, and costs one checkout otherwise.
   warm:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
@@ -78,7 +78,7 @@ jobs:
           fetch-depth: 2
       - id: inputs
         run: |
-          if git diff --name-only HEAD^ HEAD -- bun.lock package.json .github/actions/setup/action.yml | grep -q .; then
+          if git diff --name-only HEAD^ HEAD -- package.json .github/actions/setup/action.yml | grep -q .; then
             echo changed=true >> "$GITHUB_OUTPUT"
           fi
       # On the step, under the job's limit: the factory reads check runs too, and a failed warm-up must not leave one red.
@@ -101,10 +101,10 @@ jobs:
           # What a lead runs locally (project.yaml `checks.fast`): format, lint, types, boundaries, scans, every unit test.
           # The unit tests are half of it (203 s of a 234 s job): `static` runs the first of two shards beside the checks.
           # `history` fetches every commit: UNIT_BASE (the merge base with origin/master) is the base of the dead-code audit.
-          - { name: static, make: check-fast CHECK_FAST_ALL=1 UNIT_SHARD=1/2, history: 'true' }
+          # `guide-check` (docs/guide: its own install, Basalt tokens current, the VitePress build; pages.yml deploys it) is
+          # too short for a job of its own.
+          - { name: static, make: check-fast CHECK_FAST_ALL=1 UNIT_SHARD=1/2 guide-check, history: 'true' }
           - { name: unit (2/2), make: test-unit UNIT_SHARD=2/2 }
-          # The guide (docs/guide): its own install, Basalt tokens current, the VitePress build. pages.yml deploys it.
-          - { name: guide, make: guide-check }
           # The files of a scenarios or e2e shard are planned by seconds (scripts/shard.ts, shard-weights.json beside the
           # tests): bun and Playwright cut by count, and one scenarios shard of three ran 265 s against 167 and 191.
           - { name: scenarios (1/3), make: test-scenarios SHARD=1/3 }

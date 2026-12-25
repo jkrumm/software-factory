@@ -227,7 +227,8 @@ nothing, so it is `steps.check-fast` in `project.yaml` with `remote: true`: a fr
 the tree as just formatted (`step_placements`, Capacity's "Steps by host"; the step image carries Postgres for it). CI leaves the rest:
 `.github/workflows/ci.yml` runs the full gate on `ubuntu-latest` as jobs:
 
-- `static`: `make check-fast` with `CHECK_FAST_ALL=1 UNIT_SHARD=1/2`, the checks and the first half of the unit tests.
+- `static`: `make check-fast guide-check` with `CHECK_FAST_ALL=1 UNIT_SHARD=1/2`, the checks, the first half of the unit
+  tests and the guide.
 - `unit (2/2)`: `make test-unit UNIT_SHARD=2/2`.
 - `scenarios`: `make test-scenarios`, `SHARD=i/3`.
 - `e2e`: `make e2e`, `E2E_SHARD=i/3`.
@@ -238,11 +239,13 @@ balance file or test count, not time (a scenarios shard of three ran 265 s again
 the suite's median, so a new test file touches nothing; `make check` fails only on a weight naming a deleted file; the
 weights are refreshed from a CI log now and then. A screenshot variant is its own e2e file for the same reason.
 
-The bun and Playwright caches (`.github/actions/setup`) are restored by every job and saved on `master` alone: a pull
-request's own entry serves no other run and counts against the repo's 10 GB. The `warm` job of `ci.yml` saves master's
-entries after a push that changed `bun.lock`, `package.json` or the setup action, since the matrix is mostly skipped there.
+Bun's packages are not cached: restoring the cache took longer than a cold install (if the registry stalls often, a retry
+around the install is the cure, not the cache). The Playwright cache (`.github/actions/setup`) is restored by the `e2e` jobs
+and saved on `master` alone: a pull request's own entry serves no other run and counts against the repo's 10 GB. The `warm`
+job of `ci.yml` saves master's entry after a push that changed `package.json` or the setup action, since the matrix is
+mostly skipped there.
 
-The run is green only when every job is, which is all `merge-guard` reads. On a push to the default branch the nine jobs
+The run is green only when every job is, which is all `merge-guard` reads. On a push to the default branch the eight jobs
 may be skipped: `proven` (`scripts/ci-proven.ts`, one job of a few seconds, skipped on a pull request) finds the merged
 pull request of the pushed commit and stands on the head's green `pull_request` run (or, where the head has no judged run of
 its own, on the newest judged `pull_request` run of this repo's own branches on the same tree) when the commit has exactly that
