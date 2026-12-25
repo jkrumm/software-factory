@@ -1,0 +1,25 @@
+title: "After a crash of the terminal layer three leads return at a time instead of one"
+kind: bug
+prio: 10
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    In a trial on 25 December a dead terminal holder ended all programs, builds included; worktrees and sessions stay, and the factory resumes each lead by itself, one after another. The one time it happened four leads took 103 seconds, so 60 working leads would need about 28 minutes. Our notes are also wrong on what is dangerous: a core restart ended nothing (20 of 20 programs lived on), only the holder's death does.
+  what: |-
+    apps/server/src/app/leads-follow.ts (REVIVE_BUDGET_MS, followLeads, reviveShell), docs/operations.md (the drill section, "The core is never restarted"), apps/server/test/leads/hooks-follow.test.ts.
+  change: |-
+    1. One limiter of three, made once beside the terminals and shared by all passes (up to four leads passes overlap: LEADS_LOOP in app/loops/composed.ts), holds every revival.
+    2. followLeads first collects the leads whose terminal runs a shell, then revives them through the limiter. The other branches of the loop stay in order.
+    3. REVIVE_BUDGET_MS holds as today: the first start always runs, later ones only while the pass has time left, asked when a place in the limiter comes free. An abort stops new starts. After a wait the lead is looked up again (terminals.findMany of its key): the list of the pass is old by then, and another pass may have revived it; with an agent there it is left alone.
+    4. One start that throws or fails counts for its own lead and does not end the others.
+    5. docs/operations.md keeps the ban and corrects its reason: "Never restart the core. A restart was seen to keep the programs; the death of the holder ends them all."
+  acceptance: |-
+    - Tests with a fake terminal that takes a fixed time: seven leads over shells need three rounds, never more than three revivals at once, also with two passes running; the second one failing leaves the others revived; no lead is started twice.
+    - `bun test --bail apps/server/test/leads/hooks-follow.test.ts` is green.
+  decided: |-
+    - Finding or running the terminal stays one at a time (serialized, in HcTerminals.revive), and typing keeps its 10 s gap in the first ten minutes of the server. Only the wait for the proof overlaps, so expect about 10 minutes for 60 leads, not a third of the 28. This plan's.
+    - Three, because the resume of conversations on this host uses three since 25 at once starved the machine on 13 November (dotfiles scripts/hc-resume.ts).
+    - Never prove it on the live core: no kill, no restart. The Sunday drill ends one terminal and shows the path still works.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    Conversations of the owner: hc-resume brings them back. A resume report from Claude to the core: row tr-resume-report, for his conversations only.

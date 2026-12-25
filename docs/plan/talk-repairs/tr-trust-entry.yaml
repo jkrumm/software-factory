@@ -1,0 +1,26 @@
+title: "Starting a lead no longer rewrites three files of 2 MB, and dead entries leave them"
+kind: bug
+prio: 20
+seat: { role: lead, moveUp: true }
+after:
+  - tr-lead-lean
+facts:
+  why: |-
+    Before each start a shell script marks the new worktree as trusted in every account's .claude.json. It was killed at its time limit in 94 starts in 30 days, the largest failure of a lead's start after git fetch. The files grow with every lead: on 25 December they were 3.1, 2.4 and 2.2 MB with about 12,500 project entries each, and all but about 170 of those name a folder that no longer exists. Every Claude session reads and rewrites these files too.
+  what: |-
+    apps/server/src/adapters/programs/claude-code.ts (prepare), apps/server/src/adapters/leads/settings.ts (FACTORY_PRETRUST_BIN), apps/server/src/domains/leads/ports.ts and apps/server/src/adapters/hc/terminals.ts (prepare's input), apps/server/test/leads/program.test.ts, docs/settings.md and the page generated from it. The reference is claude-pretrust.sh in dotfiles.
+  change: |-
+    1. prepare also takes the account the lead starts on, and does the work in the server: for each account of the registry whose file exists (the default account's is ~/.claude.json, another's lies in its folder), read it with async calls, and if projects[<real path>].hasTrustDialogAccepted is not true, set it and replace the file atomically (temporary file in the same folder, same mode, rename).
+    2. In the same write drop entries whose path lies under `/.claude/worktrees/` and does not exist any more (only a clear "no such file"; any other error keeps the entry). List each worktrees folder once instead of asking for 12,500 paths. No other entry is touched.
+    3. If the file's change time moved between read and rename, read again, at most three times; then that account failed. Only a failure of the account the lead starts on fails the start, with the error kind `gone` as today: `refused` is never retried and loses the lead for good. The whole step keeps timeoutMs; its error begins with "trust entry" and names the account and the step it stood at (read, write, rename): why the script hung is not known, and row tr-read counts by those words. Read ~/.local/state/claude-pretrust/claude-pretrust.log first: since 25 December the script writes there the step at which a cut or slow run stood. If it names a cause that would also hit the server, handle it here.
+    4. FACTORY_PRETRUST_BIN stays as an override for tests; settings.ts no longer falls back to the script in dotfiles, so unset means the server does it. No test may reach the real home: each one that builds the profile without the override gets a home of its own.
+  acceptance: |-
+    - Tests on temporary files: a new path is trusted in all accounts; a trusted path writes nothing; dead worktree entries go; a dead entry elsewhere and every other key have the same parsed value as before; a file changed in between is read again; a failing second account does not fail the start; a read that never ends fails at the limit with its step named.
+    - Live: the ship note gives size and entry count of the files before and after, and the time of prepare for ten starts.
+  decided: |-
+    - Clean-up happens inside the one write that is needed anyway: no job, no second writer. This plan's.
+    - Before the deploy that brings the first live write, copy the three files aside (they hold account data: folder mode 700, files 600) and name the folder in the ship note.
+    - Row sw-err-sf-pretrust words the timeout of the script call and gives it a process group. This row removes that call from every live start. If it is still queued when this one lands, ask in a signal that it be dropped; if it landed first, its code stays for the override only.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    The script itself: `rd work` and `make claude-accounts-setup` still use it. Other keys of .claude.json. Entries of folders that exist.

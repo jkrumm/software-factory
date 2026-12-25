@@ -1,0 +1,29 @@
+title: "A conversation whose terminal died comes back in seconds, started once"
+kind: feature
+prio: 0
+repo: dotfiles
+seat: { role: lead, moveUp: true }
+after:
+  - dotfiles:sw-dot-resume-identity
+facts:
+  why: |-
+    When the terminal layer's holder dies, every program ends and the core puts a login shell in its place. A script of 617 lines (hc-resume) then types the resume line into it; ten conversations took 27 seconds after the reboot of 14 December. The core can do it itself if the program has told it how (OSC 7577): in a trial on 25 December three of three conversations were back in 7.4 seconds, none twice. Claude Code does not tell it.
+  what: |-
+    hooks/hc-session-label.ts (labelArgs, DELIBERATE_EXIT) and its test, scripts/hc-resume.ts (resumeLine, isLoginShell, hasLiveAgent, Pacing, the skip reasons) and scripts/hc-resume.test.ts, docs/herdr-core.md "Resume pacing", AGENTS.md "Machines & remote dev" (the line on `kill -9`). The ten lines that worked: ~/.local/state/lenses-factory-next-2026-12/trials/foundation/resume-claude.sh.
+  change: |-
+    1. First prove in a scratch core of its own (ISOLATION.md beside that file: started by `hc run`, ended by process id; the guard denies `hc connect` and `hc server` there too) that a report written by the hook to the terminal, with Claude's process id, is accepted. The trial wrote it from a wrapper before Claude started.
+    2. Accepted: SessionStart writes the report for conversations only. A terminal with the label `factory.key` gets none, except `plan:<repo>`: the factory resumes its leads itself and would take a resumed one for lost.
+    3. The reported command is a small script. It runs the line resumeLine builds (same account, MCP names, model and effort, through the claude function, as sw-dot-resume-identity leaves it) in an interactive shell and leaves a login shell when Claude ends. Before that it waits for one of three places, 3 s apart, and for the tailnet, with the figures of hc-resume: 25 at once kept sshd away for 7.5 minutes on 13 November.
+    4. No double start: the hook also sets `jk.claude.resume=core`. hc-resume leaves a terminal with that label alone for 60 seconds after its program ended, and types only if it still sits at a login shell with no live agent. The waiting script is no login shell.
+    5. SessionEnd by a deliberate exit withdraws the report and the label.
+    6. AGENTS.md: a core restart or a kill of the core keeps the terminals; a reboot or the death of the holder loses them.
+    Not accepted in step 1: do step 6 alone, close, and say so.
+  acceptance: |-
+    - In the scratch core: the holder is killed with five idle conversations; all five answer in the same conversation, the count of starts is five, never more than three starting at once.
+    - Unit tests: a lead's terminal gets no report; a planning tab does; a second account and a model come back; hc-resume types nothing beside a core resume (its fake link: it cannot run on a scratch core without `hc connect`); the 60 seconds and the fallback after them.
+    - `make check` passes. The live core was not touched: same process ids before and after, in the ship note.
+  decided: |-
+    - hc-resume stays whole: what of it can go is decided once this has survived a real reboot. This plan's.
+    - Read on 2026-12-25 at b210cd0, with sw-dot-resume-identity landed: resumeLine now calls the claude function with the account it ran on.
+  not: |-
+    Leads after a crash: row tr-revive-three. Any restart, stop or kill on the live core.

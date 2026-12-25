@@ -1,0 +1,27 @@
+title: "The end of the iPhone's and the MacBook's network key is announced a month ahead"
+kind: bug
+prio: 20
+repo: dotfiles
+after:
+  - dotfiles:sw-dot-dead-make
+facts:
+  why: |-
+    The network keys of the iPhone and the MacBook end on 1 February 2027, ten days before the owner leaves for three weeks. When the phone's key lapses, every way to reach him is gone. The health check, every five minutes, reads the mini's own key only.
+  what: |-
+    scripts/devhost-health-check.sh: ts_run and _ts_snapshot (how the status is read), the default list `components` of the slow phase, STATE_DIR; scripts/devhost-heartbeat.test.sh (run_script sets the stubs); the component table in docs/devhost-health.md.
+  change: |-
+    1. A component of its own in the slow phase, check_tailnet_keys, reads the peers from `status --json`: each iOS, macOS or android peer with a KeyExpiry, as a short label (the OS word and a number, never the machine's name) and the days left. _ts_snapshot, check_tailscale and the liveness phase stay as they are: nothing here may delay the first push.
+    2. At 30 days or fewer it answers with the grade WARN (exit 2): "iOS 1 key ends in 29d". It never fails.
+    3. Once per device and end date it raises one Errand: `ask-human ask "Renew the network key of the iPhone: Tailscale app, sign in again" --need hands --no-push --key tailnet-key-<short hash of the peer's id>-<end date> --expires <days left>d`. --expires takes a duration, not a date; without --no-push a dialog opens on the MacBook and the check waits for it. A small file in STATE_DIR remembers what was asked, so a Done without a renewal does not ask again; a failed ask is tried again after an hour.
+    4. A key that was renewed has another end date and is silent; so is one without an end.
+  acceptance: |-
+    - Heartbeat test cases with a stub status and a stub ask-human, both by a variable; run_script sets the ask-human stub for every case, so no test can raise a real Errand. 31 days silent; 29 days one WARN and one Errand; the next run no second Errand; no KeyExpiry silent; an unreadable date says so and asks nothing; a hanging ask-human delays no liveness push.
+    - `make check` passes. The live line is quoted in the ship note with the labels only.
+  decided: |-
+    - An offline device counts too: a drawer tablet costs one line. Tagged servers without a key end are silent by point 4.
+    - If it lands after 2 January it asks at once: that is meant, the date is known.
+    - It does not wait for sw-dot-docs-cut, which cuts the same document: that row hangs on four others and the date does not move. Whoever lands second rebases. This plan's.
+    - Read on 2026-12-25 at b210cd0. sw-dot-dead-make takes check_claude_version out of the same component list.
+    - No device name, address or tailnet name in the repo or in a message. This plan's.
+  not: |-
+    Renewing a key (his hands). Claude logins: they announce themselves. One list of all end dates: later.

@@ -1,0 +1,23 @@
+title: "The departure check counts a skipped drill case as not proven"
+kind: bug
+prio: 0
+after:
+  - sw-sf-away-look
+facts:
+  why: |-
+    Before the owner leaves on 11 February 2027 a check says whether the recovery drill passed. One green case is enough for it today. On 20 December the drill skipped the rollback case and the line would still have read done.
+  what: |-
+    apps/cli/src/away-check.ts (drill, and the usage text in awayCheckVerb), scripts/gameday/drill.sh (title_of and run_case: the words it prints), apps/cli/test/away-check.test.ts.
+  change: |-
+    1. The line is done only when the last run holds a line that starts with "GREEN <title>:" for each of the five titles of drill.sh: killed server, hung pass, lost program, deploy killed half way, rollback.
+    2. Otherwise it is needed and names each other case: with the reason the drill printed, or "not in the output".
+    3. For a rollback skipped because the two releases differ in migrations it adds the way out: "deploy a commit without a migration, then run the drill again".
+    4. The usage text ("passed with rc 0") says the new rule. The limit of 36 hours stays.
+  acceptance: |-
+    - Tests: five GREEN is done; one SKIPPED is needed and named; a case missing from the output is needed; every case SKIPPED is needed.
+    - `bun test --bail apps/cli/test/away-check.test.ts` is green, and `factory away check drill --leave 2027-02-11 --until 2027-03-01` prints the line.
+  decided: |-
+    - jobrun keeps the last 40 lines and a run prints one line a case (the state file of 20 December holds exactly five), so the tail is enough and the evidence folder is not read.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    The drill itself and the row that runs it on 10 February (pg-away-drill). The other six lines.

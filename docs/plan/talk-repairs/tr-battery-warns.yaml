@@ -1,0 +1,25 @@
+title: "A flat battery warns and no longer fails the home checks"
+kind: bug
+prio: 20
+repo: home
+after:
+  - home:sw-home-deploy
+  - home:sw-home-alerts-again
+facts:
+  why: |-
+    `make verify` fails when any accessory's battery is at 15 % or lower. Every change to this repo then meets the same battery: in four days it made five requests to the owner, raised by the leads of three Issues and one agent. A battery says nothing about the change.
+  what: |-
+    Makefile, target verify (the jq test on unreachable and low_battery, and the closing words "batteries fine"), cmd_doctor in bin/home (its --json report), AGENTS.md "Shipping (factory contract)" ("no low battery").
+  change: |-
+    1. The verdict on the doctor report moves out of the Makefile into tools/verify-accessories.sh (report on stdin, known-offline list as today). An unreachable accessory fails it. A low battery passes and ends the ok line with "WARN low battery: <room> / <name> <n> %"; without one it says "batteries fine".
+    2. AGENTS.md: a low battery is a warning of `make verify`; the hourly guard tells the owner; a lead never raises an Errand for a battery.
+  acceptance: |-
+    - A test under tools/ (tools/tunnel/verify.test.ts shows how a verify script is tested here) feeds the script three reports: a healthy one exits 0 with "batteries fine"; one low battery exits 0 with the WARN; one unreachable accessory exits 1. The last two never say "batteries fine".
+    - `make check` passes, and `make verify` is green on the mini.
+  decided: |-
+    - The owner hears of a battery through the push of home:sw-home-alerts-again (one per device, from the hourly guard). So no job, state file or Errand is added here. This plan's.
+    - That row leaves what `make verify` tolerates to the owner. He released this row with the other repairs on 2026-12-25 ("B3 I guess so"); that a battery only warns is this plan's, and one revert undoes it.
+    - Not `make doctor`: the factory runs it before each start, it must be read-only, and a red one holds the queue (software-factory docs/project.md).
+    - Read on 2026-12-25 at d3cc057.
+  not: |-
+    The limit of 15 %. The push itself. Automations that fail because a sensor is flat.

@@ -1,0 +1,22 @@
+title: "A repo archived on GitHub gets no hygiene findings"
+kind: bug
+prio: 20
+facts:
+  why: |-
+    Two hygiene probes each filed an Issue on an archived repo, and each lead then asked the owner what to do with it; a third had asked the day before. Nothing can be pushed to an archived repo, so such an Issue has no end but a question to him. The factory does not know the word: `rg -i isArchived apps/server/src` finds nothing.
+  what: |-
+    apps/server/src/adapters/hygiene/index.ts:91 (sweep), apps/server/src/adapters/hygiene/probes/about-lookup.ts:32 (the `gh repo view` call to copy), apps/server/src/adapters/hygiene/probes/finding.ts:29 (skipped), apps/server/test/hygiene/hygiene.test.ts, docs/hygiene.md.
+  change: |-
+    1. Before the probes, sweep asks `gh repo view <slug> --json isArchived` once, with the time limit and error handling of githubAbout; the slug is built from the origin as probes/about.ts does.
+    2. Archived: every probe that would run is recorded as skipped with "archived on GitHub", and the report holds no finding and no candidate document.
+    3. No GitHub origin, or no answer: the sweep runs as today.
+    4. An open finding of that repo is not healed by the skip.
+  acceptance: |-
+    - Tests with a stub `gh`: archived gives skipped runs and no finding; not archived and "no answer" give the same runs as before.
+    - `bun test --bail apps/server/test/hygiene/hygiene.test.ts` is green.
+    - The ship note names each followed project that is archived today.
+  decided: |-
+    - At the sweep, not in each probe: one place covers every probe. This plan's.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    Taking an archived project out of the project list. Alerts and signals for such a repo. What the probes themselves check.

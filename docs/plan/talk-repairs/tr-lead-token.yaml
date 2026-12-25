@@ -1,0 +1,27 @@
+title: "Each lead calls the factory with a token of its own"
+kind: feature
+prio: 10
+seat: { role: lead, moveUp: true }
+after:
+  - sw-sf-agent-text
+facts:
+  why: |-
+    All leads share one token. The server sees "agent" and never which one, so an act cannot be traced to its lead. Members of the team already have derived tokens, and the conversation the owner is about to get will need the same.
+  what: |-
+    apps/server/src/kernel/member-token.ts, apps/server/src/api/auth.ts (Principal, knownTokens, resolvePrincipal, knownCallerOf), apps/server/src/domains/leads/names.ts (leadKey, parseLeadKey), apps/server/src/adapters/hc/terminals.ts (agentToken, environment), apps/server/src/compose-leads.ts (where HcTerminals is made; `input.team.ownerToken` is there), apps/server/src/api/telemetry.ts and apps/server/src/kernel/telemetry.ts (recordRequest), apps/server/test/policy.test.ts, tests/scenarios/leads/start.test.ts (it expects the shared token in a lead's terminal: that changes with the second landing).
+  change: |-
+    1. leadToken(ownerToken, key) for a terminal key `lead-<issue>-<attempt>`: the text `<key>.<hex>`, the hex being HMAC-SHA256 keyed by the owner's token over `lead:<key>`.
+    2. resolvePrincipal reads a token of that form (split at the last dot, the key checked as parseLeadKey does), computes the hex for the key it names and compares both in constant time. It answers caller `agent` with `lead: <key>`. recordRequest gets the attribute `factory.lead`; add the name to ATTRIBUTE_NAMES in kernel/telemetry.ts, or cleanAttrs drops it without a word.
+    3. Land and deploy points 1 and 2 first. Then, in a second landing of the same Issue, HcTerminals gets a function that makes the token of a key, and a lead's terminal gets it in place of the shared one. Members are unchanged, and a key that is no lead's keeps the shared token.
+    4. The shared agent token is still accepted: leads in flight and the CLI's own resolution use it.
+  acceptance: |-
+    - Tests: a derived token is `agent` on every row of the policy table where the shared one is, and refused where that is refused; a changed key, a changed hex and a hex of another key are 401; the owner's, member and read tokens resolve as before.
+    - Live: one request of a new lead shows `factory.lead` in ClickStack. No token stands in a log line or an argument.
+  decided: |-
+    - It records who acted and forbids nothing new: a lead may still note another Issue. This plan's.
+    - Two landings, because a rollback to a release that does not know the form would answer every newer lead with 401.
+    - Derived, never stored: rotating the owner's token rotates all.
+    - The token ends with nothing yet: a check against the attempt's state would add a read to every request.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    What agents may log in to: the owner has not answered that; a later plan.

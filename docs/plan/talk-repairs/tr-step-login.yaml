@@ -1,0 +1,34 @@
+title: "The VPS gets a login for test steps that cannot touch production's containers"
+kind: feature
+prio: 10
+repo: vps
+seat: { role: lead, moveUp: true }
+after:
+  - vps:sw-vps-blind-alerts
+  - vps:sw-vps-check-gaps
+  - dotfiles-private:sw-sec-vps-runner-net
+facts:
+  why: |-
+    Test steps the mini sends to the VPS run under the same login as deploys. A mistake in a step should not be able to reach a service. The CI runners on the same machine already have a user and a rootless Docker of their own; steps get the same.
+  what: |-
+    scripts/setup-gh-runner.sh (SUBID_RANGE, ensure_user_and_docker, ensure_ci_slice, ensure_runner_net; the pattern), docs/gh-runner.md, config/disk-budget.json (entry factory-steps, the deploy home only). New: scripts/setup-step-user.sh, a make target, a section in docs/make-targets.md.
+  change: |-
+    1. A user `steps`, in neither the docker nor the sudo group, with its own rootless Docker and a subuid range of its own beside the two in use.
+    2. CPU: rootless containers run under `user.slice` with weight 100, not under the runners' slice (docs/gh-runner.md, "CI yields to prod"). Set CPUWeight=20 on `user.slice`; ssh sessions and the runners' image builds then yield to production too. Say so in that section.
+    3. The deploy user's home stays closed to it, as the runner script re-asserts it.
+    4. It is reachable from the mini the way the deploy user is, through the tailnet identity; no key is made. The tailnet's ssh rule already admits every user but root; sshd's own AllowUsers stays as it is.
+    5. The network rule of the runners' user (ensure_runner_net, live since 7b9b33f) holds for the new user id and its subuid range too. The runner's setup rewrites its own rule file on every run, so ids added there by hand would be lost: make the function take the user and the range, and give `steps` a table and a unit of its own; `--remove` takes both away. What CI jobs may reach does not change. Loopback and the internet stay open to a step, as to a CI job.
+    6. The disk budget counts the new home's step folder and Docker data beside today's path: more paths in the entry factory-steps, its cap unchanged (the caps already sum to the allowed maximum, a new entry fails the check), and the new home in scan_roots.
+    7. The script is idempotent and has `--remove`.
+    8. Prove as `steps`, over ssh from the mini: `docker ps` is empty; the production socket, the deploy home and a connection to a production container, at its own address and at a port published on the tailnet address, are refused; a container with `--memory 512m` is killed at its limit; `--cpu-shares` and `--cgroup-parent factory-steps.slice` are taken; in a bind mount of its own folder a container with `--cap-drop ALL` can write, and the file belongs to `steps` outside. Try both `--user "$(id -u):$(id -g)"` and `--user 0:0`: under rootless Docker the second is the user itself. With the same `--user`, `initdb` from a Postgres image starts a cluster in the container's /tmp: the steps' tests need one, and initdb refuses root, which `0:0` is inside. Only a `--user` that passes both the folder and initdb counts. `rsync` and `git` exist.
+  acceptance: |-
+    - `make check` passes and the ship note holds the output of each proof and names the `--user` that works.
+    - A second run changes nothing.
+    - Production untouched: `make verify` is green before and after, and no container restarted.
+  decided: |-
+    - The runners' user is not shared: a CI job and a lead's step stay apart. This plan's.
+    - If a proof fails (most likely that no `--user` passes both the folder and initdb), stop there, leave the user installed and unused, and write which one: row tr-step-switch then does not start.
+    - No host name, address or user name of the deploy account in this public repo, and no word on what was open before.
+    - Read on 2026-12-25 at 9139eaa.
+  not: |-
+    Sending steps there: row tr-step-switch. Taking the deploy login away from agents: the owner has not answered that, and it is not in this plan.
