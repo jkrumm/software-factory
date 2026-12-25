@@ -191,7 +191,7 @@ function checksSection({ fast, full, ci }: CheckTiers): string {
     : ''
   return `## Checks in this repo
 
-This repo has check tiers: \`fast\` is \`${fast}\`, \`full\` is \`${full}\`. ${gate}${chained}\n\nA new worktree has no installed dependencies: before the first \`${fast}\` or a probe, install the repo's locked dependencies with no slot, which takes seconds (the repo's Makefile or AGENTS.md names the command).`
+This repo has check tiers: \`fast\` is \`${fast}\`, \`full\` is \`${full}\`. ${gate}${chained} Load the \`review\` skill in the same script that runs \`${fast}\` before your first review.\n\nA new worktree has no installed dependencies: before the first \`${fast}\` or a probe, install the repo's locked dependencies with no slot, which takes seconds (the repo's Makefile or AGENTS.md names the command).`
 }
 
 /** Whether `factory land`'s `make merge-guard` exists in this repo, so the lead does not look for it. */

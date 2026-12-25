@@ -565,6 +565,13 @@ describe('the brief', () => {
     expect(chained).toContain('`npm run typecheck && npm test`')
     expect(chained).toContain('is several steps')
     expect(buildBrief({ ...input, checks: null })).toBe(buildBrief(input))
+    expect(sharded).toContain(
+      'Load the `review` skill in the same script that runs `make check-fast` before your first review.',
+    )
+    expect(local).toContain(
+      'Load the `review` skill in the same script that runs `make quick` before your first review.',
+    )
+    expect(buildBrief(input)).not.toContain('Load the `review` skill')
   })
 
   test('a repo with checks is told a new worktree installs its locked dependencies before its first check', () => {
