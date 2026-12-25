@@ -188,7 +188,12 @@ export function redactThroughput(model: ThroughputModel, open: readonly OpenProj
       flaky: model.tests.flaky.filter((row) => keep(row.repo)),
     },
     lead: { ...model.lead, issues: model.lead.issues.map((row) => ({ ...row, repo: repo(row.repo) })) },
-    project: model.project.map((row) => ({ ...row, repo: repo(row.repo) })),
+    // a work repo's peak step names its branch and commit: only an open project's peak step stays
+    project: model.project.map((row) => ({
+      ...row,
+      repo: repo(row.repo),
+      slot: { ...row.slot, peakStep: keep(row.repo) ? row.slot.peakStep : null },
+    })),
     improvements: model.improvements.map((row) =>
       keep(row.project) ? row : { ...row, project: REDACTED_REPO, subject: '*' },
     ),

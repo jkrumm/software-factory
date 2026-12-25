@@ -189,6 +189,22 @@ describe('the read token', () => {
     expect(JSON.stringify(red)).not.toContain('secret')
   })
 
+  test('a work repo card loses its seat reason and its lane; another repo keeps both', () => {
+    const seat: NonNullable<ReadIssueCard['seat']> = {
+      tier: 'opus',
+      effort: 'medium',
+      role: 'architect',
+      why: 'marked reason',
+      moveUp: false,
+    }
+    const red = redactIssueCard({ ...card(true), seat, lane: 'marked-lane' })
+    expect(red.seat).toEqual({ ...seat, why: null })
+    expect(red.lane).toBeNull()
+    expect(JSON.stringify(red)).not.toContain('marked')
+    const plain = { ...card(false), seat, lane: 'marked-lane' }
+    expect(redactIssueCard(plain)).toBe(plain)
+  })
+
   test('another repo is left untouched', () => {
     const plain = card(false)
     expect(redactIssueCard(plain)).toBe(plain)

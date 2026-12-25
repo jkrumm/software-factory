@@ -28,6 +28,9 @@ export function redactIssueCard<T extends ReadIssueCard>(card: T): T {
     about: HIDDEN,
     repo: 'visible',
     repoName: 'visible',
+    // a work repo's filer reason and lane name its work: the read token never gets them
+    lane: null,
+    seat: card.seat ? { ...card.seat, why: null } : null,
   }
 }
 
