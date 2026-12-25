@@ -149,12 +149,12 @@ describe('ghPorts', () => {
     const runs = Array.from({ length: 100 }, () => ({ ...run, html_url: 'x'.repeat(20_000) }))
     const answer = join(dir, 'answer.json')
     writeFileSync(answer, JSON.stringify({ workflow_runs: runs }))
-    // the stub runs the --jq filter it is given, as gh does
+    // the stub runs the --jq filter it is given, as gh does, and fails a call without one
     writeFileSync(
       join(dir, 'gh'),
       `#!/bin/sh
 while [ $# -gt 0 ]; do [ "$1" = --jq ] && exec jq -c "$2" '${answer}'; shift; done
-exec cat '${answer}'
+exit 1
 `,
     )
     chmodSync(join(dir, 'gh'), 0o755)
