@@ -377,7 +377,7 @@ const ArtifactSummary = z.object({
   readAt: iso.nullable().default(null),
   /** the revision he had seen at that mark; null while he has not looked. Only the list reads it */
   readRevision: z.number().int().nullable().default(null),
-  /** whether it is addressed to him (`addressedToOwner`): a Report no Issue owns, not retired */
+  /** whether it is addressed to him (`addressedToOwner`): a Report no Issue owns, not retired, that asks or that he commented on */
   forOwner: z.boolean().default(false),
   revisions: z.array(RevisionView),
 })

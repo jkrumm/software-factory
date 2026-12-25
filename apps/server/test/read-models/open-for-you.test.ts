@@ -35,6 +35,8 @@ interface ArtifactRow {
   author?: string
   createdHoursAgo?: number
   retired?: boolean
+  /** handed over with `--comments-within`; on by default, so a row is for him unless a test says otherwise */
+  asks?: boolean
   /** the owner looked at it this many hours ago, at its first revision */
   seenHoursAgo?: number
 }
@@ -43,9 +45,10 @@ async function artifact(row: ArtifactRow) {
   const issue = row.issue ?? null
   const repo = issue ? null : (row.repo ?? 'app')
   const created = ago(row.createdHoursAgo ?? 48)
-  await db.sql`INSERT INTO factory.artifacts (id, key, issue_id, kind, title, format, author, created_at, repo, collection_id, retired_at)
+  await db.sql`INSERT INTO factory.artifacts (id, key, issue_id, kind, title, format, author, created_at, repo, collection_id, retired_at, comments_by)
     VALUES (${row.id}, ${`key-${row.id}`}, ${issue}, ${row.kind ?? 'report'}, ${row.title ?? `Title of ${row.id}`}, 'markdown',
-      ${row.author ?? 'factory'}, ${created}, ${repo}, ${row.collection ?? null}, ${row.retired ? ago(1) : null})`
+      ${row.author ?? 'factory'}, ${created}, ${repo}, ${row.collection ?? null}, ${row.retired ? ago(1) : null},
+      ${row.asks === false ? null : NOW})`
   await db.sql`INSERT INTO factory.artifact_revisions (artifact_id, n, key, blob, sha256, bytes, note, created_at)
     VALUES (${row.id}, 1, ${`rev-${row.id}`}, 'blob', 'sha', 1, null, ${created})`
   if (row.seenHoursAgo !== undefined) {
@@ -85,10 +88,10 @@ beforeAll(async () => {
       author: 'lead',
     })
   }
-  // one collection of 6 pages, none read
+  // one collection of 6 pages, none read, one of them asking
   await db.sql`INSERT INTO factory.artifact_collections (id, key, title, repo, lead_artifact_id, pinned_at, created_at)
     VALUES ('collection_1', 'k-c1', 'Lens round 3', 'app', NULL, NULL, ${ago(40)})`
-  for (let i = 1; i <= 6; i++) await artifact({ id: `artifact_page_${i}`, collection: 'collection_1' })
+  for (let i = 1; i <= 6; i++) await artifact({ id: `artifact_page_${i}`, collection: 'collection_1', asks: i === 1 })
   // 5 standalone Reports: two read, three not; one of the unread has 10 comments, all answered
   await artifact({ id: 'artifact_read_1', seenHoursAgo: 1, createdHoursAgo: 30 })
   await artifact({ id: 'artifact_read_2', seenHoursAgo: 1, createdHoursAgo: 31 })
@@ -192,12 +195,26 @@ test("the read token gets a work repo's words replaced, the owner reads them", a
 })
 
 test('addressedToOwner: standalone Reports and collections of them, never evidence or a Spec an Issue owns', () => {
-  const report = { issueId: null, kind: 'report', retiredAt: null }
+  const report = { issueId: null, kind: 'report', retiredAt: null, asks: true }
   expect(addressedToOwner(report)).toBe(true)
+  expect(addressedToOwner({ ...report, asks: false })).toBe(false)
   expect(addressedToOwner({ ...report, retiredAt: '2026-12-01T00:00:00Z' })).toBe(false)
   expect(addressedToOwner({ ...report, issueId: 'issue_1' })).toBe(false)
-  expect(addressedToOwner({ issueId: 'issue_1', kind: 'spec', retiredAt: null })).toBe(false)
+  expect(addressedToOwner({ ...report, issueId: 'issue_1', kind: 'spec' })).toBe(false)
   expect(addressedToOwner({ members: [{ ...report, issueId: 'issue_1' }, report] })).toBe(true)
   expect(addressedToOwner({ members: [{ ...report, issueId: 'issue_1' }] })).toBe(false)
   expect(addressedToOwner({ members: [] })).toBe(false)
+})
+
+test('a Report that asks nothing is for him only once he has commented on it, in the list and in a single read', async () => {
+  await artifact({ id: 'artifact_silent', asks: false, createdHoursAgo: 2 })
+  await artifact({ id: 'artifact_commented', asks: false, createdHoursAgo: 2 })
+  await comments('artifact_commented', 1, 1, 1)
+  await db.sql`INSERT INTO factory.artifact_collections (id, key, title, repo, created_at) VALUES ('collection_3', 'k-c3', 'Quiet', 'app', ${ago(3)})`
+  await artifact({ id: 'artifact_quiet_page', collection: 'collection_3', asks: false })
+
+  const ids = (await open()).items.map((item) => item.id)
+  expect(ids).toContain('artifact_commented')
+  expect(ids).not.toContain('artifact_silent')
+  expect(ids).not.toContain('collection_3')
 })

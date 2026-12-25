@@ -100,6 +100,7 @@ const ArtifactRow = z.object({
   collection_id: z.string().nullable(),
   issue_closed: z.boolean().nullable().optional(),
   issue_repo: z.string().nullable().optional(),
+  owner_commented: z.boolean().optional(),
 })
 
 const RevisionRow = z.object({
@@ -246,6 +247,7 @@ const artifactOf = (raw: unknown): ArtifactRecord => {
     collectionId: row.collection_id as CollectionId | null,
     issueClosed: row.issue_closed ?? null,
     issueRepo: row.issue_repo ?? null,
+    ownerCommented: row.owner_commented ?? false,
   }
 }
 
@@ -510,13 +512,16 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
 
     async artifact(id) {
       const [row] = await tx`
-        SELECT artifacts.*, (SELECT i.repo FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_repo
+        SELECT artifacts.*, (SELECT i.repo FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_repo,
+          EXISTS (SELECT 1 FROM factory.annotations n WHERE n.artifact_id = artifacts.id AND n.author = 'owner') AS owner_commented
         FROM factory.artifacts WHERE id = ${id}`
       return row ? artifactOf(row) : null
     },
 
     async artifactByKey(key) {
-      const [row] = await tx`SELECT * FROM factory.artifacts WHERE key = ${key}`
+      const [row] = await tx`
+        SELECT artifacts.*, EXISTS (SELECT 1 FROM factory.annotations n WHERE n.artifact_id = artifacts.id AND n.author = 'owner') AS owner_commented
+        FROM factory.artifacts WHERE key = ${key}`
       return row ? artifactOf(row) : null
     },
 
@@ -524,7 +529,8 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
       const rows: unknown[] = await tx`
         SELECT artifacts.*,
           (SELECT i.state = 'closed' FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_closed,
-          (SELECT i.repo FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_repo
+          (SELECT i.repo FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_repo,
+          EXISTS (SELECT 1 FROM factory.annotations n WHERE n.artifact_id = artifacts.id AND n.author = 'owner') AS owner_commented
         FROM factory.artifacts
         WHERE (${filter.issueId ?? null}::text IS NULL OR issue_id = ${filter.issueId ?? null}
             OR EXISTS (SELECT 1 FROM factory.artifact_links l

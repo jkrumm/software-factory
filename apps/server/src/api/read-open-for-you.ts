@@ -34,7 +34,7 @@ export const readOpenForYouRoutes = (
       detail: {
         operationId: 'read.open-for-you',
         summary:
-          "the artifacts addressed to the owner that are open for him: Reports no Issue owns and the collections of them (a lead's evidence, a finished Spec and what waits for his verdict are not), each unread, with his comments not yet answered, or changed since he looked, with a collection's pages read of all, his comments and how many were answered, and the words a list shows; unread first, then comments open, then changed, newest first. The read token gets a work project's words replaced",
+          "the artifacts addressed to the owner that are open for him: Reports no Issue owns that ask for comments or that he commented on, and the collections holding one (a lead's evidence, a finished Spec and what waits for his verdict are not), each unread, with his comments not yet answered, or changed since he looked, with a collection's pages read of all, his comments and how many were answered, and the words a list shows; unread first, then comments open, then changed, newest first. The read token gets a work project's words replaced",
       },
     },
   )

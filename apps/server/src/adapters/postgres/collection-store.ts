@@ -159,10 +159,13 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
         kind: string
         last_at: Date
         open_comments: number
+        asks: boolean
         revision_count: number
         latest_revision_at: Date | null
       }[] = await tx`
         SELECT a.collection_id, a.id AS artifact_id, a.issue_id, a.kind,
+          (a.comments_by IS NOT NULL OR EXISTS
+            (SELECT 1 FROM factory.annotations n WHERE n.artifact_id = a.id AND n.author = 'owner')) AS asks,
           (SELECT count(*)::int FROM factory.artifact_revisions r WHERE r.artifact_id = a.id) AS revision_count,
           (SELECT max(r.created_at) FROM factory.artifact_revisions r WHERE r.artifact_id = a.id) AS latest_revision_at,
           GREATEST(a.created_at,
@@ -180,7 +183,7 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
         entry.members.push(row.artifact_id as ArtifactId)
         entry.openComments += row.open_comments
         entry.revisionCount += row.revision_count
-        entry.addresses.push({ issueId: row.issue_id, kind: row.kind, retiredAt: null })
+        entry.addresses.push({ issueId: row.issue_id, kind: row.kind, retiredAt: null, asks: row.asks })
         if (row.latest_revision_at && (!entry.latestRevisionAt || row.latest_revision_at > entry.latestRevisionAt)) {
           entry.latestRevisionAt = row.latest_revision_at
         }
