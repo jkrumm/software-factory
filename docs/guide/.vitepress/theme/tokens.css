@@ -13,7 +13,7 @@
   --basalt-hover: color-mix(in srgb, var(--basalt-ink) 5%, transparent);
   --basalt-selected: color-mix(in srgb, var(--basalt-ink) 7.5%, transparent);
   --basalt-scrim: color-mix(in srgb, var(--basalt-ink) 45%, transparent);
-  --basalt-scrim-wash: color-mix(in srgb, var(--basalt-canvas) 50%, transparent);
+  --basalt-scrim-wash: color-mix(in srgb, var(--basalt-canvas) 51%, transparent);
   --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 9%, transparent);
   --basalt-input: color-mix(in srgb, var(--basalt-ink) 20%, transparent);
   --basalt-ink: #262629;
@@ -59,7 +59,7 @@
     --basalt-hover: color-mix(in srgb, var(--basalt-ink) 7%, transparent);
     --basalt-selected: color-mix(in srgb, var(--basalt-ink) 9%, transparent);
     --basalt-scrim: color-mix(in srgb, #000000 60%, transparent);
-    --basalt-scrim-wash: color-mix(in srgb, var(--basalt-canvas) 50%, transparent);
+    --basalt-scrim-wash: color-mix(in srgb, var(--basalt-canvas) 51%, transparent);
     --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 9%, transparent);
     --basalt-input: color-mix(in srgb, var(--basalt-ink) 20%, transparent);
     --basalt-ink: #e5e5e9;
@@ -107,7 +107,7 @@
       --basalt-hover: color-mix(in srgb, var(--basalt-ink) 7%, transparent);
       --basalt-selected: color-mix(in srgb, var(--basalt-ink) 9%, transparent);
       --basalt-scrim: color-mix(in srgb, #000000 60%, transparent);
-      --basalt-scrim-wash: color-mix(in srgb, var(--basalt-canvas) 50%, transparent);
+      --basalt-scrim-wash: color-mix(in srgb, var(--basalt-canvas) 51%, transparent);
       --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 9%, transparent);
       --basalt-input: color-mix(in srgb, var(--basalt-ink) 20%, transparent);
       --basalt-ink: #e5e5e9;
