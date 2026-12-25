@@ -13,10 +13,17 @@ export function noteThrown(request: Request, error: unknown): void {
   if (typeof type === 'string') threw.set(request, type)
 }
 
-/** No span: a healthy `GET /health` (the monitors' own traffic) and a stream that stays open by design. */
-const unspanned = (request: Request, status: number): boolean => {
+/** A slot call this long is slow and keeps its span. */
+const SLOW_SLOT_CALL_MS = 1000
+
+/**
+ * No span: a healthy `GET /health` (the monitors' own traffic), a stream that stays open by design, and a slot call
+ * answered in time (over half of all server spans before, 2026-12-24): its spans are the slow and the refused ones.
+ */
+const unspanned = (request: Request, route: string, status: number, tookMs: number): boolean => {
   const { pathname } = new URL(request.url)
   return (
+    (request.method === 'PUT' && route === '/slots/:id' && status < 400 && tookMs < SLOW_SLOT_CALL_MS) ||
     (request.method === 'GET' && pathname === '/health' && status < 500) ||
     pathname.endsWith('/stream') ||
     (request.headers.get('accept') ?? '').includes('text/event-stream')
@@ -41,7 +48,7 @@ export function requestTelemetry() {
       // a handler's own `Response.json(…, { status })` never sets `set.status`: its answer is the status
       const status = response instanceof Response ? response.status : Number(set.status ?? 200)
       const { method } = request
-      if (!unspanned(request, status))
+      if (!unspanned(request, route, status, Date.now() - startMs))
         recordRequest({
           method,
           route: route || null,

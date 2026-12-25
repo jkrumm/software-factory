@@ -118,9 +118,14 @@ export function createApp(deps: ApiDeps) {
   const log = deps.log ?? ((message: string) => localLine('error', message))
   /** `<METHOD> <route>` to the operation id, read from the routes once they are registered (below) */
   const operations = new Map<string, string>()
-  /** a write by a caller of `PERSON_SIDE`: the token is read here, before `auth` runs, and `auth` still refuses what it must */
+  /**
+   * A write by a caller of `PERSON_SIDE`: the token is read here, before `auth` runs, and `auth` still refuses what it must.
+   * A slot call is none, whoever makes it: an orchestrator's step renews every few seconds.
+   */
   const personWrite = (request: Request): boolean => {
     if (request.method === 'GET') return false
+    const { pathname } = new URL(request.url)
+    if (pathname === '/slots' || pathname.startsWith('/slots/')) return false
     const caller = resolveCaller(deps.tokens, request.headers.get('authorization'))
     return caller !== null && PERSON_SIDE.has(caller)
   }

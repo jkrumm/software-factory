@@ -556,6 +556,10 @@ describe('the API', () => {
     .get('/v1/ok', () => 'fine')
     .get('/v1/own-answer', () => Response.json({ error: 'database down' }, { status: 503 }))
     .get('/v1/events/stream', () => 'open')
+    .put('/slots/:id', async ({ params, status }) => {
+      if (params.id === 'slow') await Bun.sleep(1_050)
+      return params.id === 'refused' ? status(422, 'bad') : 'granted'
+    })
     .get('/health', ({ query, status }) => (query.down ? status(503, 'down') : 'up'))
   // Elysia runs `onAfterResponse` after the answer is handed back: give it a tick
   const call = async (path: string, method = 'GET', headers?: Record<string, string>) => {
@@ -608,6 +612,17 @@ describe('the API', () => {
     expect(only()?.name).toBe('GET')
     expect(only()?.attributes['http.route']).toBeUndefined()
     expect(JSON.stringify(recording.spans)).not.toContain('issue_999')
+  })
+
+  test('a slot call answered in time leaves no span, a refused one and a slow one do', async () => {
+    await call('/slots/a', 'PUT')
+    expect(recording.spans).toHaveLength(0)
+    await call('/slots/refused', 'PUT')
+    await call('/slots/slow', 'PUT')
+    expect(recording.spans.map((s) => [s.name, s.attributes['http.response.status_code']])).toEqual([
+      ['PUT /slots/:id', 422],
+      ['PUT /slots/:id', 200],
+    ])
   })
 
   test('a healthy health read and a stream leave no span, a 503 health read one', async () => {

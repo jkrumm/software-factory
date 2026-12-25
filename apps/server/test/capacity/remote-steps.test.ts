@@ -424,6 +424,8 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
         probed = answer()
         await learn(400_000, 190_000)
         expect(value(await step('p unit', { holding: true }))).toMatchObject({ granted: true, host: 'mini' })
+        // and it stores the host's reading, which no other call may be there to do
+        expect(await world.db.sql`SELECT host FROM factory.remote_samples`).toHaveLength(1)
       })
     })
 

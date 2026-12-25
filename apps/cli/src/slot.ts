@@ -437,6 +437,16 @@ interface RedOnHost {
   elsewhere: boolean
 }
 
+/** The last line of a call whose run on a step host was left unjudged: no slot on the mini came in time. */
+function unconfirmedLine(input: { name: string; host: StepHost; red: RedOnHost; exitCode: number }): string {
+  const { wrote, tests, firstError } = input.red.confirm
+  const failed = tests.slice(0, 3).map((t) => t.name)
+  const more = tests.length > failed.length ? ` and ${tests.length - failed.length} more` : ''
+  const what = failed.length > 0 ? ` (${failed.join(', ')}${more})` : firstError === undefined ? '' : ` (${firstError})`
+  const result = wrote === undefined ? `was red${what}` : 'wrote files'
+  return `factory: "${input.name}" ${result} on ${hostLabel(input.host)}, and the mini did not run it to confirm (exit ${input.exitCode})\n`
+}
+
 /**
  * The tree the worktree at `cwd` holds as a step host's snapshot records it. Null when there is no worktree or git cannot
  * say: the tree is then unknown, and no red is confirmed on it.
@@ -917,8 +927,12 @@ async function slotRun(
       if (proc) signalGroup(proc, 'SIGTERM')
       stopBox?.()
     }, limitMs)
+    // one at a time, and the last is waited for: an answer after the run's end would take the slot again for a lease
+    let renewing: Promise<unknown> | undefined
     const renew = setInterval(
-      () => void ask(),
+      () => {
+        renewing ??= ask().finally(() => (renewing = undefined))
+      },
       Math.max(MIN_RENEW_MS, number(io.env.FACTORY_SLOT_RENEW_MS, DEFAULT_RENEW_MS)),
     )
     const startedAt = Date.now()
@@ -1127,9 +1141,10 @@ async function slotRun(
       if (!counted && appendTo !== null && existsSync(appendTo)) truncateSync(appendTo, heldBytes)
       clearTimeout(limitTimer)
       clearInterval(renew)
-      runningRemote = false
       child = undefined
       stopBox = undefined
+      await renewing
+      runningRemote = false
       if (junitDir !== undefined) await rm(junitDir, { recursive: true, force: true }).catch(() => undefined)
     }
   }
@@ -1246,7 +1261,10 @@ async function slotRun(
       commandOver = false
       outcome = await take()
     }
-    if (typeof outcome === 'number') return outcome
+    if (typeof outcome === 'number') {
+      if (confirming !== null) io.err(unconfirmedLine({ name, ...confirming, exitCode: outcome }))
+      return outcome
+    }
     // nothing below runs the command on this host
     if (offMini) return stopped ? 128 + (constants.signals[stopped] ?? 1) : notOffMini('no step host took it')
     if (typeof outcome === 'object') {

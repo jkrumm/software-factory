@@ -67,6 +67,42 @@ test('a holder that stops renewing is closed at the end of its lease, and one th
   ])
 })
 
+test('a renewal of a live holder decides nothing: no step is sized, and a holder that stopped renewing goes', async () => {
+  await ask('a', 'lint')
+  await ask('b', 'unit')
+  world.clock.set(after(20))
+  await ask('a', 'lint', true)
+  await ask('waiter', 'e2e')
+  const used: string[] = []
+  const uow: typeof world.deps.uow = {
+    ...world.deps.uow,
+    run: (work) =>
+      world.deps.uow.run((ports) =>
+        work({
+          ...ports,
+          capacity: new Proxy(ports.capacity, {
+            get: (target, prop) => {
+              used.push(String(prop))
+              return Reflect.get(target, prop)
+            },
+          }),
+        }),
+      ),
+  }
+  // b's lease has ended by now, a's has not
+  world.clock.set(after(32))
+  const renewed = value(await touchSlot({ ...deps(), uow }, { id: 'a', name: 'lint', rssMib: 300, holding: true }))
+  expect(renewed).toMatchObject({ granted: true, slot: 1, host: 'mini', why: null })
+  expect(used).toEqual(['lock', 'slots', 'saveSlots'])
+  const rows = await world.db.sql`SELECT id, rss_mib, leased_until FROM factory.capacity_slots ORDER BY id`
+  expect(rows.map((r: { id: string }) => r.id)).toEqual(['a', 'waiter'])
+  expect(rows[0]).toMatchObject({ rss_mib: 300, leased_until: new Date(after(32).getTime() + SLOT_LEASE_MS) })
+  expect((await holdsSince(AT)).map((h) => [h.name, h.releasedAt])).toEqual([
+    ['lint', null],
+    ['unit', new Date(AT.getTime() + SLOT_LEASE_MS)],
+  ])
+})
+
 test('a call writes the rows it changed and leaves the others as they are', async () => {
   const row = async (id: string) =>
     (await world.db.sql`SELECT xmin::text AS x, seen_at, leased_until FROM factory.capacity_slots WHERE id = ${id}`)[0]

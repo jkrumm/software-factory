@@ -464,6 +464,28 @@ export function reservedStartMs(
   return null
 }
 
+/** The row of a live caller seen again: a holder's lease is renewed, a waiter's time since its last call is counted. */
+export function seenAgain(
+  row: SlotRow,
+  input: { rssMib?: number | undefined; peakRssMib?: number | undefined },
+  now: Date,
+): SlotRow {
+  // A waiter's time since its last call was spent under the reason that call gave it.
+  const waitSplit = { ...row.waitSplit }
+  if (row.slot === null && row.whyKind !== null) {
+    const spent = Math.min(Math.max(0, now.getTime() - row.seenAt.getTime()), WAITER_TTL_MS)
+    waitSplit[row.whyKind] = (waitSplit[row.whyKind] ?? 0) + spent
+  }
+  return {
+    ...row,
+    waitSplit,
+    seenAt: now,
+    leasedUntil: row.slot === null ? null : new Date(now.getTime() + SLOT_LEASE_MS),
+    rssMib: input.rssMib ?? row.rssMib,
+    peakRssMib: input.peakRssMib === undefined ? row.peakRssMib : Math.max(input.peakRssMib, row.peakRssMib ?? 0),
+  }
+}
+
 /**
  * One call of a caller, which is a request for a slot and a renewal of the one it has: the first call makes it a
  * waiter; a call from a waiter first in line, with a slot free, gives it that slot; a call from a holder renews the
@@ -499,22 +521,8 @@ export function touchSlots(
       : (row.leasedUntil?.getTime() ?? 0) >= now.getTime(),
   )
   const existing = kept.find((row) => row.id === input.id)
-  // A waiter's time since its last call was spent under the reason that call gave it.
-  const split = { ...existing?.waitSplit }
-  if (existing?.slot === null && existing.whyKind !== null) {
-    const spent = Math.min(Math.max(0, now.getTime() - existing.seenAt.getTime()), WAITER_TTL_MS)
-    split[existing.whyKind] = (split[existing.whyKind] ?? 0) + spent
-  }
   const found: SlotRow = existing
-    ? {
-        ...existing,
-        waitSplit: split,
-        seenAt: now,
-        leasedUntil: existing.slot === null ? null : leaseEnd,
-        rssMib: input.rssMib ?? existing.rssMib,
-        peakRssMib:
-          input.peakRssMib === undefined ? existing.peakRssMib : Math.max(input.peakRssMib, existing.peakRssMib ?? 0),
-      }
+    ? seenAgain(existing, input, now)
     : {
         id: input.id,
         name: input.name,
@@ -534,6 +542,7 @@ export function touchSlots(
         waitSplit: {},
         host: null,
       }
+  const split = found.waitSplit
   // a holder keeps what it was granted with; a waiter is judged at each call, for the window may be given back meanwhile
   const mine: SlotRow = found.slot === null ? { ...found, window: input.window === true } : found
   const others = kept.filter((row) => row.id !== input.id)
