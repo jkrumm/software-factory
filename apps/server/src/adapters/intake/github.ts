@@ -213,8 +213,15 @@ function issueReceived(
 export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass(): Promise<void> } {
   const log = deps.log ?? ((line: string) => console.error(line))
   const warn = deps.warn ?? deps.log ?? ((line: string) => reportLine('warn', line, 'github.upstream_fault'))
-  /** GitHub's own 5xx is a warning: the next pass reads again and nothing here can fix it. */
+  let limited = false
+  /** GitHub's own 5xx and its rate limit are warnings: a later pass reads again and nothing here can fix it. */
   const failed = (error: unknown, line: string): void => {
+    // GitHub's rate limit ends by itself: one warning, and the pass asks nothing more
+    if (error instanceof GithubHttpError && error.limited) {
+      if (!limited) warn(`${line}, GitHub's rate limit: the pass stops`)
+      limited = true
+      return
+    }
     const status = statusOf(error)
     if (typeof status === 'number' && status >= 500) warn(line)
     else log(line)
@@ -677,6 +684,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     let complete = true
     for (const project of projects) {
       throwIfStopping()
+      if (limited) return false
       if (project.work || !project.github) continue
       const remote = await remoteOf(project.repo)
       if (!remote) {
@@ -687,6 +695,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       const label = project.github.label.toLowerCase()
       const author = project.github.author?.toLowerCase()
       const found = await backlogOf(repo)
+      if (limited) return false
       complete &&= found.complete
       log(`github backlog: ${repo} ${found.issues.length} open`)
       for (const issue of found.issues) {
@@ -714,6 +723,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     for (const project of projects) {
       // A work repo hears the owner only (NL18): nothing of it is read. The stop is checked between repos.
       throwIfStopping()
+      if (limited) return
       const checks = project.sources.includes('checks')
       if (project.work || (!project.github && !checks)) continue
       const remote = await remoteOf(project.repo)
@@ -722,7 +732,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
         continue
       }
       for (const received of await pollIssues(project, remote.owner, remote.name)) await file(received)
-      if (!checks) continue
+      if (!checks || limited) continue
       const slug = `${remote.owner}/${remote.name}`
       for (const received of await pollChecks(project, remote.owner, remote.name)) {
         const answer = await file(received)
@@ -805,13 +815,14 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     async pass() {
       if (!enabled) return
       // a lead's land needs what is left more than a poll does; the issues and checks are there after the reset
-      if (deps.low?.()) return log('github intake: waits, under 15 % of the GitHub budget is left')
+      if (deps.low?.()) return warn('github intake: waits, under 15 % of the GitHub budget is left')
+      limited = false
       const polled = await deps.projects.polled()
       if (polled.ok) {
         if (!swept) swept = await sweepBacklog(polled.value)
         await pollProjects(polled.value)
       } else log(`github intake: projects unknown (${polled.error.kind})`)
-      await writeBack()
+      if (!limited) await writeBack()
     },
   }
 }

@@ -161,6 +161,22 @@ describe('the GitHub label source', () => {
     expect(gh.logged).toEqual(['github intake: waits, under 15 % of the GitHub budget is left'])
   })
 
+  test('the first rate limit answer is one warning, and the pass asks nothing more', async () => {
+    const gh = setup({
+      levels: true,
+      backlog: true,
+      projects: [project(), project({ repo: 'r2' })],
+      remotes: { '/src/r': 'https://github.com/o/r.git', '/src/r2': 'https://github.com/o/r2.git' },
+      answer: () => new Response('slow down', { status: 403, headers: { 'x-ratelimit-remaining': '0' } }),
+    })
+    await gh.poller.pass()
+    expect(gh.logged).toEqual([])
+    expect(gh.warned).toEqual(["github backlog: o/r page 1 403, incomplete, GitHub's rate limit: the pass stops"])
+    expect(gh.calls).toHaveLength(1)
+    await gh.poller.pass()
+    expect(gh.calls).toHaveLength(2)
+  })
+
   test('a labelled issue becomes one request signal with the envelope and facts; urls come from the api base', async () => {
     const gh = setup({ apiUrl: null })
     gh.world.labelled = [item(7, 'Crash on start')]
@@ -1289,7 +1305,8 @@ describe('the GitHub red checks source', () => {
       })
       await gh.poller.pass()
       await gh.poller.pass()
-      expect(gh.logged).toEqual(['github intake: o/r check-runs 403', 'github intake: o/r check-runs 403'])
+      const stopped = "github intake: o/r check-runs 403, GitHub's rate limit: the pass stops"
+      expect(gh.logged).toEqual([stopped, stopped])
       expect(gh.calls.filter((c) => c.url.includes('/check-runs'))).toHaveLength(2)
       expect(gh.calls.some((c) => c.url.includes('/actions/runs'))).toBe(false)
     })
