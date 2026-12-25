@@ -6,7 +6,7 @@ import { MAX_EVIDENCE_LINES } from '../../../domains/hygiene/hygiene-model.ts'
 import type { DependencyHold } from '@software-factory/contract/project'
 import type { UpgradeRow } from '../../../domains/hygiene/upgrades.ts'
 import { originDefault } from '../checkout.ts'
-import { exec, gitOut, gitTry, type Tools } from '../git.ts'
+import { BEHIND, exec, gitOut, gitTry, type Tools } from '../git.ts'
 import { type Released, bunPlan } from '../probes/deps.ts'
 import { installed } from '../probes/toolrun.ts'
 import { SECTIONS, type Section, type Workspace, workspaceNamed, workspaces } from '../probes/workspaces.ts'
@@ -269,11 +269,13 @@ export async function fixDeps(
   const head = (await gitTry(tools, path, ['rev-parse', 'HEAD']))?.trim()
   if (!head) return fail('git rev-parse HEAD failed')
   const push = await exec(
-    withStderr([tools.git, 'push', '-q', 'origin', `${head}:refs/heads/${branch}`]),
+    withStderr(['env', 'LC_ALL=C', tools.git, 'push', '-q', 'origin', `${head}:refs/heads/${branch}`]),
     GIT_TIMEOUT_MS,
     path,
   )
   if (push.exitCode !== 0) {
+    if (BEHIND.test(push.stdout))
+      return [{ key: KEY, outcome: 'deferred', detail: `${branch} moved: asked again at the next pass` }]
     return fail(
       push.exitCode === EXIT_TIMEOUT
         ? 'git push did not finish'

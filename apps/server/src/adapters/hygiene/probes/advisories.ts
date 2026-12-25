@@ -9,9 +9,13 @@ import { execKeepingStderr, firstLine, installed } from './toolrun.ts'
 // Verified against bun 1.4.2 / 1.4.4 (`bun audit --json`) and osv-scanner 2.7.1 (`scan source -L <lockfile> --format json`).
 
 const AUDIT_TIMEOUT_MS = 120_000
-const MAX_BUN_LOCKS = 5
+const MAX_BUN_LOCKS = 10
 const MAX_OSV_LOCKS = 20
 const OSV_NAMES = new Set(['Cargo.lock', 'uv.lock', 'poetry.lock', 'Package.resolved'])
+/** A spike's lockfile installs nothing the repo runs. */
+const SPIKES = /(^|\/)spikes\//
+/** The most lockfiles past a cut that the detail names. */
+const MAX_NAMED_CUT = 5
 /** A requirements line that pins a version: `name==1.2.3`, extras allowed. */
 const PINNED = /^[A-Za-z0-9][A-Za-z0-9._-]*(\[[^\]]*\])?\s*==/m
 
@@ -160,7 +164,7 @@ type Part = { kind: 'ran'; advisories: Advisory[]; note?: string } | { kind: 'fa
 
 async function bunPart(tools: Tools, path: string, locks: string[]): Promise<Part> {
   const advisories: Advisory[] = []
-  for (const lock of locks.slice(0, MAX_BUN_LOCKS)) {
+  for (const lock of locks) {
     const result = await execKeepingStderr(
       [tools.bun, 'audit', '--json', '--audit-level=high'],
       AUDIT_TIMEOUT_MS,
@@ -189,7 +193,7 @@ async function bunPart(tools: Tools, path: string, locks: string[]): Promise<Par
 
 async function osvPart(tools: Tools, path: string, lockfiles: string[]): Promise<Part> {
   if (!installed(tools.osv)) return { kind: 'failed', reason: 'osv-scanner is not installed on this host' }
-  const args = lockfiles.slice(0, MAX_OSV_LOCKS).flatMap((lock) => ['-L', lock])
+  const args = lockfiles.flatMap((lock) => ['-L', lock])
   const result = await execKeepingStderr(
     [tools.osv, 'scan', 'source', ...args, '--format', 'json'],
     AUDIT_TIMEOUT_MS,
@@ -233,9 +237,26 @@ function osvLockfiles(path: string, files: string[]): string[] {
 }
 
 export async function advisoriesProbe(tools: Tools, path: string): Promise<Outcome> {
-  const files = (await gitOut(tools, path, ['ls-files', '-z'])).split('\0').filter(Boolean)
-  const bunLocks = files.filter((file) => basename(file) === 'bun.lock')
-  const osvLocks = osvLockfiles(path, files)
+  const files = (await gitOut(tools, path, ['ls-files', '-z'])).split('\0').filter((file) => file && !SPIKES.test(file))
+  const cut: string[] = []
+  const cutNotes: string[] = []
+  const within = (name: string, locks: string[], max: number): string[] => {
+    const rest = locks.slice(max)
+    if (rest.length) {
+      cut.push(`advisories:${name}`)
+      const more = rest.length > MAX_NAMED_CUT ? ` and ${rest.length - MAX_NAMED_CUT} more` : ''
+      cutNotes.push(
+        `${name}: ${rest.length} lockfile${rest.length === 1 ? '' : 's'} past the cut of ${max} not scanned: ${rest.slice(0, MAX_NAMED_CUT).join(', ')}${more}`,
+      )
+    }
+    return locks.slice(0, max)
+  }
+  const bunLocks = within(
+    'bun',
+    files.filter((file) => basename(file) === 'bun.lock'),
+    MAX_BUN_LOCKS,
+  )
+  const osvLocks = within('osv', osvLockfiles(path, files), MAX_OSV_LOCKS)
   if (!bunLocks.length && !osvLocks.length) return skipped('no supported lockfile is tracked')
 
   const parts: Array<{ name: string; part: Part }> = []
@@ -243,7 +264,10 @@ export async function advisoriesProbe(tools: Tools, path: string): Promise<Outco
   if (osvLocks.length) parts.push({ name: 'osv', part: await osvPart(tools, path, osvLocks) })
 
   const ran = parts.flatMap(({ name, part }) => (part.kind === 'ran' ? [{ name, advisories: part.advisories }] : []))
-  const notes = parts.flatMap(({ name, part }) => (part.kind === 'ran' ? [] : [`${name}: ${part.reason}`]))
+  const notes = [
+    ...parts.flatMap(({ name, part }) => (part.kind === 'ran' ? [] : [`${name}: ${part.reason}`])),
+    ...cutNotes,
+  ]
   const suffix = notes.length ? ` (${notes.join('; ')})` : ''
   const counted = parts.flatMap(({ part }) => (part.kind === 'ran' && part.note ? [part.note] : []))
   const extra = counted.length ? ` [${counted.join('; ')}]` : ''
@@ -286,7 +310,9 @@ export async function advisoriesProbe(tools: Tools, path: string): Promise<Outco
   })
   const checked = ran.map(({ name }) => name).join(' and ')
   // a part that failed or was skipped says nothing about its key: it is not green because the other part is
-  const unjudged = parts.flatMap(({ name, part }) => (part.kind === 'ran' ? [] : [`advisories:${name}`]))
+  const unjudged = [
+    ...new Set([...parts.flatMap(({ name, part }) => (part.kind === 'ran' ? [] : [`advisories:${name}`])), ...cut]),
+  ]
   const partly = parts.some(({ part }) => part.kind === 'failed') ? { partlyRun: true } : {}
   if (!findings.length)
     return { ...unjudging(clean(`no high or critical advisories (${checked})${suffix}${extra}`), unjudged), ...partly }

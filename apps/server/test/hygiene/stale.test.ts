@@ -174,6 +174,17 @@ describe('staleProbe', () => {
     ])
   })
 
+  test('a failed read of merged pull requests of a GitHub repo leaves stale:branches unjudged', async () => {
+    const { work, throwaway } = fixture()
+    branch(work, 'squash-three', 5)
+    git(throwaway, ['fetch', '-q', 'origin'])
+    git(throwaway, ['remote', 'set-url', 'origin', 'https://github.com/example/demo.git'])
+    const out = await staleProbe({ ...tools, gh: fakeGh('', 1) }, throwaway)
+    expect(out.unjudged).toEqual(['stale:branches'])
+    expect(out.detail).toContain('merged pull requests not read')
+    expect((await staleProbe({ ...tools, gh: fakeGh() }, throwaway)).unjudged).toBeUndefined()
+  })
+
   test('red: merged and untouched branches, merged first then oldest', async () => {
     const { work, throwaway } = fixture()
     branch(work, 'old-one', 90)

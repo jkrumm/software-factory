@@ -1,6 +1,8 @@
 title: "Hygiene probes say what they did not check"
 kind: bug
 prio: 10
+issue: 10826
+outcome: done
 facts:
   why: |-
     - An image from another registry, or a tag without a version, counts as a failed look-up. The dependency key then stays unjudged for good, and its open Issue cannot heal.

@@ -39,6 +39,9 @@ export const defaultTools = (git = 'git'): Tools => ({
 
 const GIT_TIMEOUT_MS = 60_000
 
+/** git's own words (under `LC_ALL=C`) for a push the branch moved under: the next pass reads the new tip. */
+export const BEHIND = /! \[rejected\].*\((?:non-fast-forward|fetch first)\)/
+
 /** A command that ran and did not succeed, or did not finish; `kind` is what the port reports. */
 export class ProcessFailed extends Error {
   constructor(

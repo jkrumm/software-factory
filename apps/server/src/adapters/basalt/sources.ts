@@ -262,7 +262,10 @@ export function createBasaltSources(options: {
       return inRepo<LibraryState>(options.repos, repo, async (dir) => {
         const ref = await branchOf(tools, dir)
         const tag = await newestTagOf(tools, dir, library, ref)
-        const past = tag ? (await gitOut(tools, dir, ['rev-list', '--count', `${tag}..${ref}`, '--'])).trim() : '0'
+        const path = releasePath(library)
+        const past = tag
+          ? (await gitOut(tools, dir, ['rev-list', '--count', `${tag}..${ref}`, '--', ...(path ? [path] : [])])).trim()
+          : '0'
         const fragments = await fragmentsOf(tools, dir, ref, library, tag)
         return { tag, commitsPast: Number(past) || 0, fragments, countsSinceTag: true }
       })

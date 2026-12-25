@@ -3,6 +3,7 @@ import {
   applyHolds,
   cooldownEnd,
   groupOf,
+  isCooling,
   planLines,
   planUpgrades,
   type UpgradeRow,
@@ -36,6 +37,17 @@ test('a version of exactly the cooldown is old enough; a younger one is held and
   const plan = planUpgrades([row('old', 'minor', 7), row('new', 'minor', 6), row('major-new', 'major', 13)], now)
   expect(plan.held.map((h) => h.row.name)).toEqual(['major-new', 'new'])
   expect(plan.batches.flatMap((b) => b.rows.map((r) => r.name))).toEqual(['old'])
+})
+
+test("the known release date decides what is held; without one the package manager's mark does", () => {
+  const old = { ...row('old', 'patch', 30), heldBack: true }
+  const undated = { ...row('undated', 'patch'), heldBack: true }
+  expect(isCooling(old, now)).toBe(false)
+  const plan = planUpgrades([old, undated], now)
+  expect(plan.batches.flatMap((batch) => batch.rows.map((item) => item.name))).toEqual(['old'])
+  expect(plan.held).toEqual([{ row: undated }])
+  const lines = planLines(plan, now)
+  expect(lines).toContain('  undated 1.0.0 -> 1.1.0 (patch): held back by the package manager, release date unknown')
 })
 
 test('batches: the rest first, then groups, then each major alone; a group of majors is one batch', () => {

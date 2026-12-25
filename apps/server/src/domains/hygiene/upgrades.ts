@@ -51,7 +51,7 @@ export interface Batch {
 
 export interface HeldRow {
   row: UpgradeRow
-  /** the first day the version is old enough; absent on a row with a `hold`, which no day opens */
+  /** the first day the version is old enough; absent on a row with a `hold`, which no day opens, and on one of unknown date */
   until?: Date
 }
 
@@ -69,9 +69,11 @@ export function cooldownEnd(row: UpgradeRow): Date | undefined {
   return row.releasedAt ? new Date(row.releasedAt.getTime() + cooldownDays(row) * DAY) : undefined
 }
 
-/** Still inside its cooldown, or held by the package manager's own. */
-export const isCooling = (row: UpgradeRow, now: Date): boolean =>
-  row.heldBack === true || (cooldownEnd(row)?.getTime() ?? 0) > now.getTime()
+/** Still inside its cooldown. The release date decides; without one, the package manager's own mark does. */
+export const isCooling = (row: UpgradeRow, now: Date): boolean => {
+  const until = cooldownEnd(row)
+  return until ? until.getTime() > now.getTime() : row.heldBack === true
+}
 
 /** Whether a version is of the line a hold names: `4` covers `4.2.1`, `4.0.0-rc.1` and `4-alpine`, never `40.0.0`. */
 function onLine(version: string, line: string): boolean {
@@ -135,7 +137,7 @@ export function planUpgrades(rows: UpgradeRow[], now: Date): UpgradePlan {
   for (const row of rows) {
     const until = cooldownEnd(row)
     if (row.hold !== undefined) held.push({ row })
-    else if (until && until.getTime() > now.getTime()) held.push({ row, until })
+    else if (isCooling(row, now)) held.push(until ? { row, until } : { row })
     else ready.push(row)
   }
   const groupBy = (list: UpgradeRow[], key: (name: string) => string): Map<string, UpgradeRow[]> => {
@@ -189,6 +191,8 @@ const pinNote = (row: UpgradeRow): string =>
 const rowText = (row: UpgradeRow): string =>
   `${stepText(row)}${row.at ? `, in ${row.at}` : ''}${row.floating ? `, a tag that moves: pin it exactly at ${row.latest}` : ''}${row.candidate ? ', the version basalt-server holds: take exactly it' : ''}${row.releasedAt ? `, released ${day(row.releasedAt)}` : ', release date unknown: check it before editing'}${pinNote(row)}`
 
+const UNDATED_HOLD = 'held back by the package manager, release date unknown'
+
 /** The plan as text lines, longest lists cut at `MAX_PLAN_ROWS` packages. */
 export function planLines(plan: UpgradePlan, now: Date): string[] {
   const lines = [`Upgrade plan as of ${day(now)} (cooldown ${COOLDOWN_DAYS} days, ${MAJOR_COOLDOWN_DAYS} for a major):`]
@@ -204,7 +208,7 @@ export function planLines(plan: UpgradePlan, now: Date): string[] {
     lines.push('Held back, do not upgrade yet:')
     for (const { row, until } of plan.held) {
       if (until) take(row, `  until ${day(until)} (${cooldownDays(row)}-day cooldown): `)
-      else take(row, '  ', `${stepText(row)}: ${row.hold}`)
+      else take(row, '  ', `${stepText(row)}: ${row.hold ?? UNDATED_HOLD}`)
     }
   }
   if (!plan.batches.length) lines.push('Batches: none, every outdated version is held or still inside its cooldown.')

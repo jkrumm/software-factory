@@ -459,6 +459,20 @@ describe('fixDeps', () => {
     expect(git(f.origin, ['rev-parse', 'master']).trim()).toBe(before)
   })
 
+  test('a push refused because the branch moved is deferred, not a failed script', async () => {
+    const f = fixture({ 'package.json': PKG, 'bun.lock': '{}\n', Makefile: MAKE_GREEN })
+    git(f.work, ['commit', '-q', '--allow-empty', '-m', 'someone else'])
+    git(f.work, ['push', '-q', 'origin', 'master'])
+    const [entry] = await fixDeps(withBun(), f.checkout, {
+      landing: 'push',
+      ciWorkflow: 'ci.yml',
+      released: released(30),
+      now: NOW,
+    })
+    expect(entry).toMatchObject({ outcome: 'deferred', detail: 'master moved: asked again at the next pass' })
+    expect(git(f.origin, ['log', '-1', '--format=%s', 'master']).trim()).toBe('someone else')
+  })
+
   test('with every version inside its cooldown nothing is bumped', async () => {
     const f = fixture({ 'package.json': PKG, 'bun.lock': '{}\n', Makefile: MAKE_GREEN })
     const before = git(f.origin, ['rev-parse', 'master']).trim()

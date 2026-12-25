@@ -2,15 +2,12 @@ import type { Checkout, FixEntry } from '../../../domains/hygiene/hygiene-model.
 import { PLAN_TIDY_KEY } from '../../../kernel/recurring-findings.ts'
 import { EXIT_TIMEOUT, withStderr } from '../../process.ts'
 import { originDefault } from '../checkout.ts'
-import { exec, gitOut, type Tools } from '../git.ts'
+import { BEHIND, exec, gitOut, type Tools } from '../git.ts'
 
 const TIDY_TIMEOUT_MS = 90_000
 const GIT_TIMEOUT_MS = 90_000
 const PLAN_DIR = 'docs/plan'
 const MESSAGE = 'chore(plan): move closed rows to done/'
-/** git's own words for a push the branch moved under: the next pass reads the new tip. */
-const BEHIND = /! \[rejected\].*\((?:non-fast-forward|fetch first)\)/
-
 const tailOf = (text: string): string[] =>
   text
     .split('\n')
