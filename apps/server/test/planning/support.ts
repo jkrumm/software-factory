@@ -201,6 +201,7 @@ export interface World {
     title?: string
     kind?: IssueEvent<'filed'>['payload']['kind']
     lane?: string
+    notBefore?: string
   }): Promise<IssueId>
   send(issue: IssueId, name: string, kind: EventKind, payload: object, actor?: Actor): Promise<string>
   /** file, settle and return the Issue */
@@ -209,6 +210,7 @@ export interface World {
     title?: string
     kind?: IssueEvent<'filed'>['payload']['kind']
     lane?: string
+    notBefore?: string
   }): Promise<IssueId>
 }
 
@@ -281,6 +283,7 @@ export async function startWorld(): Promise<World> {
               kind: input.kind ?? 'feature',
               origin: 'you',
               ...(input.lane ? { lane: input.lane } : {}),
+              ...(input.notBefore ? { notBefore: input.notBefore } : {}),
             },
             actor: 'factory',
           },

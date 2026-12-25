@@ -416,6 +416,7 @@ describe('the Console listener caller', () => {
     'DELETE /v1/accounts/:id/mode',
     'DELETE /v1/artifacts/:id/annotations/:annotationId',
     'DELETE /v1/queue/next/:issue',
+    'DELETE /v1/queue/places/:project',
     'PATCH /v1/artifacts/:id/annotations/:annotationId',
     'POST /signals/:id/dismiss',
     'POST /signals/:id/promote',
@@ -432,6 +433,8 @@ describe('the Console listener caller', () => {
     'POST /v1/errands/:id/turn-back',
     'POST /v1/queue/next',
     'POST /v1/since/visit',
+    'PUT /v1/queue/lend',
+    'PUT /v1/queue/places/:project',
   ]
 
   const send = (method: string, path: string, token: string) =>

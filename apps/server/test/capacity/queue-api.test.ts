@@ -5,6 +5,7 @@ import type { CapacityApi } from '../../src/api/capacity.ts'
 import { admissionPass } from '../../src/app/capacity-admit.ts'
 import { getQueueStates, setProjectPrio, setQueueState } from '../../src/app/capacity-queue.ts'
 import { queueNext } from '../../src/app/queue-next.ts'
+import { clearPlaces, setLending, setPlaces } from '../../src/app/queue-places.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { readProjectQueues } from '../../src/read/project-queue.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
@@ -38,6 +39,11 @@ beforeEach(async () => {
   } as unknown as CapacityApi
   app = createApp({
     queueNext: queueNext(world.deps),
+    queuePlaces: {
+      set: (request) => setPlaces(world.deps, request),
+      clear: (request) => clearPlaces(world.deps, request),
+      lend: (request) => setLending(world.deps, request),
+    },
     tokens: { owner: OWNER, orchestrator: ORCHESTRATOR },
     health: { read: () => Promise.reject(new Error('unused')) },
     capacity,
@@ -240,5 +246,36 @@ describe('the end of a drain', () => {
     expect(bare.body.notice).toContain('--until')
     expect((await put({ reason: 'x' })).body.notice).toBeNull()
     expect((await put({ until: '2026-12-20T00:00:00Z' })).body.notice).toBeNull()
+  })
+})
+
+describe('places and lending over HTTP', () => {
+  const send = async (method: 'PUT' | 'DELETE', path: string, body?: unknown, token = OWNER) => {
+    const response = await app.handle(
+      new Request(`http://localhost${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+    )
+    return { status: response.status, body: (await response.json()) as Record<string, unknown> }
+  }
+  const until = new Date(NOW.getTime() + 3_600_000).toISOString()
+
+  test('sets, clears and refuses an override without an end', async () => {
+    const bare = await send('PUT', '/v1/queue/places/app', { places: 3 })
+    expect(bare.status).toBe(422)
+    expect(bare.body.error).toContain('factory queue places 3 --project app --until ')
+    const set = await send('PUT', '/v1/queue/places/app', { places: 3, until }, ORCHESTRATOR)
+    expect(set.status).toBe(200)
+    expect(set.body.override).toMatchObject({ places: 3, until, by: 'orchestrator' })
+    const cleared = await send('DELETE', '/v1/queue/places/app')
+    expect(cleared.body).toMatchObject({ override: null, stored: true })
+  })
+
+  test('turns lending on and off, with who and why', async () => {
+    const on = await send('PUT', '/v1/queue/lend', { on: true, project: 'app', why: 'idle nights' })
+    expect(on.body).toMatchObject({ on: true, project: 'app', by: 'owner', why: 'idle nights' })
+    expect((await send('PUT', '/v1/queue/lend', { on: false })).body).toMatchObject({ on: false, project: null })
   })
 })

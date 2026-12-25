@@ -9,11 +9,15 @@ export interface Claim {
   urgent: boolean
   account: string | null
   takenAt: Date
+  /** taken on a place lent beyond `leads` (`queue lend`): it counts against no repo's places; absent: not lent */
+  lent?: boolean
 }
 
 export interface Claimant {
   issue: IssueId
   urgent: boolean
+  /** its claim is lent: `claimRoom` counts it nowhere */
+  lent?: boolean
   /** when the wait that gave the claim up ended (an owed lead); unknown sorts after every known time */
   since?: Date | null
 }
@@ -50,11 +54,14 @@ export function claimRoom(input: {
   candidate: Claimant
   /** `leads` is the repo's places count, below its file's `leads:` (`places.ts`): the refusal says so */
   counted?: boolean
+  /** `leads` is an override (`queue places`), with who set it and until when: the refusal says so */
+  override?: string
 }): Room {
   const { leads, candidate } = input
   const total = leads + 1
-  let ordinary = input.holders.filter((h) => !h.urgent).length
-  let all = input.holders.length
+  const counting = input.holders.filter((h) => !h.lent)
+  let ordinary = counting.filter((h) => !h.urgent).length
+  let all = counting.length
   const self = input.owed.find((o) => o.issue === candidate.issue)
   const ahead = input.owed
     .filter((o) => o.issue !== candidate.issue && (self === undefined || claimOrder(o, self) < 0))
@@ -67,9 +74,13 @@ export function claimRoom(input: {
       const list = held.map((id) => `Issue ${issueNumber(id)}`).join(', ')
       const owedList = ahead.length > 0 ? `; ${ahead.length} resumed lead(s) are served first` : ''
       const count = input.counted ? `; ${leads} is ${PLACES_MARK}, which follows its merge window` : ''
+      const of = `${all} of ${leads}${candidate.urgent ? '+1' : ''}`
+      const runs = input.override
+        ? `${of} places, ${input.override} (${list || 'none'})`
+        : `the repo runs ${of} leads (${list || 'none'})`
       return {
         granted: false,
-        message: `the repo runs ${all} of ${leads}${candidate.urgent ? '+1' : ''} leads (${list || 'none'})${owedList}${count}`,
+        message: `${runs}${owedList}${count}`,
         heldBy: held,
       }
     }

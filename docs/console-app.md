@@ -4,7 +4,7 @@ Part of [architecture.md](architecture.md). Paths not starting with `apps/`, `pa
 
 `apps/console` is the owner's window (NL1): Vite, React, shadcn on Base UI, Tailwind 4 with Basalt's tokens, TanStack
 Router, Query and Table, a PWA. The server's second loopback listener serves the build, published by
-the mini's dev door (`docs/operations.md` "The Console listener"). It is read-only apart from the nineteen
+the mini's dev door (`docs/operations.md` "The Console listener"). It is read-only apart from the twenty-two
 verbs and the toolbar's `/marks` (Perimeter) and can never spawn a session. The screens are those of `apps/console/src/lib/screens.ts` plus the
 pages an Issue, a project, an artifact and a collection each have; `/checkpoints/<id>`, the link of the owner's pages,
 lands on its item. `apps/console/README.md` describes each screen and `apps/console/DESIGN.md` is the design bar.

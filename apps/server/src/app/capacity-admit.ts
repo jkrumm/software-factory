@@ -43,6 +43,16 @@ import {
   WAKE_RETRY_MS,
 } from '../domains/capacity/claims.ts'
 import type { Places } from '../domains/capacity/places.ts'
+import {
+  LENT_MAX,
+  lendChangeKey,
+  lendingOn,
+  type LendStretch,
+  type LendSwitch,
+  overrideWords,
+  placesChangeKey,
+  type PlacesOverride,
+} from '../domains/capacity/places-override.ts'
 import { placesOf } from '../kernel/places.ts'
 import { planWaits, SAMPLE_EVERY_MS, SAMPLES_KEEP_MS, sampleRows, type SeenWait } from '../domains/capacity/waits.ts'
 import { type Edge, holds, type PendingEdge } from '../domains/planning/chain.ts'
@@ -153,6 +163,8 @@ export interface QueueEntry {
   readyWithoutEdges?: boolean
   /** the repo's places count keeps it out and its file's `leads:` would take it, whatever the host says (`places.ts`) */
   wantsPlace?: boolean
+  /** it is let in on a lent place, beyond its repo's `leads:` (`queue lend`) */
+  lent?: boolean
 }
 
 interface Snapshot {
@@ -187,6 +199,10 @@ interface Snapshot {
   next: NextEntry[]
   /** the stored places counts, by project (`places.ts`) */
   places: ReadonlyMap<string, Places>
+  /** the overrides of projects' places, ended ones among them until a pass sweeps them */
+  overrides: Map<string, PlacesOverride>
+  lending: ReadonlyMap<string, LendSwitch>
+  stretches: LendStretch[]
 }
 
 /** The minute samples a host reading looks back on. */
@@ -370,12 +386,30 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     planRanks: await planRanksOf(stores.planning, planEvents, later),
     pending: pendingByIssue(await stores.planning.pendingEdges(), await laterRowsOf(stores.planning, projects, later)),
     places: await stores.capacity.places(),
+    overrides: await stores.capacity.placeOverrides(),
+    lending: await stores.capacity.lendSwitches(),
+    stretches: await stores.capacity.lendStretches(),
     next: await stores.capacity.nextEntries(),
   }
 }
 
-/** What admission takes in the project: `leads:`, or its places count where that is lower. */
-function roomOf(snap: Snapshot, project: StoredProject): { leads: number; counted: boolean } {
+/** The project's override while it holds (`queue places`): the clock ends it. */
+const overrideOf = (snap: Snapshot, project: StoredProject): PlacesOverride | null => {
+  const override = snap.overrides.get(project.name)
+  return override && override.until > snap.now ? override : null
+}
+
+interface Room {
+  leads: number
+  counted: boolean
+  /** the override's words, when it is what `leads` comes from */
+  override?: string
+}
+
+/** What admission takes in the project: its override, else `leads:`, or its places count where that is lower. */
+function roomOf(snap: Snapshot, project: StoredProject): Room {
+  const override = overrideOf(snap, project)
+  if (override) return { leads: override.places, counted: false, override: overrideWords(override, snap.now) }
   const count = placesOf(project.project, snap.places.get(project.name))
   const counted = count !== null && count < project.project.leads
   return { leads: counted ? count : project.project.leads, counted }
@@ -423,6 +457,49 @@ function standingClaims(snap: Snapshot): Claim[] {
   return snap.claims.filter((claim) => {
     const row = rows.get(claim.issue)
     return row !== undefined && keepsClaim(row, claim)
+  })
+}
+
+/** An override past its end goes, and its change ends at that time; run under the capacity lock. */
+async function sweepOverrides(stores: PlanningStores, snap: Snapshot): Promise<void> {
+  for (const [project, override] of snap.overrides) {
+    if (override.until > snap.now) continue
+    await stores.changes.end(placesChangeKey(project, override), override.until, null)
+    await stores.capacity.dropPlaceOverride(project)
+    snap.overrides.delete(project)
+  }
+}
+
+/** A stretch of lending ends once its project holds no lent place any more; run after `sweepClaims`. */
+async function sweepStretches(stores: PlanningStores, snap: Snapshot): Promise<void> {
+  for (const stretch of snap.stretches) {
+    const repo = snap.projects.find((p) => p.name === stretch.project)?.repo
+    if (snap.claims.some((c) => c.lent && c.repo === repo)) continue
+    await stores.changes.end(lendChangeKey(stretch), snap.now, null)
+    await stores.capacity.endLendStretch(stretch.project)
+  }
+  snap.stretches = await stores.capacity.lendStretches()
+}
+
+/** Opens the project's stretch with its change, unless one is open. */
+async function openStretch(stores: PlanningStores, snap: Snapshot, project: string, issue: IssueId): Promise<void> {
+  if (snap.stretches.some((s) => s.project === project)) return
+  const stretch = { project, since: snap.now }
+  const set = snap.lending.get(project) ?? snap.lending.get('')
+  await stores.capacity.openLendStretch(stretch)
+  await stores.changes.insert({
+    key: lendChangeKey(stretch),
+    at: snap.now,
+    what: `queue lend: ${project} takes a lent place, from Issue ${issueNumber(issue)}`,
+    project,
+    issue,
+    ref: null,
+    by: set?.by ?? 'owner',
+    figure: '',
+    limit: null,
+    before: null,
+    source: 'queue lend',
+    kind: 'order',
   })
 }
 
@@ -554,12 +631,19 @@ function aheadWords(ranks: readonly number[]): string {
   return `${ranks.length} ${first} first (${parts.join(', ')})`
 }
 
+/** A look that may lend a place: what the pass let in already, and the Issues it may not take. */
+interface LendLook {
+  /** the projects the pass let an Issue in for */
+  letIn: ReadonlySet<string>
+  skip: ReadonlySet<IssueId>
+}
+
 /**
  * Every queued Issue in queue order with the reason it stays queued, or nothing when it may be admitted. Each Issue is
  * decided as if the ones before it were admitted (they take a claim and an account), so the reasons of the later ones
  * are the ones they would meet in turn. Pure: the snapshot and the host readings are passed in.
  */
-function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits): QueueEntry[] {
+function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits, lend?: LendLook): QueueEntry[] {
   const open: OpenIssue[] = snap.issues.map((i) => ({
     id: i.id,
     project: i.project,
@@ -607,8 +691,10 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
   const wokenLandings = wokenRows.filter((row) => row.lightLanding).length
   const landings = lightLandings(snap)
   const queuedLanding = (issue: OpenIssue): boolean => issue.state === 'queued' && landings.has(issue.id)
-  const roomFor = (issue: OpenIssue, project: StoredProject) =>
-    queuedLanding(issue) ? { leads: project.project.leads, counted: false } : roomOf(snap, project)
+  const roomFor = (issue: OpenIssue, project: StoredProject): Room =>
+    queuedLanding(issue) && !overrideOf(snap, project)
+      ? { leads: project.project.leads, counted: false }
+      : roomOf(snap, project)
   // The boot grace's gap: the newest admission of any lead, and each one this look admits in turn.
   let lastAdmittedAt: Date | null = snap.assignments.reduce<Date | null>(
     (newest, a) => (newest === null || a.assignedAt > newest ? a.assignedAt : newest),
@@ -652,7 +738,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       ...room,
       holders: buildingClaims(claims, snap.issues)
         .filter((s) => s.repo === project.repo)
-        .map((s) => ({ issue: s.issue, urgent: s.urgent })),
+        .map((s) => ({ issue: s.issue, urgent: s.urgent, lent: s.lent ?? false })),
       owed: owed.filter((o) => o.project === project.name).map((o) => claimantOf(o.id, o, o.since)),
       candidate: claimantOf(issue.id, issue),
       runsNoTests: project.name === DRILL_PROJECT,
@@ -732,7 +818,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       ? { ...reason, message: `${aheadWords(ahead)}; ${reason.message}` }
       : reason
 
-  return ordered.map((row): QueueEntry => {
+  const entries = ordered.map((row): QueueEntry => {
     const { issue } = row
     const base = {
       issue: issue.id,
@@ -774,6 +860,40 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     lastAdmittedAt = snap.now
     return { ...base, reason: null, account: verdict.account.account }
   })
+
+  /**
+   * Lending (`queue lend`), after the normal look: when it let nobody in, the first Issue held by its project's `leads:`
+   * alone takes a lent place, unless another project has something to start (let in, or held by the host alone). Never
+   * where the file says `leads: 1`, an override holds or the places count binds; the lanes and the host's rules stand.
+   */
+  const lendPlace = (look: LendLook): void => {
+    if (entries.some((e) => e.account !== null)) return
+    // an Issue the queue order itself holds (chain, date, gate, plan) is nothing to start: it is never a candidate here
+    const open = new Map(ordered.filter((row) => row.reason === null).map((row) => [row.issue.id, row.issue]))
+    const startable = new Set(look.letIn)
+    for (const entry of entries) {
+      const issue = open.get(entry.issue)
+      const project = entry.project === null ? undefined : projectByName.get(entry.project)
+      if (!issue || !project || !entry.reason) continue
+      if (verdictFor(issue, project, roomFor(issue, project), true).admit) startable.add(project.name)
+    }
+    for (const [at, entry] of entries.entries()) {
+      const issue = open.get(entry.issue)
+      const project = entry.project === null ? undefined : projectByName.get(entry.project)
+      if (!issue || !project || entry.reason?.kind !== 'claim' || look.skip.has(issue.id)) continue
+      if (project.project.leads <= 1 || !lendingOn(snap.lending, project.name)) continue
+      if (overrideOf(snap, project) || roomOf(snap, project).counted) continue
+      if ([...startable].some((name) => name !== project.name)) continue
+      if (claims.filter((c) => c.lent && c.repo === project.repo).length >= LENT_MAX) continue
+      const verdict = verdictFor(issue, project, { leads: roomFor(issue, project).leads + 1, counted: false })
+      if (!verdict.admit) continue
+      const { reason: _reason, reasons: _reasons, wantsPlace: _wants, ...held } = entry
+      entries[at] = { ...held, reason: null, account: verdict.account.account, lent: true }
+      return
+    }
+  }
+  if (lend) lendPlace(lend)
+  return entries
 }
 
 export interface Admitted {
@@ -790,7 +910,14 @@ export interface PassResult {
   notes: string[]
 }
 
-type Step = { admitted: Admitted | null; skipped: IssueId | null; queue: QueueEntry[] }
+type Step = {
+  admitted: Admitted | null
+  skipped: IssueId | null
+  queue: QueueEntry[]
+  /** of what was admitted: its project, and whether on a lent place */
+  project?: string
+  lent?: boolean
+}
 
 /**
  * Admits the first Issue in queue order that nothing keeps out, deciding everything again inside one transaction:
@@ -801,6 +928,7 @@ async function admitOne(
   deps: CapacityDeps,
   host: HostInputs,
   skip: ReadonlySet<IssueId>,
+  lend: LendLook | undefined,
 ): Promise<Result<Step, PortError>> {
   return deps.uow.run(async (stores) => {
     await stores.capacity.lock()
@@ -809,8 +937,10 @@ async function admitOne(
     if (!satisfied.ok) return satisfied
     const snap = await snapshotOf(stores, now)
     await sweepClaims(stores, snap)
+    await sweepStretches(stores, snap)
+    await sweepOverrides(stores, snap)
     await sweepNext(stores, snap)
-    const queue = evaluateQueue(snap, host, deps.limits)
+    const queue = evaluateQueue(snap, host, deps.limits, lend)
     const next = queue.find((entry) => entry.account !== null && entry.reason === null && !skip.has(entry.issue))
     if (!next || next.account === null) return ok<Step>({ admitted: null, skipped: null, queue })
 
@@ -832,7 +962,9 @@ async function admitOne(
       urgent: isUrgent({ kind: next.kind, loop: snap.issues.find((i) => i.id === next.issue)?.loop }),
       account: next.account,
       takenAt: now,
+      lent: next.lent ?? false,
     })
+    if (next.lent && next.project !== null) await openStretch(stores, snap, next.project, next.issue)
     await endNext(stores, next.issue, 'started', now)
     await stores.capacity.assign({
       issue: next.issue,
@@ -845,6 +977,8 @@ async function admitOne(
       admitted: { issue: next.issue, attempt, account: next.account, repo: next.repo },
       skipped: null,
       queue,
+      ...(next.project === null ? {} : { project: next.project }),
+      lent: next.lent ?? false,
     })
   })
 }
@@ -966,13 +1100,16 @@ export async function admissionPass(
   const admitted: Admitted[] = []
   const skip = new Set<IssueId>()
   let queue: QueueEntry[] = []
+  const letIn = new Set<string>()
+  // one lent place a look
+  let lentOne = false
   for (let i = 0; i < (options.limit ?? PASS_LIMIT); i++) {
     throwIfStopping()
     // The load is read again before every admission, not once for the pass: the doctors and the
     // admissions before this one all take time, and the 1-minute load moves by tens in a minute on a busy host (Issue 1742:
     // a lead admitted with the load over its ceiling on the samples either side).
     host = await withFreshLoad(deps, host)
-    const step = await admitOne(deps, host, skip)
+    const step = await admitOne(deps, host, skip, lentOne ? undefined : { letIn, skip })
     if (!step.ok) return step
     queue = step.value.queue
     if (step.value.skipped) skip.add(step.value.skipped)
@@ -981,6 +1118,8 @@ export async function admissionPass(
       break
     }
     admitted.push(step.value.admitted)
+    if (step.value.project) letIn.add(step.value.project)
+    lentOne ||= step.value.lent === true
   }
   await recordWaits(deps, queue, notes)
   await recordSample(deps, queue, notes)
@@ -997,7 +1136,8 @@ export async function queueView(
   host.notes.unshift(...notes)
   const viewed = await deps.uow.run(async (stores) => {
     const snap = await snapshotOf(stores, deps.clock.now())
-    return ok({ queue: evaluateQueue(snap, host, deps.limits), woken: wokenLeads(snap).length })
+    const queue = evaluateQueue(snap, host, deps.limits, { letIn: new Set(), skip: new Set() })
+    return ok({ queue, woken: wokenLeads(snap).length })
   })
   return viewed.ok ? ok({ ...viewed.value, notes: host.notes }) : viewed
 }
@@ -1093,7 +1233,7 @@ function resumeBlock(snap: Snapshot, row: Snapshot['issues'][number], project: S
     ...roomOf(snap, project),
     holders: buildingClaims(snap.claims, snap.issues)
       .filter((s) => s.repo === project.repo)
-      .map((s) => ({ issue: s.issue, urgent: s.urgent })),
+      .map((s) => ({ issue: s.issue, urgent: s.urgent, lent: s.lent ?? false })),
     owed,
     candidate: claimantOf(issue, row),
   })

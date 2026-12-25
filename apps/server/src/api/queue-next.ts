@@ -8,6 +8,7 @@ import type { PortError } from '../kernel/result.ts'
 import { callerOf, collabActorOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
+import { type QueuePlacesApi, queuePlacesRoutes } from './queue-places.ts'
 
 const failure = (status: number, error: string, code: string): Response =>
   Response.json(ErrorBody.parse({ error, code }), { status })
@@ -29,8 +30,11 @@ const reply = ({ entry, stored, notice }: NextWritten): Response =>
  * `factory queue next` over HTTP (the CLI's verb is its own, so the routes are hidden from the generator); unbound (the
  * OpenAPI document alone), they answer 503.
  */
-export const queueNextRoutes = (next: QueueNext | undefined) =>
+export const queueNextRoutes = (next: QueueNext | undefined, places?: QueuePlacesApi) =>
   new Elysia({ prefix: '/v1/queue' })
+    // mounted here and typed away: one more `.use` of the app's chain takes `App` past tsc's depth, and no typed client
+    // calls these hidden routes
+    .use(queuePlacesRoutes(places) as unknown as Elysia)
     .get(
       '/next',
       async () => {

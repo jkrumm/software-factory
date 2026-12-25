@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { admissionPass, queueView, resumeClaim } from '../../src/app/capacity-admit.ts'
 import { placesPass } from '../../src/app/capacity-places.ts'
+import { clearPlaces, setPlaces } from '../../src/app/queue-places.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { LEAD_PACE_WINDOW_MS } from '../../src/domains/capacity/admission.ts'
 import { PLACES_EVERY_MS, placesStep, pushStart, slowPush } from '../../src/domains/capacity/places.ts'
@@ -122,6 +123,88 @@ describe('the places of a pull-request project', () => {
     await hourly()
     expect(await count('app')).toBe(2)
     expect(await count('direct')).toBeNull()
+  })
+
+  describe('an override until a time', () => {
+    const place = (places: number, until: number | null, project = 'app') =>
+      setPlaces(world.deps, {
+        project,
+        places,
+        until: until === null ? null : new Date(world.clock.now().getTime() + until).toISOString(),
+        why: 'one night',
+        by: 'owner',
+      })
+    const refusalOf = async (issue: string) =>
+      value(await queueView(world.deps)).queue.find((e) => e.issue === issue)?.reason?.message
+    const orders = async () =>
+      (await world.db.sql`SELECT ended_at, verdict FROM factory.machine_changes WHERE kind = 'order' ORDER BY id`) as {
+        ended_at: Date | null
+        verdict: string | null
+      }[]
+    const HOUR = 3_600_000
+
+    test('up: it stands in place of the count and of leads, and the answer says what the line waited', async () => {
+      await merges(3, 4)
+      const app = []
+      for (let i = 0; i < 6; i++) app.push(await world.queued({ repo: 'app' }))
+      const set = value(await place(5, 12 * HOUR))
+      expect(set.notice).toBe(
+        'the merge window had held app at 2 places; 5 merge(s) of the last 24 hours waited 3 min in the median',
+      )
+      expect((await admit(8)).toSorted()).toEqual(app.slice(0, 5).toSorted())
+      expect(await refusalOf(app[5] as string)).toMatch(/5 of 5 places, until \d\d:\d\d by you/)
+    })
+
+    test('down: it holds to the second before its end, and the clock ends it and its change at the next look', async () => {
+      const [one, two] = [await world.queued({ repo: 'app' }), await world.queued({ repo: 'app' })]
+      value(await place(1, HOUR))
+      expect(await admit(1)).toEqual([one])
+      world.clock.set(new Date(world.clock.now().getTime() + HOUR - LEAD_PACE_WINDOW_MS - 2_000))
+      expect(value(await admissionPass(world.deps)).admitted).toEqual([])
+      expect((await orders())[0]?.ended_at).toBeNull()
+      world.clock.advance(2_000)
+      expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([two])
+      expect((await orders())[0]?.ended_at).not.toBeNull()
+      expect(await world.db.sql`SELECT * FROM factory.queue_places`).toHaveLength(0)
+    })
+
+    test('clear takes it back, and its change reads taken back', async () => {
+      for (let i = 0; i < 3; i++) await world.queued({ repo: 'app' })
+      value(await place(1, HOUR))
+      expect(await admit(2)).toHaveLength(1)
+      expect(value(await clearPlaces(world.deps, { project: 'app' })).stored).toBe(true)
+      expect(value(await clearPlaces(world.deps, { project: 'app' })).stored).toBe(false)
+      expect((await orders())[0]?.verdict).toBe('taken back')
+      expect(await admit(2)).toHaveLength(1)
+    })
+
+    test('no end, a past one or one beyond 14 days is refused with the command that works', async () => {
+      const refused = async (until: number | null) => {
+        const done = await place(4, until)
+        return done.ok ? 'stored' : done.error.detail
+      }
+      expect(await refused(null)).toMatch(
+        /^an override always has an end: factory queue places 4 --project app --until 2\d{3}-/,
+      )
+      expect(await refused(-1000)).toStartWith('until must be in the future: factory queue places 4')
+      expect(await refused(15 * 86_400_000)).toStartWith('until must be at most 14 days ahead')
+    })
+
+    test('it lifts no lane of the project', async () => {
+      world.source.add('lab', {
+        project: {
+          state: 'text' as const,
+          sha: 'sha-lab',
+          value: { apiVersion: 'factory/v2', name: 'lab', leads: 1, lanes: { apple: 1 } },
+        },
+      })
+      value(await syncProjects(world.deps, { fetch: false }))
+      const first = await world.queued({ repo: 'lab', lane: 'apple' })
+      const second = await world.queued({ repo: 'lab', lane: 'apple' })
+      value(await place(4, HOUR, 'lab'))
+      expect(await admit(2)).toEqual([first])
+      expect(await refusalOf(second)).toContain('apple')
+    })
   })
 
   test('five merges under one hold with a claim refusal add a place after an hour, up to leads', async () => {

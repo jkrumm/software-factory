@@ -48,6 +48,7 @@ export interface AdmissionInputs {
   leads: number
   /** `leads` is the places count: the claim refusal names it */
   counted?: boolean
+  override?: string
   holders: readonly Claimant[]
   owed: readonly Claimant[]
   candidate: Claimant
@@ -170,6 +171,7 @@ function judge(input: AdmissionInputs): { refusals: Refusal[]; pick: ReturnType<
     owed: input.owed,
     candidate: input.candidate,
     counted: input.counted,
+    override: input.override,
   })
   if (!room.granted) no('claim', `no claim free in the repo: ${room.message}`)
   const pick = pickAccount({

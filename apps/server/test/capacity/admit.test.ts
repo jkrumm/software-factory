@@ -11,6 +11,7 @@ import {
   resumeClaim,
 } from '../../src/app/capacity-admit.ts'
 import { projectStates } from '../../src/app/planning-views.ts'
+import { setLending } from '../../src/app/queue-places.ts'
 import { capacityForLeads } from '../../src/app/capacity-leads.ts'
 import { loopReads } from '../../src/read/loops.ts'
 import { queueMovedAt } from '../../src/read/queue.ts'
@@ -714,6 +715,95 @@ describe('admission', () => {
       [second, 'window'],
     ])
     expect(await state(1)).toBe('queued')
+  })
+})
+
+describe('lending a place while nobody else could start', () => {
+  const lend = async (on: boolean, project: string | null = null) =>
+    value(await setLending(world.deps, { project, on, why: null, by: 'owner' }))
+  const queued = async (repo: string, n: number) => {
+    const issues = []
+    for (let i = 0; i < n; i++) issues.push(await world.queued({ repo }))
+    return issues
+  }
+  /** One look a pace window: who it admits. */
+  const look = async () => {
+    const result = await pass()
+    nextStart()
+    return result.admitted.map((a) => a.issue)
+  }
+  const lentClaims = async () =>
+    ((await world.db.sql`SELECT issue_id FROM factory.capacity_claims WHERE lent`) as { issue_id: string }[]).map(
+      (r) => r.issue_id,
+    )
+  const stretches = async () =>
+    (await world.db.sql`
+      SELECT ended_at FROM factory.machine_changes WHERE source = 'queue lend' ORDER BY id`) as {
+      ended_at: Date | null
+    }[]
+
+  beforeEach(() => {
+    world.accounts.rows = [account('a'), account('b'), account('c')]
+  })
+
+  test('off by default: nobody is let in beyond leads', async () => {
+    const [one, two] = await queued('app', 4)
+    expect([...(await look()), ...(await look()), ...(await look())]).toEqual([one, two] as never)
+  })
+
+  test('on: one a look and two a project, a fix still finds its place, and the stretch ends with the last lent claim', async () => {
+    const app = await queued('app', 6)
+    await lend(true)
+    expect(await look()).toEqual(app.slice(0, 2))
+    expect(await look()).toEqual([app[2] as never])
+    expect(await look()).toEqual([app[3] as never])
+    expect(await look()).toEqual([])
+    expect(await lentClaims()).toEqual([app[2], app[3]].map(String).toSorted())
+  })
+
+  test('a fix beside two lent leads, and the stretch ends when they are gone', async () => {
+    await lend(true, 'app')
+    const app = await queued('app', 3)
+    expect(await look()).toEqual(app.slice(0, 2))
+    expect(await look()).toEqual([app[2] as never])
+    expect(await lentClaims()).toEqual([app[2] as string])
+    const fix = await world.queued({ repo: 'app', kind: 'incident' })
+    expect(await look()).toEqual([fix])
+    expect((await stretches()).map((s) => s.ended_at)).toEqual([null])
+    value(await releaseClaim(world.deps, app[2] as never))
+    await lend(false)
+    await look()
+    expect((await stretches())[0]?.ended_at).not.toBeNull()
+  })
+
+  test("another project's work ends further lending, and a running lead stays", async () => {
+    await lend(true)
+    const app = await queued('app', 3)
+    expect(await look()).toEqual(app.slice(0, 2))
+    expect(await look()).toEqual([app[2] as never])
+    const [more] = await queued('app', 1)
+    const [lab] = await queued('lab', 1)
+    expect(await look()).toEqual([lab as string] as never)
+    expect(await lentClaims()).toEqual([app[2] as string])
+    expect(more).toBeDefined()
+  })
+
+  test("another project's dated Issue is nothing to start, so it holds no lending back", async () => {
+    await lend(true)
+    const app = await queued('app', 3)
+    await world.queued({ repo: 'lab', notBefore: '2027-01-01T00:00:00Z' })
+    expect(await look()).toEqual(app.slice(0, 2))
+    expect(await look()).toEqual([app[2] as never])
+  })
+
+  test('never where the file says leads: 1, and never on a loaded host', async () => {
+    await lend(true)
+    const [solo] = await queued('solo', 2)
+    expect(await look()).toEqual([solo as never])
+    const [one, two] = await queued('app', 3)
+    expect(await look()).toEqual([one, two] as never)
+    world.host.loadValue = ok(75)
+    expect(await look()).toEqual([])
   })
 })
 

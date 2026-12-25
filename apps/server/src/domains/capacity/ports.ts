@@ -1,3 +1,4 @@
+import type { LendStretch, LendSwitch, PlacesOverride } from './places-override.ts'
 import type { MergeFigures, Places } from './places.ts'
 import type { AccountMode, AccountModeBody, AccountRow, AccountsView, StepPhases } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
@@ -74,6 +75,17 @@ export interface CapacityStore {
   /** a drain whose `until` has passed at `now` reads as `run`, its switch kept and `lapsed`; nothing is written */
   queueStates(now: Date): Promise<QueueStates>
   setQueueState(project: string | null, state: QueueState, set: Omit<QueueSwitch, 'lapsed'>): Promise<void>
+  /** every stored override of a project's places (`places-override.ts`), ended ones among them until a pass sweeps them */
+  placeOverrides(): Promise<Map<string, PlacesOverride>>
+  savePlaceOverride(project: string, override: PlacesOverride): Promise<void>
+  dropPlaceOverride(project: string): Promise<void>
+  /** the lending switches by project (`EVERY_PROJECT`: all) */
+  lendSwitches(): Promise<Map<string, LendSwitch>>
+  /** sets one scope's switch; `EVERY_PROJECT` also drops every project's own */
+  setLendSwitch(project: string, set: LendSwitch): Promise<void>
+  lendStretches(): Promise<LendStretch[]>
+  openLendStretch(stretch: LendStretch): Promise<void>
+  endLendStretch(project: string): Promise<void>
   /** sets the one quiet window, or clears it; `queueStates` reads it until it ends */
   setQuietWindow(window: QuietWindow | null): Promise<void>
   /** sets a project's priority, leaving its state as it is */

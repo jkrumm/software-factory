@@ -126,6 +126,8 @@ export const LANGUAGE = {
   kind: "What an Issue is: feature, bug, chore, docs, incident. Intake files an owner's or agent's request as feature; triage may refine it when it settles the Issue. A failing check of a project's default branch is an incident, never a bug",
   lane: 'A resource inside a repo (apple) that an Issue or plan row names; lanes: {apple: 1} in the repo\'s project.yaml caps how many leads of the lane run at once, within leads. An undeclared lane is unlimited (docs/project.md "Lanes")',
   lead: 'The session of a lead program that owns one attempt of one Issue: understand, build, review, ship, verify',
+  'lent place':
+    "A place beyond leads: given while no other project has something to start, only with factory queue lend on (off by default); it counts against no repo's places and its lead finishes",
   letter: 'The one daily text, built in code',
   'light seat':
     "The role table's light row, the cheap seat a lead starts on when the Issue is mechanical: every hygiene finding, kind docs, a monitor with no route, and while the delivery tripwire is met, triage's small with no gate, migration, security word or new surface, and any Issue with no gate, neither an incident nor large, whose facts pass the light checklist. The filer's seat always wins, and is moved up like a light lead's only when it says moveUp: true. A light lead that struggles is moved up: the next lead starts on the lead row (apps/server/src/domains/leads/light.ts)",
@@ -171,6 +173,8 @@ export const LANGUAGE = {
   pause:
     'The owner\'s verb for a started Issue that is to wait: the paused wait, which only his word (factory issue note <id> --wake) or the time he gave (factory issue pause <id> --reason "..." [--until <iso>]) ends. The steward, the Judge and the lead leave it alone; the lead hears it once. A stall or a timer is replaced by it; a dependency, a review of its pull request or a person\'s wait is not, and an Issue no lead has started cannot be paused. Shown as Paused, on you, and not as a need. The event is paused',
   place: 'One of the leads a repo may run at once: leads: in its project file, plus one for a fix; claim in code',
+  'places override':
+    "A product's places until a time the owner or the orchestrator names (factory queue places, at most 14 days), in place of its file's leads: and its places count, up or down; the clock ends it",
   plan: "A project's folder docs/plan/<plan>/: a plan.md (name, about, outcome) and a file a row; rows not yet filed are Planned (the format: docs/plan.md). A row may target another repo",
   'plan row':
     "One row of a project's plan: an Issue not yet filed, with its key, its facts and its edges. Shown as Planned while it waits to be filed",
