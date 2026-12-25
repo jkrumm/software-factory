@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { READ_API_VERSION } from '@software-factory/contract'
 import { FactoryError } from '../src/exit.ts'
 import { follow } from '../src/follow.ts'
@@ -14,6 +15,19 @@ interface Request {
 const requests: Request[] = []
 /** What the server does with the n-th connection: frames to send, then `close` or `hang` (stay open until the client leaves). */
 let plan: (connection: number, request: Request) => Response
+let connections = 0
+const recorded = JSON.parse(readFileSync(new URL('./fixtures/issue-show/shipped-5153.json', import.meta.url), 'utf8'))
+/** The recorded Issue the server answers at `/v1/issues/issue_7`: closed, unless a test sets it open. */
+const closedFixture = {
+  ...recorded,
+  // the recording predates the stored Decided and Idea lines of a ship
+  shipping: recorded.shipping.map((ship: object) => ({ decided: [], idea: [], ...ship })),
+  id: 7,
+  ref: 'issue_7',
+}
+const openFixture = { ...closedFixture, state: 'working', outcome: null, closedAt: null }
+let issueDetail: object = openFixture
+let issueAnswer: (() => Response) | null = null
 
 const change = (cursor: string, over: Record<string, unknown> = {}) =>
   `id: ${cursor}\nevent: issue\ndata: ${JSON.stringify({ kind: 'issue', issue: 7, ref: 'issue_7', subject: 'working', detail: { to: 'working' }, at: '2026-11-07T10:11:12.000Z', ...over })}\n\n`
@@ -53,7 +67,8 @@ beforeAll(() => {
         lastEventId: request.headers.get('last-event-id'),
       }
       requests.push(seen)
-      return plan(requests.length, seen)
+      if (url.pathname === '/v1/issues/issue_7') return issueAnswer ? issueAnswer() : Response.json(issueDetail)
+      return plan(++connections, seen)
     },
   })
 })
@@ -64,6 +79,9 @@ afterAll(async () => {
 
 function setup(env: Record<string, string> = {}) {
   requests.length = 0
+  connections = 0
+  issueDetail = openFixture
+  issueAnswer = null
   const out: string[] = []
   const io: Io = {
     env: { FACTORY_URL: server.url.href, FACTORY_TOKEN: 'owner-t', ...env },
@@ -94,7 +112,11 @@ describe('follow', () => {
       id: '5.1',
       data: { ref: 'issue_7', kind: 'issue' },
     })
-    expect(requests.map((r) => r.path)).toEqual(['/v1/stream?issue=issue_7', '/v1/stream?issue=issue_7&since=5.1'])
+    expect(requests.map((r) => r.path)).toEqual([
+      '/v1/stream?issue=issue_7',
+      '/v1/issues/issue_7',
+      '/v1/stream?issue=issue_7&since=5.1',
+    ])
     expect(requests[0]?.authorization).toBe('Bearer owner-t')
   })
 
@@ -156,7 +178,7 @@ describe('follow', () => {
     const { out, io } = setup()
     await follow({ ...input, issue: '7', untilClosed: true }, io, new AbortController().signal, FAST)
     expect(out).toHaveLength(2)
-    expect(requests).toHaveLength(3)
+    expect(requests).toHaveLength(4)
 
     plan = () => new Response('down', { status: 503 })
     const { io: fresh } = setup()
@@ -179,6 +201,79 @@ describe('follow', () => {
     const error = await follow(input, io, new AbortController().signal, FAST).catch((e: unknown) => e)
     expect(JSON.parse(out[0] ?? '')).toEqual({ event: 'future', id: '1.1', data: { x: 1 } })
     expect(error).toMatchObject({ kind: 'contract_mismatch' })
+  })
+  test('a closed Issue at the hello ends --until-closed at once, with its outcome', async () => {
+    const { out, io } = setup()
+    issueDetail = closedFixture
+    plan = () => stream([hello('6.1')], 'hang', new AbortController().signal)
+    await follow({ ...input, issue: 'issue_7', untilClosed: true }, io, new AbortController().signal, FAST)
+    expect(out).toHaveLength(2)
+    expect(JSON.parse(out[1] ?? '')).toMatchObject({
+      event: 'issue',
+      id: null,
+      data: { kind: 'issue', ref: 'issue_7', detail: { to: 'closed', outcome: 'done' } },
+    })
+    expect(requests.map((r) => r.path)).toEqual(['/v1/stream?issue=issue_7', '/v1/issues/issue_7'])
+  })
+
+  test('plain says the close of a closed Issue in one line, with its outcome', async () => {
+    const { out, io } = setup()
+    issueDetail = closedFixture
+    plan = () => stream([hello('6.1')], 'hang', new AbortController().signal)
+    await follow(
+      { ...input, issue: 'issue_7', untilClosed: true, format: 'plain' },
+      io,
+      new AbortController().signal,
+      FAST,
+    )
+    expect(out).toHaveLength(2)
+    expect(out[0]).toMatch(/\tfollowing from 6\.1\n$/)
+    expect(out[1]).toBe('15:33:23\tissue_7\tissue closed as done\n')
+  })
+
+  test('an Issue closed after the hello, before the read, ends it too: the read, not a frame, sees it', async () => {
+    const { out, io } = setup()
+    // open when the stream connects; closed by the time the hello has been sent, so no frame carries the close
+    plan = () => {
+      issueDetail = closedFixture
+      return stream([hello('6.1')], 'hang', new AbortController().signal)
+    }
+    issueDetail = openFixture
+    await follow({ ...input, issue: 'issue_7', untilClosed: true }, io, new AbortController().signal, FAST)
+    expect(out).toHaveLength(2)
+    expect(requests.map((r) => r.path)).toEqual(['/v1/stream?issue=issue_7', '/v1/issues/issue_7'])
+  })
+  test('a read of the Issue the server cannot answer is waited for: the stream resumes and reads again', async () => {
+    const { out, io } = setup()
+    let reads = 0
+    issueAnswer = () => {
+      reads += 1
+      return reads === 1
+        ? Response.json({ error: 'the server is busy', code: 'unavailable' }, { status: 503 })
+        : Response.json(closedFixture)
+    }
+    plan = () => stream([hello('6.1')], 'hang', new AbortController().signal)
+    await follow({ ...input, issue: 'issue_7', untilClosed: true }, io, new AbortController().signal, FAST)
+    expect(out).toHaveLength(3)
+    expect(requests.map((r) => r.path)).toEqual([
+      '/v1/stream?issue=issue_7',
+      '/v1/issues/issue_7',
+      '/v1/stream?issue=issue_7&since=6.1',
+      '/v1/issues/issue_7',
+    ])
+  })
+  test('a 4xx read of the Issue is a refusal and fails the follow: it is not waited for', async () => {
+    const { io } = setup()
+    issueAnswer = () => Response.json({ error: 'method not allowed', code: 'method' }, { status: 405 })
+    plan = () => stream([hello('6.1')], 'hang', new AbortController().signal)
+    const error = await follow(
+      { ...input, issue: 'issue_7', untilClosed: true },
+      io,
+      new AbortController().signal,
+      FAST,
+    ).catch((e: unknown) => e)
+    expect(error).toMatchObject({ kind: 'general', details: { status: 405 } })
+    expect(requests).toHaveLength(2)
   })
 })
 

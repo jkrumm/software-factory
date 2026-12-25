@@ -9,13 +9,16 @@ import { run } from '../src/run.ts'
 let dir: string
 let server: ReturnType<typeof Bun.serve>
 let rows: PlanRowView[] = []
+let answer: (() => Response) | null = null
 
 beforeAll(async () => {
   dir = await mkdtemp('/tmp/factory-cli-tidy-')
   server = Bun.serve({
     port: 0,
     fetch: () =>
-      Response.json({ project: 'repo-a', sha: null, error: null, warnings: [], pruned: 0, chunks: {}, rows }),
+      answer
+        ? answer()
+        : Response.json({ project: 'repo-a', sha: null, error: null, warnings: [], pruned: 0, chunks: {}, rows }),
   })
 })
 
@@ -126,5 +129,15 @@ describe('factory plan tidy', () => {
     const repo = await checkout([])
     expect((await cli(['plan', 'tidy', 'repo-b'], repo)).code).toBe(2)
     expect((await cli(['plan', 'tidy'], repo)).out).toBe('nothing moved\n')
+  })
+  test("the server's refusal of the plan read is printed with its message", async () => {
+    const repo = await checkout(['shipped'])
+    answer = () => Response.json({ error: 'no plan for repo-a', code: 'plan_missing' }, { status: 404 })
+    const tidied = await cli(['plan', 'tidy'], repo).finally(() => {
+      answer = null
+    })
+    expect(tidied.code).toBe(4)
+    expect(tidied.err).toContain('no plan for repo-a')
+    expect(existsSync(join(repo, 'docs', 'plan', 'demo', 'shipped.yaml'))).toBe(true)
   })
 })

@@ -1,6 +1,8 @@
 title: "factory follow ends for a closed Issue, and small CLI verbs name their error"
 kind: bug
 prio: 10
+issue: 10821
+outcome: done
 facts:
   why: |-
     factory follow <id> --until-closed never returns when the Issue is already closed: the stream starts at the current cursor and the close lies before it. An agent that waits with it waits for ever. plan tidy drops the server's error text.

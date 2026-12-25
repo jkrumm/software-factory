@@ -3,19 +3,17 @@ import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { sendPatient } from '@software-factory/client'
 import { ProjectPlanModel, type PlanRowView } from '@software-factory/contract'
 import { parseYamlText, PROJECT_NAME, YAML_OPTIONS } from '@software-factory/contract/plan'
 import { PlanDoneFile, PlanRowFile } from '@software-factory/contract/plan-folder'
 import { isMap, parseDocument } from 'yaml'
 import { repoNameOfCheckout } from './checkout.ts'
-import { authHint, credentialOf } from './credentials.ts'
-import { EXIT, FactoryError, kindForStatus, usage } from './exit.ts'
-import { DEFAULT_URL, type Io } from './operation.ts'
+import { EXIT, FactoryError, usage } from './exit.ts'
+import { OPERATIONS } from './generated/operations.ts'
+import { type Io, runOperation } from './operation.ts'
 import { render } from './output.ts'
 import { isDirectory } from './plan-folder-check.ts'
 import { repoOf } from './plan-new.ts'
-import { restartPatience } from './restart-wait.ts'
 
 const USAGE = 'factory plan tidy [project] [--format json|plain]'
 
@@ -36,29 +34,22 @@ async function projectOf(repo: string, named: string | undefined, io: Io): Promi
   return project
 }
 
+/** The project's plan rows as `plan show` reads them: the generated operation, so its credential, retries and errors are every read's. */
 async function planOf(project: string, io: Io): Promise<ProjectPlanModel> {
-  const base = io.env.FACTORY_URL || DEFAULT_URL
-  const credential = await credentialOf(io.env)
-  const path = `/v1/projects/${encodeURIComponent(project)}/plan`
-  const answer = await sendPatient(
-    { base, method: 'GET', path, token: credential.token },
-    restartPatience(io.env, (text) => io.err(text)),
+  const op = OPERATIONS.find((one) => one.operationId === 'plan.show')
+  if (!op) throw new Error('the generated operations have no plan.show')
+  let out = ''
+  await runOperation(
+    op,
+    { args: [project], flags: {}, order: [], format: 'json' },
+    {
+      ...io,
+      out: (text) => {
+        out += text
+      },
+    },
   )
-  if (!answer.reached)
-    throw new FactoryError('network', `server unreachable at ${base}: ${answer.reason}`, {
-      hint: 'is the server up? make verify checks the deployment',
-    })
-  if (answer.status !== 200)
-    throw new FactoryError(kindForStatus(answer.status), `${path} answered ${answer.status}`, {
-      ...(answer.status === 401 ? { hint: authHint(credential.failure) } : {}),
-      details: { status: answer.status },
-    })
-  const model = ProjectPlanModel.safeParse(answer.json)
-  if (!model.success)
-    throw new FactoryError('contract_mismatch', `${path} did not answer the shape this CLI expects`, {
-      hint: 'the server and the CLI are from different releases',
-    })
-  return model.data
+  return ProjectPlanModel.parse(JSON.parse(out))
 }
 
 /** The row file as its done file: the text as written, with `issue`, `outcome` and `closed` before `facts`. */
