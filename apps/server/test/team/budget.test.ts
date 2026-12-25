@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { SQL } from 'bun'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { packetReader } from '../../src/compose-packet.ts'
 import { teamShifts } from '../../src/app/team-shifts.ts'
@@ -32,19 +33,39 @@ afterAll(async () => {
   await db.stop()
 })
 
-/** One record of the usage side: what it cost, whose session it was and when. */
+/** A database handle of its own, so no test is answered with another's kept sum; `reads` counts its transactions. */
+function handle() {
+  const seen = { reads: 0 }
+  const sql = new Proxy(db.sql, {
+    get: (target, name) => {
+      if (name !== 'begin') return Reflect.get(target, name)
+      return (mode: string, work: (tx: SQL) => Promise<unknown>) => {
+        seen.reads++
+        return target.begin(mode, work)
+      }
+    },
+  })
+  return { sql, seen }
+}
+
+let sessions = 0
+
+/** One record of the usage side and its session: what it cost, whose it was and when. */
 async function spent(
   cost: number,
-  over: { at?: Date; raw?: string | null; role?: string | null; model?: string; billing?: string } = {},
+  over: { at?: Date; role?: string; recordRole?: string | null; model?: string; billing?: string } = {},
 ) {
-  const { at = local(8, 10), raw = 'team-queue-manager', role = 'member-queue-manager' } = over
-  await db.sql`INSERT INTO usage.records_unique (ts, cost_usd, model, billing, lane_detail)
-    VALUES (${at}, ${cost}, ${over.model ?? 'claude-sonnet-5-5'}, ${over.billing ?? 'max'}, ${{ raw, role }})`
+  const { at = local(8, 10), role = 'member-queue-manager', recordRole = role } = over
+  const session = ++sessions
+  await db.sql`INSERT INTO usage.sessions VALUES (${session}, ${{ role }}, ${at})`
+  await db.sql`INSERT INTO usage.records_unique (session_id, ts, cost_usd, model, billing, lane_detail)
+    VALUES (${session}, ${at}, ${cost}, ${over.model ?? 'claude-sonnet-5-5'}, ${over.billing ?? 'max'}, ${{ role: recordRole }})`
 }
 
 function world() {
   const store = memoryTeamStore()
   const clock = fixedClock(NOW)
+  const { sql } = handle()
   const uow: UnitOfWork<{ team: TeamStore }> = {
     run: async (work) => work({ team: store }),
     inTransaction: () => false,
@@ -55,7 +76,7 @@ function world() {
     wakesPerDay: 12,
     budget: {
       weeklyUsd: { [MEMBER]: BUDGET_USD },
-      spend: async (member, now) => (await readTeamSpend(db.sql, now))?.[member] ?? null,
+      spend: async (member, now) => (await readTeamSpend(sql, now))?.[member] ?? null,
     },
   })
   let sent = 0
@@ -65,13 +86,15 @@ function world() {
     return out.value
   }
   const written = () => store.rows.flatMap((row) => (row.kind.startsWith('budget_') ? [row.kind] : []))
-  return { store, clock, uow, wakes, wake, written }
+  /** The kept sum has run out. */
+  const later = () => clock.advance(5 * 60_000)
+  return { store, clock, uow, wakes, wake, written, later }
 }
 
 describe('an unreadable usage record', () => {
   test('parks nobody and prices nobody', async () => {
     const w = world()
-    expect(await readTeamSpend(db.sql, NOW)).toBeNull()
+    expect(await readTeamSpend(handle().sql, NOW)).toBeNull()
     expect(await w.wake()).toBe('queued')
     expect(w.written()).toEqual([])
   })
@@ -80,10 +103,11 @@ describe('an unreadable usage record', () => {
 describe('the weekly budget', () => {
   beforeAll(async () => {
     await db.sql`CREATE SCHEMA usage`
-    await db.sql`CREATE TABLE usage.records_unique (ts timestamptz, cost_usd numeric, model text, billing text, lane_detail jsonb)`
+    await db.sql`CREATE TABLE usage.sessions (id bigint PRIMARY KEY, lane_detail jsonb, last_ts timestamptz)`
+    await db.sql`CREATE TABLE usage.records_unique (session_id bigint, ts timestamptz, cost_usd numeric, model text, billing text, lane_detail jsonb)`
   })
   const fresh = async () => {
-    await db.sql`TRUNCATE usage.records_unique`
+    await db.sql`TRUNCATE usage.sessions, usage.records_unique`
     return world()
   }
 
@@ -107,6 +131,7 @@ describe('the weekly budget', () => {
     await spent(32.4)
     await w.wake()
     await spent(7.6)
+    w.later()
     expect(await w.wake()).toBe('refused')
     expect(w.written()).toEqual(['budget_warned', 'budget_parked'])
     expect(pausedBy(pauseState(w.store.rows, w.clock.now()), MEMBER)).toMatchObject({
@@ -190,32 +215,66 @@ describe('the weekly budget', () => {
     expect(await shifts.pass(MEMBER)).toMatchObject({ ok: true, value: { did: 'failed' } })
   })
 
-  test("a week's spend is the lane's and its subagents', without Fable, API credit, other lanes or last week", async () => {
-    await db.sql`TRUNCATE usage.records_unique`
+  test("a week's spend is that of the member's sessions, without Fable, API credit, other roles or last week", async () => {
+    await db.sql`TRUNCATE usage.sessions, usage.records_unique`
     await spent(1, { at: local(7, 0, 1) })
-    await spent(2, { at: local(9, 1), raw: null })
-    await spent(4, { at: local(9, 2), role: null })
+    // a subagent's own session, with only the role
+    await spent(2, { at: local(9, 1) })
+    // a record without a role counts through its session's
+    await spent(4, { at: local(9, 2), recordRole: null })
     await spent(8, { at: local(6, 23, 59) })
     await spent(16, { model: 'claude-fable-5-2' })
     await spent(32, { billing: 'api_credit' })
-    await spent(64, { raw: null, role: 'lead' })
-    await spent(0.5, { raw: 'team-basalt-maintainer', role: 'member-basalt-maintainer' })
-    expect(await readTeamSpend(db.sql, NOW)).toEqual({
+    await spent(64, { role: 'lead' })
+    await spent(0.5, { role: 'member-basalt-maintainer' })
+    expect(await readTeamSpend(handle().sql, NOW)).toEqual({
       'queue-manager': { week: 7, today: 6 },
       'basalt-maintainer': { week: 0.5, today: 0 },
     })
   })
 
   test("the Queue Manager's packet says what of the budget the week used", async () => {
-    await db.sql`TRUNCATE usage.records_unique`
+    await db.sql`TRUNCATE usage.sessions, usage.records_unique`
     await spent(12)
     const packet = await packetReader({
-      sql: db.sql,
+      sql: handle().sql,
       now: () => NOW,
       cap: 12,
       weeklyBudgetUsd: { [MEMBER]: BUDGET_USD },
     })({ member: MEMBER })
     expect(packet.ok && packet.value.text).toContain('budget used: 12.00 of 40 list dollars this week')
+  })
+
+  test('a sum is read once in 5 minutes, and again for a new day or week', async () => {
+    await db.sql`TRUNCATE usage.sessions, usage.records_unique`
+    const { sql, seen } = handle()
+    const at = (now: Date) => readTeamSpend(sql, now)
+    await spent(1)
+    for (let ask = 0; ask < 10; ask++) await at(new Date(NOW.getTime() + ask * 30_000))
+    expect(seen.reads).toBe(1)
+    await spent(2)
+    expect((await at(new Date(NOW.getTime() + 5 * 60_000 - 1)))?.[MEMBER].week).toBe(1)
+    expect((await at(new Date(NOW.getTime() + 5 * 60_000)))?.[MEMBER].week).toBe(3)
+    expect(seen.reads).toBe(2)
+    await at(local(9, 23, 59))
+    await at(local(10))
+    expect(seen.reads).toBe(4)
+    await at(local(13, 23, 59))
+    expect((await at(local(14)))?.[MEMBER].week).toBe(0)
+    expect(seen.reads).toBe(6)
+  })
+
+  test('two asks at once run one read, and after a failed one the next ask reads', async () => {
+    const { sql, seen } = handle()
+    await db.sql`ALTER TABLE usage.records_unique RENAME TO records_gone`
+    try {
+      expect(await Promise.all([readTeamSpend(sql, NOW), readTeamSpend(sql, NOW)])).toEqual([null, null])
+      expect(seen.reads).toBe(1)
+    } finally {
+      await db.sql`ALTER TABLE usage.records_gone RENAME TO records_unique`
+    }
+    expect(await readTeamSpend(sql, NOW)).not.toBeNull()
+    expect(seen.reads).toBe(2)
   })
 
   test('the week starts on Monday 00:00, a Sunday included', () => {

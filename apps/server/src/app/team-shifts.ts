@@ -56,7 +56,7 @@ const MAX_RESTARTS = 3
 const MEMBER_IDLE_MS = 20 * 60_000
 /** How long the core may hold a shift's line for the owner's draft in the tab (its `draft_wait` is 60 s), and its quiet pause. */
 const OWNER_DRAFT_HOLD_MS = 75_000
-/** How often a pass reads a member's spend again: the usage record is behind by more, and the read scans a week of it. */
+/** How often a pass reads a member's spend again: the usage record is behind by more. */
 const BUDGET_EVERY_MS = 5 * 60_000
 
 export interface TeamShiftDeps {

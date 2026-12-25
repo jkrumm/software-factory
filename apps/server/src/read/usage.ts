@@ -128,7 +128,7 @@ function figuresOf(
  * The figures of these Issues' sessions, or null when the usage schema cannot be read (not there, not granted, a statement
  * past `timeoutMs`): the caller then marks every figure partial. `points` also reads the window share, which is its own
  * bounded read, so a view that is slow or missing leaves only the points null. `listSince` sums only the list dollars
- * spent since then, counted as a lane's are (`loadLaneSpend`).
+ * spent since then, counted as a team member's are (`loadRoleSpend`).
  */
 export async function loadUsage(
   sql: SQL,
@@ -235,49 +235,48 @@ export async function loadUsage(
   return result
 }
 
-/** One session lane to price: its terminal's `USAGE_LANE` and its `FACTORY_ROLE`. */
-export interface LaneKey {
-  lane: string
-  role: string
-}
-
 /**
- * List dollars each lane spent since `weekFrom`, and of that since `dayFrom`, in the order asked; null when the usage
- * schema cannot be read. A lane's records carry the lane as `lane_detail.raw`, its subagents' only the role. Fable and
- * API credit are not counted: what is bounded is the subscription's work.
+ * List dollars each role's sessions spent since `weekFrom`, and of that since `dayFrom`, in the order asked; null when
+ * the usage schema cannot be read. The sessions are found by their role first, so the sum opens only their records, a
+ * subagent's own session included. Fable and API credit are not counted: what is bounded is the subscription's work.
  */
-export async function loadLaneSpend(
+export async function loadRoleSpend(
   sql: SQL,
-  input: { lanes: readonly LaneKey[]; weekFrom: Date; dayFrom: Date; timeoutMs?: number },
+  input: { roles: readonly string[]; weekFrom: Date; dayFrom: Date; timeoutMs?: number },
 ): Promise<{ today: number; week: number }[] | null> {
-  const lanes = input.lanes.map((l) => l.lane)
-  const roles = input.lanes.map((l) => l.role)
   try {
     return await boundedRead(sql, input.timeoutMs ?? USAGE_TIMEOUT_MS, async (tx) => {
-      const [row] = await tx`SELECT to_regclass('usage.records_unique') IS NOT NULL AS records`
-      if (!z.object({ records: z.boolean() }).parse(row).records) return null
-      const rows = z
-        .object({
-          raw: z.string().nullable(),
-          role: z.string().nullable(),
-          week: z.coerce.number(),
-          today: z.coerce.number(),
-        })
+      const [row] = await tx`
+        SELECT to_regclass('usage.sessions') IS NOT NULL AND to_regclass('usage.records_unique') IS NOT NULL AS records`
+      if (!Present.pick({ records: true }).parse(row).records) return null
+      const sessions = z
+        .object({ id: z.coerce.string(), role: z.string() })
         .array()
         .parse(
           await tx`
-            SELECT r.lane_detail->>'raw' AS raw, r.lane_detail->>'role' AS role,
-              coalesce(sum(r.cost_usd), 0)::float8 AS week,
-              coalesce(sum(r.cost_usd) FILTER (WHERE r.ts >= ${input.dayFrom}), 0)::float8 AS today
-            FROM usage.records_unique r
-            WHERE r.ts >= ${input.weekFrom}
-              AND (r.lane_detail->>'raw' = ANY(${tx.array(lanes, 'TEXT')}) OR r.lane_detail->>'role' = ANY(${tx.array(roles, 'TEXT')}))
-              AND ${listDollarsOnly(tx)}
-            GROUP BY 1, 2`,
+            SELECT s.id, s.lane_detail->>'role' AS role FROM usage.sessions s
+            WHERE s.lane_detail->>'role' = ANY(${tx.array([...input.roles], 'TEXT')}) AND s.last_ts >= ${input.weekFrom}`,
         )
-      return input.lanes.map(({ lane, role }) => {
-        const mine = rows.filter((r) => r.raw === lane || r.role === role)
-        return { today: mine.reduce((sum, r) => sum + r.today, 0), week: mine.reduce((sum, r) => sum + r.week, 0) }
+      const sums = z
+        .object({ session: z.coerce.string(), week: z.coerce.number(), today: z.coerce.number() })
+        .array()
+        .parse(
+          sessions.length === 0
+            ? []
+            : await tx`
+                SELECT r.session_id AS session, coalesce(sum(r.cost_usd), 0)::float8 AS week,
+                  coalesce(sum(r.cost_usd) FILTER (WHERE r.ts >= ${input.dayFrom}), 0)::float8 AS today
+                FROM usage.records_unique r
+                WHERE r.session_id = ANY(${tx.array(
+                  sessions.map((s) => s.id),
+                  'BIGINT',
+                )}) AND r.ts >= ${input.weekFrom} AND ${listDollarsOnly(tx)}
+                GROUP BY r.session_id`,
+        )
+      const roleOf = new Map(sessions.map((s) => [s.id, s.role]))
+      return input.roles.map((role) => {
+        const mine = sums.filter((sum) => roleOf.get(sum.session) === role)
+        return { today: mine.reduce((n, s) => n + s.today, 0), week: mine.reduce((n, s) => n + s.week, 0) }
       })
     })
   } catch {
