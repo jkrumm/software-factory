@@ -3,6 +3,8 @@ prio: 40
 seat: { role: lead, moveUp: true }
 needs:
   - sg-spans
+issue: 11501
+outcome: done
 facts:
   why: |-
     One change took 101 minutes; 23 of them need not have happened, and nobody could have told him. A red was known for 18 minutes before its agent heard of it. The same cause hit six ships of that day.
