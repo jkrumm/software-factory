@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { VERB_CALLERS, VERB_DOCS, verbIndex } from '@software-factory/contract'
@@ -8,6 +8,7 @@ import { claudeCode } from '../../src/adapters/programs/claude-code.ts'
 import { openCode } from '../../src/adapters/programs/opencode.ts'
 import { buildBrief } from '../../src/domains/leads/brief.ts'
 import type { LeadProgram, StartTerminal } from '../../src/domains/leads/ports.ts'
+import { THREAD_CHARTER, threadSeat } from '../../src/domains/threads/seat.ts'
 import { issueId } from '../../src/kernel/ids.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { readState, statePathOf, withState, type FakeTerminal } from '../../../../tests/scenarios/fakes/hc-state.ts'
@@ -324,6 +325,55 @@ describe('a lead program', () => {
     })
     expect(terminal.argv.slice(-4)).toEqual(['--append-system-prompt-file', charter, '--disallowedTools', 'Edit'])
     expect(terminal.argv).not.toContain('--settings')
+  })
+
+  test('the agent of a chat starts in a checkout with its charter and settings and nothing refused; a member does not', async () => {
+    const checkout = join(dir, 'checkout')
+    mkdirSync(join(checkout, '.git'), { recursive: true })
+    mkdirSync(join(dir, 'config', 'thread'), { recursive: true })
+    const charter = join(dir, THREAD_CHARTER)
+    writeFileSync(charter, '# Chat\n')
+    const chat = threadSeat({
+      thread: 7,
+      repos: ['argo', 'iris'],
+      checkout,
+      factory: dir,
+      dataDir: join(dir, 'data'),
+    })
+    const { member: seated, ...start } = chat
+    const started = await terminals().start({
+      ...input(chat.key),
+      ...start,
+      prompt: '',
+      member: { ...seated, token: '7.token' },
+    })
+    expect(started.ok).toBe(true)
+    const terminal = only('thread-7')
+    expect(terminal.cwd).toBe(checkout)
+    expect(terminal.argv).toEqual([
+      'claude',
+      '--dangerously-skip-permissions',
+      '--model',
+      'sonnet',
+      '--effort',
+      'high',
+      '--strict-mcp-config',
+      '--append-system-prompt-file',
+      charter,
+      '--settings',
+      '{"bashOutputMaxChars":128000}',
+    ])
+    expect(terminal.env).toMatchObject({
+      FACTORY_THREAD: '7',
+      FACTORY_THREAD_REPOS: 'argo,iris',
+      FACTORY_THREAD_DIR: join(dir, 'data', 'threads', '7'),
+      FACTORY_TOKEN: '7.token',
+      FACTORY_ROLE: 'thread',
+      USAGE_LANE: 'thread-7',
+    })
+
+    const refused = await terminals().start(input('team-in-checkout', { ...member(charter), cwd: checkout }))
+    expect(refused.ok ? 'started' : refused.error.detail).toContain('cannot start in the checkout')
   })
 })
 

@@ -6,6 +6,7 @@
     "implementer": { "tier": "sonnet", "effort": "low" },
     "verifier": { "tier": "haiku", "effort": "high" },
     "Explore": { "tier": "haiku", "effort": "high" },
+    "thread": { "tier": "opus", "effort": "medium" },
     "member-queue-manager": { "tier": "opus", "effort": "medium" },
     "member-basalt-maintainer": { "tier": "sonnet", "effort": "medium" },
     "open-light": { "tier": "open-light", "effort": "high", "program": "opencode" },

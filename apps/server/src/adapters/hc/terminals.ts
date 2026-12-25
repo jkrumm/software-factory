@@ -593,12 +593,12 @@ export class HcTerminals implements Terminals {
 
   /**
    * A member runs only where its refusals hold: on a program that puts the charter and the refused tools in its arguments,
-   * with the charter on disk, in a folder of no checkout (its shell may write where it starts). Anything else is no start,
-   * for good: a member without them would act outside its policy.
+   * with the charter on disk, in a folder of no checkout (its shell may write where it starts), except a session that says
+   * `inCheckout`. Anything else is no start, for good: a member without them would act outside its policy.
    */
   private async checkMember(program: LeadProgram, member: MemberSession, cwd: string): Promise<void> {
     const checkout = checkoutOf(real(cwd))
-    if (checkout) throw new Permanent(`a team member cannot start in the checkout ${checkout}`)
+    if (checkout && !member.inCheckout) throw new Permanent(`a team member cannot start in the checkout ${checkout}`)
     if (!program.members)
       throw new Permanent(`${program.id} cannot run a team member: it takes no charter or refused tools`)
     if (!(await Bun.file(member.charter).exists())) throw new Permanent(`no charter at ${member.charter}`)

@@ -30,6 +30,9 @@ const NEVER: Record<string, string> = {
   FACTORY_TEST_NPM_REGISTRY: 'scenarios only: a fake package registry for the release gates',
   FACTORY_URL: "the leads' terminals and the CLI read it; the server's own URL follows its port",
   FACTORY_SESSION: "the lead's terminal sets it",
+  FACTORY_THREAD: "a chat's terminal sets it",
+  FACTORY_THREAD_DIR: "a chat's terminal sets it",
+  FACTORY_THREAD_REPOS: "a chat's terminal sets it",
   FACTORY_SLOT_ACTIVE:
     "`factory slot run` sets it for its step; the host loop reads it in other processes' environment",
   FACTORY_ROLE: "the lead's terminal sets it",
