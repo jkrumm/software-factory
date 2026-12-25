@@ -9,6 +9,8 @@ import {
   NOT_BUILT,
   problemsOf,
   sectionOf,
+  THREAD_CHARTER_MAX,
+  threadProblemsOf,
   verbsOf,
 } from '../../../../scripts/charters.ts'
 
@@ -90,6 +92,21 @@ describe('scripts/charters.ts on fixtures', () => {
     const result = run('queue-manager', withLine('Refuses', '- `issue amend` — a refusal the row does not make.'))
     expect(result.code).toBe(1)
     expect(result.output).toContain('the policy row allows "issue amend"')
+  })
+})
+
+describe('config/thread/charter.md', () => {
+  const text = readFileSync(join(ROOT, 'config', 'thread', 'charter.md'), 'utf8')
+
+  test('every command it names is one the agent of a chat may call', () => {
+    expect(threadProblemsOf(text)).toEqual([])
+  })
+
+  test('a planted command the row refuses fails it, with or without the program name', () => {
+    for (const span of ['`factory queue set`', '`queue set`']) {
+      expect(threadProblemsOf(`${text}\n${span}\n`)).toEqual(['the policy row refuses "queue set" to thread'])
+    }
+    expect(threadProblemsOf(`${text}\n${'x'.repeat(THREAD_CHARTER_MAX)}\n`).join()).toContain('at most')
   })
 })
 

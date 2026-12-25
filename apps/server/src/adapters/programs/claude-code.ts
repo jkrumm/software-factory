@@ -58,6 +58,18 @@ const LEAD_SETTINGS = JSON.stringify({
   skillOverrides: Object.fromEntries(NAME_ONLY_SKILLS.map((skill) => [skill, 'name-only'])),
 })
 
+/** A team member's or a chat agent's own arguments: its charter, the tools it is refused, its settings. */
+const memberArgs = (member: {
+  charter: string
+  disallowedTools: readonly string[]
+  settings?: Readonly<Record<string, unknown>>
+}): string[] => [
+  '--append-system-prompt-file',
+  member.charter,
+  ...(member.disallowedTools.length > 0 ? ['--disallowedTools', ...member.disallowedTools] : []),
+  ...(member.settings ? ['--settings', JSON.stringify(member.settings)] : []),
+]
+
 const expand = (dir: string, home: string): string => dir.replace(/^~(?=\/|$)/, home)
 
 /** Each account's `.claude.json` (the default account's lies in the home, another's in its folder), the lead's marked. */
@@ -83,7 +95,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
    * The program and its arguments; the prompt is last, and an empty one is left out. `--strict-mcp-config` with no
    * `--mcp-config` keeps every repo's `.mcp.json` and agent-file MCP server out of the lead: it works in whatever repo its
    * Issue names. A lead lists the skills leads do not call by name only and runs without auto
-   * memory and in the default output style; a team member keeps every description, its memory and its style. A team member's charter is appended to the system prompt, so it survives every clear, and the tools it is
+   * memory and in the default output style; a team member keeps every description, its memory and its style. A charter is appended to the system prompt, so it survives every clear, and the tools a session is
    * refused are refused by Claude Code itself, not by its words.
    */
   const argv = (input: {
@@ -91,7 +103,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     effort: string
     prompt: string
     session?: string
-    member?: { charter: string; disallowedTools: readonly string[] }
+    member?: { charter: string; disallowedTools: readonly string[]; settings?: Readonly<Record<string, unknown>> }
   }): string[] => [
     bin,
     '--dangerously-skip-permissions',
@@ -100,9 +112,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     '--effort',
     input.effort,
     '--strict-mcp-config',
-    ...(input.member
-      ? ['--append-system-prompt-file', input.member.charter, '--disallowedTools', ...input.member.disallowedTools]
-      : ['--settings', LEAD_SETTINGS]),
+    ...(input.member ? memberArgs(input.member) : ['--settings', LEAD_SETTINGS]),
     ...(input.session ? ['--resume', input.session] : []),
     // `--disallowedTools` takes every word after it: the prompt is set off as an argument, never read as a tool's name
     ...(input.prompt ? (input.member ? ['--', input.prompt] : [input.prompt]) : []),

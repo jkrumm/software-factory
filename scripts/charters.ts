@@ -10,10 +10,13 @@
  *   qualifier (`issue note --wake`) and listed in NARROWED with the words of policy.ts that carry it;
  * - the word steward names no member (the plan steward loop and the steward loop keep it).
  * A verb of the `team` group with no operation yet is listed in NOT_BUILT; the entry fails once the operation exists.
- * Usage: `bun scripts/charters.ts [file ...]` (default: every `team/*.md`); exits 1 on a problem. Run by make check-quick.
+ *
+ * The charter of a chat's agent (`config/thread/charter.md`) has its own shape: at most 6 KB, and every `factory <noun> <verb>`
+ * it names in backticks is a command of the CLI that the policy row allows `thread`.
+ * Usage: `bun scripts/charters.ts [file ...]` (default: every `team/*.md` and the chat's); exits 1 on a problem. Run by make check-quick.
  */
 import { readdirSync, readFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { OPERATIONS } from '../apps/cli/src/generated/operations.ts'
 import { permits, ruleFor } from '../apps/server/src/api/policy.ts'
 import { MEMBER_NAMES, type MemberName } from '../apps/server/src/kernel/events.ts'
@@ -149,13 +152,44 @@ export function problemsOf(member: string, text: string): string[] {
   return problems
 }
 
+export const THREAD_CHARTER_MAX = 6 * 1024
+
+/** The problems of the charter of a chat's agent. */
+export function threadProblemsOf(text: string): string[] {
+  const problems: string[] = []
+  const size = Buffer.byteLength(text)
+  if (size > THREAD_CHARTER_MAX) problems.push(`${size} bytes, at most ${THREAD_CHARTER_MAX}`)
+  // a span is a command of this CLI when it says `factory` or names one bare (`queue set`)
+  const named = [...text.matchAll(/`(factory )?([a-z][a-z-]*) ([a-z][a-z-]*)/g)]
+    .map(([, prefix, noun, verb]) => ({ prefix, command: `${noun} ${verb}` }))
+    .filter(({ prefix, command }) => prefix || COMMANDS.has(command))
+    .map(({ command }) => command)
+  if (named.length === 0) problems.push('names no factory command')
+  for (const command of new Set(named)) {
+    const operation = COMMANDS.get(command)
+    if (!operation) {
+      problems.push(`"${command}" is no command of the CLI`)
+      continue
+    }
+    const rule = ruleFor(operation.method, operation.path.replace(/\{(\w+)\}/g, ':$1'))
+    if (!rule || !permits(rule, 'thread')) problems.push(`the policy row refuses "${command}" to thread`)
+  }
+  return problems
+}
+
+/** A chat's charter is told from a member's by its folder. */
+const isThreadCharter = (file: string): boolean => basename(dirname(file)) === 'thread'
+
 /** The charters under a directory, or the files named. */
 export function charterFiles(args: readonly string[]): string[] {
   if (args.length > 0) return [...args]
   const dir = join(ROOT, 'team')
-  return readdirSync(dir)
-    .filter((file) => file.endsWith('.md'))
-    .map((file) => join(dir, file))
+  return [
+    ...readdirSync(dir)
+      .filter((file) => file.endsWith('.md'))
+      .map((file) => join(dir, file)),
+    join(ROOT, 'config/thread/charter.md'),
+  ]
 }
 
 if (import.meta.main) {
@@ -163,7 +197,8 @@ if (import.meta.main) {
   let failed = false
   for (const file of files) {
     const member = basename(file, '.md')
-    for (const problem of problemsOf(member, readFileSync(file, 'utf8'))) {
+    const text = readFileSync(file, 'utf8')
+    for (const problem of isThreadCharter(file) ? threadProblemsOf(text) : problemsOf(member, text)) {
       console.error(`${file}: ${problem}`)
       failed = true
     }

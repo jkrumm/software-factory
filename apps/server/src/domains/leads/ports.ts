@@ -56,8 +56,12 @@ export interface StartTerminal {
 export interface MemberSession {
   /** the charter file (`team/<member>.md` of the factory's checkout), appended to the system prompt */
   charter: string
-  /** the tools the session may not use: a member reads and calls `factory`, it never edits a file */
+  /** the tools the session may not use (a member reads and calls `factory`, it never edits a file); empty: none is refused */
   disallowedTools: readonly string[]
+  /** the session's `--settings`, a layer over the user's own */
+  settings?: Readonly<Record<string, unknown>>
+  /** it starts in a checkout, which a team member is refused: the agent of a chat reads and works where the code is */
+  inCheckout?: true
   /** `FACTORY_TOKEN`: the member's derived token (`kernel/member-token.ts`) */
   token: string
   /** `USAGE_LANE`: how the usage record tells the member's sessions apart */
@@ -87,7 +91,7 @@ export interface LeadProgram {
     tier: Tier
     effort: Effort
     prompt: string
-    member?: Pick<MemberSession, 'charter' | 'disallowedTools'>
+    member?: Pick<MemberSession, 'charter' | 'disallowedTools' | 'settings'>
   }): string[]
   /** whether `start` puts a member's charter and refused tools in its arguments: a member never runs on a program that drops them */
   members?: boolean
