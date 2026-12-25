@@ -45,7 +45,8 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   verbs and can never start a session or cancel, reopen or file an Issue by its own words. It calls the API as `console`, its
   own token made at start: `policy.ts` names it on every `GET` under `/v1`, on `GET /capacity` (a view reads it) and on the write rows, which are its `WRITES`. `/marks` is the marks listener's
   to answer: a Send there may file one Issue per batch, through the marks path only. **A verb that starts work or changes an Issue goes
-  through the Issue, never onto that list;** the one-timestamp kind (the read marks and the visit mark) is what it holds. `docs/operations.md` "The Console listener".
+  through the Issue, never onto that list;** what stores one row of the owner's own and is taken back with one call (the read
+  and visit marks, `queue next`) may. `docs/operations.md` "The Console listener".
 - **Work repos hear the owner, and the lead of his Issue speaks for him** (NL18: no `project.yaml`, or `work: true`): outside text
   and machine sources are refused (the hygiene loop's finding of probes its file names under `hygiene.only` is the owner's, NL78); the read token never sees their words (`read/surface.ts`). Their text may go to agw (NL22).
 - **The door** (`apps/door`) holds only `FACTORY_DOOR_TOKEN`; the repo comes from `factory.door_routes`, never the payload.

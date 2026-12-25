@@ -32,6 +32,7 @@ import { projectVerb } from './project.ts'
 import { planMergeVerb } from './plan-merge.ts'
 import { planSplitVerb } from './plan-split.ts'
 import { planTidyVerb } from './plan-tidy.ts'
+import { queueNextVerb } from './queue-next.ts'
 import { retroVerb } from './retro.ts'
 import { extensionOf, type FlagValue, type Io, type Operation, runOperation } from './operation.ts'
 import { type Format, render } from './output.ts'
@@ -181,6 +182,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   [
     'mark doctor [--repo <name>] [--format json|plain]',
     'walk the marks path over HTTP with a probe mark, one line per step: session, annotation, submit, no-issue, reply, event, answers, holder (a live hold\'s terminal would hear a note); "<step>: ok <detail>", "<step>: FAIL <why>" or skipped; exit 0 when all eight are ok, 1 when one failed; --repo defaults to software-factory; run it on the factory\'s host',
+  ],
+  [
+    'queue next [<issue> --why <words> | --undo <issue>] [--format json|plain]',
+    'put a queued Issue, and what must close before it, ahead of every plan rank (after incidents and landings; a full repo, a date, a gate or the host still hold it); it ends when the Issue starts, closes or is held by a pause; --undo takes it back; no argument lists the entries, oldest first',
   ],
   ['hook <event>', 'the Claude Code hook (reads FACTORY_SESSION; never fails the session)'],
 ]
@@ -637,6 +642,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'away' && argv[1] === 'check') return await awayCheckVerb(argv.slice(2), io)
     if (argv[0] === 'artifact' && argv[1] === 'check') return await artifactCheckVerb(argv.slice(2), io)
     if (argv[0] === 'mark' && argv[1] === 'doctor') return await markDoctorVerb(argv.slice(2), io)
+    if (argv[0] === 'queue' && argv[1] === 'next') return await queueNextVerb(argv.slice(2), io)
     if (argv[0] === 'plan' && ['schema', 'new', 'put', 'promote', 'shelve', 'check', 'graph'].includes(argv[1] ?? ''))
       return await planVerb(argv.slice(1), io)
     if (argv[0] === 'plan' && argv[1] === 'split') return await planSplitVerb(argv.slice(2), io)

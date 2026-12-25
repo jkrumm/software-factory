@@ -1,4 +1,4 @@
-import { CHANGE_WORDS, ChangeValue, type ChangeView } from '@software-factory/contract'
+import { ACT_KINDS, CHANGE_WORDS, ChangeValue, type ChangeView } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { wordOfAct, wordOfFinding } from '../kernel/machine-change.ts'
@@ -21,6 +21,8 @@ const ActRow = z.object({
   verdict: z.enum(CHANGE_WORDS).nullable(),
   judged_at: z.date().nullable(),
   source: z.string().nullable(),
+  kind: z.enum(ACT_KINDS),
+  ended_at: z.date().nullable(),
 })
 
 const FindingRow = z.object({
@@ -73,7 +75,9 @@ export async function readMachineChanges(sql: SQL, options: { now: Date; days: n
       limit: row.limit_kind,
       before: row.before,
       after: row.after,
-      verdict: wordOfAct({ verdict: row.verdict, at: row.at }, options.now),
+      verdict: wordOfAct({ verdict: row.verdict, at: row.at, kind: row.kind }, options.now),
+      kind: row.kind,
+      endedAt: row.ended_at?.toISOString() ?? null,
       judgedAt: row.judged_at?.toISOString() ?? null,
       source: row.source,
     }))
@@ -95,6 +99,8 @@ export async function readMachineChanges(sql: SQL, options: { now: Date; days: n
       before: figureOf(row.figure, row.unit),
       after: figureOf(row.measured, row.unit),
       verdict: wordOfFinding(row.verdict),
+      kind: 'tuning',
+      endedAt: null,
       judgedAt: row.verdict === null ? null : (row.measured_at?.toISOString() ?? null),
       source: null,
     }))

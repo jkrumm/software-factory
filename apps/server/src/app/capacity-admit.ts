@@ -50,6 +50,8 @@ import type { CapacityFacts } from '../domains/improve/ports.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
 import { type ChainReason, isUrgent, type OpenIssue, orderQueue, type PendingWait } from '../domains/planning/queue.ts'
+import type { NextEntry } from '../domains/capacity/queue-next.ts'
+import { endNext, sweepNext } from './queue-next.ts'
 import { type PlanHold, planHolds, slateOf, UPKEEP_RANK } from '../domains/planning/slate.ts'
 import { projectOf, type StoredProject } from '../domains/planning/sync.ts'
 import { replay } from '../domains/work/machine.ts'
@@ -181,6 +183,8 @@ interface Snapshot {
   planRanks: ReadonlyMap<string, number>
   /** the holding pending edges of each Issue: a row file's wait on a target with no Issue yet */
   pending: ReadonlyMap<IssueId, PendingWait[]>
+  /** the open entries of `queue next`, oldest first */
+  next: NextEntry[]
   /** the stored places counts, by project (`places.ts`) */
   places: ReadonlyMap<string, Places>
 }
@@ -366,6 +370,7 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     planRanks: await planRanksOf(stores.planning, planEvents, later),
     pending: pendingByIssue(await stores.planning.pendingEdges(), await laterRowsOf(stores.planning, projects, later)),
     places: await stores.capacity.places(),
+    next: await stores.capacity.nextEntries(),
   }
 }
 
@@ -532,13 +537,19 @@ function wokenLeads(snap: Snapshot): Snapshot['issues'] {
 /** The refusals that say the same of every Issue: under one of them the queue's order decides who starts first. */
 const HOST_WIDE: ReadonlySet<QueueReasonKind> = new Set(['boot', 'load', 'memory', 'tests', 'aim'])
 
+/** The place of `queue next` among the ranks `aheadWords` counts: plan ranks start at 1. */
+const NEXT_AHEAD = 0
+
 /** "4 queued Issues go first (plan rank 1: 3, upkeep: 1)". */
 function aheadWords(ranks: readonly number[]): string {
   const counts = new Map<number, number>()
   for (const rank of ranks) counts.set(rank, (counts.get(rank) ?? 0) + 1)
   const parts = [...counts]
     .sort(([a], [b]) => a - b)
-    .map(([rank, n]) => `${rank === UPKEEP_RANK ? 'upkeep' : `plan rank ${rank}`}: ${n}`)
+    .map(([rank, n]) => {
+      if (rank === NEXT_AHEAD) return `queue next: ${n}`
+      return `${rank === UPKEEP_RANK ? 'upkeep' : `plan rank ${rank}`}: ${n}`
+    })
   const first = ranks.length === 1 ? 'queued Issue goes' : 'queued Issues go'
   return `${ranks.length} ${first} first (${parts.join(', ')})`
 }
@@ -575,6 +586,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     planRank: snap.planRanks,
     now: snap.now,
     paused: new Set([...snap.states.switches].flatMap(([name, set]) => (set.paused ? [name] : []))),
+    next: snap.next.map((entry) => entry.issue),
   })
   const claims = [...snap.claims]
   const taken = new Set(claims.map((s) => s.issue))
@@ -746,7 +758,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       const reason = placed(verdict.refusal)
       const rest = admissionRefusals(inputsFor(issue, project)).slice(1)
       const refused = { ...base, reason, reasons: [reason, ...rest], account: null }
-      if (HOST_WIDE.has(verdict.refusal.kind)) ahead.push(row.planRank)
+      if (HOST_WIDE.has(verdict.refusal.kind)) ahead.push(row.next === null ? row.planRank : NEXT_AHEAD)
       return wantsPlace(issue, project) ? { ...refused, wantsPlace: true } : refused
     }
     claims.push({
@@ -758,7 +770,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     })
     waitingLandings.delete(issue.id)
     loaded.add(verdict.account.account)
-    ahead.push(row.planRank)
+    ahead.push(row.next === null ? row.planRank : NEXT_AHEAD)
     lastAdmittedAt = snap.now
     return { ...base, reason: null, account: verdict.account.account }
   })
@@ -797,6 +809,7 @@ async function admitOne(
     if (!satisfied.ok) return satisfied
     const snap = await snapshotOf(stores, now)
     await sweepClaims(stores, snap)
+    await sweepNext(stores, snap)
     const queue = evaluateQueue(snap, host, deps.limits)
     const next = queue.find((entry) => entry.account !== null && entry.reason === null && !skip.has(entry.issue))
     if (!next || next.account === null) return ok<Step>({ admitted: null, skipped: null, queue })
@@ -820,6 +833,7 @@ async function admitOne(
       account: next.account,
       takenAt: now,
     })
+    await endNext(stores, next.issue, 'started', now)
     await stores.capacity.assign({
       issue: next.issue,
       attempt,

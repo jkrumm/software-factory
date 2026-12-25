@@ -383,7 +383,7 @@ these two tables yet, and no agent reads or answers a chat (`docs/plan/talk/`).
 The API stays loopback. The door is published on the tailnet by dotfiles-private's `tailscale serve` row, the Console
 by the mini's dev door on :443 (dotfiles' Caddyfile, NL26); the perimeter is the tailnet ACL by device tag (`tag:mac`,
 `tag:phone` and `tag:tablet` to `tag:devhost` on tcp:443; NL25). There is no per-request identity: anything that reaches
-the Console reads what the owner reads, plus the owner's seventeen write verbs and never a session start. A write that did
+the Console reads what the owner reads, plus the owner's nineteen write verbs (`queue next` and its undo among them) and never a session start. A write that did
 not come through that proxy from another device gets no token. The listener calls the API as itself (`console`, a token
 made at each start, on the `/v1` reads, `GET /capacity` for a view and those verbs only), never with the owner's, and the record says who acted
 (`docs/operations.md` "The Console listener"). The door holds only
@@ -416,7 +416,10 @@ the Capacity page shows beside their details. Each read has a test in `apps/serv
 The reads: `GET /v1/kpis` (`read/kpis.ts`), `/v1/seats` (`read/seats.ts`), `/v1/capacity-loop` (`read/capacity-loop.ts`), `/v1/retro` (`read/retro.ts`; the read
 token gets no transcript path and no words), `/v1/throughput` (`read/throughput.ts`), `/v1/sessions` and `/v1/projects` (`read/project-index.ts`).
 
-- **Queue order** (`orderQueue`, `domains/planning/queue.ts`): the fix of a stopped line and a handed-over landing (built, waits only to land, and owed the repo's place meanwhile), then candidates by effective plan rank
+- **Queue order** (`orderQueue`, `domains/planning/queue.ts`): the fix of a stopped line and a handed-over landing (built, waits only to land, and owed the repo's place meanwhile), then the Issues of
+  `factory queue next` (`factory.queue_next`: what the owner or an agent put first, with what must close before them, oldest
+  entry first; an entry ends when its Issue starts, closes or is held by a pause, or by `--undo`; each is a machine change of
+  kind `order`), then candidates by effective plan rank
   (`effectiveRanks`, `slate.ts`: the best of the plan's slate rank and of every open Issue that waits on it through `after`
   or `needs`; no ranked active plan is upkeep, after the second plan; a plan behind upkeep gives way to it for
   `YIELD_MS`, 3 h queued, then takes upkeep's rank, so age decides between them), `prio`, the project's priority (`factory queue

@@ -1,4 +1,5 @@
 import type { CapacityStore } from '../domains/capacity/ports.ts'
+import type { ChangeStore } from '../domains/improve/changes.ts'
 import type { EdgeKind } from '../domains/planning/chain.ts'
 import type { IssueReads, PlanningStore } from '../domains/planning/ports.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
@@ -13,6 +14,8 @@ export interface PlanningStores {
   capacity: CapacityStore
   /** read-only SQL on the work tables */
   reads: IssueReads
+  /** the acts on the machine: an entry of `queue next` is one */
+  changes: ChangeStore
 }
 
 export type PlanningUow = UnitOfWork<PlanningStores>

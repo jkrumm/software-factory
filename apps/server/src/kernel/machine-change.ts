@@ -1,4 +1,4 @@
-import type { ChangeValue, ChangeVerdict, ChangeWord } from '@software-factory/contract'
+import type { ActKind, ChangeValue, ChangeVerdict, ChangeWord } from '@software-factory/contract'
 
 /**
  * How a change to the machine reads, one rule for the write and the list: the acts written by hand
@@ -27,9 +27,13 @@ export function wordOfFinding(verdict: 'moved' | 'flat' | 'worse' | 'unmeasured'
   return verdict === 'worse' ? 'worse' : 'never measured'
 }
 
-/** An act written by hand: its stored word, else waiting until `UNJUDGED_DAYS` passed. A stored `waiting` stays. */
-export function wordOfAct(act: { verdict: ChangeWord | null; at: Date }, now: Date): ChangeWord {
+/**
+ * An act written by hand: its stored word, else waiting until `UNJUDGED_DAYS` passed. A stored `waiting` stays. An order
+ * has no figure to measure, so unjudged it stays waiting.
+ */
+export function wordOfAct(act: { verdict: ChangeWord | null; at: Date; kind?: ActKind }, now: Date): ChangeWord {
   if (act.verdict !== null) return act.verdict
+  if (act.kind === 'order') return 'waiting'
   return now.getTime() - act.at.getTime() < UNJUDGED_DAYS * DAY_MS ? 'waiting' : 'never measured'
 }
 

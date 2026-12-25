@@ -54,6 +54,7 @@ import { marksHandler } from './api/marks.ts'
 import { fileNewIssue, type NewIssueDeps } from './app/issue-new.ts'
 import { marksSend } from './app/marks-send.ts'
 import { machineChanges } from './app/machine-changes.ts'
+import { queueNext } from './app/queue-next.ts'
 import { limitHours } from './app/limit-hours.ts'
 import { threads } from './app/threads.ts'
 import { marksVerbs } from './app/marks-verbs.ts'
@@ -868,6 +869,7 @@ async function serve(booted: Booted): Promise<void> {
     marks: marksVerbs({ ...writes, hears: leads.hears }),
     threads: conversations,
     changes: machineChanges({ uow: writes.uow, sql, clock: writes.clock }),
+    queueNext: queueNext(writes),
     limits: limitHours({ uow: writes.uow, sql, clock: writes.clock }),
     team,
     issues: composeIssues({
@@ -993,7 +995,7 @@ async function serve(booted: Booted): Promise<void> {
   ])
 
   // The Console's listener: loopback too, published on the tailnet by the mini's dev door (dotfiles' Caddy); the perimeter is the
-  // tailnet ACL, there is no per-request identity. Bar `/marks`, which the marks handler answers, only reads and the owner's seventeen verbs (ten answers, two read marks, the visit mark, pin and unpin, an account's mode set and clear) (`WRITES` in console.ts) pass,
+  // tailnet ACL, there is no per-request identity. Bar `/marks`, which the marks handler answers, only reads and the owner's nineteen verbs (ten answers, two read marks, the visit mark, pin and unpin, an account's mode set and clear, `queue next` and its undo) (`WRITES` in console.ts) pass,
   // and it calls the API with its own token, never the owner's (`apiForward`: a write gets it only through that door). It starts whenever the Console is built. It binds before
   // the loops start, so a bad port or a taken one refuses the boot before any pass has run.
   // one handler for the marks listener and for the Console's `/marks`
