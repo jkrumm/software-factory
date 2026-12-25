@@ -508,11 +508,11 @@ describe('factory plan schema', () => {
     expect(JSON.parse((await cli(['plan', 'schema', '--format', 'json'])).out)).toEqual({ format: doc })
   })
 
-  test('issue schema names the plan file', async () => {
-    expect((await cli(['issue', 'schema'])).out).toContain('docs/plan.yaml')
-    expect((await cli(['issue', 'new', '--help', '--full'])).out).toContain('factory plan check docs/plan.yaml')
+  test('issue schema names the row files of a plan folder', async () => {
+    expect((await cli(['issue', 'schema'])).out).toContain('docs/plan/<plan>/<key>.yaml')
+    expect((await cli(['issue', 'new', '--help', '--full'])).out).toContain('factory plan check docs/plan`')
     expect(JSON.parse((await cli(['issue', 'schema', '--format', 'json'])).out).where.join('\n')).toContain(
-      'docs/plan.yaml',
+      'factory plan new',
     )
   })
 })

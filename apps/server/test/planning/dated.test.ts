@@ -190,7 +190,7 @@ describe("a lead's own timer", () => {
     expect(answer.status).toBe(200)
     const body = LeadVerbAnswer.parse(await answer.json())
     expect(body).toMatchObject({ result: 'applied', notice: DATED_WORK_NOTICE })
-    expect(body.notice).toContain('commit a plan row with not_before to docs/plan.yaml')
+    expect(body.notice).toContain('commit a plan row with not_before as docs/plan/<plan>/<key>.yaml')
     expect(await untilOf(issue)).toBe(ahead(24).toISOString())
   })
 

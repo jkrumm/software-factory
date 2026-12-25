@@ -763,15 +763,24 @@ describe('a stateful source: one episode per subject', () => {
     expect(await typed()).toBe(1)
   })
 
-  test('a recovery on a shipped Issue with another subject still down reaches the lead', async () => {
-    done(await intake.receive(down('kuma', 'api', 'e1')))
-    await start(...started)
-    done(await intake.receive(down('kuma', 'web', 'w1')))
-    await start(shipped)
-    const before = await typed()
-    done(await intake.receive(up('kuma', 'api', 'e2')))
-    expect(await typed()).toBe(before + 1)
-  })
+  for (const [state, events] of [
+    ['working', []],
+    ['watching', [shipped]],
+  ] as const) {
+    test(`a partial recovery on a ${state} Issue is one timeline event and typed into no lead`, async () => {
+      done(await intake.receive(down('kuma', 'api', 'e1')))
+      await start(...started)
+      done(await intake.receive(down('kuma', 'web', 'w1')))
+      await start(...events)
+      const before = await typed()
+      done(await intake.receive(up('kuma', 'api', 'e2')))
+      expect(await typed()).toBe(before)
+      const up2 = await db.sql`SELECT payload->>'text' AS text FROM factory.issue_events
+        WHERE kind = 'noted' AND payload->>'partial' = 'true'`
+      expect(up2).toHaveLength(1)
+      expect(up2[0]?.text).toContain('still down on this Issue')
+    })
+  }
 
   test('a down while the watch runs is a regression: the machine takes it back to the lead', async () => {
     done(await intake.receive(down('kuma', 'api', 'e1')))

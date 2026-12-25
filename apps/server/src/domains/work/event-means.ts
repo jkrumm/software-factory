@@ -16,7 +16,7 @@ export const EVENT_MEANS: Record<EventKind, string> = {
   seated:
     'The owner set the seat (tier and effort, or a role of the table, resolved now) the next lead starts on; taken while the Issue is `settling` or `queued`, refused once a lead has started, and a seat that asks to move up is refused once the Issue was moved up; it ends the strong row a move-up named',
   noted:
-    'An amend or a note reaches the lead; while it waits, when the wait ends. A note that every alert is up again (`recovered`) is recorded and typed to no watching lead, whose Watch reads the alerts',
+    'An amend or a note reaches the lead; while it waits, when the wait ends. A note that every alert is up again (`recovered`) is recorded and typed to no watching lead, whose Watch reads the alerts; one that only some are (`partial`) is typed to no working or watching lead',
   amended:
     'What the Issue was filed with changed (`issue amend`): the whole facts and the free text as they stand, each changed key with its new text, the reason and the filer; the earlier text stays in the log. A brief built afterwards quotes the latest only; a working or watching lead hears the changed keys as a note, a waiting one when the wait ends. The state does not move; one that changes nothing is ignored, a closed Issue refuses it. `steward` is the one key a caller inside the server writes (`amendStewardKey`), shown apart; a filer may only remove it',
   ask_refused:
