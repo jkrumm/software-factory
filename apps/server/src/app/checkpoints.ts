@@ -1609,6 +1609,8 @@ export interface ErrandWritten {
   open?: ErrandRecord[]
   /** a raise that joined nothing and named no thing with `--about` */
   unnamed?: boolean
+  /** a `--thing` of a kind the factory does not know: it is stored as given */
+  notice?: string
 }
 
 /** The first run of a new Errand's check that did not say "still needed". */
@@ -1770,7 +1772,8 @@ export async function raiseErrand(
   const raised = await countRefusal(deps, await raiseChecked(deps, input, admitted.value), null)
   if (!raised.ok || raised.value.result !== 'applied') return raised
   const { errand, check } = await firstCheck(deps, raised.value.errand, asked.run)
-  return ok({ ...raised.value, errand, ...(check ? { check } : {}) })
+  const notice = thingNotice(errand.thing)
+  return ok({ ...raised.value, errand, ...(check ? { check } : {}), ...(notice ? { notice } : {}) })
 }
 
 /** The raise as read, or why its shape refuses it, before anything runs or is stored. */

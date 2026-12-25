@@ -48,7 +48,6 @@ import {
   statusOf,
   type VerdictRecord,
 } from '../domains/checkpoints/ports.ts'
-import { thingNotice } from '../domains/errands/match.ts'
 import { idOf, issueNumber } from '../kernel/ids.ts'
 import type { PortError } from '../kernel/result.ts'
 import type { SessionFacts } from '../read/artifact-writers.ts'
@@ -233,11 +232,6 @@ const errandView = (e: ErrandWritten['errand']) => ({
         }
       : null,
 })
-
-const noticeOfThing = (thing: string | null) => {
-  const notice = thingNotice(thing)
-  return notice === null ? {} : { notice }
-}
 
 /** What a new Errand that joined nothing is told: the open ones of the same need, and what it did not say. */
 const joinedNothing = (written: { open?: ErrandWritten['errand'][]; unnamed?: boolean }) => ({
@@ -814,7 +808,7 @@ export const checkpointRoutes = (
             errand: errandView(result.value.errand),
             issue: result.value.issue,
             ...joinedNothing(result.value),
-            ...noticeOfThing(result.value.errand.thing),
+            ...(result.value.notice ? { notice: result.value.notice } : {}),
             ...(result.value.open?.length
               ? { join: `factory errand raise ${issueNumber(issueId)} <your flags> --join <errand>` }
               : {}),
