@@ -1,0 +1,32 @@
+title: "His chats stand in the rail under their products, and on the phone the bar holds Factory, Yours, the microphone, Chats and Find"
+kind: feature
+prio: 48
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-chat-list
+  - tk-talk-page
+  - ov-bui-shell
+facts:
+  why: |-
+    He switches 22 times a day, seven of eight times to another product, between 29 tabs. The rail has to replace that row: what came back, what works, one readable sentence each. Today it lists five screens of the factory and no chat.
+  what: |-
+    apps/console/src/components/shell.tsx, new apps/console/src/components/talk/chat-rail.tsx, apps/console/src/lib/nav.ts, apps/console/src/lib/screens.ts, apps/console/src/lib/shortcuts.ts, apps/console/src/queries/threads.ts, apps/console/test/screens.test.ts, tests/e2e/shell.e2e.ts, apps/console/DESIGN.md ("The frame"), apps/console/package.json (basalt-ui).
+    AppShell of basalt-ui/shell: `nav` is fixed at load, `blocks` (RailBlock, kind `custom`, `placement`, `collapsed`) takes what comes from data.
+    Drawing: the rail in every scene of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/02-the-limit.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - From the top, 240 to 280 px wide: the places as they stand (Factory, Yours, Documents; under their old names until ov-page-top, dk-yours-page and dk-lib-page are live), New chat (N), Find (Mod+K), then the chats as a custom RailBlock with `placement: 'nav'`, the one part that scrolls. The Factory card of ov-page-card has its own place at the top. This row waits for none of the four.
+    - A chat: a ring for steps built of all, a dot (blue: new for you, green: an agent works), title, and its sentence on a second line, at most two. An outage of a product marks the product once and never each chat.
+    - Only the chats with `shown`, in the order the read gives, under their product; behind the product the rest as a number ("Argo, 9 quiet"), which opens them in place. "Several products" is the last group. Rows do not move while the pointer is over the rail: a new order waits.
+    - A product's name opens its page: today /projects/<name>, later the overview's. A product with no chat has no row.
+    - Work and Factory stand folded under "Before" until their successors are two weeks old.
+    - Each row is a real link (new tab, copied address). Arrows and Enter move in it, Esc goes one step out.
+    - Phone: no rail. The bar has five places and no More (`mobileBar` of ov-bui-shell): Factory, Yours with its count, the microphone, Chats, Find. Chats is /chats with the same rows, 44 px high at least.
+    - The microphone hands over to Iris: look in the repo iris for an address or an intent that opens a recording and names a destination. There is one: a link with the chat he is in. There is none: the button opens New chat with the field focused, so the keyboard's dictation serves, and the lead writes one row for iris with `factory plan put`.
+    - The rows of one product are a part of their own, so the product's page can show them.
+  acceptance: |-
+    - `bun test apps/console/test/screens.test.ts apps/console/test/palette.test.ts --bail` and `make e2e E2E_FILES="shell keyboard talk phone-fit"`: 80 chats fit in one screen height at 1200; a chat at work, one with a question, one ended and unread; pinned; a row under the pointer stays while an answer arrives; reading clears the dot on a second open page; every old address still lands; the five places at 390, the handover with and without Iris, a cold link and Back.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with 80 seeded chats and with four, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    The rail is this plan's; card and Yours are filled by the plans overview and desk. This plan's.
+  not: |-
+    The Factory card and what opens first: plan overview. Yours and Documents: plan desk. The menu of a chat: tk-chat-menu. A recording in the page.

@@ -1,0 +1,34 @@
+title: "\"Do it yourself\" is a try: what cannot be done comes back with what was tried, and a command that lacks only his yes is run by its agent"
+prio: 59
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    Nine of his returns in 14 days said do it yourself. Today a second ask for the same need is refused, so an agent that tried and failed is stuck, and a question of his in a note gets no reply. And on 25 December a card asked him to approve `make verify` on the mini, a command every agent there may run.
+  what: |-
+    - apps/server/src/app/checkpoints.ts: closeErrand (turned_back, answered), declinedRefusal, answeredRefusal, similarNeed; domains/errands/triage.ts, refuseDeclined.
+    - apps/server/src/domains/work/event-means.ts (what a lead reads of errand_turned_back), adapters/postgres/errand-store.ts, api/checkpoints.ts, api/policy.ts.
+    - packages/contract/src/checkpoints.ts (ErrandView), verb-docs-lead.ts; a migration.
+    - apps/server/src/domains/team/queue-manager-wakes.ts.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - apps/server/src/domains/errands/need.ts: isApprovalCommand, needByRule, HIS_YES, miniPart; apps/server/src/domains/errands/errand.ts (426 to 440). Tests: apps/server/test/errands. One rule in two halves: what an agent can do comes to him only with the attempt.
+  change: |-
+    1. A turn-back reads for the lead: "He says: do it yourself. Try it with every right you have. If it cannot be done: `factory errand return <id> --tried "<what you ran and what it said>"`, and it goes back to him as the same matter."
+    2. `factory errand return <id> --tried "..."` or `--say "..."` on an Errand that ended turned_back or answered. Callers: the lead of an Issue that raised or joined it, its asker by the request's key, a member, the orchestrator, he himself.
+    3. It stores a new Errand with a column `returns` (the earlier id) and every field that one has (the row as it is, so fields of later rows come along); the caller may pass new ones. Only the lead's return on a working Issue makes the Issue wait (`errand_raised` is the lead's, domains/work/events.ts 339); any other return reaches him with no wait recorded. The rules for a declined, answered or repeated need do not apply.
+    4. ErrandView and `factory read needs` carry `exchange`: the chain's words, oldest first, at most six, each with who and when (his words, "I tried: ...").
+    5. From him any closed Errand can be returned, one a check closed too: "Still needed".
+    6. A request with no Issue has perhaps nobody left who hears. 30 minutes after he handed one back, unless it was returned or raised again, the Queue Manager is woken, key `handed-back:<id>`: it does the thing or files it.
+    7. An older release shows the return as an ordinary Errand; the migration says so.
+    8. At a raise or request whose command is for the mini, names no secret and is none of HIS_YES (a restart, a gate's release, a recursive delete, a service taken out), nothing is stored. The answer: "Nobody's yes is missing: run it yourself on the mini: <the part after the host>. If something stops you there, raise it again and put the command and what it said into `--tried`." With that attempt quoted it reaches him, and the card shows it. HIS_YES and his Approve for it stay as they are.
+    9. It is counted where refusals are (countRefusal), rule `run_it_yourself`. Open approvals of this kind are turned back with the same words by the next pass, once.
+  acceptance: |-
+    - `bun test apps/server/test/errands apps/server/test/checkpoints/checkpoints.test.ts apps/server/test/policy.test.ts --bail --parallel=4` passes, with cases: handed back, tried, returned; a question of his answered with `--say`; returned twice; another Issue's lead (refused by name); a work repo's Errand; an open Errand (nothing to return); he reopens one a check closed.
+    - `factory errand return --help` stays under 2 KB.
+    - The same run holds: a `make verify` addressed to the mini is answered so; the same with a quoted attempt reaches him; `rm -rf`, a planned restart and a deploy gate's release stay approvals; a secret word keeps it his. The ship note names the open approvals before and after.
+  decided: |-
+    - A new row that names the old one, since a closed Errand is a stored fact. This plan's.
+    - No limit on returns: the chain shows itself. This plan's.
+    - The words he reads are "I tried" and never "the factory does it from now on": it may not be able to. This plan's.
+    - What stays his is the list HIS_YES in the code, unchanged. This plan's reading of "autonomy maximum" (the owner, 2026-12-25).
+  not: |-
+    That his word holds for the next ask of this kind: dk-rule-ask. The page: dk-yours-matter. What a lead's shell itself refuses (its hooks).

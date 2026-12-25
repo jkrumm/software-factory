@@ -1,0 +1,32 @@
+title: "His comments on the prototype are taken into the drawing all new pages are built from"
+kind: docs
+prio: 67
+seat: { role: lead }
+gates:
+  - owner: Do the new pages get built as the prototype draws them?
+    answers:
+      - answer: as drawn, with my comments
+        does: his comments on the prototype go into the drawing rules first, and the pages of the chats, the Overview, Yours and the documents are built from them
+      - answer: wait
+        does: this row closes dropped, no page is built, and everything without a look goes on
+    default: as drawn, with my comments
+    by: '2027-06-30'
+facts:
+  why: |-
+    He judges with his eyes and has the prototype before him. The pages of the chats, the Overview, Yours and the documents follow his comments; everything without a look is built meanwhile. This row is the one edge between the two, for the plans talk, overview and desk alike.
+  what: |-
+    apps/console/DESIGN.md (new sections "The chat", "The Overview", "Yours", "Documents"). Read: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, ONE.md two folders up ("Frame", "Chats", "Documents", "Grammar", "Truth"), his comments on the published prototype (`factory artifact show <id> --format json`, found with `factory artifact list`).
+  change: |-
+    - Write the four sections into DESIGN.md, at most 100 lines together: the parts of each page at 1800 and at 390, what the rail shows and in which order, ring, dot and sentence, which colour means what, how an old and a missing figure look, what stands beside a talk and how it folds away.
+    - Each comment of his becomes one rule there; where it goes against the drawing, his comment wins and the line says so.
+    - A comment that changes what a row of talk, overview or desk builds: change that row's facts with `factory plan put` in the same sitting.
+    - Answer each comment at its place (`factory artifact annotation-reply`), with what was done.
+    - No picture of real data goes into the repo: it is public.
+  acceptance: |-
+    - Every comment of his has an answer and a line in DESIGN.md or a changed row; the ship lists them.
+    - `make docs-check` and `bun scripts/public-scan.ts` pass.
+  decided: |-
+    No page is built before he has seen the prototype: that was promised to him on 25 December, so silence builds nothing. The date is far off only because an owner gate needs one. The planning session reminds him once, on 28 December. This plan's.
+    One gate for all pages of three plans and not one a page. This plan's.
+  not: |-
+    Building a page.

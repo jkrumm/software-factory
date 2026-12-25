@@ -1,0 +1,30 @@
+title: "Read whether less reaches him, and whether he finds what he looks for"
+kind: chore
+prio: 4
+measures: "Errands that needed him (at least 8 of 10, before 25 of 64); asks where a document is (at most 1 in 14 days, before 6 in 3 weeks); his comments answered within a day (9 of 10)"
+needs:
+  - { row: dk-yours-sitting, days: 14 }
+  - { row: dk-undo-change, days: 14 }
+  - { row: dk-lib-find, days: 14 }
+  - { row: dk-doc-marks, days: 14 }
+facts:
+  why: |-
+    Before, over 14 days: 64 Errands reached him and 25 needed him; 17 asked again. Of 36 Decisions with a recommendation that can be undone, 22 waited for a default; 97 of 241 comments had no answer; six times in three weeks he asked an agent where a document is.
+  what: |-
+    - `factory errand list --all`, `factory decision list`, `factory read settled --days 14`, `factory read yours`, `factory read library`, `factory artifact list --all`.
+    - The prompt history of his own sessions on this host (read it, quote nothing from it into a public place).
+    - The classes of the first count: memos/p05.md and data/p05.json under ~/.local/state/lenses-factory-next-2026-12/deep.
+  change: |-
+    Over the 14 days before the reading:
+    1. Every Errand that reached him, in the five classes of the first count: needed him, asked again, could have been done, never should have come, settled already. One reader, from text, note and check.
+    2. How each ended: by itself, It is done, Do it yourself (and how many came back with a try), Not now, his words; the median minutes against the card's.
+    3. Decisions: how many went on at once, how many he changed, and whether a change cost a second Issue.
+    4. Documents: how often he asked an agent for one; how often search or the Library opened one; comments and the time to their answer; share of new ones with a plan.
+    5. Pages sent, and which of them stopped something.
+  acceptance: |-
+    - The row closes with `factory issue close --measured '<JSON array>'` with the three figures of `measures` and the pages a day (before, target, now, verdict).
+    - Each missed figure names its next lever and the file it would change, as a signal filed on this repo.
+  decided: |-
+    - Fourteen days after the last of the four builds it reads. This plan's.
+  not: |-
+    The chats' own reading and the Overview's: their plans.

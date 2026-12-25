@@ -1,0 +1,28 @@
+title: "\"Ask about it\" puts a figure, a list or a change into a message as a chip, and he can write from the Overview"
+kind: feature
+prio: 32
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-files-page
+  - ov-page-top
+facts:
+  why: |-
+    He asks about what he sees: why this line fell, what these seven wait for. In a tab he has to describe it in words. The chip says exactly what was on the screen and when it was read.
+  what: |-
+    New apps/console/src/components/talk/ask-about.tsx, new apps/console/src/lib/about.ts with apps/console/test/about.test.ts, apps/console/src/components/talk/conversation.tsx, packages/contract/src/threads.ts (the body of a message), a migration (thread_messages.about jsonb), apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/app/threads.ts (take), apps/server/test/threads.test.ts, apps/console/src/components/overview (ov-page-top), tests/e2e/talk.e2e.ts and overview.e2e.ts.
+    Drawing: scene 2 and scene 9, "Ask about it" of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/14-ask-about-the-machine-in-any-chat.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - A part `AskAbout` takes {label, value, read, args, at, address}: the words on the screen, the figure, the name of the read behind it with its arguments, the time of the reading, the address of the place. It stands beside a list a number opens, never instead of it.
+    - A click puts the chip on the box of the chat he is in or was in last, with a menu for another or a new one. Nothing is sent. Up to five chips.
+    - A message has `about`. take prints per chip the label, the value with its time, the address and the command that reads it now: `factory read <read> <args>`. The agent reads again and says when the value has changed since.
+    - In the talk the chip leads back to its place, with the chosen hour in the address.
+    - The writing box stands at the foot of the Overview's right column (`components/talk/box.tsx`): "For", several lines, a picture, a link; its draft stays, sending opens the chat.
+    - First uses here: the head and a product's row of the Overview, a step in the Plan tab, a result, a document's title. The pages of plan overview use the same part.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/console/test/about.test.ts --bail`: six chips refused with the number; an unknown read is stored and printed without a command; take prints value, time and command; a value of a work repo never leaves for the read token.
+    - `make e2e E2E_FILES="talk"`: a chip from a plan step lands in the box, a half-written text stays, a chip removed by keyboard, back to its place; a wish from the Overview with a picture, and its draft after a visit elsewhere.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with three chips in the box and in a message, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    The chip carries the reading and its command, no picture: the agent can check it. This plan's.
+  not: |-
+    Bringing a room beside a chat: plan overview. A button that writes a whole sentence: tk-ask-owner.

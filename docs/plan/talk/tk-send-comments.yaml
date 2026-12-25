@@ -1,0 +1,29 @@
+title: "A comment on a document is a message to the agent that owns it, which answers there and revises"
+kind: feature
+prio: 46
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-thread-rights
+after:
+  - sg-doc-session
+facts:
+  why: |-
+    He commented on the plan page five times on 25 December and then had to say in a tab that he did: annotateArtifact sends a note only for a Spec of an open Issue. A comment on any other Report reaches nobody.
+  what: |-
+    apps/server/src/app/checkpoints.ts (annotateArtifact, the edit and the delete below it, replyAnnotation, giveVerdict), apps/server/src/app/threads.ts, apps/server/src/adapters/postgres/thread-store.ts, packages/contract/src/threads.ts (THREAD_KINDS), config/thread/charter.md, apps/server/test/threads.test.ts, apps/server/test/checkpoints.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each named place again before you act; drop a point that no longer holds and say so.
+  change: |-
+    - A comment of his becomes one message, kind `comment`, id `annotation:<id>`, in the same transaction: his words, then as a block "from the page, not his words" title, artifact, revision, path and quoted passage.
+    - Which chat, one function (`chatOfDocument`, app/threads.ts) that the document's own page uses too: the one whose session wrote the document (the writer of sg-doc-session), else the one that holds its plan, else a new chat of its product named after the document. An artifact of an open Issue keeps today's way: its lead answers.
+    - The take hands out all open comments at once. The charter: read all of one document before you answer the first, revise once.
+    - Edited before the take: the message changes with it. After: a second message "He changed his comment". Deleted before the take: closed as withdrawn, nobody is woken.
+    - The agent answers with `factory artifact annotation-reply <artifact> <id> --disposition applied|deferred|declined --note "..."` and, where the text changes, `factory artifact revise`. The reply closes the message; its note is the answer.
+    - A verdict of his with a note is a message too, id `verdict:<artifact>:<revision>`.
+    - The state of a comment, sent, reading, answered, is served with the annotation, from the message's times.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/server/test/checkpoints --bail --parallel=4`: the chat by writer, by plan and a new one; one comment is one message, sent twice still one; a comment on an open Issue's Spec makes a note and no message; edit and delete before and after the take; a reply closes the message; chats off behaves as before; a comment by any caller but the Console is not his.
+    - Live, on a test Report of this repo: one comment, the answer and the revision; times in the ship note.
+  decided: |-
+    The answer stands at the comment; the chat keeps one line. No waiting time to collect: the take collects. This plan's.
+  not: |-
+    How comments look at their place: the desk plan's documents. Beside the chat: tk-side-docs.

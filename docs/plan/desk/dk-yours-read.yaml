@@ -1,0 +1,32 @@
+title: "One read says what is his, how many minutes it takes and what ends first"
+prio: 58
+seat: { role: lead, moveUp: true }
+needs:
+  - sg-five-fields
+after:
+  - sg-thing-id
+facts:
+  why: |-
+    "Often they where unecessary or could have been resolved without me. Also the expierence of understanding them or marking done or the presentation of them was really bad." Three cards asked for one battery, and no screen says how long his list takes.
+  what: |-
+    - apps/server/src/read/needs.ts (readNeeds, needsModel, attribute) and read/do-this.ts; packages/contract/src/read-models.ts (NeedItem, YOURS_KINDS, INTAKE_KINDS).
+    - The card of an Errand (sg-five-fields), its thing (sg-thing-id).
+    - New apps/server/src/read/yours.ts; apps/server/src/api/read-models.ts, api/policy.ts; packages/contract/src/verb-docs-lead.ts; apps/cli/src/plain-forms.ts; docs/language.md ("Yours", "matter").
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. `GET /v1/yours` (`factory read yours`), made from readNeeds, never from a second query. The policy row stands beside `GET /v1/errands` (SHARED), before `GET /v1/*`: the read token gets 403.
+    2. A matter is one item of YOURS_KINDS. Open Errands with the same need and thing are one matter that lists their ids. Fields: id, kind, act (what to do, verb first), product, minutes or null, group, place in words, whyYou, ifYouLeave, steps, doneMeans (the card's words), checks (which command can end it: `doneWhen`, `check` or none), endsAt with what happens then, holds, ids.
+    3. group is `here` (a Decision, review, gate, question of a document, a web page), `macbook` (need secret or place, or host macbook) or `hands` (iPhone, a device).
+    4. Order in a group: what ends first, then what holds most, then the oldest.
+    5. minutes: the Errand's own. A Decision or gate counts 1. A review or a document that asks counts its words over 220, at least 1. An Errand without minutes stays null and is counted in `unknown`.
+    6. head: count, minutes, unknown, next (the first end), and the finished sentence "Four things, about 8 minutes", with ", one without a time" where unknown is not 0. Every screen prints this sentence; none counts for itself.
+    7. asOf, and blindSince: the time of the last desk pass that worked when it is older than 30 minutes and an open matter has a check.
+    8. Intake stays out; `intake` is its number.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/yours.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts --bail` passes, with cases: three Errands about one accessory are one matter; two commands for one account are two; no minutes; an end in 20 minutes comes first; nothing open; a desk pass of an hour ago; the read token gets 403.
+    - After the deploy `factory read yours --format plain` stands in the ship note as counts per group, compared by hand with `factory read needs`.
+  decided: |-
+    - One read for the rail, the Overview, the page and the phone, so that no two places count differently. This plan's.
+    - Reading speed of 220 words a minute, and 1 minute for a Decision: estimates, so the sentence says "about". This plan's.
+  not: |-
+    Any page: dk-yours-page. "Not now": dk-back-later.

@@ -1,0 +1,29 @@
+title: "Every product stands under the clock on the same hours"
+prio: 59
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-page-top
+facts:
+  why: |-
+    "we need to really see how and where what happens". To learn what one product did last night he opens it, and there are thirty.
+  what: |-
+    - components/overview and queries/now.ts (ov-page-top); the products of GET /v1/now.
+    - basalt-ui: DataTable, MiniBars (`focus`), useChartFocus; the reference linked-parts of its charts skill.
+    - apps/console/src/components/factory/projects.tsx: the table of today. Drawing: scene 2 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/02a-slower.png. It decides the look, this row the content.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. A table under the clock, its bars on the clock's own columns: product, shipped per bucket, 24 h, at work, queued, lasts, and a last column for the product's `own` limit where it differs from the headline ("2 places, your rule", "merge line full").
+    2. All bars on one scale, said in the head. "Lasts" is drawn right of now as an outline up to 48 hours, then the figure alone.
+    3. Order: shipped in the window, highest first. At most sixteen rows; those with nothing at work and nothing shipped fold into "15 more, 106 shipped", which opens in place.
+    4. The last row is "Other work" when the read has one, so the columns add up to the head's figures.
+    5. Pointing at an hour in the clock or a row lights the same hour in both. A row is a link to the product (`/projects/<name>` until ov-product-page).
+    6. With four products or fewer each row shows its open plans below it, from GET /v1/plan-roadmap.
+    7. At 390: product, 24 h, at work, queued; the bars go.
+  acceptance: |-
+    - `bun test apps/console/test/now.test.ts --bail` and `make e2e E2E_FILES="overview phone-fit"` pass: 40 products, 4 products, a Sunday without a ship, the sum of the rows against the head.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - Sixteen rows and the order are this plan's; ONE design names the sixteen.
+  not: |-
+    A product's own page: ov-product-page. Sorting by hand.

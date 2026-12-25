@@ -1,0 +1,30 @@
+title: "One read lists every agent at work with its station and since when"
+prio: 51
+seat: { role: lead, moveUp: true }
+needs:
+  - sg-spans
+  - ov-now-read
+facts:
+  why: |-
+    "how much working": a number does not say who is stuck. The station of one change comes from sg-spans, one change a call; the page needs all of them at once, and thirty calls a poll would be the slowest read of the server.
+  what: |-
+    - sg-spans: apps/server/src/read/issue-spans.ts, `station` with its order (owner, merge window, merge line, slot, review, turn, state) and what it rests on.
+    - factory.capacity_slots, factory.merge_windows, hostMergeLine (apps/server/src/adapters/selfwatch/merge-line.ts), factory.quality_ships and quality_watches.
+    - read/now.ts (ov-now-read): at work and proving. apps/server/src/api/policy.ts.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. The rule of the station moves into a pure function both reads use; the sources are read once for all open changes.
+    2. GET /v1/at-work (`factory read at-work`, SHARED, before `GET /v1/*`): per change title, product, plan, station, since, `usualMinutes` of that station (median of the finished ones in seven days, from ten on, else null), what it rests on, start of the agent, seat, and `stuck` when it stands at its station longer than nine of ten finished ones did in the last seven days (from ten on, else null).
+    3. Stations in the words of the page: turn is Building; a running or awaited slot is Checking; review is Reviewing; merge line, merge window and "CI or merge, not known which" are Landing (the last says so); a deploy step that runs after the window (deploy lock held, read/deploy-window.ts) is Going live; everything else is not known.
+    4. Watches are a list of their own, `proving`; changes in state waiting another, `aside`, with the reason. A change in state working whose station is `owner` is Building: its agent is there and only asks.
+    5. The five stations and not known add up to at work of GET /v1/now; a test holds both to one query of the state.
+    6. The answer is kept 10 seconds; the live line is asked outside a transaction with its own timeout.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/at-work.test.ts apps/server/test/read-models/issue-spans.test.ts --bail` passes: each station, a line that does not answer, a watch, one that waits for him, stuck and not, the sum against now.
+    - After the deploy the ship note has the live answer's counts, its time over ten calls (median under 300 ms) and, for five agents, the station checked against their terminal.
+  decided: |-
+    - Nine of ten in seven days is this plan's mark for stuck.
+    - An unknown station is shown, never guessed.
+  not: |-
+    Any screen: ov-work-list. An agent's own sentence: plan talk writes it after sg-hook-trial, this read then carries it as an optional field.

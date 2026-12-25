@@ -1,0 +1,40 @@
+title: "After sleep the largest words say what came out, then which clock runs, and the chart shows what is coming"
+prio: 52
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-page-top
+after:
+  - ov-subs-offers
+facts:
+  why: |-
+    On 25 December at 08:30 one thing was urgent, a free reset that ended at 08:59, and no screen named it: he used it from memory 23 minutes before its end. After a night the question is not the limit but what happened and whether it is well.
+  what: |-
+    - apps/console/src/queries/needs.ts, useVisitMark: posted from the page Needs you only.
+    - factory.console_visit and apps/server/src/read/since.ts, storedSince: his last visit, moved only by his own mark. apps/server/src/app/visit.ts, registerVisit: once it is posted, the absence is gone from the store.
+    - GET /v1/now; open incidents and regressions (apps/server/src/read/production.ts).
+    - apps/server/src/read/headline.ts: a sentence built in code. Drawing: scene 1 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/01-morning.png. It decides the look, this row the content.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - For the dates: ov-subs-offers (free resets and offers with their ends), packages/contract/src/accounts.ts (the weekly reset), apps/server/src/read/runway.ts `later`, apps/server/src/read/github-budget.ts; ChartEvent of basalt-ui.
+  change: |-
+    1. A pure function headOf in read/now-head.ts gives the head one of these, first fit wins:
+       - away for two hours or more: "216 shipped, nothing broke" or "216 shipped, one is broken: <name>", with "since 23:10"
+       - else the limit with its proof and what the factory does about it
+       - nothing to do: "Nothing holds it back. It has no work."
+       - no reading: "Not known since 23:33".
+    2. Under an away sentence stands the next clock that runs out today and needs him, amber, with its button or address ("Your free reset ends in 29 minutes. Open claude.ai"). Without one, the limit stands there in small.
+    3. The away sentence stays until he opens another place or for 20 minutes, then the day's head comes. It never changes under a pointer.
+    4. "Broke" counts open incidents and regressions that began while he was away, those repaired meanwhile as "two broke and are repaired".
+    5. The visit mark is posted from the shell and no longer from single pages (Needs you, Yours), so any page counts as a visit; its rules stay (his touch in the last 120 seconds, once in 30 minutes). Its answer gains `awayFrom` and `awayMs` (the absence it ended); the page keeps them for the tab and passes `?since=` to GET /v1/now, which builds the away head from it, so a later poll does not lose it.
+    6. The same words come from `factory read now` and are free for the letter.
+    7. GET /v1/now gains `dates`, at most eight in the window plus as much again ahead: at, kind, words, needsHim, target. Kinds: a free reset ends (only while one is unused), an account's reset, an offer's end, GitHub's next hour (only while its reads are used up), the default of a gate of his, dated work of today. Every date comes from a stored fact.
+    8. The clock runs on right of now for a third of its window; each date is a thin rule with a word; two within half an hour share one. Amber only for one that needs him. A date that has passed goes. At 390 the next two as text under the clock.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/now-head.test.ts apps/server/test/read-models/now-dates.test.ts --bail` passes: each head, two hours less a minute, a fault repaired in the night, a clock that ended a minute ago, no visit stored; an unused and a used reset, GitHub with and without reads, nine dates, none.
+    - `make e2e E2E_FILES="overview phone-fit"` passes with the clock at 08:30.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - Two hours is the time his visit mark already uses for a return; twenty minutes is this plan's.
+    - The sentence is code, no model writes it.
+  not: |-
+    The week after an absence: ov-page-week. What is worth his eyes: dk-look-show. Reminding him by a push: dk-yours-sitting.

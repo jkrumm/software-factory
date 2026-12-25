@@ -1,0 +1,46 @@
+title: "\"Settled without you\" shows what was taken off his hands, with the proof and an Undo"
+prio: 42
+needs:
+  - dk-undo-change
+  - dk-yours-page
+  - ov-page-top
+after:
+  - ov-next-cure
+  - tk-thread-acts
+facts:
+  why: |-
+    Agents start, change and file without asking, and that is right. He is to trust what he no longer sees: one line with its proof, and one press to turn it, do that. Today it is nowhere to be seen. "Often they where unecessary or could have been resolved without me."
+  what: |-
+    - New apps/server/src/read/settled.ts and apps/server/test/read-models/settled.test.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts (`POST /v1/errands/:id/return` takes `console`), packages/contract/src/read-models.ts, packages/contract/src/verb-docs-lead.ts. Sources: factory.errands (closed_kind, closed_by, check_note, done_note), factory.decisions (settled_by, changed_to), readNeeds' `defaulted` (gates), factory.plan_events, factory.queue_next with `auto` (ov-next-cure), factory.machine_changes of kind `order` (ov-next-place), factory.thread_acts without a message (tk-thread-acts).
+    - New apps/console/src/components/yours/settled.tsx, new apps/console/src/queries/settled.ts, apps/console/src/routes/yours.tsx, apps/console/src/components/needs/defaulted.tsx (goes into it), apps/console/src/components/overview (ov-page-top), tests/e2e/yours.e2e.ts.
+    Drawing: scenes 1 and 10 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/sketch/p05/yours-1800.png (lower left). The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    The read
+    1. `GET /v1/settled?days=7` (`factory read settled`): entries, newest first, at most 100 and the number left out. Policy as for `GET /v1/errands`.
+    2. An entry: id, kind, product, plan, at, words, proof, by whom, back.
+    3. What counts: a matter that ended without his answer (its check, the Queue Manager, its lead); a Decision settled at once, by default, under his word or by the orchestrator; a gate's default; an ask an agent took back; a pause or an order of plans by an agent. What does not: choices noted on ships, repeats that were joined, an Issue filed.
+    4. Errands of one thing that ended together are one entry: "The bedroom button's battery reads 100 %. Three requests closed."
+    5. words are made in code from the record: what ended, and the check's or closer's own sentence as proof, cut at 200 characters. No sentence is invented; without a proof the entry says who closed it.
+    6. back: `change` with the other options (a Decision), `reopen` (an Errand, by a return in his name), `resume` with its command (a pause), or null once it was turned or its time is over.
+    7. From the machine: "The cure of the merge line is built next: <title>", proof: the limit and since when, back: `undo_next`, null once it has started; a stretch of lent places. From chats: acts of an agent that were its own idea (a plan landed or changed, work moved, cancelled, paused), acts of one chat in one minute are one line; back: Stop for a plan that builds, else a sentence into the chat. Each source is one function in a list.
+    On the page
+    8. On `/yours` below the groups: "Settled without you, since yesterday": six lines, newest first, "n more" unfolds the seven days. A line: the sentence, its time, and its way back at the right.
+    9. Undo at a Decision opens its other options in the row; a press sends the change, and the row reads "Changed to X. The agent takes the other way" or "Issue filed: X, not Y".
+    10. "Still needed" at a matter that closed itself brings it back to his list, with his words if he adds any.
+    11. A pause shows Copy with the command that lifts it.
+    12. Nothing here is new, unread or counted, and no badge comes from it.
+    13. `SettledBlock` in the slot of the Overview's right column (ov-page-top): four lines and "n more"; everything quiet is one line.
+    14. An empty week is one line: "Nothing was settled for you." A failed read keeps the last list with its time.
+    15. The list of defaults on the page Needs you leads here.
+  acceptance: |-
+    - `bun test --bail apps/server/test/read-models/settled.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts` passes: each kind that counts and each that does not, three Errands of one thing, a changed Decision has back null, a cure that started, an act of a chat on his message (never), 150 entries, the read token gets 403.
+    - After the deploy `factory read settled --days 7` in the ship note as a count per kind. Over 15 a day: name the kind that makes them.
+    - `make e2e E2E_FILES="yours overview needs-you"` passes: a default changed from the row, a matter reopened, both twice (once stored), an entry whose Issue closed meanwhile.
+    - `bun test apps/server/test/console.test.ts apps/server/test/policy.test.ts --bail` passes.
+    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+  decided: |-
+    - Derived from the record, no table of its own. This plan's.
+    - Choices on ships stay at their ship: dozens a day would hide the rest. This plan's.
+    - Undo stands on every line that has a way back; a line without one shows its time alone. This plan's.
+  not: |-
+    Acts of a chat in the chat itself: tk-plan-card. Choices noted on ships: at their ship, and tk-side-said beside a plan.

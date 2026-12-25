@@ -1,0 +1,32 @@
+title: "An answered comment knows its new place, and the 97 that nobody answered get an answer"
+prio: 45
+seat: { role: lead, moveUp: true }
+needs:
+  - sg-doc-plans
+facts:
+  why: |-
+    "I like the view and marking and comments". After a rewrite 140 of his 241 comments stood under "Unanchored": the words he marked were gone, and the answer pointed nowhere. 97 have no answer at all, some since November: a document says "comments open" for ever, and he learns that writing one is no use.
+  what: |-
+    - apps/server/src/domains/checkpoints/artifact.ts (anchorOf at 288, readDisposition), app/checkpoints.ts (replyAnnotation 1088, showArtifact 1327), adapters/postgres/checkpoint-store.ts, a migration.
+    - packages/contract/src/checkpoints.ts (AnnotationReplyBody, AnnotationView, SeenChange), verb-docs-lead.ts; domains/leads/note.ts:41 (how a lead is told to answer). Tests: apps/server/test/checkpoints.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - The old ones: `factory artifact list --all` (openComments), `factory artifact show <id>`, `factory artifact annotation-reply`; the plan of each document (sg-doc-plans).
+  change: |-
+    1. `factory artifact annotation-reply ... --now "<words of the new text>"`: the passage where his comment is answered, with the revision it stands in. Kept as quote, occurrence, prefix and suffix, as his own anchor is. Words that do not stand in the newest revision are taken with a notice naming the nearest heading.
+    2. Without `--now` on an applied answer the server looks by itself, in this order: his quote is still there; the same prefix and suffix stand around something new; the heading path of his comment still exists. It stores which of the three it was (`how`: stated, same, around, heading).
+    3. A comment is unanchored only when none of these holds. Then it stands at the document's top with his old words quoted.
+    4. AnnotationView gains `now` {quote, occurrence, prefix, suffix, path, how} for the revision shown, and `was` (his quote) where it differs.
+    5. A later revision tries the stored place first, then the same order.
+    6. A pass of the checkpoints loop does it once for the comments of old documents, newest revision only, 100 at a time.
+    Then, with the deploy live, by hand
+    7. List every comment of his without an answer that is older than seven days. For each read the text around it and what became of the thing, then one of three answers at the comment, one or two sentences in plain words: applied (it is so today: where to see it), deferred (which plan or Issue), declined (the plan is over or he decided otherwise since: say what). What still asks for something nobody planned is filed as a signal on its repo and named in the answer.
+    8. Never answer for him, never "noted". What the record cannot judge stays open on a list of at most ten in the closing note.
+  acceptance: |-
+    - `bun test --bail apps/server/test/checkpoints --parallel=4` passes, with cases: the passage unchanged, reworded, moved under another heading, cut; a picture's mark; `--now` that is not in the text; three revisions in a row; Markdown and HTML.
+    - After the backfill the ship note says how many of the unanchored comments found a place, by `how`, and 20 checked by hand: at most two wrong.
+    - `factory artifact list --all` shows no document with an open comment older than seven days, except those ten. The note counts applied, deferred, declined and filed, and quotes five.
+  decided: |-
+    - A place found by rule is marked as such, and the page says "about here" for a heading. This plan's.
+    - An answer is true today or it is not given; a batch text for all is none. This plan's.
+  not: |-
+    How it looks: dk-doc-marks. That a comment reaches the agent by itself: plan talk.

@@ -1,33 +1,35 @@
 title: "A page on which the owner writes to a product and reads its answers"
 kind: feature
-prio: 24
+prio: 61
 seat: { role: lead, moveUp: true }
 needs:
   - tk-record
   - tk-console-caller
-after: [tg-plan-state]
+  - tk-look-word
+  - tk-lib-composer
+  - tk-chat-store
 facts:
   why: |-
     Four rounds of the Console built pages on which he could finish nothing: each next step sent him back to a tab. Here he can write, and what he writes starts work.
   what: |-
-    New: apps/console/src/routes/talk.$product.tsx, apps/console/src/components/talk/conversation.tsx, apps/console/src/queries/threads.ts, tests/e2e/talk.e2e.ts, tests/e2e/seed-thread.ts. Changed: apps/console/src/lib/api.ts, apps/console/src/lib/policy.ts (BY_ROOT), apps/console/src/lib/palette.ts, apps/server/src/api/policy.ts, apps/server/src/api/threads.ts, AGENTS.md ("The Console listener"), docs/operations.md ("The Console listener"), docs/decisions.md.
-    Composer and Message of basalt-ui/ai 3.58.0 are installed (`./node_modules/.bin/basalt-ui docs Composer` in apps/console). Read apps/console/DESIGN.md first.
+    This is Issue 11397, started for one conversation a product at /talk/<product>. A chat belongs to one undertaking now (tk-chat-store); take from the branch what still fits.
+    New: apps/console/src/routes/chats.$id.tsx and chats.index.tsx, apps/console/src/components/talk/conversation.tsx, apps/console/src/queries/threads.ts, tests/e2e/talk.e2e.ts, tests/e2e/seed-thread.ts. Changed: apps/console/src/lib/api.ts, apps/console/src/lib/policy.ts, apps/server/src/api/policy.ts, apps/server/src/api/threads.ts, AGENTS.md and docs/operations.md ("The Console listener").
+    Drawing: scene 4 (first half) and any chat of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-something-new.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
-    - `/talk/<product>`, by its address and the palette ("Talk to Argo"). No place in the rail, no other screen changes.
-    - Bands: the shell header with the product's name; one line for each plan that is Building or Waiting, its `now` sentence, at most three and the rest counted, then the newest ship by title, linked to its Issue; the conversation; the composer. On a phone the same in one column.
-    - A message says sending, received, reading since, answered after. An answer stands under the message it names. Question and news each have a mark. Markdown, no HTML.
-    - Under a message stands what it led to (`led` of the read, tk-thread-acts), one line each with a link; what the agent did on its own stands under "Its own idea" at the time it did it. While the read has no such field, nothing stands there.
-    - held_why in words: draft ("Someone's unsent text stands in the agent's terminal. Your message goes in once it is sent or removed."), no account, stuck with its reason.
-    - The message shows at once under an id made here and is sent again with that id until stored, also after a reload. Unsent text stays per product on the device.
-    - The write row of tk-record names `console` as well, and the route stores the author `owner` for that caller, `host` for any other. Nothing asks who he is. Opened on the mini itself the page reads, and a send is 401: it says "Write from another device: on the mini itself the factory cannot tell you from a program." Add the row to the test's list of the Console's writes.
-    - AGENTS.md and docs/operations.md say today that the listener can never start a session or file an Issue. A message now does, through the agent. Write that there, with the residual: any node that is let onto the Console's door can order work as the owner, a program on the mini that forges the header too. One entry in docs/decisions.md with his words of 2026-12-25.
-    - The `thread` change refreshes the page, and it reads every 5 seconds as well: the stream can stand still behind another program's transaction (read/stream.ts:19-20).
+    - /chats/12: the talk in one column of at most 76 characters, title and product above, the box at the foot. /chats: the plain list of tk-chat-store and New chat: "For" (a product, guessed from where he came, or several products), the box, Send. It opens the new chat at once.
+    - A message says sending, received, reading since, answered. An answer stands under the message it names, questions and news each with a mark. Markdown, no HTML.
+    - After Send never an empty place: until the first words the line says what the record knows: "Starting an agent", "Reading your message", "Working for 40 s".
+    - held_why in words: an unsent text in its terminal; "Goes on at 17:30"; stuck with the reason and Try again.
+    - The message shows at once under an id made here and is sent again with that id until stored. The draft and the scroll belong to the chat and stay on the device.
+    - The write rows for a new chat and a message name `console` too; there the author is `owner`, for any other caller `host`. Opened on the mini itself a send is 401: "Write from another device: on the mini the factory cannot tell you from a program." AGENTS.md and docs/operations.md say that a message starts a session, and whose devices can.
+    - The `thread` change refreshes the page, and it reads every 5 seconds as well.
+    - Its version of basalt-ui must carry tk-lib-composer: raise it here if the bump has not landed.
   acceptance: |-
-    - `make e2e E2E_FILES="talk phone-fit"`: write, received, reading, answered; the server gone for 10 seconds during Send stores one message; a reload keeps unsent text; 9,000 characters; the draft line; two acts under a message and one of its own.
-    - `bun test apps/server/test/threads.test.ts apps/server/test/console.test.ts`: brought in from a tailnet address the author is `owner`; with the mini's own address, or none, and no token it is 401; with the owner's token on the API it is `host`.
-    - A shot round (basalt-design skill) at 1800x1200 and 390, dark and light, over a seeded day of 30 messages: no P1 open. The four pictures are on the pull request.
+    - `make e2e E2E_FILES="talk phone-fit"`: a new chat, received, reading, answered; the server gone for 10 seconds during Send stores one message; a half-written text stays with its chat when he opens another and comes back; 9,000 characters; a cold link to an ended chat opens it.
+    - `bun test apps/server/test/threads.test.ts apps/server/test/console.test.ts --bail`: from a tailnet address the author is `owner`; with the mini's own address or none and no token 401; with the owner's token on the API `host`.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, over a seeded day of 30 messages, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
-    No prompt before a message: "B1 yes but without FaceID of course" (the owner, 2026-12-25).
-    Plain first: the project screen around it is another plan. This plan's.
+    "B1 yes but without FaceID of course" (the owner, 2026-12-25): no prompt before a message.
+    The address is the chat's number: a title changes. This plan's.
   not: |-
-    A plan as a card: tk-plan-card. Marks: tk-marks-view. Files and voice: a later plan.
+    The rail: tk-rail-chats. What stands beside: tk-side-plan and after. Pictures: tk-files-page. What a message set going, and a plan as a card: tk-plan-card. State and sentence in the list: tk-chat-list and tk-rail-chats.

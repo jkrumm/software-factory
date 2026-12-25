@@ -1,0 +1,34 @@
+title: "A band under the clock names what held each hour back; changes stand on it as numbers, and a number opens what it moved"
+prio: 50
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-page-top
+  - sg-limit-hour
+  - ov-next-place
+  - ov-bui-charts
+facts:
+  why: |-
+    "to see the throughput optimizations". After a night of 220 ships he cannot see that three hours were lost to a rule of his own, nor whether the seven changes to the machine did anything. 48 changes were made by hand since 3 December, ten were never measured, and one was taken back after two hours; no screen shows any of it.
+  what: |-
+    - GET /v1/limits (sg-limit-hour): an hour's kind, proof, correction; the last 90 minutes are "not judged yet". GET /v1/changes (sg-changes): six verdict words.
+    - components/overview (the clock), GET /v1/now for the buckets. BandStrip with words, click and hatched absence (ov-bui-charts).
+    - New apps/console/src/routes/changes.tsx and changes.$id.tsx, new apps/console/src/components/overview/change.tsx, lib/rooms.ts, new tests/e2e/changes.e2e.ts. Today's table: apps/console/src/components/factory/targets.tsx and the improvements fold of components/capacity/detail.tsx.
+    - Drawing: scene 2, the band and a number on the clock of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/02a-slower.png. It decides the look, this row the content.
+  change: |-
+    1. A pane directly under the bars: neighbouring hours of one kind are one stretch with its word inside ("mini", "merge line", "your rule"); too narrow: the word is in the tooltip. In 7 and 30 days a bucket takes the kind of most of its hours, its share in the tooltip.
+    2. The colours of the kinds exist only here, in the card and in the limit's room; nothing else uses them. The present kind is strong, the others are quiet.
+    3. An hour that is not judged yet, unknown or before the record is hatched pale with that word.
+    4. Changes stand above the bars as numbered points: green "worked", red "worse", grey "no effect" and "taken back", an outline "waiting for proof", a hatched one "never measured"; an order of his or of the factory is a small grey point without a number. More than nine in the window: neighbours become one point with a count.
+    5. A click on a stretch opens the limit's room at that hour (ov-limit-room; until then a panel with the stored proof).
+    6. The card in the rail takes the same band.
+    7. At 390 the band stays with words for stretches over 60 px, the numbers become the list "Changed on the machine".
+    8. A click on a number opens `/changes/<id>` (`act-<n>` for an act by verb, `loop-<n>` for a finding of a loop), also as the panel beside the clock: what was changed in one sentence, when, by whom, the figure it was meant to move, before and after, the verdict as the largest word; the clock from six hours before to twelve after, other changes in that time as numbers. Never "more shipped" as a proof.
+    9. An order (build next, a lent place, more places) has its own Undo there. For any other, "Take it back" sends a sentence with the change's `ref` to the chat that owns the machine once tk-ask-owner is live; until then it is absent.
+    10. `/changes`: the list, newest first, a count per verdict on top, filter by limit and verdict.
+  acceptance: |-
+    - `bun test apps/console/test/now-band.test.ts --bail` and `make e2e E2E_FILES="overview changes phone-fit"` pass: joined hours, a corrected hour (the correction shows, the rule's word in the tooltip), no record, twelve changes in one day, each verdict, one without a figure, a cold link to one.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - The band is absent, not empty, until the first judged hour exists. This plan's.
+  not: |-
+    Judging an hour or a change. The room behind it: ov-limit-room.

@@ -1,0 +1,31 @@
+title: "His marks stand at the height of their place, each with what became of it"
+prio: 41
+seat: { role: lead, moveUp: true }
+needs:
+  - dk-doc-place
+  - tk-look-word
+facts:
+  why: |-
+    On 25 December he wrote five comments and then told a terminal that he had. A mark shows neither whether anyone read it nor, after a rewrite, where its answer stands.
+  what: |-
+    - apps/console/src/components/artifact-comments.tsx (Annotations, Group, AnnotationItem), artifact-view.tsx (the panes), artifact-panel.tsx, lib/review.ts, lib/artifact.ts (splitByRevision, DISPOSITION_WORDS), public/frame/annotator.js (positions in an HTML document).
+    - The Documents tab of a chat (tk-side-docs) shows this same reader in a narrow pane: the width is the pane's, not the window's.
+    - tests/e2e/artifact-review.e2e.ts, artifact-marks.e2e.ts, artifact-panes.e2e.ts; apps/console/test/review.test.ts.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scene 3; it decides the look. For what it does not show: design/d2/shots/03-five-answers.png, sketch/p06/beside-1800.png under the same deep folder.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. From 900 px of the document's own width the marks stand at the right, each at the height of its passage, pushed down where two would touch; the one he is on keeps its height. A number stands at the passage or on the picture and on the card.
+    2. A card: number, his words, the state, below it the answer. States from one pure function: Sending, Sent, Being read, In the text, Later, No. The state served with a comment (tk-send-comments: sent, reading, answered) decides; without it "Being read" is left out.
+    3. In the text: a click goes to the new place; "about here" where only the heading was found; his old words quoted where they are gone.
+    4. Answered ones he has seen fold into "17 more, all in the text" at the end of the column. Open ones never fold.
+    5. Below 900 px and on the phone: the numbers in the text; a tap opens the card from below with the passage still visible above it, and steps to the next and the last one. Marking by a long press stays.
+    6. A comment on the whole document stands on top. The groups "Previous revision" and "Unanchored" go.
+    7. The stream brings a new answer while the page is open; the text does not move under his eyes.
+  acceptance: |-
+    - `make e2e E2E_FILES="artifact-review artifact-marks artifact-panes artifact-occurrence phone-fit"` passes: five marks at their heights, two on one line, one on a picture, an answer that arrives, a rewrite, 20 answered and one open, the card on the phone, a failed send with its words kept.
+    - `bun test apps/console/test/review.test.ts apps/console/test/artifact.test.ts --bail` passes.
+    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+  decided: |-
+    - A state is a word, never a colour alone; only "In the text" is green. This plan's.
+  not: |-
+    Points on a result's picture: plan talk. How a comment becomes a message: tk-send-comments.

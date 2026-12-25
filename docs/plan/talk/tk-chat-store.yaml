@@ -1,0 +1,27 @@
+title: "A chat belongs to one undertaking: many chats a product, many sessions a chat"
+kind: feature
+prio: 66
+seat: { tier: opus, effort: medium, why: "Seat: opus because every later row of three plans builds on this shape" }
+facts:
+  why: |-
+    "not sure though how we switch between plans for a projects or we one chat for the entire project etc." (the owner, 2026-12-25). His record answers it: 51 undertakings in 14 days, Factory and basalt with 11 each, up to five in one product on one day. The store that landed allows one session a product and hangs each message on the product.
+  what: |-
+    apps/server/migrations/1178_threads.sql (thread_messages.product, thread_sessions with `product UNIQUE`, the trigger changes_thread), a new migration, packages/contract/src/threads.ts, apps/server/src/domains/threads/thread.ts, apps/server/src/adapters/postgres/thread-store.ts (lock by product, line 50), apps/server/src/app/threads.ts, apps/server/src/api/threads.ts, apps/server/src/api/policy.ts, packages/contract/src/verb-docs-owner.ts, apps/server/test/threads.test.ts, docs/language.md and docs/architecture.md ("Conversations").
+    Read at 8ff2cf6a2 on 2026-12-25. Open each named place again before you act; drop a point that no longer holds and say so.
+  change: |-
+    - In code a chat is a thread and has a number: route `/v1/threads/:thread`, FACTORY_THREAD, actor `thread:12`, terminal key `thread-12`. On a screen it is a "chat", at /chats/12.
+    - Table factory.threads: thread (identity), made_id (the sender's id, unique), title (null until named), product (slug; null: several products), products (every slug it touches, the home one included), made_at, ended_at, end_why, end_words, pinned_at, read_n.
+    - thread_messages: `thread` in place of `product`, NOT NULL, with the index and the write lock by thread; the stream's change carries thread and n. The product's name leaves the message.
+    - thread_sessions anew: id, thread, key, account, host, started_at, ended_at, end_why, and the columns it has. A thread has many rows and at most one with ended_at null (a partial unique index).
+    - Table factory.thread_plans: thread, project, plan, since, until. A plan is held by one chat at a time, a chat holds any number.
+    - Both old tables are empty and no product is on, so nothing is moved: the migration drops and adds columns, and says that it relies on that.
+    - `POST /v1/threads` {id, text, product or null}: a chat with its first message, the same id again answers the same chat. `GET /v1/threads/:thread` and the send work by number. `GET /v1/threads` lists number, title or the first 60 characters, product, products, made and ended, open ones first: enough for the first page. Commands: `factory thread new --product <slug>`, `factory thread show 12`, `factory thread send 12`.
+    - FACTORY_THREADS stays the list of products whose chats are on. A chat without a home product is on once the list has an entry. A product with a work repo is refused, as today.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/server/test/policy.test.ts --bail --parallel=4` with cases, red today: two chats of one product; one that touches three; one without a home; a second live session of a chat is refused by the index, a second after the first ended is stored; one plan in two chats at once is refused; the same made_id twice; five posts at once keep the order of n; a work repo in products is refused.
+    - `make check-fast` passes, and `rg "product" apps/server/src/adapters/postgres/thread-store.ts` finds no message keyed by a product.
+  decided: |-
+    One chat an undertaking, under a product, over many plans: lens p07, taken by this plan.
+    The code keeps the word thread, so pull request 2054 needs new keys and no new names. This plan's.
+  not: |-
+    The agent's token: tk-thread-caller. State, ring and sentence in the list: tk-chat-list. Ending, joining, splitting: tk-chat-ends.

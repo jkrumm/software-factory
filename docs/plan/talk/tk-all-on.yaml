@@ -1,0 +1,30 @@
+title: "Every product has chats, and one can span several"
+kind: feature
+prio: 39
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-talk-live
+  - tk-runner-ends
+  - tk-chat-notes
+  - tk-thread-plans
+  - tk-thread-asks
+facts:
+  why: |-
+    Two products can be talked to after tk-talk-live. For all others he still needs a tab, so Herdr stays open. The next form of the factory itself spans several repos and has to live in one chat.
+  what: |-
+    apps/server/src/settings.ts and docs/settings.md (FACTORY_THREADS), scripts/env-file.sh, apps/server/src/app/threads.ts, apps/server/src/app/thread-sessions.ts, config/products.json, apps/server/test/threads.test.ts, apps/server/test/threads-runner.test.ts, docs/operations.md.
+  change: |-
+    - FACTORY_THREADS takes `all`: every product of productsOf without a work repo and with a checkout on this host; `all,-<slug>` leaves one out. A new repo has it from the next project sync. Two products with one slug: the first has it, the other is off with one error line.
+    - No cap on sessions. When more than eight live at once, one `news` a day in the Factory's newest chat says so with the host's load.
+    - config/products.json: group what belongs together in his eyes, after the groups of `factory read roadmap --format json`; names of private repos go into the private overlay (docs/console-app.md, "The roadmap").
+    - Run `factory thread doctor factory --all` again with packet and notes. The state over 6,000 tokens: lower the limit of the packet (tk-chat-notes) and run again, once.
+    - Switch to `all` on the mini and deploy. docs/operations.md says how to go back.
+    - Then carry over what runs in tabs: for each folder of ~/.local/state/plan touched in the last 14 days whose undertaking is open and no work repo's, one chat with its product, title, plans and notes made from ledger, brief and resume.md. Its tab stays; the last line of the notes names the folder. List them in the ship.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/server/test/threads-runner.test.ts --bail --parallel=4`: `all` with a work repo, an exception, two equal slugs and a repo without a checkout; a pass over 30 products is one query and starts nothing.
+    - The twelve cases answered once and in order, the median of the ten warm ones under 30 seconds. One status question to each of three products that had none, under 60 seconds. `hc ls` shows no session for the products nobody asked. In the ship note.
+  decided: |-
+    All at once: a product nobody writes to starts no session and costs nothing. This plan's.
+    Running undertakings come along: he starts with his eight chats and not with an empty list. This plan's.
+  not: |-
+    Work repos and private talks. A chat that must always answer for the Factory: any chat of it does.

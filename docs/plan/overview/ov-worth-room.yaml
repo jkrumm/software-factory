@@ -1,0 +1,32 @@
+title: "Worth it: who can see the work, where it went, and what came of decisions"
+prio: 19
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-worth-read
+  - ov-page-shipped
+  - sg-week-spend
+facts:
+  why: |-
+    "have a really good dashboard to see like insights and data". Of 2,572 changes in a week a person can see about one in five, and no page says whether the work was any good.
+  what: |-
+    - GET /v1/ship-split?days= (seenBy per product), GET /v1/insights, GET /v1/decision-results, GET /v1/fix-follow, GET /v1/week-spend for the share of the week, GET /v1/shipped?seenBy= for the changes behind a part, GET /v1/finders for what each loop moved.
+    - apps/console/src/components/factory/targets.tsx, agents.tsx, team.tsx: today's tables. Drawing: scene 9 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d3/shots/09-worth.png and d1/shots/09a-insight.png. It decides the look, this row the content.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Route `/worth`, fourth name on the top edge, window 7 days or 4 weeks.
+    2. Head: "A person can see about one change in five" over one bar: others, he, a library, agents, nobody, not said (hatched). A part opens its changes, those with a picture first.
+    3. "Worth an act": at most three insights; claim, figure, one act, Why, Not useful. The act writes its sentence into the product's chat; until chats exist it copies the command. Why opens the count, the source, the changes and what could be wrong. None: the part is absent.
+    4. "Where the work went": four weeks, stacked by product, or by undertaking with a switch; a click opens the product.
+    5. "What came of your decisions": date, words, figure, verdict; due ones with their date on top.
+    6. "Had to be done twice": one share against its limit and the products that carry it; a product opens the pairs.
+    7. "Helpers": one sentence, which opens to what each loop moved.
+    8. Under 30 changes a share is a count. What could not be read says since when.
+    9. At 390: head, insights, twice; the rest one tap below.
+  acceptance: |-
+    - `make e2e E2E_FILES="worth phone-fit"` passes (new tests/e2e/worth.e2e.ts): no insight, four insights (three show, "1 more"), half of the words not said, an act, Not useful, a read that fails.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - "One in five" stands here only, never on the Overview: ONE design.
+  not: |-
+    Commits, lines, a total score. Use of a product from Argo and its speed: a later row once those reads exist.

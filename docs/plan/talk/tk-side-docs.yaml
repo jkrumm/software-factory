@@ -1,0 +1,31 @@
+title: "A document opens beside the talk, with his comments at their place"
+kind: feature
+prio: 36
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-side-plan
+after:
+  - tk-send-comments
+  - sg-doc-plans
+facts:
+  why: |-
+    "the artifacts are so hard to find and not linked well etc." (the owner, 2026-12-25). The agent writes Reports and plan pages; today he reads them on another screen and loses the talk they belong to.
+  what: |-
+    apps/server/src/api/checkpoints.ts (`GET /artifacts`), its use case in apps/server/src/app/checkpoints.ts and store query, apps/server/test/checkpoints, apps/console/src/components/artifact-view.tsx (props `id`, `peek`, `revision`, `compare`), new apps/console/src/components/talk/docs-tab.tsx, apps/console/src/lib/talk.ts, apps/console/src/lib/api.ts, tests/e2e/talk.e2e.ts.
+    Drawing: scene 3 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/03-five-comments.png and 03-five-answers.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - `GET /v1/artifacts` takes `thread=<n>`: documents its sessions wrote, those of its plans and those named in a message, in the query before the limit.
+    - Tab Documents with the number he has not opened or that changed. The list: title, kind, date, open comments; at most 30, then "All documents".
+    - One opened (`?tab=docs&doc=<id>`) is the existing reader in its narrow form, with its revisions, "What changed" and comments. No copy of it: it gets a prop. Folding the talk gives it the full width.
+    - The comments are the reader's own, as it draws them now; dk-doc-marks puts them at their height for this pane and the page alike, and this row builds no second form.
+    - The page of a document leads back: "In the chat <title>", by `chatOfDocument` of tk-send-comments. It opens the chat with this document beside it, an ended chat too.
+    - A new revision while he reads: "Revision 2 is there", he stays at his place until he clicks; Back returns to the same scroll.
+    - In the talk a link to a document opens it here. Comments of one document are one line: "5 comments answered, revision 2".
+  acceptance: |-
+    - `bun test apps/server/test/checkpoints apps/server/test/policy.test.ts --bail --parallel=4`: a document by writer, by plan and by a link; one of another chat, a retired one and one of a work repo are not there; 60 newer ones elsewhere hide none.
+    - `make e2e E2E_FILES="talk artifact artifact-review artifact-panes peek"`: five comments, each answered while the page is open; from a document to its chat and Back; a new revision offered without a jump; the draft is still there; the other suites unchanged.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, over a document with five comments, also at 390, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    The reader is reused whole; plan desk changes the reader itself and this tab gets that with it. This plan's.
+  not: |-
+    Comments at their height, the Library, search, the live line of a plan on a document: plan desk.

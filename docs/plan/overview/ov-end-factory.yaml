@@ -1,0 +1,32 @@
+title: "The page Figures goes, each of its parts has its room"
+kind: chore
+prio: 8
+seat: { role: lead, moveUp: true }
+needs:
+  - { row: ov-subs-order, days: 14 }
+  - { row: ov-way-place, days: 14 }
+  - { row: ov-worth-room, days: 14 }
+  - { row: ov-clock-band, days: 14 }
+  - { row: ov-limit-room, days: 14 }
+facts:
+  why: |-
+    The old Factory page is seven sections one above the other. One place called Factory is enough.
+  what: |-
+    - Goes: apps/console/src/routes/factory.tsx, components/factory/* (929 lines), components/capacity/* but steer.tsx and account-detail.tsx (used by Subscriptions), components/throughput, lib/throughput.ts, improve.ts, agents-page.ts, team-page.ts, factory-projects.ts, docs/design/factory.md.
+    - Old addresses: `/factory`, `/capacity`, `/accounts`, `/throughput`, `/improve`, `/targets`, with `?account=` and `?lane=`.
+    - Also: lib/nav.ts, screens.ts, filters.ts, tests/e2e/capacity*.e2e.ts, factory-agents.e2e.ts, improve.e2e.ts, projects.e2e.ts, apps/console/DESIGN.md, README.md, docs/console-app.md.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    - First a table in the ship note: each section and figure of the page, where it stands now, or why it goes. Targets missed for a week stand in Worth it under "Had to be done twice" or as a line of Way to production; friction and the team's lines leave the screen and stay on the command line.
+    - `/accounts` and `/factory?account=` lead to Subscriptions, `/capacity` and `/throughput` to Way to production, `/targets` and `/improve` to Worth it, `/factory` to `/`.
+    - grep every import of what goes; nothing dead stays, no skeleton, filter, test or word of docs/language.md for it. A test of a behaviour that moved moves with it.
+    - One commit that a revert brings back whole.
+    - If he asked to keep something of the page in a chat, a mark or a comment, it stays and the ship note says so.
+  acceptance: |-
+    - `bun test apps/console/test --bail --parallel=4` and `make e2e E2E_FILES="overview way subscriptions worth shell palette phone-fit"` pass, with a test for each old address.
+    - `rg "components/factory|capacity/detail" apps/console/src` finds nothing.
+  decided: |-
+    - A figure only the factory acts on leaves the screen (apps/console/DESIGN.md, "For a person"). This plan's reading.
+  not: |-
+    Any read of the server.

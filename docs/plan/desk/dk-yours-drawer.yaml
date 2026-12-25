@@ -1,0 +1,25 @@
+title: "Yours stands on the Overview and opens over any page with one key"
+prio: 47
+needs:
+  - dk-yours-matter
+  - ov-page-top
+facts:
+  why: |-
+    An answer should not cost him the page he is on. While he reads a plan or talks, one matter of two minutes sends him to another screen and back.
+  what: |-
+    - New apps/console/src/components/yours/drawer.tsx and block.tsx, from components/yours/list.tsx and matter.tsx; components/shell.tsx, shortcuts.tsx, lib/shortcuts.ts, lib/peek.ts (how an address opens a panel).
+    - Dock of basalt-ui/page; tests/e2e/yours.e2e.ts, tests/e2e/keyboard.e2e.ts; apps/console/src/components/overview and components/pulse/waits-on-you.tsx.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scenes 1 and 3; it decides the look. For what it does not show: design/d1/shots/01-morning.png (right column) under the same deep folder.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. The key Y opens Yours at the right over whatever page is open: the sentence, the list, and the opened matter in the same panel with a way back. Y or Esc closes it; the page keeps its scroll, its selection and its draft. `?yours=<id>` holds it, so a link and a reload open it.
+    2. No key acts while he types in a field, and Esc closes the topmost layer only.
+    3. `YoursBlock` in the slot Yours of the Overview's right column (ov-page-top), in place of the list of today: the sentence, at most four rows, one that ends today first, "n more" and "Do them now". It has its own read, skeleton, quiet and stale form. A click opens the drawer over the Overview; the count in the rail, the block and the page is the same number.
+    4. On a phone there is no drawer: the same link leads to `/yours`.
+  acceptance: |-
+    - `make e2e E2E_FILES="yours overview keyboard peek"` passes: opened over a document with a half-written comment, which is still there after an answer; Esc one step out; a reload; Y inside a text field types a y.
+    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+  decided: |-
+    - The drawer and the page are one component in two frames. This plan's.
+  not: |-
+    The other blocks of the column: dk-look-show, dk-settled-show. The rail itself: tk-rail-chats.

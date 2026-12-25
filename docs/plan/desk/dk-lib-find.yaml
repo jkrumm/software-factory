@@ -1,0 +1,28 @@
+title: "Cmd K finds a document by any word in it, and yesterday's with Enter alone"
+prio: 51
+needs:
+  - dk-lib-read
+  - tk-look-word
+facts:
+  why: |-
+    In a test with 214 passages he had commented on, titles found 23; the text found 160 among the first three, with documents he had opened counted first. The palette searches titles.
+  what: |-
+    - apps/console/src/components/palette.tsx, lib/palette.ts, queries/palette.ts, lib/recent.ts, lib/api.ts; apps/console/test/palette.test.ts, tests/e2e/palette.e2e.ts. The field of components/library/page.tsx uses the same query.
+    - `GET /v1/artifacts/search` (sg-doc-search), `again` of `GET /v1/library`. PaletteSource and PaletteResult of basalt-ui/shell: one line `detail` after the title.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scene 3, the next day; it decides the look. For what it does not show: design/d2/shots/03-found-again-next-day.png, sketch/p06/find-1800.png under the same deep folder.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Empty: "Open again", the documents he had open last, the newest chosen, so Cmd K and Enter bring back yesterday's. Then what stood there before.
+    2. From three letters the text is searched with 150 ms of patience; the last answer stays while the next one runs. A document's row: title, its plan or product, and as detail the passage with the word. A comment of his is a row of its own: "You, 21 December: ...".
+    3. Order: a title that starts with the words, then the server's rank. At most eight documents and four comments; "All results" opens the Library with the words in its field.
+    4. Enter opens the document at the passage: `/artifacts/<id>?at=<quote>` scrolls there and paints it until he clicks.
+    5. The scroll place of a document is kept for each one on the device, so opening again returns to the line he was at.
+    6. The search away: titles are searched as today, and one line says so.
+  acceptance: |-
+    - `make e2e E2E_FILES="palette library artifact"` passes: Enter on empty, a word of the body, a German word, a comment, a passage opened in a Markdown and in an HTML document, a slow answer that arrives late is dropped, the search away.
+    - `bun test apps/console/test/palette.test.ts --bail` passes.
+    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+  decided: |-
+    - One search for documents, Issues, projects and commands; chats join it in plan talk. This plan's.
+  not: |-
+    Chats: tk-chat-find. Search over Issues' texts.

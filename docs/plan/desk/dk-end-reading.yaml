@@ -1,0 +1,39 @@
+title: "Needs you and Reading go, and every old address still leads somewhere"
+kind: chore
+prio: 10
+seat: { role: lead, moveUp: true }
+needs:
+  - { row: dk-yours-drawer, days: 14 }
+  - { row: dk-yours-phone, days: 14 }
+  - { row: dk-lib-page, days: 14 }
+  - dk-lib-find
+  - dk-doc-marks
+  - dk-rule-show
+facts:
+  why: |-
+    Two lists of the same documents cost him the question where to look, and the old page of his matters shows them a second time in another order. Each change is built twice.
+  what: |-
+    - Goes: apps/console/src/routes/_reading.tsx (the list and its tabs), _reading.reading.tsx, components/reading/table.tsx, lib/reading-list.ts and its test, tests/e2e/reading.e2e.ts (what holds moves to library.e2e.ts); the revision menu's side-by-side form if nothing uses it.
+    - Stays: routes `/artifacts/$id` and `/artifacts/collections/$id` with components/artifact-*.tsx, components/reading/collection-pane.tsx and data.ts. Their files lose the parent _reading: routes/artifacts.$id.tsx and routes/artifacts.collections.$id.tsx.
+    - Also: lib/nav.ts, screens.ts, filters.ts, docs/console-app.md, apps/console/DESIGN.md, README.md, docs/guide (pages that name Reading).
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - Goes too: the page in apps/console/src/routes/needs-you.tsx, components/needs/desk.tsx, headings.tsx, defaulted.tsx, lib/next-page.ts where nobody uses it, docs/design/needs-you.md and next-for-you.md. Stays: what Yours uses of components/needs (bodies, card, do-this).
+    - Addresses in use outside: `/needs-you?item=`, `?letter=`, `/checkpoints/<id>` in notifications, the letter (apps/server/src/domains/team/letter.ts, letterLink) and integrations/herdr. A deletion over many files, so more than twelve.
+  change: |-
+    1. First look whether he used it: a request to keep it in an Issue's notes, a chat or a comment. A part he asked for stays, and the row says which.
+    2. `/reading` leads to `/library` with product and words carried over; `?who=` and `?kind=` are dropped. `/artifacts` (routes/artifacts.index.tsx) the same.
+    3. A document and a collection stand on their own page, without the list beside them.
+    4. `factory read open-for-you` stays for the letter and the bar of Herdr; nothing in the Console reads it any more.
+    5. grep every import of what goes; nothing dead stays. Tests of behaviour that moved move with it.
+    6. `/needs-you` leads to Yours, `?item=` and `/checkpoints/<id>` to that matter, also one that is settled: it says what came of it. `?letter=<day>` keeps logging the opening; new links of the letter and the bar use the new address.
+    7. "Push what waits to my MacBook" is the sitting (dk-yours-sitting); Set by you and the kept marks stand in Yours (dk-rule-show). If one is missing, this row waits and says which.
+    8. Two commits, one a page, each of which a revert brings back whole.
+  acceptance: |-
+    - `bun test apps/console/test --bail --parallel=4` and `make e2e E2E_FILES="yours library artifact artifact-panes shell keyboard palette phone-fit"` pass, with a test for each old address.
+    - `rg "reading-list|_reading" apps/console/src` finds nothing.
+    - The ship note has the lines removed.
+    - Live: a notification sent before the deploy opens its matter.
+  decided: |-
+    - Two weeks, as for every page that has a successor. This plan's.
+  not: |-
+    Pulse, Work and Figures: plan overview. The reads of the server.

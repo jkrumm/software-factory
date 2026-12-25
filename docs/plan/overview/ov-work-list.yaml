@@ -1,0 +1,31 @@
+title: "Agents at work stand on a belt of stations and in a list, the longest at its station first"
+prio: 49
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-work-read
+  - ov-page-top
+facts:
+  why: |-
+    "how much working" and "the current console lacks in all of those regards". Today 39 changes are a number, and that nine of them stand in the same line is nowhere to be seen; on the page Work a watch of 893 hours stands beside a change of 3 minutes.
+  what: |-
+    - GET /v1/at-work (ov-work-read), GET /v1/now; components/overview and lib/rooms.ts (ov-page-top).
+    - apps/console/src/routes/work.tsx, components/work/summary.tsx, lib/work-table.tsx: Moving of today, which the list replaces. apps/console/src/components/issue/overview.tsx, apps/console/src/components/peek/host.tsx: the panel beside a list. basalt-ui DataTable.
+    - New apps/console/src/routes/at-work.tsx, new apps/console/src/components/overview/belt.tsx and at-work.tsx, new tests/e2e/at-work.e2e.ts, scripts/vocabulary.allow (a line per file that shows "queued").
+    - Drawing: scenes 2 and 6 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/02a-slower.png for the belt, d3/shots/06-all-of-them-now.png for the list. It decides the look, this row the content.
+  change: |-
+    The belt, between the head and the clock
+    1. Queued (can start, cannot yet), Building, Checking, Reviewing, Landing, Going live, Shipped 24 h; Proving apart at the end in small. One solid square per agent; stuck ones have an amber outline only where an act helps, else a darker grey. Over 24 in a station: the number and a bar. The station that is the present limit is outlined.
+    2. Pointing at a square: title, product, since when. A click opens the change in the panel, Enter as a page; a click on the station opens the list filtered to it.
+    3. Not known is a last narrow station, absent while empty. Head and belt count from one answer; where one part is old, both turn grey. At 390 the stations are lines with their number.
+    The list, route `/at-work`, behind "Now"
+    4. Columns: what is being built, product, station, how long at this station, how long in all, its usual time. Grouped by station in the belt's order; in a group the longest first. Stuck ones say so: "42 min, usually 6". The filters station and product stand in the address.
+    5. Below, closed: "Aside" (waits for him, a timer, another change, with the reason) and "Proving" with its end date.
+    6. A square and a row open through one function, `agentHref` in lib/rooms.ts: /agents/<id> once tk-side-agents is live, the panel of the change until then. "Write to it" stands on that page (tk-agent-write), not here.
+    7. At 390: two lines a row, station and time on the second.
+  acceptance: |-
+    - `make e2e E2E_FILES="overview at-work peek keyboard phone-fit"` passes: 0, 9 and 60 agents, a jam at landing, a station not known, an old reading, arrows from square to square, order in a group, filter in the address, Back restores the scroll.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - The stations are fixed: one agent does the whole change, a drawing of handoffs would be a lie. A list, no board of cards: ONE design.
+  not: |-
+    Live sentences and files of an agent, writing and stopping: plan talk. The end of the page Work: ov-end-pulse.

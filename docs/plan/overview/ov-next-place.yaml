@@ -1,0 +1,30 @@
+title: "One stored place says what is built next, before every rank"
+prio: 57
+seat: { role: lead, moveUp: true }
+needs:
+  - sg-changes
+facts:
+  why: |-
+    "waaayy more autonomy": the cure of the merge line stood behind 201 other changes, and neither the agent that wrote it nor a button could change that. A change's own priority counts only inside one plan rank, so it cannot pass the ranked plans.
+  what: |-
+    - apps/server/src/domains/planning/queue.ts, 174 to 242, orderQueue: rank of the row, then planRank, then prio. apps/server/src/app/capacity-admit.ts, 561 (evaluateQueue).
+    - apps/server/src/app/capacity-queue.ts and adapters/postgres/capacity-store.ts: switches that are stored with who and why.
+    - apps/server/src/api/capacity.ts, api/policy.ts, 293 to 297; packages/contract/src/verb-docs-owner.ts; docs/operations.md "The Console listener", AGENTS.md, api/console.ts: "seventeen verbs".
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Table factory.queue_next: issue_id (key), at, by, why, auto (boolean), ended_at, ended_how (started, undone, closed, held).
+    2. orderQueue takes the set: such an Issue stands right after fixes and landings and before every plan rank; the oldest entry first. It passes nothing else: a place, a date, a gate, another change, the host still hold it, and its reason reads as today.
+    3. What must close first moves with it: open blockers of its chain take the same place.
+    4. `factory queue next <issue> --why` and `factory queue next --undo <issue>`; `factory queue next` lists. Callers: owner, orchestrator, member, agent, console. At most ten open entries: the eleventh is taken and answered with a notice that names the oldest.
+    5. An entry ends when its Issue starts, closes or is held by a pause. The migration also gives factory.machine_changes (sg-changes) `kind` (tuning or order, default tuning) and a nullable `ended_at`. Each entry is one change of kind order, key `next-<issue>-<time>`; its end sets ended_at, an undo the verdict taken back. An order has no figure and is never "never measured".
+    6. GET /v1/queue/next is SHARED and stands before `GET /v1/*`, since the why is not for the read token. POST /v1/queue/next and DELETE /v1/queue/next/:issue are verbs of the Console listener; the lists and the word "seventeen" in the files above change with it.
+  acceptance: |-
+    - `bun test apps/server/test/capacity/queue-order.test.ts apps/server/test/capacity/queue-api.test.ts apps/server/test/policy.test.ts apps/server/test/console.test.ts --bail` passes: before rank 1, after an incident, its blocker first, a full project, undo, a start ends it, a repeated call changes nothing.
+    - After the deploy `factory queue order` shows one real entry on its place; quoted in the ship note.
+  decided: |-
+    - On the Console's list although AGENTS.md keeps acts on an Issue off it: this stores a place in the order, starts nothing, changes no Issue and is taken back with one click. The sentence there is changed with this row. This plan's.
+    - No cap, a notice.
+    - It widens nothing he has not opened already: a message to a chat from the same page starts a full agent ("B1 yes but without FaceID of course", the owner, 2026-12-25). This plan's.
+  not: |-
+    Choosing what is next: ov-next-cure. The button: ov-limit-queue. Ranks of plans.

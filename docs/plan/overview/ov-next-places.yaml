@@ -1,0 +1,30 @@
+title: "A product gets more places until a time he names, and lends some while nobody else could start, once he says so"
+prio: 45
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-next-place
+  - sg-reasons
+facts:
+  why: |-
+    On 24 December 22 changes waited for two places of one product while a fifth of the mini was idle for three hours. More places for one night is an edit and a commit in a project's file, and a second one to take it back. He set that rule himself, so lending past it by itself is his word to give.
+  what: |-
+    - packages/contract/src/project-file.ts, `leads:` and `lanes:`; apps/server/src/app/capacity-admit.ts, roomOf, evaluateQueue, verdictFor with and without the host, wantsPlace; apps/server/src/domains/capacity/places.ts (the count that follows a merge window), apps/server/src/domains/capacity/claims.ts (claimRoom).
+    - apps/server/src/app/capacity-queue.ts, setQueueState and drainEnd: a switch with who, why and an end. apps/server/src/adapters/postgres/capacity-store.ts, apps/server/src/api/capacity.ts, apps/server/src/api/policy.ts, apps/server/src/api/console.ts, a migration, packages/contract/src/verb-docs-owner.ts; docs/operations.md and AGENTS.md ("The Console listener").
+  change: |-
+    For a while
+    1. A stored override per project: places, until (needed, at most 14 days), by, why, at. While it holds, roomOf takes it in place of both `leads:` and the count that follows the merge window, up or down. The clock ends it at the next look.
+    2. `factory queue places <n> --project <name> --until <time> [--why]` and `--clear`; PUT and DELETE /v1/queue/places/:project for owner, orchestrator and console.
+    3. It lifts no lane, no date and no rule of the host. Where the merge window's count was the lower one, the answer has a notice with the line's wait of today. The refusal reads "3 of 3 places, until 08:00 by you".
+    Lending, off until he turns it on
+    4. `factory queue lend on|off [--project <name>]`, PUT /v1/queue/lend, stored with who and why, for owner, orchestrator and console. Default off; no pass and no agent turns it on.
+    5. While on: after the normal look, when no Issue of any other project was let in or is held by the host alone, the machine has room, and Issues of a project are held by its `leads:` alone, one of them is let in on a lent place. One a look, two a project; never beyond a lane, never where the file says `leads: 1`, never while an override holds or roomOf says `counted`. No further one as soon as another project has something to start; a running agent finishes.
+    6. The claim keeps `lent`; claimRoom counts none, so a fix still finds its one place beyond `leads:`.
+    7. Each override and each stretch of lending is one change of kind `order` with its end (ov-next-place).
+  acceptance: |-
+    - `bun test apps/server/test/capacity/admit.test.ts apps/server/test/capacity/places.test.ts apps/server/test/capacity/queue-api.test.ts apps/server/test/policy.test.ts apps/server/test/console.test.ts --bail --parallel=4` passes: up, down, the second before and after the end, clear, no end is refused with the line that works, a lane; lending off by default lets nobody in; on: nobody else has work, another project gets work a look later, `leads: 1`, a loaded host.
+    - After the deploy the lead sets and clears one override for this repo and leaves lending off; the answers are in the ship note.
+  decided: |-
+    - An override always has an end: a lasting rule belongs in the file, where its reason stands. This plan's.
+    - Lending is off until his yes: the number of places is a rule he wrote. This plan's.
+  not: |-
+    The two buttons and the one question: ov-limit-room. The words of a full place: tr-limit-words.

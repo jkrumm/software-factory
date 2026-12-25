@@ -1,0 +1,29 @@
+title: "Any room can stand beside a chat"
+prio: 15
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-side-plan
+  - ov-limit-room
+facts:
+  why: |-
+    He talks about the machine while he looks at it. Without this he goes back and forth between two pages, and the talk loses its place each time.
+  what: |-
+    - tk-side-plan: SplitPage with the talk left and its thing right; the list of tabs in apps/console/src/lib/talk.ts; tab and fold stand in the address.
+    - lib/rooms.ts (ov-page-top) and the components of the rooms; each reads its width from its container, not from the window.
+    - Drawing: scene 2, beside a chat of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d2/shots/14-ask-about-the-machine-in-any-chat.png. It decides the look, this row the content.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. A room has "Beside a chat" at its head (key B): the chat he was in last opens with the room at its right, hour and filter kept. In a chat, B or the last tab "+" offers Overview, limit, At work, Way to production, Subscriptions, Worth it, a product.
+    2. The address carries it (`?beside=limit&at=...`), so a link, Back and a reload keep it. Closing it brings the chat's own tab back.
+    3. Each room holds at 700 px of width: right columns go below, tables drop the columns they drop at 1024.
+    4. A click inside the room stays in the right half; "Open alone" leads to the full page at the same place.
+    5. It offers the rooms that lib/rooms.ts lists on that day; a later room is offered by being on the list. One room at a time. Below 1200 px it is a tab like the others.
+    6. "Ask about it" in the room puts its chip on this chat's box.
+  acceptance: |-
+    - `make e2e E2E_FILES="talk overview limit phone-fit"` passes: each room of the list beside a chat, a chosen hour kept, Back, a draft that survives, a reload.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - From one of the earlier drawings ("bring"), kept by ONE design. The key B is its.
+  not: |-
+    Two rooms at once. A chat over a room.

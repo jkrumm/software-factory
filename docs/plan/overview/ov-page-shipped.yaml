@@ -1,0 +1,30 @@
+title: "\"Shipped\" opens the list it counted: what a person can see first"
+prio: 49
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-page-top
+  - sg-who-sees
+facts:
+  why: |-
+    "how much achieved and shipped". 700 ships a day are not reading matter; the few that he or others can see are, and no list tells them apart.
+  what: |-
+    - apps/server/src/read/done.ts and api/read-done.ts: planned ships as lines, upkeep as counts, from and to. read/ship-split.ts: shippedSince, one rule for what counts. sg-who-sees: `seenBy` on the shipped event; look and picture of a ship (#2046).
+    - apps/console/src/routes/work.tsx, Done; components/issue/evidence.tsx, tg-picture-show: how a ship's picture is drawn.
+    - Drawing: scene 1 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d3/shots/01-the-night.png. It decides the look, this row the content.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. GET /v1/shipped?from=&to=&product=&seenBy= (`factory read shipped`, SHARED, before `GET /v1/*`): each closed change with product, plan, seenBy, address to look at, whether a picture is kept; counts per seenBy; dropped ones as a count. 200 lines, then a cursor. The counts equal GET /v1/now for the same window.
+    2. Route `/shipped` with the same filters in the address; opened by "shipped" in the head, a bar of the clock and a product's row.
+    3. Order: others, him, library, not said, agents; "nobody" is one folded line with its count. In each the newest first, those with a picture as a small picture and one line.
+    4. A line opens the change in the panel; the address to look at is a link of its own.
+    5. A work repo's changes are one count "Other work".
+    6. At 390 one column, pictures at full width.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/shipped-list.test.ts apps/server/test/policy.test.ts --bail` and `make e2e E2E_FILES="shipped phone-fit"` (new tests/e2e/shipped.e2e.ts) pass: the sum against now, no word said, a deleted picture, an hour with none, the second page.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - What a person can see comes first, the rest folds: this plan's.
+    - The one read of what shipped: the Result tab of a chat (tk-side-result) and a product's page ask it with a filter, none builds its own. This plan's.
+  not: |-
+    Look at, the at most five worth his eyes: dk-look-show. A feed.

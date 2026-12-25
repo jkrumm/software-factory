@@ -1,0 +1,27 @@
+title: "Free resets and offers are a list with an end, checked once a week"
+prio: 69
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    He used the free reset of 25 December 23 minutes before it ended, from memory: no tool knew it existed. Five offers came since September, and one may still run until March.
+  what: |-
+    - packages/accounts/src/factors.json comes with sg-pool-forecast: dated factors. packages/accounts/src/history.ts: ResetEntry with `manual`, a reset that came early.
+    - packages/accounts/src/status.ts; packages/contract/src/accounts.ts; apps/server/src/app/accounts-view.ts.
+    - The provider's help page of the holiday offer; the check of 2 January is sg-offer-ends.
+    - config/ and apps/server/src/domains/hygiene for a weekly look: packages/contract/src/hygiene-catalogue.ts.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. packages/accounts/src/offers.json, tracked: {id, kind: reset or price, from, to, accounts: count or all, note, source}. Schema-checked; a wrong file means no offers and a warning. First entries: the holiday offer and the resets the help page names on the day of the build.
+    2. `claude-account status --json` gains an optional `offers`: those that run, and for a reset on which accounts it was used, from the ledger's manual resets inside from and to; not to be told apart from another early reset: "maybe used".
+    3. AccountsView passes them on without names or addresses of accounts beyond the ids it has.
+    4. A weekly hygiene finding on this repo when the file's `checkedAt` is older than seven days: "read the help page, correct offers.json and factors.json"; a seat of the light row does it.
+    5. An unused reset that ends within 24 hours, on an account over 60 percent, is one matter of his: do it on claude.ai, minutes 1, done when the ledger shows the reset. Between 08:00 and 22:00 his time.
+  acceptance: |-
+    - `bun test packages/accounts/test/offers.test.ts apps/server/test/capacity/accounts-api.test.ts --bail` passes: running, over, used on one of three, maybe used, a wrong file.
+    - After the deploy the ship note quotes the list and the source of each entry with the date it was read.
+  decided: |-
+    - A file an agent keeps, since no answer of the provider names a free reset as far as p03 found. This plan's.
+    - It stands alone, so it can ship before 4 January.
+  not: |-
+    Pressing the reset. Buying anything.

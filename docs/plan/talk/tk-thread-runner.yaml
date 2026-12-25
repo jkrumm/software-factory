@@ -1,34 +1,31 @@
 title: "A message starts the agent and is typed again until it is taken and answered"
 kind: feature
-prio: 24
+prio: 61
 seat: { tier: opus, effort: medium, why: "Seat: opus because one message must reach a program that can die, be busy or hold a draft, over 40 server restarts a day, without a double or a loss" }
 needs:
   - tk-hook-answer
   - tk-thread-seat
 facts:
   why: |-
-    The team's shift runner cannot do this: it types a line at most once and keeps its memory in the process (apps/server/src/app/team-shifts.ts, teamShifts and deliver), and the server restarts about 41 times a day. The trial's runner lost nothing in 32 messages, a killed terminal and a draft in the box included.
+    The team's shift runner types a line at most once and keeps its memory in the process (apps/server/src/app/team-shifts.ts, teamShifts and deliver), and the server restarts about 41 times a day. The trial's runner lost nothing in 32 messages, a killed terminal and a draft in the box included.
   what: |-
-    New: apps/server/src/app/thread-sessions.ts, apps/server/src/app/loops/threads.ts, apps/server/test/threads-runner.test.ts. Changed: apps/server/src/adapters/postgres/thread-store.ts, a migration (thread_sessions.account, terminal), apps/server/src/app/loops/declared.ts, packages/contract/src/loops.ts (LOOP_NAMES), apps/server/src/compose-loops.ts (teamSpecs, the pattern), apps/server/src/compose-leads.ts (teamShifts), docs/architecture.md (its loops table is generated).
-    apps/server/src/adapters/programs/claude-code-screen.ts (inputBoxText).
-    Ports as they are: domains/leads/ports.ts (Terminals). Trial code: ~/.local/state/lenses-factory-next-2026-12/trials/thread/app/server.ts.
+    New: apps/server/src/app/thread-sessions.ts, apps/server/src/app/loops/threads.ts, apps/server/test/threads-runner.test.ts. Changed: apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/app/loops/declared.ts, packages/contract/src/loops.ts (LOOP_NAMES), apps/server/src/compose-loops.ts, apps/server/src/compose-leads.ts, apps/server/src/adapters/programs/claude-code-screen.ts (inputBoxText), docs/architecture.md (its loops table is generated).
+    Trial code: ~/.local/state/lenses-factory-next-2026-12/trials/thread/app/server.ts.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each named place again before you act; drop a point that no longer holds and say so.
   change: |-
-    - A start is Terminals.start with key `thread-<product>`, what seat.ts gives (tk-thread-seat: the product's checkout, admitted by adapters/git/repos.ts like every spawn, environment, charter, settings), the account a new lead would get, the role row `thread`, and as `member` the token threadToken(owner, product), usageLane the key, role `thread`. Without that token the session would take a lead's. FACTORY_THREAD_DIR is made if it is missing and never emptied: member-folder.ts empties, so it is not used here.
-    - Before it, one transaction sets started_at and account and clears ended_at, walled_at, context_at, the last hook and state; the terminal's address is written after. A crash between the two finds the live terminal by its key.
-    - Every decision of a pass reads the two tables and the terminal. Nothing is remembered in the process. typed_at is the time of the last typing.
-    - The first pass after a server start waits until the spool was replayed once: an answer may lie there.
-    - A pass every 2 seconds for each product of FACTORY_THREADS, never two at once for one, and a kick when a message is stored:
+    - A start is Terminals.start with key `thread-<number>`, what seat.ts gives, the account a new lead would get, role `thread`, and as `member` the chat's own token. Before it one transaction makes the session's row; the address is written after. A crash between the two finds the live terminal by its key.
+    - Every decision of a pass reads the tables and the terminal; nothing is remembered in the process. The first pass after a server start waits until the spool was replayed once.
+    - A pass every 2 seconds in one query over all chats with an open message or a live session, never two at once for one chat, and a kick when a message is stored:
       - an open message and no live session: start one;
-      - an open message with no typed_at after started_at: type "Message n waits. Run: factory thread take";
-      - typed and not taken, or taken and not answered, at its prompt, no background work (thread_sessions.background), and 30 seconds past the later of typed_at and last_hook_at: type it again. An uncertain send counts as typed;
-      - text in the input box (holdsDraft with owner): type nothing, set held_why to `draft`, look again on the next pass, clear it when the box is empty. The grey hint of a fresh box (`Try "how do I log an error?"`) is no draft: inputBoxText drops it, with the trial's screen as a test, or a cold start waits for good;
+      - an open message not typed since the start: type "Message n waits. Run: factory thread take", a pointer and never his text;
+      - typed and not taken, or taken and not answered, at its prompt, no background work, 30 seconds past the later of typed_at and last_hook_at: type it again;
+      - text in the input box (holdsDraft with owner): type nothing, held_why `draft`, look again. The grey hint of a fresh box is no draft: inputBoxText drops it, with the trial's screen as a test.
+    - Chats run side by side, each with its own session, in one checkout too.
     - FACTORY_THREADS empty: no loop and no table read.
   acceptance: |-
-    `bun test apps/server/test/threads-runner.test.ts` with the fake terminal port, each red without its rule: a cold start with the thread's token and never the agent's; three messages during a turn; a lost line typed again; an uncertain send; a restart between typing and taking; the terminal killed after taking; a draft that stays and one that goes; the hint of a fresh box; the answer only in the spool after a restart (nothing typed); a crash between the row and the start; a turn that ended with a subagent at work (nothing typed); a draft file from the last session still there after a start; two passes at once start one session. Each case ends with one answer a message, in order. `bun test apps/server/test/loops/declared.test.ts` and `make check-fast` pass.
+    `bun test apps/server/test/threads-runner.test.ts apps/server/test/loops/declared.test.ts --bail --parallel=4` with the fake terminal port, each red without its rule: a cold start with the chat's token and never the lead's; three messages during a turn; a lost line typed again; an uncertain send; a restart between typing and taking; the terminal killed after taking; a draft that stays and one that goes; the answer only in the spool after a restart (nothing typed); a crash between row and start; a turn that ended with a subagent at work; two chats of one product at once; two passes at once start one session. Each ends with one answer a message, in order.
   decided: |-
-    sw-sf-digests and sw-err-sf-problem-codes change the same loop lists; after the second a said problem carries a fixed code, so this loop's do too. Wait for neither.
-    Only a pointer is typed, never his text: a long paste counts for Claude Code as text from elsewhere.
-    Any stored message of the kind `message` or `marks` wakes it, whoever its author is; no timer and no deploy does: at 22 wakes a day the wakes cost more than he does (n21).
-    The checkout is the one his tabs use, so nothing here resets, cleans or switches it. This plan's.
+    Any stored message to the agent wakes it, whoever its author is: his, a plan's end, a rhythm. This plan's.
+    The checkout is shared, so nothing here resets, cleans or switches it. This plan's.
   not: |-
-    Ending a session, an account at its limit and a hung turn: tk-runner-ends. Turning it on: tk-talk-live. The team's runner stays.
+    Quiet, a full account, a hang: tk-runner-ends. Turning it on: tk-talk-live. The team's runner stays.

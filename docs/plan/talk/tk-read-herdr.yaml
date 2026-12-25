@@ -1,0 +1,28 @@
+title: "Read after two weeks whether he still needs a terminal tab"
+kind: chore
+prio: 6
+measures: "Days of 14 without a typed message of his in a terminal session (at least 10); share of results judged in the Console (at least 8 of 10); chats ended without his hand (at least 8 of 10)"
+needs:
+  - { row: tk-all-on, days: 14 }
+  - { row: tk-rail-chats, days: 14 }
+  - { row: tk-agent-write, days: 14 }
+facts:
+  why: |-
+    "so I can ditch Herdr" (the owner, 2026-12-25). Only his own use shows whether he can, and each tab he still opens names what is missing.
+  what: |-
+    The prompt history of his own sessions on this host (~/.claude*/history.jsonl, by project folder), factory.threads, factory.thread_messages, factory.thread_acts, factory.marks, the annotations. Quote nothing he wrote.
+  change: |-
+    Over the 14 days before the reading, as counts by day:
+    - his typed messages in terminal sessions, by product and by what they were for (ask, plan, steer, judge, his own shell work), against those in the Console;
+    - results judged: marks, points, comments and verdicts in the Console against words about a result in a terminal;
+    - chats: open at once, ended by themselves, opened again within two days (the end came too early), folded ones he opened (the fifteen were the wrong ones);
+    - Undo and Stop: how often, and on what kind;
+    - twenty answers drawn at random against the record, by a fresh agent: false, left out, a yes stretched, work passed back to him. A finding needs two quotes, which stay out of the Report.
+    For each reason that took him to a terminal three times or more: the missing piece, and one Issue or signal on this repo with the file it would change.
+  acceptance: |-
+    - The row closes with `factory issue close --measured '<JSON array>'`: three figures with before, target, now and verdict.
+    - The Report has the counts and the filed work, none of his words. A figure that cannot be read says why.
+  decided: |-
+    Ten of fourteen days, not all: he also works in repos the factory does not build. It stops nothing and removes nothing. This plan's.
+  not: |-
+    Building. Work repos beyond their number.

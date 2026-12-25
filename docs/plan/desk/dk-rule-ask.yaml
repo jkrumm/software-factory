@@ -1,0 +1,37 @@
+title: "What he has answered holds from now on: the next question finds it, and so does the next ask after \"do it yourself\""
+prio: 49
+seat: { role: lead, moveUp: true }
+needs:
+  - dk-back-return
+  - sg-thing-id
+facts:
+  why: |-
+    "ours usually wants waaayy more autonomy and less friciton and way more agentic enablement and autonomy maximum". An answer ends one wait and nothing else, so a question he has answered comes back with the next change. "Do it yourself" is the reply he gives most, 9 of 21 returns in 14 days, and each holds for one Errand.
+  what: |-
+    - A migration, new apps/server/src/adapters/postgres/permission-store.ts, apps/server/src/domains/checkpoints/decision.ts (ANSWERERS), apps/server/src/app/checkpoints.ts (askDecision, answerIn, answerDecision), api/checkpoints.ts, api/policy.ts.
+    - packages/contract/src/checkpoints.ts (AskBody, AskReply, AnswerBody, ANSWERERS), verb-docs-owner.ts; docs/language.md ("standing word").
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - For "do it yourself": apps/server/src/app/checkpoints.ts (turnBackErrand, raiseChecked, requestedErrand), apps/server/src/domains/errands/match.ts (aboutKeyOf, matchKeyOf), apps/server/src/domains/errands/triage.ts (refuseDeclined); apps/server/test/errands, new apps/server/test/checkpoints/permissions.test.ts. Both write one table and answer by one rule; about thirteen files.
+  change: |-
+    1. Table factory.permissions: id, kind (`answer` or `hands`), project, class, matter, question, words, source id, given_at, filer, withdrawn_at, withdrawn_filer.
+    2. `factory decision answer <id> <answer> --from-now-on` (body `fromNowOn`) stores one in the same transaction: project and class of that Decision, its question, his answer and note word for word.
+    3. `issue ask` in a class and project with open ones stores nothing the first time and answers {permissions: [{id, words, question, given}], say}: "He allowed this kind before. If his words cover your case, ask again with `--under <id>`; if not, with `--under none`."
+    4. With `--under <id>` the Decision is stored as settled at once (the store's own answerDecision, not answerIn, which withdraws what no Issue waits for): the lead's recommendation, settled_by `permission`, the source naming id, date and words. The Issue never waits. With `none` it goes its usual way and names the one that did not fit.
+    5. A withdrawn id, or one of another project or class, is refused by name.
+    6. `factory permission list [project]` (SHARED, before `GET /v1/*`) and `factory permission withdraw <id>` (owner, orchestrator). What was done stays.
+    7. A work project takes none: the flag is refused there by name, the answer alone is taken.
+    8. An older release cannot read `permission`: say so in the migration.
+    "Do it yourself", kind `hands`
+    9. A turn-back takes `self: true` (`--self`) and stores one: the need, and as its matter the first of these that the Errand has: thing, words of `--about`, match key. With his note and the Errand's id. Need `secret` takes none, and the answer says so.
+    10. A later raise or request of the same need and matter, from any repo that may see the first, stores nothing the first time and answers: "He said on 23 December: do it yourself. <his note>. Try it. If it cannot be done, raise it again with `--under <id> --tried "..."`." With both it reaches him, its exchange begins with his word and the try.
+    11. If he then does it himself (`done`), the word of that matter ends: his hands were needed. refuseDeclined steps back where a standing word exists: one answer, not two.
+  acceptance: |-
+    - `bun test --bail apps/server/test/checkpoints apps/server/test/errands apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts --parallel=4` passes, with cases: one given on direction is not offered for spend; two open ones are both offered; under one no wait and no page; none; withdrawn between the two calls; the same ask twice; another project; a work repo; a second repo asks for the same accessory, and again with a try; other thing, same words; he does it after a try and the next ask reaches him; a secret; the word withdrawn.
+    - `factory read kpis` counts an answer under one as no act of his.
+  decided: |-
+    - The class is the scope, so spend, people and security are covered only where he was asked about them. This plan's.
+    - The agent that asks reads his words and says whether they fit. No model of the server judges it. This plan's.
+    - No end date: he takes it back.
+    - For "do it yourself" the exact thing and need are the scope, never a whole kind. It offers a try and never a wall: with one attempt shown the ask goes through. This plan's.
+  not: |-
+    The tick, the button and the list: dk-rule-show. Said in a chat: plan.md, Not now. Granting a system right (sudo, a vault): that is security and his.

@@ -1,0 +1,22 @@
+title: "Find reaches every chat by its words, with the place shown beside"
+kind: feature
+prio: 28
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-rail-chats
+facts:
+  why: |-
+    After a month most chats are ended and none of them is in the rail. The council searched for the chat "Pulse view" and got seven repairs. Three quarters of what he looks for he said himself.
+  what: |-
+    A migration (a tsvector over thread_messages and titles, configuration `simple`: English and German), apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/app/threads.ts, apps/server/src/api/threads.ts, apps/server/src/api/policy.ts, packages/contract/src/threads.ts, apps/console/src/lib/palette.ts, apps/console/src/components/palette.tsx, apps/server/test/threads.test.ts, tests/e2e/palette.e2e.ts.
+  change: |-
+    - `GET /v1/threads/search?q=` (SHARED, before `GET /v1/*`), `factory thread find <words>`: chat, title, product, date, ended or not, the passage with the hit and its message. Title first, then his own words, then the agent's; open before ended. At most 30.
+    - The palette asks it as a source ("Chats") from three letters on, 150 ms after the last key. A hit opens the chat at that message.
+    - A row shows title, product, date and the passage on a second line.
+    - Notes are searched too; the hit opens them.
+  acceptance: |-
+    `bun test apps/server/test/threads.test.ts --bail`: a word of his, a German word, a title, an ended chat, a joined one, a probe chat (never), the read token 403. `make e2e E2E_FILES="palette talk"`: typed, Enter, the chat stands at the message. The search over 20,000 seeded messages answers under 200 ms; the figure is in the ship note.
+  decided: |-
+    Postgres itself, as sg-doc-search does for documents. This plan's.
+  not: |-
+    Documents in Find: plan desk. A search page.

@@ -1,0 +1,24 @@
+title: "The message box takes a pasted picture, gives out its draft and carries what the message is about"
+kind: feature
+repo: basalt-ui
+prio: 60
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    In a chat an unsent text has to belong to its chat, a screenshot is pasted, and a figure he points at becomes part of the message. Composer of 3.58.0 takes a draft at mount and never says when it changes, takes files only through its add menu, and has no place for a chip.
+  what: |-
+    In the repo basalt-ui: packages/basalt-ui/src/ai/composer.tsx (defaultValue at line 88, the draft's state at 145, the textarea's onChange at 336), composer.test.tsx beside it, contract.ts, packages/basalt-ui/docs/composer.md.
+    Read at 3.59.0 on 2026-12-25. Open each line again before you act; drop a point that no longer holds and say so.
+  change: |-
+    - `onDraftChange(text)`, called as he types, at most once in 200 ms and once at unmount; `defaultValue` stays the start value.
+    - With `files` set, a picture pasted or dropped on the box is taken like one of the menu: same limits, same states, same way out. Pasted text stays text, also when the clipboard holds both.
+    - `about`: a list of {id, label, onRemove} drawn as chips above the text, removable by mouse and by Backspace in an empty box; they come back in `onSend`.
+    - A minimum height of three lines by a prop, for a box that invites long text.
+    - Doc, example and the slots of the three.
+  acceptance: |-
+    `bun test packages/basalt-ui/src/ai --bail` passes with new cases: draft out and in again over a remount, a dead key (`^` then e), a picture pasted, one dropped, a clipboard with text and picture, a file over the limit, a chip removed by keyboard, all at 390 px too. The rules of the repo hold: a changie entry, the part's page, a commit of its own for the package. A shot of the box in both themes stands on the pull request.
+  decided: |-
+    In the library and not around it in the Console: a gap there is filed there (AGENTS.md). This plan's.
+    No microphone: the phone hands voice to Iris, the Mac dictates into the text. This plan's.
+  not: |-
+    Using it: tk-talk-page, tk-files-page, tk-ask-chip. A diff view: CodeBlock is enough.

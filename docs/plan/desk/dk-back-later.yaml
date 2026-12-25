@@ -1,0 +1,25 @@
+title: "\"Not now\" takes a matter off his list until the time or the sign he names"
+prio: 55
+seat: { role: lead, moveUp: true }
+needs:
+  - dk-yours-read
+facts:
+  why: |-
+    The only ways to end a card are done, answered and turned back. A thing he will do on Monday is turned back or stands there and counts every day: 22 of all Errands stood longer than 12 hours.
+  what: |-
+    - A migration (factory.matters_later), new apps/server/src/adapters/postgres/later-store.ts, new apps/server/src/app/matters-later.ts, api/checkpoints.ts, api/policy.ts, apps/server/src/read/yours.ts, app/visit.ts (his return), app/checkpoints-asks.ts and checkpoints-pages.ts (no page while it rests).
+    - packages/contract/src/checkpoints.ts, verb-docs-owner.ts; docs/operations.md "The Console listener".
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. `POST /v1/matters/:id/later` {until, or sign `macbook`; words} for owner, orchestrator and `console`; `factory matter later <id> --until <time>|--sign macbook [--words]`. The id is that of any matter of Yours: Errand, Decision, review, gate, document that asks. The latest one holds; `--now` ends it.
+    2. It leaves the count and the minutes and stands in the read's `later` with its time. At the time, or once the MacBook is in use, it is back by itself. While a matter rests on that sign the desk loop asks `push.inUse()` at each tick; today it asks only while a push waits for the screen (app/loops/desk.ts, lookAtScreen).
+    3. The lead of its Issue hears once: "He says: not before Monday 09:00", with his words, as a note without a wake. The wait stays.
+    4. A Decision or gate whose default is due earlier keeps its default; the answer says so: "I take X on Sunday at 18:00, as said. Answer before to change it."
+    5. Nothing pages him about a resting matter.
+  acceptance: |-
+    - `bun test apps/server/test/checkpoints/later.test.ts apps/server/test/read-models/yours.test.ts apps/server/test/policy.test.ts apps/server/test/console.test.ts --bail` passes: a time, the sign, set again, a matter closed while it rests, a default due before, an Errand that joins a resting one stays resting, an unknown id.
+  decided: |-
+    - It moves one time and starts nothing, so it is of the kind the Console listener may send. This plan's.
+    - The agent is told, so that it can go on with something else. This plan's.
+  not: |-
+    A time read out of his free words. The buttons: dk-yours-matter.

@@ -1,0 +1,34 @@
+title: "A ship says which of its minutes were for nothing, and the repair is filed"
+prio: 40
+seat: { role: lead, moveUp: true }
+needs:
+  - sg-spans
+facts:
+  why: |-
+    One change took 101 minutes; 23 of them need not have happened, and nobody could have told him. A red was known for 18 minutes before its agent heard of it. The same cause hit six ships of that day.
+  what: |-
+    - sg-spans: GET /v1/issues/:id/spans, kinds, why, `to: null`. factory.ci_runs (conclusion, head), factory.merge_windows with its refusal and ci columns, step_costs (result, wait_ms, host), factory.github_budget.
+    - apps/server/src/domains/improve/ledger.ts and app/loops/throughput.ts: findings with subject and budget; kernel/signal-budget.ts: five a pass.
+    - Issues 11421 (a red leaves the line) and 11380 (the next batch starts early) repair two of the causes.
+    - The case to test against, Issue 11232 of basalt-ui, 25 December UTC, rebuilt by hand from its log (the seconds are set so that the three stretches fit it): a red known at 11:28:00 while it stood in line, window taken 11:39:36, the same red run until 11:46:19, green at GitHub 11:59, read at 12:03:15 because the hour's reads were used up.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. A pure function lostOf in domains/improve/lost.ts takes spans and facts and marks at most one cause per stretch:
+       - known red: from the first red run of a head to the next act of its agent, when it stood in line or held the window meanwhile
+       - same red again: a run of the same head or the same named cause after a red; it takes its minutes before "known red" does
+       - no answer: green at GitHub, unread because the hour's reads were used up
+       - stood beside a free machine: a check in line on the mini while a step host had room and may take it
+    2. splitOf in the same file makes the spans exclusive: owner, merge window, merge line, checks at GitHub, slot wait, check, review, going live, agent take a minute in this order; the wait for a start stands before all.
+    3. The spans read carries `lost: [{from, to, cause, words, repair}]`, `lostMinutes`, the split and a sentence for the largest cause.
+    4. When an Issue closes, one row in factory.way_time: project, closed_at, seconds per kind, seconds per cause. A pass of the host loop writes it, 50 at a time, back to 14 days before the build.
+    5. The throughput loop takes a cause with three ships or 30 minutes in seven days as a candidate, subject = the cause, filed on software-factory (its code repairs them) with the products it hit, inside its budget. `repair` is the newest Issue of that subject: open, or live since.
+    6. Waiting that belongs to the order of things (a queue, a line that moves) is no loss.
+  acceptance: |-
+    - `bun test apps/server/test/improve/lost.test.ts apps/server/test/loops/throughput.test.ts --bail` passes: the case above gives 11:36, 6:43 and 4:15 minutes; a clean ship gives nothing; overlapping causes count once; the third ship files one finding, the fourth none.
+    - After the deploy the ship note names the lost minutes of the last 50 ships by cause.
+  decided: |-
+    - "Never again" is done before he asks: the finding is filed by the loop. ONE design.
+    - Three ships or 30 minutes are this plan's marks.
+  not: |-
+    The repairs themselves. Judging what an agent thought or typed.

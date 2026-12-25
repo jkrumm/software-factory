@@ -1,0 +1,33 @@
+title: "Six fixed rules find what is worth an act, and each decision stands beside what came of it"
+prio: 21
+seat: { role: lead, moveUp: true }
+needs:
+  - sg-who-sees
+  - sg-live-product
+  - sg-paused
+facts:
+  why: |-
+    "to see like insights and data and stuff like that". 406 changes of one product since 9 December are live for none of its players; a paused product went on changing; one login asked for him a dozen times. Each stands in the record and nothing says it. And 34 of 94 written decisions promise a count, but no place shows one: decisions stand in plan files, readings end on Issues, and nothing joins them.
+  what: |-
+    - GET /v1/products/live (sg-live-product), ship-split with `seenBy` (sg-who-sees), sg-paused's mark, read/errand-repeats.ts, read/fix-follow.ts, read/finders (improve-reads.ts).
+    - apps/server/src/app/loops/composed.ts: a loop that runs once a day.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - For the decisions: `measured` on the shipped or closed event (tg-measured), entries {figure, before, target, now, verdict}; packages/contract/src/plan-folder.ts, `decided` of plan.md and `measures` of a row; factory.plans, factory.plan_rows; apps/server/src/read/plan-outcome.ts. New apps/server/src/read/decision-results.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts.
+  change: |-
+    1. Pure rules in domains/improve/worth.ts, once a day: not live (50 changes or 14 days behind production); paused and still changing; a decision's figure is due or missed; one cause reached him five times in 30 days; redone share twice the rest, from 30 changes on; a finder with 20 findings of which under a tenth moved its figure.
+    2. An insight: rule, product, claim in one sentence, one figure with its window, how it was counted, what could be wrong, the act as a sentence in his words ("Stop all work there") and the figure's next reading.
+    3. Table factory.insights, one open per rule and product: found_at, last_true_at, ended_at, ended_how (no longer true, acted, not useful).
+    4. "Not useful" ends that rule for that product until the figure is half as bad again.
+    5. Where the factory has acted already (a paused product is held by sg-paused, a finder is muted by its own rule in domains/improve/finders.ts), the insight reads as done with that act. No rule here acts by itself.
+    6. GET /v1/insights (`factory read insights`, SHARED) and POST /v1/insights/:id/not-useful (owner, orchestrator, console; the count of the Console's verbs changes with it).
+    7. GET /v1/decision-results?days=90 (`factory read decision-results`, SHARED, before `GET /v1/*`): per plan with a decision: date, his words or "this plan's", the figures of its measurement rows with verdict, or due with its date, or "never read" when the date is 14 days past. A plan with a decision and no measurement counts in one line "no figure was named". No verdict is guessed from prose.
+  acceptance: |-
+    - `bun test apps/server/test/improve/worth.test.ts apps/server/test/read-models/decision-results.test.ts apps/server/test/policy.test.ts --bail` passes: each rule just under and over its mark, the same one twice, one that is no longer true, not useful, a share from 29 changes gives none; decisions met, missed, unclear, due, overdue, without a figure, of a work repo (left out).
+    - After the deploy the ship note lists what the rules find in the live record.
+  decided: |-
+    - Fixed rules, no model; the marks are p04's. This plan's.
+    - An insight is not a matter of his and never counts in Yours.
+    - No new store for decisions: plan files and events hold them. This plan's.
+  not: |-
+    Showing them: ov-worth-room. Reading sessions with a judge. The promises of docs/decisions.md: plan.md, Not now.

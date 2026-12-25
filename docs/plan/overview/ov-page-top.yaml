@@ -1,0 +1,38 @@
+title: "The Console opens on the Overview: what holds it back, three counts and one clock"
+prio: 65
+seat: { tier: opus, effort: medium, why: "Seat: opus because this page sets the frame, the grammar and the way old figures look for all rooms after it." }
+needs:
+  - ov-now-read
+  - tk-look-word
+facts:
+  why: |-
+    "not soo compact great overview maybe" and "we really need to find a great user experience to really tangle it properly". Pulse begins with a chart of ships and never says what holds the factory back.
+  what: |-
+    - apps/console/src/routes/index.tsx (Pulse), components/pulse/activity.tsx (the chart), components/pulse/waits-on-you.tsx.
+    - apps/console/src/lib/screens.ts and nav.ts (five places), lib/filters.ts, lib/api.ts, queries/pulse.ts, lib/freshness.ts.
+    - basalt-ui: ChartCard with `panes`, CartesianChart, Lines; recipe stacked-scales (one gutter, one cursor for all panes).
+    - Drawing: scene 2 (the day) and 1 (the morning) of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/02a-slower.png beside it. It decides the look, this row the content.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. `/` is the Overview, its place in the rail is called "Factory" (key O). Pulse moves to `/pulse`, and the page `/factory` is called "Figures"; both stand at the end of the rail under "Before". Old addresses of `/` with filters keep leading to `/work`.
+    2. New components/overview, bands from the top:
+       - the names of the rooms that are live (lib/rooms.ts; only "Now" with this row)
+       - the largest words: with `limit` "Held back by" and its name, below it one line of proof; while `limit` is null "216 shipped since yesterday 15:00, 32 at work" from the counts. To the right queued (can start, cannot yet), at work, shipped
+       - the clock: shipped per bucket as grey bars; below on their own true scale agents at work; below what is queued; Day, 7 days, 30 days; a rule at now
+       - right column with named slots in this order: Look at, Yours, Settled without you, Went wrong, the writing box. Until dk-yours-drawer Yours is the list of today; the others come with dk-look-show, dk-settled-show, ov-broken-show and tk-ask-chip. An empty slot is not drawn
+    3. Window and hour stand in the address (`?window=`, `?at=`); Back brings page and scroll back.
+    4. A part wrapper takes readAt and state: old turns its figures grey with "read 14:10"; the chart ends where the reading ended, then a hatched stretch "not known". Never zero, never blank.
+    5. Grey is normal; amber only beside an act that helps; no legend where the axis names the series.
+    6. At 390: sentence, Yours, Look at, counts, clock, Settled.
+    7. docs/design/overview.md says the page; docs/language.md gets Overview, queued, at work with now.ts's sentences; scripts/vocabulary.allow a line per file that shows "queued" (it matches whole paths, and later files add theirs).
+    8. The rule that no room forgets: lib/rooms.ts lists every room with its address; new tests/e2e/old.e2e.ts walks that list with every reading set back by two hours, with one read failing and with the server away: figures are grey or a dash with "read 14:10", charts end where the reading ended, no act that needs the figure is offered. A unit test fails when a component of overview or of a room draws a number outside the part wrapper. A later room adds itself to the list and is tested with that.
+  acceptance: |-
+    - `bun test apps/console/test/now.test.ts apps/console/test/screens.test.ts --bail` and `make e2e E2E_FILES="overview old shell keyboard phone-fit"` pass (new tests/e2e/overview.e2e.ts): busy, quiet, `limit` null, a limit, an unknown one, a part that is old, a cold link with an hour.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - What opens first is always this page, unless a link or a reload names a place: ONE design.
+    - Pulse and Figures stay in reach until two weeks after their successors (ov-end-*). This plan's.
+    - It does not wait for the live limit: the counts and the clock are true today, and the limit joins them when it can be trusted. This plan's.
+  not: |-
+    Products: ov-page-products. The band and the marks: ov-clock-band. The card in the rail: ov-page-card. Look at and Settled without you: plan desk fills the slots.

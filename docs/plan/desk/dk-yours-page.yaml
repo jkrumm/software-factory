@@ -1,0 +1,31 @@
+title: "Yours: what needs him, with minutes, in the order he can settle it"
+prio: 56
+seat: { role: lead, moveUp: true }
+needs:
+  - dk-yours-read
+  - tk-look-word
+facts:
+  why: |-
+    On his Errands: "the presentation of them was really bad." Needs you sorts by kind, a word of the factory. What he asks is: does anything need me, how long will it take, and can I do it from here?
+  what: |-
+    - apps/console/src/routes/needs-you.tsx, components/needs/card.tsx (NeedDetail) and bodies.tsx: used as they are for an open matter.
+    - New apps/console/src/routes/yours.tsx, components/yours/list.tsx, queries/yours.ts, tests/e2e/yours.e2e.ts; lib/api.ts, lib/policy.ts (BY_ROOT), lib/nav.ts, lib/screens.ts.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scenes 1 and 11; it decides the look. For what it does not show: sketch/p05/yours-1800.png, yours-quiet-1800.png under the same deep folder.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. `/yours`. Largest: the read's sentence. Below it the groups: "Here"; "At the MacBook, one sitting" with its minutes; "With your hands". A row: the act, one line of what it changes or what happens if he leaves it, minutes at the right. An end within a day stands in the row in amber with its time.
+    2. A click opens the matter at the right (`?item=<id>`); Back returns to the same place in the list. The right side is today's NeedDetail until dk-yours-matter.
+    3. At 390 it is one column and nothing passes the edge; its own order there is dk-yours-phone's.
+    4. Quiet: "Nothing is yours." and nothing else. With blindSince: "I cannot check these since 14:10" stands above and minutes and count turn grey. A failed read keeps the last list with its time.
+    5. The place Needs you in the rail and in the phone's bar becomes Yours, its badge the read's count. `/needs-you` keeps working and is linked once, at the foot of the page: "The page before this one".
+    6. The page marks his visit as Needs you does (useVisitMark), until ov-page-morning moves the mark into the shell.
+    7. Intake is one line at the foot, "3 findings wait for a look", to the old page.
+  acceptance: |-
+    - `make e2e E2E_FILES="yours needs-you phone-fit shell"` passes: groups and their order, an open matter by its address, an item answered since, Back, the quiet page, a stale read.
+    - `bun test apps/console/test/screens.test.ts apps/console/test/policy.test.ts --bail` passes.
+    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+  decided: |-
+    - It ships before the rail and the Overview exist: he has it in the old Console a day after the plan starts. This plan's.
+    - No filter and no kind on the page: the list is short, or it is wrong. This plan's.
+  not: |-
+    One matter in its new form: dk-yours-matter. The key Y and the block: dk-yours-drawer. The phone: dk-yours-phone. The end of the page Needs you: dk-end-reading.

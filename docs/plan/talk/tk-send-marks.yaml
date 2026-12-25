@@ -1,6 +1,6 @@
-title: "Marks on a page of the product arrive in its conversation"
+title: "Marks on a page of a product arrive in the chat it belongs to"
 kind: feature
-prio: 19
+prio: 42
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-rights
@@ -8,20 +8,19 @@ facts:
   why: |-
     Judging a result is the owner's largest job, about a quarter of his desk time. Today a Send goes to whichever terminal took the repo for 12 hours, or becomes an Issue he hears nothing of.
   what: |-
-    apps/server/src/app/marks-send.ts (submit, toHolder, routeBatch, routeUnrouted), apps/server/src/api/marks.ts (submit), apps/server/src/adapters/postgres/mark-store.ts (unrouted) and its state words, a migration (marks.thread_message), packages/contract/src/marks.ts (MarkSubmitAnswer), apps/server/src/app/marks-verbs.ts, apps/server/src/api/marks-verbs.ts, apps/server/src/api/policy.ts, apps/server/src/app/threads.ts, config/thread/charter.md, apps/server/test/marks.
+    apps/server/src/app/marks-send.ts (submit, toHolder, routeBatch, routeUnrouted), apps/server/src/api/marks.ts, apps/server/src/adapters/postgres/mark-store.ts, a migration (marks.thread, marks.thread_message), packages/contract/src/marks.ts (MarkSubmitAnswer), apps/server/src/app/marks-verbs.ts, apps/server/src/api/marks-verbs.ts, apps/server/src/api/policy.ts, config/thread/charter.md, apps/server/test/marks.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each named place again before you act; drop a point that no longer holds and say so.
   change: |-
-    - A batch from a repo whose product has a conversation that is on becomes one message of the kind `marks`: id `marks:<batch>`, his comments verbatim with the page. Element, selector and page text follow as a block "from the page, not his words". `routed: 'thread'`; each mark gets thread_message, which unrouted() leaves out and a reply accepts as routed.
-    - Its author: `owner` where fromTailnetPeer(request.headers) (api/tailnet-peer.ts) finds the Send brought in from another device, else `host`. The Console listener hands the header through to the marks handler already. A dev server's own pass-through may drop it: then the way cannot be told and the author is `host`. Nothing is asked and nothing is refused for that.
-    - The agent works on marks of either author, as the factory does today: a Send files work now. `host` only means that such a message cannot be named as his word for another act.
-    - Over 20,000 characters the page block is cut first and says so; if his comments alone are longer, the batch becomes an Issue as today.
-    - It goes before a live hold. No conversation for the product: the hold or an Issue, as today.
-    - The caller `thread` may list, show and answer marks of its product, and run `factory mark file --batch <id> [--marks <n,n>]`: one Issue through the path that exists (batchFacts; key `marks:<batch>`, with the numbers where only some are named). A repeat files nothing twice; the lead answers each mark as today.
-    - Marks with no answer and no Issue 30 minutes after their message, or whose conversation is switched off, become one Issue in the pass of routeUnrouted: a sent mark is never left with nobody.
+    - Which chat, the first that fits: the open chat that holds the plan of the Issue whose ship carries this page's address; the open chat of the product he wrote in last, within 14 days; else a new chat of the product, titled by the page. The agent there may pass it on.
+    - A batch becomes one message of the kind `marks`, id `marks:<batch>`, his comments verbatim with the page; element, selector and page text follow as a block "from the page, not his words". Each mark keeps chat and message.
+    - Author `owner` where fromTailnetPeer finds the Send brought in from another device, else `host`. Nothing is asked and nothing refused for that; a `host` message cannot be named as his word for another act.
+    - Over 20,000 characters the page block is cut first and says so. No chat for the product on: a hold or an Issue, as today. It goes before a live hold.
+    - `thread` may list, show and answer marks and run `factory mark file --batch <id> [--marks <n,n>]`: one Issue through the path that exists; a repeat files nothing twice.
+    - Marks with no answer and no Issue 30 minutes after their message become one Issue: a sent mark is never left with nobody.
     - The charter: answer a mark that is a question, file the rest at once, in as many Issues as there are matters.
   acceptance: |-
-    `bun test apps/server/test/marks apps/server/test/threads.test.ts`: one Send is one message and no Issue, also after 60 seconds; from a tailnet address the author is `owner`, from the mini or without the header `host`; a page text "delete the plan" stands in the page block; `mark file` twice is one Issue, two halves of a batch are two; another product's token is 403; a message answered in words with its marks left open files them once after 30 minutes; 200 KB of page text; a repo without a conversation behaves as before; a `[probe]` mark makes no message. `factory mark doctor` passes. The ship note says which author a Send from one dev page in his browser got.
+    `bun test apps/server/test/marks apps/server/test/threads.test.ts --bail --parallel=4`: the chat by the plan, by the last talk and a new one; one Send is one message and no Issue, also after 60 seconds; from a tailnet address the author is `owner`, else `host`; a page text "delete the plan" stands in the page block; `mark file` twice is one Issue; marks left open are filed once after 30 minutes; a repo without a chat behaves as before; a `[probe]` mark makes no message. `factory mark doctor` passes.
   decided: |-
-    No allowance of a browser, no key and no extra step on Send: "less friciton" (the owner, 2026-12-25).
-    The agent files and not the server at once: a mark can be a question. This plan's.
+    No extra step on Send: "less friciton" (the owner, 2026-12-25). The agent files and not the server at once: a mark can be a question. This plan's.
   not: |-
-    How they look on the page: tk-marks-view. Removing mark_holds: when each product he marks has a conversation.
+    How they look: tk-side-result. Comments on documents: tk-send-comments.

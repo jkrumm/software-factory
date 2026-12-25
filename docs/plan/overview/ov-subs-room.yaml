@@ -1,0 +1,33 @@
+title: "Subscriptions: is there enough, will some expire, and when does it run short"
+prio: 70
+seat: { role: lead, moveUp: true }
+needs:
+  - sg-pool-forecast
+  - tk-look-word
+facts:
+  why: |-
+    "for steering the subscriptions". He sees seven columns per account and no verdict. Last night one account was forecast to end at 70 percent and stood at 100 ten hours later, and from 4 January usage counts in full.
+  what: |-
+    - sg-pool-forecast: `pool` in AccountsView: per day low, usual, high, what expires, when it runs out, the share of a week the usual pace needs.
+    - apps/console/src/components/capacity/subscriptions.tsx, account-detail.tsx (the sheet), steer.tsx (Fill first, Hold, Pause with an end), lib/accounts.ts.
+    - basalt-ui recipe forecast-segment; Meter. Drawing: scene 8 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/08a-before.png and d2/shots/08-on-4-january.png. It decides the look, this row the content.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Route `/subscriptions`, address `?account=` for the sheet that exists. It stands in today's Console first: the section Subscriptions of the page Factory becomes a link to it. Where lib/rooms.ts exists it is the third name on the top edge; else ov-page-top adds it.
+    2. One sentence: "Enough until 4 January. A good third of this week will go unused." or "Full from Tuesday 09:00 to Wednesday 17:00."
+    3. One chart: what is left in all, past 14 days as a line, the usual pace dashed with "about", the band from quiet to busy, resets as rules, days after a dated change shaded with its name.
+    4. One row per account, soonest reset first: a bar (used solid, forecast outline, a tick where even use would stand), one of the words Fine, N percent goes unused, Full and others have room, Short, No reading; reset; Fill first. A click opens the sheet.
+    5. "Done without you": what the factory set and what ends by itself, each with its end.
+    6. A dead reading keeps its figure in grey with its time and draws no forecast.
+    7. AccountsView gains `pool.speaks`, true only while they run short, a third goes unused while plans of his are open, or only his hands help: the one rule for the card and the Overview.
+       Offers and free resets that run (ov-subs-offers) stand above the rows once the read has them.
+    8. At 390: sentence, chart, rows.
+  acceptance: |-
+    - `bun test apps/console/test/accounts.test.ts --bail` and `make e2e E2E_FILES="subscriptions capacity-accounts phone-fit"` pass (new tests/e2e/subscriptions.e2e.ts): each word, all closed at once, no forecast, the rows add up to the pool.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - A full account is no fault while another has room. This plan's.
+    - It waits for his word on the prototype like every page and it is the first page built after it, since usage counts in full from 4 January, 01:00 Berlin. It does not wait for the Overview. This plan's.
+  not: |-
+    Where the week went and the order for short weeks: ov-subs-order. A bigger plan: his money.

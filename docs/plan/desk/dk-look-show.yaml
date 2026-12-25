@@ -1,0 +1,40 @@
+title: "\"Look at\" answers \"what is there for me to check out?\" with at most five results and documents, each with a small picture"
+prio: 46
+needs:
+  - tg-picture-show
+  - sg-doc-opened
+  - sg-doc-plans
+  - ov-page-top
+after:
+  - sg-who-sees
+facts:
+  why: |-
+    He asks again and again where things stand and what there is to look at. 685 ships a day are no answer; five are. He judges with his eyes, and a finished page is found today by asking an agent for its address.
+  what: |-
+    - New apps/server/src/read/look-at.ts and apps/server/test/read-models/look-at.test.ts, a migration (factory.looked) with new apps/server/src/adapters/postgres/looked-store.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts, packages/contract/src/read-models.ts, packages/contract/src/verb-docs-lead.ts. What exists: apps/server/src/read/plan-closing.ts (tg-closing), the ship's picture and address, opened_at of a document, marks and annotations with their answers.
+    - New apps/console/src/components/yours/look-at.tsx, new apps/console/src/routes/look.tsx, new apps/console/src/queries/look-at.ts, apps/console/src/components/overview (ov-page-top), lib/rooms.ts, tests/e2e/overview.e2e.ts. Photo of basalt-ui/ui.
+    Drawing: scene 15, scene 1 and the page Look at of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/01-morning.png (Came out while you slept). The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    The read
+    1. `GET /v1/look-at` (`factory read look-at`): at most five entries and how many more. An entry: id, kind, product, plan, title, line (what is new), picture or null, at, address, minutes.
+    2. It takes, in this order: (a) what answers him: a ship or a new version that answers a mark or a comment of his, not opened since; (b) a plan that is over: its card, "35 of 37 built, both figures met"; (c) a new document of a plan that he has not opened, plan pages first, then sets of pictures, then studies; (d) a ship with a picture that he or a user can see.
+    3. One entry a plan, the highest kind, the newest. Measurements, letters, a lead's evidence and pages of a collection never count.
+    4. line comes from the record: "Both your marks are fixed", "Second version, 5 comments answered", the plan's outcome, the document's first sentence, the ship's title.
+    5. It leaves when he opens it, when a newer one of its plan takes its place, or after seven days. `POST /v1/looked` {subject} (owner, `console`) stores one time for a plan or a ship; a document has its own.
+    6. A work repo's entries have no words for the read token.
+    On the page
+    7. `LookAtBlock` in the first slot of the Overview's right column: up to five rows: a small picture at its own proportions where there is one, else the kind's icon; the title; one line of what is new; product and time; for a document its minutes. On the phone it stands below Yours.
+    8. A click opens the thing itself: the document, the plan's card, the picture large with "Open the real page" beside it. Opening marks it looked at, and it is gone at the next visit, not under his finger.
+    9. "n more" opens `/look`: all that is new as larger cards, the newest first, with their minutes together, and below what he has looked at in the last seven days (`?seen=true` of the same read).
+    10. After an absence of a day or more it shows what came out in that time, still five. Nothing: one line, "Nothing new to look at." A picture that is gone shows the row without one.
+  acceptance: |-
+    - `bun test --bail apps/server/test/read-models/look-at.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts` passes: each kind, the order, one per plan, opened, replaced, eight days old, nothing at all, 700 ships of a day.
+    - The ship note prints the list for each of the last five days, and says how many of each day's five he had opened or asked about.
+    - `make e2e E2E_FILES="overview phone-fit"` passes: a document, a result with a picture, a plan that is over; opened ones leave at the next visit and stand on /look; a missing picture; five and more; none.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with five and with none, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    - Five, and rules in place of a model's choice. This plan's.
+    - What answers him comes before what is new. This plan's.
+    - No button "seen": opening is enough. This plan's.
+  not: |-
+    All that shipped: ov-page-shipped. Pointing at places on a picture: tk-result-mark. A sentence written by a model.

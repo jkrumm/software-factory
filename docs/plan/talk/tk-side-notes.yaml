@@ -1,0 +1,31 @@
+title: "Notes and agents of a chat stand beside it, and a fresh agent is one thin line"
+kind: feature
+prio: 35
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-side-plan
+  - tk-chat-notes
+  - tk-plan-ends
+after:
+  - tk-side-agents
+facts:
+  why: |-
+    He asked to "be able to handover to new session or compact or loop etc. and have a great visualization of it" (the owner, 2026-12-25). His question at that moment is: if this agent went away now, what would be lost?
+  what: |-
+    New apps/console/src/components/talk/notes-tab.tsx and agents-tab.tsx, apps/console/src/components/talk/conversation.tsx, apps/console/src/lib/talk.ts, apps/console/src/lib/api.ts, apps/console/src/queries/threads.ts, apps/server/src/api/threads.ts, apps/server/src/api/policy.ts (the Console's writes), apps/server/test/console.test.ts, tests/e2e/talk.e2e.ts.
+    Drawing: the Notes tab and the line "A fresh agent goes on" of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/shots/p07/s3-notes.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - Tab Notes: where it stands and what is next first, then Decided, What for, Not now; at the foot who changed it last and when, and the versions (RevisionList).
+    - A click on a line edits it, Enter saves, Esc leaves. The agent wrote meanwhile: both lines stand there, his is not lost, one click takes either.
+    - In the talk a new session is one thin line: "A fresh agent goes on", with the reason where it says something: "The iu account is full until Wednesday". "What it was told" opens the text the packet kept for that session. A compaction: "Tidied its memory".
+    - A rhythm stands above the box: "Looks every hour until 2 January, next 17:00 · Stop"; its empty looks are folded: "12 looks, nothing new".
+    - Tab Agents: the chat's own agent first, then those that build for its plans, the longest at its step first: title, last sentence, step with since; below them the agents before it, each with why it ended. A list, no cards; a row opens /agents/<id> (tk-side-agents).
+    - No figure of tokens or context in the talk: he has nothing to do there.
+  acceptance: |-
+    - `make e2e E2E_FILES="talk phone-fit"`: a changed line is in the next version; a change over a stale base shows both; the line of a fresh agent opens its text; Stop ends the rhythm; twelve empty looks are one line.
+    - `bun test apps/server/test/console.test.ts apps/server/test/policy.test.ts --bail` with the new writes (notes, rhythm off).
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with notes of 8,000 characters and three changes of agent, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    The hand-over is shown and asks nothing of him. This plan's, after lens p07.
+  not: |-
+    Writing the notes: tk-chat-notes. The page of one agent: tk-side-agents.

@@ -1,0 +1,30 @@
+title: "What stands in line opens as a list in the real order, with every reason and \"Build it next\""
+prio: 47
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-next-place
+  - sg-reasons
+  - ov-page-top
+facts:
+  why: |-
+    "how much queued" opens nothing today. 279 mixes what only waits for the machine with what waits for a date, a place or another change, and the order is on a route the Console cannot reach.
+  what: |-
+    - `GET /queue/order` in apps/server/src/api/capacity.ts, 448: owner only and outside /v1. apps/server/src/app/capacity-admit.ts, 930, queueView: it takes `capacity.lock()` as a look of admission does. packages/contract/src/reasons.ts: the words. factory.queue_next (ov-next-place), `reasons` (sg-reasons), canStart and cannotYet (ov-now-read). packages/contract/src/runway.ts for the line above the list.
+    - New apps/server/src/read/queue-list.ts and apps/server/test/read-models/queue-list.test.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts, new apps/console/src/routes/queue.tsx, new apps/console/src/components/overview/queue.tsx and build-next.tsx, apps/console/src/components/peek/host.tsx, lib/rooms.ts, new tests/e2e/queue.e2e.ts, scripts/vocabulary.allow.
+    - Drawing: scene 2, Queued of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/02c-next-to-start.png. It decides the look, this row the content.
+  change: |-
+    The read
+    1. GET /v1/queue?product=&reason=&limit= (`factory read queue`, SHARED, before `GET /v1/*`): the entries of the newest look in its order, never a look of its own: admission keeps its last answer in memory with its time, and the read adds title, product, plan, size, since. Per entry: place, `next` (with auto and why), canStart, all reasons in words, what ends the first one and when.
+    2. Counts from the same function as GET /v1/now; a look older than ten minutes makes the part old; after a start of the server, before the first look: not known, no empty list. A work repo's entries: "Other work", no title, for every caller but owner, orchestrator and console.
+    The page, route `/queue`
+    3. The number, one line ("Lasts about 15 hours. Argo runs dry in 3."), then two parts. "Can start" in the order the factory takes them, numbered, entries of the stored place first and marked "next"; "Cannot yet" grouped by reason, the largest first, each with what ends it and when, and the other reasons too. Filters in the address; 100 rows, then "all 279".
+    4. "Build it next" on a row, in the panel of a change and later on a product's page is one part, build-next.tsx, over the two calls of ov-next-place: the row says "next, behind 1 landing" at once, a toast has Undo; "next, once <title> is live" where something else holds it; refused: the row goes back and the toast says why.
+    5. On the group "a place" the way to the limit's room, on a paused product who paused it and since when. At 390 two lines a row, acts behind the row.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/queue-list.test.ts apps/server/test/policy.test.ts --bail` passes: the order equals `queue order` over a seeded queue, a next entry first, two reasons, filters, no look yet, a work repo, counts against now. After the deploy the median of ten live calls is under 200 ms.
+    - `make e2e E2E_FILES="queue peek phone-fit"` passes: both parts against the head's figures, 300 rows, an empty queue, filters after Back, undo, a refused call, two quick clicks make one entry.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - It shows the last look and starts none: a poll must not take the lock of admission. Two parts, not four states: he asks what can start. This plan's.
+  not: |-
+    The sentence beside the limit: ov-limit-room. The chain as a graph. Order between products and plans by hand.

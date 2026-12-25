@@ -1,31 +1,25 @@
-title: "The agent lands the plan he agreed in the conversation, and it starts"
+title: "The agent lands the plan he agreed in the chat, and it starts"
 kind: feature
-prio: 21
+prio: 55
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-rights
-  - tg-plan-row
 facts:
   why: |-
-    Planning is most of what his tabs are for. The plan skill ends in plan files, a commit, a push and four commands, and the server refuses this caller the last ones. He agrees in chat; from there on the agent does the rest.
+    Planning is most of what his tabs are for. The plan skill ends in plan files, a commit, a push and four commands, and the server refuses this caller the last ones. He agrees in the chat; from there on the agent does the rest.
   what: |-
-    apps/cli/src/plan-put.ts and apps/cli/test/plan-put.test.ts (tg-plan-row), apps/server/src/api/policy.ts, apps/server/src/api/planning.ts (rank, pause, resume, close: `actor: ownerActorOf(request)`), apps/server/src/app/planning-slate.ts (SlateInput.actor), apps/server/src/domains/threads/rights.ts and apps/server/test/thread-rights.test.ts (tk-thread-rights), packages/contract/src/verb-docs-owner.ts, config/thread/charter.md, docs/operations.md. Read: apps/cli/src/land.ts:691 (planOnly), apps/cli/src/plan-new.ts, docs/plan.md "What a commit changes".
+    apps/cli/src/plan-put.ts and apps/cli/test/plan-put.test.ts, apps/server/src/api/policy.ts, apps/server/src/api/planning.ts (rank, pause, resume, close), apps/server/src/app/planning-slate.ts (SlateInput.actor), apps/server/src/domains/threads/rights.ts and apps/server/test/thread-rights.test.ts, packages/contract/src/verb-docs-owner.ts, config/thread/charter.md, docs/operations.md. Read: apps/cli/src/land.ts (planOnly), docs/plan.md "After a row is filed".
+    Read at 8ff2cf6a2 on 2026-12-25. Open each named place again before you act; drop a point that no longer holds and say so.
   change: |-
-    - What refuses it today: `/projects/sync` and `/merge-windows` name a lead's token and not this one; `/planning/pass` and `/v1/plans/rank|pause|resume|close` are the owner's; ownerActorOf throws for it. The push itself needs no right of the server: it goes out with the host's git access, as a lead's does. planOnly lands plan files with no pull request.
-    - Those rows gain `thread`. Rank and the three states are recorded as `thread:<product>` (plan_events.actor is free text): own product by its own idea, another's plan by his message, a work repo's never, as in rights.ts. A plan's product: productOfStored (read/products.ts). A plan that he paused or shelved, or that the agent paused on a message of his (the reason begins with "message <n>: ", as in tk-thread-rights), is resumed only with a later message of his; a landing into it is taken and files nothing, and the answer says so. A closed plan is final for everyone (planning-slate.ts:131): `plan put` into it is refused before anything is written, with "land the work as a new plan".
-    - `factory plan put <project>/<plan> --folder <dir> [--drop <key> ...]`: a whole plan in one commit, plan.md included, so a new plan too. A row on the branch that is not in the folder stays unless --drop names it. Steps, checks and clean-up are those of the one-row form, but not two of its refusals: a file whose key lies in done/ on the branch is skipped and named (`factory land` moves each shipped row there, and the draft still holds it); a changed row whose Issue a lead has started is landed, its lead hears the changed facts, and the answer names the fields that no longer apply (docs/plan.md, "What a commit changes").
-    - --drop deletes the row file: an Issue no lead has started is cancelled as "removed from plan", a started one runs on and its lead hears it (docs/plan.md). The answer names both. Order inside a plan is `after` and `prio` in the files.
-    - After the landing it runs project sync --fetch true and plan pass, and prints: rows added, changed, dropped; Issues filed; the first to start; rows by seat and the sum of `costPerIssue` of `factory read seats` for those seats in dollars, "no price" where that is null; the way to stop it, `factory plan pause <plan>`. A `later` block in plan.md files nothing, and the answer says so.
-    - Where FACTORY_THREAD is set it then posts the landing (`POST /v1/threads/:product/landed`, tk-thread-acts), so the conversation shows it under his message.
-    - The commit message ends with `Talk: message <n>` (from FACTORY_MESSAGE) or `Talk: own idea`.
-    - The same folder again: unchanged, no commit. A repo whose project file leaves the merge to a person, and a work repo, are refused by name before anything is written.
-    - The charter: plan with the skill `plan` in the conversation; draft in FACTORY_THREAD_DIR/<plan>; before you land say steps, dollars and what comes first; his agreement in any words is enough, then land at once and say what started. Add, change, drop and reorder steps of your product's plans when the work needs it, and say so in one clause. "Stop" is `plan pause`, at once.
+    - Rows that gain `thread`: /projects/sync, /merge-windows, /planning/pass, /v1/plans/rank, pause, resume and close, recorded as `thread:<number>`. A work repo's plan never. A plan he paused or shelved, or that was paused on a message of his, is resumed only with a later message of his; a landing into it is taken and files nothing, and the answer says so. A closed plan: refused before anything is written, "land the work as a new plan".
+    - `factory plan put <project>/<plan> --folder <dir> [--drop <key> ...]`: a whole plan in one commit, plan.md included. A row on the branch that is not in the folder stays unless --drop names it. A key in done/ is skipped and named; a changed row whose Issue a lead has started is landed, its lead hears it, and the answer names what no longer applies.
+    - After the landing: project sync --fetch true and plan pass, then it prints rows added, changed, dropped, Issues filed, the first to start, rows by seat, the sum of `costPerIssue` of `factory read seats` ("no price" where null), and how to stop it. Where FACTORY_THREAD is set it posts the landing (tk-thread-acts), so the plan is the chat's.
+    - The commit message ends with `Talk: <chat>, message <n>` or `Talk: <chat>, own idea`. The same folder again: unchanged. A repo whose merge is a person's is refused by name first.
+    - The charter: plan with the skill `plan` in the chat, drafts in FACTORY_THREAD_DIR/<plan>. His agreement in any words is enough: land at once, say what started, steps, dollars. A small thing needs no plan and no question: file it. Add, change, drop and reorder steps when the work needs it, and say so in one clause. "Stop" is `plan pause`, at once.
   acceptance: |-
-    - `bun test apps/cli/test/plan-put.test.ts apps/server/test/thread-rights.test.ts apps/server/test/policy.test.ts` with new cases: a new plan of twelve rows is one commit; one row changed and one dropped, the rest untouched; a folder that still holds a row now in done/ lands its other rows; a started row's changed facts land; a broken row lands nothing; the same folder twice; a plan of another product without and with his message; a work repo; a later plan files nothing; a plan he paused stays paused through a landing and a resume without his message; pause by `thread` holds the plan and reads as its act; a landing stands under his message.
-    - Live, with the thread's token from a terminal: a later plan with two rows in this repo is landed, one row changed, one dropped, then the plan closed; the commits stand in the ship note.
+    - `bun test apps/cli/test/plan-put.test.ts apps/server/test/thread-rights.test.ts apps/server/test/policy.test.ts --bail --parallel=4`: a new plan of twelve rows is one commit; one row changed and one dropped, the rest untouched; a folder that holds a row now in done/; a broken row lands nothing; the same folder twice; a work repo; a later plan files nothing; a plan he paused stays paused through a landing; a landing stands under his message and in thread_plans.
+    - Live, with a chat's token from a terminal: a later plan with two rows is landed, one changed, one dropped, then closed; the commits stand in the ship note.
   decided: |-
-    A plan agreed in the conversation starts with no card and no tap: "waaayy more autonomy and less friciton" (the owner, 2026-12-25).
-    It may also change its plans without a message of his; the record then says that it was its own idea. This plan's reading of the same words.
-    Size and dollars are said and never a limit. This plan's.
+    A plan agreed in the chat starts with no card and no tap: "waaayy more autonomy and less friciton" (the owner, 2026-12-25). Size and dollars are said and never a limit. This plan's.
   not: |-
-    The words of the plan skill: tk-plan-skill. The plan as a card: tk-plan-card. A verdict or a gate's answer that he gives in chat: he gives it at its own place, the agent links it.
+    The words of the skill: tk-plan-skill. The plan as a card: tk-plan-card.

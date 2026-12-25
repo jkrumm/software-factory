@@ -1,0 +1,32 @@
+title: "The Library: search on top, four to open again, and the current documents by their plan"
+prio: 53
+seat: { role: lead, moveUp: true }
+needs:
+  - dk-lib-read
+  - tk-look-word
+facts:
+  why: |-
+    "right now the document story is horrible I like the view and marking and comments etc. BUT the artifacts are so hard to find and not linked well etc."
+  what: |-
+    - New apps/console/src/routes/library.tsx, components/library/page.tsx and row.tsx, queries/library.ts, tests/e2e/library.e2e.ts; lib/api.ts, lib/policy.ts, lib/nav.ts, lib/screens.ts; routes/_reading.tsx (stays, see 6).
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, the Library; it decides the look. For what it does not show: sketch/p06/library-1800.png, library-390.png under the same deep folder.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. `/library`. On top the search field over text and comments, below it the products as a row of choices (`?product=`).
+    2. "Open again": four cards with title, first sentence, product and when he had it open.
+    3. "Current, by plan": at the left the plan's name, product and state ("52 of 72 built"), at the right its documents: title, first sentence, minutes, when, and one mark: new, changed, "5 comments sent", or in amber "written for 67 steps" where the plan has another number now. A click opens the document, a click on the plan's name the plan.
+    4. At most ten plans open; plans that only measure fold into one line. Last the documents without a plan, then "479 past documents", which unfolds by month.
+    5. At the right: "Asks you", "Your comments" (what became of them), "Measured for you" (figures as sentences). A quiet block is one line. On the phone these come after "Open again".
+    6. In the rail and the phone's bar "Documents" takes the place of Reading, and so reads the page's title; `/reading` keeps working and is linked once at the foot. `/artifacts/<id>` and collections keep their addresses; Back from a document returns to the same row.
+    7. The key L opens it.
+  acceptance: |-
+    - `make e2e E2E_FILES="library reading artifact shell phone-fit"` passes: product filter in the address, a document opened and Back to its row, new and changed marks leave after opening, past unfolded, an old address, the list while the server is away (the last one, with its age).
+    - `bun test apps/console/test/screens.test.ts --bail` passes.
+    - Five documents he asked for in December are found from this page in two clicks or one search each; the ship note names them by date.
+    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+  decided: |-
+    - Grouped by plan and not by date or kind: that is where he looks for one. This plan's.
+    - One page with one order; no tabs "For you" and "Agent output". This plan's.
+    - On every screen the place is called Documents, as in the drawing; Library is the word of the code. This plan's.
+  not: |-
+    The palette: dk-lib-find. The end of Reading: dk-end-reading. A chat's own documents: tk-side-docs. A product's: ov-product-page.

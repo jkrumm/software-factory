@@ -1,0 +1,30 @@
+title: "He drags over hours and the page answers for that stretch"
+prio: 24
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-clock-band
+  - ov-bui-drag
+  - ov-page-products
+facts:
+  why: |-
+    "we need to really see how and where what happens". He sees a dip at 23:00 and has no way to ask the page what went on in those two hours.
+  what: |-
+    - components/overview; GET /v1/now (window), GET /v1/done?from=&to= (apps/server/src/read/done.ts), GET /v1/limits, GET /v1/changes.
+    - The drag of ov-bui-drag. Drawing: scene 2, after a drag of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/02a-slower.png for the page around it. It decides the look, this row the content.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. A drag over the clock sets `?from=&to=`, on whole buckets. The table of products, the counts and the right column then speak of that stretch, and the head says "23:00 to 01:00: 3 shipped, held back by the mini's processor", from the count and the limit of most of its hours.
+    2. GET /v1/now takes from and to beside window; the counts of now (queued, at work) become their mean in the stretch and say "about".
+    3. The right column lists what shipped there (planned work by product, upkeep as counts per class, as GET /v1/done gives it), what broke, what was changed on the machine.
+    4. Esc or a click beside it ends it; Back does too. A room opened from here keeps the stretch.
+    5. By keyboard: the hours take focus, Shift and arrow widen, Enter sets.
+    6. On the phone a tap on a bar sets one hour.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/now.test.ts --bail` passes with a stretch: its sums equal the buckets inside it.
+    - `make e2e E2E_FILES="overview keyboard phone-fit"` passes: drag, reload with the address, Esc, Back, keyboard.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - Dragging stays although one of the readers would have cut it: ONE design.
+  not: |-
+    Zooming into minutes. Dragging in other charts.

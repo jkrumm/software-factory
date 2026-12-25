@@ -1,0 +1,29 @@
+title: "A chart lets the reader drag over a stretch of its x axis"
+repo: basalt-ui
+prio: 28
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    What happened between eleven and one is asked by pointing at it. The library offers a second strip under the chart for a long history and says that a brush inside a plot is a gap.
+  what: |-
+    In the repo basalt-ui, read at 5932e46c9d (3.59.0):
+    - packages/basalt-ui/src/charts/parts/cartesian.tsx, 379 and 601: props and the selection of one point. parts/range-navigator.tsx: a brush on its own strip, on the engine's.
+    - packages/basalt-ui/src/charts/focus.tsx: `focus.hold` and `focus.span`, a run of items.
+    - agent/skills/basalt-design/references/gaps.md: "Zoom or brush inside a plot". packages/basalt-ui/docs/cartesian-chart-guide.md.
+    Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. `range={{ value, onChange, snap }}` on CartesianChart and ChartCard's panes: a drag over the plot marks a stretch, snapped to the data's own buckets, in all panes of the card; it commits on release, so a page writes its address once.
+    2. The marked stretch keeps its paint, the rest dims as focus dims; two edges can be moved afterwards; Escape and a click beside it clear.
+    3. A press shorter than 5 px of movement stays a click for `selection` and focus.
+    4. Keyboard: with a datum in focus Shift and an arrow widen, Enter commits, Escape clears; a live region says "22:00 to 01:00, 3 hours".
+    5. Touch: a tap marks one bucket, a second one the stretch between; the page keeps its vertical scroll.
+    6. No zoom: the domain does not change by itself.
+    7. gaps.md loses its line for the brush and keeps the one for zoom.
+  acceptance: |-
+    - `bun test packages/basalt-ui/src/charts/parts/cartesian.test.tsx packages/basalt-ui/src/charts/parts/chart-panes.test.tsx --bail` passes: drag, snap, a click that stays a click, keyboard, touch, panes, clearing.
+    - A chart without `range` renders the same markup as before.
+    - The rules of the repo hold: a changie entry, the part's page in packages/basalt-ui/docs, a commit of its own for the package, `bun run fmt`.
+  decided: |-
+    - It marks and never zooms: the page decides what a stretch means. This plan's.
+  not: |-
+    RangeNavigator. Dragging bars.
