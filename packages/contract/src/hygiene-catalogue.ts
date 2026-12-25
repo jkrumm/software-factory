@@ -212,7 +212,7 @@ export const HYGIENE_CATALOGUE = [
         'On the remote and the project checkout at once. Branches only untouched for 30 days (unless their pull request closed unmerged at the tip, or they head an open one) and worktrees only untouched are not deleted: they stay a finding for a lead.',
     },
     summary:
-      'Remote branches merged into the default branch (or whose pull request merged at their tip) or untouched for 30 days (unless one heads an open pull request), and linked worktrees that git calls prunable, that are merged and idle for two days, or that are untouched for 30 days (never a lead\'s).',
+      "Remote branches merged into the default branch (or whose pull request merged at their tip) or untouched for 30 days (unless one heads an open pull request), and linked worktrees that git calls prunable, that are merged and idle for two days, or that are untouched for 30 days (never a lead's).",
     enabled: 'on',
     detect: null,
     cost: 'file',
@@ -296,7 +296,8 @@ export const HYGIENE_CATALOGUE = [
     cadence: 'weekly',
     idle: 'monthly',
     skippable: false,
-    silence: 'Not switchable: it takes the sections the probes leave of the pass\'s five, at least two, and a muted finder stops it.',
+    silence:
+      "Not switchable: it takes the sections the probes leave of the pass's five, at least two, and a muted finder stops it.",
   },
 ] as const satisfies readonly HygieneCatalogueEntry[]
 
