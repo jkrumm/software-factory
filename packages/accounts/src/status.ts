@@ -26,8 +26,10 @@ import {
   weeklyCeiling as ceilingOf,
 } from './policy.ts'
 import { type ModeView, modeField } from './modes.ts'
-import { type Forecast, type Held, type ResetEntry, forecastWeekly } from './history.ts'
+import { type Forecast, type Held, type ResetEntry, type SampleLine, forecastWeekly } from './history.ts'
 import type { HealthSnapshot } from './health-cache.ts'
+import { type Factors, shippedFactors } from './factors.ts'
+import { type Pool, forecastPool } from './pool.ts'
 
 export const STATUS_SCHEMA_VERSION = 1
 
@@ -35,6 +37,8 @@ export const STATUS_SCHEMA_VERSION = 1
 export interface AccountHistory {
   week: Held[]
   resets: ResetEntry[]
+  /** its sample lines of the last weeks: what the pool's forecast reads */
+  lines?: SampleLine[]
 }
 
 export interface StatusInput {
@@ -46,6 +50,8 @@ export interface StatusInput {
   machine: string
   /** the last health rows of both machines (health-cache.ts); absent or null when none were read yet */
   health?: HealthSnapshot | null
+  /** the dated usage factors; default: the ones this build ships with (factors.json) */
+  factors?: Factors
 }
 
 /** How many past resets each account row lists. */
@@ -148,6 +154,32 @@ export interface Status {
   accounts: AccountStatus[]
   /** the logins' health of this machine and its peer as the last `claude-account health` or keepalive read them; null before the first */
   health: HealthSnapshot | null
+  /** the forecast of the whole pool (§Pool); null: `pool_reason` says why */
+  pool: Pool | null
+  pool_reason: string | null
+}
+
+/**
+ * Whether an account counts in the pool: every enabled one that could be given work, with a weekly reading, a login that
+ * works, not paused and not refused (403). A reading older than the picker accepts still counts: it is of the same week,
+ * and the next refresh replaces it.
+ */
+export function inPool(reg: Registry, cache: Cache, views: Record<string, ModeView>, id: string): boolean {
+  if (!reg.accounts[id]?.enabled || cache.auth_failed[id] || cache.blocked?.[id]) return false
+  return isNum(cache.samples[id]?.w) && required(views, id).mode.kind !== 'paused'
+}
+
+function poolOf(i: StatusInput, cache: Cache): { pool: Pool | null; pool_reason: string | null } {
+  const accounts = Object.entries(i.reg.accounts)
+    .filter(([id]) => inPool(i.reg, cache, i.views, id))
+    .map(([id, a]) => {
+      const x = required(cache.samples, id)
+      return { id, units: accountUnits(a).weekly, w: x.w, wReset: x.w_reset }
+    })
+  if (!Object.values(i.history).some((h) => h.lines)) return { pool: null, pool_reason: 'the history was not read' }
+  const lines = Object.values(i.history).flatMap((h) => h.lines ?? [])
+  const r = forecastPool({ nowMs: i.nowMs, accounts, lines, factors: i.factors ?? shippedFactors() })
+  return { pool: r.pool, pool_reason: r.reason }
 }
 
 const limitsOf = (x: Sample | undefined, hasSession: boolean, nowMs: number): Record<string, unknown>[] => {
@@ -283,6 +315,7 @@ export function buildStatus(i: StatusInput): Status {
     lanes,
     accounts,
     health: i.health ?? null,
+    ...poolOf(i, cache),
   }
 }
 
@@ -391,6 +424,66 @@ export const STATUS_SCHEMA = {
     rule: str,
     default_account: str,
     lanes: { type: 'array', items: str },
+    pool: {
+      ...nullable('object'),
+      required: [
+        'method',
+        'units',
+        'accounts',
+        'basis_days',
+        'per_day',
+        'week_percent',
+        'left_now',
+        'days',
+        'expiring',
+        'runs_out',
+        'warning',
+      ],
+      properties: {
+        method: str,
+        units: num,
+        accounts: num,
+        basis_days: num,
+        per_day: {
+          type: 'object',
+          required: ['quiet', 'usual', 'busy'],
+          properties: { quiet: num, usual: num, busy: num },
+        },
+        week_percent: num,
+        left_now: num,
+        days: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['at', 'factor', 'left'],
+            properties: {
+              at: str,
+              factor: num,
+              left: {
+                type: 'object',
+                required: ['low', 'usual', 'high'],
+                properties: { low: num, usual: num, high: num },
+              },
+            },
+          },
+        },
+        expiring: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['at', 'low', 'usual', 'high'],
+            properties: { at: str, low: num, usual: num, high: num },
+          },
+        },
+        runs_out: {
+          type: 'object',
+          required: ['usual', 'busy'],
+          properties: { usual: STR_OR_NULL, busy: STR_OR_NULL },
+        },
+        warning: STR_OR_NULL,
+      },
+    },
+    pool_reason: STR_OR_NULL,
     health: {
       ...nullable('object'),
       required: ['at', 'rows'],

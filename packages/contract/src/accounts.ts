@@ -130,6 +130,29 @@ export const AccountsHealth = z
   .meta({ id: 'AccountsHealth' })
 export type AccountsHealth = z.infer<typeof AccountsHealth>
 
+const Band = z.object({ low: z.number(), usual: z.number(), high: z.number() })
+
+/**
+ * The package's forecast of the whole pool (accounts.md §Pool): what all accounts together have left per day, what expires
+ * unused at each reset and when the pool runs dry, in units. It names no account.
+ */
+export const AccountsPool = z
+  .object({
+    method: z.string(),
+    units: z.number(),
+    accounts: z.number(),
+    basis_days: z.number(),
+    per_day: z.object({ quiet: z.number(), usual: z.number(), busy: z.number() }),
+    week_percent: z.number(),
+    left_now: z.number(),
+    days: z.array(z.object({ at: z.string(), factor: z.number(), left: Band })),
+    expiring: z.array(Band.extend({ at: z.string() })),
+    runs_out: z.object({ usual: nullableString, busy: nullableString }),
+    warning: nullableString,
+  })
+  .meta({ id: 'AccountsPool' })
+export type AccountsPool = z.infer<typeof AccountsPool>
+
 export const AccountsView = z
   .object({
     schema: z.number().int(),
@@ -142,6 +165,9 @@ export const AccountsView = z
     accounts: z.array(AccountRow),
     /** the logins' health per machine as the package last read it (`claude-account health`, the keepalive) */
     health: AccountsHealth.nullable(),
+    pool: AccountsPool.nullable(),
+    /** why there is no pool forecast */
+    pool_reason: nullableString,
   })
   .meta({ id: 'AccountsView' })
 export type AccountsView = z.infer<typeof AccountsView>

@@ -1,6 +1,8 @@
 title: "The accounts forecast the whole pool, with a band and dated factors"
 seat: { role: lead, moveUp: true }
 prio: 45
+issue: 11453
+outcome: done
 facts:
   why: |-
     He is "really missing the pages [...] for steering the subscriptions". Each account has its own forecast from the last 24 hours. Nobody can read whether all together last, and no tool knows that usage counts half until 4 January, 01:00 Berlin.

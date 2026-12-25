@@ -60,6 +60,7 @@ A `--` flag its verb does not declare (in its usage line, or at the start of a d
 | `modes.ts` | Pure: the override records, their expiry, `resolveModes` and `applyModes` (§Modes) |
 | `history.ts`, `history-store.ts` | The sample line, the reset replay and the forecast (pure); the monthly sample log and the ledger on disk (§History) |
 | `status.ts` | Pure: `buildStatus`, its schema, the plain lines (§status) |
+| `pool.ts`, `factors.ts`, `factors.json` | Pure: the forecast of the whole pool and the dated usage factors (§Pool) |
 | `health.ts`, `health-cache.ts` | Pure grading of one machine's `usage` and `expiry` into health rows (a login row carries `ends_at` and `days_left`); the last rows of both machines as `health.json` in the cache directory |
 | `registry.ts`, `paths.ts`, `store.ts` | The registry file, every path, the per-account cache files, the claim and stamp files and the override state file |
 | `ports.ts` | The ports: `Spawner`, `HttpGet`, `PeerUsage` |
@@ -526,6 +527,31 @@ waste_percent   = 100 − weekly_at_reset        waste_units = waste_percent / 1
 It is a projection of the burn so far, not of the rule: it does not know the ceiling (95, 98, 100) or a mode, and an account that
 the rule holds back reads as one that stops burning. The goal it measures is the one the owner set: every account near 100 % at its reset.
 
+## Pool
+
+`status` also forecasts all accounts together: `forecastPool` (`pool.ts`, method `pool-days-v1`). The per-account forecast
+(§Forecast) stays; neither changes a pick.
+
+- **The pool** is every enabled account with a weekly reading whose login works, that is not paused and whose subscription
+  answers (no 403): `inPool` in `status.ts`. A reading older than the picker's 6 h still counts. Figures are in weekly
+  units (an Ultra's week is 2, a Max's 1). The 5-hour window is not modelled.
+- **Use per day** comes from the sample log of the last 14 days, in 24-hour blocks ending now: the rises of each account's
+  weekly percent (`weeklyGains`, the load model's reading), each divided by the factor in force then. `quiet`, `usual` and
+  `busy` are the 25th, 50th and 75th percentile of the days. Under 7 whole days: `pool` is null and `pool_reason` says why.
+- **Ahead**, 28 days, hour by hour: each hour takes the pace times the factor from the account whose reset is soonest; a reset
+  records what is left there as expired and fills it; what no account can give is lost.
+- **Result**: `days` (what is left at the end of each, `low` at the busy pace, `usual`, `high` at the quiet one, and the
+  factor), `expiring` (the same three per weekly reset, without the account's name), `runs_out` (the hour the pool is first
+  empty at the usual and at the busy pace, or null), `left_now`, and `week_percent`: what seven usual days need of one week's
+  capacity at factor 1.
+
+**Factors** (`src/factors.json`): a list of `{from, to, factor, note}`, ISO times that do not overlap; while one holds, usage
+counts `factor` times as much toward a weekly limit. An agent adds a line from the provider's page; the package asks nobody.
+A file that does not read is factor 1, `pool.warning`, and the same line on stderr of `status`.
+
+`bun packages/accounts/scripts/pool-replay.ts` makes the forecast as of seven days ago and prints it beside what really
+was left. A day outside the band is a finding to report, not a reason to tune the percentiles.
+
 ## status
 
 `claude-account status [--json] [--resets]`: a file read (no Keychain, no network), computed by `buildStatus` in `status.ts` over the
@@ -553,6 +579,7 @@ machine's local time); a forecast that does not fill the week says `ends at 88 %
     "lanes": {"bulk": {"open": true, "position": 1, "reason": "drain", "closed": null, "why": null, "opens_at": null}},
     "forecast": {"method": "burn-rate-24h-v1", "weekly_at_reset": 100, "full_at": "<iso>", "full_at_week": "<iso>", "waste_percent": 0, "waste_units": 0, "burn_per_hour": 1.4, "basis_hours": 24},
     "resets": [{"at": "<iso>", "weekly": 99, "scoped": 12, "modes": ["drain"], "rule": "v1.10", "closed_hours": 3.5, "manual": false}] }],
+  "pool": {"method": "pool-days-v1", "units": 4, "...": "§Pool"}, "pool_reason": null,
   "health": {"at": "<iso>", "rows": [{"machine": "mini", "id": "me", "check": "login", "state": "warn", "detail": "login ends in 6.9 d",
                                      "fix": "claude-relogin me --machine mini", "ends_at": "<iso>", "days_left": 6.9}]} }
 ```

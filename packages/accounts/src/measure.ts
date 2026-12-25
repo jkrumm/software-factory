@@ -43,45 +43,60 @@ export function laneClass(reg: Registry, lane: string): LaneClass {
   return lane === 'headless' ? 'headless' : 'bulk'
 }
 
+/** One rise of an account's weekly percent, spread over [from, ts]: since its previous line, at most SPREAD_MAX_H back. */
+export interface WeeklyGain {
+  from: number
+  ts: number
+  points: number
+}
+
 /**
- * Weekly units each account consumed in [from, to), each increment spread over the time since the account's previous line
- * (at most SPREAD_MAX_H). A week's level is its running maximum, so two feeds that disagree by a point never count twice;
- * a new week (the reset moved on by a day, or the percent fell by RESET_DROP) starts from its first line's percent.
+ * The points one account used, from its sample lines. A week's level is its running maximum, so two feeds that disagree by
+ * a point never count twice; a new week (the reset moved on by a day, or the percent fell by RESET_DROP) starts from its
+ * first line's percent.
  */
+export function weeklyGains(all: readonly SampleLine[], id: string): WeeklyGain[] {
+  const lines = all.filter((l) => l.id === id && l.w !== null).sort((p, q) => p.ts - q.ts)
+  const out: WeeklyGain[] = []
+  let week: number | null = null
+  let top = 0
+  let last: number | null = null
+  for (const l of lines) {
+    const w = l.w!
+    if (last === null) {
+      ;[top, week, last] = [w, l.w_reset, l.ts]
+      continue
+    }
+    // a late line of the week before (a feed that carried the old window) neither resets nor adds
+    if (l.w_reset !== null && week !== null && week - l.w_reset > RESET_JUMP_S) continue
+    const newWeek = (l.w_reset !== null && week !== null && l.w_reset - week > RESET_JUMP_S) || top - w >= RESET_DROP
+    if (newWeek) top = 0
+    if (w > top) {
+      out.push({ from: Math.max(last, l.ts - SPREAD_MAX_H * HOUR_MS), ts: l.ts, points: w - top })
+      top = w
+    }
+    week = l.w_reset ?? week
+    last = l.ts
+  }
+  return out
+}
+
+/** Weekly units each account consumed in [from, to) (weeklyGains), by account and by hour of the week. */
 export function consumption(i: Pick<MeasureInput, 'reg' | 'lines' | 'fromMs' | 'toMs'>) {
   const byHourOfWeek = Array.from<number>({ length: 168 }).fill(0)
   const perAccount: Record<string, number> = {}
   for (const id of Object.keys(i.reg.accounts)) {
     const a = required(i.reg.accounts, id)
-    const lines = i.lines.filter((l) => l.id === id && l.w !== null).sort((p, q) => p.ts - q.ts)
-    let week: number | null = null
-    let top = 0
-    let last: number | null = null
-    for (const l of lines) {
-      const w = l.w!
-      if (last === null) {
-        ;[top, week, last] = [w, l.w_reset, l.ts]
-        continue
+    for (const g of weeklyGains(i.lines, id)) {
+      if (g.ts < i.fromMs || g.ts >= i.toMs) continue
+      const u = (g.points * accountUnits(a).weekly) / 100
+      perAccount[id] = (perAccount[id] ?? 0) + u
+      const n = Math.max(1, Math.round((g.ts - g.from) / (15 * 60_000)))
+      for (let k = 0; k < n; k++) {
+        const t = new Date(g.from + ((k + 0.5) * (g.ts - g.from)) / n)
+        const hour = ((t.getUTCDay() + 6) % 7) * 24 + t.getUTCHours()
+        byHourOfWeek[hour] = requiredAt(byHourOfWeek, hour) + u / n
       }
-      // a late line of the week before (a feed that carried the old window) neither resets nor adds
-      if (l.w_reset !== null && week !== null && week - l.w_reset > RESET_JUMP_S) continue
-      const newWeek = (l.w_reset !== null && week !== null && l.w_reset - week > RESET_JUMP_S) || top - w >= RESET_DROP
-      if (newWeek) top = 0
-      const gained = w - top
-      if (gained > 0 && l.ts >= i.fromMs && l.ts < i.toMs) {
-        const u = (gained * accountUnits(a).weekly) / 100
-        perAccount[id] = (perAccount[id] ?? 0) + u
-        const t0 = Math.max(last, l.ts - SPREAD_MAX_H * HOUR_MS)
-        const n = Math.max(1, Math.round((l.ts - t0) / (15 * 60_000)))
-        for (let k = 0; k < n; k++) {
-          const t = new Date(t0 + ((k + 0.5) * (l.ts - t0)) / n)
-          const hour = ((t.getUTCDay() + 6) % 7) * 24 + t.getUTCHours()
-          byHourOfWeek[hour] = requiredAt(byHourOfWeek, hour) + u / n
-        }
-      }
-      if (w > top) top = w
-      week = l.w_reset ?? week
-      last = l.ts
     }
   }
   return { byHourOfWeek, perAccount, total: Object.values(perAccount).reduce((s, u) => s + u, 0) }
