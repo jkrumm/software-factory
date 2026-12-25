@@ -2872,14 +2872,14 @@ class Lander {
       // a poll that could not read says nothing about whether a check ever started
       if (owed && !anyCheck && !blip && waited >= this.noRunMs)
         throw new Refused(
-          'ci',
+          'ci-wait',
           `no CI check on ${short(head)} after ${Math.round(waited / 1000)}s`,
           "find why no run started; only when every workflow's paths filter skips this change: factory land --no-ci",
         )
       if (waited - queuedMs >= this.ciMs || queuedMs >= this.queueMs)
         throw await ghRefused(
           this.sh,
-          'ci',
+          'ci-wait',
           queuedMs >= this.queueMs
             ? `CI on ${short(head)} still waits for a runner after ${Math.round(queuedMs / 60_000)} min in queue`
             : `CI on ${short(head)} still runs after ${Math.round((waited - queuedMs) / 60_000)} min`,
@@ -2981,7 +2981,7 @@ class Lander {
     const dropped =
       !files.includes(ciWorkflow) && (onBase ?? '').split('\n').some((path) => basename(path) === ciWorkflow)
     return new Refused(
-      'ci',
+      'ci-wait',
       `no run of ${ciWorkflow} on ${short(head)} ${Math.round(ms / 1000)}s after every check passed${held}`,
       dropped
         ? `restore ${ciWorkflow} on this branch: ${this.origin} holds it, then factory land again`

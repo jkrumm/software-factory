@@ -45,7 +45,6 @@ const theCase = facts({
   runs: [
     run('11:20:00', '11:28:00', true),
     held('11:39:36', '11:46:19', 'rebased'),
-    run('11:41:00', '11:47:29', true, 'rebased'),
     run('11:51:00', '11:59:00', false, 'def'),
   ],
   greens: [t('11:59:00')],
@@ -106,11 +105,11 @@ describe('lostOf', () => {
     expect(lostOf(lined, facts({ runs: [held('10:50:00', '11:00:00', 'abc')] }))).toEqual([])
   })
 
-  test('a window refused ci on a head CI never failed is not the same red', () => {
-    const runs = [run('10:00:00', '10:10:00', true), held('10:20:00', '10:30:00', 'fixed')]
-    expect(lostSeconds(lostOf([], facts({ runs }))).same_red).toBeUndefined()
-    const failedLater = [...runs, run('10:15:00', '10:45:00', true, 'fixed')]
-    expect(lostSeconds(lostOf([], facts({ runs: failedLater }))).same_red).toBeUndefined()
+  test('a window that only waited for CI is not the same red', () => {
+    const waited = { ...held('10:20:00', '10:30:00', 'fixed'), cause: 'ci-wait' }
+    expect(
+      lostSeconds(lostOf([], facts({ runs: [run('10:00:00', '10:10:00', true), waited] }))).same_red,
+    ).toBeUndefined()
   })
 
   test('a turn that starts before the window returns ends the wait, and a new head is its own red, not the same one', () => {

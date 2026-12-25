@@ -97,25 +97,14 @@ function nextTurn(spans: readonly LostSpan[], at: number): number | null {
   return later.length > 0 ? Math.min(...later) : null
 }
 
-/** A land reads the first failed check, so the CI run it was refused for may finish this long after the window. */
-const RUN_END_MS = 5 * 60_000
-
-/**
- * The same red: the head of an earlier red, or, for a held window whose head has a red run of its own, the name of its
- * cause. A window refused `ci` on a head CI never failed (no runner, no run in time) is not that red again.
- */
-const sameRed = (earlier: LostRun, run: LostRun, reds: readonly LostRun[]): boolean =>
-  (run.head !== null && run.head === earlier.head) ||
-  (run.window &&
-    run.cause !== null &&
-    run.cause === earlier.cause &&
-    run.head !== null &&
-    reds.some((red) => !red.window && red.head === run.head && red.to.getTime() <= run.to.getTime() + RUN_END_MS))
+/** The same red: the head of an earlier red, or, for a held window, the name of its cause (a land refuses a red CI as `ci`). */
+const sameRed = (earlier: LostRun, run: LostRun): boolean =>
+  (run.head !== null && run.head === earlier.head) || (run.window && run.cause !== null && run.cause === earlier.cause)
 
 function sameRedRanges(runs: readonly LostRun[]): Range[] {
   const reds = runs.filter((r) => r.red).toSorted((a, b) => a.to.getTime() - b.to.getTime())
   return reds
-    .filter((run) => reds.some((earlier) => earlier !== run && earlier.to <= run.from && sameRed(earlier, run, reds)))
+    .filter((run) => reds.some((earlier) => earlier !== run && earlier.to <= run.from && sameRed(earlier, run)))
     .map((run) => [run.from.getTime(), run.to.getTime()])
 }
 
