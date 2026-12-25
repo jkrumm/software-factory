@@ -32,7 +32,7 @@ check:
 
 # The lead's check after each change (project.yaml `checks.fast`): its own slot name, so the ledger learns its peak apart from the whole gate's.
 # Two parts: the home part below formats the worktree (bun fmt), then runs check-quick and check-static-steps (seconds, and
-# no slot); the slot's part (check-fast-steps: the changed files' unit tests) edits nothing and is project.yaml
+# no slot; the latter on a step host when one takes it at once, scripts/static-steps.sh); the slot's part (check-fast-steps: the changed files' unit tests) edits nothing and is project.yaml
 # `steps.check-fast`, `remote: true`: when the mini's line is long it runs on the step host (docs/architecture.md "Steps off
 # the mini"), over the tree as formatted here.
 # The slot's command is a bare `make`, not $(MAKE): that is the mini's absolute path (an Xcode make), which the step host lacks (exit 127).
@@ -45,7 +45,7 @@ check-fast:
 	@if [ -z "$$CI" ]; then before=$$(git diff | cksum); bun fmt --no-script . >/dev/null; \
 	  [ "$$before" = "$$(git diff | cksum)" ] || echo "==> bun fmt reformatted files in this tree: commit them"; fi
 	@$(MAKE) --no-print-directory check-quick || { echo "==> a quick check failed before any test slot was asked for"; exit 1; }
-	@$(MAKE) --no-print-directory check-static-steps
+	@bash scripts/static-steps.sh $(MAKE)
 	@$(call slot,check-fast) make --no-print-directory check-fast-steps
 
 # One lease on a test slot for the test steps (a lead sees "queued for a test slot" and waits, it does not poll the load);
@@ -55,7 +55,7 @@ check-steps:
 	@$(MAKE) --no-print-directory e2e
 	@echo "==> check passed"
 
-# check-quick and check-static-steps have run at home by now (check-fast, in CI too), so the slot does not run them again (Issue 5115).
+# check-quick and check-static-steps have run by now (check-fast, in CI too), so the slot does not run them again (Issue 5115).
 check-fast-steps:
 	@echo "==> install (bun install --frozen-lockfile)"
 	@bun install --frozen-lockfile
