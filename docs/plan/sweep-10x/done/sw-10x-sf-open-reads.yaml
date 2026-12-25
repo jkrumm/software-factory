@@ -2,6 +2,8 @@ title: "The live lead list and the flow trend read what is open, not all history
 kind: chore
 prio: 10
 seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance change on figures that steer the queue" }
+issue: 10901
+outcome: done
 facts:
   why: |-
     GET /v1/sessions with live answers about 13 leads and derives 200: loadAttempts (read/sessions.ts:115-131) filters only gone_at IS NULL, which 12,298 of 12,366 attempts are. One call reads 1,438 hook events and 9,196 usage records where 71 and 509 are needed. 49,616 calls and 14,078 s of answers in the 7 days to 24 December.
