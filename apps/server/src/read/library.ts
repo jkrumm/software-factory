@@ -10,12 +10,12 @@ import * as z from 'zod'
 import type * as Shelf from '../domains/checkpoints/shelf.ts'
 import { planStateOf, type PlanStateRow } from '../kernel/plan-state.ts'
 import { readSessionFacts } from './artifact-writers.ts'
+import { reviewUnjudged } from './at-owner.ts'
 import { type Products, productOfStored, productsOf } from './products.ts'
 import { readLater } from './plan-later.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { loadProjects } from './project-page.ts'
 import { shortNameOf } from './short-name.ts'
-import { specAtOwner } from './spec-path.ts'
 
 /**
  * The library (`read library`): every live document with what the list shows of it, placed by the rules of `shelf`, the
@@ -66,10 +66,7 @@ const artifactRows = async (sql: SQL): Promise<ArtifactRow[]> => {
   const rows: unknown[] = await sql`
     SELECT a.id, a.kind, a.title, a.issue_id, COALESCE(a.repo, i.repo) AS repo, a.plan_product, a.collection_id,
       c.lead_artifact_id = a.id AS lead, c.pinned_at IS NOT NULL AS pinned, a.created_at, a.comments_by,
-      -- the review of readAsks (asks.ts): the Issue waits for it, no verdict on the newest revision, and it is with him
-      COALESCE(a.kind = 'concept' AND i.state = 'waiting' AND i.wait_reason = 'review'
-        AND NOT EXISTS (SELECT 1 FROM factory.verdicts v WHERE v.artifact_id = a.id AND v.revision = r.n)
-        AND ${specAtOwner(sql)}, false) AS awaits_verdict,
+      COALESCE(a.kind = 'concept' AND ${reviewUnjudged(sql)}, false) AS awaits_verdict,
       t.sentence, t.words, t.plan_steps, r.n AS revision, r.created_at AS revised_at, r.filer->>'session' AS session,
       s.opened_at, s.seen_at, s.revision_seen, cs.seen_at AS collection_seen_at,
       COALESCE(n.owner_commented, false) AS owner_commented, COALESCE(n.unanswered, 0) AS unanswered,
