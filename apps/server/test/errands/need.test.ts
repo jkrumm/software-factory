@@ -187,6 +187,12 @@ describe('a command addressed to the mini runs there as the shell there would ru
     return (await new Response(done.stdout).text()).trim()
   }
 
+  test('the exit code of a quoted remote part is its own', async () => {
+    const exit = (command: string) => Bun.spawn(['sh', '-c', miniShellLine(command)], { stdout: 'pipe' }).exited
+    expect(await exit("ssh mini 'true && exit 3'")).toBe(3)
+    expect(await exit("ssh mini 'false; echo done'")).toBe(0)
+  })
+
   test('ssh mini takes its quotes off, and a command with no host is itself', async () => {
     expect(miniPart("ssh mini 'echo hi there'")).toBe("'echo hi there'")
     expect(await run("ssh mini 'echo hi there'")).toBe('hi there')
@@ -208,6 +214,11 @@ describe('a line for the mini that splits before it gets there', () => {
     'ssh mini&& rm -rf ~/old',
     'ssh mini make -C ~/gate deploy-release SHA=1 && rm -rf ~/old',
     'ssh mini \'a\' "b" && c',
+    // an operator hidden by a quote that opens nothing: in a comment, in $'…', in a substitution inside double quotes
+    "ssh mini launchctl bootout gui/501/x # it's gone\necho SECOND # that's it",
+    "ssh mini echo $'a\\''; echo SECOND # '",
+    "ssh mini echo $(# '\necho SECOND # ')",
+    'ssh mini echo "$(echo \')"\')"; echo SECOND # \'',
   ]
 
   test.each(SPLIT)('%j is no approval', (command) => {
@@ -221,6 +232,10 @@ describe('a line for the mini that splits before it gets there', () => {
     'ssh mini "a; b\n c"',
     'ssh mini make x \\&\\& make y',
     "ssh mini 'make x'\n",
+    "ssh mini 'make x # a 2>&1'",
+    'ssh mini echo a\\;b',
+    'ssh mini echo x#y',
+    'ssh mini echo "a # $x"',
     'make x && make y',
   ])('%j stays whole', (command) => {
     expect(splitsMiniLine(command)).toBe(false)
