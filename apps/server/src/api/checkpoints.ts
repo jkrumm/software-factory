@@ -569,10 +569,10 @@ export const checkpointRoutes = (
         const facts = redact
           ? new Map()
           : await sessionFacts([...new Set(detail.revisions.flatMap((r) => r.filer?.session ?? []))])
-        // the read token is told neither who wrote it nor its plans
+        // the read token is told neither who wrote it, its plans nor when the owner opened it
         const shown = redact
           ? summaryOf(
-              { ...detail.artifact, plans: [] },
+              { ...detail.artifact, plans: [], openedAt: null },
               detail.revisions.map((revision) => ({ ...revision, filer: null })),
               detail.links,
             )
