@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - ov-next-place
   - sg-reasons
+issue: 11539
+outcome: done
 facts:
   why: |-
     On 24 December 22 changes waited for two places of one product while a fifth of the mini was idle for three hours. More places for one night is an edit and a commit in a project's file, and a second one to take it back. He set that rule himself, so lending past it by itself is his word to give.
