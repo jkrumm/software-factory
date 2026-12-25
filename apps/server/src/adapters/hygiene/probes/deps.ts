@@ -175,6 +175,8 @@ export interface Dependency {
   current: string
   /** a tool the build uses and the product does not run (a dev dependency); absent is a runtime dependency */
   dev?: boolean
+  /** a commit pin whose comment states one or two version parts (`# v1`): its patch is unknown, so any newer release is a row */
+  imprecise?: boolean
 }
 
 /** The newest version of a dependency, or undefined / a throw when it cannot be looked up (soft: counted, never a finding). */
@@ -391,13 +393,19 @@ function usesPins(text: string): { dependencies: Dependency[]; bare: number } {
     const commit = COMMIT_REF.test(ref)
     const stated = commit ? VERSION_COMMENT.exec(comment) : VERSION_REF.exec(ref)
     const current = stated?.[1] ?? stated?.[2]
-    if (current) dependencies.push({ name, current })
+    // a commit does not move: a comment that states only `v1` or `1.9` hides the release it is at
+    const imprecise = commit && current !== undefined && current.split('.').length < 3
+    if (current) dependencies.push({ name, current, ...(imprecise ? { imprecise: true } : {}) })
     else if (commit) bare++
   }
   return { dependencies, bare }
 }
 
 export const actionUses = (text: string): Dependency[] => usesPins(text).dependencies
+
+/** A commit pin whose comment states no patch: the release it is at is unknown, so any newer release is at least a minor behind. */
+const unstatedPatch = (dep: Dependency, latest: string): 'minor' | undefined =>
+  dep.imprecise && compareVersions(latest, dep.current) > 0 ? 'minor' : undefined
 
 const numbers = (version: string): number[] =>
   version
@@ -800,7 +808,8 @@ async function judgeEcosystem(
   // one dependency named in a dev group and a runtime table is a runtime dependency
   const merged = new Map<string, Dependency>()
   for (const dep of dependencies) {
-    const id = `${dep.name}@${dep.current}`
+    // a commit pin and a tag of one version are two dependencies: the mark keeps them apart
+    const id = `${dep.name}@${dep.current}${dep.imprecise ? ' commit' : ''}`
     const seen = merged.get(id)
     merged.set(id, seen ? { ...seen, dev: seen.dev === true && dep.dev === true } : dep)
   }
@@ -827,7 +836,7 @@ async function judgeEcosystem(
   }
   const rows = batch.flatMap((dep, index): DependencyRow[] => {
     const latest = answers[index]
-    const size = latest === undefined ? undefined : gap(dep.current, latest)
+    const size = latest === undefined ? undefined : (gap(dep.current, latest) ?? unstatedPatch(dep, latest))
     return latest !== undefined && size
       ? [
           {
