@@ -610,8 +610,9 @@ const SHELL_PROGRAM = /(^|\/)(sh|bash|zsh)$/
 const SCRIPT_FLAG = /^-[a-z]*c[a-z]*$/
 /** What reads a secret when it stands as a program, by its name or a path. */
 const SECRET_PROGRAM = /^(?:.*\/)?(?:op|secrets-run)$/
-/** `env` and `NAME=value` words in front of a program, then the program's word. */
-const LINE_PROGRAM = /^\s*(?:(?:env|[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s"']*))\s+)*([^\s<>]+)/
+/** `env`, `NAME=value` and a nested shell's `-c` in front of a program, then the program's word. */
+const LINE_PROGRAM =
+  /^\s*(?:(?:env|[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s"']*))\s+|(?:[^\s=]*\/)?(?:sh|bash|zsh)(?:\s+(?:-[\w-]+|pipefail))*?\s+-[a-z]*c[a-z]*\s+["']?)*([^\s<>"']+)/
 const COMMAND_BREAK = /&&|\|\||[;|&(`\n)]/
 
 /**

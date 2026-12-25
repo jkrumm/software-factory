@@ -285,6 +285,8 @@ describe.each([false, true])('box: %p', (box) => {
         ['make', 'e2e', 'REF=op://a/b/c'],
         ['bash', '-o', 'pipefail', '-c', 'secrets-run run --env-file=x -- make e2e'],
         ['sh', '-e', '-c', 'op read y'],
+        ['/bin/zsh', '-c', "bash -c 'secrets-run run --env-file=x -- make e2e'"],
+        ['sh', '-c', "cd x && bash -o pipefail -c 'op'"],
       ])
         expect(namesSecret(command)).toBe(true)
       for (const command of [
