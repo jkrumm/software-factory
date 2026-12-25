@@ -32,8 +32,8 @@ export interface PermissionStore {
   /** false when this Decision or Errand gave a word already */
   insert(permission: NewPermission): Promise<boolean>
   get(id: string): Promise<Permission | null>
-  /** whether this Decision or Errand ever gave one, taken back or not */
-  gaveWord(sourceId: string): Promise<boolean>
+  /** whether the word this Decision or Errand gave has ended or was taken back */
+  endedWord(sourceId: string): Promise<boolean>
   /** newest first */
   list(filter: { project?: string }): Promise<Permission[]>
   openAnswers(project: string, decisionClass: DecisionClass): Promise<Permission[]>

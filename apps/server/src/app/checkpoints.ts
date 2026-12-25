@@ -1631,7 +1631,7 @@ async function mayReturn(
 
 async function declinedRefusal(
   errands: Pick<ErrandStore, 'declinedMatch' | 'errand' | 'joinsOf'>,
-  permissions: Pick<PermissionStore, 'gaveWord'>,
+  permissions: Pick<PermissionStore, 'endedWord'>,
   matchKey: string | null,
   now: Date,
   thing: string | null,
@@ -1640,8 +1640,8 @@ async function declinedRefusal(
   if (matchKey === null) return null
   const declined = await errands.declinedMatch(matchKey, new Date(now.getTime() - DECLINE_HOLD_MS), thing)
   if (declined === null) return null
-  // that turn-back gave a standing word: it answers while it stands, and ended or taken back nothing holds the next ask
-  if (declined.id && (await permissions.gaveWord(declined.id))) return null
+  // that turn-back gave a standing word which has ended or was taken back: nothing of it holds the next ask
+  if (declined.id && (await permissions.endedWord(declined.id))) return null
   const named = returner && declined.id && (await mayReturn(errands, declined.id, returner))
   return refuseDeclined({ ...declined, id: named ? declined.id : undefined }, now)
 }
@@ -2523,7 +2523,21 @@ function closeErrand(
           detail: `Errand ${errand.id} is not ${input.issue}'s: a lead closes only an Errand its own Issue raised or joined`,
         })
     }
-    if (errand.doneAt) return ok<ErrandWritten>({ result: 'replayed', errand, issue: issue ? moveOf(issue) : null })
+    if (errand.doneAt) {
+      // `--self` after the close: an Errand he turned back takes the word still, and any other says that none is stored
+      const late =
+        outcome === 'turned_back' && input.self
+          ? errand.closedKind === 'turned_back'
+            ? await giveHandsWord({ checkpoints }, deps, errand, { note: input.note?.trim() ?? '', by })
+            : `${errand.id} was closed already (${errand.closedKind}): no standing word stored`
+          : null
+      return ok<ErrandWritten>({
+        result: 'replayed',
+        errand,
+        issue: issue ? moveOf(issue) : null,
+        ...(late ? { notice: late } : {}),
+      })
+    }
 
     const at = deps.clock.now()
     const said0 = input.note?.trim() || null
@@ -2640,7 +2654,7 @@ async function giveHandsWord(
   const [matter] = mattersOf(errand)
   if (matter === undefined) return `it names no matter: ${once}`
   const id = deps.ids.next('permission')
-  await checkpoints.permissions.insert({
+  const stored = await checkpoints.permissions.insert({
     id,
     kind: 'hands',
     project: project.name,
@@ -2653,6 +2667,7 @@ async function giveHandsWord(
     givenAt: deps.clock.now(),
     filer: given.by,
   })
+  if (!stored) return 'it gave a standing word already: `factory permission list` shows it'
   return `stands from now on as ${id} (${matter}): \`factory permission withdraw ${id}\` takes it back`
 }
 

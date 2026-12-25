@@ -58,8 +58,9 @@ export function postgresPermissionStore(tx: SQL): PermissionStore {
       return row ? permissionOf(row) : null
     },
 
-    async gaveWord(sourceId) {
-      const rows: unknown[] = await tx`SELECT 1 FROM factory.permissions WHERE source_id = ${sourceId}`
+    async endedWord(sourceId) {
+      const rows: unknown[] = await tx`
+        SELECT 1 FROM factory.permissions WHERE source_id = ${sourceId} AND withdrawn_at IS NOT NULL`
       return rows.length > 0
     },
 

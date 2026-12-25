@@ -239,6 +239,24 @@ describe('do it yourself', () => {
     value(await raise(await workingIssue('other'), { thing: 'accessory:kitchen-switch' }))
   })
 
+  test('while the word stands, the hold of the turn-back still covers what the word does not match', async () => {
+    await doItYourself()
+    // the same words with no thing: not the word's matter, and still the need he turned back
+    expect(refusal(await raise(await workingIssue(), { thing: undefined, about: undefined }))).toContain(
+      'turned this same need back',
+    )
+  })
+
+  test('--self on an Errand turned back already stores the word, once', async () => {
+    const raised = value(await raise(await workingIssue()))
+    const turn = (self: boolean) =>
+      turnBackErrand(deps, { errandId: raised.errand.id, note: 'Do it.', by: 'owner', self })
+    value(await turn(false))
+    expect(value(await turn(true)).notice).toContain('stands from now on')
+    expect(value(await turn(true)).notice).toContain('already')
+    expect(value(await listPermissions(deps))).toHaveLength(1)
+  })
+
   test('when he then does it himself the word ends, and the next ask reaches him', async () => {
     await doItYourself()
     const tried = value(await raise(await workingIssue(), { under: 'permission_1' }))
