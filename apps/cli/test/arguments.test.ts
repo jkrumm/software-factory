@@ -436,7 +436,7 @@ describe('door token new', () => {
   test('a missing source or a bad source name is exit 2', async () => {
     const env = { FACTORY_DOOR_TOKENS_FILE: join(dir, 'x.json') }
     expect((await cli(['door', 'token', 'new'], env)).code).toBe(2)
-    expect((await cli(['door', 'token', 'new', 'Bad Name'], env)).code).toBe(1)
+    expect((await cli(['door', 'token', 'new', 'Bad Name'], env)).code).toBe(2)
     expect((await cli(['door', 'token', 'list'], env)).code).toBe(2)
   })
 })

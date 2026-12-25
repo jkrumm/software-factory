@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util'
+import { DoorSource } from '@software-factory/contract'
 import { newToken, TokenExists, TokensError, tokensFileFrom } from '@software-factory/door/tokens'
 import { EXIT, FactoryError, usage } from './exit.ts'
 import type { Io } from './operation.ts'
@@ -20,6 +21,8 @@ export function doorTokenVerb(argv: readonly string[], io: Io): number {
   }
   const [verb, source, ...extra] = parsed.positionals
   if (verb !== 'new' || !source || extra.length) throw usage(USAGE)
+  if (!DoorSource.safeParse(source).success)
+    throw usage(`${source} is not a source name (lowercase letters, digits and dashes)`, USAGE)
   const format: string = parsed.values.format ?? 'json'
   if (format !== 'json' && format !== 'plain') throw usage(`--format must be json or plain, got: ${format}`)
   try {
