@@ -79,8 +79,9 @@ describe('the retro bundle carries the capacity loop', () => {
     const month = RetroModel.parse(await readRetro(sql, { now: NOW, days: 30, redact: true }))
     expect(month.throughput.hours).toBe(336)
     expect(month.throughput.lead).not.toHaveProperty('issues')
+    // `app` has no project.yaml here, so it is a work repo and its name stays out
     expect(month.throughput.improvements.map((f) => [f.id, f.project, f.status])).toEqual([
-      ['finding_1', 'app', 'open'],
+      ['finding_1', 'private', 'open'],
     ])
     // the two Issues closed inside the week are the project's closed Issues, with or without a lead
     expect(week.throughput.project.find((p) => p.repo === 'app')?.closedIssues).toBe(2)

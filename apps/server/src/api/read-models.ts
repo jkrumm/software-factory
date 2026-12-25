@@ -110,6 +110,7 @@ import { machineUseReader } from '../read/machine-use.ts'
 import { readMachines, redactMachines, type StepHostReading } from '../read/machines.ts'
 import { issueCosts } from '../read/issue-costs.ts'
 import { type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
+import { redactKpis } from '../read/kpis-redact.ts'
 import { readSeats } from '../read/seats-model.ts'
 import { readRetro } from '../read/retro.ts'
 import { readLetter } from '../read/letter.ts'
@@ -1078,9 +1079,12 @@ export const readModelRoutes = (
     )
     .get(
       '/kpis',
-      async ({ query }) => {
+      async ({ query, request }) => {
         if (!deps) return unavailable
-        return Response.json(await kpisRun(String(days(query))))
+        const model = await kpisRun(String(days(query)))
+        // the kept answer is every caller's: the read token's copy is redacted after the run
+        if (!model || caller(request) !== 'read') return Response.json(model)
+        return Response.json(KpiModel.parse(redactKpis(model, await loadOpenProjects(deps.sql))))
       },
       {
         query: DaysQuery,

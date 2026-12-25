@@ -6,6 +6,8 @@ after:
   - sw-sf-throughput-read
   - sw-sf-lead-cost
   - sw-sf-chain-once
+issue: 11279
+outcome: done
 facts:
   why: |-
     GET /v1/throughput is closed to the read token because it names work repos. GET /v1/retro hands it the same rows, the capacity loop, settings and builds unredacted, and GET /v1/kpis its parts by repo. In GET /v1/needs a held signal with no repo yet shows its title and text, although Errands with no repo are hidden there.
