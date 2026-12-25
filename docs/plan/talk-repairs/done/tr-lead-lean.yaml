@@ -3,6 +3,8 @@ kind: chore
 prio: 10
 after:
   - agent-workflows:sw-hist-lead-skills
+issue: 11320
+outcome: done
 facts:
   why: |-
     A lead's first request held 39,900 tokens on 24 December. 6,500 characters of it are the owner's memory index and 2,300 his output style. Both are written for sessions that talk to him; a lead talks to no one. They are carried through every request of every lead.
