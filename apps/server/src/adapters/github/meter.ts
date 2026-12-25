@@ -1,3 +1,5 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import * as z from 'zod'
 import { GITHUB_SAME_WINDOW_MS } from '@software-factory/contract'
 import type { GithubCalls, GithubSpend, GithubWindow } from '../../domains/improve/ports.ts'
@@ -21,6 +23,34 @@ const Core = z.looseObject({
   }),
 })
 
+/** One GET answer kept for its ETag: the body is sent again on a 304. */
+interface KeptAnswer {
+  etag: string
+  body: string
+  type: string
+}
+
+const KeptFile = z.record(z.string(), z.object({ etag: z.string(), body: z.string(), type: z.string() }))
+
+/** The kept answers of `file`, oldest first. A file that does not read is no cache: the first pass pays in full, as before it existed. */
+function readKept(file: string | undefined): Map<string, KeptAnswer> {
+  if (!file) return new Map()
+  let raw: unknown
+  try {
+    raw = JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return new Map()
+  }
+  const parsed = KeptFile.safeParse(raw)
+  return new Map(parsed.success ? Object.entries(parsed.data) : [])
+}
+
+function writeKept(file: string, kept: Map<string, KeptAnswer>): void {
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(`${file}.tmp`, JSON.stringify(Object.fromEntries(kept)))
+  renameSync(`${file}.tmp`, file)
+}
+
 export interface GithubMeterOptions {
   /** the API base; only requests under it are counted and kept */
   apiUrl: string
@@ -28,6 +58,8 @@ export interface GithubMeterOptions {
   token: string | null
   fetch?: typeof fetch
   now?: () => number
+  /** where the kept answers are written when a 200 adds or changes one, so a restart keeps the ETag cache; none: memory only */
+  cacheFile?: string
 }
 
 export interface GithubMeter {
@@ -48,8 +80,9 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
   const api = options.apiUrl.replace(/\/+$/, '')
   const inner = options.fetch ?? fetch
   const now = options.now ?? Date.now
-  const kept = new Map<string, { etag: string; body: string; type: string }>()
-  let keptChars = 0
+  const kept = readKept(options.cacheFile)
+  let keptChars = [...kept.values()].reduce((sum, entry) => sum + entry.body.length, 0)
+  let dirty = false
   let windows: GithubWindow[] = []
   let calls = new Map<string, GithubCalls>()
   let sampledAt: number | null = null
@@ -76,7 +109,7 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
   }
 
   /** Kept last, so the first in the map is the one used longest ago. */
-  function keep(url: string, entry: { etag: string; body: string; type: string }): void {
+  function keep(url: string, entry: KeptAnswer): void {
     forget(url)
     if (entry.body.length > MAX_ENTRY_CHARS) return
     kept.set(url, entry)
@@ -91,6 +124,13 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
     const at = calls.get(caller) ?? { counted: 0, free: 0, refused: 0 }
     at[kind]++
     calls.set(caller, at)
+  }
+
+  /** Writes the kept answers when a 200 added or changed one since the last write. */
+  function persist(): void {
+    if (!dirty || !options.cacheFile) return
+    writeKept(options.cacheFile, kept)
+    dirty = false
   }
 
   const fetchFor = (caller: GithubCaller): typeof fetch =>
@@ -118,6 +158,7 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
         if (get && response.status === 200 && etag) {
           const body = await response.clone().text()
           keep(url, { etag, body, type: response.headers.get('content-type') ?? 'application/json' })
+          dirty = true
         }
         return response
       },
@@ -145,6 +186,7 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
     fetchFor,
     low: () => windows.some((w) => w.resetAt.getTime() > now() && w.limit - w.used < w.limit * FLOOR),
     async sample() {
+      persist()
       if (sampledAt === null || now() - sampledAt >= SAMPLE_EVERY_MS) {
         sampledAt = now()
         await readBudget()

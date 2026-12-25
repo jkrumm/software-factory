@@ -395,7 +395,11 @@ async function serve(booted: Booted): Promise<void> {
   const uptimeEnv = loadUptimeEnv(env)
   const uptime = uptimePoller({ clock, url: uptimeEnv.url, token: uptimeEnv.token })
   // the server's own REST fetches with its token go through one meter, counted by caller; its `gh` subprocesses do not
-  const githubSpend = githubMeter({ apiUrl: intakeEnv.github.apiUrl, token: intakeEnv.github.token })
+  const githubSpend = githubMeter({
+    apiUrl: intakeEnv.github.apiUrl,
+    token: intakeEnv.github.token,
+    cacheFile: join(factoryDataDir(env, { home: leadSettings.home }), 'github-etags.json'),
+  })
   const mergeWindow = hostMergeLine({
     dir: planningEnv.deployLockDir,
     lsofBin: planningEnv.lsofBin,

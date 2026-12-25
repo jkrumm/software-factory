@@ -114,6 +114,40 @@ describe('githubMeter', () => {
   })
 })
 
+describe('the kept answers', () => {
+  test('a restart keeps them: the next poll of a new meter is a 304 that spends nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'github-etags-'))
+    const cacheFile = join(dir, 'github-etags.json')
+    try {
+      const seen: string[] = []
+      const before = githubMeter({ apiUrl: API, token: 't', fetch: github(() => 10, seen), now: () => NOW, cacheFile })
+      await before.fetchFor('intake')(`${API}/repos/o/a/issues`)
+      await before.sample()
+
+      const after = githubMeter({ apiUrl: API, token: 't', fetch: github(() => 10, seen), now: () => NOW, cacheFile })
+      const again = await after.fetchFor('intake')(`${API}/repos/o/a/issues`)
+      expect([again.status, await again.json()]).toEqual([200, { path: '/repos/o/a/issues' }])
+      expect(seen).toContain('GET /repos/o/a/issues "v1"')
+      expect((await after.sample())?.calls).toEqual({ intake: { counted: 0, free: 1, refused: 0 } })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a cache file that does not read is no cache: the first poll pays in full', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'github-etags-'))
+    const cacheFile = join(dir, 'github-etags.json')
+    try {
+      writeFileSync(cacheFile, '{not json')
+      const meter = githubMeter({ apiUrl: API, token: 't', fetch: github(() => 10), now: () => NOW, cacheFile })
+      await meter.fetchFor('intake')(`${API}/a`)
+      expect((await meter.sample())?.calls).toEqual({ intake: { counted: 1, free: 0, refused: 0 } })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('the stored budget', () => {
   let db: TestCluster
   beforeAll(async () => {
