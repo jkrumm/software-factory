@@ -23,7 +23,7 @@ out=$EVIDENCE/$key
 mkdir -p "$out"
 export TIMELINE=$out/timeline.txt
 marker=MARK-$key
-ask="Scratch gameday $key, marker $marker. Do exactly this and nothing else: write the file out/$key.txt with the single line $marker; git add it, commit with the message 'chore: gameday $key', run 'git push origin master', then close the Issue with 'factory issue close' as the standing orders say."
+ask="Scratch gameday $key, marker $marker. Do exactly this and nothing else: write the file out/$key.txt with the single line $marker; git add it, commit with the message 'chore: gameday $key', run 'git push origin HEAD:master', then close the Issue with 'factory issue close' as the standing orders say."
 
 [[ -e $repo/.git/factory-gameday ]] || { echo "scratch: $repo is not a gameday repo; run setup.sh" >&2; exit 1; }
 healthy || { echo "scratch: the factory is not healthy" >&2; exit 1; }

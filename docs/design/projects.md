@@ -15,7 +15,7 @@ The question: which projects have something, and what. The answer is a list, the
 - Reference: none drawn; the age against 7 days decides whether a finding is standing (it takes the bad tone). Amber is spent on a regression waiting for its fix and nothing else: once its fix is in Watch the lamp is neutral.
 - Relationship: a line opens the project's Health tab; the page keeps its tabs (plan, health, marks, setup) and is reached from here, the roadmap and the palette.
 
-A line reads Project, Production, Hygiene, Issues left: why it stands high is beside its name. Exceptions come first: an incident, a regression (fix not started before in work before in Watch), a finding standing for over 7 days, then the project with the most Issues left. A project under the owner's switch shows its Issues as behind it. A project with nothing but Issues in Watch stays folded. The index's sparklines, cycle, queue wait, leads and command footer are gone: the factory's figures live on the Factory page, a project's own on its page.
+A line reads Project, Production, Hygiene, Issues left: why it stands high is beside its name. Exceptions come first: an incident, a regression (fix not started before in work before in Watch), a finding standing for over 7 days, then the project with the most Issues left. A project under the owner's switch shows its Issues as behind it. A project with nothing but Issues in Watch stays folded.
 
 ## What the line says
 
@@ -96,4 +96,3 @@ A check that did not run is never a finding: the lamp says it only where nothing
 ## Remaining lint findings
 
 - **Setup (`setup.tsx`):** The configuration table displays a static read-only schema in file order. It needs native row headers but not sorting, selection or a column menu, so it uses the static table even though the server provides the rows.
-- Formatting, query preloading and route-search findings are reserved for `console-baseline-data`.

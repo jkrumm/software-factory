@@ -1,7 +1,7 @@
 title: "The docs agents act on match the code"
 kind: docs
 prio: 10
-seat: {role: lead, moveUp: true}
+seat: { role: lead, moveUp: true }
 paths:
   - "docs/ci-patterns.md"
   - "docs/checkpoints.md"
@@ -37,6 +37,8 @@ paths:
   - "docs/templates/upkeep-plan.md"
   - "docs/throughput-loop.md"
   - "docs/spikes/s5.md"
+issue: 10899
+outcome: done
 facts:
   why: |-
     Agents take these pages for the truth. 130 passages are wrong, repeated or needless; 18 of them make an agent act wrongly. docs/guide/plan-to-work.md:12-53, docs/plan.md:541 and docs/guide/where-you-come-in.md:12 teach the old one-file plan; docs/decisions.md names a switch (FACTORY_HYGIENE_FIX) and a verb (read finding-classes) that nothing reads or knows; two settings speak of a push where the server reads.

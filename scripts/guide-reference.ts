@@ -54,7 +54,7 @@ export function wordTables(language: string): string {
       continue
     }
     const [word = '', means = ''] = cells(line)
-    if (word === 'Word') {
+    if (word === 'Word' && means === 'Means') {
       inWords = true
       out.push('', heading, '', '| Word | Means |', '|-|-|')
     } else if (inWords && !word.startsWith('-')) out.push(`| ${word} | ${means} |`)

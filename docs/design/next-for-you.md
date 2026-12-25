@@ -15,8 +15,6 @@ The owner, on the home screen: what needs me now?
 - Actions: a line opens its item on Needs you. His switches (a drain, a plan pause, a paused Issue) are not listed. The
   Pulse writes nothing: it posts no visit mark.
 
-What is new to read is Reading's list, not the Pulse's: the To read card and the counts line left the page on 2026-12-21.
-
 States: `make shot` draws the empty, loading and error states of the card (its query runs through `shotState`). It holds its
 height while it reads, says a failed read with a retry, and says why it is empty.
 

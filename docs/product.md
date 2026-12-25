@@ -39,7 +39,7 @@ product idea is an `Idea:` line.
   <img src="pictures/model-plan.light.svg" alt="A sitting, a plan page, landed rows, an active plan that changes by verbs and events, and a closed plan read back into the next sitting. An upkeep plan never closes.">
 </picture>
 
-**A plan changes by verbs and events after it lands, and direction comes from a sitting.** Rows run from `docs/plan.yaml`
+**A plan changes by verbs and events after it lands, and direction comes from a sitting.** Rows run from `docs/plan/<plan>/`
 (`docs/plan.md`). A row waits only for what it needs. A product's upkeep plan is its standing plan: a figure, a weekly
 budget and no-gos, into which members file.
 
@@ -73,8 +73,8 @@ clock, and it has no persona. A charter in `team/` names its figure and the rule
 </picture>
 
 **A loop has one figure and one read that closes it.** A finder whose Issues are mostly dropped or leave the figure flat
-is muted. One read is still missing: the production loop probes after a ship but does not yet judge a finding's figure
-again.
+is muted. The production loop's second read is its next weekly answer, which judges a closed finding by its new
+figure (`docs/loops.md`).
 
 ## Your part
 
@@ -136,16 +136,16 @@ rollback machinery (a bad change gets a new change), or personal analytics (Argo
 
 | Surface | Job |
 |-|-|
-| Console (this repo) | Pulse, Needs you, Work, Reading, Projects, Capacity (with the subscriptions) and Targets, and the Issue, project and artifact pages. A PWA on the tailnet |
+| Console (this repo) | Pulse, Reading, Needs you, Work and Factory (subscriptions, machines, projects, targets, agents, team), and the Issue, project and artifact pages. A PWA on the tailnet |
 | Herdr | Working in terminals, plus a glance that links to the Console |
-| Iris | A Hermes interface. Later it renders UI components, so an artifact can appear inside it |
-| Hermes | Conversation: files signals, reads state, never decides the factory's work |
+| Iris | A Hermes interface, and the factory on the owner's phone: the questions he answers (Decisions, reviews, owner gates) with their pictures, and the factory board as a pin |
+| Hermes | Conversation, and the owner's delegate: files signals, reads state and steers the factory on his word under its own token; a verdict, an Errand's approval and his read marks stay his |
 | Argo | Personal dashboards and deep data. The factory reads its usage schema, it does not copy it |
 | ntfy | The line to the owner when away, for checkpoints and the one daily letter. Work the factory settles never pages |
 
 ## How we know it works
 
-The KPIs of the table below are read in 7-day windows on the Console's Targets screen (`factory read kpis`). Every KPI states what it counts
+The KPIs of the table below are read in 7-day windows on the Console's Factory page, under Targets (`factory read kpis`). Every KPI states what it counts
 over what, which way is good, its target and where the target came from, and the decision it drives; a figure that drives
 none is not a KPI. A target is `at most` for a figure where lower is good and `at least` where higher is good, never a band:
 a value better than the target is on target. A KPI with no number yet says why and when one is due. The targets live in one
@@ -174,9 +174,3 @@ gate reads its own figures (`factory read seats`). What no table holds (tool cal
 is the transcript pass of `factory retro`. The tool errors are the usage side's (`usage.tool_outcomes`, the bundle's `toolErrors`). The friction loop's weekly pass files one Issue whose lead reads that bundle,
 writes a Report (the numbers against last week, the patterns in a sample of transcripts, the ledger of earlier retro
 signals with what each number did) and files one marked signal per change (`docs/architecture.md`, the `friction` loop). The bundle's `workers` hold each model worker's answers over 30 days (`read/retro-workers.ts`): the weekly retro files one signal on agent-workflows for the prompt whose decided answers stood least, from at least ten decided, with its newest five cases.
-
-### Fix commits
-
-A fix commit is a commit on a project's default branch whose subject is a conventional `fix`. The `fix-causes` loop
-stores them and finds by blame what each one repaired; `factory read fix-follow` counts the shipped Issues another fix
-followed.

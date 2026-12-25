@@ -150,8 +150,8 @@ gates:
 
 `factory plan tidy [project]` moves every open row file of the checkout whose Issue is closed (as the server reads it) to
 `done/` with those three fields, by `git mv`, and rewrites no edge. It commits nothing: check the folder with `factory plan
-check` and land the moves as a plan-only commit. The hygiene `project` probe files one finding a day for a repo where
-closed rows wait.
+check` and land the moves as a plan-only commit. The hygiene pass does the same by itself and pushes the moves as a `chore(plan)` commit to the
+default branch; only a failed fix is a finding for a lead, at most one a day.
 
 `factory plan split [docs/plan.yaml] [--plan <name> | --by-prefix] [--out docs/plan] [--verify]` writes the folder from the
 file: one plan per key prefix before the first dash, or one plan for all with `--plan`. A stub row goes to `done/`, an edge
@@ -298,14 +298,14 @@ unrouted monitor alert, or triage's size `small` with no `gate` and none of the 
 security, a public surface), while the light gate is met (NL38, NL45). The rule `checklist` names the light row for any other
 Issue (not an `incident`, no `gate`, size `small`, `medium` or none, never `large`) whose facts pass the light checklist
 (`packages/contract/src/light-checklist.ts`: one to five files named, a command in `acceptance`, no open choice, a `not`, none of the
-words above), behind the same gate: if light stops matching the lead row, this branch turns off with the rest. It reads the
+words above), behind the same gate: if light stops matching the lead row, this rule and triage's `small` turn off; a hygiene finding, kind `docs` and an unrouted alert still start light. It reads the
 facts, not the channel, so a hand filing, a plan row, a lead's finding and a loop's Issue get the same answer. A plan row is
 sized like any other Issue: its `after` edges are stated and final, and triage is asked for its size and kind only (NL51). A row whose Issue moved up from the light seat never starts light again. `factory issue show` reports the seat
 before a lead starts (`leadSeat`, `planned: true`, with the rule's name, or `sizeKnown: false` while triage has not sized it).
 
 Three choices, in this order. Most rows need none.
 
-1. **No `seat`** (the default). The light rule or the `lead` row runs the row, and the lead's own judgment moves it up from the light row. File this unless you know better.
+1. **No `seat`** (the default). The light rule or the `lead` row runs the row, and a lead on the light row that struggles (the four signs of choice 2) is moved up to the `lead` row once. File this unless you know better.
 2. **`seat: {role: lead, moveUp: true}`** when you doubt the lead row is enough. The row starts on the `lead` row; if its lead struggles by one of four signs (a second stall, a second refused ship, a regression of its first watch, or `issue block --out-of-depth`) a new lead takes over on the `strong` row (opus, medium). The leaving lead writes a handover (what the Issue needs, what it tried, what failed and why, the state of its branch, what it would do next): an out-of-depth block's `--reason` is it; for the other signs the factory asks the lead once, and a lead that is gone or does not answer leaves its last words. The step is taken once. The same keys on `{role: light, moveUp: true}` give the light step (to the `lead` row, with the lead's last words, no second step).
 3. **`seat: {tier: opus, effort: medium, why: "<one sentence>"}`** when the work needs the strongest lead from the first minute: novel hard logic, a design that must hold. `why` is one sentence of at most 300 characters. Only a stated reason starts an Issue above the lead row, whoever files it: without `why`, such a seat files on the lead row with move-up (choice 2), and nothing is refused. `factory plan check` warns on such a row: `a seat above the lead row has no seat.why, so the row files on the lead row with move-up`. The answer of `issue new` and `issue seat` carries `seat`, the one the Issue got, and `seatNotice`, one line on why it is not the one asked for (for an Issue moved up already, the lead row comes without `moveUp`). With a `why`, a `moveUp` beside a seat above the lead row is dropped (there is no row above to take). The answer also carries `seatCost`, one line with what Issues on that tier cost per Issue and in median working minutes over the last 7 days, beside the lead row's; `factory issue show` prints the `why`.
 
@@ -347,7 +347,7 @@ state):
 | Row state | Change the edge by |
 |-|-|
 | `waiting` or `filable` (no Issue yet) | editing the row's `after` in `docs/plan.yaml`, `factory plan check`, push, `factory project sync --fetch true` (a lead may call it too) |
-| `open` (its Issue exists) | `factory issue link <id> --after <id>` / `factory issue unlink <id> --after <id>` on a settling or queued Issue; once a lead has started it, `factory plan after --issue <id> --after <id>` / `plan unafter`. Editing the row's `after` changes nothing now |
+| `open` (its Issue exists) | `factory issue link <id> --after <id>` / `factory issue unlink <id> --after <id>` on a settling or queued Issue; once a lead has started it, `factory plan after --issue <id> --after <id>` / `plan unafter`. Editing the `after` of a `docs/plan.yaml` row changes nothing now; in a folder row file it reaches the Issue until a lead starts ("After a row is filed") |
 
 `issue link <id>` and `issue unlink <id>` take `--after`, `--needs`, `--follows` or `--supersedes` (ids, comma-separated or
 repeated) on a settling or queued Issue; `link` also takes `--days <n>` and `--reason`, and refuses a cycle with its path.
@@ -357,8 +357,8 @@ Issue that keeps the work: `factory issue supersede <closed> --by <keeper>`, or 
 for one still open; both move the dependents' `after` and `needs` edges to the keeper. The edge of a lead's own `issue defer --after` stays:
 that lead wakes on the close and is told which Issue keeps the work.
 
-The Issue's edges are not in `factory issue show`; `factory read chain --issue <id> --format plain` lists what an Issue
-is blocked by and what it blocks.
+`factory issue show <id>` (JSON) lists the Issue's own waits under `edges` (`after`: what it waits on, `before`: the open Issues that
+wait on it); `factory read chain --issue <id> --format plain` shows the whole chain around it.
 
 ## Splitting a plan into rows
 
@@ -539,5 +539,5 @@ proposal of changes to the plan: `docs/architecture.md` "Replan".
 ## What the server does not read
 
 A prose plan file (a `PLAN.md` in any directory, in any repo) is not read by the server and files nothing. Only
-`docs/plan.yaml` is a plan. Work described only in prose is not queued: put it in rows, or file the Issue
+the row files of `docs/plan/<plan>/` and `docs/plan.yaml` are a plan. Work described only in prose is not queued: put it in rows, or file the Issue
 (`factory issue new`) and adopt it.

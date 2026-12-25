@@ -44,7 +44,7 @@ A plan is a file of rows. Each row is a brief: why, what to touch, the change, w
   <img src="../pictures/states.light.svg" alt="Settling to closed.">
 </picture>
 
-Only a recorded event moves an Issue. An Issue is settling, queued, working, watching or closed, and a regression in the watch sends it back to its lead. Where the web console counts Issues, each one shows what it is waiting for and who can end that wait.
+Only a recorded event moves an Issue. An Issue is settling, queued, working, waiting, watching or closed, and a regression in the watch sends it back to its lead. Where the web console counts Issues, each one shows what it is waiting for and who can end that wait.
 
 [Read more: the states of an Issue →](states.md)
 

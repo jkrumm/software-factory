@@ -15,7 +15,6 @@ raised correctness from 52 % to 80 %. A view is that spec: a closed catalogue of
 
 A view is a JSON object: `version` (1), `title` and `blocks`, at most 40. The Reading place stores it as an artifact of
 the format `view` beside markdown and html; only a Report is a view, because a Concept or Spec is read and judged as text.
-The format column is text since migration 1099, so no migration is needed.
 
 | Block | Shows | Binds |
 |-|-|-|
@@ -86,7 +85,6 @@ revision, or one set beside another, shows its spec as JSON. The figures are rea
 server serves one reading for 60 seconds.
 
 ## Decided
-
 
 - A closed catalogue and a closed list of reads: its limit is a feature (plan E5).
 - A view takes any session with the CLI as its writer for now; an `agw` workflow for it is a later row of the agw track.

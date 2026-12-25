@@ -29,8 +29,8 @@ A lead is on it. A **claim** is its place in the repo, except in the watch, wher
 
 The Issue pauses on something named, and every wait has a named exit. A machine wait ends without a person.
 
-- **A defer** is the lead's own wait: until a time (24 hours at most, 30 days with `--dated` and a reason naming the dated event), until other Issues close, or until its pull request is reviewed. None is a stall, and the claim goes back until it ends.
-- **A stall** is a wait with a machine cause: a lead that is walled, blocked or gone. The **steward** ends it: it wakes, requeues or backs off by rule first and asks a workflow only for what the rules cannot read. It never asks you a question, and raises an Errand only where your hands alone can end the stall. A stall that outlives every backoff is dropped, and its work is filed again as a signal.
+- **A defer** is the lead's own wait: until a time (24 hours at most, 30 days with `--dated` and a reason naming the dated event), until other Issues close, until a release or pull request it names has passed (`--gate`), or until its pull request is reviewed. None is a stall, and the claim goes back until it ends.
+- **A stall** is a wait with a machine cause: a lead that is walled, blocked or gone. The **steward** ends it: it wakes, requeues or backs off by rule first and asks a workflow only for what the rules cannot read. It never asks you a question, and raises an Errand only where your hands alone can end the stall. A stall that outlives every backoff is dropped once its work is filed as another Issue; until then it stays open. A lost lead is started again at most three times: then the steward files one signal for the cause, and the Issue waits for a note (`factory issue note <id> --wake`).
 - **A wait on you** is a Decision, a review, an Errand or your own pause.
 
 A wait with no way out once held three Issues for six hours. Since then a test fails on any wait without an exit. The list is in the [waits reference](reference/waits.md).

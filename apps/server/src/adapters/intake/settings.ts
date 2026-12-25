@@ -26,7 +26,7 @@ const Every = (fallback: string) =>
 const Env = z.object({
   /** the directory a repo name is under; SourceRoot in the home directory when unset */
   FACTORY_SOURCE_ROOT: z.string().min(1).optional(),
-  /** a JSON file of the projects and what each one hears, until the project list comes from project.yaml */
+  /** a JSON file of the projects and what each one hears, in place of the synced project files (the scenarios use it); unset, those are read */
   FACTORY_INTAKE_PROJECTS_FILE: z.string().min(1).optional(),
   /** the infra table; config/infra.json unless the owner names a copy */
   FACTORY_INFRA_FILE: z.string().min(1).optional(),
@@ -51,7 +51,7 @@ const Env = z.object({
 export interface IntakeEnv {
   /** the directory a repo name is under (`~/SourceRoot`) */
   sourceRoot: string
-  /** a JSON file of the projects and what each hears, until the package that reads `project.yaml` brings the real list */
+  /** a JSON file of the projects and what each hears, in place of the synced project files; null, those are read */
   projectsFile: string | null
   /** `config/infra.json` or the owner's copy */
   infraFile: string

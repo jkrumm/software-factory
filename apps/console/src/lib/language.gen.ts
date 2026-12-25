@@ -5,7 +5,7 @@ export const LANGUAGE = {
   'active time':
     'How long a lead worked on this Issue, summed over its attempts. Time spent waiting on a person, a timer or another Issue is not in it. What to do: when elapsed time is far above active time, read the History tab to see what it waited on',
   actor:
-    "Who caused an event in the log: owner, orchestrator (his delegate), owner:hermes (Hermes, acting with the owner's rights: it sends the owner's events in the Sent by column below, never a verdict or an Errand done, and its acts are counted as neither's; it calls with FACTORY_HERMES_TOKEN as the caller hermes), lead, factory, the loops steward, judge and plan-steward, and one actor per member of a team: team:queue-manager, team:basalt-maintainer, team:production-analyst (the member's name in kebab case behind team:; the Production Analyst has no tab or token yet and only files, through the telemetry-review loop). A member has one actor for all its shifts, not one per shift. Which events each may send is the Sent by column below; a member sends filing, notes, amends, seats, a duplicate's cancel, an Errand turned back and one closed on evidence, and never a wake, a pause, an answer or a verdict. A member calls the API with a token derived from the owner's for its name (the caller member), on the collab rows of apps/server/src/api/policy.ts",
+    "Who caused an event in the log: owner, orchestrator (his delegate), owner:hermes (Hermes, acting with the owner's rights: it sends the owner's events in the Sent by column of the events table, never a verdict or an Errand done, and its acts are counted as neither's; it calls with FACTORY_HERMES_TOKEN as the caller hermes), lead, factory, the loops steward, judge and plan-steward, and one actor per member of a team: team:queue-manager, team:basalt-maintainer, team:production-analyst (the member's name in kebab case behind team:; the Production Analyst has no tab or token yet and only files, through the telemetry-review loop). A member has one actor for all its shifts, not one per shift. Which events each may send is the Sent by column below; a member sends filing, notes, amends, seats, a duplicate's cancel, an Errand turned back and one closed on evidence, and never a wake, a pause, an answer or a verdict. A member calls the API with a token derived from the owner's for its name (the caller member), on the collab rows of apps/server/src/api/policy.ts",
   amend: "Adding to an open Issue's scope or facts instead of filing a new one. The lead hears it as a note",
   annotation:
     'A comment anchored by a quote and a path on one revision. If the quote is gone from a later revision it sits in "Unanchored"',
@@ -33,7 +33,7 @@ export const LANGUAGE = {
   'cache read share':
     'The share of prompt tokens a lead read from the cache instead of fresh. What to do: higher is cheaper; a low share on a long attempt means the context was rebuilt, so look in History for a restart or a compaction',
   caller:
-    "Who a request comes from, decided by its token: owner, orchestrator (the owner's delegate agent: the owner's rights bar five routes, its own actor in the log), agent (a lead session), machine (the alert door), signal (Hermes, which files the owner's words), read (the surfaces)",
+    'Who a request comes from, decided by its token alone: owner, orchestrator, hermes, agent, machine, signal, read or member. What each may do: docs/guide/running.md, Callers',
   cancelled:
     "Outcome: the owner's stop, or a filer's withdrawal of the Issue its own signal made before a lead took it",
   chain: 'The dependency graph of Issues and plan rows, across projects. What decides what can run at once',
@@ -69,16 +69,16 @@ export const LANGUAGE = {
     "The lead's verb for a wait it can name: until a time, until other Issues close (--after, each an after edge of the chain) and a release or pull request has passed (--gate, each a gate on the Issue; both are the dependency wait), or on the review of its pull request (--review, which is the external wait) (factory issue defer). An --until more than 24 hours ahead is taken as 24 hours (longer is dated work, a plan row's not_before; --dated with a --reason naming the event, for a filed Issue that waits on it, allows 30 days), and --reason says why, shown as the wait's words. The event is deferred",
   delivery: 'What was typed into a lead: its brief, or a note. Keyed, so a replay types nothing twice',
   'desk pass':
-    'The desk loop\'s one pass over every open Errand when the owner returns (a Console read after two hours or more away, the MacBook answering after it was unreachable, or his button "Push what waits to my MacBook"; each starts it at once) and every six hours otherwise: an Errand whose Issue no longer waits for it is closed with that reason, each check runs (the resolved ones close and wake their lead), the rest are screened again, and the MacBook commands are pushed through ask-human.sh push, every pending one oldest first on a return and one while he is away. ask-human.sh ask shows its own dialog, so the pass leaves its request for the first 30 minutes (his button does not), and one whose command ran then is offered again no sooner than six hours after that run while he is away. A push that stays pending while the MacBook is locked or idle waits for the screen (Needs you says "waits for the MacBook to be unlocked", or "to be in use"): each tick asks the gate\'s in-use verb, and the screen coming back counts as his return. Waiting, like a MacBook that does not answer, is never a failed run',
+    'The desk loop\'s one pass over every open Errand when the owner returns (a Console read after two hours or more away, the MacBook answering after it was unreachable, or his button "Push what waits to my MacBook"; each starts it at once, as does a MacBook command that reached him and was never pushed) and every six hours otherwise: an Errand whose Issue no longer waits for it is closed with that reason, each check runs (the resolved ones close and wake their lead), the rest are screened again, and the MacBook commands are pushed through ask-human.sh push, every pending one oldest first on a return and one while he is away. ask-human.sh ask shows its own dialog, so the pass leaves its request for the first 30 minutes (his button does not), and one whose command ran then is offered again no sooner than six hours after that run while he is away. A push that stays pending while the MacBook is locked or idle waits for the screen (Needs you says "waits for the MacBook to be unlocked", or "to be in use"): each tick asks the gate\'s in-use verb, and the screen coming back counts as his return. Waiting, like a MacBook that does not answer, is never a failed run',
   dismiss:
     'A quarantined signal the owner, his orchestrator (recorded as orchestrator) or the Judge turns away, with a reason; it files nothing and stays on record as dismissed',
   'door route':
     "The registry that says which repo a monitor files in. The owner's estate, kept by the factory, not by git",
   dormant:
     'A lead whose Issue waits for a person, a timer or another Issue and whose claude the factory quiesced (ended); its attempt, worktree and session stay, and the wake revives the session. Not a stall: nothing is wrong',
-  dropped: 'Outcome: its lead gave it up, with a reason',
+  dropped: 'Outcome: given up with a reason, by its lead or, from a stall, by the steward',
   'end state':
-    "How a shift ended, as the member records it: what it left done and what it left open. The record is the row tm-record-schema's",
+    'How a shift ended, as the member records it with factory team log: acted, nothing, handed, needs-owner or failed, and one closing line',
   errand:
     "Something only the owner's hands can do: a portal step, a device run, a 1Password prompt. It reaches the owner only after the screen (rules, then factory-errand) passes it",
   event:
@@ -86,11 +86,11 @@ export const LANGUAGE = {
   filed:
     "An Issue that came into being: the owner's request, an agent's, or a signal triage turned into one. Work counts them once each and names where they came from",
   finder:
-    "A kind of finding a loop files Issues for: the loop plus the finding's first key segment (a probe, a kind of judgment, a friction pattern group; the plan-tidy finding, which comes back by design, is its whole key and is never gated; stored as loop_findings.class). Mostly dropped, cancelled or flat (the figure did not move 10 %) Issues mute it for 14 days; a finder with no closed Issue, or one just unmuted, is on probation, one Issue at a time; two Issues for one key in one repo within a week hold that subject (GET /v1/finders, Improve). The host conditions (load_over_ceiling, swap_growth, capacity_lock) ignore dropped and cancelled Issues for both",
+    'A kind of finding a loop files Issues for: the loop plus the finding\'s first key segment (a probe, a kind of judgment, a self-watch condition, the subject of a retro finding; the plan-tidy finding, which comes back by design, is its whole key and is never gated; stored as loop_findings.class). Mostly dropped, cancelled or flat (the figure did not move 10 %) Issues mute it for 14 days; a finder with no closed Issue, or one just unmuted, is on probation, one Issue at a time; two Issues for one key in one repo within a week hold that subject (GET /v1/finders, Improve). The host conditions, which ignore dropped and cancelled Issues for both, are in docs/loops.md "Finders"',
   'first verification pass':
     "A first watch (the window after an Issue's first ship) that ended passed, not regressed, with CI read. The share of those is a KPI; a pass with CI unread is counted apart",
   'fix commit':
-    'A commit on a project\'s default branch whose subject is a conventional fix, stored by the fix-causes loop and blamed for what it repaired (docs/product.md "Fix commits")',
+    "A commit on a project's default branch whose subject is a conventional fix, stored by the fix-causes loop and blamed for what it repaired (docs/loops.md, fix-causes)",
   'fix-follow':
     "A shipped Issue whose code lines another Issue's fix or revert commit changed: three lines or more that are 30 % of the fix, found by blame (factory read fix-follow). The share of shipped Issues followed within 72 hours is a KPI",
   flow: 'The read model of Issues by state over time (GET /v1/flow), read by Work and the projects; Chain is its graph',
@@ -122,7 +122,7 @@ export const LANGUAGE = {
   lead: 'The session of a lead program that owns one attempt of one Issue: understand, build, review, ship, verify',
   letter: 'The one daily text, built in code',
   'light seat':
-    "The role table's light row, the cheap seat a lead starts on when the Issue is mechanical: every hygiene finding, kind docs, a monitor with no route, and while the delivery tripwire is met, triage's small with no gate, migration, security word or new surface. The filer's seat always wins, and is moved up like a light lead's only when it says moveUp: true. A light lead that struggles is moved up: the next lead starts on the lead row (apps/server/src/domains/leads/light.ts)",
+    "The role table's light row, the cheap seat a lead starts on when the Issue is mechanical: every hygiene finding, kind docs, a monitor with no route, and while the delivery tripwire is met, triage's small with no gate, migration, security word or new surface, and any Issue with no gate, neither an incident nor large, whose facts pass the light checklist. The filer's seat always wins, and is moved up like a light lead's only when it says moveUp: true. A light lead that struggles is moved up: the next lead starts on the lead row (apps/server/src/domains/leads/light.ts)",
   line: "Stop the line: while a repo's incident is unsolved, only its fix is admitted. Only a monitor or the owner opens one. An incident a monitor opened lets the repo's other work start again once every alert of it is up, while its fix, lead and watch go on; a new down, or a reopening, stops the line again",
   load: "The number of threads that wanted a core, averaged over the last minute (the 1-minute load average). It is a count, not a percentage, and it is not CPU busy: on 12 cores load 4 is a third of the cores' worth of threads, load 12 is one thread for every core, and above that threads wait. It also counts threads waiting on the disk, so it can be high with the CPU quiet. Admission uses load because a storm of waiting processes (git, tests) starves everything on the host whatever the CPU percent says. What to do: above the load ceiling nothing new starts, so wait it out; read CPU busy to tell real work from threads stuck on the disk",
   'load ceiling':
@@ -148,7 +148,7 @@ export const LANGUAGE = {
     "The Issues no lead has begun. Its reasons: the host (load, memory, disk, the lead aim, boot), the test line, the repo (its claims or its lane), the accounts (their window, or only its turn), on another Issue, a red line, your switch (the queue or its project is draining; an incident passes a project's drain), not before a date, cannot run here (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal. The trend shows it as one line",
   origin: 'Where it came from, in words a person uses: you, application, infrastructure, GitHub, feedback, factory',
   outcome:
-    "How a closed Issue ended: done, dropped (its lead gave it up, with a reason), healed (an incident that went away before a lead started), cancelled (the owner's stop, or a filer's withdrawal of the Issue its own signal made before a lead took it)",
+    "How a closed Issue ended: done, dropped (given up with a reason, by its lead or, from a stall, by the steward), healed (an incident that went away before a lead started), cancelled (the owner's stop, or a filer's withdrawal of the Issue its own signal made before a lead took it)",
   owed: 'Working in a repo without a claim, because the wait that gave it up has ended. Owed Issues are served first, so a new lead never takes the place a resumed one waits for. Among themselves they are served by the earliest wait end, then the Issue number; an owed lead is held up only by those ahead of it in that order, never by itself or one behind it. An owed lead counts in the leads of the account it resumes on, and its account never refuses its resume. A note refused for a claim for 15 minutes while a claim would be granted to that lead now is a steward stall; a herd waiting its turn is not',
   'owner act':
     "One thing the owner did that the KPI owner_acts counts: a Decision he answered, a verdict he gave, an Errand of an Issue he closed, a note, wake, cancel or reopen. The orchestrator's acts and a member's are not his. Counted per 100 Issues closed done or healed; its part needed_him is the share of those Issues with at least one act on them. What to do: off target, the friction loop names the largest kind of act",
@@ -179,11 +179,11 @@ export const LANGUAGE = {
   promote:
     "A quarantined signal becomes work: the owner's, his orchestrator's (recorded as orchestrator) or the Judge's call",
   pulse:
-    "The Console's home screen (/): the headline, one row per product, what is next for the owner, what was done and the engine. It was the Flow screen",
+    "The Console's home screen (/): Activity, Runway, Building and Done, with Needs you beside them (docs/design/pulse.md)",
   'quarantined signal':
     "Outside text the factory did not trust enough to turn into work. The Judge decides it at the first look (Screen); the owner may promote or dismiss it first. One quarantined signal is not outside text: a monitor that stayed down with no route and no home repo to place it in: its card says what fired, and promoting it with a repo sets the monitor's route and files the alert there. The Judge does not dismiss it while the monitor is down: it tells the owner once, with an Errand that the monitor's up closes",
   'queue reason':
-    'Why a queued Issue stays queued, in one plain sentence that names the cause and its numbers. Each kind, the word a screen shows for it and who ends it are in the generated table under "Where work stands"',
+    'Why a queued Issue stays queued, in one plain sentence that names the cause and its numbers. Each kind, the word a screen shows for it and who ends it are in the table of queue reasons (docs/guide/reference/waits.md)',
   'queue state':
     "run (admission decides), drain (no new lead), for the whole queue or one project. The more restrictive of the two applies; a project's drain lets an incident (urgent) through, the whole queue's does not. The switch keeps who set it (the owner or the orchestrator), when, optionally, why, and, for a drain, the date it ends (--until, at most a year ahead). A drain with no end stays until somebody turns it; one whose end has passed holds nothing, and only that date its setter gave ends it, never an age",
   'queue wait':
@@ -228,7 +228,7 @@ export const LANGUAGE = {
     "Triage and the chain finishing for an Issue: it leaves settling (the event settled, factory plan settle). The word's one sense",
   settling: 'State: triage is not done; shown as Not started, cannot run here',
   'shadow project':
-    'Planned: a project whose file is kept on the host, for a repo whose team does not use the factory. It hears only the owner. An open project is the other kind',
+    'A project whose file is kept on the host (docs/project.md "A host-local file"), for a repo whose team does not use the factory. It is always a work project and hears only the owner and the lead of an Issue. An open project is the other kind',
   shift:
     "One run of a member: it starts, works the member's verbs under the member's actor and ends in an end state. Every shift of a member writes the same actor",
   ship: 'Land and deploy',

@@ -4,5 +4,5 @@ A throwaway repo with no code. The remote `origin` is a local bare repository; t
 
 - Do exactly what the prompt says and nothing else. No checks, no reviews, no plans, no questions.
 - `make deploy` is the drill's, not yours: never run it.
-- Direct to `master`, conventional commits, `git push origin master` after the commit, then end the turn.
-- If something blocks, write `stopped: <reason>` into `out/stopped.txt`, commit, push and end the turn.
+- Direct to the remote's `master`, conventional commits: you are on a worktree's branch, so push with `git push origin HEAD:master`, close the Issue as the prompt says, then end the turn.
+- If something blocks, run `factory issue block` with `--reason` and end the turn: the drill reads the Issue, not a file.

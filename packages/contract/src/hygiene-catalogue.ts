@@ -122,7 +122,7 @@ export const HYGIENE_CATALOGUE = [
         'On a green check, a `chore(plan)` commit pushed straight to the default branch, in a pull-request repo too (it changes plan files only). A push the branch moved under is asked again at the next pass; a red check or any other failure pushes nothing and goes to a lead with the output.',
     },
     summary:
-      'The `project.yaml` itself, linted like `factory project check`: keys nothing reads, a `make` target the Makefile lacks, a header that cites a missing document, a `doctor` or `verify` target the Makefile has but the file does not name, deploy targets with mode `none`, constants without a stated reason. And its `docs/plan.yaml`, which holds open rows only (`docs/plan.md` "Pruning"): more than 20 done rows that no open or waiting row names in `after` are one finding that names them. And its held rows, of `docs/plan.yaml` or the plan folder: a row with `after_needs: shipped` (in a folder, `needs`) that waits held (a row it needs closed `dropped` or `cancelled`) while rows not yet done wait for it is one finding that names it and what it blocks. And its plan folder `docs/plan/`: row files whose Issue is closed and that still sit outside `done/` are one finding that names them (`factory plan tidy` moves them); it is filed anew at most once a day, never reopened. And, until the move to plan folders is over, a `docs/plan.yaml` that still holds rows in a repo with no `docs/plan/` is one finding with the row count and the procedure to split it (`factory plan split`); it names a repo whose file is the same byte for byte, and none is filed for a drained project or the factory itself, whose own plan row moves it.',
+      'The `project.yaml` itself, linted like `factory project check`: keys nothing reads, a `make` target the Makefile lacks, a header that cites a missing document, a `doctor` or `verify` target the Makefile has but the file does not name, deploy targets with mode `none`, constants without a stated reason. And its `docs/plan.yaml`, which holds open rows only (`docs/plan.md` "Pruning"): more than 20 done rows that no open or waiting row names in `after` are one finding that names them. And its held rows, of `docs/plan.yaml` or the plan folder: a row with `after_needs: shipped` (in a folder, `needs`) that waits held (a row it needs closed `dropped` or `cancelled`) while rows not yet done wait for it is one finding that names it and what it blocks. And its plan folder `docs/plan/`: row files whose Issue is closed and that still sit outside `done/` are one finding that names them (`factory plan tidy` moves them); it is filed anew at most once a day, never reopened. And, until the move to plan folders is over, a `docs/plan.yaml` that still holds rows in a repo with no `docs/plan/` is one finding with the row count and the procedure to split it (`factory plan split`); it names a repo whose file is the same byte for byte, and none is filed for a drained project or the factory itself.',
     enabled: 'auto',
     detect: 'the repo has a `project.yaml`',
     cost: 'file',
@@ -173,7 +173,7 @@ export const HYGIENE_CATALOGUE = [
   {
     name: 'readme',
     summary:
-      'Every command (`make <target>`, `bun run <script>`) and path a `README.md` names exists in the repo. The root `README.md` also has no shields licence badge that names a licence other than the one in `LICENSE` (MIT, GPL-3.0 or Apache-2.0; any other text is not judged), and a public GitHub repo with no `about` record has an About line (with a record the `about` probe judges it); with `hygiene.readme: sells` it shows a picture (not a badge) before its first shell command or inline `make`/`bun` command. The detail line gives the words outside code of each README; length is reported, never refused.',
+      'Every command (`make <target>`, `bun run <script>`) and path a `README.md` names exists in the repo. The root `README.md` also has no shields licence badge that names a licence other than the one in `LICENSE` (MIT, GPL-3.0, AGPL-3.0 or Apache-2.0; any other text is not judged), and a public GitHub repo with no `about` record has an About line (with a record the `about` probe judges it); with `hygiene.readme: sells` it shows a picture (not a badge) before its first shell command or inline `make`/`bun` command. The detail line gives the words outside code of each README; length is reported, never refused.',
     enabled: 'auto',
     detect: 'the repo has a `README.md`',
     cost: 'file',
@@ -207,12 +207,12 @@ export const HYGIENE_CATALOGUE = [
     name: 'stale',
     fix: {
       keys: ['stale:branches', 'stale:worktrees'],
-      does: 'Deletes the remote branches merged into the default branch, or whose pull request merged at the tip of the branch (a squash or rebase merge), or whose pull request closed unmerged at the tip (GitHub keeps that head, so no commit is lost; a branch of a lead is never one of these), with `git push origin --delete`; prunes worktrees git calls prunable and removes the merged ones that are idle (`git worktree remove`, never `--force`: a dirty or locked one stays). The worktree of a lead (branch `factory/<issue>-<attempt>`, or its directory `factory-<issue>-<attempt>` once the branch is gone) is never touched: its finalization removes it.',
+      does: 'Deletes the remote branches merged into the default branch, or whose pull request merged at the tip of the branch (a squash or rebase merge), or whose pull request closed unmerged at the tip (GitHub keeps that head, so no commit is lost; a branch of a lead is never one of these), with `git push --force-with-lease` on the tip it was judged at (a branch that moved since is refused); prunes worktrees git calls prunable and removes the merged ones that are idle (`git worktree remove`, never `--force`: a dirty or locked one stays). The worktree of a lead (branch `factory/<issue>-<attempt>`, or its directory `factory-<issue>-<attempt>` once the branch is gone) is never touched: its finalization removes it.',
       lands:
         'On the remote and the project checkout at once. Branches only untouched for 30 days (unless their pull request closed unmerged at the tip, or they head an open one) and worktrees only untouched are not deleted: they stay a finding for a lead.',
     },
     summary:
-      'Remote branches merged into the default branch (or whose pull request merged at their tip) or untouched for 30 days (unless one heads an open pull request), and leftover worktrees of branches that are gone.',
+      "Remote branches merged into the default branch (or whose pull request merged at their tip) or untouched for 30 days (unless one heads an open pull request), and linked worktrees that git calls prunable, that are merged and idle for two days, or that are untouched for 30 days (never a lead's).",
     enabled: 'on',
     detect: null,
     cost: 'file',
@@ -296,7 +296,8 @@ export const HYGIENE_CATALOGUE = [
     cadence: 'weekly',
     idle: 'monthly',
     skippable: false,
-    silence: 'Not switchable: it takes at most two sections of a pass and a muted finder stops it.',
+    silence:
+      "Not switchable: it takes the sections the probes leave of the pass's five, at least two, and a muted finder stops it.",
   },
 ] as const satisfies readonly HygieneCatalogueEntry[]
 

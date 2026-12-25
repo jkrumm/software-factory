@@ -81,15 +81,9 @@ and the Issues it shipped.
 
 ## Needs you
 
-His acts (Errands, Decisions, reviews, gates and comments) and a planning line for a product that runs dry, the one that holds
-the most first, four at the desk, then how many more and how many Issues are held behind them. A drain, a plan pause and a
-paused Issue are his switches and are not listed. A line opens its card on Needs you.
+The card is described in `docs/design/next-for-you.md`.
 
-Gone from this screen: the headline sentence, the counts line, To read, the Plan more alert, the status strip as its own row
-(its figures are the runway's), the Show and View switches, the plans' Timeline view and the Where we stand action (the view
-is found in Reading and the search).
-
-Refresh: Needs you follows the live stream; the alert and the runway follow the pulse query; Activity and the leads line read
+Refresh: Needs you follows the live stream; the runway follows the pulse query; Activity and the leads line read
 the flow trend; Building and Done read the plan roadmap. The page writes nothing and reads no marker.
 
 States: every block holds its frame while it reads and says its own failure; a failed pulse read also says so under the title.
@@ -98,10 +92,3 @@ redirects to Work.
 
 Pass criteria: Activity and the runway read without scroll at 1800 by 1200; no element ends past the viewport at
 390, 1280 or 1800; every project with work is a row of the runway.
-
-## Shot rounds
-
-- 2026-12-21 seeded, first redesign: detect 50 (P0 0, P1 5, all on /work, none on the Pulse); reviewer 3 rounds (P1 3, 2, 1)
-- 2026-12-21 seeded, four blocks: detect 50 (P0 0, P1 5, all on /work, none on the Pulse); reviewer 1 round (P1 3: columns hidden at 1280 and 390, cut strip figures, 20 px links of one-line names; fixed by column priorities and card slots, the low end as Lasts with short delta labels, names that wrap). At 1280 the runway's table is narrower than 480 px, so Ready and Blocked move to the row's details by design
-- 2026-12-21 seeded, round three (no alert, shared Issues axis with Up next, Planned per project, the plan panel): detect 50 (P0 0, P1 5, all on /work, none on the Pulse); reviewer not run this round, the owner's review was the round
-- 2026-12-21 live, owner's review of round three: the bars read at half strength, 24 to 56 buckets a window, Not started for Up next, Stands on Building, Done unscrolled, short plan names

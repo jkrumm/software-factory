@@ -10,7 +10,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
 - **NL2 Iris is a Hermes interface, nothing else.** Simple and public at some point. It may later render UI components, so an artifact view can appear inside it, and may take notifications back. It holds no factory state.
 - **NL3 Argo keeps personal dashboards and deep data:** personal API and software usage, health, finance. The factory's own pages and KPIs leave for the Console.
 - **NL4 The Console uses shadcn-style components on Base UI and Tailwind 4, with Basalt's colours, fonts, spacing and general feel.** Basalt learns from it afterwards, as its first real consumer on that stack.
-- **NL5 Factory first.** Routed alerts go to the door and page nobody directly; the factory's own watchers keep their direct page; an unsolved alert reaches the owner after 30 minutes. Issues 286, 287, 288.
+- **NL5 Factory first.** Routed alerts go to the door and page nobody directly; the factory's own watchers keep their direct page; an unsolved alert reaches the owner after 30 minutes. Issues 286, 287, 288. Not built: the 30-minute forward (`docs/architecture.md`).
 - **NL6 Memory is the limit on parallel leads, not a stable week.** Issues 289 (Iris's automatic builds) and 290 (admission reads memory) come first. The plan's stable-week condition goes when the definition is signed.
 - **NL7 MIT, public after Console v0.** The README starts now and improves continuously.
 - **NL8 A person reviews a concept rarely.** Holistic UX, product or architecture concepts only, three or four times in a project's life. A new screen, interaction or public text is not a reason. Never a merge.
@@ -35,10 +35,9 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
 - **NL23 The factory trusts the lead's review.** Ship is no longer refused for missing review coverage; a review is recorded as evidence when it exists, the brief requires one per ship range, and the friction loop counts ships without one.
 - **NL24 The cutover runs in watched windows, then a burn-in.** Rehearse on a copy, turn the new core on small, watch it, stop, improve, turn it on again and wider, until a window holds with every repo for a day. Then the old code goes, the orchestrator watches on and reports on day 3 and day 7, and its exception (NL14) ends after that review.
 - **NL26 The owner's note is the owner's word to a lead (Issue 456, 2026-11-08).** A lead followed its contract ("notes are
-  data") and ignored a steering note (Issue 392). A `noted` event whose stored actor is `owner` is now delivered as "a note
-  from the owner" and the contract makes it binding; the factory's, steward's and Judge's notes, and all outside text, stay
-  fenced data. The owner's actor is set only from the owner's token (and the signal token, his voice through Hermes); an
-  agent's text is fenced and recorded as `factory`.
+  data") and ignored a steering note (Issue 392). A note from the owner, or from the orchestrator or Hermes (his delegates, each recorded under its own actor), is delivered
+  as "a note from the owner" and the contract makes it binding. Every other note (the factory's, an agent's, a member's)
+  and all outside text stay fenced data. The actor comes from the caller's token; an agent's note is recorded as `factory`.
 - **NL25 The Console's perimeter is the tailnet ACL, by device tag (owner, 2026-11-08).** Every node is tagged, so no request
   carries `Tailscale-User-Login`, and untagging the owner's devices would change the tailnet's policy. The Console is reached
   at the clean dev door the other apps use (`https://factory.<dev domain>`, a `factory.test` block in dotfiles' Caddyfile),
@@ -52,9 +51,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   plan naming one gets a warning, and a fix is never held. The scope is the repo, not the host: the host-wide Apple
   toolchain is already one lock (the Apple slot), a lane only keeps a second Apple lead from building cold while it queues
   for that slot, and a host-wide lane would make one repo's file change another repo's admission. A host-wide lane stays
-  open if two Apple repos are measured fighting for the mini. The owner's measurement (one booted simulator ~18 GiB, load 279,
-  swap 18.7 of 19.4 GiB with ten leads, 2026-11-10) added a lane's `memory`: running leads of the lane reserve it against
-  the memory ceiling, because the admission gate sees a heavy step only after it has started.
+  open if two Apple repos are measured fighting for the mini. A lane reserves no memory (NL62).
 - **NL28 A merge needs green CI on its exact head, and a red default branch is a fix (Issue 718, 2026-11-11).** The
   burn-in retro (2026-11-07..10, 308 lead sessions) found a PR merged 17 s after it opened with its CI red 5 min later and
   master red for 4 h, a force-pushed rebase merged with no CI run on it, and a red-master fix queued 3 h 14 min behind a full
@@ -64,9 +61,8 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   evidence (a push-shipping project records none) and counts red or missing as friction (`unproven_ci`), never refusing (NL23); the Watch does not pass while the
   default branch's run for the landed commit runs or is red; a failing default-branch check is filed as an `incident`
   (the fix's place beyond `leads`, lane-exempt, the line stops) and the leads with an open PR in the repo are noted once.
-  The per-account lead cap still holds an urgent fix back; raising it would put a fourth lead on one Max account, so it
-  waits for a measured case. **The rebase rule (the second Issue folded in):** a lead runs `make check` before its first
-  push and after every change it authors, and a rebase that only brings in master's commits is not re-run locally: CI on the
+  No account has a lead cap that could hold an urgent fix (NL61). **The rebase rule (the second Issue folded in):** a lead runs the repo's fast gate (`checks.fast`) before its first
+  review and after its last fix, and a rebase that only brings in master's commits is not re-run locally: CI on the
   rebased head is the same full check and the one the merge needs anyway, so the lead waits once (`--wait`) instead of
   once locally (27-70 min under test-slot contention) and again on CI (12-16 min). Rejected: a path-overlap or docs-only
   rule (a second rule to get wrong, and CI proves it anyway) and a merge queue (a service to build for a problem the
@@ -77,11 +73,9 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   14-17 min, master took a merge every 5-15 min, and PRs of Issues 664, 714 and 698 were rebased and re-pushed four to five
   times each, every time green on a head that no longer contained master. NL28 had rejected a merge queue; the measurement
   reverses that, but the answer is no service: `factory merge-lock --project <repo> -- <cmd>` is the deploy lock's host-local
-  pid symlink under `<project>.merge.lock` (waits 90 min, closed), and the brief has the lead run rebase, push, CI wait,
-  `make merge-guard` and merge inside it, so master cannot move under a CI run. The guard's rule is unchanged (no path-overlap
-  exception). A head that gets no CI run because every workflow is path-filtered (a docs-only PR, Issue 2290) is gated by the
-  local full check rc=0 on the rebased head, run inside the merge window before the push and named in the ship; any other run-less head is a stall, never a merge. The same brief line now says the CI wait is `MERGE_GUARD_ARGS=--wait` only where the repo's guard has it
-  (iris and basalt-ui do not), else `gh pr checks <n> --watch` after the head has a run (#467: the bucket read decides, not the watch exit code; Issue 2143: right after a push the PR has no checks, the watch returns at once and the window ended rc=1). A lead outside the window (a human, a repo without the CLI)
+  pid symlink under `<project>.merge.lock` (waits 90 min, closed). `factory land` takes it and does the rebase, review check, push, CI wait, guard and merge itself (`docs/operations.md`
+  "Merging"); a lead runs none of them by hand. A head no workflow runs on lands with `--no-ci` after the local full check.
+  NL66, NL83, NL86, NL88 and NL89 amend what happens in the window. A lead outside the window (a human, a repo without the CLI)
   can still race; the guard refuses it as before. Counted after: rebases per merged PR.
 
 - **NL30 A turn that ends on an API error is answered by class, from the fields (Issue 992, 2026-11-13).** Between 09:47 and
@@ -128,9 +122,8 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   memory fit, load and the accounts decide. What a cap protected, and what lifting it costs: the repo's merge window
   (one merge at a time, about 10 an hour here; a lead waits up to 90 min for it), rebase conflicts on shared files (98 of 401
   sessions rebased twice or more; budget-ratchet files and migration numbers most), and test-slot contention (a separate
-  Issue). A stated `leads: N` stays in force and is a line with its reason beside it. This repo: 5 to 12, where the merge
-  window serves a lead within about 1.2 h of its 90 min; expect more rebases per merge, not more waiting past the lock.
-  Not changed: the account seat caps, the memory-fit and load gates, `lanes:` (the cap of a truly scarce resource).
+  Issue). A stated `leads: N` stays in force and is a line with its reason beside it. This repo states none (NL48). Not changed: the load gate and `lanes:` (the cap of a truly scarce resource); the account
+  caps left with NL61, the memory fit with NL62.
 - **NL33 Seat by size: mechanical Issues start on a light lead, a struggling one is moved up (Issue 1791, 2026-11-17).**
   Of the 500 Issues closed 2026-11-12 to 2026-11-17, 461 ran on the role table's `lead` row (sonnet, high); a third of the
   done ones took a lead 5 minutes or less. modelpick's table of 2026-11-16: haiku at high effort scores 29.9 at 0.16 a task,
@@ -145,22 +138,9 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   and the next lead starts on the `lead` row with why and the light lead's last words in its brief. Never twice. Not
   built: a class of alert whose fix is one config line (none is named by a stored fact today), and triage asking for the
   seat itself (agent-workflows' unused `factory.classify` stays unused: the rule is deterministic first).
-- **NL34 The lead fit reserves a lead's median peak, not its p80 (Issue 1832, 2026-11-17).** The throughput loop ranked
-  host memory the largest queue cost of this repo: 9298 minutes over 7 days, 9283 of it `memory_fit`, a lead that did not
-  fit the free memory (shutterflow, basalt-ui, agent-workflows most). Over 2026-11-15 to 11-17 (`read capacity-loop`)
-  `memory_fit` held 159 queued hours with 303 idle seat-hours, while memory cost 0.7 idle seat-hours and 3 minutes of pressure
-  (swap p50 2.3 %, max 12 % against the 75 % ceiling) and the lead class held a mean 4.6 GiB over 13 to 22 leads. A lead's
-  peak is a burst, so the p80 of ten bursts reserved for every candidate (and for every young lead's growth) was far above
-  what leads hold together. The figure is now the median (nearest rank) of the newest ten peaks; the `falling` rule, the
-  three-attempt minimum, the headroom, the swap and pressure ceilings and the slot grant are unchanged. Cost: a repo whose
-  bursts exceed its median is admitted into a host that may then swap; the ceilings stop the next admission, not the burst.
-  Revert to 0.8 (`LEAD_SHARE`) if `idleSeatHoursMemory` or `minutesUnderPressure` rises over the three days the loop reads.
-  Not changed: the read side's plain p80 (`read/lead-costs.ts`), which shows the burst.
 - **NL35 Hygiene, second generation: one catalogue, findings that clear themselves, a daily pass for the cheap probes (Issue 1788, 2026-11-17).**
   Measured 2026-11-17: nine built-in probes ran weekly; nothing cleared a finding whose probe went green; a still-red probe was
-  filed again a week after its Issue closed (the intake fingerprint window is 24 hours); `factory read finding-classes` is not
-  empty, its fields are `status`, `issues`, `decided`, `noise` and `open` (a query for `state`, `filed` and `dropped` finds
-  nothing). So: (1) the catalogue (`packages/contract/src/hygiene-catalogue.ts`) is the one list of probes, with default,
+  filed again a week after its Issue closed (the intake fingerprint window is 24 hours). So: (1) the catalogue (`packages/contract/src/hygiene-catalogue.ts`) is the one list of probes, with default,
   cost, cadence, seat and how to silence each; `docs/hygiene.md`, the Console's Health tab, `factory read project-hygiene`,
   the `hygiene.skip` keys and the light rule's classes are all read from it. (2) A finding is its key and the Issues that key
   filed (`loop_findings`); its state is derived, never stored. A probe that ran with a verdict and does not raise a key closes
@@ -219,37 +199,14 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   (Issue 8134): agw's `SEATS` table alone sets a review's seat (standard on haiku); the factory assigns no reviewer row,
   keeps no tripwire and shows no reviewer card, and records each review's seat from agw's own `routed` answer. Events
   of 2026-11-17 to 2026-12-18 keep their optional `reviewer` fields. Revert: restore `domains/leads/reviewer.ts` and the
-  brief section from git. What follows is the record of that time.* The owner asked to
-  try haiku at high effort as the reviewer: the model picker's table of 2026-11-16 puts it at 29.9 against 30.8 for
-  sonnet at medium, at about a fifth of the cost per task. The one offline eval against it (agent-workflows, late October,
-  12 paired cases) decides nothing, and the rule is no offline eval: ship it and measure. Leads run `/review` themselves
-  and agw routes the seat, so the factory assigns a **reviewer row** at the lead's start (`reviewer-cheap` for a lead on the
-  light seat and for an even Issue number, `reviewer` for the rest, stored as `lead_started.payload.reviewer`) and says in
-  the brief to pass `/review`'s Agent call that row's tier and effort instead of `prepare`'s `seat` at tier light or
-  standard; a deep review keeps agw's seat. At the ship the factory reads each covering review from agw's ledger
-  (`agw review covered` names the job, `agw review status <job>` its thread: rounds, findings, dispositions, wall time)
-  and stores it in the review evidence with the seat it ran on (`ReviewEvidence.threads`, no migration; the Issue is measured on the evidence of its first accepted ship, the one its first watch followed). `read/kpis-reviewers.ts`
-  puts the two seats side by side in `factory read kpis` (`reviewers`) and on Improve. The seat a record names is the
-  assignment the brief told the lead to follow, not an observation of the session: the usage side's reviewer cost by model
-  (haiku or not) is the cross-check, shown as cost per review. **Tripwire, both ways, from stored facts alone** (no mode is
-  kept): the cheap row takes every non-deep review when each seat has 100 non-deep reviews (of the Issues whose lead was not on the light seat: the light Issues are the cheap row's by rule, mechanical and proved by a check, and would flatter it, so the comparison is the even against the odd Issue numbers), the cheap row's Issues regress
-  no more often and pass their first verification within 2 points of the other seat's; it goes back to its starting share
-  while its last 3 days (judged with at least 10 Issues, so one regression cannot flip it; 10 is a floor of this Issue, not a measurement) break either test against the other seat's whole record, since with every review on the cheap row the
-  other seat has no days of its own. Deep reviews stay on `reviewer` until the plain tier has this evidence. Starting share:
-  every light-seat Issue and half of the others (Issue number parity). Revert: set `reviewer-cheap` in `config/roles.json` to the `reviewer` row's tier and effort (the assignment
-  stays, the seat does not), or delete the row (leads then get no reviewer section and review on agw's seat).
-- **NL40 Every hygiene finding starts light; a class that keeps moving up starts on the lead row (Issue 2052, 2026-11-17).**
+  brief section from git.*
+- **NL40 Every hygiene finding starts light (Issue 2052, 2026-11-17).**
   The owner said many hygiene runs can use the cheap tier at high effort. Until now only the catalogue's `light` classes did;
   the rest (unused exports, security advisories, the root AGENTS.md byte limit, browser rules) reached the lead row when triage
   sized them medium or left the size empty. A hygiene finding is a probe's, and the same probe turning green proves the fix, so
   `lightRule` seats every Issue with a `loop_findings` hygiene row light whatever its size; the catalogue's `seat` column is gone.
-  The move-up path is unchanged. Each class carries its record in `factory read finding-classes` (`seat`: light starts, move-ups,
-  finished first watches and their pass rate, and the same over its last 20 Issues). A class is out when, over its last 20
-  Issues, the move-up share of the light starts in the window (at least 3) is above the bound of NL38 (`seats.tripwire.bound`,
-  `judgeClassSeat`); `seat.out` and `seat.why` say so, and the Improve page lists it with the held classes. Issues of a class
-  that is out start on the lead row, so they age its light starts out of the window until fewer than 3 remain: the class is back
-  on light with no switch to flip (10 min cache in `compose-leads.ts`). With no bound measured nothing is out. Not changed:
-  friction, selfwatch and owner-filed Issues keep NL38's rule; 20 and 3 are floors of this Issue, not measurements.
+  The move-up path is unchanged. The rule that put a class that keeps moving up on the lead row is gone. Not changed:
+  friction, selfwatch and owner-filed Issues keep NL38's rule.
 - **NL41 A block and a full window are friction by rate, not by count (Issue 2187, 2026-11-18).** `stall:blocked` (48) and
   `stall:wall` (21) filed every day on a bare count of 2, one week after `issue_1818` traced the same pattern. Read from
   the wait census of that week (a read since retired): 48 blocks had a median of 129 s (p90 144 s), 33 ended by the steward and 15 by the factory
@@ -260,9 +217,9 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   bigger, a dirty checkout), none shared by more than two. The 21 walls came in
   three bursts (00:45, 15:20 to 15:32, 21:24 to 21:34 on 2026-11-17), one account's window filling. The rule is now 3 in the
   window and 0.05 per Issue closed for these two keys (NL37's level): the week of the 47-stall loop was 0.07, this week 0.033
-  and 0.015. Cost: a block loop under about 70 stalls a week on 1400 closed Issues no longer files by itself; `unreported` and
-  `regressed` stay on the bare count. Revert: set `STALL_BY_RATE` back to `{ min: 2, rate: null }`, or delete the two `BY_KEY`
-  lines in `domains/improve/friction.ts`. Not changed: the steward's 2 min before it moves a lead (`minStallMs`), which is the
+  and 0.015. Cost: a block loop under about 70 stalls a week on 1400 closed Issues no longer files by itself; `unreported` stays on the
+  bare count (`regressed` did until NL52). Revert: set `STALL_BY_RATE` back to `{ min: 2, rate: null }`, or delete
+  `stall:wall` and `stall:blocked` from `THRESHOLDS.friction.keys`, both in `packages/contract/src/thresholds.ts`. Not changed: the steward's 2 min before it moves a lead (`minStallMs`), which is the
   whole of a wall stall's cost, 6300 s a week.
 - **NL42 A ship into a red CI that the last Watch regressed on is refused (Issue 2190, 2026-11-18).** `stall:regressed` filed at 5 in
   7 days. Three Issues were read: 1346 (a dependency bump) shipped the same commits three times into a SonarCloud failure of
@@ -320,7 +277,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   test slot, needs an app and a config per repo and does nothing for branches or worktrees. Not done: repos that ship by pull
   request (6 of them, this one too) keep their Issue until the factory can hold a PR across passes and a merge window itself;
   a pushed bump is not deployed or watched (the repo's next ship carries it); a push refused because master moved is a failed
-  fix, not a retry. Switch: `FACTORY_HYGIENE_FIX=0`. Count over the next week: stale-branch and deps Issues filed against
+  fix, not a retry. No switch: remove the probe's `fix` in `packages/contract/src/hygiene-catalogue.ts`. Count over the next week: stale-branch and deps Issues filed against
   `fixes` rows of outcome `fixed`, and how many `failed` ones a lead then closed done.
 - **NL46 The bun `deps` fix lands a pull request where a repo ships by pull request (Issue 2264, 2026-11-18).** NL44 left the 6
   `via: pr` repos with their `deps` Issue because a pass could not hold a PR across passes or the merge window. It does not
@@ -340,7 +297,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   test slot. Not done: Cargo, Python, Swift, Docker and Actions pins. Squash- and rebase-merged branches are no longer left out:
   `stale:branches` calls a branch merged when its pull request merged at the branch's tip (`gh pr list --state merged`, `headRefOid`). Review-gated repos are
   not reached (work repos have no hygiene pass); a repo that requires a human review fails at the merge and goes to a lead.
-  Switch: `FACTORY_HYGIENE_FIX=0`. Count over the next week: `fixes` rows of `deps` by outcome for the pull-request repos, the
+  Count over the next week: `fixes` rows of `deps` by outcome for the pull-request repos, the
   merge windows the passes held (`merge_windows` has them only where the CLI had a token) and `deps` Issues filed for them.
 
 - **NL45 The light gate decides on evidence, not on a gap between two small samples (Issue 2226, 2026-11-18).** NL38's gate
@@ -359,33 +316,15 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   same event again, on counts of 4 and 12. They stay on the Improve page and in `seats.tripwire.regressionGap` (the gap
   and its lower bound), and a limit on them needs a measured line, so none is set. A first design priced a regression at the
   lead row's cost per Issue; it double-counted those dollars and was dropped on the owner's note. (c) The move-up bound's formula is
-  unchanged: it is the money condition. It is read over the same window, so the hygiene classes judged against it
-  (`judgeClassSeat`, NL40) inherit the window of 3 to 14 days. (d) The window is the last 3 days, reaching back up to 14 until light has 100
+  unchanged: it is the money condition. (d) The window is the last 3 days, reaching back up to 14 until light has 100
   finished first watches (`tripwireFrom`; a Wilson half-width of about 4 points, the resolution at which the 3-point line
   can be seen); `seats.tripwire` carries `days`, `from`, `confidence`, `targetWatches`, `passGap` and `regressionGap`.
-  Unchanged: the out-of-scope words, the 10-watch floor (below it the gate is unmeasured and closed), the 10-minute cache,
-  `judgeClassSeat` and the closing: a window that breaks a condition closes the gate at the next read. Replaces the gate rule
+  Unchanged: the out-of-scope words, the 10-watch floor (below it the gate is unmeasured and closed), the 10-minute cache
+  and the closing: a window that breaks a condition closes the gate at the next read. Replaces the gate rule
   of NL38 (its bound formula and figures stand). The confidence (`TRIPWIRE_Z`), the 100-watch target and the 14-day ceiling
   are choices of this Issue, not measurements; 90 % would also open on today's figures and close at 90 of 100. Count over
   the next week: the share of `small` Issues that start light, and their first pass rate and regressions per Issue in
   `seats.tripwire`.
-- **NL46 A hygiene class leaves the light seat on minutes as well as dollars (Issue 2230, 2026-11-18).** NL40 judged a class
-  against NL38's dollar bound, which is capped at 1: a share cannot pass 1, so no class could leave the light seat on cost.
-  `factory read finding-classes` that morning: advisories 4 starts, 4 moved up (share 1), agentsmd 3 starts, 2 moved up, both
-  `out: false`, each move-up spending about 19 minutes of a seat and a slot before the real lead started. Now the same
-  break-even is read in minutes (`moveUpTimeBound`): a light attempt that finishes saves `lead - finish` against the lead row's
-  median Issue; one that moves up has spent `moved` minutes before a lead attempt that takes the lead row's time anyway, so the
-  light route breaks even at `share = (lead - finish) / (lead - finish + moved)`. All three are medians (the lead row's working
-  ms per Issue, the working ms of light Issues that did not move up, the ms the moved-up attempts ran before moving), as the
-  means are skewed by a few multi-hour Issues. Classes are judged against the lower of the two bounds (`classMoveUpBound`,
-  `seats.tripwire.bound.classShare`, shown as `bound` in `factory read finding-classes`); a time not measured leaves the dollar
-  bound. With no light Issue in the window that did not move up, light has shown no saving: its finish time reads as the lead
-  row's and the bound is 0. A light Issue still working counts with its working time so far, as in every other figure here. A first reading used the mean of every light attempt for the light side against the lead's median: it put the bound at
-  11 % and 7 of 10 classes out on the day it deployed, so it was replaced by this one. Unchanged: triage's `small` gate still
-  reads the dollar bound only, the 20-Issue window, the 3-start floor and the return path (a class that is out starts on the lead
-  row, so its light starts age out of the window until the share no longer stands). Cost: a class with a real light win in
-  dollars but a slow light attempt can start on the lead row; the first wrong call of the bound is visible in `windowShare`
-  against `bound`.
 - **NL47 Open-loop estimates are calibrated by the pressure they predict, or they only ever hold work back (Issue 2271, 2026-11-18).**
   At 11:48 UTC 24 Issues were queued for `memory` with 22 of 40 seats idle and load 4.3 of 36. Admission summed 7.5 GiB "free"
   (the factory's own count of anonymous pageable memory plus wired plus compressed), less 4.8 GiB for two young leads, less
@@ -395,11 +334,8 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   pressure cost 1.1. Every margin in that sum was conservative and none was ever checked against what the host felt, so the sum
   could only refuse; it was never wrong in the direction that shows up as a cost. Two controllers also governed one resource:
   the test slots by AIMD on the pressure level, the leads by the open-loop sum. Now one verdict of the host (pressure level, swap
-  growth, swapouts, the load tripwire) moves both counts, and the sum is a guard. **Lead admission**: no
-  lead beyond the count the aim holds; the count adds one per two quiet minutes while it binds and halves what runs on a warning,
-  swap growth or swapouts. The learned-peak fit refuses only a lead that cannot fit the free memory less what young leads still
-  take; headroom is not taken off, since the pressure level is the margin. A missing pressure reading admits nothing beyond what
-  runs. **The free memory** is the kernel's `kern.memorystatus_level` when the sample has it: on this host the factory's sum reads
+  growth, swapouts, the load tripwire) moves both counts, and the sum is a guard. The lead half of this is replaced: the lead aim by NL56, NL67 and NL70, the learned-peak fit by NL62. The slot half is
+  amended by NL68, NL69 and NL77. **The free memory** is the kernel's `kern.memorystatus_level` when the sample has it: on this host the factory's sum reads
   about 83 % used where the kernel says 69 % free, because the sum counts every anonymous page as in use and the kernel counts
   what the compressor and swap can absorb; the earlier note in `domains/capacity/host.ts` that the free share "lies" (65 % free
   with swap nearly full) is answered by the swap growth, swapout and swap-ceiling signals, which stay. Not taken: a lead's
@@ -420,14 +356,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   `target/` of tens of GiB, but targets are APFS clones of the target seed and the largest of 17 worktrees measured 2.1 GiB with
   130 GiB free; free-planning-poker's was the merge window, which `factory merge-lock` serialises. `read throughput` had said
   so a day earlier (54.2 h of queue for a claim over 62 Issues) and nothing acted on it, because no loop turned a binding cap into a
-  challenge. Now: (1) **a binding cap is a finding.** When `claim` (a repo's `leads`) or `lane` is the reason an Issue of a repo
-  stays queued, and an account seat is idle in the same minute (`host_samples.seats` over `leads`), for 60 minutes or more of
-  the last 24 hours (the pass is daily), the throughput pass files one signal on the repo while the cap is still set
-  (`domains/improve/caps.ts`, `read/cap-facts.ts`): the cap, the comment beside it in the default branch's `project.yaml`, and the
-  measured figures for the resource that comment names (worktree size and free disk, a lead's memory, the merge windows of the
-  last 7 days). The title (the cap and the repo) is the fingerprint, so there is no repeat while it is open; the generic
-  `queued_minutes` finding for the same claim or lane wait is not filed beside it. Default fix: remove the cap, or raise it to what
-  the figures allow. (2) **Disk is admitted by fit.** The host loop measures each running attempt's worktree with its build output
+  challenge. Now: (2) **Disk is admitted by fit.** The host loop measures each running attempt's worktree with its build output
   (`du -sk`, at most every 10 minutes per worktree, 3 per pass; `worktree_sizes`, the largest size per worktree, kept 30 days;
   APFS clones are counted in full, so the figure errs towards refusing) and admission learns a repo's footprint as the p80 of the
   newest ten attempts (at least three, `learnedWorktreeMib`, a size is a plateau, not a burst, so the upper share, unlike the
@@ -438,9 +367,8 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   merge window (pointer to `factory merge-lock`), the deploy queue (`factory deploy-lock`), disk (this fit), and on a comment
   that records no reason (`capReasonOf`); a cap is for a resource the factory does not model. Those warnings are advisory: the
   hygiene `project` probe files nothing for them (a finder recommends, it does not change `leads`). This repo's own `leads: 12`, whose comment was the merge window, is removed for the same reason. Not
-  done: a lane cap's wait is not told apart per lane in the finding (every capped lane of the repo is named); the disk refusal is
-  not a ranked queue wait (`WAIT_SUBJECTS`) until it shows in the data. Count after a week: no cap finding open for more than a
-  day, `disk` queue minutes near zero, and `read capacity-loop` `claim` idle seat-hours down.
+  done: the disk refusal is
+  not a ranked queue wait (`WAIT_SUBJECTS`) until it shows in the data. Count after a week: `disk` queue minutes near zero, and `read capacity-loop` `claim` idle seat-hours down.
 - **NL49 A ship before `make deploy` is refused at the ship, not failed by the Watch (Issue 2343, 2026-11-18).** 3 of the 10 sampled
   regressions (1896, 2139, 2239) had one cause: the lead shipped before `make deploy` ran and the Watch failed with `deployed
   <sha> does not hold <sha>, where the work landed` (in 1896 the ship was at 02:15 and the note at 03:07; 2239 needed a second
@@ -455,13 +383,13 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   at 85 in 7 days (0.054 per Issue closed, over NL41's 0.05). Read from the Issues' timelines: 47 of the 85 were a light lead's own
   `issue block --out-of-depth` (or second stall), each followed in the same transaction by `moved_up` (median 0 s, ended by the
   factory; 47 of 268 light starts of the week, 17 %), across 47 Issues of 14 repos, none more than once. The other 38 (0.024) are
-  the steward's holds and one-off causes NL41 already calls weather. The light seat's tripwire (NL38, NL40, NL46) judges that
+  the steward's holds and one-off causes NL41 already calls weather. The light seat's tripwire (NL38, NL45) judges that
   cost per class with its own bound, so the friction count read it a second time and, since NL40 seats every hygiene finding
   light, grew with it. `readFriction` now leaves out a stall whose next event is an applied `moved_up`; the move-ups stay in
-  `read finding-classes`, `read kpis` (seats) and the Issue's timeline. `stall:unreported` (2, both 2026-11-14, before the
+  `read seats`, `read kpis` (seats) and the Issue's timeline. `stall:unreported` (2, both 2026-11-14, before the
   send-back fix of 2026-11-15, `34927f43`) is left alone: none since, and it leaves the window on 2026-11-21. Revert: delete the
   `NOT EXISTS` in `read/friction.ts`. Count after a week: `stall:blocked` under 0.05 per Issue closed with the move-up share
-  of light starts unchanged in `read finding-classes`.
+  of light starts unchanged in `read seats`.
 - **NL51 An Issue with stated edges is still sized: the light seat's rule can reach it (Issue 2601, 2026-11-20).** The owner saw Issue 2595
   (three config and doc edits, filed `--alone`) planned on sonnet high. `settleRule` settled any Issue whose filer stated its edges
   (`--after`, `--alone`) with no triage call, and the planning pass settled every plan row in the transaction that filed it, so
@@ -503,10 +431,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   one who knows most decides: the planner, then the lead, who has read the code; the owner is asked a question, never handed a
   document. Decision: (1) `artifact submit --kind spec` records a lead's Spec as its plan: no `submitted`, no page, the Issue keeps
   working, the answer's `next` says so, and the ship counts it as the Spec a checkpoint owes. The owner's comment (an annotation)
-  and his verdict on it reach the lead as notes. (2) Four Specs keep their wait for his verdict, by rule (`specPathOf`): an owner
-  gate's, one its filer attached, a revision after his Changes, and a Replan whose block changes a plan row or cancels an Issue
-  (or does not parse); a Replan that does neither is settled by rule as before. The 24 hour default stays for the three that are
-  no gate. (3) `factory-spec-screen` is no longer called; its code leaves in a later change. (4) Orders 2 and 3 of the brief say
+  and his verdict on it reach the lead as notes. (2) Which Specs still wait for his verdict: NL65. (3) `factory-spec-screen` and its code are gone. (4) Orders 2 and 3 of the brief say
   who decides what (the plan row's words, less four parentheticals the verb help carries, so a typical brief stays under
   its 12,000 bytes), and `issue ask`, `artifact submit` and the checkpoint help say the same. Evidence, 2026-11-14 to 2026-11-21
   07:20 UTC (`factory artifact list --kind spec`, `artifact show` per Spec): 113 Specs handed over, 88 reached the owner, 25 were
@@ -547,9 +472,8 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   here has done (typing a compaction, changing the model of a running session, resuming under another tier); the cache is per
   model and is lost either way. The light step is unchanged and takes no second step. (2) Opt-in: about 970 Issues a week run on
   the lead row and how many meet the four signs there is not measured, so the filer asks for it and `read seats` counts it first.
-  (3) `seat.why`, one sentence of at most 300 characters, is required by `issue new` and `issue seat` for a tier above the lead
-  row's (422, `seat.why`, naming `{"role":"lead","moveUp":true}`) and only warned about on a plan row by `factory plan check`, because
-  a refused row holds its whole plan at the last valid version (about 130 rows carry opus today). (4) The filing answer carries
+  (3) `seat.why`, one sentence of at most 300 characters, says why a seat
+  is above the lead row; without one it is stored as the lead row with `moveUp` (NL60). (4) The filing answer carries
   `seatCost`, the 7-day cost per Issue and median working minutes of Issues on that tier beside the lead row's, and never
   blocks. (5) `read seats` splits the `filed` row by tier and effort and counts each step's moves by sign and outcome. No cap on
   opus and no rule that lowers a filed seat: the filer's seat still wins (the owner: opus is "probably also reasonable for many of
@@ -567,7 +491,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   two clear minutes while it binds and holds an Issue; with neither read nothing is admitted beyond what runs. While a signal is
   read, a fix passes the count, as it passes the line. Its hold is the
   queue reason `aim`, no longer `memory`; intervals already stored keep their kind. Memory keeps its own guard (the swapout
-  and swap ceilings, and the learned fit), and the load tripwire stays a refusal of its own. The test slots' aim still reads
+  and swap ceilings), and the load tripwire stays a refusal of its own. The test slots' aim still reads
   pressure. Not taken: a wait subject of its own for the throughput loop (like the line and the load, it is no cost a lead
   cuts). Revert: the one commit. Count after a day: the hours of `aim` and `memory` in
   `factory read throughput`, `answers.queue.byReason`, and the minutes at pressure level 2 beside them.
@@ -702,7 +626,6 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   NL68's level-2 rule and level 4 are unchanged. Revert: the one commit (migration 1113's columns stay). Count after a day: mini
   wait minutes per hour under 60 in hours with 13 or more leads, and no more swap-growth episodes than on 4 to 5 December.
 
-
 - **NL70 On memory trouble the lead aim steps down from the leads running (Issue 4971, 2026-12-05).** The filing's decision: the lead
   aim follows the leads that hold the memory, not its own last value. On 5 December the aim climbed 14 to 23, an episode the line or
   load had opened then held it at 22 while swap grew at 03:09Z with 10 leads running, so nothing held back new leads. Now memory
@@ -796,7 +719,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   back; a count stored before the column existed starts its stretch at the first minute read. Revert: the one commit (the
   `lowered_at` column stays). Count after a day: whether `lead_aim` passes 15 on a quiet host, and no more swap-growth episodes
   than the day before.
-- **NL78 Leads run Sonnet at medium, implementers Sonnet at low (2026-12-21).** Sonnet 5.6 and Opus 5.6 took over the
+- **NL95 Leads run Sonnet at medium, implementers Sonnet at low (2026-12-21; first numbered NL78, which was taken).** Sonnet 5.6 and Opus 5.6 took over the
   `sonnet` and `opus` aliases at the 5.5 prices. On third-party benchmarks Sonnet 5.6 at medium is ahead of both the old lead seat
   (Sonnet 5.5 at high) and the old strong seat (Opus 5.5 at high) for less a task than either (modelpick `docs/decisions/claude-5-6.md`).
   So the `lead` row and `member-basalt-maintainer` go from high to medium, `member-queue-manager` (Opus) from high to medium, and
@@ -813,7 +736,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   inside their stretch never shortens it. Decided: the kernel's free share is no input (the blips at 40 % and more were followed
   as often as those at 25 %). A blip is stored as trouble that ended earlier, so no column is added. Revert: the one commit. Count after
   a week: no more swap-growth episodes than the week before, and fewer `aim` queued hours (1,634 in the 7 days before).
-- **NL80 The strong seat runs Opus at medium (owner, 2026-12-22).** It amends NL78, which left `strong` at high. On FrontierCode 2.0
+- **NL80 The strong seat runs Opus at medium (owner, 2026-12-22).** It amends NL95, which left `strong` at high. On FrontierCode 2.0
   Opus 5.6 scores the same at low, medium and high, and high costs about a third more than medium. In the first night on 5.6 the
   row's planning sessions were the largest Claude cost of all. An Opus seat filed by hand names medium too. `lead` stays Sonnet at
   medium: 70 of its first 73 watches passed (395 of 405 on Sonnet 5.5 at high in the days before) for 17 % less an Issue. No row

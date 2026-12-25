@@ -51,13 +51,13 @@ const Env = z.object({
   FACTORY_TEST_CLOCK_OFFSET_MS: z.coerce.number().int().optional(),
   /** the package registry a `release` gate reads instead of npm's; honored only with FACTORY_TEST_MODE=1 */
   FACTORY_TEST_NPM_REGISTRY: z.url().optional(),
-  /** how long a shipped change is watched for a regression; 0 is off */
+  /** how long after a ship the first verify check waits, for a repo with no project.yaml (a project states `deploy.hold`); 0: it is due at once */
   FACTORY_WATCH_WINDOW_MS: z.coerce.number().int().min(0).optional(),
   /** the wait before a failed verify is tried again */
   FACTORY_VERIFY_RETRY_MS: z.coerce.number().int().min(1).optional(),
-  /** the gap between two verify checks of a shipped change */
+  /** how long after a blocked check (a checkout not free, a host out of reach, CI still running) verify looks again */
   FACTORY_VERIFY_RECHECK_MS: z.coerce.number().int().min(1).optional(),
-  /** the watch's grace: how long after a ship its first check waits */
+  /** how long after the server starts no verify check runs (a restart is a deploy) */
   FACTORY_VERIFY_SETTLE_MS: z.coerce.number().int().min(0).optional(),
 })
 

@@ -1005,7 +1005,8 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['project', 'sync'],
     method: 'POST',
     path: '/projects/sync',
-    summary: 'read project.yaml and docs/plan.yaml of every repo from its default branch',
+    summary:
+      'read project.yaml, the plans (docs/plan/ and docs/plan.yaml) and docs/roadmap/ of every repo from its default branch',
     pathParams: [],
     queryParams: ['fetch'],
     body: false,
