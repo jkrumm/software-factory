@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { block, hook, run, sessionOf } from '../flow.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
-import { eventsOf, runLoop, script, state, working } from './support.ts'
+import { eventsOf, expireWait, runLoop, script, state, working } from './support.ts'
 
 /**
  * The owner pauses an Issue with a wait, not with a note: a paused Issue is not woken, nudged or sent to the Judge by any
@@ -111,11 +111,11 @@ test('a stalled Issue the owner pauses stops stalling: the steward leaves it alo
 }, 120_000)
 
 test('a pause with a time resumes at the time, and an unstarted Issue cannot be paused', async () => {
-  const issue = await started('the owner pauses it for a moment')
-  const until = new Date(Date.now() + 1500).toISOString()
-  expect((await lab.cli(['issue', 'pause', issue, '--reason', 'a short hold', '--until', until])).code).toBe(0)
+  const issue = await started('the owner pauses it until a time')
+  const until = new Date(Date.now() + 3_600_000).toISOString()
+  expect((await lab.cli(['issue', 'pause', issue, '--reason', 'a hold', '--until', until])).code).toBe(0)
   expect(await state(lab, issue)).toMatchObject({ state: 'waiting', wait: 'paused' })
-  await Bun.sleep(1700)
+  await expireWait(lab, issue)
   expect((await lab.cli(['plan', 'pass'])).code).toBe(0)
   expect(await state(lab, issue)).toMatchObject({ state: 'working', wait: null })
   expect((await eventsOf(lab, issue)).slice(-1)).toEqual([{ kind: 'woken', actor: 'factory' }])

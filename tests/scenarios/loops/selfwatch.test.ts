@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { refoldRows } from '../harness.ts'
 import { must } from '../flow.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
-import { establishFinders, runLoop, working } from './support.ts'
+import { establishFinders, expireWait, runLoop, working } from './support.ts'
 
 /**
  * The self-watch loop against the real server and Postgres: the repo it watches is `software-factory`, a real git repo of
@@ -113,13 +113,15 @@ test('wait_overdue: a timer and a dependency wait past their exit and grace are 
   await defer(waiting, '--after', dep)
   await defer(open, '--after', stays)
 
-  // before any exit: nothing. The short waits start after this pass, so a slow runner cannot age them past the grace first.
+  await defer(soon, '--until', new Date(Date.now() + 3_600_000).toISOString())
+  // before any exit: nothing
   await pass()
   expect(await signalsOf('wait_overdue')).toEqual([])
 
-  await defer(soon, '--until', new Date(Date.now() + 1200).toISOString())
+  // both exits pass: the timer's date, and the close the dependency wait hangs on
   await must(lab, ['issue', 'cancel', dep, '--reason', 'not needed'])
-  await Bun.sleep(1200 + GRACE_MS + 300)
+  await sql()`UPDATE factory.issue_events SET at = at - interval '1 hour' WHERE issue_id = ${dep} AND to_state = 'closed'`
+  await expireWait(lab, soon)
   await pass()
   const filed = await signalsOf('wait_overdue')
   expect(filed).toHaveLength(2)

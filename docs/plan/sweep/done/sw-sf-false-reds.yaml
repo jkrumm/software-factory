@@ -1,6 +1,8 @@
 title: "Master does not turn red for a warning in a plan, and the deploy tests run in CI"
 kind: bug
 prio: 20
+issue: 10848
+outcome: done
 facts:
   why: |-
     - A CLI test runs the plan check on the repo's live plan folder and fails on any new warning. A plan is pushed without that test, so master turns red afterwards; it happened twice (2b34ca597, 780f05b3d).
