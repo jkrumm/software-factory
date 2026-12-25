@@ -3223,6 +3223,35 @@ describe('one matter is one Errand', () => {
     expect(await open()).toHaveLength(2)
   })
 
+  test('an Errand with another command is neither listed nor joined', async () => {
+    const step = (command: string, more = {}) =>
+      words(`Swap it (${command})`, { host: 'macbook', cmd: command, ...more })
+    const first = await raise(await workingIssue(), step('open -a Home'))
+    const issueId = await workingIssue()
+    expect((await raise(issueId, step('open -a Shortcuts'))).open).toEqual([])
+    const refused = await raiseErrand(deps, {
+      issueId,
+      attempt: 1,
+      raw: step('open -a Shortcuts', { join: first.errand.id }),
+    })
+    expect(errorOf(refused)).toMatchObject({ kind: 'invalid', detail: expect.stringContaining('another command') })
+    expect(await open()).toHaveLength(2)
+  })
+
+  test("a request is its open repo's to see: an agent's and a lead's are one with a later raise about it", async () => {
+    await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+      VALUES ('home', '/src/home', 'file', ${{}})`
+    for (const [about, source, issue] of [
+      ['hall light battery', 'agent:home', undefined],
+      ['cellar sensor battery', 'lead-9', await workingIssue('home')],
+    ] as const) {
+      const raw = { text: `Swap: ${about}`, need: 'hands', where: 'iphone', source, about }
+      const asked = value(await requestErrand(deps, { raw, ...(issue ? { issue } : {}) }))
+      const raised = await raise(await workingIssue('home'), words(`The ${about} is flat`, { about }))
+      expect(raised).toMatchObject({ result: 'joined', errand: { id: asked.errand.id } })
+    }
+  })
+
   test('--join closes the own Errand, moves the wait without waking the lead, and a done tells both', async () => {
     const [first, second] = [await workingIssue(), await workingIssue()]
     const kept = await raise(first, words(BATTERY[0]))

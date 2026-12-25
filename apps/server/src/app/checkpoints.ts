@@ -1691,7 +1691,13 @@ async function raiseChecked(
     const errandKey = key('errand', input.issueId, input.attempt, digest(input.call ? `call:${input.call}` : summary))
     // before the matching and the replays, which would answer the caller's own Errand as a repeat
     if (read.join !== null && !input.stall) {
-      return joinNamed({ work, checkpoints, errands }, deps, { issue, raising: input, errandKey, named: read.join })
+      return joinNamed({ work, checkpoints, errands }, deps, {
+        issue,
+        raising: input,
+        errandKey,
+        named: read.join,
+        command: read.command,
+      })
     }
     // a repeat of a raise that joined: the same Errand again
     const earlier = await errands.joinedErrand(errandKey)
@@ -1831,7 +1837,9 @@ async function raiseChecked(
       result: 'applied',
       errand,
       issue: moveOf(recorded.value.issue, recorded.value.effects),
-      open: visible.filter((other) => other.issueId !== input.issueId).slice(0, OPEN_SHOWN),
+      open: visible
+        .filter((other) => other.issueId !== input.issueId && !differentCommands(other.command, read.command))
+        .slice(0, OPEN_SHOWN),
       unnamed: about === null,
     })
   })
@@ -1844,7 +1852,7 @@ async function raiseChecked(
 async function joinNamed(
   stores: CheckpointStores,
   deps: CheckpointDeps,
-  input: { issue: Issue; raising: ErrandRaising; errandKey: Key; named: string },
+  input: { issue: Issue; raising: ErrandRaising; errandKey: Key; named: string; command: string | null },
 ): Promise<CheckpointResult<ErrandWritten>> {
   const { work, checkpoints, errands } = stores
   const { issue, raising, errandKey } = input
@@ -1881,6 +1889,12 @@ async function joinNamed(
   // an Errand raised by this Issue is its own: nothing to join
   if (target.issueId === raising.issueId)
     return ok<ErrandWritten>({ result: 'replayed', errand: target, issue: moveOf(issue) })
+  if ([input.command, ...own.map((errand) => errand.command)].some((mine) => differentCommands(target.command, mine))) {
+    return err({
+      kind: 'invalid',
+      detail: `${id} has another command than yours and is not joined: his hands would run only its command. Wait on your own Errand.`,
+    })
+  }
 
   const from = own.find((errand) => waitingOn(issue, 'errand', errand.id))?.id
   const joined = applied(
@@ -2439,7 +2453,12 @@ function requestedErrand(
       result: 'applied',
       errand,
       superseded,
-      open: asker === null ? [] : visible.filter((other) => !superseded.includes(other.id)).slice(0, OPEN_SHOWN),
+      open:
+        asker === null
+          ? []
+          : visible
+              .filter((other) => !superseded.includes(other.id) && !differentCommands(other.command, request.command))
+              .slice(0, OPEN_SHOWN),
       unnamed: about === null,
     })
   })

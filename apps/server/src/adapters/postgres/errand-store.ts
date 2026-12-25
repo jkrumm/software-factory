@@ -295,7 +295,10 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
           AND (NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
                 OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
               OR EXISTS (SELECT 1 FROM shown s, LATERAL (SELECT COALESCE(
-                  (SELECT i.repo FROM factory.issues i WHERE i.id = errands.issue_id), errands.source) AS repo) r
+                  (SELECT i.repo FROM factory.issues i WHERE i.id = errands.issue_id),
+                  (SELECT i.repo FROM factory.errand_joins j JOIN factory.issues i ON i.id = j.issue_id
+                    WHERE j.errand_id = errands.id AND j.joined_at = errands.raised_at LIMIT 1),
+                  regexp_replace(errands.source, '^agent:', '')) AS repo) r
                 WHERE s.name = r.repo OR s.repo = r.repo OR left(r.repo, length(s.repo) + 1) = s.repo || '/'))
         ORDER BY raised_at, id LIMIT 1`
       return row ? errandOf(row) : null
@@ -315,7 +318,10 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
           AND (NOT EXISTS (SELECT 1 FROM shown s WHERE s.name = ${joinerRepo}::text OR s.repo = ${joinerRepo}::text
                 OR left(${joinerRepo}::text, length(s.repo) + 1) = s.repo || '/')
               OR EXISTS (SELECT 1 FROM shown s, LATERAL (SELECT COALESCE(
-                  (SELECT i.repo FROM factory.issues i WHERE i.id = errands.issue_id), errands.source) AS repo) r
+                  (SELECT i.repo FROM factory.issues i WHERE i.id = errands.issue_id),
+                  (SELECT i.repo FROM factory.errand_joins j JOIN factory.issues i ON i.id = j.issue_id
+                    WHERE j.errand_id = errands.id AND j.joined_at = errands.raised_at LIMIT 1),
+                  regexp_replace(errands.source, '^agent:', '')) AS repo) r
                 WHERE s.name = r.repo OR s.repo = r.repo OR left(r.repo, length(s.repo) + 1) = s.repo || '/'))
         ORDER BY raised_at DESC, id DESC LIMIT 200`
       return rows.map(errandOf)
