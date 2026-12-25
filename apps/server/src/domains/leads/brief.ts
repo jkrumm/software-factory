@@ -161,16 +161,19 @@ export function fenced(text: string, language = ''): string {
   return `${fence}${language}\n${text}\n${fence}`
 }
 
-/** The notes that fit the brief's budget, oldest first; the rest are counted. */
+/**
+ * The newest notes that fit the brief's budget, oldest first; the older rest are counted. The newest end is picked first:
+ * the owner's latest steer is the one a lead must not miss.
+ */
 export function fitNotes(notes: readonly BriefNote[]): { shown: BriefNote[]; more: number } {
   const shown: BriefNote[] = []
   let bytes = 0
-  for (const note of notes.slice(0, MAX_BRIEF_NOTES)) {
+  for (const note of notes.slice(-MAX_BRIEF_NOTES).reverse()) {
     bytes += Buffer.byteLength(note.text)
     if (shown.length > 0 && bytes > MAX_BRIEF_NOTE_BYTES) break
     shown.push(note)
   }
-  return { shown, more: notes.length - shown.length }
+  return { shown: shown.reverse(), more: notes.length - shown.length }
 }
 
 /**
