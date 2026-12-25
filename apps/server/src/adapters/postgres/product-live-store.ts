@@ -1,6 +1,5 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { filedSource, releaseBumpOf } from '../../domains/basalt/bumps.ts'
 import type { ProductLiveStore } from '../../domains/quality/product-live.ts'
 
 const ShipRow = z.object({
@@ -15,12 +14,10 @@ const ShipRow = z.object({
   live_commit: z.string().nullable(),
 })
 
-const titleOf = (filed: unknown): string => z.object({ title: z.string() }).safeParse(filed).data?.title ?? ''
-
 export function postgresProductLiveStore(tx: SQL): ProductLiveStore {
   return {
     async ships() {
-      // a bump is what the ship calls upkeep: `onlyUpkeepFindings` (quality store), or a library's own release bump
+      // `bump` is `onlyUpkeepFindings` (quality store); the loop adds a library's own release bump, read from `filed`
       const rows: unknown[] = await tx`
         SELECT coalesce(e.payload->>'repo', i.repo) AS repo, s.issue_id, s.at,
           coalesce(e.payload->>'mergedSha', e.payload->>'landedAt', e.payload->'commits'->>0) AS sha,
@@ -42,7 +39,8 @@ export function postgresProductLiveStore(tx: SQL): ProductLiveStore {
           at: row.at,
           sha: row.sha,
           deploys: row.deploys,
-          bump: row.bump || releaseBumpOf(titleOf(row.filed), filedSource(row.filed)) !== null,
+          bump: row.bump,
+          filed: row.filed,
           seenAt: row.live_seen_at,
           seenCommit: row.live_commit,
         }

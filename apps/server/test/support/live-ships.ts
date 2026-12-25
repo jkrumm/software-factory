@@ -15,10 +15,10 @@ export async function shipped(
     ON CONFLICT DO NOTHING`
   await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
     VALUES (${`live_ev_${n}`}, ${issue}, ${`live_key_${n}`}, 'filed', ${
-        input.release
-          ? { repo, title: 'Update basalt-ui to 9.0.0', filer: { source: 'agent:basalt-ui' } }
-          : { repo, title: 'Scan the inbox' }
-      },
+      input.release
+        ? { repo, title: 'Update basalt-ui to 9.0.0', filer: { source: 'agent:basalt-ui' } }
+        : { repo, title: 'Scan the inbox' }
+    },
       'owner', ${at}, 'applied', ${n}, 'working')`
   await sql`INSERT INTO factory.quality_ships (id, issue_id, attempt, event_key, at, result, reported, live_seen_at, live_seen_by)
     VALUES (${`ship_${n}`}, ${issue}, 1, ${`ship_key_${n}`}, ${at}, 'accepted', ${[input.sha]},

@@ -94,6 +94,6 @@ export interface PublicRefs {
 
 export interface ProductLiveStore {
   /** the accepted ships with commits, each under the repo its commits are in (as the Issue record writes it) */
-  ships(): Promise<(LiveShip & { repo: string })[]>
+  ships(): Promise<(LiveShip & { repo: string; filed: unknown })[]>
   put(row: LiveRow): Promise<void>
 }

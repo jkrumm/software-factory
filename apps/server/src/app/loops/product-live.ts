@@ -6,6 +6,7 @@ import {
   type PublicRefs,
   unknownLive,
 } from '../../domains/quality/product-live.ts'
+import { filedSource, releaseBumpOf } from '../../domains/basalt/bumps.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { isWork } from '../../domains/planning/signals.ts'
 import { repoTextOf } from '../../domains/planning/sync.ts'
@@ -19,6 +20,8 @@ export interface ProductLiveWiring {
   clock: Clock
   refs: PublicRefs
 }
+
+const titleOf = (filed: unknown): string => (filed as { title?: string } | null | undefined)?.title ?? ''
 
 interface ProductLivePass {
   repos: number
@@ -41,7 +44,10 @@ export async function productLivePass({ uow, clock, refs }: ProductLiveWiring) {
   for (const project of read.value.projects) {
     if (isWork(project)) continue
     const repo = repoTextOf(project)
-    const ships = read.value.ships.filter((s) => s.repo === repo || s.repo === project.name)
+    // upkeep as the ship reads it (`quality-ship.ts`): a library's own release files its bump with no loop finding
+    const ships = read.value.ships
+      .filter((s) => s.repo === repo || s.repo === project.name)
+      .map((s) => ({ ...s, bump: s.bump || releaseBumpOf(titleOf(s.filed), filedSource(s.filed)) !== null }))
     const asked = project.project.deploy.public
     let state: LiveState
     if (!asked) state = liveBySight(ships)
