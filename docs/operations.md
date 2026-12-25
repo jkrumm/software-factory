@@ -792,7 +792,7 @@ there with the script; its failure message says what to do.
   open ask (20 seconds, side by side). His answer is stored in `factory.checkpoint_asks` first, recorded second through the
   code the Console's answer runs (`answerDecision` with the ask's form digest, `giveVerdict` with its revision, `answerGate` with the gate's terms; all as
   `owner`), reported third as one sentence on the closed card (`Recorded: <answer>. Issue N goes on.`, or `Not recorded: <why>.
-  Answer it in the Console.` when the form or the gate's terms changed, or it was answered first or another verdict stands; a
+  Answer it in the Console.` when the form or the gate's terms changed, or it was answered first; `Not recorded: <the verdict> stands. To change the build, send a new note on Issue N.` when another verdict stands; a
   default the factory took for him is replaced by his answer to a gate). A database timeout or a version conflict leaves the
   answer for the next pass. An owner gate written after its date is due a day later. Each step is its own column
   (`answer`, `applied_at`, `reported_at`), so a restart resumes at the step missing and neither loses nor doubles an answer.
