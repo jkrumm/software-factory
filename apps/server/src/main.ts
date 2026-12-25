@@ -36,7 +36,7 @@ import { loadProjects } from './read/project-page.ts'
 import { productsOf } from './read/products.ts'
 import { readProductsFile } from './read/roadmap.ts'
 import { awayDrains, readAwayLetter } from './app/away-letter.ts'
-import { ledgerQuotaReader } from './adapters/planning/accounts-source.ts'
+import { ledgerQuotaReader, ledgerReader } from './adapters/planning/accounts-source.ts'
 import { askHumanVerbs } from './adapters/shell/ask-human.ts'
 import { issueRowsLine, passIssueRows } from './adapters/postgres/issue-rows.ts'
 import { aheadLine, loadMigrations, migrate } from './adapters/postgres/migrate.ts'
@@ -960,6 +960,7 @@ async function serve(booted: Booted): Promise<void> {
         claudeShort: (await open.openSeat?.claudeShort?.().catch(() => null)) ?? null,
       }),
       quotaAtReset: ledgerQuotaReader(),
+      resetLedger: ledgerReader(),
       machine,
       ciTimes,
       capacityConstants,

@@ -2,6 +2,7 @@ import {
   type AccountPaths,
   clearModeOverride,
   markExhausted,
+  readLedger,
   readQuotaAtResetIn,
   readStatus,
   setModeOverride,
@@ -106,6 +107,11 @@ export function deskAccountSource(desk: AccountDesk): AccountSource {
       return ok(status.value.accounts.map((a) => readingOf(a, now)))
     },
   }
+}
+
+/** The reset ledger itself, read anew each call. */
+export function ledgerReader(options: { paths?: AccountPaths } = {}) {
+  return () => readLedger(options.paths?.history)
 }
 
 /** The reset ledger of the accounts' history directory as the figure `quota_at_reset` beside `queue_wait_p90` reads it: any span, in this process. */

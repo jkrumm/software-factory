@@ -39,6 +39,7 @@ import {
   donePlain,
   productsPlain,
   shipSplitPlain,
+  weekSpendPlain,
   limitsPlain,
   seatsPlain,
   shipNotice,
@@ -438,6 +439,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: donePlain,
   },
   'read.ship-split': { plain: shipSplitPlain },
+  'read.week-spend': { plain: weekSpendPlain },
   'read.pulse': {
     help: "--format plain prints the headline first (shipped and planned in 24 h, what waits on you, what is held behind your items, how long the queued work lasts, which products have nothing queued), then the other fields one per line; --format json has the headline's segments with their links under headline.parts.",
     plain: pulsePlain,

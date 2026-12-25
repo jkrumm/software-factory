@@ -407,6 +407,10 @@ What it does not do yet: end a quiet session, move off a full account, or give u
   and an Approve as his, relayed by it. `ownerTouch` (`read/kpis.ts`) counts the owner alone, a relayed verdict among his.
 - **Reads** (`/v1/*`, `read/`): the Console's data and the change stream (`read/stream.ts`, resumes from an opaque cursor). `GET /v1/since` (`read/since.ts`) is what
   happened since the owner's last visit (the Console no longer shows it); no read moves the `console_visit` marker: only the owner's `POST /v1/since/visit` does (`app/visit.ts`), and `GET /v1/since?from=` reads a fixed window.
+- **The subscription week** (`GET /v1/week-spend`, `read/week-spend.ts`, `factory read week-spend`): usage's `session_week_share` (percent of one Max week
+  per session and day) joined to the Issues over the lead hooks' Claude sessions, per weekly window of each account: by product, by kind, by model family, expired
+  unused, and per seat what a finished change took. What an account used and lost comes from the accounts' reset ledger
+  (`packages/accounts` history); what the weights do not explain is `not known`, weights that say more than the account used are scaled down and say so.
 - **One change on a clock** (`GET /v1/issues/:id/spans`, `read/issue-spans.ts`, not the read token's): each attempt's spans from the stored rows and, for an open
   change, the live merge line (asked outside the transaction, 2 s), then where it stands now. Spans overlap; `split` makes them exclusive per kind (`splitOf`) and
   `lost` marks the stretches that were for nothing, one cause each (`domains/improve/lost.ts`: a red its agent had not heard of yet, the same red again (a commit with uncommitted files names none), a green nobody
