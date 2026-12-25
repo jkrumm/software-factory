@@ -17,15 +17,18 @@ true; an entry without a result says so.
 
 | Pattern | Shows as | Do | Result |
 |-|-|-|-|
-| Name every step | a slot label missing from `project.yaml`: basalt-ui's `build` stayed on the mini 234 times in a day | one label for one target, one entry for each | not built yet |
+| Name every step | a slot label missing from `project.yaml`: basalt-ui's `build` stayed on the mini 234 times in a day | one label for one target, one entry for each | `build` off the mini: none of 137 runs on 23 December, 36 of 78 on 25 December until 08:46 |
 | Build the image for the machine's own processor | steps on an arm64 host run out of memory or take twice as long | name both platforms; the factory's image had amd64 only | the MacBook became useful on 2026-12-22 (#1802) |
 | Let short steps pass | steps of seconds wait minutes behind long ones | a step whose usual CPU time is under 60 s takes a quick place | names with 30 to 60 CPU seconds: 45 minutes of waiting an hour before, 0 to 11 after (#1939) |
 | Never slow a check down on purpose | checks at under one core on a busy host | no `taskpolicy -b` around checks or a shared compiler cache: it pins them to the slow cores | the same loop took 1.3 to 2.4 s in place of 12 to 35 s (#1937) |
 | Prove a tree once | the same tree runs in the pull request, on the default branch and in the release | take the green run of the exact tree | in use: `proven-tree` and `batch-tree` in `factory land` |
 | Cancel what nobody needs | runs go on after their commit has landed | cancel the runs of a head that was proven elsewhere | 38 whole runs and 1,440 runner minutes in 24 h before (#1936) |
-| Confirm a red on another machine | 354 of 410 reds were red again on the mini | the other step host confirms; the mini judges only a disagreement | not built yet |
-| Keep the workspace warm | 4 to 6 s before every step | one container for a worktree, one open connection, changed files only | prototype: 0.13 to 0.30 s |
-| Split a long step that waits on itself | unit-fast: five minutes at 0.7 cores | parts on several places, dealt by recorded times | not built yet |
+| Confirm a red on another machine | 354 of 410 reds were red again on the mini | the other step host confirms; the mini judges only a disagreement | of 195 reds off the mini in 24 h, 110 needed no run on the mini, 69 were red there too, 16 were green (#1943) |
+| Keep the workspace warm | 4 to 6 s before every step | one container for a worktree, one open connection, changed files only | time around the step: 0.8 s in place of 6.5 s on the MacBook, 1.2 s in place of 4.4 s on the VPS (medians); one project so far |
+| Split a long step that waits on itself | unit-fast: five minutes at 0.7 cores | parts on several places, dealt by recorded times | the whole suite in 208 s in place of 416 s on the MacBook; one file of 138 s with no recorded time is the floor, so record every file |
+| Give the movable part its own step | dotfiles' Linux suites never left the mini, because the lead ran the whole check inside one held slot | start that part outside the slot, beside the rest | 76 of 79 runs in three days left the mini |
+| Treat a missing tool as a wrong place | a step host without Rust gave a red that said nothing about the change | the step goes to a host that has the tool; the red does not count | in use (#1965) |
+| Let lands share a run past a release | a release waiting in basalt-ui's merge line stopped the lands behind it from sharing one CI run | the lands stack on the one before the release | lands that share a run merge in 22 to 49 s in place of 8 to 13 min; not yet seen behind a release (#1956) |
 
 ## Why a step stays on the mini
 
@@ -45,9 +48,14 @@ and "Confirm a red on another machine" above are two of them.
 
 ## Traps
 
-- **More places do not help a full CPU.** Closed Issues an hour levelled off at about 17 from 20 leads on, up to 42 leads.
+- **More places do not help a full CPU.** Closed Issues an hour levelled off at about 17 from 20 leads on, up to 42 leads. The size of
+  the Issues moves that level: 45 closed in one hour of 25 December with 27 leads and many small rows.
+- **Idle sessions cost leads.** 23 finished planning sessions held 6.7 GB; the memory pressure cut the test slots from 14 to 5 and held the lead count at 24 with the CPU a quarter idle. Close a session when its work is saved.
+- **About 50 busy sessions at once stop the factory.** The load gate holds leads and steps only: load went to 340 and closed Issues from 18 to 3 an hour. Agree on a start order and a limit first.
+- **Process starts are a hint, not a cost.** Each 100 starts a second go with about 0.2 cores of kernel time on the mini. Work out the cores before filing against a suite.
 - **CPU seconds do not compare across machines.** The VPS needs 3 to 4 times the mini's for the same step.
-- **One hosted pool serves all public repos.** A shard added in one makes the others wait. Private repos use their own runners, so a larger GitHub plan does nothing for them.
+- **One hosted pool serves all public repos.** A shard added in one makes the others wait. Private repos use their own runners, so a larger GitHub plan does nothing for them. With 40 places the pool was full at some moment of nearly every hour of the night to 25 December; around 08:00 one job in ten of basalt-ui waited over 134 s.
+- **Mac runners are the scarce ones.** Five iris jobs waited 36 minutes at the median on 25 December. Start a Mac job only for a change that a Mac can judge.
 - **A cold install costs more than the test.** Without the shared cache it took 70 s on the MacBook, with it 0.4 s.
 - **A retry hides a flaky test.** Retry a lost machine, never a red test.
 - **A cache key without declared inputs gives a wrong green.** Declare what a step reads only together with a check that it read nothing else.
