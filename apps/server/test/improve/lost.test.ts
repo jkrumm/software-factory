@@ -14,9 +14,11 @@ const run = (from: string, to: string, red: boolean, head = 'abc'): LostRun => (
   from: t(from),
   to: t(to),
   head,
-  cause: null,
+  cause: 'ci',
+  window: false,
   red,
 })
+const held = (from: string, to: string, head: string): LostRun => ({ ...run(from, to, true, head), window: true })
 const facts = (over: Partial<LostFacts> = {}): LostFacts => ({
   now: t('13:00:00'),
   runs: [],
@@ -29,18 +31,19 @@ const facts = (over: Partial<LostFacts> = {}): LostFacts => ({
 
 /** Issue 11232 of basalt-ui, rebuilt from its log: a red known in line, the same red again in the window, a green nobody read. */
 const spans: LostSpan[] = [
-  span('agent', '11:00:00', '11:20:00'),
+  // the lead's turn stays open while its land blocks, as the hooks stored it
+  span('agent', '11:00:00', '11:51:00'),
   span('ci', '11:20:00', '11:28:00'),
   span('merge_line', '11:21:00', '11:39:36'),
   span('merge_window', '11:39:36', '11:46:19'),
-  span('agent', '11:47:00', '11:50:00'),
+  span('agent', '11:51:00', '11:55:00'),
   span('ci', '11:51:00', '11:59:00'),
   span('merge_line', '12:03:15', '12:04:00'),
 ]
 const theCase = facts({
   runs: [
     run('11:20:00', '11:28:00', true),
-    run('11:39:36', '11:46:19', true),
+    held('11:39:36', '11:46:19', 'rebased'),
     run('11:51:00', '11:59:00', false, 'def'),
   ],
   greens: [t('11:59:00')],
@@ -94,9 +97,14 @@ describe('lostOf', () => {
     expect(lostSeconds(lostOf(turn, facts({ greens: green, exhausted: late })))).toEqual({ no_answer: 45 * 60 })
   })
 
-  test('a turn open when the red came heard of it at once', () => {
-    const heard = [span('agent', '11:00:00', '12:00:00'), span('merge_line', '11:10:00', '11:40:00')]
-    expect(lostOf(heard, facts({ runs: [run('11:20:00', '11:28:00', true)] }))).toEqual([])
+  test('a turn that starts before the window returns ends the wait, and a new head is its own red, not the same one', () => {
+    const heard = [
+      span('agent', '11:00:00', '11:20:00'),
+      span('merge_line', '11:10:00', '11:40:00'),
+      span('agent', '11:30:00', '12:00:00'),
+    ]
+    const runs = [run('11:20:00', '11:28:00', true), run('11:31:00', '11:39:00', true, 'fixed')]
+    expect(lostSeconds(lostOf(heard, facts({ runs })))).toEqual({ known_red: 180 })
   })
 })
 
