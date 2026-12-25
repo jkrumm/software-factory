@@ -136,6 +136,7 @@ import { readTestFailures } from '../read/test-failures.ts'
 import { stoppingSql } from '../read/bounded.ts'
 import { narrowChain } from '../read/chain-narrow.ts'
 import { issueRefOf } from '../read/sessions.ts'
+import type { MergeStanding } from '../domains/improve/ports.ts'
 import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import type { Caller } from './policy.ts'
@@ -181,6 +182,8 @@ export interface ReadModelDeps {
   teamCap?: number
   /** a team member's packet (`compose-packet.ts`); absent, `GET /v1/packet/:member` is 503 */
   packet?: PacketRead
+  /** the host's live merge line (`GET /v1/issues/:id/spans`); absent, the read says it did not answer */
+  mergeLine?: MergeStanding
   /** `FACTORY_STEP_BOX_PROJECTS` */
   boxProjects?: readonly string[]
   /** the settings in force the capacity loop tunes; absent, `GET /v1/capacity-loop` is 503 */

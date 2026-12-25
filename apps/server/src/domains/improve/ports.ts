@@ -242,6 +242,11 @@ export interface MergeWindowHolder {
   holding(worktrees: readonly string[]): Promise<Result<boolean, PortError>>
 }
 
+/** Since when a call in the worktree waits in a project's merge line and holds its window, null where it does not (called outside any transaction). */
+export interface MergeStanding {
+  standing(worktree: string): Promise<Result<{ askedAt: Date | null; heldSince: Date | null }, PortError>>
+}
+
 /** The projects whose merge window a live call holds now (called outside any transaction). */
 export interface MergeWindowProjects {
   heldProjects(): Promise<Result<ReadonlySet<string>, PortError>>

@@ -301,6 +301,7 @@ function ledgerThread({ job, findings }: z.infer<typeof Status>): LedgerThread {
     thread: job.thread,
     key: job.threadKey,
     job: job.id,
+    ...(Number.isNaN(created) ? {} : { startedAt: new Date(created).toISOString() }),
     tier: job.tier,
     rounds: job.round,
     outcome: job.outcome ?? null,

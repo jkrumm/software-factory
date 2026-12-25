@@ -1,6 +1,8 @@
 title: "One read gives the life of a change as spans on a clock"
 seat: { role: lead, moveUp: true }
 prio: 40
+issue: 11475
+outcome: done
 after:
   - sg-live-at
 facts:

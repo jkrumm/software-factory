@@ -63,6 +63,8 @@ const ReviewThread = z.object({
   outcome: z.string().nullable(),
   seat: z.object({ role: z.string(), tier: z.enum(TIERS), effort: z.enum(EFFORTS) }).optional(),
   routed: z.object({ model: z.string(), effort: z.string() }).nullable(),
+  /** when the covering round was created; absent when agw did not say, or on a ship recorded before Issue 11475 */
+  startedAt: z.string().optional(),
   /** the covering round's creation to its submit; null when agw did not say */
   wallMs: z.number().nullable(),
   findings: z.object({

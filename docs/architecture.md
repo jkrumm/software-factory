@@ -352,6 +352,9 @@ stream carries the product and the number only. No agent reads or answers one ye
   and an Approve as his, relayed by it. `ownerTouch` (`read/kpis.ts`) counts the owner alone, a relayed verdict among his.
 - **Reads** (`/v1/*`, `read/`): the Console's data and the change stream (`read/stream.ts`, resumes from an opaque cursor). `GET /v1/since` (`read/since.ts`) is what
   happened since the owner's last visit (the Console no longer shows it); no read moves the `console_visit` marker: only the owner's `POST /v1/since/visit` does (`app/visit.ts`), and `GET /v1/since?from=` reads a fixed window.
+- **One change on a clock** (`GET /v1/issues/:id/spans`, `read/issue-spans.ts`, not the read token's): each attempt's spans from the stored rows and, for an open
+  change, the live merge line (asked outside the transaction, 2 s), then where it stands now. Spans overlap; the exclusive sums stay in `read/throughput-account.ts`. A kind with no
+  source is listed under `unknown` (a running CI run or review is not stored).
 - **The read line** (`kernel/turns.ts` `readLine`, one per app). `GET /v1/planning/context`, `/v1/test-failures`, `/v1/projects/:name/plan` and `/v1/issues/:id` go through `sharedRun` with it:
   4 run at once, 32 wait, the next gets 503 `busy` with `retry-after`. A repeat (same parameters, same redaction) joins the run in flight, also across a write, so its answer may be as old as that run's start.
   A read whose callers have all closed their connection leaves the line, or stops before its next query (`stoppingSql` in `read/bounded.ts`, which also keeps these reads to 4 of the pool's 8 connections, so a loop finds one).

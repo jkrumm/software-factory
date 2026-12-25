@@ -1,7 +1,7 @@
-import { readdir, readFile, readlink, realpath } from 'node:fs/promises'
+import { lstat, readdir, readFile, readlink, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX, QUEUE_ENTRY } from '@software-factory/contract'
-import type { MergeLine, MergeWindowHolder, MergeWindowProjects } from '../../domains/improve/ports.ts'
+import type { MergeLine, MergeStanding, MergeWindowHolder, MergeWindowProjects } from '../../domains/improve/ports.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { parseLsofCwd } from '../planning/processes.ts'
 import { childEnv, runProcess } from '../process.ts'
@@ -17,6 +17,8 @@ interface Caller {
   start: string | undefined
   /** the project of the window it holds; absent for a caller in line */
   project?: string
+  /** when it asked (its entry's name) or took the window (its lock's time) */
+  at?: Date
 }
 
 async function entriesOf(path: string): Promise<string[]> {
@@ -35,7 +37,9 @@ async function callersHolding(dir: string): Promise<Caller[]> {
     locks.map(async (name): Promise<Caller[]> => {
       try {
         const [, pid, start] = /^([0-9]+)(?:@(.+))?$/.exec(await readlink(join(dir, name))) ?? []
-        return pid ? [{ pid: Number(pid), start, project: name.slice(0, -MERGE_LOCK_SUFFIX.length) }] : []
+        if (!pid) return []
+        const at = (await lstat(join(dir, name))).mtime
+        return [{ pid: Number(pid), start, project: name.slice(0, -MERGE_LOCK_SUFFIX.length), at }]
       } catch (error) {
         // released since the directory was listed
         if (missing(error)) return []
@@ -50,11 +54,12 @@ async function callersHolding(dir: string): Promise<Caller[]> {
 async function callersInLine(dir: string): Promise<Caller[]> {
   const lines = (await entriesOf(dir)).filter((name) => name.endsWith(MERGE_QUEUE_SUFFIX))
   const callerOf = async (path: string, name: string): Promise<Caller[]> => {
-    const pid = Number(QUEUE_ENTRY.exec(name)?.[2])
+    const [, asked, pidText] = QUEUE_ENTRY.exec(name) ?? []
+    const pid = Number(pidText)
     if (!(pid > 0)) return []
     try {
       const text = await readFile(path, 'utf8')
-      return [{ pid, start: /^[0-9]+@(.+)$/.exec(text)?.[1] }]
+      return [{ pid, start: /^[0-9]+@(.+)$/.exec(text)?.[1], at: new Date(Number(asked)) }]
     } catch (error) {
       // the call left the line since the directory was listed
       if (missing(error)) return []
@@ -97,7 +102,7 @@ export function hostMergeLine(options: {
   dir: string
   lsofBin: string
   psBin: string
-}): MergeLine & MergeWindowHolder & MergeWindowProjects {
+}): MergeLine & MergeWindowHolder & MergeWindowProjects & MergeStanding {
   /** The callers that still live: the pid runs, and it is the process that wrote the entry. */
   async function alive(callers: readonly Caller[]): Promise<Result<Caller[], PortError>> {
     if (callers.length === 0) return ok([])
@@ -114,16 +119,16 @@ export function hostMergeLine(options: {
     )
   }
 
-  /** Whether one of the callers that still lives runs in or below one of `worktrees`. */
-  async function anyIn(
+  /** The callers that still live and run in or below one of `worktrees`. */
+  async function livingIn(
     read: (dir: string) => Promise<Caller[]>,
     worktrees: readonly string[],
-  ): Promise<Result<boolean, PortError>> {
+  ): Promise<Result<Caller[], PortError>> {
     try {
       const living = await alive(await read(options.dir))
       if (!living.ok) return living
       const pids = living.value.map((caller) => caller.pid)
-      if (pids.length === 0) return ok(false)
+      if (pids.length === 0) return ok([])
       const out = await runProcess(
         [options.lsofBin, '-nP', '-a', '-d', 'cwd', '-Fpn', '-p', pids.join(',')],
         TOOL_TIMEOUT_MS,
@@ -133,15 +138,35 @@ export function hostMergeLine(options: {
       if (out.timedOut) return err(portError('timeout', 'lsof did not answer in time'))
       // lsof prints resolved paths
       const roots = await Promise.all(worktrees.map((path) => realpath(path).catch(() => path)))
-      const cwds = [...parseLsofCwd(out.stdout).values()]
-      return ok(cwds.some((cwd) => roots.some((root) => cwd === root || cwd.startsWith(`${root}/`))))
+      const cwds = parseLsofCwd(out.stdout)
+      return ok(
+        living.value.filter(({ pid }) => {
+          const cwd = cwds.get(pid)
+          return cwd !== undefined && roots.some((root) => cwd === root || cwd.startsWith(`${root}/`))
+        }),
+      )
     } catch (error) {
       return err(portError('unreadable', `the merge line could not be read: ${String(error)}`))
     }
   }
+  const anyIn = async (read: (dir: string) => Promise<Caller[]>, worktrees: readonly string[]) => {
+    const found = await livingIn(read, worktrees)
+    return found.ok ? ok(found.value.length > 0) : found
+  }
+  const earliest = (callers: readonly Caller[]): Date | null =>
+    callers.flatMap((caller) => caller.at ?? []).sort((a, b) => a.getTime() - b.getTime())[0] ?? null
   return {
     waiting: (worktree) => anyIn(callersInLine, [worktree]),
     holding: (worktrees) => anyIn(callersHolding, worktrees),
+    standing: async (worktree) => {
+      const [line, lock] = await Promise.all([
+        livingIn(callersInLine, [worktree]),
+        livingIn(callersHolding, [worktree]),
+      ])
+      if (!line.ok) return line
+      if (!lock.ok) return lock
+      return ok({ askedAt: earliest(line.value), heldSince: earliest(lock.value) })
+    },
     heldProjects: async () => {
       try {
         const living = await alive(await callersHolding(options.dir))
