@@ -1,7 +1,6 @@
 import type { HookEventAnswer, StopCheck, StopCheckBody } from '@software-factory/contract'
 import type { SpoolLine } from '@software-factory/contract/spool'
 import {
-  answerId,
   closingSha,
   OWN_IDS,
   readClosing,
@@ -12,6 +11,7 @@ import {
 import type { Clock } from '../kernel/clock.ts'
 import type { Key } from '../kernel/keys.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
+import { storeAnswer } from './threads.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 /** The unit of work over the chats, as the composition hands it on. */
@@ -37,17 +37,7 @@ async function close(
   const said = { thread, author: 'thread' as const, sourceSha, at }
   for (const answer of closing.answers) {
     const asked = open.find((message) => message.n === answer.n)
-    const added = await store.add({
-      ...said,
-      id: answerId(answer.n),
-      plan: asked?.plan ?? null,
-      kind: 'answer',
-      to: answer.n,
-      text: answer.text,
-    })
-    if (!added) continue
-    await store.answered(answer.n, at)
-    stored = true
+    if (asked && (await storeAnswer(store, asked, { text: answer.text, at, sourceSha }))) stored = true
   }
   if (closing.news !== null) {
     const id = `${OWN_IDS}closing:${thread}:${at.toISOString()}:${sourceSha}` as Key

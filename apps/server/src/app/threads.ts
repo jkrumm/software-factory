@@ -51,6 +51,25 @@ export interface ThreadPage {
   more: boolean
 }
 
+/** Stores the agent's answer to a message and closes it. A message has one: false when it has one already. */
+export async function storeAnswer(
+  store: ThreadStore,
+  asked: Pick<ThreadMessage, 'n' | 'thread' | 'plan'>,
+  said: { text: string; at: Date; sourceSha?: string },
+): Promise<boolean> {
+  const added = await store.add({
+    ...said,
+    id: answerId(asked.n),
+    thread: asked.thread,
+    plan: asked.plan,
+    author: 'thread',
+    kind: 'answer',
+    to: asked.n,
+  })
+  if (added) await store.answered(asked.n, said.at)
+  return added !== null
+}
+
 const idRefusal = (id: string): string | null =>
   id.startsWith(OWN_IDS) ? `an id that starts with ${OWN_IDS} is the server's own` : null
 
@@ -205,19 +224,7 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
         await store.lock(number)
         const asked = await store.get(input.to)
         if (asked?.thread !== number) return err({ kind: 'unknown_message', n: input.to })
-        const at = clock.now()
-        const added = await store.add({
-          id: answerId(asked.n),
-          thread: number,
-          plan: asked.plan,
-          author: 'thread',
-          kind: 'answer',
-          to: asked.n,
-          text: input.text,
-          at,
-        })
-        if (added) await store.answered(asked.n, at)
-        return ok({ stored: added !== null })
+        return ok({ stored: await storeAnswer(store, asked, { text: input.text, at: clock.now() }) })
       }),
 
     /** the agent's receipt: the unanswered messages that fit one take, each marked as taken; `again` was before */
