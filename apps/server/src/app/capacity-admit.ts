@@ -1163,12 +1163,15 @@ export async function capacityFacts(deps: CapacityDeps): Promise<Result<Capacity
 
 /**
  * The queued Issues nothing but capacity holds (`queue next` of a cure): no chain, date, gate or plan, no drain and no red
- * doctor. From the stored readings alone, as `claimQueued`.
+ * doctor. No account poll and no host reading, as `claimQueued`; the doctors are asked, or a red one would hold nothing.
  */
 export async function freeButForCapacity(deps: CapacityDeps): Promise<Result<IssueId[], PortError>> {
+  const projects = await deps.uow.run(async ({ planning }) => ok(deps.doctor ? await planning.projects() : []))
+  if (!projects.ok) return projects
+  const doctors = await readDoctors(deps.doctor, projects.value)
   const viewed = await deps.uow.run(async (stores) => {
     const snap = await snapshotOf(stores, deps.clock.now())
-    return ok(evaluateQueue(snap, NO_HOST, deps.limits))
+    return ok(evaluateQueue(snap, { ...NO_HOST, doctors }, deps.limits))
   })
   if (!viewed.ok) return viewed
   const byCapacity = (kind: string): boolean =>

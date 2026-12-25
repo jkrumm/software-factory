@@ -63,6 +63,8 @@ const IssueRow = z.object({
   title: z.string().nullable(),
   state: z.string(),
   closed_at: z.date().nullable(),
+  /** its newest ship; a watching Issue has no `closed_at` */
+  shipped_at: z.date().nullable(),
   next_at: z.date().nullable(),
   next_auto: z.boolean().nullable(),
 })
@@ -73,7 +75,9 @@ export async function readCureIssues(sql: SQL, ids: readonly IssueId[], shippedS
   if (ids.length === 0) return []
   return boundedRead(sql, TIMEOUT_MS, async (tx) => {
     const rows: unknown[] = await tx`
-      SELECT i.id, i.repo, i.title, i.state, i.closed_at, q.at AS next_at, q.auto AS next_auto
+      SELECT i.id, i.repo, i.title, i.state, i.closed_at, q.at AS next_at, q.auto AS next_auto,
+        (SELECT max(e.at) FROM factory.issue_events e
+          WHERE e.issue_id = i.id AND e.kind = 'shipped' AND e.result = 'applied') AS shipped_at
       FROM factory.issues i LEFT JOIN factory.queue_next q ON q.issue_id = i.id AND q.ended_at IS NULL
       WHERE i.id IN ${tx(ids)}
         AND (i.state <> 'closed' OR (i.outcome IN ('done', 'healed') AND i.closed_at > ${shippedSince}))`

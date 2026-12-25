@@ -70,6 +70,23 @@ describe('the rule in the host loop', () => {
     expect(await look()).toBe(`cure next: ${free}`)
   })
 
+  test('one a red doctor holds is not free', async () => {
+    world.source.add('sick', {
+      project: {
+        state: 'text' as const,
+        sha: 'sha-s',
+        value: { apiVersion: 'factory/v2', name: 'sick', leads: 1, doctor: 'make doctor' },
+      },
+    })
+    value(await syncProjects(world.deps, { fetch: false }))
+    const issue = await world.queued({ repo: 'sick' })
+    value(await sayCure(world.deps, { issue, limit: 'memory', by: 'agent' }))
+    await limit('memory', 90)
+    const red = { ...world.deps, doctor: { read: async () => ({ ok: false, lines: [], at: NOW }) } }
+    expect(value(await freeButForCapacity(red))).not.toContain(issue)
+    expect(value(await freeButForCapacity(world.deps))).toContain(issue)
+  })
+
   test('an undone one is not chosen again', async () => {
     const issue = await cures('memory')
     await limit('memory', 90)
@@ -111,6 +128,19 @@ describe('what GET /v1/limit carries', () => {
     LimitNowReply.shape.cure.parse(reply.cure)
     // a work repo's Issues are not named
     expect(await limitCure(world.db.sql, NOW, () => false)).toEqual({ cure: 'none', others: [] })
+  })
+
+  test('a shipped one still watched is live since its ship, and newer than one closed days ago', async () => {
+    const old = await cures('memory')
+    const fresh = await cures('memory')
+    await limit('memory', 90)
+    await world.db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done', closed_at = ${ago(3 * 1440)} WHERE id = ${old}`
+    await world.db.sql`UPDATE factory.issues SET state = 'watching' WHERE id = ${fresh}`
+    await world.db.sql`
+      INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES ('event_ship', ${fresh}, 'ship-test', 'shipped', '{}', 'lead', ${ago(60)}, 'applied', 99, 'watching')`
+    const reply = await limitCure(world.db.sql, NOW, () => true)
+    expect(reply.cure).toMatchObject({ issue: fresh, state: 'live', since: ago(60).toISOString() })
   })
 
   test('issue cures: the same words again change nothing; an unknown project is refused', async () => {

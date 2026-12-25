@@ -74,7 +74,7 @@ function cureIssue(row: CureIssueRow, undone: ReadonlySet<IssueId>): CureIssue {
   return {
     issue: row.id,
     state: live ? 'live' : next ? 'next' : unstarted ? 'waiting' : 'building',
-    since: live ? row.closed_at : next ? row.next_at : null,
+    since: live ? (row.shipped_at ?? row.closed_at) : next ? row.next_at : null,
     auto: next && (row.next_auto ?? false),
     undone: undone.has(row.id),
   }
