@@ -289,7 +289,7 @@ export async function readChatFacts(
         q.text AS question, q.stored_at AS question_at,
         h.held_why, h.stored_at AS held_at,
         (SELECT min(COALESCE(m.taken_at, m.stored_at)) FROM factory.thread_messages m
-          WHERE m.thread = t.thread AND m.kind IN ('message', 'marks') AND m.answered_at IS NULL) AS open_since,
+          WHERE m.thread = t.thread AND m.kind IN ('message', 'marks', 'comment') AND m.answered_at IS NULL) AS open_since,
         s.id IS NOT NULL AS live, s.background, COALESCE(s.last_hook_at, s.started_at) AS session_since,
         u.text AS unread, u.stored_at AS unread_at,
         EXISTS (SELECT 1 FROM factory.thread_messages m
@@ -305,13 +305,13 @@ export async function readChatFacts(
         SELECT m.text, m.stored_at FROM factory.thread_messages m
         WHERE m.thread = t.thread AND m.kind = 'question' AND NOT EXISTS (
           SELECT 1 FROM factory.thread_messages r
-          WHERE r.thread = t.thread AND r.n > m.n AND r.author = 'owner' AND r.kind IN ('message', 'marks'))
+          WHERE r.thread = t.thread AND r.n > m.n AND r.author = 'owner' AND r.kind IN ('message', 'marks', 'comment'))
         ORDER BY m.n DESC LIMIT 1
       ) q ON true
       LEFT JOIN LATERAL (
         SELECT m.held_why, m.stored_at FROM factory.thread_messages m
         WHERE m.thread = t.thread AND m.held_why IS NOT NULL AND m.answered_at IS NULL
-          AND m.kind IN ('message', 'marks')
+          AND m.kind IN ('message', 'marks', 'comment')
         ORDER BY m.n LIMIT 1
       ) h ON true
       LEFT JOIN LATERAL (

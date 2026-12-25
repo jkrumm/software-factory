@@ -1,6 +1,6 @@
 import { placeFiled } from './document-plans.ts'
 import { carryRest, type LaterStore } from './matters-later.ts'
-import { DECISION_CLASSES, type DecisionClass, type Filer } from '@software-factory/contract'
+import { type CommentState, DECISION_CLASSES, type DecisionClass, type Filer } from '@software-factory/contract'
 import {
   type Anchor,
   type AnnotationInput,
@@ -132,10 +132,26 @@ import { reportLine } from '../kernel/telemetry.ts'
 import * as z from 'zod'
 import { type IssueWriteError, recordIn, type Recorded, type WriteDeps } from './issues.ts'
 import { runCheck } from './loops/errands.ts'
+import {
+  changeComment,
+  commentId,
+  commentState,
+  commentText,
+  pageText,
+  replyToComment,
+  verdictMessageId,
+  withdrawComment,
+} from './document-messages.ts'
+import type { DocumentChats, DocumentRef, DocumentStores, PostToChat } from './threads.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
-export type CheckpointStores = { work: WorkStore; checkpoints: CheckpointStore; errands: ErrandStore }
-/** a pass also reads which matters rest (`app/matters-later.ts`); the steps inside a transaction take no more than the three */
+export type CheckpointStores = {
+  work: WorkStore
+  checkpoints: CheckpointStore
+  errands: ErrandStore
+} & Partial<// the chats a comment is sent to; the composition's unit of work has them, a narrower one sends nothing
+DocumentStores>
+/** a pass also reads which matters rest (`app/matters-later.ts`); the steps inside a transaction take no more than these */
 export type CheckpointUow = UnitOfWork<CheckpointStores & { later: LaterStore }>
 
 export interface CheckpointDeps extends WriteDeps {
@@ -152,6 +168,8 @@ export interface CheckpointDeps extends WriteDeps {
   copies?: PictureCopies
   /** runs an Errand's `doneWhen` or `check` (outside any transaction) */
   checks: CheckRunner
+  /** sends a comment of his on a document to the agent of a chat; absent, no comment reaches one */
+  chats?: DocumentChats
   /** how long a raise waits for that first answer; default `FIRST_CHECK_ANSWER_MS` */
   checkAnswerMs?: number
   /** runs the command of an Errand the owner approved, on this host (outside any transaction); absent, Approve is refused */
@@ -266,6 +284,13 @@ export function applied(recorded: Result<Recorded, IssueWriteError>, what: strin
 }
 
 const notFound = (what: string, id: string): CheckpointError => ({ kind: 'not_found', what, id })
+
+const documentOf = (artifact: ArtifactRecord, issue: Issue | null): DocumentRef => ({
+  id: artifact.id,
+  title: artifact.title,
+  repo: artifact.repo ?? artifact.issueRepo ?? issue?.repo ?? null,
+  plans: (artifact.plans ?? []).map((plan) => plan.plan),
+})
 
 /** A Decision's artifact has the Decision's id: one record to link to. */
 const artifactOfDecision = (id: DecisionId): ArtifactId => id as string as ArtifactId
@@ -1142,16 +1167,20 @@ export async function reviseArtifact(
 /**
  * Anyone with the artifact open may annotate: the owner, or a lead answering a note. The owner's comment on a Spec its open
  * Issue does not wait on (the lead's plan, Issue 2732) reaches the lead at once as a note; on a Spec under review it comes
- * with his verdict, and every other annotation touches no Issue.
+ * with his verdict. On a document no open Issue owns it is a message to the agent of its chat (`chatOfDocument`); `his`
+ * says it came from the Console, else the message is not his word.
  */
-export function annotateArtifact(
+export async function annotateArtifact(
   deps: CheckpointDeps,
-  input: { artifactId: ArtifactId; revision: number | null; author: 'owner' | 'lead'; raw: unknown },
+  input: { artifactId: ArtifactId; revision: number | null; author: 'owner' | 'lead'; raw: unknown; his?: boolean },
 ): Promise<CheckpointResult<ArtifactWritten>> {
   const read = readAnnotation(input.raw)
-  if (!read.ok) return Promise.resolve(read)
+  if (!read.ok) return read
   const annotation: AnnotationInput = read.value
-  return deps.uow.run(async ({ work, checkpoints }) => {
+  const post = input.author === 'owner' ? await deps.chats?.prepare() : null
+  let posted = false
+  const done = await deps.uow.run<ArtifactWritten, CheckpointError>(async (stores) => {
+    const { work, checkpoints } = stores
     const artifact = await checkpoints.artifact(input.artifactId)
     if (!artifact) return err(notFound('artifact', input.artifactId))
     const revisions = await checkpoints.revisions(artifact.id)
@@ -1197,8 +1226,24 @@ export function annotateArtifact(
       disposedAt: null,
       place: null,
     })
-    const issue = artifact.issueId && artifact.kind === 'spec' ? await issueOf(work, artifact.issueId) : null
-    if (input.author === 'owner' && issue && issue.state !== 'closed' && !waitingOn(issue, 'review', artifact.id)) {
+    const issue = artifact.issueId ? await issueOf(work, artifact.issueId) : null
+    const open = issue !== null && issue.state !== 'closed'
+    if (post && !open && artifact.kind !== 'decision' && stores.threads && stores.planning) {
+      posted = await post({ threads: stores.threads, planning: stores.planning }, documentOf(artifact, issue), {
+        id: commentId(annotationId),
+        text: commentText(annotation.comment, {
+          artifact: artifact.id,
+          title: artifact.title,
+          revision,
+          annotation: annotationId,
+          quote: annotation.quote,
+          path: annotation.path,
+        }),
+        his: input.his ?? false,
+        at: deps.clock.now(),
+      })
+    }
+    if (input.author === 'owner' && artifact.kind === 'spec' && open && !waitingOn(issue, 'review', artifact.id)) {
       const comment = annotation.comment.length > 600 ? `${annotation.comment.slice(0, 600)}…` : annotation.comment
       const noted = applied(
         await recordIn(work, deps, {
@@ -1218,16 +1263,19 @@ export function annotateArtifact(
     }
     return ok(await written(checkpoints, artifact.id, 'applied', null))
   })
+  if (done.ok && posted) deps.chats?.kick()
+  return done
 }
 
 /** The owner changes the comment of an annotation (not its quote, path or revision). The same comment again is a replay. */
-export function editAnnotation(
+export async function editAnnotation(
   deps: CheckpointDeps,
-  input: { artifactId: ArtifactId; annotationId: string; raw: unknown },
+  input: { artifactId: ArtifactId; annotationId: string; raw: unknown; his?: boolean },
 ): Promise<CheckpointResult<ArtifactWritten>> {
   const read = readComment(input.raw)
-  if (!read.ok) return Promise.resolve(read)
-  return deps.uow.run(async ({ checkpoints }) => {
+  if (!read.ok) return read
+  let added = false
+  const done = await deps.uow.run<ArtifactWritten, CheckpointError>(async ({ checkpoints, threads }) => {
     const artifact = await checkpoints.artifact(input.artifactId)
     if (!artifact) return err(notFound('artifact', input.artifactId))
     const annotation = await checkpoints.annotation(input.annotationId)
@@ -1235,15 +1283,30 @@ export function editAnnotation(
     if (annotation.author !== 'owner') return err({ kind: 'invalid', detail: 'only the owner edits their own comment' })
     // The replay key follows the words, so the old text can be commented again as a new annotation.
     const editKey = key('annotate-edit', annotation.id, digest(read.value))
-    const changed = await checkpoints.editAnnotation(annotation.id, read.value, editKey, deps.clock.now())
+    const at = deps.clock.now()
+    const changed = await checkpoints.editAnnotation(annotation.id, read.value, editKey, at)
+    if (changed && threads) {
+      const on = {
+        artifact: artifact.id,
+        title: artifact.title,
+        revision: annotation.revision,
+        annotation: annotation.id,
+        quote: annotation.quote,
+        path: annotation.path,
+      }
+      added = await changeComment(threads, on, { words: read.value, his: input.his ?? false, at })
+    }
     return ok(await written(checkpoints, artifact.id, changed ? 'applied' : 'replayed', null))
   })
+  if (done.ok && added) deps.chats?.kick()
+  return done
 }
 
 /**
  * The lead's answer to one of the owner's annotations: applied, deferred (the note names what it filed) or declined (the
- * note says why). The lead of the Issue's current attempt only; a later reply replaces an earlier one and the same
- * reply again is a replay. The Issue's ship waits until every annotation has one.
+ * note says why). While the Issue is open the lead of its current attempt only, and its ship waits until every
+ * annotation has one; on any other document whoever may call the verb. A later reply replaces an earlier one and the
+ * same reply again is a replay. It closes the message the comment was sent to a chat as.
  */
 export async function replyAnnotation(
   deps: CheckpointDeps,
@@ -1253,31 +1316,29 @@ export async function replyAnnotation(
   if (!read.ok) return read
   const answered = await lookForPlace(deps, input, read.value)
   if (!answered.ok) return answered
-  return deps.uow.run(async ({ work, checkpoints }) => {
+  return deps.uow.run(async ({ work, checkpoints, threads }) => {
     const artifact = await checkpoints.artifact(input.artifactId)
     if (!artifact) return err(notFound('artifact', input.artifactId))
     const annotation = await checkpoints.annotation(input.annotationId)
     if (!annotation || annotation.artifactId !== artifact.id) return err(notFound('annotation', input.annotationId))
     if (annotation.author !== 'owner')
       return err({ kind: 'invalid', detail: "only the owner's annotations are answered" })
-    // A standalone artifact has no lead and no attempt: whoever may call the verb answers.
+    // A standalone artifact, or one of a closed Issue, has no lead and no attempt: whoever may call the verb answers.
     const issue = artifact.issueId ? await issueOf(work, artifact.issueId) : null
     if (artifact.issueId && !issue) return err({ kind: 'unknown_issue', issueId: artifact.issueId })
-    if (issue && input.attempt === null) {
+    const led = issue !== null && issue.state !== 'closed'
+    if (led && input.attempt === null) {
       return err({ kind: 'missing_field', fields: ['attempt'], detail: 'an annotation reply needs: attempt' })
     }
-    if (issue && issue.attempt !== input.attempt) {
+    if (led && issue.attempt !== input.attempt) {
       return err({
         kind: 'invalid',
         detail: `attempt ${input.attempt} is not the Issue's current attempt (${issue.attempt}): only its own lead answers`,
       })
     }
-    const changed = await checkpoints.disposeAnnotation(
-      annotation.id,
-      read.value.disposition,
-      read.value.note,
-      deps.clock.now(),
-    )
+    const at = deps.clock.now()
+    const changed = await checkpoints.disposeAnnotation(annotation.id, read.value.disposition, read.value.note, at)
+    if (threads) await replyToComment(threads, annotation.id, { note: read.value.note || read.value.disposition, at })
     const { revision, place, notice } = answered.value ?? { revision: 0, place: null, notice: null }
     const moved = place ? await checkpoints.placeAnnotation(annotation.id, revision, place) : false
     return ok({ ...(await written(checkpoints, artifact.id, changed || moved ? 'applied' : 'replayed', null)), notice })
@@ -1312,12 +1373,13 @@ export function deleteAnnotation(
   deps: CheckpointDeps,
   input: { artifactId: ArtifactId; annotationId: string },
 ): Promise<CheckpointResult<ArtifactWritten>> {
-  return deps.uow.run(async ({ checkpoints }) => {
+  return deps.uow.run(async ({ checkpoints, threads }) => {
     const artifact = await checkpoints.artifact(input.artifactId)
     if (!artifact) return err(notFound('artifact', input.artifactId))
     const annotation = await checkpoints.annotation(input.annotationId)
     if (annotation && annotation.artifactId !== artifact.id) return err(notFound('annotation', input.annotationId))
     const removed = annotation ? await checkpoints.deleteAnnotation(annotation.id) : false
+    if (removed && threads) await withdrawComment(threads, input.annotationId, deps.clock.now())
     return ok(await written(checkpoints, artifact.id, removed ? 'applied' : 'replayed', null))
   })
 }
@@ -1333,9 +1395,11 @@ export function deleteAnnotation(
  * recorded as the owner's, `relayedBy: 'orchestrator'`. Neither stands against the owner: his own verdict on the same
  * revision replaces it (he reopens it) and the lead hears so.
  */
-export function giveVerdict(
+export async function giveVerdict(
   deps: CheckpointDeps,
   input: {
+    /** it came from the Console: a note sent on to a chat is then his word */
+    his?: boolean
     artifactId: ArtifactId
     verdict: unknown
     note: string | null
@@ -1347,17 +1411,22 @@ export function giveVerdict(
   const verdict = VERDICTS.find((candidate) => candidate === input.verdict)
   if (!verdict) {
     const field = `verdict (${VERDICTS.join(', ')})`
-    return Promise.resolve(err({ kind: 'missing_field', fields: [field], detail: `a verdict needs: ${field}` }))
+    return err({ kind: 'missing_field', fields: [field], detail: `a verdict needs: ${field}` })
   }
-  return deps.uow.run((stores) =>
+  const post = input.note?.trim() && input.by !== 'factory' ? await deps.chats?.prepare() : null
+  let posted = false
+  const done = await deps.uow.run<ArtifactWritten & { verdict: VerdictRecord }, CheckpointError | PortError>((stores) =>
     verdictIn(stores, deps, {
       artifactId: input.artifactId,
       verdict,
       note: input.note,
       revision: input.revision,
       by: input.by ?? 'owner',
+      ...(post ? { chat: { post, his: input.his ?? false, posted: () => (posted = true) } } : {}),
     }),
   )
+  if (done.ok && posted) deps.chats?.kick()
+  return done
 }
 
 export type VerdictBy = VerdictRecord['by']
@@ -1384,9 +1453,11 @@ async function relaysOwner(
 
 /** A verdict inside a transaction the caller holds: the path pass gives its looks_good with its own record in one. */
 export async function verdictIn(
-  { work, checkpoints }: CheckpointStores,
+  { work, checkpoints, threads, planning }: CheckpointStores,
   deps: CheckpointDeps,
   input: {
+    /** sends his note on a document no open Issue owns to the agent of its chat */
+    chat?: { post: PostToChat; his: boolean; posted: () => void }
     artifactId: ArtifactId
     verdict: Verdict
     note: string | null
@@ -1435,6 +1506,20 @@ export async function verdictIn(
       if (!replaced)
         return err({ kind: 'invalid', detail: `the verdict of ${artifact.id} revision ${revision} changed meanwhile` })
     } else await checkpoints.insertVerdict({ ...record, key: verdictKey })
+    const unowned = !issue || issue.state === 'closed'
+    if (input.chat && note && by === 'owner' && unowned && threads && planning) {
+      const sent = await input.chat.post({ threads, planning }, documentOf(artifact, issue), {
+        id: verdictMessageId(artifact.id, revision),
+        text: pageText(note, [
+          `document: ${artifact.title}`,
+          `artifact: ${artifact.id}, revision ${revision}`,
+          `verdict: ${labelOf[verdict]}`,
+        ]),
+        his: input.chat.his && relayedBy === null,
+        at,
+      })
+      if (sent) input.chat.posted()
+    }
     let move: IssueMove | null = null
     const verdictNote = async (): Promise<Result<unknown, CheckpointError | PortError>> => {
       if (!artifact.issueId) return ok(null)
@@ -1507,7 +1592,7 @@ export interface ArtifactDetail {
   /** the pictures the revision links from those hosts, and where each copy is served */
   pictures: { hash: string; path: string | null }[]
   /** every annotation, placed (`now`) or not in the revision shown; an unanchored one is the "Unanchored" group */
-  annotations: { annotation: AnnotationRecord; anchor: Anchor; now: Place | null }[]
+  annotations: { annotation: AnnotationRecord; anchor: Anchor; now: Place | null; state: CommentState | null }[]
   verdicts: VerdictRecord[]
   links: IssueId[]
 }
@@ -1517,7 +1602,7 @@ export async function showArtifact(
   deps: CheckpointDeps,
   input: { artifactId: ArtifactId; revision: number | null; inlined?: boolean },
 ): Promise<CheckpointResult<ArtifactDetail>> {
-  const rows = await deps.uow.run(async ({ checkpoints }) => {
+  const rows = await deps.uow.run(async ({ checkpoints, threads }) => {
     const artifact = await checkpoints.artifact(input.artifactId)
     if (!artifact) return err(notFound('artifact', input.artifactId))
     const revisions = await checkpoints.revisions(artifact.id)
@@ -1526,7 +1611,12 @@ export async function showArtifact(
       artifact,
       revisions,
       shown,
-      annotations: await checkpoints.annotations(artifact.id),
+      annotations: await Promise.all(
+        (await checkpoints.annotations(artifact.id)).map(async (annotation) => ({
+          annotation,
+          state: threads ? await commentState(threads, annotation.id) : null,
+        })),
+      ),
       verdicts: await checkpoints.verdicts(artifact.id),
       links: (await checkpoints.artifactLinks([artifact.id])).get(artifact.id) ?? [],
     })
@@ -1537,10 +1627,19 @@ export async function showArtifact(
   if (!revision) return err({ kind: 'invalid', detail: `${artifact.id} has no revision ${shown}` })
   const content = await deps.blobs.get(revision.blob)
   if (!content.ok) return content
-  const docs = await readDocs(deps, artifact.format, revisionsFor(revisions, annotations, revision.n), {
-    n: revision.n,
-    content: content.value,
-  })
+  const docs = await readDocs(
+    deps,
+    artifact.format,
+    revisionsFor(
+      revisions,
+      annotations.map((a) => a.annotation),
+      revision.n,
+    ),
+    {
+      n: revision.n,
+      content: content.value,
+    },
+  )
   if (!docs.ok) return docs
   return ok({
     artifact,
@@ -1551,9 +1650,9 @@ export async function showArtifact(
       input.inlined && artifact.format === 'html' ? await inlinedHtml(deps.copies, content.value) : content.value,
     imageHosts: deps.imageHosts ?? [],
     pictures: await picturesOf(deps.copies, content.value),
-    annotations: annotations.map((annotation) => {
+    annotations: annotations.map(({ annotation, state }) => {
       const { anchored, now } = placeComment(annotation, annotation.place, docs.value, revision.n)
-      return { annotation, anchor: anchored ? ('anchored' as const) : ('unanchored' as const), now }
+      return { annotation, state, anchor: anchored ? ('anchored' as const) : ('unanchored' as const), now }
     }),
     verdicts,
     links,

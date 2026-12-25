@@ -599,6 +599,10 @@ const AnnotationDisposition = z.object({
   at: iso,
 })
 
+/** A comment sent to the agent of a chat: waiting, taken, answered. */
+export const COMMENT_STATES = ['sent', 'reading', 'answered'] as const
+export type CommentState = (typeof COMMENT_STATES)[number]
+
 const AnnotationView = z.object({
   id: z.string(),
   revision: z.number().int(),
@@ -631,6 +635,8 @@ const AnnotationView = z.object({
     .default(null),
   /** his quote, where the passage shown says something else */
   was: z.string().nullable().default(null),
+  /** where the comment stands with the agent of a chat; null: it was sent to none */
+  state: z.enum(COMMENT_STATES).nullable().default(null),
 })
 
 export const ArtifactDetail = z

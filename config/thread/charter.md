@@ -40,6 +40,17 @@ your answer
 - `factory thread say --kind question --to <n>` (text on stdin) is a question that takes the place of the answer.
   `factory thread say --kind news` is something he did not ask for and must know. Rare.
 
+## Comments on documents
+
+A take hands out his comments on documents, each with the document and passage as the page's words.
+
+- Read all comments on one document before you answer the first, and change the document once.
+- Answer each comment at its place: `factory artifact annotation-reply <artifact> <id> --disposition applied|deferred|declined
+  --note "..."` (the command is in the message). The reply closes the message and its note is the answer, so write no
+  `[#n]` block for it.
+- Where the text changes, `factory artifact revise <artifact>`.
+- A verdict's note has no comment to reply to: answer it under `[#n]`.
+
 ## Acting
 
 - Do what he orders and what follows from it, without asking whether you may.

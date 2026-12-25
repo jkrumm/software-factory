@@ -7,6 +7,7 @@ import {
   ArtifactSearch,
   AskBody,
   AskReply,
+  type CommentState,
   addressedToOwner,
   DecisionList,
   DecisionReply,
@@ -204,7 +205,16 @@ const verdictView = (v: VerdictRecord) => ({
   ...(v.relayedBy ? { relayedBy: v.relayedBy } : {}),
 })
 
-const annotationView = (a: AnnotationRecord, now: Place | null = null) => ({
+const annotationView = ({
+  annotation: a,
+  state,
+  now = null,
+}: {
+  annotation: AnnotationRecord
+  state: CommentState | null
+  now?: Place | null
+}) => ({
+  state,
   now,
   was: now && now.quote !== a.quote ? a.quote : null,
   id: a.id,
@@ -685,16 +695,8 @@ export const checkpointRoutes = (
             content: detail.content,
             imageHosts: detail.imageHosts,
             pictures: detail.pictures,
-            annotations: redact
-              ? []
-              : detail.annotations
-                  .filter((a) => a.anchor === 'anchored')
-                  .map((a) => annotationView(a.annotation, a.now)),
-            unanchored: redact
-              ? []
-              : detail.annotations
-                  .filter((a) => a.anchor === 'unanchored')
-                  .map((a) => annotationView(a.annotation, a.now)),
+            annotations: redact ? [] : detail.annotations.filter((a) => a.anchor === 'anchored').map(annotationView),
+            unanchored: redact ? [] : detail.annotations.filter((a) => a.anchor === 'unanchored').map(annotationView),
             verdicts: redact ? [] : detail.verdicts.map(verdictView),
           }),
         )
@@ -747,13 +749,14 @@ export const checkpointRoutes = (
     )
     .post(
       '/artifacts/:id/annotations',
-      async ({ params, body }) => {
+      async ({ params, body, request }) => {
         const id = idOf('artifact', params.id) ?? idOf('decision', params.id)
         if (!id) return unknownId('artifact', params.id)
         const result = await uses.annotate({
           artifactId: id as string as ArtifactId,
           revision: body.revision ?? null,
           author: body.author,
+          his: callerOf(request) === 'console',
           raw: {
             quote: body.quote,
             path: body.path,
@@ -788,12 +791,13 @@ export const checkpointRoutes = (
     )
     .patch(
       '/artifacts/:id/annotations/:annotationId',
-      async ({ params, body }) => {
+      async ({ params, body, request }) => {
         const id = idOf('artifact', params.id) ?? idOf('decision', params.id)
         if (!id) return unknownId('artifact', params.id)
         const result = await uses.editAnnotation({
           artifactId: id as string as ArtifactId,
           annotationId: params.annotationId,
+          his: callerOf(request) === 'console',
           raw: body,
         })
         if (!result.ok) return failed(result.error)
@@ -893,6 +897,7 @@ export const checkpointRoutes = (
           note: body.note ?? null,
           revision: body.revision ?? null,
           by: delegateActorOf(request),
+          his: callerOf(request) === 'console',
         })
         if (!result.ok) return failed(result.error)
         const { artifact, revisions, issue, verdict } = result.value

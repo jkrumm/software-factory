@@ -95,6 +95,7 @@ export function reviewItems(detail: ArtifactDetail, pending: readonly Delivery[]
       disposition: null,
       now: null,
       was: null,
+      state: null,
       anchored: true,
       delivery: live(d) ? d : null,
     })

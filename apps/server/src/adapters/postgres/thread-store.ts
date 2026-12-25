@@ -244,7 +244,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async settled(thread, limit) {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.thread_messages
-        WHERE thread = ${thread} AND NOT (kind IN ('message', 'marks') AND answered_at IS NULL)
+        WHERE thread = ${thread} AND NOT (kind IN ('message', 'marks', 'comment') AND answered_at IS NULL)
         ORDER BY n DESC LIMIT ${limit}`
       return rows.map(messageOf).reverse()
     },
@@ -263,10 +263,10 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.map((raw) => HeldRow.parse(raw))
     },
 
-    async open({ madeId, product, products, at }) {
+    async open({ madeId, product, products, at, title }) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.threads (made_id, product, products, made_at)
-        VALUES (${madeId}, ${product}, ${tx.array(products, 'TEXT')}, ${at})
+        INSERT INTO factory.threads (made_id, product, products, made_at, title)
+        VALUES (${madeId}, ${product}, ${tx.array(products, 'TEXT')}, ${at}, ${title ?? null})
         ON CONFLICT (made_id) DO NOTHING
         RETURNING thread`
       return rows[0] === undefined ? null : ThreadRow.pick({ thread: true }).parse(rows[0]).thread
@@ -290,6 +290,30 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async threads() {
       const rows: unknown[] = await tx`${select()} ORDER BY t.ended_at IS NOT NULL, t.thread DESC`
       return rows.map(threadOf)
+    },
+
+    async writerOf(artifact) {
+      const rows: unknown[] = await tx`
+        SELECT thread FROM factory.thread_acts WHERE target = ${artifact} AND act = 'artifact.new' ORDER BY at, id LIMIT 1`
+      return rows[0] === undefined ? null : ThreadRow.pick({ thread: true }).parse(rows[0]).thread
+    },
+
+    async holderOf(plan) {
+      const rows: unknown[] = await tx`
+        SELECT thread FROM factory.thread_plans WHERE project || '/' || plan = ${plan} AND until IS NULL`
+      return rows[0] === undefined ? null : ThreadRow.pick({ thread: true }).parse(rows[0]).thread
+    },
+
+    async family(id) {
+      const rows: unknown[] = await tx`
+        SELECT * FROM factory.thread_messages WHERE id = ${id} OR starts_with(id, ${`${id}:`}) ORDER BY n`
+      return rows.map(messageOf)
+    },
+
+    async retext(n, text, author) {
+      await tx`
+        UPDATE factory.thread_messages SET text = ${text}, author = ${author}
+        WHERE n = ${n} AND taken_at IS NULL AND answered_at IS NULL`
     },
 
     async lock(thread) {
@@ -345,14 +369,14 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async unanswered(thread) {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.thread_messages
-        WHERE thread = ${thread} AND kind IN ('message', 'marks') AND answered_at IS NULL ORDER BY n`
+        WHERE thread = ${thread} AND kind IN ('message', 'marks', 'comment') AND answered_at IS NULL ORDER BY n`
       return rows.map(messageOf)
     },
 
     async openAt(thread, at) {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.thread_messages
-        WHERE thread = ${thread} AND kind IN ('message', 'marks') AND taken_at <= ${at}
+        WHERE thread = ${thread} AND kind IN ('message', 'marks', 'comment') AND taken_at <= ${at}
           AND (answered_at IS NULL OR answered_at > ${at}) ORDER BY n`
       return rows.map(messageOf)
     },
@@ -390,7 +414,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         LEFT JOIN LATERAL (
           SELECT jsonb_agg(jsonb_build_object('n', m.n, 'typedAt', m.typed_at, 'takenAt', m.taken_at) ORDER BY m.n) AS open
           FROM factory.thread_messages m
-          WHERE m.thread = t.thread AND m.kind IN ('message', 'marks') AND m.answered_at IS NULL
+          WHERE m.thread = t.thread AND m.kind IN ('message', 'marks', 'comment') AND m.answered_at IS NULL
         ) o ON true
         WHERE t.ended_at IS NULL AND (s.id IS NOT NULL OR o.open IS NOT NULL)
         ORDER BY t.thread`

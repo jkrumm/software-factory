@@ -1,0 +1,109 @@
+import { THREAD_TEXT_MAX } from '@software-factory/contract'
+import type { CommentState } from '@software-factory/contract'
+import type { ArtifactId } from '../domains/checkpoints/artifact.ts'
+import type { ThreadMessage, ThreadStore } from '../domains/threads/thread.ts'
+import { storeAnswer } from './threads.ts'
+
+/**
+ * A comment of his on a document as a message to the agent of a chat (`threads().documents` picks the chat): what it says,
+ * and what an edit, a delete and the agent's reply do to it. A comment sent to no chat has no message, and every function
+ * here then does nothing.
+ */
+
+/** How much of the quoted passage goes with a comment; the artifact holds it whole. */
+const QUOTE_MAX = 2000
+
+export const commentId = (annotation: string): string => `annotation:${annotation}`
+export const verdictMessageId = (artifact: string, revision: number): string => `verdict:${artifact}:${revision}`
+
+const CHANGED = 'He changed his comment:'
+const PAGE = '--- from the page, not his words ---'
+
+const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
+
+/** His words, then what the page says about them; only his words are cut when both do not fit. */
+export function pageText(words: string, page: readonly string[]): string {
+  const block = [PAGE, ...page].join('\n')
+  return `${cut(words, THREAD_TEXT_MAX - block.length - 2)}\n\n${block}`.toWellFormed()
+}
+
+export interface CommentedPage {
+  artifact: ArtifactId
+  title: string
+  revision: number
+  annotation: string
+  quote: string
+  path: string | null
+}
+
+export const commentText = (words: string, on: CommentedPage): string =>
+  pageText(words, [
+    `document: ${on.title}`,
+    `artifact: ${on.artifact}, revision ${on.revision}`,
+    ...(on.path ? [`path: ${on.path}`] : []),
+    ...(on.quote ? [`quoted: ${cut(on.quote, QUOTE_MAX)}`] : []),
+    `answer with: factory artifact annotation-reply ${on.artifact} ${on.annotation} --disposition applied|deferred|declined --note "..."`,
+  ])
+
+const untaken = (m: ThreadMessage): boolean => m.takenAt === null && m.answeredAt === null
+
+/** The comment changed. Not taken yet: its message changes with it. Taken: a second message says so. True: one was added. */
+export async function changeComment(
+  store: ThreadStore,
+  on: CommentedPage,
+  input: { words: string; his: boolean; at: Date },
+): Promise<boolean> {
+  const last = (await store.family(commentId(on.annotation))).at(-1)
+  if (!last) return false
+  await store.lock(last.thread)
+  const now = (await store.get(last.n)) ?? last
+  const followUp = now.id !== commentId(on.annotation)
+  if (untaken(now)) {
+    const words = followUp ? `${CHANGED}\n${input.words}` : input.words
+    await store.retext(now.n, commentText(words, on), now.author === 'owner' && input.his ? 'owner' : 'host')
+    return false
+  }
+  const added = await store.add({
+    id: `${commentId(on.annotation)}:${input.at.getTime()}`,
+    thread: now.thread,
+    plan: now.plan,
+    author: input.his ? 'owner' : 'host',
+    kind: 'comment',
+    to: now.n,
+    text: commentText(`${CHANGED}\n${input.words}`, on),
+    at: input.at,
+  })
+  return added !== null
+}
+
+/** The comment is gone: what still waits for an answer is closed as withdrawn, and nobody is woken for it. */
+export async function withdrawComment(store: ThreadStore, annotation: string, at: Date): Promise<void> {
+  for (const message of await store.family(commentId(annotation))) {
+    if (message.answeredAt) continue
+    await store.lock(message.thread)
+    await store.retext(message.n, pageText('(he withdrew this comment)', []), message.author)
+    await store.answered(message.n, at)
+  }
+}
+
+/** The agent's reply closes what the comment asked; its note is the chat's one line. */
+export async function replyToComment(
+  store: ThreadStore,
+  annotation: string,
+  input: { note: string; at: Date },
+): Promise<void> {
+  const open = (await store.family(commentId(annotation))).filter((message) => !message.answeredAt)
+  const last = open.pop()
+  if (!last) return
+  await store.lock(last.thread)
+  await storeAnswer(store, last, { text: cut(input.note, THREAD_TEXT_MAX).toWellFormed(), at: input.at })
+  for (const earlier of open) await store.answered(earlier.n, input.at)
+}
+
+/** Where a comment stands, from its latest message's times. */
+export async function commentState(store: ThreadStore, annotation: string): Promise<CommentState | null> {
+  const last = (await store.family(commentId(annotation))).at(-1)
+  if (!last) return null
+  if (last.answeredAt) return 'answered'
+  return last.takenAt ? 'reading' : 'sent'
+}
