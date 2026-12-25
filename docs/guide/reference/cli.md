@@ -313,6 +313,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory read team` | each team member: state, last line and end state, shifts and wakes today against the cap, the share of shifts of 7 days that ended nothing, its open and overdue referrals, its acts of 24 hours that someone else undid, and the figure of its charter; the read token gets none of the members' words |
 | `factory read test-failures` | one repo's red or flaky `factory slot run` steps of the last hours (1 to 336, default 24), newest first: step, exit code, branch, commit, dirty, when, and the failed and flaky tests each recorded (suite, name, file); the newest runs are listed, and counts by step and by host cover them all |
 | `factory read throughput` | where the host memory and CPU went over the last hours (1 to 336, default 24): footprint, peak and CPU by process class, by repo and by tenant, the host signals (pressure, load, idle CPU, compressor, swap) and the notable processes |
+| `factory read yours` | what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; intake is only its number |
 
 ## retro
 

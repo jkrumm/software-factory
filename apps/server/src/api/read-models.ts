@@ -66,6 +66,7 @@ import {
   THRESHOLDS,
   NeedsModel,
   NeedsQuery,
+  YoursModel,
   ChainModel,
   ProjectDigestsModel,
   ProjectHygieneModel,
@@ -131,6 +132,7 @@ import { readJudgments } from '../read/judgments.ts'
 import { loopReads } from '../read/loops.ts'
 import { needsModel, needsOfProduct, readNeeds } from '../read/needs.ts'
 import type { SeatTable } from '../read/seats.ts'
+import { type BlobStore, readYours } from '../read/yours.ts'
 import { readSince, storedSince } from '../read/since.ts'
 import { readTestFailures } from '../read/test-failures.ts'
 import { stoppingSql } from '../read/bounded.ts'
@@ -216,6 +218,8 @@ export interface ReadModelDeps {
   longWaitMs?: number
   /** the settings written with an end, which Needs you lists while they hold */
   timed?: readonly TimedSetting[]
+  /** the artifact contents `read yours` counts words in; absent, a review has no time */
+  blobs?: BlobStore
 }
 
 /** `QueueReason` of the contract from the capacity use case's entries (`main.ts` binds it). */
@@ -342,6 +346,16 @@ export const readModelRoutes = (
       roadmap: { plans: deps.roadmapPlans ?? (async () => []), groups, productsFile },
     })
     return NeedsModel.parse(needsModel(needs, { redact: key.startsWith('redact') }))
+  }, polled)
+  const yoursRun = sharedRun(async (_key: string) => {
+    if (!deps) return null
+    const needs = await readNeeds(deps.sql, now(), {
+      longWaitMs: deps.longWaitMs,
+      seatTable: deps.seatTable,
+      epoch: deps.epoch,
+      productsFile: await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
+    })
+    return YoursModel.parse(await readYours(deps.sql, needs, deps.blobs))
   }, polled)
   const flowRun = sharedRun(async (key: string) => {
     if (!deps) return null
@@ -500,6 +514,21 @@ export const readModelRoutes = (
     return { now: now(), queue, productsFile, seatTable: deps?.seatTable }
   }
   return new Elysia({ prefix: '/v1' })
+    .get(
+      '/yours',
+      async ({ request }) => {
+        const model = await yoursRun(`yours|${pollMode(request)}`)
+        return model ? Response.json(model) : unavailable
+      },
+      {
+        response: { 200: YoursModel, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.yours',
+          summary:
+            'what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; intake is only its number',
+        },
+      },
+    )
     .get(
       '/needs',
       async ({ query, request }) => {

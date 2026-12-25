@@ -210,6 +210,7 @@ import {
   UnlinkBody,
   VerdictBody,
   WithdrawBody,
+  YoursModel,
 } from '@software-factory/contract'
 import type { Operation } from '../operation.ts'
 
@@ -4616,5 +4617,21 @@ export const OPERATIONS: readonly Operation[] = [
       500: ErrorBody,
       503: ErrorBody,
     },
+  },
+  {
+    operationId: 'read.yours',
+    command: ['read', 'yours'],
+    method: 'GET',
+    path: '/v1/yours',
+    summary:
+      'what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; intake is only its number',
+    pathParams: [],
+    queryParams: [],
+    body: false,
+    queryFlags: [],
+    bodyFields: [],
+    args: [],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
+    responses: { 200: YoursModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
 ]

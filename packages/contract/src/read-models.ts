@@ -216,6 +216,66 @@ export const NeedsModel = z
   .meta({ id: 'NeedsModel' })
 export type NeedsModel = z.infer<typeof NeedsModel>
 
+// -- yours ---------------------------------------------------------------------------------------------------------------
+
+/** Where he does a matter: in the Console or a web page (`here`), at the MacBook, or with a device in hand. */
+export const YOURS_GROUPS = ['here', 'macbook', 'hands'] as const
+export type YoursGroup = (typeof YOURS_GROUPS)[number]
+
+/** One thing of his: an item of `YOURS_KINDS`, or several open Errands with the same need and thing. */
+export const Matter = z
+  .strictObject({
+    /** the id of its oldest item; `ids` lists every one */
+    id: z.string(),
+    ids: z.array(z.string()).min(1),
+    kind: z.enum(YOURS_KINDS),
+    /** what to do, verb first */
+    act: z.string(),
+    product: z.string().nullable(),
+    /** null when nobody said: counted in `head.unknown` */
+    minutes: z.number().int().min(0).nullable(),
+    group: z.enum(YOURS_GROUPS),
+    /** where, in words */
+    place: z.string(),
+    whyYou: z.string().nullable(),
+    ifYouLeave: z.string().nullable(),
+    steps: z.array(z.string()),
+    /** how he sees it is done, in words; null when nobody said */
+    doneMeans: z.string().nullable(),
+    /** which command can end it by itself */
+    checks: z.enum(['doneWhen', 'check', 'none']),
+    /** when something happens without him, and what (`atEnd`); both null when nothing does */
+    endsAt: at.nullable(),
+    atEnd: z.string().nullable(),
+    holds: z.strictObject({ issues: z.array(IssueRef), rows: z.number().int().min(0) }),
+  })
+  .meta({ id: 'Matter' })
+export type Matter = z.infer<typeof Matter>
+
+export const YoursModel = z
+  .strictObject({
+    asOf: at,
+    /** the desk loop's last pass, when it is older than 30 minutes and a matter has a check: the list may hold what is done; else null */
+    blindSince: at.nullable(),
+    head: z.strictObject({
+      count: z.number().int().min(0),
+      /** the sum of the known minutes */
+      minutes: z.number().int().min(0),
+      /** matters without a time */
+      unknown: z.number().int().min(0),
+      /** the matter that ends first; null when none has an end */
+      next: z.strictObject({ id: z.string(), act: z.string(), endsAt: at }).nullable(),
+      /** the one sentence every screen prints: none counts for itself */
+      sentence: z.string(),
+    }),
+    /** by group (`YOURS_GROUPS`); within one, what ends first, then what holds most, then the oldest */
+    matters: z.array(Matter),
+    /** what waits in intake, not part of the list (`read needs` has it) */
+    intake: z.number().int().min(0),
+  })
+  .meta({ id: 'YoursModel' })
+export type YoursModel = z.infer<typeof YoursModel>
+
 // -- flow ----------------------------------------------------------------------------------------------------------------
 
 /** One entry of `schema` per open state, keyed by `OPEN_ISSUE_STATES`: a new state is a new key everywhere it is counted. */

@@ -1,3 +1,4 @@
+import { differentCommands, normalizeCommand } from '../../kernel/same-command.ts'
 import { createHash } from 'node:crypto'
 
 /**
@@ -36,13 +37,6 @@ export function stepUrlsOf(detail: string | null): string[] {
   }
   return [...urls]
 }
-
-/** A command with its whitespace collapsed and no trailing `;` or `&`: what a person would call the same command. */
-export const normalizeCommand = (command: string): string =>
-  command
-    .trim()
-    .replace(/\s+/g, ' ')
-    .replace(/[\s;&]+$/, '')
 
 /** An ask in a word list: lowercase, no punctuation, one space between words. */
 export const normalizeAsk = (summary: string): string =>
@@ -168,10 +162,6 @@ export const differentThings = (a: string | null, b: string | null): boolean => 
 export const thingNamesOneStep = (thing: string | null): boolean =>
   thing !== null && ONE_STEP_KINDS.includes(thing.split(':')[0] ?? '')
 
-/** Two different commands are never one Errand: his hands would run only the first. */
-export const differentCommands = (a: string | null, b: string | null): boolean =>
-  a !== null && b !== null && normalizeCommand(a) !== normalizeCommand(b)
-
 /**
  * Whether two Errands are the same need though no command, check, need key or ask is equal: they are not two different
  * commands, were not given two different needs, and share at least SHARED_ANCHORS references. By words and fields only.
@@ -223,3 +213,5 @@ export function matchKeyOf(input: {
   const ask = normalizeAsk(input.summary)
   return ask === '' ? null : `ask:${input.repo}:${digest(ask)}`
 }
+
+export { differentCommands, normalizeCommand }

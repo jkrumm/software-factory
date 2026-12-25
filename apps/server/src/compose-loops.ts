@@ -627,8 +627,8 @@ export function composeLoops(ctx: LoopContext) {
         if (!passes.ok) throw new Error(`${passes.error.kind}: ${passes.error.detail}`)
         return passes.value
       },
-      record: async (name, at) => {
-        const recorded = await uow.run(async ({ loops }) => ok(await loops.recordPass(name, at)))
+      record: async (name, at, worked) => {
+        const recorded = await uow.run(async ({ loops }) => ok(await loops.recordPass(name, at, worked)))
         if (!recorded.ok) throw new Error(`${recorded.error.kind}: ${recorded.error.detail}`)
       },
     },

@@ -296,6 +296,7 @@ describe('the policy table', () => {
     for (const [method, route] of [
       ['GET', '/v1/errands'],
       ['GET', '/v1/errands/:id'],
+      ['GET', '/v1/yours'],
       ['GET', '/door/routes'],
       ['GET', '/projects'],
       ['GET', '/projects/:name'],

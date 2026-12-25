@@ -184,7 +184,8 @@ interface Begun {
 /** When each loop's pass last ended, kept across restarts (`migrations/1000_loop_passes.sql`). */
 export interface LoopPasses {
   load(): Promise<ReadonlyMap<LoopName, Date>>
-  record(name: LoopName, at: Date): Promise<void>
+  /** `ok`: the pass also worked */
+  record(name: LoopName, at: Date, ok: boolean): Promise<void>
 }
 
 export function createLoopRunner(input: {
@@ -253,11 +254,13 @@ export function createLoopRunner(input: {
       return
     }
     let cut = false
+    let worked = false
     try {
       const result = (await withPassStop(input.draining, () =>
         withPassTime(begun.time, () => tracePass(state.spec.name, () => state.spec.run(asked))),
       )) as Result<string, PortError>
       if (result.ok) {
+        worked = true
         state.lastOkAt = input.clock.now()
         state.lastError = null
         state.lastSummary = result.value
@@ -280,7 +283,7 @@ export function createLoopRunner(input: {
     const at = input.clock.now()
     state.lastPassAt = at
     try {
-      await input.passes?.record(state.spec.name, at)
+      await input.passes?.record(state.spec.name, at, worked)
     } catch (error) {
       log(`loop ${state.spec.name}: pass not recorded: ${error instanceof Error ? error.message : String(error)}`)
       logEvent('error', 'loop.pass_not_recorded', { loop: state.spec.name, ...errorAttrs(error) })

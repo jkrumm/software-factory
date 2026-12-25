@@ -51,7 +51,12 @@ const gateIdOf = (row: number): string => `gate_${row}`
 const STALE_MS = 24 * 3_600_000
 
 /** A need with the scope the redaction needs; the scope never leaves the server. */
-export type ScopedNeed = Omit<NeedItem, 'redacted'> & { work: boolean; productWork: boolean }
+export type ScopedNeed = Omit<NeedItem, 'redacted'> & {
+  work: boolean
+  productWork: boolean
+  /** what ends an Errand by itself, for `read yours`; never sent as part of a need */
+  closing?: { checks: 'doneWhen' | 'check' | 'none'; expiresAt: string | null }
+}
 type ScopedDefaulted = Omit<NeedDefaulted, 'redacted'> & { work: boolean }
 
 type Unseated = Omit<ScopedNeed, 'seat' | 'holds' | 'doThis' | 'plan' | 'product' | 'productWork'>
@@ -103,7 +108,7 @@ export function needsOfProduct(model: NeedsModel, product: string): NeedsModel {
 
 /** The needs as the contract has them; for the read token every work-repo item loses its title and summary. */
 export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): NeedsModel {
-  const items = needs.items.map(({ work, productWork, ...item }): NeedItem => {
+  const items = needs.items.map(({ work, productWork, closing: _closing, ...item }): NeedItem => {
     const hide = options.redact && work
     const hideProduct = options.redact && productWork
     return {
@@ -226,6 +231,9 @@ const ErrandRow = z.object({
   ask_repo: z.string().nullable(),
   ask_plan: z.string().nullable(),
   thing: z.string().nullable(),
+  check_command: z.string().nullable(),
+  done_when: z.string().nullable(),
+  expires_at: z.date().nullable(),
 })
 
 /** What the last attempt at an Errand said, newest first: a run that came back unsuccessful, or a check that overruled a done. */
@@ -403,7 +411,7 @@ async function readYoursRows(sql: SQL): Promise<{
   const errands: unknown[] = await sql`
     SELECT r.id, r.issue_id, i.repo, r.summary, r.detail, r.raised_at, r.screen_note, r.source, r.command, r.host,
       r.run_status, r.run_exit, r.run_at, r.run_attempts, r.run_head, r.check_at, r.check_note, r.screen_wait,
-      r.need, r.card, r.ask_repo, r.ask_plan, r.thing,
+      r.need, r.card, r.ask_repo, r.ask_plan, r.thing, r.check_command, r.done_when, r.expires_at,
       (SELECT count(*)::int FROM factory.errand_joins j WHERE j.errand_id = r.id) AS joined,
       ARRAY(SELECT j.issue_id FROM factory.errand_joins j WHERE j.errand_id = r.id ORDER BY j.joined_at, j.issue_id) AS joined_issues,
       (SELECT f.payload->>'origin' FROM factory.issue_events f WHERE f.issue_id = r.issue_id AND f.kind = 'filed' AND f.version = 1) AS origin
@@ -438,6 +446,8 @@ export async function readNeeds(
     epoch?: Date | null
     /** why each queued Issue stays queued, for the roadmap's rows; absent or null, a drain holds nothing in them */
     queue?: QueueReasons | null
+    /** `config/products.json` as read, for a caller that wants each item's product and no roadmap */
+    productsFile?: unknown
     /** what the roadmap is read from; absent, `next` has no planning line */
     roadmap?: Omit<Parameters<typeof readRoadmap>[1], 'now' | 'queue' | 'chain'>
   } = {},
@@ -630,6 +640,10 @@ export async function readNeeds(
         screenWait: row.screen_wait === null ? null : SCREEN_WAIT_LINES[row.screen_wait],
         need: row.need,
         ...(row.thing === null ? {} : { thing: row.thing }),
+        closing: {
+          checks: row.done_when !== null ? 'doneWhen' : row.check_command !== null ? 'check' : 'none',
+          expiresAt: row.expires_at === null ? null : row.expires_at.toISOString(),
+        },
         card: row.card,
         missing: missingOf(row.card),
         joined: row.joined,
@@ -723,7 +737,7 @@ export async function readNeeds(
       return [row.id, row.no_answer.default ?? null] as const
     }),
   )
-  const attributed = await attribute(sql, unseated, named, options.roadmap?.productsFile, open)
+  const attributed = await attribute(sql, unseated, named, options.productsFile ?? options.roadmap?.productsFile, open)
   const items = attributed.map((item): ScopedNeed => ({
     ...item,
     doThis: doThisOf({

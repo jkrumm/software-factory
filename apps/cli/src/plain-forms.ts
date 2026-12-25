@@ -12,6 +12,7 @@ import {
   SEEN_BY,
   threadTakeText,
   UPKEEP_CLASSES,
+  YOURS_GROUPS,
 } from '@software-factory/contract'
 import type {
   LimitsView,
@@ -25,6 +26,7 @@ import type {
   FlowModel,
   FollowUpsModel,
   NeedsModel,
+  YoursModel,
   PlanContext,
   PlanContextRoot,
   PlanRowView,
@@ -1012,6 +1014,32 @@ export function needsPlain(data: unknown): string {
     lines.push(['set', set.id, set.issue ?? '-', set.repo ?? '-', cut(set.title, 90)].join('\t'))
   }
   lines.push('more:\tsummary, command, Judge, seat and holds of each item: --format json')
+  return lines.join('\n')
+}
+
+/** `read yours --format plain`: the sentence, the count per group, then one line per matter. */
+export function yoursPlain(data: unknown): string {
+  const yours = data as YoursModel
+  const { head, matters } = yours
+  const time = (at: string) => `${at.slice(0, 16).replace('T', ' ')}Z`
+  const groups = YOURS_GROUPS.map((group) => `${group} ${matters.filter((m) => m.group === group).length}`)
+  const lines = [head.sentence, `groups\t${groups.join(', ')}\tintake ${yours.intake}`]
+  if (yours.blindSince) lines.push(`blind\tno check since ${time(yours.blindSince)}`)
+  if (head.next) lines.push(`next\t${head.next.id}\t${time(head.next.endsAt)}\t${cut(head.next.act, 90)}`)
+  for (const matter of matters) {
+    lines.push(
+      [
+        matter.group,
+        matter.ids.join(' '),
+        matter.kind,
+        matter.minutes === null ? '-' : `${matter.minutes} min`,
+        matter.product ?? 'no product',
+        matter.endsAt ? time(matter.endsAt) : '-',
+        cut(matter.act, 90),
+      ].join('\t'),
+    )
+  }
+  lines.push('more:\tplace, why, steps, checks and holds of each matter: --format json')
   return lines.join('\n')
 }
 

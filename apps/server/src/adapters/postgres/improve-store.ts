@@ -345,10 +345,12 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       )
     },
 
-    async recordPass(name, at) {
+    async recordPass(name, at, worked) {
       await tx`
-        INSERT INTO factory.loop_passes (loop, last_pass_at) VALUES (${name}, ${at})
-        ON CONFLICT (loop) DO UPDATE SET last_pass_at = GREATEST(factory.loop_passes.last_pass_at, EXCLUDED.last_pass_at)`
+        INSERT INTO factory.loop_passes (loop, last_pass_at, last_ok_at) VALUES (${name}, ${at}, ${worked ? at : null})
+        ON CONFLICT (loop) DO UPDATE SET last_pass_at = GREATEST(factory.loop_passes.last_pass_at, EXCLUDED.last_pass_at),
+          -- GREATEST passes over a null: a failed pass leaves the last ok time
+          last_ok_at = GREATEST(factory.loop_passes.last_ok_at, EXCLUDED.last_ok_at)`
     },
 
     async recordFinding(row) {

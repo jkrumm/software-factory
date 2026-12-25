@@ -907,6 +907,7 @@ async function serve(booted: Booted): Promise<void> {
     products: { sql },
     readModels: {
       sql,
+      blobs: fileBlobStore(checkpointSettings.blobDir),
       mergeLine: mergeWindow,
       mergeStandings: mergeWindow,
       dataDir,

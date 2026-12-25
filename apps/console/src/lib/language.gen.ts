@@ -137,7 +137,7 @@ export const LANGUAGE = {
   loop: 'A named recurring job with a trigger, a budget and one way to act. Its judgment is an agw workflow with its own prompt, tools and skills',
   mark: "The owner's note on a running page, kept in his words with the element it points at, its page and its viewport: its own record (factory.marks), apart from a Report's annotations. It is a draft until he sends it, then sent, answered once a lead gives it a disposition with a note, and closed; an answer turned back makes it sent again. Its crops are two screenshots of its element, as sent and after its fix reached the default branch. A mark on the element of a mark closed in the last 14 days reopens that one. Not a read mark or a visit mark",
   matter:
-    "One thing open with the owner: a Decision, a review, a gate, a question of a document or an Errand. Two Errands that ask one thing are joined (factory errand join <id> <into>, the Queue Manager's or the orchestrator's): the first closes as superseded and its Issues wait on the second",
+    "One thing open with the owner: a Decision, a review, a gate, a question of a document or an Errand. In Yours, open Errands with the same need and thing are one matter that lists their ids, unless their commands differ. Two Errands that ask one thing are joined (factory errand join <id> <into>, the Queue Manager's or the orchestrator's): the first closes as superseded and its Issues wait on the second",
   member:
     "One standing role of a team (the Queue Manager, the Basalt maintainer) with its own token and its own actor. Its acts are neither the owner's nor the orchestrator's: owner_acts does not count them, and the friction read shows them apart as the group team_act",
   'memory pressure':
@@ -319,4 +319,6 @@ export const LANGUAGE = {
   'work repo':
     'A repo no project.yaml describes, or whose project.yaml says work: true. The read token never sees its words',
   working: 'State: a lead is running now; shown as In work, Running',
+  yours:
+    'The owner\'s list as one read (factory read yours, GET /v1/yours), made from Needs you: what is his, in matters, by where he does it (here, macbook, hands), with the sentence every screen prints ("Four things, about 8 minutes"). Minutes are the Errand\'s own; a Decision or gate counts 1, a document its words at 220 a minute (a chart view has no time). blindSince says the desk loop last worked more than 30 minutes ago while a matter has a check. Intake is only its number',
 } as const satisfies Record<string, string>

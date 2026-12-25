@@ -49,9 +49,9 @@ test('recordPass keeps the newest time of each loop and never moves it backwards
   const loops = postgresLoopStore(db.sql)
   const at = new Date('2026-11-07T10:00:00Z')
   expect((await loops.passes()).size).toBe(0)
-  await loops.recordPass('fix-causes', at)
-  await loops.recordPass('steward', at)
-  await loops.recordPass('fix-causes', new Date(at.getTime() - 60_000))
+  await loops.recordPass('fix-causes', at, true)
+  await loops.recordPass('steward', at, true)
+  await loops.recordPass('fix-causes', new Date(at.getTime() - 60_000), true)
   expect(await loops.passes()).toEqual(
     new Map([
       ['fix-causes', at],
@@ -59,7 +59,7 @@ test('recordPass keeps the newest time of each loop and never moves it backwards
     ]),
   )
   const later = new Date(at.getTime() + 60_000)
-  await loops.recordPass('fix-causes', later)
+  await loops.recordPass('fix-causes', later, true)
   expect((await loops.passes()).get('fix-causes')).toEqual(later)
   // a loop this release does not have (an older release's name after a rollback) is skipped, the rest still read
   await db.sql`INSERT INTO factory.loop_passes (loop, last_pass_at) VALUES ('settle', ${at})`
