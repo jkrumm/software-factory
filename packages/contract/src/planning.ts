@@ -18,7 +18,6 @@ export const IssueCureAnswer = z
     stored: z.boolean(),
   })
   .meta({ id: 'IssueCureAnswer' })
-export type IssueCureAnswer = z.infer<typeof IssueCureAnswer>
 
 /**
  * The limits of a project's plan: a plan over any is broken. The server enforces them, the CLI states them. `maxBytes` is

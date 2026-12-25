@@ -8,7 +8,7 @@ import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 
 const HOUR_MS = 3_600_000
 /** A limit of this minute that has stood this long wants its cure. */
-export const LIMIT_STOOD_MS = HOUR_MS
+const LIMIT_STOOD_MS = HOUR_MS
 /** Or one that was the limit of this many of the last `JUDGED_HOURS` judged hours. */
 const LIMIT_HOURS_HELD = 2
 export const JUDGED_HOURS = 3
