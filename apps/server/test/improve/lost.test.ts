@@ -110,6 +110,12 @@ describe('lostOf', () => {
     expect(lostOf(open, facts({ runs: [run('10:00:00', '10:10:00', true)] }))).toEqual([])
   })
 
+  test('two windows that only waited for CI are not the same red', () => {
+    const waits = [held('10:00:00', '10:10:00', 'one'), held('10:20:00', '10:30:00', 'two')]
+    const runs = waits.map((window) => ({ ...window, cause: 'ci-wait' }))
+    expect(lostSeconds(lostOf([], facts({ runs }))).same_red).toBeUndefined()
+  })
+
   test('a window that only waited for CI is not the same red', () => {
     const waited = { ...held('10:20:00', '10:30:00', 'fixed'), cause: 'ci-wait' }
     expect(

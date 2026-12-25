@@ -97,9 +97,9 @@ function nextTurn(spans: readonly LostSpan[], at: number): number | null {
   return later.length > 0 ? Math.min(...later) : null
 }
 
-/** The same red: the head of an earlier red, or, for a held window, the name of its cause (a land refuses a red CI as `ci`). */
+/** The same red: the head of an earlier red, or, for a held window, a red CI both times (the one name a land refuses a red CI with is `ci`). */
 const sameRed = (earlier: LostRun, run: LostRun): boolean =>
-  (run.head !== null && run.head === earlier.head) || (run.window && run.cause !== null && run.cause === earlier.cause)
+  (run.head !== null && run.head === earlier.head) || (run.window && run.cause === 'ci' && earlier.cause === 'ci')
 
 function sameRedRanges(runs: readonly LostRun[]): Range[] {
   const reds = runs.filter((r) => r.red).toSorted((a, b) => a.to.getTime() - b.to.getTime())
