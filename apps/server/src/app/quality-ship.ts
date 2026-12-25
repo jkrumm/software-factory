@@ -172,6 +172,10 @@ export function marksOwed(owed: readonly UndisposedMark[], verb: 'ship' | 'close
   return `${verb} refused: ${owed.length} mark(s) of the owner on this Issue have no answer: ${list.join(', ')}; answer each with \`factory mark reply <id> --disposition applied|deferred|declined --note <what is true now>\``
 }
 
+/** The signal source a `filed` event says filed the Issue; null where it names none. */
+const filedSource = (payload: unknown): string | null =>
+  (payload as { filer?: { source?: string } } | undefined)?.filer?.source ?? null
+
 /** `picture`: the name the picture is stored under, where one is. */
 const shipped = (input: Omit<ShipInput, 'picture' | 'seenBy'>, seen?: Seen, picture?: string): AnyIssueEvent => ({
   kind: 'shipped',
@@ -604,8 +608,7 @@ export async function shipIssue(
       upkeep:
         (await quality.onlyUpkeepFindings(input.issueId)) ||
         // a library's own release files its bump with no loop finding: its title and filing source say what it is
-        releaseBumpOf(issue.title, (history[0]?.payload as { filer?: { source?: string } }).filer?.source ?? null) !==
-          null,
+        releaseBumpOf(issue.title, filedSource(history[0]?.payload)) !== null,
     })
   })
   if (!loaded.ok) return loaded
@@ -669,9 +672,7 @@ export async function shipIssue(
         : await judge(deps, issue, input, { afterCiRegression, afterAlert, filedAt })
   // a file write, so before the transaction; one the ship then never names is the clean-up's
   const picture = verdict.accepted && input.picture !== undefined ? await storePicture(deps, input.picture) : null
-  const seen = verdict.accepted
-    ? seenOfShip(input, { upkeep, deploys: verdict.commits.deploys })
-    : undefined
+  const seen = verdict.accepted ? seenOfShip(input, { upkeep, deploys: verdict.commits.deploys }) : undefined
   const event = shipped(input, seen, picture?.name)
   return deps.uow.run<ShipAnswer, IssueWriteError>(async ({ work, quality, planning }) => {
     const at = deps.clock.now()
