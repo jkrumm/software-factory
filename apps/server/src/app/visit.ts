@@ -1,4 +1,5 @@
 import { cameBack } from '../domains/errands/desk.ts'
+import { LONG_AWAY_MS } from '../domains/team/queue-manager-wakes.ts'
 import { FIRST_WINDOW_MS, VISIT_GAP_MS } from '../kernel/visit.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
@@ -21,12 +22,13 @@ export interface VisitStore {
  * The owner marks a visit at `now` (`POST /v1/since/visit`; no read calls this): the first visit looks back 24 hours; a mark
  * more than 30 minutes after the last one starts a new visit, whose band begins where the last one was seen; any other
  * mark only moves `seenAt`. A mark two hours or more after the last one also marks that he is back (`returnedAt`), which
- * makes the desk pass due. Answers where the band begins, and whether this mark was his return: the caller starts the desk pass at once.
+ * makes the desk pass due. Answers where the band begins, whether this mark was his return (the caller starts the desk pass at
+ * once) and whether he was away `LONG_AWAY_MS` or more (the caller wakes the Queue Manager).
  */
 export async function registerVisit(
   uow: UnitOfWork<{ visits: VisitStore }>,
   now: Date,
-): Promise<Result<{ since: Date; returned: boolean }, PortError>> {
+): Promise<Result<{ since: Date; returned: boolean; longAway: boolean }, PortError>> {
   return uow.run(async ({ visits }) => {
     const marker = await visits.marker()
     const sinceAt = !marker
@@ -37,6 +39,7 @@ export async function registerVisit(
     const returned = cameBack(marker?.seenAt ?? null, now)
     const returnedAt = returned ? now : (marker?.returnedAt ?? null)
     await visits.save({ seenAt: now, sinceAt, returnedAt })
-    return ok({ since: sinceAt, returned })
+    const longAway = marker !== null && now.getTime() - marker.seenAt.getTime() >= LONG_AWAY_MS
+    return ok({ since: sinceAt, returned, longAway })
   })
 }

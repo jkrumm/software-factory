@@ -22,6 +22,7 @@ import {
   ErrandRequestBody,
   ErrandRequestReply,
   ErrandTurnBackBody,
+  ErrandJoinBody,
   ErrorBody,
   ISSUE_ID_META,
   PageList,
@@ -909,6 +910,35 @@ export const checkpointRoutes = (
           operationId: 'errand.done',
           summary:
             "the owner did it, found it not needed, or answers it with `note` (`outcome`); the orchestrator may close one its operator confirmed, with `confirmedBy` (recorded as the orchestrator's), or relay the owner's answer; a lead closes an Errand its own Issue raised or joined, as `not_needed` and with a note (recorded as the lead's): the lead hears it as its next turn",
+        },
+      },
+    )
+    .post(
+      '/errands/:id/join',
+      async ({ params, body, request }) => {
+        const id = idOf('errand', params.id)
+        if (!id) return unknownId('Errand', params.id)
+        const into = idOf('errand', body.into)
+        if (!into) return unknownId('Errand', body.into)
+        const result = await uses.joinErrands({ errandId: id, into, by: collabActorOf(request) })
+        if (!result.ok) return failed(result.error)
+        return Response.json(
+          ErrandReply.parse({
+            result: result.value.result,
+            errand: errandView(result.value.errand),
+            issue: result.value.issue,
+          }),
+        )
+      },
+      {
+        params: Id,
+        body: ErrandJoinBody,
+        response: RESPONSES(ErrandReply, 400, 404, 409, 422, 503),
+        detail: {
+          operationId: 'errand.join',
+          summary:
+            'two open Errands ask one thing: close this one as superseded and let its Issue, and all that joined it, wait on the other (refused where the other has another command)',
+          'x-cli': { args: ['into'] },
         },
       },
     )

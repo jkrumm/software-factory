@@ -175,6 +175,8 @@ export interface ReadModelDeps {
   visits?: UnitOfWork<{ visits: VisitStore }>
   /** the owner's visit mark began a new visit after two hours or more away: the desk pass starts at once (never awaited, never throws) */
   onReturn?: () => void
+  /** he is back after four hours or more: the Queue Manager looks at what is open */
+  onLongReturn?: () => void
   /** the duration of a repo's finished CI runs; absent, `GET /v1/retro` has check figures only */
   ciTimes?: CiTimes
   /** shifts a team member may begin in a day (`config/team.json`); absent, `GET /v1/team` says no cap */
@@ -618,7 +620,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.packet',
           summary:
-            "a team member's packet for one shift: a Markdown text of capped sections (queue-manager: thirteen, 7,400 tokens; basalt-maintainer: nine, 6,000) built in code from the factory's reads; a work repo contributes counts and no words",
+            "a team member's packet for one shift: a Markdown text of capped sections (queue-manager: thirteen, 8,300 tokens; basalt-maintainer: nine, 6,000) built in code from the factory's reads; a work repo contributes counts and no words",
         },
       },
     )
@@ -919,6 +921,7 @@ export const readModelRoutes = (
         }
         // his return is an event: the desk pass starts now, not at the loop's next tick
         if (visit.value.returned) deps.onReturn?.()
+        if (visit.value.longAway) deps.onLongReturn?.()
         // the tap on the letter's link: the first open of a day stands, an unknown day changes nothing
         if (body?.letter) await postgresLetterStore(deps.sql).opened(body.letter, at)
         const band = await readSince(deps.sql, { now: at, since: visit.value.since, redact: false })

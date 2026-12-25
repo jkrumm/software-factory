@@ -67,13 +67,15 @@ test.each(MEMBERS)('%s is refused the events that harm when agents race, with th
   expect(verdict).toMatchObject({ result: 'refused', detail: `verdict_given is not the ${member}'s to send` })
 })
 
-test('a member sends only filing, notes, amends, seats, a cancel, an Errand turned back and one closed on evidence', () => {
+test('a member sends only filing, notes, amends, seats, a cancel, and an Errand turned back, joined or closed on evidence', () => {
   for (const member of MEMBERS) {
     const sends = (Object.keys(SENDERS) as EventKind[]).filter((kind) => SENDERS[kind].includes(member))
     expect(sends.toSorted()).toEqual([
       'amended',
       'cancelled',
       'errand_done',
+      // only as the move off the Errand the Issue waits for (`domains/work/table.ts`)
+      'errand_raised',
       'errand_turned_back',
       'filed',
       'noted',

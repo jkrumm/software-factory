@@ -141,6 +141,32 @@ function recordWakes(events: readonly TeamEvent[], now: Date): WakeCandidate[] {
   })
 }
 
+const MATTERS_PREFIX = 'matters:'
+/** The morning look begins at 06:30 host time and is still taken until 09:00, so a restart or a late matter gets it. */
+const MORNING_FROM_MINUTE = 6 * 60 + 30
+const MORNING_TO_MINUTE = 9 * 60
+/** Back after this long, he is met with a second look. */
+export const LONG_AWAY_MS = 4 * 3_600_000
+
+export const isMorningLook = (now: Date): boolean => {
+  const minute = now.getHours() * 60 + now.getMinutes()
+  return minute >= MORNING_FROM_MINUTE && minute < MORNING_TO_MINUTE
+}
+
+/**
+ * The two looks at what is open with him, one a morning and one at his first long return of a day (the keys hold each to
+ * one); none when nothing is open.
+ */
+export function mattersWakes(input: { now: Date; open: number; back: boolean }): WakeCandidate[] {
+  if (input.open === 0) return []
+  const day = `${MATTERS_PREFIX}${localDay(input.now)}`
+  return [
+    input.back
+      ? { wake: `${day}:back`, reason: `the owner is back after four hours or more; ${input.open} matters open` }
+      : { wake: day, reason: `the morning look: ${input.open} matters open` },
+  ]
+}
+
 /** What wakes at once, read on every pass. */
 export function eventWakes(input: {
   events: readonly TeamEvent[]

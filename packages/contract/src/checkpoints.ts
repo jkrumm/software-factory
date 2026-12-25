@@ -796,6 +796,9 @@ export const ErrandDoneBody = z
   })
   .meta({ id: 'ErrandDoneBody' })
 
+/** `errand join <id> <into>`: the open Errand the first is the same matter as. */
+export const ErrandJoinBody = z.object({ into: z.string().trim().min(1).max(100) }).meta({ id: 'ErrandJoinBody' })
+
 /** The owner's or the orchestrator's "turned back": the Errand is not done, and the lead hears the note. */
 export const ErrandTurnBackBody = z
   .object({ note: z.string().trim().min(1).max(2000) })

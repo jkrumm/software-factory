@@ -1564,7 +1564,7 @@ async function similarNeed(
 const OPEN_SHOWN = 5
 
 /** The open Errands the joiner may read (the visibility of `openMatching`), newest first. */
-async function openFor(
+export async function openFor(
   errands: Pick<ErrandStore, 'similarNeeds'>,
   joinerRepo: string | null,
   now: Date,

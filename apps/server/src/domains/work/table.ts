@@ -275,11 +275,15 @@ const submit = byLead((ctx: Ctx<'submitted'>): Cell => ({
   wait: { reason: 'review', holds: ctx.event.payload.artifact },
   effects: [],
 }))
-const raiseErrand = byLead((ctx: Ctx<'errand_raised'>): Cell => ({
-  to: 'waiting',
-  wait: { reason: 'errand', holds: ctx.event.payload.errand },
-  effects: [],
-}))
+const raiseErrand = byLead((ctx: Ctx<'errand_raised'>): Cell => {
+  const { actor, payload } = ctx.event
+  // anyone else only joins two Errands: the Issue moves off the one it waits for, and nothing is raised
+  const { wait } = ctx.issue
+  if (actor !== 'lead' && actor !== 'steward' && !(wait?.reason === 'errand' && wait.holds.id === payload.from)) {
+    return refuse(`only a join moves an Errand wait: ${show(ctx.issue)} says what it waits for`)
+  }
+  return { to: 'waiting', wait: { reason: 'errand', holds: payload.errand }, effects: [] }
+})
 
 const defer = byLead((ctx: Ctx<'deferred'>): Cell => {
   const { payload } = ctx.event

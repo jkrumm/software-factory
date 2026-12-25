@@ -301,6 +301,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory errand approve errand_0199',
     index: ['owner'],
   },
+  'errand join': {
+    task: 'steer',
+    line: 'join two Errands of one matter: one closes, both wait on one',
+    example: 'factory errand join errand_0199 errand_0201',
+    index: ['owner', 'orchestrator'],
+  },
   'errand turn-back': {
     task: 'steer',
     line: 'turn an Errand back, not done, with a note to the lead',
