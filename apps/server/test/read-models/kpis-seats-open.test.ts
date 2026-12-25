@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { costOfIssues } from '../../src/read/kpis.ts'
+import { issueCosts } from '../../src/read/issue-costs.ts'
 import { costOfIssueAttempts, readOpenGate, readSeatKpis } from '../../src/read/kpis-seats.ts'
 
 /**
@@ -76,11 +76,11 @@ afterAll(async () => {
   await db.stop()
 })
 
-const cost = (issues: readonly string[]) => costOfIssues(sql, issues, 5_000)
+const costs = () => issueCosts(sql, 5_000)
 
 describe('the open seat', () => {
   test('is its own row with dollars per Issue from the gateway rows of its spawn keys; its Issues leave the light row', async () => {
-    const { rows, delivery } = await readSeatKpis(sql, W, { now: NOW, cost })
+    const { rows, delivery } = await readSeatKpis(sql, W, { now: NOW, cost: costs() })
     expect(rows.map((row) => row.seat)).toEqual(['light', 'open-light', 'open-lead', 'open-strong', 'lead', 'filed'])
     // the light rung's row before the ladder (role open) reads as open-light
     const open = rows.find((row) => row.seat === 'open-light')
@@ -99,7 +99,7 @@ describe('the open seat', () => {
       (NULL, 0.5, 'gateway', ${{ session: 'lead-1-1' }}), (NULL, 0.25, 'gateway', ${{ session: 'ses_lead-3-1' }}),
       (NULL, 9, 'gateway', ${{ session: 'lead-99-1' }})`
     try {
-      expect(await cost(['issue_1', 'issue_2', 'issue_3'])).toBeCloseTo(4.75)
+      expect(await costs().ofIssues(['issue_1', 'issue_2', 'issue_3'])).toBeCloseTo(4.75)
       const attempts = await costOfIssueAttempts(sql, ['issue_1', 'issue_2', 'issue_3'])
       expect([...(attempts ?? [])].toSorted()).toEqual([
         ['issue_1', 3],
@@ -112,12 +112,12 @@ describe('the open seat', () => {
   })
 
   test("the gate is open while unmeasured or not shown worse, closed once a measured pass rate is far under light's", async () => {
-    expect(await readOpenGate(sql, { now: NOW, cost })).toBe(true)
+    expect(await readOpenGate(sql, { now: NOW, cost: costs() })).toBe(true)
     await sql`UPDATE factory.quality_watches SET answer = 'regressed' WHERE issue_id IN ('issue_1', 'issue_2', 'issue_3', 'issue_4', 'issue_5')`
-    expect(await readOpenGate(sql, { now: NOW, cost })).toBe(false)
+    expect(await readOpenGate(sql, { now: NOW, cost: costs() })).toBe(false)
     // too few finished first watches on the open seat is no reading
     await sql`DELETE FROM factory.quality_watches WHERE issue_id IN ('issue_6', 'issue_7')`
-    expect(await readOpenGate(sql, { now: NOW, cost })).toBe(true)
+    expect(await readOpenGate(sql, { now: NOW, cost: costs() })).toBe(true)
   })
 
   test.each([
@@ -126,23 +126,23 @@ describe('the open seat', () => {
   ] as const)(
     'the %s rung is read against its own Claude row, and the light rung is not touched',
     async (rung, worse, rest) => {
-      expect(await readOpenGate(sql, { now: NOW, cost, rung })).toBe(true)
+      expect(await readOpenGate(sql, { now: NOW, cost: costs(), rung })).toBe(true)
       await sql`UPDATE factory.quality_watches SET answer = 'regressed' WHERE issue_id IN ${sql([...worse])}`
-      expect(await readOpenGate(sql, { now: NOW, cost, rung })).toBe(false)
+      expect(await readOpenGate(sql, { now: NOW, cost: costs(), rung })).toBe(false)
       // the other rung's gate reads its own figures
-      expect(await readOpenGate(sql, { now: NOW, cost, rung: rung === 'lead' ? 'strong' : 'lead' })).toBe(true)
+      expect(await readOpenGate(sql, { now: NOW, cost: costs(), rung: rung === 'lead' ? 'strong' : 'lead' })).toBe(true)
       // too few finished first watches on the open seat is no reading
       await sql`DELETE FROM factory.quality_watches WHERE issue_id IN ${sql([...rest])}`
-      expect(await readOpenGate(sql, { now: NOW, cost, rung })).toBe(true)
+      expect(await readOpenGate(sql, { now: NOW, cost: costs(), rung })).toBe(true)
     },
   )
 
   test("an Issue the open lead handed up is a failed pass, and a Claude lead's first watch after the move is not the open seat's", async () => {
     const openLead = async () =>
-      (await readSeatKpis(sql, W, { now: NOW, cost })).rows.find((row) => row.seat === 'open-lead')
+      (await readSeatKpis(sql, W, { now: NOW, cost: costs() })).rows.find((row) => row.seat === 'open-lead')
     const before = await openLead()
     // the open rung's own first watches are too few to measure: unmeasured is not worse
-    expect(await readOpenGate(sql, { now: NOW, cost, rung: 'lead' })).toBe(true)
+    expect(await readOpenGate(sql, { now: NOW, cost: costs(), rung: 'lead' })).toBe(true)
     const moved = Array.from({ length: 10 }, (_, i) => 61 + i)
     for (const n of moved) {
       const issue = `issue_${n}`
@@ -159,7 +159,7 @@ describe('the open seat', () => {
     expect(after?.firstWatches).toBe(before?.firstWatches ?? 0)
     expect(after?.movedUp).toBe(10)
     // ten Issues the open lead handed up are ten failed passes, however well the strong lead did after them
-    expect(await readOpenGate(sql, { now: NOW, cost, rung: 'lead' })).toBe(false)
+    expect(await readOpenGate(sql, { now: NOW, cost: costs(), rung: 'lead' })).toBe(false)
     const ids = moved.map((n) => `issue_${n}`)
     await sql`DELETE FROM factory.quality_watches WHERE issue_id IN ${sql(ids)}`
     await sql`DELETE FROM factory.issue_events WHERE issue_id IN ${sql(ids)}`

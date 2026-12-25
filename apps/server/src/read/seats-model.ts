@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import type { SeatsModel } from '@software-factory/contract'
-import { costOfIssues, kpiWindows } from './kpis.ts'
+import { issueCosts } from './issue-costs.ts'
+import { kpiWindows } from './kpis.ts'
 import { readSeatKpis } from './kpis-seats.ts'
 import { readSeatMix } from './seat-mix.ts'
 import { windowOf } from './stats.ts'
@@ -30,8 +31,7 @@ export async function readSeats(
     open: options.open ?? { when: 'always', claudeShort: null },
     seats: await readSeatKpis(sql, w, {
       now: options.now,
-      cost: (issues) => costOfIssues(sql, issues, options.usageTimeoutMs),
-      ...(options.usageTimeoutMs === undefined ? {} : { usageTimeoutMs: options.usageTimeoutMs }),
+      cost: issueCosts(sql, options.usageTimeoutMs),
     }),
     ...(await readSeatMix(sql, { now: options.now, current: w, before: windows.slice(0, -1) })),
   }

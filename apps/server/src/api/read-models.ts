@@ -108,7 +108,8 @@ import { readGithubBudget } from '../read/github-budget.ts'
 import { readHostSamples } from '../read/host.ts'
 import { machineUseReader } from '../read/machine-use.ts'
 import { readMachines, redactMachines, type StepHostReading } from '../read/machines.ts'
-import { costOfIssues, type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
+import { issueCosts } from '../read/issue-costs.ts'
+import { type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
 import { readSeats } from '../read/seats-model.ts'
 import { readRetro } from '../read/retro.ts'
 import { readLetter } from '../read/letter.ts'
@@ -332,9 +333,7 @@ export const readModelRoutes = (
   const findersRun = sharedRun(
     async (_key: string) => {
       if (!deps) return null
-      return FindersModel.parse(
-        await finders(loopReads(deps.sql), now(), { cost: (issues) => costOfIssues(deps.sql, issues) }),
-      )
+      return FindersModel.parse(await finders(loopReads(deps.sql), now(), { cost: issueCosts(deps.sql).ofIssues }))
     },
     { keepMs: FINDERS_FRESH_MS, staleMs: STALE_SERVE_MS },
   )

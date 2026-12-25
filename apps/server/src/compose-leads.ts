@@ -31,7 +31,7 @@ import { typePacer } from './app/type-pace.ts'
 import type { Clock } from './kernel/clock.ts'
 import { freshFor } from './kernel/fresh-for.ts'
 import { reportLine } from './kernel/telemetry.ts'
-import { costOfIssues } from './read/kpis.ts'
+import { issueCosts } from './read/issue-costs.ts'
 import { readOpenGate, readTripwire } from './read/kpis-seats.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import type { IdSource } from './kernel/ids.ts'
@@ -48,9 +48,7 @@ const LINEWATCH_STATUS_URL = 'http://127.0.0.1:7731/api/status'
 
 /** The light seat's gate off one tripwire reading: triage's `small` starts light only while it is met. */
 export function lightReaders(sql: SQL, clock: Clock): Pick<LeadDeps, 'lightGate'> {
-  const tripwire = freshFor(LIGHT_GATE_FRESH_MS, () =>
-    readTripwire(sql, { now: clock.now(), cost: (issues) => costOfIssues(sql, issues) }),
-  )
+  const tripwire = freshFor(LIGHT_GATE_FRESH_MS, () => readTripwire(sql, { now: clock.now(), cost: issueCosts(sql) }))
   return { lightGate: async () => (await tripwire()).met === true }
 }
 
@@ -64,9 +62,7 @@ export function openReaders(sql: SQL, clock: Clock, when: OpenWhen): Pick<LeadDe
   const gates = new Map<(typeof rungs)[number], () => Promise<boolean>>(
     rungs.map((rung) => [
       rung,
-      freshFor(LIGHT_GATE_FRESH_MS, () =>
-        readOpenGate(sql, { now: clock.now(), cost: (issues) => costOfIssues(sql, issues), rung }),
-      ),
+      freshFor(LIGHT_GATE_FRESH_MS, () => readOpenGate(sql, { now: clock.now(), cost: issueCosts(sql), rung })),
     ]),
   )
   return {

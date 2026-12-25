@@ -18,7 +18,8 @@ import { QUEUE_GROUPS, admissionWaits, hoursByKind, isWait, queuedHours } from '
 import { cycleBesideFigures, SHIPPED_OUTCOMES } from './kpis-cycle.ts'
 import { firstWatches, flowFigures, passedWithCiRead, verificationParts } from './kpis-flow.ts'
 import { FOLLOW_MS, followFigures, followGroups, readFollowShips } from './fix-follow.ts'
-import { recordsOfSessions, spawnSessionIds, USAGE_TIMEOUT_MS } from './usage.ts'
+import { sessionsOfIssues } from './issue-costs.ts'
+import { USAGE_TIMEOUT_MS } from './usage.ts'
 
 /** The owner's actions on an Issue that the factory should have settled; the events that count are these kinds. */
 export const TOUCH_EVENTS = ['noted', 'woken', 'cancelled', 'reopened'] as const
@@ -369,63 +370,16 @@ export function pointsCache(): PointsCache {
 
 const sharedPoints = pointsCache()
 
-const Ids = z.array(z.object({ id: z.union([z.string(), z.number(), z.bigint()]) }))
 const Texts = z.array(z.object({ v: z.string() }))
 
-/**
- * The usage sessions of the Issues filed in the window. A session is an Issue's when usage tagged it with the Issue's
- * number, or when it is (or is a subagent of) a Claude session a lead of the Issue reported in its hook events
- * (`claudeSessionId`). Both sides are looked up from lists, never joined row by row: an OR join with a correlated subselect
- * could use no index and ran past 100 s on the shared database.
- */
-async function sessionsOf(tx: SQL, w: Window): Promise<Array<string | number | bigint>> {
+/** The usage sessions of the Issues filed in the window (`sessionsOfIssues`). */
+async function sessionsOf(tx: SQL, w: Window): Promise<string[]> {
   const filed = Texts.parse(
     await tx`
       SELECT DISTINCT issue_id AS v FROM factory.issue_events
       WHERE kind = 'filed' AND result = 'applied' AND at >= ${w.from} AND at < ${w.to}`,
   ).map((r) => r.v)
   return sessionsOfIssues(tx, filed)
-}
-
-/** The spawn ids of these Issues' leads: an OpenCode lead's gateway rows bind to them, not to a Claude session its hooks reported. */
-async function spawnedOf(tx: SQL, filed: readonly string[]): Promise<string[]> {
-  if (filed.length === 0) return []
-  return Texts.parse(
-    await tx`
-      SELECT DISTINCT 'lead-' || substr(issue_id, 7) || '-' || (payload->>'attempt') AS v FROM factory.issue_events
-      WHERE kind = 'lead_started' AND result = 'applied' AND payload->>'attempt' IS NOT NULL
-        AND issue_id = ANY(${tx.array([...filed], 'TEXT')})`,
-  ).flatMap((r) => spawnSessionIds(r.v))
-}
-
-/** The usage sessions of these Issues, by the same two lookups as `sessionsOf`. */
-async function sessionsOfIssues(
-  tx: SQL,
-  filed: readonly string[],
-  spawned?: readonly string[],
-): Promise<Array<string | number | bigint>> {
-  if (filed.length === 0) return []
-  const numbers = filed.map((id) => id.slice('issue_'.length))
-  const claude = Texts.parse(
-    await tx`
-      SELECT DISTINCT payload->>'claudeSessionId' AS v FROM factory.lead_hook_events
-      WHERE issue_id = ANY(${tx.array([...filed], 'TEXT')}) AND payload->>'claudeSessionId' IS NOT NULL`,
-  ).map((r) => r.v)
-  const byNumber = Ids.parse(
-    await tx`SELECT s.id FROM usage.sessions s WHERE s.issue_id = ANY(${tx.array(numbers, 'TEXT')})`,
-  )
-  claude.push(...(spawned ?? (await spawnedOf(tx, filed))))
-  const byClaude =
-    claude.length === 0
-      ? []
-      : Ids.parse(
-          await tx`
-            SELECT s.id FROM usage.sessions s
-            WHERE split_part(s.source_session_id, ':', 1) = ANY(${tx.array(claude, 'TEXT')})`,
-        )
-  const unique = new Map<string, string | number | bigint>()
-  for (const row of [...byNumber, ...byClaude]) unique.set(String(row.id), row.id)
-  return [...unique.values()]
 }
 
 /**
@@ -447,7 +401,7 @@ async function usageOf(
   w: Window,
   options: { now: Date; timeoutMs: number; cache: PointsCache },
 ): Promise<Usage> {
-  let sessions: Array<string | number | bigint>
+  let sessions: string[]
   let cost: number
   let shares: boolean
   try {
@@ -481,7 +435,7 @@ async function usageOf(
     return { cost: null, points: null, reason: 'No usage session is linked to an Issue filed in the window' }
   }
 
-  const key = String(Bun.hash(sessions.map(String).sort().join(',')))
+  const key = String(Bun.hash(sessions.toSorted().join(',')))
   const cached = options.cache.get(key, options.now)
   if (cached !== undefined) return { cost, points: cached, reason: null }
   try {
@@ -495,28 +449,6 @@ async function usageOf(
     return { cost, points, reason: null }
   } catch {
     return { cost, points: null, reason: 'The window points read timed out' }
-  }
-}
-
-/**
- * Dollars the usage schema priced for these Issues' sessions, in one bounded transaction; null when the schema is not
- * there, the role may not read it or the read ran past the timeout (unmeasured, never a zero).
- */
-export async function costOfIssues(sql: SQL, issues: readonly string[], timeoutMs = USAGE_TIMEOUT_MS) {
-  if (issues.length === 0) return 0
-  try {
-    return await boundedRead(sql, timeoutMs, async (tx) => {
-      const [row] =
-        await tx`SELECT to_regclass('usage.sessions') IS NOT NULL AND to_regclass('usage.records_unique') IS NOT NULL AS present`
-      if (!z.object({ present: z.boolean() }).parse(row).present) return null
-      const spawned = await spawnedOf(tx, issues)
-      const ids = await sessionsOfIssues(tx, [...issues], spawned)
-      const [sum] = await tx`
-        SELECT coalesce(sum(r.cost_usd), 0)::float8 AS cost FROM ${recordsOfSessions(tx, ids, spawned)}`
-      return z.object({ cost: z.coerce.number() }).parse(sum).cost
-    })
-  } catch {
-    return null
   }
 }
 

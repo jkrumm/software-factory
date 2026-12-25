@@ -22,13 +22,12 @@ import {
   TRIPWIRE_TARGET_WATCHES,
   tripwireFrom,
 } from '@software-factory/contract'
-import { boundedRead } from './bounded.ts'
 import { followFigures, type FollowShip, readFollowShips } from './fix-follow.ts'
+import { attemptKey, type IssueCosts, issueCosts } from './issue-costs.ts'
 import { percentile, per, windowOf } from './stats.ts'
-import { recordsOfSessions, spawnSessionIds, USAGE_TIMEOUT_MS } from './usage.ts'
+import { USAGE_TIMEOUT_MS } from './usage.ts'
 
 type Seat = (typeof KPI_SEATS)[number]
-type CostOf = ((issues: readonly string[]) => Promise<number | null>) | null
 type Step = 'light' | 'lead'
 
 interface Window {
@@ -237,7 +236,7 @@ function firstPass(facts: readonly Fact[], onSeat: (fact: Fact) => boolean): { r
 async function rowOf(
   { seat, tier, effort, facts }: SeatGroup,
   total: number,
-  cost: CostOf,
+  cost: IssueCosts,
   ships: readonly FollowShip[],
   now: Date,
 ): Promise<SeatKpiRow> {
@@ -245,7 +244,7 @@ async function rowOf(
     facts,
     ruleSeat(seat) ? onLightSeat : seat === 'open-lead' || seat === 'open-strong' ? onOpenSeat(seat) : anySeat,
   )
-  const priced = cost ? await cost(facts.map((fact) => fact.issue_id)) : null
+  const priced = await cost.ofIssues(facts.map((fact) => fact.issue_id))
   return {
     seat,
     tier,
@@ -382,7 +381,7 @@ function deliveryOf(
 async function readDelivery(
   sql: SQL,
   facts: readonly Fact[],
-  options: { cost: CostOf; usageTimeoutMs: number },
+  options: { cost: IssueCosts },
 ): Promise<{ light: SeatDelivery; lead: SeatDelivery; leadMoveUp: SeatDelivery; bound: MoveUpBound | null }> {
   const lightFacts = facts.filter((fact) => fact.seat === 'light')
   const leadFacts = facts.filter((fact) => fact.seat === 'lead')
@@ -392,9 +391,12 @@ async function readDelivery(
     [...lightFacts, ...leadFacts].map((fact) => fact.issue_id),
   )
   const lightIssues = new Set(lightFacts.map((fact) => fact.issue_id))
-  const cost = await costOfAttempts(sql, attempts, options.usageTimeoutMs)
+  const costs = options.cost
+  // all of them at once first: every figure below is then a sum in memory
+  await costs.ofIssues([...lightFacts, ...leadFacts, ...moveUpFacts].map((fact) => fact.issue_id))
+  const cost = await costs.ofAttempts(attempts)
   const dollars = (list: readonly AttemptFact[]): number[] | null =>
-    cost === null ? null : list.map((a) => cost.get(keyOf(a.issue_id, a.attempt)) ?? 0)
+    cost === null ? null : list.map((a) => cost.get(attemptKey(a)) ?? 0)
   const onLight = attempts.filter((a) => a.rule !== null)
   const onLead = attempts.filter((a) => a.rule === null && !a.landing && !lightIssues.has(a.issue_id))
   const followUps = attempts.filter((a) => a.rule === null && !a.landing && lightIssues.has(a.issue_id))
@@ -438,12 +440,11 @@ async function readDelivery(
           share,
           time,
         }
-  const priced = async (list: readonly Fact[]) =>
-    options.cost ? options.cost(list.map((fact) => fact.issue_id)) : null
+  const priced = (list: readonly Fact[]) => costs.ofIssues(list.map((fact) => fact.issue_id))
   // the lead row's move-up seat: its own attempts, the ones that moved up with their cost and their minutes before the move
   const moveUpIssues = moveUpFacts.map((fact) => fact.issue_id)
   const moveUpAttempts = await attemptsOf(sql, moveUpIssues)
-  const moveUpCost = await costOfAttempts(sql, moveUpAttempts, options.usageTimeoutMs)
+  const moveUpCost = await costs.ofAttempts(moveUpAttempts)
   const movedUpAttempts = moveUpAttempts.filter((a) => a.move_up && a.moved_after_ms !== null)
   const strongMoved = new Set(
     (await movesOf(sql, moveUpIssues)).filter((move) => stepOf(move) === 'lead').map((move) => move.issue_id),
@@ -473,7 +474,7 @@ async function readDelivery(
         cost:
           moveUpCost === null
             ? null
-            : movedUpAttempts.reduce((sum, a) => sum + (moveUpCost.get(keyOf(a.issue_id, a.attempt)) ?? 0), 0),
+            : movedUpAttempts.reduce((sum, a) => sum + (moveUpCost.get(attemptKey(a)) ?? 0), 0),
         ms: mean(movedUpAttempts.flatMap((a) => (a.moved_after_ms === null ? [] : [a.moved_after_ms]))),
       },
     }),
@@ -485,10 +486,7 @@ async function readDelivery(
  * The tripwire over its window (`tripwireFrom`: `TRIPWIRE_DAYS`, reaching back until light has `TRIPWIRE_TARGET_WATCHES` finished
  * first watches, at most `TRIPWIRE_MAX_DAYS`): the four figures of each seat, the bound, the gaps and the verdict.
  */
-async function tripwireOf(
-  sql: SQL,
-  options: { now: Date; cost: CostOf; usageTimeoutMs: number },
-): Promise<SeatKpis['tripwire']> {
+async function tripwireOf(sql: SQL, options: { now: Date; cost: IssueCosts }): Promise<SeatKpis['tripwire']> {
   const longest = await factsOf(sql, windowOf(options.now, TRIPWIRE_MAX_DAYS), options.now)
   const from = tripwireFrom({
     now: options.now,
@@ -520,11 +518,8 @@ async function tripwireOf(
  * The tripwire over its window (`TRIPWIRE_DAYS`, longer until light has `TRIPWIRE_TARGET_WATCHES` finished first watches), read for the starts: `met` says whether triage's `small` starts on the
  * light seat now (only a measured pass opens it), `bound.share` is the dollar break-even of a move-up.
  */
-export async function readTripwire(
-  sql: SQL,
-  options: { now: Date; cost: CostOf; usageTimeoutMs?: number },
-): Promise<SeatKpis['tripwire']> {
-  return tripwireOf(sql, { ...options, usageTimeoutMs: options.usageTimeoutMs ?? USAGE_TIMEOUT_MS })
+export async function readTripwire(sql: SQL, options: { now: Date; cost: IssueCosts }): Promise<SeatKpis['tripwire']> {
+  return tripwireOf(sql, options)
 }
 
 /**
@@ -538,10 +533,9 @@ export async function readTripwire(
  */
 export async function readOpenGate(
   sql: SQL,
-  options: { now: Date; cost: CostOf; usageTimeoutMs?: number; rung?: 'light' | 'lead' | 'strong' },
+  options: { now: Date; cost: IssueCosts; rung?: 'light' | 'lead' | 'strong' },
 ): Promise<boolean> {
   const rung = options.rung ?? 'light'
-  const usageTimeoutMs = options.usageTimeoutMs ?? USAGE_TIMEOUT_MS
   const openSeat: Seat = `open-${rung}`
   const longest = await factsOf(sql, windowOf(options.now, TRIPWIRE_MAX_DAYS), options.now)
   const finished = (fact: Fact): boolean =>
@@ -574,7 +568,7 @@ export async function readOpenGate(
       base: deliveryOf(base, { onSeat: anySeat, movedUp: null, priced: null, moved: none }),
     })
   }
-  const { light, bound } = await readDelivery(sql, recent, { cost: options.cost, usageTimeoutMs })
+  const { light, bound } = await readDelivery(sql, recent, { cost: options.cost })
   const open = deliveryOf(
     recent.filter((fact) => fact.seat === openSeat),
     { onSeat: onLightSeat, movedUp: (fact) => fact.moved_up, priced: null, moved: none },
@@ -587,21 +581,17 @@ export async function readOpenGate(
  * and effort), the light seat's four figures beside the lead row's and the move-up seat's, the move-up steps, and the tripwire
  * for triage's `small` (`domains/leads/light.ts`) over the last window above, whatever window the page shows.
  */
-export async function readSeatKpis(
-  sql: SQL,
-  w: Window,
-  options: { now: Date; cost: CostOf; usageTimeoutMs?: number },
-): Promise<SeatKpis> {
-  const usageTimeoutMs = options.usageTimeoutMs ?? USAGE_TIMEOUT_MS
+export async function readSeatKpis(sql: SQL, w: Window, options: { now: Date; cost: IssueCosts }): Promise<SeatKpis> {
   const facts = await factsOf(sql, w, options.now)
   // an Issue of the window ships after the window starts, and may ship after it ends
   const ships = await readFollowShips(sql, { from: w.from, to: options.now })
+  await options.cost.ofIssues(facts.map((fact) => fact.issue_id))
   const rows: SeatKpiRow[] = []
   for (const group of seatGroups(facts)) {
     rows.push(await rowOf(group, facts.length, options.cost, ships, options.now))
   }
   const light = rows.find((row) => row.seat === 'light')
-  const { bound: _bound, ...delivery } = await readDelivery(sql, facts, { cost: options.cost, usageTimeoutMs })
+  const { bound: _bound, ...delivery } = await readDelivery(sql, facts, { cost: options.cost })
   const moves = await movesOf(
     sql,
     facts.map((fact) => fact.issue_id),
@@ -611,97 +601,22 @@ export async function readSeatKpis(
     movedUpShare: light ? per(light.movedUp, light.issues) : null,
     steps: { light: stepFiguresOf(moves, 'light'), lead: stepFiguresOf(moves, 'lead') },
     delivery: { ...delivery, definitions: { ...SEAT_DELIVERY_DEFINITIONS } },
-    tripwire: await tripwireOf(sql, { now: options.now, cost: options.cost, usageTimeoutMs }),
+    tripwire: await tripwireOf(sql, { now: options.now, cost: options.cost }),
   }
 }
 
-const Claude = z.object({ issue_id: z.string(), attempt: z.coerce.number().int(), claude: z.string() })
-const Session = z.object({ id: z.union([z.string(), z.number(), z.bigint()]), claude: z.string() })
-const Spend = z.object({ id: z.coerce.string(), cost: z.coerce.number() })
-
-const keyOf = (issue: string, attempt: number): string => `${issue}#${attempt}`
-
-/**
- * Dollars per attempt, by the Claude sessions its hooks reported (with their subagents, `<session>:<agent>`), priced from
- * the `usage` schema another component owns in this database. A session usage tagged with an Issue's number but no hook
- * ever reported belongs to no attempt and is not counted here. Null (never zero) when the schema cannot be read, the role
- * may not read it or a statement ran past the timeout.
- */
-async function costOfAttempts(
-  sql: SQL,
-  attempts: readonly { issue_id: string; attempt: number }[],
-  timeoutMs: number,
-): Promise<Map<string, number> | null> {
-  if (attempts.length === 0) return new Map()
-  const wanted = new Set(attempts.map((a) => keyOf(a.issue_id, a.attempt)))
-  try {
-    return await boundedRead(sql, timeoutMs, async (tx) => {
-      const [row] =
-        await tx`SELECT to_regclass('usage.sessions') IS NOT NULL AND to_regclass('usage.records_unique') IS NOT NULL AS present`
-      if (!z.object({ present: z.boolean() }).parse(row).present) return null
-      const issues = [...new Set(attempts.map((a) => a.issue_id))]
-      const reported = z.array(Claude).parse(
-        await tx`
-          SELECT DISTINCT issue_id, attempt, payload->>'claudeSessionId' AS claude FROM factory.lead_hook_events
-          WHERE issue_id = ANY(${tx.array(issues, 'TEXT')}) AND payload->>'claudeSessionId' IS NOT NULL`,
-      )
-      const attemptOf = new Map<string, string>()
-      for (const r of reported) {
-        const key = keyOf(r.issue_id, r.attempt)
-        if (wanted.has(key) && !attemptOf.has(r.claude)) attemptOf.set(r.claude, key)
-      }
-      // an OpenCode lead's gateway rows carry its spawn key, never a Claude session its hooks reported
-      const spawned: string[] = []
-      for (const a of attempts) {
-        const key = keyOf(a.issue_id, a.attempt)
-        for (const id of spawnSessionIds(`lead-${a.issue_id.slice('issue_'.length)}-${a.attempt}`)) {
-          attemptOf.set(id, key)
-          spawned.push(id)
-        }
-      }
-      const cost = new Map<string, number>([...wanted].map((key) => [key, 0]))
-      if (attemptOf.size === 0) return cost
-      const sessions = z.array(Session).parse(
-        await tx`
-          SELECT s.id, split_part(s.source_session_id, ':', 1) AS claude FROM usage.sessions s
-          WHERE split_part(s.source_session_id, ':', 1) = ANY(${tx.array([...attemptOf.keys()], 'TEXT')})`,
-      )
-      const owner = new Map(sessions.map((s) => [String(s.id), attemptOf.get(s.claude)]))
-      const spend = z.array(Spend).parse(
-        await tx`
-          SELECT coalesce(r.session_id::text, r.lane_detail->>'session') AS id, coalesce(sum(r.cost_usd), 0)::float8 AS cost
-          FROM ${recordsOfSessions(
-            tx,
-            sessions.map((s) => s.id),
-            spawned,
-          )}
-          GROUP BY 1`,
-      )
-      for (const s of spend) {
-        // a linked record is summed under its session's id, an unlinked gateway one under its spawn id
-        const key = owner.get(s.id) ?? attemptOf.get(s.id)
-        if (key !== undefined) cost.set(key, (cost.get(key) ?? 0) + s.cost)
-      }
-      return cost
-    })
-  } catch {
-    return null
-  }
-}
-
-/** Dollars per Issue over every attempt of it (`costOfAttempts`): null when the usage schema cannot be read. */
+/** Dollars per Issue over every attempt of it (`ofAttempts`): null when the usage schema cannot be read. */
 export async function costOfIssueAttempts(
   sql: SQL,
   issues: readonly string[],
   timeoutMs = USAGE_TIMEOUT_MS,
 ): Promise<Map<string, number> | null> {
   const attempts = await attemptsOf(sql, issues)
-  const cost = await costOfAttempts(sql, attempts, timeoutMs)
+  const cost = await issueCosts(sql, timeoutMs).ofAttempts(attempts)
   if (cost === null) return null
   const perIssue = new Map<string, number>(issues.map((issue): [string, number] => [issue, 0]))
   for (const attempt of attempts) {
-    const key = keyOf(attempt.issue_id, attempt.attempt)
-    perIssue.set(attempt.issue_id, (perIssue.get(attempt.issue_id) ?? 0) + (cost.get(key) ?? 0))
+    perIssue.set(attempt.issue_id, (perIssue.get(attempt.issue_id) ?? 0) + (cost.get(attemptKey(attempt)) ?? 0))
   }
   return perIssue
 }
