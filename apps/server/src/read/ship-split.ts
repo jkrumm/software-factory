@@ -9,15 +9,14 @@ import {
 import { servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { shipped, type DigestProject } from '../kernel/digest-scope.ts'
+import type { DigestProject } from '../kernel/digest-scope.ts'
 import { issueId, type IssueId } from '../kernel/ids.ts'
 import { projectOf } from '../kernel/project-of.ts'
-import { loopReads } from './loops.ts'
 import { readFolderRows } from './plan-rows.ts'
 import { readStoredPlanFiles } from './stored-plan-files.ts'
 
 /**
- * What shipped, planned or upkeep, per project and UTC day. The Issues are the digest's (`digestIssues`, so a project's
+ * What shipped, planned or upkeep, per project and UTC day. The Issues are the digest's shipped ones (`shippedSince`, so a project's
  * count equals `done7d` of the project index over the same 7 days); an Issue of no project is left out as that read leaves it.
  * Read-only SQL; the classes are the contract's (`UPKEEP_CLASSES`).
  */
@@ -88,6 +87,33 @@ export async function shipClassOf(sql: SQL, ids: readonly IssueId[]): Promise<(i
   }
 }
 
+const ShippedRow = z.object({ id: z.string(), repo: z.string(), at: z.date() })
+
+/**
+ * The Issues closed done or healed at or after `from`: `digestIssues(from).filter(shipped)` without the columns and the open
+ * Issues the split does not use. As there, a row without `closed_at` takes its events' time, and one with no filed event is left out.
+ * The `LIMIT 1` keeps the filed event an index read per Issue: as a plain join the planner scans every event.
+ */
+export async function shippedSince(sql: SQL, from: Date): Promise<{ id: IssueId; repo: string; at: Date }[]> {
+  const rows: unknown[] = await sql`
+    SELECT i.id, i.repo, c.at
+    FROM factory.issues i
+    CROSS JOIN LATERAL (
+      SELECT x.at FROM factory.issue_events x
+      WHERE x.issue_id = i.id AND x.kind = 'filed' AND x.version = 1 LIMIT 1) f
+    CROSS JOIN LATERAL (SELECT COALESCE(i.closed_at, (
+      SELECT x.at FROM factory.issue_events x
+      WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state IS DISTINCT FROM x.from_state
+      ORDER BY x.version DESC LIMIT 1), f.at) AS at) c
+    WHERE i.state = 'closed' AND i.outcome IN ('done', 'healed')
+      AND (i.closed_at IS NULL OR i.closed_at >= ${from}) AND c.at >= ${from}
+    ORDER BY i.id`
+  return rows.map((raw) => {
+    const row = ShippedRow.parse(raw)
+    return { id: row.id as IssueId, repo: row.repo, at: row.at }
+  })
+}
+
 const utcDay = (at: Date): string => at.toISOString().slice(0, 10)
 
 /** The UTC days from the one of `from` to the one of `to`, oldest first. */
@@ -106,7 +132,7 @@ export async function readShipSplit(
   const { now, days, projects } = input
   const from = new Date(now.getTime() - days * DAY_MS)
   const window = daysBetween(from, now)
-  const closed = (await loopReads(sql).digestIssues(from)).filter(shipped)
+  const closed = await shippedSince(sql, from)
   const ids: IssueId[] = closed.map((issue) => issue.id)
 
   const classOf = await shipClassOf(sql, ids)
