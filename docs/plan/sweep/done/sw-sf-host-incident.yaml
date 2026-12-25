@@ -1,6 +1,8 @@
 title: "Alerts of repos deployed on the mini join the host's incident"
 kind: bug
 prio: 10
+issue: 10824
+outcome: done
 facts:
   why: |-
     A project.yaml writes host: mini, the host list calls the machine macmini, and hostOfProject knows only the second name. When the mini is down, each of about 16 repos files an incident of its own instead of joining one.
