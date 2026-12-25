@@ -168,10 +168,10 @@ const MODEL = PlanGraphModel.parse({
   nodes: [
     live('dropped', { id: 'row:app:dropped', issue: 4, state: 'closed', closed: true, outcome: 'dropped' }),
     live('behind', {
-      root: { class: 'held', why: 'broken edge: #4 closed dropped' },
+      root: { class: 'held', why: 'broken edge: #4 closed dropped', ref: 'issue_4', since: null, gate: null },
       seat: { tier: 'opus', effort: null },
     }),
-    live('later', { root: { class: 'work', why: 'row to be filed' } }),
+    live('later', { root: { class: 'work', why: 'row to be filed', ref: 'row:app:later', since: null, gate: null } }),
   ],
   edges: [wait('dropped', 'behind', { held: true }), wait('behind', 'later')],
   critical: ['row:app:behind', 'row:app:later'],

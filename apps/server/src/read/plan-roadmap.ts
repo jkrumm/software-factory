@@ -14,10 +14,12 @@ import {
   type PlanRoadmapPhase,
   type PlanRoadmapState,
   pulseStateOf,
+  type PlanHolder,
 } from '@software-factory/contract'
 import { Gate } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { planOver, planStateOf, type PlanStateRow } from '../kernel/plan-state.ts'
 import type { PlanStatus } from '../kernel/plan-status.ts'
 import { type HorizonOptions, pathDaysOf, type PathNode, readPlans, readSlate, type SlateOf } from './horizon.ts'
 import {
@@ -28,7 +30,7 @@ import {
   readInitiatives,
   readLaterPlans,
 } from './later-plans.ts'
-import { readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
+import { type PlanGraphShared, readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
 import { productOfAbout } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readDrains } from './roadmap.ts'
@@ -138,6 +140,60 @@ function progressOf(
   const dates = measures.flatMap((measure) => (measure.at ? [Date.parse(measure.at)] : []))
   const proofDate = phase === 'proving' && dates.length > 0 ? new Date(Math.max(...dates)).toISOString() : null
   return { phase, built, buildTotal: build.length, proofDate, measures }
+}
+
+/** What the root of a wait says about who ends it. */
+const GATE_HOLDERS: Record<string, PlanHolder> = {
+  owner: 'you',
+  release: 'release',
+  pr: 'pull_request',
+  external: 'pull_request',
+  date: 'date',
+  timer: 'date',
+  wall: 'date',
+}
+
+/** One counted row as `planStateOf` reads it: `waits` are the open waits by the node that waits. */
+function stateRowOf(
+  { node, standing }: { node: PlanGraphNode; standing: Standing },
+  input: {
+    measurement: boolean
+    members: ReadonlySet<string>
+    waits: ReadonlyMap<string, PlanGraphModel['edges']>
+    date: Date | null
+    closedAt: Date | null
+  },
+): PlanStateRow {
+  const { measurement, members, waits, date, closedAt } = input
+  const { root } = node
+  const open = standing !== 'done'
+  const ahead = waits.get(node.id) ?? []
+  // an owner gate asks him only where nothing stands ahead of it
+  const asks = (id: string): boolean => (waits.get(id) ?? []).length === 0
+  const outside = root !== null && !root.ref.startsWith('cycle:') && !members.has(root.ref)
+  // a root of work that is the node itself is a row to be filed or an Issue the queue takes next
+  const underway =
+    standing === 'inWork' || standing === 'ready' || (root?.class === 'work' && root.ref === node.id && asks(node.id))
+  const holderOf = (): PlanHolder | null => {
+    if (node.gates.includes('owner') && asks(node.id)) return 'you'
+    if (root?.class === 'owner' && asks(root.ref)) return 'you'
+    if (root?.class === 'held' || root?.class === 'stranded') return 'stopped'
+    if (outside || ahead.some((edge) => !members.has(edge.from))) return 'plan'
+    // an owner gate behind a wait is not the holder: the row it waits for names it
+    const kind = root?.class === 'gate' ? (root.gate?.kind ?? node.gates.find((gate) => gate !== 'owner')) : undefined
+    return kind ? (GATE_HOLDERS[kind] ?? null) : null
+  }
+  const stopped = root?.class === 'held' || root?.class === 'stranded'
+  return {
+    open,
+    measurement,
+    underway: open && underway,
+    holder: open && !underway ? holderOf() : null,
+    why: stopped ? root.why : null,
+    since: root?.since ? new Date(root.since) : null,
+    date,
+    closedAt,
+  }
 }
 
 /** The entry of a plan; null when it has no open row. */
@@ -293,7 +349,25 @@ function entryOf(facts: PlanRoadmapFacts, now: Date): Omit<PlanRoadmapEntry, 'in
     facts.status !== 'active' || classes.held > 0 || marks.some((mark) => mark.kind === 'owner' && mark.at === null)
   const estimateDays = unknown ? null : round(Math.max(...open.map(({ node }) => finish(node.id))))
 
+  const members = new Set(counted.map(({ node }) => node.id))
+  // the marks are sorted by date: the first dated one of a row is its next date, the last its latest
+  const datesOf = (key: string | null): Date[] =>
+    marks.flatMap((mark) => (mark.row === key && mark.at ? [new Date(mark.at)] : []))
+  const stateRows = counted.map((one) => {
+    const measurement = one.node.key !== null && facts.measures.has(one.node.key)
+    const dates = one.node.key === null ? [] : datesOf(one.node.key)
+    return stateRowOf(one, {
+      measurement,
+      members,
+      waits,
+      date: (measurement ? dates.at(-1) : dates[0]) ?? null,
+      closedAt: closedAt.get(one.node.id) ?? null,
+    })
+  })
+  const parked = facts.status === 'active' ? null : { kind: facts.status }
+
   return {
+    now: planStateOf({ now, parked, rows: stateRows }),
     plan: facts.plan,
     product: facts.product,
     title: facts.title,
@@ -431,6 +505,43 @@ function writtenGates(head: unknown): GateFact[] {
 
 const DoneRow = z.object({ issue_id: z.string(), at: z.date(), outcome: z.string().nullable() })
 
+/**
+ * What holds a plan open and closes it: its rows, each by its Issue's state where it has one, else by where its file lies.
+ * A plan with no row file (a legacy `plan.yaml`) counts its Issues instead.
+ */
+async function readPlanRows(
+  sql: SQL,
+  input: {
+    shared: PlanGraphShared
+    issues: readonly { id: string; plan: string; open: boolean }[]
+    plans: readonly string[]
+  },
+): Promise<{ open: ReadonlySet<string>; issues: readonly { id: string; plan: string }[] }> {
+  const { shared } = input
+  const rows = input.plans.flatMap((plan) => {
+    const [project = '', name = ''] = plan.split('/')
+    return (shared.folderRows.get(project) ?? [])
+      .filter((row) => row.plan === name && shared.served.has(`${project}:${row.key}`))
+      .map((row) => ({ plan, open: row.open, id: shared.resolve(project, row.key) }))
+  })
+  const ids = rows.flatMap((row) => (row.id?.startsWith('issue_') ? [row.id] : []))
+  const states: { id: string; open: boolean }[] =
+    ids.length === 0 ? [] : await sql`SELECT id, state <> 'closed' AS open FROM factory.issues WHERE id IN ${sql(ids)}`
+  const stateOf = new Map(states.map((row) => [row.id, row.open]))
+  const withRows = new Set(rows.map((row) => row.plan))
+  const loose = input.issues.filter((issue) => !withRows.has(issue.plan))
+  return {
+    open: new Set([
+      ...rows.flatMap((row) => ((stateOf.get(row.id ?? '') ?? row.open) ? [row.plan] : [])),
+      ...loose.flatMap((issue) => (issue.open ? [issue.plan] : [])),
+    ]),
+    issues: [
+      ...rows.flatMap((row) => (row.id?.startsWith('issue_') ? [{ id: row.id, plan: row.plan }] : [])),
+      ...loose,
+    ],
+  }
+}
+
 /** A quiet plan whose last Issue closed within the window: when that was, and how many of its Issues shipped. */
 interface Finished {
   plan: string
@@ -495,13 +606,17 @@ export async function readPlanRoadmap(
     redact: true,
   }
   const shared = await readPlanGraphShared(sql, graphOptions)
-  const openIssuePlans = new Set(found.counted.map((issue) => issue.plan))
-  const holdsOpen = (plan: string): boolean => {
-    const [project = '', name = ''] = plan.split('/')
-    return (
-      openIssuePlans.has(plan) || (shared.folderRows.get(project) ?? []).some((row) => row.plan === name && row.open)
-    )
-  }
+  const counted = new Set(found.counted.map((issue) => `${issue.id}>${issue.plan}`))
+  const planRowsOf = await readPlanRows(sql, {
+    shared,
+    plans: slate.map((entry) => entry.plan),
+    issues: found.read.issues.map((issue) => ({
+      id: issue.id,
+      plan: issue.plan,
+      open: counted.has(`${issue.id}>${issue.plan}`),
+    })),
+  })
+  const holdsOpen = (plan: string): boolean => planRowsOf.open.has(plan)
   const graphs: { plan: (typeof slate)[number]; graph: PlanGraphModel }[] = []
   for (const plan of slate.filter((entry) => holdsOpen(entry.plan))) {
     const graph = await readPlanGraph(sql, { ...graphOptions, id: plan.plan, shared })
@@ -510,7 +625,7 @@ export async function readPlanRoadmap(
 
   const finished = await readFinished(sql, now, {
     quiet: slate.filter((entry) => entry.status === 'active' && !holdsOpen(entry.plan)).map((entry) => entry.plan),
-    issues: found.read.issues,
+    issues: planRowsOf.issues,
   })
 
   const issueIds = [
@@ -565,6 +680,7 @@ export async function readPlanRoadmap(
         product,
         name: synced?.name ?? shortNameOf(title, folder === 'plan.yaml' ? product : folder),
         outcome: synced?.outcome ?? null,
+        now: planOver({ now, at: one.at, built: one.shipped }),
         shipped: one.shipped,
         at: one.at.toISOString(),
       },
@@ -588,7 +704,7 @@ export async function readPlanRoadmap(
   return planRoadmapOf({
     now,
     recent,
-    later: await readLaterPlans(sql, { products: found.read.products, open }),
+    later: await readLaterPlans(sql, { now, products: found.read.products, open }),
     // a work project's initiative and plans are on no caller's roadmap
     initiatives: initiatives
       .filter((one) => workOf.get(one.project) !== true)

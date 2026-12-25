@@ -288,7 +288,7 @@ export async function readQueueManagerPacket(
     productsFile: input.productsFile,
     seatTable: input.seatTable,
   })
-  const later = await readLaterPlans(sql, { products: horizon.products, open: new Set(open.map((p) => p.name)) })
+  const later = await readLaterPlans(sql, { now, products: horizon.products, open: new Set(open.map((p) => p.name)) })
   const entries: readonly (readonly string[])[] = [
     wakeSection(team),
     sinceSection(since, repos),

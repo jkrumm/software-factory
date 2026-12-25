@@ -513,6 +513,7 @@ test('to plan lists what runs dry and what has no plan, and not a product on tra
 const laterPlan = (extra: Partial<LaterPlanFacts> = {}): LaterPlanFacts => ({
   plan: 'vps/return',
   product: 'vps',
+  now: { state: 'later', holder: 'you', since: null, until: null, sentence: 'Later, until you take it up.' },
   name: 'Return',
   about: ['vps'],
   outcome: null,

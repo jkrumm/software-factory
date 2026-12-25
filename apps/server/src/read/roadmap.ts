@@ -619,7 +619,7 @@ export async function readRoadmap(
     now,
     projects,
     plans,
-    later: await readLaterPlans(sql, { products, open }),
+    later: await readLaterPlans(sql, { now, products, open }),
     rowProducts,
     rowPlans,
     issues: new Map(

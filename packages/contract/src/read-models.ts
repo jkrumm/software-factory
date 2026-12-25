@@ -3294,6 +3294,9 @@ export const ReadyIssue = z.strictObject({
 })
 export type ReadyIssue = z.infer<typeof ReadyIssue>
 
+/** The gate a root is. */
+const ReadyGate = z.strictObject({ kind: z.string(), ref: z.string().nullable(), nextCheck: z.string().nullable() })
+
 export const ReadyRoot = z.strictObject({
   /** an Issue's id, `row:<project>:<key>`, or `cycle:<first node>` */
   ref: z.string(),
@@ -3303,7 +3306,7 @@ export const ReadyRoot = z.strictObject({
   title: z.string(),
   /** why it is the root, in words built in code */
   why: z.string(),
-  gate: z.strictObject({ kind: z.string(), ref: z.string().nullable(), nextCheck: z.string().nullable() }).nullable(),
+  gate: ReadyGate.nullable(),
   /** since when it stands; null for a plan row and a cycle */
   since: z.string().nullable(),
   /** the waiting Issues whose root this is, the root itself among them when it waits: their number adds up to `counts.waiting` */
@@ -3368,7 +3371,17 @@ export const PlanGraphNode = z.strictObject({
   /** the lead's seat, or the one the row asks for; null with none known */
   seat: z.strictObject({ tier: z.string(), effort: z.string().nullable() }).nullable(),
   /** the root class of a node that waits (`read ready`) and why; null for one that is closed, running or ready */
-  root: z.strictObject({ class: z.enum(READY_CLASSES), why: z.string() }).nullable(),
+  root: z
+    .strictObject({
+      class: z.enum(READY_CLASSES),
+      why: z.string(),
+      /** the node that waits on nothing in the graph, `cycle:<node>`, or `hidden` for one the reader may not see */
+      ref: z.string(),
+      since: z.string().nullable().describe('an ISO timestamp'),
+      /** set when the root is a gate or an owner gate */
+      gate: ReadyGate.nullable(),
+    })
+    .nullable(),
   /** the gates not yet passed */
   gates: z.array(z.enum(PLAN_GATE_KINDS)),
   /** the median working minutes of its seat's tier over the last 7 days; 1 for every node when there is no figure */

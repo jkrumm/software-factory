@@ -3,6 +3,7 @@ import { type PlanGraphModel, type PlanGraphNode, PlanRoadmapModel } from '@soft
 import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
 import { letterPlansOf } from '../../src/app/loops/letter.ts'
+import { planOver } from '../../src/kernel/plan-state.ts'
 import {
   type GateFact,
   type PlanRoadmapFacts,
@@ -14,6 +15,11 @@ import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 const NOW = new Date('2026-12-09T12:00:00Z')
 
+const root = (
+  cls: NonNullable<PlanGraphNode['root']>['class'],
+  why: string,
+  over: Partial<NonNullable<PlanGraphNode['root']>> = {},
+): NonNullable<PlanGraphNode['root']> => ({ class: cls, why, ref: 'elsewhere', since: null, gate: null, ...over })
 const node = (key: string, over: Partial<PlanGraphNode> = {}): PlanGraphNode => ({
   id: `row:app:${key}`,
   key,
@@ -68,6 +74,7 @@ const withEdges = (f: PlanRoadmapFacts, edges: PlanGraphModel['edges'], chunks: 
 })
 
 const at = (iso: string) => new Date(iso)
+const over = planOver({ now: NOW, at: NOW, built: 1 })
 const ownerGate = (when: string): GateFact => ({ kind: 'owner', ref: 'Ship it?', at: at(when), default: 'yes' })
 
 describe('planRoadmapOf: four plans of 9 December', () => {
@@ -78,7 +85,7 @@ describe('planRoadmapOf: four plans of 9 December', () => {
         closedIssue(2, 'b-v1-two'),
         closedIssue(3, 'b-v1-old'),
         issue(4, 'b-cutover-go', { state: 'working' }),
-        node('b-docs-write', { minutes: 120, root: { class: 'work', why: 'running' } }),
+        node('b-docs-write', { minutes: 120, root: root('work', 'running') }),
         closedIssue(5, 'b-docs-dropped', 'dropped'),
       ],
       closedAt: new Map([
@@ -93,8 +100,8 @@ describe('planRoadmapOf: four plans of 9 December', () => {
   const gated = withEdges(
     facts('gated', {
       nodes: [
-        node('g-one-ask', { gates: ['owner'], root: { class: 'gate', why: 'owner gate' } }),
-        node('g-one-after', { root: { class: 'gate', why: 'waits for g-one-ask' } }),
+        node('g-one-ask', { gates: ['owner'], root: root('gate', 'owner gate') }),
+        node('g-one-after', { root: root('gate', 'waits for g-one-ask') }),
       ],
       gates: new Map([['row:app:g-one-ask', [ownerGate('2026-12-12T00:00:00Z')]]]),
     }),
@@ -103,8 +110,8 @@ describe('planRoadmapOf: four plans of 9 December', () => {
   const datedRows = withEdges(
     facts('dated', {
       nodes: [
-        node('d-read-a', { gates: ['date'], root: { class: 'gate', why: 'not before 2027-03-02' } }),
-        node('d-read-b', { root: { class: 'gate', why: 'waits for d-read-a' } }),
+        node('d-read-a', { gates: ['date'], root: root('gate', 'not before 2027-03-02') }),
+        node('d-read-b', { root: root('gate', 'waits for d-read-a') }),
       ],
       gates: new Map([
         ['row:app:d-read-a', [{ kind: 'date', ref: '2027-03-02', at: at('2027-03-02T00:00:00Z'), default: null }]],
@@ -121,15 +128,15 @@ describe('planRoadmapOf: four plans of 9 December', () => {
   }
   const shelved = facts('shelved', {
     status: 'shelved',
-    nodes: [node('s-one-x', { root: { class: 'stranded', why: 'a shelved plan' } }), closedIssue(9, 's-one-done')],
+    nodes: [node('s-one-x', { root: root('stranded', 'a shelved plan') }), closedIssue(9, 's-one-done')],
   })
 
   const model = planRoadmapOf({
     now: NOW,
     plans: [building, gated, dated, shelved],
     recent: [
-      { plan: 'app/a', product: 'app', name: 'A', outcome: null, shipped: 3, at: NOW.toISOString() },
-      { plan: 'app/b', product: 'app', name: 'B', outcome: 'B works', shipped: 1, at: NOW.toISOString() },
+      { plan: 'app/a', product: 'app', name: 'A', outcome: null, shipped: 3, at: NOW.toISOString(), now: over },
+      { plan: 'app/b', product: 'app', name: 'B', outcome: 'B works', shipped: 1, at: NOW.toISOString(), now: over },
     ],
   })
   const by = new Map(model.entries.map((entry) => [entry.plan, entry]))
@@ -207,13 +214,88 @@ describe('planRoadmapOf: four plans of 9 December', () => {
   })
 })
 
+describe('planRoadmapOf: now, where a plan stands', () => {
+  const nowOf = (f: PlanRoadmapFacts) => planRoadmapOf({ now: NOW, plans: [f], recent: [] }).entries[0]?.now
+  const dated = (id: string, iso: string): [string, GateFact[]] => [
+    id,
+    [{ kind: 'date', ref: iso.slice(0, 10), at: at(iso), default: null }],
+  ]
+  const dateRoot = (ref: string) => root('gate', 'date', { ref, gate: { kind: 'date', ref: null, nextCheck: null } })
+
+  test('rows behind a dated row wait for its date', () => {
+    const f = withEdges(
+      facts('p', {
+        nodes: [
+          closedIssue(1, 'a-b-done'),
+          node('a-b-date', { gates: ['date'], root: dateRoot('row:app:a-b-date') }),
+          node('a-b-after', { root: dateRoot('row:app:a-b-date') }),
+        ],
+        gates: new Map([dated('row:app:a-b-date', '2026-12-25T00:00:00Z')]),
+      }),
+      [needs('row:app:a-b-date', 'row:app:a-b-after')],
+    )
+    expect(nowOf(f)).toEqual({
+      state: 'waiting',
+      holder: 'date',
+      since: null,
+      until: '2026-12-25T00:00:00.000Z',
+      sentence: '1 of 3 built. The rest starts on 25 December.',
+    })
+  })
+
+  test('an owner gate waits for him; behind a date it does not yet', () => {
+    const asks = node('a-b-ask', { gates: ['owner'], root: root('owner', 'owner gate', { ref: 'row:app:a-b-ask' }) })
+    expect(nowOf(facts('p', { nodes: [asks] }))).toMatchObject({ state: 'waiting', holder: 'you' })
+    const behind = withEdges(
+      facts('p', {
+        nodes: [node('a-b-date', { gates: ['date'], root: dateRoot('row:app:a-b-date') }), asks],
+      }),
+      [needs('row:app:a-b-date', 'row:app:a-b-ask')],
+    )
+    expect(nowOf(behind)).toMatchObject({ state: 'waiting', holder: 'date' })
+  })
+
+  test('paused reads later and waits for him', () => {
+    const f = facts('p', { status: 'paused', nodes: [issue(1, 'a-b-c', { state: 'working' })] })
+    expect(nowOf(f)).toMatchObject({ state: 'later', holder: 'you', sentence: 'Paused by you. 0 of 1 built.' })
+  })
+
+  test('one open measurement proves, even while its lead reads it', () => {
+    const f = facts('p', {
+      nodes: [closedIssue(1, 'a-b-done'), issue(2, 'a-b-read', { state: 'working' })],
+      measures: new Map([['a-b-read', 'lead time']]),
+    })
+    expect(nowOf(f)).toMatchObject({ state: 'proving', holder: null, sentence: '1 of 1 built. Measuring.' })
+  })
+
+  test('building: a row to be filed can start', () => {
+    const f = facts('p', {
+      nodes: [node('a-b-c', { root: root('work', 'row to be filed', { ref: 'row:app:a-b-c' }) })],
+    })
+    expect(nowOf(f)?.state).toBe('building')
+  })
+
+  test('the holder is the first that occurs: a stopped row before work outside the plan', () => {
+    const f = facts('p', {
+      nodes: [
+        node('a-b-out', { root: root('work', 'running', { ref: 'issue_77' }) }),
+        issue(1, 'a-b-held', { root: root('held', 'its lead is gone', { ref: 'issue_1' }) }),
+      ],
+    })
+    expect(nowOf(f)).toMatchObject({
+      holder: 'stopped',
+      sentence: '0 of 2 built. The rest is stopped: its lead is gone.',
+    })
+  })
+})
+
 describe('planRoadmapOf: state words', () => {
   const only = (f: PlanRoadmapFacts) => planRoadmapOf({ now: NOW, plans: [f], recent: [] })
   const state = (f: PlanRoadmapFacts) => only(f).entries[0]?.state
 
   test('next: a ready row, or a row behind work that runs', () => {
     expect(state(facts('p', { nodes: [issue(1, 'a-b-c')] }))).toBe('next')
-    expect(state(facts('p', { nodes: [node('a-b-c', { root: { class: 'work', why: 'running' } })] }))).toBe('next')
+    expect(state(facts('p', { nodes: [node('a-b-c', { root: root('work', 'running') })] }))).toBe('next')
   })
 
   test('paused: a paused plan, whatever its rows do', () => {
@@ -222,16 +304,14 @@ describe('planRoadmapOf: state words', () => {
   })
 
   test('runs_dry: open rows and nothing moves them', () => {
-    expect(state(facts('p', { nodes: [issue(1, 'a-b-c', { root: { class: 'held', why: 'blocked' } })] }))).toBe(
-      'runs_dry',
-    )
+    expect(state(facts('p', { nodes: [issue(1, 'a-b-c', { root: root('held', 'blocked') })] }))).toBe('runs_dry')
   })
 
   test('waiting_for_date: a dated row beside a row that waits on something else, no folding', () => {
     const f = facts('p', {
       nodes: [
-        node('a-b-date', { gates: ['date'], root: { class: 'gate', why: 'date' } }),
-        node('a-b-release', { gates: ['release'], root: { class: 'gate', why: 'release' } }),
+        node('a-b-date', { gates: ['date'], root: root('gate', 'date') }),
+        node('a-b-release', { gates: ['release'], root: root('gate', 'release') }),
       ],
       gates: new Map([
         [
@@ -253,10 +333,7 @@ describe('planRoadmapOf: state words', () => {
     const behind = (blocker: PlanGraphNode) =>
       withEdges(
         facts('p', {
-          nodes: [
-            blocker,
-            issue(2, 'a-b-ask', { gates: ['owner'], root: { class: 'gate', why: 'waits for a-b-first' } }),
-          ],
+          nodes: [blocker, issue(2, 'a-b-ask', { gates: ['owner'], root: root('gate', 'waits for a-b-first') })],
           gates: new Map([
             [
               'issue_1',
@@ -266,7 +343,7 @@ describe('planRoadmapOf: state words', () => {
         }),
         [needs('issue_1', 'issue_2')],
       )
-    const dateFirst = only(behind(issue(1, 'a-b-first', { gates: ['date'], root: { class: 'gate', why: 'date' } })))
+    const dateFirst = only(behind(issue(1, 'a-b-first', { gates: ['date'], root: root('gate', 'date') })))
     expect(dateFirst.entries[0]?.state).toBe('waiting_for_date')
     // the owner gate stays a mark ahead: it is what comes after the date
     expect(dateFirst.entries[0]?.marks.map((mark) => mark.kind)).toEqual(['date', 'owner'])
@@ -274,8 +351,8 @@ describe('planRoadmapOf: state words', () => {
     const open = withEdges(
       facts('p', {
         nodes: [
-          issue(1, 'a-b-ask', { gates: ['owner'], root: { class: 'owner', why: 'owner gate' } }),
-          issue(2, 'a-b-after', { root: { class: 'gate', why: 'waits for a-b-ask' } }),
+          issue(1, 'a-b-ask', { gates: ['owner'], root: root('owner', 'owner gate') }),
+          issue(2, 'a-b-after', { root: root('gate', 'waits for a-b-ask') }),
         ],
       }),
       [needs('issue_1', 'issue_2')],
@@ -286,10 +363,7 @@ describe('planRoadmapOf: state words', () => {
   test('a days wait: dated when its blocker closed, the days only while it is open', () => {
     const closedBlocker = withEdges(
       facts('p', {
-        nodes: [
-          closedIssue(1, 'a-b-first'),
-          node('a-b-read', { gates: ['date'], root: { class: 'gate', why: 'days' } }),
-        ],
+        nodes: [closedIssue(1, 'a-b-first'), node('a-b-read', { gates: ['date'], root: root('gate', 'days') })],
         closedAt: new Map([['issue_1', at('2026-12-07T12:00:00Z')]]),
       }),
       [needs('issue_1', 'row:app:a-b-read', { kind: 'after', days: 14 })],
@@ -300,7 +374,7 @@ describe('planRoadmapOf: state words', () => {
       facts('p', {
         nodes: [
           issue(1, 'a-b-first', { state: 'working' }),
-          node('a-b-read', { gates: ['date'], root: { class: 'work', why: 'running' } }),
+          node('a-b-read', { gates: ['date'], root: root('work', 'running') }),
         ],
       }),
       [needs('issue_1', 'row:app:a-b-read', { kind: 'after', days: 14 })],
@@ -328,14 +402,13 @@ describe('planRoadmapOf: state words', () => {
     // a row ready to start, or a plan that waits on the owner, is not pending
     expect(only(facts('p', { nodes: [issue(1, 'a-b-c')] })).entries[0]?.pending).toBeNull()
     // a row behind another plan's row
-    const behind = withEdges(
-      facts('p', { nodes: [node('a-b-c', { root: { class: 'gate', why: 'waits for another plan' } })] }),
-      [needs('issue_77', 'row:app:a-b-c')],
-    )
+    const behind = withEdges(facts('p', { nodes: [node('a-b-c', { root: root('gate', 'waits for another plan') })] }), [
+      needs('issue_77', 'row:app:a-b-c'),
+    ])
     expect(only(behind).entries[0]).toMatchObject({ state: 'runs_dry', pending: 'programme' })
     // a plan that runs dry for no reason named is none either
     expect(
-      only(facts('p', { nodes: [issue(1, 'a-b-c', { root: { class: 'held', why: 'blocked' } })] })).entries[0]?.pending,
+      only(facts('p', { nodes: [issue(1, 'a-b-c', { root: root('held', 'blocked') })] })).entries[0]?.pending,
     ).toBeNull()
   })
 
@@ -502,6 +575,13 @@ describe('GET /v1/plan-roadmap', () => {
         when: 'the gate passes',
         after: ['app/tables'],
         releasedBy: 'after',
+        now: {
+          state: 'later',
+          holder: 'plan',
+          since: null,
+          until: null,
+          sentence: 'Later. Starts after app/tables.',
+        },
         rows: 2,
         initiative: 'app/growth',
       },
@@ -548,13 +628,34 @@ describe('GET /v1/plan-roadmap', () => {
     await done('app/stale', 'issue_9002', days(20))
     expect(await count()).toBe(1)
     expect((await read()).recent).toEqual([
-      { plan: 'app/fresh', product: 'app', name: 'app/fresh', outcome: null, shipped: 1, at: days(3).toISOString() },
+      {
+        plan: 'app/fresh',
+        product: 'app',
+        name: 'app/fresh',
+        outcome: null,
+        now: planOver({ now: NOW, at: days(3), built: 1 }),
+        shipped: 1,
+        at: days(3).toISOString(),
+      },
     ])
     await done('app/parked', 'issue_9003', days(2), 'shelved')
     expect(await count()).toBe(1)
     await done('app/some-day', 'issue_9005', days(2))
     await sql`UPDATE factory.plans SET later = '{}'::jsonb WHERE id = 'app/some-day'`
     expect(await count()).toBe(1)
+    // rows hold a plan open, not an Issue that joined it; a row is closed with its Issue, wherever its file lies
+    await done('app/rowed', 'issue_9006', days(1))
+    await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at) VALUES
+      ('app', 'rw-one-done', 'rowed', 'docs/plan/rowed/rw-one-done.yaml', true, 'b', 'c',
+        '{"title": "done", "issue": 9006}'::jsonb, '{}'::jsonb, ${NOW})`
+    await sql`INSERT INTO factory.issues (id, repo, state, plan, version) VALUES ('issue_9007', 'app', 'queued', 'app/rowed', 1)`
+    expect((await read()).recent.map((plan) => [plan.plan, plan.now.state])).toEqual([
+      ['app/rowed', 'over'],
+      ['app/fresh', 'over'],
+    ])
+    await sql`DELETE FROM factory.plan_rows WHERE plan = 'rowed'`
+    await sql`DELETE FROM factory.issues WHERE id = 'issue_9007'`
+    await sql`UPDATE factory.plans SET later = '{}'::jsonb WHERE id = 'app/rowed'`
     // a plan with an open row is an entry, not a finished plan, whatever closed lately
     await done('app/busy', 'issue_9004', days(1))
     await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at) VALUES

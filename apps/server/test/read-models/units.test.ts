@@ -152,6 +152,7 @@ test('the Queue Manager horizon section names a later plan and no longer lists i
   const later: LaterPlanFacts = {
     plan: 'weatherorb/return',
     product: 'weatherorb',
+    now: { state: 'later', holder: 'you', since: null, until: null, sentence: 'Later, until you take it up.' },
     name: 'Return',
     about: ['weatherorb'],
     outcome: null,

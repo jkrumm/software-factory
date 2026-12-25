@@ -66,7 +66,7 @@ export interface ReadyFacts {
   /** whether a node is among those asked for */
   inScope: (node: ChainNode) => boolean
   /** told the root of every node that waits, a row that is its own root included */
-  onRoot?: ((id: string, root: Pick<ReadyRoot, 'ref' | 'class' | 'why' | 'gate'>) => void) | undefined
+  onRoot?: ((id: string, root: Pick<ReadyRoot, 'ref' | 'class' | 'why' | 'gate' | 'since'>) => void) | undefined
 }
 
 /** The most stuck first: an Issue that waits on several roots is counted under the one that moves last. */
