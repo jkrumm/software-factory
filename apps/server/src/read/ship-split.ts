@@ -88,13 +88,43 @@ export async function shipClassOf(sql: SQL, ids: readonly IssueId[]): Promise<(i
 }
 
 const ShippedRow = z.object({ id: z.string(), repo: z.string(), at: z.date() })
+interface Shipped {
+  id: IssueId
+  repo: string
+  at: Date
+}
+
+/** By database handle, so two servers in one process do not share: the last read, its window's start and its stamp. */
+const keptShipped = new WeakMap<SQL, { from: Date; stamp: string; issues: readonly Shipped[] }>()
+
+/** What changes when an Issue ships or a shipped one is reopened: the shipped Issues' count, newest close and versions. */
+async function shippedStamp(sql: SQL): Promise<string> {
+  const [row]: { stamp: string }[] = await sql`
+    SELECT concat_ws('|', count(*), max(closed_at), sum(version)) AS stamp
+    FROM factory.issues WHERE state = 'closed' AND outcome IN ('done', 'healed')`
+  return row?.stamp ?? ''
+}
 
 /**
  * The Issues closed done or healed at or after `from`: `digestIssues(from).filter(shipped)` without the columns and the open
  * Issues the split does not use. As there, a row without `closed_at` takes its events' time, and one with no filed event is left out.
+ * Kept until the shipped Issues change (`shippedStamp`); a window that starts earlier than the kept one is read anew.
+ */
+export async function shippedSince(sql: SQL, from: Date): Promise<Shipped[]> {
+  // taken before the read: an Issue that ships between the two is read now and read again next time
+  const stamp = await shippedStamp(sql)
+  let kept = keptShipped.get(sql)
+  if (kept?.stamp !== stamp || kept.from > from) {
+    kept = { from, stamp, issues: await readShippedSince(sql, from) }
+    keptShipped.set(sql, kept)
+  }
+  return kept.issues.filter((issue) => issue.at >= from)
+}
+
+/**
  * The `LIMIT 1` keeps the filed event an index read per Issue: as a plain join the planner scans every event.
  */
-export async function shippedSince(sql: SQL, from: Date): Promise<{ id: IssueId; repo: string; at: Date }[]> {
+async function readShippedSince(sql: SQL, from: Date): Promise<Shipped[]> {
   const rows: unknown[] = await sql`
     SELECT i.id, i.repo, c.at
     FROM factory.issues i

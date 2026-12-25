@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import type { SQL } from 'bun'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { shipped } from '../../src/kernel/digest-scope.ts'
@@ -56,4 +57,40 @@ test('the narrow read returns the ids and closes of the digest read, filtered to
       ['issue_8', after(8)],
     ]),
   )
+})
+
+/** One server's handle on the same database, counting the reads of the shipped list sent through it. */
+function server(): { sql: SQL; reads: () => number } {
+  let reads = 0
+  const sql = new Proxy(db.sql, {
+    apply(target, self, args: unknown[]) {
+      const [strings] = args
+      if (Array.isArray(strings) && strings.join('').includes('SELECT i.id, i.repo, c.at')) reads++
+      return Reflect.apply(target, self, args)
+    },
+  })
+  return { sql, reads: () => reads }
+}
+
+test('the list is kept for a window inside it until an Issue ships or is reopened, per database handle', async () => {
+  const { sql, reads } = server()
+  const ids = async (from: Date) => (await shippedSince(sql, from)).map((shippedIssue) => String(shippedIssue.id))
+  expect(await ids(SINCE)).toHaveLength(5)
+  expect(await ids(after(29))).toEqual(['issue_2', 'issue_5'])
+  expect(reads()).toBe(1)
+  // a wider window is read anew, and then serves the narrower one
+  expect(await ids(after(-3))).toHaveLength(7)
+  expect(await ids(SINCE)).toHaveLength(5)
+  expect(reads()).toBe(2)
+
+  // closed earlier than the newest close
+  await issue('issue_11', 'done', after(31), [filed, closed(after(31))])
+  expect(await ids(after(29))).toEqual(['issue_11', 'issue_2', 'issue_5'])
+  await db.sql`UPDATE factory.issues SET state = 'working', outcome = NULL, closed_at = NULL, version = 3 WHERE id = 'issue_11'`
+  expect(await ids(after(29))).toEqual(['issue_2', 'issue_5'])
+  expect(reads()).toBe(4)
+
+  const other = server()
+  await shippedSince(other.sql, SINCE)
+  expect(other.reads()).toBe(1)
 })
