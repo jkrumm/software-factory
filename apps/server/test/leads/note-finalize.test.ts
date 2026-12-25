@@ -760,7 +760,7 @@ describe('the archive tidy', () => {
     leadTick({
       leads: w.deps,
       ports: leadPorts(w.deps) as never,
-      replaySpool: async () => 0,
+      replaySpool: async () => ({ lines: 0, files: 0 }),
       apiErrorMemory: apiErrorMemory(),
       archiveTidy: memory,
     })

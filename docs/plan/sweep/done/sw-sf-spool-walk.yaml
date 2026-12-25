@@ -1,6 +1,8 @@
 title: "A leads pass no longer walks 9,000 finished spool files"
 kind: chore
 prio: 30
+issue: 10784
+outcome: done
 facts:
   why: |-
     Every leads pass calls replay(), which stats every .jsonl in the spool three times: 9,386 files on 2026-12-24, of which 477 were written in the last day. That is about 28,000 file calls a pass, every 10 s. Up to four passes run at once on one replayer without a lock: they can rotate the same file twice, and the first to finish clears the list of known keys for the others.

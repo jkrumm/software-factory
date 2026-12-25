@@ -82,6 +82,10 @@ const ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
   'factory.caller',
   'source',
   'site',
+  'spool.ms',
+  'spool.files',
+  'follow.ms',
+  'outbox.ms',
 ])
 
 /** A string value is one word of safe characters: no space, so no sentence, title or message can pass. */
@@ -130,6 +134,8 @@ interface Scope {
   buffer: Call[]
   /** the routine calls inside it, by program: counted on the pass span as `calls.<program>`, never a span */
   routine: Map<string, number>
+  /** what the pass said of itself while it ran (`passAttrs`) */
+  attrs: Attrs
   /** the pass did something: it called agw or changed an Issue */
   active: boolean
   /** the Issues it acted on, by id, with the events or calls on each; one `issue.act` span per Issue when the pass is recorded */
@@ -186,6 +192,12 @@ export function markActive(issue?: string): void {
   if (!issue) return
   scope.events++
   actOn(scope, issue)
+}
+
+/** Adds attributes to the span of the pass in scope. Nothing outside a pass, and they do not make a pass recorded. */
+export function passAttrs(attrs: Attrs): void {
+  const scope = scopes.getStore()
+  if (scope) Object.assign(scope.attrs, attrs)
 }
 
 /** An error as attributes: its class name and its code, never its message. A database server error's code is its SQLSTATE. */
@@ -285,6 +297,7 @@ export async function tracePass<E = PortError>(
     loop,
     buffer: [],
     routine: new Map(),
+    attrs: {},
     active: false,
     issues: new Map(),
     events: 0,
@@ -323,6 +336,7 @@ export async function tracePass<E = PortError>(
         endMs,
         failed,
         attrs: cleanAttrs({
+          ...scope.attrs,
           loop,
           ...outcome,
           count: scope.buffer.length + routineCount + scope.events,

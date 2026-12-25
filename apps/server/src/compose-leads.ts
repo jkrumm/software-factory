@@ -235,7 +235,7 @@ export function composeLeads(input: {
     leadTick({
       leads: deps,
       ports,
-      replaySpool: async () => (await replayer.replay()).lines,
+      replaySpool: () => replayer.replay(),
       apiErrorMemory: memory,
       worktreeSweep: sweep,
       archiveTidy: tidy,

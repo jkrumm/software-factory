@@ -16,7 +16,7 @@ import {
   startWorktreeSweep,
   type WorktreeSweepMemory,
 } from './leads-sweep.ts'
-import { errorAttrs, reportLine } from '../kernel/telemetry.ts'
+import { errorAttrs, passAttrs, reportLine } from '../kernel/telemetry.ts'
 
 /** The effect ports the leads bring; the composition adds the other packages' (`start_watch` is quality's). */
 export function leadPorts(deps: LeadDeps): Pick<EffectPorts, 'start_lead' | 'note_lead' | 'finalize'> {
@@ -30,8 +30,8 @@ export function leadPorts(deps: LeadDeps): Pick<EffectPorts, 'start_lead' | 'not
 export interface LeadTickDeps {
   leads: LeadDeps
   ports: EffectPorts
-  /** stores what the hooks spooled since the last pass; returns how many lines were new */
-  replaySpool: () => Promise<number>
+  /** stores what the hooks spooled since the last pass; returns the lines read and the files walked */
+  replaySpool: () => Promise<{ lines: number; files: number }>
   /** what the API-error path keeps between passes */
   apiErrorMemory: ApiErrorMemory
   /** the retry of kept worktrees: omitted, none runs */
@@ -42,25 +42,37 @@ export interface LeadTickDeps {
   signal?: AbortSignal
 }
 
+/** Runs a step and puts how long it took on the pass span, whether or not it failed. */
+async function timed<T>(name: 'spool.ms' | 'follow.ms' | 'outbox.ms', step: () => Promise<T>): Promise<T> {
+  const began = performance.now()
+  try {
+    return await step()
+  } finally {
+    passAttrs({ [name]: Math.round(performance.now() - began) })
+  }
+}
+
 /**
  * One pass of the lead tick: the spool's lines are stored, the leads whose terminal is gone are found (and the tabs of those that run named), the sessions whose turn ended on an API error are found and answered, then the outbox
  * runs (claim, call, record). Every step finds its own work done, so a pass twice in a row does nothing twice. A step
  * that fails does not hold the others back.
  */
 export async function leadTick(deps: LeadTickDeps): Promise<Result<TickAnswer, PortError>> {
-  const replayed = await deps.replaySpool().catch((error: unknown) => {
+  const spool = await timed('spool.ms', deps.replaySpool).catch((error: unknown) => {
     reportLine(
       'error',
       `spool replay failed: ${error instanceof Error ? error.message : String(error)}`,
       'leads.spool_replay_failed',
       errorAttrs(error),
     )
-    return 0
+    return null
   })
+  if (spool) passAttrs({ 'spool.files': spool.files })
+  const replayed = spool?.lines ?? 0
   // A drain ends the pass before its next step, never inside one: every step finds its own work done, so the next boot
   // takes up what was skipped, and an effect is claimed (leased for minutes) only when it is about to run.
   const draining = () => deps.signal?.aborted === true
-  const lost = draining() ? 0 : await followLeads(deps.leads, deps.signal)
+  const lost = draining() ? 0 : await timed('follow.ms', () => followLeads(deps.leads, deps.signal))
   // Before the outbox: a note waiting on a session that ended on an API error is typed in this very pass, not the next.
   const apiErrors = draining()
     ? NO_API_ERRORS
@@ -109,12 +121,14 @@ export async function leadTick(deps: LeadTickDeps): Promise<Result<TickAnswer, P
   if (draining()) return ok({ outbox: { ran: 0, failed: 0 }, replayed, lost, apiErrors })
   if (deps.worktreeSweep) startWorktreeSweep(deps.leads, deps.worktreeSweep, deps.signal)
   if (deps.archiveTidy) startArchiveTidy(deps.leads, deps.archiveTidy)
-  const outbox = await runOutbox({
-    uow: deps.leads.uow,
-    clock: deps.leads.clock,
-    ports: deps.ports,
-    ...(deps.signal ? { signal: deps.signal } : {}),
-  })
+  const outbox = await timed('outbox.ms', () =>
+    runOutbox({
+      uow: deps.leads.uow,
+      clock: deps.leads.clock,
+      ports: deps.ports,
+      ...(deps.signal ? { signal: deps.signal } : {}),
+    }),
+  )
   if (!outbox.ok) return outbox
   return ok({ outbox: outbox.value, replayed, lost, apiErrors })
 }

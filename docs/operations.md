@@ -631,8 +631,8 @@ proves a branch live before it is merged.
 it there:
 
 - **The archive** takes at most `FACTORY_ARCHIVE_MAX_GIB` (5) of it, the worktrees' untracked files aside.
-- **The spool** loses a session's lines 30 days after their last write (`adapters/leads/spool.ts`), once the database has
-  them. A lead's turn count (`.base`) goes too: its name is one attempt's, and Claude Code has deleted the transcript a
+- **The spool** loses a session's lines hours after their last write (`adapters/leads/spool.ts`), once the database has
+  them: the file is rotated into its turn count (`.base`). 30 days later a lead's count goes too: its name is one attempt's, and Claude Code has deleted the transcript a
   resume would need. Any other name is used again, so its count stays.
 - **A restart** starts the offsets at zero. Its first pass reads once which keys the database holds for the spool's
   sessions and skips those lines (`knownKeys`), so a restart stores nothing twice; the sessions' lines are no longer posted

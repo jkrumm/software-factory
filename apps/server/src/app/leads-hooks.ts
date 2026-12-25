@@ -137,12 +137,16 @@ export async function stopCheck(
   return checked.ok ? checked : err(toPortError(checked.error))
 }
 
-/** Stores a batch of spool lines: the replay's sink. A line the server refuses is skipped, one that fails to store stops the batch. */
+/**
+ * Stores a batch of spool lines: the replay's sink. A line the server refuses is skipped, one that fails to store stops
+ * the batch, and what is thrown carries the failure's kind: the replay ends its pass on a database that is not there.
+ */
 export async function replayLines(deps: LeadDeps, lines: readonly SpoolLine[]): Promise<number> {
   let stored = 0
   for (const line of lines) {
     const result = await recordHook(deps, line)
-    if (!result.ok) throw new Error(`spool line ${line.key}: ${result.error.detail}`)
+    if (!result.ok)
+      throw Object.assign(new Error(`spool line ${line.key}: ${result.error.detail}`), { kind: result.error.kind })
     if (result.value.recorded) stored++
   }
   return stored

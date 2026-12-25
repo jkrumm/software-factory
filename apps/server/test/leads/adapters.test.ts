@@ -316,15 +316,17 @@ describe('the spool replay', () => {
     expect(existsSync(join(dir, `${spoolFileName('lead-1-1')}.retired`))).toBe(false)
   })
 
-  test("a spool quiet for 30 days goes: a lead's with its sums, a reused name keeps them; unread lines stay", async () => {
+  test("a spool of no lead quiet for 30 days keeps its sums; a lead's go; unread lines stay", async () => {
     const dir = dirOf()
     let days = 0
-    let fail = false
+    let refuse = false
+    const seen: string[] = []
     const replayer = new SpoolReplayer({
       dir,
       now: () => new Date(Date.now() + days * 24 * 3_600_000),
       sink: async (lines) => {
-        if (fail && lines.some((l) => l.session === 'lead-3-1')) throw new Error('the database is down')
+        if (refuse && lines.some((l) => l.session === 'lead-3-1')) throw new Error('refused by the database')
+        seen.push(...lines.map((l) => l.session))
       },
     })
     const file = (session: string) => join(dir, spoolFileName(session))
@@ -333,17 +335,85 @@ describe('the spool replay', () => {
     append(dir, 'team-queue-manager', 'turn_started')
     days = 29
     expect((await replayer.replay()).expired).toEqual([])
-    fail = true
+    refuse = true
     append(dir, 'lead-3-1', 'session_started')
+    append(dir, 'team-queue-manager', 'turn_ended')
     days = 31
-    const gone = ['lead-1-1', 'lead-2-1', 'team-queue-manager'].map((s) => spoolFileName(s))
+    const gone = ['lead-1-1', 'lead-2-1'].map((s) => spoolFileName(s))
     expect((await replayer.replay()).expired.toSorted()).toEqual(gone)
+    // the file after the refused one is stored all the same
+    expect(seen.at(-1)).toBe('team-queue-manager')
     expect(existsSync(file('team-queue-manager'))).toBe(false)
     expect(append(dir, 'team-queue-manager', 'turn_started').key).toBe('team-queue-manager:turn_started:2')
-    expect(existsSync(file('lead-1-1'))).toBe(false)
+    expect(existsSync(`${file('lead-1-1')}.base`)).toBe(false)
     expect(existsSync(`${file('lead-2-1')}.base`)).toBe(false)
     expect(existsSync(file('lead-3-1'))).toBe(true)
   })
+
+  test('two replays at once read each file once', async () => {
+    const dir = dirOf()
+    const seen: string[] = []
+    const replayer = new SpoolReplayer({
+      dir,
+      now: () => new Date(),
+      sink: async (lines) => {
+        await Bun.sleep(5)
+        seen.push(...lines.map((l) => l.key))
+      },
+    })
+    append(dir, 'lead-1-1', 'session_started')
+    append(dir, 'lead-2-1', 'session_started')
+    const [first, second] = await Promise.all([replayer.replay(), replayer.replay()])
+    expect(second).toBe(first)
+    expect(seen).toEqual(['lead-1-1:session_started:0', 'lead-2-1:session_started:0'])
+    expect((await replayer.replay()).lines).toBe(0)
+  })
+
+  test('a read file quiet for hours leaves the walk however small, and a resumed lead keeps its numbering', async () => {
+    const dir = dirOf()
+    let hours = 1
+    const replayer = new SpoolReplayer({
+      dir,
+      now: () => new Date(Date.now() + hours * 3_600_000),
+      sink: async () => {},
+    })
+    append(dir, 'lead-1-1', 'turn_started')
+    expect((await replayer.replay()).rotated).toEqual([])
+    hours = 7
+    expect((await replayer.replay()).rotated).toEqual([spoolFileName('lead-1-1')])
+    expect(await replayer.replay()).toMatchObject({ files: 0 })
+    expect(append(dir, 'lead-1-1', 'turn_started').key).toBe('lead-1-1:turn_started:2')
+    expect(await replayer.replay()).toMatchObject({ files: 1, lines: 1 })
+  })
+
+  test.each(['timeout', 'gone'])(
+    'a sink whose database is %s ends the replay at the first file, and the next pass reads the keys again',
+    async (kind) => {
+      const dir = dirOf()
+      let down = true
+      let reads = 0
+      const tried: string[] = []
+      const replayer = new SpoolReplayer({
+        dir,
+        now: () => new Date(),
+        sink: async (lines) => {
+          tried.push(...lines.map((l) => l.session))
+          if (down) throw Object.assign(new Error('the database is down'), { kind })
+        },
+        knownKeys: async () => {
+          reads++
+          return new Set<string>()
+        },
+      })
+      append(dir, 'lead-1-1', 'session_started')
+      append(dir, 'lead-2-1', 'session_started')
+      await expect(replayer.replay()).rejects.toThrow('the database is down')
+      expect(tried).toEqual(['lead-1-1'])
+      down = false
+      expect((await replayer.replay()).lines).toBe(2)
+      expect(reads).toBe(2)
+    },
+  )
 })
 
 describe('git worktrees', () => {
