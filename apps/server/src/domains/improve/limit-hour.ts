@@ -184,8 +184,7 @@ function fits(input: HourInput, merge: ReturnType<typeof mergeHeld>): Fit[] {
   bySets('idle', half, (set) => set.total === 0)
   bySets('memory', MEMORY_SETS, (set) => count(set, 'memory', 'first') > 0)
   bySets('accounts', half, firstMost('window'))
-  if (input.sets.filter(firstMost(...HOST_KINDS)).length < half)
-    bySets('places', half, (set) => most(places(set), set))
+  if (input.sets.filter(firstMost(...HOST_KINDS)).length < half) bySets('places', half, (set) => most(places(set), set))
   if (merge && merge.ms > MERGE_HELD_SHARE * HOUR_MS)
     found.push({
       kind: 'merge',
