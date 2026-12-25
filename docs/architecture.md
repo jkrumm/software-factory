@@ -83,7 +83,9 @@ cell fails `tsc`. The state, wait, event, queue reason and outcome tables in `do
 
 - **One writer.** `app/` stores the event, the new state (`UPDATE … WHERE id = $1 AND version = $2`) and the effects
   in an outbox in one transaction, then the outbox runs the effects (`app/outbox.ts`): claimed with a lease, retried
-  with a doubling delay. Boot gives back every claim still held on an effect, a watch, a Decision step or a page: one
+  with a doubling delay. An effect cancelled while its call runs still holds its Issue's later ones back, so `finalize`
+  takes away what a start in flight made. Passes of the lead tick overlap: whoever wakes, tells or ends a lead holds its
+  guard (`app/lead-guard.ts`). Boot gives back every claim still held on an effect, a watch, a Decision step or a page: one
   process holds the process lock, so each is a dead process's. A late event that names an old attempt, watch, wait or
   checkpoint is ignored or refused by the table.
 - **Facts.** An Issue's facts are the notes it was filed with (`issue new`'s first note, a plan row's and its later

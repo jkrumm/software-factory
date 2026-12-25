@@ -17,6 +17,7 @@ import { fileTranscripts, fileTranscriptTails } from './adapters/leads/transcrip
 import { listenOnSocket, type SocketListener } from './adapters/socket/listener.ts'
 import type { LeadRoutes } from './api/leads.ts'
 import { backgroundEnded } from './app/leads-held.ts'
+import { LeadGuard } from './app/lead-guard.ts'
 import type { LeadDeps, LeadsUow } from './app/leads.ts'
 import { replayLines, recordHook, stopCheck } from './app/leads-hooks.ts'
 import { leadSession } from './app/leads-session.ts'
@@ -168,6 +169,7 @@ export function composeLeads(input: {
       ...(s.agentToken ? { agentToken: s.agentToken } : {}),
       ...(s.apiUrl ? { apiUrl: s.apiUrl } : {}),
     }),
+    guard: new LeadGuard(),
     worktrees: gitWorktrees({ archiveDir: s.archiveDir }),
     branches: gitBranches(input.github),
     repos: rootedRepos(s.repoRoots, s.repoAllow),

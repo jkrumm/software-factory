@@ -58,9 +58,13 @@ type Look =
  * last call that may have reached the lead) is delivered, and a claim with no `sentAt` or no turn since is typed again. A lead mid-turn is asked again until its turn ends (the outbox
  * waits between tries), and typed into its working turn after `forceNoteAfterMs`. Before the typing the lead takes its
  * repo's claim back (`claims.resume`), which is where a lead whose wait ended gets its place. A lead whose terminal is gone is the
- * lead gone, and the next attempt's brief carries the notes.
+ * lead gone, and the next attempt's brief carries the notes. The lead's guard is held from the first look to the last
+ * record, so no other pass ends the lead or starts it in between.
  */
-export async function noteLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<void, PortError>> {
+export const noteLead = (deps: LeadDeps, effect: NoteEffect): Promise<Result<void, PortError>> =>
+  deps.guard.hold(leadKey(effect.issueId, effect.payload.attempt), () => noteHeldLead(deps, effect))
+
+async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<void, PortError>> {
   const { issueId: issue, key: deliveryKey } = effect
   const { attempt, from, version } = effect.payload
   const name = leadKey(issue, attempt)
@@ -317,7 +321,9 @@ const clearDormant = (deps: LeadDeps, issue: IssueId, attempt: number) =>
 
 /**
  * The wake of a dormant lead: its session starts again with the note as its first message, so there is nothing to type. A
- * start that fails is tried again by the outbox; the third failure, or one a retry cannot fix, is the lead gone.
+ * start that fails is tried again by the outbox; the third failure, or one a retry cannot fix, is the lead gone. A lead
+ * found running already heard nothing: that is no failed start, and the note is told on the next try. The caller holds the
+ * lead's guard.
  */
 export async function reviveAndTell(
   deps: LeadDeps,
@@ -377,6 +383,17 @@ export async function reviveAndTell(
       return leadGone(deps, issue, attempt, `its dormant session could not be resumed: ${started.error.detail}`)
     }
     return started
+  }
+  if (started.value.wasRunning) {
+    // The `sentAt` above was written for a start that never was: it goes, or a turn of that session would read as its proof.
+    if (deliveryKey) {
+      const unclaimed = await deps.uow.run(async ({ leads }) => {
+        await leads.unclaimDelivery(deliveryKey)
+        return ok(undefined)
+      })
+      if (!unclaimed.ok) return unclaimed
+    }
+    return err(portError('refused', 'the lead was running already: nothing was started and nothing was told'))
   }
   const at = deps.clock.now()
   const marked = await deps.uow.run(async ({ leads }) => {

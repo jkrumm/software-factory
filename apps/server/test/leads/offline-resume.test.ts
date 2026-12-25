@@ -159,6 +159,22 @@ describe('the line is down eight minutes, then back', () => {
     expect(planTyped.length - refused).toBe(2)
   })
 
+  test('two passes at once type one continue into a plan session', async () => {
+    await failedLeads()
+    w.terminals.planErrored = ['plan-rollhook']
+    planTakes = false
+    await run(FAILED, BACK - 1)
+    const send = w.terminals.resumePlan.bind(w.terminals)
+    w.terminals.resumePlan = async (input) => {
+      const sent = await send(input)
+      await Bun.sleep(150)
+      return sent
+    }
+    w.clock.at_(BACK)
+    await Promise.all([handleApiErrors(w.deps, memory), handleApiErrors(w.deps, memory)])
+    expect(planTyped).toHaveLength(1)
+  })
+
   test('a plan session still on its error screen is sent one more continue a minute on, and no third', async () => {
     await failedLeads()
     planTakes = false
