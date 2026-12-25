@@ -462,6 +462,7 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
               head: step.head,
               cause: null,
               window: false,
+              step: true,
               red: step.exit_code !== 0,
             },
           ],
@@ -473,6 +474,7 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
       // the step name a land refuses a red CI with
       cause: 'ci',
       window: false,
+      step: false,
       red: run.conclusion === 'failure',
     })),
     ...rows.windows.flatMap((window): LostRun[] =>
@@ -484,6 +486,7 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
               head: window.head,
               cause: window.step,
               window: true,
+              step: false,
               red: window.exit_code !== 0,
             },
           ]

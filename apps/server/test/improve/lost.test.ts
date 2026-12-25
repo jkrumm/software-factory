@@ -16,6 +16,7 @@ const run = (from: string, to: string, red: boolean, head = 'abc'): LostRun => (
   head,
   cause: 'ci',
   window: false,
+  step: false,
   red,
 })
 const held = (from: string, to: string, head: string): LostRun => ({ ...run(from, to, true, head), window: true })
@@ -44,6 +45,7 @@ const theCase = facts({
   runs: [
     run('11:20:00', '11:28:00', true),
     held('11:39:36', '11:46:19', 'rebased'),
+    run('11:41:00', '11:47:29', true, 'rebased'),
     run('11:51:00', '11:59:00', false, 'def'),
   ],
   greens: [t('11:59:00')],
@@ -95,6 +97,18 @@ describe('lostOf', () => {
     // a reading three minutes after the green still counts, up to the next act
     const late = [{ from: t('12:03:00'), to: t('13:00:00') }]
     expect(lostSeconds(lostOf(turn, facts({ greens: green, exhausted: late })))).toEqual({ no_answer: 45 * 60 })
+  })
+
+  test('an open turn has its own step result, and a window that comes back red is heard when it returns', () => {
+    const open = [span('agent', '10:00:00', '12:00:00'), span('merge_window', '11:10:00', '11:30:00')]
+    expect(lostOf(open, facts({ runs: [{ ...run('10:05:00', '10:10:00', true), step: true }] }))).toEqual([])
+    const lined = [...open, span('merge_window', '10:50:00', '11:00:00')]
+    expect(lostOf(lined, facts({ runs: [held('10:50:00', '11:00:00', 'abc')] }))).toEqual([])
+  })
+
+  test('a window refused ci on a head CI never failed is not the same red', () => {
+    const runs = [run('10:00:00', '10:10:00', true), held('10:20:00', '10:30:00', 'fixed')]
+    expect(lostSeconds(lostOf([], facts({ runs }))).same_red).toBeUndefined()
   })
 
   test('a turn that starts before the window returns ends the wait, and a new head is its own red, not the same one', () => {

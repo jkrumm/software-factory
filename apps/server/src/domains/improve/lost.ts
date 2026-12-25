@@ -24,6 +24,8 @@ export interface LostRun {
   cause: string | null
   /** a held merge window: the one run a cause's name alone makes the same red, and whose red end its agent hears */
   window: boolean
+  /** a test-slot step the agent ran: outside a land, an open turn has its result when it returns */
+  step: boolean
   red: boolean
 }
 
@@ -89,38 +91,50 @@ const endOf = (span: LostSpan, now: Date): number => span.to?.getTime() ?? now.g
 const rangesOf = (spans: readonly LostSpan[], kinds: readonly SpanKind[], now: Date): Range[] =>
   union(spans.filter((s) => kinds.includes(s.kind)).map((s) => [s.from.getTime(), endOf(s, now)]))
 
-/** When a turn of the agent next started after `at`; null where none did. An open turn hears nothing: it waits on its land. */
+/** When a turn of the agent next started after `at`; null where none did. */
 function nextTurn(spans: readonly LostSpan[], at: number): number | null {
   const later = spans.flatMap((s) => (s.kind === 'agent' && s.from.getTime() > at ? [s.from.getTime()] : []))
   return later.length > 0 ? Math.min(...later) : null
 }
 
-/** The same red: the head of an earlier red, or, for a held window, the name of its cause. */
-const sameRed = (earlier: LostRun, run: LostRun): boolean =>
-  (run.head !== null && run.head === earlier.head) || (run.window && run.cause !== null && run.cause === earlier.cause)
+/**
+ * The same red: the head of an earlier red, or, for a held window whose head has a red run of its own, the name of its
+ * cause. A window refused `ci` on a head CI never failed (no runner, no run in time) is not that red again.
+ */
+const sameRed = (earlier: LostRun, run: LostRun, reds: readonly LostRun[]): boolean =>
+  (run.head !== null && run.head === earlier.head) ||
+  (run.window &&
+    run.cause !== null &&
+    run.cause === earlier.cause &&
+    reds.some((red) => !red.window && red.head === run.head))
 
 function sameRedRanges(runs: readonly LostRun[]): Range[] {
   const reds = runs.filter((r) => r.red).toSorted((a, b) => a.to.getTime() - b.to.getTime())
   return reds
-    .filter((run) => reds.some((earlier) => earlier !== run && earlier.to <= run.from && sameRed(earlier, run)))
+    .filter((run) => reds.some((earlier) => earlier !== run && earlier.to <= run.from && sameRed(earlier, run, reds)))
     .map((run) => [run.from.getTime(), run.to.getTime()])
 }
 
 /**
- * From the first red of each head until its agent heard of it (a turn started, or a window came back red), where the change
- * stood in the merge line or held the window.
+ * From the first red of each head until its agent heard of it, where the change stood in the merge line or held the window.
+ * A turn that starts hears it, and so does a window that comes back red. An open turn has the result of its own step, save
+ * while the change stands in a land: then, as with CI, it waits on the land and hears nothing.
  */
 function knownRedRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
-  const first = new Map<string, number>()
+  const first = new Map<string, LostRun>()
   for (const [i, run] of facts.runs.entries()) {
     if (!run.red) continue
     const key = run.head ?? `run ${i}`
-    first.set(key, Math.min(first.get(key) ?? Infinity, run.to.getTime()))
+    if (run.to.getTime() < (first.get(key)?.to.getTime() ?? Infinity)) first.set(key, run)
   }
   const merging = rangesOf(spans, ['merge_line', 'merge_window'], facts.now)
   const returned = facts.runs.filter((r) => r.window && r.red).map((r) => r.to.getTime())
-  return [...first.values()].flatMap((at) => {
-    const heard = [nextTurn(spans, at), ...returned.filter((to) => to > at)].filter((act) => act !== null)
+  const inTurn = rangesOf(spans, ['agent'], facts.now)
+  return [...first.values()].flatMap((run) => {
+    const at = run.to.getTime()
+    const within = ([from, to]: Range) => from <= at && at < to
+    if (run.step && inTurn.some(within) && !merging.some(within)) return []
+    const heard = [nextTurn(spans, at), ...returned.filter((to) => to >= at)].filter((act) => act !== null)
     return intersect([[at, heard.length > 0 ? Math.min(...heard) : facts.now.getTime()]], merging)
   })
 }
