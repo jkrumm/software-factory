@@ -66,7 +66,7 @@ function fakeIris(inTransaction: () => boolean) {
     withdraw: async (id) => {
       const ask = asks.get(id)
       if (ask?.state === 'open') ask.state = 'withdrawn'
-      return ok(undefined)
+      return ok({ answered: ask?.state === 'answered' })
     },
     upload: async (link) => {
       expect(inTransaction()).toBe(false)
@@ -697,6 +697,121 @@ describe('the answer after a crash and the token not yet taken', () => {
     expect((await asksTable()).map((row) => row.state)).toEqual(['refused'])
     // a second pass still names it: the line is never silent about a question the owner never got on his phone
     expect(value(await asksPass(full)).problems).toEqual(['iris refused the question of gate_1'])
+  })
+})
+
+describe('an answer given on the phone while the question changed', () => {
+  const askedGate = async (due = new Date(clock.now().getTime() + 6 * 3_600_000)) => {
+    const full = withIris()
+    const issueId = await workingIssue()
+    await db.sql`
+      INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at, default_answer, due, answers)
+      VALUES (${issueId}, 'owner', 'Ship the cache rewrite behind a flag', 'row', ${clock.now()}, 'flag it', ${due},
+              ${[
+                { answer: 'flag it', does: 'ships dark behind a flag' },
+                { answer: 'ship it', does: 'ships for everyone' },
+              ]}::jsonb)`
+    value(await asksPass(full))
+    return { full, issueId, ask: iris.only() }
+  }
+  const gateRow = async (issueId: IssueId) =>
+    (await db.sql`SELECT outcome, answered_by FROM factory.planning_gates WHERE issue_id = ${issueId}`)[0]
+
+  test('a default taken before the next pass is replaced by his answer, and the phone gets the outcome', async () => {
+    const { full, issueId, ask } = await askedGate()
+    iris.answer(ask.id, 'o2')
+    await db.sql`
+      UPDATE factory.planning_gates SET outcome = default_answer, answered_by = 'factory', answered_at = ${clock.now()},
+        passed_at = ${clock.now()}, defaulted_at = ${clock.now()} WHERE issue_id = ${issueId}`
+
+    expect(value(await asksPass(full))).toMatchObject({ withdrawn: 0, answered: 1, applied: 1, reported: 1 })
+    expect(await gateRow(issueId)).toMatchObject({ outcome: 'ship it', answered_by: 'owner' })
+    expect(ask.outcome).toMatchObject({ tone: 'success' })
+  })
+
+  test('an answer to options the gate no longer offers is refused on the phone', async () => {
+    const { full, issueId, ask } = await askedGate()
+    iris.answer(ask.id, 'o2')
+    await db.sql`
+      UPDATE factory.planning_gates SET answers = ${[
+        { answer: 'drop it', does: 'nothing ships' },
+        { answer: 'flag it', does: 'ships dark behind a flag' },
+      ]}::jsonb WHERE issue_id = ${issueId}`
+
+    value(await asksPass(full))
+    expect(await gateRow(issueId)).toMatchObject({ outcome: null })
+    expect(ask.outcome?.text).toContain('Not recorded: the question was asked again since')
+  })
+
+  test("a Concept he answered after the factory's verdict is not reported as recorded", async () => {
+    const full = withIris()
+    const issueId = await workingIssue()
+    const concept = value(
+      await submitArtifact(deps, {
+        issueId,
+        attempt: 1,
+        raw: { kind: 'concept', title: 'The queue concept', content: '# C' },
+      }),
+    )
+    value(await sendDuePages(deps))
+    const ask = iris.only()
+    iris.answer(ask.id, 'changes')
+    value(
+      await giveVerdict(deps, {
+        artifactId: concept.artifact.id,
+        verdict: 'looks_good',
+        note: null,
+        revision: null,
+        by: 'factory',
+      }),
+    )
+
+    value(await asksPass(full))
+    expect(ask.outcome).toMatchObject({ tone: 'warning' })
+    expect(ask.outcome?.text).toContain('Not recorded')
+    expect(ask.outcome?.text).toContain('looks good')
+  })
+
+  /** The first event written finds its version taken, as when another event of the Issue commits in between. */
+  const conflictOnce = (): typeof fullUow => {
+    let conflicts = 1
+    const run: typeof fullUow.run = (work) =>
+      fullUow.run((stores) =>
+        work({
+          ...stores,
+          work: {
+            ...stores.work,
+            updateIssue: (issue, version) =>
+              conflicts-- > 0 ? Promise.resolve(false) : stores.work.updateIssue(issue, version),
+          },
+        }),
+      )
+    return { ...fullUow, run }
+  }
+
+  test('a version conflict on a Decision is recorded on the next pass', async () => {
+    const full = withIris()
+    const issueId = await workingIssue()
+    const decision = await askDecisionOf(issueId)
+    await reachOwner()
+    iris.answer(iris.only().id, 'o2')
+    const busy = { ...full, uow: conflictOnce() }
+
+    expect(value(await readAnswers(busy))).toMatchObject({ applied: 0, reported: 0 })
+    expect(value(await readAnswers(busy))).toMatchObject({ applied: 1, reported: 1 })
+    expect(await decisionRow(decision.id)).toMatchObject({ answer: 'winston', settled_by: 'owner' })
+    expect(iris.only().outcome).toMatchObject({ tone: 'success' })
+  })
+
+  test('a version conflict on a gate is recorded on the next pass', async () => {
+    const { full, issueId, ask } = await askedGate()
+    iris.answer(ask.id, 'o2')
+    const busy = { ...full, asks: { ...full.asks, planning: { ...full.asks.planning, uow: conflictOnce() } } }
+
+    expect(value(await readAnswers(busy))).toMatchObject({ applied: 0, reported: 0 })
+    expect(value(await readAnswers(busy))).toMatchObject({ applied: 1, reported: 1 })
+    expect(await gateRow(issueId)).toMatchObject({ outcome: 'ship it', answered_by: 'owner' })
+    expect(ask.outcome).toMatchObject({ tone: 'success' })
   })
 })
 

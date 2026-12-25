@@ -8,6 +8,7 @@ import {
   type Question,
   withPictures,
 } from '../domains/checkpoints/ask.ts'
+import type { Verdict } from '../domains/checkpoints/artifact.ts'
 import { deepLink, isQuiet, type Page } from '../domains/checkpoints/page.ts'
 import { type AskRecord, type IrisAsk, type QuestionPort, statusOf } from '../domains/checkpoints/ports.ts'
 import { gateNumber, gateRef } from '../domains/planning/gates.ts'
@@ -20,7 +21,6 @@ import {
   type CheckpointDeps,
   type CheckpointError,
   answerDecision,
-  digest,
   formDigest,
   giveVerdict,
   issueOf,
@@ -28,7 +28,7 @@ import {
 } from './checkpoints.ts'
 import { activeAway } from './checkpoints-away.ts'
 import { recordIn } from './issues.ts'
-import { answerGate } from './planning-gates.ts'
+import { answerGate, gateDigest } from './planning-gates.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 
 /** What the phone's side needs besides the checkpoints' own stores: Iris, and the planning stores an owner gate lives in. */
@@ -204,9 +204,6 @@ async function lineHeld(deps: AskingDeps, issueId: IssueId): Promise<boolean> {
   return !issue.ok || issue.value?.kind !== 'incident'
 }
 
-const gateDigest = (gate: PlanningGate): string =>
-  digest(JSON.stringify([gate.ref, gate.answers ?? [], gate.defaultAnswer, gate.due?.toISOString() ?? null]))
-
 export interface AsksReconciled {
   withdrawn: number
   placed: number
@@ -235,8 +232,9 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
     if (current.value?.key === ask.key) continue
     if (ask.irisId !== null) {
       const taken = await deps.asks.iris.withdraw(ask.irisId)
-      // Iris did not answer: this ask stays open, the next pass takes it back
-      if (!taken.ok) continue
+      // Iris did not answer: this ask stays open, the next pass takes it back. Answered before we could: it stays open
+      // too, and this pass reads the answer
+      if (!taken.ok || taken.value.answered) continue
     }
     const closed = await deps.uow.run(async ({ checkpoints }) =>
       ok(await checkpoints.updateAsk(ask.key, { from: 'open', state: 'withdrawn', closedAt: now })),
@@ -361,6 +359,13 @@ const head = (issueId: string): string => `Issue ${issueNumber(issueId as IssueI
 
 type Applied = { text: string; tone: 'success' | 'warning' }
 
+const VERDICT_WORDS: Record<Verdict, string> = {
+  looks_good: 'looks good',
+  with_notes: 'looks good',
+  changes: 'needs changes',
+  no_longer_applies: 'no longer applies',
+}
+
 const refusal = (error: { kind: string; detail?: unknown }): Applied => {
   const why =
     error.kind === 'form_changed'
@@ -373,11 +378,16 @@ const refusal = (error: { kind: string; detail?: unknown }): Applied => {
   return { text: outcomeLine.refused(why), tone: 'warning' }
 }
 
-/** A database that did not answer says nothing about his answer: an error here, so the next pass records it. */
-const notRecorded = (error: { kind: string; detail?: unknown }): Result<Applied, PortError> =>
-  error.kind === 'timeout' || error.kind === 'gone'
-    ? err(portError(error.kind, String(error.detail)))
-    : ok(refusal(error))
+/**
+ * A database that did not answer, or another event of the Issue committed in the same moment, says nothing about his
+ * answer: an error here, so the next pass records it.
+ */
+const notRecorded = (error: { kind: string; detail?: unknown }): Result<Applied, PortError> => {
+  if (error.kind === 'timeout' || error.kind === 'gone') return err(portError(error.kind, String(error.detail)))
+  if (error.kind === 'version_conflict')
+    return err(portError('gone', 'another event of the Issue was recorded at the same time'))
+  return ok(refusal(error))
+}
 
 /** His answer, recorded through the code the Console's answer runs, as the owner's, with the form it was written for. */
 async function applyAnswer(deps: AskingDeps, ask: AskRecord): Promise<Result<Applied, PortError>> {
@@ -419,16 +429,23 @@ async function applyAnswer(deps: AskingDeps, ask: AskRecord): Promise<Result<App
     const revision = Number(ask.form.slice(1))
     const given = await giveVerdict(deps, { artifactId: id, verdict, note, revision, by: 'owner' })
     if (!given.ok) return notRecorded(given.error)
-    return ok({
-      text: outcomeLine.recorded(head(ask.issueId), verdict === 'looks_good' ? 'looks good' : 'needs changes'),
-      tone: 'success',
-    })
+    // the first verdict on a revision stands: a replay is "recorded" only when the one standing says what he said
+    const standing = given.value.verdict
+    const said = note?.trim() ?? ''
+    if (standing.by !== 'owner' || standing.verdict !== verdict || !(standing.note ?? '').includes(said)) {
+      const by = standing.by === 'owner' ? 'you' : `the ${standing.by}`
+      return ok({
+        text: outcomeLine.stands(head(ask.issueId), `the verdict "${VERDICT_WORDS[standing.verdict]}" by ${by}`),
+        tone: 'warning',
+      })
+    }
+    return ok({ text: outcomeLine.recorded(head(ask.issueId), VERDICT_WORDS[verdict]), tone: 'success' })
   }
 
   const gate = gateNumber(ask.checkpoint)
   if (gate === null) return ok(refusal({ kind: 'not_found' }))
   const answer = reading.kind === 'option' ? reading.value : reading.text
-  const answered = await answerGate(deps.asks.planning, { gate, answer, actor: 'owner' })
+  const answered = await answerGate(deps.asks.planning, { gate, answer, actor: 'owner', form: ask.form })
   if (!answered.ok) return notRecorded(answered.error)
   return ok({ text: outcomeLine.recorded(head(ask.issueId), answer), tone: 'success' })
 }

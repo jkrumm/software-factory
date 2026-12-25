@@ -118,6 +118,12 @@ async function removeWait(
   if (last?.op === 'relaxed') await stores.planning.removeEdge({ ...edge, kind: 'after' })
 }
 
+/** What an owner gate written after its date gets: the sweep's one day, so he is asked before the default is taken. */
+const LATE_GATE_MS = 24 * 60 * 60_000
+
+const dueFrom = (due: Date | null, at: Date): Date | null =>
+  due && due.getTime() <= at.getTime() ? new Date(at.getTime() + LATE_GATE_MS) : due
+
 const gateRow = (gate: Gate) => {
   const base = { defaultAnswer: null, due: null }
   if ('date' in gate) return { ...base, kind: 'date' as const, ref: gate.date }
@@ -156,7 +162,14 @@ export async function writeRowWaits(
     if (warning) warnings.push(warning)
   }
   for (const gate of gates) {
-    await stores.planning.saveGate({ ...gateRow(gate), issue: on.issue, source: on.source, createdAt: on.at })
+    const row = gateRow(gate)
+    await stores.planning.saveGate({
+      ...row,
+      due: dueFrom(row.due, on.at),
+      issue: on.issue,
+      source: on.source,
+      createdAt: on.at,
+    })
   }
   return warnings
 }

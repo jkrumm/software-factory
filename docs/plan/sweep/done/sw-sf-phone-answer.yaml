@@ -3,6 +3,8 @@ kind: bug
 prio: 20
 after:
   - sw-sf-one-bad-item
+issue: 11128
+outcome: done
 facts:
   why: |-
     - The owner answers a question on the phone. Before the next look, 15 s or a restart later, its default is taken or its row is corrected. The factory withdraws the question; the app says "already answered"; the adapter reports success; the question is stored as withdrawn and his answer is never read. Nobody tells him.
