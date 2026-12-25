@@ -205,6 +205,14 @@ describe('a request', () => {
     expect((await row(errand.id))?.card).toMatchObject(written)
   })
 
+  test("sends the raiser's card scrubbed and keeps the stored one as given", async () => {
+    const secret = 'export API_TOKEN=abcd1234efgh5678ijkl'
+    const errand = await request({ text: 'Plug the sensor in', step: [secret] })
+    await errandsLoop()
+    expect(JSON.stringify(asked[0])).not.toContain('abcd1234efgh5678ijkl')
+    expect((await row(errand.id))?.card).toMatchObject({ steps: [secret] })
+  })
+
   test('with the workflow away keeps its place, is tried three times and then left', async () => {
     answer = () => err(portError('unreadable', 'agw is away'))
     const errand = await request({ text: 'Plug the sensor in', minutes: 4 })

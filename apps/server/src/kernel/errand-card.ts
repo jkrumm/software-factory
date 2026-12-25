@@ -16,11 +16,24 @@ import { scrub } from './scrub.ts'
 const line = (raw: unknown): string | undefined =>
   typeof raw === 'string' && raw.trim() !== '' ? raw.trim().slice(0, ERRAND_CARD_CHARS) : undefined
 
-/** The fields without their writers, or nothing when there are none. */
+/** Text that goes to or came from a model: secrets out, within the card's length. */
+const clean = (text: string) => scrub(text).slice(0, ERRAND_CARD_CHARS)
+
+function scrubbed({ whyHim, ifHeLeavesIt, doneWhen, steps, minutes }: ErrandCardFields): ErrandCardFields {
+  return {
+    ...(minutes === undefined ? {} : { minutes }),
+    ...(whyHim ? { whyHim: clean(whyHim) } : {}),
+    ...(ifHeLeavesIt ? { ifHeLeavesIt: clean(ifHeLeavesIt) } : {}),
+    ...(doneWhen ? { doneWhen: clean(doneWhen) } : {}),
+    ...(steps ? { steps: steps.map(clean) } : {}),
+  }
+}
+
+/** The fields as the screen is sent them, without their writers and scrubbed; nothing when there are none. */
 export function fieldsOf(card: ErrandCard | null): ErrandCardFields | undefined {
   if (!card) return undefined
   const { from: _from, ...fields } = card
-  return Object.keys(fields).length > 0 ? fields : undefined
+  return Object.keys(fields).length > 0 ? scrubbed(fields) : undefined
 }
 
 export const missingOf = (card: ErrandCard | null): ErrandCardField[] =>
@@ -59,19 +72,7 @@ export function givenCard(body: Record<string, unknown>): ErrandCard | null {
 
 /** What the screen wrote (data from a model, so scrubbed) into the fields the card does not have. */
 export function withScreenCard(card: ErrandCard | null, written: ErrandCardFields | undefined): ErrandCard {
-  const clean = (text: string) => scrub(text).slice(0, ERRAND_CARD_CHARS)
-  const { whyHim, ifHeLeavesIt, doneWhen, steps, minutes } = written ?? {}
-  return filled(
-    card,
-    {
-      ...(minutes === undefined ? {} : { minutes }),
-      ...(whyHim ? { whyHim: clean(whyHim) } : {}),
-      ...(ifHeLeavesIt ? { ifHeLeavesIt: clean(ifHeLeavesIt) } : {}),
-      ...(doneWhen ? { doneWhen: clean(doneWhen) } : {}),
-      ...(steps ? { steps: steps.map(clean) } : {}),
-    },
-    'screen',
-  )
+  return filled(card, scrubbed(written ?? {}), 'screen')
 }
 
 /** What a new Errand raised without minutes or why it is him is told, once. */
