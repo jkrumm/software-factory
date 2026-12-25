@@ -22,6 +22,17 @@ import { PLAN_VERDICT_WORDS, type PlanRoadmapDone, type PlanRoadmapEntry } from 
 
 const day = (at: number): string => format.date(at, 'day', { timeZone: 'UTC' })
 
+type PlanDocument = PlanRoadmapEntry['documents'][number]
+const DOCUMENT_KINDS: Record<PlanDocument['kind'], string> = { concept: 'Concept', spec: 'Spec', report: 'Report' }
+/** how the document found the plan, in the reader's words */
+const DOCUMENT_HOWS: Record<PlanDocument['how'], string> = {
+  stated: 'named by its writer',
+  issue: 'from its Issue',
+  named: 'named in the plan',
+  session: 'written while planning',
+  title: 'the plan is in its title',
+}
+
 /** The link to the rows of the plan, on the Plan tab of the project that holds its folder. */
 function RowsLink({ plan }: { plan: string }) {
   return (
@@ -118,8 +129,34 @@ function OpenPlan({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
           </ul>
         </section>
       ) : null}
+      <Documents documents={entry.documents} count={entry.documentCount} />
       <RowsLink plan={entry.plan} />
     </div>
+  )
+}
+
+/** The Concepts, Specs and Reports of the plan, newest first; each opens in the Console. */
+function Documents({ documents, count }: { documents: PlanRoadmapEntry['documents']; count: number }) {
+  if (documents.length === 0) return null
+  return (
+    <section aria-label="Documents" className="flex min-w-0 flex-col gap-1">
+      <Heading level={3}>Documents</Heading>
+      <ul className="flex min-w-0 flex-col gap-1 text-sm">
+        {documents.map((one) => (
+          <li key={one.id} className="flex min-w-0 flex-col">
+            <Link to="/artifacts/$id" params={{ id: one.id }} className={`${LINK} underline wrap-anywhere`}>
+              {one.title}
+            </Link>
+            <span className="text-muted-foreground text-xs">
+              {`${DOCUMENT_KINDS[one.kind]} · ${day(Date.parse(one.at))} · ${DOCUMENT_HOWS[one.how]}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {count > documents.length ? (
+        <p className="text-muted-foreground text-xs">{`The newest ${documents.length} of ${count}`}</p>
+      ) : null}
+    </section>
   )
 }
 
@@ -159,6 +196,7 @@ function DonePlan({ done }: { done: PlanRoadmapDone }) {
       <CardPart title="Not reached" lines={card.notReached.map(notReachedLine)} />
       <CardPart title="Goes on elsewhere" lines={card.elsewhere.map((one) => one.title)} />
       <CardPart title="Left for you" lines={card.left.map((one) => one.text)} />
+      <Documents documents={done.documents} count={done.documentCount} />
       <RowsLink plan={done.plan} />
     </div>
   )

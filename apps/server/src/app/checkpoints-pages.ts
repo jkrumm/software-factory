@@ -1,3 +1,4 @@
+import { documentPlansPass } from './document-plans.ts'
 import { awayStateAt } from '../domains/capacity/away.ts'
 import { isQuiet, PAGE_LEASE_MS, pageBackoffMs } from '../domains/checkpoints/page.ts'
 import type { Page } from '../domains/checkpoints/page.ts'
@@ -159,6 +160,7 @@ async function lookSteps(deps: CheckpointLoopDeps & PageDeps): Promise<{ looked:
   await step('needs', () => assignNeeds(deps), 0)
   const signed = await step('signed', () => runSignedErrands(deps), [])
   const specs = await step('specs', () => routeSpecs(deps), [])
+  await step('document-plans', () => documentPlansPass(deps), 0)
   return {
     looked: { decisions, errands, signed: signed.map((run) => run.errand.id), specs, rechecks, reviews },
     failure: failureOf(failures),

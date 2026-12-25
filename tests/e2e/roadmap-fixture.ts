@@ -50,6 +50,8 @@ const plan = (
   pending: null,
   marks: [],
   initiative: null,
+  documents: [],
+  documentCount: 0,
   ...over,
 })
 
@@ -76,6 +78,8 @@ export const roadmapOf = (now: number) => ({
       card: fullCard,
       shipped: 12,
       at: new Date(now - 2 * DAY).toISOString(),
+      documents: [],
+      documentCount: 0,
     },
     {
       plan: 'beta/alerts',
@@ -86,6 +90,8 @@ export const roadmapOf = (now: number) => ({
       card: emptyCard,
       shipped: 4,
       at: new Date(now - 5 * DAY).toISOString(),
+      documents: [],
+      documentCount: 0,
     },
     {
       plan: 'alpha/sso',
@@ -96,6 +102,8 @@ export const roadmapOf = (now: number) => ({
       card: emptyCard,
       shipped: 9,
       at: new Date(now - 9 * DAY).toISOString(),
+      documents: [],
+      documentCount: 0,
     },
   ],
   later: [],
@@ -114,6 +122,23 @@ export const roadmapOf = (now: number) => ({
       ],
       closed: closes(now, { 0: 2, 1: 1, 3: 3, 6: 1 }),
       estimateDays: 4.5,
+      documentCount: 3,
+      documents: [
+        {
+          id: 'artifact_launch_1',
+          title: 'Export formats: what customers ask for and which two cover them',
+          kind: 'report',
+          at: new Date(now - 3 * DAY).toISOString(),
+          how: 'named',
+        },
+        {
+          id: 'artifact_launch_2',
+          title: 'Launch the export',
+          kind: 'concept',
+          at: new Date(now - 12 * DAY).toISOString(),
+          how: 'title',
+        },
+      ],
     }),
     plan({
       plan: 'alpha/billing',

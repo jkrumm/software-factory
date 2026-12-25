@@ -154,6 +154,7 @@ export const summaryOf = (
     }),
     writer: writerOf(revisions.at(-1)),
     plans: (artifact.plans ?? []).map((p) => ({ plan: p.plan, how: p.how })),
+    product: artifact.product ?? null,
     revisions: revisions.map((r) => ({
       writer: writerOf(r),
       n: r.n,
@@ -476,6 +477,7 @@ export const checkpointRoutes = (
           ...(query.kind ? { kind: query.kind } : {}),
           ...(query.contentFormat ? { format: query.contentFormat } : {}),
           ...(query.title ? { title: query.title } : {}),
+          ...(query.plan ? { plan: query.plan } : {}),
           ...(query.retired === 'true' ? { retired: true } : {}),
           ...(query.before ? { before: query.before as ArtifactId } : {}),
           limit: query.limit ?? 50,
@@ -489,6 +491,8 @@ export const checkpointRoutes = (
       {
         query: z.object({
           issue: z.string().meta(ISSUE_ID_META).optional(),
+          /** `<project>/<plan>`: only the documents of this plan */
+          plan: z.string().min(1).max(250).optional(),
           kind: z.enum(ARTIFACT_KINDS).optional(),
           contentFormat: z.enum(FORMATS).optional(),
           /** the exact title: a lookup of one known artifact must not depend on how many newer ones exist */
@@ -502,7 +506,7 @@ export const checkpointRoutes = (
         response: RESPONSES(ArtifactList, 400, 404, 422, 503),
         detail: {
           operationId: 'artifact.list',
-          summary: 'artifacts, newest first; a retired one only with `retired=true`',
+          summary: 'artifacts, newest first, of one plan with `plan`; a retired one only with `retired=true`',
         },
       },
     )

@@ -28,6 +28,8 @@ export interface CheckpointLoopDeps extends CheckpointDeps {
   agw: AgwPort
   /** the MacBook's fixed verbs, which run a report or a pull for an Errand with no dialog; absent: every such Errand reaches the owner as before */
   macbook?: MacbookVerbPort
+  /** the product of a project, for a document no plan takes; absent: the plan rules run at the filing only */
+  productOf?: () => Promise<(repo: string) => string>
   /** a checkpoint at the owner this long is looked at once more (`FACTORY_CHECKPOINT_RECHECK_MS`); 0 is off */
   recheckAfterMs: number
 }

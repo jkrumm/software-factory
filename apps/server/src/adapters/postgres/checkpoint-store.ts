@@ -1,3 +1,4 @@
+import { documentIdsIn } from '../../kernel/document-refs.ts'
 import { servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
@@ -97,6 +98,7 @@ const ArtifactRow = z.object({
   created_at: z.date(),
   retired_at: z.date().nullable(),
   comments_by: z.date().nullable(),
+  plan_product: z.string().nullable().optional(),
   collection_id: z.string().nullable(),
   issue_closed: z.boolean().nullable().optional(),
   issue_repo: z.string().nullable().optional(),
@@ -235,6 +237,17 @@ const decisionOf = (raw: unknown, steps: Step[]): DecisionRecord => {
   }
 }
 
+const DocumentRow = z.object({
+  id: z.string(),
+  title: z.string(),
+  created_at: z.date(),
+  repo: z.string().nullable(),
+  stated: z.array(z.string()).nullable(),
+  links: z.array(z.string()).nullable(),
+  issue_id: z.string().nullable(),
+  session: z.string().nullable(),
+})
+
 const artifactOf = (raw: unknown): ArtifactRecord => {
   const row = ArtifactRow.parse(raw)
   return {
@@ -254,6 +267,7 @@ const artifactOf = (raw: unknown): ArtifactRecord => {
     issueRepo: row.issue_repo ?? null,
     ownerCommented: row.owner_commented ?? false,
     plans: row.plans ?? [],
+    product: row.plan_product ?? null,
   }
 }
 
@@ -550,6 +564,8 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           AND (${filter.format ?? null}::text IS NULL OR format = ${filter.format ?? null})
           AND (${filter.title ?? null}::text IS NULL OR title = ${filter.title ?? null})
           AND (${filter.retired ?? false}::boolean OR retired_at IS NULL)
+          AND (${filter.plan ?? null}::text IS NULL OR (kind <> 'decision' AND EXISTS (SELECT 1 FROM factory.artifact_plans p
+            WHERE p.artifact_id = artifacts.id AND p.plan = ${filter.plan ?? null})))
           AND (${filter.before ?? null}::text IS NULL OR (created_at, id) <
             (SELECT a.created_at, a.id FROM factory.artifacts a WHERE a.id = ${filter.before ?? null}))
         ORDER BY created_at DESC, id DESC LIMIT ${filter.limit}`
@@ -689,6 +705,92 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         await tx`
           INSERT INTO factory.artifact_plans (artifact_id, plan, how, at) VALUES (${artifact}, ${plan}, ${how}, ${at})
           ON CONFLICT DO NOTHING`
+      }
+    },
+
+    async documentsToPlace(limit) {
+      const rows: { id: string }[] = await tx`
+        WITH plans AS (SELECT GREATEST(
+          (SELECT max(synced_at) FROM factory.plans), (SELECT max(synced_at) FROM factory.plan_rows),
+          (SELECT max(filed_at) FROM factory.planning_filed_rows)) AS changed_at)
+        SELECT a.id FROM factory.artifacts a CROSS JOIN plans
+        WHERE a.kind <> 'decision' AND (a.plans_checked_at IS NULL OR a.plans_checked_at < plans.changed_at
+          OR EXISTS (SELECT 1 FROM factory.artifact_revisions r WHERE r.artifact_id = a.id AND r.created_at > a.plans_checked_at)
+          OR EXISTS (SELECT 1 FROM factory.artifact_links l WHERE l.artifact_id = a.id AND l.linked_at > a.plans_checked_at))
+        ORDER BY a.plans_checked_at NULLS FIRST, a.id LIMIT ${limit}`
+      return this.documents(rows.map((row) => row.id as ArtifactId))
+    },
+
+    async documents(ids) {
+      if (ids.length === 0) return []
+      const rows: unknown[] = await tx`
+        SELECT a.id, a.title, a.created_at, COALESCE(a.repo, i.repo) AS repo,
+          (SELECT json_agg(p.plan) FROM factory.artifact_plans p WHERE p.artifact_id = a.id AND p.how = 'stated') AS stated,
+          (SELECT json_agg(l.issue_id) FROM factory.artifact_links l WHERE l.artifact_id = a.id) AS links,
+          a.issue_id,
+          (SELECT r.filer->>'session' FROM factory.artifact_revisions r WHERE r.artifact_id = a.id ORDER BY r.n LIMIT 1) AS session
+        FROM factory.artifacts a LEFT JOIN factory.issues i ON i.id = a.issue_id
+        WHERE a.id IN ${tx([...ids])} AND a.kind <> 'decision'`
+      return rows.map((raw) => {
+        const row = DocumentRow.parse(raw)
+        return {
+          id: row.id,
+          title: row.title,
+          createdAt: row.created_at,
+          repo: row.repo,
+          stated: row.stated ?? [],
+          issues: [...(row.issue_id ? [row.issue_id] : []), ...(row.links ?? [])],
+          session: row.session,
+        }
+      })
+    },
+
+    async planFacts(documents) {
+      const issues = [...new Set(documents.flatMap((document) => document.issues))]
+      const sessions = [...new Set(documents.flatMap((document) => document.session ?? []))]
+      const issueRows: { issue_id: string; plan: string }[] =
+        issues.length === 0
+          ? []
+          : await tx`
+              SELECT i.id AS issue_id, coalesce(i.plan, f.plan, r.project || '/' || r.plan) AS plan
+              FROM factory.issues i
+              LEFT JOIN factory.planning_filed_rows f ON f.issue_id = i.id
+              LEFT JOIN factory.plan_rows r ON r.project = f.project AND r.key = f.row_key AND r.plan <> ''
+              WHERE i.id IN ${tx(issues)} AND coalesce(i.plan, f.plan, r.plan) IS NOT NULL`
+      const landings: { plan: string; session: string; at: Date }[] =
+        sessions.length === 0
+          ? []
+          : await tx`SELECT plan, session, at FROM factory.plan_landings WHERE session IN ${tx(sessions)}`
+      const plans: { id: string; name: string | null; title: string | null; documents: string[] | null }[] =
+        await tx`SELECT id, name, title, documents FROM factory.plans`
+      const rows: { plan: string; facts: string }[] = await tx`
+        SELECT project || '/' || plan AS plan, facts::text AS facts FROM factory.plan_rows
+        WHERE plan <> '' AND strpos(facts::text, 'artifact_') > 0`
+      const named = new Map<string, Set<string>>()
+      const name = (plan: string, ids: readonly string[]) => {
+        for (const id of ids) named.set(id, (named.get(id) ?? new Set()).add(plan))
+      }
+      for (const plan of plans) name(plan.id, plan.documents ?? [])
+      for (const row of rows) name(row.plan, documentIdsIn(row.facts))
+      return {
+        issuePlans: new Map(issueRows.map((row) => [row.issue_id, row.plan])),
+        named: new Map([...named].map(([id, found]) => [id, [...found]])),
+        landings,
+        plans,
+      }
+    },
+
+    async placeArtifact(artifact, placement, at, checked) {
+      const found = placement.plans.filter((plan) => plan.how !== 'stated')
+      const keys = found.map(({ plan, how }) => `${plan} ${how}`)
+      await tx`
+        DELETE FROM factory.artifact_plans WHERE artifact_id = ${artifact} AND how <> 'stated'
+          AND NOT (plan || ' ' || how = ANY(${tx.array(keys, 'TEXT')}))`
+      await this.addArtifactPlans(artifact, found, at)
+      if (checked) {
+        await tx`
+          UPDATE factory.artifacts SET plans_checked_at = ${checked}, plan_product = ${placement.product}
+          WHERE id = ${artifact}`
       }
     },
 

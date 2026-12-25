@@ -6,6 +6,7 @@ import {
   parsePlanFolder,
   rowPlace,
 } from '@software-factory/contract/plan-folder'
+import { documentIdsIn } from '../../kernel/document-refs.ts'
 import type { InitiativeRecord, PlanRecord, PlanRowRecord } from './plan-tables.ts'
 
 /**
@@ -48,9 +49,9 @@ export function knownBlobs(
     ...initiatives
       .filter((one) => !one.parseError)
       .map((one) => [`${ROADMAP_FOLDER}/${one.slug}.md`, one.blob] as const),
-    // a plan stored before its title or `about` was is read again once
+    // a plan stored before its title, `about` or `documents` was is read again once
     ...plans
-      .filter((plan) => !plan.parseError && plan.title !== null && plan.about !== null)
+      .filter((plan) => !plan.parseError && plan.title !== null && plan.about !== null && plan.documents !== null)
       .map((p) => [`${PLAN_FOLDER}/${p.plan}/plan.md`, p.blob] as const),
     ...rows.filter((row) => !row.parseError).map((row) => [row.path, row.blob] as const),
   ])
@@ -267,6 +268,7 @@ function syncedPlan(input: {
     decided: previous?.decided ?? null,
     chunks: previous?.chunks ?? null,
     later: previous?.later ?? null,
+    documents: previous?.documents ?? null,
     ...place,
     parseError: cleanMessage(parseError),
   })
@@ -286,6 +288,7 @@ function syncedPlan(input: {
     decided: front.decided ?? null,
     chunks: front.chunks ?? null,
     later: front.later ?? null,
+    documents: documentIdsIn(file.text),
     parseError: null,
   }
 }

@@ -165,6 +165,14 @@ test('Building lists the plans a lead builds: name, product, built, in work and 
     'href',
     '/projects/alpha/plan',
   )
+  // its documents, newest first, each with how it found the plan, and each opens in the Console
+  await expect(detail.getByRole('link', { name: 'Launch the export' })).toHaveAttribute(
+    'href',
+    '/artifacts/artifact_launch_2',
+  )
+  await expect(detail).toContainText('named in the plan')
+  await expect(detail).toContainText('The newest 2 of 3')
+  await page.screenshot({ path: 'tests/e2e/out/screenshots/plan-documents.png', fullPage: true })
 })
 
 test('Done lists the plans finished lately, latest first, then the ones built or set for a date by date', async ({

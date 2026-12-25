@@ -1,5 +1,6 @@
 import {
   notBeforeMs,
+  PLAN_CARD_DOCUMENTS,
   PLAN_ROADMAP_DAYS,
   PLAN_SHIPPED_OUTCOMES,
   type PlanGateKind,
@@ -31,6 +32,7 @@ import {
   readLaterPlans,
 } from './later-plans.ts'
 import { readPlanClosing } from './plan-closing.ts'
+import { readPlanDocuments } from './plan-documents.ts'
 import { readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
 import { readPlanRows } from './plan-rows.ts'
 import { productOfAbout } from './products.ts'
@@ -199,7 +201,7 @@ function stateRowOf(
 }
 
 /** The entry of a plan; null when it has no open row. */
-function entryOf(facts: PlanRoadmapFacts, now: Date): Omit<PlanRoadmapEntry, 'initiative'> | null {
+function entryOf(facts: PlanRoadmapFacts, now: Date): Omit<PlanRoadmapEntry, 'initiative' | 'documents' | 'documentCount'> | null {
   const { graph, closedAt, gates } = facts
   const legacy = facts.plan.endsWith('/plan.yaml')
   const byId = new Map(graph.nodes.map((node) => [node.id, node]))
@@ -428,7 +430,7 @@ export function planRoadmapOf(input: {
   const entries = input.plans.flatMap((facts) => {
     const entry = entryOf(facts, input.now)
     const initiative = initiatives.find((one) => one.plans.includes(facts.plan))?.id ?? null
-    return entry ? [{ ...entry, initiative }] : []
+    return entry ? [{ ...entry, initiative, documents: [], documentCount: 0 }] : []
   })
   const planned = (ref: string): PlanRoadmapInitiative['plans'][number] => {
     const waiting = later.find((plan) => plan.plan === ref)
@@ -661,6 +663,8 @@ export async function readPlanRoadmap(
         card,
         shipped: one.shipped,
         at: one.at.toISOString(),
+        documents: [],
+        documentCount: 0,
       },
     ]
   })
@@ -679,7 +683,7 @@ export async function readPlanRoadmap(
     ]),
   )
 
-  return planRoadmapOf({
+  const model = planRoadmapOf({
     now,
     recent,
     later: await readLaterPlans(sql, { now, products: found.read.products, open }),
@@ -724,4 +728,14 @@ export async function readPlanRoadmap(
       }
     }),
   })
+  // only documents of projects that are not work: a work repo is on this roadmap for no caller
+  const documents = await readPlanDocuments(sql, {
+    plans: [...model.entries, ...model.recent].map((one) => one.plan),
+    open: projects.filter((project) => !project.work),
+  })
+  const withDocuments = <T extends { plan: string }>(one: T) => {
+    const own = documents.get(one.plan) ?? []
+    return { ...one, documents: own.slice(0, PLAN_CARD_DOCUMENTS), documentCount: own.length }
+  }
+  return { ...model, entries: model.entries.map(withDocuments), recent: model.recent.map(withDocuments) }
 }

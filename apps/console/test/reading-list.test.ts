@@ -58,6 +58,7 @@ const artifact = (
   forOwner: false,
   writer: null,
   plans: [],
+  product: null,
   revisions: [],
   ...extra,
 })

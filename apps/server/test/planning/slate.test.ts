@@ -46,6 +46,7 @@ beforeEach(async () => {
       decided: null,
       chunks: null,
       later: null,
+      documents: null,
       blob: 'blob',
       commit: 'commit',
       parseError: null,

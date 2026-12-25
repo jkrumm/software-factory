@@ -30,6 +30,8 @@ export interface PlanRecord {
   chunks: unknown
   /** the plan.md's later block as parsed; null: none */
   later: unknown
+  /** the document ids the plan.md names; null until a sync has read it */
+  documents: string[] | null
   /** the git blob and the commit it was read at */
   blob: string
   commit: string

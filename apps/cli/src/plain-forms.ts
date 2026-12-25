@@ -694,7 +694,7 @@ export function donePlain(data: unknown): string {
   ].join('\n')
 }
 
-/** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`, then for a plan folder's row `\t<plan>\t<path>` and, where its file is broken, `\terror: <why>`; a done row whose Issue closed without shipping reads `done (<outcome>)`, as `done (cancelled)`. */
+/** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`, then for a plan folder's row `\t<plan>\t<path>` and, where its file is broken, `\terror: <why>`, then for one plan its documents, `document\t<kind>\t<date>\t<how>\t<id>\t<title>`; a done row whose Issue closed without shipping reads `done (<outcome>)`, as `done (cancelled)`. */
 export function projectPlanPlain(data: unknown): string {
   const plan = data as ProjectPlanModel
   const lines: string[] = []
@@ -704,6 +704,7 @@ export function projectPlanPlain(data: unknown): string {
     const folder = !row.plan ? [] : [row.plan, row.path, ...(row.error ? [`error: ${row.error}`] : [])]
     lines.push([row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-', row.title ?? '-', ...folder].join('\t'))
   }
+  for (const d of plan.documents) lines.push(['document', d.kind, d.at.slice(0, 10), d.how, d.id, d.title].join('\t'))
   return lines.join('\n')
 }
 

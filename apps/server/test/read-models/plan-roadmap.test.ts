@@ -136,7 +136,7 @@ describe('planRoadmapOf: four plans of 9 December', () => {
     now: NOW,
     plans: [building, gated, dated, shelved],
     recent: [
-      { plan: 'app/a', product: 'app', name: 'A', outcome: null, shipped: 3, at: NOW.toISOString(), now: over, card },
+      { plan: 'app/a', product: 'app', name: 'A', outcome: null, shipped: 3, at: NOW.toISOString(), now: over, card, documents: [], documentCount: 0 },
       {
         plan: 'app/b',
         product: 'app',
@@ -146,6 +146,8 @@ describe('planRoadmapOf: four plans of 9 December', () => {
         at: NOW.toISOString(),
         now: over,
         card,
+        documents: [],
+        documentCount: 0,
       },
     ],
   })
@@ -647,6 +649,8 @@ describe('GET /v1/plan-roadmap', () => {
         card: { verdict: 'not_measured', figures: [], notReached: [], elsewhere: [], left: [] },
         shipped: 1,
         at: days(3).toISOString(),
+        documents: [],
+        documentCount: 0,
       },
     ])
     await done('app/parked', 'issue_9003', days(2), 'shelved')

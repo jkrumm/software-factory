@@ -405,6 +405,8 @@ const ArtifactSummary = z.object({
   writer: ArtifactWriter.nullable().default(null),
   /** the plans it belongs to; empty for the read token */
   plans: z.array(ArtifactPlan).default([]),
+  /** the product of its repo, for a document no plan takes; null while it has one */
+  product: z.string().nullable().default(null),
   revisions: z.array(RevisionView),
 })
 

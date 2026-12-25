@@ -441,7 +441,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: openForYouPlain,
   },
   'artifact.list': {
-    help: 'Narrow it with --kind concept|spec|decision|report and --issue <id>; --format plain prints one line per artifact (id, issue, kind, date, title).',
+    help: 'Narrow it with --kind concept|spec|decision|report, --issue <id> and --plan <project>/<plan> (the documents of a plan); --format plain prints one line per artifact (id, issue, kind, date, title).',
     plain: artifactListPlain,
   },
   'issue.ship': {
