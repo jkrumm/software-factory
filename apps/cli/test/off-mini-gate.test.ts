@@ -20,9 +20,10 @@ describe('checks.offMini of this repo', () => {
     const jobs = ci.jobs.ci.strategy.matrix.include.map((job) => job.make)
     expect(jobs.length).toBeGreaterThan(0)
     for (const job of jobs) {
-      // `static` runs the quick and static checks beside the first shard of the unit tests: off the mini two steps, the unit one whole
+      // `static` runs the quick and static checks beside the first shard of the unit tests: off the mini two steps, the unit one
+      // whole, plus the guide's where the job names it
       const needed = job.startsWith('check-fast ')
-        ? ['check-static', 'test-unit']
+        ? ['check-static', 'test-unit', ...(job.split(' ').includes('guide-check') ? ['guide-check'] : [])]
         : job.startsWith('test-unit ')
           ? ['test-unit']
           : [job]

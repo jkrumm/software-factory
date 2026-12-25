@@ -147,7 +147,7 @@ check-static-steps:
 accounts-bundle:
 	@bun packages/accounts/scripts/build.ts $(ACCOUNTS_OUT)
 
-# The guide (docs/guide) has its own package and lockfile, outside the workspace: only this target and CI's `guide` job install it.
+# The guide (docs/guide) has its own package and lockfile, outside the workspace: only this target installs it (CI: the `static` job).
 guide-check:
 	@echo "==> guide install (bun install --frozen-lockfile in docs/guide)"
 	@bun install --cwd docs/guide --frozen-lockfile

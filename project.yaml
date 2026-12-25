@@ -53,8 +53,8 @@ steps:
       dockerfile: tests/e2e/step.Dockerfile,
       platforms: [linux/amd64, linux/arm64],
     }
-  # the other two jobs of CI's matrix: everything that is not a test run (check-static, docs-check in it) and the guide, whose
-  # own install needs the network
+  # the two parts of CI's `static` job that are not a test run: the static checks (check-static, docs-check in it) and the
+  # guide, whose own install needs the network
   static: { make: check-static, remote: true }
   # check-fast's static checks, on a step host or at home (scripts/static-steps.sh). arm64 alone: a slower host would cost the lead
   # more wall time than the run at home
