@@ -439,6 +439,18 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     callers: ['owner', 'orchestrator', 'agent'],
     index: ['owner', 'orchestrator', 'agent'],
   },
+  'thread show': {
+    task: 'read',
+    line: "a product's conversation, each message with its state",
+    example: 'factory thread show factory --format plain',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
+  'thread send': {
+    task: 'steer',
+    line: "store a message in a product's conversation (author: host)",
+    example: 'factory thread send factory --id note-1 --text "Where does the queue stand?"',
+    index: ['owner', 'orchestrator'],
+  },
   'mark doctor': {
     task: 'steer',
     line: 'walk the marks path with a probe mark, one line per step',

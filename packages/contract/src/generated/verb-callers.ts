@@ -161,5 +161,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'team resume': ['owner', 'orchestrator'],
   'team take': ['owner', 'orchestrator', 'member'],
   'read test-failures': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
+  'thread show': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
+  'thread send': ['owner', 'orchestrator'],
   'read throughput': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
 }

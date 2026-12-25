@@ -69,7 +69,7 @@ const named = (change: Change, field: string): string | null => {
   return typeof value === 'string' ? value : null
 }
 
-const KNOWN_KINDS = new Set(['issue', 'session', 'decision', 'artifact', 'errand', 'signal'])
+const KNOWN_KINDS = new Set(['issue', 'session', 'decision', 'artifact', 'errand', 'signal', 'thread'])
 const isKnownKind = (kind: string): boolean => KNOWN_KINDS.has(kind)
 
 type RootRule = (change: Change, key: Key) => boolean
