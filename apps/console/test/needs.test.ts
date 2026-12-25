@@ -201,8 +201,10 @@ test('the page note says how many need the owner, or how many the filters show',
   expect(needsNote(1, counts, true)).toBe('Showing 1 of 10')
   const since = '2026-11-07T10:00:00.000Z'
   const now = Date.parse('2026-11-07T12:00:00.000Z')
-  expect(setWords({ kind: 'pause', since }, now)).toBe('Paused 2 hours ago')
-  expect(setWords({ kind: 'switch', since }, now)).toBe('Drain set 2 hours ago')
+  expect(setWords({ kind: 'pause', since, until: null }, now)).toBe('Paused 2 hours ago')
+  expect(setWords({ kind: 'switch', since, until: null }, now)).toBe('Drain set 2 hours ago')
+  const until = new Date(now + 9 * 24 * 3_600_000).toISOString()
+  expect(setWords({ kind: 'setting', since: null, until }, now)).toBe('Ends in 9 days')
 })
 
 test('an age is one phrase', () => {

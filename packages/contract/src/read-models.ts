@@ -135,9 +135,9 @@ export type OwnerLoad = z.infer<typeof OwnerLoad>
 /** Something the owner set himself, which the factory keeps to: shown, never counted and never paged. */
 export const SetByYou = z
   .strictObject({
-    /** `switch`: a project's queue switch that is not run; `pause`: an Issue he paused */
-    kind: z.enum(['switch', 'pause']),
-    /** `switch:<project>` (`switch:` is the whole queue's) or the Issue */
+    /** `switch`: a project's queue switch that is not run; `pause`: an Issue he paused; `setting`: a server setting with an end */
+    kind: z.enum(['switch', 'pause', 'setting']),
+    /** `switch:<project>` (`switch:` is the whole queue's), the Issue or `setting:<NAME>` */
     id: z.string(),
     /** the project of a switch (null: the whole queue) or the paused Issue's repo */
     repo: z.string().nullable(),
@@ -147,8 +147,9 @@ export const SetByYou = z
     title: z.string(),
     /** what the switch does, or the reason of the pause */
     summary: z.string(),
-    since: at,
-    /** when a pause ends by itself, or the end a drain's setter gave it (it holds nothing once passed); null: only his word ends it */
+    /** null for a setting: the env file says no start */
+    since: at.nullable(),
+    /** when a pause or a setting ends by itself, or the end a drain's setter gave it (it holds nothing once passed); null: only his word ends it */
     until: at.nullable(),
     /** how to lift it: the command and the machine; for a work-repo item the caller may not read, only that it is read */
     doThis: DoThis,

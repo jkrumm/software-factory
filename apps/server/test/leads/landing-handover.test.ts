@@ -14,6 +14,7 @@ import {
   startLead as startEffect,
 } from '../../src/domains/work/effects.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
+import { readSetByYou, settingsModel } from '../../src/read/set-by-you.ts'
 import { startWorld, type World } from './world.ts'
 
 /**
@@ -111,6 +112,23 @@ describe('the first entry into the merge window', () => {
     expect(await events(issue)).toEqual([])
     expect(await handOver(issue, 1)).toBe(true)
     expect(await off(issue)).toBe(true)
+  })
+
+  test('a setting with an end is listed as set by the owner until that instant', async () => {
+    const until = new Date('2027-01-04T00:00:00Z')
+    const timed = [{ name: 'FACTORY_LANDING_HANDOVER', value: 'off', until, holds: 'Every lead lands its own work' }]
+    const listed = async (at: number) =>
+      settingsModel(await readSetByYou(w.db.sql, [], new Date(at), timed), { redact: true })
+    expect(await listed(until.getTime() - 1000)).toMatchObject([
+      {
+        kind: 'setting',
+        id: 'setting:FACTORY_LANDING_HANDOVER',
+        title: 'Every lead lands its own work until 2027-01-04 00:00 UTC',
+        since: null,
+        until: '2027-01-04T00:00:00.000Z',
+      },
+    ])
+    expect(await listed(until.getTime())).toEqual([])
   })
 
   test('a second entry starts none: the same lead is told yes again, the light session no', async () => {

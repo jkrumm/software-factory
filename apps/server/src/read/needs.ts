@@ -33,6 +33,7 @@ import { type QueueReasons } from './flow.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { readRoadmap } from './roadmap.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
+import type { TimedSetting } from '../kernel/until.ts'
 import { readSetByYou, type ScopedSetting, settingsModel } from './set-by-you.ts'
 import { decisionAtOwner, reviewAtOwner } from './at-owner.ts'
 import { DEFAULT_LONG_WAIT_MS } from './needs-settings.ts'
@@ -422,6 +423,8 @@ export async function readNeeds(
   now: Date,
   options: {
     longWaitMs?: number
+    /** the server's settings that were written with an end */
+    timed?: readonly TimedSetting[]
     seatTable?: SeatTable
     /** the unredacted chain the caller read with the same `now` and `queue`; absent, it is read here */
     chain?: ChainModel
@@ -734,7 +737,7 @@ export async function readNeeds(
   }))
   const weight = (item: ScopedNeed): number => item.holds.issues.length + item.holds.rows
   // stable: within a kind and an equal weight, the SQL's order stands (newest first; owner gates oldest first, never by weight)
-  const setByYou = await readSetByYou(sql, open, now)
+  const setByYou = await readSetByYou(sql, open, now, options.timed)
   const roadmap = options.roadmap
     ? await readRoadmap(sql, { ...options.roadmap, now, queue: options.queue, seatTable: options.seatTable, chain })
     : null

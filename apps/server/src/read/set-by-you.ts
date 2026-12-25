@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import type { TimedSetting } from '../kernel/until.ts'
 import { drainLapsed, queueSwitchWords, type SetByYou } from '@software-factory/contract'
 import { liftOf, REDACTED_DO_THIS } from './do-this.ts'
 import { plain } from './words.ts'
@@ -51,10 +52,16 @@ const switchSummary = (row: z.infer<typeof SwitchRow> & { lapsed: boolean }, who
 
 /**
  * What the owner set himself and the factory keeps to: each project whose switch is not run (the whole queue's has no
- * project), then each Issue he paused, the oldest first in each. It is shown, never counted and never paged. A paused
- * Issue's pause is his verb (`issue pause`, or his orchestrator's for him). Read-only SQL.
+ * project), then each Issue he paused, the oldest first in each, then each setting with an end that has not passed
+ * (`timed`, from the env file). It is shown, never counted and never paged. A paused Issue's pause is his verb
+ * (`issue pause`, or his orchestrator's for him). Read-only SQL.
  */
-export async function readSetByYou(sql: SQL, open: readonly OpenProject[], now: Date): Promise<ScopedSetting[]> {
+export async function readSetByYou(
+  sql: SQL,
+  open: readonly OpenProject[],
+  now: Date,
+  timed: readonly TimedSetting[] = [],
+): Promise<ScopedSetting[]> {
   const switches: unknown[] = await sql`
     SELECT project, state, set_at, set_by, reason, until FROM factory.capacity_queue_states
     WHERE state <> 'run' ORDER BY set_at, project`
@@ -107,6 +114,24 @@ export async function readSetByYou(sql: SQL, open: readonly OpenProject[], now: 
         work: isWorkRepo(row.repo, open),
       }
     }),
+    ...timed
+      .filter((setting) => now < setting.until)
+      .map((setting): ScopedSetting => {
+        const until = setting.until.toISOString()
+        return {
+          kind: 'setting',
+          id: `setting:${setting.name}`,
+          repo: null,
+          issue: null,
+          state: null,
+          title: plain(`${setting.holds} until ${until.slice(0, 16).replace('T', ' ')} UTC`, 120),
+          summary: plain(`${setting.name}=${setting.value} until ${until}, from the factory's env file.`, 240),
+          since: null,
+          until,
+          doThis: liftOf({ kind: 'setting', repo: null, issue: null, until }, false),
+          work: false,
+        }
+      }),
   ]
 }
 

@@ -123,6 +123,7 @@ import { readStaleWaits } from '../read/stale-waits.ts'
 import { readTeamFacts } from '../read/team.ts'
 import { readThroughput } from '../read/throughput.ts'
 import { redactCapacityLoop, redactThroughput } from '../read/throughput-redact.ts'
+import type { TimedSetting } from '../kernel/until.ts'
 import { loadOpenProjects } from '../read/work.ts'
 import { readShipSplit } from '../read/ship-split.ts'
 import { readAgents } from '../read/agents.ts'
@@ -207,6 +208,8 @@ export interface ReadModelDeps {
   now?: () => Date
   /** how long a timed wait with Issues behind it must last to reach Needs you; absent, the default (`FACTORY_LONG_WAIT_MS`) */
   longWaitMs?: number
+  /** the settings written with an end, which Needs you lists while they hold */
+  timed?: readonly TimedSetting[]
 }
 
 /** `QueueReason` of the contract from the capacity use case's entries (`main.ts` binds it). */
@@ -316,6 +319,7 @@ export const readModelRoutes = (
     ])
     const needs = await readNeeds(deps.sql, now(), {
       longWaitMs: deps.longWaitMs,
+      timed: deps.timed,
       seatTable: deps.seatTable,
       epoch: deps.epoch,
       queue,

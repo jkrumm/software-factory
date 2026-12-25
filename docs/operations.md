@@ -492,6 +492,8 @@ a session on the light row takes over the same worktree and branch, lands, deplo
 that cannot land gives it back with `factory issue block --hand-back`. `FACTORY_LANDING_HANDOVER=off` ends it: every lead lands
 its own work, which costs its tokens and saves the wait for the next session (NL90).
 
+**A temporary setting** carries its end and ends by itself. Write it as `<value> until <time>` (`apps/server/src/kernel/until.ts`); today only `FACTORY_LANDING_HANDOVER=off until 2027-01-04T00:00:00Z` uses this form. It ends at that instant without a restart, and until then `factory read needs` lists it under what the owner set. Before rolling back to a release from before this form, set the line back to `off`, or that release refuses to start.
+
 Parallel leads share one master, so a lead lands its branch with `factory land` in its worktree
 (`apps/cli/src/land.ts`), started with `--log <file>`, which ends the file with `rc=<exit code>`. `make check` runs locally before the
 first push and after every change the lead authors; a rebase that only brings in master's commits or only resolves conflicts is not re-run locally;
