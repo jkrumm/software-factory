@@ -1,6 +1,8 @@
 title: "Closing an Issue no longer walks the whole transcript archive"
 kind: chore
 prio: 30
+issue: 10822
+outcome: done
 facts:
   why: |-
     Every finalize waits for tidy(), which walks each kept attempt twice, scans what expired and every project directory, before it comes to the worktree. The factory closes 200 to 500 Issues a day. How long one tidy takes is not measured. One of the walks converts files from before compression; none is left (checked on 2026-12-25).
