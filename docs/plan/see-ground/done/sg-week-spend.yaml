@@ -3,6 +3,8 @@ seat: { role: lead, moveUp: true }
 prio: 25
 needs:
   - sg-week-unit
+issue: 11469
+outcome: done
 facts:
   why: |-
     He wants to steer the subscriptions and sees list dollars per seat. The question is which products, kinds of work and models took which part of the week.
