@@ -104,7 +104,7 @@ describe('the closing card of a finished plan', () => {
       tokens: { owner: TOKEN, read: 'read-token-0123456789' },
       health: { read: () => Promise.reject(new Error('unused')) },
       log: () => {},
-      readModels: { sql, now: () => NOW, keptPicture: pictures.has },
+      readModels: { sql, now: () => NOW, keptPicture: (name) => pictures.has(name) },
     })
   }, 120_000)
 

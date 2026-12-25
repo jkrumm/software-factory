@@ -880,7 +880,7 @@ async function serve(booted: Booted): Promise<void> {
     seatTable,
     uptime: () => uptime.snapshot(),
     archiveDir: leadSettings.archiveDir,
-    keptPicture: pictures.has,
+    keptPicture: (name) => pictures.has(name),
   })
   // The Console listener's own token (caller `console`): made at each start, held by this process alone, never logged.
   const consoleToken = randomBytes(32).toString('hex')
@@ -950,7 +950,7 @@ async function serve(booted: Booted): Promise<void> {
     products: { sql },
     readModels: {
       sql,
-      keptPicture: pictures.has,
+      keptPicture: (name) => pictures.has(name),
       blobs: fileBlobStore(checkpointSettings.blobDir),
       mergeLine: mergeWindow,
       mergeStandings: mergeWindow,
