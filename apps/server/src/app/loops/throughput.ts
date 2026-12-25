@@ -55,7 +55,7 @@ import { AGW_CALL_LEASE_MS, type AgwPort } from '../../kernel/agw.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { key } from '../../kernel/keys.ts'
 import { throwIfStopping, unlessStopped } from '../../kernel/pass-stop.ts'
-import { ok, type PortError, type Result } from '../../kernel/result.ts'
+import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 import type { IntakeError } from '../intake.ts'
@@ -341,18 +341,21 @@ const errorText = (error: PortError): string => `${error.kind}: ${error.detail}`
 
 /**
  * Runs `use` with every project's checkout open at once (they close when it returns), as a map of project to path. A project whose
- * checkout cannot be made is left out; `undefined` when `use` never ran.
+ * checkout cannot be made is left out. `use` runs once at most: what it threw is the error returned.
  */
 async function withCheckouts<T>(
   checker: Pick<HygieneChecker, 'withCheckout'>,
   projects: readonly ThroughputProject[],
   use: (paths: ReadonlyMap<string, string>) => Promise<T>,
-): Promise<T | undefined> {
+): Promise<Result<T, PortError>> {
   const paths = new Map<string, string>()
+  let entered = false
   let outcome: { value: T } | undefined
+  let thrown: PortError | undefined
   const open = async (index: number): Promise<void> => {
     const next = projects[index]
     if (!next) {
+      entered = true
       outcome = { value: await use(paths) }
       return
     }
@@ -360,11 +363,14 @@ async function withCheckouts<T>(
       paths.set(next.project, checkout.path)
       await open(index + 1)
     })
-    // this repo has no checkout: go on without it (a failure after `use` ran is the cleanup's, and changes nothing)
-    if (!got.ok && outcome === undefined) await open(index + 1)
+    if (got.ok) return
+    // this repo has no checkout: go on without it. Once `use` ran, a failure is its own (the innermost, first) or the cleanup's
+    if (!entered) await open(index + 1)
+    else thrown ??= got.error
   }
   await open(0)
-  return outcome?.value
+  if (outcome) return ok(outcome.value)
+  return err(thrown ?? portError('gone', 'no repo of the packet could be checked out'))
 }
 
 /**
@@ -479,24 +485,19 @@ export async function throughputReview(
       return packet === null ? null : review.agw.run('throughputReview', packet, plan.key)
     }),
   )
-  pass.asked = asked !== undefined && asked !== null
-  const failure =
-    asked === undefined
-      ? 'no repo of the packet could be checked out'
-      : asked === null
-        ? 'nothing to judge in the repos that could be checked out'
-        : asked.ok
-          ? null
-          : errorText(asked.error)
-  if (failure !== null || !asked?.ok) {
-    pass.failed.push({ key: plan.key, reason: failure ?? 'no answer' })
+  const answered = asked.ok ? asked.value : asked
+  pass.asked = answered !== null && asked.ok
+  if (answered === null || !answered.ok) {
+    const failure =
+      answered === null ? 'nothing to judge in the repos that could be checked out' : errorText(answered.error)
+    pass.failed.push({ key: plan.key, reason: failure })
     return deps.uow.run(async ({ loops }) => {
       await loops.finishCall(plan.key, { outcome: 'failed', answer: null, detail: failure, at: deps.clock.now() })
       return ok(pass)
     })
   }
 
-  const answer = asked.value
+  const answer = answered.value
   pass.dropped = answer.dropped.length
   // Filed before the call is finished: a pass that stops in between is retaken under the same key and files the rest, and
   // intake folds what it filed before into the Issue it opened.

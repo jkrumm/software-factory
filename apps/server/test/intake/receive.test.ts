@@ -3563,6 +3563,34 @@ describe("a release's bump signals", () => {
     expect(edges).toEqual([{ after_issue: newer }])
   })
 
+  test('an Issue that is no bump has its history read once, not once for every open Issue', async () => {
+    const ask = (title: string) =>
+      intake.receive({ signal: { ...bump('1').signal, title, fingerprint: title }, alert: null })
+    for (const title of ['Draw the roadmap', 'Name the queue', 'Sort the list']) done(await ask(title))
+    const newest = done(await ask('Fold the sidebar')).issue as IssueId
+    let reads = 0
+    const counted = composeUow(db.sql)
+    const uow: typeof counted = {
+      ...counted,
+      run: (work) =>
+        counted.run((stores) =>
+          work({
+            ...stores,
+            work: {
+              ...stores.work,
+              history: (id) => {
+                reads++
+                return stores.work.history(id)
+              },
+            },
+          }),
+        ),
+    }
+    const window = { holding: () => Promise.resolve(ok(false)) }
+    expect(await replaceOlderBumps({ uow, clock, ids, window }, newest)).toEqual(ok([]))
+    expect(reads).toBe(1)
+  })
+
   const notBefore = async (id: string) => {
     const [row] = await db.sql`
       SELECT payload->>'notBefore' AS at FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'filed'`

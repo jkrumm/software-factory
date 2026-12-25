@@ -200,6 +200,21 @@ describe('the line is down eight minutes, then back', () => {
     expect(rows.map((row: { text: string }) => /resume (\d) of 5/.exec(row.text)?.[1])).toEqual(['1', '1', '1'])
   })
 
+  test('a continue the core refused typed nothing: its claim is given back and the next one is still the first', async () => {
+    const [session] = await failedLeads()
+    let refused = 0
+    const send = w.terminals.resume.bind(w.terminals)
+    w.terminals.resume = async (input) => {
+      if (refused++ < LEADS * 2) return err(portError('refused', 'the core refused; nothing was typed'))
+      return send(input)
+    }
+    await run(FAILED, BACK + 120)
+    const rows = await w.db
+      .sql`SELECT text FROM factory.lead_deliveries WHERE kind = 'resume' AND key LIKE ${`resume:${session}:%`} ORDER BY claimed_at`
+    expect(rows.map((row: { text: string }) => /resume (\d) of 5/.exec(row.text)?.[1])).toEqual(['1'])
+    expect(typedAt.get(session ?? '')).toHaveLength(1)
+  })
+
   test('linewatch not answering: the continues go on the clock, spend nothing while the line is down, and one lands soon after it is back', async () => {
     line = () => null
     const sessions = await failedLeads()

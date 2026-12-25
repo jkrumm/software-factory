@@ -1469,6 +1469,31 @@ describe('the Throughput Engineer review', () => {
     })
   })
 
+  test('a call that throws is asked once, however many checkouts are open', async () => {
+    now = new Date(T0.getTime() + DAY)
+    let runs = 0
+    const agw: AgwPort = {
+      run: async () => {
+        runs++
+        throw new Error('agw fell over')
+      },
+    }
+    const deploys = [{ commit: '1234abc5face3456', at: ago(HOUR), paths: [BRIEF] }]
+    const deps = reviewDeps(agw, { projects: ['rev-a', 'rev-b'], deploys })
+    const review = deps.review as NonNullable<ThroughputDeps['review']>
+    // the real checkout turns a callback that throws into `gone`
+    review.checker.withCheckout = async (repo, _ref, use) => {
+      try {
+        return ok(await use({ path: `/work/${repo}`, ref: 'abc1234', source: `/src/${repo}` }))
+      } catch (error) {
+        return err(portError('gone', String(error)))
+      }
+    }
+    const run = await throughputReview(deps, 'rollout')
+    expect(runs).toBe(1)
+    expect(run.ok && run.value.failed.map((f) => f.reason)).toEqual(['gone: Error: agw fell over'])
+  })
+
   test('twelve calls claimed today are the most: the thirteenth is not asked', async () => {
     now = new Date(T0.getTime() + DAY)
     const [{ n }] =
@@ -1581,6 +1606,37 @@ describe('the Throughput Engineer review', () => {
     // and failed runs since the fix that do rank are listed
     const ranking = content(new Map([['p:failed_run_minutes', window({ days: 1, runs: [failed] })]]))
     expect(ranking.failingTests.map((t) => t.figure.value)).toEqual([80])
+  })
+
+  test('with deploys in the packet the factory keeps a place among eight repos', () => {
+    const projects = Array.from({ length: 9 }, (_, i) => `p${i}`)
+    const content = reviewContent({
+      now: T0,
+      facts: {
+        days: 7,
+        runs: [],
+        perIssue: [],
+        steps: projects.map((project, i) => ({
+          project,
+          tier: 'full',
+          runs: 5,
+          peakP90Mib: 3000,
+          budgetMib: 2048,
+          overMinutes: 90 - i,
+        })),
+        processes: [],
+        waits: [],
+        tenants: { hours: 0, classMib: 0, members: [], day: [] },
+        keptHome: [],
+      },
+      sinceFix: new Map(),
+      ranked: [],
+      rows: [],
+      deploys: [{ commit: 'abab777c0de1234', at: T0, paths: ['apps/server/src/main.ts'] }],
+      factory: 'software-factory',
+      followed: new Set([...projects, 'software-factory']),
+    })
+    expect(content.repos).toEqual([...projects.slice(0, 7), 'software-factory'])
   })
 
   test('an item names its figure by the before value: two tiers of one KPI resolve to their own subject, another repo’s figure to none', () => {

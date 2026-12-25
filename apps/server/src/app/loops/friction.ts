@@ -168,6 +168,7 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
       ...(judgeFailure === null ? [] : [{ key: 'judge', reason: judgeFailure }]),
       ...(errandFailure === null ? [] : [{ key: 'errand', reason: errandFailure }]),
       ...(refusalFailure === null ? [] : [{ key: 'refusals', reason: refusalFailure }]),
+      ...(judged.value === null ? [] : [{ key: 'retro-figures', reason: judged.value }]),
     ],
   }
   const retro = retroStatus.due
@@ -235,9 +236,10 @@ async function fileRetro(
 
 /**
  * Judges the retro's closed findings that have no verdict yet against the figure each names now. The figures are read only
- * when one is due (the read is the whole retro model); one that cannot be read leaves the findings waiting for the next pass.
+ * when one is due (the read is the whole retro model); one that cannot be read leaves the findings waiting for the next pass,
+ * and is returned as the line the pass record names.
  */
-async function settleRetro(deps: FrictionDeps, now: Date): Promise<Result<unknown, PortError>> {
+async function settleRetro(deps: FrictionDeps, now: Date): Promise<Result<string | null, PortError>> {
   const rows = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.closedFindings('retro')))
   if (!rows.ok) return rows
   const waiting = rows.value.some(
@@ -249,19 +251,21 @@ async function settleRetro(deps: FrictionDeps, now: Date): Promise<Result<unknow
       now.getTime() >= row.closedAt.getTime() + READ_AFTER_DAYS.retro * DAY_MS,
   )
   let figures: ((key: string) => number | null) | null = null
+  let failure: string | null = null
   if (waiting) {
     try {
       figures = await deps.retroFigures(now, RETRO_WINDOW_DAYS)
-    } catch {
-      figures = null
+    } catch (error) {
+      failure = `the retro figures could not be read: ${String(error).slice(0, 250)}`
     }
   }
-  return settleClosed(deps, {
+  const settled = await settleClosed(deps, {
     loop: 'retro',
     now,
     // the figure's key is the whole subject (`act:needs_him`), else its first segment, the finder; a failed read waits for the next pass
     read: (row) => (figures === null ? undefined : (figures(row.key) ?? figures(finderOf('retro', row.key)))),
   })
+  return settled.ok ? ok(failure) : settled
 }
 
 export const frictionSummary = (pass: FrictionPass): string => {
