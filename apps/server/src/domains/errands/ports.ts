@@ -79,6 +79,42 @@ export interface ErrandRecord {
   cardAskedAt?: Date | null
   /** failed words calls so far */
   cardTries?: number
+  /** the closed Errand this one returns (`return.ts`); absent or null for any other */
+  returns?: ErrandId | null
+  /** what was said on the way here, oldest first, at most six (`return.ts`) */
+  exchange?: ExchangeLine[] | null
+  /** a return that records no wait on its Issue: the desk pass keeps it open */
+  unwaited?: boolean
+}
+
+/** One thing said about a matter that went back and forth: who said it, when, and the words. */
+export interface ExchangeLine {
+  who: string
+  at: string
+  words: string
+}
+
+/** What a return changes of the row it copies; every other column comes along as it was. */
+export interface ReturnPatch {
+  id: ErrandId
+  key: Key
+  issueId: IssueId | null
+  attempt: number | null
+  raisedAt: Date
+  exchange: ExchangeLine[]
+  unwaited: boolean
+  requestKey: string | null
+  expiresAt: Date | null
+  summary: string
+  detail: string | null
+  command: string | null
+  host: Host | null
+  doneWhen: string | null
+  checkCommand: string | null
+  need: Need
+  matchKey: string | null
+  /** the old card no longer fits what is asked: it goes, and the screen writes a new one */
+  newCard: boolean
 }
 
 /** An open Errand that reached the owner and whose card the screen has not answered, with its Issue's words. */
@@ -123,6 +159,14 @@ export const DECLINERS: readonly ClosedBy[] = [
  */
 export interface ErrandStore {
   insertErrand(errand: ErrandRecord): Promise<boolean>
+  /** stores the closed Errand `from` again, open and on his list, with the patch's columns (`return.ts`); false when the key is stored already */
+  returnErrand(from: ErrandId, patch: ReturnPatch): Promise<boolean>
+  /** the Errand that returns `from`, if any */
+  returnOf(from: ErrandId): Promise<ErrandRecord | null>
+  /** the open Errand that holds this request key, if any */
+  openByRequestKey(requestKey: string): Promise<ErrandRecord | null>
+  /** writes what was said on an open Errand; false when it is done already */
+  recordExchange(id: ErrandId, exchange: ExchangeLine[], unwaited?: boolean): Promise<boolean>
   /**
    * stores what a request says it is about on a request no Issue raised, where it holds no name the factory knows; answers whether the Errand
    * belongs to a product by now (an Issue's, a joined one's or a name it holds) and whether the factory knows each name given
@@ -211,7 +255,11 @@ export interface ErrandStore {
    */
   similarNeeds(input: { joinerRepo: string | null; since: Date }): Promise<ErrandRecord[]>
   /** the latest turn-back, by the owner or the orchestrator, of an Errand with this match key at or after `since`: when, and his note (the same need is not raised again for a while) */
-  declinedMatch(matchKey: string, since: Date, thing: string | null): Promise<{ at: Date; note: string } | null>
+  declinedMatch(
+    matchKey: string,
+    since: Date,
+    thing: string | null,
+  ): Promise<{ id: ErrandId; at: Date; note: string } | null>
   /**
    * the latest Errand with this match key the owner answered at or after `since` (the same need is not raised again for a
    * while), visible to the joiner as `openMatching` has it (`joinerRepo`: null for a request)

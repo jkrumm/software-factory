@@ -235,6 +235,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory errand request --need hands --text "Check the device" --where iphone',
     index: ['agent'],
   },
+  'errand return': {
+    // not in a lead's 4,000-byte index: the turn-back note names the command
+    task: 'steer',
+    line: 'send a handed-back Errand to him again',
+    example: 'factory errand return errand_0199 --tried "Ran make verify: exit 1, no token"',
+  },
   'errand show': {
     task: 'read',
     line: 'one Errand: what is needed and how it ended',

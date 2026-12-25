@@ -75,6 +75,7 @@ function world() {
     matters: 0,
   }
   const deps: TeamLoopDeps = {
+    handedBack: async () => [],
     uow: {
       run: async (work) =>
         work({

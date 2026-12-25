@@ -18,6 +18,7 @@ import {
   ErrandDoneBody,
   ErrandList,
   ErrandReply,
+  ErrandReturnBody,
   ErrandView,
   ErrandRequestBody,
   ErrandRequestReply,
@@ -218,6 +219,8 @@ const errandView = (e: ErrandWritten['errand']) => ({
   ...(e.approvalRelayedBy ? { approvalRelayedBy: e.approvalRelayedBy } : {}),
   expiresAt: e.expiresAt ? iso(e.expiresAt) : null,
   requestKey: e.requestKey,
+  ...(e.returns ? { returns: e.returns } : {}),
+  ...(e.exchange?.length ? { exchange: e.exchange } : {}),
   thing: e.thing,
   closedKind: e.closedKind,
   ...(e.answered ? { answered: true } : {}),
@@ -965,6 +968,52 @@ export const checkpointRoutes = (
           operationId: 'errand.turn-back',
           summary:
             'the owner or the orchestrator turns an Errand back, not done: the note says what to do instead, and the lead hears it as its next turn',
+        },
+      },
+    )
+    .post(
+      '/errands/:id/return',
+      async ({ params, body, request }) => {
+        const id = idOf('errand', params.id)
+        if (!id) return unknownId('Errand', params.id)
+        const { tried, say, issue, key: requestKey, summary, detail, cmd, host, doneWhen, need } = body
+        // a lead (the agent token) returns for the Issue it names, an asker by its request's key; a person as themself
+        const agent = callerOf(request) === 'agent'
+        const leadIssue = agent && issue ? issueRef(issue) : undefined
+        if (agent && issue && !leadIssue) return unknownId('Issue', issue)
+        if (agent && !leadIssue && !requestKey)
+          return failed({
+            kind: 'not_yours',
+            detail: `Errand ${id}: an agent returns it as the lead of its Issue (--issue) or as its asker (--key)`,
+          })
+        const result = await uses.returnErrand({
+          errandId: id,
+          returner: leadIssue
+            ? { kind: 'lead', issueId: leadIssue }
+            : agent
+              ? { kind: 'asker', key: requestKey ?? '' }
+              : { kind: 'actor', by: collabActorOf(request) },
+          tried,
+          say,
+          change: { summary, detail, command: cmd, host, doneWhen, need },
+        })
+        if (!result.ok) return failed(result.error)
+        return Response.json(
+          ErrandReply.parse({
+            result: result.value.result,
+            errand: errandView(result.value.errand),
+            issue: result.value.issue,
+          }),
+        )
+      },
+      {
+        params: Id,
+        body: ErrandReturnBody,
+        response: RESPONSES(ErrandReply, 400, 404, 409, 422, 503),
+        detail: {
+          operationId: 'errand.return',
+          summary:
+            'send a handed-back or answered Errand to him again as the same matter, with --tried "<ran and said>" or --say "<words>": its raising or joining lead, its asker (--key), a member, the orchestrator, or he himself (any closed one)',
         },
       },
     )

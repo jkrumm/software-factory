@@ -191,6 +191,8 @@ export {
   ErrandDoneBody,
   ErrandTurnBackBody,
   ErrandJoinBody,
+  ErrandReturnBody,
+  ErrandExchange,
   ErrandList,
   ErrandReply,
   ErrandNeededAnswer,

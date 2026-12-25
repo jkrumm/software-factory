@@ -321,6 +321,10 @@ describe('the policy table', () => {
     }
   })
 
+  test('a return of an Errand is a lead’s and an asker’s verb too, and a member’s', () => {
+    expect(allowed('POST', '/v1/errands/:id/return')).toEqual(['owner', 'orchestrator', 'hermes', 'member', 'agent'])
+  })
+
   test('an agent is not allowed on an owner verb', () => {
     for (const [method, route] of COLLAB_ROUTES) {
       const hermes: Caller[] = route.startsWith('/v1/team/') ? [] : ['hermes']

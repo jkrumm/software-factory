@@ -30,6 +30,8 @@ export interface TeamLoopDeps {
   checkBudget(member: MemberName): Promise<unknown>
   /** the Errands that reached the owner lately (`read/errand-repeats.ts`) */
   errands(now: Date): Promise<ReachedErrand[]>
+  /** `read/errand-handed-back.ts` */
+  handedBack(now: Date): Promise<string[]>
   /** `read/team-wake-facts.ts` */
   filedSince(since: Date): Promise<FiledIssue[]>
   lastReadyAt(now: Date): Promise<Date | null>
@@ -61,11 +63,15 @@ export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<
   // the friction loop's grouping, over the Errands of 48 hours: a group is a need that came back within them
   const repeats = errandGroups(raisedLately, now, groupKeyOf).map((group) => group.errands)
   const filed = await deps.filedSince(new Date(now.getTime() - BURST_MS))
+  const handedBack = await deps.handedBack(now)
   const morning = isMorningLook(now) ? mattersWakes({ now, open: await deps.openMatters(), back: false }) : []
   const swept = sweep ? { stale: await deps.staleWaits(now), lastReadyAt: await deps.lastReadyAt(now) } : null
   return deps.uow.run(async ({ team, capacity }) => {
     const events = await team.events()
-    const candidates = [...eventWakes({ events, repeats, episodeGapMs: EPISODE_GAP_MS, filed, now }), ...morning]
+    const candidates = [
+      ...eventWakes({ events, repeats, episodeGapMs: EPISODE_GAP_MS, filed, now, handedBack }),
+      ...morning,
+    ]
     if (swept) {
       const accountHasRoom = (await capacity.latestReadings()).some((reading) => hasRoom(reading, now))
       const aim = await capacity.leadAim()

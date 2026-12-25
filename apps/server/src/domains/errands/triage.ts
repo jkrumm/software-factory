@@ -1,8 +1,10 @@
 import type { Host } from '../../kernel/hands.ts'
+import { isRuleWrite } from '../../kernel/rule-write.ts'
 import { refuseMacbookSelf } from './macbook-self.ts'
 import {
   type MacbookVerb,
   macbookVerbOf,
+  miniPart,
   namesHisYes,
   namesPhysical,
   namesSecret,
@@ -30,6 +32,8 @@ export interface TriageInput {
   detail: string | null
   command: string | null
   host: Host | null
+  /** what the raiser ran before asking (`--tried`); absent once stored */
+  tried?: string | undefined
   /** the stored need (`needOf`); absent before an Errand is stored */
   need?: Need | null
 }
@@ -57,6 +61,40 @@ export function refuseSplitLine(input: TriageInput): string | null {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// a command for the mini that lacks only his yes
+
+/** How much more than the command the quoted attempt must hold: what the command said. */
+const ATTEMPT_SAID_MIN = 10
+
+const squeezed = (text: string): string => text.replace(/["']/g, '').replace(/\s+/g, ' ').trim()
+
+/** Whether `tried` quotes the run of this command and says something about it. */
+const quotesAttempt = (tried: string | undefined, command: string): boolean => {
+  const said = squeezed(tried ?? '')
+  const ran = squeezed(command)
+  return ran !== '' && said.includes(ran) && said.length >= ran.length + ATTEMPT_SAID_MIN
+}
+
+/**
+ * A command for the mini that names no secret and is not one of the steps whose point is his yes (`namesHisYes`): every
+ * agent there may run it, so it comes to him only with the attempt quoted. Null when it is his, or `tried` shows the try.
+ */
+export function refuseRunItYourself(input: TriageInput, next = RAISE_AGAIN): string | null {
+  if (input.command === null || splitsWithoutSecret(input.command)) return null
+  const part = miniPart(input.command)
+  if (part === null || isRuleWrite(input.command) || namesSecret(textOf(input)) || namesHisYes(textOf(input)))
+    return null
+  if (quotesAttempt(input.tried, part)) return null
+  return runItYourself(part, next)
+}
+
+const RAISE_AGAIN = 'raise it again and put the command and what it said into `--tried`'
+
+/** The words of that refusal, which the desk pass turns an open approval of this kind back with. */
+const runItYourself = (part: string, next: string): string =>
+  `Nobody's yes is missing: run it yourself on the mini: ${part.slice(0, 500)}. If something stops you there, ${next}.`
+
+// ---------------------------------------------------------------------------------------------------------------------
 // (a) a command that runs wholly on the mini, or over a keyless ssh
 
 /** `ssh [flags] <mini|homelab|vps> <command>`: the part after the host is what runs there. */
@@ -77,6 +115,8 @@ function keylessRoute(command: string): { where: string; line: string } | null {
  */
 export function refuseKeyless(input: TriageInput): string | null {
   if (input.command === null || needsHim(input) || namesSecret(textOf(input)) || namesHisYes(textOf(input))) return null
+  // a command for the mini over ssh is `refuseRunItYourself`'s, which lets it through once the attempt is quoted
+  if (miniPart(input.command) !== null) return null
   const route = keylessRoute(input.command)
   if (route === null) return null
   const how =
@@ -145,8 +185,9 @@ export function refuseBotCheck(input: TriageInput): string | null {
 /** How long the same need is not asked again after the owner (or the orchestrator for him) turned it back. */
 export const DECLINE_HOLD_MS = 3 * 24 * 3_600_000
 
-/** A turn-back of the same need: when, and the note he wrote. */
+/** A turn-back of the same need: which Errand, when, and the note he wrote. */
 export interface Declined {
+  id?: string
   at: Date
   note: string
 }
@@ -155,7 +196,7 @@ export interface Declined {
 export function refuseDeclined(declined: Declined | null, now: Date): string | null {
   if (declined === null || now.getTime() - declined.at.getTime() >= DECLINE_HOLD_MS) return null
   const days = Math.max(1, Math.round(DECLINE_HOLD_MS / 86_400_000))
-  return `the owner turned this same need back ${declined.at.toISOString().slice(0, 10)}: ${JSON.stringify(declined.note.slice(0, 600))}. It is not raised again for ${days} days from then; do what the note says, or raise it with a different need if it truly changed. Nothing was raised.`
+  return `the owner turned this same need back ${declined.at.toISOString().slice(0, 10)}: ${JSON.stringify(declined.note.slice(0, 600))}. It is not raised again for ${days} days from then; do what the note says, or raise it with a different need if it truly changed. ${declined.id === undefined ? '' : `If you tried and it cannot be done, \`factory errand return ${declined.id} --tried "<what you ran and what it said>"\` sends it back to him. `}Nothing was raised.`
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -207,6 +248,7 @@ export type Triage =
         | 'declined'
         | 'bot_check'
         | 'split_line'
+        | 'run_it_yourself'
         | 'keyless'
         | 'off_macbook'
         | 'macbook_self'
@@ -238,6 +280,8 @@ export function triage(
   if (bot) return { action: 'refuse', rule: 'bot_check', reason: bot }
   const split = refuseSplitLine(input)
   if (split) return { action: 'refuse', rule: 'split_line', reason: split }
+  const itself = refuseRunItYourself(input)
+  if (itself) return { action: 'refuse', rule: 'run_it_yourself', reason: itself }
   const keyless = refuseKeyless(input)
   if (keyless) return { action: 'refuse', rule: 'keyless', reason: keyless }
   const offMacbook = refuseOffMacbook(input)
