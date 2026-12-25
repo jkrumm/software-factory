@@ -22,7 +22,7 @@ const repos = { locate: async (repo: string) => ok(`/repos/${repo}`) }
 test('a good read answers for a minute, a failed one is not kept', async () => {
   const clock = fixedClock('2026-12-25T10:00:00Z')
   const { git, run } = fakeGit()
-  const checkouts = gitMainCheckouts(repos, clock, { run })
+  const checkouts = gitMainCheckouts(repos, clock, { keepMs: 60_000, run })
   const clean = ok({ branch: 'master', defaultBranch: 'master', dirty: [] })
 
   for (let look = 0; look < 6; look++) {

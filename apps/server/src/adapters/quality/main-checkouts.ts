@@ -4,24 +4,21 @@ import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { CannotExecute, GitTimeout, type Run } from '../process.ts'
 import { readMainCheckout } from './git.ts'
 
-/** How long a repo's last good read answers for it: the steward looks every few seconds, a checkout rarely moves. */
-const KEEP_MS = 60_000
-
 /**
  * The main checkout of a repo the factory may look at (inside the allowed roots); one it may not is no finding. A good
- * read is kept for `KEEP_MS`; a failed one never is.
+ * read answers for `keepMs` (the steward looks every few seconds, a checkout rarely moves); a failed one is never kept.
  */
 export function gitMainCheckouts(
   repos: { locate(repo: string): Promise<Result<string>> },
   clock: Clock,
-  options: { run?: Run; git?: string } = {},
+  options: { keepMs: number; run?: Run; git?: string },
 ): MainCheckouts {
   const kept = new Map<string, { at: number; value: Awaited<ReturnType<typeof readMainCheckout>> }>()
   return {
     async look(repo) {
       const at = clock.now().getTime()
       const last = kept.get(repo)
-      if (last && at - last.at < KEEP_MS) return ok(last.value)
+      if (last && at - last.at < options.keepMs) return ok(last.value)
       const located = await repos.locate(repo)
       if (!located.ok) return ok(null)
       return readMainCheckout(located.value, options).then(
