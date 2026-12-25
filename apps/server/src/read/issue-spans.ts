@@ -3,6 +3,7 @@ import * as z from 'zod'
 import { SPAN_KINDS, type IssueSpans, type Span, type SpanKind } from '@software-factory/contract'
 import type { MergeStanding } from '../domains/improve/ports.ts'
 import { CI_LEDGER_KEEP_DAYS } from '../kernel/ci-retention.ts'
+import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import { WAITER_TTL_MS } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 
@@ -11,8 +12,6 @@ const TIMEOUT_MS = 5_000
 const MERGE_LINE_TIMEOUT_MS = 2_000
 
 const NOTE = 'spans may overlap (a check runs while the agent works), so their lengths do not add up to the wall time'
-/** The wait reasons only the owner ends: his answer, his verdict or his hands. */
-const OWNER_WAITS: readonly string[] = ['decision', 'review', 'errand']
 const MERGE_NOT_ASKED = 'the live merge line did not answer'
 
 const num = z.coerce.number()
@@ -211,7 +210,7 @@ function waitSpans(events: Rows['events'], place: Placing): Placed[] {
   const spans: Placed[] = []
   for (const [i, event] of events.entries()) {
     const reason = event.state === 'waiting' ? event.reason : null
-    const kind = reason && OWNER_WAITS.includes(reason) ? 'owner' : reason === 'external' ? 'review' : null
+    const kind = reason && OWNER_WAITS.has(reason) ? 'owner' : reason === 'external' ? 'review' : null
     if (!kind) continue
     const to = events[i + 1]?.at ?? null
     const last = spans.at(-1)
