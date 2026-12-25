@@ -102,14 +102,17 @@ export interface GitWorktreesOptions {
  */
 export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
   const git = options.git ?? 'git'
+  /** git calls cut at their time limit so far: a check that saw one did not answer */
+  let timeouts = 0
 
   async function gitWithin(timeoutMs: number, repo: string, args: string[]): Promise<string | undefined> {
     try {
       const result = await runGit(repo, args, { git, timeoutMs })
       return result.exitCode === 0 ? result.stdout.trim() : undefined
     } catch (error) {
-      if (error instanceof GitTimeout) return undefined
-      throw error
+      if (!(error instanceof GitTimeout)) throw error
+      timeouts++
+      return undefined
     }
   }
 
@@ -393,10 +396,15 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     if (!input.fetched) await gitIn(repo, 'fetch', '-q', 'origin')
     const base = await originDefault(repo)
     if (!base) return { kept: `${repo} has no origin default branch to check it against`, path }
+    const answered = timeouts
     // The tree's own HEAD counts as much as the branch: a detached lead's commits sit on no branch.
     const safe = (await onBase(repo, branch, base)) && (path === null || (await refOnBase(gitIn, path, 'HEAD', base)))
     if (!safe && !(await landed(repo, shipped, base)))
-      return { kept: `its commits are not on ${base}`, path, unlanded: true }
+      {
+      // a check cut off says nothing about the commits: the next sweep asks again
+      const unlanded = timeouts === answered ? ({ unlanded: true } as const) : {}
+      return { kept: `its commits are not on ${base}`, path, ...unlanded }
+    }
     if (path) {
       if (scratch.length > 0) {
         const why = await archiveScratch(scratch, path, input)
