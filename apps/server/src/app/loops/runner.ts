@@ -20,7 +20,8 @@ export interface LoopSpec {
   maxPasses?: number
   /** the watchdog's limit for one pass (`kernel/pass-time.ts` says what it counts), where a pass runs longer than the default by design */
   hangMs?: number
-  run(): Promise<Result<string, PortError>>
+  /** `asked`: somebody asked for this pass (`runNow`), so a loop that would skip it by its own schedule acts */
+  run(asked?: boolean): Promise<Result<string, PortError>>
 }
 
 /** What a pass the stop ended says it did. */
@@ -111,15 +112,15 @@ export function passLoop<P>(
   wiring: LoopWiring,
   spec: {
     loop: LoopDeclaration
-    pass(): Promise<Result<P, PortError>>
+    pass(asked: boolean): Promise<Result<P, PortError>>
     /** whether the pass did something worth a span (its counts above zero); a pass that only looked records nothing */
     active?(pass: P): boolean
     problems?(pass: P): readonly string[] | null
     summary(pass: P): string
   },
 ): LoopSpec {
-  return loopSpec(wiring, spec.loop, async () => {
-    const pass = await spec.pass()
+  return loopSpec(wiring, spec.loop, async (asked) => {
+    const pass = await spec.pass(asked ?? false)
     if (!pass.ok) return pass
     if (spec.active?.(pass.value)) markActive()
     const problems = spec.problems?.(pass.value)
@@ -235,7 +236,7 @@ export function createLoopRunner(input: {
   }
 
   /** One pass; never throws. A problem that stands is logged once, not on every pass. */
-  async function pass(state: State): Promise<void> {
+  async function pass(state: State, asked: boolean): Promise<void> {
     state.runs++
     const begun: Begun = {
       at: input.clock.now(),
@@ -254,7 +255,7 @@ export function createLoopRunner(input: {
     let cut = false
     try {
       const result = (await withPassStop(input.draining, () =>
-        withPassTime(begun.time, () => tracePass(state.spec.name, () => state.spec.run())),
+        withPassTime(begun.time, () => tracePass(state.spec.name, () => state.spec.run(asked))),
       )) as Result<string, PortError>
       if (result.ok) {
         state.lastOkAt = input.clock.now()
@@ -302,13 +303,14 @@ export function createLoopRunner(input: {
   const busy = (state: State): boolean => state.inFlight.size >= (state.spec.maxPasses ?? 1)
 
   /** Starts a pass unless the loop is at its limit (then waits for those); once more after it if something changed meanwhile. */
-  function start(state: State): Promise<void> {
+  function start(state: State, asked = false): Promise<void> {
     if (busy(state)) return Promise.all(state.inFlight).then(() => undefined)
     if (input.draining?.aborted) return Promise.resolve()
     const running: Promise<void> = (async () => {
       do {
         state.again = false
-        await pass(state)
+        await pass(state, asked)
+        asked = false
       } while (state.again && !input.draining?.aborted)
     })().finally(() => {
       state.inFlight.delete(running)
@@ -423,7 +425,7 @@ export function createLoopRunner(input: {
       const state = states.get(name)
       if (!state) return null
       const started = !busy(state)
-      await start(state)
+      await start(state, true)
       return { started, summary: state.lastSummary, error: state.lastError }
     },
 

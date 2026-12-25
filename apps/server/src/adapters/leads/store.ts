@@ -128,6 +128,7 @@ const KeptRow = z.object({
   worktree_path: z.string(),
   branch: z.string(),
   worktree_kept: z.string().nullable(),
+  worktree_look: z.string().nullable(),
   repo: z.string(),
 })
 
@@ -454,7 +455,7 @@ export function postgresLeadStore(tx: SQL): LeadStore {
 
     async keptWorktrees() {
       const rows: unknown[] = await tx`
-        SELECT f.issue_id, f.attempt, COALESCE(f.worktree_path, a.worktree_path) AS worktree_path, a.branch, f.worktree_kept, i.repo
+        SELECT f.issue_id, f.attempt, COALESCE(f.worktree_path, a.worktree_path) AS worktree_path, a.branch, f.worktree_kept, f.worktree_look, i.repo
         FROM factory.lead_finalizations f
         JOIN factory.issues i ON i.id = f.issue_id
         JOIN factory.lead_attempts a ON a.issue_id = f.issue_id AND a.attempt = f.attempt
@@ -470,8 +471,13 @@ export function postgresLeadStore(tx: SQL): LeadStore {
           path: row.worktree_path,
           branch: row.branch,
           kept: row.worktree_kept,
+          look: row.worktree_look,
         }
       })
+    },
+
+    async markLook(issue, attempt, look) {
+      await tx`UPDATE factory.lead_finalizations SET worktree_look = ${look} WHERE issue_id = ${issue} AND attempt = ${attempt}`
     },
 
     async markStep(issue, attempt, step, at, detail) {
@@ -493,7 +499,8 @@ export function postgresLeadStore(tx: SQL): LeadStore {
         case 'worktree':
           await tx`
             UPDATE factory.lead_finalizations
-            SET worktree_at = ${at}, worktree_kept = ${detail?.kept ?? null}, worktree_path = ${detail?.path ?? null}
+            SET worktree_at = ${at}, worktree_kept = ${detail?.kept ?? null}, worktree_path = ${detail?.path ?? null},
+              worktree_look = NULL
             WHERE issue_id = ${issue} AND attempt = ${attempt}`
           break
       }

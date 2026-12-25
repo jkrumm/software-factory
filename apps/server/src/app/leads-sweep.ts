@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { ok } from '../kernel/result.ts'
+import { ok, type Result } from '../kernel/result.ts'
 import { issueNumber } from '../kernel/ids.ts'
 import type { LeadDeps } from './leads.ts'
 import { errorAttrs, kindAttrs, reportLine } from '../kernel/telemetry.ts'
@@ -11,9 +11,11 @@ const WORKTREE_SWEEP_EVERY_MS = 3_600_000
 export interface WorktreeSweepMemory {
   lastAt: number
   running: boolean
+  /** the server's commit, part of every stored look: a deploy looks at every tree once more */
+  revision: string
 }
 
-export const worktreeSweepMemory = (): WorktreeSweepMemory => ({ lastAt: 0, running: false })
+export const worktreeSweepMemory = (revision = ''): WorktreeSweepMemory => ({ lastAt: 0, running: false, revision })
 
 export interface WorktreeSweep {
   /** worktrees looked at */
@@ -24,23 +26,33 @@ export interface WorktreeSweep {
 /**
  * The worktrees of closed Issues that finalize kept (the rule that kept them may be older than today's: untracked scratch
  * kept every one of them): each goes through `remove` again, the same check finalize makes. One that goes loses its
- * reason; one that stays keeps the reason it has unless the reason changed. Sequential, and the drain ends it between two.
+ * reason; one that stays keeps the reason it has unless the reason changed. Each repo is fetched once. A tree only its
+ * unlanded commits keep is skipped while the revision, the base, its HEAD, its branch and the shipped commits are those
+ * of the last look. Sequential, and the drain ends it between two.
  */
-export async function sweepKeptWorktrees(deps: LeadDeps, signal?: AbortSignal): Promise<WorktreeSweep> {
+export async function sweepKeptWorktrees(deps: LeadDeps, signal?: AbortSignal, revision = ''): Promise<WorktreeSweep> {
   const read = await deps.uow.run(async ({ leads }) => ok(await leads.keptWorktrees()))
   if (!read.ok) return { looked: 0, removed: 0 }
   let looked = 0
   let removed = 0
+  const bases = new Map<string, Result<string | null>>()
   for (const kept of read.value) {
     if (signal?.aborted) break
     if (!existsSync(kept.path)) continue
     const located = await deps.repos.locate(kept.repo)
     if (!located.ok) continue
+    const base = bases.get(located.value) ?? (await deps.worktrees.refresh(located.value))
+    bases.set(located.value, base)
+    if (!base.ok) continue
     looked++
     const shipped = await deps.uow.run(async ({ quality }) =>
       ok((await quality.lastShip(kept.issue, kept.attempt))?.commits?.commits ?? []),
     )
     if (!shipped.ok) continue
+    const tips = await deps.worktrees.tips({ path: kept.path, branch: kept.branch })
+    const seen =
+      base.value && tips.ok && tips.value ? [revision, base.value, tips.value, ...shipped.value].join(' ') : null
+    if (seen && seen === kept.look) continue
     const removal = await deps.worktrees.remove({
       repo: located.value,
       branch: kept.branch,
@@ -48,16 +60,22 @@ export async function sweepKeptWorktrees(deps: LeadDeps, signal?: AbortSignal): 
       shipped: shipped.value,
       issue: issueNumber(kept.issue),
       attempt: kept.attempt,
+      fetched: true,
     })
     if (!removal.ok) continue
-    if ('kept' in removal.value && kept.kept?.includes(removal.value.kept)) continue
+    const look = 'unlanded' in removal.value ? seen : null
+    const same = 'kept' in removal.value && kept.kept?.includes(removal.value.kept)
+    if (same && look === kept.look) continue
     const at = deps.clock.now()
     const marked = await deps.uow.run(async ({ leads }) => {
       if ('kept' in removal.value) {
-        await leads.markStep(kept.issue, kept.attempt, 'worktree', at, {
-          kept: removal.value.kept,
-          path: removal.value.path,
-        })
+        if (!same) {
+          await leads.markStep(kept.issue, kept.attempt, 'worktree', at, {
+            kept: removal.value.kept,
+            path: removal.value.path,
+          })
+        }
+        await leads.markLook(kept.issue, kept.attempt, look)
       } else {
         await leads.markStep(kept.issue, kept.attempt, 'worktree', at, { kept: null, path: null })
         removed++
@@ -75,7 +93,7 @@ export function startWorktreeSweep(deps: LeadDeps, memory: WorktreeSweepMemory, 
   if (memory.running || now - memory.lastAt < WORKTREE_SWEEP_EVERY_MS) return
   memory.running = true
   memory.lastAt = now
-  void sweepKeptWorktrees(deps, signal)
+  void sweepKeptWorktrees(deps, signal, memory.revision)
     .catch((error: unknown) => {
       reportLine(
         'error',

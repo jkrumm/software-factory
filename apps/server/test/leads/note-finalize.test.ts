@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
@@ -7,6 +7,7 @@ import { finalizeLead } from '../../src/app/leads-finalize.ts'
 import { noteLead } from '../../src/app/leads-note.ts'
 import { quiesceLeads } from '../../src/app/leads-quiesce.ts'
 import { startLead } from '../../src/app/leads-start.ts'
+import { gitWorktrees } from '../../src/adapters/git/worktrees.ts'
 import { archiveTidyMemory, sweepKeptWorktrees } from '../../src/app/leads-sweep.ts'
 import { leadPorts, leadTick } from '../../src/app/leads-tick.ts'
 import { loadIdle } from '../../src/app/loops/steward.ts'
@@ -679,6 +680,78 @@ describe('finalize', () => {
       .sql`SELECT worktree_kept, worktree_path FROM factory.lead_finalizations WHERE issue_id = ${issue}`
     expect(gone).toMatchObject({ worktree_kept: null, worktree_path: null })
     expect(await sweepKeptWorktrees(w.deps)).toEqual({ looked: 0, removed: 0 })
+  })
+
+  test('over real trees a sweep fetches the repo once, and the next one only reads tips', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sweep-git-'))
+    const sh = async (cwd: string, ...args: string[]) => {
+      await Bun.$`git -C ${cwd} -c user.name=t -c user.email=t@example.com ${args}`.quiet()
+    }
+    const origin = join(root, 'origin.git')
+    const work = join(root, 'work')
+    await Bun.$`git init -q --bare -b master ${origin}`.quiet()
+    await Bun.$`git init -q -b master ${work}`.quiet()
+    await sh(work, 'commit', '-q', '--allow-empty', '-m', 'init')
+    await sh(work, 'remote', 'add', 'origin', origin)
+    await sh(work, 'push', '-q', 'origin', 'master')
+    const log = join(root, 'git.log')
+    const counting = join(root, 'git')
+    writeFileSync(counting, `#!/bin/sh\necho "$@" >> '${log}'\nexec git "$@"\n`, { mode: 0o755 })
+
+    for (const n of [1, 2]) {
+      const issue = await w.admitted()
+      await startLead(w.deps, asEffect(startEffect(issue, 1), 'start_lead', issue))
+      const effect = asEffect(finalize(issue, 1), 'finalize', issue)
+      const branch = `factory/${n}-1`
+      const tree = join(root, `tree-${n}`)
+      await sh(work, 'worktree', 'add', '-q', '-b', branch, tree, 'origin/master')
+      writeFileSync(join(tree, 'own.txt'), 'own')
+      await sh(tree, 'add', '.')
+      await sh(tree, 'commit', '-q', '-m', 'only here')
+      w.worktrees.removal = { kept: 'its commits are not on origin/master', path: tree, unlanded: true }
+      expect((await finalizeLead(w.deps, effect)).ok).toBe(true)
+      await w.db.sql`UPDATE factory.lead_attempts SET branch = ${branch} WHERE issue_id = ${issue}`
+      await w.event(issue, 'cancel', { kind: 'cancelled', payload: { reason: 'stop' }, actor: 'owner' })
+    }
+    const deps = { ...w.deps, worktrees: gitWorktrees({ git: counting }), repos: { locate: async () => ok(work) } }
+    const calls = () => readFileSync(log, 'utf8').trim().split('\n')
+
+    expect(await sweepKeptWorktrees(deps, undefined, 'r1')).toEqual({ looked: 2, removed: 0 })
+    expect(calls().filter((line) => line.includes(' fetch '))).toHaveLength(1)
+    writeFileSync(log, '')
+    expect(await sweepKeptWorktrees(deps, undefined, 'r1')).toEqual({ looked: 2, removed: 0 })
+    const second = calls()
+    expect(second.filter((line) => line.includes(' fetch '))).toHaveLength(1)
+    expect(second.filter((line) => !/ (fetch|symbolic-ref|rev-parse) /.test(line))).toEqual([])
+  })
+
+  test('the sweep skips a tree only unlanded commits keep until a tip or the revision moves', async () => {
+    const { issue, effect } = await closedLead()
+    const tmp = mkdtempSync(join(tmpdir(), 'kept-'))
+    w.worktrees.removal = { kept: 'its commits are not on origin/master', path: tmp, unlanded: true }
+    expect((await finalizeLead(w.deps, effect)).ok).toBe(true)
+    await w.event(issue, 'cancel', { kind: 'cancelled', payload: { reason: 'stop' }, actor: 'owner' })
+    const before = w.worktrees.removed.length
+    const looks = () => w.worktrees.removed.length - before
+    const fetches = w.worktrees.refreshed.length
+
+    await sweepKeptWorktrees(w.deps, undefined, 'r1')
+    await sweepKeptWorktrees(w.deps, undefined, 'r1')
+    expect(looks()).toBe(1)
+    expect(w.worktrees.removed.at(-1)).toMatchObject({ fetched: true })
+    expect(w.worktrees.refreshed.length - fetches).toBe(2)
+
+    w.worktrees.head = 'c'.repeat(40)
+    await sweepKeptWorktrees(w.deps, undefined, 'r1')
+    expect(looks()).toBe(2)
+    await sweepKeptWorktrees(w.deps, undefined, 'r2')
+    expect(looks()).toBe(3)
+
+    // kept for another reason: looked at every time
+    w.worktrees.removal = { kept: 'it has uncommitted changes', path: tmp }
+    await sweepKeptWorktrees(w.deps, undefined, 'r3')
+    await sweepKeptWorktrees(w.deps, undefined, 'r3')
+    expect(looks()).toBe(5)
   })
 })
 

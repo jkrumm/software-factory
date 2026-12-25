@@ -238,7 +238,10 @@ export interface Worktree {
   sha: string
 }
 
-export type WorktreeRemoval = { removed: true } | { kept: string; path: string | null }
+export type WorktreeRemoval =
+  | { removed: true }
+  /** `unlanded`: nothing but commits that are not on the base keeps it, so it stays while no tip moves */
+  | { kept: string; path: string | null; unlanded?: true }
 
 export interface WorktreeRemovalInput {
   repo: string
@@ -250,6 +253,8 @@ export interface WorktreeRemovalInput {
   /** whose worktree it is: its untracked files are archived under this Issue and attempt before the tree goes */
   issue: number
   attempt: number
+  /** the caller just fetched the repo (`refresh`): no second fetch */
+  fetched?: boolean
 }
 
 /**
@@ -260,6 +265,10 @@ export interface WorktreeRemovalInput {
 export interface Worktrees {
   create(input: { repo: string; branch: string }): Promise<Result<Worktree>>
   remove(input: WorktreeRemovalInput): Promise<Result<WorktreeRemoval>>
+  /** Fetches the repo's remote and answers the commit its default branch then stands at, null with none. */
+  refresh(repo: string): Promise<Result<string | null>>
+  /** The worktree's HEAD and the branch's tip, null when either cannot be read. */
+  tips(input: { path: string; branch: string }): Promise<Result<string | null>>
   /**
    * A dormant lead's worktree at the path it had: untouched when it is there, made again on its branch when something
    * removed it while the lead waited (`restored`). Never replaces a directory that is no worktree.
@@ -575,11 +584,14 @@ export interface KeptWorktree {
   branch: string
   /** the reason stored with it (may also carry branch notes) */
   kept: string | null
+  /** what the sweep saw when only unlanded commits kept it: unchanged, it is not looked at again */
+  look: string | null
 }
 
 export interface LeadStore {
   /** the worktree paths of closed Issues' finalized attempts, newest Issue first */
   keptWorktrees(): Promise<KeptWorktree[]>
+  markLook(issue: IssueId, attempt: number, look: string | null): Promise<void>
   /** the signals an Issue was filed from or joined, oldest first, at most `limit` */
   signalsOf(issue: IssueId, limit: number): Promise<BriefSignal[]>
   /** the document the Issue was filed with, or null */

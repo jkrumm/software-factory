@@ -303,22 +303,26 @@ export const BASALT_DRIFT_LOOP = declareLoop({
 /**
  * Once a day after 07:00 host time, without a model: the npm versions, the consumers' pins, their basalt changes, the
  * libraries' unreleased work and Issues folded into one hash; a changed hash is stored with its diff, and a consumer behind
- * within its major gets its bump Issue. The day is marked only
- * after a read that finished, so a restart reads again at most once more and an unchanged day still writes nothing.
+ * within its major gets its bump Issue. The day is stored, and only
+ * after a read that finished, so a restart does not read again. A pass somebody asked for (`loop run`) reads whatever
+ * the day says.
  */
 export const basaltDriftLoop = (wiring: LoopWiring, stores: BasaltDriftWiring): LoopSpec => {
   const deps = driftDepsOf(stores)
-  let checkedDay: string | null = null
   return passLoop(wiring, {
     loop: BASALT_DRIFT_LOOP,
-    pass: async () => {
+    pass: async (asked) => {
       const now = deps.clock.now()
-      if (!driftDue(now, checkedDay)) {
+      const checkedDay = await stores.uow.run(async ({ basalt }) => ok(await basalt.checkedDay()))
+      if (!checkedDay.ok) return checkedDay
+      if (!asked && !driftDue(now, checkedDay.value)) {
         return ok<DriftPass | null>(null)
       }
       const pass = await basaltDriftPass(deps)
-      if (pass.ok) checkedDay = dayOf(now)
-      return pass
+      // a read asked for before the day's hour leaves the day's own read standing
+      if (!pass.ok || !driftDue(now, null)) return pass
+      const marked = await stores.uow.run(async ({ basalt }) => ok(await basalt.markDay(dayOf(now))))
+      return marked.ok ? pass : marked
     },
     active: (pass) => pass !== null && (pass.changed || pass.bumps.filed.length + pass.bumps.amended.length > 0),
     problems: (pass) => pass?.problems ?? null,

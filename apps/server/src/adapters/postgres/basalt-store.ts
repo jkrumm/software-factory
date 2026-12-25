@@ -40,6 +40,16 @@ export function postgresDriftStore(tx: SQL): DriftStore {
       return rows[0] === undefined ? null : runOf(rows[0])
     },
 
+    async checkedDay() {
+      const rows: unknown[] = await tx`SELECT day FROM factory.basalt_drift_day`
+      return rows[0] === undefined ? null : z.object({ day: z.string() }).parse(rows[0]).day
+    },
+
+    async markDay(day: string) {
+      await tx`INSERT INTO factory.basalt_drift_day (day) VALUES (${day})
+        ON CONFLICT (one) DO UPDATE SET day = excluded.day`
+    },
+
     async record(run: DriftRecord) {
       await tx`INSERT INTO factory.basalt_drift (at, hash, parts, diff)
         VALUES (${run.at}, ${run.hash}, ${JSON.stringify(run.parts)}::text::jsonb, ${JSON.stringify(run.diff)}::text::jsonb)`

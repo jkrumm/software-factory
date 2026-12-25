@@ -496,6 +496,7 @@ async function serve(booted: Booted): Promise<void> {
     clock: systemClock,
     ids: systemIds,
     settings: leadSettings,
+    version: settings.version,
     capacity: planning.leads,
     checks: storedChecks(uow, { workGhConfigDir: loopSettings.ghConfigDirWork }),
     startWatch: startWatchPort({ uow, clock, projects, checkout, repos }),

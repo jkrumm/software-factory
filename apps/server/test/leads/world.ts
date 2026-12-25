@@ -198,6 +198,15 @@ class FakeWorktrees implements Worktrees {
     this.removed.push(input)
     return ok(this.removal)
   }
+  refreshed: string[] = []
+  async refresh(repo: string) {
+    this.refreshed.push(repo)
+    return ok('b'.repeat(40))
+  }
+  head = 'a'.repeat(40)
+  async tips() {
+    return ok<string | null>(this.head)
+  }
   reset() {
     this.created = []
     this.removed = []

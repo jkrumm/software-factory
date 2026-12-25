@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { pinOf, pinsOf, waiversOf } from '../../src/adapters/basalt/sources.ts'
 import {
+  basaltDriftLoop,
   basaltDriftPass,
   type BasaltDriftDeps,
   type BasaltDriftWiring,
@@ -290,6 +291,67 @@ describe('the drift hash', () => {
     }
     expect(hashOf(a)).toBe(hashOf(b))
     expect(diffOf(a, b).changes).toEqual([])
+  })
+})
+
+describe('the day of the last finished read', () => {
+  /** A loop as a fresh process makes it, over stores that outlive it. */
+  const fresh = (l: Lab, days: string[], fails: { latest: boolean }) => {
+    const uow = {
+      run: async (work: (stores: never) => Promise<unknown>) =>
+        work({
+          planning: { projects: async () => [] },
+          basaltIssues: async () => [],
+          basaltRows: async () => [],
+          team: memoryTeamStore(),
+          loopReads: { classIssues: async () => ({}) },
+          basalt: {
+            latest: async () => {
+              if (fails.latest) throw new Error('the database is down')
+              return l.stored.at(-1) ?? null
+            },
+            record: async (run: DriftRecord) => void l.stored.push(run),
+            checkedDay: async () => days.at(-1) ?? null,
+            markDay: async (day: string) => void days.push(day),
+          },
+        } as never),
+      inTransaction: () => false,
+    }
+    const npm: string[] = []
+    const sources = {
+      ...l.deps.sources,
+      newest: async (library: string) => {
+        npm.push(library)
+        return ok('1.0.0')
+      },
+    }
+    const loop = basaltDriftLoop({ intervalMs: 1, said: () => undefined }, {
+      uow,
+      clock: l.clock,
+      wakesPerDay: 12,
+      sources,
+    } as unknown as BasaltDriftWiring)
+    return { loop, reads: () => npm.length }
+  }
+
+  test('a new process on the same day starts no read, a pass somebody asked for does', async () => {
+    const l = lab()
+    const days: string[] = []
+    const ok_ = { latest: false }
+    await fresh(l, days, ok_).loop.run()
+    expect(days).toEqual([dayOf(l.clock.now())])
+    const again = fresh(l, days, ok_)
+    await again.loop.run()
+    expect(again.reads()).toBe(0)
+    await again.loop.run(true)
+    expect(again.reads()).toBeGreaterThan(0)
+  })
+
+  test('a failed read does not mark the day', async () => {
+    const l = lab()
+    const days: string[] = []
+    await expect(fresh(l, days, { latest: true }).loop.run()).rejects.toThrow('the database is down')
+    expect(days).toEqual([])
   })
 })
 
