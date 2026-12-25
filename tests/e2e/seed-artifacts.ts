@@ -412,8 +412,17 @@ export async function seedArtifacts(lab: Lab): Promise<SeededArtifacts> {
     contentFormat: 'html',
     content: FRAME_WIDE_HTML,
   })
-  const standalone = async (title: string, content: string): Promise<string> =>
-    (await api<{ artifact: { id: string } }>(url, '/v1/artifacts', { repo: 'ember', title, content })).artifact.id
+  // a comment of his is what keeps a standalone Report under For you without putting it on Needs you
+  const standalone = async (title: string, content: string): Promise<string> => {
+    const { artifact } = await api<{ artifact: { id: string } }>(url, '/v1/artifacts', {
+      repo: 'ember',
+      title,
+      content,
+    })
+    const quote = content.split('\n\n')[1]
+    await api(url, `/v1/artifacts/${artifact.id}/annotations`, { revision: 1, quote, comment: 'Noted.' })
+    return artifact.id
+  }
   const overview = await standalone('Orb rewrite: overview', '# Orb rewrite\n\nWhere the rewrite stands.')
   const notes = await standalone('Orb rewrite: forecast', '# Forecast\n\nThe forecast tile.')
   const older = await standalone(COPY_TITLE, '# Cache notes\n\nThe first copy.')

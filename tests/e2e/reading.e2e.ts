@@ -21,6 +21,8 @@ async function fileReport(apiUrl: string, title: string): Promise<string> {
     title,
     content: `# ${title}\n\nKeep a week.\n`,
   })
+  // his comment is what puts it under For you
+  await api(apiUrl, `/v1/artifacts/${artifact.id}/annotations`, { revision: 1, quote: 'Keep a week.', comment: 'Why?' })
   return artifact.id
 }
 
@@ -34,7 +36,7 @@ test('/artifacts leads to Reading with its filters, and Reading is a table', asy
 test('both tabs list the right artifacts, each with its count', async ({ page }) => {
   const { collections } = seeded()
   await page.goto('/reading')
-  // For you: a Report no Issue owns, and the collections of such pages
+  // For you: a Report no Issue owns that asks or has a comment of his, and the collections holding one
   await expect(tab(page, /^For you/)).toHaveAttribute('aria-selected', 'true')
   await expect(row(page, collections.copy.title)).toHaveCount(1)
   await expect(row(page, collections.pinned.title)).toHaveCount(1)
