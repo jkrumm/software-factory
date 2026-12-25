@@ -111,7 +111,7 @@ export interface ErrandStore {
   attributeErrand(
     id: ErrandId,
     about: { repo: string | null; plan: string | null },
-  ): Promise<{ attributed: boolean; knownRepo: boolean; knownPlan: boolean }>
+  ): Promise<{ repo: string | null; attributed: boolean; knownRepo: boolean; knownPlan: boolean }>
   errand(id: ErrandId): Promise<ErrandRecord | null>
   errandByKey(key: Key): Promise<ErrandRecord | null>
   errands(filter: { issueId?: IssueId; open?: boolean; limit: number }): Promise<ErrandRecord[]>

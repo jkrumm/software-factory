@@ -25,6 +25,7 @@ import {
 } from '../kernel/run.ts'
 import { hostOf } from '../kernel/hands.ts'
 import { readLongWaits } from './long-waits.ts'
+import { projectOf } from '../kernel/project-of.ts'
 import { repoNameOf } from '../kernel/repo-name.ts'
 import { productOfStored, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -293,7 +294,7 @@ async function attribute(
     const stored = plan === null ? undefined : plans.get(plan)
     const planProject = plan === null ? null : (stored?.project ?? plan.split('/')[0] ?? plan)
     const repoText = item.repo ?? askOf(item)?.repo ?? row?.repo ?? null
-    const repo = repoText === null ? null : repoNameOf(repoText)
+    const repo = repoText === null ? null : (projectOf(projects, repoText)?.name ?? repoNameOf(repoText))
     // a plan the factory does not know, of no project it knows, never overrides a repo
     const byPlan = planProject !== null && (stored !== undefined || (repo === null && known.has(planProject)))
     const product = byPlan

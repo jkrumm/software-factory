@@ -109,7 +109,6 @@ import { type Key, key } from '../kernel/keys.ts'
 import type { MissingFields } from '../kernel/missing-fields.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
-import { repoNameOf } from '../kernel/repo-name.ts'
 import * as z from 'zod'
 import { type IssueWriteError, recordIn, type Recorded, type WriteDeps } from './issues.ts'
 import { runCheck } from './loops/errands.ts'
@@ -2478,20 +2477,20 @@ function requestedErrand(
 
 const AskedNames = z.object({ repo: z.string().optional(), plan: z.string().optional() })
 
-/** What a request names beside its words; a path is stored as its project name. */
+/** What a request names beside its words. */
 function askedNames(raw: unknown): { repo: string | null; plan: string | null } {
   const { repo, plan } = AskedNames.catch({}).parse(raw)
-  return { repo: repo ? repoNameOf(repo) : null, plan: plan ?? null }
+  return { repo: repo || null, plan: plan ?? null }
 }
 
 /** A missing or unknown product never refuses an ask; the answer says it. */
 function namesNotice(
   named: { repo: string | null; plan: string | null },
-  found: { attributed: boolean; knownRepo: boolean; knownPlan: boolean },
+  found: { repo: string | null; attributed: boolean; knownRepo: boolean; knownPlan: boolean },
 ): string | null {
   if (!found.attributed) return 'this ask belongs to no product: name --repo <project> or --plan <project>/<plan>'
   const unknown = [
-    named.repo !== null && !found.knownRepo ? `no project is named "${named.repo}"` : null,
+    found.repo !== null && !found.knownRepo ? `no project is named "${found.repo}"` : null,
     named.plan !== null && !found.knownPlan ? `no plan is "${named.plan}"` : null,
   ].filter((line) => line !== null)
   return unknown.length === 0 ? null : `${unknown.join(' and ')}: the ask is taken all the same`

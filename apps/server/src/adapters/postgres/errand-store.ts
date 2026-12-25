@@ -1,3 +1,5 @@
+import { projectOf } from '../../kernel/project-of.ts'
+import { repoNameOf } from '../../kernel/repo-name.ts'
 import { DECLINERS, type ErrandStore, type ErrandRecord } from '../../domains/errands/ports.ts'
 import type { SQL } from 'bun'
 import * as z from 'zod'
@@ -135,12 +137,20 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     },
 
     async attributeErrand(id, about) {
+      // a path is stored as the name of the project that claims it, else by its directory
+      const projects =
+        about.repo === null
+          ? []
+          : z
+              .array(z.object({ name: z.string(), repo: z.string() }))
+              .parse(await tx`SELECT name, repo FROM factory.planning_projects`)
+      const repo = about.repo === null ? null : (projectOf(projects, about.repo)?.name ?? repoNameOf(about.repo))
       // a name is stored where there is none, and replaces one the factory does not know: a corrected request is kept
       await tx`
         UPDATE factory.errands e SET
-          ask_repo = CASE WHEN ${about.repo}::text IS NOT NULL
+          ask_repo = CASE WHEN ${repo}::text IS NOT NULL
               AND NOT EXISTS (SELECT 1 FROM factory.planning_projects p WHERE p.name = e.ask_repo)
-            THEN ${about.repo}::text ELSE e.ask_repo END,
+            THEN ${repo}::text ELSE e.ask_repo END,
           ask_plan = CASE WHEN ${about.plan}::text IS NOT NULL
               AND NOT EXISTS (SELECT 1 FROM factory.plans p WHERE p.id = e.ask_plan)
             THEN ${about.plan}::text ELSE e.ask_plan END
@@ -149,11 +159,11 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
         SELECT
           (e.issue_id IS NOT NULL OR e.ask_repo IS NOT NULL OR e.ask_plan IS NOT NULL
             OR EXISTS (SELECT 1 FROM factory.errand_joins j WHERE j.errand_id = e.id)) AS attributed,
-          EXISTS (SELECT 1 FROM factory.planning_projects p WHERE p.name = ${about.repo}) AS known_repo,
+          EXISTS (SELECT 1 FROM factory.planning_projects p WHERE p.name = ${repo}) AS known_repo,
           EXISTS (SELECT 1 FROM factory.plans p WHERE p.id = ${about.plan}) AS known_plan
         FROM factory.errands e WHERE e.id = ${id}`
       const found = z.object({ attributed: z.boolean(), known_repo: z.boolean(), known_plan: z.boolean() }).parse(row)
-      return { attributed: found.attributed, knownRepo: found.known_repo, knownPlan: found.known_plan }
+      return { repo, attributed: found.attributed, knownRepo: found.known_repo, knownPlan: found.known_plan }
     },
 
     async errand(id) {

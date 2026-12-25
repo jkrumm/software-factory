@@ -78,6 +78,12 @@ test('an unknown plan of a known project keeps the named repo, and a plan of a w
   expect(read.items.find((item) => item.id === work.errand.id)).toMatchObject({ plan: null, product: null })
 })
 
+test('a path inside a project is stored as that project', async () => {
+  const made = await request({ text: 'Flip the breaker', repo: '/src/app/apps/server' })
+  expect(made.notice).toBeUndefined()
+  expect((await needs()).items.find((item) => item.id === made.errand.id)?.product).toBe('app')
+})
+
 test('the same request again with a name stores it on the Errand that has none', async () => {
   const first = await request({ text: 'Charge the sensor' })
   const again = await request({ text: 'Charge the sensor', repo: 'app' })
