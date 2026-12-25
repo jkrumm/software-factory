@@ -2,7 +2,7 @@ import { cleanText } from '@software-factory/contract'
 import * as z from 'zod'
 import { isRedConclusion } from '../../kernel/checks.ts'
 import { scrub } from '../../kernel/scrub.ts'
-import { githubGet, githubHeaders } from '../github/checks.ts'
+import { githubGet, githubHeaders, rateLimited } from '../github/checks.ts'
 
 /**
  * What of a red GitHub Actions job a lead starts with: its failed steps and the end of the first one's log. Two API reads
@@ -111,6 +111,9 @@ async function tailOf(response: Response): Promise<string> {
   return (text + decoder.decode()).slice(-MAX_LOG_CHARS)
 }
 
+/** how a job's or a log's `not read:` line ends when GitHub refused it for its rate limit */
+export const JOB_RATE_LIMITED = 'github rate limit'
+
 interface Access {
   fetch: typeof fetch
   token: string | null
@@ -129,6 +132,7 @@ async function readLog(access: Access, url: string): Promise<{ ok: true; text: s
     if (response.status >= 300 && response.status < 400 && location) {
       response = await access.fetch(new URL(location, url).href, { signal })
     }
+    if (rateLimited(response)) return { ok: false, why: JOB_RATE_LIMITED }
     if (response.status !== 200) return { ok: false, why: `github ${response.status}` }
     return { ok: true, text: await tailOf(response) }
   } catch (error) {
@@ -144,7 +148,7 @@ export async function readJobEvidence(
   const reproduce = `gh run view ${ref.run} --job ${ref.job} --log-failed --repo ${repo}`
   const url = `${api}/repos/${repo}/actions/jobs/${ref.job}`
   const job = await githubGet(input.fetch, input.token, url, Job, input.timeoutMs)
-  if (!job.ok) return { log: `not read: job github ${job.failure}`, reproduce }
+  if (!job.ok) return { log: `not read: job ${job.limited ? JOB_RATE_LIMITED : `github ${job.failure}`}`, reproduce }
   const failed = job.value.steps.filter((step) => isRedConclusion(step.conclusion))
   const log = await readLog(input, `${url}/logs`)
   return {

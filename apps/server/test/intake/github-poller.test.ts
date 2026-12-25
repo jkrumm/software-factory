@@ -161,6 +161,31 @@ describe('the GitHub label source', () => {
     expect(gh.logged).toEqual(['github intake: waits, under 15 % of the GitHub budget is left'])
   })
 
+  test("after a rate limit answer the same repo's other queries are not sent", async () => {
+    const gh = setup({
+      projects: [withGithub({ author: AUTHOR, since: SINCE })],
+      answer: () => new Response('slow down', { status: 429, headers: { 'retry-after': '60' } }),
+    })
+    await gh.poller.pass()
+    expect(gh.calls).toHaveLength(1)
+  })
+
+  test('the first rate limit answer is one warning, and the pass asks nothing more', async () => {
+    const gh = setup({
+      levels: true,
+      backlog: true,
+      projects: [project(), project({ repo: 'r2' })],
+      remotes: { '/src/r': 'https://github.com/o/r.git', '/src/r2': 'https://github.com/o/r2.git' },
+      answer: () => new Response('slow down', { status: 403, headers: { 'x-ratelimit-remaining': '0' } }),
+    })
+    await gh.poller.pass()
+    expect(gh.logged).toEqual([])
+    expect(gh.warned).toEqual(["github backlog: o/r page 1 403, incomplete, GitHub's rate limit: the pass stops"])
+    expect(gh.calls).toHaveLength(1)
+    await gh.poller.pass()
+    expect(gh.calls).toHaveLength(2)
+  })
+
   test('a labelled issue becomes one request signal with the envelope and facts; urls come from the api base', async () => {
     const gh = setup({ apiUrl: null })
     gh.world.labelled = [item(7, 'Crash on start')]
@@ -1289,7 +1314,8 @@ describe('the GitHub red checks source', () => {
       })
       await gh.poller.pass()
       await gh.poller.pass()
-      expect(gh.logged).toEqual(['github intake: o/r check-runs 403', 'github intake: o/r check-runs 403'])
+      const stopped = "github intake: o/r check-runs 403, GitHub's rate limit: the pass stops"
+      expect(gh.logged).toEqual([stopped, stopped])
       expect(gh.calls.filter((c) => c.url.includes('/check-runs'))).toHaveLength(2)
       expect(gh.calls.some((c) => c.url.includes('/actions/runs'))).toBe(false)
     })
@@ -1358,7 +1384,13 @@ describe('what a red Actions job says', () => {
 
   /** One red check run of the recorded job; the log answers with a redirect to its blob, as GitHub does. */
   async function redJob(
-    options: { log?: string; logStatus?: number; subjects?: SubjectState[]; levels?: boolean } = {},
+    options: {
+      log?: string
+      logStatus?: number
+      logHeaders?: Record<string, string>
+      subjects?: SubjectState[]
+      levels?: boolean
+    } = {},
   ) {
     const { world, answer, run } = checksWorld()
     world.runs = [{ ...run('e2e (1/3)', 'failure'), html_url: PAGE }]
@@ -1373,7 +1405,7 @@ describe('what a red Actions job says', () => {
         if (url === `${API}/repos/o/r/actions/runs/46253476699`) return Response.json({ workflow_id: 5 })
         if (url === `${JOB}/logs`) {
           return options.logStatus
-            ? new Response('boom', { status: options.logStatus })
+            ? new Response('boom', { status: options.logStatus, headers: options.logHeaders ?? {} })
             : new Response(null, { status: 302, headers: { location: BLOB } })
         }
         if (url === BLOB) return new Response(log)
@@ -1420,6 +1452,17 @@ describe('what a red Actions job says', () => {
     const red = await redJob({ logStatus: 503, levels: true })
     await red.gh.poller.pass()
     expect(red.gh.warned).toEqual(['github intake: o/r job 141316747053 log not read: github 503'])
+    expect(red.gh.logged).toEqual([])
+  })
+
+  test("a log refused for GitHub's rate limit is a warning, not an error", async () => {
+    const red = await redJob({ logStatus: 403, logHeaders: { 'x-ratelimit-remaining': '0' }, levels: true })
+    await red.gh.poller.pass()
+    // nothing is filed without its evidence
+    expect(red.gh.received).toEqual([])
+    expect(red.gh.warned).toEqual([
+      "github intake: o/r job 141316747053 log not read: github rate limit, GitHub's rate limit: the pass stops",
+    ])
     expect(red.gh.logged).toEqual([])
   })
 
