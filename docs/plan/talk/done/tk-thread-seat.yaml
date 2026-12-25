@@ -4,6 +4,8 @@ prio: 63
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-caller
+issue: 11536
+outcome: done
 facts:
   why: |-
     The owner wants to close his terminal tabs, so the agent in the chat has to do what a tab does: read the code, use skills and subagents, research, write a Report, plan. A team member's seat cannot: it sits in an empty folder and may not write a file.
