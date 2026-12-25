@@ -45,9 +45,10 @@ export async function sweepKeptWorktrees(deps: LeadDeps, signal?: AbortSignal, r
     bases.set(located.value, base)
     if (!base.ok) continue
     looked++
-    const shipped = await deps.uow.run(async ({ quality }) =>
-      ok((await quality.lastShip(kept.issue, kept.attempt))?.commits?.commits ?? []),
-    )
+    const shipped = await deps.uow.run(async ({ quality }) => {
+      const last = (await quality.lastShip(kept.issue, kept.attempt))?.commits
+      return ok([...(last?.commits ?? []), ...(last?.branchCommits ?? [])])
+    })
     if (!shipped.ok) continue
     const tips = await deps.worktrees.tips({ path: kept.path, branch: kept.branch })
     const seen =

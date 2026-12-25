@@ -780,7 +780,12 @@ describe('git worktrees', () => {
       path: tree.path,
       unlanded: true,
     })
-    expect(await value(trees.remove(input(work, 'factory/9-1', tree.path, [squash])))).toEqual({ removed: true })
+    // the shipped commit alone does not vouch for the branch: its own commits have to be recorded too
+    expect(await value(trees.remove(input(work, 'factory/9-1', tree.path, [squash])))).toMatchObject({ unlanded: true })
+    const own = await git(tree.path, 'rev-parse', 'HEAD')
+    // a merge of the base on top needs no record
+    await git(tree.path, 'merge', '-q', '--no-edit', '-X', 'ours', 'origin/master')
+    expect(await value(trees.remove(input(work, 'factory/9-1', tree.path, [squash, own])))).toEqual({ removed: true })
     expect(existsSync(tree.path)).toBe(false)
   })
 

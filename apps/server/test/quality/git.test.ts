@@ -1,4 +1,4 @@
-import { chmod, writeFile } from 'node:fs/promises'
+import { chmod, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { type GitRepo, startGitRepo } from '@software-factory/tests/git-repo'
@@ -644,6 +644,9 @@ test('the checkout fast-forwards to origin; one with a tracked change or another
   const dirty = await syncCheckout(repo.path)
   expect(dirty).toMatchObject({ state: 'blocked', detail: expect.stringContaining('uncommitted changes (n.ts)') })
   await repo.git('checkout', '-q', '--', 'n.ts')
+  await Bun.write(`${repo.path}/m.ts`, 'untracked\n')
+  expect(await syncCheckout(repo.path)).toMatchObject({ state: 'blocked', detail: expect.stringContaining('m.ts') })
+  await rm(`${repo.path}/m.ts`)
   await repo.git('checkout', '-q', '-b', 'side')
   expect(await syncCheckout(repo.path)).toMatchObject({
     state: 'blocked',

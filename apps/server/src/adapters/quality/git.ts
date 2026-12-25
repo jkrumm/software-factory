@@ -5,6 +5,7 @@ import { issueOfBranch, LANDED_HEADS_DIR } from '@software-factory/contract'
 import { type CommitRead, deploys, type ReviewRange } from '../../domains/quality/evidence.ts'
 import type { BranchCut, Commits, LandedRead } from '../../domains/quality/ports.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
+import { scrub } from '../../kernel/scrub.ts'
 import { CannotExecute, type GitOptions, GitTimeout, gitIn, type Run } from '../process.ts'
 
 const FETCH_TIMEOUT_MS = 30_000
@@ -895,7 +896,15 @@ export interface CheckoutSync {
   ref?: string
 }
 
-const firstLine = (text: string): string => text.trim().split('\n')[0]?.trim() ?? ''
+/** git's reason: the line that says what stands in the way and the files it names under it. */
+const firstLines = (stderr: string): string =>
+  scrub(stderr)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 4)
+    .join(' ')
+    .slice(0, 300)
 
 /**
  * Brings the repo's main checkout up to `origin/<default>` for a check that reads it (`make verify`, `make version`).
@@ -954,7 +963,7 @@ export async function syncCheckout(
     return {
       state: 'blocked',
       ref: remote,
-      detail: `${repo} could not fast-forward to ${remote}: ${firstLine(merged.stdout) || `git exit ${merged.exitCode}`}`,
+      detail: `${repo} could not fast-forward to ${remote}: ${firstLines(merged.stderr ?? '') || `git exit ${merged.exitCode}`}`,
     }
   }
   const sha = await git(['rev-parse', 'HEAD'])

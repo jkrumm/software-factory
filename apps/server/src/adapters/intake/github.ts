@@ -8,7 +8,7 @@ import type { Clock } from '../../kernel/clock.ts'
 import { throwIfStopping } from '../../kernel/pass-stop.ts'
 import { conclusionVerdict, shardFamilyOf, statusVerdict } from '../../kernel/checks.ts'
 import { reportLine } from '../../kernel/telemetry.ts'
-import { githubGet, GithubHttpError, githubHeaders } from '../github/checks.ts'
+import { githubGet, GithubHttpError, githubHeaders, rateLimited } from '../github/checks.ts'
 import { type CheckRunItem, commitChecks } from '../github/commit-checks.ts'
 import { type JobEvidence, jobRef, readJobEvidence, runRef } from './github-job.ts'
 import { GITHUB_API, parseRemote, plainName } from '../github/reader.ts'
@@ -735,8 +735,9 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
   /** `written`, `already` (the marker was there) or `refused-<status>`; anything to retry throws. */
   async function writeOne(back: Writeback, repo: string, number: string): Promise<string> {
     const url = `${api}/repos/${repo}/issues/${number}`
-    /** `false` when GitHub refuses; a status to retry throws. */
+    /** `false` when GitHub refuses; a status to retry throws, and so does a rate limit's 403. */
     const accepted = (response: Response): boolean => {
+      if (rateLimited(response)) throw new GithubHttpError(response.status, true)
       if (CANNOT_WRITE.has(response.status)) return false
       if (response.status < 200 || response.status >= 300) throw new GithubHttpError(response.status)
       return true

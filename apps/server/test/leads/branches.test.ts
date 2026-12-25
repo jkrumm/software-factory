@@ -83,6 +83,19 @@ const exists = async (dir: string, ref: string) => {
   }
 }
 
+const run: Run = (cmd, timeoutMs, options) =>
+  cmd.includes('remote.origin.url')
+    ? Promise.resolve({ exitCode: 0, stdout: 'https://github.com/o/r.git\n' })
+    : runProcess(cmd, timeoutMs, options)
+
+/** GitHub answering with one merged pull request whose head is `sha`. */
+const merged = (sha: string) => ({
+  token: 't',
+  run,
+  fetch: (async () =>
+    new Response(JSON.stringify([{ merged_at: '2026-11-08T10:00:00Z', head: { sha } }]))) as unknown as typeof fetch,
+})
+
 const NO_PR = { token: null, apiUrl: 'https://api.example.test' }
 const clean = (
   work: string,
@@ -113,11 +126,32 @@ describe('lead branches', () => {
       ],
     })
 
-    expect(await clean(work, 10, 'other', [sha])).toEqual({ deleted: ['factory/10-1'], kept: [] })
+    expect((await clean(work, 10, 'other', [sha])).deleted).toEqual([])
+    const own = (await git(work, 'rev-list', 'factory/10-1', '^master')).split('\n')
+    expect(await clean(work, 10, 'other', [sha, ...own])).toEqual({ deleted: ['factory/10-1'], kept: [] })
     expect(await exists(work, 'refs/heads/factory/10-1')).toBe(false)
     expect(await exists(work, 'refs/remotes/origin/factory/10-1')).toBe(false)
     expect(await exists(origin, 'refs/heads/factory/10-1')).toBe(false)
     expect(await clean(work, 10, 'other', [sha])).toEqual({ deleted: [], kept: [] })
+  })
+
+  test('a commit pushed after the ship and the merged pull request keeps the branch, local and remote', async () => {
+    const { work, origin } = await repo()
+    await branch(work, 'factory/16-1')
+    const sha = await squash(work, 'factory/16-1')
+    const head = await git(work, 'rev-parse', 'factory/16-1')
+    const own = (await git(work, 'rev-list', 'factory/16-1', '^master')).split('\n')
+    await git(work, 'checkout', '-q', 'factory/16-1')
+    writeFileSync(join(work, 'after.txt'), 'after\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '-q', '-m', 'after the merge')
+    await git(work, 'push', '-q', 'origin', 'factory/16-1')
+    await git(work, 'checkout', '-q', 'master')
+
+    const result = await clean(work, 16, 'other', [sha, ...own], merged(head))
+    expect(result.deleted).toEqual([])
+    expect(await exists(work, 'refs/heads/factory/16-1')).toBe(true)
+    expect(await exists(origin, 'refs/heads/factory/16-1')).toBe(true)
   })
 
   test('a shipped sha that is not on origin/master settles nothing', async () => {
@@ -132,10 +166,8 @@ describe('lead branches', () => {
     const { work, origin } = await repo()
     await branch(work, 'factory/11-1')
     await squash(work, 'factory/11-1')
-    const run: Run = (cmd, timeoutMs, options) =>
-      cmd.includes('remote.origin.url')
-        ? Promise.resolve({ exitCode: 0, stdout: 'https://github.com/o/r.git\n' })
-        : runProcess(cmd, timeoutMs, options)
+    const sha = await git(work, 'rev-parse', 'factory/11-1')
+    const mergedAt = { merged_at: '2026-11-08T10:00:00Z', head: { sha } }
     const asked: string[] = []
     const answer = (body: unknown, status = 200) =>
       (async (url: string | URL | Request) => {
@@ -148,14 +180,18 @@ describe('lead branches', () => {
       fetch: answer(body, status),
     })
 
-    expect((await clean(work, 11, 'other', [], options([{ merged_at: null }]))).deleted).toEqual([])
+    expect((await clean(work, 11, 'other', [], options([{ merged_at: null, head: { sha } }]))).deleted).toEqual([])
     expect((await clean(work, 11, 'other', [], options([], 500))).deleted).toEqual([])
     expect(
-      (await clean(work, 11, 'other', [], options([{ merged_at: '2026-11-08T10:00:00Z' }], 200, null))).deleted,
+      (await clean(work, 11, 'other', [], options([mergedAt], 200, null))).deleted,
     ).toEqual([])
     expect(asked).toHaveLength(2)
 
-    const merged = await clean(work, 11, 'other', [], options([{ merged_at: '2026-11-08T10:00:00Z' }]))
+    // a head git does not have says nothing about the tips
+    const unseen = [{ ...mergedAt, head: { sha: '1'.repeat(40) } }]
+    expect((await clean(work, 11, 'other', [], options(unseen))).deleted).toEqual([])
+
+    const merged = await clean(work, 11, 'other', [], options([mergedAt]))
     expect(merged.deleted).toEqual(['factory/11-1'])
     expect(asked.at(-1)).toBe('https://api.example.test/repos/o/r/pulls?head=o%3Afactory%2F11-1&state=all')
     expect(await exists(origin, 'refs/heads/factory/11-1')).toBe(false)
