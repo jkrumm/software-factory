@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { apiErrorMemory } from '../../src/app/leads-api-errors.ts'
 import { finalizeLead } from '../../src/app/leads-finalize.ts'
-import { noteLead } from '../../src/app/leads-note.ts'
+import { HOST_RESTARTED, noteLead } from '../../src/app/leads-note.ts'
 import { quiesceLeads } from '../../src/app/leads-quiesce.ts'
 import { startLead } from '../../src/app/leads-start.ts'
 import { gitWorktrees } from '../../src/adapters/git/worktrees.ts'
@@ -398,6 +398,20 @@ describe('note_lead', () => {
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
     expect(w.terminals.revived.at(-1)).toMatchObject({ account: 'other' })
     expect(w.terminals.revived.at(-1)?.prompt).toContain('continues on account other')
+  })
+
+  test('a moved shell restart that timed out says the host restarted once on the retry', async () => {
+    const { effect } = await wokenByTimer()
+    await w.db.sql`UPDATE factory.lead_attempts SET dormant_at = NULL`
+    const [before] = w.terminals.terminals.get('lead-1-1') ?? []
+    w.terminals.terminals.set('lead-1-1', [{ ...(before as NonNullable<typeof before>), live: true, agent: false }])
+    w.seatAccount = 'other'
+    w.terminals.reviveError = portError('timeout', 'hc timed out')
+    expect((await noteLead(w.deps, effect)).ok).toBe(false)
+    w.terminals.reviveError = null
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    const prompt = w.terminals.revived.at(-1)?.prompt ?? ''
+    expect(prompt.split(HOST_RESTARTED)).toHaveLength(2)
   })
 
   test('a lead on the account its attempt belongs to is typed to, never moved', async () => {

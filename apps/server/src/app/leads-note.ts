@@ -239,6 +239,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
       name,
       deliveryKey,
       text: dormant ? text : `${HOST_RESTARTED}\n\n${text}`,
+      words: text,
       dormant: dormant ?? resume,
       ...(!dormant && movedTo ? { account: movedTo } : {}),
     })
@@ -361,6 +362,8 @@ export async function reviveAndTell(
     /** the note's delivery, marked typed with the start; none for a start that carries no note */
     deliveryKey?: string
     text: string
+    /** what the delivery keeps of `text` when this start says more than the note does: a retry says that again */
+    words?: string
     dormant: Dormant
     /** the account the session starts on when it is not the one it ran on: a lead moved off an account that ran out */
     account?: string
@@ -389,7 +392,7 @@ export async function reviveAndTell(
   if (tree.ok && deliveryKey) {
     const sent = await deps.uow.run(async ({ leads }) => {
       if (input.account) await leads.saveAccount(issue, attempt, input.account)
-      await leads.markSent(deliveryKey, deps.clock.now(), input.account ? text : undefined)
+      await leads.markSent(deliveryKey, deps.clock.now(), input.account ? (input.words ?? text) : undefined)
       return ok(undefined)
     })
     if (!sent.ok) return sent
