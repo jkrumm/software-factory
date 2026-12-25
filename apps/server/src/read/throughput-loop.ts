@@ -729,7 +729,9 @@ export async function readBudgetFacts(
     if (b.failShare !== null) {
       const counted = mine.filter((s) => ofDefaultBranch(s) && !s.stopped)
       const today = failShare(counted)
-      const yesterday = failShare(prior.filter((s) => s.repo === b.project && ofGateLine(s) && ofDefaultBranch(s) && !s.stopped))
+      const yesterday = failShare(
+        prior.filter((s) => s.repo === b.project && ofGateLine(s) && ofDefaultBranch(s) && !s.stopped),
+      )
       const holds = (day: FailShare): boolean => day.counted >= MIN_FAIL_RUNS && day.rate > (b.failShare ?? 1)
       facts.push({
         project: b.project,
