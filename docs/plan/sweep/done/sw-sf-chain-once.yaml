@@ -4,6 +4,8 @@ prio: 30
 seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance change across the read models" }
 after:
   - "#10713"
+issue: 10777
+outcome: done
 facts:
   why: |-
     GET /v1/needs took 52,092 s of answers in 7 days (101,893 calls, p95 1.2 s), the second most of all routes. One computed answer calls readChain four times (needs, readRoadmap, readStanding, its readReady), each a dozen queries. The pulse answer does the same through horizon and runway. readNeeds has a chain option that no caller passes. The health probe also builds the whole queue view every 10 s, and throws it away whenever a lead started or shipped within 3 hours.

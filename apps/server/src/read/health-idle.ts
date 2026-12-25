@@ -21,28 +21,27 @@ export function readyCount(queued: readonly string[], queue: QueueReasons): numb
 
 /**
  * The facts the dead-man judges (`judgeIdle`): how many Issues are ready, and when a lead last started, an Issue shipped or a
- * lead was woken within the dead-man window. Null queue: the capacity read gave no reasons, so what is ready is unknown.
+ * lead was woken within the dead-man window. The queue costs a whole capacity view, so it is asked for only when nothing moved
+ * in the window; a move leaves `ready` uncounted. A null queue: the capacity read gave no reasons, so what is ready is unknown.
  */
 export async function readIdleFacts(
   sql: SQL,
-  input: { now: Date; queue: QueueReasons | null },
+  input: { now: Date; queue: () => Promise<QueueReasons | null> },
 ): Promise<IdleFacts | null> {
-  if (input.queue === null) return null
   const since = new Date(input.now.getTime() - IDLE_DEAD_MS)
-  const [queued, moved] = await Promise.all([
-    sql`SELECT id FROM factory.issues WHERE state = 'queued'` as Promise<{ id: string }[]>,
-    sql`
-      SELECT max(at) AS at FROM factory.issue_events
-      WHERE result = 'applied' AND kind IN ('lead_started', 'shipped', 'woken') AND at > ${since} AND at <= ${input.now}` as Promise<
-      { at: Date | null }[]
-    >,
-  ])
+  const moved: { at: Date | null }[] = await sql`
+    SELECT max(at) AS at FROM factory.issue_events
+    WHERE result = 'applied' AND kind IN ('lead_started', 'shipped', 'woken') AND at > ${since} AND at <= ${input.now}`
   const at = moved[0]?.at
+  if (at instanceof Date) return { ready: null, lastMoveAt: at.toISOString() }
+  const queue = await input.queue()
+  if (queue === null) return null
+  const queued: { id: string }[] = await sql`SELECT id FROM factory.issues WHERE state = 'queued'`
   return {
     ready: readyCount(
       queued.map((row) => row.id),
-      input.queue,
+      queue,
     ),
-    lastMoveAt: at instanceof Date ? at.toISOString() : null,
+    lastMoveAt: null,
   }
 }

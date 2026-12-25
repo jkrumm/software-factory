@@ -334,14 +334,14 @@ export async function readNeeds(
   options: {
     longWaitMs?: number
     seatTable?: SeatTable
-    /** the chain, when the caller read it already; read here otherwise */
+    /** the unredacted chain the caller read with the same `now` and `queue`; absent, it is read here */
     chain?: ChainModel
     /** the counting epoch, for the owner's load figures; absent or null, the whole window counts */
     epoch?: Date | null
     /** why each queued Issue stays queued, for the roadmap's rows; absent or null, a drain holds nothing in them */
     queue?: QueueReasons | null
     /** what the roadmap is read from; absent, `next` has no planning line */
-    roadmap?: Omit<Parameters<typeof readRoadmap>[1], 'now' | 'queue'>
+    roadmap?: Omit<Parameters<typeof readRoadmap>[1], 'now' | 'queue' | 'chain'>
   } = {},
 ): Promise<ScopedNeeds> {
   const open = await loadOpenProjects(sql)
@@ -600,7 +600,7 @@ export async function readNeeds(
     unseated.flatMap((item) => (item.issue ? [item.issue] : [])),
     options.seatTable,
   )
-  const chain = options.chain ?? (await readChain(sql, now))
+  const chain = options.chain ?? (await readChain(sql, now, { queue: options.queue ?? undefined }))
   const holding = await readHoldings(
     sql,
     // a comment ask holds nothing: nothing waits on it, whatever waits behind its Issue
@@ -639,7 +639,7 @@ export async function readNeeds(
   // stable: within a kind and an equal weight, the SQL's order stands (newest first; owner gates oldest first, never by weight)
   const setByYou = await readSetByYou(sql, open, now)
   const roadmap = options.roadmap
-    ? await readRoadmap(sql, { ...options.roadmap, now, queue: options.queue, seatTable: options.seatTable })
+    ? await readRoadmap(sql, { ...options.roadmap, now, queue: options.queue, seatTable: options.seatTable, chain })
     : null
   return {
     at: now,

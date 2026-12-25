@@ -1,4 +1,6 @@
 import {
+  type ChainModel,
+  type ChainNode,
   HORIZON_WINDOW_DAYS,
   horizonOf,
   type HorizonFigure,
@@ -46,7 +48,30 @@ export interface HorizonOptions {
   seatTable?: SeatTable | undefined
   /** the read token: a work repo's words go from a root's `why`, which an answer of this one may repeat */
   redact?: boolean
+  /** the unredacted chain the caller read with the same `now` and `queue`; absent, it is read here */
+  chain?: ChainModel | undefined
+  /** the standing the caller read; absent, it is read here */
+  standing?: Standing | undefined
 }
+
+/** Where every open Issue stands (`readStanding`). */
+export interface Standing {
+  /** never redacted: a reader of it leaves work repos out itself */
+  chain: ChainModel
+  /** the open blockers of each node */
+  blockers: ReadonlyMap<string, readonly string[]>
+  /** the nodes not closed */
+  live: readonly ChainNode[]
+  /** what waits on a date, directly or through an open blocker */
+  dated: ReadonlySet<string>
+  behindDate: ReadonlySet<string>
+  classOf: ReadonlyMap<string, ReadyClass>
+  /** where any open Issue stands; null: running */
+  standsOf: (issue: string) => Counted['stands']
+  /** the root of every node that waits, its words redacted when the read was asked to */
+  roots: ReadonlyMap<string, StandingRoot>
+}
+type StandingRoot = Parameters<NonNullable<ReadyOptions['onRoot']>>[1]
 
 const PlanIssueRow = z.object({ id: z.string(), plan: z.string().nullable(), open: z.boolean() })
 const StatusRow = z.object({ plan_id: z.string(), kind: z.string() })
@@ -237,20 +262,22 @@ async function datedWaits(sql: SQL, now: Date) {
  * Where every open Issue stands and what waits on a date: the one rule of the horizon and the runway. A day wait on a
  * blocker still open is a date wait too, though `read ready` roots it in the blocker's work.
  */
-export async function readStanding(sql: SQL, options: HorizonOptions, onRoot?: ReadyOptions['onRoot']) {
+export async function readStanding(sql: SQL, options: Omit<HorizonOptions, 'standing'>): Promise<Standing> {
   const { now } = options
   const queue = options.queue ?? null
-  const [ready, chain, own] = await Promise.all([
+  const chain = options.chain ?? (await readChain(sql, now, { queue: queue ?? undefined }))
+  const roots = new Map<string, StandingRoot>()
+  const [ready, own] = await Promise.all([
     readReady(sql, {
       now,
       queue,
       explain: true,
       groups: { order: [], of: () => 'Other' },
       productsFile: options.productsFile,
-      onRoot,
+      onRoot: (id, root) => roots.set(id, root),
       redact: options.redact === true,
+      chain,
     }),
-    readChain(sql, now, { queue: queue ?? undefined }),
     datedWaits(sql, now),
   ])
 
@@ -289,14 +316,13 @@ export async function readStanding(sql: SQL, options: HorizonOptions, onRoot?: R
         grew = true
       }
   }
-  /** where any open Issue stands; null: running */
   const standsOf = (issue: string): Counted['stands'] => {
     if (readyIds.has(issue)) return 'ready'
     const found = classOf.get(issue)
     if (found === undefined) return null
     return found === 'work' && dated.has(issue) ? 'gate' : found
   }
-  return { chain, blockers, live, dated, behindDate, classOf, standsOf }
+  return { chain, blockers, live, dated, behindDate, classOf, standsOf, roots }
 }
 
 export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Reading> {
@@ -304,7 +330,7 @@ export async function readPlans(sql: SQL, options: HorizonOptions): Promise<Read
   const read = await plansRead(sql, options)
   const lead = (await options.seatTable?.lead().catch(() => null))?.tier ?? null
   const [{ chain, blockers, live, dated, behindDate, classOf, standsOf }, split, minutesOf] = await Promise.all([
-    readStanding(sql, options),
+    options.standing ?? readStanding(sql, options),
     readShipSplit(sql, { now, days: HORIZON_WINDOW_DAYS, projects: read.open }),
     readTierMinutes(sql, now, lead),
   ])

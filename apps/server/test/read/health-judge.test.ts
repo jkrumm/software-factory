@@ -129,6 +129,7 @@ describe('the dead-man: ready work waits and nothing starts or ships', () => {
 
   test('a start, a ship or a wake 2 h ago is no failure', () => {
     expect(verdict({ idle: idle(3, ago(120 * MIN)) })).toBeNull()
+    expect(verdict({ idle: { ready: null, lastMoveAt: ago(120 * MIN).toISOString() } })).toBeNull()
   })
 
   test('a running deploy is no failure; one past its cap is', () => {

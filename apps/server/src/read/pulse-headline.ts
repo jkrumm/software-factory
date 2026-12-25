@@ -2,7 +2,7 @@ import type { PulseModel } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import type { QueueReasons } from './flow.ts'
 import { readHeadline } from './headline.ts'
-import { readHorizon } from './horizon.ts'
+import { readHorizon, readStanding } from './horizon.ts'
 import { readPulse } from './pulse.ts'
 import { readProductsFile } from './roadmap.ts'
 import { readRunway } from './runway.ts'
@@ -35,9 +35,11 @@ export async function readPulseModel(
   const pulse = await readPulse(sources.sql, { ...options, queue, host, slots })
   const productsFile = await readProductsFile(sources.productsFile)
   const figures = { now: options.now, queue, productsFile, seatTable: sources.seatTable }
+  // one standing for both, redacted as the caller is: the runway repeats a root's words
+  const standing = await readStanding(sources.sql, { ...figures, redact: options.redact })
   const [{ all, products }, runway] = await Promise.all([
-    readHorizon(sources.sql, figures),
-    readRunway(sources.sql, { ...figures, redact: options.redact }),
+    readHorizon(sources.sql, { ...figures, standing }),
+    readRunway(sources.sql, { ...figures, standing }),
   ])
   const headline = await readHeadline(sources.sql, { ...figures, products, runway })
   return { ...pulse, headline, horizon: { all, products }, runway }

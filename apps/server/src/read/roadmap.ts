@@ -586,19 +586,21 @@ export async function readRoadmap(
     productsFile: unknown
     /** the horizon a caller already read; absent, it is read here */
     horizon?: HorizonFigures
+    /** the unredacted chain the caller read with the same `now` and `queue`; absent, it is read here */
+    chain?: ChainModel | undefined
     seatTable?: SeatTable | undefined
   },
 ): Promise<RoadmapModel> {
   const { now } = options
   const loaded = await loadProjects(sql)
   const projects = loaded.map((p) => ({ name: p.name, repo: p.repo, work: p.work }))
-  const [plans, issues, drains, gates, split, chain, horizonRead] = await Promise.all([
+  const chain = options.chain ?? (await readChain(sql, now, { queue: options.queue ?? undefined }))
+  const [plans, issues, drains, gates, split, horizonRead] = await Promise.all([
     options.plans().catch(() => []),
     readOpenIssueRows(sql),
     readDrains(sql, now),
     readOwnerGates(sql),
     readShipSplit(sql, { now, days: WEEK_DAYS, projects: projects.filter((p) => !p.work) }),
-    readChain(sql, now, { queue: options.queue ?? undefined }),
     options.horizon
       ? { model: options.horizon, dated: new Set<string>() }
       : readHorizonDated(sql, {
@@ -606,6 +608,7 @@ export async function readRoadmap(
           queue: options.queue,
           productsFile: options.productsFile,
           seatTable: options.seatTable,
+          chain,
         }),
   ])
   const kindOf = queueKindOf(options.queue ?? undefined)

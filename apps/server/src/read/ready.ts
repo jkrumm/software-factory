@@ -416,6 +416,8 @@ export interface ReadyOptions {
   product?: string | undefined
   explain?: boolean
   onRoot?: ReadyFacts['onRoot']
+  /** the unredacted chain the caller read with the same `now` and `queue`; a redacted read never takes it and reads its own */
+  chain?: ChainModel | undefined
   groups: ProjectGroups
   productsFile: unknown
 }
@@ -428,7 +430,8 @@ export async function readReady(sql: SQL, options: ReadyOptions): Promise<ReadyM
   const openProjects = await loadOpenProjects(sql)
   const hidden = (repo: string): boolean => options.redact === true && isWorkRepo(repo, openProjects)
   const [chain, gates, closedWaits, keys, issuePlans, rowPlans, planEvents, projects, states] = await Promise.all([
-    readChain(sql, now, { redact: options.redact === true, queue: queue ?? undefined }),
+    (options.redact !== true && options.chain) ||
+      readChain(sql, now, { redact: options.redact === true, queue: queue ?? undefined }),
     sql`SELECT g.issue_id, g.kind, g.ref, g.due, g.created_at FROM factory.planning_gates g
       JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
       WHERE g.passed_at IS NULL ORDER BY g.issue_id, g.created_at, g.id`,

@@ -33,7 +33,8 @@ export const IDLE_DEAD_MS = 3 * 60 * 60_000
 
 /** What the dead-man reads: how many Issues are ready, and the last start, ship or wake within `IDLE_DEAD_MS` of the probe. */
 export interface IdleFacts {
-  ready: number
+  /** null: not counted, a move in the window already answers the dead-man */
+  ready: number | null
   lastMoveAt: string | null
 }
 
@@ -52,7 +53,7 @@ export interface IdleInput {
  */
 export function judgeIdle(input: IdleInput): string | null {
   const facts = input.idle
-  if (input.tickMs === 0 || !facts || facts.ready === 0) return null
+  if (input.tickMs === 0 || !facts || facts.ready === null || facts.ready === 0) return null
   const { now } = input
   if (input.deployingSince && now.getTime() - input.deployingSince.getTime() <= DEPLOY_MAX_MS) return null
   if (facts.lastMoveAt !== null && now.getTime() - new Date(facts.lastMoveAt).getTime() < IDLE_DEAD_MS) return null

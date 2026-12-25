@@ -13,15 +13,12 @@ import * as z from 'zod'
 import { projectOf } from '../kernel/project-of.ts'
 import { type HorizonOptions, readStanding } from './horizon.ts'
 import { loadProjects } from './project-page.ts'
-import type { ReadyOptions } from './ready.ts'
 import { readLeadSeats } from './seats.ts'
 import { readShipSplit } from './ship-split.ts'
 import { windowOf } from './stats.ts'
 import { readProjectTierMinutes } from './tier-minutes.ts'
 
 /** The runway (`read runway`): the filed work over the minutes the leads deliver. A work repo is on no row, and counted only in what shipped in all (`all.shipped`, `shipped24h`). Read-only SQL. */
-
-type Root = Parameters<NonNullable<ReadyOptions['onRoot']>>[1]
 
 const DeliveredRow = z.object({ repo: z.string(), minutes: z.coerce.number() })
 
@@ -112,10 +109,9 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
     const name = repo === null ? undefined : projectOf(loaded, repo)?.name
     return name !== undefined && names.has(name) ? name : null
   }
-  const roots = new Map<string, Root>()
   const lead = (await options.seatTable?.lead().catch(() => null))?.tier ?? null
-  const [{ chain, dated, standsOf }, minutesOf, split, dayAgo, delivered] = await Promise.all([
-    readStanding(sql, options, (id, root) => roots.set(id, root)),
+  const [{ chain, dated, standsOf, roots }, minutesOf, split, dayAgo, delivered] = await Promise.all([
+    options.standing ?? readStanding(sql, options),
     readProjectTierMinutes(sql, now, lead, loaded),
     // what shipped is counted over every project, work repos too, as the headline counts it: a count names nothing of theirs
     readShipSplit(sql, { now, days: RUNWAY_SHIPPED_DAYS, projects: loaded }),
