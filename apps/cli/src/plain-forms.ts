@@ -3,6 +3,7 @@ import {
   emptyWorkCounts,
   OPEN_ISSUE_STATES,
   PLAN_SHIPPED_OUTCOMES,
+  PLAN_VERDICT_WORDS,
   PRODUCT_HEALTH,
   REASON_COUNT_WORDS,
   sumWorkCounts,
@@ -543,7 +544,8 @@ export function planStatsPlain(data: unknown): string {
 /**
  * `read plan-roadmap --format plain`: one line per plan, `<plan>\t<title>\t<state>\t<done/total rows>\t<in work>\t<waiting>\t<held>\t<critical path days or ->\t<next mark or ->`
  * The state is `now.state`, with `:<holder>` where someone holds it; then one `over\t<plan>\t<name>\t<day>` line per plan
- * that finished lately, one `folded <count>\t<next date or ->\t<plans>` line for the plans that wait on a date alone,
+ * that finished lately, its verdict last, and under it the lines of its closing card (`has`, `figure`, `not reached`,
+ * `goes on`, `for you`), one `folded <count>\t<next date or ->\t<plans>` line for the plans that wait on a date alone,
  * one `later\t<plan>\t<name>\t<window, else when, else ->\t<releasedBy>\t<outcome or ->` line per later plan and one
  * `initiative\t<id>\t<name>\t<plan names>` line per initiative.
  */
@@ -578,7 +580,28 @@ export function planRoadmapPlain(data: unknown): string {
   const named = initiatives.map((one) =>
     ['initiative', one.id, one.name, one.plans.map((plan) => plan.name).join(', ')].join('\t'),
   )
-  const ended = recent.map((plan) => ['over', plan.plan, plan.name, plan.at.slice(0, 10)].join('\t'))
+  const ended = recent.flatMap(({ plan, name, at, outcome, card }) =>
+    [
+      ['over', plan, name, at.slice(0, 10), PLAN_VERDICT_WORDS[card.verdict]],
+      ...(outcome ? [['has', outcome]] : []),
+      ...card.figures.map((one) => [
+        'figure',
+        one.figure,
+        `before ${one.before ?? '-'}`,
+        `target ${one.target ?? '-'}`,
+        `now ${one.now}`,
+        one.verdict,
+      ]),
+      ...card.notReached.map((one) => [
+        'not reached',
+        one.title,
+        one.why === 'not_measured' ? PLAN_VERDICT_WORDS.not_measured : one.why,
+        one.reason ?? '-',
+      ]),
+      ...card.elsewhere.map((one) => ['goes on', one.issue, one.title]),
+      ...card.left.map((one) => ['for you', one.kind, one.issue, one.text]),
+    ].map((cells) => cells.join('\t')),
+  )
   return [...lines, ...ended, ...fold, ...waiting, ...named].join('\n')
 }
 

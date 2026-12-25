@@ -30,6 +30,7 @@ import {
   readInitiatives,
   readLaterPlans,
 } from './later-plans.ts'
+import { readPlanClosing } from './plan-closing.ts'
 import { readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
 import { readPlanRows } from './plan-rows.ts'
 import { productOfAbout } from './products.ts'
@@ -633,10 +634,18 @@ export async function readPlanRoadmap(
     stored.set(row.issue_id, [...(stored.get(row.issue_id) ?? []), gate])
   }
 
-  const recent = finished.flatMap((one): PlanRoadmapDone[] => {
+  // a work project's plan is on no caller's roadmap
+  const ended = finished.filter((one) => workOf.get(projectOfRef(one.plan)) !== true)
+  const cards = await readPlanClosing(sql, {
+    plans: ended.map((one) => one.plan),
+    issues: planRowsOf.issues,
+    shared,
+    projects,
+  })
+  const recent = ended.flatMap((one): PlanRoadmapDone[] => {
     const [project = '', folder = ''] = one.plan.split('/')
-    // a work project's plan is on no caller's roadmap
-    if (workOf.get(project) === true) return []
+    const card = cards.get(one.plan)
+    if (!card) return []
     const synced = planOf.get(one.plan)
     const about = (synced?.about ?? [project]).filter((name) => workOf.get(name) === false)
     const product = productOfAbout(found.read.products, { about, project })
@@ -649,6 +658,7 @@ export async function readPlanRoadmap(
         name: synced?.name ?? shortNameOf(title, folder === 'plan.yaml' ? product : folder),
         outcome: synced?.outcome ?? null,
         now: planOver({ now, at: one.at, built: one.shipped }),
+        card,
         shipped: one.shipped,
         at: one.at.toISOString(),
       },

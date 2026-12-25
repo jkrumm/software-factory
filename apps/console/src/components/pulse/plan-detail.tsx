@@ -8,6 +8,8 @@ import { format } from '@/lib/format'
 import { LINK } from '@/components/project/parts'
 import {
   endAt,
+  figureLine,
+  notReachedLine,
   markLine,
   PLAN_WORDS,
   planDetailOf,
@@ -16,7 +18,7 @@ import {
   standsWords,
 } from '@/lib/plan-roadmap'
 import { usePlanRoadmap } from '@/queries/roadmap'
-import type { PlanRoadmapDone, PlanRoadmapEntry } from '@software-factory/contract'
+import { PLAN_VERDICT_WORDS, type PlanRoadmapDone, type PlanRoadmapEntry } from '@software-factory/contract'
 
 const day = (at: number): string => format.date(at, 'day', { timeZone: 'UTC' })
 
@@ -121,7 +123,26 @@ function OpenPlan({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
   )
 }
 
+/** One part of the closing card as a list; a part with nothing in it is not drawn. */
+function CardPart({ title, lines }: { title: string; lines: string[] }) {
+  if (lines.length === 0) return null
+  return (
+    <section aria-label={title} className="flex min-w-0 flex-col gap-1">
+      <Heading level={3}>{title}</Heading>
+      <ul className="flex min-w-0 flex-col gap-1 text-sm">
+        {lines.map((line, i) => (
+          // two lines may read the same, and a read list is never reordered
+          <li key={`${i}-${line}`} className="wrap-anywhere">
+            {line}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function DonePlan({ done }: { done: PlanRoadmapDone }) {
+  const { card } = done
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {done.outcome ? <p className="text-sm">{done.outcome}</p> : null}
@@ -129,10 +150,15 @@ function DonePlan({ done }: { done: PlanRoadmapDone }) {
         rows={[
           { label: 'Product', value: done.product },
           { label: 'Stands', value: PLAN_WORDS.over },
+          { label: 'Verdict', value: PLAN_VERDICT_WORDS[card.verdict] },
           { label: 'Finished', value: day(Date.parse(done.at)) },
           { label: 'Issues shipped', value: format.number(done.shipped) },
         ]}
       />
+      <CardPart title="Figures" lines={card.figures.map(figureLine)} />
+      <CardPart title="Not reached" lines={card.notReached.map(notReachedLine)} />
+      <CardPart title="Goes on elsewhere" lines={card.elsewhere.map((one) => one.title)} />
+      <CardPart title="Left for you" lines={card.left.map((one) => one.text)} />
       <RowsLink plan={done.plan} />
     </div>
   )

@@ -1,5 +1,7 @@
 title: "A plan that is over says what came out, what was missed and what is left for him"
 prio: 30
+issue: 11425
+outcome: done
 after:
   - tg-measured
   - tg-outlets

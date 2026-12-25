@@ -1,4 +1,5 @@
 import type {
+  PlanClosingCard,
   PlanRoadmapDone,
   PlanRoadmapEntry,
   PlanRoadmapMark,
@@ -195,6 +196,23 @@ export const planNameOf = (model: PlanRoadmapModel | undefined, plan: string): s
   const found = model ? planDetailOf(model, plan) : null
   if (!found) return plan
   return found.kind === 'open' ? found.entry.name : found.done.name
+}
+
+/** One stored figure in words: "Lead time: 4 h before, target 1 h, now 50 min, met". */
+export function figureLine(one: PlanClosingCard['figures'][number]): string {
+  const facts = [
+    one.before ? `${one.before} before` : null,
+    one.target ? `target ${one.target}` : null,
+    `now ${one.now}`,
+    one.verdict,
+  ]
+  return `${one.figure}: ${facts.filter(Boolean).join(', ')}`
+}
+
+/** One row a finished plan did not reach: "Apply the result: cancelled, no longer needed". */
+export function notReachedLine(one: PlanClosingCard['notReached'][number]): string {
+  if (one.why === 'not_measured') return `${one.title}: not measured`
+  return `${one.title}: ${one.why}${one.reason ? `, ${one.reason}` : ''}`
 }
 
 /** One mark ahead of a plan in words: "Read the ledger: on 27 Dec", "Switch billing: needs you until 30 Dec, default switch". */

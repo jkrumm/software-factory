@@ -79,7 +79,7 @@ const PLANS: LetterPlan[] = [
   plan('Walk', { built: 1, buildTotal: 2 }),
   proving('Cut over'),
   { name: 'Asks', state: 'waiting_on_you' },
-  { name: 'Ended', state: 'over' },
+  { name: 'Ended', state: 'over', verdict: 'not_measured' },
 ]
 
 const facts = (over: Partial<LetterFacts> = {}): LetterFacts => ({
@@ -101,7 +101,7 @@ describe('letterOf', () => {
       'Waiting for you: Asks',
       'Building: Agents 31/39, Walk 1/2',
       'Proving: Lean server until 2026-12-28, Cut over',
-      'Over since yesterday: Ended',
+      'Over since yesterday: Ended (not measured)',
       'Needs you: 1 referral past due: issue_5 (Queue Manager)',
       'Paused: the team by owner: core update',
       'Drain: weatherorb by owner: frozen',
@@ -166,14 +166,14 @@ describe('letterOf', () => {
       { ...entry, name: 'Drained', now: now('building'), phase: 'paused' },
     ] as Model['entries']
     const recent = [
-      { name: 'Ended', now: now('over'), at: ago(20).toISOString() },
-      { name: 'Old', now: now('over'), at: ago(30).toISOString() },
+      { name: 'Ended', now: now('over'), at: ago(20).toISOString(), card: { verdict: 'missed' } },
+      { name: 'Old', now: now('over'), at: ago(30).toISOString(), card: { verdict: 'met' } },
     ] as Model['recent']
     expect(letterPlansOf({ entries, recent }, ago(24))).toEqual([
       plan('Agents'),
       proving('Lean', new Date('2026-12-28T12:00:00.000Z')),
       { name: 'Asks', state: 'waiting_on_you' },
-      { name: 'Ended', state: 'over' },
+      { name: 'Ended', state: 'over', verdict: 'missed' },
     ])
   })
 })
@@ -230,14 +230,16 @@ describe('letterPass', () => {
 
   test('a plan that ended yesterday is in the letter once and not the day after', async () => {
     const sent: Message[] = []
-    const recent = [{ name: 'Ended', now: { state: 'over' }, at: ago(12).toISOString() }] as Model['recent']
+    const recent = [
+      { name: 'Ended', now: { state: 'over' }, at: ago(12).toISOString(), card: { verdict: 'not_measured' } },
+    ] as Model['recent']
     const at = (day: number): LetterDeps => ({
       ...deps(new Date(2026, 11, day, 7, 30), sent),
       plans: async (_, since) => letterPlansOf({ entries: [], recent }, since),
     })
     await letterPass(at(7))
     await letterPass(at(8))
-    expect(sent[0]?.body).toContain('Over since yesterday: Ended')
+    expect(sent[0]?.body).toContain('Over since yesterday: Ended (not measured)')
     expect(sent[1]?.body).not.toContain('Over since')
   })
 

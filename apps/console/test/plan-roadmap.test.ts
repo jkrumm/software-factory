@@ -141,7 +141,18 @@ test('Done lists the finished plans latest first, then the open ones by their ne
         entry({ plan: 'app/rel', name: 'Release', now: waiting('release', null) }),
         entry({ plan: 'app/off', name: 'Off', phase: 'paused' }),
       ],
-      [{ plan: 'app/old', product: 'app', name: 'Old', outcome: null, now, shipped: 7, at: '2026-12-01T10:00:00Z' }],
+      [
+        {
+          plan: 'app/old',
+          product: 'app',
+          name: 'Old',
+          outcome: null,
+          now,
+          shipped: 7,
+          at: '2026-12-01T10:00:00Z',
+          card: { verdict: 'not_measured', figures: [], notReached: [], elsewhere: [], left: [] },
+        },
+      ],
     ),
   )
   expect(rows.map((row) => [row.name, row.standing, row.when, `${row.built}/${row.total}`])).toEqual([
@@ -159,7 +170,18 @@ test('the paused plans are counted for the footer', () => {
 test('the panel finds an open plan, then a finished one, else none; its title is the plan name', () => {
   const m = model(
     [entry({ plan: 'app/open', name: 'Open' })],
-    [{ plan: 'app/old', product: 'app', name: 'Old', outcome: null, now, shipped: 2, at: '2026-12-01T10:00:00Z' }],
+    [
+      {
+        plan: 'app/old',
+        product: 'app',
+        name: 'Old',
+        outcome: null,
+        now,
+        shipped: 2,
+        at: '2026-12-01T10:00:00Z',
+        card: { verdict: 'not_measured', figures: [], notReached: [], elsewhere: [], left: [] },
+      },
+    ],
   )
   expect(planDetailOf(m, 'app/open')?.kind).toBe('open')
   expect(planDetailOf(m, 'app/old')?.kind).toBe('done')

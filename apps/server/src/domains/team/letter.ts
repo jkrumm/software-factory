@@ -1,3 +1,4 @@
+import { PLAN_VERDICT_WORDS, type PlanVerdict } from '@software-factory/contract'
 import { localDay } from '../../kernel/clock.ts'
 import type { MemberName } from '../../kernel/events.ts'
 import { ALL, openReferrals, pauseState, type TeamEvent } from './record.ts'
@@ -45,7 +46,7 @@ export type LetterPlan = { name: string } & (
   | { state: 'proving'; until: Date | null }
   | { state: 'waiting_on_you' }
   /** it ended since the letter before */
-  | { state: 'over' }
+  | { state: 'over'; verdict: PlanVerdict }
 )
 
 export interface LetterFacts {
@@ -97,7 +98,7 @@ const waitingLines = ({ plans }: LetterFacts): string[] =>
 const overLines = ({ plans }: LetterFacts): string[] =>
   listLine(
     'Over since yesterday',
-    plans.flatMap((plan) => (plan.state === 'over' ? [plan.name] : [])),
+    plans.flatMap((plan) => (plan.state === 'over' ? [`${plan.name} (${PLAN_VERDICT_WORDS[plan.verdict]})`] : [])),
   )
 
 const provingLines = ({ plans }: LetterFacts): string[] =>
