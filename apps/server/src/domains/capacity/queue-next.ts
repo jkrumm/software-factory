@@ -1,8 +1,7 @@
 import type { IssueId } from '../../kernel/ids.ts'
 
 /** How an entry of `queue next` ended (`factory.queue_next.ended_how`). */
-export const NEXT_ENDS = ['started', 'undone', 'closed', 'held'] as const
-export type NextEnd = (typeof NEXT_ENDS)[number]
+export type NextEnd = 'started' | 'undone' | 'closed' | 'held'
 
 /** One open entry of `queue next`: an Issue put before every plan rank. */
 export interface NextEntry {
