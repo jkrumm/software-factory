@@ -15,12 +15,12 @@ facts:
     - Match "older than this attempt" and "older than this Issue" under the same kind.
     - readAsks uses decisionAtOwner.
     - An id needs a digit after its underscore.
-    - The case file also takes noted events of the factory that carry a sheet, honours what they replace and puts them before the filing text.
+    - The case's facts come from the Issue's current sheet (currentSheet in kernel/sheet.ts, fed the applied noted and amended events with their key): it lays a later facts note's changed facts over the filed ones by name (a noted event has no replaces field). Its sheetText first, then the notes from before settled whose version is not in its notes list.
     - A backslash at a line's end joins the lines before the rule looks.
     - make's wrapper lines are left out of the comparison.
     - A details tag in inline code is no block. 2026-02-30 is refused as a date.
   acceptance: |-
-    One test a point with the input named above, red on today's master.
+    One test a point with the input named above, red on today's master. For the corrected row the case's facts hold the new value and not the old one.
   decided: |-
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
   not: |-

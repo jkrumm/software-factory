@@ -19,10 +19,10 @@ facts:
     scripts/ci-proven.ts and its test,     scripts/ci-plan.ts:431-439, .github/workflows/ci.yml:99-104 and :190-195 (the two cache steps), the steps of kind node-cli, .github/actions/setup/action.yml:13.
   change: |-
     1. gate runs node-cli's smoke last, on the tarball the pack test built, Node 22.18.0 set up right before it. Drop node-cli from the jobs a dispatch asks of the push run (row sw-ci-release-fresh, point 3); gate stands for it.
-    2. The parts only restore the shell cache. Master saves it, after every installer of the job (gate, quality-matrix and WebKit install into the same folder). The key holds both pins: the root's playwright-core and packages/basalt-ui's playwright; one alone would hit a cache that lacks the other. warm uses the same key.
+    2. In parts, actions/cache becomes actions/cache/restore plus an actions/cache/save after the job's last installer (shell, WebKit, quality matrix), run only when the event is not a pull request (an unproven push and the nightly must still save; warm runs after a proven push only), for site, layout, browser, quality-matrix and astro-matrix; gate installs no browser. Each `if` names matrix.kind (ci-plan.test.ts holds that). The key is the root's playwright-core version, which every installer and launcher uses. warm uses the same key and keeps saving.
     3. Correct the comment in action.yml.
   acceptance: |-
-    A pull request run shows one job less and the smoke still runs with no Bun on PATH; gate stays shorter than unit in five runs, else revert point 1. Tests hold that gate carries the smoke and that the jobs a dispatch asks for are all planned ones. After a week the cache list holds one shell entry per pair of pins.
+    A pull request run shows one job less and the smoke still runs with no Bun on PATH; State the gate job's seconds before and after (the smoke step took about 30 s in node-cli). Tests hold that gate carries the smoke and that the jobs a dispatch asks for are all planned ones. After a week the cache list holds one shell entry per playwright-core version.
   evidence: |-
     The second reader confirmed both and corrected the key; Read at 6ba66f998 on 2026-12-25 by one agent; Re-check each line before acting, drop a step whose line no longer holds and say so. Records behind it, on the mini: ~/.local/state/plan/sweep/out/ci/.
   decided: |-

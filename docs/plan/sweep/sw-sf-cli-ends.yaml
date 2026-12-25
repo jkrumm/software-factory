@@ -7,9 +7,9 @@ facts:
   what: |-
     apps/cli/src/follow.ts:110-146, apps/cli/src/plan-tidy.ts:39-62, apps/cli/src/door.ts:31, their tests.
   change: |-
-    - follow reads the Issue's state after the stream says hello, and ends at once when it is closed.
-    - plan tidy uses the request helper of plan show (plan.ts:397-412), error included.
-    - door token new with an unknown source is a usage error (exit 2).
+    - Under --until-closed only, follow reads the Issue's state after the stream says hello, and ends at once when it is closed. The fake server of follow.test.ts answers every path with a stream: teach it the Issue read.
+    - plan tidy runs the generated plan.show operation through runOperation, as readLive does (plan.ts:397-412), error included.
+    - door token new with a name DoorSource refuses ('Bad Name') is a usage error (exit 2). Every well-formed name stays accepted (feedback-<app> too): no list of known sources. apps/cli/test/arguments.test.ts:439 pins exit 1 today; make it 2.
   acceptance: |-
     - Tests: follow on a closed Issue exits 0 with its outcome; an Issue closed between hello and the read ends it too; plan tidy prints the server's message.
     - `bun test --bail apps/cli/test/plan-tidy.test.ts` is green, with the new cases in it.

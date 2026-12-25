@@ -9,9 +9,10 @@ facts:
   what: |-
     apps/console/src/components/needs/bodies.tsx:229-243 and 393-425, apps/console/src/lib/api.ts, apps/console/public/frame/lightbox.js:512-685, apps/console/public/frame/annotator.js:284-311, their tests.
   change: |-
-    - Enter submits only the act whose field has the focus; in the turn-back form it never records Done.
+    - The Errand card has one Note field for both Done and Turn back: Enter in it sends nothing. Done becomes type=button with onClick, and the form's onSubmit only calls preventDefault.
     - Send the shown revision with verdicts and comments, through the calls the Report page uses.
-    - The viewer handles clicks on its own tools and list before those on the picture.
+    - The viewer handles clicks on its own tools and list before those on the picture (frame.test.ts:213 pins the closest('button') line).
+    - annotator.js post() sends nothing for a selection outside document.body (text selected inside the viewer).
   acceptance: |-
     One e2e or unit case a point, red on today's master. A verdict on an old revision is refused and the card says why.
   decided: |-

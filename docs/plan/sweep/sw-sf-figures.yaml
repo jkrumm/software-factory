@@ -10,13 +10,13 @@ facts:
     - Each KPI read of CI parts runs the whole throughput account for four fields.
     - Nine places catch every error of the usage, plan and CI reads and answer "not measured"; one of these figures decides whether the light seat opens.
   what: |-
-    apps/server/src/read/throughput-answers.ts:253, read/throughput-series.ts:47, read/retro.ts:101, read/kpis-cycle.ts:141-168, read/throughput-account.ts, read/kpis.ts:462-496, read/kpis-seats.ts, read/usage.ts:191, read/roadmap.ts:596, their tests.
+    apps/server/src/read/throughput-answers.ts:253, read/throughput-series.ts:47, read/retro.ts:101 and 373, read/kpis-cycle.ts:141-168, read/throughput-account.ts, read/kpis.ts:462-520, read/kpis-seats.ts:687, read/usage.ts:191, 212 and 283, read/roadmap.ts:596, their tests.
   change: |-
-    - Sum queue time in SQL by kind and day, over the whole window. queue-time.ts stays the one definition.
+    - Sum queue time in SQL by kind and day, over the whole window. queue-time.ts stays the one definition. The Issue count per reason stays distinct over the window, memory_fit counted with memory.
     - The series takes one query for its two groupings.
     - The stalled sample picks the newest first.
     - A small read of closed Issues and counted CI runs serves both the account and the KPI.
-    - Each bare catch reports its cause once a process, through reportLine, and still answers null.
+    - These catches report their cause once a process, through reportLine, and answer as before: retro.ts:373, kpis-cycle.ts:168, kpis.ts:470, 496 and 518 (costOfIssues, which the light seat rests on), kpis-seats.ts:687, usage.ts:191, 212 and 283, roadmap.ts:596. No other catch.
     The report line of read/kpis-seats.ts:687 carries the SQLSTATE and the time limit: under load on 24 December this statement (:671) was cancelled 267 times in 2 hours, the dollar figures read null and nothing said so. Before any index for it, measure the statement with a real list of session ids.
   acceptance: |-
     - Tests: 25,000 intervals over two days give both days' hours; an old and a new stall with ids of different length; KPI figures equal to the scorecards' on the fixture; a broken usage query reports one line for two reads.
