@@ -705,7 +705,8 @@ export function projectPlanPlain(data: unknown): string {
     lines.push([row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-', row.title ?? '-', ...folder].join('\t'))
   }
   // absent from a server older than this CLI
-  for (const d of plan.documents ?? []) lines.push(['document', d.kind, d.at.slice(0, 10), d.how, d.id, d.title].join('\t'))
+  for (const d of plan.documents ?? [])
+    lines.push(['document', d.kind, d.at.slice(0, 10), d.how, d.id, d.title].join('\t'))
   return lines.join('\n')
 }
 
