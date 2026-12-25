@@ -1,6 +1,8 @@
 title: "One failing item no longer stops the rest of a pass, and an answer is not lost"
 kind: bug
 prio: 20
+issue: 10825
+outcome: done
 facts:
   why: |-
     - checkWatches ends at the first watch it cannot prepare. If one shipped Issue's repo moved, no newer Watch is ever checked.
