@@ -136,7 +136,18 @@ describe('planRoadmapOf: four plans of 9 December', () => {
     now: NOW,
     plans: [building, gated, dated, shelved],
     recent: [
-      { plan: 'app/a', product: 'app', name: 'A', outcome: null, shipped: 3, at: NOW.toISOString(), now: over, card, documents: [], documentCount: 0 },
+      {
+        plan: 'app/a',
+        product: 'app',
+        name: 'A',
+        outcome: null,
+        shipped: 3,
+        at: NOW.toISOString(),
+        now: over,
+        card,
+        documents: [],
+        documentCount: 0,
+      },
       {
         plan: 'app/b',
         product: 'app',

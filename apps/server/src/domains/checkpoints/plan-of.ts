@@ -6,7 +6,7 @@
 export type PlanHow = 'stated' | 'issue' | 'named' | 'session' | 'title'
 
 /** Past this a session's landing says nothing about a document it wrote: a long session does not collect every one. */
-export const LANDING_REACH_MS = 24 * 3_600_000
+const LANDING_REACH_MS = 24 * 3_600_000
 
 export interface PlacedDocument {
   id: string
@@ -38,7 +38,11 @@ export interface Placement {
   product: string | null
 }
 
-const wordsOf = (text: string): string[] => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+const wordsOf = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
 
 /** Whether a name of at least two words stands in the title, whole words in order. */
 const stands = (name: string | null, title: string): boolean => {

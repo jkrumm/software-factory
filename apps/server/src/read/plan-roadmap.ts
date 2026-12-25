@@ -201,7 +201,10 @@ function stateRowOf(
 }
 
 /** The entry of a plan; null when it has no open row. */
-function entryOf(facts: PlanRoadmapFacts, now: Date): Omit<PlanRoadmapEntry, 'initiative' | 'documents' | 'documentCount'> | null {
+function entryOf(
+  facts: PlanRoadmapFacts,
+  now: Date,
+): Omit<PlanRoadmapEntry, 'initiative' | 'documents' | 'documentCount'> | null {
   const { graph, closedAt, gates } = facts
   const legacy = facts.plan.endsWith('/plan.yaml')
   const byId = new Map(graph.nodes.map((node) => [node.id, node]))

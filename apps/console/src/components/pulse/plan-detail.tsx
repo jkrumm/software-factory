@@ -139,8 +139,8 @@ function OpenPlan({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
 function Documents({ documents, count }: { documents: PlanRoadmapEntry['documents']; count: number }) {
   if (documents.length === 0) return null
   return (
-    <section aria-label="Documents" className="flex min-w-0 flex-col gap-1">
-      <Heading level={3}>Documents</Heading>
+    <section aria-label="Pages" className="flex min-w-0 flex-col gap-1">
+      <Heading level={3}>Pages</Heading>
       <ul className="flex min-w-0 flex-col gap-1 text-sm">
         {documents.map((one) => (
           <li key={one.id} className="flex min-w-0 flex-col">

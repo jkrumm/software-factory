@@ -71,7 +71,7 @@ const pass = (hour: number) =>
     productOf: async () => (repo) => `product of ${repo}`,
   })
 
-const placedOf = async (name: string) => (await postgresCheckpointStore(sql).artifact(id(name)))!
+const placedOf = async (name: string) => postgresCheckpointStore(sql).artifact(id(name))
 
 describe('the pass that places documents', () => {
   test('places each once, again when a plan changes, and keeps a stated plan', async () => {
@@ -83,8 +83,8 @@ describe('the pass that places documents', () => {
     await postgresCheckpointStore(sql).addArtifactPlans(id('stated'), [{ plan: 'app/hand', how: 'stated' }], at(2))
 
     expect(await pass(3)).toEqual({ ok: true, value: 3 })
-    expect((await placedOf('named')).plans).toEqual([{ plan: 'app/see', how: 'named' }])
-    expect((await placedOf('stated')).plans).toEqual([{ plan: 'app/hand', how: 'stated' }])
+    expect((await placedOf('named'))?.plans).toEqual([{ plan: 'app/see', how: 'named' }])
+    expect((await placedOf('stated'))?.plans).toEqual([{ plan: 'app/hand', how: 'stated' }])
     expect(await placedOf('none')).toMatchObject({ plans: [], product: 'product of other' })
     expect(await pass(4)).toEqual({ ok: true, value: 0 })
 
@@ -100,7 +100,12 @@ describe('the pass that places documents', () => {
     await pass(3)
 
     const all = await readPlanDocuments(sql, { plans: ['app/see'] })
-    expect(all.get('app/see')?.map((one) => one.id).sort()).toEqual([id('a'), id('w')])
+    expect(
+      all
+        .get('app/see')
+        ?.map((one) => one.id)
+        .sort(),
+    ).toEqual([id('a'), id('w')])
     const open = await readPlanDocuments(sql, { plans: ['app/see'], open: [{ name: 'app', repo: '/src/app' }] })
     expect(open.get('app/see')).toEqual([
       { id: id('a'), title: 'Open words', kind: 'report', at: at(2).toISOString(), how: 'named' },

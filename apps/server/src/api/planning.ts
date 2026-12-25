@@ -409,13 +409,21 @@ export const planningRoutes = (
         ? await readPlanDocuments(stoppingSql(reads.sql, signal), {
             plans: [id],
             open: redact
-              ? projects.value.filter((p) => !isWorkProject(p)).map((p) => ({ name: p.project.name, repo: p.project.repo }))
+              ? projects.value
+                  .filter((p) => !isWorkProject(p))
+                  .map((p) => ({ name: p.project.name, repo: p.project.repo }))
               : undefined,
           })
         : null
       return {
         status: 200,
-        body: { ...model, rows, chunks: chunks ? { [plan]: chunks } : {}, pruned: 0, documents: documents?.get(id) ?? [] },
+        body: {
+          ...model,
+          rows,
+          chunks: chunks ? { [plan]: chunks } : {},
+          pruned: 0,
+          documents: documents?.get(id) ?? [],
+        },
       }
     },
     { line },

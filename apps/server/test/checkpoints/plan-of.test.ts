@@ -101,8 +101,7 @@ describe('the plan of a document', () => {
 })
 
 test('a text names documents by id and by address', () => {
-  expect(documentIdsIn('see artifact_2 and https://example.com/artifacts/artifact_01a2-9b83-7178, artifact_2 again')).toEqual([
-    'artifact_01a2-9b83-7178',
-    'artifact_2',
-  ])
+  expect(
+    documentIdsIn('see artifact_2 and https://example.com/artifacts/artifact_01a2-9b83-7178, artifact_2 again'),
+  ).toEqual(['artifact_01a2-9b83-7178', 'artifact_2'])
 })
