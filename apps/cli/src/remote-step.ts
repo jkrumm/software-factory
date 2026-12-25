@@ -606,8 +606,8 @@ export function remoteUrl(command: readonly string[]): string | null {
 
 const ASSIGNMENT = /^([A-Za-z_]\w*)=(.*)$/s
 const SHELL_PROGRAM = /(^|\/)(sh|bash|zsh)$/
-/** A shell's flag that takes its script as the next word: `-c`, also bundled (`-lc`). */
-const SCRIPT_FLAG = /^-[a-z]*c$/
+/** A shell's flag that takes its script as the next word: `-c`, also bundled (`-lc`, `-cl`). */
+const SCRIPT_FLAG = /^-[a-z]*c[a-z]*$/
 /** What reads a secret when it stands as a program, by its name or a path. */
 const SECRET_PROGRAM = /^(?:.*\/)?(?:op|secrets-run)$/
 /** `env` and `NAME=value` words in front of a program, then the program's word. */
@@ -623,9 +623,12 @@ export function namesSecret(command: readonly string[]): boolean {
   if (command.some((argument) => argument.includes('op://'))) return true
   const program = command.find((word) => word !== 'env' && !ASSIGNMENT.test(word))
   if (program !== undefined && SECRET_PROGRAM.test(program)) return true
-  const lines = command.filter(
-    (_, i) => SCRIPT_FLAG.test(command[i - 1] ?? '') && SHELL_PROGRAM.test(command[i - 2] ?? ''),
-  )
+  // other options may stand between the shell and its `-c` (`bash -o pipefail -c`)
+  const lines = command.flatMap((word, shell) => {
+    if (!SHELL_PROGRAM.test(word)) return []
+    const flag = command.findIndex((other, i) => i > shell && SCRIPT_FLAG.test(other))
+    return flag === -1 ? [] : (command[flag + 1] ?? [])
+  })
   return lines
     .flatMap((line) => line.split(COMMAND_BREAK))
     .some((part) => SECRET_PROGRAM.test(LINE_PROGRAM.exec(part)?.[1] ?? ''))
