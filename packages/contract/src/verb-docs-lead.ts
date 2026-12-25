@@ -661,7 +661,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'documents: open again, current by plan, past',
     example: 'factory read library --product Argo --format plain',
-    index: ['read', 'hermes'],
+    index: ['hermes'],
   },
   'read horizon': {
     task: 'read',
