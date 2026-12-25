@@ -9,7 +9,7 @@ import { normalizeCommand } from './match.ts'
  * - `secret`: the work account's 1Password, a biometric, the mini's sudo password. Only he has it, only on his MacBook: a MacBook dialog.
  * - `hands`: a device, hardware, a portal, a visual check. A MacBook dialog when it carries a command, else Needs you.
  * - `approval`: only his yes, and the command runs on the mini. Needs you shows the command and an Approve button; the
- *   server runs it (`runApproved`). Never a MacBook dialog.
+ *   server runs it (`runApproved`). Never a MacBook dialog. A line that `splitsMiniLine` is never one.
  * - `place`: must run on the MacBook, no secret. Needs you shows the command to copy; the desk pass does not push it as a
  *   dialog (his button "Push what waits to my MacBook" still does).
  */
@@ -75,6 +75,26 @@ export const namesHisYes = (text: string): boolean => HIS_YES.test(text)
 /** A command addressed to the mini over ssh: the command is the part after the host, and it runs there. */
 const SSH_MINI = /^\s*ssh\s+(?:-\S+\s+(?:\S+\s+)?)*mini\s+([\s\S]+)$/
 
+/** Everything after the host of a command addressed to the mini, a line break right after it included. */
+const AFTER_MINI = /^\s*ssh\s+(?:-\S+\s+(?:\S+\s+)?)*mini(?![\w.-])([\s\S]*)$/
+
+/** What the shell takes as text: an escaped character, a single-quoted and a double-quoted string. */
+const SHELL_TEXT = /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g
+
+/**
+ * A command addressed to the mini with an unquoted `; & | < >` or line break after the host. The shell that reads the line
+ * splits it there: what follows does not run as part of the ssh, and the exit code reported may be the other part's. So the
+ * line the owner read is not what would run.
+ */
+export function splitsMiniLine(command: string): boolean {
+  const after = AFTER_MINI.exec(command.trim())?.[1]
+  return after !== undefined && /[;&|<>\n\r]/.test(after.replace(SHELL_TEXT, ''))
+}
+
+/** What every refusal of such a line says to do. */
+export const QUOTE_REMOTE_PART =
+  "an unquoted `; & | < >` or line break after the mini's host name splits the line, so part of it would not run as the mini's command and the exit code would not be its own. Quote the whole remote part: `ssh <host> '<a> && <b>'`"
+
 /** The deploy gate's release of a commit: whoever types it, it is one yes of the owner's. */
 const GATE_RELEASE = /\bdeploy-release\b|\bgate\.py\s+release\b|\bgate\s+release\b/i
 
@@ -85,7 +105,7 @@ export function miniPart(command: string): string | null {
 
 /** A command that runs on the mini and asks of the owner only his yes. */
 export function isApprovalCommand(command: string): boolean {
-  if (SECRET.test(command)) return false
+  if (SECRET.test(command) || splitsMiniLine(command)) return false
   return miniPart(command) !== null || GATE_RELEASE.test(command)
 }
 

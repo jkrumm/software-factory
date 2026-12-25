@@ -9,6 +9,8 @@ import {
   type Need,
   needByRule,
   needOf,
+  QUOTE_REMOTE_PART,
+  splitsMiniLine,
 } from './need.ts'
 
 /**
@@ -39,6 +41,19 @@ const textOf = (input: TriageInput): string => `${input.summary}\n${input.detail
 const needsHim = (input: TriageInput): boolean => {
   const need = needByRule(input)
   return need === 'secret' || need === 'hands' || namesPhysical(`${input.summary}\n${input.detail ?? ''}`)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// a line for the mini that splits before it gets there
+
+/**
+ * A command addressed to the mini with an unquoted operator after the host (`splitsMiniLine`): it is no approval, and as
+ * `place` or `hands` its other part would run on the MacBook. The one exception is a step the rule settles as `secret`: it
+ * runs whole on his MacBook, where the local part belongs (an `op read` fed to ssh).
+ */
+export function refuseSplitLine(input: TriageInput): string | null {
+  if (input.command === null || !splitsMiniLine(input.command) || needByRule(input) === 'secret') return null
+  return `${QUOTE_REMOTE_PART}. Nothing was raised.`
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -188,7 +203,15 @@ export function verbRoute(command: string | null, host: Host | null): string {
 export type Triage =
   | {
       action: 'refuse'
-      rule: 'declined' | 'bot_check' | 'keyless' | 'off_macbook' | 'macbook_self' | 'unroutable' | 'empty_place'
+      rule:
+        | 'declined'
+        | 'bot_check'
+        | 'split_line'
+        | 'keyless'
+        | 'off_macbook'
+        | 'macbook_self'
+        | 'unroutable'
+        | 'empty_place'
       reason: string
     }
   | { action: 'run'; verb: MacbookVerb }
@@ -213,6 +236,8 @@ export function triage(
   if (declined) return { action: 'refuse', rule: 'declined', reason: declined }
   const bot = context.standalone ? refuseBotCheck(input) : null
   if (bot) return { action: 'refuse', rule: 'bot_check', reason: bot }
+  const split = refuseSplitLine(input)
+  if (split) return { action: 'refuse', rule: 'split_line', reason: split }
   const keyless = refuseKeyless(input)
   if (keyless) return { action: 'refuse', rule: 'keyless', reason: keyless }
   const offMacbook = refuseOffMacbook(input)

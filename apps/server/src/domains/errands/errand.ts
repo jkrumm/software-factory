@@ -8,7 +8,14 @@ import { NEED_KEY_RE } from './match.ts'
 import { isRuleWrite } from '../../kernel/rule-write.ts'
 import { isApprovalCommand, namesPhysical, namesSecret, type Need, needByRule } from './need.ts'
 import { refuseMacbookSelf } from './macbook-self.ts'
-import { refuseEmptyPlace, refuseKeyless, refuseOffMacbook, STATED_NEEDS, type StatedNeed } from './triage.ts'
+import {
+  refuseEmptyPlace,
+  refuseKeyless,
+  refuseOffMacbook,
+  refuseSplitLine,
+  STATED_NEEDS,
+  type StatedNeed,
+} from './triage.ts'
 
 export type ErrandId = Id<'errand'>
 
@@ -90,6 +97,7 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
  */
 export function raiseRefusal(read: ErrandRaised, macbook: string | null): { rule: string; detail: string } | null {
   const rules: [string, () => string | null][] = [
+    ['split_line', () => refuseSplitLine(read)],
     ['not_yet', () => refuseNotYet(read)],
     ['host_class', () => refuseHostClass(read)],
     ['undialogable', () => refuseUndialogable(read)],

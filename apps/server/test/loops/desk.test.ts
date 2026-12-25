@@ -1124,6 +1124,27 @@ describe('an Errand that needs only his yes', () => {
     })
   })
 
+  test('Approve refuses a stored approval whose line splits, and a raise or request of one stores nothing', async () => {
+    const issueId = await workingIssue()
+    const raised = await reach(issueId)
+    value(await screenErrands(deps))
+    await db.sql`UPDATE factory.errands SET command = 'ssh mini make x && rm -rf ~/old' WHERE id = ${raised.errand.id}`
+    expect(await approveErrand(deps, { errandId: raised.errand.id })).toMatchObject({
+      ok: false,
+      error: { kind: 'machine_refused', detail: expect.stringContaining('Quote the whole remote part') },
+    })
+    expect(ran).toEqual([])
+
+    const before = await db.sql`SELECT count(*)::int AS n FROM factory.errands`
+    const command = 'ssh mini make x && rm -rf ~/old'
+    expect(
+      await requestErrand(deps, {
+        raw: { source: 'ask-human', text: 'Clean up', command, key: 'split', where: 'macbook' },
+      }),
+    ).toMatchObject({ ok: false })
+    expect(await db.sql`SELECT count(*)::int AS n FROM factory.errands`).toEqual(before)
+  })
+
   test('Approve is refused for what is not an approval, for a closed Errand and while its command runs', async () => {
     const issueId = await workingIssue()
     const secret = await raise(issueId, { summary: 'Renew', cmd: 'make secrets-seed', host: 'macbook' })

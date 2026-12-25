@@ -58,6 +58,7 @@ import {
   refuseDeclined,
   refuseEmptyPlace,
   refuseKeyless,
+  refuseSplitLine,
   refuseOffMacbook,
   refuseUnroutable,
 } from '../domains/errands/triage.ts'
@@ -2154,6 +2155,7 @@ function requestedErrand(
   const refused =
     ruled('bot_check', refuseBotCheck(request)) ??
     ruled('host_class', refuseVaultSecret(request)) ??
+    ruled('split_line', refuseSplitLine(request)) ??
     ruled('keyless', refuseKeyless(request)) ??
     ruled('off_macbook', refuseOffMacbook(request)) ??
     ruled('macbook_self', refuseMacbookSelf(request, true, deps.macbookSsh ?? null)) ??
