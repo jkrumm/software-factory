@@ -177,6 +177,7 @@ describe('the library', () => {
       disposition: null,
       dispositionNote: null,
       disposedAt: null,
+      place: null,
     })
     await postgresCollectionStore(sql).insertCollection({
       id: 'collection_pinned' as CollectionId,
