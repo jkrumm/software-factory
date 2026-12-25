@@ -216,6 +216,16 @@ describe('the closing card of a finished plan', () => {
     )
     const model = PlanRoadmapModel.parse(await response.json())
     expect(model.initiatives[0]?.plans[0]).toMatchObject({ built: 1, total: 1 })
+    // a plan all of whose rows are in the work repo is over with no step, not a plan nobody wrote
+    await sql`UPDATE factory.issues SET repo = 'secret' WHERE plan = 'app/group-mixed'`
+    const hidden = await app.handle(
+      new Request('http://localhost/v1/plan-roadmap', { headers: { authorization: `Bearer ${TOKEN}` } }),
+    )
+    expect(PlanRoadmapModel.parse(await hidden.json()).initiatives[0]?.plans[0]).toMatchObject({
+      state: 'over',
+      built: 0,
+      total: 0,
+    })
     await sql`DELETE FROM factory.initiatives`
   })
 

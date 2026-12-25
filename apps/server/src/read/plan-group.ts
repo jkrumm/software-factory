@@ -74,10 +74,11 @@ export async function readGroupCounts(
   const hidden = new Set(
     [...issues.values()].flatMap((issue) => (projectOf(input.projects, issue.repo)?.work ? [issue.id] : [])),
   )
-  const out = new Map<string, PlanCounts>()
-  for (const row of all.filter((one) => one.issue === null || !hidden.has(one.issue))) {
-    const counts = out.get(row.plan) ?? { built: 0, total: 0, at: null, open: false }
-    out.set(row.plan, counts)
+  // a plan all of whose rows are hidden still holds rows: it is over with none counted, not a plan nobody wrote
+  const out = new Map(all.map((row): [string, PlanCounts] => [row.plan, { built: 0, total: 0, at: null, open: false }]))
+  for (const row of all) {
+    const counts = out.get(row.plan)
+    if (!counts || (row.issue !== null && hidden.has(row.issue))) continue
     const issue = row.issue === null ? undefined : issues.get(row.issue)
     const open = issue?.open ?? row.open
     if (open) counts.open = true
