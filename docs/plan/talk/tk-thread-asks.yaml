@@ -19,6 +19,6 @@ facts:
   acceptance: |-
     `bun test apps/server/test/thread-rights.test.ts apps/server/test/checkpoints/checkpoints.test.ts --parallel=4`: a request is stored and reads back; done without confirmedBy is refused, with it is closed by `thread:<product>`; an `approval` is refused; a turn-back reaches the lead; a signal as `owner` is refused. A release from before this row reads such an Errand or the migration note says that it cannot. `bun scripts/charters.ts` passes.
   decided: |-
-    It may write down what he said he did, never answer what he was asked. Point 4 of what follows from his answers of 2026-12-25.
+    It may write down what he said he did, never answer what he was asked. This plan's.
   not: |-
     Approve, a Decision's answer, a gate, a verdict: his, by his own click.

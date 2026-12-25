@@ -17,6 +17,6 @@ facts:
   acceptance: |-
     `bun test apps/server/test/leads apps/server/test/work apps/server/test/read-models apps/console/test/plan-roadmap.test.ts --bail --parallel=4` passes with a case each for a pause by the owner, by the agent on its own and on his message, and for a turn-back by the agent. The search above finds no text that names the owner for a `thread:` actor.
   decided: |-
-    The record is true where he reads it, not only in the table. Point 4 of what follows from the owner's answers of 2026-12-25.
+    The record is true where he reads it, not only in the table. This plan's.
   not: |-
     The actor itself: tk-thread-rights. A screen for pauses.
