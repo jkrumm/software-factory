@@ -1679,6 +1679,46 @@ describe('artifacts', () => {
     })
   })
 
+  test('a comment on the Report of an Issue cancelled before any lead is answered by whoever asks', async () => {
+    const filed = value(
+      await fileIssue(deps, {
+        key: key('filed', deps.ids.next('signal')),
+        event: {
+          kind: 'filed',
+          payload: { repo: 'example', title: 'carry a report', kind: 'chore', origin: 'you' },
+          actor: 'factory',
+        },
+      }),
+    )
+    const issueId = filed.issue.id
+    const artifact = value(
+      await submitArtifact(deps, {
+        issueId,
+        attempt: 0,
+        raw: { kind: 'report', title: 'Plan', content: '## Build\n\nRetries are three.' },
+      }),
+    ).artifact
+    value(
+      await annotateArtifact(deps, {
+        artifactId: artifact.id,
+        revision: null,
+        author: 'owner',
+        raw: { quote: 'Retries are three', comment: 'make it five' },
+      }),
+    )
+    await record(issueId, 'cancelled', { kind: 'cancelled', payload: { reason: 'a carrier only' }, actor: 'owner' })
+    const annotationId = (await showAnnotations(artifact.id))[0]?.id ?? ''
+    value(
+      await replyAnnotation(deps, {
+        artifactId: artifact.id,
+        annotationId,
+        attempt: 1,
+        raw: { disposition: 'applied' },
+      }),
+    )
+    expect((await showAnnotations(artifact.id))[0]).toMatchObject({ disposition: 'applied' })
+  })
+
   /** A Report revised once, with one comment of the owner on a sentence the revision rewords. */
   async function commentedAndRevised() {
     const issueId = await workingIssue()
