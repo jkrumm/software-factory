@@ -109,6 +109,8 @@ describe('lostOf', () => {
   test('a window refused ci on a head CI never failed is not the same red', () => {
     const runs = [run('10:00:00', '10:10:00', true), held('10:20:00', '10:30:00', 'fixed')]
     expect(lostSeconds(lostOf([], facts({ runs }))).same_red).toBeUndefined()
+    const failedLater = [...runs, run('10:15:00', '10:45:00', true, 'fixed')]
+    expect(lostSeconds(lostOf([], facts({ runs: failedLater }))).same_red).toBeUndefined()
   })
 
   test('a turn that starts before the window returns ends the wait, and a new head is its own red, not the same one', () => {
