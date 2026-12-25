@@ -663,8 +663,12 @@ export const ErrandBody = z
 export const ErrandDoneBody = z
   .object({
     note: z.string().optional(),
-    /** `not_needed`: the owner found it needless; the default is that his hands did it */
-    outcome: z.enum(['done', 'not_needed']).optional(),
+    /**
+     * `not_needed`: the owner found it needless. `answered`: the Errand was a question or met one, and the required `note` is
+     * his answer: the step was not done and no command runs. The owner, or the orchestrator relaying his words. The default is
+     * that his hands did it.
+     */
+    outcome: z.enum(['done', 'not_needed', 'answered']).optional(),
     /**
      * who confirmed the work and how (the operator's report, the file or page that was looked at). The orchestrator may close
      * an Errand only with it, only as `done`; it is recorded as the orchestrator's close and the lead reads the evidence. The
@@ -776,6 +780,8 @@ export const ErrandView = z
     requestKey: z.string().nullable(),
     /** how it ended and who ended it; null while open */
     closedKind: z.enum(ERRAND_CLOSED_KINDS).nullable(),
+    /** set on a `not_needed` close that was the owner's answer: `doneNote` holds his words */
+    answered: z.boolean().optional(),
     closedBy: z
       .enum([
         'owner',

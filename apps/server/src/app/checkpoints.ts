@@ -1462,6 +1462,24 @@ async function declinedRefusal(
   return refuseDeclined(declined, now)
 }
 
+/**
+ * The refusal of a need whose Errand the owner answered lately: the same command, need key or whole ask. A request key the
+ * answered one did not carry says it is another need (a request's match key holds no key of its own).
+ */
+async function answeredRefusal(
+  errands: Pick<ErrandStore, 'answeredMatch'>,
+  matchKey: string | null,
+  now: Date,
+  joinerRepo: string | null,
+  requestKey: string | null = null,
+): Promise<string | null> {
+  if (matchKey === null) return null
+  const since = new Date(now.getTime() - RECENT_DONE_MS)
+  const answered = await errands.answeredMatch({ matchKey, since, joinerRepo })
+  if (!answered || (requestKey !== null && answered.requestKey !== requestKey)) return null
+  return recentlyDoneRefusal(answered)
+}
+
 const factsOf = (errand: ErrandRecord): NeedFacts => ({
   summary: errand.summary,
   detail: errand.detail,
@@ -1527,6 +1545,7 @@ const recentlyDoneRefusal = (done: ErrandRecord): string =>
     doneAt: done.doneAt ?? done.raisedAt,
     closedBy: done.closedBy,
     doneNote: done.doneNote,
+    answered: done.answered ?? false,
   })
 
 export interface ErrandWritten {
@@ -1774,6 +1793,8 @@ async function raiseChecked(
     // the owner turned this need back not long ago: his note is the answer, nothing is raised
     const held = await declinedRefusal(errands, matchKey, deps.clock.now())
     if (held) return refusal('declined', held)
+    const answer = await answeredRefusal(errands, matchKey, deps.clock.now(), issue.repo)
+    if (answer) return refusal('recently_done', answer)
     if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
 
     const id = deps.ids.next('errand')
@@ -1937,8 +1958,8 @@ async function joinNamed(
   })
 }
 
-/** How the owner closes an Errand: his hands did it, or he found it needless. */
-export type ErrandOutcome = 'done' | 'not_needed'
+/** How the owner closes an Errand: his hands did it, he found it needless, or he answers it (the step is not done). */
+export type ErrandOutcome = 'done' | 'not_needed' | 'answered'
 
 /** What a pushed run reports when it comes back: see `ErrandDoneBody.run`. */
 export interface ErrandRun {
@@ -1990,7 +2011,7 @@ export async function finishErrand(
       return err({
         kind: 'invalid',
         detail:
-          "a lead closes an Errand as not_needed only (--outcome not_needed): a done is the owner's hands; turn it back or wait for him",
+          "a lead closes an Errand as not_needed only (--outcome not_needed): a done is the owner's hands and an answer his words; turn it back or wait for him",
       })
     if (!input.note?.trim())
       return err({
@@ -2003,7 +2024,11 @@ export async function finishErrand(
         detail: 'a lead names its Issue to close its Errand: --issue <id> (the CLI fills it in a lead session)',
       })
   }
-  if (delegate) {
+  if (outcome === 'answered' && !input.note?.trim())
+    return err({ kind: 'invalid', detail: "an answer is the owner's words: pass them as the note (--note)" })
+  // the orchestrator relays the owner's answer: his words are the evidence, and an answer approves and runs nothing
+  const relayed = outcome === 'answered' && input.by === 'orchestrator'
+  if (delegate && !relayed) {
     if (outcome !== 'done')
       return err({
         kind: 'invalid',
@@ -2015,7 +2040,7 @@ export async function finishErrand(
         detail: `${who} closes an Errand with evidence: pass confirmedBy, who confirmed the work and how (the operator's report, what was looked at)`,
       })
   }
-  if (delegate) {
+  if (delegate && !relayed) {
     // an `approval` Errand is the owner's yes (Approve): his delegate does not give it
     const held = await deps.uow.run(async ({ errands }) => ok(await errands.errand(input.errandId)))
     if (!held.ok) return held
@@ -2026,7 +2051,7 @@ export async function finishErrand(
           "this Errand needs the owner's yes (approval): it is closed by his Approve, in the Console or with `factory errand approve` on his word",
       })
   }
-  if (outcome === 'not_needed') return closeErrand(deps, { ...input, outcome })
+  if (outcome === 'not_needed' || outcome === 'answered') return closeErrand(deps, { ...input, outcome })
 
   const failure = runFailureOf({ run: input.run, note: input.note?.trim() || null })
   if (failure) return keepOpen(deps, input.errandId, { kind: 'run', failure })
@@ -2150,8 +2175,8 @@ function keepOpen(deps: CheckpointDeps, errandId: ErrandId, why: KeptOpen): Prom
 }
 
 /**
- * The owner's hands did it, or he says it is not needed: `errand_done` ends the Issue's wait and the lead hears it as its
- * next turn (a "not needed" says so in the note). A standalone Errand has no Issue to tell.
+ * The owner's hands did it, he says it is not needed, or he answers it: `errand_done` ends the Issue's wait and the lead
+ * hears it as its next turn (a "not needed" says so in the note, an answer in the event itself). A standalone Errand has no Issue to tell.
  */
 function closeErrand(
   deps: CheckpointDeps,
@@ -2194,9 +2219,14 @@ function closeErrand(
     // the delegate's evidence is part of the stored note, so the Errand shows who confirmed it
     const note = isDelegate(by) && evidence ? `confirmed by ${evidence}${said0 ? ` · ${said0}` : ''}` : said0
     let move: IssueMove | null = null
-    // a turn-back carries its note in `errand_done` itself, which the lead reads as one item
+    // an answer goes in `errand_done` itself, so the lead never reads that the Errand is done
+    const answer =
+      outcome === 'answered'
+        ? `The owner answers the Errand "${errand.summary}"${by === 'orchestrator' ? ' (relayed by the orchestrator)' : ''}: ${note}${/[.!?]$/.test(note ?? '') ? '' : '.'} The step itself was not done.`
+        : undefined
+    // a turn-back carries its note in `errand_turned_back` itself, which the lead reads as one item
     const said =
-      outcome === 'turned_back'
+      outcome === 'turned_back' || outcome === 'answered'
         ? null
         : outcome === 'not_needed'
           ? `${by === 'lead' ? `The lead of ${input.issue} says` : 'The owner says'} the Errand "${errand.summary}" is not needed${note ? `: ${note}` : ''}. Go on without it.`
@@ -2227,7 +2257,7 @@ function closeErrand(
           event:
             outcome === 'turned_back'
               ? { kind: 'errand_turned_back', payload: { errand: errand.id, note: note ?? '' }, actor }
-              : { kind: 'errand_done', payload: { errand: errand.id }, actor },
+              : { kind: 'errand_done', payload: { errand: errand.id, ...(answer ? { answered: answer } : {}) }, actor },
         }),
         outcome === 'turned_back' ? 'errand_turned_back' : 'errand_done',
       )
@@ -2240,7 +2270,12 @@ function closeErrand(
     }
     const joined = await eachJoined({ work, checkpoints, errands }, errand, endFor)
     if (!joined.ok) return joined
-    await errands.finishErrand(errand.id, at, note, { kind: outcome, by })
+    await errands.finishErrand(
+      errand.id,
+      at,
+      note,
+      outcome === 'answered' ? { kind: 'not_needed', by, answered: true } : { kind: outcome, by },
+    )
     await checkpoints.cancelPages(errand.id, at)
     const done = await errands.errand(errand.id)
     if (!done) throw new Error(`errand ${errand.id} vanished inside its own transaction`)
@@ -2402,6 +2437,8 @@ function requestedErrand(
     }
     const held = await declinedRefusal(errands, matchKey, at)
     if (held) return refusal('declined', held)
+    const answeredAlready = await answeredRefusal(errands, matchKey, at, asker, request.key)
+    if (answeredAlready) return refusal('recently_done', answeredAlready)
     if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
     const id = deps.ids.next('errand')
     // asked again after the first was closed: a new Errand, under a key of its own

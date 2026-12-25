@@ -380,6 +380,12 @@ function ErrandBody({ item, issueTitle, onSent }: BodyProps) {
     onSent: (reply) => onSent(reply.errand.doneAt === null ? doneWords(reply) : SENT),
     onConflict: () => onSent(ANSWERED),
   })
+  const answer = useSettle<void, ErrandReply>({
+    send: () => finishErrand(item.id, note.trim(), 'answered'),
+    keys: [['needs'], ['errands']],
+    onSent: () => onSent('Answered: the lead hears your words'),
+    onConflict: () => onSent(ANSWERED),
+  })
   const turnBack = useSettle<void, ErrandReply>({
     send: () => turnBackErrand(item.id, note.trim()),
     keys: [['needs'], ['errands']],
@@ -393,6 +399,8 @@ function ErrandBody({ item, issueTitle, onSent }: BodyProps) {
     onConflict: () => onSent(ANSWERED),
   })
   const approval = isApproval(item)
+  const busy = settle.disabled || answer.disabled || turnBack.disabled || approve.disabled
+  const noNote = note.trim() === ''
   const errand = data?.errands.find((entry) => entry.id === item.id)
   return (
     <div className="grid gap-4">
@@ -423,46 +431,80 @@ function ErrandBody({ item, issueTitle, onSent }: BodyProps) {
       {item.screenWait ? <p className="text-sm text-muted-foreground">{item.screenWait}</p> : null}
       <LastTry tried={item.tried} run={errand?.lastRun} />
       <ScreenNote note={item.judge} />
-      {/* Enter in the Note sends nothing: the same field serves Done and Turn back */}
+      {/* Enter in the Note sends nothing: the same field serves Done, Answer and Turn back */}
       <form className="grid gap-2" onSubmit={(event) => event.preventDefault()}>
         <ControlHome home="command">
           <Input
             aria-label="Note"
-            placeholder="A note for the lead (optional; needed to turn it back)"
+            placeholder="A note for the lead (needed to answer or turn back)"
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
         </ControlHome>
-        <div className="flex flex-wrap items-center gap-2">
-          {approval ? (
-            <Button
-              type="button"
-              variant="primary"
-              disabled={settle.disabled || turnBack.disabled || approve.disabled}
-              onClick={() => approve.send()}
-            >
+        {approval ? (
+          <div>
+            <Button type="button" variant="primary" disabled={busy} onClick={() => approve.send()}>
               Approve
             </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant={approval ? 'secondary' : 'primary'}
-            disabled={settle.disabled || turnBack.disabled || approve.disabled}
-            onClick={() => settle.send()}
-          >
-            Done
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={settle.disabled || turnBack.disabled || note.trim() === ''}
-            onClick={() => turnBack.send()}
-          >
-            Turn back
-          </Button>
+          </div>
+        ) : null}
+        <div className="@container">
+          <div className="grid gap-x-3 gap-y-2 @regular:grid-cols-3">
+            <ErrandChoice
+              id={`needs-done-${item.id}`}
+              tells="You did it. The lead goes on, with your note if you wrote one."
+            >
+              <Button
+                type="button"
+                variant={approval ? 'secondary' : 'primary'}
+                aria-describedby={`needs-done-${item.id}`}
+                disabled={busy}
+                onClick={() => settle.send()}
+              >
+                Done
+              </Button>
+            </ErrandChoice>
+            <ErrandChoice
+              id={`needs-answer-${item.id}`}
+              tells="The lead gets your note as your answer. The step is not done."
+            >
+              <Button
+                type="button"
+                variant="secondary"
+                aria-describedby={`needs-answer-${item.id}`}
+                disabled={busy || noNote}
+                onClick={() => answer.send()}
+              >
+                Answer
+              </Button>
+            </ErrandChoice>
+            <ErrandChoice id={`needs-back-${item.id}`} tells="No, or do it yourself. The lead gets your note.">
+              <Button
+                type="button"
+                variant="ghost"
+                aria-describedby={`needs-back-${item.id}`}
+                disabled={busy || noNote}
+                onClick={() => turnBack.send()}
+              >
+                Turn back
+              </Button>
+            </ErrandChoice>
+          </div>
         </div>
       </form>
-      <Problem words={settle.error ?? turnBack.error ?? approve.error} />
+      <Problem words={settle.error ?? answer.error ?? turnBack.error ?? approve.error} />
+    </div>
+  )
+}
+
+/** One way to close an Errand: its button, and under it what it tells the lead. */
+function ErrandChoice({ id, tells, children }: { id: string; tells: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-start gap-1">
+      {children}
+      <p id={id} className="text-xs text-muted-foreground">
+        {tells}
+      </p>
     </div>
   )
 }

@@ -89,7 +89,7 @@ function errandPlan(facts: DoThisFacts): Plan {
   const where = WHERE_WORDS[machine]
   const first = facts.command ? `${where}, run the command.` : `${where}, do what the detail says.`
   return {
-    steps: [first, 'Then press Done, or Turn back with a note.'],
+    steps: [first, 'Then press Done, or write a note and press Answer or Turn back.'],
     machine,
     command: facts.command,
     ends: null,

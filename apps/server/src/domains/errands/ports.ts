@@ -37,6 +37,8 @@ export interface ErrandRecord {
   /** how it ended, and who ended it; null while open and for Errands closed before these were kept */
   closedKind: ClosedKind | null
   closedBy: ClosedBy | null
+  /** the owner answered it instead of doing it: `closedKind` is `not_needed`, `doneNote` his words; absent otherwise */
+  answered?: boolean
   /** the last run of the check, what it said, and the runs in a row that could not answer */
   checkAt: Date | null
   checkNote: string | null
@@ -116,7 +118,12 @@ export interface ErrandStore {
   errandByKey(key: Key): Promise<ErrandRecord | null>
   errands(filter: { issueId?: IssueId; open?: boolean; limit: number }): Promise<ErrandRecord[]>
   /** false when it is done already; `how` defaults to the owner's hands */
-  finishErrand(id: ErrandId, at: Date, note: string | null, how?: { kind: ClosedKind; by: ClosedBy }): Promise<boolean>
+  finishErrand(
+    id: ErrandId,
+    at: Date,
+    note: string | null,
+    how?: { kind: ClosedKind; by: ClosedBy; answered?: boolean },
+  ): Promise<boolean>
   /** closes the open Errands that hold this request key as superseded; their ids */
   supersedeRequests(requestKey: string, by: ErrandId, at: Date): Promise<ErrandId[]>
   /** the standalone Errands that are open or were closed at `closedSince` or later, oldest first */
@@ -173,11 +180,16 @@ export interface ErrandStore {
   }): Promise<ErrandRecord | null>
   /**
    * the Errands a new one may be the same need as, newest first: the open ones (an Issue's closed with it is not open; one turned away is not) and the ones
-   * marked done at `since` or later. Visible to the joiner as `openMatching` has it (`joinerRepo`: null for a request)
+   * marked done or answered at `since` or later. Visible to the joiner as `openMatching` has it (`joinerRepo`: null for a request)
    */
   similarNeeds(input: { joinerRepo: string | null; since: Date }): Promise<ErrandRecord[]>
   /** the latest turn-back, by the owner or the orchestrator, of an Errand with this match key at or after `since`: when, and his note (the same need is not raised again for a while) */
   declinedMatch(matchKey: string, since: Date): Promise<{ at: Date; note: string } | null>
+  /**
+   * the latest Errand with this match key the owner answered at or after `since` (the same need is not raised again for a
+   * while), visible to the joiner as `openMatching` has it (`joinerRepo`: null for a request)
+   */
+  answeredMatch(input: { matchKey: string; since: Date; joinerRepo: string | null }): Promise<ErrandRecord | null>
   /** the Errand an earlier raise under this key joined, open or closed */
   joinedErrand(key: Key): Promise<ErrandRecord | null>
   /** an Issue waits on this Errand too; false when it does already */

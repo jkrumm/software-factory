@@ -40,7 +40,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   - `decisions/:id/answer`
   - `artifacts/:id/verdict`
   - `artifacts/:id/annotations` (`POST`), with `PATCH` and `DELETE` on `artifacts/:id/annotations/:annotationId`
-  - `errands/:id/done` (the owner's click; the orchestrator closes through the API, with `confirmedBy`, recorded as itself)
+  - `errands/:id/done` (the owner's click; the orchestrator closes through the API, with `confirmedBy`, or relays his answer, recorded as itself)
   - `errands/:id/approve` (his yes on an `approval` Errand: the server runs its command on the mini)
   - `errands/:id/turn-back` (the owner or the orchestrator ends an Errand wait: not done, the lead hears the note)
   - `POST /signals/:id/promote` and `POST /signals/:id/dismiss`
@@ -137,6 +137,7 @@ and no OpenAPI route.
   the factory started (`FACTORY_SESSION` set) the agent's, never the owner's. A set token always wins, so an
   interactive `claude` session on the mini (which starts with the orchestrator token set) is the orchestrator, not the owner:
   it may close an Errand its operator confirmed (`factory errand done <id> --confirmed-by "…"`, recorded as the orchestrator's),
+  relay the owner's answer to an Errand (`factory errand done <id> --outcome answered --note "<his words>"`),
   and on the owner's word it gives a gate's verdict, marks an artifact read and approves an Errand (recorded as relayed by it). In that session `FACTORY_TOKEN= factory …` resolves
   the owner token and is recorded as the owner: do not use it to close an Errand. In a lead's session it resolves the agent
   token. The owner's own shell has no `FACTORY_TOKEN` and resolves his. Offline verbs and `health get` never resolve one.

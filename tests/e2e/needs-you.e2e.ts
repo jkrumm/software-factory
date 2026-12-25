@@ -624,6 +624,32 @@ test('a write the allow-list refuses stays refused through the listener, and a c
   await owner.dispose()
 })
 
+test('an Errand is answered from its card: the answer is stored, the step is not done', async ({ page, apiUrl }) => {
+  const title = 'Say which topic the alerts go to'
+  const asked = await api<{ errand: { id: string } }>(apiUrl, '/v1/errands/requests', {
+    source: 'e2e-agent',
+    text: title,
+    where: 'iphone',
+    need: 'hands',
+    expires: 'never',
+  })
+  await open(page, title)
+  const errand = card(page, title)
+  const answer = errand.getByRole('button', { name: 'Answer' })
+  await expect(answer).toBeDisabled()
+  await errand.getByLabel('Note').fill('The ops topic')
+  await answer.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Answered' })).toBeVisible()
+  const { errands } = await api<{
+    errands: { id: string; closedKind: string | null; answered?: boolean; doneNote: string | null }[]
+  }>(apiUrl, '/v1/errands')
+  expect(errands.find((e) => e.id === asked.errand.id)).toMatchObject({
+    closedKind: 'not_needed',
+    answered: true,
+    doneNote: 'The ops topic',
+  })
+})
+
 test("Enter in an Errand's Note settles nothing", async ({ page, apiUrl }) => {
   const errand = (await needs(apiUrl)).find((need) => need.kind === 'errand')
   if (!errand) throw new Error('no Errand waits')

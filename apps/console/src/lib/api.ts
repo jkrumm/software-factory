@@ -257,10 +257,10 @@ export const fetchErrands = (signal?: AbortSignal) => getJson('/v1/errands', Err
 
 export const answerDecision = (id: string, answer: string, note = '') =>
   postJson(`/v1/decisions/${encodeURIComponent(id)}/answer`, note ? { answer, note } : { answer }, DecisionReply)
-export const finishErrand = (id: string, note: string, outcome: 'done' | 'not_needed' = 'done') =>
+export const finishErrand = (id: string, note: string, outcome: 'done' | 'not_needed' | 'answered' = 'done') =>
   postJson(
     `/v1/errands/${encodeURIComponent(id)}/done`,
-    { ...(note ? { note } : {}), ...(outcome === 'not_needed' ? { outcome } : {}) },
+    { ...(note ? { note } : {}), ...(outcome === 'done' ? {} : { outcome }) },
     ErrandReply,
   )
 /** The owner's Approve on an `approval` Errand: the server runs its command on the mini; what it came to lands on the Errand. */

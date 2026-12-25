@@ -9,6 +9,8 @@ export const LANGUAGE = {
   amend: "Adding to an open Issue's scope or facts instead of filing a new one. The lead hears it as a note",
   annotation:
     'A comment anchored by a quote and a path on one revision. If the quote is gone from a later revision it sits in "Unanchored"',
+  answer:
+    "The owner's words to an Errand that was a question or met one (factory errand done <id> --outcome answered --note ..., the Console's Answer button; the orchestrator may relay them): the wait ends, the lead hears them and that the step was not done. Stored as not_needed with answered; the same need is not raised again for 48 hours",
   answerer:
     'Who answered a Decision: default or owner; or orchestrator, answering for the owner. Stored rows may say judge, from when a model answered first. Stored as settled_by, a column name kept',
   artifact:
