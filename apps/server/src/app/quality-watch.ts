@@ -327,6 +327,7 @@ async function checkOne(
     })
     // A ship that deploys nothing has no version to see live.
     const live =
+      // oxlint-disable-next-line typescript/no-unnecessary-boolean-literal-compare -- the payload is stored JSON: a missing flag must not read as false
       ship?.commits && ship.commits.deploys !== false
         ? liveProof({ mode: project.value.deployMode, probes: project.value.probes, checks })
         : null
