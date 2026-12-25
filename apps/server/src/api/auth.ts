@@ -3,6 +3,7 @@ import { ErrorBody } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import { type CollabActor, MEMBER_NAMES, memberActor, type MemberName, type OwnerActor } from '../kernel/events.ts'
 import { memberToken } from '../kernel/member-token.ts'
+import { threadNumberOf, threadToken } from '../kernel/thread-token.ts'
 import type { Tokens } from '../settings.ts'
 import { type Caller, CALLERS, permits, ruleFor } from './policy.ts'
 
@@ -25,17 +26,18 @@ const digest = (text: string): Buffer => createHash('sha256').update(text).diges
 
 const BEARER = /^Bearer (.+)$/i
 
-/** Who a token is: its caller, and for the `member` caller which member. */
+/** Who a token is: its caller, for `member` which member, for `thread` which chat. */
 export interface Principal {
   caller: Caller
   member?: MemberName
+  thread?: number
 }
 
-/** Every token a caller may present: the configured ones, then each member's, derived from the owner's. */
+/** Every token a caller may present: the configured ones, then those derived from the owner's (members, conversations). */
 function knownTokens(tokens: Tokens): { principal: Principal; token: string }[] {
   const known: { principal: Principal; token: string }[] = []
   for (const caller of CALLERS) {
-    if (caller === 'member') continue
+    if (caller === 'member' || caller === 'thread') continue
     const token = tokens[caller]
     if (token !== undefined) known.push({ principal: { caller }, token })
   }
@@ -55,7 +57,13 @@ export function resolvePrincipal(tokens: Tokens | undefined, header: string | nu
   if (!tokens || !presented) return null
   const wanted = digest(presented)
   let found: Principal | null = null
-  for (const { principal, token } of knownTokens(tokens)) {
+  // a chat's token is derived from the number it names: chats come at any time, so none is listed
+  const thread = threadNumberOf(presented)
+  const chat =
+    thread === null
+      ? []
+      : [{ principal: { caller: 'thread', thread } as const, token: threadToken(tokens.owner, thread) }]
+  for (const { principal, token } of [...knownTokens(tokens), ...chat]) {
     if (timingSafeEqual(digest(token), wanted)) found = principal
   }
   return found
@@ -86,6 +94,12 @@ export function memberOf(request: Request): MemberName | null {
   return resolved.get(request)?.member ?? null
 }
 
+/** The number of the chat the `thread` caller holds, or null for any other caller. */
+export function threadOf(request: Request): number | null {
+  callerOf(request)
+  return resolved.get(request)?.thread ?? null
+}
+
 /**
  * Who an owner-rights call is recorded as: the orchestrator and Hermes under their own names, every other caller that may
  * make it as the owner, the Console listener among them. A member never reaches an owner-only row; one that does is a policy fault, refused here rather than written
@@ -93,8 +107,8 @@ export function memberOf(request: Request): MemberName | null {
  */
 export function ownerActorOf(request: Request): OwnerActor {
   const caller = callerOf(request)
-  if (caller === 'member')
-    throw new Error('a member reached a route that records the owner: give the row a collab actor')
+  if (caller === 'member' || caller === 'thread')
+    throw new Error(`a ${caller} reached a route that records the owner: give the row a collab actor`)
   if (caller === 'orchestrator') return 'orchestrator'
   return caller === 'hermes' ? 'owner:hermes' : 'owner'
 }

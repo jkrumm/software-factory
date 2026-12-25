@@ -4,8 +4,11 @@ import {
   ThreadNewBody,
   ThreadNumber,
   ThreadQuery,
+  ThreadSaidView,
+  ThreadSayBody,
   ThreadSendBody,
   ThreadsView,
+  ThreadTakeView,
   ThreadView,
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
@@ -13,6 +16,7 @@ import * as z from 'zod'
 import type { ThreadError, ThreadPage, Threads } from '../app/threads.ts'
 import { stateOf, type Thread, type ThreadMessage } from '../domains/threads/thread.ts'
 import type { PortError } from '../kernel/result.ts'
+import { callerOf, threadOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 
 const failure = (status: number, error: string, code: string): Response =>
@@ -40,6 +44,12 @@ function refused(error: ThreadError | PortError): Response {
     default:
       return failure(503, error.detail, 'unavailable')
   }
+}
+
+/** The agent of one chat takes and says in no other; every other caller the row lets in passes. */
+const foreign = (request: Request, thread: number): Response | null => {
+  if (callerOf(request) !== 'thread' || threadOf(request) === thread) return null
+  return failure(403, `the token of chat ${threadOf(request)} may not write in chat ${thread}`, 'forbidden')
 }
 
 const view = (message: ThreadMessage) => ({
@@ -138,6 +148,53 @@ export const threadRoutes = (threads: Threads | undefined) =>
         detail: {
           operationId: 'thread.send',
           summary: 'store a message in a chat; the same --id again answers the stored one',
+        },
+      },
+    )
+    .post(
+      '/threads/:thread/take',
+      async ({ params, request }) => {
+        const refusal = foreign(request, params.thread)
+        if (refusal) return refusal
+        if (!threads) return unwired()
+        const done = await threads.take(params.thread)
+        if (!done.ok) return refused(done.error)
+        const { messages, left } = done.value
+        return Response.json(
+          ThreadTakeView.parse({
+            thread: params.thread,
+            messages: messages.map((m) => ({ ...view(m), again: m.again })),
+            left,
+          }),
+        )
+      },
+      {
+        params: ByNumber,
+        response: { 200: ThreadTakeView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.take',
+          summary: "take the unanswered messages of a chat, oldest first: the agent's receipt",
+        },
+      },
+    )
+    .post(
+      '/threads/:thread/say',
+      async ({ params, body, request }) => {
+        const refusal = foreign(request, params.thread)
+        if (refusal) return refusal
+        if (!threads) return unwired()
+        const done = await threads.say(params.thread, body)
+        if (!done.ok) return refused(done.error)
+        const { message, stored } = done.value
+        return Response.json(ThreadSaidView.parse({ message: view(message), stored }))
+      },
+      {
+        params: ByNumber,
+        body: ThreadSayBody,
+        response: { 200: ThreadSaidView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.say',
+          summary: 'say a question or news in a chat; a question with --to closes that message',
         },
       },
     )

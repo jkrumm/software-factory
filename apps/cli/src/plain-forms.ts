@@ -10,6 +10,7 @@ import {
   shownPlanGroups,
   sumWorkCounts,
   SEEN_BY,
+  threadTakeText,
   UPKEEP_CLASSES,
 } from '@software-factory/contract'
 import type {
@@ -50,6 +51,8 @@ import type {
   StaleWaitsModel,
   TeamFigure,
   TeamModel,
+  ThreadSaidView,
+  ThreadTakeView,
   ThroughputModel,
 } from '@software-factory/contract'
 import { plain } from './output.ts'
@@ -1038,4 +1041,13 @@ export function flowPlain(data: unknown): string {
       ),
     'more:\tevery Issue by state and what closed: --format json',
   ].join('\n')
+}
+
+/** `thread take`: the messages between their frame lines; the tag is new for each take. */
+export const takePlain = (data: unknown): string =>
+  threadTakeText(data as ThreadTakeView, crypto.randomUUID().slice(0, 8))
+
+export const sayPlain = (data: unknown): string => {
+  const { message, stored } = data as ThreadSaidView
+  return stored ? `message ${message.n}` : `message ${message.n}, said before: nothing stored`
 }

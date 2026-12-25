@@ -124,6 +124,18 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       await tx`UPDATE factory.thread_messages SET answered_at = ${at} WHERE n = ${n} AND answered_at IS NULL`
     },
 
+    async unanswered(thread) {
+      const rows: unknown[] = await tx`
+        SELECT * FROM factory.thread_messages
+        WHERE thread = ${thread} AND kind IN ('message', 'marks') AND answered_at IS NULL ORDER BY n`
+      return rows.map(messageOf)
+    },
+
+    async taken(ns, at) {
+      if (ns.length === 0) return
+      await tx`UPDATE factory.thread_messages SET taken_at = ${at} WHERE n IN ${tx([...ns])} AND taken_at IS NULL`
+    },
+
     async page(thread, { before, limit }) {
       const below = before === undefined ? tx`` : tx`AND n < ${before}`
       const rows: unknown[] = await tx`

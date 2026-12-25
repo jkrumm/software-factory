@@ -1,5 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { ErrorBody, ThreadMessageView, ThreadsView, ThreadView } from '@software-factory/contract'
+import {
+  ErrorBody,
+  ThreadMessageView,
+  ThreadSaidView,
+  ThreadsView,
+  THREAD_TEXT_MAX,
+  ThreadTakeView,
+  threadTakeText,
+  ThreadView,
+} from '@software-factory/contract'
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
@@ -7,7 +16,7 @@ import { createApp } from '../src/api/app.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
 import { productSlug } from '../src/domains/threads/thread.ts'
-import { fixedClock } from '../src/kernel/clock.ts'
+import { threadToken } from '../src/kernel/thread-token.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
 
 const T0 = new Date('2026-12-25T10:00:00Z')
@@ -30,6 +39,7 @@ let db: TestCluster
 let app: ReturnType<typeof createApp>
 let chats: Threads
 let logged: string[]
+let now = T0
 
 beforeAll(async () => {
   db = await startMigratedCluster()
@@ -64,6 +74,7 @@ beforeEach(async () => {
   await project('unlisted')
   await project('iris')
   logged = []
+  now = T0
   chats = chatsOf(['planning-poker', 'iris', 'mixed', 'nobody'])
   app = appOf(chats)
 })
@@ -71,7 +82,7 @@ beforeEach(async () => {
 const chatsOf = (listed: string[]) =>
   threads({
     uow: composeUow(db.sql),
-    clock: fixedClock(T0),
+    clock: { now: () => now },
     listed,
     productsFile: async () => PRODUCTS,
     log: (line) => logged.push(line),
@@ -364,5 +375,95 @@ describe('the messages of a chat', () => {
       'the chats of mixed (FACTORY_THREADS) are off: it has a work repo',
       'the chats of nobody (FACTORY_THREADS) are off: no project has it',
     ])
+  })
+})
+describe("the agent's verbs", () => {
+  const agent = (token: string, path: string, body?: unknown) =>
+    app.handle(
+      new Request(`http://localhost/v1/threads${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    )
+  let chat: number
+  let other: number
+  let token: string
+  // both chats are made after the app was: no token is listed at the start
+  beforeEach(async () => {
+    chat = (await begun({ id: 'first', product: 'planning-poker' })).thread
+    other = (await begun({ id: 'other', product: 'iris' })).thread
+    token = threadToken(TOKENS.owner, chat)
+  })
+  const take = async () => ThreadTakeView.parse(await (await agent(token, `/${chat}/take`, {})).json())
+  const say = async (body: unknown) => ThreadSaidView.parse(await (await agent(token, `/${chat}/say`, body)).json())
+
+  test('another chat is read, and its take and say are 403', async () => {
+    expect((await agent(token, `/${chat}`)).status).toBe(200)
+    expect((await agent(token, `/${other}`)).status).toBe(200)
+    expect((await agent(token, '')).status).toBe(200)
+    expect((await agent(token, `/${other}/take`, {})).status).toBe(403)
+    expect((await agent(token, `/${other}/say`, { kind: 'news', text: 'x' })).status).toBe(403)
+    expect((await agent(token, `/${chat}/messages`, { id: 'a', text: 'x' })).status).toBe(403)
+  })
+
+  test('a changed number in the token is 401', async () => {
+    const hex = token.slice(token.indexOf('.'))
+    for (const changed of [`${other}${hex}`, `0${chat}${hex}`, hex.slice(1)]) {
+      expect((await agent(changed, `/${chat}`)).status).toBe(401)
+    }
+  })
+
+  test('a number that is no open chat is 404', async () => {
+    const none = threadToken(TOKENS.owner, 999)
+    expect((await agent(none, '/999/take', {})).status).toBe(404)
+    await db.sql`UPDATE factory.threads SET ended_at = ${T0} WHERE thread = ${chat}`
+    expect((await agent(token, `/${chat}/take`, {})).status).toBe(404)
+    expect((await agent(token, `/${chat}/say`, { kind: 'news', text: 'x' })).status).toBe(404)
+  })
+
+  test('take twice gives the same messages, marked as handed out, and moves taken_at once', async () => {
+    await stored(chat, { id: 'a', text: 'second' })
+    const first = await take()
+    expect(first.messages.map((m) => [m.text, m.again, m.state])).toEqual([
+      ['hello', false, 'reading'],
+      ['second', false, 'reading'],
+    ])
+    now = new Date(T0.getTime() + 60_000)
+    const again = await take()
+    expect(again.messages.map((m) => [m.text, m.again, m.takenAt])).toEqual([
+      ['hello', true, T0.toISOString()],
+      ['second', true, T0.toISOString()],
+    ])
+    expect(threadTakeText(again, 't')).toContain('sent on the host, not his word · handed out before ---\nhello\n')
+  })
+
+  test('of six messages of 20,000 characters four are handed out and marked', async () => {
+    await say({ kind: 'question', text: 'go on', to: (await take()).messages[0]?.n })
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) await stored(chat, { id, text: id.repeat(THREAD_TEXT_MAX) })
+    const taken = await take()
+    expect(taken.messages.map((m) => m.text[0])).toEqual(['a', 'b', 'c', 'd'])
+    expect(taken.left).toHaveLength(2)
+    const marked = (await read(chat)).messages.filter((m) => m.text.length === THREAD_TEXT_MAX)
+    expect(marked.map((m) => m.takenAt !== null)).toEqual([true, true, true, true, false, false])
+    expect(threadTakeText(taken, 't')).toContain(`take again: messages ${taken.left.join(', ')}`)
+  })
+
+  test('the same say stores once; a question about a message closes it, news does not', async () => {
+    const asked = (await read(chat)).messages[0]?.n ?? 0
+    const news = await say({ kind: 'news', text: 'started', to: asked })
+    expect((await take()).messages).toHaveLength(1)
+    const question = await say({ kind: 'question', text: 'which one?', to: asked })
+    expect(question.message).toMatchObject({ author: 'thread', kind: 'question', to: asked, state: null })
+    expect(await say({ kind: 'question', text: 'which one?', to: asked })).toEqual({
+      message: question.message,
+      stored: false,
+    })
+    expect(threadTakeText(await take(), 't')).toBe('nothing open')
+    expect((await read(chat)).messages.map((m) => m.n)).toEqual([asked, news.message.n, question.message.n])
+    const refused = async (body: unknown) => (await agent(token, `/${chat}/say`, body)).status
+    expect(await refused({ kind: 'question', text: 'x', to: news.message.n })).toBe(422)
+    expect(await refused({ kind: 'question', text: 'x', to: (await read(other)).messages[0]?.n })).toBe(404)
+    expect(await refused({ kind: 'answer', text: 'x' })).toBe(422)
   })
 })

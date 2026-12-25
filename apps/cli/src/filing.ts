@@ -43,6 +43,8 @@ import {
   teamPlain,
   syncNotice,
   throughputPlain,
+  sayPlain,
+  takePlain,
 } from './plain-forms.ts'
 
 const POINTER = 'factory issue schema'
@@ -332,6 +334,8 @@ const signalKindHint =
 
 /** What a command says beyond its generated contract: help text, hints for a rejected field, hints per status. */
 export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> = {
+  'thread.take': { plain: takePlain },
+  'thread.say': { plain: sayPlain },
   'project.show': {
     help: planLimitsHelp,
     plain: projectShowPlain,

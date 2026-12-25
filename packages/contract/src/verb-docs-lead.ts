@@ -5,6 +5,18 @@ import type { VerbEntry } from './verb-docs.ts'
  * a lead and every verb leads ran 100 times or more from 29 November to 6 December 2026; the rest are in group help.
  */
 export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
+  'thread take': {
+    task: 'read',
+    line: 'take the unanswered messages: your receipt',
+    example: 'factory thread take',
+    index: ['thread'],
+  },
+  'thread say': {
+    task: 'steer',
+    line: 'ask or tell him on your own; the text on stdin',
+    example: 'factory thread say --kind question --to 7',
+    index: ['thread'],
+  },
   'accounts status': {
     task: 'read',
     line: 'accounts, limits and running leads',

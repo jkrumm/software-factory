@@ -1,9 +1,11 @@
-import { THREAD_PAGE, type ThreadAuthor } from '@software-factory/contract'
+import { THREAD_PAGE, THREAD_TAKE_MAX, type ThreadAuthor } from '@software-factory/contract'
 import type { PlanningStore } from '../domains/planning/ports.ts'
 import {
   answerId,
   OWN_IDS,
   productSlug,
+  sayId,
+  takeCount,
   textRefusal,
   type Thread,
   touched,
@@ -120,6 +122,12 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
     })
   }
 
+  /** Runs on one chat that is on and has not ended: what its agent may write. */
+  const inOpenThread = <T>(number: number, work: (store: ThreadStore) => Promise<Result<T, ThreadError>>) =>
+    inThread<T>(number, async (store, thread) =>
+      thread.endedAt === null ? work(store) : err({ kind: 'no_thread', thread: number }),
+    )
+
   return {
     /** logs what is off now, so a wrong setting shows at the start and not at the first message */
     async check(): Promise<void> {
@@ -210,6 +218,57 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
         })
         if (added) await store.answered(asked.n, at)
         return ok({ stored: added !== null })
+      }),
+
+    /** the agent's receipt: the unanswered messages that fit one take, each marked as taken; `again` was before */
+    take: (number: number) =>
+      inOpenThread<{ messages: (ThreadMessage & { again: boolean })[]; left: number[] }>(number, async (store) => {
+        await store.lock(number)
+        const open = await store.unanswered(number)
+        const handed = open.slice(0, takeCount(open, THREAD_TAKE_MAX))
+        const at = clock.now()
+        await store.taken(
+          handed.map((m) => m.n),
+          at,
+        )
+        return ok({
+          messages: handed.map((m) => ({ ...m, takenAt: m.takenAt ?? at, again: m.takenAt !== null })),
+          left: open.slice(handed.length).map((m) => m.n),
+        })
+      }),
+
+    /**
+     * What the agent says on its own. A question about a message closes it; news does not. The same say again answers
+     * the stored one (`stored` false).
+     */
+    say: (number: number, input: { kind: 'question' | 'news'; text: string; to?: number }) =>
+      inOpenThread<{ message: ThreadMessage; stored: boolean }>(number, async (store) => {
+        const refusal = textRefusal(input.text)
+        if (refusal !== null) return err({ kind: 'text', detail: refusal })
+        await store.lock(number)
+        const to = input.to ?? null
+        const asked = to === null ? null : await store.get(to)
+        if (to !== null && asked?.thread !== number) return err({ kind: 'unknown_message', n: to })
+        if (input.kind === 'question' && asked && asked.kind !== 'message' && asked.kind !== 'marks')
+          return err({
+            kind: 'text',
+            detail: `message ${asked.n} is not one to you: a question closes a message to you`,
+          })
+        const id = sayId({ thread: number, kind: input.kind, to, text: input.text })
+        const at = clock.now()
+        const added = await store.add({
+          id,
+          thread: number,
+          plan: asked?.plan ?? null,
+          author: 'thread',
+          kind: input.kind,
+          to,
+          text: input.text,
+          at,
+        })
+        if (added && input.kind === 'question' && to !== null) await store.answered(to, at)
+        const message = added ?? (await store.byId(id))
+        return message ? ok({ message, stored: added !== null }) : err({ kind: 'taken', id })
       }),
 
     read: (number: number, input: { before?: number; limit?: number }) =>

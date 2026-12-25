@@ -16,6 +16,7 @@ import { bodyJsonSchema } from './body-schema.ts'
 import { deployLockVerb } from './deploy-lock.ts'
 import { landVerb } from './land.ts'
 import { markDoctorVerb } from './mark-doctor.ts'
+import { isThreadVerb, threadVerb } from './thread.ts'
 import { doorTokenVerb } from './door.ts'
 import { EXIT, FactoryError, type Notice, noticeLine, usage } from './exit.ts'
 import { correctFlags, positionalAsFlag } from './corrections.ts'
@@ -382,10 +383,11 @@ function releaseOf(execPath: string): string | undefined {
 }
 
 /**
- * Whose index the help prints, from the environment alone, so it works with the server down: a session the factory started
- * (FACTORY_SESSION) is an agent, else FACTORY_CALLER when it names a class of the policy table, else the owner.
+ * Whose index the help prints, from the environment alone, so it works with the server down: the agent of a product's
+ * chat (FACTORY_THREAD) is `thread`, another session the factory started (FACTORY_SESSION) is an agent, else FACTORY_CALLER when it names a class of the policy table, else the owner.
  */
 function callerOf(env: Io['env']): CallerClass {
+  if (env.FACTORY_THREAD) return 'thread'
   if (env.FACTORY_SESSION) return 'agent'
   return CALLER_CLASSES.find((name) => name === env.FACTORY_CALLER) ?? 'owner'
 }
@@ -442,7 +444,9 @@ function help(operations: readonly Operation[], env: Io['env'], all: boolean): s
   const named = callerOf(env)
   const index = { docs: VERB_DOCS, callers: VERB_CALLERS }
   const caller = listedVerbs({ ...index, caller: named }).length ? named : 'owner'
-  return !all && caller === 'agent' ? agentHelp(verbIndex({ ...index, caller })) : nounHelp(operations, caller, all)
+  return !all && (caller === 'agent' || caller === 'thread')
+    ? agentHelp(verbIndex({ ...index, caller }))
+    : nounHelp(operations, caller, all)
 }
 
 function formatOf(value: string | undefined): Format {
@@ -654,6 +658,10 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'schema' && argv[1] === '--index') {
       if (argv.length > 2) throw usage(`usage: ${BIN} schema --index`)
       io.out(schemaIndex(operations))
+      return EXIT.ok
+    }
+    if (argv[0] === 'thread' && isThreadVerb(argv[1])) {
+      await threadVerb(argv[1], argv.slice(2), operations, io)
       return EXIT.ok
     }
     if (argv[0] === 'plan' && argv[1] === 'merge') return planMergeVerb(argv.slice(2), io)

@@ -9,7 +9,10 @@ import type { MemberName } from '../kernel/events.ts'
  * characters and all are different (`settings.ts`). A member of a team (`MEMBER_NAMES`) has a token derived, not stored:
  * the hex of HMAC-SHA256 keyed by `FACTORY_TOKEN` over `member:<name>` (`kernel/member-token.ts`); it resolves to the
  * caller `member`, and `memberOf` names which one. A token derived for a name that is no member is no caller. A token is
- * compared in constant time. The hook socket is not here: its mode (0600) is its credential.
+ * compared in constant time. The agent behind a product's conversation is the caller `thread`: its token is derived the same
+ * way (`kernel/thread-token.ts`) from the number of a chat, and `threadOf` gives the number. It is on every
+ * `GET` row a member is on bar `GET /v1/packet/:member`, with a member's view, and on the take and say of its
+ * chat; those two refuse it another chat (403). The hook socket is not here: its mode (0600) is its credential.
  *
  * The caller `console` is the Console listener itself (`console.ts`): its token is made at each start of the server, held in
  * memory only, never configured or logged. It is on every `GET` row under `/v1`, on the writes the listener forwards and on
@@ -34,6 +37,8 @@ import type { MemberName } from '../kernel/events.ts'
  * - team record: `POST /v1/team/log|refer|take|decline|note|pause` are collab rows and `/v1/team/resume` is owner and orchestrator.
  *   A pause (`team pause`) makes `auth.ts` refuse the paused member's token, or every member's for `all`, with 403 `paused` on every
  *   route; the owner's and the orchestrator's tokens are never refused.
+ * - thread: `POST /v1/threads/:thread/take|say`, the agent's receipt and its own words; the owner and the orchestrator
+ *   are on them like on every row, and what they say there is stored as the agent's.
  * - public: `GET /health`, the only route without a token.
  * - read: `GET /v1/*`, for owner, agent and read, except `GET /v1/errands` and `GET /v1/errands/:id` (a lead reads Errands; the read token does not: their words are the owner's) and a lead's own session read
  *   (`GET /v1/issues/:id/lead`), the marks (`GET /v1/marks[/:id[/crops/:which]]`, the owner's words on a running page and its screenshots, a work repo's too) and the chats (`GET /v1/threads[/:thread]`; `POST /v1/threads` and its `POST .../messages` are owner and orchestrator), which are placed before it. A GET outside `/v1` is the owner's.
@@ -68,6 +73,7 @@ export const CALLERS = [
   'signal',
   'read',
   'member',
+  'thread',
   'console',
 ] as const
 export type Caller = (typeof CALLERS)[number]
@@ -100,16 +106,22 @@ const DOOR: readonly Caller[] = ['owner', 'orchestrator', 'machine']
 const FILE: readonly Caller[] = ['owner', 'orchestrator', 'hermes', 'agent', 'signal', 'member']
 
 const CHANGE_WRITERS: readonly Caller[] = ['owner', 'orchestrator', 'agent', 'member']
+/** A chat, held by its agent */
+const THREAD: readonly Caller[] = ['owner', 'orchestrator', 'thread']
 
 /** A row the Console listener's own token passes beyond the `/v1` reads: each write named so is one it forwards (`console.ts`). */
 const byConsole = (callers: readonly Caller[]): readonly Caller[] => [...callers, 'console']
 
-/** Every `GET` row under `/v1` names `console`: the listener forwards each of them. A write names it by `byConsole`. */
-const rule = (method: Method, route: string, callers: Rule['callers']): Rule => ({
-  method,
-  route,
-  callers: method === 'GET' && route.startsWith('/v1/') && callers !== 'public' ? [...callers, 'console'] : callers,
-})
+/**
+ * Every `GET` row under `/v1` names `console`: the listener forwards each of them. A write names it by `byConsole`. Every
+ * `GET` row that names `member`, the members' own packet aside, names `thread`: the agent reads what a member reads.
+ */
+const rule = (method: Method, route: string, callers: Rule['callers']): Rule => {
+  if (method !== 'GET' || callers === 'public') return { method, route, callers }
+  const reads: readonly Caller[] =
+    callers.includes('member') && route !== '/v1/packet/:member' ? [...callers, 'thread'] : callers
+  return { method, route, callers: route.startsWith('/v1/') ? [...reads, 'console'] : reads }
+}
 
 export const POLICY: readonly Rule[] = [
   // -- public ----------------------------------------------------------------------------------------------------------
@@ -250,6 +262,9 @@ export const POLICY: readonly Rule[] = [
   // a chat and a message in one; what reaches the API is stored as `host`, never as the owner's word
   rule('POST', '/v1/threads', OWNER_AND_DELEGATE),
   rule('POST', '/v1/threads/:thread/messages', OWNER_AND_DELEGATE),
+  // the agent's receipt and what it says on its own: its handlers refuse another chat
+  rule('POST', '/v1/threads/:thread/take', THREAD),
+  rule('POST', '/v1/threads/:thread/say', THREAD),
 
   // -- owner only: everything else that exists today -----------------------------------------------------------------
   rule('POST', '/issues/:id/reopen', OWNER),

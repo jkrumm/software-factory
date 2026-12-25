@@ -109,3 +109,64 @@ export const ThreadView = z
   .object({ ...chatShape, messages: z.array(ThreadMessageView), more: z.boolean() })
   .meta({ id: 'ThreadView' })
 export type ThreadView = z.infer<typeof ThreadView>
+
+/** The most characters of messages one take hands out, whole messages only. */
+export const THREAD_TAKE_MAX = 90_000
+
+/** A message as taken: `again` says an earlier take handed it out. */
+export const ThreadTakenView = ThreadMessageView.extend({ again: z.boolean() }).meta({ id: 'ThreadTakenView' })
+export type ThreadTakenView = z.infer<typeof ThreadTakenView>
+
+/** What one take hands out, oldest first; `left` numbers the unanswered messages that did not fit. */
+export const ThreadTakeView = z
+  .object({ thread: z.number().int(), messages: z.array(ThreadTakenView), left: z.array(z.number().int()) })
+  .meta({ id: 'ThreadTakeView' })
+export type ThreadTakeView = z.infer<typeof ThreadTakeView>
+
+/** The kinds the agent says on its own. An answer is its closing text, never a say. */
+export const THREAD_SAY_KINDS = ['question', 'news'] as const
+
+export const ThreadSayBody = z
+  .strictObject({
+    kind: z.enum(THREAD_SAY_KINDS),
+    /** at most ${THREAD_TEXT_MAX} characters */
+    text: z.string().min(1),
+    /** the message it is about; a question closes it */
+    to: z.number().int().min(1).optional(),
+  })
+  .meta({ id: 'ThreadSayBody' })
+
+/** The said message; `stored` is false when the same say was there already. */
+export const ThreadSaidView = z
+  .object({ message: ThreadMessageView, stored: z.boolean() })
+  .meta({ id: 'ThreadSaidView' })
+export type ThreadSaidView = z.infer<typeof ThreadSaidView>
+
+const AUTHOR_WORDS: Readonly<Record<ThreadAuthor, string>> = {
+  owner: 'the owner, from his device',
+  host: 'sent on the host, not his word',
+  factory: 'the factory',
+  probe: 'a probe, not his word',
+  thread: 'the agent',
+}
+
+/**
+ * A take as the agent reads it: each message between two lines with its number, time and author. `tag` is new for each
+ * take and stands in every such line, so a message that writes a line of its own cannot pose as another author's.
+ */
+export function threadTakeText(take: ThreadTakeView, tag: string): string {
+  if (take.messages.length === 0 && take.left.length === 0) return 'nothing open'
+  const blocks = take.messages.map((m) => {
+    const head = [
+      `message ${m.n}`,
+      `${m.storedAt.slice(0, 16).replace('T', ' ')} UTC`,
+      AUTHOR_WORDS[m.author],
+      ...(m.again ? ['handed out before'] : []),
+    ].join(' · ')
+    return `--- [${tag}] ${head} ---\n${m.text}\n--- [${tag}] end of message ${m.n} ---`
+  })
+  const rest = take.left.length
+    ? [`not printed, answer these first and take again: messages ${take.left.join(', ')}`]
+    : []
+  return [...blocks, ...rest].join('\n')
+}
