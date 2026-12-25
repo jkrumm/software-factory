@@ -1387,10 +1387,13 @@ export function listArtifacts(
     format?: Format
     title?: string
     retired?: boolean
+    before?: ArtifactId
     limit: number
   },
 ): Promise<CheckpointResult<ListedArtifact[]>> {
   return deps.uow.run(async ({ checkpoints }) => {
+    // an unknown cursor would read as the end of the list
+    if (filter.before && !(await checkpoints.artifact(filter.before))) return err(notFound('artifact', filter.before))
     const artifacts = await checkpoints.artifacts(filter)
     const ids = artifacts.map((artifact) => artifact.id)
     const links = await checkpoints.artifactLinks(ids)

@@ -70,7 +70,10 @@ createRoot(root).render(
         // an artifact's text can be a megabyte and an Issue's detail carries its whole timeline, notes and signal text: both stay out of the snapshot, and so does the since read (a restored count would be of an older visit)
         dehydrateOptions: {
           shouldDehydrateQuery: (query) =>
-            defaultShouldDehydrateQuery(query) && !SNAPSHOT_EXCLUDED.has(String(query.queryKey[0])),
+            defaultShouldDehydrateQuery(query) &&
+            !SNAPSHOT_EXCLUDED.has(String(query.queryKey[0])) &&
+            // every older artifact would not fit localStorage beside the rest
+            query.queryKey[1] !== 'older',
         },
       }}
       // the snapshot is a first paint, not an answer: restoring refetches everything, and hydrate keeps the newer dataUpdatedAt, so an answer already fetched is never replaced by it

@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState } from '@/components/page'
 import { ageWords } from '@/lib/age'
 import { markCollectionRead } from '@/lib/api'
-import { type CollectionEntry, type Hidden, HIDDEN_WORDS } from '@/lib/artifacts'
+import { type CollectionEntry, type Hidden, HIDDEN_WORDS, type Older } from '@/lib/artifacts'
 import { ARTIFACT_KIND_LABEL } from '@/lib/needs'
 import { queryClient } from '@/queries/client'
 
@@ -25,12 +25,15 @@ export function CollectionPane({
   hidden,
   now,
   glance,
+  older = 'done',
 }: {
   entry: CollectionEntry | undefined
   loading: boolean
   hidden: ReadonlyMap<string, Hidden>
   now: number
   glance?: boolean
+  /** whether the older artifacts, which may hold its pages, have arrived */
+  older?: Older
 }) {
   const id = entry?.collection.id
   // the changes as they stood when the pane opened: the mark below clears them from the list
@@ -105,8 +108,16 @@ export function CollectionPane({
         <RowList
           title="Pages"
           lines={2}
+          {...(ordered.length === 0 && older === 'loading' ? { phase: 'loading' as const } : {})}
           {...(ordered.length === 0
-            ? { empty: { cause: 'No page yet. Add pages with `factory artifact collection-edit`.' } }
+            ? {
+                empty: {
+                  cause:
+                    older === 'failed'
+                      ? 'The older pages did not load. Reload the page.'
+                      : 'No page yet. Add pages with `factory artifact collection-edit`.',
+                },
+              }
             : {})}
           bodyRows={Math.max(1, ordered.length)}
           items={ordered.map((row): RowListItem => {

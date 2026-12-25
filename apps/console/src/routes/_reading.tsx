@@ -134,6 +134,9 @@ function Reading() {
   const table = (
     <div data-reading-list="" className="flex flex-col gap-3">
       {note ? <Status tone="warn">{note}</Status> : null}
+      {data.older === 'failed' ? (
+        <Status tone="warn">The older entries did not load, so this list is short. Reload the page.</Status>
+      ) : null}
       {failure ? (
         <Status tone="bad" role="alert">
           {failure}

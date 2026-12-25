@@ -92,6 +92,13 @@ describe('affected', () => {
     expect(hits({ kind: 'artifact', ref: null })).toEqual(expect.arrayContaining(['artifactA', 'artifactB']))
   })
 
+  test('the older artifact pages are read again for an artifact change only', () => {
+    const older = ['artifact-list', 'older', 'artifact_1']
+    expect(affected({ kind: 'artifact', ref: 'artifact_2' })(older)).toBe(true)
+    expect(affected({ kind: 'issue', ref: 'issue_1' })(older)).toBe(false)
+    expect(affected({ kind: 'issue', ref: 'issue_1' })(['artifact-list'])).toBe(true)
+  })
+
   test('an Errand alters the Errands and needs', () => {
     const names = hits({ kind: 'errand', ref: null, detail: { errand: 'e1' } })
     expect(names).toEqual(expect.arrayContaining(['errands', 'needs']))

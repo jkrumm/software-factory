@@ -3,6 +3,37 @@ import { type ArtifactList, type CollectionList, isLeadEvidence, type ReadIssueC
 type Artifact = ArtifactList['artifacts'][number]
 export type Collection = CollectionList['collections'][number]
 
+/** The most the API answers at once (`GET /v1/artifacts`). */
+export const ARTIFACT_PAGE = 500
+
+/** The cursor of the page after this one; null when this page is the last. */
+export const cursorAfter = (page: readonly Artifact[]): string | null =>
+  page.length < ARTIFACT_PAGE ? null : (page.at(-1)?.id ?? null)
+
+/** Every artifact after `cursor`, page by page. */
+export async function artifactsAfter(
+  cursor: string,
+  read: (before: string) => Promise<readonly Artifact[]>,
+): Promise<Artifact[]> {
+  const all: Artifact[] = []
+  let before: string | null = cursor
+  while (before !== null) {
+    const page = await read(before)
+    all.push(...page)
+    before = cursorAfter(page)
+  }
+  return all
+}
+
+/** The newest page and the older ones as one list, each artifact once (the two are read at different times). */
+export function withOlder(newest: readonly Artifact[], older: readonly Artifact[]): Artifact[] {
+  const held = new Set(newest.map((artifact) => artifact.id))
+  return [...newest, ...older.filter((artifact) => !held.has(artifact.id))]
+}
+
+/** Whether the artifacts behind the newest page are all here: `failed` is a list that may be short, never a short list. */
+export type Older = 'loading' | 'failed' | 'done'
+
 /** The kinds the index filters by, in the order of the sidebar; the order of the API's own list. */
 export const ARTIFACT_KINDS = ['report', 'spec', 'concept', 'decision'] as const satisfies readonly Artifact['kind'][]
 
