@@ -7,6 +7,8 @@ paths:
   - "apps/server/src/domains/leads/brief.ts"
   - "apps/server/test/leads/domain.test.ts"
   - "apps/server/test/leads/start.test.ts"
+issue: 11274
+outcome: done
 facts:
   why: |-
     The brief asks for the fast gate twice. An attempt runs it 2.8 times here, 3.3 in free-planning-poker, 3.8 in argo and 3.8 in basalt-ui on average, p90 6 to 8 (7 days). 1,078 green runs were neither the first nor the last of their attempt: 230 minutes a day, 87 of them on the mini, as an upper bound. They come between review rounds, for which the brief names no check. It also tells leads of a repo that pushes that CI runs on the pull request head.
