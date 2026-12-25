@@ -5,6 +5,7 @@ seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance
 facts:
   why: |-
     GET /v1/throughput is cancelled by the 10 s statement limit: 74 times in 7 days, and 6 of 68 calls on 24 December after the shared run landed (#1940). Two parts of one statement are slow (EXPLAIN ANALYZE, 2026-12-24): counting all test results over 168 h takes 5.0 s, and the denominator of the flake rate over 24 h 4.6 s with 240 MB written to disk. No screen, plain output or loop reads the flake rate, and the weekly retro drops the tests part whole.
+    By record: every statement timeout (57014) that reached a caller in 14 days is this route, 100 answers of 503 from 16 to 24 December, 60 of them to the owner; it still happens on ffec3d1.
   what: |-
     apps/server/src/read/throughput.ts:350-482 and 773-775, apps/server/src/read/throughput-account.ts:119-176, apps/server/src/read/retro.ts:272-295, apps/server/test/read-models/throughput-tests.test.ts, docs/project.md:324, one new migration.
   change: |-
