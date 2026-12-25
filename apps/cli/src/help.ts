@@ -10,7 +10,11 @@ import { boundWords, type BodyField, extensionOf, type Operation, type QueryBoun
 const BIN = 'factory'
 
 export function usageOf(op: Operation): string {
-  return [...op.command, ...[...op.pathParams, ...op.args].map((name) => `<${name}>`)].join(' ')
+  return [
+    ...op.command,
+    ...op.pathParams.map((name) => `<${name}>`),
+    ...op.args.map((name) => (op.queryParams.includes(name) ? `[${name}]` : `<${name}>`)),
+  ].join(' ')
 }
 
 const docOf = (command: string) => VERB_DOCS.find((doc) => doc.command === command)
@@ -49,7 +53,7 @@ const flagHelp = (op: Operation, field: BodyField): string => {
 /** The flags the contract gives a verb, one line each; the flags every verb has are added by each help. */
 function ownFlags(op: Operation): string[] {
   return [
-    ...op.queryParams.map((name) => {
+    ...op.queryParams.filter((name) => !op.args.includes(name)).map((name) => {
       const bare = op.queryFlags.find((flag) => flag.name === name)
       if (op.issueParams?.includes(name)) return `--${name} <issue-id>  issue_<n> or a bare <n>`
       const bound = op.queryBounds?.find((b) => b.name === name)

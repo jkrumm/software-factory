@@ -303,7 +303,9 @@ export function operationsOf(document: unknown): Generated[] {
         problems.push(`${where}: x-cli must be { args?: string[], hidden?: boolean }`)
       const args = extension.success ? (extension.data.args ?? []) : []
       for (const name of args) {
-        if (!bodyFields.some((field) => field.name === name)) {
+        // a query parameter as a positional is optional, so it is the last one
+        const optional = queryParams.includes(name) && args.at(-1) === name
+        if (!optional && !bodyFields.some((field) => field.name === name)) {
           problems.push(`${where}: x-cli arg "${name}" is not a property of the body`)
         }
         if (args.indexOf(name) !== args.lastIndexOf(name))

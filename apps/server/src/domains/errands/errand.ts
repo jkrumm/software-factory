@@ -29,6 +29,8 @@ export interface ErrandInput {
 /** An Errand as a lead raises it: also what it tried before it asked for a person's hands. */
 export interface ErrandRaised extends ErrandInput {
   tried: string
+  /** the standing "do it yourself" word the lead raises under, having tried (`--under`); null or absent with none */
+  under?: string | null
   /** a shell command that exits 0 while the Errand is still needed, for what a machine can observe; null when there is none */
   check: string | null
   /** a shell command that exits 0 when the step is done (`--done-when`); run before the Errand is raised; null when there is none */
@@ -104,6 +106,7 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
     thing: thing.thing,
     join,
     tried,
+    under: typeof body.under === 'string' && body.under.trim() !== '' ? body.under.trim() : null,
     check,
     doneWhen,
     command,

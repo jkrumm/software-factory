@@ -3,6 +3,7 @@ import { servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { readFolderRows } from '../../read/plan-rows.ts'
+import { postgresPermissionStore } from './permission-store.ts'
 import {
   ARTIFACT_KINDS,
   DISPOSITIONS,
@@ -434,6 +435,8 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
   }
 
   return {
+    permissions: postgresPermissionStore(tx),
+
     async insertDecision(d) {
       const rows: unknown[] = await tx`
         INSERT INTO factory.decisions

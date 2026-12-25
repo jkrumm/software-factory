@@ -321,6 +321,18 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory errand join errand_0199 errand_0201',
     index: ['owner', 'orchestrator'],
   },
+  'permission list': {
+    task: 'read',
+    line: 'what he answered from now on',
+    example: 'factory permission list software-factory',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
+  'permission withdraw': {
+    task: 'steer',
+    line: 'take a standing word back',
+    example: 'factory permission withdraw permission_01a2',
+    index: ['owner', 'orchestrator'],
+  },
   'errand turn-back': {
     task: 'steer',
     line: 'turn an Errand back, not done, with a note to the lead',

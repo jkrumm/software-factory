@@ -1,5 +1,5 @@
 import { placeFiled } from './document-plans.ts'
-import type { Filer } from '@software-factory/contract'
+import { DECISION_CLASSES, type DecisionClass, type Filer } from '@software-factory/contract'
 import {
   type Anchor,
   anchorOf,
@@ -19,6 +19,23 @@ import {
   waitsForReview,
   commentsByOf,
 } from '../domains/checkpoints/artifact.ts'
+import {
+  notFitting,
+  OFFER_SAY,
+  type Permission,
+  type PermissionId,
+  type PermissionStore,
+  refuseUnder,
+  saidOn,
+  underSource,
+} from '../domains/checkpoints/permission.ts'
+import {
+  mattersOf,
+  refuseStanding,
+  refuseUnderWord,
+  takesStandingWord,
+  UNDER_NEEDS_TRIED,
+} from '../domains/errands/standing.ts'
 import {
   type DecisionForm,
   type DecisionId,
@@ -310,6 +327,8 @@ export interface Raised {
   result: 'applied' | 'replayed' | 'amended'
   decision: DecisionRecord
   issue: IssueMove
+  /** with `--under none`: the standing words the Decision says do not cover it */
+  say?: string
 }
 
 /** An ask in none of the owner's classes: nothing is stored and nothing waits; `say` is what the lead does instead. */
@@ -319,7 +338,20 @@ export interface Yours {
   say: string
 }
 
-export type Asked = Raised | Yours
+/** An ask of a class he answered "from now on": nothing is stored; the lead asks again with `--under`. */
+export interface Offered {
+  decision: null
+  permissions: { id: string; words: string; question: string; given: string }[]
+  say: string
+}
+
+export type Asked = Raised | Yours | Offered
+
+/** `--under` as the ask's body carries it: a standing word's id, `none`, or null when it was not given. */
+const underOf = (form: unknown): string | null => {
+  const under = typeof form === 'object' && form !== null ? (form as { under?: unknown }).under : null
+  return typeof under === 'string' && under.trim() !== '' ? under.trim() : null
+}
 
 /** The answer to an ask that is the lead's. It writes nothing, so a Decision the attempt still waits on is named: it stays. */
 function answerYours(
@@ -372,12 +404,25 @@ export async function askDecision(
   if (!linked.ok) return linked
   const noChoice = refuseNoOpDefault(form)
   if (noChoice) return err({ kind: 'invalid', detail: noChoice })
-  const blob = await deps.blobs.put(renderDecisionForm(form))
+  const under = underOf(input.form)
+  const decisionClass = form.class as DecisionClass
+  // his standing words of this project and class, read first: an ask that says none fits is rendered with them
+  const seen = await deps.uow.run(async ({ work, checkpoints }) => {
+    const issue = await issueOf(work, input.issueId)
+    if (!issue) return err({ kind: 'unknown_issue' as const, issueId: input.issueId })
+    const { name } = await checkpoints.permissions.projectOf(issue.repo)
+    return ok({ project: name, words: await checkpoints.permissions.openAnswers(name, decisionClass) })
+  })
+  if (!seen.ok) return seen
+  const unfit = under === 'none' && seen.value.words.length > 0 ? notFitting(seen.value.words) : null
+  const rendered = renderDecisionForm(form)
+  const blob = await deps.blobs.put(unfit === null ? rendered : `${rendered}\n\n${unfit}`)
   if (!blob.ok) return blob
+  const said = unfit === null ? {} : { say: unfit }
   // The same ask again is the same Decision. A `call` names the call: the same one again is, whatever its words.
   const hash = digest(input.call ? `call:${input.call}` : form.question)
 
-  return deps.uow.run(async ({ work, checkpoints }) => {
+  return deps.uow.run<Asked, CheckpointError>(async ({ work, checkpoints }) => {
     const askKey = key('ask', input.issueId, input.attempt, hash)
     const existing = await checkpoints.decisionByKey(askKey)
     const issue = await issueOf(work, input.issueId)
@@ -385,6 +430,11 @@ export async function askDecision(
 
     const open = await openAskOf(checkpoints, issue, input.attempt)
     if (open) {
+      if (under !== null && under !== 'none')
+        return err({
+          kind: 'invalid',
+          detail: `your Decision ${open.id} is open and holds the Issue: --under settles a new ask only. Take its default or wait for him. Nothing was raised.`,
+        })
       if (formDigest(open.form) === formDigest(form))
         return ok<Raised>({ result: 'replayed', decision: open, issue: moveOf(issue) })
       const at = deps.clock.now()
@@ -407,9 +457,31 @@ export async function askDecision(
       await checkpoints.cancelPages(open.id, at)
       const amended = await checkpoints.decision(open.id)
       if (!amended) throw new Error(`decision ${open.id} vanished inside its own transaction`)
-      return ok<Raised>({ result: 'amended', decision: amended, issue: moveOf(issue) })
+      return ok<Raised>({ result: 'amended', decision: amended, issue: moveOf(issue), ...said })
     }
     if (existing) return ok<Raised>({ result: 'replayed', decision: existing, issue: moveOf(issue) })
+
+    let word: Permission | null = null
+    if (under !== null && under !== 'none') {
+      word = await checkpoints.permissions.get(under)
+      const refused = refuseUnder(under, word, { project: seen.value.project, class: decisionClass })
+      if (refused) return err({ kind: 'invalid', detail: refused })
+      if (issue.state === 'closed' || issue.attempt !== input.attempt)
+        return err({ kind: 'invalid', detail: `${input.issueId} has no open attempt ${input.attempt}. Nothing was raised.` })
+    } else if (under === null) {
+      const words = await checkpoints.permissions.openAnswers(seen.value.project, decisionClass)
+      if (words.length > 0)
+        return ok<Offered>({
+          decision: null,
+          permissions: words.map((w) => ({
+            id: w.id,
+            words: w.words,
+            question: w.question,
+            given: w.givenAt.toISOString(),
+          })),
+          say: OFFER_SAY,
+        })
+    }
 
     const id = deps.ids.next('decision')
     // A Decision raised while the Issue waits for a review is about the artifact under review.
@@ -420,15 +492,18 @@ export async function askDecision(
       payload: { attempt: input.attempt, decision: { id, summary: form.question.slice(0, 200) } },
       actor: 'lead',
     }
-    const recorded = applied(
-      await recordIn(work, deps, {
-        issueId: input.issueId,
-        key: key('asked', input.issueId, input.attempt, hash),
-        event,
-      }),
-      'asked',
-    )
-    if (!recorded.ok) return recorded
+    // under his word the Issue never waits: no `asked` event
+    const recorded = word
+      ? null
+      : applied(
+          await recordIn(work, deps, {
+            issueId: input.issueId,
+            key: key('asked', input.issueId, input.attempt, hash),
+            event,
+          }),
+          'asked',
+        )
+    if (recorded && !recorded.ok) return recorded
     const at = deps.clock.now()
     const stored = await checkpoints.insertDecision({
       id,
@@ -463,12 +538,21 @@ export async function askDecision(
       note: null,
       createdAt: at,
     })
+    // the store's own answer, not `answerIn`, which withdraws what no Issue waits for
+    if (word)
+      await checkpoints.answerDecision(id, {
+        text: form.recommendation,
+        by: 'permission',
+        source: underSource(word),
+        at,
+      })
     const decision = await checkpoints.decision(id)
     if (!decision) throw new Error(`decision ${id} vanished inside its own transaction`)
     return ok<Raised>({
       result: 'applied',
       decision,
-      issue: moveOf(recorded.value.issue, recorded.value.effects),
+      issue: recorded ? moveOf(recorded.value.issue, recorded.value.effects) : moveOf(issue),
+      ...said,
     })
   })
 }
@@ -557,6 +641,42 @@ export interface Answered {
   decision: DecisionRecord
   /** null when the Decision was withdrawn: the Issue no longer waited for it */
   issue: IssueMove | null
+  /** the standing word the answer stored (`--from-now-on`) */
+  permission?: PermissionId
+  /** why none was stored */
+  notice?: string
+}
+
+/** `--from-now-on`: his answer and note, word for word, for this project and class. */
+async function giveAnswerWord(
+  { checkpoints }: CheckpointStores,
+  deps: CheckpointDeps,
+  decision: DecisionRecord,
+  given: { text: string; note: string | null; by: string },
+): Promise<Pick<Answered, 'permission' | 'notice'>> {
+  const project = await checkpoints.permissions.projectOf(decision.repo)
+  if (project.work)
+    return {
+      notice: `work project ${project.name} takes no standing word: --from-now-on is refused there, the answer alone was taken`,
+    }
+  const decisionClass = DECISION_CLASSES.find((name) => name === decision.form.class)
+  if (!decisionClass)
+    return { notice: `${decision.id} has no class that still reaches you: the answer alone was taken` }
+  const id = deps.ids.next('permission')
+  await checkpoints.permissions.insert({
+    id,
+    kind: 'answer',
+    project: project.name,
+    class: decisionClass,
+    need: null,
+    matter: null,
+    question: decision.form.question,
+    words: given.note === null ? given.text : `${given.text}\n${given.note}`,
+    sourceId: decision.id,
+    givenAt: deps.clock.now(),
+    filer: given.by,
+  })
+  return { permission: id }
 }
 
 /**
@@ -565,7 +685,7 @@ export interface Answered {
  */
 export function answerDecision(
   deps: CheckpointDeps,
-  input: { decisionId: DecisionId; answer: unknown; note?: string; form?: string; by?: OwnerActor },
+  input: { decisionId: DecisionId; answer: unknown; note?: string; form?: string; by?: OwnerActor; fromNowOn?: boolean },
 ): Promise<CheckpointResult<Answered>> {
   const text = typeof input.answer === 'string' ? input.answer.trim() : ''
   const note = input.note?.trim() || null
@@ -584,7 +704,14 @@ export function answerDecision(
     if (!outcome.ok) return outcome
     if (outcome.value.status === 'withdrawn') return ok<Answered>({ decision: outcome.value.decision, issue: null })
     const { recorded } = outcome.value
-    return ok<Answered>({ decision: outcome.value.decision, issue: moveOf(recorded.issue, recorded.effects) })
+    const word = input.fromNowOn
+      ? await giveAnswerWord(stores, deps, outcome.value.decision, { text, note, by })
+      : {}
+    return ok<Answered>({
+      decision: outcome.value.decision,
+      issue: moveOf(recorded.issue, recorded.effects),
+      ...word,
+    })
   })
 }
 
@@ -1496,6 +1623,7 @@ async function mayReturn(
 
 async function declinedRefusal(
   errands: Pick<ErrandStore, 'declinedMatch' | 'errand' | 'joinsOf'>,
+  permissions: Pick<PermissionStore, 'gaveWord'>,
   matchKey: string | null,
   now: Date,
   thing: string | null,
@@ -1504,6 +1632,8 @@ async function declinedRefusal(
   if (matchKey === null) return null
   const declined = await errands.declinedMatch(matchKey, new Date(now.getTime() - DECLINE_HOLD_MS), thing)
   if (declined === null) return null
+  // that turn-back gave a standing word: it answers while it stands, and ended or taken back nothing holds the next ask
+  if (declined.id && (await permissions.gaveWord(declined.id))) return null
   const named = returner && declined.id && (await mayReturn(errands, declined.id, returner))
   return refuseDeclined({ ...declined, id: named ? declined.id : undefined }, now)
 }
@@ -1943,12 +2073,24 @@ async function raiseChecked(
       })
     }
 
+    // his standing "do it yourself" for this need and matter, before the hold of one turn-back: one answer, not two
+    const under = input.stall ? null : (read.under ?? null)
+    const words =
+      input.stall || !takesStandingWord(need)
+        ? []
+        : await checkpoints.permissions.openHands(need, mattersOf({ thing, about, matchKey }), issue.repo)
+    const standing = standingRefusal(words, under, read.tried)
+    if (standing) return refusal('standing_word', standing)
+    const word = words.find((candidate) => candidate.id === under)
+
     // the owner turned this need back not long ago: his note is the answer, nothing is raised
-    const asking: Returner = { kind: 'lead', issueId: input.issueId }
-    const held = await declinedRefusal(errands, matchKey, deps.clock.now(), thing, asking)
-    if (held) return refusal('declined', held)
-    const answer = await answeredRefusal(errands, matchKey, deps.clock.now(), issue.repo, null, thing, asking)
-    if (answer) return refusal('recently_done', answer)
+    if (!word) {
+      const asking: Returner = { kind: 'lead', issueId: input.issueId }
+      const held = await declinedRefusal(errands, checkpoints.permissions, matchKey, deps.clock.now(), thing, asking)
+      if (held) return refusal('declined', held)
+      const answer = await answeredRefusal(errands, matchKey, deps.clock.now(), issue.repo, null, thing, asking)
+      if (answer) return refusal('recently_done', answer)
+    }
     if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
 
     const id = deps.ids.next('errand')
@@ -1976,7 +2118,8 @@ async function raiseChecked(
       raisedAt: at,
       doneAt: null,
       doneNote: null,
-      reachedOwnerAt: null,
+      // under his word, with the try shown, it reaches him: no screen stands between
+      reachedOwnerAt: word ? at : null,
       screenTries: 0,
       screenRetryAt: null,
       screenBy: null,
@@ -2011,7 +2154,7 @@ async function raiseChecked(
       about,
       thing,
       card: read.card,
-      ...attemptOf(asked, actor, at),
+      ...(word ? underWord(word, `lead of ${input.issueId}`, at, read.tried) : attemptOf(asked, actor, at)),
     })
     if (!stored) return err({ kind: 'version_conflict', issueId: input.issueId, expected: issue.version })
     const errand = await errands.errand(id)
@@ -2349,6 +2492,8 @@ function closeErrand(
     confirmedBy?: string | undefined
     /** the lead's Issue */
     issue?: IssueId | undefined
+    /** a turn-back that holds from now on */
+    self?: boolean | undefined
   },
 ): Promise<CheckpointResult<ErrandWritten>> {
   const { outcome } = input
@@ -2436,9 +2581,15 @@ function closeErrand(
       outcome === 'answered' ? { kind: 'not_needed', by, answered: true } : { kind: outcome, by },
     )
     await checkpoints.cancelPages(errand.id, at)
+    let notice: string | null = null
+    if (outcome === 'turned_back' && input.self)
+      notice = await giveHandsWord({ checkpoints }, deps, errand, { note: note ?? '', by })
+    // he did it himself: his hands were needed, and the word of this matter ends
+    if (outcome === 'done' && (by === 'owner' || by === 'owner:hermes'))
+      await endHandsWords({ checkpoints }, errand, { at, by })
     const done = await errands.errand(errand.id)
     if (!done) throw new Error(`errand ${errand.id} vanished inside its own transaction`)
-    return ok<ErrandWritten>({ result: 'applied', errand: done, issue: move })
+    return ok<ErrandWritten>({ result: 'applied', errand: done, issue: move, ...(notice ? { notice } : {}) })
   })
 }
 
@@ -2448,10 +2599,87 @@ function closeErrand(
  */
 export function turnBackErrand(
   deps: CheckpointDeps,
-  input: { errandId: ErrandId; note: string; by: CollabActor },
+  input: { errandId: ErrandId; note: string; by: CollabActor; self?: boolean },
 ): Promise<CheckpointResult<ErrandWritten>> {
-  return closeErrand(deps, { errandId: input.errandId, note: input.note, outcome: 'turned_back', by: input.by })
+  // "from now on" is his alone: a member's turn-back holds for its one Errand
+  if (input.self && isMemberActor(input.by))
+    return Promise.resolve(
+      err({ kind: 'invalid', detail: `--self is the owner's: ${input.by} turns back this one Errand, without it` }),
+    )
+  return closeErrand(deps, {
+    errandId: input.errandId,
+    note: input.note,
+    outcome: 'turned_back',
+    by: input.by,
+    self: input.self,
+  })
 }
+
+/** "Do it yourself", from now on: stored for the Errand's need and matter, or the reason why none is. */
+async function giveHandsWord(
+  { checkpoints }: Pick<CheckpointStores, 'checkpoints'>,
+  deps: CheckpointDeps,
+  errand: ErrandRecord,
+  given: { note: string; by: string },
+): Promise<string> {
+  const once = 'turned back this once, no standing word stored'
+  const need = errand.need ?? needOf(errand)
+  if (!takesStandingWord(need)) return `need ${need} takes no standing word: ${once}`
+  const repo = await checkpoints.permissions.errandRepo(errand.id)
+  if (repo === null) return `it names no project: ${once}`
+  const project = await checkpoints.permissions.projectOf(repo)
+  if (project.work) return `work project ${project.name} takes no standing word: ${once}`
+  const [matter] = mattersOf(errand)
+  if (matter === undefined) return `it names no matter: ${once}`
+  const id = deps.ids.next('permission')
+  await checkpoints.permissions.insert({
+    id,
+    kind: 'hands',
+    project: project.name,
+    class: null,
+    need,
+    matter,
+    question: errand.summary,
+    words: given.note,
+    sourceId: errand.id,
+    givenAt: deps.clock.now(),
+    filer: given.by,
+  })
+  return `stands from now on as ${id} (${matter}): \`factory permission withdraw ${id}\` takes it back`
+}
+
+async function endHandsWords(
+  { checkpoints }: Pick<CheckpointStores, 'checkpoints'>,
+  errand: ErrandRecord,
+  close: { at: Date; by: string },
+): Promise<void> {
+  const need = errand.need ?? needOf(errand)
+  if (!takesStandingWord(need)) return
+  const repo = await checkpoints.permissions.errandRepo(errand.id)
+  const words = await checkpoints.permissions.openHands(need, mattersOf(errand), repo)
+  for (const word of words) await checkpoints.permissions.withdraw(word.id, close.at, close.by)
+}
+
+/** Why a raise or request is answered with a standing word of his, or refused under one; null lets it through. */
+function standingRefusal(
+  words: readonly Permission[],
+  under: string | null,
+  tried: string | undefined,
+): string | null {
+  const [first] = words
+  if (under === null)
+    return first ? refuseStanding({ id: first.id, on: saidOn(first.givenAt), words: first.words }) : null
+  if (!words.some((word) => word.id === under)) return refuseUnderWord(under)
+  return tried ? null : UNDER_NEEDS_TRIED
+}
+
+/** An Errand raised under his word, after a try, reaches him: its exchange begins with what he said and what was tried. */
+const underWord = (word: Permission, who: string, at: Date, tried: string): Pick<ErrandRecord, 'exchange'> => ({
+  exchange: [
+    { who: word.filer, at: word.givenAt.toISOString(), words: word.words },
+    { who, at: at.toISOString(), words: `I tried: ${scrub(tried)}` },
+  ],
+})
 
 export interface ErrandRequested {
   /** `joined`: an open Errand is the same need (command, check or ask); this request is that Errand, and nobody is paged again */
@@ -2619,11 +2847,19 @@ function requestedErrand(
       await joinLead(folded.id)
       return answer('joined', folded)
     }
-    const asking: Returner | null = request.key === null ? null : { kind: 'asker', key: request.key }
-    const held = await declinedRefusal(errands, matchKey, at, request.thing, asking)
-    if (held) return refusal('declined', held)
-    const answeredAlready = await answeredRefusal(errands, matchKey, at, asker, request.key, request.thing, asking)
-    if (answeredAlready) return refusal('recently_done', answeredAlready)
+    const words = takesStandingWord(need)
+      ? await checkpoints.permissions.openHands(need, mattersOf({ thing: request.thing, about, matchKey }), asker)
+      : []
+    const standing = standingRefusal(words, request.under ?? null, request.tried)
+    if (standing) return refusal('standing_word', standing)
+    const word = words.find((candidate) => candidate.id === request.under)
+    if (!word) {
+      const asking: Returner | null = request.key === null ? null : { kind: 'asker', key: request.key }
+      const held = await declinedRefusal(errands, checkpoints.permissions, matchKey, at, request.thing, asking)
+      if (held) return refusal('declined', held)
+      const answeredAlready = await answeredRefusal(errands, matchKey, at, asker, request.key, request.thing, asking)
+      if (answeredAlready) return refusal('recently_done', answeredAlready)
+    }
     if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
     const id = deps.ids.next('errand')
     // asked again after the first was closed: a new Errand, under a key of its own
@@ -2651,7 +2887,7 @@ function requestedErrand(
       doneAt: null,
       doneNote: null,
       // a request from a source the screen reads waits for it (`checkpoints-errands.ts`); the rest reach the owner at once
-      reachedOwnerAt: SCREENED_SOURCES.includes(request.source) ? null : at,
+      reachedOwnerAt: word || !SCREENED_SOURCES.includes(request.source) ? at : null,
       screenTries: 0,
       screenRetryAt: null,
       screenBy: null,
@@ -2686,7 +2922,7 @@ function requestedErrand(
       about,
       thing: request.thing,
       card: request.card,
-      ...attemptOf(request, request.source, at),
+      ...(word ? underWord(word, request.source, at, request.tried ?? '') : attemptOf(request, request.source, at)),
     })
     if (!stored) return err({ kind: 'invalid', detail: `the request ${errandKey} is stored already` })
     await joinLead(id)

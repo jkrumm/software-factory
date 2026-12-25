@@ -28,6 +28,9 @@ import {
   ISSUE_ID_META,
   PageList,
   PassReply,
+  PermissionList,
+  PermissionReply,
+  type PermissionView,
   ReviseBody,
   SubmitBody,
   VerdictBody,
@@ -41,6 +44,7 @@ import { PICTURE_NAME, pictureTypeOfName } from '../kernel/picture.ts'
 import { ARTIFACT_KINDS, type ArtifactId, commentsAnswer, FORMATS } from '../domains/checkpoints/artifact.ts'
 import type { ChangedSinceSeen } from '../domains/checkpoints/seen.ts'
 import { defaultAt } from '../domains/checkpoints/decision.ts'
+import type { Permission } from '../domains/checkpoints/permission.ts'
 import { cardNotice, missingOf } from '../kernel/errand-card.ts'
 import {
   type AnnotationRecord,
@@ -78,6 +82,22 @@ const judgeOf = (d: DecisionRecord): DecisionView['judge'] => {
   const step = d.steps.find((candidate) => candidate.step === 'judge')
   return step ? { outcome: step.outcome, detail: step.detail, at: step.at ? iso(step.at) : null } : null
 }
+
+const permissionView = (p: Permission): PermissionView => ({
+  id: p.id,
+  kind: p.kind,
+  project: p.project,
+  class: p.class,
+  need: p.need,
+  matter: p.matter,
+  question: p.question,
+  words: p.words,
+  sourceId: p.sourceId,
+  givenAt: iso(p.givenAt),
+  filer: p.filer,
+  withdrawnAt: p.withdrawnAt ? iso(p.withdrawnAt) : null,
+  withdrawnFiler: p.withdrawnFiler,
+})
 
 export const decisionView = (d: DecisionRecord): DecisionView => ({
   id: d.id,
@@ -337,7 +357,7 @@ export const checkpointRoutes = (
           AskReply.parse(
             asked.decision === null
               ? asked
-              : { result: asked.result, decision: decisionView(asked.decision), issue: asked.issue },
+              : { result: asked.result, decision: decisionView(asked.decision), issue: asked.issue, say: asked.say },
           ),
         )
       },
@@ -403,11 +423,17 @@ export const checkpointRoutes = (
           answer: body.answer,
           ...(body.note ? { note: body.note } : {}),
           ...(body.form ? { form: body.form } : {}),
+          ...(body.fromNowOn ? { fromNowOn: true } : {}),
           by: ownerActorOf(request),
         })
         if (!result.ok) return failed(result.error)
         return Response.json(
-          DecisionReply.parse({ decision: decisionView(result.value.decision), issue: result.value.issue }),
+          DecisionReply.parse({
+            decision: decisionView(result.value.decision),
+            issue: result.value.issue,
+            permission: result.value.permission,
+            notice: result.value.notice,
+          }),
         )
       },
       {
@@ -440,6 +466,42 @@ export const checkpointRoutes = (
           operationId: 'decision.take-default',
           summary:
             'the lead answers its own open Decision with the default it named, once it built on it: that Decision no longer holds the Issue (it works again unless a review or another Decision still holds it), so ship is taken',
+        },
+      },
+    )
+    // -- Standing words ----------------------------------------------------------------------------------------------
+    .get(
+      '/permissions',
+      async ({ query }) => {
+        const result = await uses.permissions(query.project)
+        if (!result.ok) return failed(result.error)
+        return Response.json(PermissionList.parse({ permissions: result.value.map(permissionView) }))
+      },
+      {
+        query: z.object({ project: z.string().max(200).optional() }),
+        response: RESPONSES(PermissionList, 422, 503),
+        detail: {
+          operationId: 'permission.list',
+          summary: 'the standing words: what he answered from now on, the taken back ones too',
+          'x-cli': { args: ['project'] },
+        },
+      },
+    )
+    .post(
+      '/permissions/:id/withdraw',
+      async ({ params, request }) => {
+        const id = idOf('permission', params.id)
+        if (!id) return unknownId('Standing word', params.id)
+        const result = await uses.withdrawPermission({ id, by: ownerActorOf(request) })
+        if (!result.ok) return failed(result.error)
+        return Response.json(PermissionReply.parse({ permission: permissionView(result.value) }))
+      },
+      {
+        params: Id,
+        response: RESPONSES(PermissionReply, 404, 503),
+        detail: {
+          operationId: 'permission.withdraw',
+          summary: 'take a standing word back: the next ask reaches him again, and what was done stays',
         },
       },
     )
@@ -955,13 +1017,19 @@ export const checkpointRoutes = (
       async ({ params, body, request }) => {
         const id = idOf('errand', params.id)
         if (!id) return unknownId('Errand', params.id)
-        const result = await uses.turnBackErrand({ errandId: id, note: body.note, by: collabActorOf(request) })
+        const result = await uses.turnBackErrand({
+          errandId: id,
+          note: body.note,
+          by: collabActorOf(request),
+          ...(body.self ? { self: true } : {}),
+        })
         if (!result.ok) return failed(result.error)
         return Response.json(
           ErrandReply.parse({
             result: result.value.result,
             errand: errandView(result.value.errand),
             issue: result.value.issue,
+            ...(result.value.notice ? { notice: result.value.notice } : {}),
           }),
         )
       },

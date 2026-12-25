@@ -120,7 +120,7 @@ const NoAnswerInput = z.object({
 })
 
 const STEPS = ['policy', 'judge', 'default', 'owner'] as const
-const ANSWERERS = [...STEPS, 'orchestrator', 'owner:hermes'] as const
+const ANSWERERS = [...STEPS, 'orchestrator', 'owner:hermes', 'permission'] as const
 const ARTIFACT_KINDS = ['concept', 'spec', 'decision', 'report'] as const
 
 /** How an artifact's content is written: Markdown, an HTML page, or a view (a JSON spec of bound figures: `view-spec.ts`). */
@@ -213,21 +213,41 @@ export const AskBody = z
     artifact: z.string().optional(),
     /** a JSON object `{consequence, default, waitMinutes}` */
     noAnswer: NoAnswerInput.optional(),
+    /**
+     * after an ask answered with his standing words: the id of the one that covers your case (the Decision is settled with your
+     * recommendation, at once), or `none`
+     */
+    under: z.string().max(64).optional(),
     /** makes a repeated call one event, as on `ship` and `defer` */
     call: z.string().trim().min(1).max(128).optional(),
   })
   .meta({ id: 'AskBody' })
 
 export const AskRaised = z
-  .object({ result: z.enum(['applied', 'replayed', 'amended']), decision: DecisionView, issue: IssueMove })
+  .object({
+    result: z.enum(['applied', 'replayed', 'amended']),
+    decision: DecisionView,
+    issue: IssueMove,
+    /** with `under: none`: the standing words the Decision says do not cover it */
+    say: z.string().optional(),
+  })
   .meta({ id: 'AskRaised' })
+
+/** An ask of a class he answered "from now on": nothing was stored. Ask again with `--under`. */
+export const AskOffered = z
+  .object({
+    decision: z.null(),
+    permissions: z.array(z.object({ id: z.string(), words: z.string(), question: z.string(), given: iso })),
+    say: z.string(),
+  })
+  .meta({ id: 'AskOffered' })
 
 /** An ask that is not the owner's: nothing was stored and nothing waits. `say` is what the lead does instead. */
 export const AskYours = z
   .object({ decision: z.null(), yours: z.literal(true), say: z.string() })
   .meta({ id: 'AskYours' })
 
-export const AskReply = z.union([AskRaised, AskYours]).meta({ id: 'AskReply' })
+export const AskReply = z.union([AskRaised, AskYours, AskOffered]).meta({ id: 'AskReply' })
 
 /** Which field of an ask is too long (or too many), with the count it has and the most it may have: the `params` of an `AskLimits` issue. */
 export interface AskLimitFault {
@@ -309,13 +329,48 @@ export const AnswerBody = z
     note: z.string().max(4000).optional(),
     /** the digest of the form the answer was written for (a page's button): refused when the Decision was amended since */
     form: z.string().max(64).optional(),
+    /** the answer holds for this project and class from now on (a standing word); a work project takes none */
+    fromNowOn: z.boolean().optional(),
   })
   .meta({ id: 'AnswerBody' })
 
 /** `issue` is null when the Decision was withdrawn: the Issue no longer waited for it. */
 export const DecisionReply = z
-  .object({ decision: DecisionView, issue: IssueMove.nullable() })
+  .object({
+    decision: DecisionView,
+    issue: IssueMove.nullable(),
+    /** the standing word the answer stored (`fromNowOn`) */
+    permission: z.string().optional(),
+    /** why none was stored */
+    notice: z.string().optional(),
+  })
   .meta({ id: 'DecisionReply' })
+
+// -- Standing words ---------------------------------------------------------------------------------------------------
+
+export const PermissionView = z
+  .object({
+    id: z.string(),
+    kind: z.enum(['answer', 'hands']),
+    project: z.string(),
+    class: z.string().nullable(),
+    need: z.string().nullable(),
+    matter: z.string().nullable(),
+    question: z.string(),
+    words: z.string(),
+    /** the Decision or Errand he answered */
+    sourceId: z.string(),
+    givenAt: iso,
+    filer: z.string(),
+    withdrawnAt: iso.nullable(),
+    withdrawnFiler: z.string().nullable(),
+  })
+  .meta({ id: 'PermissionView' })
+export type PermissionView = z.infer<typeof PermissionView>
+
+export const PermissionList = z.object({ permissions: z.array(PermissionView) }).meta({ id: 'PermissionList' })
+
+export const PermissionReply = z.object({ permission: PermissionView }).meta({ id: 'PermissionReply' })
 
 /** `decision take-default`: the lead answers its own open Decision with the default it named, once it built on it. */
 export const TakeDefaultBody = z.object({ attempt: z.number().int().min(1) }).meta({ id: 'TakeDefaultBody' })
@@ -764,6 +819,8 @@ export const ErrandBody = z
      */
     join: z.string().max(64).optional(),
     ...CardInput,
+    /** after a raise answered with his standing "do it yourself": its id, with what you tried in `tried` */
+    under: z.string().max(64).optional(),
     /** makes a repeated call one event, as on `ship` and `defer` */
     call: z.string().trim().min(1).max(128).optional(),
   })
@@ -809,7 +866,11 @@ export const ErrandJoinBody = z.object({ into: z.string().trim().min(1).max(100)
 
 /** The owner's or the orchestrator's "turned back": the Errand is not done, and the lead hears the note. */
 export const ErrandTurnBackBody = z
-  .object({ note: z.string().trim().min(1).max(2000) })
+  .object({
+    note: z.string().trim().min(1).max(2000),
+    /** "do it yourself", from now on: the next ask of the same need and matter is answered with this note */
+    self: z.boolean().optional(),
+  })
   .meta({ id: 'ErrandTurnBackBody' })
 
 /**
@@ -890,6 +951,8 @@ export const ErrandRequestBody = z
      * request then joins that Issue, which may close it as not_needed (`errand done`), as it closes an Errand it raised.
      */
     issue: z.string().min(1).max(64).optional().meta(ISSUE_ID_META),
+    /** after a request answered with his standing "do it yourself": its id, with what you tried in `tried` */
+    under: z.string().max(64).optional(),
     ...CardInput,
   })
   .meta({ id: 'ErrandRequestBody' })
