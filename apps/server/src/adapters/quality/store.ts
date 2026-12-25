@@ -124,6 +124,13 @@ export function postgresQualityStore(tx: SQL): QualityStore {
 
     undisposedMarks: (issueId) => unansweredMarks(tx, issueId),
 
+    async onlyUpkeepFindings(issueId) {
+      const [row] = await tx`
+        SELECT bool_and(loop = 'basalt' OR (loop = 'hygiene' AND key = 'deps')) AS only
+        FROM factory.loop_findings WHERE issue_id = ${issueId}`
+      return row?.only === true
+    },
+
     async recordShip(ship, evidence) {
       const rows = await tx`
         INSERT INTO factory.quality_ships (id, issue_id, attempt, event_key, at, result, detail, reported)

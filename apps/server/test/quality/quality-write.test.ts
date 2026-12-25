@@ -1,4 +1,4 @@
-import { CloseBody, ShipBody, UNMEASURED_NOTICE } from '@software-factory/contract'
+import { CloseBody, SEEN_BY, ShipBody, UNMEASURED_NOTICE } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, rm, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -239,15 +239,18 @@ const record = async (issueId: IssueId, name: string, event: AnyIssueEvent) =>
   value(await recordIssueEvent({ uow, clock, ids }, { issueId, key: key(name, issueId), event }))
 
 /** An Issue whose attempt 1 has a lead working. */
-async function working(extra: { checkpoint?: 'spec' | 'gate' } = {}): Promise<IssueId> {
+async function working(
+  extra: { checkpoint?: 'spec' | 'gate'; title?: string; source?: string } = {},
+): Promise<IssueId> {
   const filed = ev(
     'filed',
     {
       repo: '/repo/example',
-      title: 'the probe fails',
+      title: extra.title ?? 'the probe fails',
       kind: 'bug',
       origin: 'you',
       ...(extra.checkpoint ? { checkpoint: extra.checkpoint } : {}),
+      ...(extra.source ? { filer: { source: extra.source } } : {}),
     },
     'factory',
   )
@@ -2089,6 +2092,91 @@ describe('reopen', () => {
       result: 'refused',
       event: { detail: expect.stringContaining('it is not closed: nothing to reopen') },
     })
+  })
+})
+
+describe('who can see the change a ship carries', () => {
+  const shipSeen = (issueId: IssueId, seenBy?: string, call = 'call-1') =>
+    shipIssue(deps(), {
+      issueId,
+      attempt: 1,
+      call,
+      commits: [SHA],
+      acceptance: { statements: [] },
+      ...(seenBy === undefined ? {} : { seenBy }),
+    })
+  const stored = async (issueId: IssueId) => (await shippedPayloads(issueId))[0]?.payload
+
+  test('each word is stored as the lead said it', async () => {
+    for (const word of SEEN_BY) {
+      const issueId = await working()
+      expect(value(await shipSeen(issueId, word, `call-${issueId}`)).seenByLeftOut).toBeUndefined()
+      expect(await stored(issueId)).toEqual({ attempt: 1, seenBy: word })
+    }
+  })
+
+  test('a missing word stays empty, and an unknown one is left out with a notice', async () => {
+    const missing = await working()
+    value(await shipSeen(missing))
+    expect(await stored(missing)).toEqual({ attempt: 1 })
+    const unknown = await working()
+    const answer = value(await shipSeen(unknown, 'everyone'))
+    expect(answer).toMatchObject({ result: 'applied', seenByLeftOut: expect.stringContaining('"everyone" is none of') })
+    expect(await stored(unknown)).toEqual({ attempt: 1 })
+  })
+
+  test.each([
+    ['a library bump', 'basalt', 'k'],
+    ['a dependency update', 'hygiene', 'deps'],
+  ])('%s is nobody by the code, and the lead’s word wins', async (_name, loop, findingKey) => {
+    const found = async () => {
+      const issueId = await working()
+      await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at)
+        VALUES (${issueId}, ${loop}, 'example', 'c', ${findingKey}, ${clock.now()})`
+      return issueId
+    }
+    const silent = await found()
+    value(await shipSeen(silent))
+    expect(await stored(silent)).toEqual({ attempt: 1, seenBy: 'nobody', seenByFrom: 'code' })
+    const said = await found()
+    value(await shipSeen(said, 'others'))
+    expect(await stored(said)).toEqual({ attempt: 1, seenBy: 'others' })
+  })
+
+  test('a bump a library’s own release filed is nobody by the code', async () => {
+    const issueId = await working({ title: 'bump basalt-ui to 3.4.0', source: 'agent:basalt-ui' })
+    value(await shipSeen(issueId))
+    expect(await stored(issueId)).toEqual({ attempt: 1, seenBy: 'nobody', seenByFrom: 'code' })
+  })
+
+  test('a ship that deploys nothing is nobody by the code, unless it has an address to look at', async () => {
+    const before = commitAnswer
+    commitAnswer = ok(landed({ paths: ['docs/a.md'] }))
+    const inert = await working()
+    value(await shipSeen(inert))
+    expect(await stored(inert)).toEqual({ attempt: 1, seenBy: 'nobody', seenByFrom: 'code' })
+    const looked = await working()
+    const look = 'https://example.com/page'
+    value(
+      await shipIssue(deps(), {
+        issueId: looked,
+        attempt: 1,
+        call: 'c',
+        commits: [SHA],
+        acceptance: { statements: [] },
+        look,
+      }),
+    )
+    expect(await stored(looked)).toEqual({ attempt: 1, look })
+    commitAnswer = before
+  })
+
+  test('a repeat with another word keeps the first', async () => {
+    const issueId = await working()
+    value(await shipSeen(issueId, 'agents'))
+    expect(value(await shipSeen(issueId, 'agents')).shownKept).toBeUndefined()
+    expect(value(await shipSeen(issueId, 'him'))).toMatchObject({ result: 'replayed', shownKept: true })
+    expect(await stored(issueId)).toEqual({ attempt: 1, seenBy: 'agents' })
   })
 })
 

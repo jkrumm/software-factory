@@ -10,6 +10,7 @@ import {
   MAX_DEFER_GATES,
   Measured,
   SEAT_WHY_MAX,
+  SEEN_BY,
   TIERS,
 } from '@software-factory/contract'
 import * as z from 'zod'
@@ -271,6 +272,10 @@ export const PAYLOADS = {
     look: z.string().max(2000).optional(),
     live: z.string().min(1).max(500).optional(),
     tried: z.enum(['live', 'tested']).optional(),
+    /** who can see the change, the widest that applies; absent: not said */
+    seenBy: z.enum(SEEN_BY).optional(),
+    /** set where the code knew it and the lead said nothing */
+    seenByFrom: z.literal('code').optional(),
     /** the stored name of the lead's picture, `<sha256>.<type>` under the data directory's `ships/` */
     picture: z.string().max(100).optional(),
   }),

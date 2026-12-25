@@ -1312,7 +1312,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.ship-split',
           summary:
-            "what shipped over the last days (1 to 31, default 7), per project and per UTC day: planned (an Issue a plan row filed or adopted) and upkeep by class (filed by the owner, alerts, outside, each finder loop, leads' follow-ups, other); a shipped Issue is closed done or healed and counts once. Work repos are never on it",
+            "what shipped over the last days (1 to 31, default 7), per project and per UTC day: planned (an Issue a plan row filed or adopted) and upkeep by class (filed by the owner, alerts, outside, each finder loop, leads' follow-ups, other); a shipped Issue is closed done or healed and counts once; per calendar week also by who can see the change (others, him, library, agents, nobody, not said) and how many of those words the factory set itself. Work repos are never on it",
         },
       },
     )

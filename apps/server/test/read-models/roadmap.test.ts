@@ -150,6 +150,7 @@ function splitOf(ships: Record<string, { planned: number; upkeep: number }>): Sh
         planned: ship.planned + 1,
         upkeep: { ...emptyUpkeep(), other: ship.upkeep + 1 },
         days: [partial, ...days],
+        weeks: [],
       }
     }),
   }

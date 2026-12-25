@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { Filer } from './filer.ts'
 import { LeadSeat } from './roles.ts'
+import { SEEN_BY } from './seen-by.ts'
 import { ISSUE_STATES } from './vocab.ts'
 import { Standing, WorkCounts } from './work-words.ts'
 
@@ -323,6 +324,10 @@ export const ReadShipLine = z
     decided: z.array(z.string()),
     /** the Idea lines the accepted ship stored, as given; empty: it stored none (or it was refused) */
     idea: z.array(z.string()),
+    /** who can see the change (`SEEN_BY`); absent: not said */
+    seenBy: z.enum(SEEN_BY).optional(),
+    /** `code`: the factory knew it and the lead said nothing */
+    seenByFrom: z.literal('code').optional(),
     watch: ReadWatchLine.nullable(),
     checks: z.array(ReadCheckLine),
   })

@@ -1,4 +1,14 @@
-import { EFFORTS, type Effort, type Measurement, TIERS, type Tier, UNMEASURED_NOTICE } from '@software-factory/contract'
+import {
+  EFFORTS,
+  type Effort,
+  type Measurement,
+  SEEN_BY,
+  type SeenBy,
+  TIERS,
+  type Tier,
+  UNMEASURED_NOTICE,
+} from '@software-factory/contract'
+import { releaseBumpOf } from '../domains/basalt/bumps.ts'
 import type { Repos } from '../domains/leads/ports.ts'
 import { repoNameOf } from '../domains/planning/sync.ts'
 import { type CiOutcome, judgeShip, type ReviewOutcome, type ShipVerdict } from '../domains/quality/gate.ts'
@@ -91,6 +101,8 @@ export interface ShipInput {
   live?: string
   /** whether the lead tried it in use or only tested it */
   tried?: 'live' | 'tested'
+  /** who can see the change, as the lead wrote it: a word outside `SEEN_BY` is left out */
+  seenBy?: string
   /** the picture file in base64; a bad one is left out, never refuses the ship */
   picture?: string
 }
@@ -112,6 +124,28 @@ export interface ShipAnswer {
   shownKept?: boolean
   /** why the picture the call carried is not on the ship */
   pictureLeftOut?: string
+  /** why the `seenBy` the call carried is not on the ship */
+  seenByLeftOut?: string
+}
+
+const seenWord = (word: string | undefined): SeenBy | undefined => SEEN_BY.find((one) => one === word)
+
+/** The answer's notice for a `seenBy` that is none of the words. */
+const unknownSeen = (word: string | undefined): { seenByLeftOut?: string } =>
+  word === undefined || seenWord(word)
+    ? {}
+    : { seenByLeftOut: `${JSON.stringify(word.slice(0, 60))} is none of ${SEEN_BY.join(', ')}` }
+
+type Seen = { seenBy: SeenBy; seenByFrom?: 'code' } | undefined
+
+/**
+ * Who sees the change: the lead's word, else `nobody` where the code is certain of it (only library bumps or dependency
+ * updates, or commits no deploy carries and no address to look at), else nothing.
+ */
+function seenOfShip(input: Pick<ShipInput, 'seenBy' | 'look'>, known: { upkeep: boolean; deploys: boolean }): Seen {
+  const said = seenWord(input.seenBy)
+  if (said) return { seenBy: said }
+  return known.upkeep || (!known.deploys && !input.look) ? { seenBy: 'nobody', seenByFrom: 'code' } : undefined
 }
 
 /** What an owner gate's ship is refused with until its lead has submitted a Spec. */
@@ -138,8 +172,12 @@ export function marksOwed(owed: readonly UndisposedMark[], verb: 'ship' | 'close
   return `${verb} refused: ${owed.length} mark(s) of the owner on this Issue have no answer: ${list.join(', ')}; answer each with \`factory mark reply <id> --disposition applied|deferred|declined --note <what is true now>\``
 }
 
+/** The signal source a `filed` event says filed the Issue; null where it names none. */
+const filedSource = (payload: unknown): string | null =>
+  (payload as { filer?: { source?: string } } | undefined)?.filer?.source ?? null
+
 /** `picture`: the name the picture is stored under, where one is. */
-const shipped = (input: Omit<ShipInput, 'picture'>, picture?: string): AnyIssueEvent => ({
+const shipped = (input: Omit<ShipInput, 'picture' | 'seenBy'>, seen?: Seen, picture?: string): AnyIssueEvent => ({
   kind: 'shipped',
   payload: {
     attempt: input.attempt,
@@ -149,18 +187,29 @@ const shipped = (input: Omit<ShipInput, 'picture'>, picture?: string): AnyIssueE
     ...(input.look ? { look: input.look } : {}),
     ...(input.live ? { live: input.live } : {}),
     ...(input.tried ? { tried: input.tried } : {}),
+    ...seen,
     ...(picture ? { picture } : {}),
   },
   actor: 'lead',
 })
 
-/** Whether a repeat states a look, live, tried or picture the stored `shipped` event does not hold. */
-function statesOtherShown(payload: unknown, input: Pick<ShipInput, 'look' | 'live' | 'tried' | 'picture'>): boolean {
-  const stored = (payload ?? {}) as { look?: unknown; live?: unknown; tried?: unknown; picture?: unknown }
+/** Whether a repeat states a look, live, tried, seenBy or picture the stored `shipped` event does not hold. */
+function statesOtherShown(
+  payload: unknown,
+  input: Pick<ShipInput, 'look' | 'live' | 'tried' | 'seenBy' | 'picture'>,
+): boolean {
+  const stored = (payload ?? {}) as {
+    look?: unknown
+    live?: unknown
+    tried?: unknown
+    seenBy?: unknown
+    picture?: unknown
+  }
   const picture = input.picture === undefined ? null : readPicture(input.picture)
+  const stated = { ...input, seenBy: seenWord(input.seenBy) }
   return (
-    (['look', 'live', 'tried'] as const).some(
-      (field) => input[field] !== undefined && input[field] !== stored[field],
+    (['look', 'live', 'tried', 'seenBy'] as const).some(
+      (field) => stated[field] !== undefined && stated[field] !== stored[field],
     ) ||
     (picture?.ok === true && picture.value.name !== stored.picture)
   )
@@ -556,6 +605,10 @@ export async function shipIssue(
       afterCiRegression: regressedOnCi(view.watches),
       afterAlert: afterAlertRegression(history, view.watches, view.ships),
       filedAt: history[0]?.at ?? null,
+      upkeep:
+        (await quality.onlyUpkeepFindings(input.issueId)) ||
+        // a library's own release files its bump with no loop finding: its title and filing source say what it is
+        releaseBumpOf(issue.title, filedSource(history[0]?.payload)) !== null,
     })
   })
   if (!loaded.ok) return loaded
@@ -570,6 +623,7 @@ export async function shipIssue(
     afterCiRegression,
     afterAlert,
     filedAt,
+    upkeep,
   } = loaded.value
 
   if (accepted) {
@@ -599,6 +653,7 @@ export async function shipIssue(
         issue: recorded.value.issue,
         evidence,
         ...(shownKept ? { shownKept } : {}),
+        ...unknownSeen(input.seenBy),
         ...(acceptanceKept ? { acceptanceKept } : {}),
         ...(decidedKept ? { decidedKept } : {}),
         ...(resultOf(recorded.value) === 'refused'
@@ -617,7 +672,8 @@ export async function shipIssue(
         : await judge(deps, issue, input, { afterCiRegression, afterAlert, filedAt })
   // a file write, so before the transaction; one the ship then never names is the clean-up's
   const picture = verdict.accepted && input.picture !== undefined ? await storePicture(deps, input.picture) : null
-  const event = shipped(input, picture?.name)
+  const seen = verdict.accepted ? seenOfShip(input, { upkeep, deploys: verdict.commits.deploys }) : undefined
+  const event = shipped(input, seen, picture?.name)
   return deps.uow.run<ShipAnswer, IssueWriteError>(async ({ work, quality, planning }) => {
     const at = deps.clock.now()
     const ship = {
@@ -662,6 +718,7 @@ export async function shipIssue(
       evidence,
       ...notice,
       ...(picture?.leftOut ? { pictureLeftOut: picture.leftOut } : {}),
+      ...unknownSeen(input.seenBy),
     })
   })
 }

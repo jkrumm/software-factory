@@ -247,7 +247,9 @@ Your plan row measures. State each figure with your verdict on the \`factory iss
 /** Its own section, not a standing order: the orders are at their word limit. */
 const SHOWN_AT_SHIP = `## A change he can see
 
-A change the owner can see ships with the one frame you looked at (\`--picture <file>\`), its address (\`--look <url>\`), and \`--tried live\` (with \`--live "<where it runs>"\`) or \`--tried tested\`.`
+A change the owner can see ships with the one frame you looked at (\`--picture <file>\`), its address (\`--look <url>\`), and \`--tried live\` (with \`--live "<where it runs>"\`) or \`--tried tested\`.
+
+Add \`--seen-by\`, the widest that fits: \`others\`, \`him\` (owner only), \`library\` (its users), \`agents\`, \`nobody\`.`
 
 /**
  * The lead's first prompt: the standing orders and the verbs, which are the same in every brief, then what is this

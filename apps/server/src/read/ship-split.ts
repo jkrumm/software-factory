@@ -1,9 +1,13 @@
 import {
+  emptySeen,
   emptyUpkeep,
   FINDER_LOOPS,
+  SEEN_BY,
+  type SeenBy,
   type FinderLoop,
   type ShipSplitDay,
   type ShipSplitModel,
+  type ShipSplitWeek,
   type UpkeepClass,
 } from '@software-factory/contract'
 import { servedFolderRows } from '@software-factory/contract/plan-folder'
@@ -146,6 +150,31 @@ async function readShippedSince(sql: SQL, from: Date): Promise<Shipped[]> {
 
 const utcDay = (at: Date): string => at.toISOString().slice(0, 10)
 
+/** The Monday of the UTC week `day` (YYYY-MM-DD) is in. */
+function monday(day: string): string {
+  const at = new Date(day)
+  return utcDay(new Date(at.getTime() - ((at.getUTCDay() + 6) % 7) * DAY_MS))
+}
+
+const SeenRow = z.object({ issue_id: z.string(), seen: z.string().nullable(), source: z.string().nullable() })
+
+/** What each Issue's last ship says of who sees the change; an Issue with no ship or no known word is left out. */
+async function seenOf(sql: SQL, ids: readonly IssueId[]): Promise<Map<string, { word: SeenBy; byCode: boolean }>> {
+  if (ids.length === 0) return new Map()
+  const rows: unknown[] = await sql`
+    SELECT DISTINCT ON (issue_id) issue_id, payload->>'seenBy' AS seen, payload->>'seenByFrom' AS source
+    FROM factory.issue_events
+    WHERE kind = 'shipped' AND result = 'applied' AND issue_id IN ${sql([...ids])}
+    ORDER BY issue_id, version DESC`
+  return new Map(
+    rows.flatMap((raw) => {
+      const row = SeenRow.parse(raw)
+      const word = SEEN_BY.find((one) => one === row.seen)
+      return word ? [[row.issue_id, { word, byCode: row.source === 'code' }] as const] : []
+    }),
+  )
+}
+
 /** The UTC days from the one of `from` to the one of `to`, oldest first. */
 function daysBetween(from: Date, to: Date): string[] {
   const days: string[] = []
@@ -165,7 +194,14 @@ export async function readShipSplit(
   const closed = await shippedSince(sql, from)
   const ids: IssueId[] = closed.map((issue) => issue.id)
 
-  const classOf = await shipClassOf(sql, ids)
+  const [classOf, seen] = await Promise.all([shipClassOf(sql, ids), seenOf(sql, ids)])
+  const weeksOf = [...new Set(window.map(monday))]
+  const perProjectWeek = new Map(
+    projects.map((p) => [
+      p.name,
+      new Map<string, ShipSplitWeek>(weeksOf.map((week) => [week, { week, seen: emptySeen(), seenByCode: 0 }])),
+    ]),
+  )
 
   const perProject = new Map(
     projects.map((p) => [
@@ -180,6 +216,12 @@ export async function readShipSplit(
     // an Issue stamped after `now` (clock skew) counts to the last day rather than vanish from the sum
     const cell = table.get(utcDay(issue.at)) ?? table.get(window.at(-1) ?? '')
     if (!cell) continue
+    const week = perProjectWeek.get(owner.name)?.get(monday(cell.day))
+    if (week) {
+      const said = seen.get(issue.id)
+      week.seen[said?.word ?? 'notSaid']++
+      if (said?.byCode) week.seenByCode++
+    }
     const shippedClass = classOf(issue.id)
     if (shippedClass.planned) cell.planned++
     else cell.upkeep[shippedClass.upkeep]++
@@ -194,7 +236,13 @@ export async function readShipSplit(
       const upkeep = emptyUpkeep()
       for (const cell of cells)
         for (const [name, count] of Object.entries(cell.upkeep)) upkeep[name as UpkeepClass] += count
-      return { project: p.name, planned: cells.reduce((sum, cell) => sum + cell.planned, 0), upkeep, days: cells }
+      return {
+        project: p.name,
+        planned: cells.reduce((sum, cell) => sum + cell.planned, 0),
+        upkeep,
+        days: cells,
+        weeks: [...(perProjectWeek.get(p.name)?.values() ?? [])],
+      }
     }),
   }
 }

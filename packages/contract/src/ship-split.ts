@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { SEEN_BY } from './seen-by.ts'
 
 /**
  * What shipped, split into planned work and upkeep, per project and UTC day (`readShipSplit` of `apps/server/src/read/ship-split.ts`).
@@ -41,12 +42,36 @@ export const ShipSplitDay = z.strictObject({
 })
 export type ShipSplitDay = z.infer<typeof ShipSplitDay>
 
+/** The shipped Issues by who can see the change, as their last ship says it; `notSaid` where it holds no word. */
+export const SeenCounts = z.strictObject({
+  ...(Object.fromEntries(SEEN_BY.map((word) => [word, z.number().int().min(0)])) as Record<
+    (typeof SEEN_BY)[number],
+    z.ZodNumber
+  >),
+  notSaid: z.number().int().min(0),
+})
+export type SeenCounts = z.infer<typeof SeenCounts>
+
+/** One project's calendar week (Monday, UTC), as far as the window reaches into it. */
+export const ShipSplitWeek = z.strictObject({
+  week: z.string().describe('the Monday of the week, YYYY-MM-DD'),
+  seen: SeenCounts,
+  /** of the words in `seen`, the ones the factory set because the lead said none */
+  seenByCode: z.number().int().min(0),
+})
+export type ShipSplitWeek = z.infer<typeof ShipSplitWeek>
+
+/** A count of zero for every word. */
+export const emptySeen = (): SeenCounts =>
+  Object.fromEntries([...SEEN_BY, 'notSaid'].map((word) => [word, 0])) as SeenCounts
+
 /** One project's window: the sums over `days`, so `planned` plus the sum of `upkeep` is the project's shipped count. */
 export const ShipSplitProject = z.strictObject({
   project: z.string(),
   planned: z.number().int().min(0),
   upkeep: UpkeepCounts,
   days: z.array(ShipSplitDay),
+  weeks: z.array(ShipSplitWeek),
 })
 export type ShipSplitProject = z.infer<typeof ShipSplitProject>
 

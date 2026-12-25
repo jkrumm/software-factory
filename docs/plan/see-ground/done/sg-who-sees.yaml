@@ -1,6 +1,8 @@
 title: "A ship says who can see the change"
 seat: { role: lead, moveUp: true }
 prio: 35
+issue: 11460
+outcome: done
 facts:
   why: |-
     He asked "how much achieved and shipped". A count of ships does not answer it: by a hand count over four weeks, about one change in five can be seen by a person and more than a third by nobody. The ship does not say which.

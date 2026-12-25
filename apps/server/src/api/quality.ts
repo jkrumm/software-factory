@@ -127,6 +127,7 @@ export const qualityRoutes = (writes: QualityWrites) =>
           ...(body.look ? { look: body.look } : {}),
           ...(body.live ? { live: body.live } : {}),
           ...(body.tried ? { tried: body.tried } : {}),
+          ...(body.seenBy !== undefined ? { seenBy: body.seenBy } : {}),
           ...(body.picture !== undefined ? { picture: body.picture } : {}),
         })
         if (!shipped.ok) {
@@ -137,8 +138,18 @@ export const qualityRoutes = (writes: QualityWrites) =>
               ? status(409, out.body)
               : status(503, out.body)
         }
-        const { result, detail, issue, evidence, acceptanceKept, decidedKept, notice, shownKept, pictureLeftOut } =
-          shipped.value
+        const {
+          result,
+          detail,
+          issue,
+          evidence,
+          acceptanceKept,
+          decidedKept,
+          notice,
+          shownKept,
+          pictureLeftOut,
+          seenByLeftOut,
+        } = shipped.value
         if (result === 'refused') return status(409, REFUSED(detail))
         return status(
           200,
@@ -151,6 +162,7 @@ export const qualityRoutes = (writes: QualityWrites) =>
             ...(notice ? { notice } : {}),
             ...(shownKept ? { shownKept } : {}),
             ...(pictureLeftOut ? { pictureLeftOut } : {}),
+            ...(seenByLeftOut ? { seenByLeftOut } : {}),
           }),
         )
       },

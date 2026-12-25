@@ -124,6 +124,29 @@ test('a done folder row that adopts the Issue counts as the same planned row', a
   expect(await read()).toEqual(legacy)
 })
 
+test('each calendar week counts its shipped Issues by who can see the change, the last ship speaking', async () => {
+  const shippedAs = (id: string, version: number, payload: Record<string, unknown>) =>
+    event(id, version, 'shipped', ago(400), payload, 'closed', 'closed')
+  await shippedAs('issue_1', 3, { seenBy: 'others' })
+  await shippedAs('issue_2', 3, { seenBy: 'him' })
+  await shippedAs('issue_3', 3, { seenBy: 'library' })
+  await shippedAs('issue_4', 3, { seenBy: 'agents' })
+  await shippedAs('issue_5', 3, { seenBy: 'others' })
+  await shippedAs('issue_5', 4, { seenBy: 'nobody', seenByFrom: 'code' })
+  await shippedAs('issue_6', 3, {})
+
+  const split = await readShipSplit(db.sql, { now: NOW, days: 7, projects: await loadProjects(db.sql) })
+  const app = split.projects.find((p) => p.project === 'app')
+  // NOW is Sunday 6 December: the window starts on the Sunday before, so it reaches into two weeks
+  expect(app?.weeks.map((w) => w.week)).toEqual(['2026-11-23', '2026-11-30'])
+  expect(app?.weeks[1]).toEqual({
+    week: '2026-11-30',
+    seen: { others: 1, him: 1, library: 1, agents: 1, nobody: 1, notSaid: 4 },
+    seenByCode: 1,
+  })
+  expect(app?.weeks[0]?.seen).toEqual({ others: 0, him: 0, library: 0, agents: 0, nobody: 0, notSaid: 0 })
+})
+
 test('planned plus the upkeep classes is the project index done7d, per project', async () => {
   const projects = await loadProjects(db.sql)
   const split = await readShipSplit(db.sql, { now: NOW, days: 7, projects })
