@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { PLACES_MERGES } from '../../domains/capacity/places.ts'
-import { AwayRecord, drainLapsed } from '@software-factory/contract'
+import { AwayRecord, drainLapsed, isPaused } from '@software-factory/contract'
 import type { AccountReading } from '../../domains/capacity/accounts.ts'
 import { type Away, type AwayLog, awayFromRecord, awayToRecord } from '../../domains/capacity/away.ts'
 import type { Claim } from '../../domains/capacity/claims.ts'
@@ -197,6 +197,7 @@ const QueueStateRow = z.object({
   set_by: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
   reason: z.string().nullable(),
   until: z.date().nullable(),
+  paused: z.boolean(),
 })
 
 const QuietWindowRow = z
@@ -415,7 +416,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async queueStates(now) {
       const rows: unknown[] = await tx`
-        SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states`
+        SELECT project, state, prio, set_at, set_by, reason, until, paused FROM factory.capacity_queue_states`
       const stored = rows.map((raw) => QueueStateRow.parse(raw))
       // a drain past its end holds nothing: it reads as run, with its switch kept for the screens that say it passed
       const parsed = stored
@@ -432,7 +433,14 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
             .filter((r) => r.state !== 'run' || r.set_by !== null)
             .map((r) => [
               r.project,
-              { setAt: r.set_at, setBy: r.set_by, reason: r.reason, until: r.until, lapsed: r.lapsed },
+              {
+                setAt: r.set_at,
+                setBy: r.set_by,
+                reason: r.reason,
+                until: r.until,
+                lapsed: r.lapsed,
+                paused: isPaused(r),
+              },
             ]),
         ),
       }
@@ -462,13 +470,13 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           idle_since = EXCLUDED.idle_since, ended_at = EXCLUDED.ended_at`
     },
 
-    async setQueueState(project, state, { setAt, setBy, reason, until }) {
+    async setQueueState(project, state, { setAt, setBy, reason, until, paused = false }) {
       await tx`
-        INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by, reason, until)
-        VALUES (${project ?? WHOLE_QUEUE}, ${state}, ${setAt}, ${setBy}, ${reason}, ${until})
+        INSERT INTO factory.capacity_queue_states (project, state, set_at, set_by, reason, until, paused)
+        VALUES (${project ?? WHOLE_QUEUE}, ${state}, ${setAt}, ${setBy}, ${reason}, ${until}, ${paused})
         ON CONFLICT (project) DO UPDATE
         SET state = EXCLUDED.state, set_at = EXCLUDED.set_at, set_by = EXCLUDED.set_by, reason = EXCLUDED.reason,
-          until = EXCLUDED.until`
+          until = EXCLUDED.until, paused = EXCLUDED.paused`
     },
 
     async setProjectPrio(project, prio, at) {

@@ -26,6 +26,9 @@ Four blocks with one word each: **Activity**, **Runway**, **Building**, **Done**
 
 The page bar holds the title only: no action and no control. The one control on the page is Activity's window.
 
+A paused product is one neutral line over the blocks (`<Alert>`), in the server's words: since when, by whom, that only
+security fixes start there, and how many Issues wait. No paused product: nothing.
+
 ## Activity
 
 One `ChartCard` with a `CartesianChart` on two axes. The left axis counts Issues: the bars are what shipped per bucket

@@ -291,6 +291,8 @@ export {
   QUEUE_REASON_MAX,
   queueSwitchWords,
   drainLapsed,
+  isPaused,
+  pauseWords,
   RefreshAnswer,
   RemoteGrant,
   FLUSH_ON_EXIT,

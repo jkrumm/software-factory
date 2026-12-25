@@ -348,6 +348,7 @@ function world(
         for (const { key } of r.overBudget) if (!since.has(key)) since.set(key, r.at)
       return since
     },
+    setFindingSecurity: async () => {},
     recordFinding: async (f: { issue: string; class: string; key: string; repo: string; figure: number | null }) => {
       if (!recorded.some((r) => r.issue === f.issue && r.key === f.key)) recorded.push(f)
     },
@@ -355,6 +356,7 @@ function world(
   } as unknown as LoopStore
   const loopReads = {
     classIssues: async () => extra.classes ?? {},
+    pausedRepos: async () => [],
     findingIssues: async () => extra.issues ?? [],
     closedFindings: async () => extra.closedFindings ?? [],
   } as unknown as LoopReads
@@ -1523,6 +1525,18 @@ test('only the probes that read files are read again: a red check or a deps refr
 // ---- one Issue per pass: five findings are five keyed sections, and each key heals by itself -----------------------------------
 
 const FIVE = ['links:a.md', 'links:b.md', 'links:c.md']
+
+test('a finding that names an advisory is filed as an Issue of its own, the rest as another', async () => {
+  const w = world(['a'], new Set(), undefined, {
+    classes: { links: established() },
+    findings: [{ ...finding('deps', 'deps', 1), security: true }, finding('links', 'links:a.md', 1)],
+  })
+  expect((await hygienePass(w.deps)).ok).toBe(true)
+  expect(w.filedTexts).toHaveLength(2)
+  expect(w.filedTexts[0]).toContain(': deps\n')
+  expect(w.filedTexts[0]).not.toContain('links:a.md')
+  expect(w.filedTexts[1]).toContain(': links:a.md\n')
+})
 
 test('a pass with five findings in one repo files one Issue with five keyed sections', async () => {
   const w = world(['a'], new Set(), undefined, {

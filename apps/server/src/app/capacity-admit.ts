@@ -171,6 +171,8 @@ interface Snapshot {
   gates: Map<IssueId, PlanningGate[]>
   /** the Issues filed to fix a project's red doctor: it does not refuse them (a fix that cannot start fixes nothing) */
   doctorFixes: ReadonlySet<IssueId>
+  /** the Issues whose finding names an advisory: a paused project starts these alone */
+  securityFixes: ReadonlySet<IssueId>
   /** the Issues whose plan is paused, shelved or later (`slate.ts`) */
   planHolds: Map<IssueId, PlanHold>
   /** the plan of each open Issue that has one */
@@ -357,6 +359,7 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     owedAccounts: latestAccounts(await stores.capacity.latestAssignments(owedIds)),
     waking: new Set(await stores.capacity.wakingIssues()),
     doctorFixes: new Set(await stores.reads.doctorFixIssues()),
+    securityFixes: new Set(await stores.reads.securityFixIssues()),
     gates: gatesByIssue(await stores.planning.gates()),
     planHolds: planHolds(planOf, planEvents, later),
     planOf,
@@ -571,6 +574,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
     projectPrio: snap.states.prios,
     planRank: snap.planRanks,
     now: snap.now,
+    paused: new Set([...snap.states.switches].flatMap(([name, set]) => (set.paused ? [name] : []))),
   })
   const claims = [...snap.claims]
   const taken = new Set(claims.map((s) => s.issue))
@@ -631,6 +635,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits)
       state: scope.state,
       stateProject: scope.project,
       stateSwitch: snap.states.switches.get(scope.project ?? WHOLE_QUEUE) ?? null,
+      securityFix: snap.securityFixes.has(issue.id),
       doctor: snap.doctorFixes.has(issue.id) ? null : (host.doctors.get(project.name) ?? null),
       ...room,
       holders: buildingClaims(claims, snap.issues)

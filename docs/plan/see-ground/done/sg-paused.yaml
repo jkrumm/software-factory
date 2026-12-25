@@ -1,6 +1,8 @@
 title: "A paused product starts nothing but security fixes, and Pulse says so"
 seat: { role: lead, moveUp: true }
 prio: 40
+issue: 11452
+outcome: done
 facts:
   why: |-
     He paused a product by his word. The switch that held it was a drain with an end; it ended on 25 December, and upkeep starts there again. A drain also holds security updates and lets incidents pass, which is the wrong way round for a paused product.

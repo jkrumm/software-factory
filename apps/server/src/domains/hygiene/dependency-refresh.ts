@@ -232,5 +232,9 @@ export function foldDependencies(input: {
       ...(unjudgedKeys?.length ? { unjudged: unjudgedKeys } : {}),
     }
   })
-  return { findings: [...(filed ? [findingOf(refresh, advisories, input.now)] : []), ...others], runs }
+  const security = advisories.length > 0 ? true : unjudged ? undefined : false
+  const refreshed = filed
+    ? [{ ...findingOf(refresh, advisories, input.now), ...(security === undefined ? {} : { security }) }]
+    : []
+  return { findings: [...refreshed, ...others], runs }
 }

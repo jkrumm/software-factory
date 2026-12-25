@@ -59,7 +59,8 @@ const why = (what: string, error: PortError): string => `${what}: ${error.kind}:
 export async function basaltBumpPass(
   deps: BumpDeps,
   input: {
-    projects: readonly { name: string; repo: string }[]
+    /** `paused`: no bump is filed there; its library still reads for the others */
+    projects: readonly { name: string; repo: string; paused?: boolean }[]
     parts: Pick<DriftParts, 'npm' | 'pins'>
     open: readonly OpenBasaltIssue[]
     /** the words of the consumers' open plan rows */
@@ -73,6 +74,7 @@ export async function basaltBumpPass(
   if (!ledger.ok) return { ...pass, problems: [why('bump ledger', ledger.error)] }
   const day = dayOf(deps.clock.now())
   const repoOf = new Map(input.projects.map((p) => [p.name, p.repo]))
+  const paused = new Set(input.projects.filter((p) => p.paused).map((p) => p.name))
   const releases = new Map<string, Result<ReleaseNotes, PortError>>()
   const ours = new Set(ledger.value.map((i) => i.issue))
   // what waits for the owner is neither amended nor holds the consumer: he may be long, and over something else
@@ -83,7 +85,7 @@ export async function basaltBumpPass(
   for (let behind of bumps) {
     const { project } = behind
     const repo = repoOf.get(project)
-    if (!repo) continue
+    if (!repo || paused.has(project)) continue
     const mine = ledger.value.filter((i) => i.repo === project)
     const asked = new Set(mine.flatMap((i) => i.keys))
     if (behind.steps.every((s) => asked.has(bumpKey(s.library, s.to)))) continue

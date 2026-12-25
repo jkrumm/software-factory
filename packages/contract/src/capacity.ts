@@ -49,7 +49,7 @@ export const QUEUE_REASON_MEANS: Record<StoredQueueKind, string> = {
   plan_shelved: 'its plan is shelved: stranded and out of every count until `plan resume`',
   plan_later: 'its plan is later: `factory plan promote` ends it',
   unknown_project: 'no project describes its repo',
-  drain: 'the queue or its project is draining; an incident passes a project drain',
+  drain: 'the queue or its project is draining; an incident passes a project drain, only a security fix a pause',
   doctor: "the project's `doctor` is red: this host cannot run it yet",
   boot: 'the host has just started and is not yet read',
   load: 'the host load is over its ceiling',
@@ -147,6 +147,8 @@ export const QueueSwitch = z
     reason: z.string().nullable(),
     until: z.string().nullable().default(null),
     lapsed: z.boolean().default(false),
+    /** the owner paused the product: a drain with no end that starts nothing but security fixes, incidents too */
+    paused: z.boolean().default(false),
   })
   .meta({ id: 'QueueSwitch' })
 export type QueueSwitch = z.infer<typeof QueueSwitch>
@@ -171,6 +173,28 @@ export const queueSwitchWords = ({
 /** Whether a stored drain's end has passed at `now`: it holds nothing, and nothing is written for that. */
 export const drainLapsed = (row: { state: 'run' | 'drain'; until: Date | null }, now: Date): boolean =>
   row.state === 'drain' && row.until !== null && row.until.getTime() <= now.getTime()
+
+/** Whether a stored switch is a pause: `paused` counts only on a drain with no end. */
+export const isPaused = (row: { state: 'run' | 'drain'; until: Date | null; paused: boolean }): boolean =>
+  row.paused && row.state === 'drain' && row.until === null
+
+const PAUSED_BY = {
+  owner: 'the owner',
+  orchestrator: 'the orchestrator',
+  'owner:hermes': 'the owner through Hermes',
+} as const
+
+/** A pause in words, the same on the Pulse, in the letter and in a queue reason; `waiting` adds the count of work held. */
+export const pauseWords = (input: {
+  project: string
+  since: string
+  by: keyof typeof PAUSED_BY | null
+  waiting?: number
+}): string => {
+  const { project, since, by, waiting } = input
+  const count = waiting === undefined ? '' : ` ${waiting} ${waiting === 1 ? 'Issue waits' : 'Issues wait'}.`
+  return `${project} is paused since ${since.slice(0, 10)}, by ${by ? PAUSED_BY[by] : 'nobody recorded'}. Nothing starts there but security fixes.${count}`
+}
 
 export const QueueStatesView = z
   .object({
@@ -215,6 +239,8 @@ export const QueueSetBody = z
     reason: z.string().max(QUEUE_REASON_MAX).nullable().default(null),
     /** when a drain ends: an ISO time after now and at most a year ahead; absent: no end, only `run` ends it */
     until: z.string().max(40).nullable().default(null),
+    /** with a drain of one project and no end: the product is paused and starts nothing but security fixes */
+    paused: z.boolean().default(false),
   })
   .meta({ id: 'QueueSetBody' })
 

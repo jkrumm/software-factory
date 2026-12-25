@@ -39,7 +39,7 @@ function world(classes: Record<string, FinderIssue[]> = {}, retroIssue = 'issue_
   const loops = {
     recordFinding: async (row: Record<string, unknown>) => void recorded.push(row),
   } as unknown as LoopStore
-  const loopReads = { classIssues: async () => classes } as unknown as LoopReads
+  const loopReads = { classIssues: async () => classes, pausedRepos: async () => [] } as unknown as LoopReads
   const answer: Triaged = {
     outcome: 'filed',
     detail: 'new',
@@ -146,7 +146,10 @@ test('an intake refusal is returned and nothing is recorded', async () => {
   const failing = retroFiling({
     uow: {
       run: async (work: never) =>
-        (work as (s: unknown) => unknown)({ loops: {}, loopReads: { classIssues: async () => ({}) } }),
+        (work as (s: unknown) => unknown)({
+          loops: {},
+          loopReads: { classIssues: async () => ({}), pausedRepos: async () => [] },
+        }),
       inTransaction: () => false,
     },
     clock: { now: () => NOW },

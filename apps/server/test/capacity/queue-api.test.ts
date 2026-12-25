@@ -68,6 +68,7 @@ describe('PUT /queue', () => {
       reason: 'rewritten by hand',
       until: null,
       lapsed: false,
+      paused: false,
     } as const
     expect((await states()).switches).toEqual({ queue: null, projects: { app: set } })
 

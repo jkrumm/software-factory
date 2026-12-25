@@ -108,6 +108,14 @@ describe('letterOf', () => {
     ])
   })
 
+  test('a paused product is said in words, not as a drain', () => {
+    const paused = { since: '2026-11-20T08:00:00.000Z', waiting: 1 }
+    const text = letterOf(facts({ queuePauses: [{ project: 'weatherorb', by: 'owner', reason: 'ended', paused }] }))
+    expect(text).toContain(
+      'weatherorb is paused since 2026-11-20, by the owner. Nothing starts there but security fixes. 1 Issue waits.',
+    )
+  })
+
   test('a plan line lists what fits and counts the rest', () => {
     const plans = Array.from({ length: 30 }, (_, i) => plan(`Plan number ${i}`))
     const line = letterOf(facts({ plans })).split('\n')[1] ?? ''

@@ -207,6 +207,7 @@ function world(
           .length,
       openRowTexts: async () => options.rows ?? [],
       classIssues: async () => ({ telemetry: options.classes ?? proven }),
+      pausedRepos: async () => [],
       endedWatches: async (span: { from: Date; to: Date }) =>
         (options.watches ?? []).filter((w) => w.endedAt >= span.from && w.endedAt <= span.to),
       openIssues: async (_repo: string, _excluding: string, limit: number) =>

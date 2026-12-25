@@ -1087,7 +1087,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'PUT',
     path: '/queue',
     summary:
-      'set the queue state of the whole queue or one project: run or drain; a drain takes until (an ISO time up to a year ahead, when it ends by itself) and a reason',
+      'set the queue state of the whole queue or one project: run or drain; a drain takes until (an ISO time up to a year ahead, when it ends by itself) and a reason; paused (one project, no end) starts nothing but security fixes',
     pathParams: [],
     queryParams: [],
     body: true,
@@ -1097,6 +1097,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'state', flag: 'state', kind: 'string', repeatable: false, required: true, untyped: false },
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'until', flag: 'until', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'paused', flag: 'paused', kind: 'boolean', repeatable: false, required: false, untyped: false },
     ],
     args: ['state'],
     callers: ['owner', 'orchestrator', 'hermes'],

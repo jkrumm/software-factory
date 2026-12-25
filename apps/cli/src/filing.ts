@@ -474,8 +474,9 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'queue.set': {
     rules: [
       'A drain takes --why and --until <iso time>, at most a year ahead; only that date or `queue set run` ends it.',
+      'A paused product: drain --project <name> --paused --why, no --until; only security fixes start there.',
     ],
-    help: 'A drain takes --why (the same flag as --reason) and --until <iso time>, the date it ends by itself: after now and at most a year ahead, otherwise refused naming until. Only that date ends it, never an age; a drain whose until has passed holds nothing and `queue get` says it passed. A drain with neither is accepted, and the answer carries a notice. `factory queue set run` ends a drain by hand.',
+    help: 'A drain takes --why (the same flag as --reason) and --until <iso time>, the date it ends by itself: after now and at most a year ahead, otherwise refused naming until. Only that date ends it, never an age; a drain whose until has passed holds nothing and `queue get` says it passed. A drain with neither is accepted, and the answer carries a notice. `factory queue set run` ends a drain by hand. --paused (with drain and --project, no --until) pauses a product: nothing of it starts, incidents included (still filed and shown), except the dependency finding that names an advisory; the finding loops file nothing else for it, a running lead goes on to its end, and `run` ends it.',
     flagAliases: { why: 'reason' },
     notice: (data) => (data as { notice?: string | null }).notice ?? '',
   },

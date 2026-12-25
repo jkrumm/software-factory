@@ -7,7 +7,7 @@
 
 Select a box to jump to its section.
 
-**Admission** is a pure function over the host's readings and the Issue. It decides again at every claim, takes them as arguments and records the outcome in one transaction. No count of leads per account is set by hand. A fix for a red production passes the test line and the lane cap, and takes one place beyond the repo's. A **drain** may be set on the queue or one project; it starts nothing new, though an incident still starts in a drained project.
+**Admission** is a pure function over the host's readings and the Issue. It decides again at every claim, takes them as arguments and records the outcome in one transaction. No count of leads per account is set by hand. A fix for a red production passes the test line and the lane cap, and takes one place beyond the repo's. A **drain** may be set on the queue or one project; it starts nothing new, though an incident still starts in a drained project. A **paused** project is a drain with no end that starts security fixes only, so its incidents wait too.
 
 The figures of each reading appear in the reason's sentence. Every reason, and who ends it, is in the [waits and reasons reference](reference/waits.md#queue-reasons); every number tuned by a setting is in the [settings reference](reference/settings.md).
 

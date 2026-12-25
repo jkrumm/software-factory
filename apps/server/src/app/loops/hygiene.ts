@@ -207,6 +207,13 @@ async function fileBatch(
 ): Promise<void> {
   const { sections } = input
   if (sections.length === 0) return
+  // A security finding is an Issue of its own: a paused product starts it, and nothing beside it may ride along
+  const secure = sections.filter((section) => section.security)
+  if (secure.length > 0 && secure.length < sections.length) {
+    await fileBatch(deps, gate, { ...input, sections: secure }, added)
+    await fileBatch(deps, gate, { ...input, sections: sections.filter((section) => !section.security) }, added)
+    return
+  }
   // `via`: the project whose probe measured these findings, filed in the project that owns them (`name`, `repoText`)
   const swept: Swept = { repo: input.via ?? input.name, ref: input.ref }
   const title = batchTitle(sections, { repo: input.name, ref: input.ref })
@@ -239,6 +246,7 @@ async function fileBatch(
       figure: section.figure,
       signal: filed.value.signal,
       at: deps.clock.now(),
+      ...(section.security ? { security: true } : {}),
     })
     if (lost) added.failed.push({ key: section.key, reason: `finder not recorded: ${lost}`.slice(0, 300) })
   }
@@ -504,7 +512,8 @@ async function fileRound(
   // a history that could not be read costs the left-out keys of this round, never the kept ones
   if (!read.ok) added.failed.push({ key: 'parked', reason: `${read.error.kind}: ${read.error.detail}`.slice(0, 300) })
   const section = parkedSection({ ...input, leftOutSince: read.ok ? read.value : new Map() })
-  if (section) await fileBatch(deps, gate, { ...target, ref, sections: [section] }, added)
+  if (section && !gate.paused(target.repoText))
+    await fileBatch(deps, gate, { ...target, ref, sections: [section] }, added)
 }
 
 /**
@@ -560,7 +569,8 @@ async function sweepPass(
     // A sweep or a fix the stop ended says nothing of the branch: nothing is healed, filed or recorded from it.
     throwIfStopping()
     // A finding with a script is fixed before anything is filed; the probe, run again, says what is still red.
-    if (deps.fixes && deps.checker.fix) {
+    // none in a paused project: a script's fix is work started there
+    if (deps.fixes && deps.checker.fix && !gate.paused(target.repoText)) {
       // no script acts on a waived finding; it is put back afterwards, so the lifecycle still reads it as red
       const kept = report.findings.filter((finding) => target.waived?.has(finding.key))
       const fixed = await fixOnce(deps, {
@@ -587,14 +597,34 @@ async function sweepPass(
       ...report,
       findings: resolveOwners({ findings: report.findings, owners: target.owners ?? new Map(), self: target.repoText }),
     }
+    // In a paused product an advisory on an Issue that carries other findings is filed anew, on its own: that Issue stays held
+    const sharedSecurity = new Set(
+      report.findings
+        .filter((finding) => finding.security && gate.paused(target.repoText))
+        .map((finding) => finding.key),
+    )
+    const issues = known.value.filter(
+      (entry) =>
+        !sharedSecurity.has(entry.key) ||
+        !known.value.some((other) => other.issue === entry.issue && other.key !== entry.key),
+    )
     const plan = planLifecycle({
       red: report.findings,
       runs: report.runs,
-      issues: known.value,
+      issues,
       now,
       swept: `${target.name} @ ${checkout.ref.slice(0, 7)}`,
       waived: target.waived,
     })
+    // An advisory may reach an Issue filed before it (the key is not filed anew while one is open): the ledger row learns it
+    const advised = report.findings.find((finding) => finding.security !== undefined)
+    if (advised) {
+      const marked = await deps.uow.run(async ({ loops }) =>
+        ok(await loops.setFindingSecurity(target.repoText, advised.key, advised.security === true)),
+      )
+      if (!marked.ok)
+        added.failed.push({ key: advised.key, reason: `security not recorded: ${marked.error.detail}`.slice(0, 300) })
+    }
     // A fix that could not start now (no test slot in time) holds its finding back one pass: the next pass asks again. Its key
     // stays red for the lifecycle (green would heal its Issue), but a closed Issue is not reopened for a lead meanwhile.
     const deferred = new Set(fixes.filter((entry) => entry.outcome === 'deferred').map((entry) => entry.key))
@@ -655,9 +685,11 @@ async function sweepPass(
     const ranked = rankProbeFindings(
       report.findings.filter((finding) => !plan.suppress.has(finding.key) && !deferred.has(finding.key)),
     )
-    const allowed = ranked.filter(
-      (finding) => recurs(finding.key) || gate.allows(finding.key, finding.owner ?? target.repoText),
-    )
+    const allowed = ranked.filter((finding) => {
+      const repo = finding.owner ?? target.repoText
+      if (gate.paused(repo) && !finding.security) return false
+      return recurs(finding.key) || gate.allows(finding.key, repo, finding.security)
+    })
     const { file } = probeBudget(allowed)
     const sections: Section[] = []
     const elsewhere = new Map<string, Section[]>()

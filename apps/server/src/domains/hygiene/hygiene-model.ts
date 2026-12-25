@@ -115,6 +115,8 @@ export interface ProbeFinding {
   rows?: DependencyRow[]
   /** the `advisories` probe's advisories with a fixed version, folded the same way */
   advisories?: AdvisoryRow[]
+  /** the `deps` finding only: it names an advisory (`true`), or none (`false`); absent where the advisories were not judged */
+  security?: boolean
 }
 
 export const MAX_EVIDENCE_LINES = 8

@@ -5,6 +5,7 @@ import { Page, PageHeader } from '@/components/page'
 import { Activity } from '@/components/pulse/activity'
 import { Building } from '@/components/pulse/building'
 import { Done } from '@/components/pulse/done'
+import { Paused } from '@/components/pulse/paused'
 import { Runway } from '@/components/pulse/runway'
 import { WaitsOnYou } from '@/components/pulse/waits-on-you'
 import { pulseFilters, pulseSearch } from '@/lib/filters'
@@ -48,6 +49,7 @@ function Pulse() {
       <Page fluid>
         {header}
         <div className="flex flex-col gap-3">
+          <Paused />
           <WaitsOnYou now={now} />
           <Runway />
           <Activity />
@@ -61,6 +63,7 @@ function Pulse() {
     <Page fluid>
       {header}
       <div className="flex flex-col gap-3">
+        <Paused />
         <div className="grid grid-cols-12 items-start gap-3">
           <div data-testid="pulse-main" className="col-span-6 flex min-w-0 flex-col gap-3">
             <Activity />

@@ -304,7 +304,7 @@ describe('the day of the last finished read', () => {
           basaltIssues: async () => [],
           basaltRows: async () => [],
           team: memoryTeamStore(),
-          loopReads: { classIssues: async () => ({}) },
+          loopReads: { classIssues: async () => ({}), pausedRepos: async () => [] },
           basalt: {
             latest: async () => {
               if (fails.latest) throw new Error('the database is down')

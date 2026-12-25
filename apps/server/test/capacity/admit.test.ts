@@ -1343,3 +1343,61 @@ describe('every reason that holds a change', () => {
     expect(await samples()).toHaveLength(2)
   })
 })
+
+describe('a paused product', () => {
+  const pause = async () =>
+    value(await setQueueState(world.deps, { project: 'app', state: 'drain', by: 'owner', paused: true }))
+  /** the ledger row the hygiene loop writes for the dependency finding that names an advisory */
+  const advised = (issue: string) =>
+    world.db.sql`
+      INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, security)
+      VALUES (${issue}, 'hygiene', 'app', 'deps', 'deps', ${world.clock.now()}, true)`
+
+  test('starts no Issue, an incident or upkeep or a plan row included; only the security update, and run ends it', async () => {
+    const incident = await world.queued({ repo: 'app', kind: 'incident' })
+    const upkeep = await world.queued({ repo: 'app', title: 'Hygiene: dead code', kind: 'chore' })
+    const row = await world.queued({ repo: 'app', title: 'A plan row', kind: 'feature' })
+    const security = await world.queued({ repo: 'app', title: 'Hygiene: dependency refresh', kind: 'chore' })
+    await advised(security)
+    await pause()
+    const held = await pass()
+    expect(held.admitted.map((a) => a.issue)).toEqual([security])
+    expect(reasons(held)).toEqual({ [incident]: 'drain', [upkeep]: 'drain', [row]: 'drain' })
+    expect(held.queue.find((e) => e.issue === row)?.reason?.message).toMatch(
+      /^app is paused since \d{4}-\d\d-\d\d, by the owner\. Nothing starts there but security fixes\./,
+    )
+    value(await setQueueState(world.deps, { project: 'app', state: 'run', by: 'owner' }))
+    nextStart()
+    expect((await pass()).admitted.map((a) => a.issue)).toContain(incident)
+  })
+
+  test('an Issue that carries another finding beside the advisory stays held', async () => {
+    const shared = await world.queued({ repo: 'app', title: 'Hygiene: two findings', kind: 'chore' })
+    await advised(shared)
+    await world.db.sql`
+      INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at)
+      VALUES (${shared}, 'hygiene', 'app', 'links', 'links:a.md', ${world.clock.now()})`
+    await pause()
+    expect(reasons(await pass())).toEqual({ [shared]: 'drain' })
+  })
+
+  test('the whole queue draining holds the security update too', async () => {
+    const security = await world.queued({ repo: 'app', title: 'Hygiene: dependency refresh', kind: 'chore' })
+    await advised(security)
+    await pause()
+    value(await setQueueState(world.deps, { project: null, state: 'drain', by: 'owner' }))
+    expect(reasons(await pass())).toEqual({ [security]: 'drain' })
+  })
+
+  test('a pause with an end, of the whole queue or without a drain is refused', async () => {
+    const until = new Date(world.clock.now().getTime() + 86_400_000).toISOString()
+    for (const input of [
+      { project: 'app', state: 'drain' as const, until },
+      { project: null, state: 'drain' as const },
+      { project: 'app', state: 'run' as const },
+    ]) {
+      const refused = await setQueueState(world.deps, { ...input, by: 'owner', paused: true })
+      expect(refused).toMatchObject({ ok: false, error: { kind: 'refused' } })
+    }
+  })
+})

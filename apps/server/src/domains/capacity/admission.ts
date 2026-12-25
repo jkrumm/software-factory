@@ -1,4 +1,4 @@
-import { queueSwitchWords } from '@software-factory/contract'
+import { pauseWords, queueSwitchWords } from '@software-factory/contract'
 import { REFUSALS, type RefusalKind } from '../../kernel/refusals.ts'
 import { type AccountReading, pickAccount } from './accounts.ts'
 import { type BootInputs, bootRefusal } from './boot.ts'
@@ -38,6 +38,8 @@ export interface AdmissionInputs {
   stateProject?: string | null
   /** who set that state, when and why; null or absent: nothing is recorded */
   stateSwitch?: QueueSwitch | null
+  /** the candidate's finding names an advisory: the one thing a paused project starts */
+  securityFix?: boolean
   /** why a quiet window keeps the candidate out (`quietLeadRefusal`); null or absent: none does */
   quiet?: string | null
   /** why the project's own doctor says this host cannot run it (`doctor:` of its `project.yaml`); null or absent: it says nothing, or says it can */
@@ -116,6 +118,8 @@ export interface LeadAimGate {
  * queue's names the whole queue.
  */
 const drainMessage = (project: string | null, set: QueueSwitch | null): string => {
+  if (project && set?.paused)
+    return `${pauseWords({ project, since: set.setAt.toISOString(), by: set.setBy })} factory queue set run --project ${project} ends it`
   const since = set
     ? ` ${queueSwitchWords({ ...set, setAt: set.setAt.toISOString(), until: set.until?.toISOString() ?? null })}`
     : ''
@@ -125,7 +129,7 @@ const drainMessage = (project: string | null, set: QueueSwitch | null): string =
 }
 
 /**
- * Every rule that says no to a new lead now, in the order of the rules: the queue state (`drain` starts nothing, but an incident passes its project's drain), the host's
+ * Every rule that says no to a new lead now, in the order of the rules: the queue state (`drain` starts nothing, but an incident passes its project's drain; a paused project starts only a security fix), the host's
  * boot grace, its load (the tripwire: sustained minutes over the ceiling), its memory (the reading), its disk (the learned worktree footprint of the candidate's repo against the free disk), the host's test line (`lineRefusal`), the candidate's lane (the repo's
  * cap on a resource), the repo's claims (`leads: N` plus one for a fix), an account with an open window, and last
  * the lead aim (`aimRefusal`). A kind appears once. Pure: the readings are passed in.
@@ -135,11 +139,14 @@ function judge(input: AdmissionInputs): { refusals: Refusal[]; pick: ReturnType<
   const no = (kind: RefusalKind, message: string, opensAt: Date | null = null): void => {
     refusals.push({ kind, message, opensAt })
   }
-  // An incident passes its project's drain: the fix of a red line must not wait behind the drain it is in. The queue's drain
-  // still starts nothing, and the other rules below still apply to the incident.
-  const drained = input.state === 'drain' && !(input.candidate.urgent && input.stateProject)
+  // An incident passes its project's drain: the fix of a red line must not wait behind the drain it is in. A paused
+  // project is the other way round: its incidents wait and only a security fix passes. The queue's drain still starts
+  // nothing, and the other rules below still apply to what passes.
+  const project = input.stateProject ?? null
+  const paused = project !== null && input.stateSwitch?.paused === true
+  const passesDrain = project !== null && (paused ? input.securityFix === true : input.candidate.urgent)
   if (input.quiet) no('drain', input.quiet)
-  else if (drained) no('drain', drainMessage(input.stateProject ?? null, input.stateSwitch ?? null))
+  else if (input.state === 'drain' && !passesDrain) no('drain', drainMessage(project, input.stateSwitch ?? null))
   if (input.doctor) no('doctor', input.doctor)
   const booting = input.boot ? bootRefusal(input.boot, input.now) : null
   if (booting) no('boot', booting.message, booting.opensAt)

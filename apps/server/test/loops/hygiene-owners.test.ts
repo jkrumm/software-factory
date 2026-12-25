@@ -65,6 +65,7 @@ function world(input: {
     leftOutSince: async () => new Map(),
   } as unknown as LoopStore
   const loopReads = {
+    pausedRepos: async () => [],
     // the finder is established (one Issue closed done): a new finder files one Issue at a time
     classIssues: async () => ({
       probe: [

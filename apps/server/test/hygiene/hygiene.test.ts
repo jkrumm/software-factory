@@ -1049,6 +1049,8 @@ describe('deps probe', () => {
         // the held oxlint is in the plan, not in the count
         count: 3,
         plan: expect.any(Array),
+        // no advisory named: not a security finding
+        security: false,
       },
     ])
     // what the sweep stores holds no rows: they are folded into the finding

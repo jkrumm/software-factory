@@ -12,6 +12,7 @@ import {
   type FinderIssue,
 } from '../../src/domains/improve/finders.ts'
 import { finders } from '../../src/app/loops/finders.ts'
+import { readGate } from '../../src/app/loops/gate.ts'
 import { PLAN_TIDY_KEY } from '../../src/kernel/recurring-findings.ts'
 import type { Verdict } from '../../src/domains/improve/ledger.ts'
 
@@ -223,4 +224,24 @@ test('the finders read lists the recurring tidy finder, never muted or held', as
     { cost: async () => null },
   )
   expect(model.finders).toEqual([expect.objectContaining({ finder: PLAN_TIDY_KEY, status: 'open', held: [] })])
+})
+
+test('a paused repo files nothing but a security finding, and files again once the pause ends', async () => {
+  let paused = ['app']
+  const uow = {
+    run: (work: (stores: unknown) => unknown) =>
+      work({ loopReads: { classIssues: async () => ({}), pausedRepos: async () => paused } }),
+  }
+  const gate = async () => {
+    const read = await readGate({ uow } as unknown as Parameters<typeof readGate>[0], { loop: 'hygiene', now: at(1) })
+    if (!read.ok) throw new Error(read.error.detail)
+    return read.value
+  }
+  const held = await gate()
+  expect(held.paused('app')).toBe(true)
+  expect(held.allows('links:a.md', 'app')).toBe(false)
+  expect(held.allows('deps', 'app', true)).toBe(true)
+  expect(held.allows('cochange:a|b', 'web')).toBe(true)
+  paused = []
+  expect((await gate()).allows('links:a.md', 'app')).toBe(true)
 })

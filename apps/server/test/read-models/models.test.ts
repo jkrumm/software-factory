@@ -410,10 +410,26 @@ describe('the fixture', () => {
       projects: { app: 'drain', lab: 'drain' },
       prios: {},
       switches: {
-        queue: { state: 'drain', setAt, setBy: 'owner', reason: 'the host moves', until: null, lapsed: false },
+        queue: {
+          state: 'drain',
+          setAt,
+          setBy: 'owner',
+          reason: 'the host moves',
+          until: null,
+          lapsed: false,
+          paused: false,
+        },
         projects: {
-          app: { state: 'drain', setAt, setBy: null, reason: null, until: null, lapsed: false },
-          lab: { state: 'drain', setAt, setBy: 'orchestrator', reason: null, until: null, lapsed: false },
+          app: { state: 'drain', setAt, setBy: null, reason: null, until: null, lapsed: false, paused: false },
+          lab: {
+            state: 'drain',
+            setAt,
+            setBy: 'orchestrator',
+            reason: null,
+            until: null,
+            lapsed: false,
+            paused: false,
+          },
         },
       },
     })
