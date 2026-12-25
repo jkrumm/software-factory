@@ -1,6 +1,8 @@
 title: "Six reads and rules answer right in their edge cases"
 kind: bug
 prio: 10
+issue: 10828
+outcome: done
 facts:
   why: |-
     - The refusal "older than this Issue" matches no kind, so the friction figures count it as other. Its test pins an old wording.
