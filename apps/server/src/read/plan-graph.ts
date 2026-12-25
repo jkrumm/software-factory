@@ -121,7 +121,7 @@ export async function readPlanGraphShared(sql: SQL, options: Omit<PlanGraphOptio
     readReady(sql, {
       ...options,
       explain: false,
-      onRoot: (node, root) => roots.set(node, { class: root.class, why: root.why }),
+      onRoot: (node, { class: cls, why, ref, since, gate }) => roots.set(node, { class: cls, why, ref, since, gate }),
     }),
   ])
   const lead = options.seatTable ? await options.seatTable.lead().catch(() => null) : null
@@ -235,6 +235,17 @@ export async function readPlanGraph(
           SELECT i.id FROM factory.issues i WHERE i.id IN ${sql(issueIds)} AND ${sql.unsafe(SPEC_APPROVED_SQL)}`
   const specPassed = new Set(approved.map((row) => row.id))
 
+  const chainRepos = redact ? new Map(chain.nodes.map((node) => [node.id, node.repo] as const)) : new Map()
+  // a root's ref names a node: one the reader may not see, or that nothing here places, goes unnamed
+  const rootShown = (id: string): PlanGraphNode['root'] => {
+    const root = roots.get(id) ?? null
+    if (!root || !redact) return root
+    const end = root.ref.replace(/^cycle:/, '')
+    const repo =
+      issues.get(end)?.repo ?? chainRepos.get(end) ?? members.get(end)?.head.repo ?? (members.has(end) ? project : null)
+    return repo !== null && !hidden(repo) ? root : { ...root, ref: 'hidden' }
+  }
+
   const nodes = ids.flatMap((node): PlanGraphNode[] => {
     const row = members.get(node)
     const issue = issues.get(node)
@@ -265,7 +276,7 @@ export async function readPlanGraph(
         closed,
         outcome: issue?.outcome ?? null,
         seat: seat ? { tier: seat.tier, effort: seat.effort } : null,
-        root: closed ? null : (roots.get(node) ?? null),
+        root: closed ? null : rootShown(node),
         gates: closed ? [] : [...new Set(gates)],
         minutes: minutesOf(seat?.tier ?? null),
       },

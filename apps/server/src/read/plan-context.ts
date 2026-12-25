@@ -605,7 +605,7 @@ export async function readPlanContext(
       readLater(sql),
       readPlaces(sql, project),
       readLanded(sql, project.name, options.now),
-      readLaterPlans(sql, { products, open }),
+      readLaterPlans(sql, { now: options.now, products, open }),
       readInitiatives(sql),
     ])
   const laterHere = laterFacts.filter(

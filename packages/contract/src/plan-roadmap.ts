@@ -36,6 +36,28 @@ export type PlanRoadmapState = (typeof PLAN_ROADMAP_STATES)[number]
 export const PLAN_ROADMAP_PHASES = ['later', 'building', 'proving', 'paused', 'done'] as const
 export type PlanRoadmapPhase = (typeof PLAN_ROADMAP_PHASES)[number]
 
+/**
+ * Where a plan stands in one word, the first that fits (`kernel/plan-state.ts`): `later` (its plan.md says so, or the
+ * owner paused or shelved it), `over` (it has rows and each Issue closed), `proving` (every open row is a measurement),
+ * `building` (a row is in work or can start), `waiting`.
+ */
+export const PLAN_NOW_STATES = ['later', 'building', 'proving', 'waiting', 'over'] as const
+/** Whom a plan waits for: `you` is the owner, `stopped` a held or stranded row, `plan` work outside this plan. */
+export const PLAN_HOLDERS = ['you', 'stopped', 'plan', 'release', 'pull_request', 'date'] as const
+export type PlanHolder = (typeof PLAN_HOLDERS)[number]
+
+export const PlanNow = z.strictObject({
+  state: z.enum(PLAN_NOW_STATES),
+  holder: z.enum(PLAN_HOLDERS).nullable(),
+  /** waiting: since when the holding wait stands; over: the last close among its rows */
+  since: z.string().nullable().describe('an ISO timestamp'),
+  /** waiting: the earliest known date; proving: the latest date of its measurements */
+  until: z.string().nullable().describe('an ISO timestamp'),
+  /** one line of English, built in code, at most 160 characters */
+  sentence: z.string().max(160),
+})
+export type PlanNow = z.infer<typeof PlanNow>
+
 /** One open read row of a plan: the figure it measures and when it is read. */
 export const PlanRoadmapMeasure = z.strictObject({
   /** the row's key */
@@ -86,6 +108,7 @@ export const PlanRoadmapEntry = z.strictObject({
   unknownAbout: z.array(z.string()),
   /** the plan.md `outcome`; null when it says none */
   outcome: z.string().nullable(),
+  now: PlanNow,
   phase: z.enum(PLAN_ROADMAP_PHASES),
   /** the build rows done, of `buildTotal`: every counted row but the read rows (a legacy plan: all) */
   built: z.number().int().min(0),
@@ -125,7 +148,7 @@ export const PlanRoadmapEntry = z.strictObject({
 })
 export type PlanRoadmapEntry = z.infer<typeof PlanRoadmapEntry>
 
-/** A plan that finished lately: active, no open row, its last Issue closed within PLAN_ROADMAP_DAYS days. */
+/** A plan that finished lately: active, no open row, its last row closed within PLAN_ROADMAP_DAYS days. */
 export const PlanRoadmapDone = z.strictObject({
   /** `<project>/<plan>` */
   plan: z.string(),
@@ -133,9 +156,10 @@ export const PlanRoadmapDone = z.strictObject({
   /** the plan.md `name`, else its title, else its folder */
   name: z.string(),
   outcome: z.string().nullable(),
+  now: PlanNow,
   /** its Issues that closed shipped */
   shipped: z.number().int().min(0),
-  /** when its last Issue closed */
+  /** when its last row closed (its last Issue, for a plan with no row file) */
   at: z.string().describe('an ISO timestamp'),
 })
 export type PlanRoadmapDone = z.infer<typeof PlanRoadmapDone>
@@ -154,6 +178,7 @@ export const PlanRoadmapLater = z.strictObject({
   /** the projects the plan builds (`about` of plan.md, else its own project); a work project is left out */
   about: z.array(z.string()),
   outcome: z.string().nullable(),
+  now: PlanNow,
   window: PlanRoadmapWindow.nullable(),
   /** what it waits for, in words */
   when: z.string().nullable(),
@@ -183,7 +208,7 @@ export type PlanRoadmapInitiative = z.infer<typeof PlanRoadmapInitiative>
 export const PlanRoadmapModel = z
   .strictObject({
     at: z.string().describe('an ISO timestamp'),
-    /** the plans of the slate that are active, hold no open row and whose last Issue closed within PLAN_ROADMAP_DAYS days; none drawn as an entry */
+    /** the plans of the slate that are active, hold no open row and whose last row closed within PLAN_ROADMAP_DAYS days; none drawn as an entry */
     doneRecently: z.number().int().min(0),
     /** those plans, the latest finished first: `doneRecently` is their number */
     recent: z.array(PlanRoadmapDone),

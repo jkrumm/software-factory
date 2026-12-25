@@ -2,6 +2,7 @@ import type { PlanRoadmapInitiative, PlanRoadmapLater, PlanRoadmapWindow } from 
 import { LaterWindow, PlanLater } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { planStateOf } from '../kernel/plan-state.ts'
 import { readLater } from './plan-later.ts'
 import { productOfStored, type Products } from './products.ts'
 import { shortNameOf } from './short-name.ts'
@@ -42,7 +43,7 @@ const LaterRow = z.object({
 /** The plans in phase later (`kernel/plan-later.ts`); `open` are the projects that are no work repo. */
 export async function readLaterPlans(
   sql: SQL,
-  { products, open }: { products: Products; open: ReadonlySet<string> },
+  { now, products, open }: { now: Date; products: Products; open: ReadonlySet<string> },
 ): Promise<LaterPlanFacts[]> {
   const later = await readLater(sql)
   if (later.size === 0) return []
@@ -58,15 +59,18 @@ export async function readLaterPlans(
       const block = PlanLater.safeParse(row.later).data ?? {}
       const about = z.array(z.string()).catch([]).parse(row.about)
       const built = about.filter((one) => open.has(one))
+      const after = (block.after ?? []).filter((ref) => open.has(projectOfRef(ref)))
+      const when = block.when ?? null
       return {
+        now: planStateOf({ now, parked: { kind: 'later', after, when }, rows: [] }),
         plan: row.id,
         product: productOfStored(products, { about: row.about, project: row.project, open }),
         name: row.name ?? shortNameOf(row.title, row.plan),
         about: built.length > 0 ? built : [row.project],
         outcome: row.outcome,
         window: windowOf(block.window),
-        when: block.when ?? null,
-        after: (block.after ?? []).filter((ref) => open.has(projectOfRef(ref))),
+        when,
+        after,
         releasedBy: block.after?.length ? 'after' : 'owner',
         rows: row.rows,
       }
