@@ -190,6 +190,23 @@ describe('the payload becomes the §3 event', () => {
   })
 })
 
+describe('the closing text of a turn', () => {
+  const words = `${'a'.repeat(15_999)}\u{1F600}tail`
+
+  test("a lead's line and stop check carry none of it", async () => {
+    await fire('stop', { last_assistant_message: 'done' }, { FACTORY_SESSION: 'lead-7-1' })
+    expect(lines('lead-7-1')[0]?.payload).toBeUndefined()
+    expect(stopBodies).toEqual([{ stopHookActive: false, backgroundTasks: false }])
+  })
+
+  test("a chat agent's carries it, cut whole at an emoji", async () => {
+    await fire('stop', { last_assistant_message: words }, { FACTORY_SESSION: 'thread-3' })
+    const sent = 'a'.repeat(15_999)
+    expect(lines('thread-3')[0]?.payload).toEqual({ closingText: sent })
+    expect(stopBodies).toEqual([{ stopHookActive: false, backgroundTasks: false, closingText: sent }])
+  })
+})
+
 describe('factory hook', () => {
   test('without FACTORY_SESSION it does nothing at all and never reads stdin', async () => {
     let read = false

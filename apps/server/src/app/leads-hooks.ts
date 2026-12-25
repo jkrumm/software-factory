@@ -1,9 +1,10 @@
-import { HookEventBody, type HookEventAnswer, type StopCheck } from '@software-factory/contract'
+import { HookEventBody, type HookEventAnswer, type StopCheck, type StopCheckBody } from '@software-factory/contract'
 import type { SpoolLine } from '@software-factory/contract/spool'
 import { parseLeadKey } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import { decideStop, reportedSince, sendBackMessage } from '../domains/leads/stop.ts'
 import { memberOfKey } from '../domains/team/keep.ts'
+import { threadOfSession } from '../domains/threads/thread.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
@@ -12,7 +13,8 @@ import { type LeadDeps, loadIssue, toPortError } from './leads.ts'
 /**
  * Stores one hook event of a lead's session and reacts to it in the same transaction, so a fact and the Issue event it
  * caused are both there or both not. The key (session, event, turn) makes a replay, from the socket or the spool, one
- * event. A team member's line goes to the team record (`memberHook`); a line of any other session is dropped.
+ * event. A team member's line goes to the team record (`memberHook`), the line of a chat's agent to its chat
+ * (`threadHooks`); a line of any other session is dropped.
  *
  * Reactions: a turn that starts ends an `unreported` or `wall` stall of that attempt (`woken`), and a `limit_stop` is
  * a `wall` stall and marks its account limit-hit until the window it ran into resets (`windows.hit`). Nothing else the hooks say moves the Issue; the session's state is derived when read.
@@ -22,12 +24,14 @@ export async function recordHook(deps: LeadDeps, line: SpoolLine): Promise<Resul
   if (!HookEventBody.safeParse(line).success) return ok({ recorded: false, reacted: null })
   const lead = parseLeadKey(line.session)
   const member = deps.memberHook ? memberOfKey(line.session) : null
+  const thread = deps.threadHooks ? threadOfSession(line.session) : null
   // `pane_gone` and `runner_restarted` are the factory's own findings: a session never reports them.
-  if ((!lead && !member) || line.kind === 'pane_gone' || line.kind === 'runner_restarted')
+  if ((!lead && !member && thread === null) || line.kind === 'pane_gone' || line.kind === 'runner_restarted')
     return ok({ recorded: false, reacted: null })
   const at = new Date(line.at)
   if (Number.isNaN(at.getTime())) return ok({ recorded: false, reacted: null })
   if (member && deps.memberHook) return deps.memberHook(member, line)
+  if (thread !== null && deps.threadHooks) return deps.threadHooks.record(thread, line)
   if (!lead) return ok({ recorded: false, reacted: null })
 
   // A port is never called inside a transaction: the window is read first.
@@ -92,14 +96,16 @@ export async function recordHook(deps: LeadDeps, line: SpoolLine): Promise<Resul
 /**
  * Whether a lead's stop is turned back, asked by the Stop hook before it records anything: a stop that is sent back is
  * no end, so the turn goes on. Sent back once per turn (`sendback:<session>:<turn>`); the stop after that is let through
- * and stalls nothing (the steward's idle path owns a lead that stays quiet). Any session that is no working lead's has
- * nothing said to it.
+ * and stalls nothing (the steward's idle path owns a lead that stays quiet). A chat's agent is asked about by its own rule
+ * (`threadHooks`). Any other session that is no working lead's has nothing said to it.
  */
 export async function stopCheck(
   deps: LeadDeps,
   session: string,
-  input: { stopHookActive: boolean; backgroundTasks: boolean },
+  input: StopCheckBody,
 ): Promise<Result<StopCheck, PortError>> {
+  const thread = threadOfSession(session)
+  if (thread !== null && deps.threadHooks) return deps.threadHooks.stopCheck(thread, input)
   const lead = parseLeadKey(session)
   const through: StopCheck = { sendBack: false, message: null }
   if (!lead) return ok(through)

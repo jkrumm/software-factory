@@ -11,11 +11,13 @@ import {
 } from '@software-factory/contract'
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
+import type { SpoolLine } from '@software-factory/contract/spool'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
 import { createApp } from '../src/api/app.ts'
+import { threadHooks } from '../src/app/thread-hooks.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
-import { productSlug } from '../src/domains/threads/thread.ts'
+import { productSlug, sendBackText } from '../src/domains/threads/thread.ts'
 import { threadToken } from '../src/kernel/thread-token.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
 
@@ -465,5 +467,152 @@ describe("the agent's verbs", () => {
     expect(await refused({ kind: 'question', text: 'x', to: news.message.n })).toBe(422)
     expect(await refused({ kind: 'question', text: 'x', to: (await read(other)).messages[0]?.n })).toBe(404)
     expect(await refused({ kind: 'answer', text: 'x' })).toBe(422)
+  })
+})
+
+describe("the hooks of a chat's agent", () => {
+  let chat: number
+  const hooks = () => threadHooks({ uow: composeUow(db.sql), clock: { now: () => now } })
+  const later = (ms: number) => new Date(now.getTime() + ms)
+  const line = (kind: SpoolLine['kind'], payload: Record<string, unknown> = {}, at: Date = now): SpoolLine => ({
+    key: `thread-${chat}:${kind}:${at.getTime()}`,
+    session: `thread-${chat}`,
+    kind,
+    at: at.toISOString(),
+    ...(Object.keys(payload).length ? { payload } : {}),
+  })
+  const record = async (spooled: SpoolLine) => {
+    const result = await hooks().record(chat, spooled)
+    if (!result.ok) throw new Error(result.error.detail)
+    return result.value
+  }
+  const check = async (closingText: string, over: { stopHookActive?: boolean; backgroundTasks?: boolean } = {}) => {
+    const result = await hooks().stopCheck(chat, {
+      stopHookActive: false,
+      backgroundTasks: false,
+      closingText,
+      ...over,
+    })
+    if (!result.ok) throw new Error(result.error.detail)
+    return result.value
+  }
+  /** stores the messages and takes them, and answers their numbers, the chat's first message first */
+  const taken = async (...texts: string[]) => {
+    for (const text of texts) await stored(chat, { id: text, text })
+    const result = await chats.take(chat)
+    if (!result.ok) throw new Error(result.error.kind)
+    return result.value.messages.map((m) => m.n) as [number, number]
+  }
+  const said = async () =>
+    (await read(chat)).messages
+      .filter((m) => m.author === 'thread')
+      .map((m) => ({ kind: m.kind, to: m.to, text: m.text }))
+  const open = async () =>
+    (await read(chat)).messages.filter((m) => m.state !== null && m.state !== 'answered').map((m) => m.n)
+
+  beforeEach(async () => {
+    chat = (await begun({ id: 'first', product: 'planning-poker' })).thread
+  })
+
+  test('two blocks are two answers, and what stands before them goes with the first', async () => {
+    const [a, b] = await taken('second')
+    expect(await check(`Both done.\n[#${a}]\none\n[#${b}]\ntwo`)).toEqual({ sendBack: false, message: null })
+    expect(await said()).toEqual([
+      { kind: 'answer', to: a, text: 'Both done.\none' },
+      { kind: 'answer', to: b, text: 'two' },
+    ])
+    expect(await open()).toEqual([])
+  })
+
+  test('a mark of an unknown message begins no block', async () => {
+    const [a] = await taken()
+    await check(`[#${a}]\nsee\n[#999]\nbelow`)
+    expect(await said()).toEqual([{ kind: 'answer', to: a, text: 'see\n[#999]\nbelow' }])
+  })
+
+  test('a text with no block is sent back, then stored whole', async () => {
+    const [a, b] = await taken('second')
+    expect(await check('all done')).toEqual({ sendBack: true, message: sendBackText(a) })
+    expect(await said()).toEqual([])
+    now = later(5_000)
+    expect((await check('all done', { stopHookActive: true })).sendBack).toBe(false)
+    await record(line('turn_ended', { closingText: 'all done', stopHookActive: true }, later(200)))
+    expect(await said()).toEqual([a, b].map((to) => ({ kind: 'answer', to, text: 'all done' })))
+  })
+
+  test('one block written and the check cut off: the other message stays open', async () => {
+    const [a, b] = await taken('second')
+    await record(line('turn_ended', { closingText: `[#${a}]\none` }))
+    expect(await said()).toEqual([{ kind: 'answer', to: a, text: 'one' }])
+    expect(await open()).toEqual([b])
+  })
+
+  test('a check that is cut off keeps the words of an open message as news', async () => {
+    const [a] = await taken()
+    await record(line('turn_ended', { closingText: 'here it is' }))
+    expect(await said()).toEqual([{ kind: 'news', to: null, text: 'here it is' }])
+    expect(await open()).toEqual([a])
+  })
+
+  test('background work: no send-back, then the later turn answers', async () => {
+    const [a] = await taken()
+    const interim = { closingText: 'looking', backgroundTasks: true }
+    expect((await check('looking', { backgroundTasks: true })).sendBack).toBe(false)
+    const spooled = line('turn_ended', interim, later(200))
+    await record(spooled)
+    expect(await said()).toEqual([])
+    now = later(120_000)
+    await check(`[#${a}]\nfound`)
+    await record(spooled)
+    expect(await said()).toEqual([{ kind: 'answer', to: a, text: 'found' }])
+  })
+
+  test('a turn with nothing open is one news, after the check and replays of its line', async () => {
+    const [a] = await taken()
+    await check(`[#${a}]\nok`)
+    now = later(120_000)
+    await check('the build is green')
+    const spooled = line('turn_ended', { closingText: 'the build is green' }, later(300))
+    await record(spooled)
+    now = later(3_600_000)
+    await record(spooled)
+    expect((await said()).filter((m) => m.kind === 'news')).toEqual([
+      { kind: 'news', to: null, text: 'the build is green' },
+    ])
+  })
+
+  test('every line is kept on the live session, and an old line does not touch the new one', async () => {
+    const row = async () => {
+      const rows = await db.sql`
+        SELECT last_hook, background, transcript, walled_at, context_at FROM factory.thread_sessions
+        WHERE thread = ${chat} AND ended_at IS NULL`
+      return rows[0]
+    }
+    const start = (at: Date) =>
+      db.sql`INSERT INTO factory.thread_sessions (thread, key, started_at) VALUES (${chat}, ${`thread-${chat}`}, ${at})`
+    await start(T0)
+    await record(line('session_started', { transcriptPath: '/t/1' }, later(1_000)))
+    const old = line('turn_ended', { backgroundTasks: true }, later(2_000))
+    await record(old)
+    await record(line('limit_stop', {}, later(3_000)))
+    expect(await row()).toEqual({
+      last_hook: 'limit_stop',
+      background: true,
+      transcript: '/t/1',
+      walled_at: later(3_000),
+      context_at: later(1_000),
+    })
+    await record(line('turn_started', {}, later(4_000)))
+    expect(await row()).toMatchObject({ last_hook: 'turn_started', background: false })
+    await db.sql`UPDATE factory.thread_sessions SET ended_at = ${later(5_000)} WHERE thread = ${chat}`
+    await start(later(10_000))
+    expect(await record(old)).toEqual({ recorded: false, reacted: null })
+    expect(await row()).toEqual({
+      last_hook: null,
+      background: false,
+      transcript: null,
+      walled_at: null,
+      context_at: null,
+    })
   })
 })

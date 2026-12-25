@@ -4,6 +4,8 @@ prio: 63
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-caller
+issue: 11534
+outcome: done
 facts:
   why: |-
     In round 2 of the trial the closing text of a turn was the answer, and all 12 messages were answered exactly once. Today the Stop hook drops that text, and the server drops every hook line that is neither a lead's nor a member's. A full agent also works in the background and ends turns with nothing open: those words must reach him too.

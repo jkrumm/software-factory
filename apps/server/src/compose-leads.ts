@@ -37,6 +37,7 @@ import { readSpend } from './adapters/leads/spend.ts'
 import type { IdSource } from './kernel/ids.ts'
 import { memberToken } from './kernel/member-token.ts'
 import { memberHooks, type TeamUow } from './app/team-hooks.ts'
+import { threadHooks, type ThreadUow } from './app/thread-hooks.ts'
 import { type ShiftPacket, teamShifts, type TeamShifts } from './app/team-shifts.ts'
 import type { TeamUses } from './app/team.ts'
 import type { TeamWakes } from './app/team-wakes.ts'
@@ -132,6 +133,8 @@ export function composeLeads(input: {
     dataDir: string
     packet?: ShiftPacket
   }
+  /** the chats, where the hooks of a chat's agent are kept */
+  threadUow: ThreadUow
   /** the project's check tiers (`project.yaml` `checks:`), read from the stored project */
   checks: LeadDeps['checks']
   /** quality's port: opens the Watch after a ship. The one outbox runs it with the leads' ports. */
@@ -199,6 +202,7 @@ export function composeLeads(input: {
       processes: input.host.processes,
       slotCwds: input.host.slotCwds,
     },
+    threadHooks: threadHooks({ uow: input.threadUow, clock: input.clock }),
     memberHook: memberHooks({ uow: input.team.uow, hit: (account, at) => input.capacity.windows.hit(account, at) }),
     apiErrors: apiErrorPorts({
       tails: fileTranscriptTails({

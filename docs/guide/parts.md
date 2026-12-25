@@ -62,7 +62,7 @@ A verb is a plain `factory` command that reports one outcome of an attempt: ship
 
 ### Hooks and notes
 
-A hook, `factory hook <event>`, tells the server what a session does. It appends to a spool file first and posts after, so a server that is down loses nothing. It never fails the session and writes nothing into its context, with two exceptions: the send-back of a silent stop, and the one line that tells a lead after a compaction to read its Issue again.
+A hook, `factory hook <event>`, tells the server what a session does. It appends to a spool file first and posts after, so a server that is down loses nothing. It never fails the session and writes nothing into its context, with three exceptions: the send-back of a silent stop, the send-back of a chat's agent that left a message unanswered, and the one line that tells a lead after a compaction to read its Issue again.
 
 Notes and answers are typed into the terminal, keyed so a replay types nothing twice.
 

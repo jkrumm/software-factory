@@ -28,6 +28,7 @@ import type { SpoolLine } from '@software-factory/contract/spool'
 import type { IssueWriteError } from './issues.ts'
 import type { IdSource, IssueId } from '../kernel/ids.ts'
 import type { LeadGuard } from './lead-guard.ts'
+import type { ThreadHooks } from './thread-hooks.ts'
 import type { DeferStores } from './planning-chain.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
@@ -38,6 +39,8 @@ export type LeadsUow = UnitOfWork<DeferStores & { leads: LeadStore; quality: Qua
 export interface LeadDeps {
   /** takes a hook line of a team member's session (`team-hooks.ts`); absent: it is dropped */
   memberHook?: (member: MemberName, line: SpoolLine) => Promise<Result<HookEventAnswer, PortError>>
+  /** the hooks of a chat's agent (`thread-hooks.ts`); unset, its lines are dropped */
+  threadHooks?: ThreadHooks
   uow: LeadsUow
   clock: Clock
   ids: IdSource
