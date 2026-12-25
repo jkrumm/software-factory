@@ -9,6 +9,8 @@ paths:
   - "apps/server/src/app/loops/desk.ts"
   - "apps/server/src/app/loops/errands.ts"
   - "apps/server/src/app/team-shifts.ts"
+  - "apps/server/src/app/loops/shifts.ts"
+  - "apps/server/src/app/loops/throughput.ts"
 facts:
   why: |-
     439 error records in 14 days say only which loop had a problem; the cause stood in a local file. Taken apart: 345 are work repos the token cannot see, asked again after every restart (about 1,700 wasted GitHub requests); 26 say "claim stall" for a note that was only waiting for its next try (all delivered); 20 are git reads that our own deploy ended; 15 are findings for work repos, which were always going to be dropped; 11 are Errands that wait for the MacBook or for a lead.
@@ -17,7 +19,7 @@ facts:
     apps/server/src/app/loops/runner.ts (createSaid), compose-loops.ts:221-226 and :436, app/loops/steward.ts:1045-1047 and :1140-1155, app/loops/desk.ts:231, app/loops/errands.ts:136-157, app/team-shifts.ts:369, test/otel/telemetry.test.ts:842-854.
   change: |-
     - A said problem carries a fixed code beside its level; one record per code. A plain text stays code "other".
-    - Work repos (isWork, domains/planning/signals.ts:39) leave the CI ledger and the throughput packets.
+    - Work repos leave the throughput packets (isWork, domains/planning/signals.ts:39) and the CI ledger. For the ledger filter on project.work === true only, never isWork: it also drops own projects with default settings. projectBudgets carries the flags; its other callers still see every project.
     - The claim stall is said only when two passes, one retry interval (6 minutes) apart, find the same one.
     - findMainCheckout asks throwIfStopping() before it reports a failed git read.
     - Desk, errand and shift states that wait for the owner's machine or a lead are warnings.

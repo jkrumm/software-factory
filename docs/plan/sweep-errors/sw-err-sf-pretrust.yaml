@@ -13,7 +13,7 @@ facts:
   change: |-
     On a timeout say "did not finish in 10 s", and run the script in its own process group, so its child ends with it.
   acceptance: |-
-    Tests: a script that sleeps gives that message and no process of its group is left. Query: factory.issue_effect_runs of start_lead with "exited -1", 20 in 14 days today.
+    Tests: a script that sleeps gives that message and no process of its group is left. In production count ClickStack spans process.sh, loop=leads, result=timeout: 20 in 14 days today; this row names the timeouts and does not lower that count. Never count by "exited -1", the message changes.
   decided: |-
     The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
   not: |-

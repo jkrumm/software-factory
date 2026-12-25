@@ -13,9 +13,9 @@ facts:
   what: |-
     Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/sf-process.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entry 1. apps/server/src/app/quality-watch.ts:132-137 (each checkOne is awaited: make version, make verify, targets, up to 10 minutes each, adapters/quality/proof.ts:8), app/loops/composed.ts:14, tests in apps/server/test/quality.
   change: |-
-    Judge due watches side by side, at most two at once, in order within one watched repo: the key is the checkout they share (watchedRepo, today only resolved after the claim). Await every branch before the pass returns, also after an error.
+    Judge due watches side by side, at most two at once, in order within one watched repo: the key is the checkout they share (watchedRepo, today only resolved after the claim). When a slot frees, read the open watches again and start those now due, each watch at most once per pass: the loop is single-flight, so a watch that falls due during a slow verify would otherwise still wait for the whole pass. Start nothing new once the signal is aborted. Await every branch before the pass returns, also after an error.
   acceptance: |-
-    Tests: a verify of repo A that hangs does not hold repo B; two watches of one repo never overlap; a pass ends only when all branches ended. p95 from due to first verdict over a day before and after, without basalt-native-lab, in the ship note (23 December: 753 s). The ship names the host's CPU while two verifies run.
+    Tests: a verify of repo A that hangs does not hold repo B, also a watch of B that falls due only after A started; two watches of one repo never overlap; a pass ends only when all branches ended. The ship note names the figure before (23 December: p95 753 s from due to first verdict, without basalt-native-lab) and the query for it; the figure after needs a day of records and is no condition of the ship.
   decided: |-
     The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
   not: |-
