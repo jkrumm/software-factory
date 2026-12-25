@@ -1,0 +1,46 @@
+import { ErrorBody, NowModel, NowQuery, type NowWindow } from '@software-factory/contract'
+import { Elysia } from 'elysia'
+import { sharedRun } from '../kernel/fresh-for.ts'
+import { nowReader } from '../read/now.ts'
+import { errorResponses } from './errors.ts'
+import { polled, pollMode, type ReadModelDeps } from './read-models.ts'
+import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
+
+/** How long a poll is served a finished answer: the card, the Overview and its rooms ask from every open tab. */
+const NOW_FRESH_MS = 15_000
+
+const unavailable = Response.json(
+  ErrorBody.parse({ error: 'the read models are not wired in this process', code: 'unavailable' }),
+  { status: 503 },
+)
+
+/** `GET /v1/now`: the one read of the Factory card, the Overview and its rooms, kept for polls as the pulse is. */
+export const readNowRoutes = (
+  deps: Pick<ReadModelDeps, 'sql' | 'now' | 'queueReasons' | 'seatTable' | 'productsFile'> | undefined,
+) => {
+  const read = deps && nowReader({ ...deps, productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE })
+  const run = sharedRun(
+    async (key: `${NowWindow}|${'poll' | 'fresh'}`) => {
+      if (!read) return null
+      const window = key.slice(0, key.indexOf('|')) as NowWindow
+      return NowModel.parse(await read({ now: (deps.now ?? (() => new Date()))(), window }))
+    },
+    { ...polled, keepMs: NOW_FRESH_MS },
+  )
+  return new Elysia({ prefix: '/v1' }).get(
+    '/now',
+    async ({ query, request }) => {
+      const model = await run(`${query.window ?? '24h'}|${pollMode(request)}`)
+      return model ? Response.json(model) : unavailable
+    },
+    {
+      query: NowQuery,
+      response: { 200: NowModel, ...errorResponses(400, 422, 503) },
+      detail: {
+        operationId: 'read.now',
+        summary:
+          'the factory now, in one definition per word: at work, proving, queued (can start, cannot yet by reason), shipped and how long the work lasts, over 24h (default), 7d or 30d in buckets, and the same per product with the reason that holds most of its queue; work repos are one unnamed sum, and rows add up to the head. Each part says when it was read and whether it is old or failed',
+      },
+    },
+  )
+}

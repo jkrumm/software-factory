@@ -364,6 +364,10 @@ these two tables yet, and no agent reads or answers a chat (`docs/plan/talk/`).
 - **One change on a clock** (`GET /v1/issues/:id/spans`, `read/issue-spans.ts`, not the read token's): each attempt's spans from the stored rows and, for an open
   change, the live merge line (asked outside the transaction, 2 s), then where it stands now. Spans overlap; the exclusive sums stay in `read/throughput-account.ts`. A kind with no
   source is listed under `unknown` (a running CI run or review is not stored).
+- **The factory now** (`GET /v1/now?window=24h|7d|30d`, `read/now.ts`, not the read token's): the one read of the Factory card, the Overview and its rooms. Each word
+  has its one definition in `packages/contract/src/now.ts`. The headline is the sum of the rows (the products and `other`, the work repos without a name), so they cannot disagree. Its buckets
+  cover the window exactly: the first is cut at its start, the last ends now and is marked `running`. It is four readings (`work`, `queue`, `clock`, `lasts`), each with `readAt`: one that fails
+  answers its last figures as `old`, or null as `failed`. `limit` is null until its loop exists. A poll may be served an answer kept 15 s.
 - **The read line** (`kernel/turns.ts` `readLine`, one per app). `GET /v1/planning/context`, `/v1/test-failures`, `/v1/projects/:name/plan` and `/v1/issues/:id` go through `sharedRun` with it:
   4 run at once, 32 wait, the next gets 503 `busy` with `retry-after`. A repeat (same parameters, same redaction) joins the run in flight, also across a write, so its answer may be as old as that run's start.
   A read whose callers have all closed their connection leaves the line, or stops before its next query (`stoppingSql` in `read/bounded.ts`, which also keeps these reads to 4 of the pool's 8 connections, so a loop finds one).
