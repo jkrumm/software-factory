@@ -12,14 +12,14 @@ facts:
     apps/server/src/adapters/hygiene/probes/deps.ts:190-366, probes/advisories.ts:12, probes/stale.ts:204, fixes/deps.ts:271, fixes/plan.ts:12, hygiene/git.ts, apps/server/src/domains/hygiene/upgrades.ts:73, apps/server/src/adapters/basalt/sources.ts:261, their tests.
   change: |-
     - Docker references that Docker Hub cannot judge are left out of the look-up, and the detail gives their number. A network failure still leaves the key unjudged.
-    - A cut list of lockfiles is named in the detail and leaves its key unjudged. Spike folders are not scanned.
+    - A cut list of lockfiles is named in the detail and leaves its key unjudged. Spike folders are not scanned. MAX_BUN_LOCKS becomes 10: basalt-native-lab has 6 outside spikes, and an unjudged advisories key also keeps deps from healing.
     - A failed read of merged pull requests leaves stale:branches unjudged.
     - A push refused because the branch moved is deferred, as plan.ts does; "[remote rejected]" stays a failure.
-    - One rule for held versions: the known release date decides; without one the mark does.
+    - One rule for held versions: the known release date decides; without one the mark does (planLines needs words for such a row: it has no hold).
     - The commit count of a shared library repo is limited to the library's own path.
   acceptance: |-
     One fixture for each point, red on today's master. No probe that is clean today turns unjudged on the factory's own repo.
   decided: |-
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
   not: |-
-    The caps themselves. The cooldown days. The cut at 40 dependencies: only plausible.
+    The other caps. The cooldown days. The cut at 40 dependencies: only plausible.

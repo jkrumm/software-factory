@@ -10,10 +10,10 @@ facts:
     apps/server/src/app/planning-pass.ts:574, apps/server/src/adapters/planning/git-projects.ts:441, apps/server/src/domains/planning/ports.ts, apps/server/src/app/planning-sync.ts, apps/server/src/read/planning-loop-reads.ts:43, their tests.
   change: |-
     - The pass reports the sync's errors (they hold the warnings already).
-    - The read carries a failed fetch, for repos with an origin only, and the sync lists it. The last fetched plan is still read.
-    - The four loop reads that sort Issue ids as text sort them by number. Ids passed 10,000 around 22 December, so issue_9xxx now counts as newer than issue_10xxx, and lists cut at 40 drop the newest.
+    - The git source keeps a repo's failed fetch (repos with an origin only), with its first message, until a fetch of that repo works. Every read carries it and the sync lists it: only one pass in ten minutes fetches, and createSaid (app/loops/runner.ts:52) would else log a standing failure as new each time. The last fetched plan is still read.
+    - The four loop reads that sort Issue ids as text sort them by number, each in its direction: stalled, working and settling oldest first, openIssues newest first. Ids passed 10,000 around 22 December, so issue_9xxx now counts as newer than issue_10xxx, and lists cut at 40 drop the newest.
   acceptance: |-
-    Tests: an unreadable repo is a problem of the pass once, not once a tick; a failed fetch names the repo and keeps its plan; a repo without an origin reports nothing; issue_10001 sorts after issue_9999 in all four reads.
+    Tests: an unreadable repo is in the errors of every pass and is logged once (createSaid); a failed fetch names the repo, keeps its plan, is still named with the same text by a pass that does not fetch, and is gone after a fetch that works; a repo without an origin reports nothing; with a limit of 1, stalled, working and settling give issue_9999 and openIssues gives issue_10001 (today each the other one).
   decided: |-
     - A failed fetch never fails the sync: the sweep's.
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.

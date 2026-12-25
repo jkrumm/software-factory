@@ -8,11 +8,12 @@ facts:
     apps/server/src/app/planning-sync.ts:81-220, apps/server/src/adapters/postgres/planning-store.ts:217-238, apps/server/src/read/planning.ts:73-97, their tests.
   change: |-
     - Run source.read for four repos at a time. Collect results by index, so reads and errors keep the order of the refs (it decides the name on a clash).
-    - Read plans, rows and initiatives once in the store transaction and group them by project, as line 81 does for rows.
+    - Read plans, rows and initiatives once in the store transaction, after the retired projects are removed, and group them by project, as line 81 does for rows. A folder sync writes only its own project, so nothing is read again.
     - read/planning.ts open(): take kind and size from factory.issues and join the filed event once for the rest, as read/issues.ts does.
   acceptance: |-
-    - Tests: a name clash resolves as before; a row saved earlier in the same transaction is seen by the folder sync; open() gives the same rows as today on the fixture.
-    - Average and p95 of POST /projects/sync over a week before and after, and statements a pass counted in a test.
+    - Tests, red today: with three projects the store transaction reads plans, rows and initiatives once each (today once a project); with a source whose reads wait, four run at once and never five (today one).
+    - Guards, green today: errors and a name clash keep the order of the refs; a project that takes a retired one's name in the same sync gets none of its rows; open() gives the same rows on the fixture.
+    - One timed `factory project sync --fetch true` before and after the deploy, in the ship note. The figures over a week are not part of this Issue.
   decided: |-
     - Four at a time, because the mini is short of CPU: the sweep's.
     - Read at 2b458f968 by a finder and a second reader; cited lines opened again on master 92a8b0436. Re-check each line before acting. Verdict: confirmed; the fetch share of the 29 s was not measured.

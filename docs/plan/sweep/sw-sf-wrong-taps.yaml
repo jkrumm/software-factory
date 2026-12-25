@@ -11,10 +11,10 @@ facts:
   change: |-
     - The Errand card has one Note field for both Done and Turn back: Enter in it sends nothing. Done becomes type=button with onClick, and the form's onSubmit only calls preventDefault.
     - Send the shown revision with verdicts and comments, through the calls the Report page uses.
-    - The viewer handles clicks on its own tools and list before those on the picture (frame.test.ts:213 pins the closest('button') line).
+    - The viewer handles clicks on its own tools and list before those on the picture, found in event.composedPath(): a list click redraws the list, so closest('aside') on the detached target finds nothing (frame.test.ts:213 pins the closest('button') line).
     - annotator.js post() sends nothing for a selection outside document.body (text selected inside the viewer).
   acceptance: |-
-    One e2e or unit case a point, red on today's master. A verdict on an old revision is refused and the card says why.
+    One e2e or unit case a point, red on today's master; the viewer's clicks in a browser (tests/e2e/artifact-images.e2e.ts). A verdict on an old revision is refused and the card says why.
   decided: |-
     - These pages may be replaced; the row repairs wrong acts only and stays small: the sweep's.
     - Read at 2b458f968 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
