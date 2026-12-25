@@ -36,6 +36,12 @@ async function handle(request: Request): Promise<unknown> {
   }
   return withState(path, (state) => {
     const terminal = state.terminals[address]
+    // What the real core refuses a terminal that is not there, or whose program ended.
+    const liveOne = (): FakeTerminal => {
+      if (!terminal) throw new Refusal('not_found', `no terminal ${address}`)
+      if (terminal.state !== 'live') throw new Refusal('finished', `${address} has finished`)
+      return terminal
+    }
     switch (request.method) {
       case 'terminal.list': {
         const all = p.all === true
@@ -84,14 +90,14 @@ async function handle(request: Request): Promise<unknown> {
         if (!terminal) throw new Refusal('not_found', `no terminal ${address}`)
         return { text: terminal.screen }
       case 'terminal.send': {
-        if (terminal?.state !== 'live') throw new Refusal('not_found', `no live terminal ${address}`)
+        const terminal = liveOne()
+        // The core refuses a blocked program unless forced (typing would answer its dialog), before it reads the guard.
+        if ((terminal.status?.state === 'blocked' || terminal.status?.state === 'error') && p.force !== true) {
+          throw new Refusal('blocked', `${address} is blocked: typing would answer its dialog`)
+        }
         const guard = p.if
         if (typeof guard === 'string' && terminal.status?.state !== guard) {
           throw new Refusal('status_mismatch', `the terminal is ${terminal.status?.state}, not ${guard}`)
-        }
-        // The core refuses a blocked program unless forced: typing would answer its dialog.
-        if ((terminal.status?.state === 'blocked' || terminal.status?.state === 'error') && p.force !== true) {
-          throw new Refusal('blocked', `${address} is blocked: typing would answer its dialog`)
         }
         terminal.sent.push(String(p.text ?? ''))
         if (p.force === true) (terminal.forced ??= []).push(terminal.sent.length - 1)
@@ -99,7 +105,7 @@ async function handle(request: Request): Promise<unknown> {
         return {}
       }
       case 'terminal.keys': {
-        if (terminal?.state !== 'live') throw new Refusal('not_found', `no live terminal ${address}`)
+        const terminal = liveOne()
         ;(terminal.keys ??= []).push((p.keys ?? []) as string[])
         if (terminal.openCodeBox?.keysRefused) throw new Refusal('blocked', `${address} is blocked`)
         if (terminal.openCodeBox) {
@@ -118,7 +124,7 @@ async function handle(request: Request): Promise<unknown> {
         return {}
       }
       case 'terminal.put': {
-        if (terminal?.state !== 'live') throw new Refusal('not_found', `no live terminal ${address}`)
+        liveOne()
         // beside the state file, one folder per terminal: what the scenario reads back
         const folder = join(dirname(path), 'put', address)
         mkdirSync(folder, { recursive: true })
@@ -128,7 +134,7 @@ async function handle(request: Request): Promise<unknown> {
         return { path: landed, bytes: bytes.length }
       }
       case 'terminal.interrupt': {
-        if (terminal?.state !== 'live') throw new Refusal('finished', `${address} has finished`)
+        const terminal = liveOne()
         ;(terminal.keys ??= []).push(['interrupt'])
         const stopped = terminal.status !== null
         if (stopped) terminal.status = { state: 'idle' }
@@ -136,17 +142,18 @@ async function handle(request: Request): Promise<unknown> {
       }
       case 'terminal.kill':
         if (!terminal) throw new Refusal('not_found', `no terminal ${address}`)
+        // Ended by a signal: the core reports no exit code.
         terminal.state = 'finished'
-        terminal.exit_code = 137
+        terminal.exit_code = null
         terminal.status = null
-        return {}
+        return terminal
       case 'terminal.rm':
         if (!terminal) throw new Refusal('not_found', `no terminal ${address}`)
+        if (terminal.state === 'live') throw new Refusal('live', `${address} is still running`)
         delete state.terminals[address]
         return {}
       case 'doc.get':
-        if (!state.doc) throw new Refusal('not_found', 'no such document')
-        return state.doc
+        return state.doc ?? { value: null, version: 0 }
       case 'doc.set': {
         const version = state.doc?.version ?? 0
         if (p.version !== version) throw new Refusal('conflict', 'the document moved')

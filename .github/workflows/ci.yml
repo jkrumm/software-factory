@@ -104,7 +104,7 @@ jobs:
           # `guide-check` (docs/guide: its own install, Basalt tokens current, the VitePress build; pages.yml deploys it) is
           # too short for a job of its own.
           - { name: static, make: check-fast CHECK_FAST_ALL=1 UNIT_SHARD=1/2 guide-check, history: 'true' }
-          - { name: unit (2/2), make: test-unit UNIT_SHARD=2/2 }
+          - { name: unit (2/2), make: test-unit UNIT_SHARD=2/2, hc: 'true' }
           # The files of a scenarios or e2e shard are planned by seconds (scripts/shard.ts, shard-weights.json beside the
           # tests): bun and Playwright cut by count, and one scenarios shard of three ran 265 s against 167 and 191.
           - { name: scenarios (1/3), make: test-scenarios SHARD=1/3 }
@@ -125,6 +125,22 @@ jobs:
         env:
           # Empty on every job but e2e: the Playwright config reads an empty string as unset.
           E2E_WORKERS: ${{ matrix.workers }}
+      # The terminal port's contract against the real Herdr Core, on a core of the test's own (a home and a socket under
+      # /tmp). The version here is the one the mini may run: raise it, with the sha256 from
+      # https://releases.herdr.dev/core/latest.json, and update the mini only once this step is green.
+      - name: terminal contract on Herdr Core 0.1.23
+        if: matrix.hc == 'true'
+        timeout-minutes: 5
+        env:
+          HC_URL: https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz
+          HC_SHA256: c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+        run: |
+          mkdir "$RUNNER_TEMP/hc"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/hc/core.tar.gz" "$HC_URL"
+          echo "$HC_SHA256  $RUNNER_TEMP/hc/core.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/hc/core.tar.gz" -C "$RUNNER_TEMP/hc"
+          ln -s herdr-core "$RUNNER_TEMP/hc/hc"
+          HC_CONTRACT=1 HC_BIN="$RUNNER_TEMP/hc/hc" bun test ./apps/server/test/leads/terminal-contract.hc.test.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && matrix.playwright == 'true'
         with:

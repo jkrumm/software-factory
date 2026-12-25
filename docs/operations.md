@@ -228,7 +228,16 @@ that needs only the tree goes into `check-quick`.
 Makefile's and a bare one: 30 s, stretched with the host's load per core up to 6x. Bun's default is 5 s and it ignores
 `timeout` in `bunfig.toml`, so bare runs failed on hooks that start Postgres (Issue 3958). A file's `setDefaultTimeout` and a
 test's own timeout still win; `--timeout` does not, `TEST_TIMEOUT_MS=<ms>` does. A run from a subdirectory reads no
-`bunfig.toml` of the root. The rest (`check-fast-steps`) edits
+`bunfig.toml` of the root.
+
+**The terminal port's contract.** `test/support/terminal-contract.ts` (in `apps/server`) states what the leads rely on of
+`Terminals` as twelve cases. `leads/terminal-contract.test.ts` runs them on the stand-in of `leads/world.ts`;
+`terminal-contract.hc.test.ts` runs them on the real herdr-core with `HC_CONTRACT=1 HC_BIN=<hc>`, on a core of its own, and
+is skipped otherwise. It runs on Linux only: on macOS a second core would register under the live core's launchd label, so
+on the mini run it in a Linux container. CI's `unit (2/2)` job installs the pinned version and runs it; an installed core is
+raised only once that step is green on the new pin (`ci.yml`).
+
+The rest (`check-fast-steps`) edits
 nothing, so it is `steps.check-fast` in `project.yaml` with `remote: true`: a free step host takes it first (the mini only when none has room or its own runs show the host more than a fifth slower, or 3 times while a queued Issue waits for the mini), it runs on the step host over
 the tree as just formatted (`step_placements`, Capacity's "Steps by host"; the step image carries Postgres for it). CI leaves the rest:
 `.github/workflows/ci.yml` runs the full gate on `ubuntu-latest` as jobs:
