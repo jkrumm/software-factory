@@ -5,6 +5,8 @@ needs:
   - sg-doc-plans
   - sg-doc-opened
   - sg-doc-search
+issue: 11597
+outcome: done
 facts:
   why: |-
     "the artifacts are so hard to find and not linked well etc." 335 Reports stand in one list by date. Which belong to a plan that still runs, which he had open yesterday and which nobody needs any more, the list cannot say.
