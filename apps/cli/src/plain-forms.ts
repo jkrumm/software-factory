@@ -186,7 +186,7 @@ export function limitsPlain(data: unknown): string {
         row.judged ? row.kind : 'not judged yet',
         figure,
         row.second ?? '-',
-        row.corrected ? `${row.corrected.kind}: ${row.corrected.why}` : '-',
+        row.corrected ? `${row.corrected.kind}: ${row.corrected.why.replace(/\s+/g, ' ')}` : '-',
       ].join('\t')
     })
     .join('\n')
