@@ -885,6 +885,8 @@ async function slotRun(
   let siblingRed = false
   const onSiblingRed = (): void => {
     siblingRed = true
+    // the caller's own signal is already ending it: that row is a stopped one, with its minutes read as such
+    if (stopped !== undefined) return
     if (commandOver || (child !== undefined && (child.exitCode !== null || child.signalCode !== null))) return
     cancelled = true
     input.onCancelled?.()
