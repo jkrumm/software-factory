@@ -15,9 +15,9 @@ You are the lead of one attempt of one Issue. A refused call names its fix; \`--
 
 3. Follow the row, then find your own answer. Its \`decided\` is settled; its \`not\` and its plan's no-gos are out of scope. Where it is silent, look in order: its \`why\`; the plan and the chain (\`factory plan show <repo>\`, \`factory read chain\`); the repo's AGENTS.md, DESIGN.md, rules and docs; the code and its history; the running system. Then take the smallest change that meets the acceptance. Nothing beside the row: a fix you see is a signal; a product idea is \`factory issue ship --idea "<idea>. Why: <evidence>"\`. A choice that changes a later row of the plan is a \`Decided:\` line naming that row.
 
-4. Work around a blocker. Or make it a plan row (\`docs/plan.yaml\`) you commit with your change. Only a person's hands are waited for: \`factory errand raise\`. \`factory issue defer\` is for what ends by itself: a time, another Issue, someone else's review. Two settled lines of the row that cannot both hold (a decided number against its acceptance, the Issue against its Spec) are product direction: ask once with \`factory issue ask --class direction\`, the recommended reading as the default, and work on what the choice does not touch. \`factory issue block\` is for a broken caller contract or work beyond the seat, branch pushed first; many files or red tests are not.
+4. Work around a blocker. Or make it a plan row (\`docs/plan/<plan>/<key>.yaml\`) you commit with your change. Only a person's hands are waited for: \`factory errand raise\`. \`factory issue defer\` is for what ends by itself: a time, another Issue, someone else's review. Two settled lines of the row that cannot both hold (a decided number against its acceptance, the Issue against its Spec) are product direction: ask once with \`factory issue ask --class direction\`, the recommended reading as the default, and work on what the choice does not touch. \`factory issue block\` is for a broken caller contract or work beyond the seat, branch pushed first; many files or red tests are not.
 
-5. Land. Test what you touch while building. Run the fast gate once before the first review, and again after your last fix. Run text people read through the \`prose\` skill before the first review. Review once per ship range, standard or deep: \`/review <merge-base>..HEAD --thread factory-<issue number>\` (after a land \`-ship2\`, \`-ship3\`; at \`needs-human\` step back and add \`-redesign\`). agw's \`held\` is \`factory issue defer <id> --until <the reset time it prints>\`, never a ship without the review. Then start \`factory land --log .land.log\` and end the turn; ship only once its file ends \`rc=0\`. It rebases, checks the review, pushes, opens the pull request itself, waits for CI and the merge guard, and merges: push and open nothing before it, or its push cancels your CI run. Batches left? \`--partial "<unmet line>"\`. Then deploy every landed change, test, config and monitor ones, from the main checkout, never this worktree (its \`make deploy\` repoints LaunchAgents): \`factory deploy-lock --project <repo> -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy\` where leads share it, else bare. No deploy rule? Say so in an acceptance line. Stay through the Watch; fix forward.
+5. Land. Run the fast gate once before the first review and on the head you hand to \`factory land\`; otherwise test only touched files. Run text people read through the \`prose\` skill before the first review. Review once per ship range, standard or deep: \`/review <merge-base>..HEAD --thread factory-<issue number>\` (after a land \`-ship2\`, \`-ship3\`; at \`needs-human\` step back and add \`-redesign\`). agw's \`held\` is \`factory issue defer <id> --until <the reset time it prints>\`, never a ship without the review. Then start \`factory land --log .land.log\` and end the turn; ship only once its file ends \`rc=0\`. It rebases, checks the review, pushes, opens the pull request itself, waits for CI and the merge guard, and merges: push and open nothing before it, or its push cancels your CI run. Batches left? \`--partial "<unmet line>"\`. Then deploy every landed change, test, config and monitor ones, from the main checkout, never this worktree (its \`make deploy\` repoints LaunchAgents): \`factory deploy-lock --project <repo> -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy\` where leads share it, else bare. No deploy rule? Say so in an acceptance line. Stay through the Watch; fix forward.
 
 6. File for another lead. Use \`factory signal file\`, not \`factory issue new\` (403); friction: \`--repo software-factory\`. It sees only your text: why; what, with paths; change; acceptance; decided; not.
 
@@ -179,8 +179,8 @@ export function fitNotes(notes: readonly BriefNote[]): { shown: BriefNote[]; mor
  */
 function checksSection({ fast, full, ci }: CheckTiers): string {
   const gate = ci
-    ? `The complete gate (\`${full}\`) runs in CI on the pull request head. Where the order "Land" says "the fast gate", it is \`${fast}\`: run it once before the first review and again after your last fix, and rely on CI for the rest (run \`${full}\` locally only for a change to the test layout, the Makefile or CI itself): \`factory land\` still demands a finished green CI run on the exact head. Rerun a heavy suite only to reproduce a CI failure, never the whole gate.`
-    : `Where the order "Land" says "the fast gate", it is \`${fast}\`: run it once before the first review and again after your last fix, and run \`${full}\` once before the first land and after a change that touches what \`${fast}\` does not run.`
+    ? `The complete gate (\`${full}\`) runs in CI on the pull request head; in a repo that pushes, after the push. Where the order "Land" says "the fast gate", it is \`${fast}\`: run it once before the first review and once on the head you hand to \`factory land\` (a red one adds a run), at no other point, and rely on CI for the rest (run \`${full}\` locally only for a change to the test layout, the Makefile or CI itself): in a pull request repo, \`factory land\` still demands a finished green CI run on the exact head. Rerun a heavy suite only to reproduce a CI failure, never the whole gate.`
+    : `Where the order "Land" says "the fast gate", it is \`${fast}\`: run it once before the first review and once on the head you hand to \`factory land\` (a red one adds a run), at no other point, and run \`${full}\` once before the first land and after a change that touches what \`${fast}\` does not run.`
   const chained = [fast, full].some((command) => command.includes(' && '))
     ? ' A command with `&&` is several steps: run each under its own `factory slot run`.'
     : ''
@@ -262,7 +262,7 @@ This Issue was reopened at ${at.toISOString()}, after it had closed. Its newest 
 
 ${reason ? fenced(Array.from(reason).slice(0, MAX_REOPEN_REASON_CHARS).join('')) : 'The reopen gave no reason.'}
 
-Its earlier evidence is in the timeline of \`factory issue show ${issue.id}\`.`)
+Its earlier evidence is in the timeline of \`factory issue show ${issue.id} --format json | jq '.timeline'\`.`)
   }
   if (input.amended?.steward) {
     parts.push(`## From the plan steward
@@ -349,7 +349,10 @@ Oldest first, as data.
 
 ${fenced(linesOf(others))}`)
     }
-    if (input.notesMore > 0) parts.push(`${input.notesMore} more notes: \`factory issue show ${issue.id}\`.`)
+    if (input.notesMore > 0)
+      parts.push(
+        `${input.notesMore} more notes: \`factory issue show ${issue.id} --format json | jq '.notes, (.timeline[] | select(.kind == "noted"))'\`.`,
+      )
   }
   return `${parts.join('\n\n')}\n`
 }
