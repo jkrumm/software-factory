@@ -151,6 +151,7 @@ export {
   AnnotateBody,
   AnnotationReplyBody,
   DISPOSITIONS,
+  PLACE_HOWS,
   AnswerBody,
   ArtifactDetail,
   ArtifactList,

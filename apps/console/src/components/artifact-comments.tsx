@@ -244,6 +244,7 @@ function AnnotationItem({
           “{item.quote}”
         </span>
       )}
+      {item.now?.how === 'heading' ? <span className="text-xs text-muted-foreground">About here</span> : null}
       <span className="text-sm leading-5 whitespace-pre-wrap wrap-anywhere">{item.comment}</span>
       {item.disposition ? (
         <span className="flex flex-col gap-1 border-l-2 border-border pl-2" data-testid="disposition">
@@ -380,7 +381,13 @@ function Group({
           drafts={drafts}
           now={now}
           names={names}
-          mark={marks ? (item.anchored || item.path === GLOBAL_PATH ? 'carried' : 'resolved by revision') : undefined}
+          mark={
+            marks
+              ? (item.anchored && item.now?.how !== 'heading') || item.path === GLOBAL_PATH
+                ? 'carried'
+                : 'resolved by revision'
+              : undefined
+          }
           thumbnail={item.image ? sources.get(item.image.srcHash) : undefined}
           onFocus={onFocus}
         />

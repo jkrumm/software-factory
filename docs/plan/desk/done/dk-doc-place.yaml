@@ -3,6 +3,8 @@ prio: 45
 seat: { role: lead, moveUp: true }
 needs:
   - sg-doc-plans
+issue: 11529
+outcome: done
 facts:
   why: |-
     "I like the view and marking and comments". After a rewrite 140 of his 241 comments stood under "Unanchored": the words he marked were gone, and the answer pointed nowhere. 97 have no answer at all, some since November: a document says "comments open" for ever, and he learns that writing one is no use.

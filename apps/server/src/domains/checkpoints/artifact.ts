@@ -7,7 +7,6 @@ import {
   type ImageRef,
   imageQuote,
   MAX_IMAGE_LABEL,
-  resolveImage,
   srcHash,
   viewProblemLine,
 } from '@software-factory/contract'
@@ -148,6 +147,8 @@ export interface DispositionInput {
   disposition: Disposition
   /** a deferral names the Issue or signal it filed, a decline its reason; empty only for `applied` */
   note: string
+  /** words of the newest revision where the comment is answered; null when none are stated */
+  now: string | null
 }
 
 /** Reads the lead's answer to an annotation: a disposition, and a note that a deferral and a decline cannot go without. */
@@ -161,8 +162,10 @@ export function readDisposition(raw: unknown): Result<DispositionInput, MissingF
   if (disposition && disposition !== 'applied' && note === '') {
     problems.push(`note (${disposition === 'deferred' ? 'the Issue or signal it filed' : 'the reason'})`)
   }
+  const now = filled(body.now)?.trim() ?? null
+  if (now !== null && now.length > MAX_QUOTE) problems.push(`now (longer than ${MAX_QUOTE} characters)`)
   if (problems.length > 0 || !disposition) return refused(problems, 'an annotation reply')
-  return ok({ disposition, note })
+  return ok({ disposition, note, now })
 }
 
 /** The text around a quote as it is written: spaces at its edge count, an empty one is none. */
@@ -250,14 +253,6 @@ export function readAnnotation(raw: unknown): Result<AnnotationInput, MissingFie
 }
 
 export type Anchor = 'anchored' | 'unanchored'
-
-/** A quote is anchored in a revision while its text is still in it; once it is gone the annotation is "Unanchored". */
-export function anchorOf(content: string, format: Format, quote: string): Anchor {
-  // An HTML quote is the selection of a rendered page: only its whitespace folds. A Markdown quote is stripped like its source.
-  const wanted = format === 'html' ? quote.replace(/\s+/g, ' ').trim() : readableText(quote, 'markdown')
-  if (wanted === '') return 'unanchored'
-  return readableText(content, format).includes(wanted) ? 'anchored' : 'unanchored'
-}
 
 /** The value of an attribute of one tag as written (quotes stripped, entities decoded), or null when the tag has none. */
 export function attributeOf(tag: string, name: string): string | null {
@@ -365,11 +360,6 @@ function markdownImages(content: string): ImageRef[] {
     hash: match[2] ? srcHash(match[2]) : '',
     label: foldSpaces(match[1] ?? '').slice(0, MAX_IMAGE_LABEL),
   }))
-}
-
-/** A picture comment is anchored while a picture of the revision resolves from it (`resolveImage`); else it is "Unanchored". */
-export function imageAnchorOf(content: string, format: Format, image: ImageAnchor): Anchor {
-  return resolveImage(imageRefs(content, format), image) >= 0 ? 'anchored' : 'unanchored'
 }
 
 /** The exhibit as Markdown, for the Decision's artifact: a diagram as its source, the rest as lists. */

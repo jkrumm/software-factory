@@ -93,6 +93,8 @@ export function reviewItems(detail: ArtifactDetail, pending: readonly Delivery[]
       at: d.at,
       editedAt: null,
       disposition: null,
+      now: null,
+      was: null,
       anchored: true,
       delivery: live(d) ? d : null,
     })
@@ -102,14 +104,9 @@ export function reviewItems(detail: ArtifactDetail, pending: readonly Delivery[]
 
 /** A comment's passage as the document paints and scrolls to it: its quote, which occurrence, and its id. */
 export function paintAnchorOf(item: ReviewItem): PaintAnchor {
-  return {
-    id: item.id,
-    quote: item.quote,
-    path: item.path,
-    occurrence: item.occurrence,
-    prefix: item.prefix,
-    suffix: item.suffix,
-  }
+  // the server's place in the revision shown, where it found or was told one; the comment's own words otherwise
+  const { quote, path, occurrence, prefix, suffix } = item.now ?? item
+  return { id: item.id, quote, path, occurrence, prefix, suffix }
 }
 
 /**

@@ -1,3 +1,4 @@
+import type { Place, Stored } from './place.ts'
 import type { PlacedDocument, Placement, PlanHow, PlanOfFacts } from './plan-of.ts'
 import type { PermissionStore } from './permission.ts'
 import type { Filer, ImageAnchor, SpecSource } from '@software-factory/contract'
@@ -223,6 +224,8 @@ export interface AnnotationRecord {
   disposition: Disposition | null
   dispositionNote: string | null
   disposedAt: Date | null
+  /** where it stands since the revision it was found in; null while none was found or looked for */
+  place: Stored | null
 }
 
 export interface VerdictRecord {
@@ -384,6 +387,12 @@ export interface CheckpointStore {
   annotations(id: ArtifactId): Promise<AnnotationRecord[]>
   /** the lead's answer to an annotation, kept in place of an earlier one; true when it changed the row */
   disposeAnnotation(id: string, disposition: Disposition, note: string, at: Date): Promise<boolean>
+  /** what a look at `revision` found (null: nothing); true when it changed the row */
+  placeAnnotation(id: string, revision: number, place: Place | null): Promise<boolean>
+  /** as `placeAnnotation`, for the pass: only on a comment never placed, so a reply stored meanwhile stands */
+  placeUnplaced(id: string, revision: number, place: Place | null): Promise<void>
+  /** the owner's comments on a passage or a picture whose document was revised since and that were never placed, oldest first */
+  unplacedAnnotations(limit: number): Promise<AnnotationRecord[]>
   insertVerdict(verdict: VerdictRecord & { key: Key }): Promise<boolean>
   verdictByKey(key: Key): Promise<VerdictRecord | null>
   /** the owner's verdict in place of his delegate's or a relayed one on a revision; null when the revision has neither */

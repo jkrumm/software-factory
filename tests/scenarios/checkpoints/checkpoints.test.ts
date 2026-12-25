@@ -421,7 +421,7 @@ test('an annotation whose quote is gone lands in Unanchored', async () => {
     'artifact',
     'revise',
     id,
-    ...body({ content: '# Notes\n\nWe keep the queue in Postgres.', note: 'cut the retries' }),
+    ...body({ content: '# Reworked\n\nWe keep the queue in Postgres.', note: 'cut the retries' }),
   )
   const shown = await ok((json) => ArtifactDetail.parse(json), 'artifact', 'show', id)
   expect(shown.revision).toBe(2)

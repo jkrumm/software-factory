@@ -45,6 +45,7 @@ import {
   requestErrand,
   showErrand,
 } from '../../src/app/checkpoints.ts'
+import { placesPass } from '../../src/app/checkpoints-places.ts'
 import { returnErrand } from '../../src/app/errand-return.ts'
 import { readHandedBack } from '../../src/read/errand-handed-back.ts'
 import { type PageDeps, sendDuePages } from '../../src/app/checkpoints-pages.ts'
@@ -1390,7 +1391,7 @@ describe('artifacts', () => {
       await reviseArtifact(deps, {
         artifactId: artifact.id,
         attempt: null,
-        content: '# Notes\n\nWe keep the queue in Postgres.',
+        content: '# Reworked\n\nWe keep the queue in Postgres.',
         note: null,
       }),
     )
@@ -1676,6 +1677,67 @@ describe('artifacts', () => {
       dispositionNote: null,
       disposedAt: null,
     })
+  })
+
+  /** A Report revised once, with one comment of the owner on a sentence the revision rewords. */
+  async function commentedAndRevised() {
+    const issueId = await workingIssue()
+    const text = (sentence: string) => `## Build\n\nWe looked at three ways. ${sentence}. A restart picks up again.`
+    const artifact = value(
+      await submitArtifact(deps, {
+        issueId,
+        attempt: 1,
+        raw: { kind: 'report', title: 'Plan', content: text('The queue stays in Postgres') },
+      }),
+    ).artifact
+    value(
+      await annotateArtifact(deps, {
+        artifactId: artifact.id,
+        revision: null,
+        author: 'owner',
+        raw: { quote: 'The queue stays in Postgres', path: 'Build', comment: 'why?' },
+      }),
+    )
+    value(
+      await reviseArtifact(deps, {
+        artifactId: artifact.id,
+        attempt: null,
+        content: text('Postgres keeps the queue, as it holds the rows'),
+        note: null,
+      }),
+    )
+    const annotationId = (await showAnnotations(artifact.id))[0]?.id ?? ''
+    const reply = async (raw: unknown) =>
+      value(await replyAnnotation(deps, { artifactId: artifact.id, annotationId, attempt: 1, raw }))
+    const shown = async () =>
+      value(await showArtifact(deps, { artifactId: artifact.id, revision: null })).annotations[0]
+    return { artifact, reply, shown }
+  }
+
+  test('an applied answer finds the new place by itself and stores how', async () => {
+    const { reply, shown } = await commentedAndRevised()
+    await reply({ disposition: 'applied' })
+    expect((await shown())?.now).toMatchObject({
+      how: 'around',
+      quote: 'Postgres keeps the queue, as it holds the rows',
+    })
+    expect((await shown())?.annotation.place).toMatchObject({ revision: 2, place: { how: 'around' } })
+  })
+
+  test('an answer with --now keeps the words it states; words not in the text leave a notice with the heading', async () => {
+    const { reply, shown } = await commentedAndRevised()
+    expect((await reply({ disposition: 'applied', now: 'it holds the rows' })).notice).toBeNull()
+    expect((await shown())?.now).toMatchObject({ how: 'stated', quote: 'it holds the rows', path: 'Build' })
+    const missed = await reply({ disposition: 'applied', now: 'Redis keeps the queue' })
+    expect(missed.notice).toContain('the nearest heading is "Build"')
+    expect((await shown())?.now).toMatchObject({ how: 'stated', quote: 'it holds the rows' })
+  })
+
+  test('the pass places the comments of a revised document once', async () => {
+    const { shown } = await commentedAndRevised()
+    expect(value(await placesPass(deps))).toBe(1)
+    expect((await shown())?.annotation.place).toMatchObject({ revision: 2, place: { how: 'around' } })
+    expect(value(await placesPass(deps))).toBe(0)
   })
 
   test('the owner edits and deletes an annotation; a repeat is harmless and another artifact is not found', async () => {

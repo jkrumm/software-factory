@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  anchorOf,
-  imageAnchorOf,
   imageRefs,
   readableText,
   readAnnotation,
@@ -9,8 +7,10 @@ import {
   readSubmission,
   renderDecisionForm,
 } from '../../src/domains/checkpoints/artifact.ts'
+import { placeComment, readDoc } from '../../src/domains/checkpoints/place.ts'
+import type { Format } from '../../src/domains/checkpoints/artifact.ts'
 import { needOf } from '../../src/domains/errands/need.ts'
-import { srcHash } from '@software-factory/contract'
+import { type ImageAnchor, srcHash } from '@software-factory/contract'
 import {
   defaultAt,
   defaultDue,
@@ -45,6 +45,14 @@ import {
   redact,
   reviewPageKey,
 } from '../../src/domains/checkpoints/page.ts'
+
+/** A comment made on `quote` alone, looked for in one revision: what the place rules say without context or heading. */
+const anchorIn = (content: string, format: Format, quote: string, image: ImageAnchor | null = null) => {
+  const comment = { revision: 1, quote, occurrence: null, prefix: null, suffix: null, path: null, image }
+  return placeComment(comment, null, new Map([[1, readDoc(content, format)]]), 1).anchored ? 'anchored' : 'unanchored'
+}
+const anchorOf = (content: string, format: Format, quote: string) => anchorIn(content, format, quote)
+const imageAnchorOf = (content: string, format: Format, image: ImageAnchor) => anchorIn(content, format, '', image)
 
 const RAW = {
   class: 'direction',
@@ -531,7 +539,7 @@ describe('artifacts', () => {
       '',
       'Alpha<br>beta &amp; gamma \\*not bold\\* caf&eacute; &check;',
     ].join('\n')
-    expect(readableText(md, 'markdown')).toBe('Option Cost Fair queue low cost Alphabeta & gamma not bold café ✓')
+    expect(readableText(md, 'markdown')).toBe('Option Cost Fair queue low | cost Alphabeta & gamma *not bold* café ✓')
     // a quote taken from the rendered page: cells come apart with a tab, which folds to a space
     for (const quote of [
       'Option Cost',
@@ -550,9 +558,21 @@ describe('artifacts', () => {
       expect(anchorOf(md, 'markdown', quote)).toBe('anchored')
   })
 
+  test('blocks nested in a list or a quote stay apart from the words before them', () => {
+    expect(readableText('- Storage\n  - Postgres keeps the queue\n\n> said\n> - so', 'markdown')).toBe(
+      'Storage Postgres keeps the queue said so',
+    )
+  })
+
+  test('the words of a details block are on the page, those of other raw HTML are not', () => {
+    const source =
+      '<details><summary>Why Postgres</summary> the detail </details>\n\n<details>\n<summary>More</summary>\n\nInside.\n\n</details>\n\n<div>gone</div>'
+    expect(readableText(source, 'markdown')).toBe('Why Postgres the detail More Inside.')
+  })
+
   test('a rule row of a table shows nothing, and a plain rule or list marker is not one', () => {
     expect(readableText('| a | b |\n|-|-|\n| c | d |', 'markdown')).toBe('a b c d')
-    expect(readableText('above\n\n---\n\n- item - with a dash', 'markdown')).toBe('above --- item - with a dash')
+    expect(readableText('above\n\n---\n\n- item - with a dash', 'markdown')).toBe('above item - with a dash')
   })
 
   test('an HTML quote is found in its text, not its tags or scripts', () => {
