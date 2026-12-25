@@ -14,9 +14,16 @@ const USAGE = 'usage: follow [--issue <id>] [--since <cursor>] [--until-closed] 
 const BACKOFF_FIRST_MS = 1_000
 const BACKOFF_MAX_MS = 15_000
 
+/**
+ * How long a resumed stream may stay silent before a closed Issue is taken to have its close behind the cursor. The server
+ * sends what was missed right after the hello, without waiting for a poll.
+ */
+const QUIET_MS = 2_000
+
 export interface Backoff {
   firstMs: number
   maxMs: number
+  quietMs?: number
 }
 
 export interface FollowInput {
@@ -76,8 +83,8 @@ function show(frame: SseEvent): Shown {
 }
 
 /**
- * The Issue as the server reads it, when it is closed. The stream starts at the cursor of its hello, so a close before that
- * cursor is in no frame: under `untilClosed` the state is read once, after the hello.
+ * The Issue as the server reads it, when it is closed. The stream starts after the cursor of its hello, so a close before
+ * that cursor is in no frame: under `untilClosed` the state is read after the hello, until one read says it is open.
  */
 async function closedIssue(issue: string, io: Io): Promise<ReadIssueDetail | null> {
   const op = OPERATIONS.find((one) => one.operationId === 'issue.show')
@@ -162,8 +169,15 @@ export async function follow(
   let cursor = input.since
   let wait = backoff.firstMs
   let connected = false
+  // one read that said open is enough: a later close arrives as a frame
+  let open = false
   const credential = await credentialOf(io.env)
   while (!signal.aborted) {
+    // a resumed stream sends what was missed, the close among it: the made-up line waits until it has been quiet
+    const resumed = cursor !== undefined
+    const quiet = new AbortController()
+    let quietTimer: ReturnType<typeof setTimeout> | undefined
+    let closed: ReadIssueDetail | null = null
     try {
       const events = streamEvents({
         base,
@@ -171,7 +185,7 @@ export async function follow(
         token: credential.token,
         since: cursor,
         query: input.issue === undefined ? undefined : { issue: issueIdOf(input.issue) },
-        signal,
+        signal: AbortSignal.any([signal, quiet.signal]),
       })
       for await (const frame of events) {
         connected = true
@@ -184,8 +198,7 @@ export async function follow(
             : `${shown.plain.join('\t')}\n`,
         )
         if (input.untilClosed && shown.closed) return
-        if (input.untilClosed && frame.event === 'hello' && input.issue !== undefined) {
-          let closed: ReadIssueDetail | null
+        if (input.untilClosed && frame.event === 'hello' && input.issue !== undefined && !open) {
           try {
             closed = await closedIssue(input.issue, io)
           } catch (error) {
@@ -193,11 +206,20 @@ export async function follow(
             if (!(error instanceof FactoryError) || !unanswered(error)) throw error
             break
           }
-          if (closed) {
+          open = closed === null
+          if (closed && !resumed) {
             io.out(closedLine(closed, input.format))
             return
           }
         }
+        if (closed) {
+          clearTimeout(quietTimer)
+          quietTimer = setTimeout(() => quiet.abort(), backoff.quietMs ?? QUIET_MS)
+        }
+      }
+      if (closed && quiet.signal.aborted && !signal.aborted) {
+        io.out(closedLine(closed, input.format))
+        return
       }
     } catch (error) {
       if (!(error instanceof StreamError)) throw error
@@ -208,6 +230,8 @@ export async function follow(
           hint: `is the server up? ${BIN} version works offline`,
         })
       }
+    } finally {
+      clearTimeout(quietTimer)
     }
     await sleep(wait, signal)
     wait = Math.min(wait * 2, backoff.maxMs)

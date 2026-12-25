@@ -138,7 +138,7 @@ function compactedLead(event: string, input: Input, session: string): string | u
   if (event !== 'session-start' || input.source !== 'compact') return undefined
   const issue = /^lead-([1-9]\d*)-[1-9]\d*$/.exec(session)?.[1]
   return issue
-    ? `Context was compacted. Before acting, re-read Issue ${issue} and your brief's operating contract: \`factory issue show issue_${issue} --format plain\` says where it stands; \`factory issue show issue_${issue} --format json | jq -r '.filer.plan, .notes[].text'\` gives its plan row (<project>:<key>) and what the owner or orchestrator wrote; the row's facts and their changes are in docs/plan/<plan>/<key>.yaml or its done/ (<plan> from the plain form's \`plan:\` line).`
+    ? `Context was compacted. Before acting, re-read Issue ${issue} and your brief's operating contract: \`factory issue show issue_${issue} --format plain\` says where it stands; \`factory issue show issue_${issue} --format json | jq -r '.title, .filer.plan, .triage[0].text, .notes[].text'\` prints its title, its plan row (<project>:<key>, null when no row filed it), the words of the signal that filed it (null when none did) and what the owner or orchestrator wrote; the row's facts and their changes are in docs/plan/<plan>/<key>.yaml or its done/ (<plan> from the plain form's \`plan:\` line).`
     : undefined
 }
 
