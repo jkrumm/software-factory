@@ -558,7 +558,7 @@ interface Finished {
 }
 
 /**
- * The quiet plans (active, no open row) whose last Issue closed within the window, the latest first: the one record of when
+ * The quiet plans (active, no open row) whose last row closed within the window, the latest first: the one record of when
  * a plan finished is its Issues' close events. Which plan an Issue belongs to is the horizon's own resolution (`issues`).
  */
 async function readFinished(

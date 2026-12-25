@@ -159,7 +159,7 @@ export const PlanRoadmapDone = z.strictObject({
   now: PlanNow,
   /** its Issues that closed shipped */
   shipped: z.number().int().min(0),
-  /** when its last Issue closed */
+  /** when its last row closed (its last Issue, for a plan with no row file) */
   at: z.string().describe('an ISO timestamp'),
 })
 export type PlanRoadmapDone = z.infer<typeof PlanRoadmapDone>
@@ -208,7 +208,7 @@ export type PlanRoadmapInitiative = z.infer<typeof PlanRoadmapInitiative>
 export const PlanRoadmapModel = z
   .strictObject({
     at: z.string().describe('an ISO timestamp'),
-    /** the plans of the slate that are active, hold no open row and whose last Issue closed within PLAN_ROADMAP_DAYS days; none drawn as an entry */
+    /** the plans of the slate that are active, hold no open row and whose last row closed within PLAN_ROADMAP_DAYS days; none drawn as an entry */
     doneRecently: z.number().int().min(0),
     /** those plans, the latest finished first: `doneRecently` is their number */
     recent: z.array(PlanRoadmapDone),

@@ -66,7 +66,7 @@ paused, which are on neither table.
 
 ## Done
 
-A `DataTable` of the plans a lead no longer builds: first the plans whose last Issue closed in the last 14 days, the latest
+A `DataTable` of the plans a lead no longer builds: first the plans whose last row closed in the last 14 days (a joined Issue counts in what shipped, never in the date), the latest
 first (`recent` of `GET /v1/plan-roadmap`), then the open ones by their nearest date (Proving until the reads' date,
 Scheduled for the next dated row, Stalled when nothing moves the rows left). Every row shows; the card scrolls nothing. The footer counts
 the finished plans and the built ones still open. A plan stays open while a row is held, also one held for a paused product.
