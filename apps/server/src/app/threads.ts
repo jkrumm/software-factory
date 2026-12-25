@@ -163,6 +163,8 @@ export interface ThreadPage {
   messages: (ThreadMessage & { acts: ReadThreadAct[] })[]
   /** the acts of the agent's own idea in the time of these messages */
   own: ReadThreadAct[]
+  /** the changes of agent in that time: when the one before was ended, why, and on which account it ran */
+  renewals: { at: Date; why: string; account: string | null }[]
   more: boolean
 }
 
@@ -214,10 +216,12 @@ async function pageOf(
   // an older page ends where the next one begins, and a page with older ones above it begins at its first message
   const from = more ? messages[0]?.storedAt : undefined
   const until = before === undefined ? undefined : (await store.get(before))?.storedAt
+  const inPage = ({ at }: { at: Date }) => (!from || at >= from) && (!until || at < until)
   return {
     thread,
     messages: messages.map((message) => ({ ...message, acts: acts.filter((act) => act.message === message.n) })),
-    own: acts.filter((act) => act.message === null && (!from || act.at >= from) && (!until || act.at < until)),
+    own: acts.filter((act) => act.message === null && inPage(act)),
+    renewals: (await store.renewals(thread.thread)).filter(inPage),
     more,
   }
 }
@@ -600,18 +604,26 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
       return kicked(made)
     },
 
-    /** what the runner looks at: every open chat with an unanswered message (while it is on) or a live session */
+    /**
+     * What the runner looks at: every open chat with an unanswered message or a live session. One that is off and has a
+     * session is marked `off`, for its agent to be closed; one without is left out.
+     */
     desk: async (): Promise<Result<ThreadDesk, PortError>> => {
       const nothing: ThreadDesk = { chats: [], reposOf: () => [] }
-      if (listed.length === 0) return ok(nothing)
       const due = await uow.run(async ({ threads: store }) => ok(await store.due()))
       if (!due.ok) return due
       const chats = due.value
       sweep()
-      // the products are read only when a message waits: this runs every two seconds
-      if (chats.every((chat) => chat.open.length === 0)) return ok({ ...nothing, chats })
+      // with no chat at all nothing else is read: this runs every two seconds
+      if (chats.length === 0) return ok(nothing)
       return run<ThreadDesk, never>(async (_store, offOf, _stores, reposOf) =>
-        ok({ chats: chats.filter((chat) => chat.open.length === 0 || offOf(chat) === null), reposOf }),
+        ok({
+          chats: chats.flatMap((chat) => {
+            if (offOf(chat) === null) return [chat]
+            return chat.session ? [{ ...chat, off: true }] : []
+          }),
+          reposOf,
+        }),
       )
     },
 
@@ -624,6 +636,16 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
     /** the owner has read the chat up to message `n`; the mark never moves back */
     markRead: (number: number, n: number) =>
       inThread<ThreadMarks>(number, async (store) => ok(await store.read(number, n))),
+
+    /** Try again: the chat's waiting messages get new starts */
+    retry: async (number: number) =>
+      kicked(
+        await inThread<{ thread: number }>(number, async (store) => {
+          await store.lock(number)
+          await store.retry(number)
+          return ok({ thread: number })
+        }),
+      ),
 
     pin: (number: number, pinned: boolean) =>
       inThread<ThreadMarks>(number, async (store) => ok(await store.pin(number, pinned ? clock.now() : null))),

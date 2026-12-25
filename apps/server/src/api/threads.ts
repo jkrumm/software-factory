@@ -14,6 +14,7 @@ import {
   ThreadNumber,
   ThreadQuery,
   ThreadReadBody,
+  ThreadRetryView,
   ThreadSaidView,
   ThreadSayBody,
   ThreadSendBody,
@@ -25,6 +26,7 @@ import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { ThreadError, ThreadPage, Threads } from '../app/threads.ts'
 import { slateOf } from '../app/planning-slate.ts'
+import { endWords } from '../domains/threads/keep.ts'
 import { stateOf, type Thread, type ThreadMarks, type ThreadMessage } from '../domains/threads/thread.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import type { PortError, Result } from '../kernel/result.ts'
@@ -107,12 +109,13 @@ const chat = (thread: Thread) => ({
   endedAt: thread.endedAt?.toISOString() ?? null,
 })
 const actView = (act: ThreadPage['own'][number]) => ({ ...act, at: act.at.toISOString() })
-const page = ({ thread, messages, own, more }: ThreadPage): Response =>
+const page = ({ thread, messages, own, renewals, more }: ThreadPage): Response =>
   Response.json(
     ThreadView.parse({
       ...chat(thread),
       messages: messages.map((m) => ({ ...view(m), acts: m.acts.map(actView) })),
       own: own.map(actView),
+      renewals: renewals.map((r) => ({ ...r, at: r.at.toISOString(), reason: endWords(r.why) })),
       more,
     }),
   )
@@ -173,6 +176,22 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         body: ThreadReadBody,
         response: { 200: ThreadMarkView, ...errorResponses(404, 409, 422, 503) },
         detail: { operationId: 'thread.read', summary: 'mark a chat read up to message n; never moves back' },
+      },
+    )
+    .post(
+      '/threads/:thread/retry',
+      async ({ params }) => {
+        if (!threads) return unwired()
+        const done = await threads.retry(params.thread)
+        return done.ok ? Response.json(ThreadRetryView.parse(done.value)) : refused(done.error)
+      },
+      {
+        params: ByNumber,
+        response: { 200: ThreadRetryView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.retry',
+          summary: "Try again: the chat's waiting messages get new starts",
+        },
       },
     )
     .post(

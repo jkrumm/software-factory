@@ -76,6 +76,7 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   // the read mark only moves forward, and a chat pinned or unpinned twice is the same chat
   'thread.read',
   'thread.pin',
+  'thread.retry',
   'thread.unpin',
   // the same page again is no new version, and the same title changes nothing
   'thread.write-notes',

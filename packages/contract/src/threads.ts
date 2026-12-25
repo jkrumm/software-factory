@@ -182,6 +182,25 @@ export const ThreadQuery = z.object({
   limit: z.coerce.number().int().min(1).max(THREAD_PAGE_MAX).optional(),
 })
 
+/** A change of agent in a chat: the one before was ended and a fresh one followed. */
+export const ThreadRenewalView = z
+  .object({
+    /** when the one before was ended */
+    at: Iso,
+    /** quiet, account, crash, hang or asked */
+    why: z.string(),
+    /** why, in words */
+    reason: z.string(),
+    /** the account the ended one ran on */
+    account: z.string().nullable(),
+  })
+  .meta({ id: 'ThreadRenewalView' })
+export type ThreadRenewalView = z.infer<typeof ThreadRenewalView>
+
+/** What `thread retry` answers. */
+export const ThreadRetryView = z.object({ thread: z.number().int() }).meta({ id: 'ThreadRetryView' })
+export type ThreadRetryView = z.infer<typeof ThreadRetryView>
+
 /** A chat with a page of its messages, oldest first; `more` says older messages exist (`before` the first n). */
 export const ThreadView = z
   .object({
@@ -190,6 +209,8 @@ export const ThreadView = z
     messages: z.array(ThreadMessageView.extend({ acts: z.array(ThreadActView) })),
     /** what the agent did on its own idea, in the time of these messages */
     own: z.array(ThreadActView),
+    /** the changes of agent in that time, oldest first */
+    renewals: z.array(ThreadRenewalView),
     more: z.boolean(),
   })
   .meta({ id: 'ThreadView' })

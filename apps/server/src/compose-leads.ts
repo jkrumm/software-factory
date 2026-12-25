@@ -126,6 +126,8 @@ export function composeLeads(input: {
   capacity: Pick<LeadDeps, 'seats' | 'claims' | 'windows'> & {
     /** the account a team member's fresh session starts on; null when none is open */
     freshAccount: (except: string | null) => Promise<Result<string | null, PortError>>
+    /** the same pick, with when the first account opens when none is */
+    nextAccount: (except: string | null) => Promise<Result<{ account: string | null; opensAt: Date | null }, PortError>>
   }
   /** the team record's verbs and wake queue, and the owner's token the members' tokens derive from */
   team: {
@@ -164,6 +166,10 @@ export function composeLeads(input: {
       'leads: FACTORY_AGENT_TOKEN is not set; a lead starts without a token and its factory calls answer 401',
       'leads.token_missing',
     )
+  const tails = fileTranscriptTails({
+    archiveDir: s.archiveDir,
+    projectsDirs: async () => (await Promise.all(programs.map((program) => program.transcriptDirs()))).flat(),
+  })
   const deps: LeadDeps = {
     uow: input.uow,
     clock: input.clock,
@@ -212,10 +218,7 @@ export function composeLeads(input: {
     threadHooks: threadHooks({ uow: input.threadUow, clock: input.clock }),
     memberHook: memberHooks({ uow: input.team.uow, hit: (account, at) => input.capacity.windows.hit(account, at) }),
     apiErrors: apiErrorPorts({
-      tails: fileTranscriptTails({
-        archiveDir: s.archiveDir,
-        projectsDirs: async () => (await Promise.all(programs.map((program) => program.transcriptDirs()))).flat(),
-      }),
+      tails,
       errands: input.loginErrands,
       delaysMs: s.resumeDelaysMs,
       staggerMs: s.resumeStaggerMs,
@@ -297,7 +300,9 @@ export function composeLeads(input: {
       terminals: deps.terminals,
       role: (name) => deps.roles.role(name),
       locate: (repo) => deps.repos.locate(repo),
-      account: () => input.capacity.freshAccount(null),
+      account: input.capacity.nextAccount,
+      hit: (account, at) => input.capacity.windows.hit(account, at),
+      contextTokens: (path) => tails.contextTokens(path),
       token: (thread) => threadToken(input.team.ownerToken, thread),
       folder: draftFolder,
       self: SELF_REPO,

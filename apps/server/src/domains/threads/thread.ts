@@ -231,6 +231,20 @@ export interface OpenMessage {
 /** The live session of a chat, as its row holds it. */
 export interface ThreadSession {
   id: string
+  account: string | null
+  /** what it wrote last of its transcript's path; null until a hook said it */
+  transcript: string | null
+  /** when its hooks last said its account's limit stopped it */
+  walledAt: Date | null
+  /** a hash of the screen as it was last seen, and since when it shows that */
+  screenSeen: string | null
+  screenAt: Date | null
+  /** the number of its start for the messages that waited */
+  tries: number
+  /** lines typed since the last answer */
+  typings: number
+  resumes: number
+  resumedAt: Date | null
   /** null: its start was not seen to end */
   address: string | null
   startedAt: Date
@@ -244,6 +258,8 @@ export interface DueThread {
   thread: number
   product: string | null
   products: string[]
+  /** the chat is off now (its product left the list): its agent is closed and none is started */
+  off?: boolean
   session: ThreadSession | null
   /** oldest first */
   open: OpenMessage[]
@@ -368,9 +384,29 @@ export interface ThreadStore {
   /** every open chat that has an unanswered message or a live session: the runner's one look */
   due(): Promise<DueThread[]>
   /** makes the row of a session that is about to start; the chat has no live one */
-  seat(session: { thread: number; key: string; account: string; at: Date }): Promise<string>
+  seat(session: { thread: number; key: string; account: string; at: Date; tries: number }): Promise<string>
   /** the row of a start that came to nothing is used for the next try */
-  seatAgain(id: string, input: { account: string; at: Date }): Promise<void>
+  seatAgain(id: string, input: { account: string; at: Date; tries: number }): Promise<void>
+  /** the newest session of the chat, ended or not */
+  latest(thread: number): Promise<{
+    tries: number
+    startedAt: Date
+    endWhy: string | null
+    endedAt: Date | null
+    account: string | null
+  } | null>
+  /** when the chat last had a new message to the agent or an answer */
+  movedAt(thread: number): Promise<Date | null>
+  /** what the screen shows now differs from what was seen */
+  saw(id: string, input: { screen: string; at: Date }): Promise<void>
+  /** a line was typed into the session; `again`: for a message it was already pointed at */
+  pointed(id: string, again: boolean): Promise<void>
+  /** `continue` was sent after an API error */
+  resumed(id: string, at: Date): Promise<void>
+  /** Try again: the starts count from zero and the waiting messages lose their reason */
+  retry(thread: number): Promise<void>
+  /** the sessions that another one followed, oldest first: the changes of agent */
+  renewals(thread: number): Promise<{ at: Date; why: string; account: string | null }[]>
   /** the chat's live session; read under `lock` before a start */
   session(thread: number): Promise<ThreadSession | null>
   /** where the session's terminal is */

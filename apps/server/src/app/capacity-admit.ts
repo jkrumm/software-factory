@@ -1543,11 +1543,25 @@ export async function pickFreshAccount(
   /** never this one: the account whose wall the session sits at, which a reading may still show open */
   except: string | null = null,
 ): Promise<Result<string | null, PortError>> {
+  const picked = await pickNextAccount(deps, except)
+  return picked.ok ? ok(picked.value.account) : picked
+}
+
+export interface FreshPick {
+  account: string | null
+  /** with no account open: when the first one opens, null when no reading says */
+  opensAt: Date | null
+}
+
+export async function pickNextAccount(
+  deps: PlanningDeps,
+  except: string | null = null,
+): Promise<Result<FreshPick, PortError>> {
   return deps.uow.run(async (stores) => {
     const snap = await snapshotOf(stores, deps.clock.now())
     const readings = snap.readings.filter((r) => r.account !== except)
     const pick = pickAccount({ readings, ...accountLoad(snap), now: snap.now })
-    return ok(pick.picked?.account ?? null)
+    return ok(pick.picked ? { account: pick.picked.account, opensAt: null } : { account: null, opensAt: pick.opensAt })
   })
 }
 

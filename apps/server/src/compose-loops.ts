@@ -588,7 +588,7 @@ export function composeLoops(ctx: LoopContext) {
     }),
     ...teamSpecs(),
     // the chats are off until `FACTORY_THREADS` names a product: no loop, so no table is read
-    ...(settings.threads.length > 0 ? [threadsLoop(wiring(THREADS_LOOP), { pass: () => leads.threads.pass() })] : []),
+    threadsLoop(wiring(THREADS_LOOP), { pass: () => leads.threads.pass() }),
     letterLoop(wiring(LETTER_LOOP), {
       uow,
       clock: ctx.clock,

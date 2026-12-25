@@ -37,6 +37,25 @@ function fakeCore() {
     /** the text in the input box, by key */
     box: new Map<string, string>(),
     startError: null as PortError | null,
+    /** what each terminal shows, by address; the same screen until a test changes it */
+    screens: new Map<string, string>(),
+    interrupted: [] as string[],
+    closed: [] as string[],
+    resumed: [] as string[],
+    screen: async (address: string) => ok(core.screens.get(address) ?? 'the box'),
+    interrupt: async (address: string) => {
+      core.interrupted.push(address)
+      return ok('stopped' as const)
+    },
+    resume: async ({ terminal }: { terminal: string; text: string }) => {
+      core.resumed.push(terminal)
+      return ok('continued' as const)
+    },
+    close: async (key: string) => {
+      core.closed.push(key)
+      core.terminals.delete(key)
+      return ok(undefined)
+    },
     /** what a start waits for before it answers */
     gate: Promise.resolve(),
     looks: 0,
@@ -93,6 +112,11 @@ let core: ReturnType<typeof fakeCore>
 let replayed: boolean
 let folders: string[]
 let kicks: number
+/** the accounts the picker would give, best first; a hit one is left out */
+let accounts: string[]
+let opens: Date | null
+let hits: string[]
+let contexts: number
 
 const chatsOf = (listed: string[]) =>
   threads({
@@ -112,7 +136,16 @@ const serverOf = (listed = ['argo', 'software-factory'], desk = chatsOf(listed).
     terminals: core,
     role: async () => ok({ tier: 'opus', effort: 'medium' }),
     locate: async (repo) => ok(`/src/${repo}`),
-    account: async () => ok('max-2'),
+    account: async (except) => {
+      // a reading may still show a walled account open: only `except` keeps it out
+      const account = accounts.find((one) => one !== except) ?? null
+      return ok({ account, opensAt: account === null ? opens : null })
+    },
+    hit: async (account) => {
+      hits.push(account)
+      return ok(undefined)
+    },
+    contextTokens: async () => ok(contexts),
     token: (thread) => threadToken(OWNER, thread),
     folder: async (path) => {
       folders.push(path)
@@ -153,6 +186,10 @@ beforeEach(async () => {
   replayed = true
   folders = []
   kicks = 0
+  accounts = ['max-2', 'max-3']
+  opens = null
+  hits = []
+  contexts = 1_000
   server = serverOf()
 })
 
@@ -391,6 +428,276 @@ describe('a start', () => {
     expect(await beat(serverOf(['software-factory']))).toEqual([])
     expect(await beat(serverOf([]))).toEqual([])
     expect([core.started, core.looks]).toEqual([[], 0])
+  })
+})
+
+const MIN = 60_000
+const endWhys = async (thread: number) => (await sessions(thread)).map((row) => row.end_why)
+/** a chat with one answered message, its agent live and at its prompt */
+const settled = async () => {
+  const chat = await begun()
+  await beat()
+  await answers(chat.thread)
+  await beat()
+  return chat
+}
+const transcript = async (thread: number) => {
+  pass(1_000)
+  await hook(thread, 'turn_ended', { transcriptPath: '/t.jsonl' })
+}
+
+describe('a quiet agent', () => {
+  test('is closed after 60 minutes, not at 59', async () => {
+    const { thread } = await settled()
+    pass(59 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'idle' }])
+    pass(MIN)
+    expect(await beat()).toEqual([{ thread, did: 'ended' }])
+    expect(await endWhys(thread)).toEqual(['quiet'])
+    expect(core.closed).toEqual([`thread-${thread}`])
+    expect(await beat()).toEqual([])
+  })
+
+  test('a subagent at work for 90 minutes keeps it', async () => {
+    const { thread } = await begun()
+    await beat()
+    await turnStarts(thread)
+    await turnEnds(thread, closing(await take(thread)), true)
+    await beat()
+    pass(90 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'idle' }])
+    expect(core.closed).toEqual([])
+  })
+
+  test('a change of the screen starts the hour anew', async () => {
+    const { thread } = await settled()
+    pass(40 * MIN)
+    core.screens.set(core.terminals.get(`thread-${thread}`)?.address ?? '', 'something new')
+    await beat()
+    pass(40 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'idle' }])
+    pass(20 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'ended' }])
+  })
+
+  test('past 200,000 tokens of context it goes after 15 minutes, never during a turn', async () => {
+    const { thread } = await settled()
+    contexts = 200_001
+    await transcript(thread)
+    await turnStarts(thread)
+    pass(16 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'idle' }])
+    await turnEnds(thread, 'done')
+    pass(14 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'idle' }])
+    pass(2 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'ended' }])
+    expect(await endWhys(thread)).toEqual(['quiet'])
+  })
+
+  test('a smaller context waits the whole hour', async () => {
+    const { thread } = await settled()
+    contexts = 200_000
+    await transcript(thread)
+    pass(20 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'idle' }])
+  })
+
+  test('text of his in the box keeps it', async () => {
+    const { thread } = await settled()
+    core.box.set(`thread-${thread}`, 'and one more thing')
+    pass(3 * 60 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'idle' }])
+    expect(core.closed).toEqual([])
+  })
+})
+
+describe('a full account', () => {
+  const wall = async (thread: number) => {
+    await turnStarts(thread)
+    await take(thread)
+    pass(1_000)
+    await hook(thread, 'limit_stop')
+    status(thread, 'idle')
+  }
+
+  test('is marked, the agent is closed and a new one on another account is typed the message again', async () => {
+    const { thread, n } = await begun()
+    await beat()
+    await wall(thread)
+    pass(1_000)
+    expect(await beat()).toEqual([{ thread, did: 'typed', ns: [n], started: true }])
+    expect(hits).toEqual(['max-2'])
+    expect(await sessions(thread)).toMatchObject([
+      { account: 'max-2', end_why: 'account' },
+      { account: 'max-3', end_why: null },
+    ])
+    expect(lines()).toEqual([pointerLine(n), pointerLine(n)])
+    await answers(thread)
+    await allAnswered(thread, [n])
+  })
+
+  test('with no other account the message says when one opens, and goes in by itself then', async () => {
+    const { thread, n } = await begun()
+    accounts = ['max-2']
+    opens = new Date(T0.getTime() + 3 * 60 * MIN)
+    await beat()
+    await wall(thread)
+    pass(1_000)
+    expect(await beat()).toMatchObject([{ did: 'held' }])
+    expect(await heldWhy(n)).toMatch(/^no account until \d\d:\d\d$/)
+    expect(await endWhys(thread)).toEqual(['account'])
+    pass(30 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'typed', ns: [n], started: true }])
+    expect(await heldWhy(n)).toBeNull()
+  })
+})
+
+/** a turn begins and nothing more is heard of it */
+const hangs = async (thread: number) => {
+  await turnStarts(thread)
+  await beat()
+  pass(21 * MIN)
+  return beat()
+}
+
+describe('a hung agent', () => {
+  test('a turn with no sign for 20 minutes is interrupted and replaced', async () => {
+    const { thread, n } = await begun()
+    await beat()
+    await turnStarts(thread)
+    await beat()
+    pass(19 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'idle' }])
+    const { address } = core.terminals.get(`thread-${thread}`) ?? { address: '' }
+    pass(MIN)
+    expect(await beat()).toEqual([{ thread, did: 'typed', ns: [n], started: true }])
+    expect(core.interrupted).toEqual([address])
+    expect(await endWhys(thread)).toEqual(['hang', null])
+  })
+
+  test('three lines without an answer at the prompt are a hang', async () => {
+    const { thread } = await begun()
+    await beat()
+    for (let i = 0; i < 2; i++) {
+      pass(31_000)
+      await beat()
+    }
+    expect(core.typed).toHaveLength(3)
+    pass(31_000)
+    await beat()
+    expect(await endWhys(thread)).toEqual(['hang', null])
+  })
+
+  test('after three starts there is no fourth, until he writes again', async () => {
+    const { thread, n } = await begun()
+    await beat()
+    await hangs(thread)
+    await hangs(thread)
+    expect(await hangs(thread)).toMatchObject([{ did: 'held' }])
+    expect(core.started).toHaveLength(3)
+    expect(await heldWhy(n)).toBe('stuck: 3 agents in a row hung')
+    pass(60 * MIN)
+    expect(await beat()).toMatchObject([{ did: 'held' }])
+    expect(core.started).toHaveLength(3)
+    const more = await send(thread)
+    expect(await beat()).toEqual([{ thread, did: 'typed', ns: [n, more], started: true }])
+    expect(core.started).toHaveLength(4)
+  })
+
+  test('Try again starts the count anew', async () => {
+    const { thread, n } = await begun()
+    await beat()
+    await hangs(thread)
+    await hangs(thread)
+    await hangs(thread)
+    value(await chats().retry(thread))
+    expect(await heldWhy(n)).toBeNull()
+    expect(await beat()).toEqual([{ thread, did: 'typed', ns: [n], started: true }])
+  })
+
+  test('a server restart in the 15th minute does not start the 20 anew', async () => {
+    const { thread } = await begun()
+    await beat()
+    await turnStarts(thread)
+    await beat()
+    pass(15 * MIN)
+    await beat()
+    pass(5 * MIN)
+    expect(await beat(serverOf())).toMatchObject([{ did: 'typed', started: true }])
+    expect(await endWhys(thread)).toEqual(['hang', null])
+  })
+})
+
+describe('an API error', () => {
+  const fails = async (thread: number) => {
+    await turnStarts(thread)
+    pass(1_000)
+    await hook(thread, 'api_error', { error: 'overloaded' })
+    status(thread, 'blocked')
+  }
+
+  test('is continued after 60 seconds, and an answer heals it', async () => {
+    const { thread, n } = await begun()
+    await beat()
+    await take(thread)
+    await fails(thread)
+    pass(59_000)
+    expect(await beat()).toMatchObject([{ did: 'held' }])
+    expect(core.resumed).toEqual([])
+    pass(1_000)
+    expect(await beat()).toEqual([{ thread, did: 'resumed' }])
+    expect(await beat()).toMatchObject([{ did: 'held' }])
+    await answers(thread)
+    await allAnswered(thread, [n])
+    expect(core.resumed).toHaveLength(1)
+    expect(await endWhys(thread)).toEqual([null])
+  })
+
+  test('one that does not heal is given up after three', async () => {
+    const { thread, n } = await begun()
+    await beat()
+    await take(thread)
+    for (let i = 0; i < 3; i++) {
+      await fails(thread)
+      pass(60_000)
+      expect(await beat()).toEqual([{ thread, did: 'resumed' }])
+    }
+    await fails(thread)
+    pass(60_000)
+    expect(await beat()).toEqual([{ thread, did: 'typed', ns: [n], started: true }])
+    expect(await endWhys(thread)).toEqual(['crash', null])
+  })
+})
+
+describe('a chat that goes off', () => {
+  test('its agent is closed when its product leaves the list, and none is started', async () => {
+    const { thread } = await begun()
+    await beat()
+    const off = serverOf(['software-factory'])
+    expect(await beat(off)).toEqual([{ thread, did: 'ended' }])
+    expect(await endWhys(thread)).toEqual(['asked'])
+    expect(await beat(off)).toEqual([])
+    expect(core.started).toHaveLength(1)
+  })
+})
+
+describe('the read of a chat', () => {
+  test('shows one entry for each change of agent, none for an end that nothing followed', async () => {
+    const { thread } = await settled()
+    pass(61 * MIN)
+    await beat()
+    const renewals = async () => value(await chats().read(thread, {})).renewals
+    expect(await renewals()).toEqual([])
+    pass(MIN)
+    await send(thread)
+    await beat()
+    expect(await renewals()).toMatchObject([{ why: 'quiet', account: 'max-2' }])
+    await answers(thread)
+    await beat()
+    pass(61 * MIN)
+    await beat()
+    expect(await renewals()).toHaveLength(1)
   })
 })
 
