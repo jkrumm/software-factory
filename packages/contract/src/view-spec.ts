@@ -4,6 +4,7 @@ import { DoneModel, DoneQuery } from './done.ts'
 import { HorizonModel, PlanListModel, PlanListQuery, PlanStatsModel } from './horizon.ts'
 import { RunwayModel } from './runway.ts'
 import { OpenForYouModel } from './open-for-you.ts'
+import { LibraryModel, LibraryQuery } from './library.ts'
 import { PlanRoadmapModel } from './plan-roadmap.ts'
 import { ReadHealthList, ReadOverview } from './read.ts'
 import {
@@ -91,6 +92,7 @@ export const VIEW_READS = {
   'read.machine-use': { params: [], query: MachineUseQuery, answer: MachineUseModel },
   'read.machines': { params: [], query: NONE, answer: MachinesModel },
   'read.needs': { params: [], query: NeedsQuery, answer: NeedsModel },
+  'read.library': { params: [], query: LibraryQuery, answer: LibraryModel },
   'read.open-for-you': { params: [], query: NONE, answer: OpenForYouModel },
   'read.overview': { params: [], query: NONE, answer: ReadOverview },
   'read.plan-roadmap': { params: [], query: NONE, answer: PlanRoadmapModel },

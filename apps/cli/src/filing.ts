@@ -30,6 +30,7 @@ import {
   flowPlain,
   pulsePlain,
   readyPlain,
+  libraryPlain,
   planRoadmapPlain,
   roadmapPlain,
   horizonPlain,
@@ -421,6 +422,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'plan.stats': {
     help: "<name> is a plan (<project>/<plan>; <project>/plan.yaml is a project's plan file) or a product. Every row the factory filed or the plan still holds counts in one class, so the classes sum to the rows. Follow-ups are follows edges onto shipped rows. --days limits follow-ups, fix-follow, verification passes and the median to work closed or landed in the window; rows, dollars, path, horizon and appetite are as of now.",
     plain: planStatsPlain,
+  },
+  'read.library': {
+    help: "The documents in one order: again (the four he opened last), current by plan (plan, name, product, state, steps built of total, its documents and its measured figures; without a plan last), what asks him, his comments without an answer, and past. Past, computed at each read: its plan is over for 14 days, or a newer document of the same kind stands at the same plan, or it has no plan and nobody touched it for 14 days; an open question, a comment without an answer or a pin keeps it current. Specs, Decisions and an Issue's evidence are no documents; a collection is one. --past true lists the past by month; --product narrows it. --format plain prints one line per document (part, id, kind, new/changed, minutes, title).",
+    plain: libraryPlain,
   },
   'read.plan-roadmap': {
     help: "One entry per plan with an open row, in the owner's order (ranked plans first). --format plain prints one line per plan (plan, title, where it stands with its holder, rows done of the total, in work, waiting, held, the days of the critical path or -, the next mark), then an `over` line per plan finished lately, a folded line for the plans that wait on a date alone, a `later` line per plan not being built yet and an `initiative` line per group that is not later (its state, steps done of all, plans over of all, and verdict once over). A group that has a line stands for its plans: they have none of their own. --format json has `later` and `initiatives`, each plan's chunks (done of total), the rows closed per UTC day of the last 14 days (oldest first) and its marks: owner gates with their default date, dated reads, release and pull-request gates, each with its date or the days it waits. A shelved plan is flagged and reads paused. Work repos are never on it.",

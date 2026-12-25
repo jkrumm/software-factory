@@ -387,14 +387,14 @@ const PlanName = z
   .regex(/^[A-Za-z0-9._~-]+\/[A-Za-z0-9._-]+$/, 'a plan is <project>/<plan>')
 
 /** The session that wrote a revision; `tool` and `machine` as the usage data knows that session, absent when it does not. */
-const ArtifactWriter = z.object({
+export const ArtifactWriter = z.object({
   session: z.string(),
   tool: z.string().optional(),
   machine: z.string().optional(),
 })
 
 /** A plan an artifact belongs to, and how that was found (`stated`: `artifact new --plan`). */
-const ArtifactPlan = z.object({
+export const ArtifactPlan = z.object({
   plan: z.string(),
   how: z.enum(['stated', 'issue', 'named', 'session', 'title']),
 })
