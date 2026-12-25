@@ -185,6 +185,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'thread list': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'thread new': ['owner', 'orchestrator'],
   'thread show': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
+  'thread landed': ['owner', 'orchestrator', 'thread'],
   'thread send': ['owner', 'orchestrator'],
   'thread say': ['owner', 'orchestrator', 'thread'],
   'thread take': ['owner', 'orchestrator', 'thread'],
