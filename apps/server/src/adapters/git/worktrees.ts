@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import type { Worktree, WorktreeRemoval, WorktreeRemovalInput, Worktrees } from '../../domains/leads/ports.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
-import { CannotExecute, EXIT_TIMEOUT, GitTimeout, gitIn as runGit, runProcess } from '../process.ts'
+import { CannotExecute, EXIT_TIMEOUT, GitTimeout, gitIn as runGit, type Run, runProcess } from '../process.ts'
 
 const FETCH_TIMEOUT_MS = 90_000
 const GIT_TIMEOUT_MS = 30_000
@@ -86,10 +86,11 @@ export async function shippedHolds(
 
 /**
  * Whether everything the ref holds is on the base: no commit ahead, a merge that changes nothing, or every commit's patch
- * already there. A missing ref holds nothing.
+ * already there. A missing ref holds nothing, and only git's own empty answer says it is missing: a probe that fails
+ * falls through to the checks below, which answer no. `HEAD` and an object name are never asked, they are there.
  */
 export async function refOnBase(gitIn: GitProbe, repo: string, ref: string, base: string): Promise<boolean> {
-  if (!(await gitIn(repo, 'rev-parse', '-q', '--verify', ref))) return true
+  if (ref.startsWith('refs/') && (await gitIn(repo, 'for-each-ref', ref)) === '') return true
   if ((await gitIn(repo, 'rev-list', '--count', ref, '--not', base)) === '0') return true
   const merged = await gitIn(repo, 'merge-tree', '--write-tree', base, ref)
   if (merged !== undefined && merged === (await gitIn(repo, 'rev-parse', `${base}^{tree}`))) return true
@@ -123,6 +124,7 @@ export function installCommandOf(files: readonly string[]): string[] | undefined
 
 export interface GitWorktreesOptions {
   git?: string
+  run?: Run
   wtp?: string
   /** where the untracked files of a removed worktree go (`<dir>/<issue>/<attempt>/worktree/`); without it, any untracked file keeps the tree */
   archiveDir?: string
@@ -140,7 +142,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
 
   async function gitWithin(timeoutMs: number, repo: string, args: string[]): Promise<string | undefined> {
     try {
-      const result = await runGit(repo, args, { git, timeoutMs })
+      const result = await runGit(repo, args, { git, timeoutMs, ...(options.run ? { run: options.run } : {}) })
       return result.exitCode === 0 ? result.stdout.trim() : undefined
     } catch (error) {
       if (!(error instanceof GitTimeout)) throw error
@@ -414,7 +416,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
         if (scratch.length === 0) return { kept: 'it has uncommitted changes', path }
       }
     }
-    // A failed fetch reads what the last one left, which can only keep more.
+    // A failed fetch checks against the base the last one left, which holds no more than origin's does now.
     if (!input.fetched) await gitIn(repo, 'fetch', '-q', 'origin')
     const base = await originDefault(repo)
     if (!base) return { kept: `${repo} has no origin default branch to check it against`, path }

@@ -28,9 +28,9 @@ export interface GitBranchesOptions {
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
- * Takes away the branches a closed Issue's leads left, local and on origin. It asks the remote first (a failed fetch
- * reads what the last one left, which can only keep more), never touches a branch that a worktree has checked out, and
- * never a branch of another number. Nothing here throws: a failure on a branch keeps that branch and says why.
+ * Takes away the branches a closed Issue's leads left, local and on origin. It asks the remote first; a failed fetch
+ * leaves the old copy of origin's branches, so the delete on origin is leased to the commit that was judged, and one that
+ * moved since stays. It never touches a branch that a worktree has checked out, and never a branch of another number. Nothing here throws: a failure on a branch keeps that branch and says why.
  */
 export function gitBranches(options: GitBranchesOptions): LeadBranches {
   const { api, read, slugOf } = githubReader(options)
@@ -92,19 +92,20 @@ export function gitBranches(options: GitBranchesOptions): LeadBranches {
 
     const listing = await raw(repo, [
       'for-each-ref',
-      '--format=%(refname)',
+      '--format=%(refname) %(objectname)',
       'refs/heads/factory/',
       'refs/remotes/origin/factory/',
     ])
     if (listing.exitCode !== 0) return err(portError('gone', `git for-each-ref failed in ${repo}`))
     const own = new RegExp(`^(refs/heads/|refs/remotes/origin/)(factory/${escaped(String(issue))}-\\d+)$`)
-    const refs = new Map<string, { head: boolean; origin: boolean }>()
+    /** `origin` is the commit origin's copy was at, as the last fetch left it */
+    const refs = new Map<string, { head: boolean; origin?: string }>()
     for (const line of listing.stdout.split('\n')) {
-      const match = own.exec(line.trim())
-      const [, where, name] = match ?? []
+      const [ref = '', sha = ''] = line.trim().split(' ')
+      const [, where, name] = own.exec(ref) ?? []
       if (!where || !name) continue
-      const seen = refs.get(name) ?? { head: false, origin: false }
-      refs.set(name, where === 'refs/heads/' ? { ...seen, head: true } : { ...seen, origin: true })
+      const seen = refs.get(name) ?? { head: false }
+      refs.set(name, where === 'refs/heads/' ? { ...seen, head: true } : { ...seen, origin: sha })
     }
 
     const base = await originDefaultOf(git, repo)
@@ -117,10 +118,7 @@ export function gitBranches(options: GitBranchesOptions): LeadBranches {
         keep(`checked out in the worktree ${tree}`)
         continue
       }
-      const tips = [
-        copies.head ? `refs/heads/${name}` : null,
-        copies.origin ? `refs/remotes/origin/${name}` : null,
-      ].filter((ref): ref is string => ref !== null)
+      const tips = [copies.head ? `refs/heads/${name}` : undefined, copies.origin].filter((tip) => tip !== undefined)
       const settled =
         closed === 'dropped' ||
         closed === 'cancelled' ||
@@ -135,16 +133,18 @@ export function gitBranches(options: GitBranchesOptions): LeadBranches {
         keep(NOT_MERGED)
         continue
       }
-      if (copies.head && (await git(repo, 'branch', '-D', name)) === undefined) {
-        keep('git branch -D failed')
-        continue
-      }
+      // origin first: a refused delete leaves both copies
       if (copies.origin) {
-        const pushed = await raw(repo, ['push', 'origin', '--delete', name], PUSH_TIMEOUT_MS)
+        const lease = `--force-with-lease=refs/heads/${name}:${copies.origin}`
+        const pushed = await raw(repo, ['push', lease, 'origin', `:refs/heads/${name}`], PUSH_TIMEOUT_MS)
         if (pushed.exitCode !== 0) {
           keep('git push origin --delete failed')
           continue
         }
+      }
+      if (copies.head && (await git(repo, 'branch', '-D', name)) === undefined) {
+        keep('git branch -D failed')
+        continue
       }
       result.deleted.push(name)
     }
