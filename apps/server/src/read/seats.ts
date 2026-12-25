@@ -1,3 +1,4 @@
+import { amendedText, type SheetRecord } from '../kernel/sheet.ts'
 import type { SQL } from 'bun'
 import { Effort, type LeadSeat, Tier } from '@software-factory/contract'
 import type { LightFacts } from '../domains/leads/light.ts'
@@ -61,7 +62,15 @@ interface PlanRow {
   hygiene_key: string | null
   unrouted: boolean
   text: string | null
-  amended: string | null
+}
+
+/** The amended facts of each of these Issues that has any (`amendedText`), as the lead's start reads them. */
+async function amendedFacts(sql: SQL, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const rows: (SheetRecord & { issue_id: string })[] = await sql`
+    SELECT issue_id, kind, payload, key, actor, at, version FROM factory.issue_events
+    WHERE issue_id IN ${sql(ids)} AND kind IN ('noted', 'amended') AND result = 'applied' ORDER BY issue_id, version`
+  return new Map([...Map.groupBy(rows, (row) => row.issue_id)].map(([id, records]) => [id, amendedText(records)]))
 }
 
 async function planFacts(sql: SQL, ids: readonly string[]): Promise<Map<string, PlanRow>> {
@@ -77,8 +86,7 @@ async function planFacts(sql: SQL, ids: readonly string[]): Promise<Map<string, 
         (SELECT string_agg(s.title || chr(10) || s.text, chr(10) ORDER BY s.received_at, s.id) FROM factory.intake_signals s WHERE s.issue_id = i.id),
         (SELECT n.payload->>'text' FROM factory.issue_events n WHERE n.issue_id = i.id AND n.kind = 'noted' AND n.result = 'applied'
           AND NOT EXISTS (SELECT 1 FROM factory.issue_events a WHERE a.issue_id = i.id AND a.kind = 'amended' AND a.result = 'applied')
-          ORDER BY n.version LIMIT 1)) AS text,
-      (SELECT a.payload->>'text' FROM factory.issue_events a WHERE a.issue_id = i.id AND a.kind = 'amended' AND a.result = 'applied' ORDER BY a.version DESC LIMIT 1) AS amended
+          ORDER BY n.version LIMIT 1)) AS text
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
     WHERE i.id IN ${sql(ids)}`
@@ -133,6 +141,7 @@ export async function readLeadSeats(
   // What the light rule names now: the same facts and the same rule the lead's start reads (`seatOf` in `app/leads-start.ts`).
   const light = unstarted.length > 0 ? table?.light : undefined
   const facts = light ? await planFacts(sql, unstarted) : new Map<string, PlanRow>()
+  const amended = light ? await amendedFacts(sql, unstarted) : new Map<string, string>()
   const lightRow = light ? await light.row().catch(() => null) : null
   const gate = light ? await light.gate().catch(() => false) : false
   for (const id of unstarted) {
@@ -161,7 +170,7 @@ export async function readLeadSeats(
             unroutedMonitor: row.unrouted,
             movedUp: row.moved_up,
             text: `${typeof fields.title === 'string' ? fields.title : ''}\n${row.text ?? ''}`,
-            amended: row.amended ?? '',
+            amended: amended.get(id) ?? '',
             tripwire: gate,
           })
         : null

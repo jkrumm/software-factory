@@ -9,6 +9,8 @@ import type { EffectPorts } from '../../src/domains/work/ports.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import { issueDetail } from '../../src/read/issues.ts'
 import { amendIssue } from '../../src/app/issue-amend.ts'
+import { recordIn } from '../../src/app/issues.ts'
+import { key } from '../../src/kernel/keys.ts'
 import { plannedSeatTable } from '../../src/app/leads-seat-table.ts'
 import { readLeadSeats } from '../../src/read/seats.ts'
 import { startLead } from '../../src/app/leads-start.ts'
@@ -609,6 +611,29 @@ describe('start_lead seats', () => {
         actor: 'owner',
       })
       expect(written.ok).toBe(true)
+
+      // a changed-facts note recorded after the amend: the rule reads it, as the brief does
+      const after = await w.admitted([], undefined, 'bug', 'medium')
+      await amendIssue(w.deps, {
+        issueId: after,
+        text: signal,
+        set: ['decided=pages of 500.'],
+        reason: 'r',
+        actor: 'owner',
+      })
+      await w.deps.uow.run(({ work }) =>
+        recordIn(work, w.deps, {
+          issueId: after,
+          key: key('plan', 'p', 'r', 'facts', 'abc123'),
+          event: {
+            kind: 'noted',
+            payload: { text: 'Plan row r changed.\nchange: add a migration.' },
+            actor: 'factory',
+          },
+        }),
+      )
+      expect((await startLead(w.deps, effect(after))).ok).toBe(true)
+      expect(w.terminals.started.at(-1)?.prompt).not.toContain('rule `checklist`')
 
       const table = plannedSeatTable({ roles: w.deps.roles, light: w.deps })
       const planned = await readLeadSeats(w.db.sql, [issue], table)
