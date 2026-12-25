@@ -21,7 +21,7 @@ import { readChain } from '../../src/read/chain.ts'
 import { narrowChain } from '../../src/read/chain-narrow.ts'
 import { DIGEST_WINDOW_MS, countsOf } from '../../src/kernel/digest-scope.ts'
 import { readFlow } from '../../src/read/flow.ts'
-import { readFlowTrend } from '../../src/read/flow-trend.ts'
+import { bucketStarts, readFlowTrend, type StateInterval, trendOf } from '../../src/read/flow-trend.ts'
 import { readSetByYou } from '../../src/read/set-by-you.ts'
 import { loopReads } from '../../src/read/loops.ts'
 import { readFriction } from '../../src/read/friction.ts'
@@ -1083,5 +1083,45 @@ describe('the flow trend by bucket', () => {
     const lapsed = FlowTrendSeries.parse(await readFlowTrend(sql, { now: NOW, window: '24h', bucket: 'hour' }))
     expect(waitHour(lapsed)?.startable.peak).toBe(1)
     await sql`DELETE FROM factory.capacity_queue_states WHERE project = 'app'`
+  })
+
+  test('leaving out the Issues closed before the window changes no series: closed before it, inside it and reopened', async () => {
+    await sql`TRUNCATE factory.issues CASCADE`
+    await sql`DELETE FROM factory.capacity_queue_states`
+    const DAY = 24
+    await workedBetween(1, 1, 12 * DAY, 10 * DAY)
+    await workedBetween(2, 1, 12 * DAY, 5)
+    await sql`UPDATE factory.issues SET closed_at = ${ago(10 * DAY)} WHERE id = 'issue_1'`
+    await sql`UPDATE factory.issues SET closed_at = ${ago(5)} WHERE id = 'issue_2'`
+    // closed 10 days ago, reopened 8 hours ago and working since; and one that closed again 3 hours ago
+    await workedBetween(3, 2, 12 * DAY, 10 * DAY)
+    for (const id of ['issue_3', 'issue_4']) {
+      await event(id, 5, 'reopened', ago(8), { from: 'closed', to: 'queued' })
+      await event(id, 6, 'admitted', ago(6), { from: 'queued', to: 'working' })
+    }
+    await event('issue_4', 7, 'closed', ago(3), { from: 'working', to: 'closed', outcome: 'done' })
+    await sql`UPDATE factory.issues SET state = 'working', outcome = NULL, version = 6 WHERE id = 'issue_3'`
+    await sql`UPDATE factory.issues SET closed_at = ${ago(3)}, version = 7 WHERE id = 'issue_4'`
+
+    for (const [window, bucket] of [
+      ['24h', 'hour'],
+      ['7d', 'hour'],
+      ['30d', 'day'],
+    ] as const) {
+      const origin = new Date(bucketStarts(NOW, window, bucket)[0] ?? 0)
+      // the intervals over every applied event, no Issue left out
+      const whole: StateInterval[] = await sql`
+        SELECT e.to_state AS state, e.at AS "from", e.next_at AS "to"
+        FROM (
+          SELECT to_state, at, lead(at) OVER (PARTITION BY issue_id ORDER BY version) AS next_at
+          FROM factory.issue_events WHERE result = 'applied' AND at <= ${NOW}
+        ) e
+        WHERE e.to_state <> 'closed' AND (e.next_at IS NULL OR e.next_at > ${origin})`
+      const expected = trendOf(whole, { now: NOW, window, bucket })
+      const read = await readFlowTrend(sql, { now: NOW, window, bucket })
+      const series = (trend: FlowTrendSeries) => trend.buckets.map((b) => ({ ...b, shipped: 0 }))
+      expect(series(read), window).toEqual(series(expected))
+      expect(Math.max(...read.buckets.map((b) => b.running.peak)), window).toBe(window === '30d' ? 4 : 3)
+    }
   })
 })

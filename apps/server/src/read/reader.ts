@@ -140,7 +140,13 @@ export function createReader(deps: ReadDeps): ReadApi {
     const ref = input.issue === undefined ? undefined : issueRefOf(input.issue)
     if (ref === null) return null
     const limit = Math.min(Math.max(input.limit ?? SESSION_LIMIT, 1), SESSION_LIMIT_MAX)
-    const attempts = await loadAttempts(sql, ref ? [ref] : null, limit, input.live === true, input.before ?? null)
+    const attempts = await loadAttempts(
+      sql,
+      ref ? [ref] : null,
+      limit,
+      input.live ? deps.clock.now() : null,
+      input.before ?? null,
+    )
     const briefs = await loadBriefs(sql, [...new Set(attempts.map((a) => a.issue_id))])
     const { leads } = await deriveLeads(deps, { attempts, briefs, quota: await quotaOf() })
     const cards = leads

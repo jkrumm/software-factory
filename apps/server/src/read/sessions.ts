@@ -64,6 +64,9 @@ interface FactRow {
   payload: unknown
 }
 
+/** How long an attempt of a closed Issue may still be live: its lead is ended well inside it. */
+const LIVE_TAIL_MS = 24 * 3_600_000
+
 export const leadKeyOf = (issueId: string, attempt: number): string =>
   `lead-${issueId.slice('issue_'.length)}-${attempt}`
 
@@ -105,25 +108,41 @@ export async function loadBriefs(sql: SQL, ids: readonly string[]): Promise<Map<
 
 /**
  * The attempts of these Issues (all of them), or the newest attempts of any Issue when `issueIds` is null.
- * `liveOnly` leaves out attempts marked gone, so newer dead rows cannot push a live one past the limit. `before` leaves out
- * the attempts first tried at or after it: the next page of the newest-first list.
+ * `before` leaves out the attempts first tried at or after it: the next page of the newest-first list. `liveAt` keeps what
+ * may be live at that instant, before the limit: not marked gone, of an Issue open or closed in the last day or itself first
+ * tried in it (an old attempt may never have got its `session_ended`), and with no `session_ended` that no later start
+ * withdraws. That rule is `deriveSession`'s, order and `compact` included; it still says which of these are live.
  */
 export async function loadAttempts(
   sql: SQL,
   issueIds: readonly string[] | null,
   limit: number,
-  liveOnly = false,
+  liveAt: Date | null = null,
   before: Date | null = null,
 ): Promise<AttemptRow[]> {
   if (issueIds?.length === 0) return []
+  const dayAgo = liveAt && new Date(liveAt.getTime() - LIVE_TAIL_MS)
+  const mayBeLive = dayAgo
+    ? sql`a.gone_at IS NULL
+          AND EXISTS (
+            SELECT 1 FROM factory.issues i
+            WHERE i.id = a.issue_id AND (i.state <> 'closed' OR i.closed_at > ${dayAgo} OR a.first_try_at > ${dayAgo}))
+          AND NOT EXISTS (
+            SELECT 1 FROM factory.lead_hook_events e
+            WHERE e.session = 'lead-' || substr(a.issue_id, 7) || '-' || a.attempt AND e.kind = 'session_ended'
+              AND NOT EXISTS (
+                SELECT 1 FROM factory.lead_hook_events s
+                WHERE s.session = e.session AND s.kind = 'session_started' AND (s.at, s.seq) > (e.at, e.seq)
+                  AND s.payload->>'source' IS DISTINCT FROM 'compact'))`
+    : sql`true`
   const rows: unknown[] = issueIds
     ? await sql`
         SELECT issue_id, attempt, account, terminal, tab, space, program, first_try_at, started_at, gone_at
         FROM factory.lead_attempts WHERE issue_id IN ${sql(issueIds)} ORDER BY issue_id, attempt`
     : await sql`
         SELECT issue_id, attempt, account, terminal, tab, space, program, first_try_at, started_at, gone_at
-        FROM factory.lead_attempts
-        WHERE ${liveOnly ? sql`gone_at IS NULL` : sql`true`} AND ${before ? sql`first_try_at < ${before}` : sql`true`}
+        FROM factory.lead_attempts a
+        WHERE ${mayBeLive} AND ${before ? sql`first_try_at < ${before}` : sql`true`}
         ORDER BY first_try_at DESC, issue_id, attempt DESC LIMIT ${limit}`
   return rows as AttemptRow[]
 }

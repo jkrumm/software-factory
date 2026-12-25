@@ -154,15 +154,17 @@ export async function readFlowTrend(
   const { now, window, bucket } = options
   const origin = new Date(bucketStarts(now, window, bucket)[0] ?? now.getTime())
   const [rows, closed, drains] = await Promise.all([
+    // an Issue closed before the window has no open state in it, so its events are never read: per Issue, not one scan of all
     sql`
-    SELECT e.to_state AS state, e.at AS "from", e.next_at AS "to", e.repo
-    FROM (
-      SELECT x.to_state, x.at, i.repo, lead(x.at) OVER (PARTITION BY x.issue_id ORDER BY x.version) AS next_at
+    SELECT e.to_state AS state, e.at AS "from", e.next_at AS "to", i.repo
+    FROM factory.issues i
+    CROSS JOIN LATERAL (
+      SELECT x.to_state, x.at, lead(x.at) OVER (ORDER BY x.version) AS next_at
       FROM factory.issue_events x
-      JOIN factory.issues i ON i.id = x.issue_id
-      WHERE x.result = 'applied' AND x.at <= ${now}::timestamptz
+      WHERE x.issue_id = i.id AND x.result = 'applied' AND x.at <= ${now}::timestamptz
     ) e
-    WHERE e.to_state = ANY(${sql.array([...OPEN_ISSUE_STATES], 'TEXT')})
+    WHERE (i.state <> 'closed' OR i.closed_at IS NULL OR i.closed_at > ${origin}::timestamptz)
+      AND e.to_state = ANY(${sql.array([...OPEN_ISSUE_STATES], 'TEXT')})
       AND (e.next_at IS NULL OR e.next_at > ${origin}::timestamptz)` as Promise<unknown[]>,
     // the close of every Issue that ended done or healed inside the window, as the flow read counts what shipped
     sql`
