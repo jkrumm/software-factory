@@ -38,7 +38,7 @@ checks:
 steps:
   docs-check: { make: docs-check, remote: true } # the step image's bun is package.json's packageManager: the mini's
   unit: { make: test-unit, remote: true } # make test-unit directly (inside check-fast it is the lead's own slot and stays home)
-  check-fast: { make: check-fast-steps, remote: true, vars: [TEST_TIMEOUT_MS] } # `make check-fast` formats and quick-checks at home, then runs this step
+  check-fast: { make: check-fast-steps, remote: true, vars: [CHECK_FAST_ALL, UNIT_BAIL, TEST_TIMEOUT_MS] } # `make check-fast` formats and quick-checks at home, then runs this step
   # the shards of the scenarios and of the Console suite, asked for as `make test-scenarios SHARD=1/3` and `make e2e E2E_SHARD=1/3`
   # under their own step name. Green on the VPS and e2e on the MacBook (Issue 9896).
   scenarios: { make: test-scenarios, remote: true, vars: [SHARD] } # fake hc and agw, a private Postgres: the factory's image holds it

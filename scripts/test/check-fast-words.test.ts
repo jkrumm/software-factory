@@ -44,19 +44,23 @@ describe('check-fast hands its variables to the slot command', () => {
   })
 
   test('CHECK_FAST_ALL=1 is named on the command line', async () => {
-    expect(await slotCommand({ CHECK_FAST_ALL: '1' })).toBe(`${PLAIN} CHECK_FAST_ALL=1`)
+    expect(await slotCommand({ CHECK_FAST_ALL: '1' })).toBe(`${PLAIN} "CHECK_FAST_ALL=1"`)
   })
 
   test('an empty UNIT_BAIL is named, so the step host lists every failure', async () => {
-    expect(await slotCommand({ UNIT_BAIL: '' })).toBe(`${PLAIN} UNIT_BAIL=`)
+    expect(await slotCommand({ UNIT_BAIL: '' })).toBe(`${PLAIN} "UNIT_BAIL="`)
   })
 
   test('both together, in the order CHECK_FAST_ALL then UNIT_BAIL', async () => {
-    expect(await slotCommand({ CHECK_FAST_ALL: '1', UNIT_BAIL: '' })).toBe(`${PLAIN} CHECK_FAST_ALL=1 UNIT_BAIL=`)
+    expect(await slotCommand({ CHECK_FAST_ALL: '1', UNIT_BAIL: '' })).toBe(`${PLAIN} "CHECK_FAST_ALL=1" "UNIT_BAIL="`)
   })
 
   test('a UNIT_BAIL value is named as it was set', async () => {
-    expect(await slotCommand({ UNIT_BAIL: '--bail=1' })).toBe(`${PLAIN} UNIT_BAIL=--bail=1`)
+    expect(await slotCommand({ UNIT_BAIL: '--bail=1' })).toBe(`${PLAIN} "UNIT_BAIL=--bail=1"`)
+  })
+
+  test('a UNIT_BAIL of several words stays one word', async () => {
+    expect(await slotCommand({ UNIT_BAIL: '--bail --parallel=2' })).toBe(`${PLAIN} "UNIT_BAIL=--bail --parallel=2"`)
   })
 
   test('the Makefile default --bail is not named when nothing sets it', async () => {
@@ -65,8 +69,8 @@ describe('check-fast hands its variables to the slot command', () => {
 })
 
 describe('project.yaml hands TEST_TIMEOUT_MS to the check-fast step', () => {
-  test('steps.check-fast declares it in vars', async () => {
+  test('steps.check-fast declares them in vars', async () => {
     const text = await readFile(join(ROOT, 'project.yaml'), 'utf8')
-    expect(text).toMatch(/^ {2}check-fast: \{[^}]*remote: true, vars: \[TEST_TIMEOUT_MS\]/m)
+    expect(text).toMatch(/^ {2}check-fast: \{[^}]*remote: true, vars: \[CHECK_FAST_ALL, UNIT_BAIL, TEST_TIMEOUT_MS\]/m)
   })
 })
