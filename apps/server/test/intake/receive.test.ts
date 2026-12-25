@@ -3510,15 +3510,15 @@ describe("a release's bump signals", () => {
     expect(await notBefore(await file('3.46.0'))).toBeNull()
   })
 
-  test("a bump that fixes the consumer's own ask starts at once", async () => {
+  test("a bump that fixes the consumer's own ask waits the day like any other", async () => {
     await ship('3.44.0')
     later()
     const { signal } = bump('3.45.0')
     const asks = { ...signal, text: 'why: basalt-ui 3.45.0 is relevant: fixes its own asks: issue_7.' }
     const filed = done(await intake.receive({ signal: asks, alert: null })).issue as IssueId
-    expect(await notBefore(filed)).toBeNull()
-    // the next release replaces it: the ask still waits for no day
-    expect(await notBefore(await file('3.46.0'))).toBeNull()
+    expect(await notBefore(filed)).toBe(DAY_LATER)
+    // the next release replaces it and keeps that start
+    expect(await notBefore(await file('3.46.0'))).toBe(DAY_LATER)
   })
 
   test('a bump another Issue waits for starts at once', async () => {

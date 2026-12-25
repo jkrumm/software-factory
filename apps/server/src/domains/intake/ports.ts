@@ -266,7 +266,7 @@ export interface OpenIssues {
 export interface BumpHistory {
   /** the repo's Issues that shipped at or after `since`, newest ship first */
   shippedSince(repo: string, since: Date): Promise<Result<{ title: string; at: Date }[]>>
-  /** whether one of these open Issues cannot wait: another open Issue waits for it, or it lists an ask of its consumer */
+  /** whether one of these open Issues cannot wait, because another open Issue waits for it */
   pressing(ids: readonly IssueId[]): Promise<Result<boolean>>
 }
 

@@ -1,6 +1,8 @@
 title: "A consumer gets one basalt-ui bump a day, also when the release fixes its own asks"
 kind: chore
 prio: 30
+issue: 10847
+outcome: done
 facts:
   why: |-
     Since 23 December a release bump waits 24 hours after the last one (410927227). A bump that lists one of the consumer's own asks starts at once, and so does every later one while it is open. For a consumer that files many asks that is nearly every release: basalt-ui-obsidian made 9 bump commits from 23 December 17:06 to 24 December 20:10, iris and jkrumm.com 4 each. Every bump is a lead, a CI run and often a deploy.
