@@ -6,6 +6,7 @@ import {
   DEFER_DATED_MAX_DAYS,
   DEFER_MAX_HOURS,
   type DeferBody,
+  UNMEASURED_NOTICE,
 } from '@software-factory/contract'
 import type { AnyIssueEvent, IssueEvent } from '../domains/work/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
@@ -15,6 +16,7 @@ import type { QualityStore } from '../domains/quality/store.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import type { IssueWriteError, Recorded, WriteDeps } from './issues.ts'
 import { recordIn } from './issues.ts'
+import { type MeasureReads, measuresRow } from './measured.ts'
 import { handBack } from './landing-handover.ts'
 import { moveUpIfDue } from './move-up.ts'
 import { type DeferStores, recordDeferral } from './planning-chain.ts'
@@ -22,6 +24,7 @@ import { annotationsOwed, marksOwed } from './quality-ship.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 type CloseDeps = WriteDeps & { uow: UnitOfWork<{ work: WorkStore; quality: QualityStore }> }
+type MeasuredDeps = WriteDeps & { uow: UnitOfWork<{ work: WorkStore; quality: QualityStore; planning: MeasureReads }> }
 type Written = Result<Recorded, IssueWriteError | PortError>
 
 /**
@@ -35,21 +38,35 @@ type Written = Result<Recorded, IssueWriteError | PortError>
  * is: while the owner's annotations on the Issue's Spec or Concept, or his marks on the Issue, have no disposition it is
  * refused, each one named; dropped stays open. A call already recorded is replayed, never refused afterwards.
  */
-export function closeIssue(deps: CloseDeps, issueId: IssueId, body: CloseBody): Promise<Written> {
+export function closeIssue(
+  deps: MeasuredDeps,
+  issueId: IssueId,
+  body: CloseBody,
+): Promise<Result<Recorded & { notice?: string }, IssueWriteError | PortError>> {
   const event: AnyIssueEvent = {
     kind: 'closed',
-    payload: { attempt: body.attempt, outcome: body.outcome, reason: body.reason },
+    payload: {
+      attempt: body.attempt,
+      outcome: body.outcome,
+      reason: body.reason,
+      ...(body.measured?.length ? { measured: body.measured } : {}),
+    },
     actor: 'lead',
   }
   const eventKey = key(issueId, body.attempt, 'close', body.call ?? deps.ids.next('call'))
-  return deps.uow.run(async ({ work, quality }) => {
+  return deps.uow.run(async ({ work, quality, planning }) => {
     if (body.outcome === 'done' && !(await work.eventByKey(eventKey))) {
       const owed = await quality.undisposedAnnotations(issueId)
       if (owed.length > 0) return err({ kind: 'filing_refused', detail: annotationsOwed(owed, 'close') })
       const marks = await quality.undisposedMarks(issueId)
       if (marks.length > 0) return err({ kind: 'filing_refused', detail: marksOwed(marks, 'close') })
     }
-    return recordIn(work, deps, { issueId, key: eventKey, event })
+    const recorded = await recordIn(work, deps, { issueId, key: eventKey, event })
+    if (!recorded.ok || recorded.value.result === 'refused' || body.outcome !== 'done') return recorded
+    // The stored event answers, so a repeat of the call says what stands.
+    const stored = recorded.value.event.payload as { measured?: unknown }
+    if (stored.measured || !(await measuresRow(planning, issueId))) return recorded
+    return ok({ ...recorded.value, notice: UNMEASURED_NOTICE })
   })
 }
 

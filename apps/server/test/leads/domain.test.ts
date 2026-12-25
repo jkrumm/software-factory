@@ -337,6 +337,11 @@ describe('the brief', () => {
     expect(STANDING_ORDERS).not.toContain('${')
   })
 
+  test('only the brief of a row that measures says how to state its figures', () => {
+    expect(buildBrief(input)).not.toContain('--measured')
+    expect(buildBrief({ ...input, measures: true })).toContain("--measured '[{")
+  })
+
   const headings = (text: string) => text.split('\n').filter((line) => /^#{1,2} /.test(line))
   const orders = () => STANDING_ORDERS.split('\n').filter((line) => /^\d+\. /.test(line))
 

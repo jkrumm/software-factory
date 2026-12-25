@@ -120,6 +120,7 @@ export const qualityRoutes = (writes: QualityWrites) =>
           acceptance,
           ...(body.decided ? { decided: body.decided } : {}),
           ...(body.idea ? { idea: body.idea } : {}),
+          ...(body.measured ? { measured: body.measured } : {}),
         })
         if (!shipped.ok) {
           const out = failed(shipped.error)
@@ -129,7 +130,7 @@ export const qualityRoutes = (writes: QualityWrites) =>
               ? status(409, out.body)
               : status(503, out.body)
         }
-        const { result, detail, issue, evidence, acceptanceKept, decidedKept } = shipped.value
+        const { result, detail, issue, evidence, acceptanceKept, decidedKept, notice } = shipped.value
         if (result === 'refused') return status(409, REFUSED(detail))
         return status(
           200,
@@ -139,6 +140,7 @@ export const qualityRoutes = (writes: QualityWrites) =>
             evidence: evidence.map(evidenceOf),
             ...(acceptanceKept ? { acceptanceKept } : {}),
             ...(decidedKept ? { decidedKept } : {}),
+            ...(notice ? { notice } : {}),
           }),
         )
       },

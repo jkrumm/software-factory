@@ -116,6 +116,17 @@ describe('start_lead', () => {
     expect(w.terminals.started[0]?.prompt).toContain('run it once before the first review')
   })
 
+  test('the brief of a lead whose plan row measures asks for the figures', async () => {
+    const issue = await w.admitted()
+    await w.db.sql`
+      INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, synced_at)
+      VALUES ('example', 'r', 'p', 'docs/plan/p/r.yaml', true, 'b', 'c', ${{ measures: 'release lag' }}, now())`
+    await w.db.sql`
+      INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('example', 'r', ${issue}, now())`
+    await startLead(w.deps, effect(issue))
+    expect(w.terminals.started[0]?.prompt).toContain('## Figures of a measurement')
+  })
+
   test("the project's env reaches the terminal start, and a repo with none passes no env", async () => {
     const plain = await w.admitted()
     await startLead(w.deps, effect(plain))

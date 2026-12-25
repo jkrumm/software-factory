@@ -82,6 +82,8 @@ export interface BriefInput {
   signals?: readonly BriefSignal[]
   /** the document the filer attached (`issue new --spec`): a Report of the Issue the lead reads; nothing waits on it */
   filedReport?: BriefReport | null
+  /** the Issue's plan row measures what a build did: the brief says how to state the figures */
+  measures?: boolean
   /** the attempt before this one, when it left its work behind */
   previous?: { attempt: number; branch: string; worktree: string | null; why: string; ended: string | null }
   /** the light seat's rule when this lead runs on it (`domains/leads/light.ts`): it learns how to say it is out of its depth */
@@ -237,6 +239,11 @@ The light session that was to land this Issue could not (${why}), and gives it b
 The lead that built and checked this change handed you its landing (${why}). Your worktree holds its branch: do not redesign or extend the change. Run \`factory land\` (with the flags the handover names), deploy and verify as it says, then \`factory issue ship\` with one line per acceptance line of the Issue and the Decided lines as they stand. A small fix for a red check or a review finding is yours; a conflict you cannot resolve, or anything that needs a design choice, goes back: leave nothing half done and run \`factory issue block ${id} --attempt ${current} --hand-back --reason "<what is left, what you tried, the state of the branch>"\`, then end the turn. ${data}`
 }
 
+/** Only the brief of a lead whose plan row measures: the standing orders stay the same for everyone. */
+const measuredSection = (id: IssueId) => `## Figures of a measurement
+
+Your plan row measures. State each figure with your verdict on the \`factory issue close\` or \`issue ship\` that ends it; a list cannot be added later: \`factory issue close ${id} --outcome done --reason "<why>" --measured '[{"figure":"release lag","before":"9 days","target":"under 2 days","now":"3 days","verdict":"missed"}]'\` (verdict: met, missed or unclear; at most 10, each text 120 characters).`
+
 /**
  * The lead's first prompt: the standing orders and the verbs, which are the same in every brief, then what is this
  * attempt's. Anything that came from outside (the title, a note) is data in a fence.
@@ -285,6 +292,7 @@ This Issue was filed with a document: Report \`${artifact}\`, ${JSON.stringify(t
 
 This Issue is an owner gate (the checkpoint \`gate\`): submit a one-page Spec (its form: \`factory artifact submit --help --full\`) before you build, and \`factory issue ship\` is refused until a Spec is submitted. **The 24 hour default does not apply**: only the owner's verdict ends the wait (given by him, or relayed by the orchestrator on his word), the factory records none for him, and what is \`after\` this Issue is released only when it closes. State in the Spec that you wait for his verdict. Never build, ship or close before it; read it with \`factory artifact show\` (a verdict by \`factory\` is not his).`)
   }
+  if (input.measures) parts.push(measuredSection(issue.id))
   if (input.checks) parts.push(checksSection(input.checks))
   if (input.mergeGuard != null) parts.push(mergeGuardSection(input.mergeGuard))
   if (input.merge) parts.push(mergeSection(input.merge))

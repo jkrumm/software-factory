@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { IssueRefInput, MAX_AFTER_IDS } from './issues.ts'
 import { EVENT_KINDS } from './spool.ts'
 import { isStorable } from './storable.ts'
+import { Measured } from './measurement.ts'
 import { ResolvedSeat } from './seat.ts'
 import { ISSUE_OUTCOMES } from './vocab.ts'
 
@@ -42,6 +43,7 @@ export const CloseBody = z
     attempt: z.number().int().min(1),
     outcome: z.enum(ISSUE_OUTCOMES).extract(['done', 'dropped']),
     reason: Reason,
+    measured: Measured.optional(),
     call: Call,
   })
   .meta({ id: 'CloseBody' })

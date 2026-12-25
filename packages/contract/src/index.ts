@@ -203,6 +203,7 @@ export {
   VerdictView,
   TakeDefaultBody,
 } from './checkpoints.ts'
+export { Measured, Measurement, UNMEASURED_NOTICE } from './measurement.ts'
 export {
   BlockBody,
   CloseBody,
