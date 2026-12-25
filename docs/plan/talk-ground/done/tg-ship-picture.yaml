@@ -1,6 +1,8 @@
 title: "A ship can carry a picture, the address to look at, and whether it was tried live"
 seat: { role: lead, moveUp: true }
 prio: 40
+issue: 11352
+outcome: done
 facts:
   why: |-
     Of 30 visible ships on 23 December 16 leads had taken a picture and none kept one for him: the ship has no place for it. In a trial ten first sentences about finished work promised too much, mostly by telling something tested as something in use; acceptance lines rarely say "live".

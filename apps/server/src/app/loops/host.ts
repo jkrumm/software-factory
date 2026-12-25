@@ -47,6 +47,8 @@ export interface HostPassDeps {
    * measured. `measuredAt` is when each path was last measured, kept by the caller between passes.
    */
   sizer?: { reader: WorktreeSizer; measuredAt: Map<string, number> }
+  /** deletes the shipped pictures nothing keeps, once a day; `sweptAt` is when it last ran, kept between passes. Absent: none */
+  pictures?: { sweep: (now: Date) => Promise<Result<number>>; sweptAt: { current: number | null } }
   /** what the capacity layer holds now; an error is nulls in the sample */
   facts: () => Promise<Result<CapacityFacts, PortError>>
   /** what each configured step host gives now; absent: no step hosts */
@@ -254,6 +256,21 @@ const hostSummary = (pass: HostPass): string =>
       : `${pass.classRows} class row(s)`,
   ].join(', ')
 
+const SWEEP_EVERY_MS = 86_400_000
+
+/** The daily clean-up of the shipped pictures, outside the pass's transaction: its line, empty while none is due. */
+async function sweepDue(deps: Pick<HostPassDeps, 'clock' | 'pictures'>): Promise<string> {
+  const { pictures, clock } = deps
+  if (!pictures) return ''
+  const now = clock.now()
+  if (pictures.sweptAt.current !== null && now.getTime() - pictures.sweptAt.current < SWEEP_EVERY_MS) return ''
+  pictures.sweptAt.current = now.getTime()
+  const swept = await pictures.sweep(now)
+  return swept.ok
+    ? `; removed ${swept.value} shipped picture(s)`
+    : `; shipped pictures not cleaned: ${swept.error.detail}`
+}
+
 /** The host loop: its cadence, whether a change kicks it, and its limit for one pass. */
 export const HOST_LOOP = declareLoop({
   name: 'host',
@@ -275,10 +292,11 @@ export const hostLoop = (
       const pass = await hostPass(deps)
       if (!pass.ok) return pass
       const moved = await aim()
+      const swept = await sweepDue(deps)
       return ok(
         moved.ok
-          ? `${hostSummary(pass.value)}; ${moved.value}`
-          : `${hostSummary(pass.value)}; slot aim: ${moved.error.detail}`,
+          ? `${hostSummary(pass.value)}; ${moved.value}${swept}`
+          : `${hostSummary(pass.value)}; slot aim: ${moved.error.detail}${swept}`,
       )
     },
     summary: (line) => line,

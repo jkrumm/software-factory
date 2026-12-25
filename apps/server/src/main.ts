@@ -102,9 +102,10 @@ import { prGatePort } from './app/planning-gates.ts'
 import { prReview } from './adapters/reviews/pr.ts'
 import { loadTeamConfig } from './adapters/team/config.ts'
 import { leadCheckoutOf } from './app/quality-checkout.ts'
-import { showQuality } from './app/quality-read.ts'
+import { shipPicture, showQuality } from './app/quality-read.ts'
 import { reopenIssue } from './app/quality-reopen.ts'
 import { shipIssue } from './app/quality-ship.ts'
+import { filePictures } from './adapters/blobs/pictures.ts'
 import { startWatchPort } from './app/quality-watch.ts'
 import { factoryDataDir, loadCheckpointSettings } from './checkpoint-settings.ts'
 import { storedChecks } from './app/leads-checks.ts'
@@ -540,8 +541,11 @@ async function serve(booted: Booted): Promise<void> {
       stepHosts: planningEnv.stepHosts.map((host) => host.name),
       closing: () => draining.signal.aborted,
     })
+  // apart from the blobs, which are backed up
+  const pictures = filePictures(join(factoryDataDir(env, { home: leadSettings.home }), 'ships'))
   const shipping = {
     ...writes,
+    pictures,
     commits: new GitCommits(),
     review: new AgwReview({ bin: settings.agwBin }),
     ci,
@@ -852,6 +856,7 @@ async function serve(booted: Booted): Promise<void> {
       ship: (input) => shipIssue(shipping, input),
       reopen: (input) => reopenIssue(writes, input),
       show: (issueId) => showQuality({ uow }, issueId),
+      picture: (issueId) => shipPicture({ uow, pictures }, issueId),
     },
     checkpoints,
     openProjects: () => loadOpenProjects(sql),

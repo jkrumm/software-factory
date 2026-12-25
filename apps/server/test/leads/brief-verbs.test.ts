@@ -68,7 +68,7 @@ describe("the brief's verbs", () => {
     expect(full).toContain('is for a broken caller contract or work beyond the seat')
   })
 
-  test("the fixed Issue's brief is at most 2,100 bytes over the one with the typed list (the index flags of issue ship, land and signal file take about 250)", () => {
-    expect(Buffer.byteLength(buildBrief(fixed))).toBeLessThanOrEqual(BYTES_WITH_THE_TYPED_LIST + 2_100)
+  test("the fixed Issue's brief is at most 2,400 bytes over the one with the typed list (the index flags of issue ship, land and signal file take about 250, the section on a change he can see about 250)", () => {
+    expect(Buffer.byteLength(buildBrief(fixed))).toBeLessThanOrEqual(BYTES_WITH_THE_TYPED_LIST + 2_400)
   })
 })

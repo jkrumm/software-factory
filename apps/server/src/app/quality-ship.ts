@@ -3,8 +3,18 @@ import type { Repos } from '../domains/leads/ports.ts'
 import { repoNameOf } from '../domains/planning/sync.ts'
 import { type CiOutcome, judgeShip, type ReviewOutcome, type ShipVerdict } from '../domains/quality/gate.ts'
 import type { AcceptanceEvidence, CommitsEvidence, ReviewEvidence } from '../domains/quality/evidence.ts'
+import { type Picture, readPicture } from '../domains/quality/pictures.ts'
 import { proveWorkflows } from '../domains/quality/workflows.ts'
-import type { BranchCut, Ci, Commits, LeadCheckout, Projects, Proof, Review } from '../domains/quality/ports.ts'
+import type {
+  BranchCut,
+  Ci,
+  Commits,
+  LeadCheckout,
+  Pictures,
+  Projects,
+  Proof,
+  Review,
+} from '../domains/quality/ports.ts'
 import {
   addsNoCommit,
   afterAlertRegression,
@@ -47,6 +57,7 @@ export interface ShipDeps {
    * by the Issue's repo, and the other repo's review, checks and acceptance would be stored under it.
    */
   intoWork: (input: { issueRepo: string; repo: string; directory: string }) => Promise<boolean>
+  pictures: Pictures
   /** reads the deployed version for a project that deploys with `make`: a ship the deployed version does not hold is refused */
   proof: Proof
   /** the server stopping: nothing the proof runs outlives it */
@@ -74,6 +85,14 @@ export interface ShipInput {
   idea?: readonly string[]
   /** the figures of a measurement row, stored as given on the shipped event; unset or empty: none */
   measured?: readonly Measurement[]
+  /** the address to look at the change */
+  look?: string
+  /** where it runs, in words */
+  live?: string
+  /** whether the lead tried it in use or only tested it */
+  tried?: 'live' | 'tested'
+  /** the picture file in base64; a bad one is left out, never refuses the ship */
+  picture?: string
 }
 
 export interface ShipAnswer {
@@ -89,6 +108,10 @@ export interface ShipAnswer {
   decidedKept?: boolean
   /** a measurement row shipped without figures */
   notice?: string
+  /** a repeat of the call that states another look, live, tried or picture than the first ship stored: the stored ones stand */
+  shownKept?: boolean
+  /** why the picture the call carried is not on the ship */
+  pictureLeftOut?: string
 }
 
 /** What an owner gate's ship is refused with until its lead has submitted a Spec. */
@@ -115,16 +138,44 @@ export function marksOwed(owed: readonly UndisposedMark[], verb: 'ship' | 'close
   return `${verb} refused: ${owed.length} mark(s) of the owner on this Issue have no answer: ${list.join(', ')}; answer each with \`factory mark reply <id> --disposition applied|deferred|declined --note <what is true now>\``
 }
 
-const shipped = (input: Pick<ShipInput, 'attempt' | 'decided' | 'idea' | 'measured'>): AnyIssueEvent => ({
+/** `picture`: the name the picture is stored under, where one is. */
+const shipped = (input: Omit<ShipInput, 'picture'>, picture?: string): AnyIssueEvent => ({
   kind: 'shipped',
   payload: {
     attempt: input.attempt,
     ...(input.decided?.length ? { decided: [...input.decided] } : {}),
     ...(input.idea?.length ? { idea: [...input.idea] } : {}),
     ...(input.measured?.length ? { measured: [...input.measured] } : {}),
+    ...(input.look ? { look: input.look } : {}),
+    ...(input.live ? { live: input.live } : {}),
+    ...(input.tried ? { tried: input.tried } : {}),
+    ...(picture ? { picture } : {}),
   },
   actor: 'lead',
 })
+
+/** Whether a repeat states a look, live, tried or picture the stored `shipped` event does not hold. */
+function statesOtherShown(payload: unknown, input: Pick<ShipInput, 'look' | 'live' | 'tried' | 'picture'>): boolean {
+  const stored = (payload ?? {}) as { look?: unknown; live?: unknown; tried?: unknown; picture?: unknown }
+  const picture = input.picture === undefined ? null : readPicture(input.picture)
+  return (
+    (['look', 'live', 'tried'] as const).some(
+      (field) => input[field] !== undefined && input[field] !== stored[field],
+    ) ||
+    (picture?.ok === true && picture.value.name !== stored.picture)
+  )
+}
+
+/** Writes the ship's picture, before the ship's transaction opens: its stored name, or why it is left out. */
+async function storePicture(
+  deps: ShipDeps,
+  base64: string,
+): Promise<{ name: string; leftOut?: undefined } | { name?: undefined; leftOut: string }> {
+  const picture: Result<Picture, string> = readPicture(base64)
+  if (!picture.ok) return { leftOut: picture.error }
+  const put = await deps.pictures.put(picture.value)
+  return put.ok ? { name: picture.value.name } : { leftOut: put.error.detail }
+}
 
 /** The lines an accepted ship stored, empty where it stored none. */
 function storedLines(evidence: readonly StoredEvidence[]): readonly { status: string; text: string }[] {
@@ -482,7 +533,6 @@ export async function shipIssue(
   deps: ShipDeps,
   input: ShipInput,
 ): Promise<Result<ShipAnswer, IssueWriteError | PortError>> {
-  const event = shipped(input)
   const loaded = await deps.uow.run(async ({ work, quality }) => {
     const history = await work.history(input.issueId)
     if (!history) return err<IssueWriteError>({ kind: 'unknown_issue', issueId: input.issueId })
@@ -528,7 +578,8 @@ export async function shipIssue(
         ? await provenAcceptance(deps, { repo: repoOf, acceptance: input.acceptance, commits: storedCommits })
         : input.acceptance
     return deps.uow.run(async ({ work, quality, planning }) => {
-      const recorded = await recordIn(work, deps, { issueId: input.issueId, key: eventKey, event })
+      // the stored event stands: a repeat writes no picture and records nothing new
+      const recorded = await recordIn(work, deps, { issueId: input.issueId, key: eventKey, event: shipped(input) })
       if (!recorded.ok) return recorded
       if (stated.statements.length > 0) await quality.stateAcceptance(eventKey, stated)
       const ship = (await quality.view(input.issueId)).ships.find((one) => one.eventKey === eventKey)
@@ -536,11 +587,13 @@ export async function shipIssue(
       const stored = storedLines(evidence)
       const acceptanceKept = stored.length > 0 && stated.statements.length > 0 && !sameLines(stored, stated.statements)
       const decidedKept = recorded.value.result === 'replayed' && statesOtherLines(recorded.value.event.payload, input)
+      const shownKept = recorded.value.result === 'replayed' && statesOtherShown(recorded.value.event.payload, input)
       return ok({
         result: resultOf(recorded.value),
         detail: recorded.value.event.detail,
         issue: recorded.value.issue,
         evidence,
+        ...(shownKept ? { shownKept } : {}),
         ...(acceptanceKept ? { acceptanceKept } : {}),
         ...(decidedKept ? { decidedKept } : {}),
         ...(resultOf(recorded.value) === 'refused'
@@ -557,6 +610,9 @@ export async function shipIssue(
       : unanswered.length > 0
         ? { verdict: { accepted: false, error: marksOwed(unanswered) }, reported: input.commits }
         : await judge(deps, issue, input, { afterCiRegression, afterAlert, filedAt })
+  // a file write, so before the transaction; one the ship then never names is the clean-up's
+  const picture = verdict.accepted && input.picture !== undefined ? await storePicture(deps, input.picture) : null
+  const event = shipped(input, picture?.name)
   return deps.uow.run<ShipAnswer, IssueWriteError>(async ({ work, quality, planning }) => {
     const at = deps.clock.now()
     const ship = {
@@ -593,6 +649,13 @@ export async function shipIssue(
     ]
     await quality.recordShip({ ...ship, result: 'accepted', detail: null }, evidence)
     const notice = await unmeasured(planning, input.issueId, recorded.value.event.payload)
-    return ok({ result, detail: null, issue: recorded.value.issue, evidence, ...notice })
+    return ok({
+      result,
+      detail: null,
+      issue: recorded.value.issue,
+      evidence,
+      ...notice,
+      ...(picture?.leftOut ? { pictureLeftOut: picture.leftOut } : {}),
+    })
   })
 }

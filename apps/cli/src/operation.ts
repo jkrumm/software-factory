@@ -108,6 +108,8 @@ export interface OperationExtension {
   help?: string
   /** the rule lines of `<command> --help`, at most three; without them a short `help` is shown whole, a long one not at all */
   rules?: readonly [string, string?, string?]
+  /** string body fields whose flag names a file: its bytes are sent as base64, so the server never opens a path a caller names */
+  fileFields?: readonly string[]
   /** json body fields that must be an object, by name, with the hint a value that is not one gets */
   jsonObjectFields?: Readonly<Record<string, string>>
   /** json body fields that must be an array, by name, with its shape in words: the usage error states it */
@@ -182,6 +184,8 @@ export interface Io {
   stdin(): Promise<string>
   /** a file as UTF-8 text: the value `@path` of a string or json flag; rejects when it cannot be read */
   readFile(path: string): Promise<string>
+  /** a file as its bytes in base64, for a `fileFields` flag; rejects when it cannot be read */
+  readBase64?(path: string): Promise<string>
   /** the caller's working directory, with symlinks resolved; absent or undefined: not known */
   cwd?(): string | undefined
   /** the running executable's path, read by the version verb; absent or undefined: process.execPath */
@@ -280,6 +284,17 @@ async function fieldValue(op: Operation, field: BodyField, label: Label, given: 
     values.push(scalarOf(op, field, label, await sourceOf(op, field, label, raw, io)))
   }
   return field.repeatable ? values : values[values.length - 1]
+}
+
+/** The bytes of the file a `fileFields` flag names, in base64. */
+async function fileBytes(op: Operation, label: Label, given: FlagValue, io: Io): Promise<string> {
+  const path = String(Array.isArray(given) ? given.at(-1) : given)
+  try {
+    if (!io.readBase64) throw new Error('no file reader')
+    return await io.readBase64(path)
+  } catch {
+    throw usage(`${commandOf(op)}: ${label}: cannot read ${path}`)
+  }
 }
 
 /** Refuses a value the contract's enum or bounds refuse, naming what is allowed: exit 2, nothing sent. */
@@ -429,7 +444,9 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
       throw usage(`${commandOf(op)}: --body must be a JSON object to take flags`)
     const fields: Record<string, unknown> = {}
     for (const [field, label, given] of entries) {
-      fields[field.name] = await fieldValue(op, field, label, given, io)
+      fields[field.name] = extensionOf(op)?.fileFields?.includes(field.name)
+        ? await fileBytes(op, label, given, io)
+        : await fieldValue(op, field, label, given, io)
     }
     Object.assign(fields, extended)
     // The flags and positionals win over the keys of --body.

@@ -244,6 +244,11 @@ const measuredSection = (id: IssueId) => `## Figures of a measurement
 
 Your plan row measures. State each figure with your verdict on the \`factory issue close\` or \`issue ship\` that ends it; a list cannot be added later: \`factory issue close ${id} --outcome done --reason "<why>" --measured '[{"figure":"release lag","before":"9 days","target":"under 2 days","now":"3 days","verdict":"missed"}]'\` (verdict: met, missed or unclear; at most 10, each text 120 characters).`
 
+/** Its own section, not a standing order: the orders are at their word limit. */
+const SHOWN_AT_SHIP = `## A change he can see
+
+A change the owner can see ships with the one frame you looked at (\`--picture <file>\`), its address (\`--look <url>\`), and \`--tried live\` (with \`--live "<where it runs>"\`) or \`--tried tested\`.`
+
 /**
  * The lead's first prompt: the standing orders and the verbs, which are the same in every brief, then what is this
  * attempt's. Anything that came from outside (the title, a note) is data in a fence.
@@ -254,6 +259,7 @@ export function buildBrief(input: BriefInput): string {
   const parts = [
     STANDING_ORDERS,
     input.verbs,
+    SHOWN_AT_SHIP,
     `# This Issue
 
 You are the lead of attempt ${input.attempt} of Issue ${issue.number} (\`${issue.id}\`), in repo \`${issue.repo}\`. Your worktree is \`${input.worktree.path}\` on branch \`${input.worktree.branch}\`.

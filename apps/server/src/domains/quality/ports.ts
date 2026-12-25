@@ -126,6 +126,15 @@ export interface Proof {
   run(input: ProofInput, signal: AbortSignal): Promise<Result<Check[]>>
 }
 
+/** The ships' pictures, files on this host (`adapters/blobs/pictures.ts`). */
+export interface Pictures {
+  /** a picture already there is kept and its time renewed */
+  put(picture: { name: string; bytes: Uint8Array }): Promise<Result<void>>
+  get(name: string): Promise<Result<Uint8Array>>
+  /** deletes each file older than `olderThan` that `keep` does not name, and answers how many */
+  sweep(input: { keep: ReadonlySet<string>; olderThan: Date }): Promise<Result<number>>
+}
+
 /** The project's settings for the watch and its verify. The project file brings the real values with planning. */
 export interface Projects {
   /** `base`: the branch a ship landed on when it is not the default; that branch's own project file speaks for it */

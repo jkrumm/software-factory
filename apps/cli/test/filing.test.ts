@@ -290,3 +290,29 @@ describe('the filing contract', () => {
     expect(JSON.parse(sentBody)).toEqual({ repo: 'r', title: 't', text: 'some prose', key: expect.any(String) })
   })
 })
+
+describe('issue ship --picture', () => {
+  const ship = (path: string) =>
+    run(['issue', 'ship', 'issue_1', '--attempt', '1', '--call', 'ship-1', '--met', 'ok', '--picture', path], {
+      env: { FACTORY_URL: server.url.href },
+      out: () => {},
+      err: () => {},
+      stdin: () => Promise.resolve(''),
+      readFile: (file) => Bun.file(file).text(),
+      readBase64: async (file) => Buffer.from(await Bun.file(file).arrayBuffer()).toString('base64'),
+    })
+
+  test('sends the file bytes in base64, never its path', async () => {
+    const file = join(dir, 'shot.png')
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255, 128])
+    await writeFile(file, bytes)
+    await ship(file)
+    expect(JSON.parse(sentBody).picture).toBe(Buffer.from(bytes).toString('base64'))
+  })
+
+  test('a file that cannot be read is exit 2 and nothing is sent', async () => {
+    calls = 0
+    expect(await ship(join(dir, 'missing.png'))).toBe(2)
+    expect(calls).toBe(0)
+  })
+})
