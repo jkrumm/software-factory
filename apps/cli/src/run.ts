@@ -194,7 +194,7 @@ export const HAND_WRITTEN: readonly [string, string][] = [
     "a product's places until a time (at most 14 days), in place of its leads and places count, up or down; it lifts no lane, date or host rule; --clear takes it back",
   ],
   [
-    'queue lend on|off [--project <name>] [--why <words>]',
+    'queue lend <on|off> [--project <name>] [--why <words>]',
     'off by default: on, an Issue its leads alone hold takes a place beyond them while no other project has something to start and the host has room; one a look, two a project; never for leads: 1',
   ],
   ['hook <event>', 'the Claude Code hook (reads FACTORY_SESSION; never fails the session)'],
