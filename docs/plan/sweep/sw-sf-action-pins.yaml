@@ -1,0 +1,26 @@
+title: "An action beside a secret is pinned by commit, and commit pins still get updates"
+kind: feature
+prio: 15
+paths:
+  - "apps/server/src/adapters/hygiene/probes/deps.ts"
+  - "apps/server/src/adapters/hygiene/probes/ci.ts"
+after:
+  - "sw-sf-probe-truth"
+facts:
+  why: |-
+    The sweep confirmed 53 cases of too much trust in 22 repos, 14 of them in workflows and releases. Tonight's rows pin many actions by commit, but the dependency probe reads version tags only, so each pinned action would never be updated again: 251 uses lines in our workflows already carry a commit. And nothing stops the next tag beside a secret.
+  what: |-
+    apps/server/src/adapters/hygiene/probes/deps.ts:347-357 (actionUses) with the fix that rewrites a pin, probes/ci.ts:107-113 and :226 (pinBreach), their tests and the documents that describe the probes. Read at 27dc7ca80; re-check each line before acting.
+  change: |-
+    1. actionUses also reads "uses: owner/repo@<40 hex> # v1.2.3" and takes the comment as the version; the upgrade writes the new commit and the new comment together. A commit without a version comment is named once as not judged.
+    2. pinBreach gets the job. In a job that reads a secret other than GITHUB_TOKEN, or holds id-token, contents or packages: write, every action outside actions/, github/, ./ and docker:// must be a commit. Everywhere else a tag stays fine.
+  acceptance: |-
+    - Fixtures: a commit pin with an old comment yields an upgrade of both parts; a tag beside a secret is a breach, the same tag in a job without one is not; permissions of the workflow count when the job names none.
+    - A run over all projects: list the breaches in the ship. About ten were expected before tonight's pin rows; more than twenty means the rule is too wide.
+    - make check-fast passes.
+  evidence: |-
+    A second reader judged about 42 sites of the first design, which also ran zizmor; about 20 were wrong flags, so only these two parts are left.
+  decided: |-
+    Privileged jobs only: the sweep's.
+  not: |-
+    zizmor, an audit of permissions and of persisted checkout tokens: mostly wrong flags here.
