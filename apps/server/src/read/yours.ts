@@ -128,7 +128,8 @@ function matterOf(
     place: placed.doThis.where,
     whyYou: item.kind === 'errand' ? first(members, (one) => one.card?.whyHim) : item.judge,
     ifYouLeave: first(members, ifLeft),
-    steps: first(members, (one) => one.card?.steps) ?? item.doThis.steps,
+    // as `read needs` words them: it marks steps the factory wrote. Else the steps of the member that says where
+    steps: (members.find((one) => one.card?.steps) ?? placed).doThis.steps,
     doneMeans: first(members, (one) => one.card?.doneWhen),
     checks: checks.includes('doneWhen') ? 'doneWhen' : checks.includes('check') ? 'check' : 'none',
     endsAt: end?.at ?? null,
