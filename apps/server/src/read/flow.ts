@@ -3,6 +3,7 @@ import * as z from 'zod'
 import {
   addIssue,
   drainLapsed,
+  isPaused,
   emptyWorkCounts,
   ISSUE_KINDS,
   ISSUE_ORIGINS,
@@ -71,6 +72,7 @@ export const QueueRow = z.object({
   set_by: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
   reason: z.string().nullable(),
   until: z.date().nullable(),
+  paused: z.boolean(),
 })
 
 /** A queue row as read at `now`: a drain past its end reads as `run` and is `lapsed` (nothing is written). */
@@ -99,6 +101,7 @@ export const switchesOf = (
             reason: row.reason,
             until: row.until?.toISOString() ?? null,
             lapsed: row.lapsed,
+            paused: isPaused(row),
           },
         ] as const,
     )
@@ -223,7 +226,7 @@ export async function readFlow(
       AND c.at > ${now}::timestamptz - interval '30 days' AND c.at <= ${now}
     GROUP BY bucket`
   const scopes: unknown[] = await sql`
-    SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states`
+    SELECT project, state, prio, set_at, set_by, reason, until, paused FROM factory.capacity_queue_states`
 
   const seats = await readLeadSeats(
     sql,

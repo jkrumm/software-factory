@@ -109,6 +109,34 @@ describe('holds', () => {
     expect(hidden.holds[0]).toMatchObject({ setBy: 'owner', project: 'private', release: null, reason: null })
   })
 
+  test('a paused product is named with since, who and the work waiting; a hidden one is left out', () => {
+    const paused = {
+      state: 'drain' as const,
+      setAt: ago(48).toISOString(),
+      setBy: 'owner' as const,
+      reason: 'ended',
+      until: null,
+      lapsed: false,
+      paused: true,
+    }
+    const switches = { queue: null, projects: { beta: paused } }
+    const issues = [
+      queued('drain', { repo: 'beta' }),
+      queued('drain', { repo: 'beta' }),
+      issue('running', { repo: 'beta' }),
+    ]
+    expect(parse(pulseOf(facts({ issues, switches }))).paused).toEqual([
+      {
+        project: 'beta',
+        since: paused.setAt,
+        by: 'owner',
+        waiting: 2,
+        words: 'beta is paused since 2026-12-01, by the owner. Nothing starts there but security fixes. 2 Issues wait.',
+      },
+    ])
+    expect(parse(pulseOf(facts({ issues, switches, hidden: () => true }))).paused).toEqual([])
+  })
+
   test("a drained project's Issues are held and never the limit", () => {
     const issues = [...Array.from({ length: 5 }, () => queued('drain', { repo: 'beta' })), queued('tests')]
     const model = parse(

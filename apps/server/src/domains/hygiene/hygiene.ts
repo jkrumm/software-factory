@@ -232,6 +232,8 @@ export interface Section {
   title: string
   lines: string[]
   figure: number | null
+  /** the finding names an advisory: its Issue starts in a paused project too */
+  security?: boolean
 }
 
 /**
@@ -244,6 +246,7 @@ export function probeSection(finding: ProbeFinding, last: string | null = null, 
     key: finding.key,
     title: finding.title,
     figure: finding.count,
+    ...(finding.security ? { security: true } : {}),
     lines: [
       `Probe: ${finding.probe} (${finding.key})`,
       ...(via === undefined ? [] : [`Measured by the probe of ${via}, which is where \`Reproduce\` runs.`]),

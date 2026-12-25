@@ -493,6 +493,17 @@ export function improveReads(tx: SQL): ImproveReads {
       })
     },
 
+    async pausedRepos() {
+      const rows: unknown[] = await tx`
+        SELECT s.project AS name, p.repo FROM factory.capacity_queue_states s
+        LEFT JOIN factory.planning_projects p ON p.name = s.project
+        WHERE s.paused AND s.state = 'drain' AND s.until IS NULL`
+      return rows.flatMap((raw) => {
+        const row = z.object({ name: z.string(), repo: z.string().nullable() }).parse(raw)
+        return row.repo === null ? [row.name] : [row.name, row.repo]
+      })
+    },
+
     async classIssues(loop) {
       const out: Record<string, FinderIssue[]> = {}
       for (const row of await classes({ loop })) (out[row.class] ??= []).push(row.issue)

@@ -345,9 +345,15 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
 
     async recordFinding(row) {
       await tx`
-        INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, signal_id, figure, direction)
-        VALUES (${row.issue}, ${row.loop}, ${row.repo}, ${row.class}, ${row.key}, ${row.filedAt}, ${row.signal}, ${row.figure}, ${row.direction ?? null})
+        INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, signal_id, figure, direction, security)
+        VALUES (${row.issue}, ${row.loop}, ${row.repo}, ${row.class}, ${row.key}, ${row.filedAt}, ${row.signal}, ${row.figure}, ${row.direction ?? null}, ${row.security ?? false})
         ON CONFLICT (issue_id, key) DO NOTHING`
+    },
+
+    async setFindingSecurity(repo, key, security) {
+      await tx`
+        UPDATE factory.loop_findings SET security = ${security}
+        WHERE loop = 'hygiene' AND repo = ${repo} AND key = ${key} AND security <> ${security}`
     },
 
     async recordVerdicts(rows, at) {

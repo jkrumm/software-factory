@@ -1,4 +1,4 @@
-import { PLAN_VERDICT_WORDS, type PlanVerdict } from '@software-factory/contract'
+import { pauseWords, PLAN_VERDICT_WORDS, type PlanVerdict } from '@software-factory/contract'
 import { localDay } from '../../kernel/clock.ts'
 import type { MemberName } from '../../kernel/events.ts'
 import { ALL, openReferrals, pauseState, type TeamEvent } from './record.ts'
@@ -29,8 +29,10 @@ const nameOf = (member: string): string => (member === ALL ? 'the team' : (NAMES
 /** A queue switch that is not `run`: of one project, or of the whole queue (`project` null). */
 export interface QueuePause {
   project: string | null
-  by: string | null
+  by: 'owner' | 'orchestrator' | 'owner:hermes' | null
   reason: string | null
+  /** set where the product is paused: since when, and the open Issues of it that are not started */
+  paused?: { since: string; waiting: number }
 }
 
 /** A Report that asks for the owner's comments and that he has not opened; `by`: from when its author may take its defaults. */
@@ -119,9 +121,10 @@ function pauseLines({ events, now, queuePauses }: LetterFacts): string[] {
   const team = [...(set.all ? [[ALL, set.all] as const] : []), ...Object.entries(set.members)]
   return [
     ...team.map(([target, pause]) => `Paused: ${nameOf(target)} by ${pause.by}: ${pause.reason}`),
-    ...queuePauses.map(
-      (pause) =>
-        `Drain: ${pause.project ?? 'the whole queue'} by ${pause.by ?? 'nobody recorded'}: ${pause.reason ?? 'no reason given'}`,
+    ...queuePauses.map((pause) =>
+      pause.paused && pause.project !== null
+        ? pauseWords({ project: pause.project, by: pause.by, ...pause.paused })
+        : `Drain: ${pause.project ?? 'the whole queue'} by ${pause.by ?? 'nobody recorded'}: ${pause.reason ?? 'no reason given'}`,
     ),
   ]
 }

@@ -27,6 +27,8 @@ export interface QueueSwitch {
   reason: string | null
   until: Date | null
   lapsed: boolean
+  /** the product is paused (`isPaused`): nothing of it starts but a security fix; absent: it is not */
+  paused?: boolean
 }
 /**
  * The scopes with a state set: global, and per project. No row is `run`. `prios`: the project priorities set (absent: 0).

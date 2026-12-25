@@ -329,7 +329,11 @@ export interface ImproveStore {
     figure: number | null
     /** where the figure should go; absent: down */
     direction?: 'up' | 'down'
+    /** the finding names an advisory: it starts in a paused project too */
+    security?: boolean
   }): Promise<void>
+  /** says whether the key's findings in the repo name an advisory now (the dependency finding of an Issue already filed) */
+  setFindingSecurity(repo: string, key: string, security: boolean): Promise<void>
   /** the verdicts of closed findings: the figure read again and what it did; an Issue that has one is left */
   recordVerdicts(rows: readonly Judged[], at: Date): Promise<void>
   /** every subject the self-watch loop remembers: its newest row of `loop_findings` */
@@ -350,6 +354,8 @@ export interface ImproveReads {
   digestIssues(since: Date): Promise<DigestIssue[]>
   /** the Issues each finder of one loop filed (in every repo), with their closure and outcome, by finder */
   classIssues(loop: FindingLoop): Promise<Record<string, FinderIssue[]>>
+  /** the paused projects, each by every text a finding names it with (its name and its repo) */
+  pausedRepos(): Promise<string[]>
   /** the Issues each loop's class filed, the throughput loop's included */
   allClassIssues(): Promise<{ loop: FindingLoop; class: string; issues: FinderIssue[] }[]>
   /** the loop's findings whose Issue closed that have no verdict yet, and the newest closed one of each key; `repo` narrows to one repo */

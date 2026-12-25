@@ -18,7 +18,7 @@ const QueueScope = z.object({
 /** Each project's queue state with the switch that applies to it (`ProjectQueue`); the whole queue's wins a tie. */
 export async function readProjectQueues(sql: SQL, now: Date): Promise<(name: string) => ProjectQueue> {
   const rows: unknown[] = await sql`
-    SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states`
+    SELECT project, state, prio, set_at, set_by, reason, until, paused FROM factory.capacity_queue_states`
   // a drain past its end holds nothing: it reads as run
   const scopes = rows
     .map((raw) => QueueScope.parse(raw))

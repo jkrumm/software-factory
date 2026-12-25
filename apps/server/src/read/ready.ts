@@ -452,7 +452,7 @@ export async function readReady(sql: SQL, options: ReadyOptions): Promise<ReadyM
     sql`SELECT project, key, plan FROM factory.plan_rows`,
     sql`SELECT DISTINCT ON (plan_id) plan_id, kind FROM factory.plan_events WHERE kind <> 'ranked' ORDER BY plan_id, id DESC`,
     sql`SELECT name, repo FROM factory.planning_projects`,
-    sql`SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states`,
+    sql`SELECT project, state, prio, set_at, set_by, reason, until, paused FROM factory.capacity_queue_states`,
   ])
 
   const later = await readLater(sql)

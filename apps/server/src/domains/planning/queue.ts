@@ -180,8 +180,11 @@ export function orderQueue(input: {
   /** the slate rank per plan id (1 is first); a plan not in it ranks as upkeep */
   planRank?: ReadonlyMap<string, number> | undefined
   now?: Date | undefined
+  /** the paused projects: their incidents never start, so no line of theirs stops and holds the security fix */
+  paused?: ReadonlySet<string> | undefined
 }): Ordered[] {
   const stopped = stoppedProjects(input.open, input.edges, input.now)
+  for (const project of input.paused ?? []) stopped.delete(project)
   const ranks = effectiveRanks(input.open, input.edges, input.planRank ?? new Map())
   const rankOfPlan = (issue: OpenIssue): number => {
     const own = ranks.get(issue.id) ?? UPKEEP_RANK

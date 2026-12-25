@@ -70,6 +70,11 @@ export function readIssues(tx: SQL): IssueReads {
         SELECT issue_id AS id FROM factory.loop_findings WHERE loop = 'selfwatch' AND class = 'doctor_red'`
       return rows.map((raw) => idOf(z.object({ id: z.string() }).parse(raw).id))
     },
+    async securityFixIssues() {
+      const rows: unknown[] = await tx`
+        SELECT issue_id AS id FROM factory.loop_findings WHERE security`
+      return rows.map((raw) => idOf(z.object({ id: z.string() }).parse(raw).id))
+    },
     async open() {
       const rows: unknown[] = await tx`
         SELECT i.id, i.repo, i.state, i.wait_reason,

@@ -38,17 +38,40 @@ function drainEnd(until: string, now: Date): Result<Date, PortError> {
  */
 export async function setQueueState(
   deps: PlanningDeps,
-  input: { project: string | null; state: QueueState; by: OwnerActor; reason?: string | null; until?: string | null },
+  input: {
+    project: string | null
+    state: QueueState
+    by: OwnerActor
+    reason?: string | null
+    until?: string | null
+    paused?: boolean
+  },
 ): Promise<Result<{ states: QueueStates; notice: string | null }, PortError>> {
   const reason = input.reason?.replace(/\s+/g, ' ').trim() || null
   const now = deps.clock.now()
   if (input.until && input.state !== 'drain') return err(portError('refused', 'until ends a drain: it is not for run'))
+  const paused = input.paused === true
+  if (paused && (input.state !== 'drain' || input.project === null))
+    return err(
+      portError(
+        'refused',
+        'paused goes with a drain of one project: factory queue set drain --project <name> --paused',
+      ),
+    )
+  if (paused && input.until)
+    return err(portError('refused', 'until does not go with paused: a pause has no end, factory queue set run ends it'))
   const end = input.until ? drainEnd(input.until, now) : ok(null)
   if (!end.ok) return end
-  const notice = input.state === 'drain' && reason === null && end.value === null ? DRAIN_BARE_NOTICE : null
+  const notice = input.state === 'drain' && !paused && reason === null && end.value === null ? DRAIN_BARE_NOTICE : null
   return deps.uow.run(async ({ capacity }) => {
     await capacity.lock()
-    await capacity.setQueueState(input.project, input.state, { setAt: now, setBy: input.by, reason, until: end.value })
+    await capacity.setQueueState(input.project, input.state, {
+      setAt: now,
+      setBy: input.by,
+      reason,
+      until: end.value,
+      paused,
+    })
     return ok({ states: await capacity.queueStates(now), notice })
   })
 }

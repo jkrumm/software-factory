@@ -239,6 +239,7 @@ async function fileBatch(
       figure: section.figure,
       signal: filed.value.signal,
       at: deps.clock.now(),
+      ...(section.security ? { security: true } : {}),
     })
     if (lost) added.failed.push({ key: section.key, reason: `finder not recorded: ${lost}`.slice(0, 300) })
   }
@@ -504,7 +505,8 @@ async function fileRound(
   // a history that could not be read costs the left-out keys of this round, never the kept ones
   if (!read.ok) added.failed.push({ key: 'parked', reason: `${read.error.kind}: ${read.error.detail}`.slice(0, 300) })
   const section = parkedSection({ ...input, leftOutSince: read.ok ? read.value : new Map() })
-  if (section) await fileBatch(deps, gate, { ...target, ref, sections: [section] }, added)
+  if (section && !gate.paused(target.repoText))
+    await fileBatch(deps, gate, { ...target, ref, sections: [section] }, added)
 }
 
 /**
@@ -595,6 +597,15 @@ async function sweepPass(
       swept: `${target.name} @ ${checkout.ref.slice(0, 7)}`,
       waived: target.waived,
     })
+    // An advisory may reach an Issue filed before it (the key is not filed anew while one is open): the ledger row learns it
+    const advised = report.findings.find((finding) => finding.security !== undefined)
+    if (advised) {
+      const marked = await deps.uow.run(async ({ loops }) =>
+        ok(await loops.setFindingSecurity(target.repoText, advised.key, advised.security === true)),
+      )
+      if (!marked.ok)
+        added.failed.push({ key: advised.key, reason: `security not recorded: ${marked.error.detail}`.slice(0, 300) })
+    }
     // A fix that could not start now (no test slot in time) holds its finding back one pass: the next pass asks again. Its key
     // stays red for the lifecycle (green would heal its Issue), but a closed Issue is not reopened for a lead meanwhile.
     const deferred = new Set(fixes.filter((entry) => entry.outcome === 'deferred').map((entry) => entry.key))
@@ -655,9 +666,11 @@ async function sweepPass(
     const ranked = rankProbeFindings(
       report.findings.filter((finding) => !plan.suppress.has(finding.key) && !deferred.has(finding.key)),
     )
-    const allowed = ranked.filter(
-      (finding) => recurs(finding.key) || gate.allows(finding.key, finding.owner ?? target.repoText),
-    )
+    const allowed = ranked.filter((finding) => {
+      const repo = finding.owner ?? target.repoText
+      if (gate.paused(repo) && !finding.security) return false
+      return recurs(finding.key) || gate.allows(finding.key, repo, finding.security)
+    })
     const { file } = probeBudget(allowed)
     const sections: Section[] = []
     const elsewhere = new Map<string, Section[]>()

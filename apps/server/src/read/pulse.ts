@@ -10,6 +10,7 @@ import {
   type PulseHold,
   type PulseModel,
   type PulseState,
+  pauseWords,
   pulseReasonOf,
   pulseStateOf,
   type QueueStatesView,
@@ -369,6 +370,26 @@ function exceptionsOf(facts: PulseFacts): PulseException[] {
 /** The Pulse without its headline, horizon and runway: `GET /v1/pulse` attaches them (`pulse-headline.ts`). */
 export type PulseReading = Omit<PulseModel, 'headline' | 'horizon' | 'runway'>
 
+/** The paused products, each with the open Issues of it that are not started. */
+function pausesOf(facts: PulseFacts): PulseModel['paused'] {
+  return Object.entries(facts.switches.projects)
+    .filter(([project, set]) => set.paused && set.state === 'drain' && !facts.hidden(project))
+    .map(([project, set]) => {
+      const waiting = facts.issues.filter(
+        (issue) => (issue.state === 'queued' || issue.state === 'settling') && facts.projectOf(issue.repo) === project,
+      ).length
+      const name = facts.nameOf(project)
+      return {
+        project: name,
+        since: set.setAt,
+        by: set.setBy,
+        waiting,
+        words: pauseWords({ project: name, since: set.setAt, by: set.setBy, waiting }),
+      }
+    })
+    .sort((a, b) => a.project.localeCompare(b.project))
+}
+
 /** The Pulse from its facts: pure, so a fixture answers it. */
 export function pulseOf(facts: PulseFacts): PulseReading {
   const by: Record<PulseState, PulseIssue[]> = { running: [], waiting: [], ready: [], held: [] }
@@ -418,6 +439,7 @@ export function pulseOf(facts: PulseFacts): PulseReading {
     readingAt: facts.readingAt ? iso(facts.readingAt) : null,
     flow: flowOf(facts, by.ready.length),
     exceptions: exceptionsOf(facts),
+    paused: pausesOf(facts),
     states,
     oldest,
     holds,
@@ -506,7 +528,7 @@ export async function readPulse(
     median('duration', new Date(t - DAY_MS), now),
     mean(recent, now),
     mean(before, recent),
-    sql`SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states` as Promise<
+    sql`SELECT project, state, prio, set_at, set_by, reason, until, paused FROM factory.capacity_queue_states` as Promise<
       unknown[]
     >,
     sql`SELECT target FROM factory.slot_aim` as Promise<unknown[]>,

@@ -1,3 +1,5 @@
+import { HYGIENE_DEFAULTS } from '@software-factory/contract'
+import { foldDependencies } from '../../src/domains/hygiene/dependency-refresh.ts'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -227,4 +229,21 @@ describe('advisoriesProbe', () => {
     expect((await advisoriesProbe(tools({ osv: fakeTool('osv-scanner', '', 127) }), dir)).outcome).toBe('failed')
     expect((await advisoriesProbe(tools({ osv: fakeTool('osv-scanner', '', 128) }), dir)).outcome).toBe('clean')
   })
+})
+
+test('the dependency finding that names an advisory is a security finding; one that names none says so', () => {
+  const run = { probe: 'advisories' as const, outcome: 'found' as const, detail: 'read' }
+  const advisory = { pkg: 'left-pad', version: '1.0.0', id: 'GHSA-1', severity: 'high' as const, fixedIn: '1.0.1' }
+  const finding = { probe: 'advisories' as const, key: 'advisories', title: 'a', lines: [], count: 1 }
+  const fold = (advisories: (typeof advisory)[], outcome: 'found' | 'failed' = 'found') =>
+    foldDependencies({
+      findings: [{ ...finding, advisories: advisories.map((one) => ({ ...one, source: 'bun' as const })) }],
+      runs: [{ ...run, outcome }],
+      thresholds: { ...HYGIENE_DEFAULTS.deps, behindRows: 0 },
+      now: new Date('2026-11-24T00:00:00Z'),
+    }).findings[0]?.security
+  expect(fold([advisory])).toBe(true)
+  expect(fold([])).toBe(false)
+  // advisories that could not be judged say nothing: what an Issue learned before stays
+  expect(fold([], 'failed')).toBeUndefined()
 })

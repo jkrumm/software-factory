@@ -266,6 +266,8 @@ export interface TimerWait {
 export interface IssueReads {
   /** the Issues self-watch filed to fix a project's red doctor (`doctor_red`): that doctor does not refuse their start */
   doctorFixIssues(): Promise<IssueId[]>
+  /** the Issues whose finding names an advisory (`loop_findings.security`): the one thing a paused project starts */
+  securityFixIssues(): Promise<IssueId[]>
   /** the edges the factory added that still hold a queued Issue behind an open blocker (never a stated edge), for the sweep */
   heldEdges(): Promise<HeldEdge[]>
   /** every Issue that is not closed, with the repo text it was filed for */

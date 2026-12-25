@@ -131,17 +131,18 @@ export const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
     clock,
     sources,
     bumps: bumpDepsOf(wiring),
-    projects: async () =>
-      (
-        await read(
-          'projects',
-          uow.run(async ({ planning }) => ok(await planning.projects())),
-        )
-      ).map((p) => ({
-        name: p.name,
-        repo: repoTextOf(p),
-        work: p.source !== 'file' || p.project.work,
-      })),
+    // a paused product is left out: no bump is filed there, and it comes back once the pause ends
+    projects: async () => {
+      const { projects, paused } = await read(
+        'projects',
+        uow.run(async ({ planning, loopReads }) =>
+          ok({ projects: await planning.projects(), paused: new Set(await loopReads.pausedRepos()) }),
+        ),
+      )
+      return projects
+        .filter((p) => !paused.has(p.name))
+        .map((p) => ({ name: p.name, repo: repoTextOf(p), work: p.source !== 'file' || p.project.work }))
+    },
     issues: (names) =>
       read(
         'issues',

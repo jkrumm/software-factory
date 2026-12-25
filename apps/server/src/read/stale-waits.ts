@@ -395,7 +395,7 @@ export async function readStaleWaits(
       ) p JOIN factory.issues i ON i.id = p.issue_id AND i.state <> 'closed'
       WHERE p.op = 'added' AND p.kind IN ('after', 'needs')` as Promise<unknown[]>,
       sql`SELECT name, repo FROM factory.planning_projects` as Promise<unknown[]>,
-      sql`SELECT project, state, prio, set_at, set_by, reason, until FROM factory.capacity_queue_states` as Promise<
+      sql`SELECT project, state, prio, set_at, set_by, reason, until, paused FROM factory.capacity_queue_states` as Promise<
         unknown[]
       >,
     ])

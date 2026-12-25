@@ -2944,6 +2944,19 @@ export const PulseException = z
   .meta({ id: 'PulseException' })
 export type PulseException = z.infer<typeof PulseException>
 
+/** One paused product: nothing starts there but security fixes; `words` is the sentence a screen and the letter show. */
+export const PulsePause = z
+  .strictObject({
+    project: z.string(),
+    since: at,
+    by: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
+    /** open Issues of the project not started */
+    waiting: z.number().int().min(0),
+    words: z.string(),
+  })
+  .meta({ id: 'PulsePause' })
+export type PulsePause = z.infer<typeof PulsePause>
+
 /** One resource's evidence: a sentence and the figures it rests on (null: unread). */
 export const PulseEvidence = z
   .strictObject({
@@ -2980,6 +2993,8 @@ export const PulseModel = z
       trend: z.strictObject({ reason: z.enum(['tests', 'load']), words: z.string(), ratio: z.number() }).nullable(),
     }),
     exceptions: z.array(PulseException),
+    /** the paused products; a work project is left out for a reader that may not read it */
+    paused: z.array(PulsePause),
     states: z.strictObject({
       running: PulseStateCount,
       waiting: PulseStateCount,

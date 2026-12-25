@@ -104,6 +104,7 @@ export interface CapacityApi {
     by: OwnerActor
     reason: string | null
     until: string | null
+    paused: boolean
   }): Promise<Result<{ states: QueueStates; notice: string | null }, PortError>>
   /** `project` is a name or a path inside a source root; the priority is -1000 to 1000, else `refused` */
   setProjectPrio(input: { project: string; prio: number }): Promise<Result<QueueStates, PortError | UnknownProject>>
@@ -236,6 +237,7 @@ const statesView = (states: QueueStates, notice: string | null = null): QueueSta
           reason: set.reason,
           until: set.until?.toISOString() ?? null,
           lapsed: set.lapsed,
+          paused: set.paused,
         }
       : null
   }
@@ -554,6 +556,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
           by: ownerActorOf(request),
           reason: body.reason,
           until: body.until,
+          paused: body.paused,
         })
         if (states.ok) return status(200, statesView(states.value.states, states.value.notice))
         return states.error.kind === 'refused'
@@ -566,7 +569,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
         detail: {
           operationId: 'queue.set',
           summary:
-            'set the queue state of the whole queue or one project: run or drain; a drain takes until (an ISO time up to a year ahead, when it ends by itself) and a reason',
+            'set the queue state of the whole queue or one project: run or drain; a drain takes until (an ISO time up to a year ahead, when it ends by itself) and a reason; paused (one project, no end) starts nothing but security fixes',
           'x-cli': { args: ['state'] },
         },
       },

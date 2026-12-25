@@ -195,7 +195,7 @@ export const LANGUAGE = {
   'queue reason':
     'Why a queued Issue stays queued, in one plain sentence that names the cause and its numbers. Each kind, the word a screen shows for it and who ends it are in the table of queue reasons (docs/guide/reference/waits.md)',
   'queue state':
-    "run (admission decides), drain (no new lead), for the whole queue or one project. The more restrictive of the two applies; a project's drain lets an incident (urgent) through, the whole queue's does not. The switch keeps who set it (the owner or the orchestrator), when, optionally, why, and, for a drain, the date it ends (--until, at most a year ahead). A drain with no end stays until somebody turns it; one whose end has passed holds nothing, and only that date its setter gave ends it, never an age",
+    "run (admission decides), drain (no new lead), for the whole queue or one project. The more restrictive of the two applies; a project's drain lets an incident (urgent) through, the whole queue's does not. A project's drain may be a pause (--paused, no end): the product starts nothing but security fixes (a dependency finding that names an advisory), incidents wait too, the finding loops file nothing else for it, and run ends it. The switch keeps who set it (the owner or the orchestrator), when, optionally, why, and, for a drain, the date it ends (--until, at most a year ahead). A drain with no end stays until somebody turns it; one whose end has passed holds nothing, and only that date its setter gave ends it, never an age",
   'queue wait':
     'The time from an Issue filed or reopened to admitted (a lead started); settling and the chain are part of it, the time up to a date it was filed to wait for is not',
   queued: 'State: no lead has started it; shown as Not started with its queue reason',
@@ -275,7 +275,7 @@ export const LANGUAGE = {
   sweep:
     "The weekly pass that checks the project's default branch: build, dependencies, links, security advisories. What it finds is a finding and gets an Issue. A check that could not run is no finding. A finding's chip says how long it has stood, red over 7 days",
   switch:
-    "The owner's setting of the queue or of one project: run or drain (see Queue state). It keeps who set it and when",
+    "The owner's setting of the queue or of one project: run, drain or pause (see Queue state). It keeps who set it and when",
   'take the default':
     "The lead's verb that answers its own open Decision with the default it named, once it went on with that option (factory decision take-default <id> --attempt <n>). Recorded as answered by default, the source saying the lead took it; the Decision no longer holds the Issue, so a ship is not refused for the rest of its wait (a review wait or another open Decision still holds it). A default, taken by the lead or by the wait running out, is no ruling by the owner: where the work files its own next round (a row that files its successor is spend), the lead asks again with no default and says what a round costs (NL54)",
   'taste pass':
