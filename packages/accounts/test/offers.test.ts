@@ -70,12 +70,12 @@ describe('the offers that run', () => {
     ])
   })
 
-  test("a model's reset is only ever maybe used, and leaves a full reset of the same time certain", () => {
+  test("a model's reset is only ever maybe used, and makes a full reset of the same time uncertain too", () => {
     const offers = list({ ...entry, id: 'model', model: 'Fable' }, { ...entry, id: 'full' })
     const resets = { a: [early('2026-12-01T10:00:00Z')] }
     expect(offerStatus(offers, resets, NOW)).toMatchObject([
       { id: 'model', used: [], maybe_used: ['a'] },
-      { id: 'full', used: ['a'], maybe_used: [] },
+      { id: 'full', used: [], maybe_used: ['a'] },
     ])
   })
 

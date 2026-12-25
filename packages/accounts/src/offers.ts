@@ -98,7 +98,7 @@ export interface OfferStatus {
 
 /**
  * The offers that run now. The ledger names no offer. It reads a reset as one when the weekly figure fell, so an early reset
- * (`manual`) inside a full reset's time is its use, unless it falls inside another full reset's time too, then "maybe". A
+ * (`manual`) inside a full reset's time is its use, unless it falls inside another reset offer's time too, then "maybe". A
  * reset of one model's usage (`model`) gives back only that usage and cannot be told apart in the ledger: always "maybe".
  */
 export function offerStatus(
@@ -106,7 +106,7 @@ export function offerStatus(
   resets: Record<string, readonly Pick<ResetEntry, 'at' | 'manual'>[]>,
   nowMs: number,
 ): OfferStatus[] {
-  const fullResets = list.filter((o) => o.kind === 'reset' && !o.model)
+  const resetOffers = list.filter((o) => o.kind === 'reset')
   return list
     .filter((o) => offerRuns(o, nowMs))
     .map((o) => {
@@ -114,7 +114,7 @@ export function offerStatus(
       const maybe: string[] = []
       for (const [id, entries] of Object.entries(o.kind === 'reset' ? resets : {})) {
         const inside = entries.filter((r) => r.manual && offerRuns(o, r.at))
-        if (!o.model && inside.some((r) => !fullResets.some((x) => x !== o && offerRuns(x, r.at)))) used.push(id)
+        if (!o.model && inside.some((r) => !resetOffers.some((x) => x !== o && offerRuns(x, r.at)))) used.push(id)
         else if (inside.length) maybe.push(id)
       }
       return {
