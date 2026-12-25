@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { IssueCureAnswer, LimitNowReply } from '@software-factory/contract'
+import { createApp } from '../../src/api/app.ts'
 import { freeButForCapacity } from '../../src/app/capacity-admit.ts'
 import { sayCure } from '../../src/app/limit-cures.ts'
 import { itemSubject, type ReviewItem } from '../../src/domains/improve/throughput-review.ts'
@@ -169,6 +170,22 @@ describe('what GET /v1/limit carries', () => {
       VALUES ('event_ship', ${fresh}, 'ship-test', 'shipped', '{}', 'lead', ${ago(60)}, 'applied', 99, 'watching')`
     const reply = await limitCure(world.db.sql, NOW, () => true)
     expect(reply.cure).toMatchObject({ issue: fresh, state: 'live', since: ago(60).toISOString() })
+  })
+
+  test('who may not use issue cures may not file with cures', async () => {
+    const hermes = 'hermes-token-0123456789'
+    const app = createApp({
+      tokens: { owner: 'owner-token-0123456789', hermes },
+      health: { read: () => Promise.reject(new Error('unused')) },
+    })
+    const response = await app.handle(
+      new Request('http://localhost/issues', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${hermes}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ repo: 'app', title: 'a repair', cures: 'memory' }),
+      }),
+    )
+    expect(response.status).toBe(403)
   })
 
   test('issue cures: the same words again change nothing; an unknown project is refused', async () => {
