@@ -1,10 +1,12 @@
 title: "A lead start that hangs in its preparation says so and leaves no process behind"
 kind: bug
 prio: 10
-after: [agent-workflows:sw-hist-lead-skills, sw-sf-lost-note]
+after: [ agent-workflows:sw-hist-lead-skills, sw-sf-lost-note ]
 paths:
   - "apps/server/src/adapters/programs/claude-code.ts"
   - "apps/server/src/adapters/hc/terminals.ts"
+issue: 11281
+outcome: done
 facts:
   why: |-
     20 lead starts in 14 days (116 since 10 November) lost their first try because the trust script was still running after 10 s. All 20 started 32 to 42 s later. The message says "exited -1", the kill leaves the script's child running, and nobody can tell why it hangs: 1,336 calls took under 4 s, 4 took longer, 20 were cut.

@@ -403,3 +403,34 @@ describe('a session the owner started by hand', () => {
     expect(readState(statePath).terminals.trun?.sent).toEqual(['a note'])
   })
 })
+
+describe('the step before a start that hangs', () => {
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  test('is told as not finished in its time, and the child it was waiting on is gone too', async () => {
+    const pids = join(dir, 'hung.pid')
+    const script = join(dir, 'hung-pretrust')
+    // The shell records its child and waits for it: a kill of the shell alone leaves that child behind.
+    writeFileSync(script, `#!/bin/sh\nsleep 60 &\necho $! > ${pids}\nwait\n`)
+    chmodSync(script, 0o755)
+    const program = claudeCode({ pretrustBin: script, accountsFile: join(dir, 'no-accounts.json'), home: dir })
+
+    const prepared = await program.prepare({ cwd: dir, timeoutMs: 2000 })
+
+    expect(prepared).toEqual({
+      ok: false,
+      error: expect.objectContaining({ kind: 'gone', detail: `${script} did not finish in 2 s for ${dir}` }),
+    })
+    const child = Number(readFileSync(pids, 'utf8'))
+    expect(child).toBeGreaterThan(1)
+    for (let i = 0; i < 100 && alive(child); i++) await Bun.sleep(20)
+    expect(alive(child)).toBe(false)
+  })
+})

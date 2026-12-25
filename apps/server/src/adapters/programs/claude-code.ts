@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import * as z from 'zod'
 import { DEFAULT_PROGRAM, type LeadProgram } from '../../domains/leads/ports.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
-import { CannotExecute, runProcess, withStderr } from '../process.ts'
+import { CannotExecute, EXIT_TIMEOUT, runProcess, withStderr } from '../process.ts'
 import { accountDialogKeys, apiErrorAbove, atPrompt, inputBoxText } from './claude-code-screen.ts'
 
 export interface ClaudeCodeOptions {
@@ -127,14 +127,19 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
       let result: Awaited<ReturnType<typeof runProcess>>
       try {
         // Its stderr names why a path could not be trusted: without it a start that failed here (a lead lost for good) says only "exited 1".
-        result = await runProcess(withStderr([options.pretrustBin, cwd]), timeoutMs)
+        // Its own process group: a kill at the time limit takes what the script started with it.
+        result = await runProcess(withStderr([options.pretrustBin, cwd]), timeoutMs, { group: true })
       } catch (error) {
         if (error instanceof CannotExecute) return err(portError('refused', error.message))
         throw error
       }
       if (result.exitCode === 0) return ok(undefined)
       const said = result.stdout.trim().split('\n').slice(-3).join('; ').slice(0, 400)
-      const failure = `${options.pretrustBin} exited ${result.exitCode} for ${cwd}${said ? `: ${said}` : ''}`
+      const ended =
+        result.exitCode === EXIT_TIMEOUT
+          ? `did not finish in ${Math.round(timeoutMs / 1000)} s`
+          : `exited ${result.exitCode}`
+      const failure = `${options.pretrustBin} ${ended} for ${cwd}${said ? `: ${said}` : ''}`
       // The shell that folds stderr in answers 126/127 for a program it cannot run, which a retry cannot fix.
       return err(portError(result.exitCode === 126 || result.exitCode === 127 ? 'refused' : 'gone', failure))
     },
