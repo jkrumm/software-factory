@@ -5,15 +5,15 @@ facts:
   why: |-
     Since 23 December a release bump waits 24 hours after the last one (410927227). A bump that lists one of the consumer's own asks starts at once, and so does every later one while it is open. For a consumer that files many asks that is nearly every release: basalt-ui-obsidian made 9 bump commits from 23 December 17:06 to 24 December 20:10, iris and jkrumm.com 4 each. Every bump is a lead, a CI run and often a deploy.
   what: |-
-    apps/server/src/app/bump-hold.ts:19-31, apps/server/src/kernel/bump-title.ts:18, apps/server/src/read/open-issues.ts:79-95, apps/server/src/domains/intake/ports.ts, apps/server/test/intake/receive.test.ts, docs/architecture.md, docs/checkpoints.md:48.
+    apps/server/src/app/bump-hold.ts:19-31, apps/server/src/kernel/bump-title.ts:18, apps/server/src/read/open-issues.ts:79-95, apps/server/src/domains/intake/ports.ts, apps/server/test/intake/receive.test.ts, docs/checkpoints.md:48.
   change: |-
     - Remove the test for own asks from the hold, its half of "pressing" in open-issues.ts and the constant.
     - Keep the other half: a bump that an open Issue waits for starts at once.
-    - The two pages say one bump a day, with that one exception.
+    - docs/checkpoints.md:48 says one bump a day, with that one exception.
   acceptance: |-
     - Tests: a release bump with "fixes its own asks", filed 2 h after a shipped bump, gets a start 24 h after that ship; a bump another Issue waits for starts at once.
     - rg OWN_ASK apps/server/src finds nothing.
-    - Release bumps shipped a consumer and day over the two days after, beside the figures above, in the ship note.
+    - The ship note repeats the figures above as the baseline. No count after the deploy: the Issue does not wait for one.
   decided: |-
     - An ask reaches its consumer up to 24 hours later; none is lost, since asks are read from the pinned version. The sweep's default: no commit or page gives the owner's words for the exception.
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.

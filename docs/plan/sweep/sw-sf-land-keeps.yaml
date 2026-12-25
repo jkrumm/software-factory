@@ -7,15 +7,15 @@ after:
 facts:
   why: |-
     - When a rebase has to renumber a migration again, factory land runs git reset --hard. It checks for a clean tree only at its start, so an edit made during the wait is gone without a word.
-    - After a range that landed with --partial, new commits on the branch keep the old hold, and the plan row is never moved to done.
+    - A --partial hold is dropped only by the run that merges its range or finds nothing left to land. When the pull request was merged another way (a person merged it under merge: person, or the run died after the merge) and the branch then has new commits, the old hold stays and the plan row is never moved to done.
     Read in the code; how often either happens was not measured.
   what: |-
     apps/cli/src/land.ts:703, 1090-1115, 1903, 2043-2053 and 3621-3636, apps/cli/test/land-line.test.ts, apps/cli/test/land-row.test.ts.
   change: |-
     - Before undoRenames, refuse at step "rebase" when git status --porcelain --untracked-files=no is not empty.
-    - In the path for a merged pull request, drop a hold that is older than the merge unless --partial is given again.
+    - In land()'s path for a merged pull request with commits it did not land (holdsUnlanded), before the second Lander is built, delete a hold file older than the merge unless --partial is given again. Ask gh pr view for mergedAt (the fake gh in land-support.ts prints it too). A newer hold stays: it is the next range's.
   acceptance: |-
-    Tests, red on today's master: an edit of a tracked file during the wait is still there and the land refuses with the file's name; a merged --partial range, then new commits: the row moves. land-row.test.ts:87 and :99 stay green.
+    Tests, red on today's master: an edit of a tracked file during the wait is still there and the land refuses with the file's name; a --partial hold, its pull request then merged outside the land (the test sets the fake's merged state itself), new commits, a land without the flag: the row moves. A range the land itself merged already does this (land-row.test.ts:70). land-row.test.ts:87 and :99 stay green.
   decided: |-
     - Refuse, not stash: the lead sees what is at stake. The sweep's.
     - Read at 2b458f968 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.

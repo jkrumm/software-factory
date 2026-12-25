@@ -11,12 +11,12 @@ facts:
   change: |-
     - plan.test.ts keeps the exit code on the live folder and loses its list of allowed warnings.
     - deploy-plan.test.ts puts stubs of the three tools on its PATH and always runs. The plutil stub answers -lint and -extract.
-    - The two scenarios file a far date and age the stored event, as expire in loops.test.ts does.
+    - The two scenarios file a far date and age the stored event, as expire in loops.test.ts does. The dependency wait in selfwatch.test.ts has no date: age the `at` of the event that closed the dependency.
     - Remove LONG and its arguments; the default of 120 s stays.
   acceptance: |-
     - A plan row with a warning leaves `bun test --bail apps/cli/test/plan.test.ts` green, one with an error turns it red.
     - The deploy tests show as run in a CI log on Linux, and never call the real launchctl on the mini.
-    - No sleep is left in the two scenarios.
+    - No sleep that waits out a wait's end is left in the two scenarios. The 3500 ms sleep of the heartbeat_stale test stays: its tick lives in the server process, not in a stored event.
   decided: |-
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
   not: |-
