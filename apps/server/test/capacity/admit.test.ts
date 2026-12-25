@@ -758,7 +758,7 @@ describe('lending a place while nobody else could start', () => {
     expect(await look()).toEqual([app[2] as never])
     expect(await look()).toEqual([app[3] as never])
     expect(await look()).toEqual([])
-    expect(await lentClaims()).toEqual([app[2], app[3]].toSorted() as string[])
+    expect(await lentClaims()).toEqual([app[2], app[3]].map(String).toSorted())
   })
 
   test('a fix beside two lent leads, and the stretch ends when they are gone', async () => {
