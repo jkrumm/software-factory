@@ -1462,15 +1462,20 @@ async function declinedRefusal(
   return refuseDeclined(declined, now)
 }
 
-/** The refusal of a need whose Errand the owner answered lately: the same command, need key or whole ask. */
+/**
+ * The refusal of a need whose Errand the owner answered lately: the same command, need key or whole ask. A request key the
+ * answered one did not carry says it is another need (a request's match key holds no key of its own).
+ */
 async function answeredRefusal(
   errands: Pick<ErrandStore, 'answeredMatch'>,
   matchKey: string | null,
   now: Date,
+  requestKey: string | null = null,
 ): Promise<string | null> {
   if (matchKey === null) return null
   const answered = await errands.answeredMatch(matchKey, new Date(now.getTime() - RECENT_DONE_MS))
-  return answered ? recentlyDoneRefusal(answered) : null
+  if (!answered || (requestKey !== null && answered.requestKey !== requestKey)) return null
+  return recentlyDoneRefusal(answered)
 }
 
 const factsOf = (errand: ErrandRecord): NeedFacts => ({
@@ -2430,7 +2435,7 @@ function requestedErrand(
     }
     const held = await declinedRefusal(errands, matchKey, at)
     if (held) return refusal('declined', held)
-    const answer = await answeredRefusal(errands, matchKey, at)
+    const answer = await answeredRefusal(errands, matchKey, at, request.key)
     if (answer) return refusal('recently_done', answer)
     if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
     const id = deps.ids.next('errand')

@@ -2045,6 +2045,15 @@ describe('errands', () => {
     expect(await rows('errands')).toBe(1)
   })
 
+  test('an answered request is refused again with his words, and a new key gets past it', async () => {
+    const ask = (raw: Record<string, unknown> = {}) =>
+      requestErrand(deps, { raw: { source: 'ask-human', text: 'Restart the mini now', need: 'hands', ...raw } })
+    const made = value(await ask())
+    value(await finishErrand(deps, { errandId: made.errand.id, note: 'Which one?', outcome: 'answered' }))
+    expect(JSON.stringify(errorOf(await ask()))).toContain('Which one?')
+    expect(value(await ask({ key: 'mini-restart' }))).toMatchObject({ result: 'applied' })
+  })
+
   test("the orchestrator relays the owner's answer with no confirmedBy, and the lead reads that it was relayed", async () => {
     const issueId = await workingIssue()
     const raised = await raise(issueId)
