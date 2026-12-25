@@ -574,7 +574,7 @@ takes part, and pushes nothing. The work tree is on a detached HEAD meanwhile an
 - **One batch runs ahead.** While a batch's run is going or its members merge, the lands stacked on its top form the next
   one (`next` in the batch file, up to four, so eight lands stack). Its top runs at once; it waits for late stackers as above.
   When the first batch's top merges green, the next takes its place with whatever its run has said, so a green one merges with
-  no run in a window. A red first batch drops it: its top cancels its run, the CI run too, and stacks again. No next batch
+  no run in a window. A red first batch, or a land ahead that leaves, drops it: its top cancels its run, the CI run too, and stacks again. No next batch
   while a red is being halved, or while a land the first batch let go past still waits.
 - While a batch merges, its members go in their order past an older land that is not in it, and the others wait for them.
 - **A waiter that is no land**, such as a release through `factory merge-lock`, publishes no head, so it says `out` on entering the

@@ -1465,14 +1465,12 @@ class Lander {
             'fix it and commit (a flake: factory land again; if it reads the same run, gh run rerun --failed <run id> first), then factory land again',
           )
         const why = await this.standsNoMore(this.standing)
-        if (why === undefined && line && this.unasked(line, this.standing)) await this.discard(this.standing, pr)
-        else if (why === undefined) {
+        if (why === undefined && !(line && this.unasked(line, this.standing))) {
           if (line) await this.runAsTop(line, this.standing, pr)
           return undefined
-        } else {
-          this.out(`ahead: ${why}; back on ${this.origin}`)
-          await this.standDown()
         }
+        this.out(`ahead: ${why ?? 'no batch asks for the run made ahead'}; back on ${this.origin}`)
+        await this.standDown()
       }
       const ended = await this.followBase()
       if (ended !== undefined || !line) return ended
@@ -1584,19 +1582,6 @@ class Lander {
     if (!standing.early || !standing.run || standing.run.green !== undefined) return false
     const batch = line.batch()
     return [batch, batch?.next].every((group) => group?.members.at(-1)?.entry !== line.entry)
-  }
-
-  /** Ends an early run, its CI on the forge too, and stands down: the next look stacks again on a fresh commit. */
-  private async discard(standing: Standing, pr: PullRequest | null): Promise<void> {
-    this.out(`ahead: the batch ${short(standing.head)} ran ahead on is gone: its run is cancelled`)
-    await this.standDown()
-    if (!pr) return
-    const read = await this.headRuns(standing.head)
-    if ('error' in read) {
-      this.out(`ci: the runs of ${short(standing.head)} cannot be read, none is cancelled: ${read.error}`)
-      return
-    }
-    await this.cancelRuns(read.runs.filter((run) => run.status !== 'completed').map((run) => run.databaseId))
   }
 
   /** The top of a batch runs its standing head (push and CI, or the push repo's check) and writes what it found. */
@@ -1744,9 +1729,23 @@ class Lander {
     if (!standing) return
     this.standing = undefined
     this.line?.publish(undefined)
+    const early = standing.early === true && standing.run !== undefined && standing.run.green === undefined
     standing.run?.cancel()
     await standing.run?.done
     await this.offAhead(standing.head, standing.owed)
+    if (early) await this.cancelForgeRuns(standing.head)
+  }
+
+  /** A run made ahead of its turn answers nobody once dropped, so its CI on the forge ends with it. */
+  private async cancelForgeRuns(head: string): Promise<void> {
+    if (this.repo.mode !== 'pr') return
+    this.out(`ahead: the run made ahead on ${short(head)} is dropped: its run is cancelled`)
+    const read = await this.headRuns(head)
+    if ('error' in read) {
+      this.out(`ci: the runs of ${short(head)} cannot be read, none is cancelled: ${read.error}`)
+      return
+    }
+    await this.cancelRuns(read.runs.filter((run) => run.status !== 'completed').map((run) => run.databaseId))
   }
 
   /**
