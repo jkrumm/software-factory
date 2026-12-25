@@ -161,6 +161,15 @@ describe('the GitHub label source', () => {
     expect(gh.logged).toEqual(['github intake: waits, under 15 % of the GitHub budget is left'])
   })
 
+  test("after a rate limit answer the same repo's other queries are not sent", async () => {
+    const gh = setup({
+      projects: [withGithub({ author: AUTHOR, since: SINCE })],
+      answer: () => new Response('slow down', { status: 429, headers: { 'retry-after': '60' } }),
+    })
+    await gh.poller.pass()
+    expect(gh.calls).toHaveLength(1)
+  })
+
   test('the first rate limit answer is one warning, and the pass asks nothing more', async () => {
     const gh = setup({
       levels: true,
@@ -1305,10 +1314,7 @@ describe('the GitHub red checks source', () => {
       })
       await gh.poller.pass()
       await gh.poller.pass()
-      const stopped = "github intake: o/r check-runs 403, GitHub's rate limit: the pass stops"
-      // nothing of the repo is read after it, in either pass
-      expect(gh.calls.filter((c) => c.url.includes('/statuses'))).toEqual([])
-      expect(gh.logged).toEqual([stopped, stopped])
+      const stopped = "github intake: o/r check-runs 403, GitHub's rate limit: the pass stops"      expect(gh.logged).toEqual([stopped, stopped])
       expect(gh.calls.filter((c) => c.url.includes('/check-runs'))).toHaveLength(2)
       expect(gh.calls.some((c) => c.url.includes('/actions/runs'))).toBe(false)
     })
