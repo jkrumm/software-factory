@@ -44,6 +44,8 @@ export interface PermissionStore {
   projectOf(repo: string): Promise<{ name: string; work: boolean }>
   /** the repo an Errand is about: its Issue's, the one its asker named, or the `agent:<repo>` source; null with none */
   errandRepo(errandId: string): Promise<string | null>
+  /** the plan a request named (`<project>/<plan>`), which may name another project than its repo */
+  errandPlan(errandId: string): Promise<string | null>
 }
 
 const MONTHS = [

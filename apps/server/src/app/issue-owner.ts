@@ -9,7 +9,7 @@ import {
   type CollabActor,
   isMemberActor,
   isThreadActor,
-  ORDERED_PAUSE,
+  PAUSE_CLAIMS,
   type MemberActor,
   type OwnerActor,
   type ThreadActor,
@@ -129,7 +129,7 @@ export function pauseIssue(
     ? input.reason
     : input.his
       ? `message ${input.his.n}: ${input.reason}`
-      : input.reason.replace(ORDERED_PAUSE, '')
+      : input.reason.replace(PAUSE_CLAIMS, '') || 'no reason given'
   return recordIssueEvent(deps, {
     issueId: input.issueId,
     key: key('paused', input.issueId, input.call ?? deps.ids.next('call')),

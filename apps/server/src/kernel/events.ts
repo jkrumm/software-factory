@@ -28,6 +28,8 @@ export const isThreadActor = (actor: string): actor is ThreadActor => /^thread:[
 
 /** The start the server gives the reason of a pause a chat's agent set on the owner's message: `message <n>: `. */
 export const ORDERED_PAUSE = /^message ([1-9][0-9]*): /
+/** Every such start a reason carries, to take from words only the agent wrote. */
+export const PAUSE_CLAIMS = /^(?:message [1-9][0-9]*: )+/
 /** A planning commit's own act on an Issue a row filed: `plan:<commit>`, beside the closed list (`PLAN_SENDS`). */
 export type PlanActor = `plan:${string}`
 export const planActor = (commit: string): PlanActor => `plan:${commit}`

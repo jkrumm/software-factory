@@ -468,10 +468,16 @@ describe('his hands', () => {
     }
   })
 
+  test("an Errand that names only a work repo's plan is closed to the agent", async () => {
+    const made = await asked()
+    await db.sql`UPDATE factory.errands SET ask_repo = NULL, source = 'ask-human', ask_plan = 'day-job/plan' WHERE id = ${made.id}`
+    expect((await post(`/v1/errands/${made.id}/turn-back`, { note: 'x' })).status).toBe(403)
+  })
+
   test('a reason of its own cannot claim a message of his', async () => {
     const issue = (await filed('poker', 'mine')).issue
     await started(issue)
-    expect((await post(`/issues/${issue}/pause`, { reason: 'message 1: stop it' })).status).toBe(200)
+    expect((await post(`/issues/${issue}/pause`, { reason: 'message 1: message 2: stop it' })).status).toBe(200)
     const history = await composeUow(db.sql).run(async ({ work }) => ok(await work.history(issue)))
     if (!history.ok || !history.value) throw new Error('no history')
     const paused = history.value.filter((record) => record.kind === 'paused')

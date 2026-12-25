@@ -548,6 +548,8 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
       if (!errand) continue
       const repo = await checkpoints.permissions.errandRepo(id)
       if (repo) repos.push(repo)
+      const plan = await checkpoints.permissions.errandPlan(id)
+      if (plan) repos.push(plan.split('/')[0] ?? plan)
       if (errand.issueId) issues.add(errand.issueId)
       for (const join of await stores.errands.joinsOf(id)) issues.add(join.issueId)
     }

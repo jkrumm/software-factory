@@ -118,5 +118,10 @@ export function postgresPermissionStore(tx: SQL): PermissionStore {
         FROM factory.errands e LEFT JOIN factory.issues i ON i.id = e.issue_id WHERE e.id = ${errandId}`
       return z.object({ repo: z.string().nullable() }).parse(row ?? { repo: null }).repo
     },
+
+    async errandPlan(errandId) {
+      const [row] = await tx`SELECT ask_plan AS plan FROM factory.errands WHERE id = ${errandId}`
+      return z.object({ plan: z.string().nullable() }).parse(row ?? { plan: null }).plan
+    },
   }
 }
