@@ -121,7 +121,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'steer',
     line: 'say which limit an Issue cures, so it can go first',
     example: 'factory issue cures issue_5301 merge:basalt-ui',
-    index: ['owner', 'orchestrator'],
+    index: [],
   },
   'issue prio': {
     task: 'steer',
