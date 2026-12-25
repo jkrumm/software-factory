@@ -52,9 +52,11 @@ export async function sweepNext(
   stores: Pick<PlanningStores, 'capacity' | 'changes'>,
   facts: NextFacts & { now: Date; next: NextEntry[] },
 ): Promise<void> {
-  for (const entry of [...facts.next]) {
+  const ended = facts.next.flatMap((entry) => {
     const how = endedNow(entry.issue, facts)
-    if (how === null) continue
+    return how === null ? [] : [{ entry, how }]
+  })
+  for (const { entry, how } of ended) {
     await endNext(stores, entry.issue, how, facts.now)
     facts.next.splice(facts.next.indexOf(entry), 1)
   }
