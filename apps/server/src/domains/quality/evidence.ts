@@ -65,6 +65,8 @@ export interface ReviewRead {
 export interface LedgerThread {
   thread: string
   key: string
+  /** when the covering round was created; absent when agw did not say */
+  startedAt?: string
   /** the round that covered the commits */
   job: string
   tier: string

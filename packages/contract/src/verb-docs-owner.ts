@@ -87,6 +87,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory issue new --repo software-factory --title "Keep the queue order stable"',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'issue spans': {
+    task: 'read',
+    line: "one change's time as spans on a clock",
+    example: 'factory issue spans issue_5301 --format plain',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'issue answer': {
     task: 'decide',
     line: 'answer the open Decision on an Issue',

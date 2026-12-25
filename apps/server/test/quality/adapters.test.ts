@@ -950,6 +950,7 @@ test('agw review: the covering jobs of a range are named, each once, and each th
         rounds: 2,
         outcome: 'clean',
         routed: { model: 'sonnet', effort: 'medium' },
+        startedAt: '2026-11-17T10:00:00.000Z',
         wallMs: 40_000,
         findings: { total: 4, important: 1, applied: 1, declined: 2, open: 1 },
       },

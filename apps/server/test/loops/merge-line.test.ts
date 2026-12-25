@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { hostMergeLine } from '../../src/adapters/selfwatch/merge-line.ts'
@@ -156,6 +156,20 @@ describe('a lead in the merge line is waiting, not idle', () => {
     expect(await line.waiting(worktree('factory-1-1'))).toEqual(ok(false))
     expect(await line.waiting(worktree('factory-1-10'))).toEqual(ok(true))
     expect(await hostLine({ dir: join(root, 'none') }).waiting(worktree('factory-1-10'))).toEqual(ok(false))
+  })
+
+  test('since when it waits is the entry it left, and since when it holds is its lock', async () => {
+    expect(await hostLine().standing(worktree('factory-1-10'))).toEqual(ok({ askedAt: NOW, heldSince: null }))
+    const lock = join(locks, 'app.merge.lock')
+    symlinkSync(`${LAND}@${STARTED}`, lock)
+    try {
+      expect(await hostLine().standing(worktree('factory-1-10'))).toEqual(
+        ok({ askedAt: NOW, heldSince: lstatSync(lock).mtime }),
+      )
+      expect(await hostLine().standing(worktree('factory-1-1'))).toEqual(ok({ askedAt: null, heldSince: null }))
+    } finally {
+      rmSync(lock)
+    }
   })
 
   test('an entry left behind whose pid another process has now counts for nobody', async () => {
