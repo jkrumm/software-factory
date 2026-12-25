@@ -1,4 +1,10 @@
-import { miniShellLine, needOf, QUOTE_REMOTE_PART, splitsMiniLine, splitsWithoutSecret } from '../domains/errands/need.ts'
+import {
+  miniShellLine,
+  needOf,
+  QUOTE_REMOTE_PART,
+  splitsMiniLine,
+  splitsWithoutSecret,
+} from '../domains/errands/need.ts'
 import type { ErrandRecord } from '../domains/errands/ports.ts'
 import type { ErrandId } from '../domains/errands/errand.ts'
 import { err, ok, portError, err as fail, type Result } from '../kernel/result.ts'

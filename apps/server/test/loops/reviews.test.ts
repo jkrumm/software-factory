@@ -153,7 +153,10 @@ describe('the desk pass is due', () => {
     for (const need of ['hands', 'place'] as const)
       expect(pushQueue([errand('a', { command, need })], now, true, { includePlace: true })).toEqual([])
     expect(hasUnpushed([errand('a', { command })], now)).toBe(false)
-    expect(ids(pushQueue([errand('b', { command, need: 'secret' })], now, false))).toEqual(['b'])
+    // a stored `secret` from the words around the line does not excuse it; a command naming the secret does
+    expect(pushQueue([errand('b', { command, need: 'secret' })], now, false)).toEqual([])
+    const fed = ['ssh', "mini 'sudo -S x' < <(op", 'read op://vault/item/password)'].join(' ')
+    expect(ids(pushQueue([errand('c', { command: fed, need: 'secret' })], now, false))).toEqual(['c'])
   })
   test('back, every pending command is pushed oldest first, spacing aside; a run still going is left', () => {
     const at = (h: number) => ({ raisedAt: ago(h) })
