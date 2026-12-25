@@ -266,6 +266,18 @@ describe('depsProbe', () => {
     expect((await depsProbe(defaultTools(), dir, lookup({ 'cargo:serde': '1.0.229' }))).outcome).toBe('clean')
   })
 
+  test('an image a compose service builds itself is not looked up, the same image pulled is', async () => {
+    const compose = (build: string) =>
+      `services:\n  agent:\n${build}    image: host-agent:1.2.3\n  again:\n    image: host-agent:1.2.3\n  db:\n    image: postgres:16\n`
+    const hub = lookup({ 'docker:postgres': '16' }, ['host-agent'])
+    const built = await depsProbe(defaultTools(), repo({ 'compose.yaml': compose('    build: .\n') }), hub)
+    expect(built.outcome).toBe('clean')
+    expect(built.unjudged).toBeUndefined()
+    const pulled = await depsProbe(defaultTools(), repo({ 'compose.yaml': compose('') }), hub)
+    expect(pulled.detail).toContain('1 not looked up')
+    expect(pulled.unjudged).toEqual(['deps'])
+  })
+
   test('a look-up that failed leaves its key unjudged, a green one does not', async () => {
     const dir = repo({
       'Cargo.toml': '[dependencies]\nserde = "1.0"\nrand = "0.8"\n',

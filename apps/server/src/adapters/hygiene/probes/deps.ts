@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parse as parseYaml } from 'yaml'
 import { passStop } from '../../../kernel/pass-stop.ts'
 import { npmRegistry } from '../../npm/registry.ts'
 import { EXIT_TIMEOUT } from '../../process.ts'
@@ -328,15 +329,31 @@ function imageReference(reference: string): Dependency | undefined {
   return name && tag && tag !== 'latest' ? { name, current: tag } : undefined
 }
 
-/** The image references of a Dockerfile (`FROM`, stage aliases and `scratch` skipped) or a compose file (`image:`), as written. */
+/** The image names a compose file builds itself (`image:` beside `build:`): no registry has them to be asked about. */
+function builtImages(text: string): Set<unknown> {
+  let parsed: unknown
+  try {
+    parsed = parseYaml(text, { merge: true, logLevel: 'error' })
+  } catch {
+    return new Set() // nothing is left out: a look-up that then fails stays counted as not looked up
+  }
+  const services = Object.values(asRecord(asRecord(parsed)?.services) ?? {})
+  return new Set(services.flatMap((service) => (asRecord(service)?.build ? [asRecord(service)?.image] : [])))
+}
+
+/**
+ * The image references of a Dockerfile (`FROM`, stage aliases and `scratch` skipped) or a compose file (`image:`, without the
+ * ones it builds), as written.
+ */
 function imageReferences(text: string, file = 'Dockerfile'): string[] {
   const isCompose = /\.ya?ml$/.test(file)
+  const built = isCompose ? builtImages(text) : new Set()
   const stages = new Set<string>()
   const out: string[] = []
   for (const line of text.split('\n')) {
     if (isCompose) {
       const image = /^\s*image:\s*["']?([^\s"'#]+)/.exec(line)?.[1]
-      if (image) out.push(image)
+      if (image && !built.has(image)) out.push(image)
       continue
     }
     const from = /^\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/i.exec(line)
