@@ -40,6 +40,9 @@ is written to the ledger with its figure and direction (a figure is one of the p
 waits while its subject has a finding open; a `revert-ask` or `mute-finder` files an Issue to the repo it names and nothing is reverted or muted. An `owner-report` is not filed.
 The cost cap of one call cannot be sent: the CLI reads the packet from stdin only, and agw's `maxCostUsd` is a top-level property of a run's input.
 
+**Changes by hand** (`factory.machine_changes`): an agent or the owner that turns a pace, a limit or a setting records it with `factory change add` and judges it with `factory change judge`.
+`factory read changes` lists these with the loop's findings. Each reads worked, no effect, worse, taken back, waiting or never measured (also after 7 days with no verdict).
+
 **A binding cap** (NL57; `read/retro-settings.ts`): the weekly retro lists every cap below the default that held an Issue queued. Its lead
 writes them under "Owner's settings" in the Report and files no signal that changes `leads:`, a lane's cap, the switch or a priority.
 

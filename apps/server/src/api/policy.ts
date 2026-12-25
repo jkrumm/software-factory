@@ -99,6 +99,8 @@ const READ: readonly Caller[] = ['owner', 'orchestrator', 'hermes', 'agent', 're
 const DOOR: readonly Caller[] = ['owner', 'orchestrator', 'machine']
 const FILE: readonly Caller[] = ['owner', 'orchestrator', 'hermes', 'agent', 'signal', 'member']
 
+const CHANGE_WRITERS: readonly Caller[] = ['owner', 'orchestrator', 'agent', 'member']
+
 /** A row the Console listener's own token passes beyond the `/v1` reads: each write named so is one it forwards (`console.ts`). */
 const byConsole = (callers: readonly Caller[]): readonly Caller[] => [...callers, 'console']
 
@@ -200,6 +202,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/schema/project', READ),
   // a member's packet repeats the team's words, which the read token never sees
   rule('GET', '/v1/packet/:member', COLLAB),
+  // the words of acts and findings, a work repo's too: the read token never sees them
+  rule('GET', '/v1/changes', SHARED),
   rule('GET', '/v1/*', READ),
 
   // -- collab: the team's verbs, beside the owner's (a member is recorded as itself) ----------------------------------
@@ -216,6 +220,9 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/unlink', COLLAB),
   rule('POST', '/issues/:id/supersede', COLLAB),
   rule('POST', '/v1/errands/:id/turn-back', byConsole(COLLAB)),
+  // the record of what was turned on the machine: a lead writes it too, Hermes does not
+  rule('POST', '/v1/changes', CHANGE_WRITERS),
+  rule('POST', '/v1/changes/:id/judge', CHANGE_WRITERS),
   // the team record: a member logs and answers only as itself, writes a note, and pauses a member (the handler refuses `all`)
   rule('POST', '/v1/team/log', TEAM),
   rule('POST', '/v1/team/refer', TEAM),

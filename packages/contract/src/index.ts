@@ -28,6 +28,7 @@ export * from './acceptance.ts'
 export * from './verb-docs.ts'
 export * from './view-spec.ts'
 export * from './marks.ts'
+export * from './changes.ts'
 export * from './threads.ts'
 export { VERB_CALLERS } from './generated/verb-callers.ts'
 export {

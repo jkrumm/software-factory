@@ -132,6 +132,24 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory decision show decision_01a2 --format plain',
     index: ['hermes'],
   },
+  'change add': {
+    task: 'steer',
+    line: 'record what you turned on the machine',
+    example: 'factory change add --key pace-1 --what "Lead aim 15 to 12" --figure "swap MiB" --before "900 MiB"',
+    index: ['owner', 'orchestrator', 'member'],
+  },
+  'change judge': {
+    task: 'steer',
+    line: 'say what that act did to its figure',
+    example: 'factory change judge 12 --verdict worked --after "300 MiB"',
+    index: ['owner', 'orchestrator', 'member'],
+  },
+  'read changes': {
+    task: 'read',
+    line: 'what was turned on the machine, and what it did',
+    example: 'factory read changes --days 14 --format plain',
+    index: ['hermes'],
+  },
   'decision take-default': {
     task: 'decide',
     line: 'settle your Decision with its default',

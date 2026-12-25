@@ -10,6 +10,7 @@ import { postgresMarkStore } from './adapters/postgres/mark-store.ts'
 import { postgresPlanningStore } from './adapters/postgres/planning-store.ts'
 import { postgresReviewStore } from './adapters/postgres/review-store.ts'
 import { postgresTeamStore } from './adapters/postgres/team-store.ts'
+import { postgresChangeStore } from './adapters/postgres/change-store.ts'
 import { postgresThreadStore } from './adapters/postgres/thread-store.ts'
 import { postgresLetterStore } from './adapters/postgres/letter-store.ts'
 import { postgresUnitOfWork } from './adapters/postgres/unit-of-work.ts'
@@ -47,6 +48,7 @@ export const composeUow = (sql: SQL) =>
     basaltRows: basaltRowsReader(tx),
     marks: postgresMarkStore(tx),
     threads: postgresThreadStore(tx),
+    changes: postgresChangeStore(tx),
   }))
 
 export type ServerUow = ReturnType<typeof composeUow>

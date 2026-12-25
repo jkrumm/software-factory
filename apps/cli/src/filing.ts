@@ -8,6 +8,7 @@ import {
   SPEC_BUILD_LINES,
   SPEC_VISIBLE_MAX,
   statedAcceptance,
+  type ChangeReply,
 } from '@software-factory/contract'
 import { noticeLine } from './exit.ts'
 import { commandLine, shellWord } from './fix.ts'
@@ -299,6 +300,12 @@ const submitHelp = [
   htmlHelp,
 ].join(' ')
 
+/** The flaw an answer about a change holds despite, as a notice line on stderr. */
+const changeNotice = (data: unknown): string => {
+  const { notice } = data as ChangeReply
+  return notice ? noticeLine({ kind: 'correction', message: notice, fix: '' }) : ''
+}
+
 const signalKindHint =
   "a signal's kind is request, feedback or remark; bug, feature or chore is an Issue's kind, set by triage; to choose it yourself file the Issue: `factory issue new --kind bug|feature|chore`"
 
@@ -331,6 +338,8 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'errand.approve': {
     help: "The owner's yes on an `approval` Errand: an Errand whose command runs on the mini and asks only for his yes (the deploy gate's release of a colleague's commit is the example). The server runs the command itself, with its secrets left out, and records what it came to like a pushed run: exit 0 goes through his done, so the Errand's check decides whether it closes; a failure leaves it open, and the second failure ends it with a note that the command must be corrected. Answers at once (`started`); read the outcome on the Errand. The orchestrator gives it when the owner tells it to (recorded as relayed by it); an agent's token is refused. Needs you shows the same command with an Approve button.",
   },
+  'change.add': { notice: changeNotice },
+  'change.judge': { notice: changeNotice },
   'errand.done': { notice: keptOpenNotice },
   'errand.request': { notice: askNotice },
   'errand.check': {
