@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, setSystemTime, test } from 'bun:test'
 import { NOW_WINDOWS, NowModel, type NowWindow, RunwayModel } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -227,4 +227,41 @@ test('a part that fails leaves the others standing: null when it was never read,
   expect(old.parts.queue).toEqual({ state: 'old', readAt: NOW.toISOString() })
   expect(old.parts.work).toEqual({ state: 'ok', readAt: later.toISOString() })
   expect(old.counts).toMatchObject({ canStart: good.counts.canStart, lastsHours: good.counts.lastsHours })
+})
+
+test('a poll is served the kept answer for 15 seconds and never an older one', async () => {
+  let runs = 0
+  const app = createApp({
+    tokens: TOKENS,
+    health: { read: () => Promise.reject(new Error('unused')) },
+    log: () => {},
+    readModels: {
+      sql: db.sql,
+      now: () => NOW,
+      productsFile,
+      queueReasons: async () => {
+        runs++
+        return reasons
+      },
+    },
+  })
+  const poll = () =>
+    app.handle(
+      new Request('http://localhost/v1/now', {
+        headers: { authorization: `Bearer ${TOKENS.owner}`, 'x-factory-poll': '1' },
+      }),
+    )
+  try {
+    for (const [seconds, expected] of [
+      [0, 1],
+      [14, 1],
+      [16, 2],
+    ] as const) {
+      setSystemTime(new Date(NOW.getTime() + seconds * 1000))
+      expect((await poll()).status).toBe(200)
+      expect([seconds, runs]).toEqual([seconds, expected])
+    }
+  } finally {
+    setSystemTime()
+  }
 })

@@ -6,7 +6,7 @@ import { errorResponses } from './errors.ts'
 import { polled, pollMode, type ReadModelDeps } from './read-models.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 
-/** How long a poll is served a finished answer: the card, the Overview and its rooms ask from every open tab. */
+/** How long a poll is served a finished answer; never an older one, as the pulse's polls may be: its parts would say `ok` over figures minutes old. */
 const NOW_FRESH_MS = 15_000
 
 const unavailable = Response.json(
@@ -14,7 +14,7 @@ const unavailable = Response.json(
   { status: 503 },
 )
 
-/** `GET /v1/now`: the one read of the Factory card, the Overview and its rooms, kept for polls as the pulse is. */
+/** `GET /v1/now`: the one read of the Factory card, the Overview and its rooms, kept for polls for 15 seconds. */
 export const readNowRoutes = (
   deps: Pick<ReadModelDeps, 'sql' | 'now' | 'queueReasons' | 'seatTable' | 'productsFile'> | undefined,
 ) => {
@@ -25,7 +25,7 @@ export const readNowRoutes = (
       const window = key.slice(0, key.indexOf('|')) as NowWindow
       return NowModel.parse(await read({ now: (deps.now ?? (() => new Date()))(), window }))
     },
-    { ...polled, keepMs: NOW_FRESH_MS },
+    { keepMs: NOW_FRESH_MS, keeps: polled.keeps },
   )
   return new Elysia({ prefix: '/v1' }).get(
     '/now',
