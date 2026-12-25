@@ -194,7 +194,7 @@ export function verbFor(input: TriageInput): MacbookVerb | null {
 export function verbRoute(command: string | null, host: Host | null): string {
   return macbookVerbOf(command, host) === null
     ? ''
-    : ' The factory runs this command itself, with no dialog: raise it again with a new summary, `--need place`, no `--check` and no word of a secret.'
+    : ' The factory runs this command itself, with no dialog: raise it again with a new summary, `--need place`, no `--done-when` or `--check` and no word of a secret.'
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

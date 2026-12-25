@@ -31,6 +31,8 @@ export interface ErrandRecord {
   source: string | null
   command: string | null
   checkCommand: string | null
+  /** exits 0 when the step is done; decides over `checkCommand` */
+  doneWhen: string | null
   host: Host | null
   expiresAt: Date | null
   requestKey: string | null
@@ -246,6 +248,8 @@ export interface DeskStore {
   recordPass(at: Date): Promise<void>
   /** the latest sign of his return: a Console read after a long absence, or the MacBook answering after it was down */
   returnedAt(): Promise<Date | null>
+  /** his last Console visit mark; null before the first */
+  seenAt(): Promise<Date | null>
   /** whether the MacBook answered last; null before the first push or probe */
   macbookUp(): Promise<boolean | null>
   /** `backAt`: the MacBook answered after it was unreachable, which counts as his return */

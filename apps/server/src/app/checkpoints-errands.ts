@@ -18,7 +18,7 @@ import {
   ranStillNeededNote,
   verbWords,
 } from '../domains/errands/need.ts'
-import { closedNote, SCREENED_SOURCES } from '../domains/errands/request.ts'
+import { closedNote, probeOf, SCREENED_SOURCES } from '../domains/errands/request.ts'
 import { verbFor, verbRoute } from '../domains/errands/triage.ts'
 import { firstErrorLine, outputNote } from '../kernel/run.ts'
 import { deepLink, errandPage } from '../domains/checkpoints/page.ts'
@@ -237,7 +237,7 @@ async function screenErrand(deps: CheckpointLoopDeps, id: ErrandId): Step<Errand
     if (review) return ok({ rule: review.reason, awaits: review.review, errand })
     // a command that is exactly a report or a pull of a fixed MacBook verb runs with no dialog, before any other look
     // an Errand with its own check is not run here: the check decides whether it is still needed, and only the owner's done reads it
-    const verb = deps.macbook && errand.checkCommand === null ? verbFor(errand) : null
+    const verb = deps.macbook && probeOf(errand) === null ? verbFor(errand) : null
     if (verb) return ok({ verb, errand })
     const shaped = screenByNeed(errand)
     if (shaped) return ok({ reach: shaped.note, need: shaped.need, errand })

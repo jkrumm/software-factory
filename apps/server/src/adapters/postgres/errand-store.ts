@@ -30,6 +30,7 @@ const ErrandRow = z.object({
   source: z.string().nullable(),
   command: z.string().nullable(),
   check_command: z.string().nullable(),
+  done_when: z.string().nullable(),
   host: z.enum(HOSTS).nullable(),
   expires_at: z.date().nullable(),
   request_key: z.string().nullable(),
@@ -98,6 +99,7 @@ const errandOf = (raw: unknown): ErrandRecord => {
     source: row.source,
     command: row.command,
     checkCommand: row.check_command,
+    doneWhen: row.done_when,
     host: row.host,
     expiresAt: row.expires_at,
     requestKey: row.request_key,
@@ -146,9 +148,9 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     async insertErrand(e) {
       const rows: unknown[] = await tx`
         INSERT INTO factory.errands (id, key, issue_id, attempt, summary, detail, raised_at, reached_owner_at, screen_by,
-          source, command, check_command, host, expires_at, request_key, need, match_key, about)
+          source, command, check_command, done_when, host, expires_at, request_key, need, match_key, about)
         VALUES (${e.id}, ${e.key}, ${e.issueId}, ${e.attempt}, ${e.summary}, ${e.detail}, ${e.raisedAt}, ${e.reachedOwnerAt},
-          ${e.screenBy}, ${e.source}, ${e.command}, ${e.checkCommand}, ${e.host}, ${e.expiresAt}, ${e.requestKey}, ${e.need}, ${e.matchKey}, ${e.about})
+          ${e.screenBy}, ${e.source}, ${e.command}, ${e.checkCommand}, ${e.doneWhen}, ${e.host}, ${e.expiresAt}, ${e.requestKey}, ${e.need}, ${e.matchKey}, ${e.about})
         ON CONFLICT (key) DO NOTHING
         RETURNING id`
       return rows.length === 1

@@ -55,7 +55,16 @@ describe('a line for the mini with an unquoted operator', () => {
     expect(decide(asked, { standalone: true })).toMatchObject({ action: 'refuse', rule: 'split_line' })
     expect(
       raiseRefusal(
-        { ...input(asked), tried: 'looked', check: null, needKey: null, about: null, join: null, need: 'hands' },
+        {
+          ...input(asked),
+          tried: 'looked',
+          check: null,
+          doneWhen: null,
+          needKey: null,
+          about: null,
+          join: null,
+          need: 'hands',
+        },
         'laptop',
       ),
     ).toMatchObject({ rule: 'split_line' })

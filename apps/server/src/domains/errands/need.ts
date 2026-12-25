@@ -219,7 +219,7 @@ export const MAX_RUN_TRIES = 2
  * needed: the command is not pushed again (a second run may repeat a side effect), and the next one must be safe to repeat.
  */
 export const ranStillNeededNote = (checkLine: string): string =>
-  `its command ran on the MacBook (exit 0) and its check still says the step is needed${checkLine === '' ? '' : ` (${checkLine})`}; the command was not pushed again. Look at what it did, then raise it again with a command that is safe to repeat (look before create) and a check that exits 0 only on positive evidence that the step is missing, never \`! <cmd>\`, which reads any error as "needed" (a new \`--call\` id for an Errand, the same key for a request)`
+  `its command ran on the MacBook (exit 0) and its check still says the step is needed${checkLine === '' ? '' : ` (${checkLine})`}; the command was not pushed again. Look at what it did, then raise it again with a command that is safe to repeat (look before create) and a --done-when that exits 0 only once the step is done (the older --check: exit 0 only on positive evidence that it is missing, never \`! <cmd>\`, which reads any error as "needed") (a new \`--call\` id for an Errand, the same key for a request)`
 
 /** What the lead or the asker is told when its command failed twice. */
 export const failedTwiceNote = (head: string): string =>

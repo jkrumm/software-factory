@@ -54,7 +54,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **One contract.** Request, response and event shapes are zod schemas in `packages/contract`, parsed by the server and the CLI alike (exit 9).
 - **Migrations** (`apps/server/migrations/NNNN_words.sql`) are expand then contract, never edited once applied; a number is used once.
 - **Settings:** secrets in `.env*.tpl`; a literal non-secret server setting in `.env.server.tpl` (the ClickStack endpoint); others in `~/.config/factory/env`, allow-listed by `scripts/env-file.sh`.
-- **A request's `check`** is a shell command the server runs: never settable by `machine`, `signal` or `read`; a steward's
+- **A request's `doneWhen` or `check`** is a shell command the server runs: never settable by `machine`, `signal` or `read`; a steward's
   Errand stores only words (`asWordsOnly`).
 - **The throughput epoch** (`config/throughput.json`): no read counts a sample before it.
 - **Hygiene probes:** `packages/contract/src/hygiene-catalogue.ts`.

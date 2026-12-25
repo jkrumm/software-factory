@@ -425,6 +425,7 @@ interface ErrandRow {
   closed_kind: string | null
   reached_owner_at: Date | null
   check_command: string | null
+  done_when: string | null
   check_at: Date | null
   check_note: string | null
 }
@@ -435,7 +436,7 @@ interface ErrandRow {
  */
 export async function loadErrands(sql: SQL, id: string, now: Date): Promise<ReadErrandLine[]> {
   const rows: ErrandRow[] = await sql`
-    SELECT id, summary, raised_at, done_at, closed_kind, reached_owner_at, check_command, check_at, check_note
+    SELECT id, summary, raised_at, done_at, closed_kind, reached_owner_at, check_command, done_when, check_at, check_note
     FROM factory.errands WHERE issue_id = ${id} ORDER BY raised_at, id`
   if (rows.length === 0) return []
   const [pass]: { at: Date }[] = await sql`SELECT at FROM factory.desk_pass`
@@ -448,10 +449,10 @@ export async function loadErrands(sql: SQL, id: string, now: Date): Promise<Read
     closedAt: row.done_at?.toISOString() ?? null,
     closedKind: row.closed_kind,
     reachedOwner: row.reached_owner_at !== null,
-    hasCheck: row.check_command !== null,
+    hasCheck: (row.done_when ?? row.check_command) !== null,
     lastCheckedAt: row.check_at?.toISOString() ?? null,
     checkNote: row.check_note,
-    nextCheckAt: !row.done_at && row.check_command !== null ? next.toISOString() : null,
+    nextCheckAt: !row.done_at && (row.done_when ?? row.check_command) !== null ? next.toISOString() : null,
   }))
 }
 

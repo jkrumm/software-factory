@@ -6,12 +6,13 @@ import {
   type CheckRun,
   CHECK_FAILS_NOTED,
   CHECKS_PER_PASS,
-  checkVerdict,
   closedNote,
+  errandVerdict,
   EVIDENCE_DAYS,
   evidenceLines,
   NEEDED_AFTER_MS,
   NEEDED_PER_PASS,
+  probeOf,
 } from '../../domains/errands/request.ts'
 import { exitedNote, STILL_NEEDED_NOTE } from '../../kernel/run.ts'
 import { MONITOR_NOTICE_SOURCE } from '../../kernel/hands.ts'
@@ -98,15 +99,16 @@ async function noteCheck(
   )
 }
 
-/** Runs the Errand's check, outside any transaction, and acts on the answer. */
+/** Runs the Errand's probe (`probeOf`), outside any transaction, and acts on the answer; nothing with none. */
 export async function runCheck(
   deps: CheckDeps,
   errand: ErrandRecord,
-  command: string,
   pass: Pick<ErrandsPass, 'kept' | 'checkedOut' | 'unrunnable' | 'problems'>,
 ): Promise<void> {
+  const command = probeOf(errand)
+  if (command === null) return
   const run = await deps.checks.run(command)
-  const verdict = checkVerdict(run, errand.checkNeededAt !== null, command)
+  const verdict = errandVerdict(run, errand)
   if (verdict === 'needed') {
     pass.kept++
     // an owner's done that the check overruled keeps saying so until the Errand closes
@@ -213,7 +215,8 @@ async function lookAt(
  * outcome is recorded in a transaction of its own that finds the Errand open or does nothing.
  *
  * - past its expiry: closed `expired` (an Errand with no check and no expiry of its own got 7 days at intake);
- * - with a check: the check runs (30 s, 20 a pass); exit 0 keeps it, exit 1..125 closes it `not_needed` with the output once
+ * - with a `doneWhen`: it runs (30 s, 20 a pass); exit 0 closes it `not_needed`, exit 1..125 keeps it;
+ * - with a check and no `doneWhen`: the check runs; exit 0 keeps it, exit 1..125 closes it `not_needed` with the output once
  *   the check has exited 0 before (until then the exit marks it broken), a check that could not run (missing command,
  *   timeout, signal) leaves it open with a note; a bare reachability probe is read the other way (passing closes it);
  * - with no check, after a day and again every day: the `factory-errand-needed` workflow reads the request and what the
@@ -261,10 +264,10 @@ export async function errandsPass(deps: ErrandsDeps): Out<ErrandsPass> {
       }
       continue
     }
-    if (errand.checkCommand !== null) {
+    if (probeOf(errand) !== null) {
       if (checks >= CHECKS_PER_PASS) continue
       checks++
-      await runCheck(deps, errand, errand.checkCommand, pass)
+      await runCheck(deps, errand, pass)
       continue
     }
     const due =

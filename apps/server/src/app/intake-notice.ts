@@ -53,6 +53,7 @@ export function createNotices(d: { deps: IntakeDeps }) {
         source: MONITOR_NOTICE_SOURCE,
         command: null,
         checkCommand: null,
+        doneWhen: null,
         host: 'any',
         expiresAt: null,
         requestKey: null,

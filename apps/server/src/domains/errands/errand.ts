@@ -29,6 +29,8 @@ export interface ErrandRaised extends ErrandInput {
   tried: string
   /** a shell command that exits 0 while the Errand is still needed, for what a machine can observe; null when there is none */
   check: string | null
+  /** a shell command that exits 0 when the step is done (`--done-when`); run before the Errand is raised; null when there is none */
+  doneWhen: string | null
   /** the command the owner runs on his MacBook, pushed to it as a dialog as soon as it reaches him; null when there is none */
   command: string | null
   /** where the hands must be; the MacBook when there is a command and none is named, null otherwise (read from the words) */
@@ -62,6 +64,8 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
   if (tried.length > MAX_TRIED) problems.push(`tried (longer than ${MAX_TRIED} characters)`)
   const check = typeof body.check === 'string' && body.check.trim() !== '' ? body.check.trim() : null
   if (check !== null && check.length > MAX_CHECK) problems.push(`check (longer than ${MAX_CHECK} characters)`)
+  const doneWhen = typeof body.doneWhen === 'string' && body.doneWhen.trim() !== '' ? body.doneWhen.trim() : null
+  if (doneWhen !== null && doneWhen.length > MAX_CHECK) problems.push(`doneWhen (longer than ${MAX_CHECK} characters)`)
   const command = typeof body.cmd === 'string' && body.cmd.trim() !== '' ? body.cmd.trim() : null
   if (command !== null && command.length > MAX_CHECK) problems.push(`cmd (longer than ${MAX_CHECK} characters)`)
   const named = typeof body.host === 'string' && body.host.trim() !== '' ? body.host.trim() : null
@@ -92,6 +96,7 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
     join,
     tried,
     check,
+    doneWhen,
     command,
     host: (named as Host | null) ?? (command === null ? null : 'macbook'),
     needKey,
@@ -132,10 +137,13 @@ const cutTo = (text: string, max: number): string => (text.length <= max ? text 
  * for a person, who closes the Errand by hand like any with no check. The rules of its shape judge it before this.
  */
 export function asWordsOnly(read: ErrandRaised): ErrandRaised {
-  const { command, check } = read
-  if (command === null && check === null) return read
+  const { command, check, doneWhen } = read
+  if (command === null && check === null && doneWhen === null) return read
   const words = [
     "The steward wrote what follows from the stall's own text. The factory runs none of it: read it before you run it.",
+    ...(doneWhen === null
+      ? []
+      : [`How to confirm it (as written, exit 0 means done): ${cutTo(doneWhen, STEWARD_WORDS_MAX)}`]),
     ...(check === null
       ? []
       : [`How to confirm it (as written, exit 0 means still needed): ${cutTo(check, STEWARD_WORDS_MAX)}`]),
@@ -147,6 +155,7 @@ export function asWordsOnly(read: ErrandRaised): ErrandRaised {
     ...read,
     detail: own === null ? words : `${own}\n\n${words}`,
     check: null,
+    doneWhen: null,
     command: null,
     host: null,
     // `place` is a command for his MacBook, and there is none left to place
