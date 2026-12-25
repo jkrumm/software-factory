@@ -35,6 +35,7 @@ import {
   planListPlain,
   planStatsPlain,
   donePlain,
+  shipSplitPlain,
   seatsPlain,
   shipNotice,
   staleWaitsPlain,
@@ -397,6 +398,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     help: '--from and --to are ISO instants (default 07:00 yesterday, host time, to now; --from at most 31 days back, --to no later than now); the window is echoed and no visit marker is read or moved, so it answers the same anywhere. --format plain prints a header (window, shipped, dropped, failed), one line per shipped plan-row Issue (product, project, row, Issue, time, title) and the upkeep count with its classes; --format json has the same as totals, planned and upkeep.byClass.',
     plain: donePlain,
   },
+  'read.ship-split': { plain: shipSplitPlain },
   'read.pulse': {
     help: "--format plain prints the headline first (shipped and planned in 24 h, what waits on you, what is held behind your items, how long the queued work lasts, which products have nothing queued), then the other fields one per line; --format json has the headline's segments with their links under headline.parts.",
     plain: pulsePlain,

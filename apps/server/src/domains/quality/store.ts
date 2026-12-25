@@ -80,6 +80,8 @@ export interface QualityStore {
   undisposedAnnotations(issueId: IssueId): Promise<UndisposedAnnotation[]>
   /** the marks the owner sent that went to this Issue and have no disposition, oldest first; no probe, none closed or lost */
   undisposedMarks(issueId: IssueId): Promise<UndisposedMark[]>
+  /** whether everything a loop filed the Issue for is a library bump or a dependency update; false where no loop filed it */
+  onlyUpkeepFindings(issueId: IssueId): Promise<boolean>
   /** a ship, and for an accepted one its evidence, keyed by the ship; a copy that came first is left as it is */
   recordShip(ship: ShipRecord, evidence: readonly StoredEvidence[]): Promise<void>
   /** fills what an accepted ship states of the acceptance, only while it states nothing: a stated line is never replaced */

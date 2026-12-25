@@ -6,6 +6,7 @@ import type {
   ReadTriageLine,
   ReadWatchLine,
 } from '@software-factory/contract'
+import { SEEN_BY } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { key } from '../kernel/keys.ts'
 import { isCiUnread } from './ci-unread.ts'
@@ -165,6 +166,14 @@ export function checkLine(run: { at: Date; outcome: string; checks: unknown }): 
   }
 }
 
+/** Who sees the change, as the ship's event holds it; nothing where it holds no known word. */
+function seenOf(payload: unknown): Pick<ReadShipLine, 'seenBy' | 'seenByFrom'> {
+  if (!isRecord(payload)) return {}
+  const seenBy = SEEN_BY.find((word) => word === payload.seenBy)
+  if (!seenBy) return {}
+  return { seenBy, ...(payload.seenByFrom === 'code' ? { seenByFrom: 'code' as const } : {}) }
+}
+
 function reviewOf(payload: unknown): ReadShipLine['review'] {
   if (!isRecord(payload)) return { present: false, note: null }
   const status = typeof payload.status === 'string' ? payload.status : null
@@ -224,6 +233,7 @@ export async function loadShipping(sql: SQL, issue: string): Promise<ReadShipLin
       acceptance: acceptanceOf(own('acceptance')),
       decided: isRecord(lines) ? strings(lines.decided) : [],
       idea: isRecord(lines) ? strings(lines.idea) : [],
+      ...seenOf(lines),
       watch: watch
         ? {
             startedAt: watch.started_at.toISOString(),

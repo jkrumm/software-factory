@@ -165,6 +165,11 @@ export const ShipBody = z
       .describe('the address to look at the change'),
     live: z.string().min(1).max(500).optional().describe('where it runs, in words'),
     tried: z.enum(['live', 'tested']).optional().describe('whether you tried it in use (live) or only tested it'),
+    /** one of `SEEN_BY`; any text here, because an unknown word must never refuse the ship: it is left out with a notice */
+    seenBy: z
+      .string()
+      .optional()
+      .describe('who can see the change, the widest that applies: others, him, library, agents or nobody'),
     /** base64; no limit here, because a refused picture must never refuse the ship: the use case checks it */
     picture: z
       .string()
@@ -184,10 +189,12 @@ export const ShipAnswer = z
     decidedKept: z.boolean().optional(),
     /** an answer given despite a flaw: a measurement row shipped without figures */
     notice: z.string().optional(),
-    /** a repeat of the call that states another look, live, tried or picture than the first ship stored: the stored ones stand */
+    /** a repeat of the call that states another look, live, tried, seenBy or picture than the first ship stored: the stored ones stand */
     shownKept: z.boolean().optional(),
     /** why the picture the call carried was not stored; the ship itself went through */
     pictureLeftOut: z.string().optional(),
+    /** why the `seenBy` the call carried is not on the ship; the ship itself went through */
+    seenByLeftOut: z.string().optional(),
   })
   .meta({ id: 'ShipAnswer' })
 export type ShipAnswer = z.infer<typeof ShipAnswer>

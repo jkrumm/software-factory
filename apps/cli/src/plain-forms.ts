@@ -7,6 +7,7 @@ import {
   PRODUCT_HEALTH,
   REASON_COUNT_WORDS,
   sumWorkCounts,
+  SEEN_BY,
   UPKEEP_CLASSES,
 } from '@software-factory/contract'
 import type {
@@ -42,6 +43,7 @@ import type {
   SeatsModel,
   SeatTierShare,
   ShipAnswer,
+  ShipSplitModel,
   StaleWaitsModel,
   TeamFigure,
   TeamModel,
@@ -644,6 +646,33 @@ export function roadmapPlain(data: unknown): string {
 }
 
 /**
+ * `read ship-split --format plain`: one line per product, `<project>\tplanned <n>\tupkeep <n>`, then one per calendar week of it,
+ * `<project>\tweek <monday>\tothers <n>\thim <n>\tlibrary <n>\tagents <n>\tnobody <n>\tnot said <n>\tby code <n>`.
+ */
+export function shipSplitPlain(data: unknown): string {
+  const split = data as ShipSplitModel
+  return [
+    `${split.from} to ${split.to}`,
+    ...split.projects.flatMap((project) => [
+      [
+        project.project,
+        `planned ${project.planned}`,
+        `upkeep ${Object.values(project.upkeep).reduce((sum, count) => sum + count, 0)}`,
+      ].join('\t'),
+      ...project.weeks.map((line) =>
+        [
+          project.project,
+          `week ${line.week}`,
+          ...SEEN_BY.map((word) => `${word} ${line.seen[word]}`),
+          `not said ${line.seen.notSaid}`,
+          `by code ${line.seenByCode}`,
+        ].join('\t'),
+      ),
+    ]),
+  ].join('\n')
+}
+
+/**
  * `read done --format plain`: a header line, `<from> to <to>\tshipped <n>\tdropped <n>\tfailed <n>`; one line per planned
  * completion, `<product>\t<project>\t<row>\t<issue>\t<time>\t<title>`, in product order; then the upkeep line, the count and its
  * classes that are not zero (`122: hygiene 38, alerts 6, other 18`).
@@ -802,7 +831,7 @@ const stateWords = (row: Pick<PlanRowView, 'state' | 'outcome'>): string =>
  * the review does not cover are recorded, never refused, so the answer is the only place the lead hears it. One line per range: the command that reviews it. A review agw could not read is named with its reason.
  */
 export function shipNotice(data: unknown): string {
-  const { evidence, acceptanceKept, decidedKept, shownKept, pictureLeftOut, notice } = data as ShipAnswer
+  const { evidence, acceptanceKept, decidedKept, shownKept, pictureLeftOut, seenByLeftOut, notice } = data as ShipAnswer
   const acceptance = evidence.find((line) => line.kind === 'acceptance')
   const unstated = acceptance?.unstated ?? []
   return [
@@ -819,10 +848,11 @@ export function shipNotice(data: unknown): string {
       : []),
     ...(shownKept
       ? [
-          'shown: this repeat of the call states another look, live, tried or picture than the first ship stored: the stored ones stand',
+          'shown: this repeat of the call states another look, live, tried, seen-by or picture than the first ship stored: the stored ones stand',
         ]
       : []),
     ...(pictureLeftOut ? [`picture left out, the ship went through: ${pictureLeftOut}`] : []),
+    ...(seenByLeftOut ? [`seen-by left out, the ship went through: ${seenByLeftOut}`] : []),
     ...(acceptance?.statements.length === 0
       ? [
           'acceptance: this ship states no line. Run issue ship again with the same --call and one --met "<what shows it>" or --not-met "<why>" per acceptance line, all in one command: they are added to it',

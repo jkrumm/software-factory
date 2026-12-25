@@ -92,6 +92,7 @@ export { conflictOnly, type ConflictOnly } from './conflict-resolution.ts'
 export * from './landing.ts'
 export * from './plan-only.ts'
 export * from './lane.ts'
+export * from './seen-by.ts'
 export * from './merge-line.ts'
 export { Health, HealthLine, HealthLoop, Heartbeat } from './health.ts'
 export {
