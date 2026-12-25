@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { QueueReason, QueueStatesView } from './capacity.ts'
+import { ERRAND_CARD_FIELDS, ErrandCard } from './checkpoints.ts'
 import { DoThis } from './do-this.ts'
 import { Headline } from './headline.ts'
 import { HorizonFigures } from './horizon.ts'
@@ -81,6 +82,10 @@ export const NeedItem = z
     thing: z.string().optional(),
     /** an Errand other Issues wait on too (their command, check, need key or ask was the same): how many besides the one that raised it; 0 for everything else */
     joined: z.number().int().min(0),
+    /** an Errand's card (minutes, why him, what if he leaves it, steps, done when, and who wrote each); absent for everything else, null while nothing is known and for a work-repo item the caller may not read */
+    card: ErrandCard.nullable().optional(),
+    /** the card's fields still empty; absent for everything else */
+    missing: z.array(z.enum(ERRAND_CARD_FIELDS)).optional(),
     /** the Issues that joined it, oldest first (`issue_<n>`); empty for everything else */
     joinedIssues: z.array(z.string()),
     /** a long wait: why the Issue waits, when it ends and how many open Issues wait behind it; null for everything else */

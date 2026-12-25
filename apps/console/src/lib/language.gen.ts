@@ -85,7 +85,7 @@ export const LANGUAGE = {
   'end state':
     'How a shift ended, as the member records it with factory team log: acted, nothing, handed, needs-owner or failed, and one closing line',
   errand:
-    "Something only the owner's hands can do: a portal step, a device run, a 1Password prompt. It reaches the owner only after the screen (rules, then factory-errand) passes it",
+    "Something only the owner's hands can do: a portal step, a device run, a 1Password prompt. It reaches the owner only after the screen (rules, then factory-errand) passes it. Its card says what he needs before he stands up: minutes, why him, what if he leaves it, steps, done when",
   event:
     'A fact recorded on an Issue, stored with who sent it and what it did. State is derived from events, never the other way',
   filed:

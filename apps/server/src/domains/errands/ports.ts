@@ -1,3 +1,4 @@
+import type { ErrandCard } from '@software-factory/contract'
 import { MEMBER_NAMES, memberActor, type MemberActor } from '../../kernel/events.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
@@ -72,6 +73,18 @@ export interface ErrandRecord {
   about: string | null
   /** the one thing it is about, as `<kind>:<id>` (`--thing`, or its Issue's alert); null when none is named */
   thing: string | null
+  /** what he reads before he stands up (`card.ts`); null or absent while nothing is known */
+  card?: ErrandCard | null
+  /** when the screen answered with the card (the screen call or the words call); absent until then */
+  cardAskedAt?: Date | null
+  /** failed words calls so far */
+  cardTries?: number
+}
+
+/** An open Errand that reached the owner and whose card the screen has not answered, with its Issue's words. */
+export interface CardlessErrand {
+  errand: ErrandRecord
+  issue: { id: string; repo: string; title: string; kind: string } | null
 }
 
 /** An Issue that waits on an Errand another Issue (or a request) raised first: its command, check, need key or ask was the same. */
@@ -161,6 +174,12 @@ export interface ErrandStore {
   /** the open Errands the screen has not let through, oldest first, whose retry is due */
   unscreenedErrands(now: Date, limit: number): Promise<ErrandRecord[]>
   lockErrand(id: ErrandId): Promise<ErrandRecord | null>
+  /** the open Errands that reached the owner, with no answer of the card yet and tries left, fewest tries then oldest first */
+  cardlessErrands(input: { limit: number; tries: number }): Promise<CardlessErrand[]>
+  /** stores the card and that the screen answered; false when the Errand is done already */
+  recordCard(id: ErrandId, card: ErrandCard, at: Date): Promise<boolean>
+  /** a words call that came to nothing: one try more */
+  failCard(id: ErrandId): Promise<void>
   /** each of these is false when the Errand is done already */
   failErrandScreen(id: ErrandId, failed: { tries: number; retryAt: Date; note: string }): Promise<boolean>
   reachOwner(

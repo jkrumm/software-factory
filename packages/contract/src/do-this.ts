@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { ERRAND_CARD_STEPS } from './checkpoints.ts'
 
 /**
  * "Do this": what the owner does about one item of Needs you, built on the server so the Console never composes a command
@@ -11,8 +12,11 @@ export type DoMachine = (typeof DO_MACHINES)[number]
 
 export const DoThis = z
   .strictObject({
-    /** one to three lines, each one act */
-    steps: z.array(z.string()).min(1).max(3),
+    /** the lines, each one act: up to three, or an Errand card's steps with the line that marks them and the closing one */
+    steps: z
+      .array(z.string())
+      .min(1)
+      .max(ERRAND_CARD_STEPS + 2),
     /** where to do it; null for an item that is only to read */
     machine: z.enum(DO_MACHINES).nullable(),
     /** the machine in words, for the line over the steps (what a work-repo item hides says so) */

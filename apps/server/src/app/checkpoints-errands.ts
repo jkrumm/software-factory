@@ -1,4 +1,5 @@
-import type { ErrandScreenRequest } from '@software-factory/contract'
+import type { ErrandCardFields, ErrandScreenRequest } from '@software-factory/contract'
+import { fieldsOf, withScreenCard } from '../kernel/errand-card.ts'
 import {
   checkErrandScreen,
   ERRAND_SCREEN_BACKOFF_MS,
@@ -56,7 +57,8 @@ type Step<T> = Promise<Result<T, CheckpointError | PortError>>
 
 type Verdict =
   | { kind: 'turn_away'; by: 'rule' | 'judge'; reason: string; awaits?: string }
-  | { kind: 'reach'; by: 'rule' | 'judge' | 'failed'; note: string; need?: Need }
+  /** `card`: the screen answered for the card (the fields it wrote, if any) */
+  | { kind: 'reach'; by: 'rule' | 'judge' | 'failed'; note: string; need?: Need; card?: { written?: ErrandCardFields } }
   | { kind: 'failed'; why: string }
 
 /** What the screen is told of a request no Issue raised: who asked stands for the repo, and there is no Issue. */
@@ -192,6 +194,8 @@ function record(deps: CheckpointLoopDeps, id: ErrandId, verdict: Verdict, reache
     }
     if (verdict.kind === 'reach') {
       await reachOwner(stores, deps, found, verdict.by, verdict.note, verdict.need)
+      if (verdict.card)
+        await stores.errands.recordCard(id, withScreenCard(errand.card ?? null, verdict.card.written), deps.clock.now())
       return ok('reached_owner')
     }
     const tries = errand.screenTries + 1
@@ -245,11 +249,14 @@ async function screenErrand(deps: CheckpointLoopDeps, id: ErrandId): Step<Errand
     if (future) return ok({ rule: future.reason, errand })
     const turned = screenByRule(errand)
     if (turned) return ok({ rule: turned.reason, errand })
+    const card = fieldsOf(errand.card ?? null)
     return ok({
       errand,
       request: {
         errand: errandScreenFields(errand),
         issue: { id: found.issueId ?? errand.id, repo: found.repo, title: found.title, kind: found.kind },
+        want: 'verdict',
+        ...(card ? { card } : {}),
       },
     })
   })
@@ -281,7 +288,14 @@ async function screenErrand(deps: CheckpointLoopDeps, id: ErrandId): Step<Errand
   else {
     const checked = checkErrandScreen(answer.value)
     if (checked.action === 'refused') verdict = { kind: 'failed', why: checked.why }
-    else if (checked.action === 'pass') verdict = { kind: 'reach', by: 'judge', note: checked.note }
+    else if (checked.action === 'pass')
+      verdict = {
+        kind: 'reach',
+        by: 'judge',
+        note: checked.note,
+        // an answer without `missing` is a workflow that wrote no card: the errands loop asks again
+        ...(answer.value.missing ? { card: { written: answer.value.card } } : {}),
+      }
     // named on the first look only: an Errand that reached the owner may be there because its verb already failed
     else verdict = { kind: 'turn_away', by: 'judge', reason: checked.reason + verbRoute(errand.command, errand.host) }
   }

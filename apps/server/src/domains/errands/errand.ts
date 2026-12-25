@@ -2,7 +2,8 @@ import type { Id } from '../../kernel/ids.ts'
 import { type Host, HOSTS, hostOf } from '../../kernel/hands.ts'
 import { err, ok, type Result } from '../../kernel/result.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
-import type { ErrandScreenAnswer, ErrandScreenRequest } from '@software-factory/contract'
+import type { ErrandCard, ErrandScreenAnswer, ErrandScreenRequest } from '@software-factory/contract'
+import { givenCard } from '../../kernel/errand-card.ts'
 import type { MissingFields } from '../../kernel/missing-fields.ts'
 import { NEED_KEY_RE, THING_FORM, thingOf } from './match.ts'
 import { isRuleWrite } from '../../kernel/rule-write.ts'
@@ -45,6 +46,8 @@ export interface ErrandRaised extends ErrandInput {
   join: string | null
   /** what the lead says it needs from the owner (`--need`); required */
   need: StatedNeed
+  /** the card fields the lead gave; null or absent when none */
+  card?: ErrandCard | null
 }
 
 const MAX_SUMMARY = 200
@@ -106,6 +109,7 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
     host: (named as Host | null) ?? (command === null ? null : 'macbook'),
     needKey,
     need,
+    card: givenCard(body),
   })
 }
 

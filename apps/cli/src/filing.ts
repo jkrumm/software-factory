@@ -65,10 +65,19 @@ function bothNotice(data: unknown): string {
   return noticeLine({ kind: 'correction', message: '--done-when decides; --check is not run', fix: '' })
 }
 
+/** A new Errand raised without minutes or why it is him: the flags that say so, once. */
+function cardNoticeLine(data: unknown): string {
+  const { cardNotice } = data as { cardNotice?: string }
+  return cardNotice ? noticeLine({ kind: 'correction', message: cardNotice, fix: '' }) : ''
+}
+
+/** A raise: what the card lacks, and one given both checks. */
+const raiseNotice = (data: unknown): string => cardNoticeLine(data) + bothNotice(data)
+
 /** A request the factory took that has no product, or names one it does not know; and one given both fields. */
 function askNotice(data: unknown): string {
   const { notice } = data as { notice?: string }
-  return (notice ? noticeLine({ kind: 'correction', message: notice, fix: '' }) : '') + bothNotice(data)
+  return (notice ? noticeLine({ kind: 'correction', message: notice, fix: '' }) : '') + raiseNotice(data)
 }
 
 const READY_HELP =
@@ -264,6 +273,7 @@ const decisionHelp = [
 ].join('\n')
 
 const errandHelp = [
+  'What he reads before he stands up, each optional and at most 200 characters: --minutes (1 to 240), --why-you (why only he can), --if-left (what happens if he leaves it), --step (one act each, repeat it, at most 7) and --done-means (how he sees it is done, in words; the command that says so is --done-when). A missing one never refuses or delays the raise: the factory writes it once the Errand is on his list, and never replaces yours. Give minutes and why on every raise.',
   "An Errand is a person's hands (a device, a portal, a physical step) and nothing a token can do. --tried says what you ran first.",
   '--need secret|hands|place is required: secret is the work-account 1Password, a biometric, a password or a passphrase (a personal 1Password ref the mini serves is not: `secrets-run read` and `secrets-run put` do it); hands is a device, a portal, a physical step or a look; place is a command that must run on his MacBook, holds no secret and cannot be run by the mini (give it with --cmd). Without it the raise is refused.',
   "The factory decides some Errands before they reach the owner, and says why. A command that runs wholly on the mini or over keyless ssh (an `ssh` to the mini or to a server such as the homelab or the vps) is refused: run it yourself (only a reboot, a core update, the deploy gate's release or a recursive delete stays his yes). A MacBook command that runs a mini-only CLI (`factory`, `secrets-run`) is refused too: run it yourself. A need he turned back in the last 3 days is refused with his note. Any other MacBook command that needs no secret, no physical act and no yes of the owner's is yours: run it over ssh to the MacBook (the refusal names the alias; a file also goes with `macbook-file ls|get|put`). Say in the summary what needs him, or quote in --tried the `Operation not permitted` that macOS answered your ssh. A MacBook command that is exactly one of the fixed read-only reports (`mount | grep smbfs`, `ntfy-mac update --check`) or `git -C ~/SourceRoot/<repo> pull --ff-only` runs through the MacBook's gate with no dialog, and its output comes back to you as a note: raise it with `--need place`, and a word such as click or button in your text does not stop it; a word of a secret (`no sudo` included) or a `--check` does. A bot check on a page is not an Errand: report the page as blocked and go on with other sources.",
@@ -539,7 +549,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
       "--done-when '<command>' (exit 0: done) closes it by itself. Raise it as the last step of a turn and end the turn.",
     ],
     help: errandHelp,
-    notice: bothNotice,
+    notice: raiseNotice,
   },
   'artifact.submit': {
     rules: [

@@ -1,5 +1,7 @@
 import type { ErrandNeededAnswer } from '@software-factory/contract'
-import type { CheckRunner, ErrandRecord, ErrandStore } from '../../domains/errands/ports.ts'
+import type { CardlessErrand, CheckRunner, ErrandRecord, ErrandStore } from '../../domains/errands/ports.ts'
+import { fieldsOf, missingOf, withScreenCard } from '../../kernel/errand-card.ts'
+import { errandScreenFields } from '../../domains/errands/errand.ts'
 import {
   brokenLine,
   CHECK_BROKEN_NOTE,
@@ -60,6 +62,8 @@ export interface ErrandsPass {
   unrunnable: number
   /** Errands the still-needed workflow looked at and kept, or could not answer for */
   looks: number
+  /** Errands whose card the screen wrote */
+  cards: number
   problems: string[]
 }
 
@@ -69,6 +73,17 @@ type Out<T> = Promise<Result<T, PortError>>
 const READ_LIMIT = 500
 /** A failed look of the still-needed workflow is tried again after this long, not after a whole day. */
 const NEEDED_RETRY_MS = WORKFLOWS.errandNeeded.retry.backoffMs
+
+/** Words calls in one pass, and tries of one Errand: each is an agent's run. */
+const CARDS_PER_PASS = 5
+const CARD_TRIES = 3
+
+/** Who asked, as the screen's identifier for a repo: a source may hold a colon (`agent:<repo>`). */
+const repoOfSource = (source: string | null): string =>
+  (source ?? '')
+    .replace(/^agent:/, '')
+    .replace(/[^A-Za-z0-9._/-]/g, '-')
+    .slice(0, 200) || 'unknown'
 
 const cut = (text: string, max = 300): string => text.replace(/\s+/g, ' ').trim().slice(0, max)
 
@@ -210,6 +225,57 @@ async function lookAt(
 }
 
 /**
+ * The card of one Errand that reached the owner without it: one `factory-errand` call with `want: words` (nothing is judged),
+ * outside any transaction, under a key of its own. A call that comes to nothing costs a try; the Errand stays where it is.
+ */
+async function writeCard(deps: ErrandsDeps, { errand, issue }: CardlessErrand, pass: ErrandsPass): Promise<void> {
+  const record = (written: Parameters<typeof withScreenCard>[1]) =>
+    deps.uow.run(async ({ errands }) => {
+      const fresh = await errands.lockErrand(errand.id)
+      if (!fresh || fresh.doneAt) return ok(false)
+      return ok(await errands.recordCard(errand.id, withScreenCard(fresh.card ?? null, written), deps.clock.now()))
+    })
+  const given = errand.card ?? null
+  if (missingOf(given).length === 0) {
+    await record(undefined)
+    return
+  }
+  const fields = errandScreenFields(errand)
+  const card = fieldsOf(given)
+  const answered = await deps.agw.run(
+    'errandScreen',
+    {
+      errand: {
+        ...fields,
+        summary: scrub(fields.summary).slice(0, 500),
+        detail: fields.detail === null ? null : scrub(fields.detail).slice(0, 8000),
+        command: fields.command === null ? null : scrub(fields.command).slice(0, 2000),
+      },
+      issue: issue
+        ? { ...issue, title: scrub(issue.title).slice(0, 1000) }
+        : {
+            id: errand.id,
+            repo: repoOfSource(errand.source),
+            title: scrub(errand.summary).slice(0, 1000),
+            kind: 'request',
+          },
+      want: 'words',
+      ...(card ? { card } : {}),
+    },
+    WORKFLOWS.errandScreen.key(errand.id, 'words', (errand.cardTries ?? 0) + 1),
+  )
+  const answer = answered.ok ? answered.value : null
+  if (answer?.missing === undefined) {
+    const why = answered.ok ? 'the workflow answered no card' : `${answered.error.kind}: ${answered.error.detail}`
+    pass.problems.push(`${errand.id}: its card: ${why}`.slice(0, 300))
+    await deps.uow.run(async ({ errands }) => ok(await errands.failCard(errand.id)))
+    return
+  }
+  const done = await record(answer.card)
+  if (done.ok && done.value) pass.cards++
+}
+
+/**
  * One pass of the `errands` loop over the open standalone Errands (requests no Issue raised), oldest first. A pass never
  * calls a port inside a transaction: the Errands are read and committed, each check or look runs outside one, and each
  * outcome is recorded in a transaction of its own that finds the Errand open or does nothing.
@@ -221,6 +287,8 @@ async function lookAt(
  *   timeout, signal) leaves it open with a note; a bare reachability probe is read the other way (passing closes it);
  * - with no check, after a day and again every day: the `factory-errand-needed` workflow reads the request and what the
  *   factory holds about the source's other requests; only a `not_needed` with a reason closes it (5 looks a pass).
+ *
+ * Then, over every open Errand that reached the owner, an Issue's too: the card of one that has none (`writeCard`, 5 a pass).
  *
  * Every closure shows once in the "Errands closed without you" band of the next `since` read.
  */
@@ -245,6 +313,7 @@ export async function errandsPass(deps: ErrandsDeps): Out<ErrandsPass> {
     kept: 0,
     unrunnable: 0,
     looks: 0,
+    cards: 0,
     problems: [],
   }
   let checks = 0
@@ -278,11 +347,16 @@ export async function errandsPass(deps: ErrandsDeps): Out<ErrandsPass> {
     looks++
     await lookAt(deps, errand, all, pass)
   }
+  const cardless = await deps.uow.run(async ({ errands }) =>
+    ok(await errands.cardlessErrands({ limit: CARDS_PER_PASS, tries: CARD_TRIES })),
+  )
+  if (!cardless.ok) return cardless
+  for (const next of cardless.value) await writeCard(deps, next, pass)
   return ok(pass)
 }
 
 export const errandsSummary = (pass: ErrandsPass): string =>
-  `${pass.looked} open requests: ${pass.expired} expired, ${pass.checkedOut} closed by their check, ${pass.judgedOut} by the still-needed look, ${pass.kept} kept by a check, ${pass.unrunnable} checks could not run${
+  `${pass.looked} open requests: ${pass.expired} expired, ${pass.checkedOut} closed by their check, ${pass.judgedOut} by the still-needed look, ${pass.cards} cards written, ${pass.kept} kept by a check, ${pass.unrunnable} checks could not run${
     pass.problems.length ? `: ${pass.problems.slice(0, 3).join(' | ')}` : ''
   }`
 

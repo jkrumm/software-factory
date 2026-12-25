@@ -42,6 +42,7 @@ const runner: CheckRunner = {
   },
 }
 const judge = fakeAgw({
+  errandScreen: () => Promise.resolve(ok({ verdict: 'pass', reason: 'words only', card: {}, missing: ['minutes'] })),
   errandNeeded: (request) => {
     expect(deps.uow.inTransaction()).toBe(false)
     neededCalls.push({ id: request.errand.id, evidence: request.evidence })

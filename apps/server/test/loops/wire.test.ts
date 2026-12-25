@@ -61,6 +61,18 @@ test('every entry’s example request and answer parse with its schemas, and par
   expect(WORKFLOWS.steward.answer.parse({ ...older, decision: { question: 'Drop it?' } })).toEqual(older)
 })
 
+test('the Errand screen carries the card both ways, and an unreadable one costs the card, never the verdict', () => {
+  const words = { ...EXAMPLES.errandScreen.request, want: 'words', card: { minutes: 5 } }
+  expect(WORKFLOWS.errandScreen.request.parse(words)).toEqual(words)
+  const answer = { verdict: 'pass', reason: 'words only', card: { steps: ['Press it.'] }, missing: ['minutes'] }
+  expect(WORKFLOWS.errandScreen.answer.parse(answer)).toEqual(
+    WORKFLOWS.errandScreen.answer.parse(structuredClone(answer)),
+  )
+  expect(WORKFLOWS.errandScreen.answer.parse(answer).card).toEqual({ steps: ['Press it.'] })
+  const broken = WORKFLOWS.errandScreen.answer.parse({ ...answer, card: { minutes: 999 }, missing: ['nope'] })
+  expect([broken.verdict, broken.card, broken.missing]).toEqual(['pass', undefined, undefined])
+})
+
 test('the telemetry review answer refuses an eleventh finding, a type outside the five and a fix with no paths', () => {
   const { answer } = EXAMPLES.telemetryReview
   const parse = (next: unknown) => WORKFLOWS.telemetryReview.answer.safeParse(next).success
