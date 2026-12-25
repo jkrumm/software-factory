@@ -38,7 +38,14 @@ for tool in git curl jq factory secrets-run bun; do
 done
 
 # 1. health
-health=$(curl -fsS --max-time 5 "$HEALTH_URL") || fail "no answer from $HEALTH_URL"
+# Not -f: an unhealthy server answers 503 with its reason in the body.
+answer=$(curl -sS --max-time 5 -w '\n%{http_code}' "$HEALTH_URL") || fail "no answer from $HEALTH_URL"
+code=${answer##*$'\n'}
+health=${answer%$'\n'*}
+if [[ "$code" == "503" ]]; then
+  fail "$HEALTH_URL is not healthy: $(jq -r '.reason // .status' <<<"$health" 2>/dev/null || echo "$health")"
+fi
+[[ "$code" == "200" ]] || fail "$HEALTH_URL answered $code"
 [[ "$(echo "$health" | jq -r '.status')" == "ok" ]] || fail "/health is not ok: $health"
 version=$(echo "$health" | jq -r '.version')
 ok "/health ok (version ${version:0:12})"

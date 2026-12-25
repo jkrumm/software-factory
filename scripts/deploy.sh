@@ -80,7 +80,6 @@ RESTART_PAUSE_SECS="${RESTART_PAUSE_SECS:-20}"
 DEPLOY_ROUNDS="${DEPLOY_ROUNDS:-3}"
 # The stop and the health wait look this often (a fifth of a second): a poll of a whole second added half a second, on average, to each.
 POLL_SECS=0.2
-POLLS_PER_SEC=5
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 SELF_DIR="$(dirname "$SELF")"
 LOCK="$DATA_DIR/deploy.lock"
@@ -200,7 +199,7 @@ any_alive() { # $@ pids
 
 # Waits until the service is unloaded AND the wrapper and the server are gone, so the next server finds the lock free.
 stop_service() { # $1 max seconds to wait
-  local role pid pids=() below=() i=0
+  local role pid pids=() below=() end
   loaded || return 0
   while read -r role pid; do
     case "$role" in wait) pids+=("$pid") ;; below) below+=("$pid") ;; esac
@@ -208,11 +207,12 @@ stop_service() { # $1 max seconds to wait
   mark_deliberate_restart
   launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null
   # Polled every POLL_SECS: the seconds between the process ending and the next start are the factory's outage.
-  while (( i < $1 * POLLS_PER_SEC )); do
+  end=$((SECONDS + $1))
+  while (( SECONDS <= end )); do
     if ! loaded && ! any_alive "${pids[@]:-}"; then name_left_running "${below[@]:-}"; return 0; fi
     # A drain can start a process too: what the server (every awaited pid but the wrapper, the first) has below it now.
     while read -r role pid; do below+=("$pid"); done < <(for pid in ${pids[@]+"${pids[@]:1}"}; do pids_below "$pid"; done)
-    sleep "$POLL_SECS"; i=$((i + 1))
+    sleep "$POLL_SECS"
   done
   return 1
 }
@@ -260,10 +260,11 @@ wait_calm_host() {
 }
 
 wait_healthy() { # $1 sha
-  local i=0
-  while (( i < HEALTH_WAIT_SECS * POLLS_PER_SEC )); do
+  # By the clock, not by rounds: a round against a server that never answers takes curl's whole limit.
+  local end=$((SECONDS + HEALTH_WAIT_SECS))
+  while (( SECONDS <= end )); do
     is_healthy "$1" && return 0
-    sleep "$POLL_SECS"; i=$((i + 1))
+    sleep "$POLL_SECS"
   done
   echo "[deploy] not healthy at ${1:0:12}" >&2
   return 1
@@ -298,11 +299,7 @@ remove_release() { # $1 sha
 build_release() { # $1 sha
   is_sha "$1" || die "'$1' is not a 40-hex sha"
   local dir="$RELEASES/$1"
-  if [[ -f "$dir/.complete" ]]; then
-    # a release built before the CLI was compiled has no executable: it gets one here (a failure keeps the release, it may be live)
-    build_cli "$1" || die "compiling the CLI of ${1:0:12} failed; the live release is untouched"
-    touch "$dir"; return 0
-  fi
+  if [[ -f "$dir/.complete" ]]; then touch "$dir"; return 0; fi
   if [[ -e "$dir" ]]; then remove_release "$1"; fi
   mkdir -p "$dir"
   git -C "$REPO_DIR" archive --format=tar "$1" | tar -x -C "$dir" || { remove_release "$1"; die "exporting $1 failed"; }
@@ -563,11 +560,9 @@ env_file_ok() { # $1 release dir
 # The lock is a symlink whose target is the holder's pid: `ln -s` creates it atomically with the pid in place, so there is
 # no window in which the lock exists without a holder. FAIL CLOSED: a lock that cannot be read or created refuses the
 # deploy; only a lock whose holder is a dead pid is reclaimed, and one reclaimer at a time (`$LOCK.reclaim`).
-# A directory lock with a `pid` file (the previous version's) is read the same way.
+# A directory at the lock's path is no lock of this script: it has no holder, so it is refused.
 lock_holder() {
-  if [[ -L "$LOCK" ]]; then readlink "$LOCK" 2>/dev/null
-  elif [[ -d "$LOCK" ]]; then cat "$LOCK/pid" 2>/dev/null
-  fi
+  if [[ -L "$LOCK" ]]; then readlink "$LOCK" 2>/dev/null; fi
   return 0
 }
 
@@ -633,7 +628,7 @@ take_lock() {
   local holder
   if ln -s "$$" "$LOCK" 2>/dev/null; then
     if [[ -L "$LOCK" && "$(readlink "$LOCK")" == "$$" ]]; then record_deploy start "ref=$REF"; trap release_lock EXIT; return 0; fi
-    # $LOCK is a legacy directory: ln put the link inside it. Take that back and treat the lock as held.
+    # $LOCK is a directory: ln put the link inside it. Take that back and treat the lock as held.
     [[ -d "$LOCK" && ! -L "$LOCK" ]] && rm -f "$LOCK/$$"
   fi
   [[ -e "$LOCK" || -L "$LOCK" ]] || die "cannot create the deploy lock $LOCK"
@@ -657,7 +652,7 @@ take_lock() {
 
 # The release before the live one, back. Refuses (one line, exit 1) without a complete previous release on disk.
 rollback() {
-  local live prev release unload_secs tool started_at cli_rel="$CLI_BIN"
+  local live prev release unload_secs tool started_at
   live=$(read_sha "$SHA_FILE")
   prev=$(read_sha "$PREV_FILE")
   [[ -n "$prev" ]] || die "no previous release recorded ($PREV_FILE is missing or empty); nothing to roll back to"
@@ -672,7 +667,6 @@ rollback() {
   if [[ -n "$DRY_RUN" ]]; then
     log "DRY RUN: nothing is stopped or started. The previous release's migration check runs against the live database (rolled back); its launcher rewrites ~/.software-factory/env.launch.tpl"
     log "the settings file is accepted by ${prev:0:12}'s launcher"
-    [[ -x "$release/$CLI_BIN" ]] || act "compile the CLI of ${prev:0:12} (it predates the executable): bun build --compile --bytecode --format=esm --minify $CLI_ENTRY to $CLI_BIN; one whose own source cannot run as an executable (its role table) is linked as its source entry, with a WARNING"
     log "would roll back ${live:-none} -> ${prev:0:12}, release $release"
     migration_dry_check "$release"
     log "rendered $PLIST (points at the release, not at current):"
@@ -702,14 +696,6 @@ rollback() {
   mkdir -p "$DATA_DIR" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs" "$BIN_DIR"
   take_lock
   wait_calm_host || die "the host is starved (load above $LOAD_MAX); the live service was not touched. Retry when it calms, or set LOAD_MAX"
-  # A release from before the CLI was compiled has no executable: compile it now, while nothing is stopped. Its own source resolves the
-  # role table through import.meta.url, which the executable cannot read, so build_cli refuses it (the role list): the one case that
-  # puts the source entry back, said loudly, because a rollback is the way out and must not be blocked by the CLI.
-  if ! build_cli "$prev"; then
-    [[ -x "$release/$CLI_ENTRY" ]] || die "compiling the CLI of ${prev:0:12} failed and it has no source entry; nothing was changed"
-    log "WARNING: ${prev:0:12} predates the compiled CLI and cannot run as one: $CLI_LINK will run its source entry (the next deploy compiles again)"
-    cli_rel="$CLI_ENTRY"
-  fi
   migration_dry_check "$release"
 
   log "rolling back ${live:-none} -> ${prev:0:12}, stopping the service"
@@ -720,7 +706,7 @@ rollback() {
   if restart_until_healthy "$release" "$prev" "$unload_secs"; then
     mark_up
     ln -sfn "$release" "$CURRENT" || die "updating $CURRENT failed"
-    ln -sf "$CURRENT/$cli_rel" "$CLI_LINK" || die "linking $CLI_LINK failed"
+    ln -sf "$CURRENT/$CLI_BIN" "$CLI_LINK" || die "linking $CLI_LINK failed"
     [[ -z "$live" ]] || write_atomic "$PREV_FILE" "$live"
     write_atomic "$SHA_FILE" "$prev" || die "writing $SHA_FILE failed"
     write_atomic "$STARTED_FILE" "$started_at" || die "writing $STARTED_FILE failed"
@@ -835,22 +821,6 @@ main() {
     FACTORY_DEPLOY_REEXEC=1 FACTORY_DEPLOY_SHA="$sha" exec /bin/bash "$release/scripts/deploy.sh"
   fi
 
-  # The copy that built the release may predate the Console build (the first deploy that carries it): build it here, once. A
-  # release that is live already is not removed on failure.
-  if ! build_console "$sha"; then
-    [[ "$(read_sha "$SHA_FILE")" == "$sha" ]] || remove_release "$sha"
-    die "the Console build failed; the live release is untouched"
-  fi
-  # Likewise the marks toolbar.
-  if ! build_marks_bar "$sha"; then
-    [[ "$(read_sha "$SHA_FILE")" == "$sha" ]] || remove_release "$sha"
-    die "the marks toolbar build failed; the live release is untouched"
-  fi
-  # Likewise the CLI executable (the copy that built the release may predate it).
-  if ! build_cli "$sha"; then
-    [[ "$(read_sha "$SHA_FILE")" == "$sha" ]] || remove_release "$sha"
-    die "compiling the CLI failed; the live release is untouched"
-  fi
   [[ -f "$(template_of "$release")" ]] || die "$(template_of "$release") missing"
   wait_calm_host || die "the host is starved (load above $LOAD_MAX); the live service was not touched. Retry when it calms, or set LOAD_MAX"
   check_refs "$release"

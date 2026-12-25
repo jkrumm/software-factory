@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, readlink, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readlink, rm, symlink, writeFile } from 'node:fs/promises'
 import { existsSync, lstatSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -99,29 +99,16 @@ describe('deploy.sh take_lock', () => {
     expect(existsSync(`${lock}.reclaim`)).toBe(false)
   })
 
-  test('a legacy directory lock with a dead pid is reclaimed, a live one refused', async () => {
+  test('a directory at the path of the lock is refused, a dead holder inside it too', async () => {
     await mkdir(lock)
-    await writeFile(join(lock, 'pid'), `${await deadPid()}\n`)
-    expect((await takeLock()).code).toBe(0)
-    const holder = livePid()
-    await mkdir(lock)
-    await writeFile(join(lock, 'pid'), `${holder}\n`)
-    const refused = await takeLock()
-    expect(refused.code).toBe(1)
-    expect(refused.err).toContain(`pid ${holder}`)
-    expect(existsSync(join(lock, String(holder)))).toBe(false)
-  })
-
-  test('an empty or garbage legacy pid is refused, never reclaimed', async () => {
-    for (const content of ['', 'garbage\n']) {
-      await rm(lock, { recursive: true, force: true })
-      await mkdir(lock)
-      await writeFile(join(lock, 'pid'), content)
-      const { code, err } = await takeLock()
-      expect(code).toBe(1)
-      expect(err).toContain(lock)
-      expect(existsSync(join(lock, 'pid'))).toBe(true)
-    }
+    const dead = await deadPid()
+    await writeFile(join(lock, 'pid'), `${dead}\n`)
+    const { code, err } = await takeLock()
+    expect(code).toBe(1)
+    expect(err).toContain(lock)
+    expect(existsSync(join(lock, 'pid'))).toBe(true)
+    // the link `ln -s` put inside the directory is taken back
+    expect(await readdir(lock)).toEqual(['pid'])
   })
 
   test('a garbage symlink target is refused', async () => {
