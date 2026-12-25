@@ -21,7 +21,7 @@ import type { LeadDeps, LeadsUow } from './app/leads.ts'
 import { replayLines, recordHook, stopCheck } from './app/leads-hooks.ts'
 import { leadSession } from './app/leads-session.ts'
 import { apiErrorMemory, apiErrorPorts } from './app/leads-api-errors.ts'
-import { worktreeSweepMemory } from './app/leads-sweep.ts'
+import { archiveTidyMemory, worktreeSweepMemory } from './app/leads-sweep.ts'
 import { leadPorts, leadTick } from './app/leads-tick.ts'
 import { handOverLanding } from './app/landing-handover.ts'
 import { blockIssue, closeIssue, deferIssue } from './app/leads-verbs.ts'
@@ -228,6 +228,7 @@ export function composeLeads(input: {
   })
   const memory = apiErrorMemory()
   const sweep = worktreeSweepMemory()
+  const tidy = archiveTidyMemory(input.clock.now())
   const tick = (signal?: AbortSignal) =>
     leadTick({
       leads: deps,
@@ -235,6 +236,7 @@ export function composeLeads(input: {
       replaySpool: async () => (await replayer.replay()).lines,
       apiErrorMemory: memory,
       worktreeSweep: sweep,
+      archiveTidy: tidy,
       ...(signal ? { signal } : {}),
     })
 
@@ -252,7 +254,7 @@ export function composeLeads(input: {
     hears: (terminal) => deps.terminals.hears(terminal),
     holdsDraft: (lead) => deps.terminals.holdsDraft(lead),
     backgroundEnded: (lead) => backgroundEnded(deps, lead),
-    /** One pass over the transcript archive (retention, compression, finished projects), for the boot: finalize runs its own. */
+    /** One pass over the transcript archive (retention, compression, finished projects), for the boot: the tick starts the later ones. */
     tidyArchive: () => deps.transcripts.tidy(),
     team: teamShifts({
       clock: input.clock,

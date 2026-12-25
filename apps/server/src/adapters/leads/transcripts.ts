@@ -17,19 +17,18 @@ import {
   archivedAttempts,
   compressFile,
   compressTree,
-  convertAttempt,
   emptyReport,
   expire,
   removeFinishedProjects,
+  removeStalePartials,
   trimArchive,
 } from './archive-files.ts'
 import { exportOpenCode } from './opencode-export.ts'
 
-/** One line for a pass that changed anything: what the archive deleted is gone, whether a boot or a finalize asked. */
-function logTidy({ expired, trimmed, converted, projectsRemoved }: ArchiveTidy): void {
-  if (expired + trimmed.attempts + trimmed.sessionDirs + converted.files + projectsRemoved === 0) return
+/** One line for every pass, also one that changed nothing: what it took, and what it deleted (which is gone). */
+function logTidy({ expired, trimmed, projectsRemoved }: ArchiveTidy, ms: number): void {
   console.log(
-    `transcript archive: ${expired} attempt(s) expired; over the size bound the transcripts of ${trimmed.attempts} attempt(s) and ${trimmed.sessionDirs} session dir(s) removed (${trimmed.bytes} bytes); ${converted.files} file(s) compressed (${converted.from} -> ${converted.to} bytes); ${projectsRemoved} project dir(s) removed`,
+    `transcript archive: pass took ${ms} ms; ${expired} attempt(s) expired; over the size bound the transcripts of ${trimmed.attempts} attempt(s) and ${trimmed.sessionDirs} session dir(s) removed (${trimmed.bytes} bytes); ${projectsRemoved} project dir(s) removed`,
   )
 }
 
@@ -58,6 +57,7 @@ export function fileTranscripts(options: {
   let tidying: Promise<ArchiveTidy> | null = null
 
   async function tidy(): Promise<ArchiveTidy> {
+    const started = performance.now()
     const report = emptyReport()
     const found = await archivedAttempts(options.archiveDir)
     const { expired, kept } = await expire({
@@ -68,14 +68,11 @@ export function fileTranscripts(options: {
     })
     report.expired = expired
     for (const [issue, attempt] of kept) {
-      // one attempt that cannot be converted does not hold back the rest, nor the removal of finished projects
+      // one attempt that cannot be read does not hold back the rest, nor the removal of finished projects
       try {
-        const done = await convertAttempt(options.archiveDir, issue, attempt)
-        report.converted.files += done.files
-        report.converted.from += done.from
-        report.converted.to += done.to
+        await removeStalePartials(options.archiveDir, issue, attempt)
       } catch (cause) {
-        console.error(`transcript archive: attempt ${issue}/${attempt} not converted: ${String(cause)}`)
+        console.error(`transcript archive: attempt ${issue}/${attempt} partial files not removed: ${String(cause)}`)
       }
     }
     report.projectsRemoved = await removeFinishedProjects({
@@ -87,7 +84,7 @@ export function fileTranscripts(options: {
     report.trimmed = (
       await trimArchive({ archiveDir: options.archiveDir, maxBytes: options.maxBytes ?? 0, now: now(), attempts: kept })
     ).trimmed
-    logTidy(report)
+    logTidy(report, Math.round(performance.now() - started))
     return report
   }
 
@@ -157,7 +154,7 @@ export function fileTranscripts(options: {
     },
 
     async tidy() {
-      // One pass at a time: a second asker (a finalize during the boot pass) finds nothing left for it.
+      // One pass at a time: a second asker (the tick, during a pass longer than its hour) finds nothing left for it.
       if (tidying) return ok(null)
       tidying = tidy()
       try {

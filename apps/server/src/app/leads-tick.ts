@@ -10,7 +10,12 @@ import { endSilentTurns, holdWalledLeads } from './leads-held.ts'
 import { type ApiErrorMemory, handleApiErrors, NO_API_ERRORS } from './leads-api-errors.ts'
 import { type LeadDeps } from './leads.ts'
 import { runOutbox } from './outbox.ts'
-import { startWorktreeSweep, type WorktreeSweepMemory } from './leads-sweep.ts'
+import {
+  type ArchiveTidyMemory,
+  startArchiveTidy,
+  startWorktreeSweep,
+  type WorktreeSweepMemory,
+} from './leads-sweep.ts'
 import { errorAttrs, reportLine } from '../kernel/telemetry.ts'
 
 /** The effect ports the leads bring; the composition adds the other packages' (`start_watch` is quality's). */
@@ -31,6 +36,8 @@ export interface LeadTickDeps {
   apiErrorMemory: ApiErrorMemory
   /** the retry of kept worktrees: omitted, none runs */
   worktreeSweep?: WorktreeSweepMemory
+  /** the hourly pass over the transcript archive: omitted, none runs */
+  archiveTidy?: ArchiveTidyMemory
   /** the server's drain: once aborted, the pass starts no further step */
   signal?: AbortSignal
 }
@@ -101,6 +108,7 @@ export async function leadTick(deps: LeadTickDeps): Promise<Result<TickAnswer, P
   }
   if (draining()) return ok({ outbox: { ran: 0, failed: 0 }, replayed, lost, apiErrors })
   if (deps.worktreeSweep) startWorktreeSweep(deps.leads, deps.worktreeSweep, deps.signal)
+  if (deps.archiveTidy) startArchiveTidy(deps.leads, deps.archiveTidy)
   const outbox = await runOutbox({
     uow: deps.leads.uow,
     clock: deps.leads.clock,

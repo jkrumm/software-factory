@@ -7,8 +7,6 @@ export interface ArchiveTidy {
   expired: number
   /** what the size bound deleted: whole attempts, sessions' subagent and tool-result directories, and their disk bytes */
   trimmed: { attempts: number; sessionDirs: number; bytes: number }
-  /** plain files compressed, with the bytes before and after */
-  converted: { files: number; from: number; to: number }
   /** Claude project directories of finished worktrees removed */
   projectsRemoved: number
 }
