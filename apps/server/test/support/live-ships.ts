@@ -11,13 +11,12 @@ export async function shipped(
   input: { sha: string; deploys?: boolean; seenAt?: Date; bump?: boolean; release?: boolean },
 ): Promise<void> {
   n += 1
-  await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${issue}, ${repo}, 'working', 1)
+  const title = input.release ? 'Update basalt-ui to 9.0.0' : 'Scan the inbox'
+  await sql`INSERT INTO factory.issues (id, repo, state, version, title) VALUES (${issue}, ${repo}, 'working', 1, ${title})
     ON CONFLICT DO NOTHING`
   await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
     VALUES (${`live_ev_${n}`}, ${issue}, ${`live_key_${n}`}, 'filed', ${
-      input.release
-        ? { repo, title: 'Update basalt-ui to 9.0.0', filer: { source: 'agent:basalt-ui' } }
-        : { repo, title: 'Scan the inbox' }
+      input.release ? { repo, title, filer: { source: 'agent:basalt-ui' } } : { repo, title }
     },
       'owner', ${at}, 'applied', ${n}, 'working')`
   await sql`INSERT INTO factory.quality_ships (id, issue_id, attempt, event_key, at, result, reported, live_seen_at, live_seen_by)

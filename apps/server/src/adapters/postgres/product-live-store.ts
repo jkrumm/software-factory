@@ -9,6 +9,7 @@ const ShipRow = z.object({
   sha: z.string(),
   deploys: z.boolean(),
   bump: z.boolean(),
+  title: z.string(),
   filed: z.unknown(),
   live_seen_at: z.date().nullable(),
   live_commit: z.string().nullable(),
@@ -17,14 +18,14 @@ const ShipRow = z.object({
 export function postgresProductLiveStore(tx: SQL): ProductLiveStore {
   return {
     async ships() {
-      // `bump` is `onlyUpkeepFindings` (quality store); the loop adds a library's own release bump, read from `filed`
+      // `bump` is `onlyUpkeepFindings` (quality store); the loop adds a library's own release bump, read from the title and `filed`
       const rows: unknown[] = await tx`
         SELECT coalesce(e.payload->>'repo', i.repo) AS repo, s.issue_id, s.at,
           coalesce(e.payload->>'mergedSha', e.payload->>'landedAt', e.payload->'commits'->>0) AS sha,
           coalesce((e.payload->>'deploys')::boolean, true) AS deploys,
           coalesce((SELECT bool_and(f.loop = 'basalt' OR (f.loop = 'hygiene' AND f.key = 'deps'))
             FROM factory.loop_findings f WHERE f.issue_id = s.issue_id), false) AS bump,
-          s.live_seen_at, s.live_commit,
+          s.live_seen_at, s.live_commit, coalesce(i.title, '') AS title,
           (SELECT f.payload FROM factory.issue_events f WHERE f.issue_id = s.issue_id AND f.kind = 'filed' LIMIT 1) AS filed
         FROM factory.quality_ships s
         JOIN factory.quality_evidence e
@@ -40,6 +41,7 @@ export function postgresProductLiveStore(tx: SQL): ProductLiveStore {
           sha: row.sha,
           deploys: row.deploys,
           bump: row.bump,
+          title: row.title,
           filed: row.filed,
           seenAt: row.live_seen_at,
           seenCommit: row.live_commit,

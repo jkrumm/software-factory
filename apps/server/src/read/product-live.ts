@@ -43,10 +43,8 @@ export async function readProductsLive(sql: SQL, productsFile: unknown): Promise
   const open = projects.filter((p) => !products.isWork(p.name))
   const rows: unknown[] = await sql`
     SELECT l.repo, l.ref, l.commit, l.issue_id, l.since, l.behind, l.bumps, l.checked_at, l.problem,
-      (SELECT e.payload->>'title' FROM factory.issue_events e
-        WHERE e.issue_id = l.issue_id AND e.kind = 'filed' LIMIT 1) AS title,
-      (SELECT i.repo FROM factory.issues i WHERE i.id = l.issue_id) AS issue_repo
-    FROM factory.product_live l`
+      i.title, i.repo AS issue_repo
+    FROM factory.product_live l LEFT JOIN factory.issues i ON i.id = l.issue_id`
   const stored = new Map(
     rows.map((raw) => {
       const row = Row.parse(raw)
