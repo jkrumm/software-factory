@@ -478,7 +478,7 @@ export async function readIssueSpans(
   if (open) lacks('review', 'a review is recorded at the ship: a running one is not stored')
   const ciCut = now.getTime() - CI_LEDGER_KEEP_DAYS * 86_400_000
   if (rows.attempts.some((a) => a.first_try_at.getTime() < ciCut))
-    lacks('ci', `CI runs are kept ${CI_LEDGER_KEEP_DAYS} days, and this change is older`)
+    lacks('ci', `CI runs are kept ${CI_LEDGER_KEEP_DAYS} days, so earlier runs of this change may be missing`)
   if (open) lacks('ci', 'a running CI run is not stored')
   if (!lineAnswered) {
     lacks('merge_line', MERGE_NOT_ASKED)
