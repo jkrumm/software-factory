@@ -187,6 +187,9 @@ export const POLICY: readonly Rule[] = [
   // the owner's conversation with a product: the read token never sees the words, as with his marks
   rule('GET', '/v1/threads/:product', SHARED),
 
+  // what a lead looked at before it shipped: the handler answers the read token 404 for a work repo's Issue
+  rule('GET', '/v1/issues/:id/picture', READ),
+
   // -- read ----------------------------------------------------------------------------------------------------------
   rule('GET', '/v1/projects/digests', READ),
   rule('GET', '/v1/projects', READ),

@@ -156,6 +156,18 @@ export const ShipBody = z
       .describe('an idea for later: "<idea>. Why: <evidence>"; repeatable, stored as given'),
     /** the figures of a measurement row, stored as given on the shipped event */
     measured: Measured.optional(),
+    look: z
+      .url({ protocol: /^https?$/ })
+      .max(2000)
+      .optional()
+      .describe('the address to look at the change'),
+    live: z.string().min(1).max(500).optional().describe('where it runs, in words'),
+    tried: z.enum(['live', 'tested']).optional().describe('whether you tried it in use (live) or only tested it'),
+    /** base64; no limit here, because a refused picture must never refuse the ship: the use case checks it */
+    picture: z
+      .string()
+      .optional()
+      .describe('a png, jpeg or webp file of the change, at most 2 MB; a bad one is left out'),
   })
   .meta({ id: 'ShipBody' })
 
@@ -170,6 +182,10 @@ export const ShipAnswer = z
     decidedKept: z.boolean().optional(),
     /** an answer given despite a flaw: a measurement row shipped without figures */
     notice: z.string().optional(),
+    /** a repeat of the call that states another look, live, tried or picture than the first ship stored: the stored ones stand */
+    shownKept: z.boolean().optional(),
+    /** why the picture the call carried was not stored; the ship itself went through */
+    pictureLeftOut: z.string().optional(),
   })
   .meta({ id: 'ShipAnswer' })
 export type ShipAnswer = z.infer<typeof ShipAnswer>

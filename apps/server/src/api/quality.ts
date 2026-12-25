@@ -9,6 +9,7 @@ import {
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { IssueWriteError, Recorded } from '../app/issues.ts'
+import type { shipPicture } from '../app/quality-read.ts'
 import type { ShipAnswer, ShipInput } from '../app/quality-ship.ts'
 import { parseAcceptance, placeholderWhy } from '../domains/quality/evidence.ts'
 import type { StoredEvidence, QualityView } from '../domains/quality/store.ts'
@@ -29,6 +30,7 @@ export interface QualityWrites {
     actor: OwnerActor
   }): Promise<Result<Recorded, IssueWriteError | PortError>>
   show(issueId: IssueId): Promise<Result<QualityView, IssueWriteError | PortError>>
+  picture(issueId: IssueId): ReturnType<typeof shipPicture>
 }
 
 /**
@@ -39,6 +41,7 @@ export const unwiredQuality: QualityWrites = {
   ship: async () => err(portError('gone', 'quality is not wired')),
   reopen: async () => err(portError('gone', 'quality is not wired')),
   show: async () => err(portError('gone', 'quality is not wired')),
+  picture: async () => err(portError('gone', 'quality is not wired')),
 }
 
 const failure = (error: string, code: string, details?: Record<string, unknown>): ErrorBody =>
@@ -121,6 +124,10 @@ export const qualityRoutes = (writes: QualityWrites) =>
           ...(body.decided ? { decided: body.decided } : {}),
           ...(body.idea ? { idea: body.idea } : {}),
           ...(body.measured ? { measured: body.measured } : {}),
+          ...(body.look ? { look: body.look } : {}),
+          ...(body.live ? { live: body.live } : {}),
+          ...(body.tried ? { tried: body.tried } : {}),
+          ...(body.picture !== undefined ? { picture: body.picture } : {}),
         })
         if (!shipped.ok) {
           const out = failed(shipped.error)
@@ -130,7 +137,8 @@ export const qualityRoutes = (writes: QualityWrites) =>
               ? status(409, out.body)
               : status(503, out.body)
         }
-        const { result, detail, issue, evidence, acceptanceKept, decidedKept, notice } = shipped.value
+        const { result, detail, issue, evidence, acceptanceKept, decidedKept, notice, shownKept, pictureLeftOut } =
+          shipped.value
         if (result === 'refused') return status(409, REFUSED(detail))
         return status(
           200,
@@ -141,6 +149,8 @@ export const qualityRoutes = (writes: QualityWrites) =>
             ...(acceptanceKept ? { acceptanceKept } : {}),
             ...(decidedKept ? { decidedKept } : {}),
             ...(notice ? { notice } : {}),
+            ...(shownKept ? { shownKept } : {}),
+            ...(pictureLeftOut ? { pictureLeftOut } : {}),
           }),
         )
       },

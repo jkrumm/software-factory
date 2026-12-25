@@ -72,6 +72,10 @@ export interface QualityStore {
   recordShip(ship: ShipRecord, evidence: readonly StoredEvidence[]): Promise<void>
   /** fills what an accepted ship states of the acceptance, only while it states nothing: a stated line is never replaced */
   stateAcceptance(eventKey: Key, acceptance: AcceptanceEvidence): Promise<void>
+  /** the name of the picture of the Issue's newest shipped event that carries one; null when none does */
+  shippedPicture(issueId: IssueId): Promise<string | null>
+  /** the picture names the shipped events since `since` carry: what the clean-up keeps */
+  picturesNamedSince(since: Date): Promise<string[]>
   /** the newest accepted ship of the attempt: what its watch checks the deployed version against */
   lastShip(issueId: IssueId, attempt: number): Promise<{ at: Date; commits: CommitsEvidence | null } | null>
   /** the attempt's ships the gate or the machine refused: a light lead is moved up after two */

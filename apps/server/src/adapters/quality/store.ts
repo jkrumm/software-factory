@@ -151,6 +151,21 @@ export function postgresQualityStore(tx: SQL): QualityStore {
       return z.object({ n: z.coerce.number().int() }).parse(row).n
     },
 
+    async shippedPicture(issueId) {
+      const [row] = await tx`
+        SELECT payload->>'picture' AS picture FROM factory.issue_events
+        WHERE issue_id = ${issueId} AND kind = 'shipped' AND result = 'applied' AND payload->>'picture' IS NOT NULL
+        ORDER BY at DESC, id DESC LIMIT 1`
+      return row ? z.object({ picture: z.string() }).parse(row).picture : null
+    },
+
+    async picturesNamedSince(since) {
+      const rows: unknown[] = await tx`
+        SELECT payload->>'picture' AS picture FROM factory.issue_events
+        WHERE kind = 'shipped' AND result = 'applied' AND at >= ${since} AND payload->>'picture' IS NOT NULL`
+      return rows.map((row) => z.object({ picture: z.string() }).parse(row).picture)
+    },
+
     async lastShip(issueId, attempt) {
       const [ship] = await tx`
         SELECT event_key, at FROM factory.quality_ships

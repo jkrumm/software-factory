@@ -16,6 +16,7 @@ if (process.argv[2] === 'hook') {
     err: (text) => process.stderr.write(text),
     stdin: () => Bun.stdin.text(),
     readFile: (path) => Bun.file(path).text(),
+    readBase64: async (path) => Buffer.from(await Bun.file(path).arrayBuffer()).toString('base64'),
     cwd: callerCwd,
   })
 }

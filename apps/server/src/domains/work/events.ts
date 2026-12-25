@@ -265,6 +265,12 @@ export const PAYLOADS = {
     idea: z.array(z.string().min(1).max(500)).max(20).optional(),
     /** the figures a measurement row's lead stated */
     measured: Measured.optional(),
+    /** the address to look at the change, where it runs, and whether the lead tried it in use or only tested it */
+    look: z.string().max(2000).optional(),
+    live: z.string().min(1).max(500).optional(),
+    tried: z.enum(['live', 'tested']).optional(),
+    /** the stored name of the lead's picture, `<sha256>.<type>` under the data directory's `ships/` */
+    picture: z.string().max(100).optional(),
   }),
   /** verify ended the watch green */
   watch_passed: z.object({ watch: z.number().int().min(1) }),

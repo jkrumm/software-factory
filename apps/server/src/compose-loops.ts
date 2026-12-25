@@ -2,6 +2,8 @@ import { join } from 'node:path'
 import type { SQL } from 'bun'
 import type { agwPort } from './adapters/agw/port.ts'
 import { fileBlobStore } from './adapters/blobs/filesystem.ts'
+import { filePictures } from './adapters/blobs/pictures.ts'
+import { sweepShipPictures } from './app/quality-read.ts'
 import { gitDeploys } from './adapters/git/deploys.ts'
 import type { rootedRepos } from './adapters/git/repos.ts'
 import { createFixCommitReader } from './adapters/hygiene/fix-commits.ts'
@@ -497,6 +499,10 @@ export function composeLoops(ctx: LoopContext) {
           selfPid: process.pid,
         }),
         memory: freshHostMemory(),
+        pictures: {
+          sweep: (now) => sweepShipPictures({ uow, pictures: filePictures(join(ctx.dataDir, 'ships')) }, now),
+          sweptAt: { current: null },
+        },
         // What each attempt's worktree takes on disk, measured by this loop; the times it was last measured live here between passes.
         sizer: { reader: duSizer(), measuredAt: new Map<string, number>() },
         self: { pid: process.pid, dirs: [process.cwd()] },

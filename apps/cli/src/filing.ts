@@ -421,6 +421,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     fix: shipFixOf,
     hint: shipHintOf,
     ownFlagStates: { acceptance: (text) => statedAcceptance(text) !== null },
+    fileFields: ['picture'],
     flags: [
       {
         name: 'met',

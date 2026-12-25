@@ -1,5 +1,9 @@
 import { CloseBody, ShipBody, UNMEASURED_NOTICE } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { mkdtemp, readdir, rm, utimes } from 'node:fs/promises'
+import { join } from 'node:path'
+import { filePictures } from '../../src/adapters/blobs/pictures.ts'
+import { createApp } from '../../src/api/app.ts'
 import { until } from 'basalt-server/test'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -10,7 +14,7 @@ import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import { closeIssue } from '../../src/app/leads-verbs.ts'
 import { runOutbox } from '../../src/app/outbox.ts'
-import { showQuality } from '../../src/app/quality-read.ts'
+import { shipPicture, showQuality, sweepShipPictures } from '../../src/app/quality-read.ts'
 import { reopenIssue } from '../../src/app/quality-reopen.ts'
 import { type QualityUnit, type ShipDeps, shipIssue } from '../../src/app/quality-ship.ts'
 import { checkWatches, startWatchPort, type WatchDeps } from '../../src/app/quality-watch.ts'
@@ -152,7 +156,16 @@ const repos: ShipDeps['repos'] = {
       ? err(portError('refused', 'repo outside is not inside the allowed roots'))
       : ok(repo.startsWith('/') ? repo : `/repo/${repo}`),
 }
+let picturesDir: string
+beforeAll(async () => {
+  picturesDir = await mkdtemp('/tmp/factory-ship-pictures-')
+})
+afterAll(async () => {
+  await rm(picturesDir, { recursive: true, force: true })
+})
+
 const deps = (): ShipDeps => ({
+  pictures: filePictures(picturesDir),
   repos,
   intoWork: async ({ repo }) => repo === 'theirs',
   alertsDown: async () => alertsDownNow,
@@ -2018,5 +2031,98 @@ describe('reopen', () => {
       result: 'refused',
       event: { detail: expect.stringContaining('it is not closed: nothing to reopen') },
     })
+  })
+})
+
+describe('the picture a ship carries', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 0, 255])
+  const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64')
+
+  const shipShown = (issueId: IssueId, call: string, shown: Partial<Parameters<typeof shipIssue>[1]>) =>
+    shipIssue(deps(), { issueId, attempt: 1, call, commits: [SHA], acceptance: { statements: [] }, ...shown })
+
+  const get = async (issueId: IssueId, token: string, open: { name: string; repo: string }[]) => {
+    const app = createApp({
+      tokens: { owner: 'owner-token-0123456789', read: 'read-token-01234567890' },
+      health: { read: () => Promise.reject(new Error('unused')) },
+      quality: {
+        ship: () => Promise.reject(new Error('unused')),
+        reopen: () => Promise.reject(new Error('unused')),
+        show: () => Promise.reject(new Error('unused')),
+        picture: (id) => shipPicture({ uow, pictures: filePictures(picturesDir) }, id),
+      },
+      openProjects: async () => open,
+      log: () => {},
+    })
+    return app.handle(
+      new Request(`http://localhost/v1/issues/${issueId}/picture`, { headers: { authorization: `Bearer ${token}` } }),
+    )
+  }
+
+  test('is stored with the address, where it runs and how it was tried, and served byte for byte', async () => {
+    const issueId = await working()
+    const shown = { look: 'https://example.com/page', live: 'the console', tried: 'live' as const }
+    const answer = value(await shipShown(issueId, 'call-1', { ...shown, picture: b64(png) }))
+    expect(answer.pictureLeftOut).toBeUndefined()
+    const [stored] = await shippedPayloads(issueId)
+    expect(stored.payload).toEqual({ attempt: 1, ...shown, picture: expect.stringMatching(/^[0-9a-f]{64}\.png$/) })
+    const served = await get(issueId, 'owner-token-0123456789', [])
+    expect(served.status).toBe(200)
+    expect(served.headers.get('content-type')).toBe('image/png')
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(png)
+  })
+
+  test('is 404 to the read token for the Issue of a work repo, and served to it for an open one', async () => {
+    const issueId = await working()
+    value(await shipShown(issueId, 'call-1', { picture: b64(png) }))
+    expect((await get(issueId, 'read-token-01234567890', [])).status).toBe(404)
+    expect((await get(issueId, 'read-token-01234567890', [{ name: 'example', repo: '/repo/example' }])).status).toBe(
+      200,
+    )
+  })
+
+  test('a 3 MB file and a text file named .png are left out with why, and the ship goes through', async () => {
+    const big = new Uint8Array(3 * 1024 * 1024)
+    big.set(png)
+    for (const [bytes, why] of [
+      [big, '2 MB'],
+      [new TextEncoder().encode('not a picture'), 'no png, jpeg or webp'],
+    ] as const) {
+      const issueId = await working()
+      const answer = value(await shipShown(issueId, `call-${issueId}`, { picture: b64(bytes) }))
+      expect(answer.result).toBe('applied')
+      expect(answer.pictureLeftOut).toContain(why)
+      expect(await shippedPayloads(issueId)).toEqual([{ payload: { attempt: 1 } }])
+      expect((await get(issueId, 'owner-token-0123456789', [])).status).toBe(404)
+    }
+  })
+
+  test('a repeat of the call keeps the first', async () => {
+    const issueId = await working()
+    value(await shipShown(issueId, 'call-1', { picture: b64(png), tried: 'tested' }))
+    const first = await shippedPayloads(issueId)
+    const same = value(await shipShown(issueId, 'call-1', { picture: b64(png), tried: 'tested' }))
+    expect(same.shownKept).toBeUndefined()
+    const other = value(
+      await shipShown(issueId, 'call-1', { picture: b64(new Uint8Array([...png, 4])), tried: 'live' }),
+    )
+    expect(other).toMatchObject({ result: 'replayed', shownKept: true })
+    expect(await shippedPayloads(issueId)).toEqual(first)
+  })
+
+  test('the clean-up keeps a picture just written and one a recent ship names, and deletes an old unnamed one', async () => {
+    await rm(picturesDir, { recursive: true, force: true })
+    value(await shipShown(await working(), 'call-1', { picture: b64(png) }))
+    const [named] = await readdir(picturesDir)
+    const store = filePictures(picturesDir)
+    value(await store.put({ name: 'fresh.png', bytes: png }))
+    value(await store.put({ name: 'old.png', bytes: png }))
+    // the events carry the fixed clock's time, so the files' times and both sweeps count from it
+    const after = (days: number) => new Date(clock.now().getTime() + days * 86_400_000)
+    for (const name of [named as string, 'old.png']) await utimes(join(picturesDir, name), clock.now(), clock.now())
+    await utimes(join(picturesDir, 'fresh.png'), after(10), after(10))
+    expect(value(await sweepShipPictures({ uow, pictures: store }, after(10)))).toBe(1)
+    expect((await readdir(picturesDir)).toSorted()).toEqual([named as string, 'fresh.png'].toSorted())
+    expect(value(await sweepShipPictures({ uow, pictures: store }, after(100)))).toBe(2)
   })
 })

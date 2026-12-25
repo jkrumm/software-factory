@@ -17,6 +17,7 @@ import { type IssueApi, issueRoutes } from './issues.ts'
 import type { MarksVerbs } from '../app/marks-verbs.ts'
 import { markVerbRoutes } from './marks-verbs.ts'
 import { markCropRoutes } from './mark-crops.ts'
+import { shipPictureRoutes } from './ship-picture.ts'
 import { type LeadRoutes, leadRoutes } from './leads.ts'
 import { type LoopsApi, loopRoutes } from './loops.ts'
 import { type PlanningApi, planningRoutes } from './planning.ts'
@@ -232,6 +233,7 @@ export function createApp(deps: ApiDeps) {
     })
     .use(healthRoutes(deps.health))
     .use(qualityRoutes(deps.quality ?? unwiredQuality))
+    .use(shipPictureRoutes(deps.quality ?? unwiredQuality, deps.openProjects))
     .use(checkpointRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects))
     .use(leadRoutes(deps.leads))
     .use(issueRoutes(deps.issues))
