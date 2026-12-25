@@ -260,7 +260,7 @@ export function createApp(deps: ApiDeps) {
     .use(qualityRoutes(deps.quality ?? unwiredQuality))
     .use(shipPictureRoutes(deps.quality ?? unwiredQuality, deps.openProjects))
     .use(checkpointRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, deps.sessionFacts))
-    .use(leadRoutes(deps.leads))
+    .use(leadRoutes(deps.leads, deps.openProjects))
     .use(issueRoutes(deps.issues))
     .use(collectionRoutes(deps.issues))
     .use(readOpenForYouRoutes(deps.readModels))

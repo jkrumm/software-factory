@@ -14,6 +14,7 @@ import type {
   Windows,
   Worktrees,
   LeadBranches,
+  LiveFiles,
   QuiescePorts,
   LeadProgram,
 } from '../domains/leads/ports.ts'
@@ -60,6 +61,8 @@ export interface LeadDeps {
   claims: Claims
   windows: Windows
   transcripts: Transcripts
+  /** the live files of the leads' hooks; unset, the tick removes none */
+  live?: LiveFiles
   /** a note that waited this long for the lead's turn to end is typed into its working turn */
   forceNoteAfterMs: number
   /** a terminal lost this soon after the lead started or last spoke is not yet called gone */

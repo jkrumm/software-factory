@@ -1,7 +1,10 @@
+import { chmod, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { defaultLiveDir } from '@software-factory/contract/spool'
 import * as z from 'zod'
 import { DEFAULT_PROGRAM, type LeadProgram } from '../../domains/leads/ports.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
+import { errorAttrs, reportLine } from '../../kernel/telemetry.ts'
 import { CannotExecute, EXIT_TIMEOUT, runProcess, withStderr } from '../process.ts'
 import { accountDialogKeys, apiErrorAbove, atPrompt, inputBoxText } from './claude-code-screen.ts'
 import { type ReadConfig, trustFolder, type TrustFile } from './claude-code-trust.ts'
@@ -48,15 +51,63 @@ const NAME_ONLY_SKILLS = [
   'upgrade-deps',
 ]
 
+/** The hook events that carry what a lead says and does (`domains/leads/live.ts` reads them). */
+const LIVE_EVENTS = [
+  'MessageDisplay',
+  'PostToolUse',
+  'PostToolUseFailure',
+  'PostCompact',
+  'SubagentStart',
+  'SubagentStop',
+] as const
+
+const shellQuoted = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
+
+/**
+ * A hook command that appends its input and a newline to the session's live file: shell built-ins, `cat` and `rm` only, no
+ * `factory` and no `bun`. It prints nothing and exits 0.
+ */
+const liveCommand = (dir: string, append: string): string =>
+  `[ -n "$FACTORY_SESSION" ] && { f=${shellQuoted(dir)}/"$FACTORY_SESSION".jsonl; ${append}; } 2>/dev/null; exit 0`
+
+/** Claude Code waits for `MessageDisplay` whatever `async` says, one call at a time: a plain append. */
+const APPEND = `printf '%s\\n' "$(cat)" >>"$f"`
+
+/**
+ * Parallel tool calls append at once, and an input of some kilobytes leaves a shell in several writes that run into each
+ * other's. So it is staged in a file of this process and appended by one `cat` of it, in one write up to `cat`'s block
+ * (measured on macOS: whole at 200 KB, some broken at 1 MB, as a screenshot's answer can be). The reader skips and counts
+ * such a line. Nobody waits for it.
+ */
+const STAGED_APPEND = 't="$f.$$"; { cat; echo; } >"$t" && cat "$t" >>"$f"; rm -f "$t"'
+
 /**
  * A lead's `--settings`: a layer over the user's own settings, for this session only. It talks to no one, so it carries
- * neither the owner's memory index nor the output style written for his chats.
+ * neither the owner's memory index nor the output style written for his chats. Its hooks add to the user's own.
  */
-const LEAD_SETTINGS = JSON.stringify({
-  autoMemoryEnabled: false,
-  outputStyle: 'default',
-  skillOverrides: Object.fromEntries(NAME_ONLY_SKILLS.map((skill) => [skill, 'name-only'])),
-})
+const leadSettings = (liveDir: string): string => {
+  const live = (append: string) => [
+    { hooks: [{ type: 'command', command: liveCommand(liveDir, append), async: true, timeout: 1 }] },
+  ]
+  return JSON.stringify({
+    autoMemoryEnabled: false,
+    outputStyle: 'default',
+    skillOverrides: Object.fromEntries(NAME_ONLY_SKILLS.map((skill) => [skill, 'name-only'])),
+    hooks: Object.fromEntries(
+      LIVE_EVENTS.map((event) => [event, live(event === 'MessageDisplay' ? APPEND : STAGED_APPEND)]),
+    ),
+  })
+}
+
+/** The live files' directory, the owner's alone. A lead starts without it: only what it says is then lost. */
+async function makeLiveDir(dir: string): Promise<void> {
+  try {
+    await mkdir(dir, { recursive: true, mode: 0o700 })
+    await chmod(dir, 0o700)
+  } catch (error) {
+    reportLine('warn', `the live files' directory ${dir} cannot be made`, 'leads.live_dir_failed', errorAttrs(error))
+  }
+}
 
 /** A team member's or a chat agent's own arguments: its charter, the tools it is refused, its settings. */
 const memberArgs = (member: {
@@ -90,6 +141,8 @@ async function trustFiles(accountsFile: string, home: string, account: string): 
 /** Claude Code as a lead's program: the first profile, and the one a terminal without a `factory.program` label ran. */
 export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
   const bin = options.bin ?? 'claude'
+  const liveDir = defaultLiveDir(options.home)
+  const settings = leadSettings(liveDir)
 
   /**
    * The program and its arguments; the prompt is last, and an empty one is left out. `--strict-mcp-config` with no
@@ -112,7 +165,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     '--effort',
     input.effort,
     '--strict-mcp-config',
-    ...(input.member ? memberArgs(input.member) : ['--settings', LEAD_SETTINGS]),
+    ...(input.member ? memberArgs(input.member) : ['--settings', settings]),
     ...(input.session ? ['--resume', input.session] : []),
     // `--disallowedTools` takes every word after it: the prompt is set off as an argument, never read as a tool's name
     ...(input.prompt ? (input.member ? ['--', input.prompt] : [input.prompt]) : []),
@@ -157,6 +210,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     },
 
     async prepare({ cwd, account, timeoutMs }) {
+      await makeLiveDir(liveDir)
       if (!options.pretrustBin) {
         let files: TrustFile[]
         try {

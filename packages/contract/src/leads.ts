@@ -173,6 +173,27 @@ export const LeadSession = z
   .meta({ id: 'LeadSession' })
 export type LeadSession = z.infer<typeof LeadSession>
 
+/** What a lead said and did last (`GET /v1/sessions/:id/live`), each list in the order it happened, the newest last. */
+export const LeadLive = z
+  .object({
+    session: z.string(),
+    issue: z.string(),
+    sentences: z.array(z.object({ messageId: z.string(), text: z.string() })),
+    acts: z.array(
+      z.object({
+        tool: z.string(),
+        /** one short line of the tool's input */
+        line: z.string(),
+        /** the helper that did it; null: the lead itself */
+        agentId: z.string().nullable(),
+        failed: z.boolean(),
+      }),
+    ),
+    /** lines of the file that could not be read */
+    skipped: z.number().int(),
+  })
+  .meta({ id: 'LeadLive' })
+
 /** What one pass of the lead tick did (the `leads` loop's summary). */
 export const TickAnswer = z
   .object({
