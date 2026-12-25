@@ -100,7 +100,7 @@ export const SAME_STOP_MS = 60_000
  * The blocks of a closing text: a line `[#n]` of an open message begins the answer to it, any other line `[#…]` is text.
  * What stands before the first block belongs to it, and a message named twice gets both parts. An empty block is none.
  */
-export function answerBlocks(text: string, open: readonly number[]): { n: number; text: string }[] {
+function answerBlocks(text: string, open: readonly number[]): { n: number; text: string }[] {
   const blocks = new Map<number, string[]>()
   let before: string[] = []
   let current: string[] | null = null
@@ -114,9 +114,7 @@ export function answerBlocks(text: string, open: readonly number[]): { n: number
     before = []
     blocks.set(n, current)
   }
-  return [...blocks]
-    .map(([n, lines]) => ({ n, text: lines.join('\n').trim() }))
-    .filter((block) => block.text !== '')
+  return [...blocks].map(([n, lines]) => ({ n, text: lines.join('\n').trim() })).filter((block) => block.text !== '')
 }
 
 /** What one stop of a chat's agent comes to. */

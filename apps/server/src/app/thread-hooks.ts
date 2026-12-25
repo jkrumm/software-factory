@@ -51,7 +51,8 @@ async function close(
   }
   if (closing.news !== null) {
     const id = `${OWN_IDS}closing:${thread}:${at.toISOString()}:${sourceSha}` as Key
-    stored = (await store.add({ ...said, id, plan: null, kind: 'news', to: null, text: closing.news })) !== null || stored
+    stored =
+      (await store.add({ ...said, id, plan: null, kind: 'news', to: null, text: closing.news })) !== null || stored
   }
   return { sendBack: closing.sendBack, stored }
 }
