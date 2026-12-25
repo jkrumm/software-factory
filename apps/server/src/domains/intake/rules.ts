@@ -229,6 +229,9 @@ export interface Topology {
   hosts: ReadonlySet<string>
 }
 
+/** The names a project writes for a machine the infra table calls by another name: `mini` is the Mac mini, `macmini`. */
+const HOST_ALIASES: ReadonlyMap<string, string> = new Map([['mini', 'macmini']])
+
 /**
  * The host a project's repo runs on: its `host:`, else the one host its deploy targets name, else the infra table's
  * list, which is only for a project that names none. A host the table does not know, and targets on two hosts, are none.
@@ -236,7 +239,8 @@ export interface Topology {
 function hostOfProject(topology: Topology, repo: string, project: HostNames): string | null {
   const named = project.host ? [project.host] : (project.targetHosts ?? [])
   if (named.length === 0) return topology.hostOfListed.get(repo) ?? null
-  const host = named.length === 1 ? named[0]?.toLowerCase() : undefined
+  const name = named.length === 1 ? named[0]?.toLowerCase() : undefined
+  const host = name ? (HOST_ALIASES.get(name) ?? name) : undefined
   return host && topology.hosts.has(host) ? host : null
 }
 

@@ -136,7 +136,7 @@ describe('correlation, origin and kind', () => {
   const topology = {
     hostOfRepo: new Map([['vps', 'vps']]),
     hostOfListed: new Map([['listed', 'vps']]),
-    hosts: new Set(['vps', 'homelab']),
+    hosts: new Set(['vps', 'homelab', 'macmini']),
   }
   const none = { host: null }
   const received = (over: Partial<Signal>, subject = 'm'): Received => ({
@@ -167,7 +167,16 @@ describe('correlation, origin and kind', () => {
     expect(of('argo', ['nowhere'])).toBeNull()
     expect(of('listed', [])).toBe('host:vps')
     expect(of('listed', ['vps', 'homelab'])).toBeNull()
-    expect(of('listed', ['mini'])).toBeNull()
+    expect(of('listed', ['mini'])).toBe('host:macmini')
+  })
+
+  test('mini names the Mac mini: alerts of two repos with host: mini join one incident; targets on two hosts join none', () => {
+    const of = (repo: string, project: { host?: string | null; targetHosts?: string[] }) =>
+      groupOf(topology, received({ source: 'kuma' }), repo, { host: null, targetHosts: [], ...project })
+    expect(of('argo', { host: 'mini' })).toBe('host:macmini')
+    expect(of('nexus', { host: 'mini' })).toBe('host:macmini')
+    expect(of('argo', { targetHosts: ['mini'] })).toBe('host:macmini')
+    expect(of('argo', { targetHosts: ['mini', 'vps'] })).toBeNull()
   })
 
   test('origin is a word a person uses; an alert is an incident, a failing check on the default branch too', () => {
