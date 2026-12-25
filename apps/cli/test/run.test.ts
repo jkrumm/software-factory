@@ -73,6 +73,30 @@ async function cli(argv: string[], env: Record<string, string> = {}, cwd?: strin
 const errorOf = (text: string) =>
   z.object({ error: z.object({ kind: z.string(), message: z.string() }) }).parse(JSON.parse(text)).error
 
+describe('a positional query parameter', () => {
+  test('artifact search sends every word left as q, beside its flags', async () => {
+    answer = { status: 200, body: { results: [] } }
+    const result = await cli(['artifact', 'search', 'queue', 'places', '"two words"', '--retired'])
+    expect(result.code).toBe(0)
+    const url = new URL(seen?.url ?? '')
+    expect(url.pathname).toBe('/v1/artifacts/search')
+    expect(Object.fromEntries(url.searchParams)).toEqual({ q: 'queue places "two words"', retired: 'true' })
+  })
+
+  test('a word that starts with one dash is the one to leave out, not a short flag', async () => {
+    answer = { status: 200, body: { results: [] } }
+    const result = await cli(['artifact', 'search', 'merge', '-else', '--limit', '5'])
+    expect(result.code).toBe(0)
+    expect(Object.fromEntries(new URL(seen?.url ?? '').searchParams)).toEqual({ q: 'merge -else', limit: '5' })
+  })
+
+  test('with no word it is a usage error and nothing is sent', async () => {
+    seen = undefined
+    expect((await cli(['artifact', 'search'])).code).toBe(2)
+    expect(seen).toBeUndefined()
+  })
+})
+
 describe('hand-written verbs', () => {
   test('version prints {"version"} in json and the bare version in plain', async () => {
     expect(await cli(['version'])).toEqual({ code: 0, out: '{"version":"0.0.0"}\n', err: '' })

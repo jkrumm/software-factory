@@ -65,6 +65,51 @@ export interface DecisionFilter {
   limit: number
 }
 
+/** A document whose newest revision or title has no stored text yet. */
+export interface ArtifactTextDue {
+  artifactId: ArtifactId
+  title: string
+  format: Format
+  revision: number
+  blob: string
+}
+
+export interface ArtifactText {
+  artifactId: ArtifactId
+  revision: number
+  title: string
+  body: string
+  /** why the text could not be read or indexed; null when it was */
+  failed: string | null
+}
+
+/** The owner's comment that a search hit, with the answer to it. */
+export interface CommentHit {
+  id: string
+  revision: number
+  quote: string
+  path: string | null
+  author: 'owner' | 'lead'
+  comment: string
+  disposition: Disposition | null
+  answer: string | null
+}
+
+export interface SearchRow {
+  id: ArtifactId
+  title: string
+  kind: ArtifactKind
+  issueId: IssueId | null
+  repo: string | null
+  createdAt: Date
+  retired: boolean
+  /** the newest text; empty when none is stored */
+  body: string
+  /** whether the document's title or text matched, not only a comment */
+  textHit: boolean
+  comment: CommentHit | null
+}
+
 export interface ArtifactRecord {
   id: ArtifactId
   key: Key
@@ -307,6 +352,15 @@ export interface CheckpointStore {
   /** the Issues each artifact is linked to, oldest link first (an artifact with none has an empty list) */
   artifactLinks(ids: readonly ArtifactId[]): Promise<Map<ArtifactId, IssueId[]>>
   insertRevision(revision: RevisionRecord & { key: Key }): Promise<boolean>
+  /** documents whose stored text is missing or older than their newest revision or title, newest first */
+  artifactTextsDue(limit: number): Promise<ArtifactTextDue[]>
+  /** stores the text, replacing the one before; Postgres throws on a text it cannot index */
+  saveArtifactText(text: ArtifactText): Promise<void>
+  /**
+   * Documents and comments that match `query` (websearch syntax): title hits first, then by rank, a document the owner
+   * opened counting double.
+   */
+  searchArtifacts(input: { query: string; retired: boolean; limit: number }): Promise<SearchRow[]>
   /** a plan already kept under the same `how` stays as it was */
   addArtifactPlans(artifact: ArtifactId, plans: readonly ArtifactPlanRecord[], at: Date): Promise<void>
   /** the documents the plan rules have to read: never read, or changed (or a plan changed) since; never read ones first */

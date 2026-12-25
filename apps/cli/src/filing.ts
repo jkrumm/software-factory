@@ -15,6 +15,7 @@ import { commandLine, shellWord } from './fix.ts'
 import type { FixContext, OperationExtension } from './operation.ts'
 import {
   artifactListPlain,
+  artifactSearchPlain,
   openForYouPlain,
   chainPlain,
   issueListPlain,
@@ -470,6 +471,11 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.open-for-you': {
     help: '--format plain prints one line per item (state, kind, id, project, words), in the order of the list.',
     plain: openForYouPlain,
+  },
+  'artifact.search': {
+    words: true,
+    help: 'Words, "quoted phrases" and -excluded ones, matched whole (no stemming: the texts are English and German) in titles, the newest revision and comments; --retired also searches retired ones. --format plain prints two lines a hit, three with a comment.',
+    plain: artifactSearchPlain,
   },
   'artifact.list': {
     help: 'Narrow it with --kind concept|spec|decision|report, --issue <id> and --plan <project>/<plan> (the documents of a plan); --format plain prints one line per artifact (id, issue, kind, date, title).',

@@ -250,6 +250,12 @@ that name it, the plan its session landed within 24 hours before, the plan's nam
 repo. The rules run at the filing and in the checkpoints pass (`app/document-plans.ts`). `plan show <project>/<plan>`, the
 plan's panel and `artifact list --plan` list them; a work repo's document is on no list the read token or the roadmap reads.
 
+`artifact search` (`app/artifact-search.ts`, `adapters/postgres/artifact-text-store.ts`) finds documents and comments by
+their text, Postgres full text with the `simple` configuration (English and German): title hits first, then rank, an opened
+document counting double; never the read token. `factory.artifact_texts` holds the newest revision's text, cut at 200,000
+characters, filled by the checkpoints pass (50 a pass, newest first) and never by the write of a revision; a text that
+cannot be read or indexed is stored empty with the reason in `failed`.
+
 ## Loops and agw
 
 A loop is a named tick (`app/loops/runner.ts`: `LoopSpec`, `passLoop`) with a trigger (an interval, or a kick when something
