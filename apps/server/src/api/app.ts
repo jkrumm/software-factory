@@ -155,6 +155,8 @@ export function createApp(deps: ApiDeps) {
   /** how a view reaches the reads it binds to, filled once the routes exist (below) */
   const views: ViewTransport = { paths: new Map() }
   const line = readLine()
+  // two reads in one plugin: the chain below is as long as Elysia's types can follow
+  const dayReads = new Elysia().use(doneRoutes(deps.done)).use(productsRoutes(deps.products))
   const app = new Elysia()
     .use(
       deps.docs
@@ -268,8 +270,7 @@ export function createApp(deps: ApiDeps) {
     .use(readModelRoutes(deps.readModels, undefined, line))
     .use(roadmapRoutes(deps.roadmap))
     .use(teamRoutes(deps.team))
-    .use(doneRoutes(deps.done))
-    .use(productsRoutes(deps.products))
+    .use(dayReads)
     .use(markVerbRoutes(deps.marks))
     .use(markCropRoutes(deps.marks))
     .use(threadRoutes(deps.threads))
