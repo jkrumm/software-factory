@@ -40,6 +40,9 @@ import {
   MachineUseModel,
   MachineUseQuery,
   PulseModel,
+  WEEK_SPEND_DEFAULT_WEEKS,
+  WeekSpendModel,
+  WeekSpendQuery,
   PlanGraphModel,
   PlanGraphQuery,
   ReadyModel,
@@ -127,6 +130,7 @@ import { redactCapacityLoop, redactThroughput } from '../read/throughput-redact.
 import type { TimedSetting } from '../kernel/until.ts'
 import { loadOpenProjects } from '../read/work.ts'
 import { readShipSplit } from '../read/ship-split.ts'
+import { type LedgerReset, readWeekSpend } from '../read/week-spend.ts'
 import { readAgents } from '../read/agents.ts'
 import { readJudgments } from '../read/judgments.ts'
 import { loopReads } from '../read/loops.ts'
@@ -159,6 +163,8 @@ export interface ReadModelDeps {
   seatTable?: SeatTable
   /** the accounts' reset ledger for the figure `quota_at_reset` beside `queue_wait_p90` (`packages/accounts`); absent, that figure is left out */
   quotaAtReset?: QuotaAtResetReader
+  /** the accounts' weekly resets, for `read week-spend`; absent, its past weeks have no used or unused figure */
+  resetLedger?: () => readonly LedgerReset[]
   /** when the open seat takes work and whether the Claude accounts are short now (`claudeShort`, null: unread); absent, the seats read says `always` */
   openState?: () => Promise<SeatsModel['open']>
   /** the host's load and memory with the admission ceilings; null when the capacity use case cannot read them */
@@ -1347,6 +1353,29 @@ export const readModelRoutes = (
           operationId: 'read.ship-split',
           summary:
             "what shipped over the last days (1 to 31, default 7), per project and per UTC day: planned (an Issue a plan row filed or adopted) and upkeep by class (filed by the owner, alerts, outside, each finder loop, leads' follow-ups, other); a shipped Issue is closed done or healed and counts once; per calendar week also by who can see the change (others, him, library, agents, nobody, not said) and how many of those words the factory set itself. Work repos are never on it",
+        },
+      },
+    )
+    .get(
+      '/week-spend',
+      async ({ query, request }) => {
+        if (!deps) return unavailable
+        const weeks = query.weeks === undefined ? WEEK_SPEND_DEFAULT_WEEKS : Number(query.weeks)
+        // a work repo's name is the owner's, his orchestrator's and the Console's, not even his Hermes' here
+        const who = caller(request)
+        const redact = who !== 'owner' && who !== 'orchestrator' && who !== 'console'
+        const resets = deps.resetLedger?.() ?? []
+        const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+        const input = { now: now(), weeks, redact, resets, productsFile }
+        return Response.json(WeekSpendModel.parse(await readWeekSpend(deps.sql, input)))
+      },
+      {
+        query: WeekSpendQuery,
+        response: { 200: WeekSpendModel, ...errorResponses(400, 422, 503) },
+        detail: {
+          operationId: 'read.week-spend',
+          summary:
+            'where the subscription week went: for the running week and the full ones before it (1 to 8, default 1), in percent of the week\'s Max windows, by product, by what it was (built, upkeep, reviews, his own sittings, helpers, not known), by model family, what expired unused, and per seat the median percent a finished change took. What cannot be joined is "not known", never spread over the others; unused comes from the account readings at each reset. A work repo is work-repo for every caller but the owner, the orchestrator and the Console; the usage database away is said in `unavailable`, with no weeks',
         },
       },
     )

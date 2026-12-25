@@ -52,6 +52,7 @@ import type {
   SeatTierShare,
   ShipAnswer,
   ShipSplitModel,
+  WeekSpendModel,
   StaleWaitsModel,
   TeamFigure,
   TeamModel,
@@ -717,6 +718,42 @@ export function roadmapPlain(data: unknown): string {
       : []),
   ])
   return [...lines, ...toPlan.map((entry) => ['to plan', entry.product, entry.why, entry.start].join('\t'))].join('\n')
+}
+
+const percentText = (value: number): string => `${value.toFixed(1)}%`
+
+/**
+ * `read week-spend --format plain`: a line per week, then one per account window and one per share,
+ * `<group>\t<key>\t<percent>`; the seats as `per change\t<seat>\t<median percent>\t<n> changes`.
+ */
+export function weekSpendPlain(data: unknown): string {
+  const model = data as WeekSpendModel
+  if (model.unavailable !== null) return `no figures: ${model.unavailable}`
+  return model.weeks
+    .flatMap((week) => [
+      [
+        week.running ? 'running week' : `full week ${week.back} back`,
+        week.unusedPercent === null ? 'unused not known' : `expired unused ${percentText(week.unusedPercent)}`,
+        ...(week.running ? [`not used yet ${percentText(week.leftPercent)}`] : []),
+      ].join('\t'),
+      ...week.accounts.map((a) =>
+        [
+          'account',
+          a.account,
+          `${a.from.slice(0, 16)}Z to ${a.to.slice(0, 16)}Z`,
+          a.usedPercent === null ? 'used not known' : `used ${a.usedPercent}%`,
+          ...(a.scaled === null ? [] : [`parts scaled by ${a.scaled.toFixed(2)}`]),
+        ].join('\t'),
+      ),
+      ...week.byProduct.map((s) => ['product', s.key, percentText(s.percent)].join('\t')),
+      ...week.byKind.map((s) => ['kind', s.key, percentText(s.percent)].join('\t')),
+      ...week.byModel.map((s) => ['model', s.key, percentText(s.percent)].join('\t')),
+      ...week.seats.map((s) =>
+        // one change is a sliver of the week: two significant digits, never a rounded 0.0
+        ['per change', s.seat, `${Number(s.medianPercent.toPrecision(2))}%`, `${s.changes} changes`].join('\t'),
+      ),
+    ])
+    .join('\n')
 }
 
 /**

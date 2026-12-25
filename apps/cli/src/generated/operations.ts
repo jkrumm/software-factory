@@ -222,6 +222,7 @@ import {
   UnlinkAnswer,
   UnlinkBody,
   VerdictBody,
+  WeekSpendModel,
   WithdrawBody,
   YoursModel,
 } from '@software-factory/contract'
@@ -4931,6 +4932,30 @@ export const OPERATIONS: readonly Operation[] = [
     callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
     responses: {
       200: ThroughputModel,
+      400: ErrorBody,
+      401: ErrorBody,
+      403: ErrorBody,
+      422: ErrorBody,
+      500: ErrorBody,
+      503: ErrorBody,
+    },
+  },
+  {
+    operationId: 'read.week-spend',
+    command: ['read', 'week-spend'],
+    method: 'GET',
+    path: '/v1/week-spend',
+    summary:
+      'where the subscription week went: for the running week and the full ones before it (1 to 8, default 1), in percent of the week\'s Max windows, by product, by what it was (built, upkeep, reviews, his own sittings, helpers, not known), by model family, what expired unused, and per seat the median percent a finished change took. What cannot be joined is "not known", never spread over the others; unused comes from the account readings at each reset. A work repo is work-repo for every caller but the owner, the orchestrator and the Console; the usage database away is said in `unavailable`, with no weeks',
+    pathParams: [],
+    queryParams: ['weeks'],
+    body: false,
+    queryFlags: [],
+    bodyFields: [],
+    args: [],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
+    responses: {
+      200: WeekSpendModel,
       400: ErrorBody,
       401: ErrorBody,
       403: ErrorBody,
