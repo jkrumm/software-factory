@@ -4,6 +4,8 @@ prio: 35
 paths:
   - apps/server/src/domains/quality/watch.ts
   - apps/server/test/quality/watch.test.ts
+issue: 11277
+outcome: done
 facts:
   why: |-
     15525f70d (row sw-sf-read-truth) drops make's closing lines before it compares a red run with the one before. That pattern also matches "make: *** No rule to make target" and the name of another failing target. When the run repeats one line of the old red (a drift list, the same curl error), all that is left is known, and a new failure passes as inherited: the watch goes green for it.

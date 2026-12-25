@@ -315,25 +315,23 @@ const failureSignature = (detail: string): string =>
 /** A line make prints when a recipe fails: it says where the failure stopped, never what failed. */
 const RECIPE_WRAPPER = /^make(?:\[\d+\])?: \*\*\*/
 
-/** The set of failing lines of a check's detail, make's own aside, each by `failureSignature`. */
-const failingSet = (detail: string): Set<string> =>
-  new Set(
-    failingLines(detail)
-      .filter((line) => !RECIPE_WRAPPER.test(line))
-      .map(failureSignature),
-  )
+/** The set of failing lines of a check's detail, make's closing lines included, each by `failureSignature`. */
+const failingSet = (detail: string): Set<string> => new Set(failingLines(detail).map(failureSignature))
+
+/** Whether a detail prints a failing line of its own: one that is not make's closing line. */
+const hasOwnLine = (detail: string): boolean => failingLines(detail).some((line) => !RECIPE_WRAPPER.test(line))
 
 /**
- * Whether `now` is a failure that was already there in `before`, the details of the earlier runs that were red: the
- * failing lines of this run are all among the failing lines of those runs together. A target that lists its drift prints
- * fewer items as they are fixed, and numbers (counts, versions, pids) change; that is the same red, while a line none of
- * them had is a new failure, an added drift item included. A run that printed no line but make's own is compared whole, to each.
+ * Whether `now` is a failure that was already there in `before`, the details of the earlier runs that were red. A run with a
+ * line of its own is the same red when all its failing lines, make's closing lines included, are among the failing lines of
+ * those runs together. A target that lists its drift prints fewer items as they are fixed, and numbers (counts, versions,
+ * pids) change; that is the same red, while a line none of them had is a new failure, an added drift item and a new make
+ * line included. A run that prints only make's own closing lines is compared whole, to each.
  */
 function failedBefore(now: string, before: readonly string[]): boolean {
-  const mine = failingSet(now)
-  if (mine.size === 0) return before.some((detail) => failureSignature(now) === failureSignature(detail))
+  if (!hasOwnLine(now)) return before.some((detail) => failureSignature(now) === failureSignature(detail))
   const earlier = new Set(before.flatMap((detail) => [...failingSet(detail)]))
-  return [...mine].every((line) => earlier.has(line))
+  return [...failingSet(now)].every((line) => earlier.has(line))
 }
 
 /**
