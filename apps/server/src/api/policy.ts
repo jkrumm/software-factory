@@ -167,6 +167,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/artifacts', SHARED),
   // the read token gets no spans: a wait's reason may hold a work repo's words
   rule('GET', '/v1/issues/:id/spans', SHARED),
+  // the now read: the Console, the owner's agents and the leads; the read token has the pulse
+  rule('GET', '/v1/now', SHARED),
   rule('GET', '/v1/artifact-collections', SHARED),
   rule('GET', '/v1/artifact-collections/:id', SHARED),
   // by id only, and the handler answers the read token with an artifact outside the work repos (a Decision aside), 404 for any other

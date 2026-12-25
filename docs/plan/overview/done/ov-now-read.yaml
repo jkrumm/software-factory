@@ -1,6 +1,8 @@
 title: "One read serves the Factory card, the Overview and its rooms"
 prio: 66
 seat: { tier: opus, effort: medium, why: "Seat: opus because every screen of this plan is built on the shape and the definitions of this one read." }
+issue: 11500
+outcome: done
 facts:
   why: |-
     "missing Pulse stuff to see how much queued how much working how much achieved and shipped etc." The figures exist in eight reads that count differently: "at work" at one moment was 17, 19 and 22. Screens that add up for themselves contradict each other, and then he believes none.

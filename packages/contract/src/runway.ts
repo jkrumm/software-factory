@@ -68,6 +68,10 @@ export function runwayRangeOf(paces: readonly Pick<RunwayPace, 'days'>[]): Runwa
   return { low: Math.min(...known), high: known.length < paces.length ? null : Math.max(...known) }
 }
 
+/** The whole hours of a range at its slower pace: its low end where it has no high one. */
+export const runwayHoursOf = (range: RunwayRange | null): number | null =>
+  range === null ? null : Math.round((range.high ?? range.low) * 24)
+
 /** One end of a range: hours under a day, else days with one decimal, whole from ten. */
 function end(days: number): { value: string; unit: string } {
   if (days < 1) {

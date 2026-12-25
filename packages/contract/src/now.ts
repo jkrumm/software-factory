@@ -1,0 +1,153 @@
+import * as z from 'zod'
+import type { StoredQueueKind } from './capacity.ts'
+import { FLOW_TREND_WINDOWS } from './read-models.ts'
+
+/**
+ * The factory now (`GET /v1/now`, `factory read now`): the one read of the Factory card, the Overview and its rooms. Every
+ * word has its one definition here, with the sentence a screen shows; no screen counts for itself. The products and
+ * `other` add up to the headline in every count and every bucket (`lasts` is a time and has no sum).
+ */
+export const NOW_WORDS = {
+  atWork: { word: 'at work', sentence: 'Agents that build, check, review or land right now.' },
+  proving: { word: 'proving', sentence: 'Shipped, and watched until the change has proved itself.' },
+  queued: { word: 'queued', sentence: 'Changes no agent has yet.' },
+  canStart: {
+    word: 'can start',
+    sentence: 'Only the machine, an account or the pace of starts keeps it from an agent.',
+  },
+  cannotYet: {
+    word: 'cannot yet',
+    sentence: 'Something else comes first: a place, another change, a date, a gate, a later plan or a pause.',
+  },
+  shipped: { word: 'shipped', sentence: 'Changes that closed as done or healed in this window.' },
+  lasts: { word: 'lasts', sentence: 'How long the filed work keeps the agents busy at the recent pace.' },
+} as const satisfies Record<string, { word: string; sentence: string }>
+
+/** Whether a queue reason leaves an Issue in `canStart`: only the host, an account or the pace of starts keeps it. A new kind fails `tsc` until it has its line. */
+export const NOW_CAN_START: Record<StoredQueueKind, boolean> = {
+  boot: true,
+  load: true,
+  memory: true,
+  disk: true,
+  tests: true,
+  window: true,
+  cap: true,
+  aim: true,
+  chain: false,
+  line: false,
+  finalizing: false,
+  spec: false,
+  date: false,
+  gate: false,
+  plan_paused: false,
+  plan_shelved: false,
+  plan_later: false,
+  unknown_project: false,
+  drain: false,
+  doctor: false,
+  lane: false,
+  claim: false,
+}
+
+export const NOW_WINDOWS = FLOW_TREND_WINDOWS
+export type NowWindow = (typeof NOW_WINDOWS)[number]
+/** the bucket of each window; the buckets lie on UTC multiples of it */
+export const NOW_BUCKETS = { '24h': 'hour', '7d': '3h', '30d': 'day' } as const satisfies Record<NowWindow, string>
+
+export const NowQuery = z.object({ window: z.enum(NOW_WINDOWS).optional() })
+export type NowQuery = z.infer<typeof NowQuery>
+
+const at = z.iso.datetime()
+const count = z.number().int().min(0)
+
+/** The readings the answer is made of; each fails alone. */
+export const NOW_PARTS = ['work', 'queue', 'clock', 'lasts'] as const
+export type NowPartName = (typeof NOW_PARTS)[number]
+
+export const NowPart = z.strictObject({
+  /** `old`: the newest try failed and these are the figures of the last one that worked; `failed`: there is none, its figures are null */
+  state: z.enum(['ok', 'old', 'failed']),
+  /** when the figures were read; null: never */
+  readAt: at.nullable(),
+})
+export type NowPart = z.infer<typeof NowPart>
+
+/** What holds the factory back this minute. A limit names no work repo: `project` is null and `words` say none. */
+export const NowLimit = z.strictObject({
+  kind: z.string().min(1),
+  /** the kind in words short enough for a headline */
+  words: z.string().min(1),
+  project: z.string().nullable(),
+  since: at,
+  proof: z.array(z.strictObject({ words: z.string(), value: z.number(), unit: z.string().nullable() })),
+  /** what would hold it back next */
+  second: z.strictObject({ kind: z.string().min(1), words: z.string().min(1) }).nullable(),
+  readAt: at,
+})
+export type NowLimit = z.infer<typeof NowLimit>
+
+/** A queue reason with its name (`limitName`) and the Issues it holds. */
+export const NowReason = z.strictObject({ kind: z.string(), words: z.string(), count })
+export type NowReason = z.infer<typeof NowReason>
+
+/** Parts: `work` for atWork, proving and queued; `queue` for the split; `clock` for shipped. */
+const figures = {
+  atWork: count.nullable(),
+  proving: count.nullable(),
+  queued: count.nullable(),
+  canStart: count.nullable(),
+  cannotYet: count.nullable(),
+  /** closed done or healed in the window */
+  shipped: count.nullable(),
+  shipped24h: count.nullable(),
+}
+
+const row = {
+  ...figures,
+  /** shipped per bucket, in the order of `buckets` */
+  shippedPerBucket: z.array(count),
+}
+
+export const NowModel = z
+  .strictObject({
+    at,
+    window: z.enum(NOW_WINDOWS),
+    bucket: z.enum(['hour', '3h', 'day']),
+    parts: z.strictObject({ work: NowPart, queue: NowPart, clock: NowPart, lasts: NowPart }),
+    /** null: not named */
+    limit: NowLimit.nullable(),
+    counts: z.strictObject({
+      ...figures,
+      /** the runway's whole hours, work repos left out; null: not read, or no pace to say it by */
+      lastsHours: count.nullable(),
+    }),
+    /** `cannotYet` by its first reason, the largest first: they add up to it */
+    cannotYetReasons: z.array(NowReason),
+    /** the window to the time the clock was read, oldest first; empty: never read */
+    buckets: z.array(
+      z.strictObject({
+        from: at,
+        to: at,
+        /** its hours are not over: it ends at the reading and will grow */
+        running: z.boolean(),
+        shipped: count,
+        /** the means over `from` to `to` */
+        atWork: z.number().min(0),
+        queued: z.number().min(0),
+      }),
+    ),
+    /** by name; every product with a project that is no work repo */
+    products: z.array(
+      z.strictObject({
+        product: z.string(),
+        ...row,
+        lastsHours: count.nullable(),
+        /** the reason more than half of its queued Issues share, where it is not the host, an account or the pace */
+        own: NowReason.nullable(),
+      }),
+    ),
+    /** the work repos in one sum, and the open Issues of no known project; null with none */
+    other: z.strictObject(row).nullable(),
+  })
+  .meta({ id: 'NowModel' })
+export type NowModel = z.infer<typeof NowModel>

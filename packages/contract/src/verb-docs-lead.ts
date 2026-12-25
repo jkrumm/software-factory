@@ -525,6 +525,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read needs --format plain',
     index: ['read', 'hermes'],
   },
+  'read now': {
+    task: 'read',
+    line: 'at work, queued, shipped and how long it lasts, per product',
+    example: 'factory read now --window 7d --format plain',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'read overview': {
     task: 'read',
     line: 'counts, health and open Issues',
