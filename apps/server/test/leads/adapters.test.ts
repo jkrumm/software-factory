@@ -22,7 +22,7 @@ import {
 } from '@software-factory/contract/spool'
 import { allowOnly, rootedRepos } from '../../src/adapters/git/repos.ts'
 import { gitWorktrees, installCommandOf } from '../../src/adapters/git/worktrees.ts'
-import { runProcess, withStderr } from '../../src/adapters/process.ts'
+import { EXIT_TIMEOUT, runProcess, withStderr } from '../../src/adapters/process.ts'
 import { terminalName, tabId } from '../../src/adapters/hc/terminals.ts'
 import { SpoolReplayer } from '../../src/adapters/leads/spool.ts'
 import { loadLeadSettings } from '../../src/adapters/leads/settings.ts'
@@ -933,6 +933,47 @@ describe('git worktrees', () => {
     const prefix = 'git fetch origin failed (exit 128): '
     expect(result.error.detail).toStartWith(`${prefix}fatal: token=[redacted] no such host.`)
     expect(result.error.detail).toHaveLength(prefix.length + 300)
+  })
+
+  test('remove keeps a branch whose probe times out', async () => {
+    const work = await repo()
+    const tree = await value(trees.create({ repo: work, branch: 'factory/41-1' }))
+    writeFileSync(join(tree.path, 'c.txt'), 'c\n')
+    await git(tree.path, 'add', '.')
+    await git(tree.path, 'commit', '-q', '-m', 'unmerged')
+    await git(work, 'worktree', 'remove', tree.path)
+    const cut = gitWorktrees({
+      run: (cmd, timeoutMs, options) =>
+        (cmd.includes('for-each-ref') || cmd.includes('--verify')) && cmd.at(-1) === 'refs/heads/factory/41-1'
+          ? Promise.resolve({ exitCode: EXIT_TIMEOUT, stdout: '' })
+          : runProcess(cmd, timeoutMs, options),
+    })
+
+    expect(await value(cut.remove(input(work, 'factory/41-1', tree.path)))).toHaveProperty('kept')
+    expect(await git(work, 'branch', '--list', 'factory/41-1')).toContain('factory/41-1')
+  })
+
+  test('remove keeps the commits of a detached HEAD whose rev-parse fails', async () => {
+    const work = await repo()
+    const tree = await value(trees.create({ repo: work, branch: 'factory/42-1' }))
+    await git(tree.path, 'checkout', '-q', '--detach')
+    writeFileSync(join(tree.path, 'c.txt'), 'c\n')
+    await git(tree.path, 'add', '.')
+    await git(tree.path, 'commit', '-q', '-m', 'on no branch')
+    const deaf = gitWorktrees({
+      run: (cmd, timeoutMs, options) =>
+        cmd.includes('rev-parse') && cmd.at(-1) === 'HEAD'
+          ? Promise.resolve({ exitCode: 128, stdout: '' })
+          : runProcess(cmd, timeoutMs, options),
+    })
+
+    expect(await value(deaf.remove(input(work, 'factory/42-1', tree.path)))).toHaveProperty('kept')
+    expect(existsSync(join(tree.path, 'c.txt'))).toBe(true)
+  })
+
+  test('remove settles a branch that is really gone', async () => {
+    const work = await repo()
+    expect(await value(trees.remove(input(work, 'factory/43-1', null)))).toEqual({ removed: true })
   })
 
   test('a branch somebody else made, with commits and no finished setup, is left as it is', async () => {

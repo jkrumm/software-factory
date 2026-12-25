@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gitBranches } from '../../src/adapters/git/branches.ts'
-import { type Run, runProcess } from '../../src/adapters/process.ts'
+import { EXIT_TIMEOUT, type Run, runProcess } from '../../src/adapters/process.ts'
 import type { BranchClosure } from '../../src/domains/leads/ports.ts'
 
 let base: string
@@ -241,6 +241,40 @@ describe('lead branches', () => {
     expect(result.deleted).toEqual([])
     expect(result.kept).toEqual([{ branch: 'factory/15-1', why: `checked out in the worktree ${tree}` }])
     expect(await exists(origin, 'refs/heads/factory/15-1')).toBe(true)
+  })
+
+  test('a probe for the ref that times out keeps the branch', async () => {
+    const { work } = await repo()
+    await branch(work, 'factory/17-1', false)
+    const cut: Run = (cmd, timeoutMs, options) =>
+      (cmd.includes('for-each-ref') || cmd.includes('--verify')) && cmd.at(-1) === 'refs/heads/factory/17-1'
+        ? Promise.resolve({ exitCode: EXIT_TIMEOUT, stdout: '' })
+        : runProcess(cmd, timeoutMs, options)
+
+    expect((await clean(work, 17, 'other', [], { run: cut })).deleted).toEqual([])
+    expect(await exists(work, 'refs/heads/factory/17-1')).toBe(true)
+  })
+
+  test("a commit another clone pushed, unseen because the fetch failed, keeps origin's branch", async () => {
+    const { work, origin } = await repo()
+    await branch(work, 'factory/18-1')
+    await git(work, 'merge', '-q', '--ff-only', 'factory/18-1')
+    await git(work, 'push', '-q', 'origin', 'master')
+    const other = join(work, '..', 'other')
+    await git(base, 'clone', '-q', '-b', 'factory/18-1', origin, other)
+    writeFileSync(join(other, 'theirs.txt'), 'theirs\n')
+    await git(other, 'add', '.')
+    await git(other, 'commit', '-q', '-m', 'theirs')
+    await git(other, 'push', '-q', 'origin', 'factory/18-1')
+    const theirs = await git(other, 'rev-parse', 'HEAD')
+    const offline: Run = (cmd, timeoutMs, options) =>
+      cmd.includes('fetch') ? Promise.resolve({ exitCode: 128, stdout: '' }) : runProcess(cmd, timeoutMs, options)
+
+    const result = await clean(work, 18, 'other', [], { run: offline })
+    expect(result.deleted).toEqual([])
+    expect(result.kept.map((k) => k.branch)).toEqual(['factory/18-1'])
+    expect(await git(origin, 'rev-parse', 'refs/heads/factory/18-1')).toBe(theirs)
+    expect(await exists(work, 'refs/heads/factory/18-1')).toBe(true)
   })
 
   test('a repo that is no repo is an error, not a throw', async () => {
