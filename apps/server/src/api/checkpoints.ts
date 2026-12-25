@@ -929,6 +929,7 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
             errand: errandView(result.value.errand),
             superseded: result.value.superseded,
             ...joinedNothing(result.value),
+            notice: result.value.notice,
           }),
         )
       },
@@ -938,7 +939,7 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
         detail: {
           operationId: 'errand.request',
           summary:
-            "a request for the owner's hands that no Issue raised (`ask-human.sh`): a command, a check that exits 0 while it is needed, an expiry, a key that replaces an older request",
+            "a request for the owner's hands that no Issue raised (`ask-human.sh`): a command, a check that exits 0 while it is needed, an expiry, a key that replaces an older request; repo or plan says which product it is about",
         },
       },
     )

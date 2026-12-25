@@ -1,3 +1,4 @@
+import { repoNameOf } from '../../kernel/repo-name.ts'
 import { createHash } from 'node:crypto'
 import type { Result } from '../../kernel/result.ts'
 import type { PlanFolderRead } from './folder.ts'
@@ -188,13 +189,4 @@ export const repoTextOf = (project: Pick<StoredProject, 'name' | 'repo'>): strin
 
 export { projectOf } from '../../kernel/project-of.ts'
 
-/**
- * The name a repo text goes by when no project claims it: a name as it is; a path, or a linked worktree below one
- * (`<repo>/.claude/worktrees/<name>`), by the directory name of its main checkout. Never a path, so one project is one
- * string wherever it is stored or counted.
- */
-export function repoNameOf(text: string): string {
-  if (!text.startsWith('/')) return text
-  const main = (text.split('/.claude/worktrees/')[0] ?? text).replace(/\/+$/, '')
-  return main.slice(main.lastIndexOf('/') + 1) || text
-}
+export { repoNameOf }

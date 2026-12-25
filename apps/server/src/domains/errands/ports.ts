@@ -104,6 +104,14 @@ export const DECLINERS: readonly ClosedBy[] = [
  */
 export interface ErrandStore {
   insertErrand(errand: ErrandRecord): Promise<boolean>
+  /**
+   * stores what a request says it is about on a request no Issue raised, where it holds no name the factory knows; answers whether the Errand
+   * belongs to a product by now (an Issue's, a joined one's or a name it holds) and whether the factory knows each name given
+   */
+  attributeErrand(
+    id: ErrandId,
+    about: { repo: string | null; plan: string | null },
+  ): Promise<{ repo: string | null; attributed: boolean; knownRepo: boolean; knownPlan: boolean }>
   errand(id: ErrandId): Promise<ErrandRecord | null>
   errandByKey(key: Key): Promise<ErrandRecord | null>
   errands(filter: { issueId?: IssueId; open?: boolean; limit: number }): Promise<ErrandRecord[]>

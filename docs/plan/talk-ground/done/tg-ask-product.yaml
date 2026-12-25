@@ -1,5 +1,7 @@
 title: "Everything that asks him says which product and plan it belongs to"
 prio: 30
+issue: 11347
+outcome: done
 facts:
   why: |-
     The passkey for his mail had waited nine hours, and an agent asked about mail said that nothing on his list named it: the Errand carried no Issue, so nothing tied it to the product.

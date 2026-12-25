@@ -863,6 +863,7 @@ export function needsPlain(data: unknown): string {
         item.id,
         item.issue ?? '-',
         item.repo ?? '-',
+        item.product ?? 'no product',
         ageOf(item.ageMs) + (item.stale ? ' stale' : ''),
         item.need ?? '-',
         cut(item.title, 90),

@@ -19,6 +19,8 @@
       "id": "errand_00000000-0000-7000-8000-000000000001",
       "issue": "issue_1001",
       "repo": "example-app",
+      "plan": null,
+      "product": "example-app",
       "title": "Re-run the install: the first attempt failed and left the host without its grants",
       "summary": "The first install failed twice and removed the grants file, so the restart and share lines are gone.",
       "since": "2026-12-06T04:00:00.000Z",
