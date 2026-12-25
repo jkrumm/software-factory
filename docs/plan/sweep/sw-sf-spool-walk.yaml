@@ -17,7 +17,7 @@ facts:
     - Tests: two concurrent replays read each file once; a quiet, acknowledged small file leaves the walk and a resumed lead goes on with its numbering; a sink that is down stops after the first file.
     - Files walked and the duration of replay before and after, in the ship note.
     - The 30-day expiry test (leads/adapters.test.ts:319-346) is rewritten: a rotated spool of no lead keeps its .base and is not reported expired. One line the database refuses does not stop the files after it.
-    - The loop.leads span carries spool.ms, spool.files, follow.ms and outbox.ms (app/leads-tick.ts): a pass took 3.9 s at the median over 38,940 passes and no record says where. The three ENOENT errors of spool.ts:172 (17 and 24 December, two passes on one replayer) no longer come.
+    - The loop.leads span carries spool.ms, spool.files, follow.ms and outbox.ms (app/leads-tick.ts), as a test reads them from the sink: kernel/telemetry.ts drops any name outside ATTRIBUTE_NAMES and cannot yet add one to a running pass, so add both there. A pass took 3.9 s at the median over 38,940 passes and no record says where. The three ENOENT errors of spool.ts:172 (17 and 24 December, two passes on one replayer) no longer come.
   decided: |-
     - KEEP_MS and .base stay: a resumed lead would else reissue keys the database holds, and its events would be dropped.
     - Read at 2b458f968 by a finder and a second reader; cited lines opened again on master 92a8b0436. Re-check each line before acting. Verdict: confirmed; the time a walk takes was not measured.
