@@ -192,8 +192,7 @@ export function lostSeconds(stretches: readonly Stretch[]): Partial<Record<LostC
   return out
 }
 
-const minutesAndSeconds = (seconds: number): string =>
-  `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`
+const minutesAndSeconds = (seconds: number): string => `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`
 
 /** The sentence for the largest cause; null where nothing was lost. */
 export function lostSentence(stretches: readonly Stretch[]): string | null {

@@ -1,8 +1,8 @@
 import type { SQL } from 'bun'
 import { lostSeconds } from '../domains/improve/lost.ts'
+import { issueSpans } from './issue-spans.ts'
 import type { Clock } from '../kernel/clock.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
-import { readIssueSpans } from '../read/issue-spans.ts'
 import { readDueWayTimes } from '../read/way-time.ts'
 import type { LoopStore } from './loops/stores.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
@@ -27,7 +27,7 @@ export async function recordWayTimes({ uow, sql, clock }: WayTimeDeps): Promise<
   const failed: string[] = []
   for (const { issue, project, closedAt } of due) {
     // one Issue that cannot be read is named and does not hold the others back
-    const spans = await readIssueSpans(sql, issue, { now }).catch((thrown: unknown) => {
+    const spans = await issueSpans(sql, issue, { now }).catch((thrown: unknown) => {
       failed.push(`${issue}: ${thrown instanceof Error ? thrown.message : String(thrown)}`)
       return null
     })

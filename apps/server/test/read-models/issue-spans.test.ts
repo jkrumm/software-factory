@@ -8,7 +8,7 @@ import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
 import { recordWayTimes } from '../../src/app/way-time.ts'
 import type { MergeStanding } from '../../src/domains/improve/ports.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
-import { readIssueSpans } from '../../src/read/issue-spans.ts'
+import { issueSpans as readIssueSpans } from '../../src/app/issue-spans.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 let db: TestCluster

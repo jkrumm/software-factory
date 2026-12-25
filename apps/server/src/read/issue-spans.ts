@@ -1,14 +1,12 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
-  LOST_CAUSES,
   SPAN_KINDS,
   type IssueSpans,
-  type LostCause,
   type Span,
   type SpanKind,
 } from '@software-factory/contract'
-import { CAUSE_WORDS, lostOf, lostSentence, splitOf, type LostFacts, type LostRun } from '../domains/improve/lost.ts'
+import type { LostFacts, LostRun, LostSpan } from '../domains/improve/lost.ts'
 import type { MergeStanding } from '../domains/improve/ports.ts'
 import { CI_LEDGER_KEEP_DAYS } from '../kernel/ci-retention.ts'
 import { OWNER_WAITS } from '../kernel/edge-need.ts'
@@ -502,14 +500,6 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
   }
 }
 
-/** The newest repair filed against a cause, while it is open or once it is live. */
-function repairOf(rows: Rows, cause: LostCause): { issue: string; state: 'open' | 'live' } | null {
-  const found = rows.repairs.find((row) => row.key === `lost_minutes:${cause}`)
-  if (!found) return null
-  if (found.state !== 'closed') return { issue: found.issue_id, state: 'open' }
-  return found.live ? { issue: found.issue_id, state: 'live' } : null
-}
-
 async function standingWithin(port: MergeStanding, worktree: string, ms: number): Promise<Line | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<null>((resolve) => {
@@ -530,6 +520,27 @@ export interface IssueSpansOptions {
   mergeTimeoutMs?: number
 }
 
+/** The newest repair filed against a lost cause, by its ledger key: open, or live since. */
+export type Repairs = ReadonlyMap<string, { issue: string; state: 'open' | 'live' }>
+
+/** What the store says of one change: the answer without its lost minutes, and what they are worked out from. */
+export interface IssueTimes {
+  view: Omit<IssueSpans, 'lost' | 'lostMinutes' | 'lostSentence' | 'split'>
+  spans: LostSpan[]
+  facts: LostFacts
+  repairs: Repairs
+}
+
+function repairsOf(rows: Rows): Repairs {
+  return new Map(
+    rows.repairs.flatMap((row) =>
+      row.state !== 'closed' || row.live
+        ? [[row.key, { issue: row.issue_id, state: row.state === 'closed' ? ('live' as const) : ('open' as const) }] as const]
+        : [],
+    ),
+  )
+}
+
 /**
  * The life of one change as spans on a clock, every one read from a stored row or the live merge line; null where there is
  * no such Issue. A kind with no source is listed under `unknown`, never guessed.
@@ -538,7 +549,7 @@ export async function readIssueSpans(
   sql: SQL,
   issue: string,
   { now, mergeLine, mergeTimeoutMs = MERGE_LINE_TIMEOUT_MS }: IssueSpansOptions,
-): Promise<IssueSpans | null> {
+): Promise<IssueTimes | null> {
   const rows = await boundedRead(sql, TIMEOUT_MS, (tx) => readRows(tx, issue))
   if (!rows) return null
   const open = rows.issue.state !== 'closed'
@@ -586,11 +597,8 @@ export async function readIssueSpans(
   }
   if (ships.unseen) lacks('live', 'a ship was never seen live')
 
-  const stretches = lostOf(spans, lostFacts(rows, now))
-  const lostMs = stretches.reduce((sum, s) => sum + s.to.getTime() - s.from.getTime(), 0)
-
   const numbers = [...new Set([...rows.attempts.map((a) => a.attempt), ...spans.map((s) => s.attempt)])]
-  return {
+  const view: IssueTimes['view'] = {
     issue,
     repo: rows.issue.repo,
     state: rows.issue.state,
@@ -617,17 +625,8 @@ export async function readIssueSpans(
             })),
         }
       }),
-    lost: stretches.map((s) => ({
-      from: s.from.toISOString(),
-      to: s.to.toISOString(),
-      cause: s.cause,
-      words: CAUSE_WORDS[s.cause],
-      repair: repairOf(rows, s.cause),
-    })),
-    lostMinutes: Math.round(lostMs / 6000) / 10,
-    lostSentence: lostSentence(stretches),
-    split: splitOf(spans, now),
     station: stationOf(rows, spans, lineAnswered),
     unknown,
   }
+  return { view, spans, facts: lostFacts(rows, now), repairs: repairsOf(rows) }
 }
