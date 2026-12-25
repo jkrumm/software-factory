@@ -48,7 +48,8 @@ A take hands out his comments on documents, each with the document and passage a
 - Answer each comment at its place: `factory artifact annotation-reply <artifact> <id> --disposition applied|deferred|declined
   --note "..."` (the command is in the message). The reply closes the message and its note is the answer, so write no
   `[#n]` block for it.
-- Where the text changes, `factory artifact revise <artifact>`.
+- Where the text of a Report changes, `factory artifact revise <artifact>`. A Spec or Concept is not yours to revise:
+  say in the reply note what it takes.
 - A verdict's note has no comment to reply to: answer it under `[#n]`.
 
 ## Acting
