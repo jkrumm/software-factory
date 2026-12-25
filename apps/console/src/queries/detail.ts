@@ -14,8 +14,9 @@ export const artifactQuery = (id: string, revision?: number) =>
     streamFed,
   )
 
-export function useArtifact(id: string, revision?: number, enabled = true) {
-  return useQuery({ ...artifactQuery(id, revision), enabled })
+/** `reread` fetches the read again as it mounts, whatever the stream last said: a card reads its artifact as it opens. */
+export function useArtifact(id: string, revision?: number, enabled = true, reread = false) {
+  return useQuery({ ...artifactQuery(id, revision), enabled, ...(reread ? { refetchOnMount: 'always' as const } : {}) })
 }
 
 /** A view's figures, read when it opens and again on the poll; the server serves one reading for 60 seconds. */

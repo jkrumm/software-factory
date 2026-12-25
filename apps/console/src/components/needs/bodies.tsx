@@ -225,10 +225,11 @@ function DecisionBody({ item, issueTitle, onSent }: BodyProps) {
 function ReviewBody({ item, onSent }: BodyProps) {
   // the revision the card opened on: what it shows, and what a verdict or comment speaks of, not what a refresh swapped in
   const [read, setRead] = useState<number>()
-  const latest = useArtifact(item.id)
+  const latest = useArtifact(item.id, undefined, true, true)
   const pinned = useArtifact(item.id, read, read !== undefined)
   const data = pinned.data ?? latest.data
-  if (data && read === undefined) setRead(data.revision)
+  // pin only from a settled read: a copy kept from an earlier visit may trail the newer revision still on its way
+  if (data && latest.isFetchedAfterMount && !latest.isFetching && read === undefined) setRead(data.revision)
   const [note, setNote] = useState('')
   const [quote, setQuote] = useState('')
   const [comment, setComment] = useState('')
@@ -318,7 +319,7 @@ function ReviewBody({ item, onSent }: BodyProps) {
                   id={`needs-verdict-${item.id}-${entry.value}`}
                   consequence={VERDICT_CONSEQUENCES[entry.value]}
                   variant={entry.value === 'looks_good' ? 'primary' : 'secondary'}
-                  disabled={verdict.disabled || (entry.needsNote && !note.trim())}
+                  disabled={verdict.disabled || read === undefined || (entry.needsNote && !note.trim())}
                   onClick={() => verdict.send(entry.value)}
                 >
                   {entry.label}
@@ -353,7 +354,11 @@ function ReviewBody({ item, onSent }: BodyProps) {
             onChange={(event) => setComment(event.target.value)}
           />
           <div className="flex items-center gap-3">
-            <Button type="submit" variant="primary" disabled={annotate.disabled || !quote.trim() || !comment.trim()}>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={annotate.disabled || read === undefined || !quote.trim() || !comment.trim()}
+            >
               Add comment
             </Button>
             {commented ? <output className="text-sm text-muted-foreground">Comment saved</output> : null}
