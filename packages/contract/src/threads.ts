@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { isStorable } from './storable.ts'
 
 /** The most characters a message holds. A longer one is refused, never cut. */
 export const THREAD_TEXT_MAX = 20_000
@@ -18,15 +19,18 @@ export type ThreadKind = (typeof THREAD_KINDS)[number]
 export const THREAD_STATES = ['received', 'reading', 'answered'] as const
 export type ThreadState = (typeof THREAD_STATES)[number]
 
+/** A name a sender gives: short, and one the database can hold. */
+const Name = z.string().min(1).max(200).refine(isStorable, 'holds a NUL or a lone surrogate')
+
 /** A message to store. Strict: the author is the server's to say, and a body that names one is refused. */
 export const ThreadSendBody = z
   .strictObject({
     /** made by the sender: the same id again answers the stored message */
-    id: z.string().min(1).max(200),
+    id: Name,
     /** at most ${THREAD_TEXT_MAX} characters */
     text: z.string().min(1),
     /** the plan the message is about */
-    plan: z.string().min(1).max(200).optional(),
+    plan: Name.optional(),
   })
   .meta({ id: 'ThreadSendBody' })
 

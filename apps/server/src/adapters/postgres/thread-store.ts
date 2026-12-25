@@ -2,6 +2,7 @@ import { THREAD_AUTHORS, THREAD_KINDS } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { ThreadMessage, ThreadStore } from '../../domains/threads/thread.ts'
+import { LOCKS } from './locks.ts'
 
 const Row = z.object({
   n: z.coerce.number().int(),
@@ -46,7 +47,7 @@ const first = (rows: unknown[]): ThreadMessage | null => (rows[0] === undefined 
 export function postgresThreadStore(tx: SQL): ThreadStore {
   return {
     async lock(product) {
-      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`factory.thread:${product}`}, 0))`
+      await tx`SELECT pg_advisory_xact_lock(${LOCKS.thread}, hashtext(${product}))`
     },
 
     async byId(id) {

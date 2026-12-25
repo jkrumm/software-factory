@@ -108,6 +108,11 @@ describe('a product conversation', () => {
     expect((await read()).messages).toEqual([])
   })
 
+  test('an id or plan the database cannot hold is refused', async () => {
+    expect((await send({ id: 'a\0', text: 'x' })).status).toBe(422)
+    expect((await send({ id: 'a', text: 'x', plan: 'p\0' })).status).toBe(422)
+  })
+
   test('five concurrent posts keep the order of n', async () => {
     const posted = await Promise.all(['a', 'b', 'c', 'd', 'e'].map((id) => stored({ id, text: id })))
     const { messages } = await read()
