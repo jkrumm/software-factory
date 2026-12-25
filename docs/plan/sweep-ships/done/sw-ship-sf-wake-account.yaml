@@ -5,6 +5,8 @@ paths:
   - apps/server/src/app/leads-note.ts
   - apps/server/src/adapters/leads/store.ts
   - apps/server/test
+issue: 11213
+outcome: done
 facts:
   why: |-
     193d3c5b9 (row sw-ship-sf-wake-address) settles a timed-out wake by the lead's first turn and stores the seat's account of that moment. When the seat has moved since, the row names the new account while the session runs on the old one. The next note then sees no move and types into a session at its limit, and that limit is booked on the healthy account, which counts as full until its window resets.
