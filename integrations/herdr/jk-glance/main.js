@@ -150,9 +150,10 @@ function parseNeeds(text) {
       issue: typeof i.issue === 'string' ? i.issue : null,
       ageMs: i.ageMs,
     }))
-  // What he set himself: which project, what and since when; never its title or reason.
+  // What he set himself: which project, what and since when; never its title or reason. A server setting with an end
+  // names no project and no start, so the popover leaves it to the Console.
   const setByYou = asArray(d.setByYou)
-    .filter((s) => s && typeof s === 'object')
+    .filter((s) => s && typeof s === 'object' && s.kind !== 'setting')
     .map((s) => ({
       kind: s.kind === 'pause' ? 'pause' : 'switch',
       repo: typeof s.repo === 'string' ? clip(s.repo, 40) : null,
