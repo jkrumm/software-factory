@@ -456,6 +456,7 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
           ...(query.contentFormat ? { format: query.contentFormat } : {}),
           ...(query.title ? { title: query.title } : {}),
           ...(query.retired === 'true' ? { retired: true } : {}),
+          ...(query.before ? { before: query.before as ArtifactId } : {}),
           limit: query.limit ?? 50,
         })
         if (!result.ok) return failed(result.error)
@@ -474,6 +475,8 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
           /** `true` also lists the retired ones (`artifact retire`); they are hidden by default */
           retired: z.enum(['true', 'false']).optional(),
           limit: z.coerce.number().int().min(1).max(500).optional(),
+          /** the id of the last artifact of the page before: what follows it in the list's order */
+          before: z.string().max(64).optional(),
         }),
         response: RESPONSES(ArtifactList, 400, 404, 422, 503),
         detail: {

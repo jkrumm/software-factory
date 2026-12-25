@@ -252,6 +252,8 @@ export interface CheckpointStore {
     /** exact title */
     title?: string
     retired?: boolean
+    /** only what comes after this artifact in that order: the next page */
+    before?: ArtifactId
     limit: number
   }): Promise<ArtifactRecord[]>
   /**

@@ -17,6 +17,7 @@ function CollectionPage() {
       entry={data.entries.find((entry) => entry.collection.id === id)}
       loading={data.loading}
       hidden={data.hidden}
+      older={data.older}
       now={now}
     />
   )

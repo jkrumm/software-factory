@@ -786,6 +786,36 @@ describe('artifacts', () => {
     expect(((await listed.json()) as { artifacts: { id: string }[] }).artifacts.map((a) => a.id)).toEqual([view])
   })
 
+  test('the list pages through artifacts with `before`, also ones filed at the same time, and refuses an unknown one', async () => {
+    const stores = postgresUnitOfWork(db.sql, (tx) => ({ checkpoints: postgresCheckpointStore(tx) }))
+    for (let n = 0; n < 5; n++) {
+      const id = deps.ids.next('artifact')
+      await stores.run(async ({ checkpoints }) => {
+        await checkpoints.insertArtifact({
+          id,
+          key: key('artifact-new', id),
+          issueId: null,
+          repo: 'example',
+          kind: 'report',
+          title: `Page ${n}`,
+          format: 'markdown',
+          author: 'factory',
+          createdAt: new Date(`2026-03-01T0${Math.floor(n / 2)}:00:00Z`),
+        })
+        return ok(undefined)
+      })
+    }
+    const whole = value(await listArtifacts(deps, { limit: 50 })).map((e) => e.artifact.id)
+    const paged: ArtifactId[] = []
+    for (let before: ArtifactId | undefined; ; before = paged.at(-1)) {
+      const page = value(await listArtifacts(deps, { limit: 2, ...(before ? { before } : {}) }))
+      if (page.length === 0) break
+      paged.push(...page.map((e) => e.artifact.id))
+    }
+    expect(paged).toEqual(whole)
+    expect(errorOf(await listArtifacts(deps, { limit: 2, before: deps.ids.next('artifact') })).kind).toBe('not_found')
+  })
+
   test('the list carries revisions, open comments, the seen mark and who it is for; a collection carries them over its pages', async () => {
     const issueId = await workingIssue()
     const evidence = (title: string) =>

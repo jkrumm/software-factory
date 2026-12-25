@@ -15,5 +15,5 @@ export function useReadingData() {
   )
   const hidden = useMemo(() => hiddenRows(rows), [rows])
   const entries = useMemo(() => entriesOf(collections.data?.collections ?? [], rows), [collections.data, rows])
-  return { list, collections, rows, hidden, entries, loading: !list.data || !collections.data }
+  return { list, collections, rows, hidden, entries, older: list.older, loading: !list.data || !collections.data }
 }

@@ -533,6 +533,8 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           AND (${filter.format ?? null}::text IS NULL OR format = ${filter.format ?? null})
           AND (${filter.title ?? null}::text IS NULL OR title = ${filter.title ?? null})
           AND (${filter.retired ?? false}::boolean OR retired_at IS NULL)
+          AND (${filter.before ?? null}::text IS NULL OR (created_at, id) <
+            (SELECT a.created_at, a.id FROM factory.artifacts a WHERE a.id = ${filter.before ?? null}))
         ORDER BY created_at DESC, id DESC LIMIT ${filter.limit}`
       return rows.map(artifactOf)
     },

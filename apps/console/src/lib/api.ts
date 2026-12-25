@@ -47,6 +47,7 @@ import {
   TeamModel,
   ThroughputModel,
 } from '@software-factory/contract'
+import { ARTIFACT_PAGE, artifactsAfter } from './artifacts.ts'
 import type { ImageTarget, VERDICT_WORDS } from './artifact.ts'
 import { isNetworkError, markFailing, markRecovered } from './restart.ts'
 
@@ -209,8 +210,15 @@ export const fetchMachineUse = (hours: number, signal?: AbortSignal) =>
 /** Issue cards, newest activity first: every one, open and closed, for the command palette (`all`, 550 KB at 500 Issues); only the open ones (a twentieth of that) for a title lookup. */
 export const fetchIssueCards = (signal?: AbortSignal, scope: 'all' | 'open' = 'all') =>
   getJson(`/v1/issues?state=${scope}&limit=500`, ReadIssueCards, signal, POLL_HEADERS)
-/** The artifacts, newest first: what the command palette searches. */
-export const fetchArtifacts = (signal?: AbortSignal) => getJson('/v1/artifacts?limit=500', ArtifactList, signal)
+/** The newest page of artifacts: what the first paint of Reading and the command palette shows. */
+export const fetchArtifacts = (signal?: AbortSignal) =>
+  getJson(`/v1/artifacts?limit=${ARTIFACT_PAGE}`, ArtifactList, signal)
+/** Every artifact older than `cursor`, the last of the newest page. */
+export const fetchOlderArtifacts = (cursor: string, signal?: AbortSignal) =>
+  artifactsAfter(cursor, async (before) => {
+    const query = new URLSearchParams({ limit: String(ARTIFACT_PAGE), before })
+    return (await getJson(`/v1/artifacts?${query}`, ArtifactList, signal)).artifacts
+  })
 /** The collections of artifacts, pinned first. */
 export const fetchCollections = (signal?: AbortSignal) => getJson('/v1/artifact-collections', CollectionList, signal)
 
