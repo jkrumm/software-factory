@@ -1,0 +1,21 @@
+title: "An amended fact replaces the one of the signal when the seat is chosen"
+kind: bug
+prio: 35
+paths:
+  - apps/server/src/app/leads-start.ts
+  - apps/server/src/adapters/leads/store.ts
+  - apps/server/src/read/seats.ts
+facts:
+  why: |-
+    Since 4758a21f1 (row sw-sf-filing-lines) every line of a signal's text is read. originOf joins the signal's text with the latest amended text, and the values of a repeated key are appended. A filer who follows the advice "one edit from the light seat: settle the open choice" and amends the facts still misses the checklist, because the old "either ... or" is read beside the new line. A second reader evaluated it. Re-check each line before acting.
+  what: |-
+    apps/server/src/app/leads-start.ts:192-199, apps/server/src/adapters/leads/store.ts:168, apps/server/src/read/seats.ts:75, packages/contract/src/filing.ts:51 (textFacts, for reading).
+  change: |-
+    Give lightRule the latest amended text apart from the signal text, from both readers. The checklist runs over the facts of the signal with those of the amend over them, key by key. textFacts stays. The word test for out of scope still reads the whole text, so that an amend cannot drop a migration or security word.
+  acceptance: |-
+    - New test, red before: a signal with an open choice, then an amend that settles it, starts light and is planned light.
+    - An amend that names one key leaves the others of the signal in force. make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault.
+  not: |-
+    The checklist itself.

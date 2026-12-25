@@ -1,0 +1,19 @@
+title: "A lead whose wake timed out after its session had started is not ended"
+kind: bug
+prio: 35
+paths:
+  - apps/server/src/app/leads-quiesce.ts
+facts:
+  why: |-
+    dd2a7fe8a (row sw-sf-lost-note) protects a waking lead only while noteLead runs. When the call that starts the terminal answers a timeout although the session came up, dormant_at stays set and the guard is freed. The next pass reads "dormant, yet its session never ended", releases the claim and ends the session that is just reading the note. A second reader confirmed it by walking the code. Re-check each line before acting.
+  what: |-
+    apps/server/src/app/leads-quiesce.ts:31-41 and 77-98, apps/server/src/app/leads-note.ts:379-386, apps/server/src/adapters/hc/client.ts:80-84 (for reading).
+  change: |-
+    In the unfinished branch of quiesceLeads, inside the guard, leave the lead alone when a delivery of its attempt has no typed_at and a sent_at later than dormantAt (one small store read beside typedAt). The retry of the note settles it.
+  acceptance: |-
+    - New test in overlap.test.ts, red before: revive starts the session and answers a timeout, turn_started is stored: quiesceLeads ends nothing and keeps the claim; the retry marks the note typed and the lead revived with its terminal alive.
+    - A lead that is dormant without such a delivery is still ended. make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault.
+  not: |-
+    The timeout of the call.
