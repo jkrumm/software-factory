@@ -800,6 +800,11 @@ export const StepCost = z
     durationMs: z.number().int().min(0),
     waitMs: z.number().int().min(0),
     exitCode: z.number().int().nullable(),
+    /**
+     * the caller's signal ended the run before its command did: `exitCode` is null, the run is no failed one, and its
+     * minutes are counted as stopped ones
+     */
+    stopped: z.boolean().optional(),
     commit: z.string().min(1).max(64).optional(),
     dirty: z.boolean().optional(),
     /** the branch HEAD was on (absent: detached, or an older CLI) */

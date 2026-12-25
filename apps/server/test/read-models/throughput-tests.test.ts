@@ -133,6 +133,15 @@ async function seed() {
 const read = (hours = 24) => readThroughput(sql, { now: NOW, hours })
 
 describe('readThroughput tests', () => {
+  test("a run the caller's signal ended is no failed run, and its minutes are read apart", async () => {
+    const [row] = await sql`
+      INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, stopped)
+      VALUES (${at('11:40')}, 'halt check', 'halt', 120000, 0, NULL, true) RETURNING id`
+    const halt = (await read()).tests.byProject.find((p) => p.repo === 'halt')
+    await sql`DELETE FROM factory.step_costs WHERE id = ${row.id}`
+    expect(halt).toMatchObject({ runs: 1, failedRuns: 0, failedRunMinutes: 0, stoppedRuns: 1, stoppedRunMinutes: 2 })
+  })
+
   test('runs and failed-run minutes per project match step_costs', async () => {
     const { byProject } = (await read()).tests
     expect(byProject.map((p) => p.repo)).toEqual(['app', 'lib'])
@@ -167,6 +176,8 @@ describe('readThroughput tests', () => {
         failedRuns: 3,
         runMinutes: 25.5,
         failedRunMinutes: 17,
+        stoppedRuns: 0,
+        stoppedRunMinutes: 0,
         testResults: 12,
         flakyTests: 1,
         flakeRate: null,

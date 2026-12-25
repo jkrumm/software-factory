@@ -124,6 +124,8 @@ function redactProjectRuns(rows: readonly ProjectRuns[], open: readonly OpenProj
     failedRuns: sumOf(group, (row) => row.failedRuns),
     runMinutes: tenth(sumOf(group, (row) => row.runMinutes)),
     failedRunMinutes: tenth(sumOf(group, (row) => row.failedRunMinutes)),
+    stoppedRuns: sumOf(group, (row) => row.stoppedRuns),
+    stoppedRunMinutes: tenth(sumOf(group, (row) => row.stoppedRunMinutes)),
     testResults: sumOf(group, (row) => row.testResults),
     flakyTests: sumOf(group, (row) => row.flakyTests),
     flakeRate: null,

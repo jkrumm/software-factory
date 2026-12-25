@@ -56,6 +56,8 @@ const StepRow = z.object({
   cwd: z.string().nullable(),
   branch: z.string().nullable(),
   host: z.string().nullable(),
+  /** its caller's signal ended it: it judged nothing, and its duration is no run of the step */
+  stopped: z.boolean().nullable(),
 })
 
 /**
@@ -176,7 +178,7 @@ const stepRows = async (tx: SQL, from: Date, to: Date) =>
   (
     (await tx`
       SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, name, duration_ms, exit_code, peak_rss_mib AS peak, at,
-        vcs_ref_head_revision AS commit, cwd, branch, host
+        vcs_ref_head_revision AS commit, cwd, branch, host, stopped
       FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to}`) as unknown[]
   )
     .map((raw) => StepRow.parse(raw))
@@ -693,7 +695,7 @@ export async function readBudgetFacts(
     const mine = steps.filter((s) => s.repo === b.project && ofGateLine(s))
     if (b.fastMs !== null) {
       const fast = mine
-        .filter((s) => targetOf(s.name) === b.fastTarget)
+        .filter((s) => targetOf(s.name) === b.fastTarget && !s.stopped)
         .map((s) => s.duration_ms)
         .toSorted((x, y) => x - y)
       const median = percentile(fast, 0.5)
@@ -725,9 +727,9 @@ export async function readBudgetFacts(
       })
     }
     if (b.failShare !== null) {
-      const counted = mine.filter(ofDefaultBranch)
+      const counted = mine.filter((s) => ofDefaultBranch(s) && !s.stopped)
       const today = failShare(counted)
-      const yesterday = failShare(prior.filter((s) => s.repo === b.project && ofGateLine(s) && ofDefaultBranch(s)))
+      const yesterday = failShare(prior.filter((s) => s.repo === b.project && ofGateLine(s) && ofDefaultBranch(s) && !s.stopped))
       const holds = (day: FailShare): boolean => day.counted >= MIN_FAIL_RUNS && day.rate > (b.failShare ?? 1)
       facts.push({
         project: b.project,
@@ -738,7 +740,7 @@ export async function readBudgetFacts(
           beforeWhole ? `, the day before ${yesterday.failed} of ${yesterday.counted} (${share(yesterday.rate)})` : ''
         }`,
         over: wholeDay && beforeWhole && holds(today) && holds(yesterday),
-        detail: failureLines(counted, mine.length - counted.length),
+        detail: failureLines(counted, mine.filter((s) => !s.stopped).length - counted.length),
         figure: Math.round(today.rate * 1000) / 10,
       })
     }
