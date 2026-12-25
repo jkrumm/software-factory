@@ -139,6 +139,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'mark release': ['owner', 'orchestrator'],
   'mark show': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'mark reply': ['owner', 'orchestrator', 'agent'],
+  'matter later': ['owner', 'orchestrator', 'console'],
   'read needs': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read now': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'read open-for-you': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
