@@ -418,6 +418,13 @@ export function postgresLeadStore(tx: SQL): LeadStore {
       return rows.map((row) => row.typed_at)
     },
 
+    async sentUntyped(issue, attempt, since) {
+      const rows: unknown[] = await tx`
+        SELECT 1 FROM factory.lead_deliveries
+        WHERE issue_id = ${issue} AND attempt = ${attempt} AND typed_at IS NULL AND sent_at > ${since} LIMIT 1`
+      return rows.length > 0
+    },
+
     async recordSendBack({ key, issue, attempt, turn, at }) {
       const rows: unknown[] = await tx`
         INSERT INTO factory.lead_sendbacks (key, issue_id, attempt, turn, at)

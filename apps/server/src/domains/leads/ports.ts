@@ -678,6 +678,8 @@ export interface LeadStore {
   markTyped(key: string, at: Date, forced: boolean): Promise<void>
   /** the typing times of an attempt's deliveries: what tells a turn the factory started from one the owner did */
   typedAt(issue: IssueId, attempt: number): Promise<Date[]>
+  /** a delivery sent after `since` and never confirmed typed: a call that may have reached the lead */
+  sentUntyped(issue: IssueId, attempt: number, since: Date): Promise<boolean>
 
   /** false when this turn was sent back already */
   recordSendBack(input: { key: string; issue: IssueId; attempt: number; turn: number; at: Date }): Promise<boolean>
