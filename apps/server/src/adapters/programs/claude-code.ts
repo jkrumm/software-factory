@@ -45,8 +45,13 @@ const NAME_ONLY_SKILLS = [
   'upgrade-deps',
 ]
 
-/** A lead's `--settings`: a layer over the user's own settings, for this session only. */
+/**
+ * A lead's `--settings`: a layer over the user's own settings, for this session only. It talks to no one, so it carries
+ * neither the owner's memory index nor the output style written for his chats.
+ */
 const LEAD_SETTINGS = JSON.stringify({
+  autoMemoryEnabled: false,
+  outputStyle: 'default',
   skillOverrides: Object.fromEntries(NAME_ONLY_SKILLS.map((skill) => [skill, 'name-only'])),
 })
 
@@ -59,7 +64,8 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
   /**
    * The program and its arguments; the prompt is last, and an empty one is left out. `--strict-mcp-config` with no
    * `--mcp-config` keeps every repo's `.mcp.json` and agent-file MCP server out of the lead: it works in whatever repo its
-   * Issue names. A lead lists the skills leads do not call by name only; a team member keeps every description. A team member's charter is appended to the system prompt, so it survives every clear, and the tools it is
+   * Issue names. A lead lists the skills leads do not call by name only and runs without auto
+   * memory and in the default output style; a team member keeps every description, its memory and its style. A team member's charter is appended to the system prompt, so it survives every clear, and the tools it is
    * refused are refused by Claude Code itself, not by its words.
    */
   const argv = (input: {
