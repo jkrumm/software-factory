@@ -1,6 +1,8 @@
 title: "A temporary setting carries its end and ends by itself"
 seat: { role: lead, moveUp: true }
 prio: 50
+issue: 11457
+outcome: done
 facts:
   why: |-
     Since 23 December every lead lands its own work while the tokens are plentiful. A comment in the settings file says "back on after 3 January". Nothing reads a comment, so it stays until somebody remembers.

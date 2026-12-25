@@ -4,9 +4,19 @@ import { registryPath } from '@software-factory/accounts'
 import { OPEN_WHEN, type OpenWhen, repoRootsOf } from '@software-factory/contract'
 import * as z from 'zod'
 import { parseEnv } from '../../kernel/env.ts'
+import { readUntil, type TimedSetting } from '../../kernel/until.ts'
 import { RESUME_DELAYS_MS, STAGGER_MS } from '../../domains/leads/apierror.ts'
 import { MAX_REVIVE_TRIES, QUIESCE_AFTER_MS } from '../../domains/leads/quiesce.ts'
 import { TYPE_GAP_MS } from '../../domains/leads/type-gap.ts'
+
+/** `FACTORY_LANDING_HANDOVER` as read: whether landings are handed over, or off until an instant. */
+function handoverForm(text: string, ctx: z.RefinementCtx): { on: boolean; offUntil: Date | null } {
+  if (text === 'on' || text === 'off') return { on: text === 'on', offUntil: null }
+  const timed = readUntil(text)
+  if (timed?.value === 'off') return { on: false, offUntil: timed.until }
+  ctx.addIssue({ code: 'custom', message: `not "on", "off" or "off until <ISO time>": ${text}` })
+  return z.NEVER
+}
 
 const Env = z.object({
   /** the home directory the defaults are built from; the one reader of it: the checkpoints, the intake and the ask queue take `home` from these settings */
@@ -54,8 +64,8 @@ const Env = z.object({
   FACTORY_API_DETECT_MS: z.coerce.number().int().min(0).optional(),
   /** how often a session's transcript is read for an API error, at most */
   FACTORY_API_PROBE_MS: z.coerce.number().int().min(0).optional(),
-  /** whether a landing goes to a light session before the merge window (`on`, the default); `off`: the lead that built it lands it */
-  FACTORY_LANDING_HANDOVER: z.enum(['on', 'off']).optional(),
+  /** whether a landing goes to a light session before the merge window (`on`, the default); `off`: the lead that built it lands it; `off until 2027-01-04T00:00:00Z`: off before that instant, on from it */
+  FACTORY_LANDING_HANDOVER: z.string().transform(handoverForm).optional(),
   /** a waiting lead is dormant (its `claude` ended) after this long */
   FACTORY_QUIESCE_AFTER_MS: z.coerce.number().int().min(0).optional(),
 })
@@ -109,8 +119,10 @@ export interface LeadSettings {
   apiErrorDetectMs: number
   /** a session's transcript is read at most this often */
   apiErrorProbeMs: number
-  /** whether a landing goes to a light session (`FACTORY_LANDING_HANDOVER`) */
-  landingHandover: boolean
+  /** whether a landing goes to a light session at this instant (`FACTORY_LANDING_HANDOVER`) */
+  landingHandover: (at: Date) => boolean
+  /** the settings written with an end (`<value> until <time>`), listed under what the owner set while they hold */
+  timed: TimedSetting[]
   /** how long a lead's Issue waits, quiet, before its `claude` is ended */
   quiesceAfterMs: number
   /** failed resumes of a dormant session after which its lead is called gone */
@@ -138,6 +150,7 @@ export function loadLeadSettings(env: Record<string, string | undefined>, api: L
   if (allow.some((repo) => !repo.startsWith('/'))) {
     throw new Error(`FACTORY_REPO_ALLOW must be colon-separated absolute paths, got: ${e.FACTORY_REPO_ALLOW}`)
   }
+  const handover = e.FACTORY_LANDING_HANDOVER
   // The live release follows a deploy; a lead started on it loads the plugin of the release that runs.
   const livePlugin = `${e.HOME}/.software-factory/current/integrations/opencode/factory-lead`
   return {
@@ -167,7 +180,20 @@ export function loadLeadSettings(env: Record<string, string | undefined>, api: L
     typeGapMs: e.FACTORY_TYPE_GAP_MS ?? TYPE_GAP_MS,
     apiErrorDetectMs: e.FACTORY_API_DETECT_MS ?? 45_000,
     apiErrorProbeMs: e.FACTORY_API_PROBE_MS ?? 20_000,
-    landingHandover: e.FACTORY_LANDING_HANDOVER !== 'off',
+    landingHandover: (at) => {
+      if (!handover) return true
+      return handover.offUntil ? at >= handover.offUntil : handover.on
+    },
+    timed: handover?.offUntil
+      ? [
+          {
+            name: 'FACTORY_LANDING_HANDOVER',
+            value: 'off',
+            until: handover.offUntil,
+            holds: 'Every lead lands its own work',
+          },
+        ]
+      : [],
     quiesceAfterMs: e.FACTORY_QUIESCE_AFTER_MS ?? QUIESCE_AFTER_MS,
     maxReviveTries: MAX_REVIVE_TRIES,
     agentToken: api.agentToken,

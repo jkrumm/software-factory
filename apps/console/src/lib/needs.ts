@@ -154,8 +154,10 @@ export const needsNote = (shown: number, counts: NeedsModel['counts'], filtered:
   return counts.intake === 0 ? yours : `${yours} \u00b7 ${counts.intake} in intake`
 }
 
-/** What he set and since when, as one line: "Paused 2 days ago", "Drain set 5 hours ago". */
-export function setWords(setting: Pick<SetByYou, 'kind' | 'since'>, now: number): string {
+/** What he set and since when, as one line: "Paused 2 days ago", "Drain set 5 hours ago"; a setting says when it ends: "Ends in 9 days". */
+export function setWords(setting: Pick<SetByYou, 'kind' | 'since' | 'until'>, now: number): string {
+  if (setting.kind === 'setting' && setting.until) return `Ends in ${spanWords(Date.parse(setting.until) - now)}`
+  if (setting.since === null) return 'Set'
   const when = agoWords(now - Date.parse(setting.since))
   if (setting.kind === 'pause') return `Paused ${when}`
   return `Drain set ${when}`

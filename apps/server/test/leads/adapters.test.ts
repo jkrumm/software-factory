@@ -110,13 +110,46 @@ describe('the repo allowlist', () => {
     expect(loadLeadSettings({ HOME: '/home/x' }).openWhen).toBe('always')
     expect(loadLeadSettings({ HOME: '/home/x', FACTORY_OPEN_WHEN: 'claude-short' }).openWhen).toBe('claude-short')
     expect(() => loadLeadSettings({ HOME: '/home/x', FACTORY_OPEN_WHEN: 'never' })).toThrow(/FACTORY_OPEN_WHEN/)
-    expect(loadLeadSettings({ HOME: '/home/x' }).landingHandover).toBe(true)
-    expect(loadLeadSettings({ HOME: '/home/x', FACTORY_LANDING_HANDOVER: 'off' }).landingHandover).toBe(false)
     expect(loadLeadSettings({ HOME: '/home/x', FACTORY_REPO_ALLOW: '/a/one:/b/two' }).repoAllow).toEqual([
       '/a/one',
       '/b/two',
     ])
     expect(() => loadLeadSettings({ HOME: '/home/x', FACTORY_REPO_ALLOW: 'relative' })).toThrow(/FACTORY_REPO_ALLOW/)
+  })
+})
+
+describe('FACTORY_LANDING_HANDOVER', () => {
+  const read = (value?: string) => loadLeadSettings({ HOME: '/home/x', FACTORY_LANDING_HANDOVER: value })
+  const end = new Date('2027-01-04T00:00:00Z')
+  const before = new Date(end.getTime() - 1000)
+  const after = new Date(end.getTime() + 1000)
+
+  test('plain on, unset and plain off hold at every instant and carry no end', () => {
+    for (const [value, on] of [
+      [undefined, true],
+      ['on', true],
+      ['off', false],
+    ] as const) {
+      expect([read(value).landingHandover(before), read(value).landingHandover(after)]).toEqual([on, on])
+      expect(read(value).timed).toEqual([])
+    }
+  })
+
+  test('off until an instant: off one second before it, on from it', () => {
+    const settings = read('off until 2027-01-04T00:00:00Z')
+    expect([before, end, after].map((at) => settings.landingHandover(at))).toEqual([false, true, true])
+    expect(settings.timed).toMatchObject([{ name: 'FACTORY_LANDING_HANDOVER', value: 'off', until: end }])
+  })
+
+  test('a form that does not read stops the start with the name of the setting', () => {
+    for (const value of [
+      'off until January',
+      'off until 2027-02-30T00:00:00Z',
+      'on until 2027-01-04T00:00:00Z',
+      'no',
+    ]) {
+      expect(() => read(value)).toThrow(/FACTORY_LANDING_HANDOVER/)
+    }
   })
 })
 

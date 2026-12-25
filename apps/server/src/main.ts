@@ -914,6 +914,7 @@ async function serve(booted: Booted): Promise<void> {
       visits: uow,
       onReturn: deskOnReturn,
       longWaitMs: needsSettings.longWaitMs,
+      timed: leadSettings.timed,
       host: { version: settings.version, startedAt, top: hostTop },
     },
   }).listen({ hostname: HOSTNAME, port: settings.port, idleTimeout: IDLE_TIMEOUT_S })

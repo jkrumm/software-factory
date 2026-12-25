@@ -382,6 +382,7 @@ test('the needs popover: what is his, the intake as a count, then what he set hi
       setByYou: [
         { kind: 'switch', repo: 'argo', state: 'drain', issue: null, since: at, title: 'Secret' },
         { kind: 'pause', repo: 'iris', state: null, issue: 'issue_7', since: at, summary: 'Secret' },
+        { kind: 'setting', repo: null, state: null, issue: null, since: null, title: 'Secret' },
       ],
     }),
   )

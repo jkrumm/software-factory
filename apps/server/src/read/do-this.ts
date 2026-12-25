@@ -213,6 +213,14 @@ function liftPlan(setting: Pick<SetByYou, 'kind' | 'repo' | 'issue' | 'until'>, 
       ends: setting.until === null ? null : over ? null : `The drain ends by itself on ${utc(setting.until)}.`,
     }
   }
+  if (setting.kind === 'setting') {
+    return {
+      steps: ['To end it sooner, change the line in ~/.config/factory/env on the mini and deploy the factory again.'],
+      machine: 'mini',
+      command: null,
+      ends: setting.until === null ? null : `The setting ends by itself on ${utc(setting.until)}.`,
+    }
+  }
   return {
     steps: ['Run the command on the mini to wake it; put a word for its lead in place of "go on".'],
     machine: 'mini',
