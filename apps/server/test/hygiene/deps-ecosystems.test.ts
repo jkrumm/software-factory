@@ -261,6 +261,20 @@ describe('depsProbe', () => {
     expect(whole.unjudged).toBeUndefined()
   })
 
+  test('an image Docker Hub cannot judge is left out and counted: it leaves no key unjudged', async () => {
+    const dir = repo({
+      Dockerfile:
+        'FROM postgres:15-alpine\nFROM mcr.microsoft.com/playwright:v1.65.2-noble\nFROM nginx:stable-alpine\n',
+    })
+    const out = await depsProbe(defaultTools(), dir, lookup({ 'docker:postgres': '15-alpine' }))
+    expect(out.outcome).toBe('clean')
+    expect(out.unjudged).toBeUndefined()
+    expect(out.detail).toContain('2 not judged')
+    expect(out.detail).not.toContain('not looked up')
+    const down = await depsProbe(defaultTools(), dir, lookup({}, ['postgres']))
+    expect(down.outcome).toBe('failed')
+  })
+
   test('a frozen record under docs/evidence is not read, a package file elsewhere is', async () => {
     const dir = repo({
       'core/Cargo.toml': '[dependencies]\nserde = "1.0"\n',

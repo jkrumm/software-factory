@@ -138,6 +138,23 @@ describe('advisoriesProbe', () => {
     )
   })
 
+  test('lockfiles past the cut are named and leave their key unjudged; a spike is not scanned', async () => {
+    const bun = fakeTool('bun', '{}', 0)
+    const locks = Array.from({ length: 11 }, (_, i) => [`app${String(i).padStart(2, '0')}/bun.lock`, '{}'])
+    const outcome = await advisoriesProbe(
+      tools({ bun }),
+      repo({ ...Object.fromEntries(locks), 'spikes/s1/bun.lock': '{}' }),
+    )
+    expect(outcome.outcome).toBe('clean')
+    expect(outcome.unjudged).toEqual(['advisories:bun'])
+    expect(outcome.detail).toContain('1 lockfile past the cut of 10 not scanned: app10/bun.lock')
+    expect(
+      readFileSync(join(dirname(bun), 'args.log'), 'utf8')
+        .trim()
+        .split('\n'),
+    ).toHaveLength(10)
+  })
+
   test('green: exit 0 with no advisories is clean', async () => {
     const bun = fakeTool('bun', '{}', 0)
     const outcome = await advisoriesProbe(tools({ bun }), bunRepo())

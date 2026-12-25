@@ -45,9 +45,9 @@ describe('a library read of a repo that publishes two packages', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  test('basalt-server counts its commits from basalt-server@1.7.0, past a later basalt-config tag', async () => {
+  test("basalt-server counts the commits under its directory past basalt-server@1.7.0, and none of basalt-config's", async () => {
     const read = await sources.library('basalt-server', 'basalt-server')
-    expect(read).toEqual(ok({ tag: 'basalt-server@1.7.0', commitsPast: 4, fragments: 0, countsSinceTag: true }))
+    expect(read).toEqual(ok({ tag: 'basalt-server@1.7.0', commitsPast: 1, fragments: 0, countsSinceTag: true }))
   })
 
   test("unreleased holds only the commits under the package's directory", async () => {
@@ -63,7 +63,7 @@ describe('a library read of a repo that publishes two packages', () => {
 
   test('basalt-config counts its commits from its own newest tag', async () => {
     const read = await sources.library('basalt-server', 'basalt-config')
-    expect(read).toEqual(ok({ tag: 'basalt-config@1.1.2', commitsPast: 1, fragments: 0, countsSinceTag: true }))
+    expect(read).toEqual(ok({ tag: 'basalt-config@1.1.2', commitsPast: 0, fragments: 0, countsSinceTag: true }))
   })
 })
 
@@ -115,7 +115,7 @@ describe('the changie fragments a library read counts', () => {
       { files: { [unreleased('4')]: fragment('basalt-server', 'four') } },
     ])
     const read = await sources.library('basalt-server', 'basalt-server')
-    expect(read).toEqual(ok({ tag: 'basalt-server@1.0.0', commitsPast: 1, fragments: 1, countsSinceTag: true }))
+    expect(read).toEqual(ok({ tag: 'basalt-server@1.0.0', commitsPast: 0, fragments: 1, countsSinceTag: true }))
   })
 
   test('after the tag, each library counts its own fragments past its own tag', async () => {
@@ -130,10 +130,10 @@ describe('the changie fragments a library read counts', () => {
       },
     ])
     expect(await sources.library('basalt-server', 'basalt-server')).toEqual(
-      ok({ tag: 'basalt-server@1.0.0', commitsPast: 2, fragments: 1, countsSinceTag: true }),
+      ok({ tag: 'basalt-server@1.0.0', commitsPast: 0, fragments: 1, countsSinceTag: true }),
     )
     expect(await sources.library('basalt-server', 'basalt-config')).toEqual(
-      ok({ tag: 'basalt-config@1.0.0', commitsPast: 1, fragments: 1, countsSinceTag: true }),
+      ok({ tag: 'basalt-config@1.0.0', commitsPast: 0, fragments: 1, countsSinceTag: true }),
     )
   })
 
@@ -158,7 +158,7 @@ describe('the changie fragments a library read counts', () => {
       { renames: [[unreleased('1'), unreleased('1-fixed')]] },
     ])
     expect(await sources.library('basalt-server', 'basalt-server')).toEqual(
-      ok({ tag: 'basalt-server@1.0.0', commitsPast: 1, fragments: 1, countsSinceTag: true }),
+      ok({ tag: 'basalt-server@1.0.0', commitsPast: 0, fragments: 1, countsSinceTag: true }),
     )
   })
 

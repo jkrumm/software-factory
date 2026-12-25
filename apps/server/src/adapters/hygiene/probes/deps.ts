@@ -10,6 +10,7 @@ import {
   type UpgradePlan,
   type UpgradeRow,
   applyHolds,
+  isCooling,
   planUpgrades,
 } from '../../../domains/hygiene/upgrades.ts'
 import type { DependencyHold } from '@software-factory/contract/project'
@@ -304,6 +305,17 @@ export function swiftPackages(text: string): Dependency[] {
   return out
 }
 
+const HUB_PREFIX = /^(?:docker\.io|registry-1\.docker\.io)\//
+
+/** Docker Hub only: a first path segment with a dot or a port, or `localhost`, names another registry. */
+function onDockerHub(image: string): boolean {
+  const [first = '', ...rest] = image.replace(HUB_PREFIX, '').split('/')
+  return !(rest.length && (/[.:]/.test(first) || first === 'localhost'))
+}
+
+/** An image reference Docker Hub can judge: one of its own images, at a tag that states a version. */
+const judgedByHub = (dep: Dependency): boolean => onDockerHub(dep.name) && IMAGE_TAG.test(dep.current)
+
 /** `registry/name:tag` -> `{ name, current: tag }`; `latest`, no tag, a variable or a digest-only reference is not judged. */
 function imageReference(reference: string): Dependency | undefined {
   if (reference.includes('$')) return undefined
@@ -431,8 +443,8 @@ async function gitTags(tools: Tools, url: string): Promise<string[]> {
 
 /** Docker Hub only (the registries behind other hosts are not looked up); at most 3 pages of the most recently updated tags. */
 async function hubTags(image: string, suffix: string): Promise<string[]> {
-  const repo = image.replace(/^(?:docker\.io|registry-1\.docker\.io)\//, '')
-  if (repo.split('/')[0]?.includes('.')) throw new Error(`${image}: not a Docker Hub image`)
+  const repo = image.replace(HUB_PREFIX, '')
+  if (!onDockerHub(repo)) throw new Error(`${image}: not a Docker Hub image`)
   const path = repo.includes('/') ? repo : `library/${repo}`
   const filter = suffix ? `&name=${encodeURIComponent(suffix.slice(1))}` : ''
   let url: string | undefined =
@@ -451,7 +463,7 @@ async function hubTags(image: string, suffix: string): Promise<string[]> {
 
 /** When a Docker Hub tag was last pushed (an official tag is moved by each patch, so this is the newest build under it). */
 async function hubPushed(image: string, tag: string): Promise<Date | undefined> {
-  const repo = image.replace(/^(?:docker\.io|registry-1\.docker\.io)\//, '')
+  const repo = image.replace(HUB_PREFIX, '')
   const path = repo.includes('/') ? repo : `library/${repo}`
   const body = await fetchJson(`https://hub.docker.com/v2/repositories/${path}/tags/${encodeURIComponent(tag)}`)
   return asDate(body.tag_last_pushed ?? body.last_updated)
@@ -554,9 +566,11 @@ async function ecosystemFinding(
   dated: 'npm' | 'cargo' | 'python' | 'docker' | 'runtime' | undefined,
   released: Released,
 ): Promise<ProbeFinding> {
-  const lines = rows.map(
+  const dependencies = await withReleased(rows, dated, released)
+  const now = new Date()
+  const lines = dependencies.map(
     (row) =>
-      `${row.name} ${row.current} -> ${row.latest} (${row.size})${row.at ? `, in ${row.at}` : ''}${row.floating ? ', a tag that moves' : ''}${row.heldBack ? ', held back by the release-age cooldown' : ''}`,
+      `${row.name} ${row.current} -> ${row.latest} (${row.size})${row.at ? `, in ${row.at}` : ''}${row.floating ? ', a tag that moves' : ''}${row.heldBack && isCooling(row, now) ? ', held back by the release-age cooldown' : ''}`,
   )
   return {
     ...finding(
@@ -566,7 +580,7 @@ async function ecosystemFinding(
       lines,
       rows.length,
     ),
-    rows: await withReleased(rows, dated, released),
+    rows: dependencies,
   }
 }
 
@@ -756,7 +770,11 @@ async function judgeEcosystem(
     const seen = merged.get(id)
     merged.set(id, seen ? { ...seen, dev: seen.dev === true && dep.dev === true } : dep)
   }
-  const unique = [...merged.values()].sort((a, b) => a.name.localeCompare(b.name))
+  const all = [...merged.values()].sort((a, b) => a.name.localeCompare(b.name))
+  // no look-up can ever judge these: counted apart, or the key would stay unjudged for good
+  const unique = entry.ecosystem === 'docker' ? all.filter(judgedByHub) : all
+  const skippedCount = all.length - unique.length
+  const unjudgeable = skippedCount ? `, ${skippedCount} not judged (not on Docker Hub or no version tag)` : ''
   const batch = unique.slice(0, MAX_LOOKUPS)
   const answers = await pool(batch, (dep) =>
     lookup({ ecosystem: entry.ecosystem, name: dep.name, current: dep.current }).then(
@@ -768,7 +786,7 @@ async function judgeEcosystem(
   if (answers.length > 0 && answers.every((latest) => latest === undefined)) {
     return {
       outcome: 'failed',
-      detail: `${entry.label}: no look-up worked (${notLooked} not looked up)`,
+      detail: `${entry.label}: no look-up worked (${notLooked} not looked up)${unjudgeable}`,
       findings: [],
       unjudged: ['deps'],
     }
@@ -790,7 +808,7 @@ async function judgeEcosystem(
       : []
   })
   rows.sort((a, b) => a.size.localeCompare(b.size) || a.name.localeCompare(b.name))
-  const note = notLooked ? `, ${notLooked} not looked up` : ''
+  const note = `${notLooked ? `, ${notLooked} not looked up` : ''}${unjudgeable}`
   if (!rows.length)
     return {
       outcome: 'clean',

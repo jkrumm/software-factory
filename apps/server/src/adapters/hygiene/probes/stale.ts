@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { leadBranchIssue } from '../../../kernel/ids.ts'
 import { originDefault } from '../checkout.ts'
 import { exec, gitOut, gitTry, type Tools } from '../git.ts'
-import { type Outcome, clean, finding, found, skipped } from './finding.ts'
+import { githubRepoOf } from './github-repo.ts'
+import { type Outcome, clean, finding, found, skipped, unjudging } from './finding.ts'
 
 const STALE_DAYS = 30
 const DAY_S = 86_400
@@ -169,6 +170,8 @@ export interface StaleScan {
   linkedCount: number
   branches: StaleBranch[]
   worktrees: StaleWorktree[]
+  /** GitHub did not say which pull requests merged: a squash-merged branch reads as unmerged */
+  mergedUnread: boolean
 }
 
 /** Reads the repo: a string (its reason) when there is nothing to scan. The probe and its scripted fix share it, so the fix deletes exactly what the probe flags. */
@@ -206,9 +209,13 @@ export async function scanStale(tools: Tools, path: string): Promise<StaleScan |
   if (!remote.length && !linked.length) return 'no remote branches and no linked worktrees'
 
   const defaultTip = (await gitTry(tools, path, ['rev-parse', '--verify', '-q', target]))?.trim()
-  const squashed = remote.length
-    ? ((await pullRequestHeads(tools, path, 'merged', defaultName)) ?? new Set<string>())
-    : new Set<string>()
+  const merged = remote.length ? await pullRequestHeads(tools, path, 'merged', defaultName) : undefined
+  // only a github.com repo has pull requests gh could read: elsewhere git's answer is the whole answer
+  const mergedUnread =
+    remote.length > 0 &&
+    merged === undefined &&
+    githubRepoOf((await gitTry(tools, path, ['remote', 'get-url', 'origin']))?.trim() ?? '') !== undefined
+  const squashed = merged ?? new Set<string>()
   const flagged = remote.flatMap((b) => {
     const why = reason(
       (mergedRemote.has(b.name) || squashed.has(`${b.name} ${b.tip}`)) &&
@@ -239,7 +246,7 @@ export async function scanStale(tools: Tools, path: string): Promise<StaleScan |
     const why = w.prunable ? 'prunable' : reason(Boolean(ancestor) && idle !== undefined && idle >= QUIET_S, days)
     if (why) worktrees.push({ worktree: w, why })
   }
-  return { defaultName, remoteCount: remote.length, linkedCount: linked.length, branches, worktrees }
+  return { defaultName, remoteCount: remote.length, linkedCount: linked.length, branches, worktrees, mergedUnread }
 }
 
 /** Remote branches merged into the default branch (or whose pull request merged at their tip) or untouched for 30 days (unless one heads an open pull request), and leftover worktrees (prunable, merged or untouched). */
@@ -259,6 +266,8 @@ export async function staleProbe(tools: Tools, path: string): Promise<Outcome> {
       finding('stale', 'stale:worktrees', 'Hygiene: leftover worktrees', worktreeLines, worktreeLines.length),
     )
   }
-  const detail = `${scan.remoteCount} remote branches, ${scan.linkedCount} worktrees against ${scan.defaultName}`
-  return findings.length ? found(detail, findings) : clean(detail)
+  const unread = scan.mergedUnread ? ', merged pull requests not read' : ''
+  const detail = `${scan.remoteCount} remote branches, ${scan.linkedCount} worktrees against ${scan.defaultName}${unread}`
+  const outcome = findings.length ? found(detail, findings) : clean(detail)
+  return unjudging(outcome, scan.mergedUnread ? ['stale:branches'] : [])
 }
