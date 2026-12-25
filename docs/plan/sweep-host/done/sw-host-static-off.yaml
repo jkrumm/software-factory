@@ -2,6 +2,8 @@ title: "The static checks of check-fast run on a step host when one is free"
 kind: chore
 prio: 30
 seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance change that must not add a slot wait" }
+issue: 10731
+outcome: done
 facts:
   why: |-
     `make check-fast` runs check-static-steps (two typed lints, five typechecks) on the mini, outside any slot, before each test slot (Makefile:43-49). No step record sees it; it counts as the lead's CPU. The repo ran check-fast 844 times in the 7 days to 2026-12-24. The whole of check-static cost a median 46 CPU seconds in 10 green runs on the MacBook, 130 on the VPS. At the MacBook's figure that is about 10 mini CPU hours a week, an upper bound: not measured on the mini itself.
