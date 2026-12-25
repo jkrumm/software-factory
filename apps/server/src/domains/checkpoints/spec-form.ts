@@ -11,8 +11,11 @@ import { withoutFences } from './pictures.ts'
 
 const DETAILS_TAG = /<(\/?)details\b[^>]*>/gi
 
-/** A Markdown code span: a run of backticks up to the next run of the same length, within one paragraph. */
-const INLINE_CODE = /(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])+?(?<!`)\1(?!`)/g
+/**
+ * A Markdown code span: a run of backticks up to the next run of the same length, within one paragraph. A blank line ends
+ * the paragraph, and so does a line that opens with a details tag: a stray backtick never reaches past a real block.
+ */
+const INLINE_CODE = /(?<!`)(`+)(?!`)(?:(?!\n[ \t]*(?:\r?\n|<\/?details\b))[\s\S])+?(?<!`)\1(?!`)/g
 
 /** The content with every code span blanked in place, so a tag it quotes is no tag. */
 const blankCode = (content: string): string => content.replace(INLINE_CODE, (span) => ' '.repeat(span.length))
