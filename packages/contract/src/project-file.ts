@@ -1318,7 +1318,7 @@ const projectObject = () =>
       ),
       steps: Steps.default({ steps: {} }).meta(
         about(
-          "the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`; where the file has `steps.defaults` it takes them, else where another step needs `browser`, it stays on the mini",
+          "the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`; where the file has `steps.defaults` it takes them, else it takes the `mac` and `browser` needs of the other steps, and with either stays on the mini",
           STEPS,
           { shownDefault: {} },
         ),

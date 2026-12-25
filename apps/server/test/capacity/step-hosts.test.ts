@@ -242,6 +242,15 @@ describe('a list of step hosts', () => {
     expect(row.why).toContain('not on beta: p is not admitted to beta')
   })
 
+  test('an apple step of a project no host admits says apple, whatever the caller saw: an admission would not move it', async () => {
+    hosts = hosts.map((host) => ({ ...host, projects: [] }))
+    value(await step({ name: 'p ios-apple' }))
+    await giveSlotBack(deps(), 'c')
+    value(await step({ name: 'p sim-apple', remote: false, stays: 'the command names /tmp/x, outside the worktree' }))
+    const rows = await world.db.sql`SELECT why FROM factory.step_placements`
+    expect(rows.map((row: { why: string }) => row.why)).toEqual(Array(2).fill('an apple step runs on the mini only'))
+  })
+
   test('the sooner host without room leaves the step to the other', async () => {
     await ran('mini', 200_000)
     await ran('alpha', 300_000)
@@ -607,4 +616,17 @@ test('a step the file does not name stays on the mini beside a browser step when
   expect(rule && stayReason({ key: 'p other', kind: 'other', step: rule, pinnedHere: false })).toContain(
     'whose other steps need a browser',
   )
+})
+
+test('a step the file does not name stays on the mini beside a mac step when no steps.defaults are stated', () => {
+  const steps: ProjectFile['steps'] = {
+    measure: { needs: ['mac', 'apple'], carry: [] },
+    core: { needs: [], carry: [], remote: true },
+  }
+  const rule = stepRuleOf('p', steps, 'p make check-fast')
+  expect(
+    rule && stayReason({ key: 'p make check-fast', kind: 'make check-fast', step: rule, pinnedHere: false }),
+  ).toContain('needs mac, which only the mini has')
+  const declared = stepRuleOf('p', steps, 'p core')
+  expect(declared && stayReason({ key: 'p core', kind: 'core', step: declared, pinnedHere: false })).toBeNull()
 })

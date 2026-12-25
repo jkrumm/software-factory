@@ -103,7 +103,7 @@ export interface StepRule {
   remote?: boolean | undefined
   dockerfile?: string | undefined
   minMemory?: string | undefined
-  /** set by `unnamedStep`: the file does not name the step, and its `browser` need is taken from the other steps */
+  /** set by `unnamedStep`: the file does not name the step, and its `mac` and `browser` needs are taken from the other steps */
   unnamed?: boolean | undefined
   /** a typed run of several targets whose steps name different images: no one image runs it */
   mixedImages?: boolean | undefined
@@ -112,8 +112,9 @@ export interface StepRule {
 /**
  * What stands for a step the project does not name. Where the file has `steps.defaults` (`defaults`) it takes those: their
  * image, platforms and bun, and their network and git words; it is learned like a step that says nothing about `remote`, browser
- * steps beside it or not. Without them: no need, nothing carried, nothing declared remote; where another step of the project
- * needs a browser it is taken to need one too: it names no image of its own, and the factory's has none.
+ * steps beside it or not. Without them: nothing carried, nothing declared remote, and the `mac` and `browser` needs of the
+ * project's other steps: it names no image of its own, the factory's has no browser, and a Linux run of a Mac project's
+ * command can pass by skipping what only a Mac builds.
  */
 export function unnamedStep(
   steps: Record<string, StepRule>,
@@ -132,8 +133,8 @@ export function unnamedStep(
       unnamed: true,
     }
   }
-  const browser = Object.values(steps).some((step) => step.needs.includes('browser'))
-  return { needs: browser ? ['browser'] : [], carry: [], unnamed: true }
+  const needs = (['mac', 'browser'] as const).filter((need) => Object.values(steps).some((s) => s.needs.includes(need)))
+  return { needs, carry: [], unnamed: true }
 }
 
 /** The targets of `<project> make <targets>` (joined by a space or a `+`); null for any other name. */
