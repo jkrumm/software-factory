@@ -1782,3 +1782,56 @@ test('a day of an unnamed step that queued for the mini is one finding on its re
   const read = await throughputPass(deps())
   expect(read.ok && read.value.ledger.find((l) => l.project === 'kept-ui')).toMatchObject({ status: 'moved', after: 0 })
 })
+
+describe('the minutes ships lost', () => {
+  const T2 = new Date('2027-03-10T03:00:00Z')
+  const filed: { title: string; text: string; repo: string }[] = []
+  const file = async (body: { title: string; text: string; repo?: string }) => {
+    const issue = `issue_${1900 + filed.length}`
+    filed.push({ title: body.title, text: body.text, repo: body.repo ?? '' })
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${issue}, ${body.repo ?? ''}, 'queued', 1)`
+    return ok({ outcome: 'filed' as const, detail: 'filed' as never, issue: issue as never, signal: null as never, reason: null })
+  }
+  const deps = () => ({
+    uow,
+    clock: { now: () => T2 },
+    tenants: { project: 'software-factory', budgetMib: 6144 },
+    projects: async () => [{ project: 'software-factory', repo: 'software-factory', peakMib: null }],
+    facts: (
+      window: { from: Date; to: Date },
+      options: { baseline: boolean; peakBudgetMib: ReadonlyMap<string, number> },
+    ) => readWindowFacts(db.sql, { ...window, ...options }),
+    fates: (ids: readonly string[]) => readIssueFates(db.sql, ids),
+    file: file as never,
+  })
+  const ship = async (n: number, project: string) => {
+    await uow.run(async ({ loops }) =>
+      ok(
+        await loops.recordWayTime({
+          issue: `issue_${2000 + n}`,
+          project,
+          closedAt: new Date(T2.getTime() - n * HOUR),
+          seconds: { ci: 600 },
+          lost: { known_red: 120 },
+        }),
+      ),
+    )
+  }
+  const lostFiled = async () => {
+    const pass = await throughputPass(deps())
+    expect(pass.ok).toBe(true)
+    return pass.ok ? pass.value.filed.filter((f) => f.kpi === 'lost_minutes') : []
+  }
+
+  test('the third ship files one finding with the products it hit, the fourth none', async () => {
+    await ship(1, 'alpha')
+    await ship(2, 'beta')
+    expect(await lostFiled()).toEqual([])
+    await ship(3, 'alpha')
+    expect((await lostFiled()).map((f) => [f.project, f.subject])).toEqual([['software-factory', 'known_red']])
+    expect(filed.at(-1)?.title).toContain('a known red waited for its agent')
+    expect(filed.at(-1)?.text).toContain('alpha (2, 4 min), beta (1, 2 min)')
+    await ship(4, 'alpha')
+    expect(await lostFiled()).toEqual([])
+  })
+})

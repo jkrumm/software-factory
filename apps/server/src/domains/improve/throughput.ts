@@ -4,6 +4,8 @@
  * the host's capacity (slot-minutes of failed or over-budget runs, minutes of queue or of a process that kept growing), so
  * the largest is the one worth a lead's time.
  */
+import type { LostCause } from '@software-factory/contract'
+import { CAUSE_WORDS } from './lost.ts'
 import { movedDown, READ_AFTER_DAYS, type ClosedFinding } from './ledger.ts'
 import { subjectKeyOf, type Finding } from './selfwatch-model.ts'
 import {
@@ -33,6 +35,7 @@ export const THROUGHPUT_KPIS = [
   'tenant_class_mib',
   'tenant_growth_mib',
   'kept_home_minutes',
+  'lost_minutes',
 ] as const
 export type ThroughputKpi = (typeof THROUGHPUT_KPIS)[number]
 
@@ -43,6 +46,8 @@ export const RECENT_DAYS = 3
 const DAY_MS = 86_400_000
 const AFTER_DELAY_MS = READ_AFTER_DAYS.throughput * DAY_MS
 
+/** A lost cause is a finding when this many ships hit it in the ranking window, or it cost `MIN_COST_MINUTES`. */
+const MIN_LOST_SHIPS = 3
 /** A finding costing less than this many minutes in the ranking window is not worth an Issue. */
 const MIN_COST_MINUTES = 30
 /** Slot-minutes per closed Issue is a finding when it is this far above the project's median of the 14 days before. */
@@ -109,6 +114,18 @@ export interface WindowFacts {
   tenants: TenantFacts
   /** the mini runs whose stored reason a repo or the factory can remove, per project, step and reason */
   keptHome: KeptHomeFact[]
+  /** the minutes closed changes lost per cause (`factory.way_time`); absent: not read */
+  lost?: LostFact[]
+}
+
+/** One cause of lost minutes in the window: how many ships it hit, their minutes and the products. */
+export interface LostFact {
+  cause: LostCause
+  ships: number
+  minutes: number
+  products: { project: string; ships: number; minutes: number }[]
+  /** the ships that lost the most, largest first */
+  worst: { issue: string; project: string; minutes: number }[]
 }
 
 /** Mini runs of one step for one stored reason (`step_placements.why`), and the minutes they queued for the mini. */
@@ -471,10 +488,29 @@ export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null 
     })
   }
   found.push(...keptHomeCandidates(facts))
-  if (tenants) found.push(...tenantCandidates(facts, tenants))
+  if (tenants) found.push(...tenantCandidates(facts, tenants), ...lostCandidates(facts, tenants))
   // value and target are stored at the precision the text prints, so this is the printed comparison: a figure that
   // prints as its target is no finding, since no change could show as an improvement at that precision
   return found.filter((c) => c.value > c.target).toSorted(byCost)
+}
+
+/** The minutes a ship lost are the factory's to repair, whichever product lost them: one candidate per cause, on its own project. */
+function lostCandidates(facts: WindowFacts, policy: TenantPolicy): Candidate[] {
+  const days = Math.max(1, facts.days)
+  return (facts.lost ?? [])
+    .filter((l) => l.ships >= MIN_LOST_SHIPS || l.minutes >= MIN_COST_MINUTES)
+    .map((l) => ({
+      project: policy.project,
+      kpi: 'lost_minutes' as const,
+      subject: l.cause,
+      label: `${round(l.minutes)} minutes were lost by ${l.ships} ship${l.ships === 1 ? '' : 's'} because ${CAUSE_WORDS[l.cause]}; products hit: ${l.products.map((p) => `${p.project} (${p.ships}, ${round(p.minutes)} min)`).join(', ')}`,
+      value: round(l.minutes / days, 2),
+      unit: 'minutes/day',
+      target: round((l.minutes / days) * TARGET_SHARE, 2),
+      costMinutes: round(l.minutes),
+      query: `factory issue spans ${l.worst[0]?.issue ?? '<issue>'} | .lost, the minutes per cause of each closed Issue in factory.way_time`,
+      evidence: l.worst.map((w) => `${w.issue} (${w.project}): ${round(w.minutes)} min`),
+    }))
 }
 
 /** A shipped fix of a figure the throughput ledger does not hold: a peak budget breach's Issue. */
@@ -622,6 +658,8 @@ export function figureOf(
       return facts.runs.some((x) => finding.subject === 'factory' || x.project === finding.project)
         ? round(sum(keptBy(facts, finding.project, finding.subject).map((k) => k.minutes)) / days)
         : null
+    case 'lost_minutes':
+      return facts.lost ? round((facts.lost.find((l) => l.cause === finding.subject)?.minutes ?? 0) / days, 2) : null
     case 'tenant_class_mib':
       return facts.tenants.hours === 0 ? null : round(facts.tenants.classMib, 0)
     case 'tenant_growth_mib':
@@ -707,9 +745,12 @@ export async function readLedger(
   return changes
 }
 
-/** A project holds one open improvement: while its Issue is not shipped nothing else is filed for it (a shipped one waits for its after without holding, `heldSubjects` keeps its subject out of the ranking). */
+/**
+ * A project holds one open improvement: while its Issue is not shipped nothing else is filed for it (a shipped one waits for
+ * its after without holding, `heldSubjects` keeps its subject out of the ranking). A lost cause holds only itself.
+ */
 export const holdsProject = (rows: readonly FindingRow[], project: string): boolean =>
-  rows.some((r) => r.project === project && r.status === 'open')
+  rows.some((r) => r.project === project && r.status === 'open' && r.kpi !== 'lost_minutes')
 
 /** The newest finding row of a subject that did not move, so its Issue's text can name it. */
 export function reopenedFrom(
@@ -777,6 +818,7 @@ export const improvementTitle = (c: Pick<Candidate, 'project' | 'kpi' | 'subject
     tenant_growth_mib: `bring ${c.subject} back to the memory it usually holds`,
     kept_home_minutes:
       c.subject === 'factory' ? 'send off the mini what only the factory keeps there' : 'let the steps leave the mini',
+    lost_minutes: `stop ships losing minutes because ${CAUSE_WORDS[c.subject as LostCause]}`,
   }
   return `Throughput: ${what[c.kpi]} in ${c.project}`
 }
@@ -790,7 +832,9 @@ export function improvementText(c: Candidate, input: { date: string; reopens: Fi
     ? `since ${c.since.at.toISOString().slice(0, 16)}Z, when the last fix of this figure (${c.since.issueId}) shipped; earlier runs are not counted`
     : `in the last ${RANK_DAYS} days`
   const lines = [
-    `Why: ${c.label}. It is the largest measured cost of ${c.project} ${window} (${num(c.costMinutes)} minutes), ranked by the throughput loop without a model.`,
+    c.kpi === 'lost_minutes'
+      ? `Why: in the last ${RANK_DAYS} days ${c.label}. None of these minutes had to happen; the code of this repo repairs the cause.`
+      : `Why: ${c.label}. It is the largest measured cost of ${c.project} ${window} (${num(c.costMinutes)} minutes), ranked by the throughput loop without a model.`,
     `Measured before: ${num(c.value)} ${c.unit} (kpi ${c.kpi}${c.subject === '*' ? '' : `, ${c.subject}`}). Target: ${num(c.target)} ${c.unit}.`,
     `Query: ${c.query}.`,
   ]
@@ -815,7 +859,9 @@ export function improvementText(c: Candidate, input: { date: string; reopens: Fi
         ? 'Runs over the budget, largest peak first'
         : c.kpi === 'kept_home_minutes'
           ? 'Steps that stayed, by queued minutes'
-          : 'Runs that failed, longest first'
+          : c.kpi === 'lost_minutes'
+            ? 'Ships that lost the most'
+            : 'Runs that failed, longest first'
     lines.push(`${what}:\n${c.evidence.map((line) => `- ${line}`).join('\n')}`)
   }
   lines.push(

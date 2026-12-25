@@ -5,6 +5,7 @@ import type {
   BudgetFact,
   IssueFate,
   KeptHomeFact,
+  LostFact,
   ProjectBudgets,
   StepRun,
   TenantFacts,
@@ -30,7 +31,7 @@ import { boundedRead } from './bounded.ts'
 import { MINI_PLACEMENT_SQL, miniCause } from './machine-use.ts'
 import { queuedHours } from './queue-time.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
-import { issueOfBranch } from '@software-factory/contract'
+import { issueOfBranch, LOST_CAUSES } from '@software-factory/contract'
 
 const DAY_MS = 86_400_000
 const num = z.coerce.number()
@@ -243,6 +244,31 @@ async function readKeptHome(tx: SQL, from: Date, to: Date): Promise<KeptHomeFact
       (row) => REMOVABLE.includes(miniCause(row.reason, row.why)) && !isMutedStep({ repo: row.repo, name: row.name }),
     )
     .map((row) => ({ project: row.repo, step: row.name, why: row.why, runs: row.runs, minutes: row.wait_ms / 60_000 }))
+}
+
+/** The ships a cause cost the most, as a finding lists them. */
+const WORST_LISTED = 10
+
+const WayRow = z.object({ issue_id: z.string(), project: z.string(), cause: z.enum(LOST_CAUSES), seconds: num })
+
+/** Per cause the ships of `[from, to)` it hit, their minutes and their products. */
+async function readLost(tx: SQL, from: Date, to: Date): Promise<LostFact[]> {
+  const rows: unknown[] = await tx`
+    SELECT w.issue_id, w.project, l.key AS cause, l.value::float8 AS seconds
+    FROM factory.way_time w, jsonb_each_text(w.lost) l
+    WHERE w.closed_at >= ${from} AND w.closed_at < ${to} AND l.value::float8 > 0
+    ORDER BY seconds DESC, w.issue_id`
+  const parsed = rows.map((raw) => WayRow.parse(raw))
+  const minutesOf = (list: readonly z.infer<typeof WayRow>[]) => list.reduce((sum, r) => sum + r.seconds, 0) / 60
+  return [...Map.groupBy(parsed, (r) => r.cause)].map(([cause, list]) => ({
+    cause,
+    ships: list.length,
+    minutes: minutesOf(list),
+    products: [...Map.groupBy(list, (r) => r.project)]
+      .map(([project, own]) => ({ project, ships: own.length, minutes: minutesOf(own) }))
+      .toSorted((a, b) => b.minutes - a.minutes),
+    worst: list.slice(0, WORST_LISTED).map((r) => ({ issue: r.issue_id, project: r.project, minutes: r.seconds / 60 })),
+  }))
 }
 
 const median = (values: readonly number[]): number =>
@@ -500,6 +526,7 @@ export async function readWindowFacts(
       waits: waitFacts(waited),
       tenants,
       keptHome: await readKeptHome(tx, from, to),
+      lost: await readLost(tx, from, to),
     }
   })
 }

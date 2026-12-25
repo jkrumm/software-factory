@@ -247,6 +247,8 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
   // a project with an improvement open is asked for no second one
   pass.held = projects.map((p) => p.project).filter((project) => holdsProject(rows, project))
   const top = new Map<string, Candidate>()
+  // a lost cause is its own improvement: it neither waits for the project's open one nor takes its place
+  const lost: Candidate[] = []
   let ranked: Candidate[]
   try {
     ;({ ranked } = await withoutFixedRuns(deps, rankCandidates(facts, deps.tenants), rows, now, (from) =>
@@ -260,16 +262,18 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
     pass.notes.push(`standing memory not filed: ${deps.tenants.project} is not a followed project`)
   }
   for (const candidate of ranked) {
-    if (!byProject.has(candidate.project) || top.has(candidate.project) || pass.held.includes(candidate.project))
-      continue
-    if (held.has(subjectKey(candidate))) continue
+    if (!byProject.has(candidate.project) || held.has(subjectKey(candidate))) continue
+    const own = candidate.kpi === 'lost_minutes'
+    if (!own && (top.has(candidate.project) || pass.held.includes(candidate.project))) continue
     // a cost the newest days already left behind (fixed, or a burst that ended) is not asked for again
-    if (alreadyAtTarget(recent, candidate)) continue
+    if (!own && alreadyAtTarget(recent, candidate)) continue
     if (!gate.allows(`${candidate.kpi}:${candidate.subject}`, candidate.project)) continue
-    top.set(candidate.project, candidate)
+    if (own) lost.push(candidate)
+    else top.set(candidate.project, candidate)
   }
   const date = now.toISOString().slice(0, 10)
-  for (const [project, candidate] of [...top].toSorted(([, a], [, b]) => b.costMinutes - a.costMinutes)) {
+  for (const candidate of rankOrder([...top.values(), ...lost])) {
+    const { project } = candidate
     if (pass.filed.length >= MAX_SIGNALS_PER_PASS) break
     const target = byProject.get(project)
     if (!target) continue

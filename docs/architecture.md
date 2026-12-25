@@ -365,7 +365,10 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
 - **Reads** (`/v1/*`, `read/`): the Console's data and the change stream (`read/stream.ts`, resumes from an opaque cursor). `GET /v1/since` (`read/since.ts`) is what
   happened since the owner's last visit (the Console no longer shows it); no read moves the `console_visit` marker: only the owner's `POST /v1/since/visit` does (`app/visit.ts`), and `GET /v1/since?from=` reads a fixed window.
 - **One change on a clock** (`GET /v1/issues/:id/spans`, `read/issue-spans.ts`, not the read token's): each attempt's spans from the stored rows and, for an open
-  change, the live merge line (asked outside the transaction, 2 s), then where it stands now. Spans overlap; the exclusive sums stay in `read/throughput-account.ts`. A kind with no
+  change, the live merge line (asked outside the transaction, 2 s), then where it stands now. Spans overlap; `split` makes them exclusive per kind (`splitOf`) and
+  `lost` marks the stretches that were for nothing, one cause each (`domains/improve/lost.ts`: a red known and not acted on, the same red again, a green nobody
+  read for lack of GitHub reads, a check in line beside a free step host) with the newest repair Issue. The host loop writes a `factory.way_time` row per closed
+  Issue (50 a pass, 14 days back); the throughput loop files a cause with three ships or 30 minutes in seven days on software-factory. A kind with no
   source is listed under `unknown` (a running CI run or review is not stored).
 - **The factory now** (`GET /v1/now?window=24h|7d|30d`, `read/now.ts`, not the read token's): the one read of the Factory card, the Overview and its rooms. Each word
   has its one definition in `packages/contract/src/now.ts`. The headline is the sum of the rows (the products and `other`, the work repos without a name), so they cannot disagree. Its buckets

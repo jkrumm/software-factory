@@ -51,6 +51,8 @@ export interface HostPassDeps {
   pictures?: { sweep: (now: Date) => Promise<Result<number>>; sweptAt: { current: number | null } }
   /** judges the hours whose limit is due (`app/limit-hours.ts`), and says how many; absent: none is judged */
   judgeHours?: () => Promise<Result<number, PortError>>
+  /** writes where the time of each newly closed Issue went (`app/way-time.ts`), and says how many; absent: none is written */
+  recordWayTimes?: () => Promise<Result<number, PortError>>
   /** what the capacity layer holds now; an error is nulls in the sample */
   facts: () => Promise<Result<CapacityFacts, PortError>>
   /** what each configured step host gives now; absent: no step hosts */
@@ -282,6 +284,14 @@ async function judgeDue({ judgeHours }: Pick<HostPassDeps, 'judgeHours'>): Promi
   return judged.value > 0 ? `; judged the limit of ${judged.value} hour(s)` : ''
 }
 
+/** The way times that are due, outside the pass's transaction: its line, empty while none is. */
+async function wayTimesDue({ recordWayTimes }: Pick<HostPassDeps, 'recordWayTimes'>): Promise<string> {
+  if (!recordWayTimes) return ''
+  const written = await recordWayTimes().catch((thrown: unknown) => err({ detail: String(thrown) }))
+  if (!written.ok) return `; way times: ${written.error.detail}`
+  return written.value > 0 ? `; wrote ${written.value} way time(s)` : ''
+}
+
 /** The host loop: its cadence, whether a change kicks it, and its limit for one pass. */
 export const HOST_LOOP = declareLoop({
   name: 'host',
@@ -303,7 +313,7 @@ export const hostLoop = (
       const pass = await hostPass(deps)
       if (!pass.ok) return pass
       const moved = await aim()
-      const swept = (await sweepDue(deps)) + (await judgeDue(deps))
+      const swept = (await sweepDue(deps)) + (await judgeDue(deps)) + (await wayTimesDue(deps))
       return ok(
         moved.ok
           ? `${hostSummary(pass.value)}; ${moved.value}${swept}`

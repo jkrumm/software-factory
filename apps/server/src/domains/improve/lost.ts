@@ -1,0 +1,207 @@
+import { LOST_CAUSES, type LostCause, type SpanKind } from '@software-factory/contract'
+
+/**
+ * Which minutes of a change were for nothing (plan row `ov-ship-lost`), and where each minute of it went. Pure: the spans of
+ * `GET /v1/issues/:id/spans` and the facts beside them come in, at most one cause per stretch comes out. Waiting that belongs
+ * to the order of things (a queue, a line that moves) is no cause.
+ */
+
+export interface LostSpan {
+  kind: SpanKind
+  from: Date
+  /** null while it runs */
+  to: Date | null
+}
+
+/** One run of the change: a test-slot step, a CI run or a held merge window. */
+export interface LostRun {
+  from: Date
+  to: Date
+  /** the commit it ran on; null where none is stored */
+  head: string | null
+  /** the name a red of it has (a window's refusal step); null: only the head can say it is the same red */
+  cause: string | null
+  red: boolean
+}
+
+export interface LostFacts {
+  now: Date
+  runs: readonly LostRun[]
+  /** when a CI run of the change went green at GitHub */
+  greens: readonly Date[]
+  /** when the hour's GitHub reads were used up: from the reading that said so to the window's reset */
+  exhausted: readonly { from: Date; to: Date }[]
+  /** waits of a check in line on the mini, with why its run stayed there (`step_placements.reason`) */
+  waits: readonly { from: Date; to: Date; placement: string | null }[]
+  /** when a step host answered that it offers slots */
+  hostsFree: readonly Date[]
+}
+
+export interface Stretch {
+  from: Date
+  to: Date
+  cause: LostCause
+}
+
+export const CAUSE_WORDS: Readonly<Record<LostCause, string>> = {
+  same_red: 'the same red ran again',
+  known_red: 'a known red waited for its agent',
+  no_answer: 'a green CI was not read, the GitHub reads of the hour were used up',
+  beside_free: 'a check stood in line on the mini while a step host had room',
+}
+
+/** The placements that say a host had room and the step was not barred from it: nothing else is a step that stood beside one. */
+const COULD_LEAVE: readonly string[] = ['free', 'not_sooner']
+
+type Range = readonly [number, number]
+
+/** The ranges as disjoint ones, in order. */
+function union(ranges: readonly Range[]): Range[] {
+  const out: [number, number][] = []
+  for (const [from, to] of ranges.filter(([a, b]) => b > a).toSorted((a, b) => a[0] - b[0])) {
+    const last = out.at(-1)
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to)
+    else out.push([from, to])
+  }
+  return out
+}
+
+const intersect = (a: readonly Range[], b: readonly Range[]): Range[] =>
+  a.flatMap(([from, to]) =>
+    b.flatMap(([f, t]): Range[] => (Math.min(to, t) > Math.max(from, f) ? [[Math.max(from, f), Math.min(to, t)]] : [])),
+  )
+
+const subtract = (a: readonly Range[], taken: readonly Range[]): Range[] =>
+  taken.reduce<readonly Range[]>(
+    (left, [f, t]) =>
+      left.flatMap(([from, to]): Range[] => {
+        if (t <= from || f >= to) return [[from, to]]
+        return [
+          ...(f > from ? ([[from, f]] as Range[]) : []),
+          ...(t < to ? ([[t, to]] as Range[]) : []),
+        ]
+      }),
+    a,
+  ) as Range[]
+
+const endOf = (span: LostSpan, now: Date): number => span.to?.getTime() ?? now.getTime()
+
+const rangesOf = (spans: readonly LostSpan[], kinds: readonly SpanKind[], now: Date): Range[] =>
+  union(spans.filter((s) => kinds.includes(s.kind)).map((s) => [s.from.getTime(), endOf(s, now)]))
+
+/** When the agent next acted after `at`: at once where a turn of it was open, the next turn's start otherwise. */
+function nextAct(spans: readonly LostSpan[], at: number, now: Date): number {
+  const turns = spans.filter((s) => s.kind === 'agent')
+  if (turns.some((s) => s.from.getTime() <= at && endOf(s, now) > at)) return at
+  const later = turns.map((s) => s.from.getTime()).filter((from) => from > at)
+  return later.length > 0 ? Math.min(...later) : now.getTime()
+}
+
+/** The same red: the head of an earlier red, or the name of its cause. */
+const sameRed = (a: LostRun, b: LostRun): boolean =>
+  (a.head !== null && a.head === b.head) || (a.cause !== null && a.cause === b.cause)
+
+function sameRedRanges(runs: readonly LostRun[]): Range[] {
+  const reds = runs.filter((r) => r.red).toSorted((a, b) => a.to.getTime() - b.to.getTime())
+  return reds
+    .filter((run) => reds.some((earlier) => earlier !== run && earlier.to <= run.from && sameRed(earlier, run)))
+    .map((run) => [run.from.getTime(), run.to.getTime()])
+}
+
+/** From the first red of each head to the agent's next act, where the change stood in the merge line or held the window. */
+function knownRedRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
+  const first = new Map<string, number>()
+  for (const [i, run] of facts.runs.entries()) {
+    if (!run.red) continue
+    const key = run.head ?? `run ${i}`
+    first.set(key, Math.min(first.get(key) ?? Infinity, run.to.getTime()))
+  }
+  const merging = rangesOf(spans, ['merge_line', 'merge_window'], facts.now)
+  return [...first.values()].flatMap((at) => intersect([[at, nextAct(spans, at, facts.now)]], merging))
+}
+
+/** From a green CI to the next act (a turn or a place in the merge line), where the reads were used up in between. */
+function noAnswerRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
+  return facts.greens.flatMap((green): Range[] => {
+    const at = green.getTime()
+    const lined = spans.filter((s) => s.kind === 'merge_line' && s.from.getTime() >= at).map((s) => s.from.getTime())
+    const act = Math.min(nextAct(spans, at, facts.now), ...lined)
+    const out = facts.exhausted.some((e) => e.from.getTime() < act && e.to.getTime() > at)
+    return out && act > at ? [[at, act]] : []
+  })
+}
+
+function besideFreeRanges(facts: LostFacts): Range[] {
+  return facts.waits
+    .filter(
+      (wait) =>
+        wait.placement !== null &&
+        COULD_LEAVE.includes(wait.placement) &&
+        facts.hostsFree.some((at) => at >= wait.from && at <= wait.to),
+    )
+    .map((wait) => [wait.from.getTime(), wait.to.getTime()])
+}
+
+/** The lost stretches in order, one cause each: a stretch two causes claim goes to the earlier of `LOST_CAUSES`. */
+export function lostOf(spans: readonly LostSpan[], facts: LostFacts): Stretch[] {
+  const claimed: Record<LostCause, () => Range[]> = {
+    same_red: () => sameRedRanges(facts.runs),
+    known_red: () => knownRedRanges(spans, facts),
+    no_answer: () => noAnswerRanges(spans, facts),
+    beside_free: () => besideFreeRanges(facts),
+  }
+  let taken: Range[] = []
+  const found: Stretch[] = []
+  for (const cause of LOST_CAUSES) {
+    const own = subtract(union(claimed[cause]()), taken)
+    for (const [from, to] of own) found.push({ from: new Date(from), to: new Date(to), cause })
+    taken = union([...taken, ...own])
+  }
+  return found.toSorted((a, b) => a.from.getTime() - b.from.getTime())
+}
+
+/** Who takes a minute two spans cover, first wins; `watch` takes none: it is after the change. */
+const SPLIT_ORDER = [
+  'wait_start',
+  'owner',
+  'merge_window',
+  'merge_line',
+  'ci',
+  'slot_wait',
+  'check',
+  'review',
+  'live',
+  'agent',
+] as const satisfies readonly SpanKind[]
+
+/** The seconds of each kind with the spans made exclusive; a kind that took none is left out. */
+export function splitOf(spans: readonly LostSpan[], now: Date): Partial<Record<SpanKind, number>> {
+  const split: Partial<Record<SpanKind, number>> = {}
+  let taken: Range[] = []
+  for (const kind of SPLIT_ORDER) {
+    const own = subtract(rangesOf(spans, [kind], now), taken)
+    const ms = own.reduce((sum, [from, to]) => sum + (to - from), 0)
+    if (ms > 0) split[kind] = Math.round(ms / 1000)
+    taken = union([...taken, ...own])
+  }
+  return split
+}
+
+/** Seconds lost per cause; a cause that lost none is left out. */
+export function lostSeconds(stretches: readonly Stretch[]): Partial<Record<LostCause, number>> {
+  const out: Partial<Record<LostCause, number>> = {}
+  for (const s of stretches) out[s.cause] = (out[s.cause] ?? 0) + (s.to.getTime() - s.from.getTime()) / 1000
+  for (const cause of LOST_CAUSES) if (out[cause] !== undefined) out[cause] = Math.round(out[cause])
+  return out
+}
+
+export const minutesAndSeconds = (seconds: number): string =>
+  `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`
+
+/** The sentence for the largest cause; null where nothing was lost. */
+export function lostSentence(stretches: readonly Stretch[]): string | null {
+  const top = Object.entries(lostSeconds(stretches)).toSorted(([, a], [, b]) => b - a)[0]
+  if (!top) return null
+  const [cause, seconds] = top as [LostCause, number]
+  return `${minutesAndSeconds(seconds)} were lost because ${CAUSE_WORDS[cause]}.`
+}

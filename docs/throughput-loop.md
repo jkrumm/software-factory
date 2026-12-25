@@ -21,6 +21,10 @@ capacity most over the last 7 days, in minutes, and files the largest cost per p
   `not_admitted` of `miniCause`; a step that needs the mini is none). `REMOVALS` names who removes each reason and its entry in `docs/ci-patterns.md`:
   a repo's are filed on its project, those only the factory's code can remove, of every project, on the factory.
 
+- `lost_minutes`: minutes closed changes lost, per cause (`factory.way_time`, `domains/improve/lost.ts`; subject = the cause): three ships or 30 minutes
+  in 7 days, filed on `DEFAULT_TENANT_PROJECT` with the products hit. Each cause holds only itself: it neither waits for that project's open
+  improvement nor blocks one, and the 3-day rule below does not apply.
+
 `failed_run_minutes`, `step_peak_mib` and `kept_home_minutes` count single runs. After a fix shipped (`lastFixes`; for a step peak also the Issue of a
 `budgets.peak` breach) only the runs since then count, in the ranking and in every list of the review's packet, and a step tier needs 3
 (`countedSince`). A `failed_run_minutes`, `queued_minutes` or `kept_home_minutes` cost under 30 minutes is not a finding (a step peak needs 1 minute of runs over its budget), nor is any cost the newest 3 days already left behind; at most 5 a pass (`kernel/signal-budget.ts`);

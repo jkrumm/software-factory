@@ -57,6 +57,7 @@ import { FIX_CAUSES_LOOP, fixCausesLoop } from './app/loops/fix-causes.ts'
 import { FRICTION_LOOP, frictionLoop, RETRO_SUBJECT } from './app/loops/friction.ts'
 import { HOST_LOOP, freshHostMemory, hostLoop } from './app/loops/host.ts'
 import { limitHours } from './app/limit-hours.ts'
+import { recordWayTimes } from './app/way-time.ts'
 import { HYGIENE_LOOP, hygieneLoop } from './app/loops/hygiene.ts'
 import { REAPER_LOOP, reaperLoop } from './app/loops/reaper.ts'
 import { REVIEWS_LOOP, reviewsLoop } from './app/loops/reviews.ts'
@@ -516,6 +517,7 @@ export function composeLoops(ctx: LoopContext) {
         sizer: { reader: duSizer(), measuredAt: new Map<string, number>() },
         self: { pid: process.pid, dirs: [process.cwd()] },
         judgeHours: () => limitHours({ uow, sql, clock: ctx.clock }).judgeDue(),
+        recordWayTimes: () => recordWayTimes({ uow, sql, clock: ctx.clock }),
         facts: planning.capacityFacts,
         stepHosts: planning.stepHostSamples,
       },
