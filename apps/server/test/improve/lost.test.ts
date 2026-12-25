@@ -105,6 +105,11 @@ describe('lostOf', () => {
     expect(lostOf(lined, facts({ runs: [held('10:50:00', '11:00:00', 'abc')] }))).toEqual([])
   })
 
+  test('a red before the line, then a land again in the same turn, was acted on', () => {
+    const open = [span('agent', '10:00:00', '12:00:00'), span('merge_line', '10:30:00', '10:50:00')]
+    expect(lostOf(open, facts({ runs: [run('10:00:00', '10:10:00', true)] }))).toEqual([])
+  })
+
   test('a window that only waited for CI is not the same red', () => {
     const waited = { ...held('10:20:00', '10:30:00', 'fixed'), cause: 'ci-wait' }
     expect(

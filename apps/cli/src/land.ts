@@ -2794,12 +2794,14 @@ class Lander {
         }
         if (run?.status === 'completed' && run.conclusion !== 'success') {
           const red = run.conclusion === 'failure' ? await this.failedRun(run.url) : undefined
-          throw new Refused(
+          const refused = new Refused(
             'ci',
             `CI on ${short(head)} finished ${run.conclusion} (${run.url})${red ? `\n${red.tail}` : ''}`,
             'fix it and commit (a flake: gh run rerun --failed <run id>), then factory land again',
             red,
           )
+          // cancelled, skipped or timed out before a job failed: no verdict on the change
+          throw run.conclusion === 'failure' ? refused : onlyWaited(refused)
         }
         // a set that is all skipped (a path or `if` filter) is no CI at all, as the hygiene pass reads it
         anyCheck = reading.state !== 'none'
@@ -2876,10 +2878,12 @@ class Lander {
         throw await this.noCiRun(head, Date.now() - unrunSince)
       // a poll that could not read says nothing about whether a check ever started
       if (owed && !anyCheck && !blip && waited >= this.noRunMs)
-        throw new Refused(
-          'ci',
-          `no CI check on ${short(head)} after ${Math.round(waited / 1000)}s`,
-          "find why no run started; only when every workflow's paths filter skips this change: factory land --no-ci",
+        throw onlyWaited(
+          new Refused(
+            'ci',
+            `no CI check on ${short(head)} after ${Math.round(waited / 1000)}s`,
+            "find why no run started; only when every workflow's paths filter skips this change: factory land --no-ci",
+          ),
         )
       if (waited - queuedMs >= this.ciMs || queuedMs >= this.queueMs)
         throw onlyWaited(
