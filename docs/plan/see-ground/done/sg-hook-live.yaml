@@ -2,6 +2,8 @@ title: "A lead's sentences and acts arrive by a background hook into a live file
 kind: feature
 prio: 20
 seat: { role: lead, moveUp: true }
+issue: 11491
+outcome: done
 facts:
   why: |-
     The terminal's screen is the one view of what a lead does now, and what scrolls away is gone. The trial (Issue 11450, 25 December, Claude Code 2.1.358) showed that a command hook with async: true carries each sentence and each act without holding the agent.
