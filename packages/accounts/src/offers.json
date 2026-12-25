@@ -1,0 +1,33 @@
+{
+  "checkedAt": "2026-12-25",
+  "offers": [
+    {
+      "id": "holiday-2026-usage",
+      "kind": "price",
+      "from": "2026-12-21T19:00:00Z",
+      "to": "2027-01-04T00:00:00Z",
+      "accounts": "all",
+      "note": "Usage counts half toward the five-hour and weekly limits (January 3 at 4pm PT is the end).",
+      "source": "https://support.claude.com/en/articles/19096155, read 2026-12-25"
+    },
+    {
+      "id": "holiday-2026-reset",
+      "kind": "reset",
+      "from": "2026-12-21T19:00:00Z",
+      "to": "2026-12-25T08:00:00Z",
+      "accounts": "all",
+      "note": "One full reset (five-hour and weekly) for plans that started before December 21; used by December 24 at 11:59pm PT.",
+      "source": "https://support.claude.com/en/articles/19096155, read 2026-12-25"
+    },
+    {
+      "id": "fable-5-2-launch-reset",
+      "kind": "reset",
+      "from": "2026-11-09T18:00:00Z",
+      "to": "2027-03-09T08:00:00Z",
+      "accounts": "all",
+      "model": "Fable",
+      "note": "One to three Fable resets per account by how long it has paid; unused ones lapse on March 8 at 11:59pm PT. A Fable reset may not show in the ledger: it need not drop the weekly figure by half.",
+      "source": "https://support.claude.com/en/articles/17506494, read 2026-12-25"
+    }
+  ]
+}

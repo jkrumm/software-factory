@@ -153,6 +153,24 @@ export const AccountsPool = z
   .meta({ id: 'AccountsPool' })
 export type AccountsPool = z.infer<typeof AccountsPool>
 
+/** One offer of the provider that runs now (accounts.md §Offers); `used` and `maybe_used` name accounts of this view. */
+export const AccountOffer = z
+  .object({
+    id: z.string(),
+    kind: z.enum(['reset', 'price']),
+    from: z.string(),
+    to: z.string(),
+    accounts: z.union([z.number().int(), z.literal('all')]),
+    /** a reset of one model's usage only; null: a full reset or a price */
+    model: nullableString,
+    note: z.string(),
+    source: z.string(),
+    used: z.array(z.string()),
+    maybe_used: z.array(z.string()),
+  })
+  .meta({ id: 'AccountOffer' })
+export type AccountOffer = z.infer<typeof AccountOffer>
+
 export const AccountsView = z
   .object({
     schema: z.number().int(),
@@ -168,6 +186,7 @@ export const AccountsView = z
     pool: AccountsPool.nullable(),
     /** why there is no pool forecast */
     pool_reason: nullableString,
+    offers: z.array(AccountOffer).optional(),
   })
   .meta({ id: 'AccountsView' })
 export type AccountsView = z.infer<typeof AccountsView>

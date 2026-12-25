@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { liveAccounts, loadRegistry, writeHealthCache } from '@software-factory/accounts'
-import { ReadAccountList } from '@software-factory/contract'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { ledgerPath, liveAccounts, loadRegistry, writeHealthCache } from '@software-factory/accounts'
+import { AccountsView, ReadAccountList } from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import type { CapacityApi } from '../../src/api/capacity.ts'
 import { deskAccountSource, packageAccountDesk } from '../../src/adapters/planning/accounts-source.ts'
@@ -86,6 +87,17 @@ describe('GET /v1/accounts', () => {
       fresh: false,
       rank: null,
     })
+  })
+})
+
+describe('GET /v1/accounts, the offers', () => {
+  test('passes on the offers that run, a reset with the accounts that used it', async () => {
+    const reset = { key: 'k', at: Date.parse('2026-11-18T10:00:00Z'), manual: true, id: 'b', weekly: 90, scoped: null }
+    const history = paths.history ?? ''
+    mkdirSync(history, { recursive: true })
+    writeFileSync(ledgerPath(history), `${JSON.stringify({ ...reset, modes: [], rule: null, closed_hours: 0 })}\n`)
+    const body = AccountsView.parse(await (await call('GET', '/v1/accounts', READER)).json())
+    expect(body.offers).toMatchObject([{ id: 'fable-5-2-launch-reset', kind: 'reset', used: ['b'], maybe_used: [] }])
   })
 })
 

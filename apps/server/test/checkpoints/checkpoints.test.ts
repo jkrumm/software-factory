@@ -2,9 +2,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdtemp, rm } from 'node:fs/promises'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
-import { srcHash } from '@software-factory/contract'
+import {
+  type AccountsView,
+  type ErrandScreenAnswer,
+  type ErrandScreenRequest,
+  srcHash,
+} from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import { checkpointUses } from '../../src/app/checkpoints-uses.ts'
+import { resetErrandsPass } from '../../src/app/reset-errands.ts'
 import { healthOf } from '../../src/read/health.ts'
 import { fileBlobStore } from '../../src/adapters/blobs/filesystem.ts'
 import { filePictureCopies } from '../../src/adapters/blobs/picture-copies.ts'
@@ -50,7 +56,6 @@ import type { ArtifactId } from '../../src/domains/checkpoints/artifact.ts'
 import { type DecisionId, yoursSay } from '../../src/domains/checkpoints/decision.ts'
 import { ERRAND_SCREEN_BACKOFF_MS, type ErrandId } from '../../src/domains/errands/errand.ts'
 import { KEYED_SETTLE_MS } from '../../src/domains/errands/request.ts'
-import type { ErrandScreenAnswer, ErrandScreenRequest } from '@software-factory/contract'
 import type { Notifier } from '../../src/domains/checkpoints/ports.ts'
 import type { AgwPort } from '../../src/kernel/agw.ts'
 import { fakeAgw, type Handler } from '../support/agw.ts'
@@ -3569,5 +3574,54 @@ describe('one matter is one Errand', () => {
       const refused = await raiseErrand(deps, { issueId, attempt: 1, raw: words(BATTERY[2], { join }) })
       expect(errorOf(refused)).toMatchObject({ kind: 'not_found', what: 'open Errand' })
     }
+  })
+})
+
+describe('an unused free reset about to lapse', () => {
+  const offer = {
+    id: 'free-reset',
+    kind: 'reset' as const,
+    from: Date.parse('2026-02-01T00:00:00Z'),
+    to: Date.parse('2026-03-02T08:00:00Z'),
+    accounts: 'all' as const,
+    note: 'One full reset.',
+    source: 's',
+  }
+  const row = (id: string, percent: number) => ({ id, enabled: true, limits: [{ kind: 'weekly_all', percent }] })
+  let used: string[]
+  const pass = (now = '2026-03-01T12:00:00Z') =>
+    resetErrandsPass({
+      clock: fixedClock(now),
+      zone: 'UTC',
+      offers: () => [offer],
+      accounts: async () =>
+        ok({
+          accounts: [row('a', 80), row('b', 40), row('c', 90)],
+          // a "maybe" is no use: `a` is still asked and its Errand stays open
+          offers: [{ id: offer.id, used, maybe_used: ['a'] }],
+        } as unknown as AccountsView),
+      uses: checkpointUses(deps),
+    })
+  const errands = async () => value(await checkpointUses(deps).errands({ limit: 50 }))
+
+  test('is one Errand per account over 60 % that has not used it, closed when the ledger shows it', async () => {
+    used = ['c']
+    // outside his hours, and two days before its end, nothing is asked
+    expect(await pass('2026-03-01T23:00:00Z')).toEqual(ok({ raised: 0, closed: 0 }))
+    expect(await pass('2026-02-27T12:00:00Z')).toEqual(ok({ raised: 0, closed: 0 }))
+    expect(await pass()).toEqual(ok({ raised: 1, closed: 0 }))
+    expect(await pass()).toEqual(ok({ raised: 0, closed: 0 }))
+    expect((await errands()).map((e) => [e.requestKey, e.doneAt])).toEqual([['account-reset:free-reset:a', null]])
+    used = ['a', 'c']
+    expect(await pass('2026-03-01T23:00:00Z')).toEqual(ok({ raised: 0, closed: 1 }))
+    expect((await errands())[0]).toMatchObject({ closedKind: 'not_needed' })
+  })
+
+  test('what he closed is not asked again', async () => {
+    used = ['c']
+    expect(await pass()).toEqual(ok({ raised: 1, closed: 0 }))
+    const [errand] = await errands()
+    value(await finishErrand(deps, { errandId: errand?.id as ErrandId, note: null }))
+    expect(await pass()).toEqual(ok({ raised: 0, closed: 0 }))
   })
 })

@@ -34,6 +34,7 @@ import { type Outcome, failed, skipped } from './probes/finding.ts'
 import { githubRepoOf } from './probes/github-repo.ts'
 import { linksProbe } from './probes/links.ts'
 import { needProbe } from './probes/need.ts'
+import { offersProbe } from './probes/offers.ts'
 import { projectProbe } from './probes/project.ts'
 import { readmeProbe } from './probes/readme.ts'
 import { retiredProbe } from './probes/retired.ts'
@@ -149,6 +150,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       readme: () => readmeProbe(tools, path, { sells: options.readme === 'sells' }),
       about: () => aboutProbe(tools, path, { roots: repoRoots }),
       need: async () => needProbe(path, await published),
+      offers: () => offersProbe(path, clock()),
       stale: () => staleProbe(tools, path),
       runrules: () => runrulesProbe(tools, path),
       browser: () => browserProbe(tools, path),

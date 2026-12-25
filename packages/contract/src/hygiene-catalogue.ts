@@ -204,6 +204,17 @@ export const HYGIENE_CATALOGUE = [
     silence: SKIP,
   },
   {
+    name: 'offers',
+    summary:
+      "The provider's offers that are kept by hand (`packages/accounts/src/offers.json`): a list whose `checkedAt` is more than seven days old, or that does not read, is one finding that says to read the help pages and correct it and `factors.json`.",
+    enabled: 'auto',
+    detect: 'the repo has `packages/accounts/src/offers.json`',
+    cost: 'file',
+    cadence: 'daily',
+    skippable: true,
+    silence: SKIP,
+  },
+  {
     name: 'stale',
     fix: {
       keys: ['stale:branches', 'stale:worktrees'],
