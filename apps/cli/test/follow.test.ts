@@ -27,6 +27,7 @@ const closedFixture = {
 }
 const openFixture = { ...closedFixture, state: 'working', outcome: null, closedAt: null }
 let issueDetail: object = openFixture
+let issueAnswer: (() => Response) | null = null
 
 const change = (cursor: string, over: Record<string, unknown> = {}) =>
   `id: ${cursor}\nevent: issue\ndata: ${JSON.stringify({ kind: 'issue', issue: 7, ref: 'issue_7', subject: 'working', detail: { to: 'working' }, at: '2026-11-07T10:11:12.000Z', ...over })}\n\n`
@@ -66,7 +67,7 @@ beforeAll(() => {
         lastEventId: request.headers.get('last-event-id'),
       }
       requests.push(seen)
-      if (url.pathname === '/v1/issues/issue_7') return Response.json(issueDetail)
+      if (url.pathname === '/v1/issues/issue_7') return issueAnswer ? issueAnswer() : Response.json(issueDetail)
       return plan(++connections, seen)
     },
   })
@@ -80,6 +81,7 @@ function setup(env: Record<string, string> = {}) {
   requests.length = 0
   connections = 0
   issueDetail = openFixture
+  issueAnswer = null
   const out: string[] = []
   const io: Io = {
     env: { FACTORY_URL: server.url.href, FACTORY_TOKEN: 'owner-t', ...env },
@@ -240,6 +242,25 @@ describe('follow', () => {
     await follow({ ...input, issue: 'issue_7', untilClosed: true }, io, new AbortController().signal, FAST)
     expect(out).toHaveLength(2)
     expect(requests.map((r) => r.path)).toEqual(['/v1/stream?issue=issue_7', '/v1/issues/issue_7'])
+  })
+  test('a read of the Issue the server cannot answer is waited for: the stream resumes and reads again', async () => {
+    const { out, io } = setup()
+    let reads = 0
+    issueAnswer = () => {
+      reads += 1
+      return reads === 1
+        ? Response.json({ error: 'the server is busy', code: 'unavailable' }, { status: 503 })
+        : Response.json(closedFixture)
+    }
+    plan = () => stream([hello('6.1')], 'hang', new AbortController().signal)
+    await follow({ ...input, issue: 'issue_7', untilClosed: true }, io, new AbortController().signal, FAST)
+    expect(out).toHaveLength(3)
+    expect(requests.map((r) => r.path)).toEqual([
+      '/v1/stream?issue=issue_7',
+      '/v1/issues/issue_7',
+      '/v1/stream?issue=issue_7&since=6.1',
+      '/v1/issues/issue_7',
+    ])
   })
 })
 

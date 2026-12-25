@@ -181,7 +181,14 @@ export async function follow(
         )
         if (input.untilClosed && shown.closed) return
         if (input.untilClosed && frame.event === 'hello' && input.issue !== undefined) {
-          const closed = await closedIssue(input.issue, io)
+          let closed: ReadIssueDetail | null
+          try {
+            closed = await closedIssue(input.issue, io)
+          } catch (error) {
+            // a read the server cannot answer is waited for, as a dropped stream: the next hello reads again
+            if (!(error instanceof FactoryError) || (error.kind !== 'network' && error.kind !== 'general')) throw error
+            break
+          }
           if (closed) {
             io.out(closedLine(closed, input.format))
             return
