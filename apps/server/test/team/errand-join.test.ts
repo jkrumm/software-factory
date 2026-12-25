@@ -138,6 +138,22 @@ describe('two Errands of one matter', () => {
     expect(recorded.result).toBe('refused')
   })
 
+  test('a command or an approval is never dropped by a join', async () => {
+    const [a, b, c] = [await workingIssue(), await workingIssue(), await workingIssue()]
+    const plain = await reached(a, 'Charge the bedroom light switch battery')
+    const command = await reached(b, 'Restart the sync agent by hand', { cmd: './restart.sh', host: 'macbook' })
+    // a lead cannot state an approval: the rules decide it is one
+    const approval = await reached(c, 'Say yes to the schema drop', { cmd: './drop.sh', host: 'macbook' })
+    await db.sql`UPDATE factory.errands SET need = 'approval' WHERE id = ${approval.id}`
+    for (const first of [command, approval]) {
+      expect((await joinErrands(deps, { errandId: first.id, into: plain.id, by: QM })).ok).toBe(false)
+    }
+    expect(await waitOf(b)).toBe(command.id)
+    expect(await waitOf(c)).toBe(approval.id)
+    // the other way round keeps the command
+    expect(value(await joinErrands(deps, { errandId: plain.id, into: command.id, by: QM })).result).toBe('joined')
+  })
+
   test('another command of its own keeps both', async () => {
     const [a, b] = [await workingIssue(), await workingIssue()]
     const one = await reached(a, 'Run the backup of the vault', { cmd: './backup.sh', host: 'macbook' })

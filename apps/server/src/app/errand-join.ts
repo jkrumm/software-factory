@@ -44,6 +44,16 @@ export function joinErrands(
       return err({ kind: 'invalid', detail: `${errandId} is closed already` })
     }
     if (target.doneAt || target.turnedAwayAt) return err({ kind: 'invalid', detail: `${into} is not open` })
+    // an approval is his yes and a command is what his hands run: neither is dropped by moving to an Errand without it
+    if (first.need !== target.need && (first.need === 'approval' || target.need === 'approval')) {
+      return err({ kind: 'invalid', detail: `${errandId} and ${into}: one waits for his approval, so both stay` })
+    }
+    if (first.command !== null && target.command === null) {
+      return err({
+        kind: 'invalid',
+        detail: `${errandId} has a command and ${into} has none: join them the other way round`,
+      })
+    }
     if (differentCommands(target.command, first.command)) {
       return err({
         kind: 'invalid',
