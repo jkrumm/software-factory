@@ -57,7 +57,12 @@ export async function approveErrand(
       new Date(at.getTime() - APPROVED_RUN_STALE_MS),
       input.relayedBy,
     )
-    if (!begun) return refused(`${errand.id} is closed or its command is running already`)
+    if (!begun)
+      return refused(
+        input.relayedBy === 'away' && errand.approvedAt !== null
+          ? `${errand.id} was approved before: the owner's signature runs a command once`
+          : `${errand.id} is closed or its command is running already`,
+      )
     const now = await errands.errand(errand.id)
     if (!now) throw new Error(`errand ${errand.id} vanished inside its own transaction`)
     return ok(now)

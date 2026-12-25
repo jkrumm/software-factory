@@ -174,7 +174,7 @@ export interface ErrandStore {
   joinErrand(join: ErrandJoin): Promise<boolean>
   /** the Issues that joined it, oldest first */
   joinsOf(id: ErrandId): Promise<ErrandJoin[]>
-  /** the owner approved: its command is running on the mini now (status `running`, attempts unchanged); false when it is done, or another run is going (one that began within `staleBefore` or later) */
+  /** the owner approved: its command is running on the mini now (status `running`, attempts unchanged); false when it is done, or another run is going (one that began within `staleBefore` or later), or `away` starts one that was approved before: his signature runs a command once */
   startApprovedRun(id: ErrandId, at: Date, staleBefore: Date, relayedBy?: 'orchestrator' | 'away'): Promise<boolean>
   turnAwayErrand(id: ErrandId, away: { at: Date; by: 'rule' | 'judge'; reason: string }): Promise<boolean>
   /** an Errand a rule refused when it was raised or requested: only counted (the part `errands_refused_by_rule_share` of the Errand KPI) */
