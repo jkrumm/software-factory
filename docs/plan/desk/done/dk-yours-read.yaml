@@ -5,6 +5,8 @@ needs:
   - sg-five-fields
 after:
   - sg-thing-id
+issue: 11528
+outcome: done
 facts:
   why: |-
     "Often they where unecessary or could have been resolved without me. Also the expierence of understanding them or marking done or the presentation of them was really bad." Three cards asked for one battery, and no screen says how long his list takes.
