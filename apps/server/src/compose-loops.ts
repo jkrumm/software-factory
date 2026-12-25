@@ -84,6 +84,7 @@ import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
 import { returnWakePass, TEAM_LOOP, type TeamLoopDeps, teamLoop } from './app/loops/team.ts'
 import { gitBlobText } from './adapters/planning/git-projects.ts'
 import { TELEMETRY_REVIEW_LOOP, telemetryReviewLoop } from './app/loops/telemetry-review.ts'
+import { THREADS_LOOP, threadsLoop } from './app/loops/threads.ts'
 import {
   THROUGHPUT_LOOP,
   projectBudgets as readProjectBudgets,
@@ -576,6 +577,8 @@ export function composeLoops(ctx: LoopContext) {
       signal: ctx.draining,
     }),
     ...teamSpecs(),
+    // the chats are off until `FACTORY_THREADS` names a product: no loop, so no table is read
+    ...(settings.threads.length > 0 ? [threadsLoop(wiring(THREADS_LOOP), { pass: () => leads.threads.pass() })] : []),
     letterLoop(wiring(LETTER_LOOP), {
       uow,
       clock: ctx.clock,

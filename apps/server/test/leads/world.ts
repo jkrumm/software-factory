@@ -156,8 +156,10 @@ export class FakeTerminals implements Terminals {
   drafts = new Set<string>()
   /** the keys whose program reads its input box (OpenCode): Claude Code's is read for the owner's draft only */
   readsBox = new Set<string>()
-  async holdsDraft(k: string, options: { owner?: boolean } = {}) {
-    return ok((options.owner === true || this.readsBox.has(k)) && this.drafts.has(k))
+  async holdsDraft(k: string, options: { owner?: boolean; ours?: RegExp } = {}) {
+    const [terminal] = this.terminals.get(k) ?? []
+    const text = (this.screens.get(terminal?.address ?? '') ?? '').replace(/^❯ /, '')
+    return ok((options.owner === true || this.readsBox.has(k)) && this.drafts.has(k) && !options.ours?.test(text))
   }
   planErrored: string[] = []
   async planErrors() {

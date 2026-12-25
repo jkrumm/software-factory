@@ -207,6 +207,69 @@ export const paceWords = (today: number, busiest: number): string | null =>
 /** The id of a chat's pace notice: one a day. */
 export const paceId = (thread: number, day: string): Key => `${OWN_IDS}pace:${thread}:${day}` as Key
 
+/** The line typed into the agent's terminal for a waiting message: a pointer, never the words of the message. */
+export const pointerLine = (n: number): string => `Message ${n} waits. Run: factory thread take`
+
+/** A box that holds nothing but such lines: an interrupt puts the last one back, and that is no draft of the owner's. */
+export const POINTERS_ONLY = /^(?:Message \d+ waits\. Run: factory thread take ?)+$/
+
+/** A message to a chat's agent that has no answer, bar its words. */
+export interface OpenMessage {
+  n: number
+  typedAt: Date | null
+  takenAt: Date | null
+}
+
+/** The live session of a chat, as its row holds it. */
+export interface ThreadSession {
+  id: string
+  /** null: its start was not seen to end */
+  address: string | null
+  startedAt: Date
+  lastHook: string | null
+  lastHookAt: Date | null
+  background: boolean
+}
+
+/** A chat the runner looks at: one that has an open message or a live session. */
+export interface DueThread {
+  thread: number
+  product: string | null
+  products: string[]
+  session: ThreadSession | null
+  /** oldest first */
+  open: OpenMessage[]
+}
+
+/** How long a session at its prompt may say nothing before the line is typed again. */
+const RETYPE_MS = 30_000
+
+/** The messages to point the agent at now, oldest first; `queue`: the line may wait in a running turn. */
+export interface Pointing {
+  ns: number[]
+  queue: boolean
+}
+
+/**
+ * What to type, from the tables and the terminal alone. A message this session was never pointed at (nor took by itself) is
+ * typed at once, into a running turn too. One it was pointed at is typed again only when the session sits at its prompt
+ * with no background work and nothing was heard for `RETYPE_MS`: the line was lost, or the turn ended without the answer.
+ */
+export function pointingOf(input: {
+  open: readonly OpenMessage[]
+  session: Pick<ThreadSession, 'startedAt' | 'lastHookAt' | 'background'>
+  atPrompt: boolean
+  now: Date
+}): Pointing | null {
+  const { open, session, atPrompt, now } = input
+  const reached = (m: OpenMessage): number => Math.max(m.typedAt?.getTime() ?? 0, m.takenAt?.getTime() ?? 0)
+  const fresh = open.filter((m) => reached(m) < session.startedAt.getTime())
+  if (fresh.length > 0) return { ns: fresh.map((m) => m.n), queue: true }
+  if (open.length === 0 || !atPrompt || session.background) return null
+  const heardAt = Math.max(session.lastHookAt?.getTime() ?? 0, ...open.map(reached))
+  return now.getTime() - heardAt < RETYPE_MS ? null : { ns: open.map((m) => m.n), queue: false }
+}
+
 export interface NewThreadMessage {
   id: string
   thread: number
@@ -246,6 +309,21 @@ export interface ThreadStore {
   said(thread: number, sourceSha: string, from: Date, to: Date): Promise<boolean>
   /** writes the line on the chat's live session; false when there is none, or the line is older than what the row holds */
   heard(thread: number, line: ThreadHeard): Promise<boolean>
+  /** every open chat that has an unanswered message or a live session: the runner's one look */
+  due(): Promise<DueThread[]>
+  /** makes the row of a session that is about to start; the chat has no live one */
+  seat(session: { thread: number; key: string; account: string; at: Date }): Promise<string>
+  /** the row of a start that came to nothing is used for the next try */
+  seatAgain(id: string, input: { account: string; at: Date }): Promise<void>
+  /** the chat's live session; read under `lock` before a start */
+  session(thread: number): Promise<ThreadSession | null>
+  /** where the session's terminal is */
+  startedIn(id: string, address: string): Promise<void>
+  ended(id: string, input: { why: string; at: Date }): Promise<void>
+  /** the agent was pointed at these now; what held the line back is gone */
+  typed(ns: readonly number[], at: Date): Promise<void>
+  /** why the line for these is not typed; a reason that stands is not written again */
+  held(ns: readonly number[], why: string): Promise<void>
   /** marks the messages the agent has in hand; one taken before keeps its first time */
   taken(ns: readonly number[], at: Date): Promise<void>
   /** the newest `limit` messages below `before`, oldest first */

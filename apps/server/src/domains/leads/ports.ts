@@ -201,9 +201,10 @@ export interface Terminals {
   /**
    * Whether the key's live agent shows text waiting in its input box, for a program that reads its box (`LeadProgram.inputText`):
    * the factory's own note typed and never submitted. False for a program that does not, and for a terminal that is gone.
-   * `owner`: any text in the box, read with `boxText` too: what the owner typed and has not sent.
+   * `owner`: any text in the box, read with `boxText` too: what the owner typed and has not sent. `ours`: a box that is
+   * all of this (its white space folded, since a long line wraps) is the factory's own line and no draft.
    */
-  holdsDraft(key: string, options?: { owner?: boolean }): Promise<Result<boolean>>
+  holdsDraft(key: string, options?: { owner?: boolean; ours?: RegExp }): Promise<Result<boolean>>
   /**
    * The names of the owner's own plan sessions (live terminals named `plan-*`) whose screen shows an API error above the
    * prompt. They are counted in an edge incident's friction row; only a lost line resumes them (`resumePlan`).

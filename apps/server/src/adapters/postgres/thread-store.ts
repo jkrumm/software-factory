@@ -1,7 +1,15 @@
 import { THREAD_AUTHORS, THREAD_KINDS, THREAD_TITLE_CUT } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { ReadThreadAct, Thread, ThreadMarks, ThreadMessage, ThreadStore } from '../../domains/threads/thread.ts'
+import type {
+  DueThread,
+  ReadThreadAct,
+  Thread,
+  ThreadMarks,
+  ThreadMessage,
+  ThreadSession,
+  ThreadStore,
+} from '../../domains/threads/thread.ts'
 import { LOCKS } from './locks.ts'
 
 const ThreadRow = z.object({
@@ -81,6 +89,42 @@ function marksOf(rows: unknown[]): ThreadMarks {
   return { thread: row.thread, readN: row.read_n, pinned: row.pinned }
 }
 
+const SessionRow = z.object({
+  id: z.coerce.string(),
+  address: z.string().nullable(),
+  started_at: z.date(),
+  last_hook: z.string().nullable(),
+  last_hook_at: z.date().nullable(),
+  background: z.boolean(),
+})
+
+function sessionOf(raw: unknown): ThreadSession {
+  const row = SessionRow.parse(raw)
+  return {
+    id: row.id,
+    address: row.address,
+    startedAt: row.started_at,
+    lastHook: row.last_hook,
+    lastHookAt: row.last_hook_at,
+    background: row.background,
+  }
+}
+
+const Stamp = z.string().transform((text) => new Date(text))
+
+const DueRow = z.object({
+  thread: z.number().int(),
+  product: z.string().nullable(),
+  products: z.array(z.string()),
+  id: z.unknown(),
+  open: z.array(z.object({ n: z.number().int(), typedAt: Stamp.nullable(), takenAt: Stamp.nullable() })),
+})
+
+function dueOf(raw: unknown): DueThread {
+  const { id, ...row } = DueRow.parse(raw)
+  return { ...row, session: id === null ? null : sessionOf(raw) }
+}
+
 const first = (rows: unknown[]): ThreadMessage | null => (rows[0] === undefined ? null : messageOf(rows[0]))
 
 /** The chats' tables on one transaction's connection. */
@@ -140,7 +184,8 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     },
 
     async answered(n, at) {
-      await tx`UPDATE factory.thread_messages SET answered_at = ${at} WHERE n = ${n} AND answered_at IS NULL`
+      await tx`
+        UPDATE factory.thread_messages SET answered_at = ${at}, held_why = NULL WHERE n = ${n} AND answered_at IS NULL`
     },
 
     async read(thread, n) {
@@ -200,9 +245,65 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.length > 0
     },
 
+    async due() {
+      const rows: unknown[] = await tx`
+        SELECT t.thread, t.product, t.products, s.id, s.address, s.started_at, s.last_hook, s.last_hook_at, s.background,
+          COALESCE(o.open, '[]'::jsonb) AS open
+        FROM factory.threads t
+        LEFT JOIN factory.thread_sessions s ON s.thread = t.thread AND s.ended_at IS NULL
+        LEFT JOIN LATERAL (
+          SELECT jsonb_agg(jsonb_build_object('n', m.n, 'typedAt', m.typed_at, 'takenAt', m.taken_at) ORDER BY m.n) AS open
+          FROM factory.thread_messages m
+          WHERE m.thread = t.thread AND m.kind IN ('message', 'marks') AND m.answered_at IS NULL
+        ) o ON true
+        WHERE t.ended_at IS NULL AND (s.id IS NOT NULL OR o.open IS NOT NULL)
+        ORDER BY t.thread`
+      return rows.map(dueOf)
+    },
+
+    async session(thread) {
+      const rows: unknown[] = await tx`
+        SELECT * FROM factory.thread_sessions WHERE thread = ${thread} AND ended_at IS NULL`
+      return rows[0] === undefined ? null : sessionOf(rows[0])
+    },
+
+    async seat({ thread, key, account, at }) {
+      const rows: unknown[] = await tx`
+        INSERT INTO factory.thread_sessions (thread, key, account, started_at)
+        VALUES (${thread}, ${key}, ${account}, ${at}) RETURNING id`
+      return SessionRow.pick({ id: true }).parse(rows[0]).id
+    },
+
+    async seatAgain(id, { account, at }) {
+      await tx`UPDATE factory.thread_sessions SET account = ${account}, started_at = ${at} WHERE id = ${id}`
+    },
+
+    async startedIn(id, address) {
+      await tx`UPDATE factory.thread_sessions SET address = ${address} WHERE id = ${id}`
+    },
+
+    async ended(id, { why, at }) {
+      await tx`
+        UPDATE factory.thread_sessions SET ended_at = ${at}, end_why = ${why} WHERE id = ${id} AND ended_at IS NULL`
+    },
+
+    async typed(ns, at) {
+      if (ns.length === 0) return
+      await tx`
+        UPDATE factory.thread_messages SET typed_at = ${at}, held_why = NULL
+        WHERE n IN ${tx([...ns])} AND answered_at IS NULL`
+    },
+
+    async held(ns, why) {
+      if (ns.length === 0) return
+      await tx`
+        UPDATE factory.thread_messages SET held_why = ${why}
+        WHERE n IN ${tx([...ns])} AND answered_at IS NULL AND held_why IS DISTINCT FROM ${why}`
+    },
+
     async taken(ns, at) {
       if (ns.length === 0) return
-      await tx`UPDATE factory.thread_messages SET taken_at = ${at} WHERE n IN ${tx([...ns])} AND taken_at IS NULL`
+      await tx`UPDATE factory.thread_messages SET taken_at = ${at}, held_why = NULL WHERE n IN ${tx([...ns])} AND taken_at IS NULL`
     },
 
     async page(thread, { before, limit }) {

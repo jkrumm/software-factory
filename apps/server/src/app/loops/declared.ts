@@ -22,6 +22,7 @@ import { SHIFTS_LOOP } from './shifts.ts'
 import { STEWARD_LOOP } from './steward.ts'
 import { TEAM_LOOP } from './team.ts'
 import { TELEMETRY_REVIEW_LOOP } from './telemetry-review.ts'
+import { THREADS_LOOP } from './threads.ts'
 import { THROUGHPUT_LOOP } from './throughput.ts'
 import { TRIAGE_LOOP } from './triage.ts'
 
@@ -59,4 +60,5 @@ export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   PIN_LOOP,
   MARK_CROPS_LOOP,
   PRODUCT_LIVE_LOOP,
+  THREADS_LOOP,
 ]

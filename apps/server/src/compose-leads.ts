@@ -9,7 +9,7 @@ import { rootedRepos } from './adapters/git/repos.ts'
 import { HcTerminals } from './adapters/hc/terminals.ts'
 import { leadPrograms } from './adapters/programs/programs.ts'
 import { SpoolReplayer } from './adapters/leads/spool.ts'
-import { memberFolder } from './adapters/leads/member-folder.ts'
+import { draftFolder, memberFolder } from './adapters/leads/member-folder.ts'
 import { linewatchOnline } from './adapters/leads/linewatch.ts'
 import { fileRoles } from './adapters/leads/roles.ts'
 import type { LeadSettings } from './adapters/leads/settings.ts'
@@ -36,8 +36,11 @@ import { readOpenGate, readTripwire } from './read/kpis-seats.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import type { IdSource } from './kernel/ids.ts'
 import { memberToken } from './kernel/member-token.ts'
+import { threadToken } from './kernel/thread-token.ts'
 import { memberHooks, type TeamUow } from './app/team-hooks.ts'
 import { threadHooks, type ThreadUow } from './app/thread-hooks.ts'
+import { threadSessions, type ThreadSessions } from './app/thread-sessions.ts'
+import type { Threads } from './app/threads.ts'
 import { type ShiftPacket, teamShifts, type TeamShifts } from './app/team-shifts.ts'
 import type { TeamUses } from './app/team.ts'
 import type { TeamWakes } from './app/team-wakes.ts'
@@ -100,6 +103,8 @@ export interface LeadsComposition {
   listen(): Promise<SocketListener>
   /** the team members' shifts: one pass per member starts its tab on a wake and types the shift (row tm-member-runtime) */
   team: TeamShifts
+  /** the chats' agents: one pass starts those a message waits for and types the lines that point at it */
+  threads: ThreadSessions
 }
 
 /**
@@ -135,6 +140,8 @@ export function composeLeads(input: {
   }
   /** the chats, where the hooks of a chat's agent are kept */
   threadUow: ThreadUow
+  /** the chats the runner looks at */
+  threadDesk: Threads['desk']
   /** the project's check tiers (`project.yaml` `checks:`), read from the stored project */
   checks: LeadDeps['checks']
   /** quality's port: opens the Watch after a ship. The one outbox runs it with the leads' ports. */
@@ -233,11 +240,17 @@ export function composeLeads(input: {
   const memory = apiErrorMemory()
   const sweep = worktreeSweepMemory(input.version)
   const tidy = archiveTidyMemory(input.clock.now())
+  let spoolReplayed = false
+  const replaySpool = async () => {
+    const replayed = await replayer.replay()
+    spoolReplayed = true
+    return replayed
+  }
   const tick = (signal?: AbortSignal) =>
     leadTick({
       leads: deps,
       ports,
-      replaySpool: () => replayer.replay(),
+      replaySpool,
       apiErrorMemory: memory,
       worktreeSweep: sweep,
       archiveTidy: tidy,
@@ -276,6 +289,20 @@ export function composeLeads(input: {
       account: input.capacity.freshAccount,
       token: (member) => memberToken(input.team.ownerToken, member),
       ...(input.team.packet ? { packet: input.team.packet } : {}),
+    }),
+    threads: threadSessions({
+      clock: input.clock,
+      uow: input.threadUow,
+      desk: input.threadDesk,
+      terminals: deps.terminals,
+      role: (name) => deps.roles.role(name),
+      locate: (repo) => deps.repos.locate(repo),
+      account: () => input.capacity.freshAccount(null),
+      token: (thread) => threadToken(input.team.ownerToken, thread),
+      folder: draftFolder,
+      self: SELF_REPO,
+      dataDir: input.team.dataDir,
+      spoolReplayed: () => spoolReplayed,
     }),
     listen: () =>
       listenOnSocket(s.socket, {

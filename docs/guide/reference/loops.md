@@ -33,3 +33,4 @@ Every loop, its default interval and the agw workflows its code asks. Generated 
 | `pin` | 5 min | none |
 | `mark-crops` | 30 s | none |
 | `product-live` | 1 h | none |
+| `threads` | 2 s | none |

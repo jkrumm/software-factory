@@ -450,7 +450,8 @@ export class HcTerminals implements Terminals {
     }
   }
 
-  async holdsDraft(key: string, { owner = false } = {}): Promise<Result<boolean>> {
+  async holdsDraft(key: string, options: { owner?: boolean; ours?: RegExp } = {}): Promise<Result<boolean>> {
+    const { owner = false, ours } = options
     const budget = this.budget()
     try {
       const live = (await this.findAll(key, budget)).find(
@@ -460,7 +461,8 @@ export class HcTerminals implements Terminals {
       const readsBox = program?.inputText !== undefined || (owner && program?.boxText !== undefined)
       if (!live || !program || !readsBox) return ok(false)
       const { text } = await this.rpc('terminal.read', { terminal: live.address }, Screen, budget)
-      return ok((program.inputText?.(text) ?? program.boxText?.(text) ?? '').trim() !== '')
+      const held = (program.inputText?.(text) ?? program.boxText?.(text) ?? '').trim().replaceAll(/\s+/g, ' ')
+      return ok(held !== '' && !ours?.test(held))
     } catch (error) {
       return err(asPortError(error))
     }

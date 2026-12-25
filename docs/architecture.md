@@ -309,6 +309,7 @@ docs-check` fails when it is stale):
 | `pin` | 5 min | none |
 | `mark-crops` | 30 s | none |
 | `product-live` | 1 h | none |
+| `threads` | 2 s | none |
 
 <!-- loops-table:end -->
 
@@ -344,14 +345,24 @@ plans it holds (off the roadmap, kept 30 s) and `shown`, whether the rail has it
 and inside one by when they were made, so none moves. His read mark and pins are `POST /v1/threads/:thread/read|pin|unpin`,
 the owner's and the Console's.
 
-The indexes hold one live session a chat (`thread_sessions`) and one chat a plan (`thread_plans`); no session
-row is made yet.
+The indexes hold one live session a chat (`thread_sessions`) and one chat a plan (`thread_plans`).
 
-The agent behind a chat is its own API caller, `thread`, whose token is `<number>.<hex>`, derived from the owner's (`kernel/thread-token.ts`). It reads what a member reads, other chats included, and writes only through three commands, each on its own chat while that chat is open. `factory thread take` hands it the unanswered messages, each between two lines naming the author (at most 90,000 characters per take), and records `taken_at`. `factory thread say --kind question|news [--to <n>]` is what it says on its own; a question about a message closes that message. Its answer is its closing text: in a session whose key is `thread-<number>` the hook sends it (at most 16,000 characters) with the stop check and the `turn_ended` line, and `app/thread-hooks.ts` stores a block under a line `[#n]` as the answer to message n, turns the stop back once for a taken message still open, and keeps the words of a turn with nothing open as `news`; every line also updates the chat's live `thread_sessions` row. No session is started or holds the token yet (`docs/plan/talk/`).
+The agent behind a chat is its own API caller, `thread`, whose token is `<number>.<hex>`, derived from the owner's (`kernel/thread-token.ts`). It reads what a member reads, other chats included, and writes only through three commands, each on its own chat while that chat is open. `factory thread take` hands it the unanswered messages, each between two lines naming the author (at most 90,000 characters per take), and records `taken_at`. `factory thread say --kind question|news [--to <n>]` is what it says on its own; a question about a message closes that message. Its answer is its closing text: in a session whose key is `thread-<number>` the hook sends it (at most 16,000 characters) with the stop check and the `turn_ended` line, and `app/thread-hooks.ts` stores a block under a line `[#n]` as the answer to message n, turns the stop back once for a taken message still open, and keeps the words of a turn with nothing open as `news`; every line also updates the chat's live `thread_sessions` row.
 
 **Acts** (`factory.thread_acts`, `api/thread-acts.ts`): one hook stores every write of the caller `thread` answered 2xx, bar `/v1/threads` and the test slots, as an act of its chat: operation id, target, and the message it follows. The CLI sends that number from `FACTORY_MESSAGE` in the filer header. It is kept only when it is a message of the owner in that chat; else the act stands as the agent's own idea and the next take names the number. `factory thread landed` tells a plan it landed: one act per commit, and the chat holds the plan unless another does. A read gives each message its `acts` and the chat's `own` ones, with the target's title and state read then. Nothing is limited: once a day's Issues and plan rows pass 20 and twice the busiest of the 14 days before, the factory says so in one `news`. No route the hook covers is open to `thread` yet (`tk-thread-rights`).
 
-**Its seat** (`domains/threads/seat.ts`; nothing starts one yet) is a full Claude Code session with every permission and no repo's MCP server, role row `thread`, key `thread-<number>`. It starts in the main checkout of the home product's first repo (the factory's own for a chat over several products), with the charter `config/thread/charter.md` appended to the system prompt, no tool refused and `bashOutputMaxChars` 128000. Its environment adds `FACTORY_THREAD`, `FACTORY_THREAD_REPOS` (every repo of its products) and `FACTORY_THREAD_DIR` (`<data dir>/threads/<number>`, its drafts, kept between sessions). `scripts/charters.ts` holds the charter to 6 KB and every `factory` command it names to the `thread` rows of `api/policy.ts`. Like a team member's it is never resumed, but it may start in a checkout.
+**Its seat** (`domains/threads/seat.ts`) is a full Claude Code session with every permission and no repo's MCP server, role row `thread`, key `thread-<number>`. It starts in the main checkout of the home product's first repo (the factory's own for a chat over several products), with the charter `config/thread/charter.md` appended to the system prompt, no tool refused and `bashOutputMaxChars` 128000. Its environment adds `FACTORY_THREAD`, `FACTORY_THREAD_REPOS` (every repo of its products) and `FACTORY_THREAD_DIR` (`<data dir>/threads/<number>`, its drafts, kept between sessions). `scripts/charters.ts` holds the charter to 6 KB and every `factory` command it names to the `thread` rows of `api/policy.ts`. Like a team member's it is never resumed, but it may start in a checkout.
+
+**Its runner** (`app/thread-sessions.ts`, the `threads` loop; not composed while `FACTORY_THREADS` is empty) looks every 2 seconds, and at once when a message is stored, at the open chats with an unanswered message or a live session. Whoever wrote the message, it wakes the agent.
+
+- **Every decision is read from the tables and the terminal**, so a restart of the server between any two steps loses and doubles nothing. The first pass after a start waits until the hooks' spool was replayed: an answer may lie in it.
+- **Start.** An open message and no live terminal under the key: the session's row is written (`started_at`), then the terminal started on the account a new lead would get, then its address stored. A live terminal found under the key is taken over; a row without an address is used again. A terminal that is gone ends its row with `crash`. No second start within 30 seconds.
+- **Point.** A message this session was not pointed at gets the line `Message <n> waits. Run: factory thread take`, into a running turn too, and never its words. `typed_at` is written after the send; an uncertain send counts as typed.
+- **Again.** Taken or not, a message without an answer is pointed at again once the agent sits at its prompt, has no background work, and 30 seconds passed since the last line or hook.
+- **Draft.** Text in the input box is the owner's: nothing is typed and `held_why` is `draft` until the box is empty. The grey hint of a fresh session and the runner's own line, which an interrupt puts back into the box, are no draft.
+- **Side by side.** A pass leaves out the chats another pass works on, so a slow start holds no other chat. Nothing here resets, cleans or switches the shared checkout.
+
+What it does not do yet: end a quiet session, move off a full account, or give up on a hang (`docs/plan/talk/tk-runner-ends.yaml`).
 
 ## API, client, CLI
 

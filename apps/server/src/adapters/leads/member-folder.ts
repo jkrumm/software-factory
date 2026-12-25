@@ -3,6 +3,16 @@ import { join } from 'node:path'
 import type { MemberName } from '../../kernel/events.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 
+/** Makes the folder of a chat's drafts; what an earlier session left in it stays. */
+export async function draftFolder(folder: string): Promise<Result<void>> {
+  try {
+    await mkdir(folder, { recursive: true })
+    return ok(undefined)
+  } catch (cause) {
+    return err(portError('gone', `the chat's folder ${folder}: ${String(cause)}`))
+  }
+}
+
 /**
  * The folder a team member's session starts in: `<dataDir>/members/<member>`, part of no checkout and read by nothing, so
  * what its shell writes there (a redirect, `sed -i`, `git commit`) harms nothing. Emptied for every fresh session: what the

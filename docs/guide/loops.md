@@ -8,7 +8,7 @@
 A loop is a recurring job inside the server with one way to act. Select a box to jump to its section.
 
 - **Trigger:** an interval, or a kick when something changed. The clock runs from the last recorded pass, so a restart does not skip one.
-- **One pass at a time** (`leads` and `shifts` run several), and a filing loop files at most five signals per pass.
+- **One pass at a time** (`leads`, `shifts` and `threads` run several), and a filing loop files at most five signals per pass.
 - **A pass claims, commits, calls, records,** so a replayed pass acts once. A change a loop made never kicks it again.
 - **Code first.** The counting is deterministic. A model is asked, through a workflow, only where a judgment is left.
 
