@@ -233,8 +233,9 @@ async function resume(deps: LeadDeps, step: Extract<Step, { kind: 'resume' }>): 
     ),
   )
   if (!claimed.ok || !claimed.value) return false
-  // Nothing typed is no resume: a lead with no live terminal, or a screen that is not the API-error state ('busy'), gives the claim
-  // back and the next pass looks again. A call that told us nothing ('uncertain') may have typed, so its claim stays spent.
+  // Nothing typed is no resume: a lead with no live terminal, a screen that is not the API-error state ('busy') or a send the core
+  // refused gives the claim back and the next pass looks again. A call that told us nothing ('uncertain') may have typed, so its
+  // claim stays spent.
   const release = async (): Promise<false> => {
     await deps.uow.run(async ({ leads }) => {
       await leads.unclaimDelivery(key)
@@ -248,7 +249,7 @@ async function resume(deps: LeadDeps, step: Extract<Step, { kind: 'resume' }>): 
   await deps.typePace?.()
   const typed = await deps.terminals.resume({ terminal: live.address, text })
   if (typed.ok && typed.value === 'busy') return release()
-  if (!typed.ok) return false
+  if (!typed.ok) return typed.error.detail.startsWith('uncertain') ? false : release()
   const at = deps.clock.now()
   await deps.uow.run(async ({ leads }) => {
     await leads.markTyped(key, at, true)

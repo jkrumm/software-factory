@@ -44,10 +44,19 @@ interface Candidate {
   worktrees: string[]
 }
 
-async function candidate(stores: Stores, by: IssueId, id: IssueId): Promise<Candidate | null> {
-  const newer = await filedIssue(stores, by)
+/** The filed Issue with its bump; null when it is none. */
+async function filedBump(stores: PlanningStores, id: IssueId) {
+  const newer = await filedIssue(stores, id)
   const bump = newer && releaseBump(newer)
-  if (!newer || !bump) return null
+  return newer && bump ? { ...newer, bump } : null
+}
+
+async function candidate(
+  stores: Stores,
+  newer: NonNullable<Awaited<ReturnType<typeof filedBump>>>,
+  id: IssueId,
+): Promise<Candidate | null> {
+  const { bump } = newer
   const older = await filedIssue(stores, id)
   if (!older || older.touched || older.issue.repo !== newer.issue.repo) return null
   // shipped at least once: the change is merged, whatever brought it back to work
@@ -96,9 +105,11 @@ export async function replaceOlderBumps(
 ): Promise<Result<IssueId[], IssueWriteError | PlanningError | PortError>> {
   const found = await deps.uow.run<Candidate[], never>(async (stores) => {
     const candidates: Candidate[] = []
+    const newer = await filedBump(stores, by)
+    if (!newer) return ok(candidates)
     for (const row of await stores.reads.open()) {
       if (row.id === by) continue
-      const one = await candidate(stores, by, row.id)
+      const one = await candidate(stores, newer, row.id)
       if (one) candidates.push(one)
     }
     return ok(candidates)
@@ -108,13 +119,13 @@ export async function replaceOlderBumps(
   if (free.length === 0) return ok([])
   return deps.uow.run<IssueId[], IssueWriteError | PlanningError>(async (stores) => {
     await stores.capacity.lock()
-    const newer = await filedIssue(stores, by)
-    const bump = newer && releaseBump(newer)
-    if (!bump) return ok([])
+    const newer = await filedBump(stores, by)
+    if (!newer) return ok([])
+    const { bump } = newer
     const replaced: IssueId[] = []
     for (const asked of free) {
       // read again: it may have landed, shipped, been noted or got a new lead since the window was asked
-      const still = await candidate(stores, by, asked.id)
+      const still = await candidate(stores, newer, asked.id)
       if (!still || still.attempt !== asked.attempt) continue
       const reason = `superseded bump: Issue ${issueNumber(by)} bumps ${bump.pkg} to ${bump.version}`
       const cancelled = await cancelIn(stores.work, deps, {

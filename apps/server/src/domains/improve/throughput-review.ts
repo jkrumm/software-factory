@@ -268,15 +268,22 @@ export function reviewContent(input: {
     paths: d.paths.slice(0, MAX.paths).map((p) => line(p)),
   }))
 
-  const repos = [
+  // every deploy is the factory's: with deploys in the packet it holds a place, or `packetOf` would drop them all
+  const deployed = deploys.length > 0 && plainProject(input.factory) ? [input.factory] : []
+  const named = [
     ...new Set([
       ...candidates.map((c) => c.repo),
       ...failing.map((f) => f.repo),
       ...steps.map((s) => s.repo),
       ...improvements.map((i) => i.repo),
-      ...(deploys.length > 0 && plainProject(input.factory) ? [input.factory] : []),
+      ...deployed,
     ]),
-  ].slice(0, REVIEW_MAX_REPOS)
+  ]
+  const kept = new Set([
+    ...deployed,
+    ...named.filter((repo) => !deployed.includes(repo)).slice(0, REVIEW_MAX_REPOS - deployed.length),
+  ])
+  const repos = named.filter((repo) => kept.has(repo))
   return { candidates, failingTests: failing, steps, improvements, deploys, repos, figures }
 }
 

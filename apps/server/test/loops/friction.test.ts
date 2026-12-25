@@ -539,6 +539,7 @@ test('a closed retro finding waits for the next pass when the figures could not 
   }
   expect((await frictionPass(w.deps)).ok).toBe(true)
   expect(w.verdicts).toEqual([])
+  expect(w.records[0]?.failed.map((f) => f.key)).toContain('retro-figures')
 })
 
 const TOUCH_TARGET = { kind: 'at_most', min: null, max: 0.07 } as const
