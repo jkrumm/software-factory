@@ -355,6 +355,7 @@ function world(
   } as unknown as LoopStore
   const loopReads = {
     classIssues: async () => extra.classes ?? {},
+    pausedRepos: async () => [],
     findingIssues: async () => extra.issues ?? [],
     closedFindings: async () => extra.closedFindings ?? [],
   } as unknown as LoopReads
