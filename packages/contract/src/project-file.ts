@@ -100,7 +100,7 @@ const Target = z.strictObject({
   name: Slug.meta(about("the target's name, shown on the project page (`mini`, `prod`)", WATCH)),
   host: Slug.optional().meta(
     about(
-      "the machine the target runs on (`mini`, `vps`, `homelab`). Where the project states no `host:` and its targets name one host of config/infra.json, its Kuma and HyperDX alerts join that host's incident. `mini` makes the weekly hygiene pass judge the repo against the run rules for the mini (`runrules`), which it otherwise does only for a repo with a root `mini-services.yaml`",
+      "the machine the target runs on (`mini`, `vps`, `homelab`). Where the project states no `host:` and its targets name one host of config/infra.json (`mini` is `macmini`), its Kuma and HyperDX alerts join that host's incident. `mini` makes the weekly hygiene pass judge the repo against the run rules for the mini (`runrules`), which it otherwise does only for a repo with a root `mini-services.yaml`",
       'the hygiene runrules probe (apps/server/src/adapters/hygiene/probes/runrules.ts, read from the raw file)',
     ),
   ),
@@ -1190,7 +1190,7 @@ const projectObject = () =>
       ),
       host: Slug.optional().meta(
         about(
-          "the host the repo's alerts sit on, a key of config/infra.json's hosts (`macmini`), so its Kuma and HyperDX alerts join that host's incident; it wins over the hosts of `deploy.targets`",
+          "the host the repo's alerts sit on, a key of config/infra.json's hosts (`macmini`, which `mini` also names), so its Kuma and HyperDX alerts join that host's incident; it wins over the hosts of `deploy.targets`",
           INTAKE,
         ),
       ),
