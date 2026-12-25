@@ -169,10 +169,12 @@ export interface ErrandStore {
   needlessErrands(limit: number): Promise<ErrandRecord[]>
   /** stores what an Errand that has none needs; false when it has one or is done */
   setNeed(id: ErrandId, need: Need): Promise<boolean>
-  /** the open Errand that has this command, this check, this match key, this key without its repo (`anyRepoKeyOf`) or, with no command of its own, one of these URLs in its detail, oldest first (a `null` matches nothing); one that was turned away, or whose raising Issue is closed, is not open */
+  /** the open Errand that has this command, this `doneWhen`, this check, this match key, this key without its repo (`anyRepoKeyOf`) or, with no command of its own, one of these URLs in its detail, oldest first (a `null` matches nothing); one that was turned away, or whose raising Issue is closed, is not open */
   openMatching(input: {
     command: string | null
     check: string | null
+    /** matched against `doneWhen` only: it means the opposite of `check` */
+    doneWhen?: string | null
     matchKey: string | null
     anyRepoKey: string | null
     /** the repo of the Issue that would join; null for a request. An open repo joins an open repo's Errand only, whatever the match */

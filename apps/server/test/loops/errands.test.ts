@@ -534,6 +534,25 @@ describe('done when', () => {
     expect(await errandRow(made.errand.id)).toMatchObject({ closed_kind: 'not_needed', closed_by: 'check' })
   })
 
+  test('the same request repeated once the step is done is a replay, not a refusal', async () => {
+    checks['sensor-answers'] = exit(1)
+    const first = await request({ text: 'Plug in the sensor', doneWhen: 'sensor-answers' })
+    checks['sensor-answers'] = exit(0)
+    expect(await request({ text: 'Plug in the sensor', doneWhen: 'sensor-answers' })).toMatchObject({
+      result: 'replayed',
+      errand: { id: first.errand.id },
+    })
+  })
+
+  test('the same done when in other words is the same Errand', async () => {
+    checks['sensor-answers'] = exit(1)
+    const first = await request({ text: 'Plug in the sensor', doneWhen: 'sensor-answers' })
+    expect(await request({ text: 'Seat the cable of the porch box', doneWhen: 'sensor-answers' })).toMatchObject({
+      result: 'joined',
+      errand: { id: first.errand.id },
+    })
+  })
+
   test('a command that is missing is broken and keeps it open', async () => {
     checks['no-such'] = exit(127, 'sh: no-such: command not found')
     const made = await request({ text: 'Plug in the sensor', doneWhen: 'no-such' })

@@ -1505,7 +1505,8 @@ const factsOf = (errand: ErrandRecord): NeedFacts => ({
   summary: errand.summary,
   detail: errand.detail,
   command: errand.command,
-  check: errand.checkCommand,
+  // the words of either, for the references they share
+  check: errand.doneWhen ?? errand.checkCommand,
   need: errand.need,
   key: errand.requestKey ?? needKeyOf(errand.matchKey),
 })
@@ -1729,8 +1730,14 @@ export async function raiseErrand(
 ): Promise<CheckpointResult<ErrandWritten>> {
   const admitted = await countRefusal(deps, admitRaise(deps, input), null)
   if (!admitted.ok) return admitted
+  // a repeat of a raise that is stored is a replay, whatever its `doneWhen` says by now
+  const errandKey = raiseKey(input, admitted.value.summary)
+  const stored = await deps.uow.run(async ({ errands }) =>
+    ok((await errands.joinedErrand(errandKey)) ?? (await errands.errandByKey(errandKey))),
+  )
+  if (!stored.ok) return stored
   // a steward's Errand runs nothing (`asWordsOnly`)
-  const asked = await askDone(deps, input.stall ? null : admitted.value.doneWhen)
+  const asked = await askDone(deps, input.stall || stored.value ? null : admitted.value.doneWhen)
   if (asked.done) return countRefusal(deps, refusal('already_done', DONE_ALREADY), null)
   const raised = await countRefusal(deps, await raiseChecked(deps, input, admitted.value), null)
   if (!raised.ok || raised.value.result !== 'applied') return raised
@@ -1763,7 +1770,7 @@ async function raiseChecked(
   return deps.uow.run(async ({ work, checkpoints, errands }) => {
     const issue = await issueOf(work, input.issueId)
     if (!issue) return err({ kind: 'unknown_issue', issueId: input.issueId })
-    const errandKey = key('errand', input.issueId, input.attempt, digest(input.call ? `call:${input.call}` : summary))
+    const errandKey = raiseKey(input, summary)
     // before the matching and the replays, which would answer the caller's own Errand as a repeat
     if (read.join !== null && !input.stall) {
       return joinNamed({ work, checkpoints, errands }, deps, {
@@ -1789,6 +1796,7 @@ async function raiseChecked(
     const exact = await errands.openMatching({
       command: read.command,
       check: read.check,
+      doneWhen: read.doneWhen,
       matchKey,
       anyRepoKey: anyRepoKeyOf(matchKey),
       joinerRepo: issue.repo,
@@ -1804,7 +1812,14 @@ async function raiseChecked(
       ? { open: null, done: null }
       : await similarNeed(
           errands,
-          { summary, detail, command: read.command, check: read.check, need: read.need, key: read.needKey },
+          {
+            summary,
+            detail,
+            command: read.command,
+            check: read.doneWhen ?? read.check,
+            need: read.need,
+            key: read.needKey,
+          },
           issue.repo,
           deps.clock.now(),
         )
@@ -2379,12 +2394,28 @@ export async function requestErrand(
   const at = deps.clock.now()
   const admitted = await count(admitRequest(deps, input.raw, at))
   if (!admitted.ok) return admitted
-  const first = await askDone(deps, admitted.value.doneWhen)
+  const sameKey = requestKeyOf(admitted.value)
+  const stored = await deps.uow.run(async ({ errands }) => ok(await errands.errandByKey(sameKey)))
+  if (!stored.ok) return stored
+  // the same request while it is open is a replay, whatever its `doneWhen` says by now
+  const first = await askDone(deps, stored.value && !stored.value.doneAt ? null : admitted.value.doneWhen)
   if (first.done) return count(refusal('already_done', DONE_ALREADY))
   const asked = await count(await requestedErrand(deps, input, admitted.value, at))
   if (!asked.ok || asked.value.result !== 'applied') return asked
   const { errand } = await firstCheck(deps, asked.value.errand, first.run)
   return ok({ ...asked.value, errand })
+}
+
+/** A lead's raise is the same one by its `--call`, else by its one line. */
+const raiseKey = (input: ErrandRaising, summary: string): Key =>
+  key('errand', input.issueId, input.attempt, digest(input.call ? `call:${input.call}` : summary))
+
+/** A request is the same one by what it says; the expiry is relative to now, so it is not part of it. */
+function requestKeyOf(request: RequestInput): Key {
+  const said = [request.summary, request.detail, request.command, request.check, request.host, request.key]
+  // only when given, so a request from before the field keeps its key
+  if (request.doneWhen !== null) said.push(request.doneWhen)
+  return key('errand_request', request.source, request.key ?? 'unkeyed', digest(JSON.stringify(said)))
 }
 
 /** The request as read, or why its shape refuses it, before anything runs or is stored. */
@@ -2426,20 +2457,7 @@ function requestedErrand(
         key: key('errand_request_join', errandId, input.issue),
       })
     }
-    // the expiry is relative to now, so it is not part of what makes a request the same one
-    const same = digest(
-      JSON.stringify([
-        request.summary,
-        request.detail,
-        request.command,
-        request.check,
-        request.host,
-        request.key,
-        // only when given, so a request from before the field keeps its key
-        ...(request.doneWhen === null ? [] : [request.doneWhen]),
-      ]),
-    )
-    const sameKey = key('errand_request', request.source, request.key ?? 'unkeyed', same)
+    const sameKey = requestKeyOf(request)
     /** the answer for the Errand this request became or matched, with its product stored and what is off about it said */
     const answer = async (
       result: ErrandRequested['result'],
@@ -2467,6 +2485,7 @@ function requestedErrand(
     const open = await errands.openMatching({
       command: request.command,
       check: request.check,
+      doneWhen: request.doneWhen,
       matchKey,
       anyRepoKey: anyRepoKeyOf(matchKey),
       joinerRepo: null,
@@ -2501,7 +2520,7 @@ function requestedErrand(
             summary: request.summary,
             detail: request.detail,
             command: request.command,
-            check: request.check,
+            check: request.doneWhen ?? request.check,
             need: request.need,
             key: request.key,
           },

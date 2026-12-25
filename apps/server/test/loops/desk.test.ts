@@ -1504,6 +1504,21 @@ describe('done when, for a lead', () => {
     expect(await issueRow(issueId)).toMatchObject({ state: 'working' })
   })
 
+  test('the same raise repeated once the step is done is a replay, and another Issue with that command joins', async () => {
+    checks['sensor-answers'] = exit(1)
+    const issueId = await workingIssue('example')
+    const first = await raise(issueId, { summary: 'Plug in the sensor', doneWhen: 'sensor-answers' })
+    const other = await workingIssue('example')
+    expect(await raise(other, { summary: 'Seat the porch cable', doneWhen: 'sensor-answers' })).toMatchObject({
+      result: 'joined',
+      errand: { id: first.errand.id },
+    })
+    checks['sensor-answers'] = exit(0)
+    expect(await raise(issueId, { summary: 'Plug in the sensor', doneWhen: 'sensor-answers' })).toMatchObject({
+      result: 'replayed',
+    })
+  })
+
   test('on his list it runs at a tick while he is at the desk, and the lead is told', async () => {
     checks['sensor-answers'] = exit(1)
     const issueId = await workingIssue('example')
