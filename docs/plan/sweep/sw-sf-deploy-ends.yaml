@@ -13,8 +13,10 @@ facts:
     - Delete its finished migrations: the three rebuilds after the re-exec, the fallback for releases without a compiled CLI, the old directory lock. Every directory at the lock's path is then refused, a dead holder's too: today that one is reclaimed and deploy-lock.test.ts:102-113 expects it, so rewrite that case. A release used again is still touched. The rollback dry run then names no source entry: drop the expectation at scripts/test/deploy-plan.test.ts:84. CI skips that file and check-fast selects neither test for a shell edit: run `bun test --bail scripts/test/deploy-plan.test.ts scripts/test/deploy-lock.test.ts` yourself.
     - verify.sh reads the body of a 503 and prints the reason.
     - The door gets idleTimeout 40.
+    - scripts/test/deploy-rollback.test.ts (7e0537f8b) stays green when the last stop_service (deploy.sh:410) or the second remove_failed_plist (:414) is deleted. In the never-answers case also expect the recorded stops, one for each call, and drop its RENDERED_SHA prefix. Add a case whose start_service returns 1 before it sets RENDERED_SHA: ROLLBACK FAILED, and the plist is gone.
   acceptance: |-
     - A test with a server that accepts and never answers ends the wait in its limit plus one round plus 1 s. DRY_RUN=1 make deploy prints the plan.
+    - Deleting deploy.sh:410 and :414 for a moment turns one rollback case red each. Quote both.
     - verify.sh with a stubbed curl under a temporary HOME prints the reason of a 503.
   decided: |-
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
