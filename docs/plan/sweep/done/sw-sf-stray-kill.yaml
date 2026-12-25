@@ -1,6 +1,8 @@
 title: "The reaper reads a process's session from its environment, not from its arguments"
 kind: bug
 prio: 20
+issue: 10830
+outcome: done
 facts:
   why: |-
     Both ps parsers take the first FACTORY_SESSION=... they find, and ps -E prints the arguments before the environment. A process that only quotes a closed lead's session in its command line (a grep, an agent prompt) is counted as that lead's and can be sent SIGTERM, then SIGKILL. Not observed so far.
