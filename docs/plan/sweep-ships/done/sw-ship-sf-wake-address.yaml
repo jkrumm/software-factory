@@ -4,6 +4,8 @@ prio: 35
 paths:
   - apps/server/src/app/leads-note.ts
   - apps/server/test
+issue: 11151
+outcome: done
 facts:
   why: |-
     When a dormant lead's wake times out and its session comes up all the same, the note's retry settles it by the turn that began, with markRevived and no terminal. The row keeps the removed terminal's address and, for a lead moved to another account, the old account. The next note then sees a move again, marks the running lead dormant, ends it and starts it once more: an open turn is cut. 2da9622d4 (row sw-ship-sf-waking-lead) lets more leads reach this path.

@@ -314,6 +314,58 @@ describe('note_lead', () => {
     expect(w.terminals.revived[0]?.prompt).not.toContain('is out until')
   })
 
+  /** The wake answers an error, yet the session came up in terminal `t9` and began a turn; the retry settles the note. */
+  async function settleTimedOutWake(issue: IssueId, effect: Parameters<typeof noteLead>[1]) {
+    w.terminals.reviveError = portError('timeout', 'hc timed out')
+    expect((await noteLead(w.deps, effect)).ok).toBe(false)
+    const [before] = w.terminals.terminals.get('lead-1-1') ?? []
+    if (!before) throw new Error('the lead had no terminal')
+    w.terminals.terminals.set('lead-1-1', [{ ...before, address: 't9', tab: 'tab-9', space: 'space-9', live: true }])
+    await w.db.sql`
+      INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
+      VALUES ('lead-1-1:turn_started:9', 'lead-1-1', ${issue}, 1, 'turn_started',
+        ${new Date(w.clock.now().getTime() + 1_000)}, ${w.clock.now()})`
+    w.terminals.reviveError = null
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+  }
+
+  const leadRow = async (issue: IssueId) => {
+    const [row] = await w.db.sql`
+      SELECT terminal, tab, space, account, dormant_at FROM factory.lead_attempts WHERE issue_id = ${issue}`
+    return row
+  }
+
+  test("a wake that timed out and is settled by the lead's turn stores the terminal it runs in", async () => {
+    const { issue, effect } = await wokenByTimer()
+    await settleTimedOutWake(issue, effect)
+    expect(await leadRow(issue)).toMatchObject({
+      terminal: 't9',
+      tab: 'tab-9',
+      space: 'space-9',
+      account: 'me',
+      dormant_at: null,
+    })
+    expect(w.terminals.typed).toHaveLength(0)
+  })
+
+  test('a moved lead whose wake is settled that way is on the new account: the next note ends no session', async () => {
+    const { issue, effect } = await wokenByTimer()
+    w.seatAccount = 'other'
+    await settleTimedOutWake(issue, effect)
+    expect(await leadRow(issue)).toMatchObject({ terminal: 't9', account: 'other' })
+    const ended = w.terminals.dormant.length
+    const noted = (await w.event(issue, 'note:2', {
+      kind: 'noted',
+      payload: { text: 'and the index' },
+      actor: 'owner',
+    })) as { effects: Effect[] }
+    const next = noted.effects.find((e) => e.kind === 'note_lead')
+    if (!next) throw new Error('no effect planned')
+    expect((await noteLead(w.deps, asEffect(next, 'note_lead', issue))).ok).toBe(true)
+    expect(w.terminals.dormant).toHaveLength(ended)
+    expect(w.terminals.typed).toMatchObject([{ terminal: 't9' }])
+  })
+
   test('a lead on the account its attempt belongs to is typed to, never moved', async () => {
     w.seatAccount = 'me'
     const { effect } = await withNote()
