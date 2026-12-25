@@ -65,7 +65,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 
 ## Validate and ship
 
-`make check-fast` is the lead's check. Run it bare: it takes its own slot, and inside a `factory slot run` it cannot leave the mini. It is everything of `make check` that is not a test run, then the unit tests of the files
+`make check-fast` is the lead's check. Run it bare: it takes its own slot (`checks.ownSlots`, so a `factory slot run` around it takes none). It is everything of `make check` that is not a test run, then the unit tests of the files
 the branch changed. Outside CI it first applies `bun fmt` (commit what it reformats); that, `make check-quick` and the static
 checks run before it asks for a slot, and the slot holds the unit tests only. A step host that takes the static checks at once runs them (`scripts/static-steps.sh`). A bare `bun test <files>` gets the load-scaled timeout from `bunfig.toml`'s preload
 (`--timeout` has no effect, `TEST_TIMEOUT_MS=` does); give more than a few files `--parallel=4`, and always `--bail` (a red run stops at its first failure; a hung file otherwise waits out every test's timeout). CI runs the full gate sharded.

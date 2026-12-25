@@ -551,6 +551,12 @@ describe('the brief', () => {
     )
     expect(sharded).not.toContain('is several steps')
     expect(sharded).toContain('never the whole gate')
+    expect(sharded).not.toContain('run them bare')
+    const own = buildBrief({
+      ...input,
+      checks: { fast: 'make check-fast', full: 'make check', ci: true, ownSlots: true },
+    })
+    expect(own).toContain('take their own test slots: run them bare, not under `factory slot run`')
     const local = buildBrief({ ...input, checks: { fast: 'make quick', full: 'make check', ci: false } })
     expect(local).toContain('`make quick`')
     expect(local).not.toContain('green CI run on the exact head')

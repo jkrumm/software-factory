@@ -258,7 +258,9 @@ export const PlanContext = z
       leads: z.number().int(),
       /** how changes land: `push` or `pr`, one per `ship:` rule */
       ship: z.array(z.enum(['push', 'pr'])),
-      checks: z.strictObject({ fast: z.string(), full: z.string(), ci: z.boolean() }).nullable(),
+      checks: z
+        .strictObject({ fast: z.string(), full: z.string(), ci: z.boolean(), ownSlots: z.boolean().optional() })
+        .nullable(),
       ciAfterPush: z.boolean(),
       deploy: z.strictObject({
         mode: z.enum(['auto', 'make', 'agentic', 'none']),

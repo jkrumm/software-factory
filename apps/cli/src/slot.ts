@@ -41,6 +41,7 @@ import {
 } from './remote-step.ts'
 import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
+import { ownSlotsCheck } from './own-slots.ts'
 import { answeredByGreen, commandKeyOf } from './green.ts'
 import { restartPatience } from './restart-wait.ts'
 import { type Part, PART_ENV, partOf, runParts, SIBLING_RED, ENDED_FOR_SIBLING } from './slot-split.ts'
@@ -506,7 +507,7 @@ function wrappedMake(program: string, args: readonly string[], env: Io['env']): 
   return { [WRAPPED_MAKE]: ['make', ...args].join(' ') }
 }
 
-/** A command inside a slot its caller holds: run as it is, no queue, and the exit code is the command's. */
+/** A command that takes no slot here (its caller holds one, or it takes its own): run as it is, the exit code is its own. */
 async function runHeld(program: string, args: string[], io: Io): Promise<number> {
   const { [WRAPPED_MAKE]: wrapped, ...env } = io.env
   if (wrapped)
@@ -602,6 +603,8 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * count; `FACTORY_SLOT_MEMORY_MIB`, 16 GiB) is stopped the same way and exits 137.
  * `quick` (`--quick`) takes the quick lane's one place instead of a test slot: no line, no server grant, a run limit of
  * 2 min, and a cost recorded as the step `<name> quick` so the full step's learned size stays its own.
+ * **A check that takes its own slots** (`checks.ownSlots`, `own-slots.ts`) runs as it is, so each of its steps queues and is
+ * placed on its own.
  * **A step already green on the same tree answers at once:** the same step, command, environment and directory on the
  * same tree as the newest run of that step in that directory, if it was green in the last day, prints one line naming that
  * run and exits 0 with no slot. `--again` runs it.
@@ -637,6 +640,17 @@ async function slotRun(
   if (offMini && io.env.FACTORY_SLOT_ACTIVE === '1') return notOffMini('this process already holds a slot on the mini')
   // Inside a slot already (the whole `make check` runs in one): the steps below it are that slot's, they do not queue again.
   if (io.env.FACTORY_SLOT_ACTIVE === '1') return runHeld(program, args, io)
+  // A check that takes slots inside holds none around them, or every step of it would stay with this one on the mini.
+  if (!offMini && !input.quick) {
+    const own = ownSlotsCheck(input.command, callerCwd())
+    if (own.kind === 'unread') io.err(`factory: project.yaml cannot be read (${own.why}); the command takes one slot\n`)
+    if (own.kind === 'yes') {
+      io.err(
+        `factory: "${input.command.join(' ')}" takes its own test slots (project.yaml checks.ownSlots); it runs without an outer one\n`,
+      )
+      return runHeld(program, args, io)
+    }
+  }
 
   const base = io.env.FACTORY_URL || DEFAULT_URL
   const { token, failure } = await credentialOf(io.env)
