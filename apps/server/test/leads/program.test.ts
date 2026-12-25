@@ -18,6 +18,15 @@ let dir: string
 let statePath: string
 const prepared: string[] = []
 
+/** What a lead's `--settings` carries: the skills it lists by name only. */
+const LEAD_SETTINGS = JSON.stringify({
+  skillOverrides: Object.fromEntries(
+    'analyze archify backend-audit backend-standard brain documents draw factory fin herdr home lenses mail maturation-cycle plan podcast router upgrade-deps'
+      .split(' ')
+      .map((skill) => [skill, 'name-only']),
+  ),
+})
+
 /** A profile that is not Claude Code: every part the adapter asks for is its own. */
 const stub: LeadProgram = {
   id: 'stub',
@@ -150,6 +159,8 @@ describe('a lead program', () => {
       '--effort',
       'high',
       '--strict-mcp-config',
+      '--settings',
+      LEAD_SETTINGS,
       'Factory, Issue 7: the brief',
     ])
     expect(terminal.labels['factory.program']).toBe('claude-code')
@@ -188,6 +199,8 @@ describe('a lead program', () => {
       '--effort',
       'xhigh',
       '--strict-mcp-config',
+      '--settings',
+      LEAD_SETTINGS,
       '--resume',
       's-9',
       'Factory, Issue 7: the brief',
@@ -308,6 +321,7 @@ describe('a lead program', () => {
       FACTORY_ROLE: 'member-x',
     })
     expect(terminal.argv.slice(-4)).toEqual(['--append-system-prompt-file', charter, '--disallowedTools', 'Edit'])
+    expect(terminal.argv).not.toContain('--settings')
   })
 })
 
