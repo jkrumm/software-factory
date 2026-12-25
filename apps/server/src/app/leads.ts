@@ -29,6 +29,7 @@ import type { SpoolLine } from '@software-factory/contract/spool'
 import type { IssueWriteError } from './issues.ts'
 import type { IdSource, IssueId } from '../kernel/ids.ts'
 import type { LeadGuard } from './lead-guard.ts'
+import type { LeadRevivals } from './lead-revivals.ts'
 import type { ThreadHooks } from './thread-hooks.ts'
 import type { DeferStores } from './planning-chain.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
@@ -48,6 +49,8 @@ export interface LeadDeps {
   terminals: Terminals
   /** held by a note, a start over a shell and quiescing: one instance for every pass of the process */
   guard: LeadGuard
+  /** the limiter of the starts over shells: one instance for every pass of the process */
+  revivals: LeadRevivals
   worktrees: Worktrees
   branches: LeadBranches
   repos: Repos

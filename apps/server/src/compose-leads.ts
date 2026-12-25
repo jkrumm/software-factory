@@ -19,6 +19,7 @@ import { listenOnSocket, type SocketListener } from './adapters/socket/listener.
 import type { LeadRoutes } from './api/leads.ts'
 import { backgroundEnded } from './app/leads-held.ts'
 import { LeadGuard } from './app/lead-guard.ts'
+import { LeadRevivals } from './app/lead-revivals.ts'
 import type { LeadDeps, LeadsUow } from './app/leads.ts'
 import { replayLines, recordHook, stopCheck } from './app/leads-hooks.ts'
 import { leadSession } from './app/leads-session.ts'
@@ -186,6 +187,7 @@ export function composeLeads(input: {
       ...(s.apiUrl ? { apiUrl: s.apiUrl } : {}),
     }),
     guard: new LeadGuard(),
+    revivals: new LeadRevivals(),
     live,
     worktrees: gitWorktrees({ archiveDir: s.archiveDir }),
     branches: gitBranches(input.github),

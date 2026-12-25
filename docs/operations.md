@@ -724,7 +724,8 @@ in software-factory (`--from agent:software-factory`) with its scrubbed timeline
   milliseconds, is the hang limit for that held pass, so the drill does not wait the loop's own 20 minutes. Boot removes every
   `stall-*` file. A pass the switch held is no `pass_hung` finding of self-watch: it is the drill.
 - Each kill marks itself deliberate (`kill-server.sh`; the watchdog and `deploy.sh` do it themselves), so the heartbeat pages nobody.
-  The core is never restarted: it would end every session on the host; the lost-program case ends one terminal's program.
+  Never restart the core. A restart was seen to keep the programs; the death of the holder ends them all. The
+  lost-program case ends one terminal's program.
 - **Schedule:** `make drill-setup` (main checkout only) installs `deploy/com.jkrumm.software-factory-drill.plist.template` as a
   jobrun under launchd, Sunday 04:30, `--every 604800`. The registry entry is a separate row.
 

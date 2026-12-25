@@ -8,7 +8,7 @@
 #   deploy killed   the scratch project's `make deploy` sleeps under `factory deploy-lock` and is killed; the next deploy takes the lock
 #   rollback        `make rollback` twice, back and forward, /health reports each sha; skipped when the two releases differ in migrations
 # During a deploy, over the deploy's load gate or with the factory unhealthy every case is SKIPPED and the exit code is 0.
-# No core restart: it would end every session on the host. Each kill marks itself deliberate (kill-server.sh; the watchdog and
+# Never restart the core: a restart was seen to keep the programs, the death of the holder ends them all. Each kill marks itself deliberate (kill-server.sh; the watchdog and
 # the rollback do it themselves), so the heartbeat pages nobody.
 # Usage: drill.sh        DRY_RUN=1 drill.sh prints the five cases and touches nothing
 # shellcheck disable=SC1091,SC2329 # the case_* functions are called by name

@@ -12,7 +12,7 @@ import { leadGone } from './leads-start.ts'
 /** The most wall-clock a pass spends naming tabs; what is left retries next pass, and gone-detection is never cut. */
 export const NAME_TABS_BUDGET_MS = 15_000
 
-/** The most wall-clock a pass spends starting sessions again over shells (each start is paced); what is left waits for the next pass. */
+/** After this much wall-clock a pass starts no further session over a shell (`LeadRevivals`); what is left waits for the next pass. */
 const REVIVE_BUDGET_MS = 60_000
 
 /**
@@ -22,7 +22,8 @@ const REVIVE_BUDGET_MS = 60_000
  * hook stream (`pane_gone`), so its derived state reads `gone`. A terminal that lives but runs no agent (a host restart
  * brings every kept terminal back as a login shell, and its session read `gone` or `idle` from events older than the
  * restart) is a lead lost the same way, yet revivable: past the grace the loss is recorded (the health line and the friction
- * count read it) and the session starts again with `--resume`; the third failed start takes the lost path. The same look names the tab of each lead that runs,
+ * count read it) and the session starts again with `--resume`, several leads at once (`LeadRevivals`); the third failed start
+ * takes the lost path. The same look names the tab of each lead that runs,
  * whatever its Issue waits for (`nameTab`: the app adopts a tab after the start, so the start cannot). Last, a `working`
  * Issue whose attempt is already gone (`requeueOrphans`). Returns how many leads were found gone.
  */
@@ -62,7 +63,7 @@ export async function followLeads(deps: LeadDeps, signal?: AbortSignal): Promise
       ? await deps.terminals.findMany(rows.map(({ row }) => leadKey(row.issueId, row.attempt)))
       : ok(new Map<string, TerminalInfo[]>())
   const namingStart = deps.clock.now().getTime()
-  let revivedAny = false
+  const shells: Shell[] = []
   let lost = 0
   for (const { row, since, session, issue, title, working } of rows) {
     const name = leadKey(row.issueId, row.attempt)
@@ -90,12 +91,7 @@ export async function followLeads(deps: LeadDeps, signal?: AbortSignal): Promise
     const quiet = deps.clock.now().getTime() - Math.max(row.startedAt?.getTime() ?? 0, since?.getTime() ?? 0)
     if (quiet < deps.graceMs) continue
     if (running.length > 0) {
-      // A quiet window holds the start over a shell too: its first prompt is a turn.
-      if (await deps.claims.quiet?.(row.issueId)) continue
-      // The first start of a pass always runs; a later one only while the pass has time left.
-      if (revivedAny && deps.clock.now().getTime() - namingStart >= REVIVE_BUDGET_MS) continue
-      revivedAny = true
-      await reviveShell(deps, { row, name, session, issue, open: open.has(name) })
+      shells.push({ row, name, session, issue, open: open.has(name) })
       continue
     }
     const at = deps.clock.now()
@@ -116,7 +112,49 @@ export async function followLeads(deps: LeadDeps, signal?: AbortSignal): Promise
     const gone = await leadGone(deps, row.issueId, row.attempt, detail)
     if (gone.ok) lost++
   }
-  return lost + (await requeueOrphans(deps))
+  const revived = await reviveShells(deps, shells, namingStart, signal)
+  const requeued = await requeueOrphans(deps)
+  // A start that threw ends the pass only here, after every other lead had its turn.
+  const threw = revived.find((outcome) => outcome.status === 'rejected')
+  if (threw) throw threw.reason
+  return lost + requeued
+}
+
+interface Shell {
+  row: LeadAttempt
+  name: string
+  session: string | null
+  issue: Issue
+  open: boolean
+}
+
+/**
+ * Starts the sessions over the shells of one pass through the limiter of the process. Finding or running a terminal stays
+ * one at a time (`Terminals.revive`); only the wait for its proof overlaps.
+ */
+function reviveShells(deps: LeadDeps, shells: Shell[], since: number, signal?: AbortSignal) {
+  let revivedAny = false
+  return Promise.allSettled(
+    shells.map((shell) =>
+      deps.revivals.run(shell.name, async () => {
+        if (signal?.aborted) return
+        // A lead another pass or a note holds is being told or started there: the next pass looks again.
+        await deps.guard.tryHold(shell.name, async () => {
+          // The pass's list is old by now: only a lead whose terminal still runs a shell is started over.
+          const listed = await deps.terminals.findMany([shell.name])
+          if (!listed.ok) return
+          const running = (listed.value.get(shell.name) ?? []).filter((terminal) => terminal.live)
+          if (running.length === 0 || running.some((terminal) => terminal.agent)) return
+          // A quiet window holds the start over a shell too: its first prompt is a turn.
+          if (await deps.claims.quiet?.(shell.row.issueId)) return
+          // The first start of a pass always runs; a later one only while the pass has time left.
+          if (signal?.aborted || (revivedAny && deps.clock.now().getTime() - since >= REVIVE_BUDGET_MS)) return
+          revivedAny = true
+          await reviveShell(deps, shell)
+        })
+      }),
+    ),
+  )
 }
 
 /**
@@ -150,10 +188,7 @@ async function requeueOrphans(deps: LeadDeps): Promise<number> {
 }
 
 /** A lead whose terminal runs a shell: the loss is recorded once, and the session starts again over it, told the host restarted. */
-async function reviveShell(
-  deps: LeadDeps,
-  input: { row: LeadAttempt; name: string; session: string | null; issue: Issue; open: boolean },
-): Promise<void> {
+async function reviveShell(deps: LeadDeps, input: Shell): Promise<void> {
   const { row, name, session, issue, open } = input
   if (!open) {
     await deps.uow.run(async ({ leads }) => {
@@ -171,22 +206,19 @@ async function reviveShell(
   const told = movedTo ? await tellMoved(deps, row.account, movedTo, restarted) : ok(restarted)
   if (!told.ok) return
   // A failure is counted by the start itself: the third one, or one a retry cannot fix, takes the lost path.
-  // A lead another pass holds is being told or started there: the next pass looks again.
-  await deps.guard.tryHold(name, () =>
-    reviveAndTell(deps, {
-      issue: row.issueId,
-      attempt: row.attempt,
-      name,
-      text: told.value,
-      dormant: {
-        session,
-        branch: row.branch,
-        worktree: row.worktreePath,
-        repoPath: row.repoPath,
-        account: row.account,
-        issue,
-      },
-      ...(movedTo ? { account: movedTo } : {}),
-    }),
-  )
+  await reviveAndTell(deps, {
+    issue: row.issueId,
+    attempt: row.attempt,
+    name,
+    text: told.value,
+    dormant: {
+      session,
+      branch: row.branch,
+      worktree: row.worktreePath,
+      repoPath: row.repoPath,
+      account: row.account,
+      issue,
+    },
+    ...(movedTo ? { account: movedTo } : {}),
+  })
 }

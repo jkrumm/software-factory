@@ -10,6 +10,7 @@ import { postgresPlanningStore } from '../../src/adapters/postgres/planning-stor
 import { readIssues } from '../../src/read/planning.ts'
 import { fileIn, recordIn } from '../../src/app/issues.ts'
 import { LeadGuard } from '../../src/app/lead-guard.ts'
+import { LeadRevivals } from '../../src/app/lead-revivals.ts'
 import type { LeadDeps, LeadsUow } from '../../src/app/leads.ts'
 import type {
   Claims,
@@ -465,6 +466,7 @@ export async function startWorld(): Promise<World> {
     ids: sequentialIds(),
     terminals,
     guard: new LeadGuard(),
+    revivals: new LeadRevivals(),
     worktrees,
     branches,
     repos,
