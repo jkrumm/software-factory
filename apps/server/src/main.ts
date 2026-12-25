@@ -57,6 +57,9 @@ import { machineChanges } from './app/machine-changes.ts'
 import { queueNext } from './app/queue-next.ts'
 import { limitHours } from './app/limit-hours.ts'
 import { threads } from './app/threads.ts'
+import { threadFiles } from './adapters/shell/thread-files.ts'
+import { stoppingSql } from './read/bounded.ts'
+import { readThreadState } from './read/thread-state.ts'
 import { marksVerbs } from './app/marks-verbs.ts'
 import { marksWire } from './app/marks-wire.ts'
 import { loadMarksSettings } from './marks-settings.ts'
@@ -147,6 +150,8 @@ import { DRAIN_DEADLINE_MS, OPEN_GRACE_MS, onDrainSteps, REQUEST_GRACE_MS } from
 
 /** The API and the Console's listener both bind loopback only; the mini's dev door publishes the Console (dotfiles' Caddyfile, NL26). */
 const HOSTNAME = '127.0.0.1'
+
+const THREAD_STATE_TIMEOUT_MS = 30_000
 
 /** A ship call waits for git and agw (up to REVIEW_TIMEOUT_MS, then THREADS_TIMEOUT_MS for the ledger's threads) inside one request; Bun's own idle limit is 10 s, and 255 s is its maximum. */
 const IDLE_TIMEOUT_S = 255
@@ -523,6 +528,23 @@ async function serve(booted: Booted): Promise<void> {
     log: (message) => reportLine('error', message, 'threads.off'),
     // the loops are composed further down; no message is stored before the listeners start
     kick: () => void runner.runNow('threads'),
+    state: {
+      read: async ({ inProducts, held }) =>
+        readThreadState(stoppingSql(sql, AbortSignal.timeout(THREAD_STATE_TIMEOUT_MS)), {
+          now: clock.now(),
+          inProducts,
+          held,
+          productsFile: await readProductsFile(DEFAULT_PRODUCTS_FILE),
+          slate: slateOf,
+          seatTable,
+        }),
+      files: (thread) => threadFiles(join(factoryDataDir(env, { home: leadSettings.home }), 'threads', String(thread))),
+      built: (thread, ms, failed) => {
+        if (failed !== null) reportLine('warn', `state of chat ${thread} not built: ${failed}`, 'threads.state_failed')
+        // one line a build, at most one a minute a chat: its time is what the 1 s bound is read from
+        console.log(`threads.state chat=${thread} ms=${Math.round(ms)} ok=${failed === null}`)
+      },
+    },
   })
   await conversations.check()
   const leads = composeLeads({

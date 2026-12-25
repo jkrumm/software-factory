@@ -1,4 +1,11 @@
-import { THREAD_PAGE, THREAD_TAKE_MAX, type ThreadAuthor, type ThreadLandedBody } from '@software-factory/contract'
+import {
+  THREAD_PAGE,
+  THREAD_TAKE_MAX,
+  type ThreadAuthor,
+  type ThreadLandedBody,
+  THREAD_NOTE_AUTHORS,
+  type ThreadNoteAuthor,
+} from '@software-factory/contract'
 import { dateIn, hostTimeZone } from '../domains/capacity/away.ts'
 import type { ArtifactId, CollectionId } from '../domains/checkpoints/artifact.ts'
 import type { CheckpointStore, CollectionStore } from '../domains/checkpoints/ports.ts'
@@ -27,12 +34,30 @@ import {
   type ThreadMarks,
   touched,
   type ThreadMessage,
+  type ThreadNotes,
   type ThreadStore,
+  type HeldPlan,
 } from '../domains/threads/thread.ts'
+import {
+  checkDecided,
+  firstNotes,
+  namedMessages,
+  notesRefusal,
+  titleRefusal,
+  withHeadings,
+} from '../domains/threads/notes.ts'
 import type { Clock } from '../kernel/clock.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { productsOf } from '../read/products.ts'
+import {
+  changesOf,
+  marksOf,
+  packetLines,
+  PACKET_MESSAGES,
+  renderPacket,
+  type ThreadFacts,
+} from '../read/thread-state.ts'
 import { isWorkRepo, openProjectsOf } from '../read/work.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
@@ -56,6 +81,14 @@ export interface ThreadsDeps {
   log: (message: string) => void
   /** a message to an agent was stored: the runner looks now and not at its next beat */
   kick?: () => void
+  /** what a chat's agent is told before its messages; absent, a take prints none */
+  state?: {
+    read(input: { inProducts: (product: string) => boolean; held: readonly HeldPlan[] }): Promise<ThreadFacts>
+    /** the names in the chat's FACTORY_THREAD_DIR; null: it could not be read */
+    files(thread: number): Promise<string[] | null>
+    /** a reading that failed or took long, for the log */
+    built(thread: number, ms: number, failed: string | null): void
+  }
 }
 
 /** The chats the runner looks at, and the repos of a product's slug. */
@@ -63,6 +96,15 @@ export interface ThreadDesk {
   chats: DueThread[]
   reposOf: (product: string) => readonly string[]
 }
+
+/** how often the runner's look starts a reading of the chats' state */
+const STATE_SWEEP_MS = 15_000
+/** A reading of the state is used this long before the next is made. */
+const STATE_FRESH_MS = 60_000
+/** one older than this is not handed out: the take says the state is missing */
+const STATE_STALE_MS = 5 * 60_000
+/** how long a take waits for a reading */
+const STATE_WAIT_MS = 2000
 
 export type ThreadError =
   /** no such chat, or one that is off. One answer for both, so it tells nothing of a work repo */
@@ -77,6 +119,8 @@ export type ThreadError =
   | { kind: 'work_repo'; repo: string }
   /** a write of the agent's on an artifact that is no Report */
   | { kind: 'not_report'; artifact: string }
+  /** another wrote the notes after the version the writer read */
+  | { kind: 'notes_changed'; current: ThreadNotes; yours: string }
 
 /** What a write of the agent concerns (`api/thread-gate.ts`); an id nothing has is the route's to refuse. */
 export interface WriteRefs {
@@ -213,8 +257,76 @@ async function noticePace(store: ThreadStore, thread: number, at: Date): Promise
   })
 }
 
+type Written = (ThreadNotes & { note: string | null }) | { newer: ThreadNotes }
+
+/** The page as it stands: the newest version, else the one its first message makes (version 0). */
+async function notesOf(store: ThreadStore, thread: Thread): Promise<ThreadNotes> {
+  const stored = await store.notes(thread.thread)
+  if (stored) return stored
+  const opening = (await store.first(thread.thread))?.text ?? ''
+  return { version: 0, text: firstNotes(opening), author: 'factory', at: thread.madeAt }
+}
+
+/** What a take prints before the messages, and what the session is then held to know. */
+async function statePage(
+  store: ThreadStore,
+  thread: Thread,
+  input: {
+    facts: ThreadFacts | null
+    files: string[] | null
+    chats: Thread[]
+    /** a message is handed out a second time: the page is printed whole */
+    again: boolean
+    agent: boolean
+    at: Date
+  },
+): Promise<string> {
+  const { facts, at } = input
+  const notes = await notesOf(store, thread)
+  const session = input.agent ? await store.toldSession(thread.thread) : null
+  const told = session?.told ?? null
+  const whole = told === null || input.again || (session?.contextAt ?? told.at) > told.at
+  const his = await store.wroteSince(thread.thread, told?.notes ?? 0, 'owner')
+  const lines = packetLines({
+    facts,
+    chats: input.chats,
+    settled: await store.settled(thread.thread, PACKET_MESSAGES),
+    files: input.files,
+  })
+  const read = facts
+    ? `read ${facts.at.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+    : 'the state of its plans is missing now (take again in a minute)'
+  const head = [
+    `State of chat ${thread.thread}, ${read}. Not in it: Reports he has not read (factory read open-for-you), closed Issues and counts (factory read project-page <project>), deploys, code.`,
+  ]
+  const page = `${his ? 'he changed the notes\n' : ''}The notes of this chat (version ${notes.version}):\n${notes.text}`
+  let text: string
+  let marks = marksOf(lines)
+  if (whole) text = renderPacket({ head, notes: page, lines })
+  else {
+    const since = changesOf(lines, told.marks, facts !== null)
+    marks = since.marks
+    const notesLine = notes.version > told.notes && notes.author !== 'thread' ? page : null
+    const nothing = notesLine === null && since.changed.length === 0 && since.gone.length === 0
+    text = renderPacket({
+      head: nothing
+        ? [`${head[0]} No change since your last take.`]
+        : [`${head[0]} Below: only what changed since your last take.`],
+      notes: notesLine,
+      lines: since.changed,
+      gone: since.gone,
+    })
+  }
+  // shown with its state or without: what the agent writes next starts from it
+  if (session) await store.saw(session.id, notes.version)
+  // a page without its state is not what it was told: the next take of a new session prints it whole
+  if (session && (facts || !whole))
+    await store.tell(session.id, { at, notes: notes.version, marks, whole: whole ? text : null })
+  return text
+}
+
 /** The chats: what is stored and read, and which of them are on. */
-export function threads({ uow, clock, listed, productsFile, locate, log, kick }: ThreadsDeps) {
+export function threads({ uow, clock, listed, productsFile, locate, log, kick, state }: ThreadsDeps) {
   /** the listed products already told off, so a reason is logged once and not once a poll */
   const told = new Set<string>()
 
@@ -341,6 +453,81 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick }:
     return ok(repos)
   }
 
+  /** the newest reading of each chat's state, and the readings under way */
+  const readings = new Map<number, ThreadFacts>()
+  const reading = new Map<number, Promise<void>>()
+
+  /** Reads one chat's state, outside every transaction; a second caller joins the reading under way. */
+  const build = (number: number): Promise<void> => {
+    if (!state) return Promise.resolve()
+    const under = reading.get(number)
+    if (under) return under
+    const started = performance.now()
+    const run = (async () => {
+      let failed: string | null = null
+      try {
+        const chat = await inThread(number, async (store, thread) =>
+          ok({ products: thread.products, held: await store.heldPlans(number) }),
+        )
+        if (!chat.ok) failed = chat.error.kind
+        else {
+          const mine = new Set(chat.value.products)
+          const inProducts = (product: string): boolean => mine.has(productSlug(product))
+          readings.set(number, await state.read({ inProducts, held: chat.value.held }))
+        }
+      } catch (error) {
+        failed = error instanceof Error ? error.message : String(error)
+      } finally {
+        reading.delete(number)
+        state.built(number, performance.now() - started, failed)
+      }
+    })()
+    reading.set(number, run)
+    return run
+  }
+
+  /** when each chat's state was last asked for by `refresh` */
+  const tried = new Map<number, number>()
+
+  const age = (number: number): number => {
+    const at = readings.get(number)?.at
+    return at ? clock.now().getTime() - at.getTime() : Number.POSITIVE_INFINITY
+  }
+
+  /** The state for one take: a fresh reading, else one made within `STATE_WAIT_MS`, else a young one, else none. */
+  const stateOfChat = async (number: number): Promise<ThreadFacts | null> => {
+    if (!state || listed.length === 0) return null
+    if (age(number) >= STATE_FRESH_MS) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([build(number), new Promise<void>((done) => (timer = setTimeout(done, STATE_WAIT_MS)))])
+      clearTimeout(timer)
+    }
+    return age(number) < STATE_STALE_MS ? (readings.get(number) ?? null) : null
+  }
+
+  let sweptAt = 0
+  /** starts a `refresh` beside the runner's look, at most every `STATE_SWEEP_MS`; no look waits for it */
+  const sweep = (): void => {
+    const at = clock.now().getTime()
+    if (!state || at - sweptAt < STATE_SWEEP_MS) return
+    sweptAt = at
+    void refresh()
+  }
+
+  /** reads the state of every chat that is on with an open message or a live session, at most once a minute each */
+  const refresh = async (): Promise<void> => {
+    if (!state || listed.length === 0) return
+    const due = await run(async (store, offOf) => ok((await store.due()).filter((chat) => offOf(chat) === null)))
+    if (!due.ok) return
+    for (const { thread } of due.value) {
+      // a reading that failed leaves none behind: the attempt is what keeps the next a minute away
+      const at = clock.now().getTime()
+      if (at - (tried.get(thread) ?? 0) < STATE_FRESH_MS) continue
+      tried.set(thread, at)
+      if (age(thread) >= STATE_FRESH_MS) await build(thread)
+    }
+  }
+
   return {
     /**
      * Whether the agent of a chat may make this write (`domains/threads/rights.ts`), before it happens. Only a chat that
@@ -420,6 +607,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick }:
       const due = await uow.run(async ({ threads: store }) => ok(await store.due()))
       if (!due.ok) return due
       const chats = due.value
+      sweep()
       // the products are read only when a message waits: this runs every two seconds
       if (chats.every((chat) => chat.open.length === 0)) return ok({ ...nothing, chats })
       return run<ThreadDesk, never>(async (_store, offOf, _stores, reposOf) =>
@@ -474,26 +662,105 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick }:
       }),
 
     /** the agent's receipt: the unanswered messages that fit one take, each marked as taken; `again` was before */
-    take: (number: number) =>
-      inOpenThread<{ messages: (ThreadMessage & { again: boolean })[]; left: number[]; wrong: number[] }>(
-        number,
-        async (store) => {
-          await store.lock(number)
-          const open = await store.unanswered(number)
-          const wrong = await store.tellWrong(number, clock.now())
-          const handed = open.slice(0, takeCount(open, THREAD_TAKE_MAX))
-          const at = clock.now()
-          await store.taken(
-            handed.map((m) => m.n),
-            at,
-          )
-          return ok({
-            messages: handed.map((m) => ({ ...m, takenAt: m.takenAt ?? at, again: m.takenAt !== null })),
-            left: open.slice(handed.length).map((m) => m.n),
-            wrong,
-          })
-        },
-      ),
+    /** `agent`: the chat's own agent takes, so its session is recorded as told; anyone else's take records nothing on it */
+    take: async (number: number, { agent = true }: { agent?: boolean } = {}) => {
+      if (listed.length === 0) return err({ kind: 'no_thread' as const, thread: number })
+      const facts = await stateOfChat(number)
+      const files = state ? await state.files(number) : null
+      return run<{
+        messages: (ThreadMessage & { again: boolean })[]
+        left: number[]
+        wrong: number[]
+        state: string | null
+      }>(async (store, offOf) => {
+        const chat = await store.thread(number)
+        if (chat === null || offOf(chat) || chat.endedAt !== null) return err({ kind: 'no_thread', thread: number })
+        await store.lock(number)
+        const open = await store.unanswered(number)
+        const wrong = await store.tellWrong(number, clock.now())
+        const handed = open.slice(0, takeCount(open, THREAD_TAKE_MAX))
+        const at = clock.now()
+        await store.taken(
+          handed.map((m) => m.n),
+          at,
+        )
+        const messages = handed.map((m) => ({ ...m, takenAt: m.takenAt ?? at, again: m.takenAt !== null }))
+        const page = state
+          ? await statePage(store, chat, {
+              facts,
+              files,
+              chats: (await store.threads()).filter((t) => t.thread !== number && t.endedAt === null && !offOf(t)),
+              again: messages.some((m) => m.again),
+              agent,
+              at,
+            })
+          : null
+        return ok({ messages, left: open.slice(handed.length).map((m) => m.n), wrong, state: page })
+      })
+    },
+
+    /** the chat's page of notes as it stands; read by its agent, the next write starts from it */
+    notes: (number: number, { agent }: { agent: boolean }) =>
+      inThread<ThreadNotes>(number, async (store, thread) => {
+        const current = await notesOf(store, thread)
+        const session = agent ? await store.toldSession(number) : null
+        if (session) await store.saw(session.id, current.version)
+        return ok(current)
+      }),
+
+    /**
+     * Writes the next version. A writer who has not read what another wrote since is refused with the newer text: the
+     * agent's base is what its session was shown, the refusal itself included, and nothing without a live session. The same text again is no new version.
+     */
+    writeNotes: async (number: number, input: { text: string; base?: number; author: ThreadNoteAuthor }) => {
+      const done = await inThread<Written>(number, async (store, thread) => {
+        await store.lock(number)
+        const current = await notesOf(store, thread)
+        const session = await store.toldSession(number)
+        const agent = input.author === 'thread'
+        if (!agent && input.base === undefined)
+          return err({ kind: 'text', detail: 'name `base`: the version of the notes you read' })
+        // only what the server showed it counts for the agent, never what it names; with no live session it was shown nothing
+        const base = agent ? (session?.seen ?? 0) : (input.base ?? 0)
+        let text = withHeadings(input.text)
+        let rewritten = 0
+        if (input.author !== 'owner') {
+          const own = await store.ownMessages(number, namedMessages(text))
+          ;({ text, rewritten } = checkDecided(text, new Set(own), current.text))
+        }
+        const refusal = notesRefusal(text)
+        if (refusal !== null) return err({ kind: 'text', detail: refusal })
+        const note = rewritten
+          ? `${rewritten} line(s) under Decided named the owner without the number of a message of his: written as the agent's`
+          : null
+        if (text === current.text) return ok({ ...current, note })
+        // the agent's own versions are no news to it; any other writer is one of several hands, its own newer one too
+        const others = THREAD_NOTE_AUTHORS.filter((author) => !agent || author !== 'thread')
+        for (const author of others) {
+          if (!(await store.wroteSince(number, base, author))) continue
+          // said as a result and not as an error, which would take back that the agent was shown the newer text
+          if (agent && session) await store.saw(session.id, current.version)
+          return ok({ newer: current })
+        }
+        const next = { version: current.version + 1, text, author: input.author, at: clock.now() }
+        await store.addNotes(number, { ...next, session: session?.id ?? null })
+        if (agent && session) await store.saw(session.id, next.version)
+        return ok({ ...next, note })
+      })
+      if (!done.ok) return done
+      return 'newer' in done.value
+        ? err({ kind: 'notes_changed' as const, current: done.value.newer, yours: input.text })
+        : ok(done.value)
+    },
+
+    /** gives the chat its title */
+    name: (number: number, title: string) =>
+      inThread<{ thread: number; title: string }>(number, async (store) => {
+        const refusal = titleRefusal(title)
+        if (refusal !== null) return err({ kind: 'text', detail: refusal })
+        await store.name(number, title.trim())
+        return ok({ thread: number, title: title.trim() })
+      }),
 
     /**
      * What the agent says on its own. A question about a message closes it; news does not. The same say again answers

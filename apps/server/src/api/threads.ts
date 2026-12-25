@@ -5,7 +5,12 @@ import {
   ThreadListQuery,
   ThreadMarkView,
   ThreadMessageView,
+  ThreadNameBody,
+  ThreadNamedView,
   ThreadNewBody,
+  type ThreadNoteAuthor,
+  ThreadNotesBody,
+  ThreadNotesView,
   ThreadNumber,
   ThreadQuery,
   ThreadReadBody,
@@ -60,6 +65,15 @@ export function refused(error: ThreadError | PortError): Response {
       )
     case 'not_report':
       return failure(403, `${error.artifact} is no Report: the agent of a chat writes on Reports only`, 'forbidden')
+    case 'notes_changed':
+      return Response.json(
+        ErrorBody.parse({
+          error: `the notes were written after your base: read version ${error.current.version} (in details), put your change into it and write again`,
+          code: 'refused',
+          details: { current: { ...error.current, at: error.current.at.toISOString() }, yours: error.yours },
+        }),
+        { status: 409 },
+      )
     default:
       return failure(503, error.detail, 'unavailable')
   }
@@ -69,6 +83,13 @@ export function refused(error: ThreadError | PortError): Response {
 const foreign = (request: Request, thread: number): Response | null => {
   if (callerOf(request) !== 'thread' || threadOf(request) === thread) return null
   return failure(403, `the token of chat ${threadOf(request)} may not write in chat ${thread}`, 'forbidden')
+}
+
+/** Whose words a write of the notes is: the chat's agent, the owner (his token and his screen), else the factory's. */
+const noteAuthor = (request: Request): ThreadNoteAuthor => {
+  const caller = callerOf(request)
+  if (caller === 'thread') return 'thread'
+  return caller === 'owner' || caller === 'console' ? 'owner' : 'factory'
 }
 
 const view = (message: ThreadMessage) => ({
@@ -240,12 +261,13 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         const refusal = foreign(request, params.thread)
         if (refusal) return refusal
         if (!threads) return unwired()
-        const done = await threads.take(params.thread)
+        const done = await threads.take(params.thread, { agent: callerOf(request) === 'thread' })
         if (!done.ok) return refused(done.error)
-        const { messages, left, wrong } = done.value
+        const { messages, left, wrong, state } = done.value
         return Response.json(
           ThreadTakeView.parse({
             thread: params.thread,
+            state,
             messages: messages.map((m) => ({ ...view(m), again: m.again })),
             left,
             wrong,
@@ -258,6 +280,72 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         detail: {
           operationId: 'thread.take',
           summary: "take the unanswered messages of a chat, oldest first: the agent's receipt",
+        },
+      },
+    )
+    .get(
+      '/threads/:thread/notes',
+      async ({ params, request }) => {
+        if (!threads) return unwired()
+        const done = await threads.notes(params.thread, {
+          agent: callerOf(request) === 'thread' && threadOf(request) === params.thread,
+        })
+        if (!done.ok) return refused(done.error)
+        const { at, ...notes } = done.value
+        return Response.json(
+          ThreadNotesView.parse({ ...notes, thread: params.thread, at: at.toISOString(), note: null }),
+        )
+      },
+      {
+        params: ByNumber,
+        response: { 200: ThreadNotesView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.notes',
+          summary: "a chat's page of notes; --write takes the whole page on stdin",
+        },
+      },
+    )
+    .put(
+      '/threads/:thread/notes',
+      async ({ params, body, request }) => {
+        const refusal = foreign(request, params.thread)
+        if (refusal) return refusal
+        if (!threads) return unwired()
+        const done = await threads.writeNotes(params.thread, {
+          text: body.text,
+          ...(body.base === undefined ? {} : { base: body.base }),
+          author: noteAuthor(request),
+        })
+        if (!done.ok) return refused(done.error)
+        const { at, ...notes } = done.value
+        return Response.json(ThreadNotesView.parse({ ...notes, thread: params.thread, at: at.toISOString() }))
+      },
+      {
+        params: ByNumber,
+        body: ThreadNotesBody,
+        response: { 200: ThreadNotesView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.write-notes',
+          summary: "write a chat's page of notes: the whole page, at most 8000 characters",
+        },
+      },
+    )
+    .post(
+      '/threads/:thread/name',
+      async ({ params, body, request }) => {
+        const refusal = foreign(request, params.thread)
+        if (refusal) return refusal
+        if (!threads) return unwired()
+        const done = await threads.name(params.thread, body.title)
+        return done.ok ? Response.json(ThreadNamedView.parse(done.value)) : refused(done.error)
+      },
+      {
+        params: ByNumber,
+        body: ThreadNameBody,
+        response: { 200: ThreadNamedView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.name',
+          summary: 'give a chat its title, at most 60 characters',
         },
       },
     )

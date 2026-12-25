@@ -11,8 +11,8 @@ import type { MemberName } from '../kernel/events.ts'
  * caller `member`, and `memberOf` names which one. A token derived for a name that is no member is no caller. A token is
  * compared in constant time. The agent behind a product's conversation is the caller `thread`: its token is derived the same
  * way (`kernel/thread-token.ts`) from the number of a chat, and `threadOf` gives the number. It is on every
- * `GET` row a member is on bar `GET /v1/packet/:member`, with a member's view, and on the take, say and landed of
- * its chat; those three refuse it another chat (403). The hook socket is not here: its mode (0600) is its credential.
+ * `GET` row a member is on bar `GET /v1/packet/:member`, with a member's view, and on the take, say, landed, notes and name
+ * of its chat; those refuse it another chat (403). The hook socket is not here: its mode (0600) is its credential.
  *
  * The caller `console` is the Console listener itself (`console.ts`): its token is made at each start of the server, held in
  * memory only, never configured or logged. It is on every `GET` row under `/v1`, on the writes the listener forwards and on
@@ -37,9 +37,9 @@ import type { MemberName } from '../kernel/events.ts'
  * - team record: `POST /v1/team/log|refer|take|decline|note|pause` are collab rows and `/v1/team/resume` is owner and orchestrator.
  *   A pause (`team pause`) makes `auth.ts` refuse the paused member's token, or every member's for `all`, with 403 `paused` on every
  *   route; the owner's and the orchestrator's tokens are never refused.
- * - thread: `POST /v1/threads/:thread/take|say|landed`, the agent's receipt, its own words and a plan it landed; the
- *   owner and the orchestrator are on them like on every row. What they say there is stored as the agent's; `landed`
- *   refuses them in its handler.
+ * - thread: `POST /v1/threads/:thread/take|say|landed|name` and `PUT .../notes`, the agent's receipt, its own words, a plan it
+ *   landed and its page; the owner and the orchestrator are on them like on every row. What they say there is stored as the
+ *   agent's (the page as its writer's); `landed` refuses them in its handler.
  * - public: `GET /health`, the only route without a token.
  * - read: `GET /v1/*`, for owner, agent and read, except `GET /v1/yours`, `GET /v1/errands` and `GET /v1/errands/:id` (a lead reads Errands; the read token does not: their words are the owner's) and a lead's own session read
  *   (`GET /v1/issues/:id/lead`), the marks (`GET /v1/marks[/:id[/crops/:which]]`, the owner's words on a running page and its screenshots, a work repo's too) and the chats (`GET /v1/threads[/:thread]`; `POST /v1/threads` and its `POST .../messages` are owner and orchestrator), which are placed before it. A GET outside `/v1` is the owner's.
@@ -218,6 +218,7 @@ export const POLICY: readonly Rule[] = [
   // the owner's chats: the read token never sees the words, as with his marks
   rule('GET', '/v1/threads', SHARED),
   rule('GET', '/v1/threads/:thread', SHARED),
+  rule('GET', '/v1/threads/:thread/notes', SHARED),
 
   // what a lead looked at before it shipped: the handler answers the read token 404 for a work repo's Issue
   rule('GET', '/v1/issues/:id/picture', READ),
@@ -291,6 +292,9 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/threads/:thread/say', THREAD),
   // a plan it landed: its handler lets no one but that chat's agent tell one
   rule('POST', '/v1/threads/:thread/landed', THREAD),
+  // the chat's page and title: its handlers refuse another chat
+  rule('PUT', '/v1/threads/:thread/notes', THREAD),
+  rule('POST', '/v1/threads/:thread/name', THREAD),
 
   // -- owner only: everything else that exists today -----------------------------------------------------------------
   rule('POST', '/issues/:id/reopen', OWNER),

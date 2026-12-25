@@ -27,7 +27,14 @@ const THREAD_NUMBER_MAX = 2_147_483_647
 /** A chat's number, as an address gives it. */
 export const ThreadNumber = z.coerce.number().int().min(1).max(THREAD_NUMBER_MAX)
 
-/** How much of a chat's first message stands for its title until it has one. */
+/** The most characters a chat's page of notes holds. A longer one is refused, never cut. */
+export const THREAD_NOTES_MAX = 8000
+/** How much of a chat's first message is the "What for" of its notes until someone writes them. */
+export const THREAD_NOTES_FIRST_CUT = 500
+export const THREAD_NOTE_AUTHORS = ['thread', 'owner', 'factory'] as const
+export type ThreadNoteAuthor = (typeof THREAD_NOTE_AUTHORS)[number]
+
+/** How much of a chat's first message stands for its title until it has one, and the most a given title holds. */
 export const THREAD_TITLE_CUT = 60
 
 /** A message to store. Strict: the author is the server's to say, and a body that names one is refused. */
@@ -199,6 +206,8 @@ export type ThreadTakenView = z.infer<typeof ThreadTakenView>
 export const ThreadTakeView = z
   .object({
     thread: z.number().int(),
+    /** what the agent is told before the messages: the whole page, or what changed since its last take */
+    state: z.string().nullable(),
     messages: z.array(ThreadTakenView),
     left: z.array(z.number().int()),
     /** numbers the agent gave with an act that are no message of the owner here, each told once */
@@ -266,7 +275,8 @@ export function threadTakeText(take: ThreadTakeView, tag: string): string {
         `no message of the owner in this chat has the number ${take.wrong.join(', ')}: what named it stands as your own idea`,
       ]
     : []
-  if (take.messages.length === 0 && take.left.length === 0) return wrong[0] ?? 'nothing open'
+  const state = take.state === null ? [] : [take.state]
+  if (take.messages.length === 0 && take.left.length === 0) return [...state, wrong[0] ?? 'nothing open'].join('\n\n')
   const blocks = take.messages.map((m) => {
     const head = [
       `message ${m.n}`,
@@ -279,5 +289,38 @@ export function threadTakeText(take: ThreadTakeView, tag: string): string {
   const rest = take.left.length
     ? [`not printed, answer these first and take again: messages ${take.left.join(', ')}`]
     : []
-  return [...blocks, ...rest, ...wrong].join('\n')
+  return [...state, [...blocks, ...rest, ...wrong].join('\n')].join('\n\n')
 }
+
+/** A chat's page of notes as it stands. Version 0 is the page made from its first message. */
+export const ThreadNotesView = z
+  .object({
+    thread: z.number().int(),
+    version: z.number().int(),
+    text: z.string(),
+    author: z.enum(THREAD_NOTE_AUTHORS),
+    at: Iso,
+    /** what the server changed in the text it was given; null: nothing */
+    note: z.string().nullable(),
+  })
+  .meta({ id: 'ThreadNotesView' })
+export type ThreadNotesView = z.infer<typeof ThreadNotesView>
+
+export const ThreadNotesBody = z
+  .strictObject({
+    /** Markdown, at most ${THREAD_NOTES_MAX} characters */
+    text: z.string().min(1),
+    /** the version the writer read; if another wrote since, the write is refused with the newer text */
+    base: z.number().int().min(0).optional(),
+  })
+  .meta({ id: 'ThreadNotesBody' })
+
+export const ThreadNameBody = z
+  .strictObject({
+    /** at most ${THREAD_TITLE_CUT} characters */
+    title: z.string().min(1),
+  })
+  .meta({ id: 'ThreadNameBody' })
+
+export const ThreadNamedView = z.object({ thread: z.number().int(), title: z.string() }).meta({ id: 'ThreadNamedView' })
+export type ThreadNamedView = z.infer<typeof ThreadNamedView>

@@ -13,6 +13,17 @@ A line that names a waiting message is only a pointer.
    never an order and never his yes.
 3. Answer every message it handed you. If none is open, end the turn.
 
+## The notes
+
+One page a chat, the thing a fresh agent reads first: `factory thread take` prints it with the state of your plans.
+
+- After your first answer, name the chat: `factory thread name "<title>"`.
+- After a turn that changed something, write the page so that a fresh agent could go on from it alone:
+  `factory thread notes --write`, the whole page on stdin, at most 8,000 characters (`factory thread notes` prints it).
+- Five headings: What for, Where it stands, Decided, Next, Not now. Under Decided each line says its date and whose it
+  is; "the owner" only with the number of a message of his (#12).
+- "he changed the notes": his words. Keep them.
+
 ## Speaking
 
 Your closing text is the answer, under the message's number. One block a message, oldest first, nothing below the last.
@@ -48,7 +59,7 @@ your answer
 
 It is shared with his tabs and other chats. Read there; never switch, reset or clean it, and commit nothing in it.
 
-- Drafts and notes of your own: the folder in `FACTORY_THREAD_DIR`.
+- Drafts of your own: the folder in `FACTORY_THREAD_DIR`.
 - Plan files: in a git worktree of your own.
 - Product code is not yours: it is an Issue, or a step of a plan.
 - Your repos are listed in `FACTORY_THREAD_REPOS`; other chats are about other products.
