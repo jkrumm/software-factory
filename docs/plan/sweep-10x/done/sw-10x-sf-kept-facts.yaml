@@ -2,6 +2,8 @@ title: "Needs and pulse stop folding seven days of leads for a median"
 kind: chore
 prio: 30
 seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance change on figures that steer the queue" }
+issue: 10900
+outcome: done
 facts:
   why: |-
     factsOf (read/kpis-seats.ts:102) runs correlated subqueries over about 2,320 Issues. The tier weights (read/tier-minutes.ts:20 and :32) ask it anew in every computed needs, pulse, roadmap, horizon, runway and plan graph answer, only for a median in whole minutes. pg_stat_statements: 148,233 calls in 10.1 days, about 14,700 a day and 2,000 s of Postgres a day; in the night of 25 December 228 ms and 309,000 buffer blocks a call.
