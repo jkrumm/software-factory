@@ -37,6 +37,8 @@ const WORKTREE_RESTORED =
 
 type Look =
   | { done: true }
+  /** an earlier try's send is proven by a turn begun since: what is left is to record it; `terminal` is the row's */
+  | { done: false; turnAt: Date; terminal: string }
   | {
       done: false
       delivery: Pick<Delivery, 'claimedAt' | 'sentAt' | 'text'>
@@ -87,10 +89,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
       // Sent, never confirmed: a turn that began since proves the lead took it. A claim that sent nothing proves nothing:
       // that turn is another's (the owner typed).
       if (existing.sentAt && view.lastTurnAt && view.lastTurnAt > existing.sentAt) {
-        await leads.markTyped(deliveryKey, view.lastTurnAt, false)
-        // A resumed session's first turn is that proof too: the lead runs again.
-        await leads.markRevived(issue, attempt)
-        return ok({ done: true })
+        return ok({ done: false, turnAt: view.lastTurnAt, terminal: row.terminal })
       }
       return ok({
         done: false,
@@ -123,6 +122,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   })
   if (!looked.ok) return looked
   if (looked.value.done) return ok(undefined)
+  if ('turnAt' in looked.value) return settleByTurn(deps, { issue, attempt, name, deliveryKey, ...looked.value })
   const { delivery, working, waiting, asleepIn, dormant, resume, idleSince } = looked.value
 
   const found = await deps.terminals.find(name)
@@ -269,6 +269,42 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
     return ok(undefined)
   })
   return marked.ok ? ok(undefined) : marked
+}
+
+/**
+ * The delivery a turn proved. A resumed session's first turn is that proof too, after a wake that answered an error: the
+ * lead runs again, in a terminal the row does not know yet and on the account the wake started it on, and both are stored
+ * as the wake's success stores them. The row's own terminal still live is a note typed: nothing moved.
+ */
+async function settleByTurn(
+  deps: LeadDeps,
+  input: { issue: IssueId; attempt: number; name: string; deliveryKey: string; turnAt: Date; terminal: string },
+): Promise<Result<void, PortError>> {
+  const { issue, attempt, deliveryKey } = input
+  const found = await deps.terminals.find(input.name)
+  if (!found.ok) return found
+  const live = found.value.find((terminal) => terminal.live && terminal.agent)
+  const restarted = live && live.address !== input.terminal ? live : null
+  const seat = restarted ? await deps.seats.seat({ issue, attempt }) : null
+  if (seat && !seat.ok) return seat
+  const account = seat?.value.account
+  return deps.uow.run(async ({ leads }) => {
+    await leads.markTyped(deliveryKey, input.turnAt, false)
+    if (live) await leads.markAgentFound(issue, attempt, deps.clock.now())
+    await leads.markRevived(
+      issue,
+      attempt,
+      restarted
+        ? {
+            address: restarted.address,
+            tab: restarted.tab,
+            space: restarted.space,
+            ...(account && account !== 'default' ? { account } : {}),
+          }
+        : undefined,
+    )
+    return ok(undefined)
+  })
 }
 
 /**
