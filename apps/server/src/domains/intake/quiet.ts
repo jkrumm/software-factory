@@ -11,7 +11,7 @@ export interface QuietIssue {
  * An alert whose Issue closed without a change stays quiet for a day (`docs/architecture.md` §Signals and triage). The
  * rules are here and no model is asked.
  */
-const QUIET_MS = 24 * 60 * 60_000
+export const QUIET_MS = 24 * 60 * 60_000
 /** A subject that opened this many Issues without a ship inside the window files the next one as a retune. */
 export const RETUNE_AFTER = 3
 export const RETUNE_WINDOW_MS = 7 * 24 * 60 * 60_000
@@ -33,6 +33,10 @@ export function quietUntil(issue: QuietIssue, now: Date): Date | null {
 
 /** How many of a subject's Issues closed without a ship, whatever else their outcome says. */
 export const unshipped = (issues: readonly QuietIssue[]): number => issues.filter(neverShipped).length
+
+/** The subject already changed repo once: its last two Issues lie in different ones. */
+export const movedBetween = (lastTwo: readonly { repo: string }[]): boolean =>
+  lastTwo.length === 2 && lastTwo[0]?.repo !== lastTwo[1]?.repo
 
 export const retuneTitle = (subject: string): string => `Fix or retune the alert: ${subject}`
 

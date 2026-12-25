@@ -3,6 +3,8 @@ import { type Alert, type Received, type RepoSignals, type Triaged } from '../do
 import { type SubjectRow } from '../domains/intake/ports.ts'
 import {
   causeOwnerIn,
+  movedBetween,
+  QUIET_MS,
   QUIET_RULE,
   RETUNE_AFTER,
   RETUNE_WINDOW_MS,
@@ -85,6 +87,27 @@ export function createQuiet(d: { deps: IntakeDeps; ledger: Ledger }) {
     return { signal: { ...r.signal, text: [r.signal.text, said].filter(Boolean).join('\n\n') }, alert }
   }
 
+  /**
+   * Where a firing inside the quiet goes instead: the project the closing note names, when the Issue was another's. Once
+   * a day, so two repos naming each other end in the quiet.
+   */
+  async function movesTo(
+    s: Stores,
+    source: string,
+    subject: string,
+    before: Issue,
+    owner: RepoSignals | null,
+  ): Promise<RepoSignals | null> {
+    if (!owner || owner.repo === before.repo) return null
+    const ids = await s.intake.openedBy(source, subject, new Date(clock.now().getTime() - QUIET_MS))
+    const lastTwo: Issue[] = []
+    for (const id of ids.slice(-2)) {
+      const issue = await loadIssue(s.work, id)
+      if (issue) lastTwo.push(issue)
+    }
+    return movedBetween(lastTwo) ? null : owner
+  }
+
   /** The title (and repo) of a subject that keeps opening Issues nothing ships from; else the alert as it is. */
   async function retuned(s: Stores, r: Received, alert: Alert, owner: RepoSignals | null): Promise<Received> {
     const since = new Date(clock.now().getTime() - RETUNE_WINDOW_MS)
@@ -116,5 +139,5 @@ export function createQuiet(d: { deps: IntakeDeps; ledger: Ledger }) {
     return ok(found.value && !found.value.work ? found.value : null)
   }
 
-  return { stayQuiet, afterQuiet, retuned, causeOwner }
+  return { stayQuiet, movesTo, afterQuiet, retuned, causeOwner }
 }

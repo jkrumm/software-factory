@@ -1218,6 +1218,54 @@ describe('quiet after a close without a change', () => {
     expect(triageCalls).toBe(0)
   })
 
+  const filedIn = async (id: string) => (await titled(id))[0]?.repo
+
+  test('a firing after a close that names another cause owner is filed there, once a day', async () => {
+    await fire('e1')
+    await closeAs('issue_1' as IssueId, 'dropped', 'no fault here. cause owner: argo')
+    clock.advance(60_000)
+    // argo's own heal rule holds it first; the end of the grace files it, once
+    expect(await fire('e2')).toMatchObject({ outcome: 'held', detail: 'settling' })
+    expect(await issues()).toHaveLength(1)
+    clock.advance(5 * 60_000)
+    expect((await intake.heal()).ok).toBe(true)
+    clock.advance(5 * 60_000)
+    expect((await intake.heal()).ok).toBe(true)
+    clock.advance(5 * 60_000)
+    expect((await intake.heal()).ok).toBe(true)
+    expect((await intake.heal()).ok).toBe(true)
+    expect(runbooks).toEqual([{ repo: 'argo' }, { repo: 'argo' }])
+    expect((await issues()).map((i: { repo: string }) => i.repo)).toEqual(['vps', 'argo'])
+    const [stored] = await db.sql`SELECT text FROM factory.intake_signals WHERE issue_id = 'issue_2' LIMIT 1`
+    expect(String(stored?.text)).toContain('no fault here')
+
+    await closeAs('issue_2' as IssueId, 'dropped', 'cause owner: vps')
+    expect(await fire('e3')).toMatchObject({ outcome: 'amended', detail: 'repeat', issue: 'issue_2' })
+    expect(await issues()).toHaveLength(2)
+  })
+
+  for (const owner of ['chat', 'nowhere', 'vps', null]) {
+    test(`a close naming ${owner ?? 'no owner'} stays quiet for a day`, async () => {
+      await fire('e1')
+      await closeAs('issue_1' as IssueId, 'dropped', owner ? `cause owner: ${owner}` : 'a documented baseline')
+      clock.advance(23 * HOUR)
+      expect(await fire('e2')).toMatchObject({ outcome: 'amended', detail: 'repeat', issue: 'issue_1' })
+      expect(await issues()).toHaveLength(1)
+    })
+  }
+
+  test('a moved alert regresses no watched Issue of the new repo', async () => {
+    projects[1] = project('argo')
+    const other = done(await intake.receive(down('kuma', 'cache', 'c1', 'argo'))).issue as IssueId
+    await start(other)
+    await send(other, 'shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' })
+    await fire('e1')
+    await closeAs('issue_2' as IssueId, 'dropped', 'cause owner: argo')
+    expect(await fire('e2')).toMatchObject({ outcome: 'filed', issue: 'issue_3' })
+    expect(await filedIn('issue_3')).toBe('argo')
+    expect((await issues())[0]).toMatchObject({ state: 'watching' })
+  })
+
   test('a close with a ship leaves no quiet', async () => {
     await fire('e1')
     await start('issue_1' as IssueId)
