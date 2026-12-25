@@ -6,6 +6,8 @@ paths:
   - "apps/server/src/adapters/hygiene/probes/ci.ts"
 after:
   - "sw-sf-probe-truth"
+issue: 11264
+outcome: done
 facts:
   why: |-
     The sweep confirmed 53 cases of too much trust in 22 repos, 14 of them in workflows and releases. Tonight's rows pin many actions by commit, but the dependency probe reads version tags only, so each pinned action would never be updated again: 251 uses lines in our workflows already carry a commit. And nothing stops the next tag beside a secret.

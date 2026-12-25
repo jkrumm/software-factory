@@ -72,6 +72,19 @@ describe('rules', () => {
     for (const bad of ['a/b@main', 'a/b@master', 'a/b@latest', 'a/b']) expect(pinBreach(bad)).toBeDefined()
   })
 
+  test('a privileged job pins a third-party action by commit', () => {
+    const sha = 'a'.repeat(40)
+    expect(pinBreach('a/b@v4', 'reads a secret')).toContain('reads a secret')
+    for (const ok of [
+      `a/b@${sha}`,
+      'actions/checkout@v4',
+      'github/codeql-action/init@v3',
+      './local',
+      'docker://alpine:3',
+    ])
+      expect(pinBreach(ok, 'reads a secret')).toBeUndefined()
+  })
+
   test('make target is a whole word', () => {
     expect(runsMake('make check', 'check')).toBe(true)
     expect(runsMake('make -C app check', 'check')).toBe(true)
@@ -320,5 +333,38 @@ describe('ciProbe', () => {
     expect(out.detail).toContain('no GitHub origin')
     // the runner rule was not judged, so a workflow's key is not green; the gate rule was judged
     expect(out.unjudged).toEqual(['ci:.github/workflows/ci.yml'])
+  })
+})
+
+describe('privileged jobs', () => {
+  const expression = (inner: string): string => ['$', `{{ ${inner} }}`].join('')
+  const breaches = async (head: string, job: string): Promise<string> => {
+    const dir = repo({
+      '.github/workflows/ci.yml': `on: push\n${head}jobs:\n  build:\n    runs-on: ubuntu-latest\n${job}`,
+    })
+    const out = await ciProbe(defaultTools(), dir, pub)
+    return out.findings.flatMap((f) => f.lines).join('\n')
+  }
+  const steps = '    steps:\n      - uses: a/b@v1\n'
+  const withEnv = (value: string): string => `${steps}        env:\n          T: ${value}\n`
+
+  test('a tag beside a secret is a breach, the same tag without one is not', async () => {
+    for (const read of ['secrets.NPM_TOKEN', "secrets['NPM_TOKEN']", 'toJSON(secrets)'])
+      expect(await breaches('', withEnv(expression(read)))).toContain('reads a secret')
+    expect(await breaches('', steps)).toBe('')
+    for (const none of ['secrets.GITHUB_TOKEN', 'inputs.secrets', "hashFiles('secrets/**')"])
+      expect(await breaches('', withEnv(expression(none)))).toBe('')
+    expect(await breaches('', `${steps}      - run: cat secrets.env\n`)).toBe('')
+    expect(await breaches(`env:\n  T: ${expression('secrets.X')}\n`, steps)).toContain('reads a secret')
+    expect(await breaches('', '    uses: a/b/.github/workflows/r.yml@v1\n    secrets: inherit\n')).toContain('a/b/')
+  })
+
+  test('write permissions count, the workflow’s where the job names none', async () => {
+    for (const scope of ['id-token', 'contents', 'packages'])
+      expect(await breaches(`permissions:\n  ${scope}: write\n`, steps)).toContain(`${scope}: write`)
+    expect(await breaches('permissions: write-all\n', steps)).toContain('write-all')
+    expect(await breaches('', `    permissions:\n      contents: write\n${steps}`)).toContain('contents: write')
+    expect(await breaches('permissions: write-all\n', `    permissions:\n      contents: read\n${steps}`)).toBe('')
+    expect(await breaches('permissions:\n  issues: write\n', steps)).toBe('')
   })
 })

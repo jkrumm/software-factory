@@ -37,7 +37,8 @@ const COMMAND: Record<DependencyEcosystem, string> = {
   python: 'the versions in pyproject.toml or requirements*.txt against PyPI',
   swift: 'the .package versions in Package.swift against the repo tags',
   docker: 'the FROM and image: tags against Docker Hub',
-  actions: 'the uses: versions against the action repos tags',
+  actions:
+    "the uses: versions (a tag, or a commit pin's version comment) against the action repos tags; raise a commit pin by writing the new tag's commit and its version comment together: `uses: owner/repo@<commit> # v1.2.3`, the commit from `git ls-remote https://github.com/<owner>/<repo> 'refs/tags/v1.2.3*'` (the `^{}` line when there is one)",
   runtime:
     'the Bun and Node pins (packageManager, .bun-version, .nvmrc, .node-version, .tool-versions, mise.toml, setup-bun and setup-node inputs, oven/bun and node image tags) against npm and nodejs.org',
 }
