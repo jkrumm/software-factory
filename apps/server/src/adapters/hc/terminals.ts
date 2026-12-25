@@ -560,7 +560,7 @@ export class HcTerminals implements Terminals {
     const root = real(input.space)
     const space = await this.spaceId(root, budget)
     if (space.seed) await seedSpace(this.docRpc(budget), { id: space.id, folder: root })
-    await this.prepare(program, input.cwd, budget)
+    await this.prepare(program, input, budget)
     for (const stale of found) {
       if (stale.state === 'live') await this.kill(stale.address, budget)
       await this.rpc('terminal.rm', { terminal: stale.address }, Empty, budget)
@@ -686,9 +686,10 @@ export class HcTerminals implements Terminals {
   }
 
   /** The program's step before a start, inside the budget; a refusal no retry fixes loses the lead for good. */
-  private async prepare(program: LeadProgram, cwd: string, budget: Budget): Promise<void> {
+  private async prepare(program: LeadProgram, input: StartTerminal, budget: Budget): Promise<void> {
     const prepared = await program.prepare({
-      cwd,
+      cwd: input.cwd,
+      account: input.account,
       timeoutMs: budget.limit(this.options.processTimeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS),
     })
     if (prepared.ok) return

@@ -27,7 +27,7 @@ const Env = z.object({
   FACTORY_REPO_ALLOW: z.string().min(1).optional(),
   /** the role table; config/roles.json of this checkout when unset */
   FACTORY_ROLES_FILE: z.string().min(1).optional(),
-  /** the script that marks a lead's folder trusted before it starts */
+  /** a stand-in (tests) for the server's own step that marks a lead's folder trusted before it starts */
   FACTORY_PRETRUST_BIN: z.string().min(1).optional(),
   /** where factory hook spools events until the server reads them */
   FACTORY_SPOOL_DIR: z.string().min(1).optional(),
@@ -87,7 +87,7 @@ export interface LeadSettings {
   rolesFile: string
   /** the account registry: where the package resolves it (`CLAUDE_ACCOUNTS_REGISTRY`, the per-user file, the legacy shared one) */
   accountsFile: string
-  /** unset when dotfiles' script is not there: the folder-trust dialog is then the owner's */
+  /** unset, the server writes the folder-trust entry itself */
   pretrustBin: string | undefined
   spoolDir: string
   socket: string
@@ -140,7 +140,6 @@ export function loadLeadSettings(env: Record<string, string | undefined>, api: L
   }
   // The live release follows a deploy; a lead started on it loads the plugin of the release that runs.
   const livePlugin = `${e.HOME}/.software-factory/current/integrations/opencode/factory-lead`
-  const pretrust = e.FACTORY_PRETRUST_BIN ?? `${e.HOME}/SourceRoot/dotfiles/scripts/claude-pretrust.sh`
   return {
     hcBin: e.HC_BIN ?? 'hc',
     hcSession: e.HC_SESSION,
@@ -154,7 +153,7 @@ export function loadLeadSettings(env: Record<string, string | undefined>, api: L
     repoAllow: allow,
     rolesFile: e.FACTORY_ROLES_FILE ?? DEFAULT_ROLES_FILE,
     accountsFile: registryPath(),
-    pretrustBin: e.FACTORY_PRETRUST_BIN ?? (existsSync(pretrust) ? pretrust : undefined),
+    pretrustBin: e.FACTORY_PRETRUST_BIN,
     spoolDir: e.FACTORY_SPOOL_DIR ?? `${e.HOME}/.local/share/factory/spool`,
     socket: e.FACTORY_SOCKET ?? `${e.HOME}/.local/share/factory/hook.sock`,
     archiveDir: e.FACTORY_ARCHIVE_DIR ?? `${e.HOME}/.local/share/factory/archive`,
