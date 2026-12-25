@@ -190,7 +190,7 @@ describe('the places of a pull-request project', () => {
       expect(await refused(15 * 86_400_000)).toStartWith('until must be at most 14 days ahead')
     })
 
-    test("it lifts no lane of the project", async () => {
+    test('it lifts no lane of the project', async () => {
       world.source.add('lab', {
         project: {
           state: 'text' as const,

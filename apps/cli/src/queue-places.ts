@@ -104,12 +104,7 @@ export async function queuePlacesVerb(argv: readonly string[], io: Io): Promise<
   const reply = QueuePlacesReply.parse(
     clear
       ? await answer(CLEAR, [project], {}, io)
-      : await answer(
-          SET,
-          [project],
-          { body: JSON.stringify({ places, until: until ?? null, why: why ?? null }) },
-          io,
-        ),
+      : await answer(SET, [project], { body: JSON.stringify({ places, until: until ?? null, why: why ?? null }) }, io),
   )
   if (reply.notice) io.err(`${noticeLine({ kind: 'correction', message: reply.notice, fix: '' })}\n`)
   const word = reply.override

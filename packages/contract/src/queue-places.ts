@@ -19,7 +19,13 @@ export const QueuePlacesReply = z
   .object({
     project: z.string(),
     override: z
-      .object({ places: z.number().int(), until: z.string(), by: z.string(), why: z.string().nullable(), at: z.string() })
+      .object({
+        places: z.number().int(),
+        until: z.string(),
+        by: z.string(),
+        why: z.string().nullable(),
+        at: z.string(),
+      })
       .nullable(),
     /** false: nothing changed */
     stored: z.boolean(),

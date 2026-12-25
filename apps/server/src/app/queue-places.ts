@@ -89,7 +89,10 @@ export async function setPlaces(
     const count = placesOf(stored.project, (await stores.capacity.places()).get(input.project))
     let notice: string | null = null
     if (count !== null && count < stored.project.leads && count < input.places) {
-      const { waitMinutes, merges } = await stores.capacity.mergeFigures(input.project, new Date(now.getTime() - DAY_MS))
+      const { waitMinutes, merges } = await stores.capacity.mergeFigures(
+        input.project,
+        new Date(now.getTime() - DAY_MS),
+      )
       const waited =
         waitMinutes === null
           ? 'no merge was measured in 24 hours'

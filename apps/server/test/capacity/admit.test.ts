@@ -738,7 +738,9 @@ describe('lending a place while nobody else could start', () => {
     )
   const stretches = async () =>
     (await world.db.sql`
-      SELECT ended_at FROM factory.machine_changes WHERE source = 'queue lend' ORDER BY id`) as { ended_at: Date | null }[]
+      SELECT ended_at FROM factory.machine_changes WHERE source = 'queue lend' ORDER BY id`) as {
+      ended_at: Date | null
+    }[]
 
   beforeEach(() => {
     world.accounts.rows = [account('a'), account('b'), account('c')]
