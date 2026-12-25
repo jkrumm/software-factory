@@ -273,7 +273,9 @@ export function threadSessions(deps: ThreadSessionDeps) {
     const seen = createHash('sha256').update(screen.value).digest('hex')
     if (seen === session.screenSeen) return ok({ session, terminal })
     const at = deps.clock.now()
-    const written = await deps.uow.run(async ({ threads }) => ok(await threads.sawScreen(session.id, { screen: seen, at })))
+    const written = await deps.uow.run(async ({ threads }) =>
+      ok(await threads.sawScreen(session.id, { screen: seen, at })),
+    )
     return written.ok ? ok({ session: { ...session, screenSeen: seen, screenAt: at }, terminal }) : written
   }
 
