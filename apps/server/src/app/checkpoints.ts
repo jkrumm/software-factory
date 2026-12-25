@@ -70,9 +70,11 @@ import {
   brokenLine,
   CHECK_BROKEN_NOTE,
   type CheckRun,
-  checkVerdict,
+  errandVerdict,
   isReachabilityProbe,
+  probeOf,
   readRequest,
+  type RequestInput,
   SCREENED_SOURCES,
 } from '../domains/errands/request.ts'
 import {
@@ -131,8 +133,10 @@ export interface CheckpointDeps extends WriteDeps {
   imageHosts?: readonly string[]
   /** copies the pictures a hand-over links from those hosts; absent, none is copied */
   copies?: PictureCopies
-  /** runs an Errand's `check` when the owner marks it done (outside any transaction) */
+  /** runs an Errand's `doneWhen` or `check` (outside any transaction) */
   checks: CheckRunner
+  /** how long a raise waits for that first answer; default `FIRST_CHECK_ANSWER_MS` */
+  checkAnswerMs?: number
   /** runs the command of an Errand the owner approved, on this host (outside any transaction); absent, Approve is refused */
   commands?: CheckRunner
   /** the requests a lead queued with `ask-human.sh` and nobody answered, by Issue number; absent, none is looked for */
@@ -1501,7 +1505,8 @@ const factsOf = (errand: ErrandRecord): NeedFacts => ({
   summary: errand.summary,
   detail: errand.detail,
   command: errand.command,
-  check: errand.checkCommand,
+  // the words of either, for the references they share
+  check: errand.doneWhen ?? errand.checkCommand,
   need: errand.need,
   key: errand.requestKey ?? needKeyOf(errand.matchKey),
 })
@@ -1592,9 +1597,33 @@ const PROBE_PASSES_NEXT =
 /** How long a raise or a request waits for its check's first run before it answers: under the callers' timeouts (the CLI's 10 s). */
 const FIRST_CHECK_ANSWER_MS = 8_000
 
+/** What a raise or a request hears when its `doneWhen` already exits 0. */
+const DONE_ALREADY =
+  'this is done already, go on: its --done-when exited 0, so no Errand was raised and nothing waits for one'
+
+/**
+ * Asks `doneWhen` before anything is stored, outside any transaction. `run` is null when there is none or it did not
+ * answer within the time a raise waits; the raise then goes on as usual.
+ */
+async function askDone(
+  deps: CheckpointDeps,
+  doneWhen: string | null,
+): Promise<{ done: boolean; run: CheckRun | null }> {
+  if (doneWhen === null) return { done: false, run: null }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const run = await Promise.race([
+    deps.checks.run(doneWhen),
+    new Promise<null>((late) => (timer = setTimeout(late, deps.checkAnswerMs ?? FIRST_CHECK_ANSWER_MS, null))),
+  ])
+  clearTimeout(timer)
+  const done =
+    run !== null && errandVerdict(run, { doneWhen, checkCommand: null, checkNeededAt: null }) === 'not_needed'
+  return { done, run }
+}
+
 /** What a lead does about an Errand whose check proves nothing. */
 const checkNext = (id: ErrandId): string =>
-  `If the check is wrong or the step is not needed, close this Errand (\`factory errand done ${id} --outcome not_needed --note "<why>"\`) and raise it again with a working check under a new --call (without one the same summary answers with the closed Errand).`
+  `If the check is wrong or the step is not needed, close this Errand (\`factory errand done ${id} --outcome not_needed --note "<why>"\`) and raise it again with a working --done-when (exit 0 means done) under a new --call (without one the same summary answers with the closed Errand).`
 
 /**
  * The Errand's check cannot answer (a command in it is not found, or it exits non-zero having never exited 0): the lead whose
@@ -1633,19 +1662,22 @@ export async function tellCheckBroken(
 /**
  * Runs a newly stored Errand's check once, outside any transaction: exit 0 is what lets it close the Errand later. Whatever
  * it answers, the Errand stands. A check slower than `FIRST_CHECK_ANSWER_MS` goes on and is recorded without the answer.
+ * An Errand with a `doneWhen` is not run again: `asked` is the answer it gave before the Errand was stored, or null when it
+ * gave none in time, and `check` is not run beside it.
  */
 async function firstCheck(
   deps: CheckpointDeps,
   stored: ErrandRecord,
+  asked: CheckRun | null,
 ): Promise<{ errand: ErrandRecord; check: FirstCheck | null }> {
-  const command = stored.checkCommand
-  if (command === null) return { errand: stored, check: null }
+  const command = probeOf(stored)
+  if (command === null || (stored.doneWhen !== null && asked === null)) return { errand: stored, check: null }
   let ran: CheckRun | null = null
   const running = runCheck(
     {
       uow: deps.uow,
       clock: deps.clock,
-      checks: { run: async (line) => (ran = await deps.checks.run(line)) },
+      checks: { run: async (line) => (ran = asked ?? (await deps.checks.run(line))) },
       // a probe that answers at the raise ends nothing here: closing also has to tell the Issue, which the desk pass does
       ...(stored.issueId ? { resolve: async () => false } : {}),
       broken: async (errand, line) => {
@@ -1653,7 +1685,6 @@ async function firstCheck(
       },
     },
     stored,
-    command,
     { kept: 0, checkedOut: 0, unrunnable: 0, problems: [] },
   ).catch((cause: unknown) => {
     reportLine(
@@ -1673,7 +1704,7 @@ async function firstCheck(
   // read through a call: the assignment happens inside the runner, which the compiler does not follow
   const run = ((): CheckRun | null => ran)()
   if (run === null) return { errand, check: null }
-  const verdict = checkVerdict(run, false, command)
+  const verdict = errandVerdict(run, stored)
   if (verdict === 'needed') return { errand, check: null }
   // a bare probe that passes is not a check to close and raise again: the desk pass closes its Errand and tells the Issue
   const next = isReachabilityProbe(command) && verdict === 'not_needed' ? PROBE_PASSES_NEXT : checkNext(stored.id)
@@ -1697,20 +1728,31 @@ export async function raiseErrand(
   deps: CheckpointDeps,
   input: ErrandRaising,
 ): Promise<CheckpointResult<ErrandWritten>> {
-  const raised = await countRefusal(deps, await raisedErrand(deps, input), null)
+  const admitted = await countRefusal(deps, admitRaise(deps, input), null)
+  if (!admitted.ok) return admitted
+  // a repeat of a raise that is stored is a replay, whatever its `doneWhen` says by now
+  const errandKey = raiseKey(input, admitted.value.summary)
+  const stored = await deps.uow.run(async ({ errands }) =>
+    ok((await errands.joinedErrand(errandKey)) ?? (await errands.errandByKey(errandKey))),
+  )
+  if (!stored.ok) return stored
+  // a steward's Errand runs nothing (`asWordsOnly`)
+  const asked = await askDone(deps, input.stall || stored.value ? null : admitted.value.doneWhen)
+  if (asked.done) return countRefusal(deps, refusal('already_done', DONE_ALREADY), null)
+  const raised = await countRefusal(deps, await raiseChecked(deps, input, admitted.value), null)
   if (!raised.ok || raised.value.result !== 'applied') return raised
-  const { errand, check } = await firstCheck(deps, raised.value.errand)
+  const { errand, check } = await firstCheck(deps, raised.value.errand, asked.run)
   return ok({ ...raised.value, errand, ...(check ? { check } : {}) })
 }
 
-function raisedErrand(deps: CheckpointDeps, input: ErrandRaising): Promise<CheckpointResult<ErrandWritten>> {
+/** The raise as read, or why its shape refuses it, before anything runs or is stored. */
+function admitRaise(deps: CheckpointDeps, input: ErrandRaising): CheckpointResult<ErrandRaised> {
   const read = readErrand(input.raw)
-  if (!read.ok) return Promise.resolve(read)
+  if (!read.ok) return read
   // `tried` is the gate's, never stored: the rule screen reads the stored detail as the ask, and what was run first is not.
   // the host's own work and an empty place are refused before an Issue waits (`domains/errands/errand.ts`)
   const refused = raiseRefusal(read.value, deps.macbookSsh ?? null)
-  if (refused) return Promise.resolve(refusal(refused.rule, refused.detail))
-  return raiseChecked(deps, input, read.value)
+  return refused ? refusal(refused.rule, refused.detail) : read
 }
 
 async function raiseChecked(
@@ -1728,7 +1770,7 @@ async function raiseChecked(
   return deps.uow.run(async ({ work, checkpoints, errands }) => {
     const issue = await issueOf(work, input.issueId)
     if (!issue) return err({ kind: 'unknown_issue', issueId: input.issueId })
-    const errandKey = key('errand', input.issueId, input.attempt, digest(input.call ? `call:${input.call}` : summary))
+    const errandKey = raiseKey(input, summary)
     // before the matching and the replays, which would answer the caller's own Errand as a repeat
     if (read.join !== null && !input.stall) {
       return joinNamed({ work, checkpoints, errands }, deps, {
@@ -1754,6 +1796,7 @@ async function raiseChecked(
     const exact = await errands.openMatching({
       command: read.command,
       check: read.check,
+      doneWhen: read.doneWhen,
       matchKey,
       anyRepoKey: anyRepoKeyOf(matchKey),
       joinerRepo: issue.repo,
@@ -1769,7 +1812,14 @@ async function raiseChecked(
       ? { open: null, done: null }
       : await similarNeed(
           errands,
-          { summary, detail, command: read.command, check: read.check, need: read.need, key: read.needKey },
+          {
+            summary,
+            detail,
+            command: read.command,
+            check: read.doneWhen ?? read.check,
+            need: read.need,
+            key: read.needKey,
+          },
           issue.repo,
           deps.clock.now(),
         )
@@ -1848,6 +1898,7 @@ async function raiseChecked(
       source: null,
       command: read.command,
       checkCommand: read.check,
+      doneWhen: read.doneWhen,
       host: read.host,
       expiresAt: null,
       requestKey: null,
@@ -2075,11 +2126,12 @@ export async function finishErrand(
 
   const found = await deps.uow.run(async ({ errands }) => ok(await errands.errand(input.errandId)))
   if (!found.ok) return found
-  const checkCommand = found.value?.doneAt ? null : (found.value?.checkCommand ?? null)
-  if (checkCommand === null) return closeErrand(deps, { ...input, outcome })
+  const held = found.value
+  const command = held && !held.doneAt ? probeOf(held) : null
+  if (!held || command === null) return closeErrand(deps, { ...input, outcome })
 
-  const run = await deps.checks.run(checkCommand)
-  const verdict = checkVerdict(run, (found.value?.checkNeededAt ?? null) !== null, checkCommand)
+  const run = await deps.checks.run(command)
+  const verdict = errandVerdict(run, held)
   // a report of what a command did is not his word: the check decides that one
   const report = input.run !== undefined || runSuccessOf({ note: input.note?.trim() || null }) !== null
   if (verdict === 'needed' && (delegate || report))
@@ -2337,20 +2389,39 @@ export async function requestErrand(
   input: { raw: unknown; issue?: IssueId },
 ): Promise<CheckpointResult<ErrandRequested>> {
   const source = (input.raw as { source?: unknown } | null)?.source
-  const asked = await countRefusal(deps, await requestedErrand(deps, input), typeof source === 'string' ? source : null)
+  const count = <T>(result: CheckpointResult<T>) =>
+    countRefusal(deps, result, typeof source === 'string' ? source : null)
+  const at = deps.clock.now()
+  const admitted = await count(admitRequest(deps, input.raw, at))
+  if (!admitted.ok) return admitted
+  const sameKey = requestKeyOf(admitted.value)
+  const stored = await deps.uow.run(async ({ errands }) => ok(await errands.errandByKey(sameKey)))
+  if (!stored.ok) return stored
+  // the same request while it is open is a replay, whatever its `doneWhen` says by now
+  const first = await askDone(deps, stored.value && !stored.value.doneAt ? null : admitted.value.doneWhen)
+  if (first.done) return count(refusal('already_done', DONE_ALREADY))
+  const asked = await count(await requestedErrand(deps, input, admitted.value, at))
   if (!asked.ok || asked.value.result !== 'applied') return asked
-  const { errand } = await firstCheck(deps, asked.value.errand)
+  const { errand } = await firstCheck(deps, asked.value.errand, first.run)
   return ok({ ...asked.value, errand })
 }
 
-function requestedErrand(
-  deps: CheckpointDeps,
-  input: { raw: unknown; issue?: IssueId },
-): Promise<CheckpointResult<ErrandRequested>> {
-  const at = deps.clock.now()
-  const read = readRequest(input.raw, at)
-  if (!read.ok) return Promise.resolve(read)
-  const named = askedNames(input.raw)
+/** A lead's raise is the same one by its `--call`, else by its one line. */
+const raiseKey = (input: ErrandRaising, summary: string): Key =>
+  key('errand', input.issueId, input.attempt, digest(input.call ? `call:${input.call}` : summary))
+
+/** A request is the same one by what it says; the expiry is relative to now, so it is not part of it. */
+function requestKeyOf(request: RequestInput): Key {
+  const said = [request.summary, request.detail, request.command, request.check, request.host, request.key]
+  // only when given, so a request from before the field keeps its key
+  if (request.doneWhen !== null) said.push(request.doneWhen)
+  return key('errand_request', request.source, request.key ?? 'unkeyed', digest(JSON.stringify(said)))
+}
+
+/** The request as read, or why its shape refuses it, before anything runs or is stored. */
+function admitRequest(deps: CheckpointDeps, raw: unknown, at: Date): CheckpointResult<RequestInput> {
+  const read = readRequest(raw, at)
+  if (!read.ok) return read
   const request = read.value
   // a bot check, the host's own work and a request that says nothing about its need are refused before anything is stored
   const refused =
@@ -2362,7 +2433,16 @@ function requestedErrand(
     ruled('macbook_self', refuseMacbookSelf(request, true, deps.macbookSsh ?? null)) ??
     ruled('empty_place', refuseEmptyPlace(request, request.need)) ??
     ruled('unroutable', refuseUnroutable(request, request.need))
-  if (refused) return Promise.resolve(refusal(refused.rule, refused.detail))
+  return refused ? refusal(refused.rule, refused.detail) : read
+}
+
+function requestedErrand(
+  deps: CheckpointDeps,
+  input: { raw: unknown; issue?: IssueId },
+  request: RequestInput,
+  at: Date,
+): Promise<CheckpointResult<ErrandRequested>> {
+  const named = askedNames(input.raw)
   return deps.uow.run(async ({ work, checkpoints, errands }) => {
     // a lead's request names its Issue, which must exist: that Issue joins the Errand it raises or matches, and may close it as not_needed
     const raiser = input.issue ? await issueOf(work, input.issue) : null
@@ -2377,11 +2457,7 @@ function requestedErrand(
         key: key('errand_request_join', errandId, input.issue),
       })
     }
-    // the expiry is relative to now, so it is not part of what makes a request the same one
-    const same = digest(
-      JSON.stringify([request.summary, request.detail, request.command, request.check, request.host, request.key]),
-    )
-    const sameKey = key('errand_request', request.source, request.key ?? 'unkeyed', same)
+    const sameKey = requestKeyOf(request)
     /** the answer for the Errand this request became or matched, with its product stored and what is off about it said */
     const answer = async (
       result: ErrandRequested['result'],
@@ -2409,6 +2485,7 @@ function requestedErrand(
     const open = await errands.openMatching({
       command: request.command,
       check: request.check,
+      doneWhen: request.doneWhen,
       matchKey,
       anyRepoKey: anyRepoKeyOf(matchKey),
       joinerRepo: null,
@@ -2430,7 +2507,10 @@ function requestedErrand(
       request.key !== null &&
       matched.requestKey === request.key &&
       (matched.command !== request.command ||
-        (request.command === null && (matched.detail !== request.detail || matched.checkCommand !== request.check)))
+        (request.command === null &&
+          (matched.detail !== request.detail ||
+            matched.checkCommand !== request.check ||
+            matched.doneWhen !== request.doneWhen)))
     // else the same words under other keys, from another source (`similarNeed`)
     const like = matched
       ? { open: null, done: null }
@@ -2440,7 +2520,7 @@ function requestedErrand(
             summary: request.summary,
             detail: request.detail,
             command: request.command,
-            check: request.check,
+            check: request.doneWhen ?? request.check,
             need: request.need,
             key: request.key,
           },
@@ -2492,6 +2572,7 @@ function requestedErrand(
       source: request.source,
       command: request.command,
       checkCommand: request.check,
+      doneWhen: request.doneWhen,
       host: request.host,
       expiresAt: request.expiresAt,
       requestKey: request.key,

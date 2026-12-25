@@ -198,6 +198,7 @@ const errandView = (e: ErrandWritten['errand']) => ({
   source: e.source,
   command: e.command,
   check: e.checkCommand,
+  doneWhen: e.doneWhen,
   host: e.host,
   need: e.need,
   approvedAt: e.approvedAt ? iso(e.approvedAt) : null,
@@ -940,7 +941,7 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
         detail: {
           operationId: 'errand.check',
           summary:
-            "run the Errand's check now instead of at the desk pass: exit 0 keeps it, exit 1..125 closes it and ends the wait if the check has exited 0 before (a reachability probe: passing closes it)",
+            "run the Errand's doneWhen or check now instead of at the desk pass: a doneWhen closes it on exit 0; a check keeps it on exit 0 and closes it on exit 1..125 once it has exited 0 before (a reachability probe: passing closes it)",
         },
       },
     )
@@ -969,7 +970,7 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
         detail: {
           operationId: 'errand.request',
           summary:
-            "a request for the owner's hands that no Issue raised (`ask-human.sh`): a command, a check that exits 0 while it is needed, an expiry, a key that replaces an older request; repo or plan says which product it is about",
+            "a request for the owner's hands that no Issue raised (`ask-human.sh`): a command, a doneWhen that exits 0 once it is done (or the older check, exit 0 while needed), an expiry, a key that replaces an older request; repo or plan says which product it is about",
         },
       },
     )

@@ -505,3 +505,73 @@ test('a request is in the read API’s asks overview with no Issue, hidden from 
     }),
   ])
 })
+
+describe('done when', () => {
+  const exit = (code: number, output = ''): CheckRun => ({ exit: code, timedOut: false, output })
+  const stored = () => db.sql`SELECT id FROM factory.errands`
+  const ask = (raw: Record<string, unknown>) =>
+    requestErrand(deps, { raw: { source: 'test-agent', need: 'hands', ...raw } })
+
+  test('done at the raise stores nothing, says to go on and is counted as a refusal', async () => {
+    const refused = await ask({ text: 'Plug in the sensor', doneWhen: 'sensor-answers' })
+    expect(refused).toMatchObject({ ok: false, error: { kind: 'invalid' } })
+    expect(JSON.stringify(refused)).toContain('this is done already, go on')
+    expect(await stored()).toHaveLength(0)
+    const counted = await db.sql`SELECT rule, source FROM factory.errand_refusals`
+    expect(counted.map((row: { rule: string; source: string }) => [row.rule, row.source])).toEqual([
+      ['already_done', 'test-agent'],
+    ])
+    expect(needsModel(await readNeeds(db.sql, clock.now()), { redact: false }).items).toEqual([])
+  })
+
+  test('not yet keeps it with no expiry, and the first exit 0 closes it, with no failure needed before', async () => {
+    checks['sensor-answers'] = exit(1)
+    const made = await request({ text: 'Plug in the sensor', doneWhen: 'sensor-answers' })
+    expect(made.errand).toMatchObject({ expiresAt: null, doneWhen: 'sensor-answers', checkNeededAt: clock.now() })
+    expect(await pass()).toMatchObject({ kept: 1, checkedOut: 0 })
+    checks['sensor-answers'] = exit(0, 'it answers')
+    expect(await pass()).toMatchObject({ checkedOut: 1 })
+    expect(await errandRow(made.errand.id)).toMatchObject({ closed_kind: 'not_needed', closed_by: 'check' })
+  })
+
+  test('the same request repeated once the step is done is a replay, not a refusal', async () => {
+    checks['sensor-answers'] = exit(1)
+    const first = await request({ text: 'Plug in the sensor', doneWhen: 'sensor-answers' })
+    checks['sensor-answers'] = exit(0)
+    expect(await request({ text: 'Plug in the sensor', doneWhen: 'sensor-answers' })).toMatchObject({
+      result: 'replayed',
+      errand: { id: first.errand.id },
+    })
+  })
+
+  test('the same done when in other words is the same Errand', async () => {
+    checks['sensor-answers'] = exit(1)
+    const first = await request({ text: 'Plug in the sensor', doneWhen: 'sensor-answers' })
+    expect(await request({ text: 'Seat the cable of the porch box', doneWhen: 'sensor-answers' })).toMatchObject({
+      result: 'joined',
+      errand: { id: first.errand.id },
+    })
+  })
+
+  test('a command that is missing is broken and keeps it open', async () => {
+    checks['no-such'] = exit(127, 'sh: no-such: command not found')
+    const made = await request({ text: 'Plug in the sensor', doneWhen: 'no-such' })
+    expect(made.errand.checkNote).toContain('command not found')
+    expect(made.errand.doneAt).toBeNull()
+  })
+
+  test('with a check too, done when decides and the check never runs', async () => {
+    checks['not-yet'] = exit(1)
+    const made = await request({ text: 'Plug in the sensor', doneWhen: 'not-yet', check: 'still-needed' })
+    await pass()
+    expect(checkCalls).toEqual(['not-yet', 'not-yet'])
+    expect(await errandRow(made.errand.id)).toMatchObject({ done_at: null })
+  })
+
+  test('a command slower than the raise waits for does not hold it up', async () => {
+    deps = { ...deps, checkAnswerMs: 10, checks: { run: () => new Promise<CheckRun>(() => {}) } }
+    const made = await request({ text: 'Plug in the sensor', doneWhen: 'slow' })
+    expect(made).toMatchObject({ result: 'applied' })
+    expect(made.errand).toMatchObject({ doneAt: null, checkAt: null })
+  })
+})

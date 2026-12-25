@@ -52,6 +52,25 @@ export const waitingForScreen = (open: readonly ErrandRecord[]): (ErrandRecord &
 export const cameBack = (seenAt: Date | null, now: Date): boolean =>
   seenAt === null || now.getTime() - seenAt.getTime() >= PRESENCE_GAP_MS
 
+/** `doneWhen` runs of one tick while he is at the desk. */
+const DONE_WHEN_PER_TICK = 5
+
+/** He is at the desk: a Console read within the gap that would make the next one a return. */
+export const atDesk = (seenAt: Date | null, now: Date): boolean => seenAt !== null && !cameBack(seenAt, now)
+
+/** The Errands whose `doneWhen` a tick runs: those on his list, the longest unchecked first. */
+export const dueDoneWhen = (open: readonly ErrandRecord[]): ErrandRecord[] =>
+  open
+    .filter(
+      (errand) =>
+        errand.doneWhen !== null &&
+        errand.reachedOwnerAt !== null &&
+        errand.turnedAwayAt === null &&
+        errand.runStatus !== 'running',
+    )
+    .toSorted((a, b) => (a.checkAt?.getTime() ?? 0) - (b.checkAt?.getTime() ?? 0))
+    .slice(0, DONE_WHEN_PER_TICK)
+
 /**
  * The owner is back for this pass: he asked for it (`force`, the Needs you button), or something that marks his return
  * (a Console read after two hours or more, the MacBook answering after it was unreachable) is newer than the last pass.

@@ -1,6 +1,8 @@
 title: "An Errand says when it is done, and one that is done already never reaches him"
 seat: { role: lead, moveUp: true }
 prio: 45
+issue: 11449
+outcome: done
 facts:
   why: |-
     "open errands and so on that we could have probably resolved on our own" (25 December). A check today means the opposite of what one expects: exit 0 is "still needed". 22 checks were broken so far, and an Errand whose step was done before it was raised still becomes a card.

@@ -626,7 +626,13 @@ export const ErrandBody = z
     /** what was tried before asking for a person's hands: the commands, the tokens, the routes. Required. */
     tried: z.string().optional(),
     /**
-     * a shell command that exits 0 while the Errand is still needed. Set it for anything a machine can observe (an
+     * a shell command that exits 0 when the step is done, 1..125 while it is not. Set it for anything a machine can
+     * observe: it runs before the Errand is raised (done already: nothing is raised), then while it is on his list, and
+     * closes it the first time it exits 0. With `check` too, this one decides.
+     */
+    doneWhen: z.string().optional(),
+    /**
+     * the older form: a shell command that exits 0 while the Errand is still needed (an
      * unreachable accessory: `home doctor`; a token that must be rotated: the command that tests it). The factory runs it
      * when the owner is back at the desk and every few hours, and closes the Errand, ending the wait, when it exits 1..125 after it has once exited 0 (it runs first at the raise).
      */
@@ -728,7 +734,12 @@ export const ErrandRequestBody = z
     text: z.string().optional(),
     /** the command to run, shown to copy */
     command: z.string().optional(),
-    /** a shell command that exits 0 while the request is still needed; the factory runs it at intake and every hour, and closes the request when it exits 1..125 after it has once exited 0 */
+    /**
+     * a shell command that exits 0 when the step is done, 1..125 while it is not: done at intake, nothing is stored; the
+     * first later exit 0 closes the request. With `check` too, this one decides.
+     */
+    doneWhen: z.string().optional(),
+    /** the older form: a shell command that exits 0 while the request is still needed; the factory runs it at intake and every hour, and closes the request when it exits 1..125 after it has once exited 0 */
     check: z.string().optional(),
     /** `7d`, `36h`, `90m`, an ISO time or `never`; with no check and none given, 7 days */
     expires: z.string().optional(),
@@ -774,6 +785,7 @@ export const ErrandView = z
     source: z.string().nullable(),
     command: z.string().nullable(),
     check: z.string().nullable(),
+    doneWhen: z.string().nullable(),
     host: z.enum(ERRAND_HOSTS).nullable(),
     /** what it needs from the owner; null for one that reached him before the field existed (the read falls back to the rule) */
     need: z.enum(ERRAND_NEEDS).nullable(),

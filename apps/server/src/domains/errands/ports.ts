@@ -31,6 +31,8 @@ export interface ErrandRecord {
   source: string | null
   command: string | null
   checkCommand: string | null
+  /** exits 0 when the step is done; decides over `checkCommand` */
+  doneWhen: string | null
   host: Host | null
   expiresAt: Date | null
   requestKey: string | null
@@ -167,10 +169,12 @@ export interface ErrandStore {
   needlessErrands(limit: number): Promise<ErrandRecord[]>
   /** stores what an Errand that has none needs; false when it has one or is done */
   setNeed(id: ErrandId, need: Need): Promise<boolean>
-  /** the open Errand that has this command, this check, this match key, this key without its repo (`anyRepoKeyOf`) or, with no command of its own, one of these URLs in its detail, oldest first (a `null` matches nothing); one that was turned away, or whose raising Issue is closed, is not open */
+  /** the open Errand that has this command, this `doneWhen`, this check, this match key, this key without its repo (`anyRepoKeyOf`) or, with no command of its own, one of these URLs in its detail, oldest first (a `null` matches nothing); one that was turned away, or whose raising Issue is closed, is not open */
   openMatching(input: {
     command: string | null
     check: string | null
+    /** matched against `doneWhen` only: it means the opposite of `check` */
+    doneWhen?: string | null
     matchKey: string | null
     anyRepoKey: string | null
     /** the repo of the Issue that would join; null for a request. An open repo joins an open repo's Errand only, whatever the match */
@@ -246,6 +250,8 @@ export interface DeskStore {
   recordPass(at: Date): Promise<void>
   /** the latest sign of his return: a Console read after a long absence, or the MacBook answering after it was down */
   returnedAt(): Promise<Date | null>
+  /** his last Console visit mark; null before the first */
+  seenAt(): Promise<Date | null>
   /** whether the MacBook answered last; null before the first push or probe */
   macbookUp(): Promise<boolean | null>
   /** `backAt`: the MacBook answered after it was unreachable, which counts as his return */

@@ -9,8 +9,9 @@ export { type Host, HOSTS, hostOf }
 
 /**
  * A standalone Errand: a request for the owner's hands that no Issue raised. `ask-human.sh` posts one,
- * and so can an agent. It carries what a lead's Errand does not: the command to run, a `check` that exits 0 while it is
- * still needed (it closes the Errand only after it has once exited 0), an expiry and a key that replaces an older open request with the same key.
+ * and so can an agent. It carries what a lead's Errand does not: the command to run, an expiry and a key that replaces an
+ * older open request with the same key. Like a lead's it may say when it is done: `doneWhen` exits 0 when the step is
+ * done, the older `check` exits 0 while it is still needed (and closes the Errand only after it has once exited 0).
  */
 
 const MAX_TEXT = 4000
@@ -40,6 +41,8 @@ export interface RequestInput {
   detail: string | null
   command: string | null
   check: string | null
+  /** exits 0 when the step is done (`--done-when`); decides over `check` when both are given */
+  doneWhen: string | null
   host: Host
   source: string
   key: string | null
@@ -80,6 +83,9 @@ export function readRequest(raw: unknown, now: Date): Result<RequestInput, Missi
   if (command !== null && command.length > MAX_COMMAND) problems.push(`command (longer than ${MAX_COMMAND} characters)`)
   const check = asText(body.check)
   if (check !== null && check.length > MAX_COMMAND) problems.push(`check (longer than ${MAX_COMMAND} characters)`)
+  const doneWhen = asText(body.doneWhen)
+  if (doneWhen !== null && doneWhen.length > MAX_COMMAND)
+    problems.push(`doneWhen (longer than ${MAX_COMMAND} characters)`)
   const source = asText(body.source)
   if (source === null || !SOURCE_RE.test(source)) problems.push('source (a short name of who asks: a-z, 0-9, . _ : -)')
   const key = asText(body.key)
@@ -108,14 +114,19 @@ export function readRequest(raw: unknown, now: Date): Result<RequestInput, Missi
     detail,
     command,
     check,
+    doneWhen,
     host: (where as Host | null) ?? hostOf(`${text}\n${command ?? ''}`),
     source,
     key,
     about: asText(body.about),
     need: need as StatedNeed | null,
-    // no check and no expiry given: the default; a check keeps it until the check says otherwise
+    // neither a command that says when it is done nor an expiry given: the default; such a command keeps it until it says so
     expiresAt:
-      expiresAt === undefined ? (check === null ? new Date(now.getTime() + DEFAULT_EXPIRY_MS) : null) : expiresAt,
+      expiresAt === undefined
+        ? check === null && doneWhen === null
+          ? new Date(now.getTime() + DEFAULT_EXPIRY_MS)
+          : null
+        : expiresAt,
   })
 }
 
@@ -185,11 +196,36 @@ export function checkVerdict(run: CheckRun, proven: boolean, command: string): C
   return proven ? 'not_needed' : 'broken'
 }
 
+/**
+ * How a `doneWhen` run ended, as the same verdicts: `not_needed` is exit 0 (done), `needed` exit 1..125 (not yet). A
+ * command that is missing, not executable or killed by a signal is `broken`; a timeout, a run that never started or
+ * `ssh` that never reached its host is `unrunnable`, since the next run may answer.
+ */
+function doneWhenVerdict(run: CheckRun): CheckVerdict {
+  if (run.timedOut || run.exit === null || run.exit === SSH_UNREACHED) return 'unrunnable'
+  if (saysNotFound(run) || run.exit >= 126) return 'broken'
+  return run.exit === 0 ? 'not_needed' : 'needed'
+}
+
+/** The command the factory runs to ask whether an Errand's step is done: its `doneWhen`, else its `check`; null with neither. */
+export const probeOf = (errand: { doneWhen: string | null; checkCommand: string | null }): string | null =>
+  errand.doneWhen ?? errand.checkCommand
+
+/** The verdict of a run of an Errand's probe (`probeOf`), read by the field it came from. */
+export function errandVerdict(
+  run: CheckRun,
+  errand: { doneWhen: string | null; checkCommand: string | null; checkNeededAt: Date | null },
+): CheckVerdict {
+  if (errand.doneWhen !== null) return doneWhenVerdict(run)
+  return checkVerdict(run, errand.checkNeededAt !== null, errand.checkCommand ?? '')
+}
+
 /** What is wrong with a `broken` check, in one line: the command that was not found, or an exit that proves nothing. */
 export function brokenLine(run: CheckRun): string {
   const lines = run.output.split('\n')
   const first = (lines.find((line) => /not found/i.test(line)) ?? lines[0] ?? '').trim().slice(0, 160)
   if (saysNotFound(run)) return first || `exit ${run.exit}`
+  if (run.exit !== null && run.exit >= 126) return `exit ${run.exit}${first ? `: ${first}` : ''}`
   return `it has never exited 0, so its exit ${run.exit} proves nothing${first ? `: ${first}` : ''}`
 }
 

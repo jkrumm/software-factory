@@ -1,4 +1,6 @@
 import {
+  atDesk,
+  dueDoneWhen,
   DESK_CHECKS,
   DESK_RESCREENS,
   deskDue,
@@ -13,7 +15,7 @@ import {
 } from '../../domains/errands/desk.ts'
 import type { ErrandId } from '../../domains/errands/errand.ts'
 import type { CheckRun } from '../../domains/errands/request.ts'
-import { isReachabilityProbe } from '../../domains/errands/request.ts'
+import { isReachabilityProbe, probeOf } from '../../domains/errands/request.ts'
 import { exitedNote } from '../../kernel/run.ts'
 import { MAX_RUN_TRIES } from '../../domains/errands/need.ts'
 import type { DeskStore, ErrandRecord, PushPort, SyncPort } from '../../domains/errands/ports.ts'
@@ -78,6 +80,9 @@ type Out<T> = Promise<Result<T, PortError>>
  *    click); away, the one not pushed lately, so the dialogs do not pile up. A push the MacBook did not answer ends the
  *    run: the rest would find it down too, and the next sign of it answering is his return.
  *
+ * A tick that is not due runs the `doneWhen` of the Errands on his list while he is at the desk (`dueDoneWhen`), so a step
+ * that is done leaves the list within one tick.
+ *
  * Before the checks, an Errand whose Issue no longer waits for it is closed with that reason.
  *
  * Before any of it, a MacBook known to be down is probed; the probe answering counts as his return. Else, while a command
@@ -125,15 +130,6 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
   // a command Errand never pushed goes at once; not to a MacBook known to be down, which the probe above asks again each tick,
   // and with nothing pushed while he is away it would make every tick a full pass
   const fresh = !macbookDown && away === null && hasUnpushed(read.value, now)
-  if (!deskDue({ now, ...state.value, force, fresh })) return ok(pass)
-  await deps.desk.run(async ({ desk }) => ok(await desk.recordPass(now)))
-  pass.ran = true
-  pass.returned = isReturn({ ...state.value, force })
-
-  pass.looked = read.value.length
-  let checks = 0
-  let rescreens = 0
-  const rest = []
   // the errands loop's own check step, with an Issue's Errand closed through its wait
   const checked = { kept: 0, checkedOut: 0, unrunnable: 0, problems: pass.problems }
   // the checks this pass saw say "still needed" (exit 0), with what they printed
@@ -153,6 +149,24 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
       if (!told.ok) pass.problems.push(`${errand.id}: ${JSON.stringify(told.error)}`.slice(0, 300))
     },
   }
+  if (!deskDue({ now, ...state.value, force, fresh })) {
+    // not due: while he is at the desk, what says it is done leaves his list at the next tick, not the next pass
+    if (away !== null) return ok(pass)
+    const seenAt = await deps.desk.run(async ({ desk }) => ok(await desk.seenAt()))
+    if (!seenAt.ok) return seenAt
+    if (!atDesk(seenAt.value, now)) return ok(pass)
+    for (const errand of dueDoneWhen(read.value)) await runCheck(checkDeps, errand, checked)
+    pass.resolved = checked.checkedOut
+    return ok(pass)
+  }
+  await deps.desk.run(async ({ desk }) => ok(await desk.recordPass(now)))
+  pass.ran = true
+  pass.returned = isReturn({ ...state.value, force })
+
+  pass.looked = read.value.length
+  let checks = 0
+  let rescreens = 0
+  const rest = []
   for (const errand of read.value) {
     // its Issue went on without it: nothing to check, screen or push. A command that is running is left to finish.
     if (errand.issueId !== null && errand.runStatus !== 'running') {
@@ -163,10 +177,10 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
         continue
       }
     }
-    if (errand.checkCommand !== null && checks < DESK_CHECKS) {
+    if (probeOf(errand) !== null && checks < DESK_CHECKS) {
       checks++
       const before = checked.checkedOut
-      await runCheck(checkDeps, errand, errand.checkCommand, checked)
+      await runCheck(checkDeps, errand, checked)
       if (checked.checkedOut > before) {
         pass.resolved++
         continue
@@ -182,7 +196,7 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
     // and whoever raised it is told once with what the check printed
     const seen = stillNeeded.get(errand.id)
     // a wake probe that does not answer yet after its command ran is a host still coming up, not a command that did nothing
-    if (errand.runStatus === 'done' && seen && !isReachabilityProbe(errand.checkCommand ?? '')) {
+    if (errand.runStatus === 'done' && seen && !isReachabilityProbe(probeOf(errand) ?? '')) {
       const back = await turnBackRan(checkpoints, errand.id, exitedNote(seen.exit, seen.output))
       if (!back.ok) pass.problems.push(`${errand.id}: ${JSON.stringify(back.error)}`.slice(0, 300))
       else if (back.value) {
@@ -268,7 +282,9 @@ const deskSummary = (pass: DeskPass): string =>
     ? `${pass.looked} open Errands: ${pass.left} closed because their Issue went on, ${pass.resolved} closed by their check, ${pass.turnedAway} turned back by the second screen, ${pass.retired} ended after a command failed twice, ${pass.ranBack} turned back after their command ran and the check still said needed, ${pass.pushed.length > 0 ? `${pass.pushed.length} pushed${pass.returned ? ' (he was back)' : ''}` : 'none pushed'}${
         pass.problems.length ? `: ${pass.problems.slice(0, 3).join(' | ')}` : ''
       }`
-    : 'not due'
+    : pass.resolved > 0
+      ? `not due: ${pass.resolved} closed by their --done-when`
+      : 'not due'
 
 /** The desk loop: its cadence, whether a change kicks it, and its limit for one pass. */
 export const DESK_LOOP = declareLoop({

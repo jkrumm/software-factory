@@ -2263,7 +2263,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/errands/requests',
     summary:
-      "a request for the owner's hands that no Issue raised (`ask-human.sh`): a command, a check that exits 0 while it is needed, an expiry, a key that replaces an older request; repo or plan says which product it is about",
+      "a request for the owner's hands that no Issue raised (`ask-human.sh`): a command, a doneWhen that exits 0 once it is done (or the older check, exit 0 while needed), an expiry, a key that replaces an older request; repo or plan says which product it is about",
     pathParams: [],
     queryParams: [],
     body: true,
@@ -2271,6 +2271,7 @@ export const OPERATIONS: readonly Operation[] = [
     bodyFields: [
       { name: 'text', flag: 'text', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'command', flag: 'command', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'doneWhen', flag: 'done-when', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'check', flag: 'check', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'expires', flag: 'expires', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'key', flag: 'key', kind: 'string', repeatable: false, required: false, untyped: false },
@@ -2342,7 +2343,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/errands/{id}/check',
     summary:
-      "run the Errand's check now instead of at the desk pass: exit 0 keeps it, exit 1..125 closes it and ends the wait if the check has exited 0 before (a reachability probe: passing closes it)",
+      "run the Errand's doneWhen or check now instead of at the desk pass: a doneWhen closes it on exit 0; a check keeps it on exit 0 and closes it on exit 1..125 once it has exited 0 before (a reachability probe: passing closes it)",
     pathParams: ['id'],
     queryParams: [],
     body: false,
@@ -2928,6 +2929,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'summary', flag: 'summary', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'detail', flag: 'detail', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'tried', flag: 'tried', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'doneWhen', flag: 'done-when', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'check', flag: 'check', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'cmd', flag: 'cmd', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'host', flag: 'host', kind: 'string', repeatable: false, required: false, untyped: false },

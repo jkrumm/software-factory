@@ -1485,3 +1485,117 @@ describe('an Errand that needs only his yes', () => {
     expect(await issueRow(issueId)).toMatchObject({ state: 'working' })
   })
 })
+
+describe('done when, for a lead', () => {
+  const exit = (code: number): CheckRun => ({ exit: code, timedOut: false, output: '' })
+  const desk = async () => value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
+  const later = (minutes: number) => clock.set(new Date(clock.now().getTime() + minutes * 60_000))
+  const visit = async () => value(await registerVisit(deps.uow as never, clock.now()))
+
+  test('done at the raise raises nothing and the Issue never waits', async () => {
+    const issueId = await workingIssue('example')
+    const refused = await raiseErrand(deps, {
+      issueId,
+      attempt: 1,
+      raw: { need: 'hands', host: 'portal', tried: 'looked', summary: 'Plug in the sensor', doneWhen: 'true' },
+    })
+    expect(JSON.stringify(refused)).toContain('this is done already, go on')
+    expect(await db.sql`SELECT id FROM factory.errands`).toHaveLength(0)
+    expect(await issueRow(issueId)).toMatchObject({ state: 'working' })
+  })
+
+  test('the same raise repeated once the step is done is a replay, and another Issue with that command joins', async () => {
+    checks['sensor-answers'] = exit(1)
+    const issueId = await workingIssue('example')
+    const first = await raise(issueId, { summary: 'Plug in the sensor', doneWhen: 'sensor-answers' })
+    const other = await workingIssue('example')
+    expect(await raise(other, { summary: 'Seat the porch cable', doneWhen: 'sensor-answers' })).toMatchObject({
+      result: 'joined',
+      errand: { id: first.errand.id },
+    })
+    checks['sensor-answers'] = exit(0)
+    expect(await raise(issueId, { summary: 'Plug in the sensor', doneWhen: 'sensor-answers' })).toMatchObject({
+      result: 'replayed',
+    })
+  })
+
+  test('on his list it runs at a tick while he is at the desk, and the lead is told', async () => {
+    checks['sensor-answers'] = exit(1)
+    const issueId = await workingIssue('example')
+    const raised = await raise(issueId, { summary: 'Plug in the sensor', doneWhen: 'sensor-answers' })
+    value(await screenErrands(deps))
+    await visit()
+    expect((await desk()).ran).toBe(true)
+    checks['sensor-answers'] = exit(0)
+    later(15)
+    await visit()
+    expect(await desk()).toMatchObject({ ran: false, resolved: 1 })
+    expect(await errandRow(raised.errand.id)).toMatchObject({ closed_kind: 'not_needed', closed_by: 'check' })
+    expect(await issueRow(issueId)).toMatchObject({ state: 'working' })
+  })
+
+  test('a tick runs nothing while he is not at the desk, and at most five, the longest unchecked first', async () => {
+    const ran: string[] = []
+    deps = {
+      ...deps,
+      checks: {
+        run: (command) => {
+          ran.push(command)
+          return Promise.resolve(exit(1))
+        },
+      },
+    }
+    for (let n = 1; n <= 6; n++) {
+      const issueId = await workingIssue('example')
+      await raise(issueId, { summary: `Plug in sensor ${n}`, about: `sensor ${n} cable`, doneWhen: `sensor-${n}` })
+      later(1)
+    }
+    value(await screenErrands(deps))
+    await desk()
+    ran.length = 0
+    later(15)
+    expect((await desk()).ran).toBe(false)
+    expect(ran).toEqual([])
+    await visit()
+    await desk()
+    ran.length = 0
+    later(15)
+    await visit()
+    await desk()
+    expect(ran).toHaveLength(5)
+  })
+
+  const stalled = async (issueId: IssueId): Promise<number> => {
+    await record(issueId, 'stalled', {
+      kind: 'stalled',
+      payload: { attempt: 1, cause: 'blocked', detail: 'the sensor is dark' },
+      actor: 'lead',
+    })
+    return Number((await issueRow(issueId))?.version)
+  }
+
+  test("a steward's Errand keeps the words and runs nothing", async () => {
+    const issueId = await workingIssue('example')
+    const ran: string[] = []
+    deps = {
+      ...deps,
+      checks: {
+        run: async (command) => {
+          ran.push(command)
+          return exit(0)
+        },
+      },
+    }
+    const raised = value(
+      await raiseErrand(deps, {
+        issueId,
+        attempt: 1,
+        stall: { version: await stalled(issueId) },
+        raw: { need: 'hands', host: 'portal', tried: 'looked', summary: 'Plug in the sensor', doneWhen: 'true' },
+      }),
+    )
+    expect(ran).toEqual([])
+    expect(raised.errand).toMatchObject({ doneWhen: null, checkCommand: null })
+    expect(raised.errand.detail).toContain('exit 0 means done')
+  })
+})

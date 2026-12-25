@@ -3,6 +3,7 @@ import * as z from 'zod'
 import type { DeskStore } from '../../domains/errands/ports.ts'
 
 const At = z.object({ at: z.date() })
+const Seen = z.object({ seen_at: z.date() })
 const Returned = z.object({ returned_at: z.date().nullable() })
 const Presence = z.object({ macbook_up: z.boolean(), back_at: z.date().nullable() })
 
@@ -26,6 +27,11 @@ export function postgresDeskStore(tx: SQL): DeskStore {
         .filter((at): at is Date => at !== null)
         .map((at) => at.getTime())
       return times.length === 0 ? null : new Date(Math.max(...times))
+    },
+
+    async seenAt() {
+      const [visit] = await tx`SELECT seen_at FROM factory.console_visit`
+      return visit ? Seen.parse(visit).seen_at : null
     },
 
     async macbookUp() {
