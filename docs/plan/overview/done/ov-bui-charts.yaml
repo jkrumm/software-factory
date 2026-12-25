@@ -2,6 +2,9 @@ title: "BandStrip and IntervalTrack say it in the picture: words in the band, wa
 repo: basalt-ui
 prio: 60
 seat: { role: lead, moveUp: true }
+issue: 11496
+outcome: done
+closed: 2026-12-25T19:04:12.043Z
 facts:
   why: |-
     A band whose colours have to be looked up in a legend is not read, and an hour without a reading must not look like a state. A page that shows where the minutes of a change went has to tell waiting from work without a second colour, mark a stretch that was for nothing, and open it. The Console would otherwise own two charts.

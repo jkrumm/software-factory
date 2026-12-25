@@ -3,6 +3,9 @@ kind: feature
 repo: basalt-ui
 prio: 60
 seat: { role: lead, moveUp: true }
+issue: 11505
+outcome: done
+closed: 2026-12-25T18:27:11.490Z
 facts:
   why: |-
     In a chat an unsent text has to belong to its chat, a screenshot is pasted, and a figure he points at becomes part of the message. Composer of 3.58.0 takes a draft at mount and never says when it changes, takes files only through its add menu, and has no place for a chip.

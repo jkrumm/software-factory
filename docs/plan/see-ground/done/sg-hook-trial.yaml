@@ -3,6 +3,9 @@ kind: chore
 seat: { role: lead, moveUp: true }
 prio: 30
 measures: "Added time per event, order, completeness, and what a slow or dead receiver costs the agent"
+issue: 11450
+outcome: done
+closed: 2026-12-25T17:22:51.114Z
 facts:
   why: |-
     To show what an agent does, the factory reads its terminal once a second. Claude Code can send each sentence and each act by itself. The docs describe it; nobody has tried it here, and one thing must be certain first: a receiver that is slow or gone never holds an agent.

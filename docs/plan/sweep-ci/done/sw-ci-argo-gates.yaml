@@ -10,6 +10,9 @@ paths:
   - ".github/workflows/check.yml"
   - "scripts/changed-apps.ts"
   - "scripts/changed-apps.test.ts"
+issue: 11122
+outcome: done
+closed: 2026-12-25T09:00:02.727Z
 facts:
   why: |-
     Every push runs all gates on the VPS runners. Of 699 pushes from 10 to 24 December 431 could not reach check-core (81 s), 482 not check-paper (25 s), and 137 touched only mail-core, paper, finances or prose yet ran the api, cli and dashboard tests (123 s). Together 45 to 75 of about 310 job-minutes a day, on the host that also serves production.

@@ -2,6 +2,9 @@ title: "Usage is stored in percent of a week, with dated weights"
 seat: { role: lead, moveUp: true }
 repo: usage-tracker
 prio: 30
+issue: 11459
+outcome: done
+closed: 2026-12-25T16:28:13.963Z
 facts:
   why: |-
     The cost of an agent is shown in list dollars, which overstate one model family and understate two others by up to 2.6 times against what they take from the subscription. The right weights are measured by a command and thrown away.

@@ -6,6 +6,9 @@ paths:
   - "scripts/proofs.sh"
   - "scripts/release.test.ts"
   - "docs/release.md"
+issue: 10801
+outcome: done
+closed: 2026-12-25T06:14:13.747Z
 facts:
   why: |-
     make proofs takes the merge lock, then retakes the pictures, opens a pull request and waits for its CI. On 24 December three such holds took 805, 570 and 664 s, and no land behind them could merge or batch. All of the last 20 of these pull requests were green.

@@ -2,6 +2,9 @@ title: "A lead's fallback request is sent on when the factory is back"
 seat: { role: lead, moveUp: true }
 repo: dotfiles
 prio: 40
+issue: 11445
+outcome: done
+closed: 2026-12-25T16:54:03.316Z
 facts:
   why: |-
     When the factory does not answer, ask-human keeps the request in a file and sends it later. A lead's request is left out of that: it stays in the file, the agent waits, and he never hears of it.

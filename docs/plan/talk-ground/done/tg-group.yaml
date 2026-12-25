@@ -4,6 +4,9 @@ prio: 30
 after:
   - tg-screens
   - tg-closing
+issue: 11464
+outcome: done
+closed: 2026-12-25T18:51:25.738Z
 facts:
   why: |-
     The cleanup of 25 December is one undertaking for him and 79 plans in 28 repos for the factory: 79 of the 124 plans called active that morning. With tg-closing it would end 79 times, and the letter would name 79 plans.

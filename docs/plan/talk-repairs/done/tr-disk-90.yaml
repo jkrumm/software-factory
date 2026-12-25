@@ -4,6 +4,9 @@ prio: 10
 repo: vps
 after:
   - vps:sw-vps-blind-alerts
+issue: 11319
+outcome: done
+closed: 2026-12-25T13:45:18.136Z
 facts:
   why: |-
     On 21 December the owner noticed the mini's disk before any alarm: it stands at 93 %. Replayed over 14 days, 90 % for 30 minutes would have fired 39 minutes before him and once more, on 22 December, when the disk really was at 90.7 %. 85 % would have fired five times too often.

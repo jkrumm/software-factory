@@ -2,6 +2,9 @@ title: "A chart lets the reader drag over a stretch of its x axis"
 repo: basalt-ui
 prio: 28
 seat: { role: lead, moveUp: true }
+issue: 11497
+outcome: done
+closed: 2026-12-25T19:23:57.693Z
 facts:
   why: |-
     What happened between eleven and one is asked by pointing at it. The library offers a second strip under the chart for a long history and says that a brush inside a plot is a gap.

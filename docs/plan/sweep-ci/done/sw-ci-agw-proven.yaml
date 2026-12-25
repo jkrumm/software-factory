@@ -7,6 +7,9 @@ needs:
 paths:
   - ".github/workflows/ci.yml"
   - "docs/validate-deploy-verify.md"
+issue: 10797
+outcome: done
+closed: 2026-12-25T10:59:08.334Z
 facts:
   why: |-
     Every merge runs the whole gate again: 254 of 260 push runs in 30 days had the tree of a green pull request run, about 30 job-minutes a day net. All 9 red first attempts on master were on such trees (2 a stalled package mirror, 7 one failing test each), and a red master stops the next landing.

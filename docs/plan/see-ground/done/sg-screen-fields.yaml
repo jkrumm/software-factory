@@ -2,6 +2,9 @@ title: "The Errand screen can write a card's five fields"
 seat: { role: lead, moveUp: true }
 repo: agent-workflows
 prio: 35
+issue: 11456
+outcome: done
+closed: 2026-12-25T17:13:46.983Z
 facts:
   why: |-
     "the expierence of understanding them or marking done or the presentation of them was really bad" (25 December, on Errands). A card shows a title and a command. How long it takes, why it must be him and what happens if he leaves it is missing. The workflow that reads each Errand already could say it and answers a verdict and a reason only.

@@ -2,6 +2,9 @@ title: "A block of the app can stand at the top of the rail, and the phone bar t
 repo: basalt-ui
 prio: 60
 seat: { role: lead, moveUp: true }
+issue: 11498
+outcome: done
+closed: 2026-12-25T18:52:32.928Z
 facts:
   why: |-
     The state of the whole app belongs where the eye starts; a rail block goes after the sections, where a list of chats pushes it off the screen. On the phone an app with five places has no use for a More tab, and its most used act belongs under the thumb: today the bar holds four slots and adds More as soon as the app has blocks, settings or a search.

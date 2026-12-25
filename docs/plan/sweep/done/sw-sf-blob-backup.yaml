@@ -2,6 +2,9 @@ title: "The factory's Reports, Specs and pictures are backed up beside the datab
 kind: chore
 prio: 20
 repo: vps
+issue: 10902
+outcome: done
+closed: 2026-12-25T07:18:04.615Z
 facts:
   why: |-
     The nightly backup of the mini dumps Postgres only. The texts and pictures of Specs, Reports, Concepts and Decisions are files under the factory's data folder (blobs and marks, about 110 MB); the database holds their names. After a lost disk the rows come back and every one of them opens empty. It is the one loss found by the sweep that cannot be made again.

@@ -8,6 +8,9 @@ after:
 paths:
   - ".github/workflows/release.yml"
   - ".github/workflows/ci.yml"
+issue: 11076
+outcome: done
+closed: 2026-12-25T09:17:45.467Z
 facts:
   why: |-
     Make Release publishes the deploy server's images from master's tip, :latest among them, and the VPS pulls that nightly. No step asks whether CI passed. The end-to-end suite runs only in CI and was 9 of the 16 red pull request runs of 30 days. A green push run is not proof either: a push picks its lanes from its own diff, so a website push after a red server commit is green with the server's lanes skipped. No bad release is on record.
