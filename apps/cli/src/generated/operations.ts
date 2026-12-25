@@ -746,6 +746,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'look', flag: 'look', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'live', flag: 'live', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'tried', flag: 'tried', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'seenBy', flag: 'seen-by', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'picture', flag: 'picture', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
@@ -3973,7 +3974,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/ship-split',
     summary:
-      "what shipped over the last days (1 to 31, default 7), per project and per UTC day: planned (an Issue a plan row filed or adopted) and upkeep by class (filed by the owner, alerts, outside, each finder loop, leads' follow-ups, other); a shipped Issue is closed done or healed and counts once. Work repos are never on it",
+      "what shipped over the last days (1 to 31, default 7), per project and per UTC day: planned (an Issue a plan row filed or adopted) and upkeep by class (filed by the owner, alerts, outside, each finder loop, leads' follow-ups, other); a shipped Issue is closed done or healed and counts once; per calendar week also by who can see the change (others, him, library, agents, nobody, not said) and how many of those words the factory set itself. Work repos are never on it",
     pathParams: [],
     queryParams: ['days'],
     body: false,
