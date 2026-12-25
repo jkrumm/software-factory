@@ -12,6 +12,7 @@ import { parseOptions as parseLand } from '../src/land.ts'
 import { parseMarkDoctor } from '../src/mark-doctor.ts'
 import { argumentsOf as parsePlanPromote, shelveArgumentsOf as parsePlanShelve } from '../src/plan-later.ts'
 import { argumentsOf as parsePlanNew } from '../src/plan-new.ts'
+import { argumentsOf as parsePlanPut } from '../src/plan-put.ts'
 import { argumentsOf as parsePlanSplit } from '../src/plan-split.ts'
 import { parsePlanTidyArgs } from '../src/plan-tidy.ts'
 import { parseGraphArgs, parsePlanArgs, parsePlanSchemaArgs } from '../src/plan.ts'
@@ -43,6 +44,7 @@ const HAND_PARSERS: Readonly<Record<string, (words: string[]) => unknown>> = {
   'plan graph': (words) => parseGraphArgs(words.slice(2)),
   'plan new': (words) => parsePlanNew(words.slice(2)),
   'plan promote': (words) => parsePlanPromote(words.slice(2)),
+  'plan put': (words) => parsePlanPut(words.slice(2)),
   'plan schema': (words) => parsePlanSchemaArgs(words.slice(2)),
   'plan shelve': (words) => parsePlanShelve(words.slice(2)),
   'plan split': (words) => parsePlanSplit(words.slice(2)),

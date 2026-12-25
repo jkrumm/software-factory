@@ -125,8 +125,12 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ],
   ['plan schema', "the plan file's format page, docs/plan.md (offline)"],
   [
-    'plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--later [--window <months>] [--when <words>] [--after <project>/<plan> ...]] [--template <name> --var k=v ...]',
-    'write docs/plan/<plan>/plan.md in this checkout (a new one needs --name and --outcome, one that is there takes none of the three) and, with a template (read, library-release, expand-contract, cutover), its row files, stamped <name>@<sha7>; --var repeats for a list; a taken key gets a -2 suffix and says so; --later files none of its rows until plan promote (--window YYYY-MM[..YYYY-MM], --after <project>/<plan>); run `factory plan check` after (offline)',
+    'plan new <project>/<plan> --name <words> --outcome <sentence> [--about <project> ...] [--later ...] [--template <name> --var k=v ...]',
+    'write docs/plan/<plan>/plan.md in this checkout (a new one needs --name and --outcome, one that is there takes none of the three) and, with a template (read, library-release, expand-contract, cutover), its row files, stamped <name>@<sha7>; --var repeats for a list; a taken key gets a -2 suffix and says so; --later files none of its rows until plan promote (--window YYYY-MM[..YYYY-MM], --when <words>, --after <project>/<plan>); run `factory plan check` after (offline)',
+  ],
+  [
+    'plan put <project>/<plan> <key> --row @file|- [--dry-run] [--format json|plain]',
+    "add or change one row of a plan and land it: docs/plan/<plan>/<key>.yaml written in a temporary worktree of the default branch, the folder check, commit, factory land, project sync; the checkout's files are never touched. A key in done/, a plan without plan.md, a row whose Issue a lead has started (use issue note) and a repo a person merges are refused; --dry-run checks and writes nothing",
   ],
   [
     'plan promote <project>/<plan>',
@@ -633,7 +637,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'away' && argv[1] === 'check') return await awayCheckVerb(argv.slice(2), io)
     if (argv[0] === 'artifact' && argv[1] === 'check') return await artifactCheckVerb(argv.slice(2), io)
     if (argv[0] === 'mark' && argv[1] === 'doctor') return await markDoctorVerb(argv.slice(2), io)
-    if (argv[0] === 'plan' && ['schema', 'new', 'promote', 'shelve', 'check', 'graph'].includes(argv[1] ?? ''))
+    if (argv[0] === 'plan' && ['schema', 'new', 'put', 'promote', 'shelve', 'check', 'graph'].includes(argv[1] ?? ''))
       return await planVerb(argv.slice(1), io)
     if (argv[0] === 'plan' && argv[1] === 'split') return await planSplitVerb(argv.slice(2), io)
     if (argv[0] === 'plan' && argv[1] === 'tidy') return await planTidyVerb(argv.slice(2), io)

@@ -50,6 +50,7 @@ import {
   attemptOfBranch,
   ciWorkflowAmong,
   ciRunsReadById,
+  isPlanFolderOnly,
   isPlanOnly,
   issueOfBranch,
   planFilesOf,
@@ -202,6 +203,10 @@ interface Repo {
   mergeStated: boolean
   /** the range holds plan files and Markdown docs only (`isPlanOnly`): the repo takes a pull request, this land pushes (`mode` is `push`) */
   planOnly?: boolean
+  /** `planOnly` in a repo that ships by push: a range of the plan folder's files alone, landed with no check of the repo */
+  planOnlyPush?: boolean
+  /** a `planOnly` range of the plan folder's files alone: its rebase has nothing to renumber or regenerate */
+  planFiles?: boolean
   /** the project file whose `ship:` chose the mode; absent when none states one */
   shipFile?: string
   /** the file is the default branch's (origin/<base>), never the lead's own branch: a branch cannot change it */
@@ -628,6 +633,30 @@ async function rangePaths(sh: Shell, ref: string): Promise<string[]> {
   return ran?.split('\n').filter(Boolean) ?? []
 }
 
+type OnBase = Awaited<ReturnType<typeof projectOnBase>>
+
+/**
+ * Who merges is the default branch's committed file, whatever this branch holds (it could write itself a grant, or delete
+ * the file that withholds one); where the base has none, the host-local file is the owner's own answer. A base read from a
+ * copy that may be old, with no committed file in it, holds a person's review.
+ */
+function mergerFrom(onBase: OnBase, repoName: string): { merger: Merger; stated: Merger | undefined } {
+  const hostFile = onBase.file ? null : hostLocalPath(repoName)
+  const hasHostFile = hostFile !== null && existsSync(hostFile)
+  const stated = onBase.file ? onBase.merge : hasHostFile ? hostLocalMerge(repoName) : undefined
+  const merger =
+    onBase.stale && !onBase.file
+      ? 'person'
+      : projectMerger({ merge: stated }, onBase.file ? 'file' : hasHostFile ? 'local' : 'defaults')
+  return { merger, stated }
+}
+
+/** Who merges a change of the repo at `root`, as `land` reads it: for a caller that must know before it writes. */
+export async function mergerOfCheckout(root: string, base: string, io: Io): Promise<Merger> {
+  const sh = new Shell(root, io)
+  return mergerFrom(await projectOnBase(sh, base), await repoNameOf(sh)).merger
+}
+
 async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const root = sh.cwd
   const repoName = await repoNameOf(sh)
@@ -660,22 +689,14 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     )
   const branch = await sh.read(['git', 'symbolic-ref', '--short', 'HEAD'])
   if (!branch) throw new Refused('setup', 'HEAD is detached', 'git switch <your branch>, then factory land again')
-  // who merges is the default branch's committed file, whatever this branch holds (it could write itself a grant, or
-  // delete the file that withholds one); where the base has none, the host-local file is the owner's own answer
   const onBase = await projectOnBase(sh, base)
-  const hostFile = onBase.file ? null : hostLocalPath(repoName)
-  const hasHostFile = hostFile !== null && existsSync(hostFile)
-  const stated = onBase.file ? onBase.merge : hasHostFile ? hostLocalMerge(repoName) : undefined
+  const { merger, stated } = mergerFrom(onBase, repoName)
   // `ship:` follows the same rule: the default branch's file, else the host-local one
   const ship = onBase.file ? onBase.ship : hostLocalShip(repoName)
   // so does the tier that lowers the gate on a rebased head
   const fastCheck = onBase.stale ? undefined : onBase.file ? onBase.fastCheck : hostLocalFastCheck(repoName)
   // a base read from a copy that may be old never grants the admin merge (`mergeStated` is false). A committed file in that
-  // copy still says who merges (an unset `merge` is the factory); with no committed file in it, a person's review holds
-  const merger =
-    onBase.stale && !onBase.file
-      ? 'person'
-      : projectMerger({ merge: stated }, onBase.file ? 'file' : hasHostFile ? 'local' : 'defaults')
+  // copy still says who merges (an unset `merge` is the factory)
   if (onBase.stale)
     sh.io.err(
       `land: merge: origin/${base} could not be fetched after 3 tries (${onBase.staleWhy}): who merges (${merger}) is read from the last fetched copy\n`,
@@ -687,13 +708,12 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
       ? 'pr'
       : (ship?.mode ?? (options.pr ? 'pr' : /github\.com[:/]/i.test(url) ? await modeFromRules(sh, base) : 'push'))
   // plan files and prose need no pull request and no CI wait where the factory merges (a person's approval needs one);
-  // `--pr` names a pull request, so it keeps that route
-  const planOnly =
-    mode === 'pr' &&
-    merger === 'factory' &&
-    !onBase.stale &&
-    !options.pr &&
-    isPlanOnly(await rangePaths(sh, `origin/${base}`))
+  // `--pr` names a pull request, so it keeps that route. A repo that ships by push lands the plan folder's files alone
+  // with no check of its own: nothing else of it is in the range
+  const paths = merger === 'factory' && !onBase.stale && !options.pr ? await rangePaths(sh, `origin/${base}`) : []
+  const planOnlyPush = mode === 'push' && isPlanFolderOnly(paths)
+  const planOnly = planOnlyPush || (mode === 'pr' && isPlanOnly(paths))
+  const planFiles = planOnly && isPlanFolderOnly(paths)
   if (mode === 'pr' && !planOnly && branch === base)
     throw new Refused(
       'setup',
@@ -714,6 +734,8 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     mode: planOnly ? 'push' : mode,
     merger,
     ...(planOnly ? { planOnly } : {}),
+    ...(planOnlyPush ? { planOnlyPush } : {}),
+    ...(planFiles ? { planFiles } : {}),
     mergeStated: stated !== undefined && !onBase.stale,
     ...(ship ? { shipFile: ship.file, shipOnBase: onBase.file } : {}),
     ...(ship?.mode === 'push' ? { shipsByPush: true } : {}),
@@ -1944,8 +1966,8 @@ class Lander {
       this.rebaseMoved = true
       if (await this.lockfileMovedSince(old)) writeFileSync(await this.owedPath(INSTALL_OWED), '')
       const renamedBefore = this.renamed
-      await this.renumber(range)
-      if ((regenerates || rewritten.length > 0) && from && old) {
+      if (!this.repo.planFiles) await this.renumber(range)
+      if (!this.repo.planFiles && (regenerates || rewritten.length > 0) && from && old) {
         const record =
           this.regenerated?.head === started ? this.regenerated : { from, tip: old, head: old, renames: [] }
         // the record is rewritten by the basalt-ui the rebased lockfile pins
@@ -2393,11 +2415,11 @@ class Lander {
    */
   async planChecks(head: string, landing: Landing): Promise<void> {
     if (this.planChecked === head) return
-    const { planOnly } = this.repo
+    const { planOnly, planOnlyPush } = this.repo
     const step = planOnly ? 'plan-only' : 'plan'
     const paths = await rangePaths(this.sh, this.origin)
     if (planOnly) {
-      if (!isPlanOnly(paths))
+      if (!(planOnlyPush ? isPlanFolderOnly(paths) : isPlanOnly(paths)))
         throw new Refused(
           step,
           `the range is no longer plan files and Markdown only (${paths.join(', ')})`,
@@ -2405,7 +2427,9 @@ class Lander {
         )
       if (this.planChecked === '')
         this.out(
-          `plan-only: ${paths.length} path(s), plan files and Markdown docs only: no pull request and no CI wait, checked here and pushed to ${this.origin}`,
+          planOnlyPush
+            ? `plan-only: ${paths.length} path(s), plan folder files only: the plan check, no check of the repo, pushed to ${this.origin}`
+            : `plan-only: ${paths.length} path(s), plan files and Markdown docs only: no pull request and no CI wait, checked here and pushed to ${this.origin}`,
         )
     }
     for (const file of planFilesOf(paths)) {
@@ -2421,6 +2445,7 @@ class Lander {
     const makefile = makefileIn((name) => existsSync(join(this.repo.root, name)))
     if (
       planOnly &&
+      !planOnlyPush &&
       proseFilesOf(paths).length > 0 &&
       makefile &&
       /^docs-check:/m.test(readFileSync(join(this.repo.root, makefile), 'utf8'))
@@ -2492,7 +2517,7 @@ class Lander {
     if (this.repo.mode === 'pr' || !NEEDS_PULL_REQUEST.test(ran.err + ran.out))
       return 'factory land again (it rebases and pushes again)'
     const { shipFile: file, shipOnBase } = this.repo
-    if (this.repo.planOnly) {
+    if (this.repo.planOnly && !this.repo.planOnlyPush) {
       const { base, branch } = this.repo
       const open = `git push -u origin HEAD && gh pr create --title <title> --base ${base} --head ${branch}, then factory land --pr <n>`
       return `${base} refuses a direct push of this plan-only change: ${branch === base ? `git switch -c <branch> && ${open}` : open}`
