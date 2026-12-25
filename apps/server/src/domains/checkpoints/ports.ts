@@ -88,6 +88,8 @@ export interface ArtifactRecord {
   issueClosed?: boolean | null
   /** the owning Issue's repo, read by `artifacts()` and `artifact()`; null for a standalone artifact */
   issueRepo?: string | null
+  /** when the owner last opened its page, read by `artifacts()` and `artifact()` */
+  openedAt?: Date | null
   /** the plans it belongs to, read by `artifacts()` and `artifact()`, oldest first */
   plans?: readonly ArtifactPlanRecord[]
   /** the product of its repo, set by the plan rules on a document with no plan */
@@ -269,19 +271,23 @@ export interface CheckpointStore {
     /** only the documents of this `<project>/<plan>` */
     plan?: string
     retired?: boolean
+    /** order by when the owner last opened each, never-opened ones last */
+    byOpened?: boolean
     /** only what comes after this artifact in that order: the next page */
     before?: ArtifactId
     limit: number
   }): Promise<ArtifactRecord[]>
   /**
    * The owner's look at an artifact: the revision he saw (the latest when null) and when. The mark only moves forward in
-   * revisions; false when the artifact is unknown.
+   * revisions; false when the artifact is unknown. With `opened` it also records that its page was opened, at most once
+   * in ten minutes.
    */
   markArtifactSeen(
     artifact: ArtifactId,
     revision: number | null,
     at: Date,
     relayedBy?: 'orchestrator',
+    opened?: boolean,
   ): Promise<boolean>
   /** per artifact: its revisions, the newest one's time, and the owner's comments the lead has not answered */
   artifactStats(ids: readonly ArtifactId[]): Promise<Map<ArtifactId, ArtifactStats>>

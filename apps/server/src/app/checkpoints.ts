@@ -1417,6 +1417,7 @@ export function listArtifacts(
     title?: string
     plan?: string
     retired?: boolean
+    byOpened?: boolean
     before?: ArtifactId
     limit: number
   },

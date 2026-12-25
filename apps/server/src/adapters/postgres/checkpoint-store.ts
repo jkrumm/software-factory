@@ -103,6 +103,7 @@ const ArtifactRow = z.object({
   issue_closed: z.boolean().nullable().optional(),
   issue_repo: z.string().nullable().optional(),
   owner_commented: z.boolean().optional(),
+  opened_at: z.date().nullable().optional(),
   plans: z
     .array(z.object({ plan: z.string(), how: z.enum(['stated', 'issue', 'named', 'session', 'title']) }))
     .nullable()
@@ -266,6 +267,7 @@ const artifactOf = (raw: unknown): ArtifactRecord => {
     issueClosed: row.issue_closed ?? null,
     issueRepo: row.issue_repo ?? null,
     ownerCommented: row.owner_commented ?? false,
+    openedAt: row.opened_at ?? null,
     plans: row.plans ?? [],
     product: row.plan_product ?? null,
   }
@@ -534,6 +536,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
     async artifact(id) {
       const [row] = await tx`
         SELECT artifacts.*, (SELECT i.repo FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_repo,
+          (SELECT s.opened_at FROM factory.artifact_seen s WHERE s.subject_id = artifacts.id) AS opened_at,
           EXISTS (SELECT 1 FROM factory.annotations n WHERE n.artifact_id = artifacts.id AND n.author = 'owner') AS owner_commented,
           (SELECT json_agg(json_build_object('plan', p.plan, 'how', p.how) ORDER BY p.at, p.plan)
             FROM factory.artifact_plans p WHERE p.artifact_id = artifacts.id) AS plans
@@ -549,10 +552,19 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
     },
 
     async artifacts(filter) {
+      // the list's order: newest first, or by `opened_at` first; the cursor compares the same columns
+      const openedAt = tx`COALESCE((SELECT s.opened_at FROM factory.artifact_seen s WHERE s.subject_id = artifacts.id), '-infinity')`
+      const order = filter.byOpened ? tx`${openedAt} DESC, created_at DESC, id DESC` : tx`created_at DESC, id DESC`
+      const after = filter.byOpened
+        ? tx`(${openedAt}, created_at, id) < (SELECT COALESCE(s.opened_at, '-infinity'), a.created_at, a.id
+            FROM factory.artifacts a LEFT JOIN factory.artifact_seen s ON s.subject_id = a.id
+            WHERE a.id = ${filter.before ?? null})`
+        : tx`(created_at, id) < (SELECT a.created_at, a.id FROM factory.artifacts a WHERE a.id = ${filter.before ?? null})`
       const rows: unknown[] = await tx`
         SELECT artifacts.*,
           (SELECT i.state = 'closed' FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_closed,
           (SELECT i.repo FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_repo,
+          (SELECT s.opened_at FROM factory.artifact_seen s WHERE s.subject_id = artifacts.id) AS opened_at,
           EXISTS (SELECT 1 FROM factory.annotations n WHERE n.artifact_id = artifacts.id AND n.author = 'owner') AS owner_commented,
           (SELECT json_agg(json_build_object('plan', p.plan, 'how', p.how) ORDER BY p.at, p.plan)
             FROM factory.artifact_plans p WHERE p.artifact_id = artifacts.id) AS plans
@@ -566,23 +578,28 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           AND (${filter.retired ?? false}::boolean OR retired_at IS NULL)
           AND (${filter.plan ?? null}::text IS NULL OR (kind <> 'decision' AND EXISTS (SELECT 1 FROM factory.artifact_plans p
             WHERE p.artifact_id = artifacts.id AND p.plan = ${filter.plan ?? null})))
-          AND (${filter.before ?? null}::text IS NULL OR (created_at, id) <
-            (SELECT a.created_at, a.id FROM factory.artifacts a WHERE a.id = ${filter.before ?? null}))
-        ORDER BY created_at DESC, id DESC LIMIT ${filter.limit}`
+          AND (${filter.before ?? null}::text IS NULL OR ${after})
+        ORDER BY ${order} LIMIT ${filter.limit}`
       return rows.map(artifactOf)
     },
 
-    async markArtifactSeen(artifact, revision, at, relayedBy) {
+    async markArtifactSeen(artifact, revision, at, relayedBy, opened) {
+      // an open counts when the last counted one is ten minutes old; time and count move together
+      const counts = tx`EXCLUDED.opened_at IS NOT NULL
+        AND (factory.artifact_seen.opened_at IS NULL OR factory.artifact_seen.opened_at <= EXCLUDED.opened_at - interval '10 minutes')`
       const rows: unknown[] = await tx`
-        INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at, relayed_by)
+        INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at, relayed_by, opened_at, opened_count)
         SELECT a.id, 'artifact',
-          LEAST(COALESCE(${revision}::int, latest.n), latest.n), ${at}, ${relayedBy ?? null}
+          LEAST(COALESCE(${revision}::int, latest.n), latest.n), ${at}, ${relayedBy ?? null},
+          ${opened ? at : null}::timestamptz, ${opened ? 1 : 0}::int
         FROM factory.artifacts a
         CROSS JOIN LATERAL (SELECT COALESCE(max(r.n), 0) AS n FROM factory.artifact_revisions r WHERE r.artifact_id = a.id) latest
         WHERE a.id = ${artifact}
         ON CONFLICT (subject_id) DO UPDATE SET
           revision_seen = GREATEST(factory.artifact_seen.revision_seen, EXCLUDED.revision_seen),
           seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at),
+          opened_at = CASE WHEN ${counts} THEN EXCLUDED.opened_at ELSE factory.artifact_seen.opened_at END,
+          opened_count = factory.artifact_seen.opened_count + CASE WHEN ${counts} THEN 1 ELSE 0 END,
           -- the mark that says what was seen says who: a look at an older revision changes neither
           relayed_by = CASE WHEN EXCLUDED.revision_seen >= factory.artifact_seen.revision_seen
             THEN EXCLUDED.relayed_by ELSE factory.artifact_seen.relayed_by END

@@ -138,6 +138,7 @@ export const summaryOf = (
     format: artifact.format,
     author: artifact.author,
     createdAt: iso(artifact.createdAt),
+    openedAt: artifact.openedAt ? iso(artifact.openedAt) : null,
     commentsBy: artifact.commentsBy ? iso(artifact.commentsBy) : null,
     retiredAt: artifact.retiredAt ? iso(artifact.retiredAt) : null,
     collectionId: artifact.collectionId ?? null,
@@ -486,6 +487,7 @@ export const checkpointRoutes = (
           ...(query.title ? { title: query.title } : {}),
           ...(query.plan ? { plan: query.plan } : {}),
           ...(query.retired === 'true' ? { retired: true } : {}),
+          ...(query.opened === 'true' ? { byOpened: true } : {}),
           ...(query.before ? { before: query.before as ArtifactId } : {}),
           // one plan's documents come whole: they are few beside every artifact
           limit: query.limit ?? (query.plan ? 500 : 50),
@@ -507,6 +509,8 @@ export const checkpointRoutes = (
           title: z.string().min(1).max(300).optional(),
           /** `true` also lists the retired ones (`artifact retire`); they are hidden by default */
           retired: z.enum(['true', 'false']).optional(),
+          /** order by when the owner last opened each; the ones he never opened follow, newest first */
+          opened: z.enum(['true']).optional(),
           limit: z.coerce.number().int().min(1).max(500).optional(),
           /** the id of the last artifact of the page before: what follows it in the list's order */
           before: z.string().max(64).optional(),
@@ -514,7 +518,8 @@ export const checkpointRoutes = (
         response: RESPONSES(ArtifactList, 400, 404, 422, 503),
         detail: {
           operationId: 'artifact.list',
-          summary: 'artifacts, newest first, of one plan with `plan`; a retired one only with `retired=true`',
+          summary:
+            'artifacts, newest first (by when the owner last opened them with `opened`), of one plan with `plan`; a retired one only with `retired=true`',
         },
       },
     )
