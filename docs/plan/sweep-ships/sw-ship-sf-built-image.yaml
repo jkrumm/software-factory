@@ -1,0 +1,22 @@
+title: "An image a compose file builds itself does not keep a repo's dependency probe open for good"
+kind: bug
+prio: 35
+paths:
+  - apps/server/src/adapters/hygiene/probes/deps.ts
+  - apps/server/test/basalt/sources.test.ts
+facts:
+  why: |-
+    1. 7cb3b77b6 (row sw-sf-probe-truth) asks Docker Hub about each image without a registry host. homelab and vps build one themselves (build: beside image: host-agent:<version>). The hub answers 404, the look-up counts as not done, and each pass leaves the key deps unjudged: an open dependency Issue of these repos can never heal, which the row set out to end.
+    2. The same change turned the only expected commit count of basalt-config from 1 to 0. git also answers 0 for a folder that does not exist, so a wrong path would pass.
+  what: |-
+    apps/server/src/adapters/hygiene/probes/deps.ts:311-349 (dockerImages, a scan by line), 602, 667 and 785; apps/server/test/basalt/sources.test.ts:64-67 and 135-137, apps/server/src/domains/basalt/bumps.ts:29-36.
+  change: |-
+    1. The image of a compose service that has build: is left out. A 404 for an image that is pulled stays a failed look-up.
+    2. The first fixture commits one file under packages/basalt-config after its tag; expect 1 there and one unreleased entry.
+  acceptance: |-
+    - New test, red before: a service with build: and image: name:1.2.3 beside a current postgres is clean and leaves nothing unjudged; the same image without build: still counts as not looked up.
+    - The changed count turns red when the folder's name is wrong for a moment. make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    Row sw-sf-action-pins, which edits the same probe.

@@ -1,0 +1,21 @@
+title: "A move to another account that could not end the old session leaves the row as it was"
+kind: bug
+prio: 35
+paths:
+  - apps/server/src/app/leads-note.ts
+  - apps/server/src/adapters/leads/store.ts
+  - apps/server/test/leads
+facts:
+  why: |-
+    noteHeldLead stores the new account before it ends the old session. When that end fails or times out, the row names the new account and the session goes on under the old one. The retry sees no move, types the note into it, and a limit it meets is booked on the healthy account. 78b64bf59 (row sw-ship-sf-wake-account) closed the same harm on the path of a wake; this one is older.
+  what: |-
+    apps/server/src/app/leads-note.ts:178-215, 248-258 and 392-398 (saveAccount), apps/server/src/adapters/leads/store.ts:234-247, apps/server/src/domains/leads/ports.ts:629.
+  change: |-
+    markDormant is called without the account, and its account parameter goes. reviveAndTell already stores the account after the end and before the start.
+  acceptance: |-
+    - New test, red before: the end of a session fails once with the terminal still live: the row names the old account, the retry ends the session, starts it on the new one and types nothing into the old one.
+    - The tests of a moved lead pass unchanged. make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    Rows lh-wake and lh-checkout.
