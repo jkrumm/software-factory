@@ -121,6 +121,8 @@ export function spoolFileName(session: string): string {
 }
 
 export const defaultSpoolDir = (home: string): string => `${home}/.local/share/factory/spool`
+/** Where a lead's hooks append what it says and does, one file a session, removed when the session ends. Not a spool: nothing replays it. */
+export const defaultLiveDir = (home: string): string => `${home}/.local/share/factory/live`
 /** Where the server listens for hooks: a unix socket in the owner's directory, so the file's mode is the credential. */
 export const defaultHookSocket = (home: string): string => `${home}/.local/share/factory/hook.sock`
 

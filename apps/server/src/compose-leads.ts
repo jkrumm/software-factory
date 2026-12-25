@@ -9,6 +9,7 @@ import { rootedRepos } from './adapters/git/repos.ts'
 import { HcTerminals } from './adapters/hc/terminals.ts'
 import { leadPrograms } from './adapters/programs/programs.ts'
 import { SpoolReplayer } from './adapters/leads/spool.ts'
+import { liveFiles } from './adapters/leads/live-files.ts'
 import { draftFolder, memberFolder } from './adapters/leads/member-folder.ts'
 import { linewatchOnline } from './adapters/leads/linewatch.ts'
 import { fileRoles } from './adapters/leads/roles.ts'
@@ -21,6 +22,7 @@ import { LeadGuard } from './app/lead-guard.ts'
 import type { LeadDeps, LeadsUow } from './app/leads.ts'
 import { replayLines, recordHook, stopCheck } from './app/leads-hooks.ts'
 import { leadSession } from './app/leads-session.ts'
+import { leadLive } from './app/lead-live.ts'
 import { apiErrorMemory, apiErrorPorts } from './app/leads-api-errors.ts'
 import { archiveTidyMemory, worktreeSweepMemory } from './app/leads-sweep.ts'
 import { leadPorts, leadTick } from './app/leads-tick.ts'
@@ -28,6 +30,7 @@ import { handOverLanding } from './app/landing-handover.ts'
 import { blockIssue, closeIssue, deferIssue } from './app/leads-verbs.ts'
 import type { EffectPorts } from './domains/work/ports.ts'
 import { typePacer } from './app/type-pace.ts'
+import { defaultLiveDir } from '@software-factory/contract/spool'
 import type { Clock } from './kernel/clock.ts'
 import { freshFor } from './kernel/fresh-for.ts'
 import { reportLine } from './kernel/telemetry.ts'
@@ -160,6 +163,7 @@ export function composeLeads(input: {
 }): LeadsComposition {
   const { settings: s } = input
   const programs = leadPrograms(s)
+  const live = liveFiles(defaultLiveDir(s.home))
   if (!s.agentToken)
     reportLine(
       'error',
@@ -182,6 +186,7 @@ export function composeLeads(input: {
       ...(s.apiUrl ? { apiUrl: s.apiUrl } : {}),
     }),
     guard: new LeadGuard(),
+    live,
     worktrees: gitWorktrees({ archiveDir: s.archiveDir }),
     branches: gitBranches(input.github),
     repos: rootedRepos(s.repoRoots, s.repoAllow),
@@ -271,6 +276,7 @@ export function composeLeads(input: {
           { issueId: issue, attempt: body.attempt },
         ),
       session: (issue) => leadSession(deps, issue),
+      live: (session) => leadLive({ uow: deps.uow, live }, session),
     },
     tick,
     type: (typing) => deps.terminals.type(typing),

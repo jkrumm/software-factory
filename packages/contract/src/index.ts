@@ -250,6 +250,7 @@ export {
   HandOverBody,
   HookEventAnswer,
   HookEventBody,
+  LeadLive,
   LeadSession,
   LeadVerbAnswer,
   MAX_DEFER_GATES,

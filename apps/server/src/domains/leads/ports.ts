@@ -598,6 +598,15 @@ export interface KeptWorktree {
   look: string | null
 }
 
+/** The files a lead's hooks append what it says and does to (`live.ts`), one a session. Nothing of them is stored elsewhere. */
+export interface LiveFiles {
+  /** the whole lines within the last `bytes` of a session's file; empty when it has none */
+  tail(session: string, bytes: number): Promise<Result<string, PortError>>
+  /** the sessions that have a file */
+  sessions(): Promise<Result<string[], PortError>>
+  remove(session: string): Promise<Result<void, PortError>>
+}
+
 export interface LeadStore {
   /** the worktree paths of closed Issues' finalized attempts, newest Issue first */
   keptWorktrees(): Promise<KeptWorktree[]>

@@ -30,6 +30,9 @@ const LEAD_SETTINGS = JSON.stringify({
   ),
 })
 
+/** The settings' own keys, its hooks (`lead-live.test.ts`) following them. */
+const WITH_HOOKS = expect.stringContaining(`${LEAD_SETTINGS.slice(0, -1)},"hooks":`)
+
 /** A profile that is not Claude Code: every part the adapter asks for is its own. */
 const stub: LeadProgram = {
   id: 'stub',
@@ -163,7 +166,7 @@ describe('a lead program', () => {
       'high',
       '--strict-mcp-config',
       '--settings',
-      LEAD_SETTINGS,
+      WITH_HOOKS,
       'Factory, Issue 7: the brief',
     ])
     expect(terminal.labels['factory.program']).toBe('claude-code')
@@ -203,7 +206,7 @@ describe('a lead program', () => {
       'xhigh',
       '--strict-mcp-config',
       '--settings',
-      LEAD_SETTINGS,
+      WITH_HOOKS,
       '--resume',
       's-9',
       'Factory, Issue 7: the brief',

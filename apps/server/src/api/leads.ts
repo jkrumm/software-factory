@@ -5,6 +5,7 @@ import {
   ErrorBody,
   HandOverAnswer,
   HandOverBody,
+  LeadLive,
   LeadSession,
   LeadVerbAnswer,
   type LeadSession as LeadSessionType,
@@ -12,8 +13,11 @@ import {
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { IssueWriteError, Recorded } from '../app/issues.ts'
+import type { LiveRead } from '../app/lead-live.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { err, portError, type PortError, type Result } from '../kernel/result.ts'
+import { isWorkRepo } from '../read/work.ts'
+import type { OpenProjects } from './checkpoints.ts'
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
 
@@ -26,6 +30,7 @@ export interface LeadRoutes {
   block(issue: IssueId, body: BlockBody): Promise<Written>
   handOver(issue: IssueId, body: HandOverBody): Promise<Result<HandOverAnswer, IssueWriteError | PortError>>
   session(issue: IssueId): Promise<Result<LeadSessionType | null, PortError>>
+  live(session: string): Promise<Result<LiveRead, PortError>>
 }
 
 const failure = (error: string, code: string): ErrorBody => ErrorBody.parse({ error, code })
@@ -92,12 +97,13 @@ const unwired: LeadRoutes = {
   block: async () => err(portError('gone', 'the leads are not wired into this server')),
   handOver: async () => err(portError('gone', 'the leads are not wired into this server')),
   session: async () => err(portError('gone', 'the leads are not wired into this server')),
+  live: async () => err(portError('gone', 'the leads are not wired into this server')),
 }
 
 /**
  * The lead's verbs (`factory issue close|defer|block`) and the read of its session (`factory lead get`).
  */
-export const leadRoutes = (wired: LeadRoutes | undefined) => {
+export const leadRoutes = (wired: LeadRoutes | undefined, openProjects?: OpenProjects) => {
   const routes = wired ?? unwired
   return new Elysia()
     .post(
@@ -223,6 +229,25 @@ export const leadRoutes = (wired: LeadRoutes | undefined) => {
         params: z.object({ id: z.string() }),
         response: { 200: LeadSession, ...errorResponses(404, 503) },
         detail: { operationId: 'lead.get', summary: "the current attempt's lead and its session state" },
+      },
+    )
+    .get(
+      '/v1/sessions/:id/live',
+      async ({ params, status }) => {
+        const read = await routes.live(params.id)
+        if (!read.ok) return status(503, failure(read.error.detail, 'unavailable'))
+        const none = () => status(404, failure(`no lead ${params.id}`, 'not_found'))
+        if (read.value.kind === 'unknown') return none()
+        // a work repo's lead is shown to nobody; a list of open projects nobody gave makes every repo one
+        if (isWorkRepo(read.value.repo, openProjects ? await openProjects() : [])) return none()
+        if (read.value.kind === 'ended') return status(404, failure('ended', 'not_found'))
+        const { issue, view } = read.value
+        return status(200, LeadLive.parse({ session: params.id, issue, ...view }))
+      },
+      {
+        params: z.object({ id: z.string() }),
+        response: { 200: LeadLive, ...errorResponses(404, 503) },
+        detail: { operationId: 'lead.live', summary: 'what a lead said and did last' },
       },
     )
 }

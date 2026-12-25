@@ -1,6 +1,7 @@
 import type { TickAnswer } from '@software-factory/contract'
 import type { EffectPorts } from '../domains/work/ports.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
+import { sweepLive } from './lead-live.ts'
 import { startLead } from './leads-start.ts'
 import { noteLead } from './leads-note.ts'
 import { finalizeLead } from './leads-finalize.ts'
@@ -117,6 +118,10 @@ export async function leadTick(deps: LeadTickDeps): Promise<Result<TickAnswer, P
         errorAttrs(error),
       )
     })
+  }
+  if (!draining() && deps.leads.live) {
+    const swept = await sweepLive({ uow: deps.leads.uow, live: deps.leads.live })
+    if (!swept.ok) reportLine('error', `live files not swept: ${swept.error.detail}`, 'leads.live_sweep_failed')
   }
   if (draining()) return ok({ outbox: { ran: 0, failed: 0 }, replayed, lost, apiErrors })
   if (deps.worktreeSweep) startWorktreeSweep(deps.leads, deps.worktreeSweep, deps.signal)
