@@ -1,6 +1,8 @@
 title: "The telemetry review calls a finding fixed only when it has read the figure"
 kind: bug
 prio: 10
+issue: 11326
+outcome: done
 facts:
   why: |-
     The weekly telemetry review stores "moved" for a closed finding when its next answer does not name the same key again. The key holds words a model chose: one TickTick fault got two keys on 20 and 21 December, so a renamed fault counts as fixed. All four "moved" verdicts it ever stored have no figure.

@@ -54,7 +54,7 @@ export function figureName(loop: LedgerLoop, finder: string): string {
     case 'throughput':
       return `${finder} over the days after the ship`
     case 'telemetry':
-      return `${finder}: the figure the finding names (its after), read again by the first weekly review 7 days after the close; not raised again is moved`
+      return `${finder}: the figure the finding names (its after), read again by the first weekly review 7 days after the close; not raised again is unmeasured`
     case 'basalt':
       return 'none: the pins moving is the result'
     case 'retro':
@@ -92,18 +92,12 @@ export interface Judged {
  * the finding's source says nothing, `undefined`: it could not be read, the Issue waits for the next pass) and the verdict is
  * `movedDown` of the two. An Issue closed `healed` was fixed by the loop itself: its figure is read the same way. A finding
  * with no figure is `unmeasured`, unless the loop passes `again`: whether a full pass found the same key again (`undefined`: no
- * full pass since, it waits). Found again is `flat`, not found `moved`. A loop whose next read is a list of what still
- * stands passes `gone` for a finding with a figure: left out is `moved` with no number, listed (`false`) is read as above,
- * `undefined` (the list proves no absence) waits.
+ * full pass since, it waits). Found again is `flat`, not found `moved`.
  */
 export function judgeClosed(
   rows: readonly ClosedFinding[],
   read: (row: ClosedFinding) => number | null | undefined,
-  options: {
-    now: Date
-    again?: (row: ClosedFinding) => boolean | undefined
-    gone?: (row: ClosedFinding) => boolean | undefined
-  },
+  options: { now: Date; again?: (row: ClosedFinding) => boolean | undefined },
 ): Judged[] {
   const judged: Judged[] = []
   for (const row of rows) {
@@ -122,14 +116,6 @@ export function judgeClosed(
       if (found !== undefined)
         judged.push({ issue: row.issue, key: row.key, verdict: found ? 'flat' : 'moved', measured: null })
       continue
-    }
-    if (options.gone) {
-      const gone = options.gone(row)
-      if (gone === undefined) continue
-      if (gone) {
-        judged.push({ issue: row.issue, key: row.key, verdict: 'moved', measured: null })
-        continue
-      }
     }
     const now = read(row)
     if (now === undefined) continue

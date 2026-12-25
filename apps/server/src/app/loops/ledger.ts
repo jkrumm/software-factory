@@ -31,13 +31,11 @@ export async function settleClosed(
     read: (row: ClosedFinding) => number | null | undefined
     /** whether a full pass found a figure-less finding's key again (see `judgeClosed`); absent: such a finding is unmeasured */
     again?: (row: ClosedFinding) => boolean | undefined
-    /** whether a finding with a figure is no longer listed by the source (see `judgeClosed`); absent: its figure is read */
-    gone?: (row: ClosedFinding) => boolean | undefined
   },
 ): Promise<Result<Ledger, PortError>> {
   return deps.uow.run(async ({ loops, loopReads }) => {
     const rows = await loopReads.closedFindings(input.loop, input.repo)
-    const judged = judgeClosed(rows, input.read, { now: input.now, again: input.again, gone: input.gone })
+    const judged = judgeClosed(rows, input.read, { now: input.now, again: input.again })
     if (judged.length > 0) await loops.recordVerdicts(judged, input.now)
     const verdicts = new Map(judged.map((entry) => [`${entry.issue}\n${entry.key}`, entry.verdict]))
     const newest = newestByKey(
