@@ -151,7 +151,7 @@ beforeEach(async () => {
   app = createApp({
     tokens: TOKENS,
     health: { read: async () => ({ ok: true, reasons: [] }) as never },
-    readModels: { sql: db.sql, now: () => now } as never,
+    readModels: { sql: db.sql, now: () => now },
     log: () => {},
   })
 })
