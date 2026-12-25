@@ -834,6 +834,10 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   member that leaves between two merges can leave an untested tree on the default branch until the next run, and a red run costs
   up to two more runs than testing each alone would have shown at once. A base that requires a status check on the merged sha is
   left as it was. Revert: the Issue's commit. Count: `batch-tree` in `factory.merge_windows.ci` is a run saved.
+  Changed on 25 December (Issue 11380): the next batch's run no longer waits for the batch ahead to merge. On 25 December 103
+  basalt-ui lands waited 13.2 minutes each in line. One batch runs ahead, not more, because hosted runners are at their 40 for
+  part of most hours and a red first batch wastes the second's run (about 50 job minutes on basalt-ui). Revert: that Issue's
+  commit. Count after a day: mean wait and held minutes per repo (before: basalt-ui 13.2 minutes, software-factory 4.8).
 - **NL90 A finished change does not wait for the host to be calm (2026-12-23).** In the 4 days to 21:00Z on 23 December 922 landings
   were handed to a light session and stood about 1,650 minutes a day between two sessions: the leaving lead's handover, then the
   queue. NL87 had freed them from the places count and the lead aim; the load, the disk fit and the test line still held them,

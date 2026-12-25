@@ -680,6 +680,61 @@ describe('factory land on top of the land ahead', () => {
       expect(await git(origin, 'ls-tree', '--name-only', 'master', file)).toBe(file)
   })
 
+  /** The first batch is the holder and the second, whose run goes on; the third, stacked on it, is the next one. */
+  async function twoBatches() {
+    const [first, second, third] = [await lead(8, 'one.txt'), await lead(9, 'two.txt'), await lead(10, 'three.txt')]
+    for (const each of [first, second, third]) await each.set('squash', '')
+    const reports = ledger()
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const a = first.start(reports.env)
+    await a.says('place 1 in line')
+    await first.ci(PENDING)
+    holder.kill()
+    await a.says('lock: holding')
+    const b = second.start(reports.env)
+    await b.says('place 2 in line')
+    await second.ci(PENDING)
+    await b.says(ON_TOP)
+    const c = third.start(reports.env)
+    await c.says('place 3 in line')
+    await third.ci(PENDING)
+    await c.says('top of the next batch of 1')
+    return { first, second, third, a, b, c, reports }
+  }
+
+  test('the next batch starts its run while the first is unfinished, and merges on it with no further run', async () => {
+    const { first, second, third, a, b, c, reports } = await twoBatches()
+    await third.ci(GREEN)
+    await second.ci(GREEN)
+    await first.ci(GREEN)
+    for (const run of [a, b, c]) expect((await run.done).code).toBe(0)
+    expect(reports.bodies.map((body) => body.ci).slice(1)).toEqual(['proven-tree', 'proven-tree'])
+    // the run it made before the line and the one ahead of its turn: none in the window
+    expect(greens(c.said())).toBe(2)
+    expect(await git(origin, 'show', 'master:three.txt')).toBe('three.txt')
+  })
+
+  test('a red first batch cancels the run ahead, and the lands behind stack again', async () => {
+    const { first, second, third, a, b, c } = await twoBatches()
+    const running = { databaseId: 77, status: 'in_progress', createdAt: new Date().toISOString() }
+    await third.set('pushed-runs', JSON.stringify([running]))
+    await second.set('red', RED)
+    await second.set('breaks', 'two.txt')
+    await second.ci(RED)
+    await c.says('its run is cancelled')
+    await until(async () => (await third.calls()).includes('run cancel 77'))
+    await third.ci(GREEN)
+    await first.ci(GREEN)
+    expect((await a.done).code).toBe(0)
+    expect((await b.done).code).toBe(1)
+    expect((await c.done).code).toBe(0)
+    expect(await git(origin, 'show', 'master:three.txt')).toBe('three.txt')
+    expect(await git(origin, 'ls-tree', '--name-only', 'master', 'two.txt')).toBe('')
+  })
+
   test('the land ahead is killed: the one on top of it drops the proof and stands on the next', async () => {
     const [first, second, third] = [await lead(8, 'one.txt'), await lead(9, 'two.txt'), await lead(10, 'three.txt')]
     const a = await holding(first)

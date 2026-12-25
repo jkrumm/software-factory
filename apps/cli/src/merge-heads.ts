@@ -16,15 +16,20 @@ const OUT = 'out'
 const Published = z.union([StandingHead, z.literal(OUT)])
 export type Published = z.infer<typeof Published>
 
-const Batch = z.object({
-  base: z.string().min(1),
-  /** line order, the holder that declared it first; the last one's run proves the tree after all of them */
+/** Lands one run proves together: line order, and the last one's run proves the tree after all of them. */
+const Group = z.object({
   members: z.array(z.object({ entry: z.string(), tree: Sha })),
-  /** the entries a red run is still looking for its breaker among */
-  suspects: z.array(z.string()),
   verdict: z.enum(['green', 'red']).optional(),
   /** where a green verdict's proof came from: the top's own run, or the step hosts beside its queued CI (absent: the run) */
   proof: z.enum(['run', 'step-hosts']).optional(),
+})
+
+const Batch = Group.extend({
+  base: z.string().min(1),
+  /** the entries a red run is still looking for its breaker among */
+  suspects: z.array(z.string()),
+  /** the one batch run ahead: stacked on the top of this one, its run going beside this one's (a red run here drops it) */
+  next: Group.optional(),
 })
 export type Batch = z.infer<typeof Batch>
 
