@@ -50,6 +50,8 @@ if [[ -f "$SERVER_TPL" ]]; then
       ef_err "software-factory: optional $key ($ref) does not resolve; starting without it."
     fi
   done < <(grep -hE '^[A-Za-z_][A-Za-z0-9_]*=op://[^[:space:]]+' "$SERVER_TPL")
+  # A literal line (no op:// ref) is a setting that is not a secret, such as the host agent's loopback endpoint: copied as it is.
+  grep -hE '^[A-Za-z_][A-Za-z0-9_]*=' "$SERVER_TPL" | grep -v '=op://' >> "$EFFECTIVE" || true
   TPL="$EFFECTIVE"
 fi
 
