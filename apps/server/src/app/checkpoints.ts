@@ -44,6 +44,10 @@ import {
 } from '../domains/errands/errand.ts'
 import {
   aboutKeyOf,
+  alertThingOf,
+  differentThings,
+  thingNamesOneStep,
+  thingNotice,
   anyRepoKeyOf,
   differentCommands,
   matchKeyOf,
@@ -142,6 +146,8 @@ export interface CheckpointDeps extends WriteDeps {
   commands?: CheckRunner
   /** the requests a lead queued with `ask-human.sh` and nobody answered, by Issue number; absent, none is looked for */
   queuedAsks?: (issue: number) => Promise<QueuedAsk[]>
+  /** the subjects of the alerts an Issue was filed with or joined by (intake's); absent, no raise takes an alert's thing */
+  alertSubjects?: (issueId: IssueId) => Promise<Result<string[], PortError>>
   /** the MacBook's ssh alias, which refuses an Errand for a command the mini runs there itself; absent, none is refused */
   macbookSsh?: string | null
   /** the owner's away record, whatever its state (`app/checkpoints-away.ts` reads it against the clock); absent, he is never away */
@@ -1486,9 +1492,10 @@ async function declinedRefusal(
   errands: Pick<ErrandStore, 'declinedMatch'>,
   matchKey: string | null,
   now: Date,
+  thing: string | null,
 ): Promise<string | null> {
   if (matchKey === null) return null
-  const declined = await errands.declinedMatch(matchKey, new Date(now.getTime() - DECLINE_HOLD_MS))
+  const declined = await errands.declinedMatch(matchKey, new Date(now.getTime() - DECLINE_HOLD_MS), thing)
   return refuseDeclined(declined, now)
 }
 
@@ -1502,10 +1509,11 @@ async function answeredRefusal(
   now: Date,
   joinerRepo: string | null,
   requestKey: string | null = null,
+  thing: string | null = null,
 ): Promise<string | null> {
   if (matchKey === null) return null
   const since = new Date(now.getTime() - RECENT_DONE_MS)
-  const answered = await errands.answeredMatch({ matchKey, since, joinerRepo })
+  const answered = await errands.answeredMatch({ matchKey, since, joinerRepo, thing })
   if (!answered || (requestKey !== null && answered.requestKey !== requestKey)) return null
   return recentlyDoneRefusal(answered)
 }
@@ -1529,11 +1537,12 @@ const factsOf = (errand: ErrandRecord): NeedFacts => ({
 async function similarNeed(
   errands: Pick<ErrandStore, 'similarNeeds'>,
   facts: NeedFacts,
+  thing: string | null,
   joinerRepo: string | null,
   now: Date,
 ): Promise<{ open: ErrandRecord | null; done: ErrandRecord | null }> {
   const found = await errands.similarNeeds({ joinerRepo, since: new Date(now.getTime() - RECENT_DONE_MS) })
-  const same = found.filter((errand) => sameNeed(factsOf(errand), facts))
+  const same = found.filter((errand) => !differentThings(errand.thing, thing) && sameNeed(factsOf(errand), facts))
   // the same command run again is a new run, not the one that was done
   const reRun = (errand: ErrandRecord): boolean =>
     facts.command !== null &&
@@ -1561,11 +1570,21 @@ async function openFor(
   return found.filter((errand) => errand.doneAt === null)
 }
 
-/** The oldest open Errand about the same thing (`--about`), unless his hands would run another command for it. */
-const sameAbout = (open: readonly ErrandRecord[], about: string | null, command: string | null): ErrandRecord | null =>
-  about === null
-    ? null
-    : (open.findLast((errand) => errand.about === about && !differentCommands(errand.command, command)) ?? null)
+/**
+ * The oldest open Errand for the same `--thing`, where the kind has one step, else the oldest with the same `--about`
+ * words that names no other thing; never one that would have his hands run another command.
+ */
+function sameMatter(
+  open: readonly ErrandRecord[],
+  matter: { thing: string | null; about: string | null; command: string | null },
+): ErrandRecord | null {
+  const { thing, about, command } = matter
+  const joinable = open.filter((errand) => !differentCommands(errand.command, command))
+  const byThing = thingNamesOneStep(thing) ? joinable.findLast((errand) => errand.thing === thing) : undefined
+  if (byThing) return byThing
+  if (about === null) return null
+  return joinable.findLast((errand) => errand.about === about && !differentThings(errand.thing, thing)) ?? null
+}
 
 const ofNeed = (open: readonly ErrandRecord[], need: Need | null): ErrandRecord[] =>
   need === null ? [] : open.filter((errand) => errand.need === need)
@@ -1776,6 +1795,14 @@ async function raiseChecked(
   // here, where every steward raise passes, and not at its caller: from this line on there is nothing to run
   const read = input.stall ? asWordsOnly(asked) : asked
   const { summary, detail } = read
+  let { thing } = read
+  // an Issue one alert filed is about that alert; with several, none of them is the thing
+  if (thing === null && deps.alertSubjects) {
+    const subjects = await deps.alertSubjects(input.issueId)
+    if (!subjects.ok) return subjects
+    const [subject, ...others] = subjects.value
+    if (subject !== undefined && others.length === 0) thing = alertThingOf(subject)
+  }
   return deps.uow.run(async ({ work, checkpoints, errands }) => {
     const issue = await issueOf(work, input.issueId)
     if (!issue) return err({ kind: 'unknown_issue', issueId: input.issueId })
@@ -1810,12 +1837,13 @@ async function raiseChecked(
       anyRepoKey: anyRepoKeyOf(matchKey),
       joinerRepo: issue.repo,
       urls: read.command === null ? stepUrlsOf(detail) : [],
+      thing,
     })
-    // else the same thing by `--about`
+    // else the same thing by `--thing` or `--about`
     const need = needOf(read, read.need)
     const about = aboutKeyOf(read.about)
     const visible = ofNeed(await openFor(errands, issue.repo, deps.clock.now()), need)
-    const matched = exact ?? sameAbout(visible, about, read.command)
+    const matched = exact ?? sameMatter(visible, { thing, about, command: read.command })
     // else the same words under other keys, from another source: an open Errand is joined, one marked done lately turns it back
     const like = matched
       ? { open: null, done: null }
@@ -1829,6 +1857,7 @@ async function raiseChecked(
             need: read.need,
             key: read.needKey,
           },
+          thing,
           issue.repo,
           deps.clock.now(),
         )
@@ -1867,9 +1896,9 @@ async function raiseChecked(
     }
 
     // the owner turned this need back not long ago: his note is the answer, nothing is raised
-    const held = await declinedRefusal(errands, matchKey, deps.clock.now())
+    const held = await declinedRefusal(errands, matchKey, deps.clock.now(), thing)
     if (held) return refusal('declined', held)
-    const answer = await answeredRefusal(errands, matchKey, deps.clock.now(), issue.repo)
+    const answer = await answeredRefusal(errands, matchKey, deps.clock.now(), issue.repo, null, thing)
     if (answer) return refusal('recently_done', answer)
     if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
 
@@ -1931,6 +1960,7 @@ async function raiseChecked(
       approvedAt: null,
       matchKey,
       about,
+      thing,
     })
     if (!stored) return err({ kind: 'version_conflict', issueId: input.issueId, expected: issue.version })
     const errand = await errands.errand(id)
@@ -2424,6 +2454,7 @@ function requestKeyOf(request: RequestInput): Key {
   const said = [request.summary, request.detail, request.command, request.check, request.host, request.key]
   // only when given, so a request from before the field keeps its key
   if (request.doneWhen !== null) said.push(request.doneWhen)
+  if (request.thing !== null) said.push(request.thing)
   return key('errand_request', request.source, request.key ?? 'unkeyed', digest(JSON.stringify(said)))
 }
 
@@ -2474,7 +2505,9 @@ function requestedErrand(
       superseded: ErrandId[] = [],
       seen: Pick<ErrandRequested, 'open' | 'unnamed'> = {},
     ): Promise<CheckpointResult<ErrandRequested>> => {
-      const notice = namesNotice(named, await errands.attributeErrand(errand.id, named))
+      const notice = [namesNotice(named, await errands.attributeErrand(errand.id, named)), thingNotice(request.thing)]
+        .filter((line) => line !== null)
+        .join('; ')
       return ok({ result, errand, superseded, ...seen, ...(notice ? { notice } : {}) })
     }
     const existing = await errands.errandByKey(sameKey)
@@ -2498,8 +2531,9 @@ function requestedErrand(
       matchKey,
       anyRepoKey: anyRepoKeyOf(matchKey),
       joinerRepo: null,
+      thing: request.thing,
     })
-    // else the same thing by `--about`; whose eyes: the lead's repo, or the repo a `agent:<repo>` source names
+    // else the same thing by `--thing` or `--about`; whose eyes: the lead's repo, or the repo a `agent:<repo>` source names
     const about = aboutKeyOf(request.about)
     const need =
       SCREENED_SOURCES.includes(request.source) && request.need === null
@@ -2510,7 +2544,7 @@ function requestedErrand(
           )
     const asker = raiser?.repo ?? /^agent:(.+)$/.exec(request.source)?.[1] ?? null
     const visible = ofNeed(await openFor(errands, asker, at), need)
-    const matched = open ?? sameAbout(visible, about, request.command)
+    const matched = open ?? sameMatter(visible, { thing: request.thing, about, command: request.command })
     const corrected =
       matched !== null &&
       request.key !== null &&
@@ -2533,6 +2567,7 @@ function requestedErrand(
             need: request.need,
             key: request.key,
           },
+          request.thing,
           null,
           at,
         )
@@ -2541,9 +2576,9 @@ function requestedErrand(
       await joinLead(folded.id)
       return answer('joined', folded)
     }
-    const held = await declinedRefusal(errands, matchKey, at)
+    const held = await declinedRefusal(errands, matchKey, at, request.thing)
     if (held) return refusal('declined', held)
-    const answeredAlready = await answeredRefusal(errands, matchKey, at, asker, request.key)
+    const answeredAlready = await answeredRefusal(errands, matchKey, at, asker, request.key, request.thing)
     if (answeredAlready) return refusal('recently_done', answeredAlready)
     if (like.done) return refusal('recently_done', recentlyDoneRefusal(like.done))
     const id = deps.ids.next('errand')
@@ -2605,6 +2640,7 @@ function requestedErrand(
       approvedAt: null,
       matchKey,
       about,
+      thing: request.thing,
     })
     if (!stored) return err({ kind: 'invalid', detail: `the request ${errandKey} is stored already` })
     await joinLead(id)

@@ -68,6 +68,7 @@ const ErrandRow = z.object({
   approval_relayed_by: z.enum(['orchestrator', 'away']).nullable(),
   match_key: z.string().nullable(),
   about: z.string().nullable(),
+  thing: z.string().nullable(),
 })
 
 const JoinRow = z.object({
@@ -124,6 +125,7 @@ const errandOf = (raw: unknown): ErrandRecord => {
     approvalRelayedBy: row.approval_relayed_by,
     matchKey: row.match_key,
     about: row.about,
+    thing: row.thing,
   }
 }
 
@@ -144,13 +146,17 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
             regexp_replace(errands.source, '^agent:', '')) AS repo) r
           WHERE s.name = r.repo OR s.repo = r.repo OR left(r.repo, length(s.repo) + 1) = s.repo || '/'))`
 
+  // never an Errand that names another thing (`differentThings`); the same command is the same run, whatever it names
+  const oneMatter = (thing: string | null) =>
+    tx`(${thing}::text IS NULL OR thing IS NULL OR thing = ${thing}::text OR match_key LIKE 'cmd:%')`
+
   return {
     async insertErrand(e) {
       const rows: unknown[] = await tx`
         INSERT INTO factory.errands (id, key, issue_id, attempt, summary, detail, raised_at, reached_owner_at, screen_by,
-          source, command, check_command, done_when, host, expires_at, request_key, need, match_key, about)
+          source, command, check_command, done_when, host, expires_at, request_key, need, match_key, about, thing)
         VALUES (${e.id}, ${e.key}, ${e.issueId}, ${e.attempt}, ${e.summary}, ${e.detail}, ${e.raisedAt}, ${e.reachedOwnerAt},
-          ${e.screenBy}, ${e.source}, ${e.command}, ${e.checkCommand}, ${e.doneWhen}, ${e.host}, ${e.expiresAt}, ${e.requestKey}, ${e.need}, ${e.matchKey}, ${e.about})
+          ${e.screenBy}, ${e.source}, ${e.command}, ${e.checkCommand}, ${e.doneWhen}, ${e.host}, ${e.expiresAt}, ${e.requestKey}, ${e.need}, ${e.matchKey}, ${e.about}, ${e.thing})
         ON CONFLICT (key) DO NOTHING
         RETURNING id`
       return rows.length === 1
@@ -323,7 +329,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       return rows.length === 1
     },
 
-    async openMatching({ command, check, doneWhen = null, matchKey, anyRepoKey, joinerRepo, urls = [] }) {
+    async openMatching({ command, check, doneWhen = null, matchKey, anyRepoKey, joinerRepo, thing, urls = [] }) {
       if (
         command === null &&
         check === null &&
@@ -347,6 +353,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
             OR (cardinality(${urlArray}) > 0 AND command IS NULL AND EXISTS (
                 SELECT 1 FROM regexp_matches(COALESCE(detail, ''), ${STEP_URL_SOURCE}::text, 'g') AS found(m)
                 WHERE regexp_replace((found.m)[1], '[.,;:!?''"]+$', '') = ANY(${urlArray}))))
+          AND ${oneMatter(thing)}
           AND ${readableBy(joinerRepo)}
         ORDER BY raised_at, id LIMIT 1`
       return row ? errandOf(row) : null
@@ -364,21 +371,22 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       return rows.map(errandOf)
     },
 
-    async declinedMatch(matchKey, since) {
+    async declinedMatch(matchKey, since, thing) {
       const [row] = await tx`
         SELECT done_at, done_note FROM factory.errands
         WHERE match_key = ${matchKey} AND closed_kind = 'turned_back' AND closed_by IN ${tx([...DECLINERS])}
-          AND done_at >= ${since}
+          AND done_at >= ${since} AND ${oneMatter(thing)}
         ORDER BY done_at DESC LIMIT 1`
       if (!row) return null
       const read = z.object({ done_at: z.coerce.date(), done_note: z.string().nullable() }).parse(row)
       return { at: read.done_at, note: read.done_note ?? '' }
     },
 
-    async answeredMatch({ matchKey, since, joinerRepo }) {
+    async answeredMatch({ matchKey, since, joinerRepo, thing }) {
       const [row] = await tx`
         SELECT * FROM factory.errands
         WHERE match_key = ${matchKey} AND answered AND done_at >= ${since}
+          AND ${oneMatter(thing)}
           AND ${readableBy(joinerRepo)}
         ORDER BY done_at DESC LIMIT 1`
       return row ? errandOf(row) : null

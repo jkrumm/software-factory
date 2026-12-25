@@ -87,6 +87,7 @@ test("the Errand store's cross-repo join says what isWorkRepo says, for every re
     const joins = async (joinerRepo: string) =>
       (await store.openMatching({
         command: null,
+        thing: null,
         check: null,
         matchKey: null,
         anyRepoKey: `need:k${n}`,
@@ -114,6 +115,7 @@ test("a command, check or match-key join gives an open repo only an open repo's 
     (
       await store.openMatching({
         command: probe.command ?? null,
+        thing: null,
         check: probe.check ?? null,
         matchKey: probe.matchKey ?? null,
         anyRepoKey: null,

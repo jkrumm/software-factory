@@ -749,6 +749,7 @@ describe('errands', () => {
         host: null,
         needKey: null,
         about: null,
+        thing: null,
         join: null,
         need: 'hands',
       })
@@ -776,6 +777,7 @@ describe('errands', () => {
         host: 'macbook',
         needKey: null,
         about: null,
+        thing: null,
         join: null,
         need: 'secret',
       }),
@@ -803,6 +805,7 @@ describe('a secret in a vault the mini serves', () => {
       host: null,
       needKey: null,
       about: null,
+      thing: null,
       join: null,
       need: 'secret',
     })
@@ -824,6 +827,7 @@ describe('a secret in a vault the mini serves', () => {
         host: 'macbook',
         needKey: null,
         about: null,
+        thing: null,
         join: null,
         need: 'secret',
       }),
@@ -895,6 +899,7 @@ describe('a command the dialog can run', () => {
       host: 'macbook',
       needKey: null,
       about: null,
+      thing: null,
       join: null,
       need: 'hands',
     })
@@ -1103,6 +1108,7 @@ describe('the Errand screen', () => {
           host: null,
           needKey: null,
           about: null,
+          thing: null,
           join: null,
           need: 'hands',
         },

@@ -3395,6 +3395,85 @@ describe('one matter is one Errand', () => {
     expect(await open()).toHaveLength(2)
   })
 
+  const LAMP = 'accessory:lampe-zimmer'
+  /** two raises from two Issues: what the second came to */
+  const second = async (first: Record<string, unknown>, then: Record<string, unknown>) => {
+    await raise(await workingIssue(), first)
+    return raise(await workingIssue(), then)
+  }
+
+  test('the same thing with other words is one Errand, from a raise and from a request', async () => {
+    const first = await raise(await workingIssue(), words(BATTERY[0], { thing: LAMP }))
+    expect(first.errand.thing).toBe(LAMP)
+    const joined = await raise(await workingIssue(), words(BATTERY[2], { thing: 'Accessory:Lampe-Zimmer' }))
+    expect(joined).toMatchObject({ result: 'joined', errand: { id: first.errand.id } })
+    const raw = { text: BATTERY[3], need: 'hands', where: 'iphone', source: 'agent:home', thing: LAMP }
+    expect(value(await requestErrand(deps, { raw }))).toMatchObject({
+      result: 'joined',
+      errand: { id: first.errand.id },
+    })
+    expect(await open()).toEqual([first.errand.id])
+  })
+
+  test('another thing is another Errand with the same words, and the open list names it', async () => {
+    const about = 'light switch battery'
+    const then = await second(
+      words(BATTERY[0], { thing: LAMP, about }),
+      words(BATTERY[0], { thing: 'accessory:lampe-flur', about }),
+    )
+    expect(then.result).toBe('applied')
+    expect(then.open?.map((e) => e.thing)).toEqual([LAMP])
+    expect(await open()).toHaveLength(2)
+  })
+
+  test('two commands for one thing stay two Errands', async () => {
+    const step = (cmd: string) => words(`Swap it (${cmd})`, { host: 'macbook', thing: LAMP, cmd })
+    expect((await second(step('open -a Home'), step('open -a Shortcuts'))).result).toBe('applied')
+    expect(await open()).toHaveLength(2)
+  })
+
+  test('one account can need two steps, so there the words still decide', async () => {
+    const thing = 'account:example'
+    const then = await second(
+      words('Accept the new terms of the account', { thing }),
+      words('Add a payment method to the account', { thing }),
+    )
+    expect(then.result).toBe('applied')
+    const same = await raise(await workingIssue(), words('accept the new terms of the account', { thing }))
+    expect(same.result).toBe('joined')
+  })
+
+  test('with a thing on one side only, the words decide', async () => {
+    const about = 'light switch battery'
+    const first = await raise(await workingIssue(), words(BATTERY[0], { thing: LAMP, about }))
+    const same = await raise(await workingIssue(), words(BATTERY[1], { about }))
+    expect(same).toMatchObject({ result: 'joined', errand: { id: first.errand.id } })
+    expect((await raise(await workingIssue(), words(BATTERY[2]))).result).toBe('applied')
+  })
+
+  test('an Errand raised from the Issue of one alert takes its subject as the thing, one of several none', async () => {
+    deps.alertSubjects = async () => ok(['Lamp Monitor [zimmer]'])
+    const first = await raise(await workingIssue(), words('Look at the lamp'))
+    expect(first.errand.thing).toBe('alert:lamp-monitor-zimmer')
+    const joined = await raise(await workingIssue(), words('Check why the lamp is dark'))
+    expect(joined).toMatchObject({ result: 'joined', errand: { id: first.errand.id } })
+    deps.alertSubjects = async () => ok(['one', 'two'])
+    expect((await raise(await workingIssue(), words('Reset the bridge'))).errand.thing).toBeNull()
+  })
+
+  test("a work repo's Errand is not seen by its thing from an open repo", async () => {
+    for (const [name, project] of [
+      ['home', {}],
+      ['work-repo-1', { work: true }],
+    ] as const) {
+      await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+        VALUES (${name}, ${`/src/${name}`}, 'file', ${project})`
+    }
+    await raise(await workingIssue('work-repo-1'), words(BATTERY[0], { thing: LAMP }))
+    const own = await raise(await workingIssue('home'), words(BATTERY[2], { thing: LAMP }))
+    expect(own).toMatchObject({ result: 'applied', open: [] })
+  })
+
   test('an Errand with another command is neither listed nor joined', async () => {
     const step = (command: string, more = {}) =>
       words(`Swap it (${command})`, { host: 'macbook', cmd: command, ...more })

@@ -62,6 +62,7 @@ describe('a line for the mini with an unquoted operator', () => {
           doneWhen: null,
           needKey: null,
           about: null,
+          thing: null,
           join: null,
           need: 'hands',
         },

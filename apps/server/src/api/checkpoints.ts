@@ -48,6 +48,7 @@ import {
   statusOf,
   type VerdictRecord,
 } from '../domains/checkpoints/ports.ts'
+import { thingNotice } from '../domains/errands/match.ts'
 import { idOf, issueNumber } from '../kernel/ids.ts'
 import type { PortError } from '../kernel/result.ts'
 import type { SessionFacts } from '../read/artifact-writers.ts'
@@ -215,6 +216,7 @@ const errandView = (e: ErrandWritten['errand']) => ({
   ...(e.approvalRelayedBy ? { approvalRelayedBy: e.approvalRelayedBy } : {}),
   expiresAt: e.expiresAt ? iso(e.expiresAt) : null,
   requestKey: e.requestKey,
+  thing: e.thing,
   closedKind: e.closedKind,
   ...(e.answered ? { answered: true } : {}),
   closedBy: e.closedBy,
@@ -232,9 +234,16 @@ const errandView = (e: ErrandWritten['errand']) => ({
       : null,
 })
 
+const noticeOfThing = (thing: string | null) => {
+  const notice = thingNotice(thing)
+  return notice === null ? {} : { notice }
+}
+
 /** What a new Errand that joined nothing is told: the open ones of the same need, and what it did not say. */
 const joinedNothing = (written: { open?: ErrandWritten['errand'][]; unnamed?: boolean }) => ({
-  ...(written.open?.length ? { open: written.open.map(({ id, summary }) => ({ id, summary })) } : {}),
+  ...(written.open?.length
+    ? { open: written.open.map(({ id, summary, thing }) => ({ id, summary, ...(thing ? { thing } : {}) })) }
+    : {}),
   ...(written.unnamed
     ? {
         missing:
@@ -805,6 +814,7 @@ export const checkpointRoutes = (
             errand: errandView(result.value.errand),
             issue: result.value.issue,
             ...joinedNothing(result.value),
+            ...noticeOfThing(result.value.errand.thing),
             ...(result.value.open?.length
               ? { join: `factory errand raise ${issueNumber(issueId)} <your flags> --join <errand>` }
               : {}),

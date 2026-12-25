@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
 import {
+  alertThingOf,
   anyRepoKeyOf,
+  thingNotice,
   matchKeyOf,
   normalizeAsk,
   normalizeCommand,
@@ -134,4 +136,27 @@ test('the refusal of a recently done need says when, by whom and how to raise it
   expect(said).toContain('errand_1, done at 2026-12-19 12:40 UTC by owner: "answered on the MacBook"')
   expect(said).not.toContain('accountId')
   expect(said).toContain('--need-key')
+})
+
+test('a thing is <kind>:<id>, stored lowercase; an unknown kind is taken with a notice, another form refused', () => {
+  const raw = { summary: 's', need: 'hands', host: 'portal', tried: 't' }
+  expect(readErrand({ ...raw, thing: 'Device:Router-1' })).toMatchObject({
+    ok: true,
+    value: { thing: 'device:router-1' },
+  })
+  for (const thing of ['router-1', 'device:', 'device:a b', `device:${'a'.repeat(121)}`]) {
+    const refused = readErrand({ ...raw, thing })
+    expect(refused).toMatchObject({ ok: false })
+    expect(JSON.stringify(refused)).toContain('<kind>:<id>')
+  }
+  expect(thingNotice('device:router-1')).toBeNull()
+  expect(thingNotice('boat:one')).toContain('stored as given')
+})
+
+test('an alert subject becomes an id, and two long ones stay two', () => {
+  expect(alertThingOf('Lamp Monitor [zimmer]')).toBe('alert:lamp-monitor-zimmer')
+  expect(alertThingOf('  [] ')).toBeNull()
+  const long = (end: string) => alertThingOf(`${'a'.repeat(150)}${end}`)
+  expect(long('x')).toHaveLength('alert:'.length + 120)
+  expect(long('x')).not.toBe(long('y'))
 })

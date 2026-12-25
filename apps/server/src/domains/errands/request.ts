@@ -1,6 +1,7 @@
 import { err, ok, type Result } from '../../kernel/result.ts'
 import { type Host, HOSTS, hostOf } from '../../kernel/hands.ts'
 import type { MissingFields } from '../../kernel/missing-fields.ts'
+import { THING_FORM, thingOf } from './match.ts'
 import { STATED_NEEDS, type StatedNeed } from './triage.ts'
 
 export { CHECK_BROKEN_NOTE } from '../../kernel/run.ts'
@@ -48,6 +49,8 @@ export interface RequestInput {
   key: string | null
   /** what it is about, in plain words (`--about`), as given; null when it gave none */
   about: string | null
+  /** the one thing it is about, as `<kind>:<id>` (`--thing`); null when it gave none */
+  thing: string | null
   /** what the asker says it needs from the owner; null when it did not say */
   need: StatedNeed | null
   /** `null`: never; otherwise the instant it expires */
@@ -103,7 +106,9 @@ export function readRequest(raw: unknown, now: Date): Result<RequestInput, Missi
     if (read === undefined) problems.push('expires (7d, 36h, 90m, an ISO time or never)')
     else expiresAt = read === 'never' ? null : read
   }
-  if (problems.length > 0 || text === null || source === null) {
+  const thing = thingOf(body.thing)
+  if (thing === null) problems.push(THING_FORM)
+  if (problems.length > 0 || text === null || source === null || thing === null) {
     return err({ kind: 'missing_field', fields: problems, detail: `a request needs: ${problems.join(', ')}` })
   }
   const [first = '', ...rest] = text.split('\n')
@@ -119,6 +124,7 @@ export function readRequest(raw: unknown, now: Date): Result<RequestInput, Missi
     source,
     key,
     about: asText(body.about),
+    thing: thing.thing,
     need: need as StatedNeed | null,
     // neither a command that says when it is done nor an expiry given: the default; such a command keeps it until it says so
     expiresAt:

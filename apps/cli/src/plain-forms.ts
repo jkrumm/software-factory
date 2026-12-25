@@ -920,7 +920,7 @@ export function needsPlain(data: unknown): string {
         item.product ?? 'no product',
         ageOf(item.ageMs) + (item.stale ? ' stale' : ''),
         item.need ?? '-',
-        cut(item.title, 90),
+        cut(item.title, 90) + (item.thing ? `; ${item.thing}` : ''),
       ].join('\t'),
     )
     // a gate is answered from this list, so its question and answers are whole
