@@ -11,14 +11,14 @@ facts:
     - status and GET /v1/accounts read and parse the whole sample log, about 14,900 lines, once for each account.
     - The simulator counts one moved session again on every step it is blocked.
   what: |-
-    packages/accounts/src/{health,cli,owner,history-store,read,sim}.ts, packages/accounts/test/{accounts,sim}.test.ts, packages/accounts/docs/accounts.md.
+    packages/accounts/src/{health,cli,owner,history-store,read,sim}.ts, packages/accounts/test/{accounts,sim}.test.ts, packages/accounts/test/parity-lib.ts, packages/accounts/docs/accounts.md.
   change: |-
     - Skip rows with enabled false; a missing field is still graded.
     - An unknown id throws; a disabled one is named on stderr and exits 0.
     - Stamp only after exit 0, with a time limit on the call.
     - Read the log once and group by account.
     - Count a move once a wall; mark the figures in accounts.md as counted the old way.
-    - The CLI tests stub hc: today they run the real one and can reach the MacBook.
+    - The CLI tests stub hc (CLAUDE_ACCOUNTS_HC) in accounts.test.ts and in parity-lib.ts, whose refresh --all cases read health too: today they run the real one and can reach the MacBook.
   acceptance: |-
     One test a point. status --json is the same before and after for the live accounts; its time before and after.
   decided: |-

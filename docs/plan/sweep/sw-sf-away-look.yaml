@@ -7,14 +7,14 @@ facts:
   why: |-
     Questions of class "look" are refused since the class was retired. The away mode still has a timed answer for them, a section in the daily letter and tests that make such a question with an SQL update. About 200 lines.
   what: |-
-    apps/server/src/app/checkpoints-loop.ts:84-175, apps/server/src/domains/checkpoints/decision.ts:433-446, apps/server/src/app/checkpoints-away.ts, apps/server/src/app/away-letter.ts:58, apps/server/src/domains/capacity/away-letter.ts:205, apps/server/src/adapters/postgres/checkpoint-store.ts, apps/cli/src/away-check.ts:138-272, their tests, docs/language.md.
+    apps/server/src/app/checkpoints-loop.ts:84-175, apps/server/src/domains/checkpoints/decision.ts:433-446, apps/server/src/app/checkpoints-away.ts, apps/server/src/app/away-letter.ts:58, apps/server/src/domains/capacity/away-letter.ts:205, apps/server/src/adapters/postgres/checkpoint-store.ts, apps/cli/src/away-check.ts:138-272, their tests, docs/language.md, docs/operations.md:808-821 (drop the Look Decisions point, the defaults in the list and in the letter, and "but look" in the gates line of the departure check).
   change: |-
     - First check that no open question of class look exists.
     - Remove awayStep, awayLookDue, the wait, the letter's lines for it and the exception in away-check. Tests that used it for other cases ask a question of class spend.
-    - In the same files: a section of the away letter whose read failed says "could not be read" (logins, incidents, credit, drains; today it is missing as if all were well), and the line for what did not fit names a command that shows it.
+    - In the same files: a section of the away letter whose read failed says "could not be read" (logins, incidents, credit, drains; today it is missing as if all were well). With the defaults section gone the letter has at most nine lines: keep the ten-line cap as the guard, and let its test keep the 160-character check and expect nine lines and no overflow line.
     - away-check without dates ignores an absence that has ended.
   acceptance: |-
-    - rg "awayLookDue|awayStep" finds nothing. away.test.ts and away-letter.test.ts keep every case that is not about look.
+    - rg "awayLookDue|awayStep" apps finds nothing. away.test.ts and away-letter.test.ts keep every case that is not about look.
     - Tests: a failing incidents read gives one line in the letter and one in the log; an ended absence is not used.
   decided: |-
     - Stored questions of the class stay readable.

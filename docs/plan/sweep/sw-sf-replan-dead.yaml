@@ -12,9 +12,9 @@ facts:
     apps/server/src/domains/planning/replan.ts:5-66 and 117-167, apps/server/src/app/planning-replan.ts, apps/server/src/domains/planning/ports.ts, apps/server/src/read/needs.ts:687-769, apps/server/test/planning/replan.test.ts, tests/scenarios/planning/{replan,held}.test.ts, docs/language.md, docs/loops.md:8.
   change: |-
     - Delete the stalled and held branches, their notes and keys, stalledReplanProjects and the look-up of old snapshots in needs. wentAhead stays in the answer and is empty.
-    - Correct the two pages: a Replan no longer files itself after two hours.
+    - Correct docs/language.md (Owner gate), docs/loops.md:8 and docs/guide/where-you-come-in.md:96: a Replan no longer files itself after two hours. Then run bun scripts/guide-reference.ts.
   acceptance: |-
-    - rg "stalledReplanProjects|OWNER_PLAYBOOK|HeldRow" finds nothing. The owner's Replan works as in its scenario test. One query fewer in a needs answer.
+    - rg "stalledReplanProjects|OWNER_PLAYBOOK" over apps, packages and tests finds nothing, and rg -w HeldRow over apps/server/src/app/planning-replan.ts and apps/server/src/domains/planning finds nothing (the other HeldRow types stay). The owner's Replan works as in its scenario test. One query fewer in a needs answer.
   decided: |-
     - The stored triggers, the columns and the owner's Replan stay.
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.

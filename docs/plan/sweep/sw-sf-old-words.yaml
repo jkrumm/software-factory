@@ -11,7 +11,7 @@ facts:
     packages/contract/src/loops.ts:59 and 284, apps/server/src/domains/planning/stall.ts:367, apps/server/src/app/loops/throughput.ts, apps/server/src/domains/improve/throughput-review.ts, apps/server/test/loops/{rules,wire,throughput}.test.ts, tests/scenarios/loops/{loops,idle}.test.ts, docs/throughput-loop.md.
   change: |-
     - Remove raise_decision and its mapping. The scenarios that used it to reach a timed wait answer backoff; keep what else they prove.
-    - Remove owner and owner-report from the factory's side.
+    - Remove owner and owner-report from the factory's side, but make dropped[].kind of ThroughputReviewAnswer a plain string: agent-workflows still lists a refused item of that kind there, and an enum without the word would refuse the whole answer. A test for this uses a made-up kind, not that word.
   acceptance: |-
     rg "raise_decision|owner-report" over apps, packages and tests finds nothing. Before landing: no open subject has a stored answer raise_decision (one read of loop_calls).
   decided: |-
