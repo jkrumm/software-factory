@@ -696,12 +696,15 @@ describe('the brief', () => {
     expect(brief).toContain('"/w/factory-7-1"')
   })
 
-  test('notes are limited by count and by bytes, oldest first, the rest counted', () => {
-    const many = Array.from({ length: MAX_BRIEF_NOTES + 5 }, (_, i) => ({ at: new Date(T0 + i), text: `n${i}` }))
+  test('notes are limited by count and by bytes, newest first picked, oldest first shown, the rest counted', () => {
+    const many = Array.from({ length: MAX_BRIEF_NOTES + 10 }, (_, i) => ({ at: new Date(T0 + i), text: `n${i}` }))
     const fit = fitNotes(many)
     expect(fit.shown).toHaveLength(MAX_BRIEF_NOTES)
-    expect(fit.more).toBe(5)
-    expect(fit.shown[0]?.text).toBe('n0')
+    expect(fit.more).toBe(10)
+    expect(fit.shown[0]?.text).toBe('n10')
+    expect(fit.shown.at(-1)?.text).toBe(`n${MAX_BRIEF_NOTES + 9}`)
+    expect(fit.shown.map((note) => note.text)).toEqual(many.slice(10).map((note) => note.text))
+    expect(fitNotes(many.slice(0, 3))).toEqual({ shown: many.slice(0, 3), more: 0 })
     const big = Array.from({ length: 10 }, () => ({ at: new Date(T0), text: 'x'.repeat(10_000) }))
     expect(fitNotes(big).shown).toHaveLength(2)
   })
