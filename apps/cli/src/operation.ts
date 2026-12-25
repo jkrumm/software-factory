@@ -484,12 +484,13 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
   if (lead && isObject(body) && body.attempt === undefined && op.bodyFields.some((f) => f.name === 'attempt')) {
     body = { ...body, attempt: Number(lead[2]) }
   }
-  // A lead's door route, or its Errand close or request, is its own Issue's: the session says which, so a lead need not repeat it with --issue.
+  // A lead's door route, its Errand close or request, or its change to the machine, is its own Issue's: the session says which, so a lead need not repeat it with --issue.
   if (
     (op.operationId === 'door.route-set' ||
       op.operationId === 'door.route-remove' ||
       op.operationId === 'errand.done' ||
-      op.operationId === 'errand.request') &&
+      op.operationId === 'errand.request' ||
+      op.operationId === 'change.add') &&
     lead &&
     isObject(body) &&
     body.issue === undefined

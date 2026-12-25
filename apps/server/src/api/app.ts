@@ -28,6 +28,8 @@ import { type ReadModelDeps, readModelRoutes } from './read-models.ts'
 import { type DoneDeps, doneRoutes } from './read-done.ts'
 import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
 import { type TeamApi, teamRoutes } from './team.ts'
+import { changeRoutes } from './changes.ts'
+import type { MachineChanges } from '../app/machine-changes.ts'
 import { threadRoutes } from './threads.ts'
 import type { Threads } from '../app/threads.ts'
 import { viewRoutes, type ViewTransport } from './read-views.ts'
@@ -80,6 +82,7 @@ export interface ApiDeps {
   marks?: MarksVerbs
   /** the products' conversations; unbound, the routes answer 503 */
   threads?: Threads
+  changes?: MachineChanges
   /** aborted when the server stops: the change streams end at once */
   draining?: AbortSignal
   /** where an unexpected error is reported; the answer itself never carries its detail */
@@ -251,6 +254,7 @@ export function createApp(deps: ApiDeps) {
     .use(markVerbRoutes(deps.marks))
     .use(markCropRoutes(deps.marks))
     .use(threadRoutes(deps.threads))
+    .use(changeRoutes(deps.changes))
     .use(viewRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, views))
   for (const route of app.routes) {
     const id: unknown = route.hooks?.detail?.operationId

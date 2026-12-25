@@ -1,0 +1,79 @@
+import { CHANGE_DAYS, type ChangeAddBody, type ChangeJudgeBody, type ChangeView } from '@software-factory/contract'
+import type { SQL } from 'bun'
+import { type ChangeStore, judgmentOf, type MachineChange } from '../domains/improve/changes.ts'
+import type { Clock } from '../kernel/clock.ts'
+import { valueOf, wordOfAct } from '../kernel/machine-change.ts'
+import { err, ok, type PortError, type Result } from '../kernel/result.ts'
+import { readMachineChanges } from '../read/machine-changes.ts'
+import type { UnitOfWork } from './unit-of-work.ts'
+
+export interface MachineChangesDeps {
+  uow: UnitOfWork<{ changes: ChangeStore }>
+  sql: SQL
+  clock: Clock
+}
+
+export type ChangeError = { kind: 'unknown_change'; id: number }
+
+export interface Written {
+  change: ChangeView
+  stored: boolean
+  notice: string | null
+}
+
+const viewOf = ({ at, judgedAt, verdict, ...change }: MachineChange, now: Date): ChangeView => ({
+  ...change,
+  origin: 'hand',
+  at: at.toISOString(),
+  judgedAt: judgedAt?.toISOString() ?? null,
+  verdict: wordOfAct({ verdict, at }, now),
+})
+
+/** The changes to the machine: written and judged by hand, read together with the throughput loop's findings. */
+export function machineChanges({ uow, sql, clock }: MachineChangesDeps) {
+  return {
+    async add(body: ChangeAddBody, by: string): Promise<Result<Written, PortError>> {
+      return uow.run(async ({ changes }) => {
+        const now = clock.now()
+        const added = await changes.insert({
+          key: body.key,
+          at: body.at === undefined ? now : new Date(body.at),
+          what: body.what,
+          project: body.project ?? null,
+          issue: body.issue ?? null,
+          ref: body.ref ?? null,
+          by,
+          figure: body.figure,
+          limit: body.limit ?? null,
+          before: body.before === undefined ? null : valueOf(body.before),
+          source: body.source ?? null,
+        })
+        const change = added ?? (await changes.byKey(body.key))
+        // a key that conflicts and cannot be read is a database that contradicts itself
+        if (!change) throw new Error(`the change of key ${body.key} is neither new nor stored`)
+        return ok({ change: viewOf(change, now), stored: added !== null, notice: null })
+      })
+    },
+
+    async judge(id: number, body: ChangeJudgeBody): Promise<Result<Written, ChangeError | PortError>> {
+      return uow.run(async ({ changes }) => {
+        const now = clock.now()
+        const act = await changes.byId(id)
+        if (!act) return err({ kind: 'unknown_change' as const, id })
+        const judgment = judgmentOf(act, body.verdict, body.after === undefined ? null : valueOf(body.after))
+        const change = await changes.judge(id, judgment.verdict, judgment.after, now)
+        if (!change) return err({ kind: 'unknown_change' as const, id })
+        const notice = judgment.missingAfter
+          ? `worked needs the figure after: stored as never measured; factory change judge ${id} --verdict worked --after <figure>`
+          : null
+        return ok({ change: viewOf(change, now), stored: true, notice })
+      })
+    },
+
+    async list(days: number = CHANGE_DAYS): Promise<{ days: number; changes: ChangeView[] }> {
+      return { days, changes: await readMachineChanges(sql, { now: clock.now(), days }) }
+    },
+  }
+}
+
+export type MachineChanges = ReturnType<typeof machineChanges>
