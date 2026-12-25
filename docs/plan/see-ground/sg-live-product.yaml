@@ -1,0 +1,30 @@
+title: "Each product says which change its users have and how many wait behind it"
+seat: { role: lead, moveUp: true }
+prio: 30
+after:
+  - sg-live-at
+facts:
+  why: |-
+    A change can be finished and still reach nobody: Planning Poker's public version runs from another branch than the one its work lands on. "Shipped" counts those as done, and nothing says how many stand behind.
+  what: |-
+    - config/products.json and apps/server/src/read/products.ts: the products and their repos.
+    - packages/contract/src/project-file.ts, Deploy (mode, targets, hold, paths): nothing names what the public has.
+    - factory.quality_ships with live_seen_at (sg-live-at). apps/server/src/adapters/quality/git.ts: git questions with a timeout.
+    - apps/server/src/app/loops/declared.ts: how a loop is declared; packages/contract/src/loops.ts holds the names.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. `deploy.public` in project.yaml, optional: {branch} or {tag: <glob>}, the ref the users' version is built from. Its description says when to set it: only when it is not the default branch.
+    2. Once an hour per project a pass of its own (loop `product-live`, name added to packages/contract/src/loops.ts) fetches with a timeout and compares that ref with the default branch: the newest finished change the ref holds, and how many ships of the Issue record it lacks. Library bumps count apart; a ship that deploys nothing is not counted.
+    3. It stores one row per repo in factory.product_live: ref, commit, issue_id, since, behind, checked_at, problem.
+    4. Without the key the newest ship with live_seen_at is the live one and `behind` counts the ships after it that deploy something and have no live time. A repo with no live time at all is "not known", never "all waiting".
+    5. A new read, GET /v1/products/live (`factory read products`), gives both per product, which the read token may see, so a work repo is left out as on the board (`isWork` in products.ts); a repo that cannot answer reads "not known" with the reason.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/product-live.test.ts apps/server/test/loops/product-live.test.ts --bail` passes: a branch behind by three, a tag, no key, no live time at all, a git that times out.
+    - `factory project schema` prints the key.
+    - After the deploy `factory read products --format json` names a change and a count for the Factory.
+  decided: |-
+    - A loop, never the read or a lead's pass: git does not run there (AGENTS.md). This plan's.
+    - It rests on what the repo states, not on a probe of a public page. This plan's.
+  not: |-
+    The key in other repos: each is one line. A lead cannot file an Issue: after the ship it writes one row for free-planning-poker with `factory plan put software-factory/see-ground sg-public-fpp --row @file`. Releases, stores, visitors.

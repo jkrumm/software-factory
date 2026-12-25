@@ -1,0 +1,31 @@
+title: "A paused product starts nothing but security fixes, and Pulse says so"
+seat: { role: lead, moveUp: true }
+prio: 40
+facts:
+  why: |-
+    He paused a product by his word. The switch that held it was a drain with an end; it ended on 25 December, and upkeep starts there again. A drain also holds security updates and lets incidents pass, which is the wrong way round for a paused product.
+  what: |-
+    - apps/server/src/domains/capacity/queue-state.ts: run and drain; table factory.capacity_queue_states (state, set_by, reason, until). apps/server/src/app/capacity-queue.ts sets it.
+    - apps/server/src/domains/capacity/admission.ts, the drain rule: an incident passes.
+    - apps/server/src/app/loops/hygiene.ts, 846, reads the states; loops/finders.ts, telemetry-review.ts and fix-causes.ts file without them.
+    - apps/server/src/domains/hygiene/dependency-refresh.ts folds advisories into the one dependency finding.
+    - apps/server/src/read/pulse.ts, drainOf; packages/contract/src/capacity.ts, QueueSwitch.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Migration: capacity_queue_states gains paused (boolean, default false). It is set only with state drain and without an end, so an older release still holds the project, and it counts only while the state is drain.
+    2. `factory queue set drain --project <name> --paused --reason`; `run` ends it. The same callers as today.
+    3. factory.loop_findings gains security (boolean, default false), true when the finding of dependency updates names an advisory. Only that finding sets it; for any other fix the pause is lifted first.
+    4. Admission: a paused project starts no Issue, incidents too, but one whose finding is security starts. snapshotOf reads those Issues as it reads `doctorFixIssues`.
+    5. The finding loops file nothing for a paused project but a security finding; it comes back by itself once the pause ends.
+    6. A running lead goes on to its end.
+    7. Pulse and the letter: "<product> is paused since <date>, by <who>. Nothing starts there but security fixes." with the count of waiting work.
+  acceptance: |-
+    - `bun test apps/server/test/capacity/admit.test.ts apps/server/test/loops/finders.test.ts apps/server/test/hygiene/advisories.test.ts apps/server/test/read-models/pulse.test.ts --bail` passes: an incident, upkeep, a security update, a plan's row, an end that is refused, `run` again.
+    - After the deploy the ship note names the command that pauses the one product he paused, for the orchestrator to run.
+  decided: |-
+    - A pause is per project and has no end: his word ended the work, his word starts it. This plan's.
+    - A plan marked later pauses its rows, never its product: products with such plans are in work. This plan's.
+    - An incident is still filed and shown.
+  not: |-
+    Pausing a product by itself. Taking down what runs there. Pausing the whole queue.

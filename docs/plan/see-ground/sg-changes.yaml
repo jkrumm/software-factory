@@ -1,0 +1,26 @@
+title: "Changes to the machine are one record with before, after and a verdict"
+seat: { role: lead, moveUp: true }
+prio: 35
+facts:
+  why: |-
+    He asked "to see the throughput optimizations". What the improvement loop files has a verdict in the database. What an agent turns by hand (a pace, a limit, a setting) stands in a private log: 48 such acts since 3 December, 10 never measured.
+  what: |-
+    - factory.loop_findings and the throughput findings (the same table, `loop`): figure, measured, verdict moved, flat, worse or unmeasured, filed_at, signal. apps/server/src/domains/improve/ledger.ts, judgeClosed: judges after some days. apps/server/src/app/loops/ledger.ts runs it.
+    - apps/server/src/read/throughput-loop.ts and improve-reads.ts show them.
+    - apps/server/src/api/policy.ts; packages/contract/src/verb-docs-*.ts for new verbs.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Table factory.machine_changes for acts written by a verb: id, key (unique), at, what, project, issue_id, ref, by, figure, limit_kind, before, after, verdict, judged_at, source. `before` and `after` are short texts with an optional number and unit.
+    2. `factory change add --key --what --figure [--project] [--before] [--limit] [--ref] [--at] [--source]` and `factory change judge <id> --verdict --after`, for owner, orchestrator, member and agent. The same key again changes nothing.
+    3. GET /v1/changes (a SHARED row in policy.ts before `GET /v1/*`: the read token never sees it; `factory read changes --days N`) joins these with the loop's findings, newest first, in six words: worked, no effect, worse, taken back, waiting, never measured. The loop's moved, flat, worse and unmeasured map to the first three and the last; no verdict yet is waiting.
+    4. An act with a figure and no verdict after seven days reads "never measured" and stays correctable.
+    5. docs/throughput-loop.md names the verb in one line, and so does ~/.local/state/plan/throughput/brief.md on the mini, the orders of the agent that turns things by hand.
+  acceptance: |-
+    - `bun test apps/server/test/improve/machine-changes.test.ts --bail` passes: the mapping of each verdict, a repeated key, worked without an after, an act turned back, seven days without a verdict, a finding of the loop and an act by hand in one list.
+    - After the deploy the lead writes one real change with the verb and reads it back; both outputs are in the ship note.
+  decided: |-
+    - The loop's record is not copied: two tables, one read. This plan's.
+    - "Worked" needs an after. The verb answers with a notice when it is missing and stores "never measured"; it refuses nothing.
+  not: |-
+    The 48 old acts: sg-history. Judging by a model. Undoing a change.

@@ -1,0 +1,32 @@
+title: "The hours and changes since 3 December are in the record"
+kind: chore
+seat: { role: lead }
+prio: 20
+needs:
+  - sg-limit-hour
+  - sg-changes
+facts:
+  why: |-
+    Both records start empty on the day they ship. The hours since 22 December and 48 changes since 3 December were read by hand on 25 December, with their sources. Without them the first page would be blank for a month.
+  what: |-
+    - The data file ~/.local/state/lenses-factory-next-2026-12/deep/data/p01.json on the mini. It is private and is never committed.
+    - `hours.rows`: at, shipped, atWork, waiting, limit; `at` is Berlin time (UTC+1) without an offset. 82 hours carry a limit, `hours.words` a sentence for some.
+    - `changes.rows`: 48, with at, what, ref, project, meantToMove, before, after, verdict, limitItServes, source.
+    - The verbs of sg-limit-hour and sg-changes.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    One run with the two verbs from a script outside the repo:
+    1. Hours: only those with a limit and no stored verdict of the rule; the kind goes in as a correction (an hour before the rule gets its row by it), why "read by hand on 25 December". `cpu` is processor, `apple` is places; the others keep their word (`quiet` is a pause for a measurement in both). Convert the time to UTC.
+    2. Changes: key `import-p01-<n>`, `--source import`, then the verdict by `factory change judge`. moved is worked, flat is no effect, not measured is never measured, waiting for proof is waiting, "taken back 11:47" is taken back.
+    3. Print each call first, then run, then read both back and compare the counts.
+    A work repo's name goes in as the project only, never in a text.
+  acceptance: |-
+    - `factory read changes --days 60 --format json` holds 48 rows with source import: 32 worked, 10 never measured, 3 no effect, 1 worse, 1 waiting, 1 taken back.
+    - `factory read limits --hours 200 --format json` holds the 82 hours; a second run changes nothing.
+    - `git status --short` is empty: no file of the import is in the repo.
+  decided: |-
+    - No import code in the server: the verbs suffice for one run. This plan's.
+    - A verdict of the rule, where one exists, stays beside the hand reading.
+  not: |-
+    Hours before 22 December. Correcting the hand reading.

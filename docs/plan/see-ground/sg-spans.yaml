@@ -1,0 +1,32 @@
+title: "One read gives the life of a change as spans on a clock"
+seat: { role: lead, moveUp: true }
+prio: 40
+after:
+  - sg-live-at
+facts:
+  why: |-
+    He asked "to see how and where we run CI" and "how and where what happens". The times of a change exist in eight tables. Only sums over closed changes are read from them, so nobody can say where one change stood at a given minute, or where a running one stands now.
+  what: |-
+    - apps/server/src/read/throughput-account.ts, readLeadSplits: builds the ranges of an Issue (owner, step, slot, lock, CI, turn), for closed Issues, and keeps the sums only.
+    - factory.queue_intervals (read/queue-time.ts): waited for a start, with the reason. step_costs: `at` is the end, duration_ms, wait_ms, host (null is the mini). ci_runs: finished runs, job_spans without job names. merge_windows: written at the release only. quality_ships, quality_watches.
+    - factory.capacity_slots: running steps. apps/server/src/adapters/selfwatch/merge-line.ts, hostMergeLine: who waits and who holds, now.
+    - packages/contract/src/quality.ts, ReviewThread: wallMs, no start. apps/server/src/adapters/quality/review.ts, 297 to 308, knows the start.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. New apps/server/src/read/issue-spans.ts and GET /v1/issues/:id/spans (verb `factory issue spans`). Per attempt a list of {kind, from, to, why, name, machine, source}. Kinds: wait_start, owner (it waits for his answer or hands), agent, review, check, slot_wait, ci, merge_line, merge_window, live, watch. A running span has `to: null`.
+    2. Spans may overlap (a check runs while the agent works); the read says so. The exclusive sums stay where they are.
+    3. `station` for an open change: one of the kinds or `unknown`, with since and what it rests on. Order: owner, merge window, merge line, slot, review, turn, state.
+    4. CI of a running change is not stored and is not asked from GitHub: the station reads "CI or merge, not known which".
+    5. ReviewThread gains an optional startedAt, written by review.ts.
+    6. The live merge line is asked outside a transaction, with its own timeout; without an answer the read says so.
+    7. A row in policy.ts with the callers of GET /v1/artifacts (SHARED), before `GET /v1/*`, which else gives it to the read token.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/issue-spans.test.ts --bail` passes, with cases: a closed change with every kind, a running one with an open step, two attempts, a failed run and its repeat, no live time, a merge line that does not answer.
+    - For three closed changes the union of owner, agent, check, slot_wait, ci and merge_line, cut to the wall from the first lead's start to the close, differs from that Issue's wall less idle in readLeadSplits by under 2 %; the ship note has the figures and the read's time (under 300 ms).
+  decided: |-
+    - One Issue per call, no list. This plan's.
+    - Where a kind has no source it is missing and listed under `unknown`, never guessed. This plan's.
+    - The read token gets nothing: a wait reason may hold a work repo's words.
+  not: |-
+    A picture of it, job names of CI, asking GitHub for running jobs, the time after the watch.

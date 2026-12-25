@@ -1,0 +1,30 @@
+title: "An Errand says when it is done, and one that is done already never reaches him"
+seat: { role: lead, moveUp: true }
+prio: 45
+facts:
+  why: |-
+    "open errands and so on that we could have probably resolved on our own" (25 December). A check today means the opposite of what one expects: exit 0 is "still needed". 22 checks were broken so far, and an Errand whose step was done before it was raised still becomes a card.
+  what: |-
+    - apps/server/src/domains/errands/request.ts, checkVerdict: 0 is needed; 1 to 125 closes only after it once exited 0; a bare probe reads the other way round.
+    - apps/server/src/app/checkpoints.ts, firstCheck (1598): runs the check at the raise, waits 8 seconds, closes nothing for an Errand of an Issue.
+    - apps/server/src/app/loops/errands.ts, runCheck; loops/desk.ts; app/checkpoints-check.ts.
+    - packages/contract/src/checkpoints.ts, ErrandBody and the request body; apps/cli/src/filing.ts, 337.
+    - apps/server/src/domains/errands/errand.ts, asWordsOnly: a steward's Errand keeps no command and no check.
+    - apps/cli/src/away-check.ts prints seven checks in the old sense.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. A new field `doneWhen` (`--done-when`) on both ways to raise, with its own nullable column and the same callers as `check`; asWordsOnly drops it as it drops `check`. Exit 0: done. 1 to 125: not yet. Else broken.
+    2. One function gives the verdict of an Errand from whichever field it has: the runner, the desk pass and the verb use it. `--check` keeps its meaning; both given: doneWhen decides, with a notice.
+    3. At the raise doneWhen runs before anything is stored and outside any transaction. Done: no Errand, the Issue never waits, and the caller hears "this is done already, go on"; it is counted as rule `already_done` where refusals are (countRefusal). Any other answer, or none in 8 seconds: the raise goes on as usual.
+    4. Exit 0 closes it at any later run, with no need for an earlier failure.
+    5. For Errands on his list, an Issue's too, it runs at each tick of the desk loop (15 minutes) while he is at the desk, at most 5 a tick, the longest unchecked first; else with the desk and errands passes as `check` does.
+    6. Help and the refusal of an empty field name `--done-when` first. A broken one is told to the lead as now.
+  acceptance: |-
+    - `bun test apps/server/test/errands apps/server/test/loops/errands.test.ts apps/server/test/loops/desk.test.ts --bail` passes, with cases: done at the raise for a lead's Errand and for a standalone one, not yet then done, broken, both fields, a slow command, a steward's Errand (nothing runs), each old case unchanged.
+    - After the deploy an Errand with `--done-when true` never appears in `factory read needs`; quoted in the ship note.
+  decided: |-
+    - A new field, not a new meaning of the old one: open Errands, seven printed checks and other repos rely on it. This plan's.
+    - Asked before the raise, not closed after it: a wait that begins and ends would cost the lead its place. This plan's.
+  not: |-
+    The words of the card: sg-five-fields. Rewriting old checks. The card on a screen.

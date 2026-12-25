@@ -1,0 +1,29 @@
+title: "A Report keeps the session that wrote it and the plan it names"
+seat: { role: lead, moveUp: true }
+prio: 40
+facts:
+  why: |-
+    "the artifacts are so hard to find and not linked well etc." Of 495 Reports 336 have no Issue, and none says which session wrote it. The caller sends its session with every call; notes keep it, documents drop it.
+  what: |-
+    - apps/server/src/api/filer.ts, callerFilerOf(request): reads the header of packages/contract/src/filer.ts; used for notes in apps/server/src/api/issues.ts near 466, not at `artifact.new` (362) nor at `artifact.submit` in api/checkpoints.ts (418), nor where a revision is handed in there.
+    - apps/cli/src/operation.ts near 526: the header's session is Claude's own id, or the factory's name of it.
+    - apps/server/src/app/artifact-new.ts, newStandaloneArtifact: stores repo and Issue links.
+    - factory.lead_hook_events maps a lead's Claude id to its Issue, as apps/server/src/read/usage.ts does.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Migration: factory.artifact_revisions gains filer (json, as notes store it); a new table factory.artifact_plans: artifact_id, plan, how (`stated`, `issue`, `named`, `session`, `title`), at.
+    2. All three routes (new, submit, revise) pass callerFilerOf on; every revision keeps its own writer and time.
+    3. `factory artifact new --plan <project>/<plan>`, repeatable, stored as `stated`. A plan the server does not know is stored and answered with a notice.
+    4. A lead's Report without `--issue` is linked to the lead's own Issue, found through its session.
+    5. `factory plan put` names the plan and key it landed on its `POST /projects/sync` (optional `landed`); the server stores plan, key, session and time in a new table factory.plan_landings, whether or not this sync read the row first (the minute pass often has). sg-doc-plans needs it.
+    6. ArtifactView gives writer (session, tool, machine) and plans.
+  acceptance: |-
+    - `bun test apps/server/test/checkpoints/checkpoints.test.ts --bail` and `bun test tests/scenarios/verbs/standalone-artifact.test.ts --bail` pass, with cases: a session is kept per revision, no header, a landing whose row was synced before, `--plan` known and unknown, a lead without `--issue`.
+    - After the deploy a Report filed by the lead shows its session and Issue in `factory artifact show`.
+  decided: |-
+    - Session and time are kept, no message id: the conversation's store will be reworked, and both suffice to find the message later. This plan's.
+    - Nothing is refused for a missing plan or writer.
+    - The read token does not see the writer.
+  not: |-
+    Finding plans for documents that name none, and old ones: sg-doc-plans. Search: sg-doc-search.

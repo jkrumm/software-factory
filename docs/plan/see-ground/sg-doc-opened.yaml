@@ -1,0 +1,25 @@
+title: "A document knows when he last opened it, apart from \"read\""
+seat: { role: lead }
+prio: 25
+facts:
+  why: |-
+    Of 156 documents marked read, 134 were marked together within five minutes. "Read" therefore says nothing about what he opened, and a list of what he last looked at cannot be built.
+  what: |-
+    - factory.artifact_seen (seen_at, revision_seen) and markArtifactSeen in apps/server/src/adapters/postgres/checkpoint-store.ts, 540.
+    - apps/console/src/components/artifact-view.tsx, 186: a page that is opened marks itself read. apps/console/src/routes/_reading.tsx, 79: "mark read" in the list calls the same function, markArtifactRead in apps/console/src/lib/api.ts, 269.
+    - POST /v1/artifacts/:id/read in apps/server/src/api/checkpoints.ts.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Migration: factory.artifact_seen gains opened_at (nullable) and opened_count (default 0).
+    2. The read call takes an optional `opened: true`. artifact-view.tsx sends it, the list does not. With it opened_at is now and the count rises, at most once in ten minutes.
+    3. ArtifactView carries openedAt; `factory artifact list --opened` orders by it.
+    4. A mark relayed by the orchestrator never sets it.
+  acceptance: |-
+    - `bun test apps/server/test/checkpoints/checkpoints.test.ts --bail` passes with cases: a mark from the list leaves opened_at null, an opened page sets both, twice in ten minutes counts once, a relayed mark.
+    - `make e2e E2E_FILES="reading"` passes with the call of an opened page checked.
+  decided: |-
+    - One optional field on the call that exists: no new write on the Console listener. This plan's.
+    - Old marks get no opened_at: nobody can tell which they were.
+  not: |-
+    A list of the last opened on a screen. How long he read, or how far.

@@ -1,0 +1,33 @@
+title: "Each Errand carries minutes, why him, what if he leaves it, steps and done when"
+seat: { role: lead, moveUp: true }
+prio: 35
+after:
+  - sg-done-when
+needs:
+  - sg-screen-fields
+facts:
+  why: |-
+    On the Errands he said understanding them "was really bad". The card's text is "do what the detail says". Five short fields answer what he needs before he stands up.
+  what: |-
+    - packages/contract/src/checkpoints.ts: ErrandBody, the request body, ErrandView, ErrandScreenRequest and ErrandScreenAnswer (packages/contract/src/loops.ts holds the pattern).
+    - apps/server/src/app/checkpoints-errands.ts, screenErrand (251 to 278). An Errand whose stated need lets it through by rule never calls the workflow, so its fields would stay empty.
+    - apps/server/src/read/do-this.ts, errandPlan.
+    - apps/server/src/kernel/workflows.ts, errandScreen; packages/contract/fixtures/loops.json.
+    - apps/cli/src/filing.ts: flags of a raise.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Optional on both ways to raise: `--minutes`, `--why-you`, `--if-left`, `--step` (repeatable, at most 7). "Done when" in words is `--done-means`; the command stays `--done-when`.
+    2. Migration: factory.errands gains card (json) with each field and `from` (raiser or screen).
+    3. The screen call sends the given fields and stores what it adds. An Errand that passed by rule gets one call with `want: words` after it is on his list, three tries, under a key of its own, never in its way. The errands loop does it over every open Errand that reached him and has no card, an Issue's too: its pass reads only requests today. The text is scrubbed as in screenErrand.
+    4. A field of the raiser is never replaced.
+    5. ErrandView and `factory read needs` carry the card and `missing` (redacted for a work repo with the summary, read/needs.ts); do-this prints the steps instead of its general sentence when there are any.
+    6. A raise without minutes or why gets a notice with the flags, once.
+  acceptance: |-
+    - `bun test apps/server/test/errands apps/server/test/loops/wire.test.ts apps/server/test/read-models/do-this.test.ts --bail` passes: all fields given, none given, passed by rule and filled later, one an Issue raised, a work repo's with the read token, the workflow away, a raiser's field kept.
+    - After the deploy the open Errands have a card; the ship note counts fields by `from` and quotes one with no private word.
+  decided: |-
+    - Never a refusal for a missing field, and never a delay of the Errand. This plan's.
+    - The words of the workflow go in as data and are shown marked as written for him by the factory.
+  not: |-
+    The card on a screen. Grouping Errands by the place he must be in.

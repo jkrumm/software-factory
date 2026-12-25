@@ -1,0 +1,31 @@
+title: "Each hour has one stored limit with its proof"
+seat: { role: lead, moveUp: true }
+prio: 35
+needs:
+  - sg-reasons
+facts:
+  why: |-
+    He asked for "a really good dashboard to see like insights and data". The question under it is what held the factory back, and since when. Today an agent answers it by hand in a log. A rule tried on 22 hours agreed with a careful reading in 16.
+  what: |-
+    - apps/server/src/app/loops/host.ts and its settings: the minute loop with factory.host_samples (load, swap, kernel_free_pct, cpu_idle_pct).
+    - factory.wait_samples (sg-reasons), factory.merge_windows (project, acquired_at, released_at), ci_runs.job_spans and jobs_read_at. A CI run is stored when it has finished, a merge window when it is released: an hour judged at its end would miss both.
+    - apps/server/src/read/throughput-account.ts, overlapOf: minutes at the cap. Issue 11422 makes that cap a setting (40, not 20); if it is not live yet, hand 40 in and never use FREE_CAP_JOBS.
+    - apps/server/src/read/pulse.ts, limitOf: the limit of this moment, with other words.
+    - apps/server/src/api/policy.ts for the write.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Table factory.limit_hours: hour (key), kind, figure, unit, threshold, since, share of the hour, second kind, parts (json), rule_version, and beside it corrected_kind, corrected_why, corrected_by, corrected_at. The rule's own verdict is never overwritten.
+    2. A pure function in domains/improve/limit-hour.ts. "Most" is more than half of the waiting Issues in at least half of the hour's sets of wait_samples. In this order: quiet (a quiet window in half the sets); idle (total 0 in half the sets); memory (first reason memory in three sets); accounts (first reason `window` for most); places (`claim` or `lane` is any reason for most, and no host reason is the first for most); merge (one project's window held over 90 % while another land of it waited: requested_at before, acquired_at after); ci (minutesAtCap 10 or more); processor (first reason load or tests for most); ramp (first reason aim or boot for most); other, with the leading kind in parts. The first that fits wins, the next is the second kind.
+    3. The host loop judges an hour once, 90 minutes after its end, so that CI runs and merge windows are stored; the read marks the hours before as "not judged yet". The first hour judged is the first with a full set of samples. A missed hour is judged later from the stored rows. Under six sets of wait_samples, or none, it is `unknown`. Runs with jobs not yet read are counted in parts.
+    4. GET /v1/limits (`factory read limits --hours N`), and POST /v1/limits/:hour/correct (`factory limit correct <hour> --kind --why`, the hour in UTC), recorded by name. An hour with no row gets one of kind `unknown` with the correction. An unknown kind is refused with the list.
+    5. Rows in policy.ts: the write is SHARED; the read is SHARED too and stands before `GET /v1/*`, which else gives it to the read token: parts and the why name projects.
+  acceptance: |-
+    - `bun test apps/server/test/improve/limit-hour.test.ts --bail` passes: one case per kind, two that compete, an hour with no samples, a run that ends after its hour, a correction with and without a row. `apps/server/test/policy.test.ts` passes.
+    - After the deploy the ship note quotes the first judged hour and its parts; how often the rule is right is read by sg-read.
+  decided: |-
+    - Fixed rule, no model. The marks (15 minutes, 90 %, 10 minutes) are this plan's and carry a version, so a change of them is visible.
+    - An agent may correct: a record steers nothing. This plan's.
+    - "apple" (a macOS place) is `places` with the lane in parts.
+  not: |-
+    Loading history: sg-history. Any screen. Any act that follows from a limit.

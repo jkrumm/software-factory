@@ -1,0 +1,32 @@
+title: "Documents and comments can be found by their text"
+seat: { role: lead, moveUp: true }
+prio: 35
+after:
+  - sg-doc-opened
+facts:
+  why: |-
+    He calls the documents "so hard to find". The list loaded 500 of about 1,130 and matches titles (Issue 11427 makes every title reachable). In a test with passages he had commented on, titles found 23 of 214; the text found 112 among the first three hits, 160 among the documents he had opened.
+  what: |-
+    - apps/server/src/adapters/blobs/filesystem.ts: a document's text lies in files, not in the database.
+    - packages/contract/src/html-text.ts: text of an HTML document.
+    - factory.annotations: quote, comment and answer.
+    - apps/server/src/app/checkpoints.ts and artifact-new.ts store a revision. apps/server/src/api/checkpoints.ts lists with a limit of 500.
+    - apps/server/src/adapters/postgres/checkpoint-store.ts.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Migration: factory.artifact_texts (artifact_id, revision, title, body, tsv), the newest revision only, index GIN; the configuration is `simple`, for the texts are English and German.
+    2. Written after the revision is stored, in a transaction of its own: Postgres refuses a tsvector over 1 MB, and that must never refuse a document. Text is cut at 200,000 characters.
+    3. A pass of the checkpoints loop (app/loops/composed.ts) fills missing texts, 50 a pass, so the old ones and a failed one fill by themselves. A text that cannot be read or indexed is stored empty with the reason, so it does not block the pass.
+    4. GET /v1/artifacts/search?q= (`factory artifact search <words>`): title, kind, product, date, the passage with the hit, and for a comment its place and answer. Title hits first, then rank; a document he has opened (`opened_at`, sg-doc-opened) counts double. Quotes and a minus work (websearch_to_tsquery). At most 50.
+    5. Comments are searched in the same call.
+    6. Retired documents come only with `--retired`.
+    7. In policy.ts the row (SHARED) stands before `GET /v1/artifacts/:id`: the first match wins, and that one admits the read token.
+  acceptance: |-
+    - `bun test apps/server/test/checkpoints/search.test.ts --bail` passes: a word in the body, in a comment, in HTML markup (not found), a German word, a retired document, a new revision replaces the old text, a text Postgres refuses, the read token gets 403.
+    - After the backfill the ship note has the count of texts against documents, and the time of three searches (each under 200 ms).
+  decided: |-
+    - Postgres itself, no further service and no embedding: the test shows it suffices. This plan's.
+    - Owner, orchestrator, console, member and agent may search; the read token never, for a work repo's words are in it.
+  not: |-
+    The search field on a screen. Search over plans, Issues and conversations. The mark of the last visit: sg-doc-opened.

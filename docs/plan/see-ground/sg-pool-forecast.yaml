@@ -1,0 +1,28 @@
+title: "The accounts forecast the whole pool, with a band and dated factors"
+seat: { role: lead, moveUp: true }
+prio: 45
+facts:
+  why: |-
+    He is "really missing the pages [...] for steering the subscriptions". Each account has its own forecast from the last 24 hours. Nobody can read whether all together last, and no tool knows that usage counts half until 4 January, 01:00 Berlin.
+  what: |-
+    - packages/accounts/src/history.ts, forecastWeekly (325): one account, burn rate of 24 hours, method `burn-rate-24h-v1`.
+    - packages/accounts/src/status.ts: the status document and its schema version; the per-account units (an Ultra week is 2, a Max week 1).
+    - packages/accounts/src/sim.ts and load-model.ts: a simulation of routing. packages/accounts/docs/accounts.md, Forecast.
+    - packages/contract/src/accounts.ts and apps/server/src/app/accounts-view.ts pass it to the Console.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. packages/accounts/src/factors.json, tracked: a list of {from, to, factor, note}. First entry: 2026-12-21 to 2027-01-04T00:00Z, 0.5, the holiday offer. Schema-checked; a wrong file means factor 1 and a warning.
+    2. packages/accounts/src/pool.ts, pure: from the samples of 14 days the use per day in pool units, taken to factor 1; quiet, usual and busy are the 25th, 50th and 75th percentile of days. Then 28 days ahead, account by account, the soonest reset first, each reset filling its account, each day times its factor.
+    3. Result: per day what is left (low, usual, high), what expires unused at each reset, the day it runs out in the usual and the busy case, or none, and the share of a week the usual pace needs.
+    4. `claude-account status --json` gains an optional `pool`; the schema number stays, for old readers ignore it. AccountsView passes it on, without names or addresses of accounts.
+    5. Fewer than seven days of samples: `pool` is null with the reason.
+  acceptance: |-
+    - `bun test packages/accounts/test/pool.test.ts --bail` passes: a factor that ends inside the window, an account that expires unused, one that runs out, too few samples, a wrong factors file.
+    - Replayed on the stored samples of the last two weeks, seven days ahead: the real figure lies inside the band on at least 5 of 7 days. The ship note has the table; a miss is reported, not tuned away.
+  decided: |-
+    - No choice of an account changes. This plan's.
+    - The factor is a dated line written by an agent from the provider's page; the package asks nobody. This plan's.
+    - It ships before 4 January, hence the priority.
+  not: |-
+    What the week was spent on: sg-week-spend. A chart. The per-account forecast stays.

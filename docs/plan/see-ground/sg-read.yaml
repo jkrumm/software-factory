@@ -1,0 +1,43 @@
+title: "Two weeks later: which of these facts are filled, and for what share"
+kind: chore
+seat: { role: lead }
+prio: 10
+needs:
+  - { row: sg-spans, days: 14, closed: true }
+  - { row: sg-limit-hour, days: 14, closed: true }
+  - { row: sg-changes, days: 14, closed: true }
+  - { row: sg-who-sees, days: 14, closed: true }
+  - { row: sg-live-product, days: 14, closed: true }
+  - { row: sg-doc-plans, days: 14, closed: true }
+  - { row: sg-doc-search, days: 14, closed: true }
+  - { row: sg-pool-forecast, days: 14, closed: true }
+  - { row: sg-five-fields, days: 14, closed: true }
+  - { row: sg-paused, days: 14, closed: true }
+measures: "Share filled of each new fact, 14 days after it went live"
+facts:
+  why: |-
+    A field nobody fills is worse than none: a screen would show the gap as a fact. Before anything is drawn on these facts their share must be known.
+  what: |-
+    Reads only: `factory issue spans`, `factory read limits`, `factory read changes`, `factory read products`, `factory artifact list`, `factory artifact search`, `factory read needs`, `factory read pulse`, `claude-account status --json`.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    Over the 14 days before the reading:
+    1. Spans: of 30 closed changes, the share with each kind and with a live time.
+    2. Limits: hours with a verdict, `unknown`, corrected; which kind was corrected most.
+    3. Changes: acts with a verdict against "never measured".
+    4. Who can see it: said by the lead, by the code, not said. 50 drawn at random, judged by hand: how many words are right.
+    5. Live: products with a known live change.
+    6. Documents: with a writer, with a plan, by rule; 20 checked by hand; ten searches for passages he commented on.
+    7. Pool: days on which the real figure lay in the band.
+    8. Errands: fields by raiser, by the screen, missing; raises answered "already done"; broken checks.
+    9. Paused: anything started there that was no security fix.
+    For each: keep, repair (one row with the file) or remove. A repair is a row written with `factory plan put`: a lead cannot file an Issue.
+  acceptance: |-
+    - The row closes with `factory issue close --measured '<JSON array>'`: nine figures with target, now and verdict.
+    - A Report has the table, each figure with its command, and the filed repairs. A figure that cannot be read says why.
+  decided: |-
+    - Targets, this plan's: 95 % of hours with a verdict; 80 % of changes said who sees them and 45 of 50 right; 90 % of new documents with a writer, 75 % with a plan; 5 of 7 days in the band; four of five fields on 90 % of the Errands that reached him; 0 started in a paused product.
+    - A row that was dropped is reported as not built.
+  not: |-
+    Building. Asking him. Any quote of his words or of a work repo.

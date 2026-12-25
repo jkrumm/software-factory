@@ -1,0 +1,30 @@
+title: "The factory says where the subscription week went"
+seat: { role: lead, moveUp: true }
+prio: 25
+needs:
+  - sg-week-unit
+facts:
+  why: |-
+    He wants to steer the subscriptions and sees list dollars per seat. The question is which products, kinds of work and models took which part of the week.
+  what: |-
+    - usage.session_week_share in the usage database, granted to the factory's role (sg-week-unit).
+    - apps/server/src/read/usage.ts: joins sessions with Issues over factory.lead_hook_events.
+    - apps/server/src/read/seat-cost.ts, seat-mix.ts and team-spend.ts: list dollars.
+    - packages/contract/src/read-models.ts; apps/server/src/api/policy.ts.
+
+    Read at 1529a20ec on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. New apps/server/src/read/week-spend.ts and GET /v1/week-spend (`factory read week-spend --weeks N`): per week the percent by product, by what it was (built, upkeep, reviews, his own sittings, helpers, not known), by model family, and what expired unused.
+    2. "Unused" comes from the account samples at each reset, not from the sum.
+    3. A part that cannot be joined is "not known", with its share; it is never spread over the others.
+    4. Per finished change the median percent, for each seat.
+    5. A work repo is `work-repo` for every caller but the owner, the orchestrator and the Console.
+    6. The usage database away: the answer says so, with status 200 and no figures.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/week-spend.test.ts --bail` passes: all kinds, a session without an Issue, a null weight, the database away, a work repo.
+    - After the deploy the parts of the last full week add up to 100 % with "not known", and the ship note says how large that is.
+  decided: |-
+    - A new read beside the dollar reads; none is changed. This plan's.
+    - His own sittings are one figure, not a list: they are his.
+  not: |-
+    A chart, a budget, a cap or a warning. Choosing seats by it.
