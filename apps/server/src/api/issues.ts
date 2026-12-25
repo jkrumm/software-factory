@@ -319,9 +319,12 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         // a cure can go before every plan rank: who may not say it with `issue cures` may not say it while filing
         const caller = callerOf(request)
         if (body.cures !== undefined && (caller === 'hermes' || caller === 'thread')) {
-          return Response.json(failure(`${caller} may not say what an Issue cures: file it without cures`, 'forbidden'), {
-            status: 403,
-          })
+          return Response.json(
+            failure(`${caller} may not say what an Issue cures: file it without cures`, 'forbidden'),
+            {
+              status: 403,
+            },
+          )
         }
         const after: IssueId[] = []
         for (const text of body.after ?? []) {
