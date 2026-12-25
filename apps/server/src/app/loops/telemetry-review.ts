@@ -346,7 +346,7 @@ async function askProduct(
     findings: reviewed.findings.length,
   })
   // a probe's window is a day or two, not the week the finding was read over
-  if (review.trigger === 'weekly') await judgeRaised(deps, project, reviewed, review.max, pass)
+  if (review.trigger === 'weekly') await judgeRaised(deps, project, reviewed, pass)
   // Filed before the call is finished: a pass that stops in between is retaken under the same key and files the rest, and
   // intake folds what it filed before into the Issue it opened.
   const sent = await fileFindings(deps, gate, project, upkeep, reviewed, left, pass, review.max)
@@ -364,14 +364,12 @@ async function askProduct(
 
 /**
  * The verdicts of the product's closed findings from the weekly answer: a key it raises again is judged by its new figure; one
- * it leaves out is gone only when the answer holds findings and fewer than its most. A quiet answer proves no absence (the
- * review stays quiet while a fault stands), nor does a full one (it may have cut the finding).
+ * it leaves out is `unmeasured`, never fixed: the key holds words a model chose, so a renamed fault reads as left out.
  */
 async function judgeRaised(
   deps: TelemetryReviewDeps,
   project: TelemetryProject,
   reviewed: WorkflowAnswer<'telemetryReview'>,
-  max: number,
   pass: TelemetryReviewPass,
 ): Promise<void> {
   // a quiet answer writes no verdict at all, not even the `unmeasured` of a finding with no figure or one closed as noise
@@ -379,13 +377,11 @@ async function judgeRaised(
   const raised = new Map(
     reviewed.findings.map((finding) => [findingKey(finding, project.project), figureOf(finding).figure]),
   )
-  const provesAbsence = reviewed.findings.length < max
   const settled = await settleClosed(deps, {
     loop: 'telemetry',
     repo: project.repo,
     now: deps.clock.now(),
     read: (row) => raised.get(row.key) ?? null,
-    gone: (row) => (raised.has(row.key) ? false : provesAbsence ? true : undefined),
   })
   if (!settled.ok) pass.failed.push({ key: `${project.project} verdicts`, reason: errorText(settled.error) })
 }
