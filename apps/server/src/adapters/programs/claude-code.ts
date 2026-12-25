@@ -23,6 +23,33 @@ const flagOf = (argv: readonly string[], flag: string): string | undefined => {
   return at >= 0 ? argv[at + 1] : undefined
 }
 
+/** The owner's skills no lead called in 723 sampled threads: a lead's listing carries their names only, and can still load any. */
+const NAME_ONLY_SKILLS = [
+  'analyze',
+  'archify',
+  'backend-audit',
+  'backend-standard',
+  'brain',
+  'documents',
+  'draw',
+  'factory',
+  'fin',
+  'herdr',
+  'home',
+  'lenses',
+  'mail',
+  'maturation-cycle',
+  'plan',
+  'podcast',
+  'router',
+  'upgrade-deps',
+]
+
+/** A lead's `--settings`: a layer over the user's own settings, for this session only. */
+const LEAD_SETTINGS = JSON.stringify({
+  skillOverrides: Object.fromEntries(NAME_ONLY_SKILLS.map((skill) => [skill, 'name-only'])),
+})
+
 const expand = (dir: string, home: string): string => dir.replace(/^~(?=\/|$)/, home)
 
 /** Claude Code as a lead's program: the first profile, and the one a terminal without a `factory.program` label ran. */
@@ -32,7 +59,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
   /**
    * The program and its arguments; the prompt is last, and an empty one is left out. `--strict-mcp-config` with no
    * `--mcp-config` keeps every repo's `.mcp.json` and agent-file MCP server out of the lead: it works in whatever repo its
-   * Issue names. A team member's charter is appended to the system prompt, so it survives every clear, and the tools it is
+   * Issue names. A lead lists the skills leads do not call by name only; a team member keeps every description. A team member's charter is appended to the system prompt, so it survives every clear, and the tools it is
    * refused are refused by Claude Code itself, not by its words.
    */
   const argv = (input: {
@@ -51,7 +78,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     '--strict-mcp-config',
     ...(input.member
       ? ['--append-system-prompt-file', input.member.charter, '--disallowedTools', ...input.member.disallowedTools]
-      : []),
+      : ['--settings', LEAD_SETTINGS]),
     ...(input.session ? ['--resume', input.session] : []),
     // `--disallowedTools` takes every word after it: the prompt is set off as an argument, never read as a tool's name
     ...(input.prompt ? (input.member ? ['--', input.prompt] : [input.prompt]) : []),
