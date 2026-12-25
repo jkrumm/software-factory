@@ -40,13 +40,19 @@ check:
 # A lead's tree is formatted first: a format-only red used to cost a whole slot wait (up to 12 min measured) plus a rerun,
 # and 11 of 21 steps of a day exited non-zero (#1639). CI ($$CI set) keeps the read-only `bun fmt --check` of
 # check-static-steps, so an unformatted head still fails there.
+# The slot's make gets the caller's CHECK_FAST_ALL and UNIT_BAIL as its own command-line words (sw-host-check-vars). A step host
+# passes on only PASSED_ENV and the step's `vars` (apps/cli/src/remote-step.ts), so a value set in the environment never reaches
+# the unit tests there. Unset, nothing is added and the command stays as it was. UNIT_BAIL counts as set when the command line
+# or the environment names it, an empty value included: the Makefile's own `?=` default has origin "file".
+CHECK_FAST_STEP_WORDS = $(if $(CHECK_FAST_ALL),CHECK_FAST_ALL=$(CHECK_FAST_ALL)) $(if $(filter-out file default,$(origin UNIT_BAIL)),UNIT_BAIL=$(UNIT_BAIL))
+
 check-fast:
 	@out=$$(bun install --frozen-lockfile 2>&1) || { echo "$$out"; exit 1; }
 	@if [ -z "$$CI" ]; then before=$$(git diff | cksum); bun fmt --no-script . >/dev/null; \
 	  [ "$$before" = "$$(git diff | cksum)" ] || echo "==> bun fmt reformatted files in this tree: commit them"; fi
 	@$(MAKE) --no-print-directory check-quick || { echo "==> a quick check failed before any test slot was asked for"; exit 1; }
 	@bash scripts/static-steps.sh $(MAKE)
-	@$(call slot,check-fast) make --no-print-directory check-fast-steps
+	@$(call slot,check-fast) make --no-print-directory check-fast-steps $(CHECK_FAST_STEP_WORDS)
 
 # One lease on a test slot for the test steps (a lead sees "queued for a test slot" and waits, it does not poll the load);
 # they run inside that lease (FACTORY_SLOT_ACTIVE) and do not queue again. check-static runs before it, outside any slot.
