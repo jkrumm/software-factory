@@ -1,0 +1,359 @@
+/**
+ * The owner's chats as a list (`GET /v1/threads`): where each stands, one sentence made from the record, and whether it
+ * belongs in the rail. `chatsOf` is pure over facts; `readChatFacts` reads them in a fixed number of queries, however
+ * many chats there are. Which chats are on is `app/threads.ts`'s to say: a chat it leaves out is never read here.
+ */
+import {
+  CHATS_SHOWN_MAX,
+  CHAT_SENTENCE_MAX,
+  type ChatState,
+  type ThreadListItemView,
+  type ThreadsView,
+} from '@software-factory/contract'
+import type { SQL } from 'bun'
+import * as z from 'zod'
+import type { Thread } from '../domains/threads/thread.ts'
+import { type HorizonOptions, readPlans, type SlateOf } from './horizon.ts'
+import { readGroupCounts } from './plan-group.ts'
+import { readPlanGraphShared } from './plan-graph.ts'
+import { readPlanRoadmap } from './plan-roadmap.ts'
+import { readPlanRows } from './plan-rows.ts'
+import { cut, firstSentence } from './plain.ts'
+import { loadProjects } from './project-page.ts'
+
+/** How many of the chats the owner wrote in last belong in the rail for that alone. */
+const RECENT_HIS = 3
+const DAY_MS = 86_400_000
+
+/** A plan a chat holds, as far as the list reads it. */
+export interface ChatPlan {
+  /** `<project>/<plan>` */
+  ref: string
+  since: Date
+  built: number
+  total: number
+  /** null for a plan with no open row */
+  now: { state: string; sentence: string; since: string | null } | null
+}
+
+type PlanFigures = Omit<ChatPlan, 'since' | 'ref'>
+
+interface Said {
+  text: string
+  at: Date
+}
+
+/** What the record holds about one chat. */
+export interface ChatFacts {
+  chat: Thread
+  endWhy: string | null
+  pinned: boolean
+  /** the newest question with no message of the owner after it */
+  question: Said | null
+  /** the oldest unanswered message the runner holds back */
+  held: { why: string; at: Date } | null
+  /** since when the oldest unanswered message waits */
+  openSince: Date | null
+  /** the live session, if any */
+  session: { background: boolean; since: Date | null } | null
+  /** the newest answer or news he has not read */
+  unread: Said | null
+  /** an answer, question or news newer than he has read */
+  new: boolean
+  lastAnswer: Said | null
+  /** the newest message of any kind */
+  lastAt: Date | null
+  /** the newest message of his */
+  hisAt: Date | null
+  plans: ChatPlan[]
+}
+
+/**
+ * The first sentence of a message written in Markdown: of its first line with words, without the marks. A code fence
+ * line is none.
+ */
+export function openingOf(text: string): string {
+  const line =
+    text
+      .split('\n')
+      .filter((one) => !/^\s*(```|~~~)/.test(one))
+      .map((one) =>
+        one
+          .replace(/^\s*(?:(?:#{1,6}|>|[-*+]|\d+\.)\s+)*/, '')
+          .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+          .replace(/`|\*\*|__/g, ''),
+      )
+      .find((one) => /[\p{L}\p{N}]/u.test(one)) ?? ''
+  return firstSentence(line, line.length)
+}
+
+/** A sentence of the list: one line, cut at a word wherever the last one ends. */
+const short = (text: string): string => cut(text, CHAT_SENTENCE_MAX, 0)
+
+/** What the runner holds a message back for, in words; a reason it has no word for is said as written. */
+const heldWords = (why: string): string => (why === 'draft' ? 'Waits: an unsent text is in its terminal' : why)
+
+function lasted(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  if (seconds < 60) return `${seconds} s`
+  const minutes = Math.floor(seconds / 60)
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`
+}
+
+const atWork = (facts: ChatFacts): boolean =>
+  facts.session !== null && (facts.openSince !== null || facts.session.background)
+
+const BUSY_PLAN: readonly string[] = ['building', 'waiting']
+
+/** The plan that speaks for the chat: one being built, else one that waits, else the one held last. */
+function planOf(plans: readonly ChatPlan[]): ChatPlan | undefined {
+  const newest = plans.filter((plan) => plan.now).toSorted((a, b) => b.since.getTime() - a.since.getTime())
+  return BUSY_PLAN.map((state) => newest.find((plan) => plan.now?.state === state)).find(Boolean) ?? newest[0]
+}
+
+function stateOfChat(facts: ChatFacts): { state: ChatState; since: Date } {
+  const { chat, question, held } = facts
+  const quietSince = facts.lastAt ?? chat.madeAt
+  if (chat.endedAt) return { state: 'ended', since: chat.endedAt }
+  if (question) return { state: 'asks', since: question.at }
+  if (held) return { state: 'stuck', since: held.at }
+  if (atWork(facts)) return { state: 'works', since: facts.openSince ?? facts.session?.since ?? quietSince }
+  const busy = planOf(facts.plans)
+  if (busy?.now && BUSY_PLAN.includes(busy.now.state))
+    return { state: 'waits', since: busy.now.since ? new Date(busy.now.since) : busy.since }
+  return { state: 'quiet', since: quietSince }
+}
+
+/** The first that fits: the question, why it is stuck, what he has not read, the work, the plan, the last answer. */
+function sentenceOf(facts: ChatFacts, { state, since }: { state: ChatState; since: Date }, now: Date): string {
+  if (state === 'asks' && facts.question) return short(openingOf(facts.question.text))
+  if (state === 'stuck' && facts.held) return short(heldWords(facts.held.why))
+  if (facts.unread) return short(openingOf(facts.unread.text))
+  if (state === 'works') return `Working for ${lasted(now.getTime() - since.getTime())}`
+  const plan = planOf(facts.plans)?.now?.sentence
+  if (plan) return short(plan)
+  if (facts.lastAnswer) return short(openingOf(facts.lastAnswer.text))
+  return 'No answer yet'
+}
+
+/** By product, those over several products last, and inside one the newest made first: a chat never moves. */
+const inPlace = (a: Thread, b: Thread): number =>
+  Number(a.product === null) - Number(b.product === null) ||
+  (a.product ?? '').localeCompare(b.product ?? '', 'en') ||
+  b.thread - a.thread
+
+interface Listed {
+  item: Omit<ThreadListItemView, 'shown'>
+  facts: ChatFacts
+}
+
+/**
+ * Which chats the rail shows: what needs him or is new, then what is at work, then the pinned, then the last three he
+ * wrote in; at most fifteen, in that order. An ended chat stands only while it holds something new.
+ */
+function railOf(listed: readonly Listed[]): ReadonlySet<number> {
+  const recent = new Set(
+    listed
+      .flatMap(({ item, facts }) =>
+        item.state !== 'ended' && facts.hisAt ? [{ thread: item.thread, at: facts.hisAt.getTime() }] : [],
+      )
+      .toSorted((a, b) => b.at - a.at)
+      .slice(0, RECENT_HIS)
+      .map((one) => one.thread),
+  )
+  const rankOf = ({ item }: Listed): number | null => {
+    if (item.new || item.state === 'asks' || item.state === 'stuck') return 0
+    if (item.state === 'ended') return null
+    if (item.state === 'works') return 1
+    if (item.pinned) return 2
+    return recent.has(item.thread) ? 3 : null
+  }
+  const ranked = listed.flatMap((one) => {
+    const rank = rankOf(one)
+    const at = (one.facts.lastAt ?? one.facts.chat.madeAt).getTime()
+    return rank === null ? [] : [{ thread: one.item.thread, rank, at }]
+  })
+  ranked.sort((a, b) => a.rank - b.rank || b.at - a.at || b.thread - a.thread)
+  return new Set(ranked.slice(0, CHATS_SHOWN_MAX).map((one) => one.thread))
+}
+
+/** The list of the chats given; an ended one with nothing new is in it only when it ended in the last `ended` days. */
+export function chatsOf(input: { now: Date; chats: readonly ChatFacts[]; ended?: number | undefined }): ThreadsView {
+  const { now, ended } = input
+  const endedFrom = ended === undefined ? null : now.getTime() - ended * DAY_MS
+  const listed = input.chats
+    .filter(
+      ({ chat, new: unseen }) =>
+        chat.endedAt === null || unseen || (endedFrom !== null && chat.endedAt.getTime() >= endedFrom),
+    )
+    .toSorted((a, b) => inPlace(a.chat, b.chat))
+    .map((facts): Listed => {
+      const stands = stateOfChat(facts)
+      return {
+        facts,
+        item: {
+          ...facts.chat,
+          madeAt: facts.chat.madeAt.toISOString(),
+          endedAt: facts.chat.endedAt?.toISOString() ?? null,
+          state: stands.state,
+          sentence: sentenceOf(facts, stands, now),
+          since: stands.since.toISOString(),
+          built: facts.plans.reduce((sum, plan) => sum + plan.built, 0),
+          total: facts.plans.reduce((sum, plan) => sum + plan.total, 0),
+          new: facts.new,
+          pinned: facts.pinned,
+          endWhy: facts.endWhy,
+        },
+      }
+    })
+  const shown = railOf(listed)
+  const threads = listed.map(({ item }) => ({ ...item, shown: shown.has(item.thread) }))
+  const rest = new Map<string | null, number>()
+  for (const item of threads)
+    if (!item.shown && item.state !== 'ended') rest.set(item.product, (rest.get(item.product) ?? 0) + 1)
+  return { threads, rest: [...rest].map(([product, chats]) => ({ product, chats })) }
+}
+
+const At = z.date().nullable()
+const FactRow = z.object({
+  thread: z.number().int(),
+  end_why: z.string().nullable(),
+  pinned: z.boolean(),
+  question: z.string().nullable(),
+  question_at: At,
+  held_why: z.string().nullable(),
+  held_at: At,
+  open_since: At,
+  live: z.boolean(),
+  background: z.boolean().nullable(),
+  session_since: At,
+  unread: z.string().nullable(),
+  unread_at: At,
+  is_new: z.boolean(),
+  answer: z.string().nullable(),
+  answer_at: At,
+  last_at: At,
+  his_at: At,
+})
+const PlanHeld = z.object({ thread: z.number().int(), project: z.string(), plan: z.string(), since: z.date() })
+
+const said = (text: string | null, at: Date | null): Said | null => (text === null || at === null ? null : { text, at })
+const refOf = (row: z.infer<typeof PlanHeld>): string => `${row.project}/${row.plan}`
+
+/** The plans given as the list reads them; one of a work project is in none. */
+export async function readChatPlanStates(
+  sql: SQL,
+  refs: readonly string[],
+  options: HorizonOptions & { slate: SlateOf },
+): Promise<ReadonlyMap<string, PlanFigures>> {
+  const roadmap = await readPlanRoadmap(sql, options)
+  const found = new Map<string, PlanFigures>(
+    roadmap.entries.map((entry) => [entry.plan, { built: entry.built, total: entry.buildTotal, now: entry.now }]),
+  )
+  // a plan with no open row has no entry: its rows are counted as the roadmap counts a group's
+  const over = refs.filter((ref) => !found.has(ref))
+  if (over.length === 0) return found
+  const [plans, shared, projects] = await Promise.all([
+    readPlans(sql, options),
+    readPlanGraphShared(sql, { ...options, groups: { order: [], of: () => 'Other' }, redact: true }),
+    loadProjects(sql),
+  ])
+  const counted = new Set(plans.counted.map((issue) => `${issue.id}>${issue.plan}`))
+  const rows = await readPlanRows(sql, {
+    shared,
+    plans: over,
+    issues: plans.read.issues.map((issue) => ({
+      id: issue.id,
+      plan: issue.plan,
+      open: counted.has(`${issue.id}>${issue.plan}`),
+    })),
+  })
+  const counts = await readGroupCounts(sql, { plans: over, issues: rows.issues, shared, projects })
+  const work = new Set(projects.filter((project) => project.work).map((project) => project.name))
+  for (const [ref, { built, total }] of counts)
+    if (!work.has(ref.slice(0, ref.indexOf('/')))) found.set(ref, { built, total, now: null })
+  return found
+}
+
+/** The facts of the chats given. `planStates` is asked only when one of them holds a plan. */
+export async function readChatFacts(
+  sql: SQL,
+  chats: readonly Thread[],
+  planStates: (refs: readonly string[]) => Promise<ReadonlyMap<string, PlanFigures>>,
+): Promise<ChatFacts[]> {
+  if (chats.length === 0) return []
+  const ids = chats.map((chat) => chat.thread)
+  const [factRows, planRows] = (await Promise.all([
+    sql`
+      SELECT t.thread, t.end_why, t.pinned_at IS NOT NULL AS pinned,
+        q.text AS question, q.stored_at AS question_at,
+        h.held_why, h.stored_at AS held_at,
+        (SELECT min(COALESCE(m.taken_at, m.stored_at)) FROM factory.thread_messages m
+          WHERE m.thread = t.thread AND m.kind IN ('message', 'marks') AND m.answered_at IS NULL) AS open_since,
+        s.id IS NOT NULL AS live, s.background, COALESCE(s.last_hook_at, s.started_at) AS session_since,
+        u.text AS unread, u.stored_at AS unread_at,
+        EXISTS (SELECT 1 FROM factory.thread_messages m
+          WHERE m.thread = t.thread AND m.n > t.read_n AND m.kind IN ('answer', 'question', 'news')) AS is_new,
+        a.text AS answer, a.stored_at AS answer_at,
+        (SELECT m.stored_at FROM factory.thread_messages m
+          WHERE m.thread = t.thread ORDER BY m.n DESC LIMIT 1) AS last_at,
+        (SELECT m.stored_at FROM factory.thread_messages m
+          WHERE m.thread = t.thread AND m.author = 'owner' ORDER BY m.n DESC LIMIT 1) AS his_at
+      FROM factory.threads t
+      LEFT JOIN factory.thread_sessions s ON s.thread = t.thread AND s.ended_at IS NULL
+      LEFT JOIN LATERAL (
+        SELECT m.text, m.stored_at FROM factory.thread_messages m
+        WHERE m.thread = t.thread AND m.kind = 'question' AND NOT EXISTS (
+          SELECT 1 FROM factory.thread_messages r
+          WHERE r.thread = t.thread AND r.n > m.n AND r.author = 'owner' AND r.kind IN ('message', 'marks'))
+        ORDER BY m.n DESC LIMIT 1
+      ) q ON true
+      LEFT JOIN LATERAL (
+        SELECT m.held_why, m.stored_at FROM factory.thread_messages m
+        WHERE m.thread = t.thread AND m.held_why IS NOT NULL AND m.answered_at IS NULL
+          AND m.kind IN ('message', 'marks')
+        ORDER BY m.n LIMIT 1
+      ) h ON true
+      LEFT JOIN LATERAL (
+        SELECT m.text, m.stored_at FROM factory.thread_messages m
+        WHERE m.thread = t.thread AND m.n > t.read_n AND m.kind IN ('answer', 'news')
+        ORDER BY m.n DESC LIMIT 1
+      ) u ON true
+      LEFT JOIN LATERAL (
+        SELECT m.text, m.stored_at FROM factory.thread_messages m
+        WHERE m.thread = t.thread AND m.kind = 'answer' ORDER BY m.n DESC LIMIT 1
+      ) a ON true
+      WHERE t.thread IN ${sql(ids)}`,
+    sql`
+      SELECT thread, project, plan, since FROM factory.thread_plans
+      WHERE until IS NULL AND thread IN ${sql(ids)} ORDER BY id`,
+  ])) as [unknown[], unknown[]]
+  const held = planRows.map((raw) => PlanHeld.parse(raw))
+  const states = held.length === 0 ? new Map<string, PlanFigures>() : await planStates([...new Set(held.map(refOf))])
+  const rows = new Map(factRows.map((raw) => FactRow.parse(raw)).map((row) => [row.thread, row] as const))
+  return chats.flatMap((chat) => {
+    const row = rows.get(chat.thread)
+    if (!row) return []
+    const plans = held.flatMap((one): ChatPlan[] => {
+      const figures = one.thread === chat.thread ? states.get(refOf(one)) : undefined
+      return figures ? [{ ...figures, ref: refOf(one), since: one.since }] : []
+    })
+    return [
+      {
+        chat,
+        endWhy: row.end_why,
+        pinned: row.pinned,
+        question: said(row.question, row.question_at),
+        held: row.held_why !== null && row.held_at ? { why: row.held_why, at: row.held_at } : null,
+        openSince: row.open_since,
+        session: row.live ? { background: row.background ?? false, since: row.session_since } : null,
+        unread: said(row.unread, row.unread_at),
+        new: row.is_new,
+        lastAnswer: said(row.answer, row.answer_at),
+        lastAt: row.last_at,
+        hisAt: row.his_at,
+        plans,
+      },
+    ]
+  })
+}

@@ -71,8 +71,63 @@ const chatShape = {
   endedAt: Iso.nullable(),
 }
 
-/** The chats, the open ones first, the newest first in each half. */
-export const ThreadsView = z.object({ threads: z.array(z.object(chatShape)) }).meta({ id: 'ThreadsView' })
+/** Where a chat stands, the first that fits; `ended` once it has ended, whatever else holds. */
+export const CHAT_STATES = ['asks', 'stuck', 'works', 'waits', 'quiet', 'ended'] as const
+export type ChatState = (typeof CHAT_STATES)[number]
+
+/** The most characters of a chat's sentence; a longer one is cut at a word. */
+export const CHAT_SENTENCE_MAX = 90
+
+/** The most chats the rail shows at once. */
+export const CHATS_SHOWN_MAX = 15
+
+export const ThreadListQuery = z.object({
+  /** also the chats that ended in the last so many days */
+  ended: z.coerce.number().int().min(1).max(365).optional(),
+})
+
+export const ThreadListItemView = z
+  .object({
+    ...chatShape,
+    state: z.enum(CHAT_STATES),
+    /** one line made from the record */
+    sentence: z.string().max(CHAT_SENTENCE_MAX),
+    /** since when the state stands */
+    since: Iso,
+    /** the build rows done of `total`, over the plans the chat holds */
+    built: z.number().int().min(0),
+    total: z.number().int().min(0),
+    /** an answer, question or news newer than the owner has read */
+    new: z.boolean(),
+    pinned: z.boolean(),
+    /** why it ended; `endedAt` says when */
+    endWhy: z.string().nullable(),
+    /** whether it stands in the rail */
+    shown: z.boolean(),
+  })
+  .meta({ id: 'ThreadListItemView' })
+export type ThreadListItemView = z.infer<typeof ThreadListItemView>
+
+/**
+ * The chats by product (those over several products last), inside one by when the chat was made, the newest first, so a
+ * chat never moves. `rest` counts the open chats that are not `shown`, by the product they stand under.
+ */
+export const ThreadsView = z
+  .object({
+    threads: z.array(ThreadListItemView),
+    rest: z.array(z.object({ product: z.string().nullable(), chats: z.number().int().min(1) })),
+  })
+  .meta({ id: 'ThreadsView' })
+export type ThreadsView = z.infer<typeof ThreadsView>
+
+/** The owner has read the chat up to message `n`. */
+export const ThreadReadBody = z.strictObject({ n: z.number().int().min(0) }).meta({ id: 'ThreadReadBody' })
+
+/** What the owner keeps about a chat. */
+export const ThreadMarkView = z
+  .object({ thread: z.number().int(), readN: z.number().int(), pinned: z.boolean() })
+  .meta({ id: 'ThreadMarkView' })
+export type ThreadMarkView = z.infer<typeof ThreadMarkView>
 
 export const ThreadMessageView = z
   .object({

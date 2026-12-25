@@ -55,6 +55,7 @@ import type {
   TeamFigure,
   TeamModel,
   ThreadSaidView,
+  ThreadsView,
   ThreadTakeView,
   ThroughputModel,
 } from '@software-factory/contract'
@@ -1088,6 +1089,25 @@ export function flowPlain(data: unknown): string {
       ),
     'more:\tevery Issue by state and what closed: --format json',
   ].join('\n')
+}
+
+/** `thread list`: a line a chat, the ones the rail shows marked, the rest counted by product. */
+export const threadListPlain = (data: unknown): string => {
+  const { threads, rest } = data as ThreadsView
+  if (threads.length === 0) return 'no chats'
+  const lines = threads.map((chat) =>
+    [
+      chat.thread,
+      chat.product ?? 'several products',
+      chat.state,
+      chat.total > 0 ? `${chat.built}/${chat.total}` : '-',
+      [chat.new ? 'new' : '', chat.pinned ? 'pinned' : '', chat.shown ? 'shown' : ''].filter(Boolean).join(',') || '-',
+      cut(chat.title, 60),
+      chat.sentence,
+    ].join('\t'),
+  )
+  const counted = rest.map(({ product, chats }) => `${product ?? 'several products'} ${chats}`)
+  return [...lines, ...(counted.length > 0 ? [`not shown:\t${counted.join(', ')}`] : [])].join('\n')
 }
 
 /** `thread take`: the messages between their frame lines; the tag is new for each take. */

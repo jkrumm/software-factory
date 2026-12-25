@@ -278,7 +278,7 @@ export function createApp(deps: ApiDeps) {
     .use(dayReads)
     .use(markVerbRoutes(deps.marks))
     .use(markCropRoutes(deps.marks))
-    .use(threadRoutes(deps.threads))
+    .use(threadRoutes(deps.threads, deps.readModels))
     .use(changeRoutes(deps.changes))
     .use(queueNextRoutes(deps.queueNext, deps.queuePlaces))
     .use(limitRoutes(deps.limits))

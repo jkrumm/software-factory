@@ -17,6 +17,7 @@ import {
   takeCount,
   textRefusal,
   type Thread,
+  type ThreadMarks,
   touched,
   type ThreadMessage,
   type ThreadStore,
@@ -272,6 +273,13 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
       if (listed.length === 0) return ok([])
       return run<Thread[]>(async (store, offOf) => ok((await store.threads()).filter((thread) => !offOf(thread))))
     },
+
+    /** the owner has read the chat up to message `n`; the mark never moves back */
+    markRead: (number: number, n: number) =>
+      inThread<ThreadMarks>(number, async (store) => ok(await store.read(number, n))),
+
+    pin: (number: number, pinned: boolean) =>
+      inThread<ThreadMarks>(number, async (store) => ok(await store.pin(number, pinned ? clock.now() : null))),
 
     /** stores a message; the same id again answers the stored one */
     send: (number: number, input: { id: string; text: string; plan?: string; author: ThreadAuthor }) =>

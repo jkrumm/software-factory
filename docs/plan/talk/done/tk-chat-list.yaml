@@ -4,6 +4,8 @@ prio: 55
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-caller
+issue: 11533
+outcome: done
 facts:
   why: |-
     On a median day eight undertakings are open, at most 18 in two weeks, and he switches between them 22 times. A list that shows only names makes him open each one to learn where it stands.
