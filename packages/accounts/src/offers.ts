@@ -92,13 +92,14 @@ export interface OfferStatus {
   source: string
   /** a reset only: the accounts whose ledger shows an early reset inside the offer's time */
   used: string[]
-  /** of them none is certain: the early reset also falls inside another reset offer's time */
+  /** of them none is certain: the early reset may be another offer's */
   maybe_used: string[]
 }
 
 /**
- * The offers that run now. The ledger names no offer: a reset that came early (`manual`) inside an offer's time is that
- * offer's use, unless it falls inside another reset offer's time too, then "maybe".
+ * The offers that run now. The ledger names no offer. It reads a reset as one when the weekly figure fell, so an early reset
+ * (`manual`) inside a full reset's time is its use, unless it falls inside another reset offer's time too, then "maybe". A
+ * reset of one model's usage (`model`) gives back only that usage and cannot be told apart in the ledger: always "maybe".
  */
 export function offerStatus(
   list: readonly Offer[],
@@ -113,7 +114,7 @@ export function offerStatus(
       const maybe: string[] = []
       for (const [id, entries] of Object.entries(o.kind === 'reset' ? resets : {})) {
         const inside = entries.filter((r) => r.manual && offerRuns(o, r.at))
-        if (inside.some((r) => !resetOffers.some((x) => x !== o && offerRuns(x, r.at)))) used.push(id)
+        if (!o.model && inside.some((r) => !resetOffers.some((x) => x !== o && offerRuns(x, r.at)))) used.push(id)
         else if (inside.length) maybe.push(id)
       }
       return {
