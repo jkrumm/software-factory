@@ -430,7 +430,7 @@ describe('the brief', () => {
       'factory land --log .land.log',
       'factory slot run',
       'factory deploy-lock --project <repo> -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy',
-      'Test what you touch while building. Run the fast gate once before the first review, and again after your last fix.',
+      'Run the fast gate once before the first review and on the head you hand to `factory land`; otherwise test only touched files.',
       'Run text people read through the `prose` skill before the first review.',
       // The HerdrCore constraint: its source and the commands it forbids or reserves.
       'dotfiles/docs/incident-2026-11-13-mini-panic.md',
@@ -539,13 +539,17 @@ describe('the brief', () => {
     const sharded = buildBrief({ ...input, checks: { fast: 'make check-fast', full: 'make check', ci: true } })
     expect(sharded).toContain('`make check-fast`')
     expect(sharded).toContain('green CI run on the exact head')
-    expect(sharded).toContain('run it once before the first review and again after your last fix')
+    expect(sharded).toContain(
+      'run it once before the first review and once on the head you hand to `factory land` (a red one adds a run), at no other point',
+    )
     expect(sharded).not.toContain('is several steps')
     expect(sharded).toContain('never the whole gate')
     const local = buildBrief({ ...input, checks: { fast: 'make quick', full: 'make check', ci: false } })
     expect(local).toContain('`make quick`')
     expect(local).not.toContain('green CI run on the exact head')
-    expect(local).toContain('run it once before the first review and again after your last fix')
+    expect(local).toContain(
+      'run it once before the first review and once on the head you hand to `factory land` (a red one adds a run), at no other point',
+    )
     expect(local).not.toContain('CI does not run')
     const chained = buildBrief({
       ...input,
@@ -668,7 +672,7 @@ describe('the brief', () => {
   test('outside text is data in a fence longer than any backtick run inside', () => {
     const brief = buildBrief(input)
     expect(brief).toContain(`attempt 2 of Issue 7`)
-    expect(brief).toContain('`factory issue show issue_7`')
+    expect(brief).toContain('`factory issue show issue_7 --format json')
     // The title holds a run of three backticks, the note a run of four: each fence is one longer than its text's longest run.
     expect(brief).toContain('````\ntitle: ')
     expect(brief).toContain('`````\n- 2026-11-07T10:00:00.000Z: ')
