@@ -21,6 +21,8 @@ const olderArtifactsQuery = (cursor: string) =>
       queryKey: ['artifact-list', 'older', cursor],
       queryFn: ({ signal }) => fetchOlderArtifacts(cursor, signal),
       placeholderData: keepPreviousData,
+      // each new cursor is a new key holding the whole history: the one it replaces is dropped, not kept the global week
+      gcTime: 60_000,
     }),
     streamInvalidated,
   )
@@ -51,7 +53,7 @@ function useAllArtifacts(enabled: boolean) {
     () => newest.data && { artifacts: withOlder(newest.data.artifacts, rest.data ?? []) },
     [newest.data, rest.data],
   )
-  const older: Older = cursor === null ? 'done' : rest.isError ? 'failed' : rest.data ? 'done' : 'loading'
+  const older: Older = cursor === null ? 'done' : rest.data ? 'done' : rest.isError ? 'failed' : 'loading'
   return { ...newest, data, older }
 }
 
