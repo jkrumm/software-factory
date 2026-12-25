@@ -10,7 +10,7 @@ import * as z from 'zod'
 import type * as Shelf from '../domains/checkpoints/shelf.ts'
 import { planStateOf, type PlanStateRow } from '../kernel/plan-state.ts'
 import { readSessionFacts } from './artifact-writers.ts'
-import { reviewUnjudged } from './at-owner.ts'
+import { reviewAtOwner } from './at-owner.ts'
 import { type Products, productOfStored, productsOf } from './products.ts'
 import { readLater } from './plan-later.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
@@ -66,7 +66,8 @@ const artifactRows = async (sql: SQL): Promise<ArtifactRow[]> => {
   const rows: unknown[] = await sql`
     SELECT a.id, a.kind, a.title, a.issue_id, COALESCE(a.repo, i.repo) AS repo, a.plan_product, a.collection_id,
       c.lead_artifact_id = a.id AS lead, c.pinned_at IS NOT NULL AS pinned, a.created_at, a.comments_by,
-      COALESCE(a.kind = 'concept' AND ${reviewUnjudged(sql)}, false) AS awaits_verdict,
+      -- the review Needs you shows him (needs.ts): the artifact the Issue's wait holds, not yet judged
+      COALESCE(a.kind = 'concept' AND e.wait->'holds'->>'id' = a.id AND ${reviewAtOwner(sql)}, false) AS awaits_verdict,
       t.sentence, t.words, t.plan_steps, r.n AS revision, r.created_at AS revised_at, r.filer->>'session' AS session,
       s.opened_at, s.seen_at, s.revision_seen, cs.seen_at AS collection_seen_at,
       COALESCE(n.owner_commented, false) AS owner_commented, COALESCE(n.unanswered, 0) AS unanswered,
@@ -75,6 +76,9 @@ const artifactRows = async (sql: SQL): Promise<ArtifactRow[]> => {
         FROM factory.artifact_plans p WHERE p.artifact_id = a.id) AS plans
     FROM factory.artifacts a
     LEFT JOIN factory.issues i ON i.id = a.issue_id
+    LEFT JOIN LATERAL (SELECT x.wait FROM factory.issue_events x
+      WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1) e
+      ON i.state = 'waiting' AND i.wait_reason = 'review'
     LEFT JOIN factory.artifact_collections c ON c.id = a.collection_id
     LEFT JOIN factory.artifact_texts t ON t.artifact_id = a.id
     LEFT JOIN factory.artifact_seen s ON s.subject_id = a.id

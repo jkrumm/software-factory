@@ -1,7 +1,8 @@
 import type { ReadAsk } from '@software-factory/contract'
 import type { SQL } from 'bun'
-import { decisionAtOwner, reviewUnjudged } from './at-owner.ts'
+import { decisionAtOwner } from './at-owner.ts'
 import { cut, fallbackWords } from './plain.ts'
+import { specAtOwner } from './spec-path.ts'
 import { loadBriefs, issueNumberOf } from './sessions.ts'
 
 /** An ask older than this is stale. */
@@ -28,8 +29,13 @@ export async function readAsks(sql: SQL, now: Date): Promise<{ asks: ReadAsk[]; 
     WHERE ${decisionAtOwner(sql)} ORDER BY d.asked_at, d.id`
   const reviews: { id: string; issue_id: string; title: string; created_at: Date }[] = await sql`
     SELECT a.id, a.issue_id, a.title, a.created_at FROM factory.artifacts a
-    JOIN factory.issues i ON i.id = a.issue_id
-    WHERE a.kind IN ('concept', 'spec') AND ${reviewUnjudged(sql)}
+    JOIN factory.issues i ON i.id = a.issue_id AND i.state = 'waiting' AND i.wait_reason = 'review'
+    WHERE a.kind IN ('concept', 'spec')
+      AND NOT EXISTS (
+        SELECT 1 FROM factory.verdicts v
+        WHERE v.artifact_id = a.id
+          AND v.revision = (SELECT max(r.n) FROM factory.artifact_revisions r WHERE r.artifact_id = a.id))
+      AND ${specAtOwner(sql)}
     ORDER BY a.created_at, a.id`
   const errands: { id: string; issue_id: string | null; summary: string; raised_at: Date }[] = await sql`
     SELECT id, issue_id, summary, raised_at FROM factory.errands

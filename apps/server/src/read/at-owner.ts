@@ -18,17 +18,6 @@ export const decisionAtOwner = (sql: SQL) => sql`
 export const reviewAtOwner = (sql: SQL) => sql`
   i.state = 'waiting' AND i.wait_reason = 'review' AND e.wait->>'verdictGiven' IS NULL AND ${specAtOwner(sql)}`
 
-/**
- * A review nobody has judged, as the asks and the library list it: `i` is the Issue, `a` its Concept or Spec, with no
- * verdict on the newest revision, held at the owner.
- */
-export const reviewUnjudged = (sql: SQL) => sql`
-  i.state = 'waiting' AND i.wait_reason = 'review' AND NOT EXISTS (
-    SELECT 1 FROM factory.verdicts v
-    WHERE v.artifact_id = a.id
-      AND v.revision = (SELECT max(n.n) FROM factory.artifact_revisions n WHERE n.artifact_id = a.id))
-  AND ${specAtOwner(sql)}`
-
 /** One Issue's open Decisions that are with the owner, and the review that is. */
 export async function loadAtOwner(sql: SQL, id: string): Promise<ReadIssueDetail['atOwner']> {
   const decisions: { id: string }[] = await sql`

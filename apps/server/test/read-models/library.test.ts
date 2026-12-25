@@ -279,6 +279,21 @@ describe('the library', () => {
     expect(await stateOf()).toEqual({ 'app/see': 'over', 'app/next': 'waiting' })
   })
 
+  test('a Concept asks him while the review wait holds it and no verdict is given', async () => {
+    await sql`INSERT INTO factory.issues (id, repo, state, wait_reason, title, kind, origin, filed_at, updated_at, version, seat, size, checkpoint, attempt)
+      VALUES ('issue_2', 'app', 'waiting', 'review', 't', 'feature', 'factory', ${NOW}, ${NOW}, 1, '"lead"', 'm', 'none', 1)`
+    await sql`INSERT INTO factory.issue_events (id, issue_id, version, kind, result, to_state, wait, payload, at, key, actor)
+      VALUES (2, 'issue_2', 1, 'spec_submitted', 'applied', 'waiting', '{"holds": {"id": "artifact_concept"}}'::jsonb,
+        '{}'::jsonb, ${NOW}, 'e-2', 'lead')`
+    await file('concept', { days: 40 })
+    await sql`UPDATE factory.artifacts SET kind = 'concept', issue_id = 'issue_2' WHERE id = ${id('concept')}`
+
+    expect(ids((await read()).asks)).toEqual(['concept'])
+
+    await sql`UPDATE factory.issue_events SET wait = jsonb_set(wait, '{verdictGiven}', '"changes"') WHERE id = 2`
+    expect(ids((await read()).asks)).toEqual([])
+  })
+
   test('open again, and a revision after his last look is changed', async () => {
     const store = postgresCheckpointStore(sql)
     for (const n of [1, 2, 3, 4, 5]) await file(`seen${n}`)
