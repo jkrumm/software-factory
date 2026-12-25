@@ -2,6 +2,8 @@ title: "The throughput read finishes inside its time limit"
 kind: bug
 prio: 20
 seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance change on the largest table" }
+issue: 10786
+outcome: done
 facts:
   why: |-
     GET /v1/throughput is cancelled by the 10 s statement limit: 74 times in 7 days, and 6 of 68 calls on 24 December after the shared run landed (#1940). Two parts of one statement are slow (EXPLAIN ANALYZE, 2026-12-24): counting all test results over 168 h takes 5.0 s, and the denominator of the flake rate over 24 h 4.6 s with 240 MB written to disk. No screen, plain output or loop reads the flake rate, and the weekly retro drops the tests part whole.
