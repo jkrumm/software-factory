@@ -616,6 +616,9 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
       panned = false
       return
     }
+    // the viewer's own tools and list first: a zoomed picture's box reaches under them. The path, because a click on the
+    // list redraws the list, and the detached target has no ancestors left.
+    if (event.composedPath().some((node) => node === side || node.localName === 'button')) return
     // a zoomed stage holds the pointer capture, so a click on the picture is retargeted to the stage: the point decides
     const box = shown.getBoundingClientRect()
     const onPicture =
@@ -636,7 +639,7 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
       return
     }
     if (onPicture) toggleZoom(event)
-    else if (!event.target.closest('button') && !event.target.closest('aside')) dialog.close()
+    else dialog.close()
   }
 
   /** The scale at which the shown picture fits the stage, and the one a second click gives. */

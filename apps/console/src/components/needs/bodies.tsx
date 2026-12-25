@@ -2,6 +2,7 @@ import { useFormat, useNow } from 'basalt-ui'
 import { type ErrandList, type ErrandReply, type NeedItem, specHead } from '@software-factory/contract'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import { InfoHint } from '@/components/kit'
 import { orNone } from '@/components/kit/or-none'
@@ -15,12 +16,13 @@ import { Input } from 'basalt-ui/ui/input'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Textarea } from 'basalt-ui/ui/textarea'
 import {
-  annotateArtifact,
+  ApiError,
   answerDecision,
   approveErrand,
   finishErrand,
   dismissSignal,
-  giveVerdict,
+  postAnnotation,
+  postVerdict,
   promoteSignal,
   turnBackErrand,
 } from '@/lib/api'
@@ -50,6 +52,8 @@ import { DecisionCase } from '@/components/needs/decision-case'
 import { Labelled } from '@/components/needs/headings'
 import { useSettle } from '@/lib/settle'
 import { cn } from 'basalt-ui/core/cn'
+
+type VerdictValue = (typeof VERDICTS)[number]['value']
 
 /** What every body gets: the item, and what to say once the lead (or the factory) has the answer. */
 export interface BodyProps {
@@ -219,20 +223,43 @@ function DecisionBody({ item, issueTitle, onSent }: BodyProps) {
 }
 
 function ReviewBody({ item, onSent }: BodyProps) {
-  const { data } = useArtifact(item.id)
+  // the revision the card opened on: what it shows, and what a verdict or comment speaks of, not what a refresh swapped in
+  const [read, setRead] = useState<number>()
+  const latest = useArtifact(item.id)
+  const pinned = useArtifact(item.id, read, read !== undefined)
+  const data = pinned.data ?? latest.data
+  if (data && read === undefined) setRead(data.revision)
   const [note, setNote] = useState('')
   const [quote, setQuote] = useState('')
   const [comment, setComment] = useState('')
   const [commented, setCommented] = useState(false)
+  const client = useQueryClient()
+  /** A stale revision's refusal keeps its words on the card and moves the card on to the newer one. */
+  const onRead = async <T,>(write: (revision: number) => Promise<T>): Promise<T> => {
+    if (read === undefined) throw new Error('the artifact is not loaded yet')
+    try {
+      return await write(read)
+    } catch (error) {
+      if (error instanceof ApiError && error.detail?.includes('is not the latest')) {
+        await client.invalidateQueries({ queryKey: ['artifact', item.id] })
+        setRead(undefined)
+      }
+      throw error
+    }
+  }
   const keys = [['needs'], ['artifact', item.id]]
-  const verdict = useSettle<string>({
-    send: (value) => giveVerdict(item.id, value, note.trim()),
+  const verdict = useSettle<VerdictValue>({
+    send: (value) =>
+      onRead((revision) =>
+        postVerdict(item.id, { verdict: value, revision, ...(note.trim() ? { note: note.trim() } : {}) }),
+      ),
     keys,
     onSent: () => onSent(SENT),
     onConflict: () => onSent(ANSWERED),
   })
   const annotate = useSettle<void>({
-    send: () => annotateArtifact(item.id, quote.trim(), comment.trim()),
+    send: () =>
+      onRead((revision) => postAnnotation(item.id, { revision, quote: quote.trim(), comment: comment.trim() })),
     keys: [['artifact', item.id]],
     onSent: () => {
       setQuote('')
@@ -390,13 +417,8 @@ function ErrandBody({ item, issueTitle, onSent }: BodyProps) {
       {item.screenWait ? <p className="text-sm text-muted-foreground">{item.screenWait}</p> : null}
       <LastTry tried={item.tried} run={errand?.lastRun} />
       <ScreenNote note={item.judge} />
-      <form
-        className="grid gap-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          settle.send()
-        }}
-      >
+      {/* Enter in the Note sends nothing: the same field serves Done and Turn back */}
+      <form className="grid gap-2" onSubmit={(event) => event.preventDefault()}>
         <ControlHome home="command">
           <Input
             aria-label="Note"
@@ -417,9 +439,10 @@ function ErrandBody({ item, issueTitle, onSent }: BodyProps) {
             </Button>
           ) : null}
           <Button
-            type="submit"
+            type="button"
             variant={approval ? 'secondary' : 'primary'}
             disabled={settle.disabled || turnBack.disabled || approve.disabled}
+            onClick={() => settle.send()}
           >
             Done
           </Button>

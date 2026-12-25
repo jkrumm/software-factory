@@ -624,6 +624,67 @@ test('a write the allow-list refuses stays refused through the listener, and a c
   await owner.dispose()
 })
 
+test("Enter in an Errand's Note settles nothing", async ({ page, apiUrl }) => {
+  const errand = (await needs(apiUrl)).find((need) => need.kind === 'errand')
+  if (!errand) throw new Error('no Errand waits')
+  const writes: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/v1/errands/')) writes.push(request.url())
+  })
+  await open(page, errand.title)
+  const note = page.getByRole('textbox', { name: 'Note', exact: true })
+  await note.fill('This is not mine to do, because')
+  await note.press('Enter')
+  // a write would have left with the key press: give it the time a request takes to show
+  await page.waitForTimeout(500)
+  expect(writes).toEqual([])
+  await expect(note).toHaveValue('This is not mine to do, because')
+})
+
+test.describe('a card left open over a new revision', () => {
+  // the worker's requests are out of page.route's reach (see "answered elsewhere first")
+  test.use({ serviceWorkers: 'block' })
+
+  test('a verdict on an old revision is refused with the reason, and a comment keeps the revision read', async ({
+    page,
+    apiUrl,
+  }) => {
+    const review = await needNamed(apiUrl, 'The queue spec')
+    await open(page, review.title)
+    await expect(page.getByRole('textbox', { name: 'Comment', exact: true })).toBeVisible()
+    // the list is not read again: a sent-back Spec leaves it until its lead's next pass, and the card would close first
+    await page.route('**/v1/needs*', () => {})
+    // meanwhile, elsewhere: the Spec is sent back and its lead revises it
+    await api(apiUrl, `/v1/artifacts/${review.id}/verdict`, { verdict: 'changes', note: 'Say why.', revision: 1 })
+    await api(apiUrl, `/v1/artifacts/${review.id}/revisions`, {
+      attempt: 1,
+      content: '## Build\n\nRevised while the card was open.\n\n## Decided\n\nPostgres: one store.',
+    })
+
+    // the stream has brought the new revision: the card still shows the one it opened on
+    await page.waitForTimeout(2_000)
+    await expect(page.getByText('Revised while the card was open.')).toHaveCount(0)
+
+    await page.getByRole('textbox', { name: 'Passage' }).fill('We keep the queue')
+    await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Read on the first revision.')
+    await page.getByRole('button', { name: 'Add comment' }).click()
+    await expect(page.getByText('Comment saved')).toBeVisible()
+    await page.getByRole('button', { name: 'Looks good', exact: true }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'is not the latest' })).toBeVisible()
+    await expect(page.getByText('Revised while the card was open.').first()).toBeVisible()
+
+    type Note = { comment: string; revision: number }
+    const detail = await api<{ annotations: Note[]; unanchored: Note[]; verdicts: { revision: number }[] }>(
+      apiUrl,
+      `/v1/artifacts/${review.id}`,
+    )
+    expect(detail.verdicts.map((given) => given.revision)).toEqual([1])
+    expect(
+      [...detail.annotations, ...detail.unanchored].find((note) => note.comment === 'Read on the first revision.'),
+    ).toMatchObject({ revision: 1 })
+  })
+})
+
 test('the view switch writes ?mode=desk and Back returns to the other view', async ({ page }) => {
   await page.goto('/needs-you')
   await page.getByRole('tab', { name: /^Back at desk/ }).click()

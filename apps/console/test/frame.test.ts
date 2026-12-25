@@ -210,7 +210,7 @@ describe('the lightbox (public/frame/lightbox.js)', () => {
     expect(lightbox).toContain("document.createElement('dialog')")
     expect(lightbox).toContain('dialog.showModal()')
     expect(lightbox).toContain('document.documentElement.appendChild(dialog)')
-    expect(lightbox).toContain("!event.target.closest('button')")
+    expect(lightbox).toContain("node.localName === 'button'")
     expect(lightbox).toContain("'Close'")
   })
 

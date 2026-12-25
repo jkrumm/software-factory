@@ -249,10 +249,6 @@ export const fetchErrands = (signal?: AbortSignal) => getJson('/v1/errands', Err
 
 export const answerDecision = (id: string, answer: string, note = '') =>
   postJson(`/v1/decisions/${encodeURIComponent(id)}/answer`, note ? { answer, note } : { answer }, DecisionReply)
-export const giveVerdict = (id: string, verdict: string, note: string) =>
-  postJson(`/v1/artifacts/${encodeURIComponent(id)}/verdict`, { verdict, ...(note ? { note } : {}) }, ArtifactReply)
-export const annotateArtifact = (id: string, quote: string, comment: string) =>
-  postJson(`/v1/artifacts/${encodeURIComponent(id)}/annotations`, { quote, comment, author: 'owner' }, ArtifactReply)
 export const finishErrand = (id: string, note: string, outcome: 'done' | 'not_needed' = 'done') =>
   postJson(
     `/v1/errands/${encodeURIComponent(id)}/done`,

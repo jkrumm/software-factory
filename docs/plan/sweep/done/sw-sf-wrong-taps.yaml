@@ -1,6 +1,8 @@
 title: "A key or click in the Console no longer records something the owner did not mean"
 kind: bug
 prio: 10
+issue: 10833
+outcome: done
 facts:
   why: |-
     - Enter in an Errand's note records it as done, even while he types the reason for turning it back.
