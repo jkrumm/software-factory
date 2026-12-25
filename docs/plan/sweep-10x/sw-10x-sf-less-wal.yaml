@@ -1,0 +1,27 @@
+title: "A test run's results cost a fifth of the write log"
+kind: chore
+prio: 10
+seat: { tier: opus, effort: medium, why: "Seat: opus because it rebuilds the largest index inside a boot migration" }
+after:
+  - sw-sf-throughput-read
+  - sw-sf-digests
+facts:
+  why: |-
+    test_results wrote 125 GB of the 279 GB of write-ahead log that statements caused since 1 December: 21.1 million rows at 5.9 KB each for a row of 278 bytes. The index test_results_case (3.4 GB, migration 1023) starts with repo, suite and name, so the rows of one run land on pages all over it, and each page is logged whole after every checkpoint (17.7 million page images). At 1.2 million rows a day that is about 7 GB a day.
+    The CI ledger writes every run of the last day again on each 15 minute pass (adapters/postgres/improve-store.ts:241-257): 242,000 upserts and 650 MB a day for about 1,400 new runs.
+  what: |-
+    One new migration, apps/server/src/adapters/postgres/improve-store.ts:241-257 (recordCiRuns) and its tests.
+  change: |-
+    - Migration: build an index on factory.test_results (vcs_ref_head_revision, repo, test_suite_name, test_case_name) and drop test_results_case. The one query that uses it (read/throughput.ts, per_run) compares all four columns by equality, so the order is free.
+    - recordCiRuns: read the stored rows of these run ids first and insert only runs that are new or differ in a column. No WHERE on the DO UPDATE instead: Postgres still locks each row, which dirties the same pages.
+  acceptance: |-
+    - pg_stat_statements, two readings a day apart: wal_bytes per row of the INSERT INTO factory.test_results from 5,900 to under 1,500; calls of INSERT INTO factory.ci_runs from about 242,000 to under 5,000 a day.
+    - EXPLAIN of the flake query of the throughput read uses the new index, and its mean time is no worse.
+    - Test: a second pass over the same runs writes nothing; a changed conclusion, a new attempt and a workflow_file that was null are written.
+    - The ship note names the build time of the index: writes of step costs wait for it during the boot.
+  decided: |-
+    - Reorder first, since it is one migration; keeping passes in another form is row sw-10x-sf-pass-lists: the sweep's.
+    - The factor of 5 to 7 is an estimate from the page images, not measured.
+    - Read at 2c817545f; sizes and counts reproduced by two second readers, verdict confirmed. Re-check each line before acting.
+  not: |-
+    How long results are kept. Compression of the log: dotfiles row sw-10x-dot-wal-lz4.

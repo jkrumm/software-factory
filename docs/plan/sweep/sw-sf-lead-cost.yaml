@@ -10,9 +10,9 @@ facts:
   change: |-
     - Migration: CREATE INDEX on factory.lead_hook_events (issue_id, attempt).
     - Measure again. Only if finders or seats still take over 3 s: resolve the sessions of all asked Issues once, sum each session once, then add up each group over the set of its sessions.
-    - factsOf (kpis-seats.ts:102, nine calls in six files of read/) and readFollowShips (read/fix-follow.ts:44) scan the event chain anew for each caller. Take one statement delta over a quiet hour. Under 1 % of the factory role's time: leave both and record the figure. Else callers with the same window share one result for one tick.
+    - readFollowShips (read/fix-follow.ts:44) scans the event chain anew for each caller. Take one statement delta over a quiet hour. Under 1 % of the factory role's time: leave it and record the figure. Else callers with the same window share one result for one tick. factsOf is measured: about 2,000 s a day, nine tenths of it for the tier weights, which row sw-10x-sf-kept-facts keeps.
   acceptance: |-
-    - The share of factsOf and readFollowShips in that hour, in the ship note.
+    - The share of readFollowShips in that hour, in the ship note.
     - Mean time of both statements before and after (pg_stat_statements, read as scripts/pg-top-statements.ts in dotfiles does).
     - p95 of /v1/seats and /v1/finders over a day before and after, from the request spans.
     - A test with one session that belongs to two Issues gives the same group figures as today's code.

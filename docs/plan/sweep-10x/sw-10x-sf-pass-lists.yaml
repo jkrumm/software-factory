@@ -1,0 +1,26 @@
+title: "Passed tests are kept as one list a run, not a row each"
+kind: chore
+prio: 0
+seat: { tier: opus, effort: medium, why: "Seat: opus because it changes how the largest table is stored and read" }
+after:
+  - sw-sf-slot-renew
+needs:
+  - { row: sw-10x-sf-less-wal, days: 2 }
+facts:
+  why: |-
+    factory.test_results holds 13.9 million rows and 7.9 GB, more than half of the shared database, and 99.4 % of the rows are passes. Nothing reads a pass as a row of its own: the flake read asks whether a case passed in a run of the same commit, the failures read counts results per run. One run writes about 2,000 rows; four hours held 284,000 rows of 28,400 different cases.
+  what: |-
+    One new migration, apps/server/src/adapters/postgres/capacity-store.ts:550-590, apps/server/src/read/throughput.ts:415-460, apps/server/src/read/test-failures.ts:70-95, their tests.
+  change: |-
+    - A dictionary of cases (repo, file, suite, name, id) and one row a run with the number of results and the ids of the cases that passed at the first try. Fail, flaky, skip and every result with attempts over 1 stay full rows in test_results.
+    - The flake read takes its passes from the lists, the failures read its count from the run's row. Both also read the old rows until they have aged out after 14 days; nothing is copied or deleted by hand.
+    - Lists go with their step cost and with the 14 day prune, as rows do today. A case no list names any more leaves the dictionary in the same prune.
+  acceptance: |-
+    - throughput-tests.test.ts and test-failures tests give the same figures on a fixture stored the old way, the new way and mixed.
+    - 15 days after the deploy pg_total_relation_size of the three tables together is under 1 GB (7.9 GB on 25 December). The ship note gives the size after one day and the projection.
+  decided: |-
+    - Close it dropped if the table has fallen under 2 GB by then for another reason: the sweep's.
+    - The target of about 0.3 GB is arithmetic (4 bytes an id), no trial was run.
+    - Read at 2c817545f; two second readers, verdict confirmed. Re-check each line before acting.
+  not: |-
+    A shorter time of keeping: that deletes data and is the owner's.

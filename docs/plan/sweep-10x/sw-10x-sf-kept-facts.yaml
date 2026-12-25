@@ -1,0 +1,23 @@
+title: "Needs and pulse stop folding seven days of leads for a median"
+kind: chore
+prio: 30
+seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance change on figures that steer the queue" }
+facts:
+  why: |-
+    factsOf (read/kpis-seats.ts:102) runs correlated subqueries over about 2,320 Issues. The tier weights (read/tier-minutes.ts:20 and :32) ask it anew in every computed needs, pulse, roadmap, horizon, runway and plan graph answer, only for a median in whole minutes. pg_stat_statements: 148,233 calls in 10.1 days, about 14,700 a day and 2,000 s of Postgres a day; in the night of 25 December 228 ms and 309,000 buffer blocks a call.
+    The same answers split what shipped (read/ship-split.ts:104) through digestIssues, which reads title, kind, edges and all open Issues, though the split uses id, repo, outcome and close time: about 780 s a day, twice a needs answer and four times a pulse.
+  what: |-
+    apps/server/src/read/tier-minutes.ts, apps/server/src/read/ship-split.ts, their tests.
+  change: |-
+    - tier-minutes.ts: keep the result of factsOf for the 7 day window for 10 minutes, per database handle (a WeakMap keyed by the sql object, never a bare module global) and shared by both functions; two asks at once share one run, a failed run is not kept. leadTier and the projects are applied after, as today. A `now` more than 10 minutes away from the kept one, either way, reads anew.
+    - ship-split.ts: a narrow statement of its own for the shipped Issues since `from`, with the same rule as digestIssues(from).filter(shipped), the filed event included.
+    - Only if the split still costs over 200 s a day after that: keep the classified list of the widest window until an Issue closes or a plan row changes.
+  acceptance: |-
+    - Tests: two calls inside 10 minutes run the statement once; two servers in one process do not share; a clock moved by an hour reads anew; the narrow read returns the same ids and days as digestIssues(from).filter(shipped) on a fixture with a reopened, a dropped and a healed Issue.
+    - pg_stat_statements read twice, a day apart, before and after (scripts/pg-top-statements.ts in dotfiles): the statement with lead_move_up falls from about 14,700 to under 2,500 calls a day, the digestIssues statement from about 24,200 to under 8,000.
+  decided: |-
+    - Ten minutes: a median over seven days moves by nothing a reader sees: the sweep's.
+    - seats, kpis, seat mix, the tripwire and the open seat gate keep reading fresh.
+    - Read at 2c817545f; both figures computed again by a second reader, verdict confirmed. Re-check each line before acting.
+  not: |-
+    factsOf itself. A shared chain read: row sw-sf-chain-once. What an Issue cost: row sw-sf-lead-cost.

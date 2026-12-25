@@ -1,0 +1,23 @@
+title: "The live lead list and the flow trend read what is open, not all history"
+kind: chore
+prio: 10
+seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance change on figures that steer the queue" }
+facts:
+  why: |-
+    GET /v1/sessions with live answers about 13 leads and derives 200: loadAttempts (read/sessions.ts:115-131) filters only gone_at IS NULL, which 12,298 of 12,366 attempts are. One call reads 1,438 hook events and 9,196 usage records where 71 and 509 are needed. 49,616 calls and 14,078 s of answers in the 7 days to 24 December.
+    GET /v1/flow/trend windows over all 85,500 applied events (read/flow-trend.ts:160-169) and then drops the old ones: 138 ms a call, about 8,500 calls and 1,200 s of Postgres a day, growing with every event ever stored. Issues closed before the window add no row: with them left out the counts were identical for 24 h, 7 d and 30 d, and 4,925, 22,950 and 60,723 events were read.
+  what: |-
+    apps/server/src/read/sessions.ts, apps/server/src/read/flow-trend.ts, their tests.
+  change: |-
+    - loadAttempts with liveOnly: bound in SQL, before the LIMIT, to attempts whose Issue is not closed or whose first_try_at is under a day old, and leave out those whose hook events hold a session_ended with no later session_started that is not a compact. Both bounds are needed: 36 old attempts of closed Issues never got a session_ended and would come back as live without the first.
+    - flow-trend.ts, first query: join only Issues that are not closed or whose closed_at is after the origin. Look at the plan; if it still scans every event, read per Issue with a LATERAL.
+  acceptance: |-
+    - Test for the live list: a running lead, an ended one, a running one of an Issue just closed, an old one of a closed Issue without an end, and a new one without any hook event. Only the running ones and the new one are listed.
+    - Test for the trend: the same series as today's query with an Issue closed before the window, one inside it and one reopened.
+    - Mean time of both statements before and after from pg_stat_statements; p50 of GET /v1/sessions a day before (93 ms) and after.
+  decided: |-
+    - The factor is 14 on the rows of the live list and about 4 on the trend, both computed, neither timed. If the live query gets slower than today, keep the first bound alone.
+    - gone_at keeps meaning a lost lead. The other callers of loadAttempts, paging and the card stay as they are.
+    - Read at 2c817545f by a finder and a second reader, verdict plausible until timed. Re-check each line before acting.
+  not: |-
+    How often the glance bar asks: row sw-host-glance-curl.
