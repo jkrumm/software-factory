@@ -2,6 +2,7 @@ import { ProductsLiveModel, type RepoLive } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { plain } from './words.ts'
+import { REDACTED_TITLE } from './work.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 
@@ -11,6 +12,7 @@ const Row = z.object({
   commit: z.string().nullable(),
   issue_id: z.string().nullable(),
   title: z.string().nullable(),
+  issue_repo: z.string().nullable(),
   since: z.date().nullable(),
   behind: z.number().int().nullable(),
   bumps: z.number().int().nullable(),
@@ -42,7 +44,8 @@ export async function readProductsLive(sql: SQL, productsFile: unknown): Promise
   const rows: unknown[] = await sql`
     SELECT l.repo, l.ref, l.commit, l.issue_id, l.since, l.behind, l.bumps, l.checked_at, l.problem,
       (SELECT e.payload->>'title' FROM factory.issue_events e
-        WHERE e.issue_id = l.issue_id AND e.kind = 'filed' LIMIT 1) AS title
+        WHERE e.issue_id = l.issue_id AND e.kind = 'filed' LIMIT 1) AS title,
+      (SELECT i.repo FROM factory.issues i WHERE i.id = l.issue_id) AS issue_repo
     FROM factory.product_live l`
   const stored = new Map(
     rows.map((raw) => {
@@ -52,7 +55,14 @@ export async function readProductsLive(sql: SQL, productsFile: unknown): Promise
         known: row.behind !== null,
         ref: row.ref,
         commit: row.commit,
-        change: row.issue_id === null ? null : { issue: row.issue_id, title: plain(row.title ?? '', 120) },
+        // an Issue of a work repo can ship into an open one: its words stay private
+        change:
+          row.issue_id === null
+            ? null
+            : {
+                issue: row.issue_id,
+                title: products.isWork(row.issue_repo ?? '') ? REDACTED_TITLE : plain(row.title ?? '', 120),
+              },
         since: row.since?.toISOString() ?? null,
         behind: row.behind,
         bumps: row.bumps,

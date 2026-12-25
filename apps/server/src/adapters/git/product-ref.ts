@@ -8,6 +8,9 @@ const FETCH_TIMEOUT_MS = 30_000
 
 const nameOf = (ref: PublicRef): string => ('branch' in ref ? `branch ${ref.branch}` : `tag ${ref.tag}`)
 
+/** Origin's tags as the last fetch found them, beside the checkout's own: a local or deleted tag is not a release. */
+const PUBLIC_TAGS = 'refs/factory/public-tags/'
+
 /**
  * The users' ref of a repo, read from its main checkout after a fetch of origin (tags with it): a branch as the remote has
  * it, or the newest tag matching the glob by version. A fetch that fails is an error, never an answer from stale refs.
@@ -35,7 +38,8 @@ export function gitPublicRefs(
         return done.stdout.trim()
       }
       try {
-        await git(['fetch', '-q', '--prune', '--tags', 'origin'], FETCH_TIMEOUT_MS)
+        const tags = 'branch' in asked ? [] : [`+refs/tags/*:${PUBLIC_TAGS}*`]
+        await git(['fetch', '-q', '--prune', '--no-tags', 'origin', ...tags], FETCH_TIMEOUT_MS)
         const ref =
           'branch' in asked
             ? `refs/remotes/origin/${asked.branch}`
@@ -46,13 +50,13 @@ export function gitPublicRefs(
                 '--sort=-version:refname',
                 '--count=1',
                 '--format=%(refname)',
-                `refs/tags/${asked.tag}`,
+                `${PUBLIC_TAGS}${asked.tag}`,
               ])
         if (ref === '') return err(portError('unreadable', `no ${nameOf(asked)} in the repo`))
         const commit = await git(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`])
         const reachable = new Set((await git(['rev-list', commit])).split('\n'))
         return ok({
-          ref: ref.replace(/^refs\/(remotes|tags)\//, ''),
+          ref: ref.replace(PUBLIC_TAGS, '').replace(/^refs\/remotes\//, ''),
           commit,
           holds: new Set(shas.filter((sha) => reachable.has(sha))),
         })

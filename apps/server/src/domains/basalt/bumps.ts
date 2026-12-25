@@ -31,6 +31,10 @@ export const releasePath = (library: Library): string | null => {
   return library === 'basalt-config' ? 'packages/basalt-config' : null
 }
 
+/** The signal source a `filed` event says filed the Issue; null where it names none. */
+export const filedSource = (payload: unknown): string | null =>
+  (payload as { filer?: { source?: string } } | undefined)?.filer?.source ?? null
+
 /** The bump a library's own release asked for: its title and the signal source of the project that publishes it. */
 export function releaseBumpOf(title: string, source: string | null): { pkg: Library; version: string } | null {
   const bump = bumpOf(title)

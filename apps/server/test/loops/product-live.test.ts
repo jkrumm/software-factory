@@ -103,6 +103,22 @@ describe('the product-live pass', () => {
     expect(rows).toMatchObject([{ ref: 'v1.10.0', issue_id: 'issue_1', behind: 3 }])
   })
 
+  test("a tag the checkout made itself is not one of origin's; a moved tag is followed", async () => {
+    await fourShips('app')
+    await git(clone, 'tag', 'v9.0.0', shas[3] ?? '')
+    await git(join(dir, 'origin'), 'tag', '-f', 'v1.10.0', shas[1] ?? '')
+    const { rows } = await pass([project('app', { tag: 'v*' })])
+    await git(join(dir, 'origin'), 'tag', '-f', 'v1.10.0', shas[0] ?? '')
+    expect(rows).toMatchObject([{ ref: 'v1.10.0', issue_id: 'issue_2', behind: 2 }])
+  })
+
+  test("a library's own release bump with no finding counts as a bump", async () => {
+    await shipped(db.sql, 'issue_1', 'app', at(1), { sha: shas[0] ?? '' })
+    await shipped(db.sql, 'issue_2', 'app', at(2), { sha: shas[1] ?? '', release: true })
+    const { rows } = await pass([project('app', { branch: 'public' })])
+    expect(rows).toMatchObject([{ behind: 0, bumps: 1 }])
+  })
+
   test('bumps are counted apart, a ship that deploys nothing is not counted', async () => {
     await shipped(db.sql, 'issue_1', 'app', at(1), { sha: shas[0] ?? '' })
     await shipped(db.sql, 'issue_2', 'app', at(2), { sha: shas[1] ?? '', bump: true })
