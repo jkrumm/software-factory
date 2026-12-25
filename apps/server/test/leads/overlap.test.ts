@@ -9,7 +9,7 @@ import type { LeadDeps } from '../../src/app/leads.ts'
 import { runOutbox } from '../../src/app/outbox.ts'
 import { type Effect, type EffectOf, startLead as startEffect } from '../../src/domains/work/effects.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
-import { ok } from '../../src/kernel/result.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
 import { startWorld, type World } from './world.ts'
 
 /** Up to four passes of the lead tick run at once: each test stops one inside a port call and lets another run past it. */
@@ -181,6 +181,43 @@ describe('quiescing beside a note', () => {
     expect(w.terminals.dormant).toEqual([])
     expect(w.claims.released).toEqual([])
     expect((await attemptOf(issue))?.dormant_at).toBeNull()
+  })
+
+  test('a wake that answered a timeout although the session came up is not ended: the retry settles it', async () => {
+    const issue = await running()
+    const effect = await note(issue)
+    await ask(issue)
+    await w.db.sql`UPDATE factory.lead_attempts SET dormant_at = ${w.clock.now()} WHERE issue_id = ${issue}`
+    w.terminals.lose(LEAD)
+    w.clock.advance(1_000)
+    const revive = w.terminals.revive.bind(w.terminals)
+    w.terminals.revive = async (input) => {
+      await revive(input)
+      return err(portError('timeout', 'hc terminal.run: timed out without a reply'))
+    }
+    try {
+      expect((await noteLead(w.deps, effect)).ok).toBe(false)
+    } finally {
+      delete (w.terminals as Partial<typeof w.terminals>).revive
+    }
+    w.clock.advance(1_000)
+    await hook('session_started')
+    await hook('turn_started')
+    await quiesceLeads(quieting())
+    expect(w.terminals.dormant).toEqual([])
+    expect(w.claims.released).toEqual([])
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect((await deliveryOf(effect.key))?.typed_at).not.toBeNull()
+    expect((await attemptOf(issue))?.dormant_at).toBeNull()
+    expect(w.terminals.terminals.get(LEAD)?.some((terminal) => terminal.live)).toBe(true)
+  })
+
+  test('a dormant lead whose session never ended, with no note on its way, is ended', async () => {
+    const issue = await running()
+    await ask(issue)
+    await w.db.sql`UPDATE factory.lead_attempts SET dormant_at = ${w.clock.now()} WHERE issue_id = ${issue}`
+    await quiesceLeads(quieting())
+    expect(w.terminals.dormant).toEqual([LEAD])
   })
 
   test('a lead moved to another account in a Decision wait keeps the place its note took', async () => {

@@ -3,6 +3,8 @@ kind: bug
 prio: 35
 paths:
   - apps/server/src/app/leads-quiesce.ts
+issue: 11085
+outcome: done
 facts:
   why: |-
     dd2a7fe8a (row sw-sf-lost-note) protects a waking lead only while noteLead runs. When the call that starts the terminal answers a timeout although the session came up, dormant_at stays set and the guard is freed. The next pass reads "dormant, yet its session never ended", releases the claim and ends the session that is just reading the note. A second reader confirmed it by walking the code. Re-check each line before acting.

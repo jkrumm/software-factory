@@ -90,7 +90,11 @@ export async function quiesceLeads(deps: LeadDeps): Promise<number> {
   for (const candidate of looked.value.unfinished) {
     const { row, name } = candidate
     await deps.guard.tryHold(name, async () => {
-      const same = await deps.uow.run(async (stores) => ok(await unchanged(stores, candidate)))
+      const same = await deps.uow.run(async (stores) => {
+        if (!(await unchanged(stores, candidate))) return ok(false)
+        // A wake that answered an error may still have started the session: its note's retry settles it.
+        return ok(!row.dormantAt || !(await stores.leads.sentUntyped(row.issueId, row.attempt, row.dormantAt)))
+      })
       if (!same.ok || !same.value) return
       // The claim a Decision wait took goes back first: a release that failed at the mark is tried again here.
       const released = await deps.claims.release({ issue: row.issueId, attempt: row.attempt })
