@@ -241,6 +241,8 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
 
   /** One 200 JSON answer in the shape asked for; anything else throws a GithubHttpError. */
   async function read<T>(url: string, schema: z.ZodType<T>): Promise<T> {
+    // after a rate-limit answer the pass asks nothing more: every later read fails the same way, unsent
+    if (limited) throw new GithubHttpError(403, true)
     const done = await githubGet(doFetch, deps.token, url, schema, HTTP_TIMEOUT_MS)
     if (done.ok) return done.value
     throw new GithubHttpError(done.failure === 'timeout' ? 'error' : done.failure, done.limited)

@@ -1306,6 +1306,8 @@ describe('the GitHub red checks source', () => {
       await gh.poller.pass()
       await gh.poller.pass()
       const stopped = "github intake: o/r check-runs 403, GitHub's rate limit: the pass stops"
+      // nothing of the repo is read after it, in either pass
+      expect(gh.calls.filter((c) => c.url.includes('/statuses'))).toEqual([])
       expect(gh.logged).toEqual([stopped, stopped])
       expect(gh.calls.filter((c) => c.url.includes('/check-runs'))).toHaveLength(2)
       expect(gh.calls.some((c) => c.url.includes('/actions/runs'))).toBe(false)
