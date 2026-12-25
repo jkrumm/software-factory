@@ -2,7 +2,6 @@ import type { SQL } from 'bun'
 import type { ClosedIssue, OpenIssue } from '../domains/intake/model.ts'
 import type { BumpHistory, OpenIssues } from '../domains/intake/ports.ts'
 import type { IssueId } from '../kernel/ids.ts'
-import { OWN_ASK } from '../kernel/bump-title.ts'
 import { err, ok, portError } from '../kernel/result.ts'
 
 /**
@@ -84,9 +83,6 @@ export function postgresBumpHistory(sql: SQL): BumpHistory {
             SELECT 1 FROM factory.planning_edges w
             JOIN factory.issues i ON i.id = w.issue_id AND i.state <> 'closed'
             WHERE w.after_issue IN ${sql([...ids])} AND w.satisfied_at IS NULL AND w.kind IN ('after', 'needs')
-          ) OR EXISTS (
-            SELECT 1 FROM factory.intake_signals n
-            WHERE n.issue_id IN ${sql([...ids])} AND n.text ~* ${OWN_ASK.source}
           ) AS pressing`
         return ok(row?.pressing === true)
       } catch (error) {
