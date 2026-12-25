@@ -64,6 +64,7 @@ import type { Place } from '../domains/checkpoints/place.ts'
 import { idOf, issueNumber } from '../kernel/ids.ts'
 import type { PortError } from '../kernel/result.ts'
 import type { SessionFacts } from '../read/artifact-writers.ts'
+import { agentRepoOf } from '../kernel/events.ts'
 import { callerOf, collabActorOf, delegateActorOf, ownerActorOf, teamActorOf, threadOf } from './auth.ts'
 import { callerFilerOf } from './filer.ts'
 import { type ErrorStatus, errorResponses } from './errors.ts'
@@ -1089,7 +1090,7 @@ export const checkpointRoutes = (
         detail: {
           operationId: 'errand.turn-back',
           summary:
-            'the owner or the orchestrator turns an Errand back, not done: the note says what to do instead, and the lead hears it as its next turn',
+            'turns an Errand back, not done (the owner, the orchestrator, a member or the agent of a chat): the note says what to do instead, and the lead hears it as its next turn',
         },
       },
     )
@@ -1228,13 +1229,16 @@ export const checkpointRoutes = (
         const lead = callerOf(request) === 'agent'
         const leadIssue = lead && body.issue ? issueRef(body.issue) : undefined
         if (lead && body.issue && !leadIssue) return unknownId('Issue', body.issue)
-        // the agent of a chat says which product it asks about, which is also what its gate checked
-        if (threadOf(request) !== null && !body.repo && !body.plan)
+        // the agent of a chat asks as an agent of a repo and says which product it asks about: its gate checked both
+        const thread = threadOf(request)
+        if (thread !== null && ((!body.repo && !body.plan) || !agentRepoOf(body.source ?? '')))
           return failed({
             kind: 'invalid',
-            detail: 'name the product the ask belongs to: --repo <project> or --plan <project>/<plan>',
+            detail: 'name who asks and the product: --source agent:<repo> with --repo <project> or --plan <project>/<plan>',
           })
-        const result = await uses.requestErrand({ raw: body, ...(leadIssue ? { issue: leadIssue } : {}) })
+        // a chat's key replaces only its own older request, never one somebody else filed under the same words
+        const raw = thread !== null && body.key ? { ...body, key: `thread:${thread}:${body.key}` } : body
+        const result = await uses.requestErrand({ raw, ...(leadIssue ? { issue: leadIssue } : {}) })
         if (!result.ok) return failed(result.error)
         return Response.json(
           ErrandRequestReply.parse({

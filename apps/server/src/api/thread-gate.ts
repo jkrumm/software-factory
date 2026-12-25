@@ -1,6 +1,7 @@
 import { ErrorBody } from '@software-factory/contract'
 import type { Admitted, Threads, WriteRefs } from '../app/threads.ts'
 import { type ArtifactId, type CollectionId } from '../domains/checkpoints/artifact.ts'
+import { agentRepoOf } from '../kernel/events.ts'
 import { idOf, type IssueId } from '../kernel/ids.ts'
 import { callerFilerOf } from './filer.ts'
 import { issueRef } from './issue-ref.ts'
@@ -23,10 +24,9 @@ const collections = (...values: unknown[]): CollectionId[] =>
 const onIssue = (id: unknown): WriteRefs => ({ issues: issues(id) })
 const onErrand = (id: unknown): WriteRefs => ({ errands: words(id).flatMap((text) => idOf('errand', text) ?? []) })
 const onSession = (id: unknown): WriteRefs => ({ sessions: words(id) })
-/** The repo a signal's `agent:<repo>` source names beside its own: both are written on. */
-const signalRepos = (body: Fields): WriteRefs => ({
-  repos: words(body.repo, typeof body.from === 'string' ? /^agent:(.+)$/.exec(body.from)?.[1] : undefined),
-})
+/** The repo a filing names beside `repo`, by its `agent:<repo>` source: both are written on. */
+const reposWith = (body: Fields, source: unknown): string[] =>
+  words(body.repo, typeof source === 'string' ? agentRepoOf(source) : undefined)
 const onReport = (id: unknown): WriteRefs => ({ reports: artifacts(id) })
 const onEdges = (id: unknown, body: Fields): WriteRefs => ({
   issues: issues(id, body.after, body.needs, body.follows, body.supersedes, body.relax),
@@ -50,9 +50,9 @@ const WRITES: Readonly<Record<string, (id: unknown, body: Fields) => WriteRefs>>
   'POST /issues/:id/supersede': (id, body) => ({ issues: issues(id, body.by), movedFrom: issues(id) }),
   'POST /planning/after': (_, body) => ({ issues: issues(body.issue, body.after) }),
   'POST /planning/unafter': (_, body) => ({ issues: issues(body.issue, body.after) }),
-  'POST /signals': (_, body) => signalRepos(body),
+  'POST /signals': (_, body) => ({ repos: reposWith(body, body.from) }),
   'POST /v1/sessions/:session/note': onSession,
-  'POST /v1/errands/requests': (_, body) => ({ repos: words(body.repo), plans: words(body.plan) }),
+  'POST /v1/errands/requests': (_, body) => ({ repos: reposWith(body, body.source), plans: words(body.plan) }),
   'POST /v1/errands/:id/check': onErrand,
   'POST /v1/errands/:id/done': onErrand,
   'POST /v1/errands/:id/turn-back': onErrand,

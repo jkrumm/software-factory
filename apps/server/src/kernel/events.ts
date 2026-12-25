@@ -26,6 +26,9 @@ export type ThreadActor = `thread:${number}`
 export const threadActor = (thread: number): ThreadActor => `thread:${thread}`
 export const isThreadActor = (actor: string): actor is ThreadActor => /^thread:[0-9]+$/.test(actor)
 
+/** The repo of an `agent:<repo>` source, or undefined for any other. */
+export const agentRepoOf = (source: string): string | undefined => /^agent:(.+)$/.exec(source)?.[1]
+
 /** The start the server gives the reason of a pause a chat's agent set on the owner's message: `message <n>: `. */
 export const ORDERED_PAUSE = /^message ([1-9][0-9]*): /
 /** Every such start a reason carries, to take from words only the agent wrote. */

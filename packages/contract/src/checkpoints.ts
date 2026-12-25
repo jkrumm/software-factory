@@ -949,7 +949,7 @@ export const MatterLaterReply = z
   })
   .meta({ id: 'MatterLaterReply' })
 
-/** The owner's or the orchestrator's "turned back": the Errand is not done, and the lead hears the note. */
+/** "Turned back", by the owner, the orchestrator, a member or a chat's agent: the Errand is not done, and the lead hears the note. */
 export const ErrandTurnBackBody = z
   .object({
     note: z.string().trim().min(1).max(2000),

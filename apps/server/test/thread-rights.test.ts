@@ -410,6 +410,19 @@ describe('his hands', () => {
     expect(shown.status).toBe(200)
   })
 
+  test('it asks as an agent of a repo, a work repo refused by any of its names, and its key replaces only its own', async () => {
+    expect((await asked({ source: 'ask-human' })).status).toBe(422)
+    expect((await asked({ source: 'agent:day-job' })).status).toBe(403)
+    const theirs = await post(
+      '/v1/errands/requests',
+      { source: 'ask-human', repo: 'poker', need: 'hands', text: 'Theirs', key: 'box' },
+      { owner: true },
+    )
+    const { errand } = (await theirs.json()) as { errand: { id: string } }
+    expect((await asked({ key: 'box', text: 'Mine' })).status).toBe(200)
+    expect((await errandRow(errand.id))?.closed_kind).toBeNull()
+  })
+
   test('done needs who confirmed it and is closed by the chat; an approval is refused', async () => {
     const made = await asked({ check: undefined })
     expect((await post(`/v1/errands/${made.id}/done`, {})).status).toBe(422)
