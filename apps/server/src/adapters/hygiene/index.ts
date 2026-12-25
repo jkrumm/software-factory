@@ -12,6 +12,7 @@ import {
   type SweepOptions,
   type SweepReport,
 } from '../../domains/hygiene/hygiene-model.ts'
+import { childEnv } from '../process.ts'
 import { exportTree, type RepoLocator, withCheckout } from './checkout.ts'
 import { runFixes } from './fixes/index.ts'
 import { claiming, judgedDocs, livingDocs, trackedMarkdown, trackedPublished } from './docs.ts'
@@ -19,6 +20,7 @@ import { defaultTools, gitTry, type Tools } from './git.ts'
 import { candidates } from './history.ts'
 import { advisoriesProbe } from './probes/advisories.ts'
 import { aboutProbe } from './probes/about.ts'
+import { githubArchived } from './probes/about-lookup.ts'
 import { agentsmdProbe } from './probes/agentsmd.ts'
 import { browserProbe } from './probes/browser.ts'
 import { checkProbe } from './probes/check.ts'
@@ -29,6 +31,7 @@ import { deadcodeProbe } from './probes/deadcode.ts'
 import { declaredProbe } from './probes/declared.ts'
 import { type Released, depsProbe, installPackages, registryLookup, registryReleased } from './probes/deps.ts'
 import { type Outcome, failed, skipped } from './probes/finding.ts'
+import { githubRepoOf } from './probes/github-repo.ts'
 import { linksProbe } from './probes/links.ts'
 import { needProbe } from './probes/need.ts'
 import { projectProbe } from './probes/project.ts'
@@ -88,6 +91,15 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
   const released = options.released ?? registryReleased
   const clock = options.now ?? (() => new Date())
 
+  /** Nothing can be pushed to an archived repo, so a finding on it has no end: one question before the probes, for all of them. */
+  async function archivedOnGithub(path: string, work: boolean): Promise<boolean> {
+    const repo = githubRepoOf((await gitTry(tools, path, ['remote', 'get-url', 'origin']))?.trim() ?? '')
+    if (!repo) return false
+    // A work repo is asked with the work account: the owner's gets no answer for it.
+    const env = work && workGhConfigDir ? childEnv({ GH_CONFIG_DIR: workGhConfigDir }) : undefined
+    return githubArchived({ tools, path, slug: `${repo.owner}/${repo.repo}`, ...(env ? { env } : {}) })
+  }
+
   async function sweep(checkout: Checkout, options: SweepOptions = {}): Promise<SweepReport> {
     const { path } = checkout
     const now = new Date()
@@ -101,6 +113,17 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       planned === 'steady' && !isIdle({ lastCommitAt, idleAfterDays: options.idleAfterDays, now }) ? 'full' : planned
     const only = options.only
     const wanted = (probe: Probe): boolean => !only || only.includes(probe)
+    // An opt-in probe runs only where the project names it (`hygiene.only`), never in a sweep of the whole catalogue.
+    const planRuns = (probe: Probe): boolean =>
+      runsIn(probe, scope) && wanted(probe) && (probe !== 'dependabot' || only?.includes(probe) === true)
+    if (await archivedOnGithub(path, options.work === true)) {
+      const runs = PROBES.filter(planRuns).flatMap((probe) =>
+        (probe === 'probe' ? (options.probes ?? []).map((entry) => `probe:${entry.name}`) : [probe]).map(
+          (covers): ProbeRun => ({ probe, outcome: 'skipped', detail: 'archived on GitHub', covers }),
+        ),
+      )
+      return { ref: checkout.ref, scope, ...(lastCommitAt ? { lastCommitAt } : {}), runs, findings: [], stale: [], slop: [] }
+    }
     const markdown = trackedMarkdown(tools, path)
     markdown.catch(() => {})
     const docs = markdown.then(livingDocs)
@@ -125,10 +148,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       dependabot: () => dependabotProbe(tools, path, { ghConfigDir: options.work ? workGhConfigDir : null }),
     }
     const optOut = new Map((options.skip ?? []).map((entry) => [entry.probe, entry.reason]))
-    // An opt-in probe runs only where the project names it (`hygiene.only`), never in a sweep of the whole catalogue.
-    const names = (Object.keys(quick) as (keyof typeof quick)[]).filter(
-      (probe) => runsIn(probe, scope) && wanted(probe) && (probe !== 'dependabot' || only?.includes(probe) === true),
-    )
+    const names = (Object.keys(quick) as (keyof typeof quick)[]).filter(planRuns)
     // The documents the agent judges are read in the weekly pass only: the daily one files no judgment.
     const pages = options.pages ?? []
     const history =

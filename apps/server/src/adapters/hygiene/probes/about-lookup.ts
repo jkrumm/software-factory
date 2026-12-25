@@ -46,6 +46,28 @@ export const githubAbout: AboutLookup = async ({ tools, path, slug }) => {
   }
 }
 
+/**
+ * Whether GitHub says the repo is archived, asked with the About lookup's time limit and error handling: true only on that
+ * answer, so a repo `gh` could not be asked about is swept as any other.
+ */
+export async function githubArchived(query: {
+  tools: Tools
+  path: string
+  slug: string
+  env?: Record<string, string>
+}): Promise<boolean> {
+  const { tools, path, slug, env } = query
+  const viaGh = await exec([tools.gh, 'repo', 'view', slug, '--json', 'isArchived'], LOOKUP_TIMEOUT_MS, path, env).catch(
+    () => undefined,
+  )
+  if (viaGh?.exitCode !== 0) return false
+  try {
+    return (JSON.parse(viaGh.stdout) as { isArchived?: unknown } | null)?.isArchived === true
+  } catch {
+    return false
+  }
+}
+
 /** The parsed `project.yaml` of a checkout; undefined when it has none or it is no YAML. */
 export function projectDocument(path: string): unknown {
   const file = join(path, 'project.yaml')

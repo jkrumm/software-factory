@@ -104,7 +104,7 @@ function fakeBun(table: string, installExit = 0, audit = '{}'): string {
   return script
 }
 
-const checker = (options: { make?: string; bun?: string; released?: Released; slot?: string[] } = {}) =>
+const checker = (options: { make?: string; bun?: string; released?: Released; slot?: string[]; gh?: string } = {}) =>
   createHygieneChecker({
     // the probe runs the gate in a test slot: `env` stands for the host's `factory slot run` and runs what follows
     slot: ['env'],
@@ -418,6 +418,45 @@ describe('check probe', () => {
     )
     // each run names the keys it speaks for: its own probe
     expect(report.runs.map((r) => r.covers)).toEqual(report.runs.map((r) => r.probe))
+  })
+})
+
+describe('a repo archived on GitHub', () => {
+  /** A `gh` that answers the archived question with `answer`, and nothing else. */
+  function fakeGh(answer: string | null): string {
+    const script = join(fake, `gh-${++counter}`)
+    const reply = answer === null ? 'exit 1' : `echo '${answer}'; exit 0`
+    writeFileSync(script, `#!/bin/sh\ncase "$*" in *"o/r --json isArchived") ${reply} ;; esac\nexit 1\n`)
+    chmodSync(script, 0o755)
+    return script
+  }
+
+  async function sweptWith(answer: string | null): Promise<SweepReport> {
+    const { work } = makeRepo({ 'a.txt': 'x', 'docs/guide.md': '[x](missing.md)\n' })
+    git(work, ['remote', 'set-url', 'origin', 'https://github.com/o/r.git'])
+    const ref = git(work, ['rev-parse', 'HEAD']).trim()
+    return checker({ gh: fakeGh(answer) }).sweep(
+      { path: work, ref },
+      { probes: [{ name: 'demo', target: 'demo-check' }] },
+    )
+  }
+
+  const outcomes = (report: SweepReport) => report.runs.map((r) => [r.covers, r.outcome])
+
+  test('every probe that would run is skipped, with no finding and no document to judge', async () => {
+    const archived = await sweptWith('{"isArchived":true}')
+    const open = await sweptWith('{"isArchived":false}')
+    expect(archived.runs.map((r) => r.covers)).toEqual(open.runs.map((r) => r.covers))
+    expect(archived.runs.every((r) => r.outcome === 'skipped' && r.detail === 'archived on GitHub')).toBe(true)
+    expect([archived.findings, archived.stale, archived.slop]).toEqual([[], [], []])
+    expect(findings(open, 'links')).toHaveLength(1)
+  })
+
+  test('not archived and no answer run the same', async () => {
+    const open = await sweptWith('{"isArchived":false}')
+    const unanswered = await sweptWith(null)
+    expect(outcomes(unanswered)).toEqual(outcomes(open))
+    expect(run(unanswered, 'links')?.outcome).toBe('found')
   })
 })
 
