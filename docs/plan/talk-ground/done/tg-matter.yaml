@@ -1,6 +1,8 @@
 title: "One matter is one Errand, whoever raises it"
 seat: { role: lead, moveUp: true }
 prio: 20
+issue: 11348
+outcome: done
 facts:
   why: |-
     One flat battery made five Errands in four days, raised by three Issues and one agent; 9 of 59 Errands in 14 days repeated a matter he had already been asked about.

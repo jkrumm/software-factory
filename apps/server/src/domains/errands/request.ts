@@ -43,6 +43,8 @@ export interface RequestInput {
   host: Host
   source: string
   key: string | null
+  /** what it is about, in plain words (`--about`), as given; null when it gave none */
+  about: string | null
   /** what the asker says it needs from the owner; null when it did not say */
   need: StatedNeed | null
   /** `null`: never; otherwise the instant it expires */
@@ -109,6 +111,7 @@ export function readRequest(raw: unknown, now: Date): Result<RequestInput, Missi
     host: (where as Host | null) ?? hostOf(`${text}\n${command ?? ''}`),
     source,
     key,
+    about: asText(body.about),
     need: need as StatedNeed | null,
     // no check and no expiry given: the default; a check keeps it until the check says otherwise
     expiresAt:

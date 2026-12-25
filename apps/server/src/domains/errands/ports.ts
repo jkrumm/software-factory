@@ -64,6 +64,8 @@ export interface ErrandRecord {
   approvalRelayedBy?: 'orchestrator' | 'away' | null
   /** what makes it the same need as another (`domains/errands/match.ts`); null for an Errand raised before it existed */
   matchKey: string | null
+  /** the words of its `--about` (`aboutKeyOf`); null when it was raised without */
+  about: string | null
 }
 
 /** An Issue that waits on an Errand another Issue (or a request) raised first: its command, check, need key or ask was the same. */

@@ -567,6 +567,13 @@ const askDuringReview = byLead((ctx: Ctx<'asked'>): Cell => {
 const askedWhileWaiting = (ctx: Ctx<'asked'>): Cell =>
   ctx.issue.wait?.reason === 'review' ? askDuringReview(ctx) : fromTimer(ask)(ctx)
 
+/** A wait takes an Errand from a timer; from an Errand only as the lead's move off the one it names (`errand raise --join`). */
+const errandWhileWaiting = (ctx: Ctx<'errand_raised'>): Cell => {
+  const { wait } = ctx.issue
+  const { from } = ctx.event.payload
+  return wait?.reason === 'errand' && wait.holds.id === from ? raiseErrand(ctx) : fromTimer(raiseErrand)(ctx)
+}
+
 /** An answer ends a Decision wait, or settles one of the Decisions a review wait holds: the wait ends with the last item. */
 const answerWhileWaiting = (ctx: Ctx<'answered'>): Cell => {
   const { wait } = ctx.issue
@@ -833,7 +840,7 @@ export const TABLE: Table = {
     answered: answerWhileWaiting,
     submitted: fromTimer(submit),
     verdict_given: verdictWhileWaiting,
-    errand_raised: orSteward<Ctx<'errand_raised'>>('raises an Errand for', raiseErrand)(fromTimer(raiseErrand)),
+    errand_raised: orSteward<Ctx<'errand_raised'>>('raises an Errand for', raiseErrand)(errandWhileWaiting),
     errand_done: errandEnded,
     errand_turned_back: (ctx) => endsCheckpoint(ctx, 'errand', ctx.event.payload.errand),
     paused: pauseWaiting,

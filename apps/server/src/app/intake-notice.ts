@@ -74,6 +74,7 @@ export function createNotices(d: { deps: IntakeDeps }) {
         need: 'hands',
         approvedAt: null,
         matchKey: null,
+        about: null,
       })
       if (!stored) throw new Error(`the notice ${errandKey} is stored already`)
     }
