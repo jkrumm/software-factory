@@ -1375,7 +1375,13 @@ describe('what a red Actions job says', () => {
 
   /** One red check run of the recorded job; the log answers with a redirect to its blob, as GitHub does. */
   async function redJob(
-    options: { log?: string; logStatus?: number; subjects?: SubjectState[]; levels?: boolean } = {},
+    options: {
+      log?: string
+      logStatus?: number
+      logHeaders?: Record<string, string>
+      subjects?: SubjectState[]
+      levels?: boolean
+    } = {},
   ) {
     const { world, answer, run } = checksWorld()
     world.runs = [{ ...run('e2e (1/3)', 'failure'), html_url: PAGE }]
@@ -1390,7 +1396,7 @@ describe('what a red Actions job says', () => {
         if (url === `${API}/repos/o/r/actions/runs/46253476699`) return Response.json({ workflow_id: 5 })
         if (url === `${JOB}/logs`) {
           return options.logStatus
-            ? new Response('boom', { status: options.logStatus })
+            ? new Response('boom', { status: options.logStatus, headers: options.logHeaders ?? {} })
             : new Response(null, { status: 302, headers: { location: BLOB } })
         }
         if (url === BLOB) return new Response(log)
@@ -1437,6 +1443,16 @@ describe('what a red Actions job says', () => {
     const red = await redJob({ logStatus: 503, levels: true })
     await red.gh.poller.pass()
     expect(red.gh.warned).toEqual(['github intake: o/r job 141316747053 log not read: github 503'])
+    expect(red.gh.logged).toEqual([])
+  })
+
+  test("a log refused for GitHub's rate limit is a warning, not an error", async () => {
+    const red = await redJob({ logStatus: 403, logHeaders: { 'x-ratelimit-remaining': '0' }, levels: true })
+    await red.gh.poller.pass()
+    expect(red.facts()).toMatchObject({ log: 'not read: github rate limit' })
+    expect(red.gh.warned).toEqual([
+      "github intake: o/r job 141316747053 log not read: github rate limit, GitHub's rate limit: the pass stops",
+    ])
     expect(red.gh.logged).toEqual([])
   })
 

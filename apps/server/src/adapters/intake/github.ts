@@ -10,7 +10,7 @@ import { conclusionVerdict, shardFamilyOf, statusVerdict } from '../../kernel/ch
 import { reportLine } from '../../kernel/telemetry.ts'
 import { githubGet, GithubHttpError, githubHeaders, rateLimited } from '../github/checks.ts'
 import { type CheckRunItem, commitChecks } from '../github/commit-checks.ts'
-import { type JobEvidence, jobRef, readJobEvidence, runRef } from './github-job.ts'
+import { type JobEvidence, JOB_RATE_LIMITED, jobRef, readJobEvidence, runRef } from './github-job.ts'
 import { GITHUB_API, parseRemote, plainName } from '../github/reader.ts'
 import { helperEnv, runHelper, type RunProcess } from './process.ts'
 
@@ -392,7 +392,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       const name = checkName(check.name)
       const key = `${check.sha}:${name}`
       let evidence = before?.get(key)
-      if (!evidence && !open.has(`${repo}:${name}`)) {
+      if (!evidence && !limited && !open.has(`${repo}:${name}`)) {
         evidence = await readJobEvidence({
           api,
           repo,
@@ -402,8 +402,10 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
           timeoutMs: HTTP_TIMEOUT_MS,
         })
         if (evidence.log.startsWith('not read:')) {
-          const say = / github 5\d\d$/.test(evidence.log) ? warn : log
-          say(`github intake: ${repo} job ${ref.job} log ${evidence.log}`)
+          const line = `github intake: ${repo} job ${ref.job} log ${evidence.log}`
+          if (evidence.log.endsWith(JOB_RATE_LIMITED)) failed(new GithubHttpError(403, true), line)
+          else if (/ github 5\d\d$/.test(evidence.log)) warn(line)
+          else log(line)
         }
       }
       if (!evidence) continue
@@ -792,6 +794,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     }
     for (const back of pending.value) {
       throwIfStopping()
+      if (limited) return
       const found = /^([^/#]+)\/([^/#]+)#(\d+)$/.exec(back.subject)
       const [, owner, name, number] = found ?? []
       if (!owner || !name || !number || !plainName(owner) || !plainName(name)) continue
