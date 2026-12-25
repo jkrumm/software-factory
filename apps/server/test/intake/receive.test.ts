@@ -1783,7 +1783,7 @@ describe("a person's or an agent's signal", () => {
     expect(await issues()).toHaveLength(1)
   })
 
-  test('an Issue closed in the last day is passed as settled; a settled answer drops the request and files nothing', async () => {
+  test('an Issue closed in the last day is passed as settled; a settled answer files the ask anew, its text naming that Issue', async () => {
     done(await intake.receive(owner('Login page crashes on submit')))
     await send('issue_1' as IssueId, 'closed', {
       kind: 'closed',
@@ -1794,19 +1794,23 @@ describe("a person's or an agent's signal", () => {
     triageAnswer = () => ok({ amend: null, settled: 'issue_1' as IssueId, reason: 'closed as a false alarm' })
     const out = done(await intake.receive(owner('Sessions expire too early')))
     expect(triageSettled).toMatchObject([{ id: 'issue_1', outcome: 'healed', reason: 'false alarm' }])
-    expect(out).toMatchObject({ outcome: 'dropped', detail: 'settled', issue: null })
-    expect(await issues()).toHaveLength(1)
-    const stored =
-      await db.sql`SELECT state, dismissed_reason, dismissed_by FROM factory.intake_signals WHERE id = ${out.signal}`
-    expect(stored[0]).toMatchObject({ state: 'dismissed', dismissed_by: 'triage' })
-    expect(String(stored[0]?.dismissed_reason)).toContain('already covered by issue_1')
+    expect(out).toMatchObject({ outcome: 'filed', detail: 'new', issue: 'issue_2' })
+    expect(await issues()).toHaveLength(2)
+    const [filed] = await db.sql`SELECT text FROM factory.intake_signals WHERE id = ${out.signal}`
+    expect(String(filed?.text)).toContain('Triage took this for issue_1, closed healed: false alarm. Look there first')
+
+    // the same words again are one Issue: the open one takes them
+    expect(done(await intake.receive(owner('Sessions expire too early')))).toMatchObject({
+      outcome: 'amended',
+      issue: 'issue_2',
+    })
+    expect(await issues()).toHaveLength(2)
 
     // two days on, the closed Issue is no longer shown
     clock.advance(48 * 3_600_000)
     triageCalls = 0
     done(await intake.receive(owner('Sessions expire much too early')))
     expect(triageCalls).toBe(0)
-    expect(triageSettled).toMatchObject([{ id: 'issue_1' }])
   })
 
   test('a cancelled Issue covers nothing: it is not shown as settled, and a settled verdict naming it files the signal', async () => {
@@ -1838,7 +1842,7 @@ describe("a person's or an agent's signal", () => {
 
     const same = done(await intake.receive(owner('Release basalt-ui v3.28.3 to rollhook')))
     expect(triageSettled).toMatchObject([{ id: 'issue_1' }])
-    expect(same).toMatchObject({ outcome: 'dropped' })
+    expect(same).toMatchObject({ outcome: 'filed', detail: 'new' })
   })
 
   test('an open bump of another version is neither amended nor shown to the workflow; a version-less ask still joins it', async () => {

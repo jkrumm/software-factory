@@ -152,8 +152,8 @@ triage outcome (`docs/language.md`).
 - **Amend or new.** A loop finding is matched by its key alone (`findingKeyOf`): an open Issue of that key takes it as a note; one closed
   within its repeat window (24 h, or `LoopFinding.repeatWindowMs`) counts a repeat; else it files anew. Other signals that clearly overlap an
   open Issue's title amend it. One that states its own `acceptance:` and matches an Issue whose lead has started
-  (`attempt` above 0) files its own Issue `after` that one instead (source `signal`). Otherwise `factory-triage` sees the open and day-recent Issues and answers amend, "already settled", or
-  neither. A `down` alert (checks, deploy, Kuma) is shown open Issues only: no closed Issue covers it, so it files anew, its `before` naming
+  (`attempt` above 0) files its own Issue `after` that one instead (source `signal`). Otherwise `factory-triage` sees the open and day-recent Issues and answers amend, "already settled" (the ask files anew, its text naming that Issue), or
+  neither. Triage never dismisses. A `down` alert (checks, deploy, Kuma) is shown open Issues only: no closed Issue covers it, so it files anew, its `before` naming
   the subject's earlier Issues, unless an open Issue takes it or the quiet after a close without a change holds it. `POST /signals` waits for it at most `triageWaitMs` (8 s). A retro lead's finding (`--subject`) is a loop finding of loop `retro`: it passes the finder gate before intake and is matched by its key;
   `Drill: <case> failed` joins only an open Issue of its case. An agent's signal that names a CI run (`/actions/runs/<id>` or `run <id>`) an open
   checks Issue carries in an alert's `url` is a note on that Issue, acceptance or not (`coveringRun`), and the workflow is not asked.
@@ -166,7 +166,7 @@ triage outcome (`docs/language.md`).
   (`workflowSubject`), and while it is open each further one adds a note (`botIn`).
 - **Quarantine**: an outside signal is held and reaches a lead only when the owner, his orchestrator or the Judge promotes it, fenced as
   data. A later one with a promoted signal's fingerprint notes the open Issue, else is held anew. Dismiss takes a reason of 1 to 500
-  characters (`dismissed_by`: `owner`, `orchestrator`, `triage` for an ask the workflow found covered, `screen`, `probe`, or `judge` on rows stored before the two were told apart, which the screen's line lists as unknown). A **probe** (`probe: true`) files nothing and never reaches triage.
+  characters (`dismissed_by`: `owner`, `orchestrator`, `triage` on rows stored before the workflow stopped dismissing (an ask it found covered), `screen`, `probe`, or `judge` on rows stored before the two were told apart, which the screen's line lists as unknown). A **probe** (`probe: true`) files nothing and never reaches triage.
 - **Screen** (`domains/intake/screen.ts`): the Judge's verdict on a quarantined signal can only promote, dismiss, or join the one open Issue it
   was shown. The first look decides; a `leave` becomes an Issue with the screen's recommendation as the lead's steer. A dismissal of a
   monitor still down with no route keeps the signal and tells the owner (**No route**, above).
