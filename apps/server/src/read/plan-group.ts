@@ -9,6 +9,7 @@ import { type FolderRow, isReadRow } from '@software-factory/contract/plan-folde
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { type GroupPlanState, groupStateOf } from '../kernel/plan-state.ts'
+import { projectOf } from '../kernel/project-of.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { planRowsFiled, type RowSources } from './plan-rows.ts'
 
@@ -30,13 +31,14 @@ export interface PlanCounts {
 
 const IssueRow = z.object({
   id: z.string(),
+  repo: z.string(),
   open: z.boolean(),
   outcome: z.string().nullable(),
   at: z.date().nullable(),
 })
 
 /**
- * The counts of each plan given that holds a row or an Issue: its build rows by their Issue's state where they have one,
+ * The counts of each plan given that holds a row or an Issue (a work repo's left out): its build rows by their Issue's state where they have one,
  * else by where the file lies (a row closed without shipping is left out); a plan with no row file counts its Issues.
  */
 export async function readGroupCounts(
@@ -45,6 +47,7 @@ export async function readGroupCounts(
     plans: readonly string[]
     issues: readonly { id: string; plan: string }[]
     shared: RowSources
+    projects: readonly { name: string; repo: string; work: boolean }[]
   },
 ): Promise<Map<string, PlanCounts>> {
   const rows = planRowsFiled(input.shared, input.plans).map(({ plan, open, issue, head }) => ({
@@ -62,13 +65,17 @@ export async function readGroupCounts(
     ids.length === 0
       ? []
       : await sql`
-          SELECT i.id, i.state <> 'closed' AS open, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome,
+          SELECT i.id, i.repo, i.state <> 'closed' AS open, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome,
             (SELECT max(e.at) FROM factory.issue_events e
               WHERE e.issue_id = i.id AND e.result = 'applied' AND e.to_state = 'closed') AS at
           FROM factory.issues i WHERE i.id IN ${sql(ids)}`
   const issues = new Map(found.map((raw) => IssueRow.parse(raw)).map((row) => [row.id, row] as const))
+  // a row built in a work repo goes with its Issue, as on the closing card
+  const hidden = new Set(
+    [...issues.values()].flatMap((issue) => (projectOf(input.projects, issue.repo)?.work ? [issue.id] : [])),
+  )
   const out = new Map<string, PlanCounts>()
-  for (const row of all) {
+  for (const row of all.filter((one) => one.issue === null || !hidden.has(one.issue))) {
     const counts = out.get(row.plan) ?? { built: 0, total: 0, at: null, open: false }
     out.set(row.plan, counts)
     const issue = row.issue === null ? undefined : issues.get(row.issue)

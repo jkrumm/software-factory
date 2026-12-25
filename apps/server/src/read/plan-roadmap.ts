@@ -656,7 +656,7 @@ export async function readPlanRoadmap(
     shared,
     projects,
   })
-  const counts = await readGroupCounts(sql, { plans: grouped, issues: planRowsOf.issues, shared })
+  const counts = await readGroupCounts(sql, { plans: grouped, issues: planRowsOf.issues, shared, projects })
   const closedPlans = new Set(slated.flatMap((entry) => (entry.status === 'closed' ? [entry.plan] : [])))
   const members = new Map(
     grouped.map((plan): [string, GroupMember] => [

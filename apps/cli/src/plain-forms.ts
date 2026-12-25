@@ -574,7 +574,7 @@ export function planStatsPlain(data: unknown): string {
  * that finished lately, its verdict last, and under it the lines of its closing card (`has`, `figure`, `not reached`,
  * `goes on`, `for you`), one `folded <count>\t<next date or ->\t<plans>` line for the plans that wait on a date alone,
  * one `later\t<plan>\t<name>\t<window, else when, else ->\t<releasedBy>\t<outcome or ->` line per later plan and one
- * `initiative\t<id>\t<name>\t<state>\t<built/total steps>\t<plans over/plans>` line per initiative, its verdict last once over.
+ * `initiative\t<id>\t<name>\t<state>\t<built/total steps>\t<plans over/plans>` line per group with a line of its own, its verdict last once over.
  * A group with a line of its own (`shownPlanGroups`) stands for its plans: they have no line of theirs.
  */
 export function planRoadmapPlain(data: unknown): string {
@@ -612,9 +612,9 @@ export function planRoadmapPlain(data: unknown): string {
   const waiting = later.map((plan) =>
     ['later', plan.plan, plan.name, aimed(plan), plan.releasedBy, plan.outcome ?? '-'].join('\t'),
   )
-  // one that was over too long ago to be shown has left, as a plan does
+  // a later group has no line, and one over too long ago has left, as a plan does
   const named = initiatives
-    .filter((one) => shown.has(one.id) || one.now.state !== 'over')
+    .filter((one) => shown.has(one.id))
     .map((one) =>
       [
         'initiative',

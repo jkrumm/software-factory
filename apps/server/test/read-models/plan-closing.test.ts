@@ -204,6 +204,21 @@ describe('the closing card of a finished plan', () => {
     await sql`DELETE FROM factory.initiatives`
   })
 
+  test('a row built in a work repo counts in no group', async () => {
+    const { sql } = db
+    await seedPlan('app', 'group-mixed', [{ key: 'gm-one-build' }, { key: 'gm-one-work' }])
+    await sql`UPDATE factory.issues SET repo = 'secret' WHERE id = (
+      SELECT max(id) FROM factory.issues WHERE plan = 'app/group-mixed')`
+    await sql`INSERT INTO factory.initiatives (id, project, slug, name, outcome, "window", plans, blob, commit, synced_at)
+      VALUES ('app/mixed-group', 'app', 'mixed-group', 'Mixed', 'Built', NULL, ARRAY['app/group-mixed', 'app/unwritten'], 'b', 'c', ${NOW})`
+    const response = await app.handle(
+      new Request('http://localhost/v1/plan-roadmap', { headers: { authorization: `Bearer ${TOKEN}` } }),
+    )
+    const model = PlanRoadmapModel.parse(await response.json())
+    expect(model.initiatives[0]?.plans[0]).toMatchObject({ built: 1, total: 1 })
+    await sql`DELETE FROM factory.initiatives`
+  })
+
   test('a work repo’s plan has no card', async () => {
     await seedPlan('secret', 'hidden', [{ key: 'hd-one-x' }])
     expect(JSON.stringify(await read())).not.toMatch(/secret|hidden|hd-one/)
