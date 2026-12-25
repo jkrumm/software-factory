@@ -3,6 +3,8 @@ kind: bug
 prio: 10
 after:
   - sw-sf-lost-note
+issue: 11077
+outcome: done
 facts:
   why: |-
     - After an API error, a "continue" that could not be typed still counts as sent, and after a few of them the lead is given up.
