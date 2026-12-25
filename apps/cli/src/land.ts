@@ -1458,7 +1458,7 @@ class Lander {
           throw new Refused(
             'ci',
             `the change of this land is red: ${red.job} failed on the tree it makes of a green one${red.url ? ` (${red.url})` : ''}\n${red.tail}`,
-            'fix it and commit, then factory land again (a flake: factory land again runs CI anew)',
+            'fix it and commit (a flake: factory land again; if it reads the same run, gh run rerun --failed <run id> first), then factory land again',
           )
         const why = await this.standsNoMore(this.standing)
         if (why === undefined) {
@@ -3491,7 +3491,7 @@ class Lander {
       throw new Refused(
         'ci',
         `CI already failed on the tree of ${short(head)}, and it is not run again: ${red.job}${red.url ? ` (${red.url})` : ''}\n${red.tail}`,
-        'fix it and commit, then factory land again (a flake: factory land again runs CI before the line)',
+        'fix it and commit (a flake: factory land again; if it reads the same run, gh run rerun --failed <run id> first), then factory land again',
       )
     // from here the land behind can stand on this head
     const tree = await this.treeOf(head)

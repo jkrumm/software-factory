@@ -560,7 +560,8 @@ takes part, and pushes nothing. The work tree is on a detached HEAD meanwhile an
   whose stacked tree is red while the tree under it is green (judged so, or what the default branch holds) is refused with
   them while it waits, holding no window. Where the tree under it is red or unjudged it keeps its place.
 - **A red tree is not run again in the window:** a land whose rebased head has one is refused with the recorded failure, and
-  the top of a batch does not push it. Run again, `land` proves such a head before the line, so a flake costs one more CI.
+  the top of a batch does not push it. Run again, `land` proves such a head before the line, so a flake costs one more CI;
+  where the pull request already holds that head, it reads the same run, which only `gh run rerun --failed <run id>` turns green.
 - While a batch merges, its members go in their order past an older land that is not in it, and the others wait for them.
 - **A waiter that is no land**, such as a release through `factory merge-lock`, publishes no head, so it says `out` on entering the
   line: the lands behind it stack on the land ahead of it and the batch holds both. A batch that lets it go past records it,

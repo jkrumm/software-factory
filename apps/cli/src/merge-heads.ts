@@ -45,7 +45,9 @@ export function treeVerdicts(dir: string) {
   return {
     read(tree: string): TreeVerdict | undefined {
       try {
-        return TreeVerdict.safeParse(JSON.parse(readFileSync(join(dir, tree), 'utf8'))).data
+        const file = join(dir, tree)
+        if (Date.now() - statSync(file).mtimeMs > VERDICT_KEPT_MS) return undefined
+        return TreeVerdict.safeParse(JSON.parse(readFileSync(file, 'utf8'))).data
       } catch {
         return undefined
       }
