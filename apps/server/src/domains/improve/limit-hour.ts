@@ -73,6 +73,17 @@ type Interval = readonly [number, number]
 const count = (set: SampleSet, kind: string, field: 'first' | 'any'): number =>
   set.rows.reduce((sum, row) => (row.kind === kind ? sum + row[field] : sum), 0)
 
+/**
+ * The Issues of a set `claim` or `lane` holds. A sample counts per kind and project, so the two are joined per project:
+ * the Issues each holds first are others, and either kind's count is a floor. Never above the true number.
+ */
+const places = (set: SampleSet): number =>
+  [...new Set(set.rows.map((row) => row.project))].reduce((sum, project) => {
+    const own = { ...set, rows: set.rows.filter((row) => row.project === project) }
+    const first = count(own, 'claim', 'first') + count(own, 'lane', 'first')
+    return sum + Math.max(count(own, 'claim', 'any'), count(own, 'lane', 'any'), first)
+  }, 0)
+
 /** "Most": more than half of the set's waiting Issues. */
 const most = (held: number, set: SampleSet): boolean => held * 2 > set.total
 
@@ -174,7 +185,7 @@ function fits(input: HourInput, merge: ReturnType<typeof mergeHeld>): Fit[] {
   bySets('memory', MEMORY_SETS, (set) => count(set, 'memory', 'first') > 0)
   bySets('accounts', half, firstMost('window'))
   if (input.sets.filter(firstMost(...HOST_KINDS)).length < half)
-    bySets('places', half, (set) => most(Math.max(count(set, 'claim', 'any'), count(set, 'lane', 'any')), set))
+    bySets('places', half, (set) => most(places(set), set))
   if (merge && merge.ms > MERGE_HELD_SHARE * HOUR_MS)
     found.push({
       kind: 'merge',

@@ -72,6 +72,14 @@ describe('the rule of an hour', () => {
     expect(kindsOf({ sets: sets({ window: 6, lane: { first: 0, any: 6 } }) })).toEqual(['accounts', 'places'])
   })
 
+  test('places join claim and lane, over projects and within one', () => {
+    const held = (rows: SampleSet['rows']) => judgeHour(input({ sets: sets({}, { rows }) })).kind
+    const row = (kind: string, project: string, first: number, any = first) => ({ kind, project, first, any })
+    expect(held([row('claim', 'a', 4), row('lane', 'b', 4)])).toBe('places')
+    expect(held([row('claim', 'a', 3), row('lane', 'a', 3)])).toBe('places')
+    expect(held([row('claim', 'a', 0, 5), row('lane', 'a', 0, 5)])).toBe('other')
+  })
+
   test('places give way to a host reason that is first for most', () => {
     expect(kindsOf({ sets: sets({ load: { first: 6, any: 6 }, claim: { first: 0, any: 9 } }) })).toEqual([
       'processor',
