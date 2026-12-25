@@ -3,6 +3,8 @@ kind: bug
 prio: 10
 after:
   - sw-ci-brief-gate
+issue: 11303
+outcome: done
 facts:
   why: |-
     The brief keeps the oldest 20 notes or 24 KB and drops the newest. The latest steer of the owner is then one of "N more notes", which a lead has to look up.
