@@ -632,7 +632,7 @@ function aheadWords(ranks: readonly number[]): string {
 }
 
 /** A look that may lend a place: what the pass let in already, and the Issues it may not take. */
-export interface LendLook {
+interface LendLook {
   /** the projects the pass let an Issue in for */
   letIn: ReadonlySet<string>
   skip: ReadonlySet<IssueId>
