@@ -1,0 +1,20 @@
+title: "A Needs you card opens on the newest revision, not on the one kept from an earlier visit"
+kind: bug
+prio: 35
+paths:
+  - apps/console/src/components/needs/bodies.tsx
+  - tests/e2e
+facts:
+  why: |-
+    6d2974a4e (row sw-sf-wrong-taps) pins the revision a card opened with, so that a refresh does not swap the text under the reader. It pins the first data it gets, and that may be the copy kept from an earlier visit while the newer one is still on its way. The card then stays on the old text without a sign: a verdict is refused, and a comment goes to the old revision silently.
+  what: |-
+    apps/console/src/components/needs/bodies.tsx:225-233 (ReviewBody), apps/console/src/queries/detail.ts:8-20, the needs-you e2e.
+  change: |-
+    Pin only from a read that is settled (data there and not fetching). Until then the verdict buttons and "Add comment" are disabled.
+  acceptance: |-
+    - The e2e of needs-you, red before: open the card, close it, revise the Spec, open it again in the same tab with the artifact's read delayed: it ends on revision 2 and a verdict is accepted.
+    - An open card still keeps its text when a newer revision arrives. make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    Look and words of the card.

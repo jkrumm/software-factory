@@ -1,0 +1,26 @@
+title: "A resumed follow prints what it missed, and a compacted lead is pointed at its signal"
+kind: bug
+prio: 35
+paths:
+  - apps/cli/src/follow.ts
+  - apps/cli/test/follow.test.ts
+  - apps/cli/src/hook.ts
+  - apps/cli/test/hook.test.ts
+  - tests/scenarios/leads/compact.test.ts
+facts:
+  why: |-
+    1. 12b597b74 (row sw-sf-cli-ends) reads the Issue after each hello. A follow that resumes from a cursor and finds it closed prints one made-up line and ends before it reads the changes the server sends next, the real close among them. The help still promises a resume after the last cursor.
+    2. 693ffb8b7 (row sw-sf-agent-text) points a lead after a compaction to the plain form, the plan row and the notes. An Issue filed from a signal has none of the last two; its words stand in .triage alone, which the line no longer reaches.
+  what: |-
+    apps/cli/src/follow.ts:116 and 187-199, apps/cli/test/follow.test.ts:98-123; apps/cli/src/hook.ts:137-142, apps/cli/test/hook.test.ts:382, tests/scenarios/leads/compact.test.ts.
+  change: |-
+    1. One read that answered "open" is enough: a later close arrives as a frame. When the first read of a follow with --since says closed, go on printing frames until the real close comes, and print the made-up line only when none comes within a short quiet time.
+    2. The filter of the line becomes .title, .filer.plan, .triage[0].text, .notes[].text, and the line says what each is.
+  acceptance: |-
+    - New tests, red before: a resumed stream sends hello, a change and the close while the Issue reads closed, once after a drop and once with --since: every frame is printed. --since past the close still ends.
+    - The pinned line moves in both tests; an Issue from a signal gives its text through that filter.
+    - make check-fast passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    The server's stream; the plain form.
