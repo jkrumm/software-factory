@@ -490,8 +490,26 @@ test('a new red that shows only make’s own closing line is not inherited from 
   const run = (detail: string): Check => ({ name: 'make verify', ok: false, detail })
   const before = [run('exit 2: DRIFT macos 26.1 pending\nmake: *** [verify] Error 1')]
   expect(markInherited([run('exit 2: make: *** [verify] Error 2')], before)[0]?.inherited).toBeUndefined()
-  // make's line moves with the target's internals: the same failure without it is still the same red
+  // make's line names the target: a drift line shared with an earlier run under another target is the change's
   expect(
     markInherited([run('exit 2: DRIFT macos 26.1 pending\nmake[1]: *** [drift] Error 1')], before)[0]?.inherited,
-  ).toBe(true)
+  ).toBeUndefined()
+})
+
+test('a new make line beside an old drift line is the change’s: a line none of the earlier runs had is new', () => {
+  const run = (detail: string): Check => ({ name: 'make verify', ok: false, detail })
+  const noRule = "make: *** No rule to make target 'verify-next'.  Stop."
+  const before = [run('exit 2: DRIFT a pending'), run('exit 2: DRIFT a pending\nmake: *** [verify] Error 1')]
+  expect(markInherited([run(`exit 2: DRIFT a pending\n${noRule}`)], before)[0]?.inherited).toBeUndefined()
+  expect(markInherited([run('exit 2: DRIFT a pending\nmake: *** [verify] Error 2')], before)[0]?.inherited).toBe(true)
+})
+
+test('the same curl error under a new make target is the change’s: the target line is part of the failure', () => {
+  const run = (target: string): Check => ({
+    name: 'make verify',
+    ok: false,
+    detail: `exit 2: curl: (6) Could not resolve host: example.com\nmake: *** [${target}] Error 6`,
+  })
+  expect(markInherited([run('verify-production')], [run('verify-next')])[0]?.inherited).toBeUndefined()
+  expect(markInherited([run('verify-next')], [run('verify-next')])[0]?.inherited).toBe(true)
 })
