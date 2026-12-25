@@ -73,7 +73,7 @@ export function readIssues(tx: SQL): IssueReads {
     async open() {
       const rows: unknown[] = await tx`
         SELECT i.id, i.repo, i.state, i.wait_reason,
-          COALESCE((SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1), (SELECT e.payload->>'kind' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1)) AS kind,
+          CASE WHEN i.filed_at IS NOT NULL THEN i.kind ELSE COALESCE((SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1), filed.payload->>'kind') END AS kind,
           EXISTS (
             SELECT 1 FROM factory.issue_effects f
             WHERE f.issue_id = i.id AND f.kind = 'finalize' AND f.done_at IS NULL AND f.cancelled_at IS NULL) AS finalizing,
@@ -90,12 +90,14 @@ export function readIssues(tx: SQL): IssueReads {
             ORDER BY h.version DESC LIMIT 1), false) AS light_landing,
           -- every alert of an Issue an alert filed is up again (RECOVERED_SQL)
           ${tx.unsafe(RECOVERED_SQL)} AS recovered,
-          (SELECT e.payload->>'notBefore' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS not_before,
-          (SELECT e.payload->>'lane' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS lane,
-          (SELECT e.payload->>'loop' FROM factory.issue_events e WHERE e.issue_id = i.id AND e.kind = 'filed' LIMIT 1) AS loop,
+          filed.payload->>'notBefore' AS not_before,
+          filed.payload->>'lane' AS lane,
+          filed.payload->>'loop' AS loop,
           (SELECT x.at FROM factory.issue_events x WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state IS DISTINCT FROM x.from_state ORDER BY x.version DESC LIMIT 1) AS since,
-          (SELECT z.payload->>'size' FROM factory.issue_events z WHERE z.issue_id = i.id AND z.kind = 'settled' AND z.result = 'applied' AND z.payload->>'size' IS NOT NULL ORDER BY z.version DESC LIMIT 1) AS size
-        FROM factory.issues i WHERE i.state <> 'closed' ORDER BY i.id`
+          CASE WHEN i.filed_at IS NOT NULL THEN i.size ELSE (SELECT z.payload->>'size' FROM factory.issue_events z WHERE z.issue_id = i.id AND z.kind = 'settled' AND z.result = 'applied' AND z.payload->>'size' IS NOT NULL ORDER BY z.version DESC LIMIT 1) END AS size
+        FROM factory.issues i
+        LEFT JOIN factory.issue_events filed ON filed.issue_id = i.id AND filed.kind = 'filed' AND filed.version = 1
+        WHERE i.state <> 'closed' ORDER BY i.id`
       return rows.map((raw): OpenIssueRow => {
         const row = OpenRow.parse(raw)
         return {

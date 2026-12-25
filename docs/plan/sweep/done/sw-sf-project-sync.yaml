@@ -1,6 +1,8 @@
 title: "Project sync reads four repos at a time and its plan tables once"
 kind: chore
 prio: 10
+issue: 10781
+outcome: done
 facts:
   why: |-
     factory project sync --fetch true took 29 s on average and 41 s at p95 (109 calls in 7 days); the pass that fetches every 10 minutes delays the admission behind it. syncProjects fetches and reads about 40 repos one after another. Each pass, every 10 s, then reads plans, rows and initiatives once for each project under the capacity lock, although one read would serve all.

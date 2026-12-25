@@ -14,12 +14,17 @@ import {
   type StoredProject,
 } from '../domains/planning/sync.ts'
 import { key } from '../kernel/keys.ts'
+import { mapBounded } from '../kernel/bounded.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import { fileIn, recordIn } from './issues.ts'
 import type { PlanningDeps } from './planning-deps.ts'
+import type { InitiativeRecord, PlanRecord, PlanRowRecord } from '../domains/planning/plan-tables.ts'
 import { applyRowChanges, type RowChange } from './planning-rows.ts'
 import type { SeatRoles } from './seat.ts'
+
+/** Repos read at once: the mini is short of CPU, so more than four reads would only queue behind each other. */
+const READ_CONCURRENCY = 4
 
 export interface SyncDeps extends PlanningDeps {
   source: ProjectSource
@@ -106,10 +111,13 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
     else if (resolved.value) add(resolved.value)
   }
 
-  const reads: { ref: RepoRef; read: Awaited<ReturnType<ProjectSource['read']>> & { ok: true } }[] = []
-  for (const ref of refs.values()) {
+  // results come back in the order of the refs, so the errors and the names of a clash keep that order whatever ends first
+  const fetched = await mapBounded([...refs.values()], READ_CONCURRENCY, async (ref) => {
     const blobs = known.value.blobs.get(ref.path)
-    const read = await deps.source.read(ref, { ...options, ...(blobs ? { known: blobs } : {}) })
+    return { ref, read: await deps.source.read(ref, { ...options, ...(blobs ? { known: blobs } : {}) }) }
+  })
+  const reads: { ref: RepoRef; read: Awaited<ReturnType<ProjectSource['read']>> & { ok: true } }[] = []
+  for (const { ref, read } of fetched) {
     if (!read.ok) errors.push(`${ref.path}: ${read.error.detail}`)
     // a default branch that lost its whole plan (a push that replaced the tree) is no answer: nothing of it is stored
     else if (known.value.planned.has(ref.path) && planGone(read.value))
@@ -126,6 +134,10 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
     const changes: RowChange[] = []
     for (const name of retired) await planning.removeProject(name)
     const projects = (await planning.projects()).filter((p) => !retired.includes(p.name))
+    // one read of each table, after the retired projects are gone; a project's sync takes its own slice and writes only its own
+    const plansOf = Map.groupBy(await planning.plans(), (plan) => plan.project)
+    const rowsOf = Map.groupBy(await planning.planRows(), (row) => row.project)
+    const roadmapOf = Map.groupBy(await planning.initiatives(), (initiative) => initiative.project)
     const taken = new Map(projects.map((p) => [p.name, p.repo]))
     const broken: BrokenFile[] = []
     const now = deps.clock.now()
@@ -141,8 +153,21 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
         now,
       })
       taken.set(files.name, files.repo)
-      const next = await syncFolder(planning, { previous, next: files, folder: read.value.folder, now, changes })
-      await syncInitiatives(planning, { project: next.name, read: read.value.initiatives, now })
+      const next = await syncFolder(planning, {
+        previous,
+        next: files,
+        folder: read.value.folder,
+        now,
+        changes,
+        plans: plansOf.get(files.name) ?? [],
+        rows: rowsOf.get(files.name) ?? [],
+      })
+      await syncInitiatives(planning, {
+        project: next.name,
+        read: read.value.initiatives,
+        now,
+        stored: roadmapOf.get(next.name) ?? [],
+      })
       await planning.saveProject(next)
       // every sync lists a plan that does not parse, not only the first to see it: a pass may have seen it already
       if (next.planError) {
@@ -180,17 +205,19 @@ async function syncFolder(
     folder: RepoRead['folder']
     now: Date
     changes: RowChange[]
+    plans: PlanRecord[]
+    rows: PlanRowRecord[]
   },
 ): Promise<StoredProject> {
-  const { previous, next, folder, now, changes } = input
+  const { previous, next, folder, now, changes, plans, rows } = input
   if (!folder) return next
   const keysOf = (project: StoredProject | null) => new Set(project?.plan?.rows.map((row) => row.key))
   const found = syncedFolder({
     project: next.name,
     refProject: next.project.name,
     folder,
-    plans: await planning.plans(next.name),
-    rows: await planning.planRows(next.name),
+    plans,
+    rows,
     branchKeys: next.planError ? null : keysOf(next),
     heldKeys: keysOf(previous),
     now,
@@ -210,14 +237,14 @@ async function syncFolder(
 /** Writes the initiatives of a repo's `docs/roadmap/`. */
 async function syncInitiatives(
   planning: PlanningStore,
-  input: { project: string; read: RepoRead['initiatives']; now: Date },
+  input: { project: string; read: RepoRead['initiatives']; now: Date; stored: InitiativeRecord[] },
 ): Promise<void> {
-  const { project, read, now } = input
+  const { project, read, now, stored } = input
   if (!read) return
   const found = syncedInitiatives({
     project,
     files: read.files,
-    stored: await planning.initiatives(project),
+    stored,
     stamp: { commit: read.commit, syncedAt: now },
   })
   for (const id of found.removed) await planning.removeInitiative(id)

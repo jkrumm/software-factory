@@ -20,6 +20,7 @@ import { firstWatches, flowFigures, passedWithCiRead, verificationParts } from '
 import { FOLLOW_MS, followFigures, followGroups, readFollowShips } from './fix-follow.ts'
 import { sessionsOfIssues } from './issue-costs.ts'
 import { USAGE_TIMEOUT_MS } from './usage.ts'
+import { mapBounded } from '../kernel/bounded.ts'
 
 /** The owner's actions on an Issue that the factory should have settled; the events that count are these kinds. */
 export const TOUCH_EVENTS = ['noted', 'woken', 'cancelled', 'reopened'] as const
@@ -834,24 +835,6 @@ async function detailOf(
  * plain reads), and the shared pool has 8, so 3 leaves the rest for other requests.
  */
 const WINDOW_CONCURRENCY = 3
-
-/** `fn` over `items` with at most `limit` running at once; results in item order. */
-async function mapBounded<T, R>(
-  items: readonly T[],
-  limit: number,
-  fn: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const results = Array.from<R>({ length: items.length })
-  let next = 0
-  const worker = async (): Promise<void> => {
-    while (next < items.length) {
-      const i = next++
-      results[i] = await fn(items[i] as T, i)
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
-  return results
-}
 
 /**
  * The windows behind a KPI read: `HISTORY_WINDOWS` of `days` days, oldest first, the last ending now. None ends before the
