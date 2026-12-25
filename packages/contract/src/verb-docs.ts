@@ -20,6 +20,7 @@ export const CALLER_CLASSES = [
   'signal',
   'read',
   'member',
+  'console',
 ] as const
 export type CallerClass = (typeof CALLER_CLASSES)[number]
 

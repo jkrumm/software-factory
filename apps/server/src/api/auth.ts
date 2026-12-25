@@ -87,8 +87,8 @@ export function memberOf(request: Request): MemberName | null {
 }
 
 /**
- * Who an owner-rights call is recorded as: the orchestrator under its own name, every other caller that may make it as
- * the owner. A member never reaches an owner-only row; one that does is a policy fault, refused here rather than written
+ * Who an owner-rights call is recorded as: the orchestrator and Hermes under their own names, every other caller that may
+ * make it as the owner, the Console listener among them. A member never reaches an owner-only row; one that does is a policy fault, refused here rather than written
  * as the owner's act.
  */
 export function ownerActorOf(request: Request): OwnerActor {
@@ -142,9 +142,11 @@ export const auth = (tokens: Tokens | undefined, paused?: PauseLookup) =>
     }
     if (!permits(rule, caller, member)) {
       const listed = rule.callers.includes(caller)
+      // the listener's own token is nobody's to present, so a refusal does not name it
+      const holders = rule.callers.filter((name) => name !== 'console')
       const who = listed
         ? `only the members ${(rule.members ?? []).join(', ')} may use it`
-        : `only the ${rule.callers.join(', ')} token${rule.callers.length === 1 ? '' : 's'} may use it`
+        : `only the ${holders.join(', ')} token${holders.length === 1 ? '' : 's'} may use it`
       const hint =
         caller === 'agent' && request.method === 'POST' && route === '/issues'
           ? `: a lead files a signal, \`factory signal file --repo <repo>\`, and triage makes the Issue; Issues that must run in order are row files docs/plan/<plan>/<key>.yaml with \`after\` (\`factory plan schema\`; \`factory plan new\` where the repo has no plan) (${who})`

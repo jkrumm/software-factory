@@ -206,7 +206,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: { 200: CapacityView, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -354,7 +354,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'machine', 'signal', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'machine', 'signal', 'read', 'member', 'console'],
     responses: { 200: Health, 500: ErrorBody, 503: Health },
   },
   {
@@ -1221,7 +1221,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [{ name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: true, untyped: false }],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes'],
+    callers: ['owner', 'orchestrator', 'hermes', 'console'],
     bodySchema: DismissRequest,
     responses: {
       200: SignalDismissed,
@@ -1247,7 +1247,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [{ name: 'repo', flag: 'repo', kind: 'string', repeatable: false, required: false, untyped: false }],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes'],
+    callers: ['owner', 'orchestrator', 'hermes', 'console'],
     bodySchema: PromoteRequest,
     responses: {
       200: SignalAck,
@@ -1274,7 +1274,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: AccountsView, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -1295,7 +1295,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'why', flag: 'why', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: ['mode'],
-    callers: ['owner', 'orchestrator', 'hermes'],
+    callers: ['owner', 'orchestrator', 'hermes', 'console'],
     bodySchema: AccountModeBody,
     responses: {
       200: AccountModeAnswer,
@@ -1320,7 +1320,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: AgentsModel,
       400: ErrorBody,
@@ -1344,7 +1344,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: { 200: CollectionList, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -1392,7 +1392,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: { 200: CollectionReply, 401: ErrorBody, 403: ErrorBody, 404: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -1438,7 +1438,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'console'],
     responses: {
       200: CollectionReply,
       401: ErrorBody,
@@ -1462,7 +1462,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner'],
+    callers: ['owner', 'console'],
     responses: { 200: CollectionReply, 401: ErrorBody, 403: ErrorBody, 404: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -1485,7 +1485,7 @@ export const OPERATIONS: readonly Operation[] = [
     ],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: {
       200: ArtifactList,
       400: ErrorBody,
@@ -1560,7 +1560,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'revision', numeric: 'integer', min: 1 }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'read'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'read', 'console'],
     responses: {
       200: ArtifactDetail,
       400: ErrorBody,
@@ -1595,7 +1595,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'comment', flag: 'comment', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner'],
+    callers: ['owner', 'console'],
     bodySchema: AnnotateBody,
     responses: {
       200: ArtifactReply,
@@ -1679,7 +1679,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'revision', flag: 'revision', kind: 'integer', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'console'],
     bodySchema: ReadBody,
     responses: {
       200: ArtifactReply,
@@ -1766,7 +1766,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'revision', flag: 'revision', kind: 'integer', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'console'],
     bodySchema: VerdictBody,
     responses: {
       200: ArtifactReply,
@@ -1793,7 +1793,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'read'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'read', 'console'],
     responses: {
       200: ResolvedView,
       401: ErrorBody,
@@ -1817,7 +1817,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [{ name: 'log', boolean: false, value: 'true' }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: AwayView, 400: ErrorBody, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -1899,7 +1899,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'date', maxLength: 10 }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: {
       200: AwayLetterView,
       400: ErrorBody,
@@ -1923,7 +1923,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: CapacityLoopModel,
       400: ErrorBody,
@@ -1952,7 +1952,7 @@ export const OPERATIONS: readonly Operation[] = [
     ],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: ChainModel,
       400: ErrorBody,
@@ -1980,7 +1980,7 @@ export const OPERATIONS: readonly Operation[] = [
     ],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: DecidedModel,
       400: ErrorBody,
@@ -2009,7 +2009,7 @@ export const OPERATIONS: readonly Operation[] = [
     ],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: {
       200: DecisionList,
       400: ErrorBody,
@@ -2033,7 +2033,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: { 200: DecisionView, 401: ErrorBody, 403: ErrorBody, 404: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -2052,7 +2052,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'form', flag: 'form', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: ['answer'],
-    callers: ['owner', 'orchestrator', 'hermes'],
+    callers: ['owner', 'orchestrator', 'hermes', 'console'],
     bodySchema: AnswerBody,
     responses: {
       200: DecisionReply,
@@ -2124,7 +2124,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: DoneModel,
       400: ErrorBody,
@@ -2152,7 +2152,7 @@ export const OPERATIONS: readonly Operation[] = [
     ],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: {
       200: ErrandList,
       400: ErrorBody,
@@ -2211,7 +2211,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: { 200: ErrandView, 401: ErrorBody, 403: ErrorBody, 404: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -2227,7 +2227,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'console'],
     responses: {
       200: ErrandApproveReply,
       400: ErrorBody,
@@ -2284,7 +2284,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'run', flag: 'run', kind: 'json', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'agent', 'member', 'console'],
     bodySchema: ErrandDoneBody,
     responses: {
       200: ErrandReply,
@@ -2311,7 +2311,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [{ name: 'note', flag: 'note', kind: 'string', repeatable: false, required: true, untyped: false }],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'console'],
     bodySchema: ErrandTurnBackBody,
     responses: {
       200: ErrandReply,
@@ -2338,7 +2338,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: FindersModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -2354,7 +2354,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: FixFollowModel,
       400: ErrorBody,
@@ -2379,7 +2379,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'repo', minLength: 1, maxLength: 200 }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: FlowModel,
       400: ErrorBody,
@@ -2407,7 +2407,7 @@ export const OPERATIONS: readonly Operation[] = [
     ],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: FlowTrendSeries,
       400: ErrorBody,
@@ -2432,7 +2432,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'repo', minLength: 1, maxLength: 200 }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: FollowUpsModel,
       400: ErrorBody,
@@ -2457,7 +2457,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: FrictionModel,
       400: ErrorBody,
@@ -2510,7 +2510,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: ReadHealthList, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -2526,7 +2526,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: HorizonModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -2542,7 +2542,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: HostHistoryModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -2565,7 +2565,7 @@ export const OPERATIONS: readonly Operation[] = [
     ],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: ReadIssueCards, 400: ErrorBody, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -2580,7 +2580,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: ReadIssueDetail,
       400: ErrorBody,
@@ -2893,7 +2893,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: { 200: LeadSession, 401: ErrorBody, 403: ErrorBody, 404: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -2941,7 +2941,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: JudgmentsModel,
       400: ErrorBody,
@@ -2965,7 +2965,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: KpiModel,
       400: ErrorBody,
@@ -2989,7 +2989,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: { 200: LetterModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3004,7 +3004,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: LoopList, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3036,7 +3036,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: MachineModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3053,7 +3053,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'hours', values: ['24', '168', '336'] }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: MachineUseModel, 400: ErrorBody, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3069,7 +3069,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: MachinesModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3090,7 +3090,7 @@ export const OPERATIONS: readonly Operation[] = [
     ],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: {
       200: MarkList,
       401: ErrorBody,
@@ -3148,7 +3148,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: { 200: MarkView, 401: ErrorBody, 403: ErrorBody, 404: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3193,7 +3193,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: NeedsModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3209,7 +3209,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: OpenForYouModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3224,7 +3224,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: ReadOverview, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3241,7 +3241,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'since', maxLength: 40 }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'console'],
     responses: {
       200: PacketModel,
       401: ErrorBody,
@@ -3266,7 +3266,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'plan', maxLength: 200 }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: PlanGraphModel,
       401: ErrorBody,
@@ -3290,7 +3290,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: PlanRoadmapModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3307,7 +3307,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'repo', minLength: 1 }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: PlanContext,
       401: ErrorBody,
@@ -3336,7 +3336,7 @@ export const OPERATIONS: readonly Operation[] = [
     ],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: ReadyModel, 401: ErrorBody, 403: ErrorBody, 422: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3353,7 +3353,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'product', minLength: 1, maxLength: 200 }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: PlanListModel, 401: ErrorBody, 403: ErrorBody, 422: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3488,7 +3488,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: PlanStatsModel,
       400: ErrorBody,
@@ -3513,7 +3513,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: ProjectIndexModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3529,7 +3529,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: ProjectDigestsModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3545,7 +3545,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: ProjectPageModel,
       401: ErrorBody,
@@ -3568,7 +3568,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: ProjectHygieneModel,
       401: ErrorBody,
@@ -3591,7 +3591,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: ProjectPlanModel,
       401: ErrorBody,
@@ -3614,7 +3614,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: ProjectSetupModel,
       401: ErrorBody,
@@ -3637,7 +3637,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: PulseModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3658,7 +3658,7 @@ export const OPERATIONS: readonly Operation[] = [
     ],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: ReadyModel, 401: ErrorBody, 403: ErrorBody, 422: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3674,7 +3674,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: RetroModel,
       400: ErrorBody,
@@ -3698,7 +3698,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: RoadmapModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3714,7 +3714,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: RunwayModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3730,7 +3730,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: ProjectJsonSchema },
   },
   {
@@ -3746,7 +3746,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: SeatsModel,
       400: ErrorBody,
@@ -3772,7 +3772,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'limit', numeric: 'integer', min: 1, max: 1000 }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: ReadSessionCards,
       400: ErrorBody,
@@ -3794,7 +3794,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: ReadSessionCard, 401: ErrorBody, 403: ErrorBody, 404: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3841,7 +3841,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: ShipSplitModel,
       400: ErrorBody,
@@ -3865,7 +3865,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'state', values: ['held', 'filed', 'amended', 'incident', 'promoted', 'dismissed'] }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: SignalList,
       400: ErrorBody,
@@ -3889,7 +3889,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: {
       200: SinceModel,
       400: ErrorBody,
@@ -3915,7 +3915,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'letter', flag: 'letter', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner'],
+    callers: ['owner', 'console'],
     bodySchema: SinceVisitRequest,
     responses: { 200: SinceVisit, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
@@ -3932,7 +3932,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: StaleWaitsModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -3948,7 +3948,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'console'],
     responses: { 200: TeamModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
@@ -4124,7 +4124,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'repo', minLength: 1, maxLength: 200 }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: {
       200: TestFailuresModel,
       400: ErrorBody,
@@ -4148,7 +4148,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     responses: {
       200: ThroughputModel,
       400: ErrorBody,

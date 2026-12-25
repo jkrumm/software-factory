@@ -42,7 +42,8 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   spawn's repo must be inside `FACTORY_REPO_ROOTS` after `realpath`, or be one of `FACTORY_REPO_ALLOW` (`adapters/git/repos.ts`);
   a work repo of another organisation is admitted by name there, never by adding its parent. The API is loopback only.
 - **The Console listener** (`api/console.ts`), bar `/marks`, answers 405 to anything but `GET`/`HEAD` and its `WRITES`
-  verbs and can never start a session or cancel, reopen or file an Issue by its own words. `/marks` is the marks listener's
+  verbs and can never start a session or cancel, reopen or file an Issue by its own words. It calls the API as `console`, its
+  own token made at start: `policy.ts` names it on every `GET` under `/v1`, on `GET /capacity` (a view reads it) and on the write rows, which are its `WRITES`. `/marks` is the marks listener's
   to answer: a Send there may file one Issue per batch, through the marks path only. **A verb that starts work or changes an Issue goes
   through the Issue, never onto that list;** the one-timestamp kind (the read marks and the visit mark) is what it holds. `docs/operations.md` "The Console listener".
 - **Work repos hear the owner, and the lead of his Issue speaks for him** (NL18: no `project.yaml`, or `work: true`): outside text

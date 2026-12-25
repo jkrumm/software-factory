@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import { ErrorBody } from '@software-factory/contract'
 import { compressResponse } from './compress.ts'
+import { POLICY } from './policy.ts'
 import { fromTailnetPeer, hostAddresses } from './tailnet-peer.ts'
 
 export interface ConsoleHandlerOptions {
@@ -91,14 +92,15 @@ function withoutIdentity(from: Headers): Headers {
 /**
  * The `forward` of the Console listener: a fresh request to the same path and query on the API, never with the client's
  * `cookie` or a `tailscale-*` header, and the body of a write verbatim. A read, and a write the tailnet's proxy brought in
- * (`fromTailnetPeer`), carry the owner's token in place of the client's `authorization`. Any other write is a local
- * process's: it keeps its own `authorization` and gets no owner token. No read moves the visit marker, so a read carries
+ * (`fromTailnetPeer`), carry the listener's own token (the caller `console`, `policy.ts`) in place of the client's
+ * `authorization`, so a write by `console` came over the tailnet and not from this host. Any other write is a local
+ * process's: it keeps its own `authorization` and gets no token. No read moves the visit marker, so a read carries
  * no mark of who made it. The client's signal rides along, so a stream is cancelled when it leaves.
  */
 export function apiForward(options: {
   handle: (request: Request) => Promise<Response>
   origin: string
-  ownerToken: string
+  consoleToken: string
   /** this host's own addresses; the interfaces' by default */
   ownAddresses?: () => readonly string[]
 }): (request: Request) => Promise<Response> {
@@ -107,7 +109,7 @@ export function apiForward(options: {
     const read = request.method === 'GET' || request.method === 'HEAD'
     const peer = fromTailnetPeer(request.headers, options.ownAddresses ?? hostAddresses)
     if (read || peer) {
-      headers.set('authorization', `Bearer ${options.ownerToken}`)
+      headers.set('authorization', `Bearer ${options.consoleToken}`)
     }
     const url = new URL(request.url)
     return options.handle(
@@ -128,26 +130,16 @@ const underMarks = (path: string): boolean => path === '/marks' || path.startsWi
 /** What the marks listener answers of `/marks`: the toolbar script and a repo's calls. */
 const isMarks = (path: string): boolean => path === '/marks/toolbar.js' || path.startsWith('/marks/r/')
 
-/** The owner's seventeen verbs, his ten answers, his read marks on an artifact and a collection, his visit mark, the pin and unpin of a collection and the set and clear of an account's mode: the only writes the listener forwards. None starts a session or cancels or reopens an Issue; promote files one only from a quarantined signal, dismiss files nothing; a read mark, the visit mark and a pin each move one timestamp; a mode ends at its time or when cleared, and `claude-account mode` shows and clears it. */
-const WRITES: { method: string; path: RegExp }[] = [
-  { method: 'POST', path: /^\/v1\/decisions\/[^/]+\/answer$/ },
-  { method: 'POST', path: /^\/v1\/artifacts\/[^/]+\/verdict$/ },
-  { method: 'POST', path: /^\/v1\/artifacts\/[^/]+\/annotations$/ },
-  { method: 'POST', path: /^\/v1\/artifacts\/[^/]+\/read$/ },
-  { method: 'POST', path: /^\/v1\/artifact-collections\/[^/]+\/read$/ },
-  { method: 'POST', path: /^\/v1\/since\/visit$/ },
-  { method: 'PATCH', path: /^\/v1\/artifacts\/[^/]+\/annotations\/[^/]+$/ },
-  { method: 'DELETE', path: /^\/v1\/artifacts\/[^/]+\/annotations\/[^/]+$/ },
-  { method: 'POST', path: /^\/v1\/errands\/[^/]+\/done$/ },
-  { method: 'POST', path: /^\/v1\/errands\/[^/]+\/turn-back$/ },
-  { method: 'POST', path: /^\/v1\/errands\/[^/]+\/approve$/ },
-  { method: 'POST', path: /^\/signals\/[^/]+\/promote$/ },
-  { method: 'POST', path: /^\/signals\/[^/]+\/dismiss$/ },
-  { method: 'POST', path: /^\/v1\/artifact-collections\/[^/]+\/pin$/ },
-  { method: 'POST', path: /^\/v1\/artifact-collections\/[^/]+\/unpin$/ },
-  { method: 'POST', path: /^\/v1\/accounts\/[^/]+\/mode$/ },
-  { method: 'DELETE', path: /^\/v1\/accounts\/[^/]+\/mode$/ },
-]
+/**
+ * The only writes the listener forwards: the policy rows that name `console` (`policy.ts`). The owner's ten answers, his
+ * read marks on an artifact and a collection, his visit mark, the pin and unpin of a collection and the set and clear of an
+ * account's mode. None starts a session or cancels or reopens an Issue; promote files one only from a quarantined signal,
+ * dismiss files nothing; a read mark, the visit mark and a pin each move one timestamp; a mode ends at its time or when
+ * cleared, and `claude-account mode` shows and clears it.
+ */
+const WRITES = POLICY.filter(
+  ({ method, callers }) => method !== 'GET' && callers !== 'public' && callers.includes('console'),
+).map(({ method, route }) => ({ method, path: new RegExp(`^${route.replace(/:\w+/g, '[^/]+')}$`) }))
 
 const isWrite = (request: Request, path: string): boolean =>
   WRITES.some((route) => route.method === request.method && route.path.test(path))

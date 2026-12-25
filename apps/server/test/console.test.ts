@@ -310,7 +310,7 @@ describe('the API forward', () => {
         return new Response('ok')
       },
       origin: 'http://127.0.0.1:1',
-      ownerToken: 'owner-token',
+      consoleToken: 'console-token',
       ownAddresses: () => ['127.0.0.1', OWN],
     })
     await forward(
@@ -323,15 +323,15 @@ describe('the API forward', () => {
     return seen?.headers.get('authorization') ?? null
   }
 
-  test("a write the tailnet's proxy brought in gets the owner token in place of the client's", async () => {
+  test("a write the tailnet's proxy brought in gets the listener's token in place of the client's", async () => {
     for (const peer of [PEER, PEER_V6, `127.0.0.1, ${PEER}`]) {
       const headers = { authorization: 'Bearer client-token', 'x-forwarded-for': peer }
-      expect(await forwardedTo('POST', headers), peer).toBe('Bearer owner-token')
-      expect(await forwardedTo('DELETE', headers), peer).toBe('Bearer owner-token')
+      expect(await forwardedTo('POST', headers), peer).toBe('Bearer console-token')
+      expect(await forwardedTo('DELETE', headers), peer).toBe('Bearer console-token')
     }
   })
 
-  test('any other write keeps its own bearer and gets no owner token', async () => {
+  test('any other write keeps its own bearer and gets no token', async () => {
     const local: Record<string, string>[] = [
       {},
       { 'x-forwarded-for': '127.0.0.1' },
@@ -349,7 +349,7 @@ describe('the API forward', () => {
     }
   })
 
-  test('drops the client credentials of a read, sets the owner token, keeps path, query and signal', async () => {
+  test('drops the client credentials of a read, sets its own token, keeps path, query and signal', async () => {
     let seen: Request | undefined
     const forward = apiForward({
       handle: async (request) => {
@@ -357,7 +357,7 @@ describe('the API forward', () => {
         return new Response('ok')
       },
       origin: 'http://127.0.0.1:1',
-      ownerToken: 'owner-token',
+      consoleToken: 'console-token',
     })
     const client = new AbortController()
     await forward(
@@ -373,7 +373,7 @@ describe('the API forward', () => {
       }),
     )
     expect(seen?.url).toBe('http://127.0.0.1:1/v1/stream?since=3')
-    expect(seen?.headers.get('authorization')).toBe('Bearer owner-token')
+    expect(seen?.headers.get('authorization')).toBe('Bearer console-token')
     expect(seen?.headers.get('cookie')).toBeNull()
     expect([...(seen?.headers.keys() ?? [])].filter((name) => name.startsWith('tailscale-'))).toEqual([])
     expect(seen?.headers.get('accept')).toBe('text/event-stream')
@@ -382,7 +382,7 @@ describe('the API forward', () => {
     expect(seen?.signal.aborted).toBe(true)
   })
 
-  test('reads and proxied writes carry the owner token; a local write keeps its own authorization; no mark is set or kept', async () => {
+  test('reads and proxied writes carry the console token; a local write keeps its own authorization; no mark is set or kept', async () => {
     let seen: Request | undefined
     const forward = apiForward({
       handle: async (request) => {
@@ -390,7 +390,7 @@ describe('the API forward', () => {
         return new Response('ok')
       },
       origin: 'http://127.0.0.1:1',
-      ownerToken: 'owner-token',
+      consoleToken: 'console-token',
       ownAddresses: () => [OWN],
     })
     for (const method of ['GET', 'HEAD', 'POST']) {
@@ -402,10 +402,63 @@ describe('the API forward', () => {
             body: method === 'POST' ? '{}' : undefined,
           }),
         )
-        const token = method !== 'POST' || peer ? 'Bearer owner-token' : 'Bearer client-token'
+        const token = method !== 'POST' || peer ? 'Bearer console-token' : 'Bearer client-token'
         expect([method, peer, seen?.headers.get('authorization')]).toEqual([method, peer, token])
         expect(seen?.headers.get('x-factory-no-visit')).toBeNull()
       }
+    }
+  })
+})
+
+describe('the writes the listener takes', () => {
+  /** The listener with its real forward; answers the authorization the API was handed, or the listener's own status. */
+  const sent = async (method: string, path: string, headers: Record<string, string>) => {
+    let seen: Request | undefined
+    const listener = consoleHandler({
+      dir: '/nonexistent',
+      marks: async () => new Response(),
+      forward: apiForward({
+        handle: async (request) => {
+          seen = request
+          return new Response('ok')
+        },
+        origin: 'http://127.0.0.1:1',
+        consoleToken: 'console-token',
+        ownAddresses: () => [OWN],
+      }),
+    })
+    const response = await listener(
+      new Request(`http://console.test${path}`, { method, headers, body: method === 'DELETE' ? undefined : '{}' }),
+    )
+    return { status: response.status, authorization: seen?.headers.get('authorization') ?? null, seen }
+  }
+
+  test("a decision answered with only a content-type header, as the phone's button sends it, arrives", async () => {
+    const got = await sent('POST', '/v1/decisions/decision_1/answer', {
+      'content-type': 'application/json',
+      'x-forwarded-for': PEER,
+    })
+    expect([got.status, got.authorization]).toEqual([200, 'Bearer console-token'])
+    expect(await got.seen?.text()).toBe('{}')
+  })
+
+  test("a write from the mini's own address gets no token", async () => {
+    const got = await sent('POST', '/v1/decisions/decision_1/answer', {
+      'content-type': 'application/json',
+      'x-forwarded-for': OWN,
+    })
+    expect([got.seen !== undefined, got.authorization]).toEqual([true, null])
+  })
+
+  test('each write row is forwarded with any id, and no deeper path', async () => {
+    const headers = { 'content-type': 'application/json' }
+    for (const [method, path] of [
+      ['PATCH', '/v1/artifacts/artifact_1/annotations/annotation_1'],
+      ['DELETE', '/v1/accounts/max-1/mode'],
+      ['POST', '/signals/signal_1/promote'],
+    ] as const) {
+      expect([path, (await sent(method, path, headers)).status]).toEqual([path, 200])
+      expect([path, (await sent(method, `${path}/more`, headers)).status]).toEqual([path, 405])
     }
   })
 })

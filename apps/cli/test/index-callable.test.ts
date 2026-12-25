@@ -108,9 +108,13 @@ const entry = (command: string, over: Partial<VerbDoc> = {}): VerbDoc => ({
 })
 
 describe('every caller index', () => {
-  test.each([...CALLERS])('%s may call each verb it lists, and each example parses', (caller) => {
-    expect(problemsOf(caller)).toEqual([])
-  })
+  // `console` is the Console listener's own token (`policy.ts`): it types no command, so it has no index
+  test.each(CALLERS.filter((caller) => caller !== 'console'))(
+    '%s may call each verb it lists, and each example parses',
+    (caller) => {
+      expect(problemsOf(caller)).toEqual([])
+    },
+  )
 
   test("the agent index holds none of the owner's steering verbs", () => {
     const listed = indexOf('agent').map((doc) => doc.command)
