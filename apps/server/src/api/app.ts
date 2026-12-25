@@ -186,9 +186,10 @@ export function createApp(deps: ApiDeps) {
         if (!lookup.ok)
           throw new Refusal(503, failure(`the team record cannot be read: ${lookup.error.detail}`, 'unavailable'))
         return lookup.value
-      }),
+      })
+        // inside this step: one more `.use` on the chain is past TypeScript's instantiation depth
+        .use(threadActs({ tokens: deps.tokens, threads: deps.threads, operations, log })),
     )
-    .use(threadActs({ tokens: deps.tokens, threads: deps.threads, operations, log }))
     .onError(({ code, error, set, request }) => {
       if (error instanceof Refusal) {
         set.status = error.status
