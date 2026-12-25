@@ -1731,6 +1731,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'attempt', flag: 'attempt', kind: 'integer', repeatable: false, required: false, untyped: false },
       { name: 'disposition', flag: 'disposition', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'note', flag: 'note', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'now', flag: 'now', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
     callers: ['owner', 'orchestrator', 'agent', 'thread'],
