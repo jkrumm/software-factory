@@ -63,6 +63,7 @@ const ErrandRow = z.object({
   approved_at: z.date().nullable(),
   approval_relayed_by: z.enum(['orchestrator', 'away']).nullable(),
   match_key: z.string().nullable(),
+  about: z.string().nullable(),
 })
 
 const JoinRow = z.object({
@@ -116,6 +117,7 @@ const errandOf = (raw: unknown): ErrandRecord => {
     approvedAt: row.approved_at,
     approvalRelayedBy: row.approval_relayed_by,
     matchKey: row.match_key,
+    about: row.about,
   }
 }
 
@@ -124,9 +126,9 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     async insertErrand(e) {
       const rows: unknown[] = await tx`
         INSERT INTO factory.errands (id, key, issue_id, attempt, summary, detail, raised_at, reached_owner_at, screen_by,
-          source, command, check_command, host, expires_at, request_key, need, match_key)
+          source, command, check_command, host, expires_at, request_key, need, match_key, about)
         VALUES (${e.id}, ${e.key}, ${e.issueId}, ${e.attempt}, ${e.summary}, ${e.detail}, ${e.raisedAt}, ${e.reachedOwnerAt},
-          ${e.screenBy}, ${e.source}, ${e.command}, ${e.checkCommand}, ${e.host}, ${e.expiresAt}, ${e.requestKey}, ${e.need}, ${e.matchKey})
+          ${e.screenBy}, ${e.source}, ${e.command}, ${e.checkCommand}, ${e.host}, ${e.expiresAt}, ${e.requestKey}, ${e.need}, ${e.matchKey}, ${e.about})
         ON CONFLICT (key) DO NOTHING
         RETURNING id`
       return rows.length === 1

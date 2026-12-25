@@ -739,7 +739,18 @@ describe('errands', () => {
 
   test('an Errand for what the host does is refused with the route to take', () => {
     const refusal = (summary: string, tried = 'looked around', detail: string | null = null) =>
-      refuseHostClass({ summary, detail, tried, check: null, command: null, host: null, needKey: null, need: 'hands' })
+      refuseHostClass({
+        summary,
+        detail,
+        tried,
+        check: null,
+        command: null,
+        host: null,
+        needKey: null,
+        about: null,
+        join: null,
+        need: 'hands',
+      })
     // Issue 409: a token mint and a door route.
     expect(refusal('Mint a door token for kuma and set its route')).toContain('factory door token new')
     // Issue 412: monitor routes into other repos: a lead routes to any project itself.
@@ -762,6 +773,8 @@ describe('errands', () => {
         command: 'sudo launchctl bootstrap system /Library/LaunchDaemons/x.plist',
         host: 'macbook',
         needKey: null,
+        about: null,
+        join: null,
         need: 'secret',
       }),
     ).toBeNull()
@@ -778,7 +791,18 @@ describe('errands', () => {
 
 describe('a secret in a vault the mini serves', () => {
   const raised = (summary: string, tried: string, detail: string | null = null) =>
-    refuseHostClass({ summary, detail, tried, check: null, command: null, host: null, needKey: null, need: 'secret' })
+    refuseHostClass({
+      summary,
+      detail,
+      tried,
+      check: null,
+      command: null,
+      host: null,
+      needKey: null,
+      about: null,
+      join: null,
+      need: 'secret',
+    })
 
   test('a raise to create a field or read a missing ref is refused with both commands', () => {
     const refusal = raised('Create the field api-key on item deploy in 1Password', 'looked at the docs')
@@ -795,6 +819,8 @@ describe('a secret in a vault the mini serves', () => {
         command: 'make secrets-seed',
         host: 'macbook',
         needKey: null,
+        about: null,
+        join: null,
         need: 'secret',
       }),
     ).toBeNull()
@@ -863,6 +889,8 @@ describe('a command the dialog can run', () => {
       command,
       host: 'macbook',
       needKey: null,
+      about: null,
+      join: null,
       need: 'hands',
     })
 
@@ -1060,7 +1088,18 @@ describe('the Errand screen', () => {
     // the raise path refuses it before an Issue waits
     expect(
       raiseRefusal(
-        { summary, detail, tried: 'looked', check: null, command: null, host: null, needKey: null, need: 'hands' },
+        {
+          summary,
+          detail,
+          tried: 'looked',
+          check: null,
+          command: null,
+          host: null,
+          needKey: null,
+          about: null,
+          join: null,
+          need: 'hands',
+        },
         null,
       ),
     ).toMatchObject({ rule: 'not_yet' })

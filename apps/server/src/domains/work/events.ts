@@ -178,7 +178,8 @@ export const PAYLOADS = {
     relayedBy: z.literal('orchestrator').optional(),
   }),
   /** the lead needs the owner's hands, or the steward does for a stall only they can end */
-  errand_raised: z.object({ attempt, errand: checkpoint }),
+  /** `from`: the lead moves its wait from its own Errand of that id to the one named (`errand raise --join`) */
+  errand_raised: z.object({ attempt, errand: checkpoint, from: text.optional() }),
   /**
    * the owner did the errand, or something ended its wait without his hands: the screen turned it away (`turnedAway`: why;
    * with `awaits` the Issue then waits on that pull request's review), or a pass found its check no longer needed

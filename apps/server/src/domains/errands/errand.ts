@@ -35,6 +35,10 @@ export interface ErrandRaised extends ErrandInput {
   host: Host | null
   /** the lead's own name for the need (`--need-key`): another open Errand under the same name, of this repo or of another the store lets it join, is the same Errand; null when it gave none */
   needKey: string | null
+  /** what it is about, in plain words (`--about`), as given; null when it gave none */
+  about: string | null
+  /** the open Errand the lead waits on instead of its own (`--join`); null when it named none */
+  join: string | null
   /** what the lead says it needs from the owner (`--need`); required */
   need: StatedNeed
 }
@@ -66,6 +70,8 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
   const needKey = typeof body.needKey === 'string' && body.needKey.trim() !== '' ? body.needKey.trim() : null
   if (needKey !== null && !NEED_KEY_RE.test(needKey))
     problems.push('needKey (a short lowercase name: a-z, 0-9, . _ : / -, at most 80 characters)')
+  const about = typeof body.about === 'string' && body.about.trim() !== '' ? body.about.trim() : null
+  const join = typeof body.join === 'string' && body.join.trim() !== '' ? body.join.trim() : null
   const stated = typeof body.need === 'string' ? body.need.trim() : ''
   const need = (STATED_NEEDS as readonly string[]).includes(stated) ? (stated as StatedNeed) : null
   if ((need === 'secret' || need === 'hands') && command === null && named !== 'portal' && named !== 'iphone')
@@ -82,6 +88,8 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
   return ok({
     summary,
     detail,
+    about,
+    join,
     tried,
     check,
     command,

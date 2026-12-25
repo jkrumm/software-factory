@@ -41,7 +41,9 @@ import {
   refuseQueuedAsk,
 } from '../domains/errands/errand.ts'
 import {
+  aboutKeyOf,
   anyRepoKeyOf,
+  differentCommands,
   matchKeyOf,
   needKeyOf,
   type NeedFacts,
@@ -51,7 +53,7 @@ import {
   sameNeed,
   stepUrlsOf,
 } from '../domains/errands/match.ts'
-import { failedTwiceNote, MAX_RUN_TRIES, needOf } from '../domains/errands/need.ts'
+import { failedTwiceNote, MAX_RUN_TRIES, type Need, needOf } from '../domains/errands/need.ts'
 import {
   DECLINE_HOLD_MS,
   refuseBotCheck,
@@ -103,7 +105,7 @@ import { replay } from '../domains/work/machine.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import { type CollabActor, isMemberActor, type MemberActor, type OwnerActor } from '../kernel/events.ts'
 import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
-import { key } from '../kernel/keys.ts'
+import { type Key, key } from '../kernel/keys.ts'
 import type { MissingFields } from '../kernel/missing-fields.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
@@ -1493,6 +1495,28 @@ async function similarNeed(
   }
 }
 
+/** How many open Errands of the same need a raise that joined nothing is shown. */
+const OPEN_SHOWN = 5
+
+/** The open Errands the joiner may read (the visibility of `openMatching`), newest first. */
+async function openFor(
+  errands: Pick<ErrandStore, 'similarNeeds'>,
+  joinerRepo: string | null,
+  now: Date,
+): Promise<ErrandRecord[]> {
+  const found = await errands.similarNeeds({ joinerRepo, since: now })
+  return found.filter((errand) => errand.doneAt === null)
+}
+
+/** The oldest open Errand about the same thing (`--about`), unless his hands would run another command for it. */
+const sameAbout = (open: readonly ErrandRecord[], about: string | null, command: string | null): ErrandRecord | null =>
+  about === null
+    ? null
+    : (open.findLast((errand) => errand.about === about && !differentCommands(errand.command, command)) ?? null)
+
+const ofNeed = (open: readonly ErrandRecord[], need: Need | null): ErrandRecord[] =>
+  need === null ? [] : open.filter((errand) => errand.need === need)
+
 const recentlyDoneRefusal = (done: ErrandRecord): string =>
   refuseRecentlyDone({
     id: done.id,
@@ -1508,6 +1532,10 @@ export interface ErrandWritten {
   issue: IssueMove | null
   /** a raise whose check did not exit 0 on its first run, with what the lead does about it */
   check?: FirstCheck
+  /** a raise that joined nothing: the open Errands with the same need it could join instead, at most five */
+  open?: ErrandRecord[]
+  /** a raise that joined nothing and named no thing with `--about` */
+  unnamed?: boolean
 }
 
 /** The first run of a new Errand's check that did not say "still needed". */
@@ -1657,16 +1685,19 @@ async function raiseChecked(
   // here, where every steward raise passes, and not at its caller: from this line on there is nothing to run
   const read = input.stall ? asWordsOnly(asked) : asked
   const { summary, detail } = read
-  return deps.uow.run(async ({ work, errands }) => {
+  return deps.uow.run(async ({ work, checkpoints, errands }) => {
     const issue = await issueOf(work, input.issueId)
     if (!issue) return err({ kind: 'unknown_issue', issueId: input.issueId })
     const errandKey = key('errand', input.issueId, input.attempt, digest(input.call ? `call:${input.call}` : summary))
-    const existing = await errands.errandByKey(errandKey)
-    if (existing) return ok<ErrandWritten>({ result: 'replayed', errand: existing, issue: moveOf(issue) })
-
+    // before the matching and the replays, which would answer the caller's own Errand as a repeat
+    if (read.join !== null && !input.stall) {
+      return joinNamed({ work, checkpoints, errands }, deps, { issue, raising: input, errandKey, named: read.join })
+    }
     // a repeat of a raise that joined: the same Errand again
     const earlier = await errands.joinedErrand(errandKey)
     if (earlier) return ok<ErrandWritten>({ result: 'replayed', errand: earlier, issue: moveOf(issue) })
+    const existing = await errands.errandByKey(errandKey)
+    if (existing) return ok<ErrandWritten>({ result: 'replayed', errand: existing, issue: moveOf(issue) })
     if (input.stall && issue.version !== input.stall.version) {
       return err({ kind: 'version_conflict', issueId: input.issueId, expected: input.stall.version })
     }
@@ -1682,8 +1713,13 @@ async function raiseChecked(
       joinerRepo: issue.repo,
       urls: read.command === null ? stepUrlsOf(detail) : [],
     })
+    // else the same thing by `--about`
+    const need = needOf(read, read.need)
+    const about = aboutKeyOf(read.about)
+    const visible = ofNeed(await openFor(errands, issue.repo, deps.clock.now()), need)
+    const matched = exact ?? sameAbout(visible, about, read.command)
     // else the same words under other keys, from another source: an open Errand is joined, one marked done lately turns it back
-    const like = exact
+    const like = matched
       ? { open: null, done: null }
       : await similarNeed(
           errands,
@@ -1691,7 +1727,7 @@ async function raiseChecked(
           issue.repo,
           deps.clock.now(),
         )
-    let same = exact ?? like.open
+    let same = matched ?? like.open
     // the Errand before the Issue, the order of every close; one closed since it was read is no match any more
     if (same && same.issueId !== input.issueId && (await errands.lockErrand(same.id))?.doneAt) same = null
     if (same) {
@@ -1783,9 +1819,10 @@ async function raiseChecked(
       pushedAt: null,
       screenWait: null,
       // what the lead stated it needs, the rules' word first (an `approval` stays one whatever it states): the screen is told it
-      need: needOf(read, read.need),
+      need,
       approvedAt: null,
       matchKey,
+      about,
     })
     if (!stored) return err({ kind: 'version_conflict', issueId: input.issueId, expected: issue.version })
     const errand = await errands.errand(id)
@@ -1794,7 +1831,91 @@ async function raiseChecked(
       result: 'applied',
       errand,
       issue: moveOf(recorded.value.issue, recorded.value.effects),
+      open: visible.filter((other) => other.issueId !== input.issueId).slice(0, OPEN_SHOWN),
+      unnamed: about === null,
     })
+  })
+}
+
+/**
+ * `errand raise --join`: the lead waits on the named open Errand instead of raising its own. Its own open Errands of this
+ * attempt that have not reached the owner close as superseded; one that has stays, and the join is refused.
+ */
+async function joinNamed(
+  stores: CheckpointStores,
+  deps: CheckpointDeps,
+  input: { issue: Issue; raising: ErrandRaising; errandKey: Key; named: string },
+): Promise<CheckpointResult<ErrandWritten>> {
+  const { work, checkpoints, errands } = stores
+  const { issue, raising, errandKey } = input
+  const at = deps.clock.now()
+  const id = idOf('errand', input.named)
+  // one answer for an id that does not exist, one that is closed and one this repo's lead may not read
+  const missing = notFound('open Errand', input.named)
+  if (!id) return err(missing)
+  if (waitingOn(issue, 'errand', id)) {
+    const waited = await errands.errand(id)
+    if (waited) return ok<ErrandWritten>({ result: 'replayed', errand: waited, issue: moveOf(issue) })
+  }
+  if (!(await openFor(errands, issue.repo, at)).some((errand) => errand.id === id)) return err(missing)
+
+  const raised = await errands.errands({ issueId: raising.issueId, open: true, limit: 50 })
+  const mine = raised.filter((errand) => errand.attempt === raising.attempt && errand.id !== id)
+  // locked in one order, and before the Issue, the order of every close; the screen may have passed one since it was read
+  const locked = new Map<ErrandId, ErrandRecord | null>()
+  for (const each of [id, ...mine.map((errand) => errand.id)].toSorted())
+    locked.set(each, await errands.lockErrand(each))
+  const target = locked.get(id)
+  if (!target || target.doneAt) return err(missing)
+  const own = mine.flatMap((errand) => {
+    const now = locked.get(errand.id)
+    return now && !now.doneAt ? [now] : []
+  })
+  const reached = own.find((errand) => errand.reachedOwnerAt !== null)
+  if (reached) {
+    return err({
+      kind: 'invalid',
+      detail: `your Errand ${reached.id} has reached the owner, so it stays and ${id} is not joined: wait on it, or close it first (\`factory errand done ${reached.id} --outcome not_needed --note "<why>"\`)`,
+    })
+  }
+  // an Errand raised by this Issue is its own: nothing to join
+  if (target.issueId === raising.issueId)
+    return ok<ErrandWritten>({ result: 'replayed', errand: target, issue: moveOf(issue) })
+
+  const from = own.find((errand) => waitingOn(issue, 'errand', errand.id))?.id
+  const joined = applied(
+    await recordIn(work, deps, {
+      issueId: raising.issueId,
+      key: key('errand_raised', id, raising.issueId, raising.attempt, ...(from ? [from] : [])),
+      event: {
+        kind: 'errand_raised',
+        payload: { attempt: raising.attempt, errand: { id, summary: target.summary }, ...(from ? { from } : {}) },
+        actor: 'lead',
+      },
+    }),
+    'errand_raised',
+  )
+  if (!joined.ok) return joined
+  await errands.joinErrand({
+    errandId: id,
+    issueId: raising.issueId,
+    attempt: raising.attempt,
+    joinedAt: at,
+    // the raise's own key, unless this same call joined another Errand before
+    key: (await errands.joinedErrand(errandKey)) ? key(errandKey, id) : errandKey,
+  })
+  for (const gone of own) {
+    await errands.finishErrand(gone.id, at, `Superseded: its lead joined ${id}`, { kind: 'superseded', by: 'lead' })
+    await checkpoints.cancelPages(gone.id, at)
+    const ended = await endJoined(stores, deps, gone, {
+      turnedAway: `its lead joined ${id} instead: raise it again if it still applies`,
+    })
+    if (!ended.ok) return ended
+  }
+  return ok<ErrandWritten>({
+    result: 'joined',
+    errand: target,
+    issue: moveOf(joined.value.issue, joined.value.effects),
   })
 }
 
@@ -2126,6 +2247,10 @@ export interface ErrandRequested {
   errand: ErrandRecord
   /** the open requests this one replaced (same key) */
   superseded: ErrandId[]
+  /** a lead's or an agent's request that joined nothing: the open Errands with the same need, at most five */
+  open?: ErrandRecord[]
+  /** a request that joined nothing and named no thing with `--about` */
+  unnamed?: boolean
 }
 
 /**
@@ -2205,14 +2330,26 @@ function requestedErrand(
       anyRepoKey: anyRepoKeyOf(matchKey),
       joinerRepo: null,
     })
+    // else the same thing by `--about`; whose eyes: the lead's repo, or the repo a `agent:<repo>` source names
+    const about = aboutKeyOf(request.about)
+    const need =
+      SCREENED_SOURCES.includes(request.source) && request.need === null
+        ? null
+        : needOf(
+            { summary: request.summary, detail: request.detail, command: request.command, host: request.host },
+            request.need,
+          )
+    const asker = raiser?.repo ?? /^agent:(.+)$/.exec(request.source)?.[1] ?? null
+    const visible = ofNeed(await openFor(errands, asker, at), need)
+    const matched = open ?? sameAbout(visible, about, request.command)
     const corrected =
-      open !== null &&
+      matched !== null &&
       request.key !== null &&
-      open.requestKey === request.key &&
-      (open.command !== request.command ||
-        (request.command === null && (open.detail !== request.detail || open.checkCommand !== request.check)))
+      matched.requestKey === request.key &&
+      (matched.command !== request.command ||
+        (request.command === null && (matched.detail !== request.detail || matched.checkCommand !== request.check)))
     // else the same words under other keys, from another source (`similarNeed`)
-    const like = open
+    const like = matched
       ? { open: null, done: null }
       : await similarNeed(
           errands,
@@ -2227,7 +2364,7 @@ function requestedErrand(
           null,
           at,
         )
-    const folded = open ?? like.open
+    const folded = matched ?? like.open
     if (folded && !corrected) {
       await joinLead(folded.id)
       return ok<ErrandRequested>({ result: 'joined', errand: folded, superseded: [] })
@@ -2289,21 +2426,22 @@ function requestedErrand(
       pushedAt: null,
       screenWait: null,
       // a request the screen reads keeps the need its asker stated until it reaches the owner; the rest reach him now
-      need:
-        SCREENED_SOURCES.includes(request.source) && request.need === null
-          ? null
-          : needOf(
-              { summary: request.summary, detail: request.detail, command: request.command, host: request.host },
-              request.need,
-            ),
+      need,
       approvedAt: null,
       matchKey,
+      about,
     })
     if (!stored) return err({ kind: 'invalid', detail: `the request ${errandKey} is stored already` })
     await joinLead(id)
     const errand = await errands.errand(id)
     if (!errand) throw new Error(`errand ${id} vanished inside its own transaction`)
-    return ok<ErrandRequested>({ result: 'applied', errand, superseded })
+    return ok<ErrandRequested>({
+      result: 'applied',
+      errand,
+      superseded,
+      open: asker === null ? [] : visible.filter((other) => !superseded.includes(other.id)).slice(0, OPEN_SHOWN),
+      unnamed: about === null,
+    })
   })
 }
 

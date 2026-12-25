@@ -116,6 +116,20 @@ function needAnchorsOf(input: Pick<NeedFacts, 'summary' | 'detail' | 'command' |
 }
 
 /**
+ * The words of an `--about`, lowercase, without repeats and sorted, so order and case never matter; null with fewer than
+ * two words, which names no one thing. Two open Errands with the same need and the same words here are one.
+ */
+export function aboutKeyOf(about: string | null): string | null {
+  if (about === null) return null
+  const words = [...new Set(normalizeAsk(about).split(' '))].filter((word) => word !== '')
+  return words.length < 2 ? null : words.toSorted().join(' ')
+}
+
+/** Two different commands are never one Errand: his hands would run only the first. */
+export const differentCommands = (a: string | null, b: string | null): boolean =>
+  a !== null && b !== null && normalizeCommand(a) !== normalizeCommand(b)
+
+/**
  * Whether two Errands are the same need though no command, check, need key or ask is equal: they are not two different
  * commands, were not given two different needs, and share at least SHARED_ANCHORS references. By words and fields only.
  * Errands that both carry a key are not compared here: a key's own rules (the supersede of a request) answer that, and a
@@ -124,8 +138,7 @@ function needAnchorsOf(input: Pick<NeedFacts, 'summary' | 'detail' | 'command' |
 export function sameNeed(a: NeedFacts, b: NeedFacts): boolean {
   if (a.key !== null && b.key !== null) return false
   if (a.need !== null && b.need !== null && a.need !== b.need) return false
-  if (a.command !== null && b.command !== null && normalizeCommand(a.command) !== normalizeCommand(b.command))
-    return false
+  if (differentCommands(a.command, b.command)) return false
   const own = needAnchorsOf(a)
   let shared = 0
   for (const anchor of needAnchorsOf(b)) if (own.has(anchor) && ++shared >= SHARED_ANCHORS) return true

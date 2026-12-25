@@ -47,7 +47,7 @@ import {
   statusOf,
   type VerdictRecord,
 } from '../domains/checkpoints/ports.ts'
-import { idOf } from '../kernel/ids.ts'
+import { idOf, issueNumber } from '../kernel/ids.ts'
 import type { PortError } from '../kernel/result.ts'
 import { callerOf, collabActorOf, delegateActorOf, ownerActorOf } from './auth.ts'
 import { type ErrorStatus, errorResponses } from './errors.ts'
@@ -216,6 +216,17 @@ const errandView = (e: ErrandWritten['errand']) => ({
           tail: e.runTail ?? '',
         }
       : null,
+})
+
+/** What a new Errand that joined nothing is told: the open ones of the same need, and what it did not say. */
+const joinedNothing = (written: { open?: ErrandWritten['errand'][]; unnamed?: boolean }) => ({
+  ...(written.open?.length ? { open: written.open.map(({ id, summary }) => ({ id, summary })) } : {}),
+  ...(written.unnamed
+    ? {
+        missing:
+          'no --about: name the thing in two to six plain words (--about "light switch bedroom battery"), so another Errand about it is joined to one instead of asked twice',
+      }
+    : {}),
 })
 
 const pageView = (p: PageRecord) => ({
@@ -736,6 +747,10 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
             result: result.value.result,
             errand: errandView(result.value.errand),
             issue: result.value.issue,
+            ...joinedNothing(result.value),
+            ...(result.value.open?.length
+              ? { join: `factory errand raise ${issueNumber(issueId)} <your flags> --join <errand>` }
+              : {}),
             ...(result.value.check ? { check: result.value.check } : {}),
           }),
         )
@@ -913,6 +928,7 @@ export const checkpointRoutes = (uses: CheckpointUses, openProjects?: OpenProjec
             result: result.value.result,
             errand: errandView(result.value.errand),
             superseded: result.value.superseded,
+            ...joinedNothing(result.value),
           }),
         )
       },

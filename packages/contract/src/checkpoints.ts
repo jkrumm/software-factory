@@ -645,6 +645,16 @@ export const ErrandBody = z
      * The rules over its shape still decide the stored need; a missing one refuses the raise.
      */
     need: z.enum(['secret', 'hands', 'place']).optional(),
+    /**
+     * the thing it is about, in two to six plain words (`light switch bedroom battery`): another open Errand with the same
+     * need and the same words, in any order and case, of any repo you may join, is the same Errand. Give it on every raise.
+     */
+    about: z.string().max(200).optional(),
+    /**
+     * wait on this open Errand (`errand_…`, from `open` in the answer of your raise) instead of your own, which closes if it
+     * has not reached the owner
+     */
+    join: z.string().max(64).optional(),
     /** makes a repeated call one event, as on `ship` and `defer` */
     call: z.string().trim().min(1).max(128).optional(),
   })
@@ -715,6 +725,8 @@ export const ErrandRequestBody = z
     expires: z.string().optional(),
     /** a newer request with the same key replaces the open older one */
     key: z.string().optional(),
+    /** the thing it is about, in two to six plain words: an open Errand with the same need and words is the same one */
+    about: z.string().max(200).optional(),
     /** where the hands must be; read from the text when absent */
     where: z.enum(ERRAND_HOSTS).optional(),
     /** who asks, a short name (`ask-human`) */
@@ -791,6 +803,16 @@ export const ErrandView = z
   })
   .meta({ id: 'ErrandView' })
 
+/** What an answer says of a new Errand that joined nothing. */
+const JoinedNothing = {
+  /** open Errands with the same need, at most five: one of them may be your matter */
+  open: z.array(z.object({ id: z.string(), summary: z.string() })).optional(),
+  /** how to wait on one of `open` instead */
+  join: z.string().optional(),
+  /** what this raise did not say */
+  missing: z.string().optional(),
+}
+
 /** What `factory errand request` answers: the Errand and the older open requests it replaced. */
 export const ErrandRequestReply = z
   .object({
@@ -798,6 +820,8 @@ export const ErrandRequestReply = z
     result: z.enum(['applied', 'replayed', 'joined']),
     errand: ErrandView,
     superseded: z.array(z.string()),
+    open: JoinedNothing.open,
+    missing: JoinedNothing.missing,
   })
   .meta({ id: 'ErrandRequestReply' })
 
@@ -870,6 +894,7 @@ export const ErrandReply = z
     result: z.enum(['applied', 'replayed', 'joined']),
     errand: ErrandView,
     issue: IssueMove.nullable(),
+    ...JoinedNothing,
     /** a raise whose check did not exit 0 on its first run: its exit and output, and what to do (close it, raise again under a new --call) */
     check: z.object({ exit: z.number().int().nullable(), output: z.string(), next: z.string() }).optional(),
   })
