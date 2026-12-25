@@ -262,6 +262,19 @@ describe('follow', () => {
       '/v1/issues/issue_7',
     ])
   })
+  test('a 4xx read of the Issue is a refusal and fails the follow: it is not waited for', async () => {
+    const { io } = setup()
+    issueAnswer = () => Response.json({ error: 'method not allowed', code: 'method' }, { status: 405 })
+    plan = () => stream([hello('6.1')], 'hang', new AbortController().signal)
+    const error = await follow(
+      { ...input, issue: 'issue_7', untilClosed: true },
+      io,
+      new AbortController().signal,
+      FAST,
+    ).catch((e: unknown) => e)
+    expect(error).toMatchObject({ kind: 'general', details: { status: 405 } })
+    expect(requests).toHaveLength(2)
+  })
 })
 
 describe('factory follow', () => {

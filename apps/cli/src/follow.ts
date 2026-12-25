@@ -97,6 +97,10 @@ async function closedIssue(issue: string, io: Io): Promise<ReadIssueDetail | nul
   return detail.state === 'closed' ? detail : null
 }
 
+/** A read the server did not answer: unreachable or a 5xx. Any 4xx is a refusal, and a refusal is a failure. */
+const unanswered = (error: FactoryError): boolean =>
+  error.kind === 'network' || (error.kind === 'general' && Number(error.details.status) >= 500)
+
 /** The line of a closed Issue read at the hello: a change of its own, as the close of its stream would have been. */
 function closedLine(detail: ReadIssueDetail, format: Format): string {
   const at = detail.closedAt ?? new Date().toISOString()
@@ -171,7 +175,7 @@ export async function follow(
       })
       for await (const frame of events) {
         connected = true
-        wait = backoff.firstMs
+        if (frame.event !== 'hello') wait = backoff.firstMs
         if (frame.id !== null) cursor = frame.id
         const shown = show(frame)
         io.out(
@@ -186,7 +190,7 @@ export async function follow(
             closed = await closedIssue(input.issue, io)
           } catch (error) {
             // a read the server cannot answer is waited for, as a dropped stream: the next hello reads again
-            if (!(error instanceof FactoryError) || (error.kind !== 'network' && error.kind !== 'general')) throw error
+            if (!(error instanceof FactoryError) || !unanswered(error)) throw error
             break
           }
           if (closed) {
