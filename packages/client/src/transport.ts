@@ -30,6 +30,12 @@ export interface Call {
 
 const TIMEOUT_MS = 10_000
 
+/** `sendPatient` waits this long for a read: a computed one takes seconds on a loaded host, and one given up and asked again costs the server twice. */
+const READ_TIMEOUT_MS = 30_000
+
+/** How often a call that ran into its deadline is asked again: the server may still be at it, so more copies only add to the pile. */
+const TIMEOUT_RETRIES = 1
+
 /**
  * Bun's fetch reports a closed port as `code: 'ConnectionRefused'` (Node's as `ECONNREFUSED`, possibly on `cause`), a
  * socket that closed after it was connected as `ECONNRESET` (a reset and a close without an answer look the same, and
@@ -125,7 +131,8 @@ function waitCauseOf(answer: Answer & { reached: false }): WaitCause {
 /**
  * `send`, retried while the server is away. A refused connection is retried for every method (nothing reached the
  * server); any other failure to reach it, a timeout included, only for a read and a replayable write (`replayable`),
- * because a write may have been applied before the answer was lost. The last answer comes back once the limit is spent. A server that answered is never
+ * because a write may have been applied before the answer was lost. A read that timed out is asked again once
+ * (`TIMEOUT_RETRIES`), not for the whole limit. The last answer comes back once the limit is spent. A server that answered is never
  * retried, but for one answer: a `version_conflict`, the Issue moving between the server's read and its write. The
  * server rolled that call back and says "try again", so it is asked again a few times, shortly after.
  */
@@ -136,10 +143,13 @@ export async function sendPatient(call: Call, patience: Patience): Promise<Answe
   const started = now()
   let pause = backoff.firstMs
   let waited: WaitCause['kind'] | undefined
-  const replayable = READS.has(call.method.toUpperCase()) || (call.replayable ?? named(call.body))
+  const read = READS.has(call.method.toUpperCase())
+  const replayable = read || (call.replayable ?? named(call.body))
+  const timed = read ? { ...call, timeoutMs: call.timeoutMs ?? READ_TIMEOUT_MS } : call
   let conflicts = 0
+  let timeouts = 0
   for (;;) {
-    const answer = await send(call)
+    const answer = await send(timed)
     if (versionConflict(answer) && conflicts < CONFLICT_RETRIES) {
       conflicts++
       await sleep(CONFLICT_PAUSE_MS * conflicts)
@@ -149,6 +159,7 @@ export async function sendPatient(call: Call, patience: Patience): Promise<Answe
     const retriable = answer.nothingSent || replayable
     if (!retriable || now() - started + pause > patience.limitMs()) return answer
     const cause = waitCauseOf(answer)
+    if (read && cause.kind === 'timeout' && ++timeouts > TIMEOUT_RETRIES) return answer
     if (cause.kind !== waited) patience.onWait?.(cause)
     waited = cause.kind
     await sleep(pause)

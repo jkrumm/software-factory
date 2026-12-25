@@ -14,6 +14,7 @@ import { type ReadApi } from '../read/reader.ts'
 import { issueRefOf } from '../read/sessions.ts'
 import { CursorGone, encodeFrame, streamResponse } from '../read/stream.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
+import { readLine, type Turns } from '../kernel/turns.ts'
 import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import { pollMode, polled } from './read-models.ts'
@@ -34,7 +35,7 @@ const surfaceOf = (request: Request) => ({ redact: callerOf(request) === 'read' 
  * The read API (`/v1`, `docs/architecture.md`) and the change stream. GET only; the policy lets the owner, an
  * agent and the read token through (`api/policy.ts`, `GET /v1/*`). Unbound (the OpenAPI document alone), the routes answer 503.
  */
-export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) => {
+export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal, line: Turns = readLine()) => {
   /**
    * `GET /v1/issues` builds every card of the list (the stored events, the quota, the queue reasons): 1,178 of the 4,672
    * slow answers of 2026-12-19, p95 5.8 s at a load of 41. Identical concurrent asks share one run; a Console poll
@@ -46,6 +47,14 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
     const ask = JSON.parse(key.slice(0, key.lastIndexOf('|'))) as Parameters<ReadApi['issues']>[0]
     return ReadIssueCards.parse({ issues: await read.issues(ask) })
   }, polled)
+  const issueRun = sharedRun(
+    async (key: string, signal) => {
+      const { id, redact } = JSON.parse(key) as { id: string; redact: boolean }
+      const detail = await read?.issue({ id, redact, signal })
+      return detail ? ReadIssueDetail.parse(detail) : null
+    },
+    { line },
+  )
   return (
     new Elysia({ prefix: '/v1' })
       .get(
@@ -98,16 +107,15 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal) =>
         '/issues/:id',
         async ({ request, params }) => {
           if (!read) return unavailable()
-          if (!issueRefOf(params.id))
+          const id = issueRefOf(params.id)
+          if (!id)
             return failure(
               400,
               `${params.id} is not an Issue (issue_12 or 12); a plan row's key (ren-...) is no Issue id: \`factory plan show <project>\` lists each row with its Issue`,
               'invalid_request',
             )
-          const detail = await read.issue({ ...surfaceOf(request), id: params.id })
-          return detail
-            ? Response.json(ReadIssueDetail.parse(detail))
-            : failure(404, `no Issue ${params.id}`, 'not_found')
+          const detail = await issueRun(JSON.stringify({ id, ...surfaceOf(request) }), request.signal)
+          return detail ? Response.json(detail) : failure(404, `no Issue ${params.id}`, 'not_found')
         },
         {
           params: Id,

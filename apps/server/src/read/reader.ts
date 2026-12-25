@@ -12,6 +12,7 @@ import {
 } from '@software-factory/contract'
 import { readAccounts } from './accounts.ts'
 import { readAsks } from './asks.ts'
+import { stoppingSql } from './bounded.ts'
 import { countYours } from './needs.ts'
 import { DEFAULT_LIMIT, issueDetail, type IssueScope, listCards, MAX_LIMIT } from './issues.ts'
 import type { QueueReasons } from './flow.ts'
@@ -53,8 +54,8 @@ export interface ReadApi {
   issues(
     input: Surface & { scope: IssueScope; limit?: number; repo?: string; filerSession?: string; filedBy?: string },
   ): Promise<ReadIssueCard[]>
-  /** `issue_12` or `12`; null when there is no such Issue or the text is no Issue */
-  issue(input: Surface & { id: string }): Promise<ReadIssueDetail | null>
+  /** `issue_12` or `12`; null when there is no such Issue or the text is no Issue; `signal` aborted, no further query is sent */
+  issue(input: Surface & { id: string; signal?: AbortSignal }): Promise<ReadIssueDetail | null>
   sessions(
     input: Surface & { issue?: string; role?: string; live?: boolean; limit?: number; before?: Date },
   ): Promise<SessionPage | null>
@@ -68,8 +69,8 @@ export interface ReadApi {
 export function createReader(deps: ReadDeps): ReadApi {
   const { sql, clock } = deps
 
-  const quotaOf = async (): Promise<Map<string, ReadAccountQuota>> =>
-    new Map((await readAccounts(sql, clock.now())).map((account) => [account.account, account]))
+  const quotaOf = async (from = sql): Promise<Map<string, ReadAccountQuota>> =>
+    new Map((await readAccounts(from, clock.now())).map((account) => [account.account, account]))
 
   const queueOf = async (): Promise<QueueReasons | null> => (await deps.queueReasons?.().catch(() => null)) ?? null
 
@@ -170,10 +171,11 @@ export function createReader(deps: ReadDeps): ReadApi {
       return redact ? cards.map(redactIssueCard) : cards
     },
 
-    async issue({ redact, id }) {
+    async issue({ redact, id, signal }) {
       const ref = issueRefOf(id)
       if (!ref) return null
-      const detail = await issueDetail(deps, { id: ref, quota: await quotaOf(), queue: queueOf })
+      const own = signal ? { ...deps, sql: stoppingSql(sql, signal) } : deps
+      const detail = await issueDetail(own, { id: ref, quota: await quotaOf(own.sql), queue: queueOf })
       if (!detail) return null
       return redact ? redactIssueDetail(detail) : detail
     },

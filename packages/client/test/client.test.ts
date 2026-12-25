@@ -166,6 +166,35 @@ describe('sendPatient', () => {
     expect(causes).toEqual([{ kind: 'timeout', afterMs: 50 }])
   })
 
+  test('a read that timed out is asked again once, however much patience is left', async () => {
+    let calls = 0
+    const hung = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => {
+        calls++
+        return Bun.sleep(1_000).then(() => new Response('late'))
+      },
+    })
+    const answer = await sendPatient(
+      { base: hung.url.href, method: 'GET', path: '/x', timeoutMs: 50 },
+      { limitMs: () => 90_000, ...virtualClock() },
+    )
+    await hung.stop(true)
+    expect(answer).toMatchObject({ reached: false, timedOutMs: 50 })
+    expect(calls).toBe(2)
+  })
+
+  test('a refused connection is waited for as long as the patience lasts, a read too', async () => {
+    const clock = virtualClock()
+    const answer = await sendPatient(
+      { base: `http://127.0.0.1:${await freePort()}`, method: 'GET', path: '/x' },
+      { limitMs: () => 90_000, ...clock },
+    )
+    expect(answer).toMatchObject({ reached: false, nothingSent: true })
+    expect(clock.now()).toBeGreaterThan(80_000)
+  })
+
   test('an answer is never retried, whatever its status', async () => {
     let calls = 0
     const failing = Bun.serve({

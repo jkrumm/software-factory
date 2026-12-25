@@ -252,7 +252,7 @@ export function composePlanning(input: {
 
   return {
     planning: {
-      projects: () => projectStates(writes),
+      projects: (signal) => projectStates(writes, signal),
       sync: (options) => syncProjects(sync, options),
       pass: (options) => planningPass(sync, options),
       answerGate: (request) => answerGate(writes, request),

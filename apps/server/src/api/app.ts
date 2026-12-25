@@ -31,6 +31,7 @@ import { viewRoutes, type ViewTransport } from './read-views.ts'
 import type { ReadApi } from '../read/reader.ts'
 import { databaseFault } from '../kernel/database-fault.ts'
 import { noteWrite } from '../kernel/fresh-for.ts'
+import { LineFull, ReadAbandoned, readLine } from '../kernel/turns.ts'
 import { errorAttrs, localLine, logEvent } from '../kernel/telemetry.ts'
 import { noteThrown, requestTelemetry } from './telemetry.ts'
 
@@ -86,6 +87,9 @@ export const OPENAPI_PATH = '/openapi/json'
 const failure = (error: string, code: string, details?: Record<string, unknown>): ErrorBody =>
   ErrorBody.parse({ error, code, ...(details ? { details } : {}) })
 
+/** When a caller the read line sent away should ask again: about the time a full line takes to move on. */
+const LINE_RETRY_S = 30
+
 /** The names of the fields a validation refused, from the paths Elysia's standard-schema issues carry. */
 const fieldsOf = (all: readonly unknown[]): string[] => [
   ...new Set(
@@ -122,6 +126,7 @@ export function createApp(deps: ApiDeps) {
   }
   /** how a view reaches the reads it binds to, filled once the routes exist (below) */
   const views: ViewTransport = { paths: new Map() }
+  const line = readLine()
   const app = new Elysia()
     .use(
       deps.docs
@@ -156,6 +161,21 @@ export function createApp(deps: ApiDeps) {
       if (error instanceof Refusal) {
         set.status = error.status
         return error.body
+      }
+      if (error instanceof ReadAbandoned) {
+        // nobody hears it: the caller closed the connection (nginx's word for it), and it is no refusal
+        set.status = 499
+        return failure('the caller left before the answer', 'caller_left')
+      }
+      if (error instanceof LineFull) {
+        noteThrown(request, error)
+        set.status = 503
+        set.headers['retry-after'] = String(LINE_RETRY_S)
+        return failure(
+          `the server is busy: ${error.waiting} reads wait already; ask again in ${LINE_RETRY_S} s`,
+          'busy',
+          { retryAfterS: LINE_RETRY_S },
+        )
       }
       switch (code) {
         case 'NOT_FOUND':
@@ -209,11 +229,11 @@ export function createApp(deps: ApiDeps) {
     .use(collectionRoutes(deps.issues))
     .use(readOpenForYouRoutes(deps.readModels))
     .use(intakeRoutes(deps.intake ?? unwiredIntake))
-    .use(planningRoutes(deps.planning, deps.readModels))
+    .use(planningRoutes(deps.planning, deps.readModels, line))
     .use(capacityRoutes(deps.capacity))
     .use(loopRoutes(deps.loops))
-    .use(readRoutes(deps.read, deps.draining))
-    .use(readModelRoutes(deps.readModels))
+    .use(readRoutes(deps.read, deps.draining, line))
+    .use(readModelRoutes(deps.readModels, undefined, line))
     .use(roadmapRoutes(deps.roadmap))
     .use(teamRoutes(deps.team))
     .use(doneRoutes(deps.done))

@@ -1,4 +1,5 @@
 import { sharedRun } from '../kernel/fresh-for.ts'
+import { readLine, type Turns } from '../kernel/turns.ts'
 import type { RemoteOffer } from '../kernel/step-hosts.ts'
 import {
   AGENTS_DEFAULT_DAYS,
@@ -128,6 +129,7 @@ import { needsModel, readNeeds } from '../read/needs.ts'
 import type { SeatTable } from '../read/seats.ts'
 import { readSince, storedSince } from '../read/since.ts'
 import { readTestFailures } from '../read/test-failures.ts'
+import { stoppingSql } from '../read/bounded.ts'
 import { narrowChain } from '../read/chain-narrow.ts'
 import { issueRefOf } from '../read/sessions.ts'
 import { callerOf } from './auth.ts'
@@ -287,7 +289,11 @@ const FOLLOW_UPS_DAYS = 30
  * the friction. `caller` says who is reading; the read token gets work-repo text replaced. Unbound (the OpenAPI document
  * alone), the routes answer 503.
  */
-export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (request: Request) => Caller = callerOf) => {
+export const readModelRoutes = (
+  deps: ReadModelDeps | undefined,
+  caller: (request: Request) => Caller = callerOf,
+  line: Turns = readLine(),
+) => {
   const now = () => (deps?.now ?? (() => new Date()))()
   const days = (query: { days?: string | undefined }) => (query.days === undefined ? DEFAULT_DAYS : Number(query.days))
   /** the polled screens: concurrent asks for one answer share one run (a key is what the answer depends on) */
@@ -411,6 +417,15 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
       }),
     )
   }, polled)
+  /** no key part for redaction: the policy keeps the read token off this route and nothing in the answer is masked */
+  const testFailuresRun = sharedRun(
+    async (key: string, signal) => {
+      if (!deps) return null
+      const { repo, hours } = JSON.parse(key) as { repo: string; hours: number }
+      return TestFailuresModel.parse(await readTestFailures(stoppingSql(deps.sql, signal), { now: now(), repo, hours }))
+    },
+    { line },
+  )
   const redactKey = (request: Request) => (caller(request) === 'read' ? 'redact' : 'full')
   /** `read ready` and `plan ready` are one read under both nouns */
   const ready = async (request: Request, query: ReadyQuery) => {
@@ -797,17 +812,10 @@ export const readModelRoutes = (deps: ReadModelDeps | undefined, caller: (reques
     )
     .get(
       '/test-failures',
-      async ({ query }) => {
+      async ({ request, query }) => {
         if (!deps) return unavailable
-        return Response.json(
-          TestFailuresModel.parse(
-            await readTestFailures(deps.sql, {
-              now: now(),
-              repo: query.repo,
-              hours: query.hours === undefined ? DEFAULT_HOURS : Number(query.hours),
-            }),
-          ),
-        )
+        const hours = query.hours === undefined ? DEFAULT_HOURS : Number(query.hours)
+        return Response.json(await testFailuresRun(JSON.stringify({ repo: query.repo, hours }), request.signal))
       },
       {
         query: TestFailuresQuery,

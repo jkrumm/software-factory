@@ -61,6 +61,9 @@ import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
 import type { ReadModelDeps } from './read-models.ts'
 import { readPlanContext } from '../read/plan-context.ts'
+import { onReadConnection, stoppingSql } from '../read/bounded.ts'
+import { sharedRun } from '../kernel/fresh-for.ts'
+import { readLine, type Turns } from '../kernel/turns.ts'
 
 /** The contract's row states and the domain's are one list. */
 const rowStatesMatch: [(typeof ROW_STATES)[number]] extends [RowState]
@@ -72,7 +75,8 @@ rowStatesMatch satisfies true
 
 /** The use cases the routes call, bound in `main.ts`. */
 export interface PlanningApi {
-  projects(): Promise<Result<ProjectState[], PortError>>
+  /** `signal` aborted, no further query is sent and the call throws its reason */
+  projects(signal?: AbortSignal): Promise<Result<ProjectState[], PortError>>
   sync(input: { fetch: boolean }): Promise<Result<SyncResult, PortError>>
   pass(input: { fetch: boolean }): Promise<Result<PassResult, PortError>>
   settle(input: {
@@ -348,6 +352,9 @@ const planModel = (state: ProjectState, scope: Scope | null): ProjectPlanModel =
   })
 }
 
+/** What a shared read answers every caller that joined it. */
+type Answered<T> = { status: 200; body: T } | { status: 404 | 503; body: ErrorBody }
+
 const syncAnswer = (result: SyncResult): ProjectSyncAnswer => ProjectSyncAnswer.parse(result)
 
 /**
@@ -358,8 +365,83 @@ export const planningRoutes = (
   api?: PlanningApi,
   /** what `plan context` reads beyond the plans: the database, the queue reasons, the host and the test slots */
   reads?: Pick<ReadModelDeps, 'sql' | 'queueReasons' | 'machine' | 'slots' | 'now'>,
+  line: Turns = readLine(),
 ) => {
   const unbound = failure('planning is not wired in this process', 'unavailable')
+  /** What one of the shared reads below depends on: the name asked for and whether the read token asks. */
+  const readKey = (name: string, request: Request) => JSON.stringify({ name, redact: callerOf(request) === 'read' })
+  const askedOf = (key: string) => JSON.parse(key) as { name: string; redact: boolean }
+  const scopeOf = (projects: readonly ProjectState[]): Scope => ({
+    open: new Set(projects.filter((p) => !isWorkProject(p)).map((p) => p.project.name)),
+    work: new Set(projects.filter(isWorkProject).map((p) => p.project.name)),
+  })
+  const planRun = sharedRun(
+    async (key: string, signal): Promise<Answered<ProjectPlanModel>> => {
+      if (!api) return { status: 503, body: unbound }
+      const projects = await onReadConnection(() => api.projects(signal), signal)
+      if (!projects.ok) return { status: 503, body: failureOf(projects.error).body }
+      // the read token hears no word of a work project, not even that it exists (NL18); a lead and the owner read all
+      const { name: asked, redact } = askedOf(key)
+      // `<project>/<plan>` arrives as one path segment, its slash still encoded
+      const [name = '', ...rest] = asked.replace(/%2F/gi, '/').split('/')
+      const found = projects.value.find((p) => p.project.name === name)
+      if (!found || (redact && isWorkProject(found))) {
+        return { status: 404, body: failure(`no project ${name}`, 'not_found') }
+      }
+      const model = planModel(found, redact ? scopeOf(projects.value) : null)
+      if (rest.length === 0) return { status: 200, body: model }
+      const plan = rest.join('/')
+      const rows = model.rows.filter((row) => row.plan === plan)
+      if (rows.length === 0) {
+        return { status: 404, body: failure(`project ${name} has no plan ${plan}`, 'not_found') }
+      }
+      const chunks = model.chunks[plan]
+      // the pruned count is the project's, of rows that no longer say which plan they were in
+      return { status: 200, body: { ...model, rows, chunks: chunks ? { [plan]: chunks } : {}, pruned: 0 } }
+    },
+    { line },
+  )
+  const contextRun = sharedRun(
+    async (key: string, signal): Promise<Answered<PlanContext>> => {
+      if (!api || !reads) return { status: 503, body: unbound }
+      const projects = await onReadConnection(() => api.projects(signal), signal)
+      if (!projects.ok) return { status: 503, body: failureOf(projects.error).body }
+      // the read token hears no word of a work project, not even that it exists (NL18); a lead and the owner read all
+      const { name, redact } = askedOf(key)
+      const scope = redact ? scopeOf(projects.value) : null
+      const [queue, host, slots] = await Promise.all([
+        reads.queueReasons?.().catch(() => null),
+        reads.machine?.().catch(() => null),
+        reads.slots?.().catch(() => null),
+      ])
+      const context = await readPlanContext(stoppingSql(reads.sql, signal), {
+        now: (reads.now ?? (() => new Date()))(),
+        name,
+        redact,
+        queue,
+        host,
+        slots,
+        plan: (project) => {
+          const state = projects.value.find((p) => p.project.name === project.name)
+          return state
+            ? planModel(state, scope)
+            : ProjectPlanModel.parse({
+                project: project.name,
+                sha: null,
+                error: null,
+                warnings: [],
+                pruned: 0,
+                chunks: {},
+                rows: [],
+              })
+        },
+      })
+      return context
+        ? { status: 200, body: PlanContext.parse(context) }
+        : { status: 404, body: failure(`no project ${name}`, 'not_found') }
+    },
+    { line },
+  )
   return new Elysia()
     .get('/v1/schema/project', ({ status }) => status(200, projectJsonSchema()), {
       response: { 200: ProjectJsonSchema },
@@ -405,28 +487,8 @@ export const planningRoutes = (
       '/v1/projects/:name/plan',
       async ({ params, request, status }) => {
         if (!api) return status(503, unbound)
-        const projects = await api.projects()
-        if (!projects.ok) return status(503, failureOf(projects.error).body)
-        // the read token hears no word of a work project, not even that it exists (NL18); a lead and the owner read all
-        const redact = callerOf(request) === 'read'
-        // `<project>/<plan>` arrives as one path segment, its slash still encoded
-        const [name = '', ...rest] = params.name.replace(/%2F/gi, '/').split('/')
-        const found = projects.value.find((p) => p.project.name === name)
-        if (!found || (redact && isWorkProject(found))) {
-          return status(404, failure(`no project ${name}`, 'not_found'))
-        }
-        const scope: Scope = {
-          open: new Set(projects.value.filter((p) => !isWorkProject(p)).map((p) => p.project.name)),
-          work: new Set(projects.value.filter(isWorkProject).map((p) => p.project.name)),
-        }
-        const model = planModel(found, redact ? scope : null)
-        if (rest.length === 0) return status(200, model)
-        const plan = rest.join('/')
-        const rows = model.rows.filter((row) => row.plan === plan)
-        if (rows.length === 0) return status(404, failure(`project ${name} has no plan ${plan}`, 'not_found'))
-        const chunks = model.chunks[plan]
-        // the pruned count is the project's, of rows that no longer say which plan they were in
-        return status(200, { ...model, rows, chunks: chunks ? { [plan]: chunks } : {}, pruned: 0 })
+        const answer = await planRun(readKey(params.name, request), request.signal)
+        return answer.status === 200 ? status(200, answer.body) : status(answer.status, answer.body)
       },
       {
         params: z.object({ name: z.string() }),
@@ -442,44 +504,8 @@ export const planningRoutes = (
       '/v1/planning/context',
       async ({ query, request, status }) => {
         if (!api || !reads) return status(503, unbound)
-        const projects = await api.projects()
-        if (!projects.ok) return status(503, failureOf(projects.error).body)
-        // the read token hears no word of a work project, not even that it exists (NL18); a lead and the owner read all
-        const redact = callerOf(request) === 'read'
-        const scope: Scope = {
-          open: new Set(projects.value.filter((p) => !isWorkProject(p)).map((p) => p.project.name)),
-          work: new Set(projects.value.filter(isWorkProject).map((p) => p.project.name)),
-        }
-        const [queue, host, slots] = await Promise.all([
-          reads.queueReasons?.().catch(() => null),
-          reads.machine?.().catch(() => null),
-          reads.slots?.().catch(() => null),
-        ])
-        const context = await readPlanContext(reads.sql, {
-          now: (reads.now ?? (() => new Date()))(),
-          name: query.repo,
-          redact,
-          queue,
-          host,
-          slots,
-          plan: (project) => {
-            const state = projects.value.find((p) => p.project.name === project.name)
-            return state
-              ? planModel(state, redact ? scope : null)
-              : ProjectPlanModel.parse({
-                  project: project.name,
-                  sha: null,
-                  error: null,
-                  warnings: [],
-                  pruned: 0,
-                  chunks: {},
-                  rows: [],
-                })
-          },
-        })
-        return context
-          ? status(200, PlanContext.parse(context))
-          : status(404, failure(`no project ${query.repo}`, 'not_found'))
+        const answer = await contextRun(readKey(query.repo, request), request.signal)
+        return answer.status === 200 ? status(200, answer.body) : status(answer.status, answer.body)
       },
       {
         query: PlanContextQuery,

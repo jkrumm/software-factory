@@ -200,3 +200,39 @@ test('routeTimer: an answer at the slow limit is logged with its route pattern, 
     restore()
   }
 })
+
+test('routeTimer: an answer still open at the limit is logged then, with its pattern; one that ended is not', async () => {
+  const logs: LogRecord[] = []
+  const restore = installTelemetry({
+    open: () => ({ end: () => {}, traceparent: () => '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01' }),
+    log: (record) => logs.push(record),
+  })
+  const release = Promise.withResolvers<void>()
+  const timer = routeTimer({ warmupMs: 0, openMs: 40 })
+  const app = new Elysia()
+    .use(timer.plugin)
+    .get('/v1/projects/:name', () => release.promise.then(() => 'ok'))
+    .get('/v1/fast', () => 'ok')
+  try {
+    await app.handle(new Request('http://localhost/v1/fast'))
+    const slow = app.handle(new Request('http://localhost/v1/projects/some-repo'))
+    await Bun.sleep(120)
+    expect(logs.map(({ level, event, attrs }) => ({ level, event, attrs }))).toEqual([
+      {
+        level: 'warn',
+        event: 'api.answer_open',
+        attrs: {
+          'http.method': 'GET',
+          'factory.caller': 'none',
+          'http.route': '/v1/projects/:name',
+          'duration.ms': 40,
+          'answers.open': 1,
+        },
+      },
+    ])
+    release.resolve()
+    await slow
+  } finally {
+    restore()
+  }
+})
