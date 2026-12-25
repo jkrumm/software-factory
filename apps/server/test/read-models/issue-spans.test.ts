@@ -189,6 +189,11 @@ describe('a running change', () => {
   })
 })
 
+test('a change older than the CI ledger keeps says its CI is missing', async () => {
+  const model = await readIssueSpans(sql, 'issue_1', { now: new Date('2026-12-20T12:00:00Z'), mergeLine: quiet })
+  expect(model?.unknown.map((u) => u.kind)).toEqual(['ci'])
+})
+
 test('an Issue that is not there is null', async () => {
   expect(await readIssueSpans(sql, 'issue_99', { now: NOW })).toBeNull()
 })

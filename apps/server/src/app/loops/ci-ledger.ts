@@ -1,5 +1,6 @@
 import type { CiJobs, CiLedgerAttempt, CiLedgerRun, CiLedgerRuns } from '../../domains/improve/ports.ts'
 import type { LoopStore } from './stores.ts'
+import { CI_LEDGER_KEEP_DAYS } from '../../kernel/ci-retention.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { throwIfStopping, unlessStopped } from '../../kernel/pass-stop.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
@@ -11,8 +12,6 @@ const DAY_MS = 24 * 3_600_000
 const FIRST_READ_DAYS = 14
 /** A repo the ledger was refused (outside the roots, no GitHub origin, a 403 or 404) is asked again after this long. */
 const REFUSED_RETRY_MS = DAY_MS
-/** The ledger keeps its runs this long, past the longest window `read throughput` takes (14 days). */
-const KEEP_DAYS = 30
 /** Runs whose jobs are read in one pass of one repo: the backlog of a new ledger is worked off over several passes, newest first. */
 const JOBS_PER_PASS = 40
 /** Earlier attempts of reruns read in one pass of one repo; the rest wait for a later pass, while their run is still inside the day the pass reads back (a rerun that stays unread past that is not read). */
@@ -170,7 +169,7 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
     if (readJobs.value.note) pass.notes.push(readJobs.value.note)
   }
   const pruned = await deps.uow.run(async ({ loops }) =>
-    ok(await loops.pruneCiRuns(new Date(now.getTime() - KEEP_DAYS * DAY_MS))),
+    ok(await loops.pruneCiRuns(new Date(now.getTime() - CI_LEDGER_KEEP_DAYS * DAY_MS))),
   )
   if (!pruned.ok) return pruned
   pass.pruned = pruned.value

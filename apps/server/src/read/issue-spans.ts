@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { SPAN_KINDS, type IssueSpans, type Span, type SpanKind } from '@software-factory/contract'
 import type { MergeStanding } from '../domains/improve/ports.ts'
+import { CI_LEDGER_KEEP_DAYS } from '../kernel/ci-retention.ts'
 import { WAITER_TTL_MS } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 
@@ -474,10 +475,11 @@ export async function readIssueSpans(
   if (rows.attempts.some((a) => a.started_at && !rows.hooks.some((h) => h.attempt === a.attempt)))
     lacks('agent', 'a lead reported no hook event, so its turns are not stored')
   if (reviews.unstarted) lacks('review', 'a review was recorded without its start')
-  if (open) {
-    lacks('review', 'a review is recorded at the ship: a running one is not stored')
-    lacks('ci', 'a running CI run is not stored')
-  }
+  if (open) lacks('review', 'a review is recorded at the ship: a running one is not stored')
+  const ciCut = now.getTime() - CI_LEDGER_KEEP_DAYS * 86_400_000
+  if (rows.attempts.some((a) => a.first_try_at.getTime() < ciCut))
+    lacks('ci', `CI runs are kept ${CI_LEDGER_KEEP_DAYS} days, and this change is older`)
+  if (open) lacks('ci', 'a running CI run is not stored')
   if (!lineAnswered) {
     lacks('merge_line', MERGE_NOT_ASKED)
     lacks('merge_window', MERGE_NOT_ASKED)
