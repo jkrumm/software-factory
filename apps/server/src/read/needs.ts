@@ -25,6 +25,9 @@ import {
 } from '../kernel/run.ts'
 import { hostOf } from '../kernel/hands.ts'
 import { readLongWaits } from './long-waits.ts'
+import { repoNameOf } from '../kernel/repo-name.ts'
+import { productOfStored, productsOf } from './products.ts'
+import { loadProjects } from './project-page.ts'
 import { type QueueReasons } from './flow.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { readRoadmap } from './roadmap.ts'
@@ -44,10 +47,10 @@ const gateIdOf = (row: number): string => `gate_${row}`
 const STALE_MS = 24 * 3_600_000
 
 /** A need with the scope the redaction needs; the scope never leaves the server. */
-export type ScopedNeed = Omit<NeedItem, 'redacted'> & { work: boolean }
+export type ScopedNeed = Omit<NeedItem, 'redacted'> & { work: boolean; productWork: boolean }
 type ScopedDefaulted = Omit<NeedDefaulted, 'redacted'> & { work: boolean }
 
-type Unseated = Omit<ScopedNeed, 'seat' | 'holds' | 'doThis'>
+type Unseated = Omit<ScopedNeed, 'seat' | 'holds' | 'doThis' | 'plan' | 'product' | 'productWork'>
 
 export interface ScopedNeeds {
   at: Date
@@ -72,12 +75,37 @@ const askSummary = (by: Date, now: Date): string => {
     : `Asks for your comments. Its defaults may have been taken since ${time}; your comment still counts.`
 }
 
+function countsOf(items: readonly NeedItem[]): NeedsModel['counts'] {
+  const count = (kind: NeedKind) => items.filter((item) => item.kind === kind).length
+  const sum = (kinds: readonly NeedKind[]) => kinds.reduce((total, kind) => total + count(kind), 0)
+  return {
+    decision: count('decision'),
+    review: count('review'),
+    comment: count('comment'),
+    gate: count('gate'),
+    errand: count('errand'),
+    held_signal: count('held_signal'),
+    long_wait: count('long_wait'),
+    yours: sum(YOURS_KINDS),
+    intake: sum(INTAKE_KINDS),
+  }
+}
+
+/** One product's items and their counts; `next`, the defaults taken and what he set stay the whole list's. */
+export function needsOfProduct(model: NeedsModel, product: string): NeedsModel {
+  const items = model.items.filter((item) => item.product === product)
+  return { ...model, items, counts: countsOf(items) }
+}
+
 /** The needs as the contract has them; for the read token every work-repo item loses its title and summary. */
 export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): NeedsModel {
-  const items = needs.items.map(({ work, ...item }): NeedItem => {
+  const items = needs.items.map(({ work, productWork, ...item }): NeedItem => {
     const hide = options.redact && work
+    const hideProduct = options.redact && productWork
     return {
       ...item,
+      plan: hideProduct ? null : item.plan,
+      product: hideProduct ? null : item.product,
       ...(hide ? { gate: undefined } : {}),
       title: hide ? REDACTED_TITLE : item.title,
       summary: hide ? REDACTED_SUMMARY : item.summary,
@@ -90,8 +118,6 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
       redacted: hide,
     }
   })
-  const count = (kind: NeedKind) => items.filter((item) => item.kind === kind).length
-  const sum = (kinds: readonly NeedKind[]) => kinds.reduce((total, kind) => total + count(kind), 0)
   const setByYou = settingsModel(needs.setByYou, options)
   const defaulted = needs.defaulted.map(({ work, ...line }): NeedDefaulted => {
     const hide = options.redact && work
@@ -107,17 +133,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
     at: needs.at.toISOString(),
     load: needs.load,
     items,
-    counts: {
-      decision: count('decision'),
-      review: count('review'),
-      comment: count('comment'),
-      gate: count('gate'),
-      errand: count('errand'),
-      held_signal: count('held_signal'),
-      long_wait: count('long_wait'),
-      yours: sum(YOURS_KINDS),
-      intake: sum(INTAKE_KINDS),
-    },
+    counts: countsOf(items),
     setByYou,
     next: nextOf({
       items,
@@ -200,6 +216,8 @@ const ErrandRow = z.object({
   need: z.enum(ERRAND_NEEDS).nullable(),
   joined: z.number().int(),
   joined_issues: z.array(z.string()),
+  ask_repo: z.string().nullable(),
+  ask_plan: z.string().nullable(),
 })
 
 /** What the last attempt at an Errand said, newest first: a run that came back unsuccessful, or a check that overruled a done. */
@@ -222,6 +240,75 @@ function triedOf(row: z.infer<typeof ErrandRow>): string | null {
       : null
   const latest = run && check ? (run.at.getTime() >= check.at.getTime() ? run : check) : (run ?? check)
   return latest ? plain(latest.line, 300) : null
+}
+
+/** What the asker of a request named beside its words: it says which product and plan the Errand is about, nothing else. */
+interface Ask {
+  repo: string | null
+  plan: string | null
+}
+
+const IssuePlanRow = z.object({ id: z.string(), repo: z.string(), plan: z.string().nullable() })
+const PlanAboutRow = z.object({ id: z.string(), project: z.string(), about: z.unknown() })
+
+/**
+ * The plan and product of each item: the plan of its Issue, else the product of its repo, else null. An Errand no Issue
+ * raised takes what its asker named, else the oldest Issue joined to it. `productWork` says whether the two are a work
+ * repo's words.
+ */
+async function attribute(
+  sql: SQL,
+  items: readonly Unseated[],
+  asks: ReadonlyMap<string, Ask>,
+  productsFile: unknown,
+  open: readonly OpenProject[],
+): Promise<(Unseated & Pick<ScopedNeed, 'plan' | 'product' | 'productWork'>)[]> {
+  const askOf = (item: Unseated): Ask | undefined => asks.get(item.id)
+  const issueOf = (item: Unseated): string | null => {
+    const ask = askOf(item)
+    return item.issue ?? (ask?.repo || ask?.plan ? null : (item.joinedIssues[0] ?? null))
+  }
+  const ids = items.flatMap((item) => issueOf(item) ?? [])
+  const issueRows: unknown[] =
+    ids.length === 0
+      ? []
+      : await sql`
+          -- an Issue's plan as the planning store reads it: filed into it, or filed from a row of it
+          SELECT i.id, i.repo, coalesce(i.plan, f.plan, r.project || '/' || r.plan) AS plan
+          FROM factory.issues i
+          LEFT JOIN factory.planning_filed_rows f ON f.issue_id = i.id
+          LEFT JOIN factory.plan_rows r ON r.project = f.project AND r.key = f.row_key AND r.plan <> ''
+          WHERE i.id IN ${sql(ids)}`
+  const issues = new Map(issueRows.map((raw) => IssuePlanRow.parse(raw)).map((row) => [row.id, row] as const))
+  const planRows: unknown[] = await sql`SELECT id, project, about FROM factory.plans`
+  const plans = new Map(planRows.map((raw) => PlanAboutRow.parse(raw)).map((row) => [row.id, row] as const))
+  const projects = (await loadProjects(sql)).map((p) => ({ name: p.name, repo: p.repo, work: p.work }))
+  const products = productsOf(productsFile, { order: [], of: () => 'Other' }, projects)
+  const openNames = new Set(open.map((p) => p.name))
+  const known = new Set(projects.map((p) => p.name))
+  return items.map((item) => {
+    const row = issues.get(issueOf(item) ?? '')
+    const asked = askOf(item)?.plan ?? null
+    const plan = row?.plan || asked || null
+    const stored = plan === null ? undefined : plans.get(plan)
+    const planProject = plan === null ? null : (stored?.project ?? plan.split('/')[0] ?? plan)
+    const repoText = item.repo ?? askOf(item)?.repo ?? row?.repo ?? null
+    const repo = repoText === null ? null : repoNameOf(repoText)
+    // a plan the factory does not know, of no project it knows, never overrides a repo
+    const byPlan = planProject !== null && (stored !== undefined || (repo === null && known.has(planProject)))
+    const product = byPlan
+      ? productOfStored(products, { about: stored?.about, project: planProject, open: openNames })
+      : repo === null
+        ? null
+        : products.productOf(repo)
+    // hidden when the item's repo or the plan's project is a work (or unknown) one, and a plan only its asker named that
+    // the factory has not stored is the asker's own words
+    const productWork =
+      (item.repo === null ? repo !== null && isWorkRepo(repo, open) : item.work) ||
+      (planProject !== null && isWorkRepo(planProject, open)) ||
+      (asked !== null && row?.plan == null && stored === undefined)
+    return { ...item, plan, product, productWork }
+  })
 }
 
 const GateRow = z.object({
@@ -308,7 +395,7 @@ async function readYoursRows(sql: SQL): Promise<{
   const errands: unknown[] = await sql`
     SELECT r.id, r.issue_id, i.repo, r.summary, r.detail, r.raised_at, r.screen_note, r.source, r.command, r.host,
       r.run_status, r.run_exit, r.run_at, r.run_attempts, r.run_head, r.check_at, r.check_note, r.screen_wait,
-      r.need,
+      r.need, r.ask_repo, r.ask_plan,
       (SELECT count(*)::int FROM factory.errand_joins j WHERE j.errand_id = r.id) AS joined,
       ARRAY(SELECT j.issue_id FROM factory.errand_joins j WHERE j.errand_id = r.id ORDER BY j.joined_at, j.issue_id) AS joined_issues,
       (SELECT f.payload->>'origin' FROM factory.issue_events f WHERE f.issue_id = r.issue_id AND f.kind = 'filed' AND f.version = 1) AS origin
@@ -372,6 +459,12 @@ export async function readNeeds(
     stale: now.getTime() - since.getTime() > STALE_MS,
   })
 
+  const named = new Map(
+    errands.map((raw) => {
+      const row = ErrandRow.parse(raw)
+      return [row.id, { repo: row.ask_repo, plan: row.ask_plan }] as const
+    }),
+  )
   const unseated: Unseated[] = [
     ...decisions.map((raw): Unseated => {
       const row = DecisionRow.parse(raw)
@@ -617,7 +710,8 @@ export async function readNeeds(
       return [row.id, row.no_answer.default ?? null] as const
     }),
   )
-  const items = unseated.map((item): ScopedNeed => ({
+  const attributed = await attribute(sql, unseated, named, options.roadmap?.productsFile, open)
+  const items = attributed.map((item): ScopedNeed => ({
     ...item,
     doThis: doThisOf({
       kind: item.kind,

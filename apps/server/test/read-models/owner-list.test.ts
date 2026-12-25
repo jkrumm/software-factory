@@ -4,7 +4,8 @@ import type { ChainModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { countYours, needsModel, readNeeds } from '../../src/read/needs.ts'
+import { countYours, needsModel, needsOfProduct, readNeeds, REDACTED_TITLE } from '../../src/read/needs.ts'
+import { needsPlain } from '../../../cli/src/plain-forms.ts'
 
 /** The owner's list: what is his is counted, intake is counted apart, what he set himself is never counted. */
 let db: TestCluster
@@ -163,4 +164,55 @@ test('an owner gate is a next line by what it holds, with its number, age and de
     holds: { rows: 17, issues: 0 },
     words: `Give the arena verdict, gate ${id}, 3 days, holds 17 rows, default 20 Dec`,
   })
+})
+
+test('each item says its product and plan: the plan of its Issue, what the asker named, else none', async () => {
+  await sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+    VALUES ('app', '/src/app', 'file', '{}'::jsonb), ('mail', '/src/mail', 'file', '{}'::jsonb)
+    ON CONFLICT (name) DO NOTHING`
+  await sql`INSERT INTO factory.plans (id, project, plan, about, product, title, chunks, blob, commit, synced_at)
+    VALUES ('app/inbox', 'app', 'inbox', '["mail"]'::jsonb, 'app', 'Inbox', NULL, 'b', 'c', ${NOW})`
+  await issue('issue_90', 'working', null)
+  await sql`UPDATE factory.issues SET plan = 'app/inbox' WHERE id = 'issue_90'`
+  await sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, reached_owner_at)
+    VALUES ('errand_90', 'key_errand_90', 'issue_90', 1, 'Passkey', ${ago(2)}, ${ago(2)})`
+  await sql`INSERT INTO factory.errands (id, key, summary, raised_at, reached_owner_at, ask_plan, source)
+    VALUES ('errand_91', 'key_errand_91', 'Look at the mail', ${ago(2)}, ${ago(2)}, 'app/inbox', 'ask-human')`
+  await sql`INSERT INTO factory.errands (id, key, summary, raised_at, reached_owner_at, ask_repo, source)
+    VALUES ('errand_92', 'key_errand_92', 'Sign in', ${ago(2)}, ${ago(2)}, 'mail', 'ask-human')`
+  await sql`INSERT INTO factory.errands (id, key, summary, raised_at, reached_owner_at, source)
+    VALUES ('errand_93', 'key_errand_93', 'Plug in the disk', ${ago(2)}, ${ago(2)}, 'ask-human')`
+  await sql`INSERT INTO factory.errands (id, key, summary, raised_at, reached_owner_at, source)
+    VALUES ('errand_94', 'key_errand_94', 'Joined only', ${ago(2)}, ${ago(2)}, 'ask-human')`
+  await sql`INSERT INTO factory.errand_joins (errand_id, issue_id, attempt, joined_at, key)
+    VALUES ('errand_94', 'issue_90', 1, ${ago(1)}, 'join_94')`
+
+  const model = NeedsModel.parse(needsModel(await readNeeds(sql, NOW), { redact: false }))
+  const about = (id: string) => {
+    const item = model.items.find((one) => one.id === id)
+    return [item?.product, item?.plan]
+  }
+  expect(about('errand_90')).toEqual(['mail', 'app/inbox'])
+  expect(about('errand_91')).toEqual(['mail', 'app/inbox'])
+  expect(about('errand_92')).toEqual(['mail', null])
+  expect(about('errand_93')).toEqual([null, null])
+  expect(about('errand_94')).toEqual(['mail', 'app/inbox'])
+
+  const mail = needsOfProduct(model, 'mail')
+  expect(mail.items.map((item) => item.id).toSorted()).toEqual(['errand_90', 'errand_91', 'errand_92', 'errand_94'])
+  expect(mail.counts).toMatchObject({ errand: 4, yours: 4, intake: 0 })
+  expect(needsPlain(model)).toContain('\tno product\t')
+
+  // a request no Issue raised stays redacted when it names an open project; its product is that project's own
+  const read = needsModel(await readNeeds(sql, NOW), { redact: true })
+  expect(read.items.find((item) => item.id === 'errand_92')).toMatchObject({
+    redacted: true,
+    repo: null,
+    title: REDACTED_TITLE,
+    product: 'mail',
+  })
+  // a name no open project has may be a work repo's: the read token sees no product
+  await sql`UPDATE factory.errands SET ask_repo = 'elsewhere' WHERE id = 'errand_92'`
+  const hidden = needsModel(await readNeeds(sql, NOW), { redact: true })
+  expect(hidden.items.find((item) => item.id === 'errand_92')).toMatchObject({ product: null, plan: null })
 })

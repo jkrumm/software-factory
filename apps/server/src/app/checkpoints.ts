@@ -109,6 +109,8 @@ import { type Key, key } from '../kernel/keys.ts'
 import type { MissingFields } from '../kernel/missing-fields.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
+import { repoNameOf } from '../kernel/repo-name.ts'
+import * as z from 'zod'
 import { type IssueWriteError, recordIn, type Recorded, type WriteDeps } from './issues.ts'
 import { runCheck } from './loops/errands.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
@@ -2265,6 +2267,8 @@ export interface ErrandRequested {
   open?: ErrandRecord[]
   /** a request that joined nothing and named no thing with `--about` */
   unnamed?: boolean
+  /** what the asker should know about the product the ask belongs to; absent when there is nothing to say */
+  notice?: string
 }
 
 /**
@@ -2292,6 +2296,7 @@ function requestedErrand(
   const at = deps.clock.now()
   const read = readRequest(input.raw, at)
   if (!read.ok) return Promise.resolve(read)
+  const named = askedNames(input.raw)
   const request = read.value
   // a bot check, the host's own work and a request that says nothing about its need are refused before anything is stored
   const refused =
@@ -2323,10 +2328,20 @@ function requestedErrand(
       JSON.stringify([request.summary, request.detail, request.command, request.check, request.host, request.key]),
     )
     const sameKey = key('errand_request', request.source, request.key ?? 'unkeyed', same)
+    /** the answer for the Errand this request became or matched, with its product stored and what is off about it said */
+    const answer = async (
+      result: ErrandRequested['result'],
+      errand: ErrandRecord,
+      superseded: ErrandId[] = [],
+      seen: Pick<ErrandRequested, 'open' | 'unnamed'> = {},
+    ): Promise<CheckpointResult<ErrandRequested>> => {
+      const notice = namesNotice(named, await errands.attributeErrand(errand.id, named))
+      return ok({ result, errand, superseded, ...seen, ...(notice ? { notice } : {}) })
+    }
     const existing = await errands.errandByKey(sameKey)
     if (existing && !existing.doneAt) {
       await joinLead(existing.id)
-      return ok<ErrandRequested>({ result: 'replayed', errand: existing, superseded: [] })
+      return answer('replayed', existing)
     }
     // the same command, check or ask as an open Errand, an Issue's or a request: it is that Errand. The one exception is a
     // newer request under the same key that is not the same request (another command, or with no command another detail or
@@ -2381,7 +2396,7 @@ function requestedErrand(
     const folded = matched ?? like.open
     if (folded && !corrected) {
       await joinLead(folded.id)
-      return ok<ErrandRequested>({ result: 'joined', errand: folded, superseded: [] })
+      return answer('joined', folded)
     }
     const held = await declinedRefusal(errands, matchKey, at)
     if (held) return refusal('declined', held)
@@ -2449,10 +2464,7 @@ function requestedErrand(
     await joinLead(id)
     const errand = await errands.errand(id)
     if (!errand) throw new Error(`errand ${id} vanished inside its own transaction`)
-    return ok<ErrandRequested>({
-      result: 'applied',
-      errand,
-      superseded,
+    return answer('applied', errand, superseded, {
       open:
         asker === null
           ? []
@@ -2462,6 +2474,27 @@ function requestedErrand(
       unnamed: about === null,
     })
   })
+}
+
+const AskedNames = z.object({ repo: z.string().optional(), plan: z.string().optional() })
+
+/** What a request names beside its words; a path is stored as its project name. */
+function askedNames(raw: unknown): { repo: string | null; plan: string | null } {
+  const { repo, plan } = AskedNames.catch({}).parse(raw)
+  return { repo: repo ? repoNameOf(repo) : null, plan: plan ?? null }
+}
+
+/** A missing or unknown product never refuses an ask; the answer says it. */
+function namesNotice(
+  named: { repo: string | null; plan: string | null },
+  found: { attributed: boolean; knownRepo: boolean; knownPlan: boolean },
+): string | null {
+  if (!found.attributed) return 'this ask belongs to no product: name --repo <project> or --plan <project>/<plan>'
+  const unknown = [
+    named.repo !== null && !found.knownRepo ? `no project is named "${named.repo}"` : null,
+    named.plan !== null && !found.knownPlan ? `no plan is "${named.plan}"` : null,
+  ].filter((line) => line !== null)
+  return unknown.length === 0 ? null : `${unknown.join(' and ')}: the ask is taken all the same`
 }
 
 export function listErrands(

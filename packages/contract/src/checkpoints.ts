@@ -731,6 +731,10 @@ export const ErrandRequestBody = z
     where: z.enum(ERRAND_HOSTS).optional(),
     /** who asks, a short name (`ask-human`) */
     source: z.string().optional(),
+    /** the project the request is about: it gives the ask its product, and never shows the words to a reader who could not see them */
+    repo: z.string().min(1).max(200).optional(),
+    /** the plan the request is about, `<project>/<plan>` */
+    plan: z.string().min(1).max(200).optional(),
     /** what it needs from the owner: `secret`, `hands` or `place`; required when no command is given and the words name no physical step or secret */
     need: z.enum(['secret', 'hands', 'place']).optional(),
     /**
@@ -822,6 +826,8 @@ export const ErrandRequestReply = z
     superseded: z.array(z.string()),
     open: JoinedNothing.open,
     missing: JoinedNothing.missing,
+    /** the ask belongs to no product, or names a project or plan the factory does not know; it is taken all the same */
+    notice: z.string().optional(),
   })
   .meta({ id: 'ErrandRequestReply' })
 

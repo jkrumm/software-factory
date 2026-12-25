@@ -43,6 +43,10 @@ export const NeedItem = z
     id: z.string(),
     issue: IssueRef.nullable(),
     repo: z.string().nullable(),
+    /** `<project>/<plan>`: the plan of its Issue, of the oldest Issue joined to an Errand without one, or the one its asker named; null without one and for a work-repo item the caller may not read */
+    plan: z.string().nullable(),
+    /** the product it is about: that of its plan, else of its repo; null when nothing says, and for a work-repo item the caller may not read */
+    product: z.string().nullable(),
     title: z.string(),
     summary: z.string(),
     since: at,
@@ -168,6 +172,9 @@ export const NeedDefaulted = z
   })
   .meta({ id: 'NeedDefaulted' })
 export type NeedDefaulted = z.infer<typeof NeedDefaulted>
+
+/** `read needs ?product`: one product's items and counts. */
+export const NeedsQuery = z.object({ product: z.string().min(1).max(200).optional() })
 
 export const NeedsModel = z
   .strictObject({

@@ -60,6 +60,9 @@ const DO_THIS: DoThis = {
 }
 
 const need = (id: string, work: boolean, kind: ScopedNeed['kind'] = 'decision'): ScopedNeed => ({
+  plan: null,
+  product: null,
+  productWork: work,
   kind,
   id,
   issue: 'issue_1',

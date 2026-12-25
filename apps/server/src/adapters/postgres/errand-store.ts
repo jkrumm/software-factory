@@ -134,6 +134,28 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       return rows.length === 1
     },
 
+    async attributeErrand(id, about) {
+      // a name is stored where there is none, and replaces one the factory does not know: a corrected request is kept
+      await tx`
+        UPDATE factory.errands e SET
+          ask_repo = CASE WHEN ${about.repo}::text IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM factory.planning_projects p WHERE p.name = e.ask_repo)
+            THEN ${about.repo}::text ELSE e.ask_repo END,
+          ask_plan = CASE WHEN ${about.plan}::text IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM factory.plans p WHERE p.id = e.ask_plan)
+            THEN ${about.plan}::text ELSE e.ask_plan END
+        WHERE e.id = ${id} AND e.issue_id IS NULL`
+      const [row] = await tx`
+        SELECT
+          (e.issue_id IS NOT NULL OR e.ask_repo IS NOT NULL OR e.ask_plan IS NOT NULL
+            OR EXISTS (SELECT 1 FROM factory.errand_joins j WHERE j.errand_id = e.id)) AS attributed,
+          EXISTS (SELECT 1 FROM factory.planning_projects p WHERE p.name = ${about.repo}) AS known_repo,
+          EXISTS (SELECT 1 FROM factory.plans p WHERE p.id = ${about.plan}) AS known_plan
+        FROM factory.errands e WHERE e.id = ${id}`
+      const found = z.object({ attributed: z.boolean(), known_repo: z.boolean(), known_plan: z.boolean() }).parse(row)
+      return { attributed: found.attributed, knownRepo: found.known_repo, knownPlan: found.known_plan }
+    },
+
     async errand(id) {
       const [row] = await tx`SELECT * FROM factory.errands WHERE id = ${id}`
       return row ? errandOf(row) : null

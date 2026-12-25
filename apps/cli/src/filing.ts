@@ -55,6 +55,12 @@ function keptOpenNotice(data: unknown): string {
   })
 }
 
+/** A request the factory took that has no product, or names one it does not know. */
+function askNotice(data: unknown): string {
+  const { notice } = data as { notice?: string }
+  return notice ? noticeLine({ kind: 'correction', message: notice, fix: '' }) : ''
+}
+
 const READY_HELP =
   'The ready Issues in queue order, narrowed by --plan <project>/<plan>, --repo or --product. --explain adds every other open Issue under its root: the most stuck of the nodes down its open waits that wait on nothing and of the gates and holds on the way, classed work (running or ready), gate (its kind and next check), owner (an owner gate, Decision, Spec or Errand), held (a broken edge, a stall, a cycle) or stranded (a drain, a paused or shelved plan), and the critical path.'
 
@@ -326,6 +332,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     help: "The owner's yes on an `approval` Errand: an Errand whose command runs on the mini and asks only for his yes (the deploy gate's release of a colleague's commit is the example). The server runs the command itself, with its secrets left out, and records what it came to like a pushed run: exit 0 goes through his done, so the Errand's check decides whether it closes; a failure leaves it open, and the second failure ends it with a note that the command must be corrected. Answers at once (`started`); read the outcome on the Errand. The orchestrator gives it when the owner tells it to (recorded as relayed by it); an agent's token is refused. Needs you shows the same command with an Approve button.",
   },
   'errand.done': { notice: keptOpenNotice },
+  'errand.request': { notice: askNotice },
   'errand.check': {
     help: "Runs the Errand's own check now (the shell command given to `errand raise --check`) instead of waiting for the desk pass. Exit 1..125 of a check that has exited 0 before closes the Errand and ends the Issue's wait (you hear it as a note); exit 0 keeps it (`outcome: needed`); a bare reachability probe is read the other way (passing closes it); a check that could not run says why (`unrunnable`), and one whose command was not found, or that exits non-zero having never exited 0, is `broken` (its exit says nothing; the owner's done still closes the Errand). An Errand with no check answers `no_check`; one closed already answers `already_closed`.",
   },

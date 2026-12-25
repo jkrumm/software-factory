@@ -65,6 +65,7 @@ import {
   SinceVisitRequest,
   THRESHOLDS,
   NeedsModel,
+  NeedsQuery,
   ChainModel,
   ProjectDigestsModel,
   ProjectHygieneModel,
@@ -127,7 +128,7 @@ import { readShipSplit } from '../read/ship-split.ts'
 import { readAgents } from '../read/agents.ts'
 import { readJudgments } from '../read/judgments.ts'
 import { loopReads } from '../read/loops.ts'
-import { needsModel, readNeeds } from '../read/needs.ts'
+import { needsModel, needsOfProduct, readNeeds } from '../read/needs.ts'
 import type { SeatTable } from '../read/seats.ts'
 import { readSince, storedSince } from '../read/since.ts'
 import { readTestFailures } from '../read/test-failures.ts'
@@ -481,16 +482,19 @@ export const readModelRoutes = (
   return new Elysia({ prefix: '/v1' })
     .get(
       '/needs',
-      async ({ request }) => {
+      async ({ query, request }) => {
         const model = await needsRun(`${redactKey(request)}|${pollMode(request)}`)
-        return model ? Response.json(model) : unavailable
+        if (!model) return unavailable
+        // filtered after the redaction, so a product the caller may not read is never matched
+        return Response.json(query.product === undefined ? model : needsOfProduct(model, query.product))
       },
       {
-        response: { 200: NeedsModel, ...errorResponses(503) },
+        query: NeedsQuery,
+        response: { 200: NeedsModel, ...errorResponses(400, 422, 503) },
         detail: {
           operationId: 'read.needs',
           summary:
-            "the owner's list: open Decisions, artifacts awaiting a verdict, Reports that ask for his comments, open owner gates and open Errands (counts.yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest (owner gates: oldest first); defaulted: the gate defaults taken, to overrule; and next: at most 5 lines across kinds, his acts and holds by rows plus Issues held, then the product to plan",
+            "the owner's list: open Decisions, artifacts awaiting a verdict, Reports that ask for his comments, open owner gates and open Errands (counts.yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest (owner gates: oldest first); defaulted: the gate defaults taken, to overrule; and next: at most 5 lines across kinds, his acts and holds by rows plus Issues held, then the product to plan; each item says its plan and product, and ?product keeps one product's items and counts",
         },
       },
     )
