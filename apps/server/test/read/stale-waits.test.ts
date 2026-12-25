@@ -126,6 +126,7 @@ describe('staleWaitsOf', () => {
         reason: null,
         until: null,
         lapsed: false,
+        paused: false,
       },
     },
   })

@@ -93,6 +93,7 @@ describe('holds', () => {
           reason: 'private words',
           until: null,
           lapsed: false,
+          paused: false,
         },
       },
     }
@@ -123,7 +124,7 @@ describe('holds', () => {
     const issues = [
       queued('drain', { repo: 'beta' }),
       queued('drain', { repo: 'beta' }),
-      issue('running', { repo: 'beta' }),
+      issue('working', { repo: 'beta' }),
     ]
     expect(parse(pulseOf(facts({ issues, switches }))).paused).toEqual([
       {
@@ -153,6 +154,7 @@ describe('holds', () => {
                 reason: 'migration',
                 until: null,
                 lapsed: false,
+                paused: false,
               },
             },
           },
@@ -182,6 +184,7 @@ describe('holds', () => {
               reason: null,
               until: null,
               lapsed: false,
+              paused: false,
             },
             projects: {},
           },
