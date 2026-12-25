@@ -55,6 +55,8 @@ beforeAll(async () => {
   sql = db.sql
   await sql`INSERT INTO factory.planning_projects (name, repo, project, source, synced_at)
     VALUES ('app', '/src/app', '{}'::jsonb, 'file', ${NOW})`
+  await sql`INSERT INTO factory.planning_projects (name, repo, project, source, synced_at)
+    VALUES ('secret', '/src/secret', '{"work":true}'::jsonb, 'file', ${NOW})`
   // ten finished turns of 1..10 minutes, beside the two of 20 the changes below have finished: usual 6.5
   for (let i = 1; i <= 10; i++) {
     await hook(900, 'turn_started', 1000 + i * 30, `old-${i}`)

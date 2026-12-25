@@ -103,13 +103,12 @@ async function readSamples(tx: SQL, from: Date): Promise<Map<AtWorkStation, Samp
   return new Map(rows.map((row) => SampleRow.parse(row)).map((row) => [row.station, row]))
 }
 
-async function readRows(tx: SQL, { now, epoch, seatTable }: Pick<AtWorkOptions, 'now' | 'epoch' | 'seatTable'>) {
+async function readRows(tx: SQL, { now, epoch }: Pick<AtWorkOptions, 'now' | 'epoch'>) {
   const open = (await readOpenIssueRows(tx)).filter((row) => ['working', 'waiting', 'watching'].includes(row.state))
   const since = new Date(now.getTime() - SAMPLE_DAYS * DAY_MS)
   const samples = await readSamples(tx, epoch && epoch > since ? epoch : since)
   const ids = open.map((row) => row.id)
-  if (ids.length === 0)
-    return { open, samples, attempts: [], hooks: [], slots: [], plans: [], watches: [], seats: new Map() }
+  if (ids.length === 0) return { open, samples, attempts: [], hooks: [], slots: [], plans: [], watches: [] }
   const attempts: unknown[] = await tx`
     SELECT issue_id, attempt, branch, worktree_path AS worktree, started_at, first_try_at, gone_at
     FROM factory.lead_attempts WHERE issue_id IN ${tx(ids)} ORDER BY issue_id, attempt`
@@ -138,7 +137,6 @@ async function readRows(tx: SQL, { now, epoch, seatTable }: Pick<AtWorkOptions, 
     slots: slots.map((row) => SlotRow.parse(row)),
     plans: plans.map((row) => PlanRow.parse(row)),
     watches: watches.map((row) => WatchRow.parse(row)),
-    seats: await readLeadSeats(tx, working, seatTable),
   }
 }
 
@@ -252,7 +250,12 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
   const worktreeOf = (id: string) => attemptsOf.get(id)?.at(-1)?.worktree ?? null
   const working = rows.open.filter((row) => row.state === 'working')
   const worktrees = working.flatMap((row) => worktreeOf(row.id) ?? [])
-  // outside the transaction: the line is asked of the host
+  // outside the transaction: the line is asked of the host, and the seats call the role table's port
+  const seats = await readLeadSeats(
+    sql,
+    working.map((row) => row.id),
+    options.seatTable,
+  )
   const lines = mergeLine ? await standingsWithin(mergeLine, worktrees, lineTimeoutMs) : null
   const plans = new Map(rows.plans.map((p) => [p.id, p.plan]))
   const watches = new Map(rows.watches.map((w) => [w.issue_id, w]))
@@ -286,7 +289,7 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
       stuck: usual !== null && found.since !== null && (now.getTime() - Date.parse(found.since)) / 1000 > usual.p90,
       // a step's name is the repo's own words
       on: at.product === null && found.station === 'checking' ? 'a test slot' : found.on,
-      seat: rows.seats.get(row.id) ?? null,
+      seat: seats.get(row.id) ?? null,
     }
   })
 
