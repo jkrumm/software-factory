@@ -750,7 +750,7 @@ async function serve(booted: Booted): Promise<void> {
         .catch((error: unknown) => [`the door's lines could not be read: ${String(error)}`])
       // the dead-man's facts: a failed or slow read of them is unknown, never a failure of the probe
       const idle = await Promise.race([
-        queueReasons().then((queue) => readIdleFacts(sql, { now: new Date(), queue })),
+        readIdleFacts(sql, { now: new Date(), queue: queueReasons }),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), IDLE_READ_TIMEOUT_MS)),
       ]).catch(() => null)
       return {

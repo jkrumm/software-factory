@@ -258,6 +258,9 @@ const STALE_SERVE_MS = 300_000
 /** `GET /v1/seats` reads the window's Issues twice (the seat table and the tripwire's longer window): a finished answer is reused this long per window. */
 const SEATS_FRESH_MS = 120_000
 
+/** `GET /v1/kpis` reads the window and its history and takes up to three pool connections (p95 22.8 s in the week to 2026-12-24): kept as the seats are. */
+const KPIS_FRESH_MS = 120_000
+
 /** `GET /v1/capacity-loop` scans days of host samples (2 to 5 s at a load of 20) and the Console asks every minute or so. */
 const CAPACITY_FRESH_MS = 60_000
 
@@ -348,6 +351,20 @@ export const readModelRoutes = (
       )
     },
     { keepMs: SEATS_FRESH_MS, staleMs: STALE_SERVE_MS },
+  )
+  const kpisRun = sharedRun(
+    async (key: string) => {
+      if (!deps) return null
+      return KpiModel.parse(
+        await readKpis(deps.sql, {
+          now: now(),
+          days: Number(key),
+          epoch: deps.epoch ?? null,
+          ...(deps.quotaAtReset ? { quotaAtReset: deps.quotaAtReset } : {}),
+        }),
+      )
+    },
+    { keepMs: KPIS_FRESH_MS, staleMs: STALE_SERVE_MS },
   )
   const agentsRun = sharedRun(
     async (key: string) => {
@@ -1064,16 +1081,7 @@ export const readModelRoutes = (
       '/kpis',
       async ({ query }) => {
         if (!deps) return unavailable
-        return Response.json(
-          KpiModel.parse(
-            await readKpis(deps.sql, {
-              now: now(),
-              days: days(query),
-              epoch: deps.epoch ?? null,
-              ...(deps.quotaAtReset ? { quotaAtReset: deps.quotaAtReset } : {}),
-            }),
-          ),
-        )
+        return Response.json(await kpisRun(String(days(query))))
       },
       {
         query: DaysQuery,
