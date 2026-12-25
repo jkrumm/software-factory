@@ -5,6 +5,8 @@ after:
   - sg-done-when
 needs:
   - sg-screen-fields
+issue: 11486
+outcome: done
 facts:
   why: |-
     On the Errands he said understanding them "was really bad". The card's text is "do what the detail says". Five short fields answer what he needs before he stands up.
