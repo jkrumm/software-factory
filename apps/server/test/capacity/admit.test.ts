@@ -1296,3 +1296,50 @@ describe('a handed-over landing', () => {
     expect((await pass()).admitted.map((a) => a.issue)).toEqual([built])
   })
 })
+
+describe('every reason that holds a change', () => {
+  const samples = async () =>
+    (await world.db.sql`
+      SELECT kind, project, first_count AS first, any_count AS any FROM factory.wait_samples ORDER BY at, project, kind`) as {
+      kind: string
+      project: string
+      first: number
+      any: number
+    }[]
+
+  test('a high load and a full project give two reasons, the load first, and the sample counts both', async () => {
+    world.accounts.rows = [account('a'), account('b')]
+    await world.queued({ repo: 'solo' })
+    await pass()
+    const waiting = await world.queued({ repo: 'solo' })
+    world.host.loadValue = ok(500)
+    nextStart()
+    await world.db.sql`DELETE FROM factory.wait_samples`
+    const held = await pass()
+    const entry = held.queue.find((e) => e.issue === waiting)
+    expect(entry?.reason?.kind).toBe('load')
+    expect(entry?.reasons?.map((r) => r.kind)).toEqual(['load', 'claim'])
+    expect(await samples()).toEqual([
+      { kind: 'total', project: '', first: 1, any: 1 },
+      { kind: 'claim', project: 'solo', first: 0, any: 1 },
+      { kind: 'load', project: 'solo', first: 1, any: 1 },
+    ])
+    // the interval keeps the first reason only
+    const open = await world.db
+      .sql`SELECT kind FROM factory.queue_intervals WHERE issue_id = ${waiting} AND to_at IS NULL`
+    expect(open.map((r: { kind: string }) => r.kind)).toEqual(['load'])
+  })
+
+  test('an empty queue stores a total of 0, once in five minutes, and drops rows over 30 days', async () => {
+    await world.db.sql`
+      INSERT INTO factory.wait_samples (at, kind, project, first_count, any_count)
+      VALUES (${new Date(world.clock.now().getTime() - 31 * 86_400_000)}, 'total', '', 3, 3)`
+    await pass()
+    nextSample()
+    await pass()
+    expect(await samples()).toEqual([{ kind: 'total', project: '', first: 0, any: 0 }])
+    world.clock.advance(5 * 60_000)
+    await pass()
+    expect(await samples()).toHaveLength(2)
+  })
+})

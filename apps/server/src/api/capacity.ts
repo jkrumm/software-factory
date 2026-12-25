@@ -205,6 +205,12 @@ const accountView = (a: AccountState): AccountView =>
     leads: a.leads,
   })
 
+const reasonView = (reason: NonNullable<QueueEntry['reason']>) => ({
+  kind: reason.kind,
+  message: reason.message,
+  opensAt: iso(reason.opensAt),
+})
+
 const entryView = (entry: QueueEntry) => ({
   issue: entry.issue,
   repo: entry.repo,
@@ -213,9 +219,8 @@ const entryView = (entry: QueueEntry) => ({
   prio: entry.prio,
   projectPrio: entry.projectPrio,
   byProjectPrio: entry.byProjectPrio,
-  reason: entry.reason
-    ? { kind: entry.reason.kind, message: entry.reason.message, opensAt: iso(entry.reason.opensAt) }
-    : null,
+  reason: entry.reason ? reasonView(entry.reason) : null,
+  reasons: entry.reasons?.map(reasonView),
   account: entry.account,
 })
 

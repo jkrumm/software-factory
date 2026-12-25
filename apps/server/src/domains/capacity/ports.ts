@@ -18,7 +18,7 @@ import type { RemoteReading } from './remote.ts'
 import type { LedgerEvent, RedRecord } from '../../kernel/remote-bench.ts'
 import type { AimState, LeadAim } from './slot-aim.ts'
 import type { SlotHold, SlotRow, StepHost, WaitKind } from './slots.ts'
-import type { OpenWait, WaitPlan } from './waits.ts'
+import type { OpenWait, WaitPlan, SampleRow } from './waits.ts'
 
 /** A lead's account, chosen when it was admitted. Package 4's `start_lead` reads the account of its attempt. */
 export interface Assignment {
@@ -158,6 +158,10 @@ export interface CapacityStore {
   openWaits(): Promise<OpenWait[]>
   /** closes and opens queue intervals at `at` (`planWaits`), and drops the closed ones that ended before `keepSince` */
   applyWaits(at: Date, plan: WaitPlan, keepSince: Date): Promise<void>
+  /** when the newest sample of the waits was taken; null: none */
+  newestWaitSample(): Promise<Date | null>
+  /** one sample of the waits at `at` (`sampleRows`), and drops the rows from before `keepSince` */
+  recordWaitSample(at: Date, rows: readonly SampleRow[], keepSince: Date): Promise<void>
   /** the aimed slot count and the minute since which the host has been quiet; null before the first minute */
   slotAim(): Promise<AimState | null>
   saveSlotAim(state: AimState, at: Date): Promise<void>

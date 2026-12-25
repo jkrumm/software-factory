@@ -86,6 +86,8 @@ export const QueueEntry = z
     byProjectPrio: z.boolean().default(false),
     /** null: nothing keeps it out, it is admitted when it is its turn */
     reason: QueueReason.nullable(),
+    /** every admission rule that holds it, `reason` first; absent when none was asked (nothing holds it, or the chain, a date or a plan does) */
+    reasons: z.array(QueueReason).optional(),
     /** the account it would run on, when nothing keeps it out */
     account: z.string().nullable(),
   })

@@ -259,6 +259,21 @@ describe('the likely limit', () => {
     expect(model.limit?.evidence[0]?.words).toContain('2 test slots busy, over the aim of 1, 7 steps waiting')
   })
 
+  test('every rule that holds is counted beside the first reasons, and the plain form says both', () => {
+    const issues = [
+      issue('queued', { queue: { kind: 'load', message: 'm', opensAt: null, kinds: ['load', 'claim'] } }),
+      queued('load'),
+      queued('chain'),
+    ]
+    const model = parse(pulseOf(facts({ issues })))
+    expect(model.reasonCounts).toEqual([
+      { kind: 'load', first: 2, any: 2 },
+      { kind: 'claim', first: 0, any: 1 },
+    ])
+    const plain = pulsePlain({ ...model, headline: { line: 'h' } })
+    expect(plain).toContain('waits on claim: first 0, in all 1')
+  })
+
   test('an Issue nothing keeps out is no limit', () => {
     const model = parse(pulseOf(facts({ issues: [issue('queued'), issue('settling')] })))
     expect(model.limit).toBeNull()

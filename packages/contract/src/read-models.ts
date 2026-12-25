@@ -2998,6 +2998,8 @@ export const PulseModel = z
         evidence: z.array(PulseEvidence),
       })
       .nullable(),
+    /** per admission rule that holds a queued Issue, how many it holds as their first reason and in all, in the order of the rules */
+    reasonCounts: z.array(z.strictObject({ kind: z.string(), first: z.number().int(), any: z.number().int() })),
     /** the resources with figures that are not the limit */
     notLimits: z.array(PulseEvidence),
   })

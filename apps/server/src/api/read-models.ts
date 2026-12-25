@@ -217,12 +217,22 @@ export const queueReasonMap = (
   entries: readonly {
     issue: string
     reason: { kind: z.infer<typeof QueueReasonSchema>['kind']; message: string; opensAt: Date | null } | null
+    reasons?: readonly { kind: string }[]
   }[],
 ): QueueReasons =>
   new Map(
     entries.flatMap((entry) =>
       entry.reason
-        ? [[entry.issue, { ...entry.reason, opensAt: entry.reason.opensAt?.toISOString() ?? null }] as const]
+        ? [
+            [
+              entry.issue,
+              {
+                ...entry.reason,
+                opensAt: entry.reason.opensAt?.toISOString() ?? null,
+                ...(entry.reasons ? { kinds: entry.reasons.map((r) => r.kind) } : {}),
+              },
+            ] as const,
+          ]
         : [],
     ),
   )

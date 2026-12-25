@@ -19,7 +19,13 @@ import { plain } from './words.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO, REDACTED_TITLE } from './work.ts'
 
 /** Why each queued Issue stays queued, by Issue id; the capacity use case knows (it reads the host), so the caller passes it. */
-export type QueueReasons = ReadonlyMap<string, z.infer<typeof QueueReasonSchema>>
+export type QueueReasons = ReadonlyMap<
+  string,
+  z.infer<typeof QueueReasonSchema> & {
+    /** every admission rule that holds it, `kind` first; absent: none was asked */
+    kinds?: string[]
+  }
+>
 
 /** The queue kind of an Issue for `reasonOf`: null when the capacity read gave none (nothing keeps it out, or it is unknown). */
 export const queueKindOf =
