@@ -1,0 +1,22 @@
+title: "A full repo names its limit and who set it"
+kind: chore
+prio: 0
+facts:
+  why: |-
+    22 Issues waited for Shutterflow's limit of two while the mini was half idle, and no screen said that a setting of the owner held them. The list says "Repo claim", the message "no claim free in the repo: the repo runs 2 of 2 leads". Neither says where the 2 comes from. The language file already calls it a place, "claim in code".
+  what: |-
+    apps/console/src/lib/work.ts (`claim`), packages/contract/src/reasons.ts (LIMIT_NAMES), apps/server/src/domains/capacity/claims.ts (claimRoom), apps/server/src/domains/capacity/admission.ts (the `claim` refusal), apps/server/test/capacity/capacity.test.ts, apps/server/test/read/plain.test.ts, tests/scenarios/capacity/admission.test.ts.
+  change: |-
+    1. The refusal reads "the repo is full: it runs 2 of 2 leads (Issue 1, Issue 2); 2 is the limit in its project file (`leads:`)". At MAX_LEADS (packages/contract/src/project-file.ts, what an unset key is stored as) it says "64 is the default". The "+1" of an urgent start stays. Where the places count is the lower one, the sentence of today ("follows its merge window") stays in place of the last part, with PLACES_MARK in it: waits.ts and read/retro-settings.ts look for that mark. claimRoom also words the wait of a resumed lead (resumeBlock in capacity-admit.ts): read that sentence once with the new words.
+    2. work.ts says "Repo is full" for `claim`; LIMIT_NAMES says "The repo's own limit".
+    3. Update the tests that pin the old words.
+  acceptance: |-
+    - A test for each of the two sources of the number.
+    - `rg -n "no claim free|Repo claim" apps packages tests` finds nothing.
+    - `bun test --bail apps/server/test/capacity/capacity.test.ts apps/server/test/read/plain.test.ts` is green.
+  decided: |-
+    - Memo n14 said the Console prints "Host load" for a full repo. It does not: freshness.ts:56 names a read called `machine`. The words above are what he sees. This plan's correction.
+    - The stored kind `claim` keeps its name.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    Any limit itself, Shutterflow's included. The order of the queue. The Console pages' look.

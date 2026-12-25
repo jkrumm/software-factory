@@ -1,0 +1,27 @@
+title: "The mini's disk alarm rises at 90 % for half an hour"
+kind: chore
+prio: 10
+repo: vps
+after:
+  - vps:sw-vps-blind-alerts
+facts:
+  why: |-
+    On 21 December the owner noticed the mini's disk before any alarm: it stands at 93 %. Replayed over 14 days, 90 % for 30 minutes would have fired 39 minutes before him and once more, on 22 December, when the disk really was at 90.7 %. 85 % would have fired five times too often.
+  what: |-
+    observability/alerts/infra-mini-filesystem-93-15m.json (threshold 0.93, numConsecutiveWindows 3, interval 5m), docs/observability.md "Infra alerts" (the table, and the paragraph "Mini disk", which argues for 93 %), the make targets hyperdx-apply and hyperdx-delete.
+  change: |-
+    1. A new file infra-mini-filesystem-90-30m.json, name "Infra mini filesystem >= 90% (30m)", threshold 0.9, numConsecutiveWindows 6, everything else as today.
+    2. Set its door route first: `factory door route-set --source hyperdx --monitor "Infra mini filesystem >= 90% (30m)" --repo vps`; an alert without a route may file nothing.
+    3. `make hyperdx-apply ENV=prod` without FILES (with FILES alerts are skipped; without ENV it is dev). Stop if it exits non-zero, and read back that the new alert is there. Only then `make -s hyperdx-delete ENV=prod KIND=alert NAME='Infra mini filesystem >= 93% (15m)'` with its output kept, remove the old file and its route (`factory door route-remove`).
+    4. docs/observability.md: the table row, and the paragraph "Mini disk" with today's reason. It says 92 to 94 % is normal and a lower line would fire for ever; that was November. The disk stood at 78 % on 25 December.
+  acceptance: |-
+    - `factory door routes` shows the new route; the alert list in production holds the new name once and not the old one.
+    - `make check` passes.
+    - The state after one hour is quoted: the disk stood at 78 % on 25 December, so it must read OK.
+  decided: |-
+    - The line in the mini's own health check stays at 93 %: it is the second, louder one. This plan's.
+    - If the disk stands above 90 % for days again, the line goes back to 93 %: this plan's.
+    - Set the route before the alert, so there is no minute without a listener.
+    - Read on 2026-12-25 at 9139eaa.
+  not: |-
+    The general 85 % alert for the servers. Freeing disk space. dotfiles docs/disk.md:108, which names the old alert: a one-line commit when this plan lands.

@@ -1,0 +1,31 @@
+title: "The mini's password account reaches only what the mini needs"
+kind: feature
+prio: 25
+repo: dotfiles
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    The mini's 1Password service account may read and write every item of every vault the mini's list names, also vaults of machines that keep an account of their own. Lens n11 (24 December 2026) calls it the first thing to cut. Vault access of an account cannot be changed later, so the owner makes a new one, once, with his Touch ID. This row prepares that act.
+  what: |-
+    scripts/op-service-account.sh: list_vaults, busiest_vault, cmd_create (each vault gets `read_items,write_items`; an item with the same `vaults` text counts as the existing account), cmd_check (`make doctor` runs it: section_service_account in scripts/doctor.sh), set_ref. scripts/op-service-account.test.sh, scripts/AGENTS.md. scripts/secrets-run: sa_resolve, put_guard, put_probe, put_write, and scripts/secrets-run.test.sh. dotfiles-private: headless.refs, docs/design.md D16 and D17, docs/security-review.md D16.
+    The trap: the cache also holds refs the list does not name, read once through the account. On 25 December six of them lay in a server's vault, some in the start template of a service on the mini. Every seal, also the one `create` runs, drops unlisted refs; the new account could not read them again and that service would not start. Dead refs lie there too: dotfiles-private 4e215d4 took 13 unread ones off the list on 25 December, six of a server's vault, and their values stay cached until the next seal.
+  change: |-
+    1. First, in dotfiles-private: add to headless.refs every ref of a none vault that code or a LaunchAgent on the mini reads, cached or not (search the templates and scripts of all repos; leave out what only a server reads). Read each new one once with `secrets-run read` (output to /dev/null) before you list it: a listed ref that 1Password does not have makes every full reseal fail.
+    2. An optional file `service-account.grants` beside it: one line a vault, `<vault> write|read|none`, the reason as a comment. Write for the mini's and Hermes' own vaults, read for the shared one, none for the two servers'. A listed vault without a line keeps today's grant and is named in the output; no file: exactly as today. No vault name goes into this repo.
+    3. cmd_create builds its arguments from it (none: no argument) and prints the grants first. The item's `vaults` text carries them, so a change makes a new account; with write everywhere the text stays as today. busiest_vault chooses among the write vaults.
+    4. cmd_create stops before it makes anything while a cached ref of a none vault is not in headless.refs (keys only, read on the mini), and names the refs. One that nothing reads gets a line `drop <ref>` in the grants file (the six above, if still cached) and stops nothing. The seal may end partial (exit 3), which `create` accepts today: while a listed ref of a none vault is not in the mini's cache after it, `create` ends red and does not ask him to revoke.
+    5. secrets-run decides nothing from the file: the old account still reads everything until he acts. Only when op itself refuses, and the file says none (or read, for `put`), the message says: list the ref and run `make secrets-reseal-request`; a write is an Errand for the owner. It keeps the words "not served by the mini's service account": the factory turns an Errand about a vault secret away unless its `--tried` quotes them (SECRETS_RUN_REFUSED in its errand.ts).
+    6. `check` stays green on the old account. A new `check --cut` reads the grants from the `vaults` text of the token's own item and fails unless a none vault is refused under the token (a timeout or a rate limit is no proof), every listed ref of the none vaults is in the cache, and no older mini-service-account item is left. It prints vault names and verdicts, never a value.
+  acceptance: |-
+    - `bash scripts/op-service-account.test.sh` and `bash scripts/secrets-run.test.sh` pass with new cases: no file gives today's arguments byte by byte; the three grants; a changed grant does not reuse the old item; an unlisted cached ref stops `create`, one with a `drop` line does not; a partial seal that leaves out a listed none ref ends red; with the file landed and the old account, a none vault still reads; no value in any argument.
+    - After the landing and before his act `make doctor` is as green as before and `check --cut` fails.
+    - For each template a LaunchAgent on the mini starts with: no ref of a none vault is missing in headless.refs. Counts in the ship note.
+    - An Errand to the owner, host MacBook, about ten minutes: `make secrets-service-account`; only when it ends green revoke the old account on 1Password.com under Developer and delete its item. Its check is `scripts/op-service-account.sh check --cut` on the mini.
+    - design.md and security-review.md in the same change, and an adversarial /review.
+  decided: |-
+    The owner released this row with the other repairs on 2026-12-25 ("B3 I guess so"). Making the new account stays his act, and nothing changes until he runs the command: the old account works as before. This plan's.
+    Read on 2026-12-25 at dotfiles b210cd0 and dotfiles-private aa36762. Open each line again before you act.
+    Servers' secrets the mini needs come from the sealed file, which he fills: he sealed three times in the last 14 days (n11). A new one then needs him. This plan's.
+    sw-dot-put-replace, sw-dot-secrets-messages and dotfiles-private sw-sec-refs have landed: keep their messages. Open in the same files: sw-dot-dead-scripts (deletes `needed`) and dotfiles-private sw-dotp-docs-truth; whoever lands second rebases.
+  not: |-
+    Making or revoking an account: only he can. The sealed file itself and who may open it: the owner has not answered that, and it needs a trial of its own.

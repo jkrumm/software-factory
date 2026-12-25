@@ -1,0 +1,33 @@
+title: "Test steps run on the VPS under their own login"
+kind: chore
+prio: 10
+seat: { role: lead, moveUp: true }
+after:
+  - sw-host-start-figure
+  - dotfiles-private:sw-sec-step-mounts
+needs:
+  - tr-step-login
+  - { row: of-box-on, days: 8 }
+facts:
+  why: |-
+    Row tr-step-login made a login on the VPS that reaches a Docker of its own. Steps have to use it.
+  what: |-
+    apps/cli/src/remote-step.ts (containerArgs: `--user`, the mounted `passwd`), apps/server/src/adapters/remote/trim.ts (sweepScript: a script in the deploy home, with sudo), apps/server/src/adapters/remote/probe.ts and boxes.ts, docs/settings.md (FACTORY_STEP_HOSTS, `target`), docs/operations.md ("Steps off the mini"). The value itself stands in ~/.config/factory/env on the mini and is tracked nowhere.
+  change: |-
+    0. Read the ship note of tr-step-login first. If one of its proofs failed, close this one dropped and name the proof.
+    1. A step on a host whose Docker is rootless runs with the `--user` that tr-step-login proved; on every other host as today. The probe reads it from `docker info` (security options hold `rootless`) and the grant carries it to the CLI; a grant without the word means not rootless, so an old server or CLI goes on as today. The mounted `passwd` must name that user.
+    2. Under the new login the sweep of closed Issues' scratch folders finds no script and no sudo. Without them it removes the folders as the login itself, by the same Issue numbers.
+    3. Look for anything else the step code assumes of the login: a path in the deploy home, the root Docker's data folder in the disk reading, how the step image gets into a new Docker. Fix it so that both logins work. Land and deploy this.
+    4. Change `target` of the VPS entry and restart the server with `make deploy`. Run `check-fast` of this repo, a step with `returns` and a box step. One red: put the old target back.
+    5. After a day of green runs remove the step images, caches and boxes left under the deploy user, by name. Never `docker system prune` or any other prune there: it is production's Docker. Print the list first; one name that is not a step's stops the clean-up.
+  acceptance: |-
+    - The three steps are green under the new login; the ship note gives their times beside the median of the last week under the old one.
+    - `docker ps` of the production Docker shows no step container while a step runs.
+    - Twenty later runs of any project on the VPS: none held by a fault of the host.
+    - The way back (the old target) stands in docs/operations.md with a placeholder.
+  decided: |-
+    - Eight days after of-box-on: of-box-read compares that week with the one before on the same hosts, and a new login in it would spoil the figures. After sw-sec-step-mounts, which changes the same mounts and the trim script. Row sw-err-sf-box-line also edits probe.ts: whoever lands second rebases. This plan's.
+    - More than a quarter slower than before: switch back, close dropped and say so. This plan's.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    The MacBook's step machine: it is a virtual machine without production. Placement rules and slot counts.

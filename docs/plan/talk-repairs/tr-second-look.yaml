@@ -1,0 +1,27 @@
+title: "Three and seven days after a fix the factory says whether the fault came back"
+kind: feature
+prio: 10
+seat: { role: lead, moveUp: true }
+after:
+  - sw-sf-lead-cost
+needs:
+  - tr-cause-field
+facts:
+  why: |-
+    A fix counts as proven after a median of 18 minutes. Of 23 alert fixes older than three days, 7 fired again within three days, 3 of them from the same cause; six of the 16 called gone fired again between day three and day seven. Nothing stores or shows it, and the next lead is not told that the last fix did not hold.
+  what: |-
+    apps/server/src/read/fix-follow.ts and its shape FixFollowModel (packages/contract/src/read-models.ts, a strict object), its plain form in apps/cli and its verb doc, apps/server/src/app/intake-evidence.ts, apps/server/src/domains/intake/evidence.ts (EarlierIssue, evidenced), apps/server/src/app/intake-alerts.ts (downIn, where the text is put together), apps/server/test/intake/receive.test.ts, a test beside the read.
+  change: |-
+    1. `factory read fix-follow` gains `alerts`: each Issue an alert filed that shipped, with a verdict for day 3 and day 7. It is derived on each read from the stored signals of its subjects: "quiet" (no down between the close and that day), "same" (a down whose next Issue names the same operation), "other" (a different operation), "unclear" (either side names none, or the down has no Issue of its own because it was held or joined), "not due".
+    2. The three counts per verdict stand above the list in the plain form.
+    3. EarlierIssue gains `cause` and `shippedAt`. An alert that files again within seven days of a ship gets a sentence at the end of signal.text, as afterQuiet adds one: "The fix of issue_N, shipped <date>, did not hold. Its cause was: <cause>." With no cause stored the second sentence is left out; with evidence `unread` both are.
+  acceptance: |-
+    - Tests with fixed clocks for each of the five verdicts, and for the sentence in a new Issue's text; a fault that returns on day 8 gets no sentence.
+    - The answer of `factory read fix-follow --days 14` is pasted into the ship note.
+    - A work repo is neither counted nor named, as in the rest of this read.
+  decided: |-
+    - Derived, not stored: "facts are stored, state is derived" (AGENTS.md). No table, no loop, no new verb. This plan's.
+    - Issues closed before tr-cause-field read "unclear" where the alert came back. That is right and stays.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    Reopening an Issue or filing one by itself: the alert does that. Freshness of data. The verdict of a plan's measurement: plan talk-ground stores that one.

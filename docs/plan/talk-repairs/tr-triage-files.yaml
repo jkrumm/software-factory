@@ -1,0 +1,23 @@
+title: "A request is never turned away because a closed Issue looks the same"
+kind: bug
+prio: 20
+facts:
+  why: |-
+    When a person or an agent files a signal, triage may answer that a recently closed Issue already covers it. The signal is then stored as dismissed and nobody works on it. Of 21 such dismissals from 10 to 24 December 2026, a reader who did not know the first count found 17 wrong; in several the reason itself said "it is new work, not settled". Three hid a failing deploy of a site.
+  what: |-
+    apps/server/src/app/intake-signals.ts (coveredBy, humanIn), apps/server/src/app/intake-kit.ts (Decision, closingReason), apps/server/src/app/intake-receive.ts (askTriage), docs/architecture.md ("Amend or new" and, under "Quarantine", who dismisses), apps/server/test/intake/receive.test.ts.
+  change: |-
+    1. In humanIn, after the repeat check as today, a decision with `settled` no longer returns coveredBy. The signal files its own Issue through the same path as any new request.
+    2. Before fileNew the signal's text gets one line at its end, marked as added by the factory (the way afterQuiet in intake-quiet.ts adds to a text); the outcome comes from loadIssue, the reason from closingReason over the Issue's history (cut to MAX_DISMISS_REASON): "Triage took this for issue_N, closed <outcome>: <reason>. Look there first; if nothing is left to do, close this one dropped."
+    3. Rewrite the tests in receive.test.ts that expect a dismissal for `settled` (near lines 1786 and 1825). Delete coveredBy. The detail word `settled` stays in the contract: stored signals carry it.
+    4. docs/architecture.md: "Amend or new" says that triage may join an open Issue or file, never dismiss; "Quarantine" says that `triage` as the dismisser stands only on older rows.
+  acceptance: |-
+    - Tests in receive.test.ts: an answer that names a closed Issue it was shown files a new Issue whose text names that Issue; an answer that names an open Issue still joins it; the same words twice are still one Issue.
+    - `rg -n "coveredBy" apps/server/src/app/intake-signals.ts` finds nothing.
+    - `bun test --bail apps/server/test/intake/receive.test.ts` is green.
+  decided: |-
+    - A duplicate is accepted: a lead closes one for about ten cents (memo n16). This plan's.
+    - Alerts are not touched: since 23 December they are shown no closed Issue (askTriage, asked "alert").
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    The fingerprint rule that drops the same words again inside its window (repeatIn). The prompt of factory-triage in agent-workflows: its answer is still read. What an alert does after a close: row tr-alert-moves.

@@ -1,0 +1,25 @@
+title: "An alert whose cause lies in another repo moves there while it still fires"
+kind: bug
+prio: 20
+after:
+  - tr-triage-files
+  - sw-sf-healed-work
+facts:
+  why: |-
+    A lead closed RollHook's silence alert after one minute with "cause owner: vps". An alert whose Issue closed without a change stays quiet for 24 hours, so it fired 288 more times into the closed Issue and the fault stood for 28 hours. The named owner is read today only after three Issues without a ship in seven days.
+  what: |-
+    apps/server/src/app/intake-alerts.ts: the quiet branch in downIn ("Its Issue closed without a change less than a day ago"), apps/server/src/app/intake-quiet.ts (causeOwner, retuned), apps/server/src/domains/intake/quiet.ts, apps/server/src/app/intake-receive.ts and apps/server/src/app/intake-heal.ts (the two callers that already pass causeOwner), docs/architecture.md ("Quiet"), apps/server/test/intake/receive.test.ts.
+  change: |-
+    1. In downIn, where the quiet would apply: when ctx.causeOwner names a followed project other than the closed Issue's, go on with a copy of the alert whose signal.repo is that project, and with that project's RepoSignals as ctx.info (else the first repo's own heal rule would run its runbook in the other repo), and file there. The text holds the closing note, as afterQuiet writes it.
+    2. The moved alert skips the joins into the first repo's host incident (groupKey) and workflow Issue (workflowKey), and its subject row carries neither key. regressWatched is skipped: the alert fired before any change now watched, in either repo, so it proves nothing against one.
+    3. Once a day only: when the subject's last two Issues (openedBy) lie in different repos and both opened inside 24 hours, the quiet applies as today.
+    4. A grace (graceRuleOf) still holds the moved alert first. When it ends, healOne calls downIn again with the moved repo and the same closed Issue: that call must file, not hold or move again.
+  acceptance: |-
+    - Tests: a firing after a close with "cause owner: vps" opens an Issue in vps and none in the first repo; a second move inside 24 hours stays quiet; a close with no owner named stays quiet for 24 hours; a named work repo or an unknown name stays quiet; an Issue watched in vps is not regressed by the move; a moved alert held by a grace files once in vps when the grace ends.
+    - `bun test --bail apps/server/test/intake/receive.test.ts` is green.
+  decided: |-
+    - When the second repo's Issue closes and names no owner, the next one is filed where the route says. That is meant.
+    - It moves at the next firing, not at the close: ClickStack sends an alert again while it stands. This plan's.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    A source that tells a change once (Uptime Kuma): its alert still waits for the end of the quiet. The 24 hours for alerts with no owner named. The third-Issue rule (retuned).

@@ -1,0 +1,23 @@
+title: "Only a Report that asks something, or that he commented on, is listed as for him"
+kind: feature
+prio: 10
+facts:
+  why: |-
+    75 of 81 texts addressed to the owner are unopened. Every Report no Issue owns counts as addressed to him, whether it asks him anything or not, so the list says nothing about what needs him. "Needs you" already has the right rule: it lists a Report only when it asks for comments.
+  what: |-
+    packages/contract/src/open-for-you.ts (ArtifactAddress, addressedToOwner), apps/server/src/read/open-for-you.ts (readOpenForYou), apps/server/src/api/checkpoints.ts (summaryOf), apps/server/src/adapters/postgres/collection-store.ts and checkpoint-store.ts beside it (artifactStats), apps/server/src/domains/checkpoints/ports.ts (ArtifactStats, CollectionStats.addresses), the comment on forOwner in packages/contract/src/checkpoints.ts, docs/checkpoints.md ("Open for the owner"), apps/server/test/read-models/open-for-you.test.ts, apps/console/test/reading-list.test.ts.
+  change: |-
+    1. ArtifactAddress gains `asks: boolean`: true when the Report was handed over with `--comments-within`, or when the owner has a comment on it.
+    2. addressedToOwner needs `asks` beside today's three conditions. A collection is addressed when one of its pages is.
+    3. The three callers fill it from `comments_by` and the owner's annotations, answered or not: both stores count only open ones today (`disposition IS NULL`), and a Report must not leave the list because a lead answered. ArtifactStats gains the count of all his comments. A single read passes summaryOf no stats: give it the count too, or the page and the list disagree.
+    4. readOpenForYou filters the pages before it groups them. A collection keeps all its Reports for its "0 of 6 read" and is listed when one of them asks; only pages outside a collection are filtered one by one.
+    5. A Report that asks nothing stays in Reading, on the tab for agent output. docs/checkpoints.md says so.
+  acceptance: |-
+    - Tests: a standalone Report with no ask is not addressed; with an ask it is; without an ask but with one comment of his it is; a retired one is not; a collection of six with one that asks reads "0 of 6"; the list and the single read of a Report agree on forOwner.
+    - `bun test --bail apps/server/test/read-models/open-for-you.test.ts apps/console/test/reading-list.test.ts` is green.
+    - The ship note gives the length of `factory read open-for-you` before and after.
+  decided: |-
+    - Nothing is deleted or hidden: a Report only changes its tab. This plan's.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    The Reading page's look: it is replaced later. "Needs you" and the letter: both already list only Reports that ask. The plan skill's command, which lacks the flag: a one-line change in dotfiles made when this plan lands.

@@ -1,0 +1,24 @@
+title: "A lead starts without the owner's memory index and chat style"
+kind: chore
+prio: 10
+after:
+  - agent-workflows:sw-hist-lead-skills
+facts:
+  why: |-
+    A lead's first request held 39,900 tokens on 24 December. 6,500 characters of it are the owner's memory index and 2,300 his output style. Both are written for sessions that talk to him; a lead talks to no one. They are carried through every request of every lead.
+  what: |-
+    apps/server/src/adapters/programs/claude-code.ts (argv), apps/server/test/leads/program.test.ts, docs/capacity-and-leads.md (the paragraph on the lead programs).
+  change: |-
+    1. LEAD_SETTINGS in claude-code.ts, the `--settings` JSON a lead gets since 1c97e1ca4 (row sw-hist-lead-skills), also carries `"autoMemoryEnabled": false` and `"outputStyle": "default"`.
+    2. A team member (`input.member`) keeps both. argv builds no other kind of session.
+    3. The argument keeps its place after `--strict-mcp-config`, and the skill list in it stays. program.test.ts holds a copy of the JSON: change both.
+  acceptance: |-
+    - The argv test holds both keys for a lead, for a resumed lead too, and neither for a member.
+    - One started lead: its transcript holds no memory index and no text of the style. The ship note gives the tokens of its first request against a lead of the day before in the same repo.
+    - The user's own settings still hold in that session: its hooks fire and its permissions are unchanged.
+  decided: |-
+    - `autoMemoryEnabled` is documented at code.claude.com/docs/en/memory and `--settings` for one session at .../settings (read 2026-12-25); `outputStyle` is the key the owner's settings file uses. If a key has no effect with `--settings`, use the variable CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 for the first, drop the second and say so.
+    - A lead no longer writes memories either: what must last goes into the repo or a signal. This plan's.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    The skill listing: row sw-hist-lead-skills. The agent listing and AGENTS.md. Sessions the owner starts.

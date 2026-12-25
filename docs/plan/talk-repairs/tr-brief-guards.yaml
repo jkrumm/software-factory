@@ -1,0 +1,25 @@
+title: "The lead's brief drops three rules that hooks already hold"
+kind: chore
+prio: 10
+after:
+  - sw-ci-brief-gate
+  - sw-sf-brief-notes
+facts:
+  why: |-
+    Three lines of the brief repeat what code enforces: the test slot (the hook test-slot.ts rewrites the command; 74 % of Sonnet leads never typed it and nothing broke), the terminal core (herdr-core-guard.ts) and `gh pr merge --admin` (review-bypass-guard.ts). The core line even contradicts its guard, which lets an agent run the update in a quiet window. A line that needs no obeying takes attention from the ones that do.
+  what: |-
+    apps/server/src/domains/leads/brief.ts, section "Rules:" of STANDING_ORDERS (the lines "Your typecheck, lint, build or test runs", "The HerdrCore constraint", "gh pr merge --admin"), apps/server/test/leads/domain.test.ts, test "the standing orders name the commands a lead runs, and none that are gone".
+  change: |-
+    1. The slot line shrinks to "Never load the host; no `taskpolicy -b` (10x slower)."
+    2. The core line shrinks to "Never reboot the host, kill a process or restart the core to prove a change; a change near the core states a one-line rollback."
+    3. The `--admin` line goes.
+    4. In the test's list the words `factory slot run`, the incident document, `hc server restart`, `hc server stop`, `hc update` and `make herdr-core-update` go, unless another line of the orders still says them.
+  acceptance: |-
+    - STANDING_ORDERS is at least 400 characters shorter (the three lines hold 604 today, the two that stay about 185); the ship note gives both lengths.
+    - `bun test --bail apps/server/test/leads/domain.test.ts` is green.
+  decided: |-
+    - An OpenCode lead has the same guards: its plugin claude-guards.js (dotfiles config/opencode/plugins) runs the same hooks, and its test names all three. review-bypass-guard.ts judges only where FACTORY_SESSION is set: a lead's OpenCode runs `--standalone` below its terminal and should inherit it. Check that in one running OpenCode lead's environment (the variable's name only); if it is missing there, the `--admin` line moves into briefOf of apps/server/src/adapters/programs/opencode.ts instead of going.
+    - The three hooks were seen in dotfiles hooks/ on 2026-12-25: test-slot.ts, herdr-core-guard.ts, review-bypass-guard.ts. If one is gone, its line stays.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    The six orders and the verb index. What to run between two gate runs (sw-ci-brief-gate has settled it; the contract stands at its cap of 950 words since, and this row gives words back). Rows sw-hist-brief-load and sw-hist-habit-cases (agent-workflows) touch checksSection and replay these orders: whoever lands second rebases. The rest of the rules.

@@ -1,0 +1,23 @@
+title: "Read: what the repairs changed in their first 14 days"
+kind: chore
+repo: software-factory
+measures: "signals triage turned away, alert fixes with a stored cause, requests about batteries and archived repos, failed lead starts at the trust entry"
+needs:
+  - { row: tr-triage-files, days: 14 }
+  - { row: tr-second-look, days: 14 }
+  - { row: tr-trust-entry, days: 14 }
+  - { row: tr-archived-quiet, days: 14 }
+  - { row: tr-battery-warns, days: 14 }
+facts:
+  why: |-
+    The plan promises four figures (docs/plan/talk-repairs/plan.md, "How we know"). Without this read nobody says whether they were met.
+  what: |-
+    No code. Read-only: factory.intake_signals (dismissals by triage, and the signals whose text holds "Triage took this for", with how their Issues closed), `factory read fix-follow --format json` (alerts), `factory errand list`, factory.decisions, factory.issue_effect_runs (failed start calls whose error names "trust entry" or claude-pretrust).
+  change: |-
+    Read the last 14 days once, each figure with the query that gave it, beside the start and the target in plan.md. Write a Report with one line per figure: met, missed or unclear, and for a missed one the cause.
+  acceptance: |-
+    The Report holds the four figures and the three-day and seven-day counts of fixes that held. Each names its query. No figure is estimated.
+  decided: |-
+    Only the rows whose figures stand in plan.md are waited for: this plan's.
+  not: |-
+    Changing anything. A missed figure becomes a signal to the repo that owns it.

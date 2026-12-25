@@ -1,0 +1,27 @@
+title: "A closed fault says what caused it and which operation failed"
+kind: feature
+prio: 10
+seat: { role: lead, moveUp: true }
+after:
+  - sw-sf-agent-text
+  - tr-alert-moves
+facts:
+  why: |-
+    Whether a fix held cannot be decided by code today. In a trial over 35 shipped alert fixes a person reading closing prose could judge 28; code alone about 18, because the alert's name is its threshold ("argo-api errors >= 3" was mail, finance, a provider and a probe in turn). An alert that recovered by itself stores no cause at all.
+  what: |-
+    packages/contract/src/leads.ts (CloseBody), packages/contract/src/quality.ts (ShipBody, ShipAnswer), apps/server/src/domains/work/events.ts (shipped, closed), apps/server/src/app/leads-verbs.ts (closeIssue, CloseDeps), apps/server/src/app/quality-ship.ts (shipped, shipIssue), apps/server/src/app/intake-alerts.ts (the healed close in upIn), packages/contract/src/verb-docs-lead.ts (`issue close`, `issue ship`), apps/server/src/api/quality.ts, apps/cli/src/plain-forms.ts, their tests, the generated operations.
+  change: |-
+    1. Two optional text fields on ship and close: `--cause` (one sentence, up to 300 characters) and `--operation` (what failed: a span, job or route name, up to 120). They are stored on the event. A longer text is cut, never refused: the schema takes up to 4,000 characters and the server cuts before it writes the event, as for acceptance lines (no transform in the schema, the operations are generated from it).
+    2. Both units of work (closeIssue, shipIssue) also read the intake subjects, to know an Issue an alert filed (filedByAlert in intake-kit.ts). There a ship or close without a cause is taken and answered with one notice that names both flags. It is never refused. ShipAnswer has no notice yet: add one, fill it in api/quality.ts and print it in the CLI's plain form (shipNotice).
+    3. A healed close stores the cause "recovered before a lead looked" and no operation.
+    4. The help lines of both verbs name the flags. Run `bun apps/cli/scripts/generate.ts`.
+  acceptance: |-
+    - Tests: both fields come back on the stored event of a ship and of a close; an alert's Issue without a cause ships with the notice; any other Issue gets none; a healed close carries the sentence.
+    - Events stored before this row still parse (the replay test of the Issue rows is green).
+    - `factory issue ship --help` stays under 2 KB.
+  decided: |-
+    - A notice, not a refusal: the owner wants "waaayy more autonomy and less friciton" (his words, 2026-12-25).
+    - No migration: the payload is JSON and both fields are optional.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    Judging whether the fix held: row tr-second-look. The picture, the address and "tried live" on a ship: plan talk-ground adds those to the same body; whoever lands second rebases. Row sw-sf-digests deletes another entry of verb-docs-lead.ts and regenerates the operations: no order needed, the second one runs the generator again.

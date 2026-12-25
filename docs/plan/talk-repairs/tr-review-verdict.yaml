@@ -1,0 +1,22 @@
+title: "The telemetry review calls a finding fixed only when it has read the figure"
+kind: bug
+prio: 10
+facts:
+  why: |-
+    The weekly telemetry review stores "moved" for a closed finding when its next answer does not name the same key again. The key holds words a model chose: one TickTick fault got two keys on 20 and 21 December, so a renamed fault counts as fixed. All four "moved" verdicts it ever stored have no figure.
+  what: |-
+    apps/server/src/app/loops/telemetry-review.ts (judgeRaised), apps/server/src/domains/improve/ledger.ts (judgeClosed, `gone`), apps/server/src/app/loops/ledger.ts (settleClosed), docs/loops.md ("The ledger"), apps/server/test/loops/telemetry-review.test.ts, apps/server/test/loops/ledger.test.ts.
+  change: |-
+    1. judgeRaised passes no `gone` any more. A finding whose key is raised again is judged by its new figure, as today; one that is not raised is stored `unmeasured`, which the read then returns.
+    2. The review is the only caller of `gone` (hygiene passes `again`): remove the option from judgeClosed and settleClosed, with its comment. provesAbsence and the `max` parameter of judgeRaised go too. Rewrite the tests that expect `gone` in both test files.
+    3. docs/loops.md says what the verdict of this review now means.
+  acceptance: |-
+    - Tests: a key that is left out ends `unmeasured`; a key raised with a lower figure ends `moved` with the number; a quiet answer still writes nothing.
+    - `rg -n "gone" apps/server/src/domains/improve/ledger.ts` finds nothing.
+    - `bun test --bail apps/server/test/loops/ledger.test.ts apps/server/test/loops/telemetry-review.test.ts` is green.
+  decided: |-
+    - A finding that a full answer cut off waited until now; it now ends `unmeasured` as well. Accepted: this plan's.
+    - The four stored verdicts stay as they are: this repo does not rewrite recorded facts. The ship note names them.
+    - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  not: |-
+    Asking HyperDX for the figure again by the finding's own query. The verdicts of hygiene, friction and self-watch. Taking up a running answer after a restart: row sw-err-sf-agw-retake edits other functions of telemetry-review.ts; whoever lands second rebases.
