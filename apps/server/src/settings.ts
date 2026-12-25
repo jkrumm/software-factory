@@ -45,6 +45,8 @@ const Env = z.object({
   FACTORY_TEST_MODE: z.enum(['0', '1']).optional(),
   /** the team members the server runs, comma-separated (`queue-manager`, `basalt-maintainer`); unset: none */
   FACTORY_TEAM: z.string().optional(),
+  /** the products that have a conversation, comma-separated slugs (`planning-poker`); unset: none */
+  FACTORY_THREADS: z.string().optional(),
   /** the agw binary the server calls for agent work */
   FACTORY_AGW_BIN: z.string().min(1).optional(),
   /** moves the server's clock by this many ms; honored only with FACTORY_TEST_MODE=1 */
@@ -89,6 +91,8 @@ export interface Settings {
   projectGroupsFile: string
   /** the members whose wakes and shifts this server runs (`FACTORY_TEAM`) */
   team: readonly MemberName[]
+  /** the products that have a conversation (`FACTORY_THREADS`) */
+  threads: readonly string[]
   /** the agw binary the review reads go through */
   agwBin: string
   /** moves the server's clock; only ever non-zero in a test (`FACTORY_TEST_MODE=1`), to reach a date a real clock would take 30 days to */
@@ -155,6 +159,10 @@ export function loadSettings(env: Environment): Settings {
   }
   return {
     team: teamOf(data.FACTORY_TEAM),
+    threads: (data.FACTORY_THREADS ?? '')
+      .split(',')
+      .map((slug) => slug.trim())
+      .filter(Boolean),
     tokens: {
       owner: data.FACTORY_TOKEN,
       ...(data.FACTORY_AGENT_TOKEN ? { agent: data.FACTORY_AGENT_TOKEN } : {}),

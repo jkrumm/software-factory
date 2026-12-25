@@ -53,6 +53,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'mark.hold',
   'mark.release',
   'mark.reply',
+  // the body's own id names the message: the same id again answers the stored one
+  'thread.send',
   // an answer to a referral is one event by its referral and receiver: a repeat answers replayed
   'team.decline',
   'team.take',

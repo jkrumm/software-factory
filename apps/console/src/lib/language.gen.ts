@@ -58,6 +58,8 @@ export const LANGUAGE = {
   compacted: 'Session state: its context was just compacted, no turn since',
   concept:
     "A direction for a whole product, UX or architecture, before building. Three or four per project, ever. Its result goes into the project's DESIGN.md",
+  conversation:
+    'What the owner and the agent of a product say to each other, kept message by message for good (factory.thread_messages), so it outlives any session. A product has one, named by its slug (planning-poker), and only if FACTORY_THREADS lists it and it has no work repo (factory thread show)',
   cost: "Dollars the usage schema priced for an Issue's sessions, joined at read, never copied",
   'cpu busy':
     "The share of all the host's cores that were working (user plus system time), percent, from top. 100 % is every core fully used, the rest is idle. It says how much of the machine is in use, where Load says how many threads wanted it. What to do: near 100 % for many minutes while Issues wait on the host means the host is the limit; read Load next, and wait rather than start more",
@@ -140,6 +142,8 @@ export const LANGUAGE = {
   mend: 'The verbs that repair a broken edge',
   'merge window':
     "One turn to land: a repo's pull requests land one at a time, so a lead waits for its turn, merges in it and gives it back. A turn that ends without a merge merged nothing, and the lead takes another",
+  message:
+    'One entry of a conversation: a message, answer, question, news or marks. Its author says by which way it came: owner (one of his devices through the Console), host (any call to the API), thread (the agent), factory or probe; only owner is his word. A message to the agent is received, reading (taken) or answered, derived from its times; it has one answer',
   needs:
     'What waits on the owner right now: Reports that ask for his comments, open Decisions, artifacts awaiting a verdict, open gates on the owner and open Errands. They are one count (counts.yours), the same on every surface, and age takes none off. Needs you shows two more groups beside them, never in that count: intake and what is set by you',
   'not measured':

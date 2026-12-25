@@ -541,7 +541,7 @@ export type ReadAccountList = z.infer<typeof ReadAccountList>
 
 // --- the change stream -------------------------------------------------------------------------------------------------
 
-export const CHANGE_KINDS = ['issue', 'session', 'decision', 'artifact', 'errand', 'signal'] as const
+export const CHANGE_KINDS = ['issue', 'session', 'decision', 'artifact', 'errand', 'signal', 'thread'] as const
 export type ChangeKind = (typeof CHANGE_KINDS)[number]
 
 /** The `data:` of one frame of `GET /v1/stream`: kinds, ids and states, never an Issue's text. */

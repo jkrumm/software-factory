@@ -344,6 +344,13 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory team resume` | lift a member's stop (member), or every stop (all: the whole team's and each member's) |
 | `factory team take` | the receiver takes a referral (its key from refer) |
 
+## thread
+
+| Command | What it does |
+|-|-|
+| `factory thread send <product>` | store a message in a product's conversation; the same --id again answers the stored one |
+| `factory thread show <product>` | a product's conversation, oldest first, each message with its state |
+
 ## version
 
 | Command | What it does |
