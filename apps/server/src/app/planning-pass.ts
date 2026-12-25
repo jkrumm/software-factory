@@ -571,7 +571,7 @@ export async function planningPass(
   const errors: string[] = []
   const synced = await syncProjects(deps, options)
   if (!synced.ok) errors.push(`sync: ${synced.error.detail}`)
-  else errors.push(...synced.value.warnings)
+  else errors.push(...synced.value.errors)
 
   const resumed = await deps.uow.run(async (stores) => ok(await resumeLaterPlans(stores, deps.clock.now())))
   if (!resumed.ok) errors.push(`later plans: ${resumed.error.detail}`)

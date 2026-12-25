@@ -47,7 +47,7 @@ export interface SyncResult {
   broken: BrokenFile[]
   /** stored projects whose repo is gone from disk (or is a linked worktree); their rows are removed */
   retired: string[]
-  /** repos that could not be read this time (their rows are left as they were), then `warnings` */
+  /** repos whose fetch failed or that could not be read (the latter's rows are left as they were), then `warnings` */
   errors: string[]
   /** what a changed or deleted row file could not do to its Issue */
   warnings: string[]
@@ -118,6 +118,8 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
   })
   const reads: { ref: RepoRef; read: Awaited<ReturnType<ProjectSource['read']>> & { ok: true } }[] = []
   for (const { ref, read } of fetched) {
+    // beside what the read says: the last fetched plan is still read
+    if (read.ok && read.value.fetchError) errors.push(read.value.fetchError)
     if (!read.ok) errors.push(`${ref.path}: ${read.error.detail}`)
     // a default branch that lost its whole plan (a push that replaced the tree) is no answer: nothing of it is stored
     else if (known.value.planned.has(ref.path) && planGone(read.value))
