@@ -12,11 +12,11 @@ facts:
   what: |-
     apps/server/src/read/retro.ts:277 and 442-449, apps/server/src/read/kpis.ts, read/kpis-cycle.ts, read/kpis-flow.ts, read/needs.ts:562-596, apps/server/src/api/read-models.ts, their tests.
   change: |-
-    - For the read token: the retro runs redactThroughput and redactCapacityLoop before it picks fields, and leaves work repos out of settings, drains, builds and samples.
-    - KPI parts of work repos are merged into one nameless part.
+    - For the read token: the retro runs redactThroughput and redactCapacityLoop before it picks fields, leaves work repos out of settings, drains and builds, names a work repo REDACTED_REPO in taste.verdicts, taste.decisions and taste.annotations (their repo stays today), and redacts its own kpis as GET /v1/kpis does.
+    - KPI parts of work repos are merged into one nameless part, where the rows still carry their counts (the per-repo builders in kpis.ts, kpis-cycle.ts, kpis-flow.ts). After sw-sf-chain-once GET /v1/kpis is a shared run keyed by days: put redact into its key, or one caller gets the other's kept answer.
     - A signal without a repo counts as a work signal for this caller; its unrouted monitor name goes too. Ids and counts stay.
   acceptance: |-
-    One test a route with a work project whose name and words are marked: the read token's body contains none of them. Bodies for the other callers are byte for byte as before.
+    One test a route with a work project whose name and words are marked: the read token's retro and kpis bodies contain none of them (the retro fixture has a verdict, an annotation, a Decision answer, a bound cap, a drain and a CI repo of that project), and its needs body none of the words or unrouted names (a work item keeps its repo field: units.test.ts pins that). Bodies for the other callers are byte for byte as before.
   decided: |-
     - Read at 575157208 by a finder and a second reader, verdict confirmed. Re-check each line before acting, drop a point whose line no longer holds and say so.
   not: |-
