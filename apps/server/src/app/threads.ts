@@ -16,6 +16,7 @@ import {
   sayId,
   takeCount,
   textRefusal,
+  type DueThread,
   type Thread,
   type ThreadMarks,
   touched,
@@ -41,6 +42,14 @@ export interface ThreadsDeps {
   productsFile: () => Promise<unknown>
   /** one error line for a listed product that is off */
   log: (message: string) => void
+  /** a message to an agent was stored: the runner looks now and not at its next beat */
+  kick?: () => void
+}
+
+/** The chats the runner looks at, and the repos of a product's slug. */
+export interface ThreadDesk {
+  chats: DueThread[]
+  reposOf: (product: string) => readonly string[]
 }
 
 export type ThreadError =
@@ -159,12 +168,12 @@ async function noticePace(store: ThreadStore, thread: number, at: Date): Promise
 }
 
 /** The chats: what is stored and read, and which of them are on. */
-export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) {
+export function threads({ uow, clock, listed, productsFile, log, kick }: ThreadsDeps) {
   /** the listed products already told off, so a reason is logged once and not once a poll */
   const told = new Set<string>()
 
-  /** says for a product's slug why no chat may touch it now; null when one may */
-  const offWhyOf = async (planning: Stores['planning'], file: unknown): Promise<(slug: string) => string | null> => {
+  /** the products by slug: their repos, and why no chat may touch one now (null when one may) */
+  const productsNow = async (planning: Stores['planning'], file: unknown) => {
     const stored = await planning.projects()
     const open = openProjectsOf(stored)
     const projects = stored.map((p) => ({ name: p.name, repo: p.repo, work: isWorkRepo(p.name, open) }))
@@ -175,21 +184,24 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
       const slug = productSlug(product)
       reposBySlug.set(slug, new Set([...(reposBySlug.get(slug) ?? []), ...products.reposOf(product)]))
     }
-    return (slug) => {
-      const repos = reposBySlug.get(slug)
-      if (!repos) return 'no project has it'
-      return [...repos].some((repo) => products.isWork(repo)) ? 'it has a work repo' : null
+    return {
+      reposOf: (slug: string): readonly string[] => [...(reposBySlug.get(slug) ?? [])],
+      offWhy: (slug: string): string | null => {
+        const repos = reposBySlug.get(slug)
+        if (!repos) return 'no project has it'
+        return [...repos].some((repo) => products.isWork(repo)) ? 'it has a work repo' : null
+      },
     }
   }
 
   /** Runs with the products as they are now: `offOf` names the first thing that keeps a chat off, null when it is on. */
-  const run = async <T>(
-    work: (store: ThreadStore, offOf: OffOf, stores: Stores) => Promise<Result<T, ThreadError>>,
-  ): Promise<Result<T, ThreadError | PortError>> => {
+  const run = async <T, E = ThreadError>(
+    work: (store: ThreadStore, offOf: OffOf, stores: Stores, reposOf: ThreadDesk['reposOf']) => Promise<Result<T, E>>,
+  ): Promise<Result<T, E | PortError>> => {
     const file = await productsFile()
-    return uow.run<T, ThreadError>(async (stores) => {
+    return uow.run<T, E>(async (stores) => {
       const { planning, threads: store } = stores
-      const offWhy = await offWhyOf(planning, file)
+      const { offWhy, reposOf } = await productsNow(planning, file)
       for (const product of listed) {
         const why = offWhy(product)
         if (why === null) told.delete(product)
@@ -203,8 +215,14 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
         const off = products.find((slug) => offWhy(slug) !== null)
         return off === undefined ? null : { product: off }
       }
-      return work(store, offOf, stores)
+      return work(store, offOf, stores, reposOf)
     })
+  }
+
+  /** Hands the result on, and tells the runner when a message was stored. */
+  const kicked = <T, E>(result: Result<T, E>): Result<T, E> => {
+    if (result.ok) kick?.()
+    return result
   }
 
   /** Runs on one chat that is on. */
@@ -240,7 +258,7 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
       author: ThreadAuthor
     }): Promise<Result<ThreadPage, ThreadError | PortError>> => {
       if (listed.length === 0) return err({ kind: 'no_product', product: input.product })
-      return run<ThreadPage>(async (store, offOf, stores) => {
+      const made = await run<ThreadPage>(async (store, offOf, stores) => {
         const refusal = idRefusal(input.id) ?? textRefusal(input.text)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         const products = touched(input.product, input.products)
@@ -266,6 +284,21 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
         const thread = first && (await store.thread(number))
         return thread ? ok(await pageOf(stores, thread)) : err({ kind: 'taken', id: input.id })
       })
+      return kicked(made)
+    },
+
+    /** what the runner looks at: every open chat with an unanswered message (while it is on) or a live session */
+    desk: async (): Promise<Result<ThreadDesk, PortError>> => {
+      const nothing: ThreadDesk = { chats: [], reposOf: () => [] }
+      if (listed.length === 0) return ok(nothing)
+      const due = await uow.run(async ({ threads: store }) => ok(await store.due()))
+      if (!due.ok) return due
+      const chats = due.value
+      // the products are read only when a message waits: this runs every two seconds
+      if (chats.every((chat) => chat.open.length === 0)) return ok({ ...nothing, chats })
+      return run<ThreadDesk, never>(async (_store, offOf, _stores, reposOf) =>
+        ok({ chats: chats.filter((chat) => chat.open.length === 0 || offOf(chat) === null), reposOf }),
+      )
     },
 
     /** every chat that is on, the open ones first */
@@ -282,8 +315,8 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
       inThread<ThreadMarks>(number, async (store) => ok(await store.pin(number, pinned ? clock.now() : null))),
 
     /** stores a message; the same id again answers the stored one */
-    send: (number: number, input: { id: string; text: string; plan?: string; author: ThreadAuthor }) =>
-      inThread<ThreadMessage>(number, async (store) => {
+    send: async (number: number, input: { id: string; text: string; plan?: string; author: ThreadAuthor }) => {
+      const sent = await inThread<ThreadMessage>(number, async (store) => {
         const refusal = idRefusal(input.id) ?? textRefusal(input.text)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         await store.lock(number)
@@ -299,7 +332,9 @@ export function threads({ uow, clock, listed, productsFile, log }: ThreadsDeps) 
         })
         const message = added ?? (await store.byId(input.id))
         return message?.thread === number ? ok(message) : err({ kind: 'taken', id: input.id })
-      }),
+      })
+      return kicked(sent)
+    },
 
     /** the agent's answer to a message. A message has one: a second stores nothing and says so (`stored`) */
     answer: (number: number, input: { to: number; text: string }) =>

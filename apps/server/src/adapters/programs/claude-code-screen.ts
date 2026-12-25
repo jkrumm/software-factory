@@ -10,6 +10,9 @@ const RUNNING = /esc to interrupt/i
 /** What a dialog shows in or below its box. Never looked for above the box: that is the conversation, and it may say anything. */
 const DIALOG = /Esc to cancel|Enter to confirm|Do you want to/i
 
+/** The grey hint Claude Code draws in the box of a fresh session: nobody typed it, and the first key takes it away. */
+const HINT = /^Try "[^"\n]*"$/
+
 function box(screen: string): { lines: string[]; after: string[] } | undefined {
   const lines = screen.split('\n')
   const rules = lines.flatMap((line, i) => (RULE.test(line) ? [i] : []))
@@ -20,7 +23,7 @@ function box(screen: string): { lines: string[]; after: string[] } | undefined {
 
 /**
  * The text in Claude Code's input box: what sits between the last two horizontal rule lines, without the `❯` prompt. Empty when
- * the box is empty or the screen shows no box (a dialog, a start in progress).
+ * the box is empty, shows only the hint of a fresh session, or the screen shows no box (a dialog, a start in progress).
  */
 export function inputBoxText(screen: string): string {
   const found = box(screen)
@@ -29,6 +32,7 @@ export function inputBoxText(screen: string): string {
     .join('\n')
     .replace(/^\s*❯/, '')
     .trim()
+    .replace(HINT, '')
 }
 
 /**

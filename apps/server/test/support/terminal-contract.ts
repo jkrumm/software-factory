@@ -111,6 +111,8 @@ export function terminalContract(name: string, make: () => Promise<TerminalUnder
       expect(value(await harness.port.holdsDraft(key, { owner: true }))).toBe(true)
       // Claude Code's box is read for the owner only: a draft of his is no note of the factory's that was not submitted.
       expect(value(await harness.port.holdsDraft(key))).toBe(false)
+      expect(value(await harness.port.holdsDraft(key, { owner: true, ours: /^half a sentence$/ }))).toBe(false)
+      expect(value(await harness.port.holdsDraft(key, { owner: true, ours: /^half$/ }))).toBe(true)
     })
 
     contract('stops a turn and says what happened', async (harness, key) => {

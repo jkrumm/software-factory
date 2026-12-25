@@ -515,6 +515,15 @@ async function serve(booted: Booted): Promise<void> {
     epoch,
     unreleased: (repo, library) => libraries.unreleased(repo, library),
   })
+  const conversations = threads({
+    ...writes,
+    listed: settings.threads,
+    productsFile: () => readProductsFile(DEFAULT_PRODUCTS_FILE),
+    log: (message) => reportLine('error', message, 'threads.off'),
+    // the loops are composed further down; no message is stored before the listeners start
+    kick: () => void runner.runNow('threads'),
+  })
+  await conversations.check()
   const leads = composeLeads({
     light,
     open,
@@ -523,6 +532,7 @@ async function serve(booted: Booted): Promise<void> {
     clock: systemClock,
     ids: systemIds,
     threadUow: uow,
+    threadDesk: conversations.desk,
     settings: leadSettings,
     version: settings.version,
     capacity: planning.leads,
@@ -661,13 +671,6 @@ async function serve(booted: Booted): Promise<void> {
     copies,
   }
   const send = marksSend({ ...writes, file: (input) => fileNewIssue(filing, input), type: leads.type })
-  const conversations = threads({
-    ...writes,
-    listed: settings.threads,
-    productsFile: () => readProductsFile(DEFAULT_PRODUCTS_FILE),
-    log: (message) => reportLine('error', message, 'threads.off'),
-  })
-  await conversations.check()
   const { runner, pushDesk, deskOnReturn, teamOnReturn, hostTop, reviewRollout } = composeLoops({
     marks: send,
     team: {
