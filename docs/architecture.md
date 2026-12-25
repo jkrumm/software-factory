@@ -477,7 +477,11 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
 - **Queue order** (`orderQueue`, `domains/planning/queue.ts`): the fix of a stopped line and a handed-over landing (built, waits only to land, and owed the repo's place meanwhile), then the Issues of
   `factory queue next` (`factory.queue_next`: what the owner or an agent put first, with what must close before them, oldest
   entry first; an entry ends when its Issue starts, closes or is held by a pause, or by `--undo`; each is a machine change of
-  kind `order`), then candidates by effective plan rank
+  kind `order`). The host loop puts one there by itself (`app/next-cure.ts`, rule in `domains/improve/next-cure.ts`): when a limit
+  has stood for an hour, or was the limit of two of the last three judged hours, the oldest queued Issue that cures it and that
+  only capacity holds gets an `auto` entry, one at a time and never again once undone. What cures what is `factory.limit_cures`
+  (`issue new --cures`, `issue cures`) and, for a finding of the throughput loop, its figure; `GET /v1/limit` carries the cure, `none`
+  when no repair is written. Then candidates by effective plan rank
   (`effectiveRanks`, `slate.ts`: the best of the plan's slate rank and of every open Issue that waits on it through `after`
   or `needs`; no ranked active plan is upkeep, after the second plan; a plan behind upkeep gives way to it for
   `YIELD_MS`, 3 h queued, then takes upkeep's rank, so age decides between them), `prio`, the project's priority (`factory queue

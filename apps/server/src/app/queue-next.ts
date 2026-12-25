@@ -92,6 +92,49 @@ const ENDED_WORDS: Record<Exclude<NextEnd, 'undone'>, string> = {
   held: 'is held by a pause: factory queue set run or factory plan resume ends it',
 }
 
+/** Puts the Issue first, in the caller's transaction. An open entry stays as it is; an Issue that cannot start is refused. */
+export async function putNext(
+  stores: PlanningStores,
+  input: { issue: IssueId; why: string; by: string; auto: boolean; now: Date },
+): Promise<Result<NextWritten, PlanningError>> {
+  const { now } = input
+  const facts = await factsOf(stores, now)
+  const open = facts.next.find((entry) => entry.issue === input.issue)
+  const how = endedNow(input.issue, facts)
+  if (how !== null && how !== 'undone') {
+    const known =
+      facts.issues.some((i) => i.id === input.issue) || (await stores.reads.statesOf([input.issue])).size > 0
+    if (!known) return err({ kind: 'unknown_issue' as const, issue: input.issue })
+    return err({
+      kind: 'wrong_state' as const,
+      issue: input.issue,
+      detail: `Issue ${issueNumber(input.issue)} ${ENDED_WORDS[how]}`,
+    })
+  }
+  if (open) return ok({ entry: open, stored: false, notice: null })
+  const entry: NextEntry = { issue: input.issue, at: now, by: input.by, why: input.why, auto: input.auto }
+  const oldest = facts.next.length >= NEXT_NOTICE_AT ? facts.next[0] : undefined
+  await stores.capacity.openNext(entry)
+  await stores.changes.insert({
+    key: nextChangeKey(entry),
+    at: now,
+    what: `queue next: Issue ${issueNumber(entry.issue)}, ${entry.why}`,
+    project: facts.issues.find((i) => i.id === entry.issue)?.project ?? null,
+    issue: entry.issue,
+    ref: null,
+    by: entry.by,
+    figure: '',
+    limit: null,
+    before: null,
+    source: 'queue next',
+    kind: 'order',
+  })
+  const notice = oldest
+    ? `${facts.next.length + 1} Issues are next; the oldest is Issue ${issueNumber(oldest.issue)}: factory queue next --undo ${issueNumber(oldest.issue)}`
+    : null
+  return ok({ entry, stored: true, notice })
+}
+
 /** The verbs of `factory queue next`. */
 export function queueNext(deps: PlanningDeps) {
   return {
@@ -99,7 +142,7 @@ export function queueNext(deps: PlanningDeps) {
       return deps.uow.run(async ({ capacity }) => ok(await capacity.nextEntries()))
     },
 
-    /** Puts the Issue first. An open entry stays as it is; an Issue that cannot start is refused. */
+    /** Puts the Issue first. */
     async add(input: {
       issue: IssueId
       why: string
@@ -107,42 +150,7 @@ export function queueNext(deps: PlanningDeps) {
     }): Promise<Result<NextWritten, PlanningError | PortError>> {
       return deps.uow.run<NextWritten, PlanningError>(async (stores) => {
         await stores.capacity.lock()
-        const now = deps.clock.now()
-        const facts = await factsOf(stores, now)
-        const open = facts.next.find((entry) => entry.issue === input.issue)
-        const how = endedNow(input.issue, facts)
-        if (how !== null && how !== 'undone') {
-          const known =
-            facts.issues.some((i) => i.id === input.issue) || (await stores.reads.statesOf([input.issue])).size > 0
-          if (!known) return err({ kind: 'unknown_issue' as const, issue: input.issue })
-          return err({
-            kind: 'wrong_state' as const,
-            issue: input.issue,
-            detail: `Issue ${issueNumber(input.issue)} ${ENDED_WORDS[how]}`,
-          })
-        }
-        if (open) return ok({ entry: open, stored: false, notice: null })
-        const entry: NextEntry = { issue: input.issue, at: now, by: input.by, why: input.why, auto: false }
-        const oldest = facts.next.length >= NEXT_NOTICE_AT ? facts.next[0] : undefined
-        await stores.capacity.openNext(entry)
-        await stores.changes.insert({
-          key: nextChangeKey(entry),
-          at: now,
-          what: `queue next: Issue ${issueNumber(entry.issue)}, ${entry.why}`,
-          project: facts.issues.find((i) => i.id === entry.issue)?.project ?? null,
-          issue: entry.issue,
-          ref: null,
-          by: entry.by,
-          figure: '',
-          limit: null,
-          before: null,
-          source: 'queue next',
-          kind: 'order',
-        })
-        const notice = oldest
-          ? `${facts.next.length + 1} Issues are next; the oldest is Issue ${issueNumber(oldest.issue)}: factory queue next --undo ${issueNumber(oldest.issue)}`
-          : null
-        return ok({ entry, stored: true, notice })
+        return putNext(stores, { ...input, auto: false, now: deps.clock.now() })
       })
     },
 

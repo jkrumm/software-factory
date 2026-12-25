@@ -1,5 +1,6 @@
 import { ErrorBody, LimitNowReply, NowModel, NowQuery, type NowWindow } from '@software-factory/contract'
 import { Elysia } from 'elysia'
+import { limitCure } from '../app/next-cure.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import { readLimitNow } from '../read/limit-now.ts'
 import { nowReader, readProductRows } from '../read/now.ts'
@@ -33,17 +34,18 @@ export const readNowRoutes = (
     async () => {
       if (!deps) return unavailable
       const rows = await readProductRows(deps.sql, deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
-      const limit = await readLimitNow(deps.sql, (deps.now ?? (() => new Date()))(), {
-        productOf: (project) => rows.rowOf(project) || null,
-      })
-      return Response.json(LimitNowReply.parse({ limit }))
+      const now = (deps.now ?? (() => new Date()))()
+      const limit = await readLimitNow(deps.sql, now, { productOf: (project) => rows.rowOf(project) || null })
+      // a work repo and an unknown one have no row: their Issues are not named
+      const cure = await limitCure(deps.sql, now, (repo) => Boolean(rows.rowOf(repo)))
+      return Response.json(LimitNowReply.parse({ limit, ...cure }))
     },
     {
       response: { 200: LimitNowReply, ...errorResponses(503) },
       detail: {
         operationId: 'read.limit',
         summary:
-          'what holds the factory back this minute, with the figures that prove it, what would hold it back next, since when and when it was looked at',
+          'what holds the factory back this minute, with the figures that prove it, what would hold it back next, since when and when it was looked at; and the Issue that cures it (cure: none when no repair is written yet)',
       },
     },
   )

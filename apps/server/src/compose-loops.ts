@@ -60,6 +60,7 @@ import { FRICTION_LOOP, frictionLoop, RETRO_SUBJECT } from './app/loops/friction
 import { HOST_LOOP, freshHostMemory, hostLoop } from './app/loops/host.ts'
 import { limitHours } from './app/limit-hours.ts'
 import { limitNowLook } from './app/limit-now.ts'
+import { nextCure } from './app/next-cure.ts'
 import { recordWayTimes } from './app/way-time.ts'
 import { HYGIENE_LOOP, hygieneLoop } from './app/loops/hygiene.ts'
 import { REAPER_LOOP, reaperLoop } from './app/loops/reaper.ts'
@@ -535,6 +536,7 @@ export function composeLoops(ctx: LoopContext) {
         self: { pid: process.pid, dirs: [process.cwd()] },
         judgeHours: () => limitHours({ uow, sql, clock: ctx.clock }).judgeDue(),
         limitNow: () => limitNowLook({ uow, sql, clock: ctx.clock, mergeLines: mergeLine }),
+        nextCure: () => nextCure({ ...writes, sql, freeButForCapacity: planning.freeButForCapacity }),
         recordWayTimes: () => recordWayTimes({ uow, sql, clock: ctx.clock }),
         facts: planning.capacityFacts,
         stepHosts: planning.stepHostSamples,

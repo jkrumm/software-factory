@@ -27,6 +27,7 @@ import {
   type CapacityDeps,
   claimQueued,
   claimStalled,
+  freeButForCapacity,
   queueView,
   readMachine,
 } from './app/capacity-admit.ts'
@@ -68,6 +69,7 @@ import { hostRule, type PlanningSettings } from './app/planning-settings.ts'
 import { projectSignals } from './app/planning-signals.ts'
 import { syncProjects } from './app/planning-sync.ts'
 import { projectStates } from './app/planning-views.ts'
+import { sayCure } from './app/limit-cures.ts'
 import { applyReplan, fileReplan } from './app/planning-replan.ts'
 import type { GatePorts } from './domains/planning/gates.ts'
 import { projectOf } from './domains/planning/sync.ts'
@@ -91,6 +93,8 @@ export interface PlanningComposition {
   capacityFacts: () => ReturnType<typeof capacityFacts>
   /** the steward's port: the Issues queued for lack of a claim, read without polling or sampling the host */
   claimQueued: () => ReturnType<typeof claimQueued>
+  /** the cure rule's port: the queued Issues nothing but capacity holds */
+  freeButForCapacity: () => ReturnType<typeof freeButForCapacity>
   /** the steward's port: of given Issues refused for a claim, those a claim would be granted to now */
   claimStalled: (issues: readonly IssueId[]) => ReturnType<typeof claimStalled>
   /** planning's side of intake's `ProjectSignals` */
@@ -292,6 +296,7 @@ export function composePlanning(input: {
       supersede: (request) => supersedeIssue(writes, request),
       replan: (request) => fileReplan(writes, { ...request, trigger: 'owner' }),
       applyReplan: (request) => applyReplan(writes, request),
+      cures: (request) => sayCure(writes, request),
       prio: (request) =>
         setPrio(writes, {
           issue: request.issue,
@@ -401,6 +406,7 @@ export function composePlanning(input: {
     leads: capacityForLeads({ ...writes, limits }, (account, until) => desk.exhaust(account, until)),
     capacityFacts: () => capacityFacts(capacity),
     claimQueued: () => claimQueued(capacity),
+    freeButForCapacity: () => freeButForCapacity(capacity),
     claimStalled: (issues) => claimStalled(capacity, issues),
     signals: projectSignals(writes),
     /** what each step host that says so offers now, by name (the newest probe answer; none before the first or for an always-on host) */

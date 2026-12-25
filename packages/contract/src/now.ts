@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import type { StoredQueueKind } from './capacity.ts'
+import { IssueRef } from './planning.ts'
 import { FLOW_TREND_WINDOWS } from './read-models.ts'
 
 /**
@@ -86,8 +87,36 @@ export const NowLimit = z.strictObject({
 })
 export type NowLimit = z.infer<typeof NowLimit>
 
-/** `GET /v1/limit`; null: no look was ever stored. */
-export const LimitNowReply = z.object({ limit: NowLimit.nullable() }).meta({ id: 'LimitNowReply' })
+/** How many further open Issues `GET /v1/limit` names. */
+export const CURE_OTHERS = 10
+
+export const LimitCureState = z.enum(['next', 'building', 'live', 'waiting'])
+export type LimitCureState = z.infer<typeof LimitCureState>
+
+export const LimitCure = z.object({
+  issue: IssueRef,
+  title: z.string(),
+  /** `next`: it has a place before every plan rank; `building`: a lead has it; `live`: shipped; `waiting`: queued on its own rank */
+  state: LimitCureState,
+  /** since when it has been next or live; null for the other states */
+  since: z.string().nullable(),
+  /** true when the factory put it first itself */
+  auto: z.boolean(),
+  /** its automatic place was taken back: the rule does not choose it again */
+  undone: z.boolean(),
+})
+export type LimitCure = z.infer<typeof LimitCure>
+
+/** `GET /v1/limit`; a null `limit`: no look was ever stored. */
+export const LimitNowReply = z
+  .object({
+    limit: NowLimit.nullable(),
+    /** `none`: no repair is written for this limit; null: no limit, or one nothing can repair */
+    cure: z.union([z.literal('none'), LimitCure]).nullable(),
+    /** further open Issues that cure it, the oldest first */
+    others: z.array(z.object({ issue: IssueRef, title: z.string() })).max(CURE_OTHERS),
+  })
+  .meta({ id: 'LimitNowReply' })
 export type LimitNowReply = z.infer<typeof LimitNowReply>
 
 /** A queue reason with its name (`limitName`) and the Issues it holds. */

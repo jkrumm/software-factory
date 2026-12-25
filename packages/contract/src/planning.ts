@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { CURE_LIMITS } from './limit-cure.ts'
 import { PlanDocument } from './plan-document.ts'
 import { ISSUE_ID_META, MAX_AFTER_IDS } from './issues.ts'
 
@@ -7,6 +8,16 @@ export const IssueRef = z
   .string()
   .regex(/^issue_[1-9][0-9]*$/, 'an Issue id like issue_286')
   .meta(ISSUE_ID_META)
+
+export const IssueCureAnswer = z
+  .object({
+    issue: IssueRef,
+    limit: z.enum(CURE_LIMITS),
+    project: z.string().nullable(),
+    /** false: it said so already */
+    stored: z.boolean(),
+  })
+  .meta({ id: 'IssueCureAnswer' })
 
 /**
  * The limits of a project's plan: a plan over any is broken. The server enforces them, the CLI states them. `maxBytes` is

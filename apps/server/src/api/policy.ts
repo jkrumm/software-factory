@@ -247,6 +247,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/cancel', byThread(COLLAB)),
   rule('POST', '/issues/:id/seat', byThread(COLLAB)),
   rule('POST', '/issues/:id/prio', byThread(COLLAB)),
+  rule('POST', '/issues/:id/cures', CHANGE_WRITERS),
   rule('POST', '/planning/after', byThread(COLLAB)),
   rule('POST', '/planning/unafter', byThread(COLLAB)),
   // edges by verb (`link --relax` is the link route); a lead's own waits are `defer`

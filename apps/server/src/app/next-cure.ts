@@ -1,0 +1,109 @@
+import {
+  CURE_OTHERS,
+  isCureLimit,
+  LIMIT_NOW_STALE_MS,
+  type LimitNowReply,
+  UNSTARTED_ISSUE_STATES,
+} from '@software-factory/contract'
+import type { SQL } from 'bun'
+import {
+  chooseCure,
+  type Cure,
+  type CureIssue,
+  curesLimit,
+  findingCure,
+  JUDGED_HOURS,
+  shownCure,
+  standingLimits,
+} from '../domains/improve/next-cure.ts'
+import { type IssueId, issueNumber } from '../kernel/ids.ts'
+import { ok, type PortError, type Result } from '../kernel/result.ts'
+import { type CureIssueRow, type CureRows, readCureFacts, readCureIssues } from '../read/limit-cure.ts'
+import type { PlanningDeps } from './planning-deps.ts'
+import { putNext } from './queue-next.ts'
+
+/** A shipped cure is named this long while its limit still holds. */
+const LIVE_MS = 7 * 86_400_000
+
+const curesOf = ({ said, found }: CureRows): Cure[] => [
+  ...said.flatMap(({ issue, kind, project }) => (isCureLimit(kind) ? [{ issue, kind, project }] : [])),
+  ...found.flatMap(({ issue, kpi, subject }) => {
+    const cure = findingCure(kpi, subject)
+    return cure ? [{ issue, ...cure }] : []
+  }),
+]
+
+export interface NextCureDeps extends PlanningDeps {
+  sql: SQL
+  /** the queued Issues nothing but capacity holds (`capacity-admit.ts`) */
+  freeButForCapacity: () => Promise<Result<readonly IssueId[], PortError>>
+}
+
+/** One look for the cure of a standing limit; its line says which Issue it put first, empty when none. */
+export async function nextCure(deps: NextCureDeps): Promise<Result<string, PortError>> {
+  const now = deps.clock.now()
+  const facts = await readCureFacts(deps.sql, JUDGED_HOURS)
+  const limits = standingLimits({ now, present: facts.present, hours: facts.hours })
+  const cures = curesOf(facts)
+  if (limits.length === 0 || cures.length === 0) return ok('')
+  const free = await deps.freeButForCapacity()
+  if (!free.ok) return free
+  return deps.uow.run(async (stores) => {
+    await stores.capacity.lock()
+    const open = await stores.capacity.nextEntries()
+    const chosen = chooseCure({
+      limits,
+      cures,
+      undone: facts.undone,
+      autoOpen: open.some((entry) => entry.auto),
+      free: new Set(free.value.filter((issue) => !open.some((entry) => entry.issue === issue))),
+    })
+    if (!chosen) return ok('')
+    const { kind, project } = chosen.limit
+    const why = `cures ${project ? `${kind}:${project}` : kind}`
+    const put = await putNext(stores, { issue: chosen.issue, why, by: 'factory', auto: true, now })
+    // it closed or started since the queue was looked at: the next pass chooses again
+    return ok(put.ok && put.value.stored ? `cure next: ${chosen.issue}` : '')
+  })
+}
+
+function cureIssue(row: CureIssueRow, undone: ReadonlySet<IssueId>): CureIssue {
+  const live = row.state === 'watching' || row.state === 'closed'
+  const next = !live && row.next_at !== null
+  const unstarted = (UNSTARTED_ISSUE_STATES as readonly string[]).includes(row.state)
+  return {
+    issue: row.id,
+    state: live ? 'live' : next ? 'next' : unstarted ? 'waiting' : 'building',
+    since: live ? (row.shipped_at ?? row.closed_at) : next ? row.next_at : null,
+    auto: next && (row.next_auto ?? false),
+    undone: undone.has(row.id),
+  }
+}
+
+/**
+ * The cure of the present limit for `GET /v1/limit`. An Issue of a work repo or of no known project is not named
+ * (`named`). A null `cure`: no look, a stale one, or a limit nothing can repair.
+ */
+export async function limitCure(
+  sql: SQL,
+  now: Date,
+  named: (repo: string) => boolean,
+): Promise<Pick<LimitNowReply, 'cure' | 'others'>> {
+  const facts = await readCureFacts(sql, JUDGED_HOURS)
+  const { present } = facts
+  const kind = present && now.getTime() - present.seenAt.getTime() <= LIMIT_NOW_STALE_MS ? present.kind : null
+  if (!present || !kind || !isCureLimit(kind)) return { cure: null, others: [] }
+  const limit = { kind, project: present.project }
+  const ids = [...new Set(curesOf(facts).flatMap((cure) => (curesLimit(cure, limit) ? [cure.issue] : [])))]
+  const rows = new Map(
+    (await readCureIssues(sql, ids, new Date(now.getTime() - LIVE_MS)))
+      .filter((row) => named(row.repo))
+      .map((row) => [row.id, row]),
+  )
+  const { cure, others } = shownCure([...rows.values()].map((row) => cureIssue(row, facts.undone)))
+  const title = (issue: IssueId): string => rows.get(issue)?.title ?? `Issue ${issueNumber(issue)}`
+  return {
+    cure: cure ? { ...cure, title: title(cure.issue), since: cure.since?.toISOString() ?? null } : 'none',
+    others: others.slice(0, CURE_OTHERS).map((one) => ({ issue: one.issue, title: title(one.issue) })),
+  }
+}
