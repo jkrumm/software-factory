@@ -54,6 +54,7 @@ import { marksHandler } from './api/marks.ts'
 import { fileNewIssue, type NewIssueDeps } from './app/issue-new.ts'
 import { marksSend } from './app/marks-send.ts'
 import { machineChanges } from './app/machine-changes.ts'
+import { limitHours } from './app/limit-hours.ts'
 import { threads } from './app/threads.ts'
 import { marksVerbs } from './app/marks-verbs.ts'
 import { marksWire } from './app/marks-wire.ts'
@@ -867,6 +868,7 @@ async function serve(booted: Booted): Promise<void> {
     marks: marksVerbs({ ...writes, hears: leads.hears }),
     threads: conversations,
     changes: machineChanges({ uow: writes.uow, sql, clock: writes.clock }),
+    limits: limitHours({ uow: writes.uow, sql, clock: writes.clock }),
     team,
     issues: composeIssues({
       writes,

@@ -3,6 +3,8 @@ seat: { role: lead, moveUp: true }
 prio: 35
 needs:
   - sg-reasons
+issue: 11493
+outcome: done
 facts:
   why: |-
     He asked for "a really good dashboard to see like insights and data". The question under it is what held the factory back, and since when. Today an agent answers it by hand in a log. A rule tried on 22 hours agreed with a careful reading in 16.

@@ -232,6 +232,7 @@ const MINUTE_MS = 60_000
 export function overlapOf(
   jobs: readonly { s: Date; e: Date }[],
   window: { from: Date; to: Date },
+  cap: number = FREE_CAP_JOBS,
 ): Pick<Runners, 'peak' | 'p90' | 'minutesAtCap'> {
   const edges: [number, number][] = []
   for (const job of jobs) {
@@ -252,7 +253,7 @@ export function overlapOf(
     const next = edges[i + 1]?.[0]
     if (running <= 0 || next === undefined || next <= at) continue
     held.set(running, (held.get(running) ?? 0) + (next - at))
-    if (running >= FREE_CAP_JOBS) atCap += next - at
+    if (running >= cap) atCap += next - at
   }
   const total = [...held.values()].reduce((sum, ms) => sum + ms, 0)
   let seen = 0

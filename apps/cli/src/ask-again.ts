@@ -58,6 +58,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   // the act's own key names it, and a judgment asked again stores the same word
   'change.add',
   'change.judge',
+  // the same kind and why on the same hour changes nothing
+  'limit.correct',
   // an answer to a referral is one event by its referral and receiver: a repeat answers replayed
   'team.decline',
   'team.take',

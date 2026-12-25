@@ -150,6 +150,18 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read changes --days 14 --format plain',
     index: ['hermes'],
   },
+  'limit correct': {
+    task: 'steer',
+    line: 'say what held the factory in an hour',
+    example: 'factory limit correct 2026-12-25T13 --kind accounts --why "Both accounts at their window"',
+    index: ['owner', 'orchestrator', 'member'],
+  },
+  'read limits': {
+    task: 'read',
+    line: 'what held the factory back, hour by hour',
+    example: 'factory read limits --hours 24 --format plain',
+    index: ['hermes'],
+  },
   'decision take-default': {
     task: 'decide',
     line: 'settle your Decision with its default',

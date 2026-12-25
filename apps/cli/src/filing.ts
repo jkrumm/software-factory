@@ -36,6 +36,7 @@ import {
   planStatsPlain,
   donePlain,
   shipSplitPlain,
+  limitsPlain,
   seatsPlain,
   shipNotice,
   staleWaitsPlain,
@@ -347,6 +348,11 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   },
   'errand.approve': {
     help: "The owner's yes on an `approval` Errand: an Errand whose command runs on the mini and asks only for his yes (the deploy gate's release of a colleague's commit is the example). The server runs the command itself, with its secrets left out, and records what it came to like a pushed run: exit 0 goes through his done, so the Errand's check decides whether it closes; a failure leaves it open, and the second failure ends it with a note that the command must be corrected. Answers at once (`started`); read the outcome on the Errand. The orchestrator gives it when the owner tells it to (recorded as relayed by it); an agent's token is refused. Needs you shows the same command with an Approve button.",
+  },
+  'read.limits': {
+    help: "--hours N is how many ended hours back (default 24), newest first. kind is what held the factory, in the rule's order: quiet, idle, memory, accounts, places, merge, ci, processor, ramp, other, unknown (under six samples); second is the next that fits. An hour is judged 90 minutes after its end; before that it reads not judged yet. A correction (factory limit correct) stands beside the rule's verdict. --format plain is one line per hour; parts (samples, projects, lanes, merge window, CI) are in --format json.",
+    plain: limitsPlain,
+    narrow: '`factory read limits --hours N`',
   },
   'change.add': { notice: changeNotice },
   'change.judge': { notice: changeNotice },

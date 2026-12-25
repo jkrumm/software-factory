@@ -176,6 +176,12 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 |-|-|
 | `factory lead get <id>` | the current attempt's lead and its session state |
 
+## limit
+
+| Command | What it does |
+|-|-|
+| `factory limit correct <hour>` | say what held the factory in an hour (UTC); the rule's verdict stays beside it |
+
 ## loop
 
 | Command | What it does |
@@ -272,6 +278,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory read judgments` | what became of each judge's answers over the last days (1 to 90, default 30, as an answer needs up to 14 to count as stood): the steward, triage, the screen and the two Errand checks, each with its answers, how many were decided, how many stood, were overruled or came back, the share that did not stand and the three newest that did not; a repeated alert counts once |
 | `factory read kpis` | the KPIs of the catalogue over the last days (1 to 90, default 7), each with its value, sample size, target or why it has none yet, its parts and the figures beside it, and its history since the counting epoch |
 | `factory read letter` | the owner's daily letter as it was built and sent: the newest, or the one of --day; null before the first |
+| `factory read limits` | what held the factory back in each of the last hours (default 24), newest first, with the figure it was judged by; an hour is judged 90 minutes after its end |
 | `factory read machine` | the host's 1-minute load and swap use with the ceilings above which no new lead is admitted; a reading that failed is null |
 | `factory read machine-use` | how much of the test work each machine took over 24, 168 or 336 hours: runs, CPU hours and share, red runs, start overhead, offered slot use, hours away or off, CPU hours by hour or day, and why work stayed on the mini |
 | `factory read machines` | every machine that runs work, the mini first: state with its reason, CPU and memory with its pressure, load against its ceiling, swap, the test steps running and waiting, and the last contact |

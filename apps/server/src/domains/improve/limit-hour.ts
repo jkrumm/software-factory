@@ -1,0 +1,237 @@
+/**
+ * What held the factory back in one hour, by a fixed rule, no model (plan row see-ground/sg-limit-hour). Pure: the hour's
+ * samples of the reasons, its merge windows and its minutes at the CI cap are passed in. A change of a mark below raises
+ * `RULE_VERSION`, which every stored verdict carries.
+ */
+
+import type { LimitKind, LimitParts } from '@software-factory/contract'
+
+const RULE_VERSION = 1
+const HOUR_MS = 3_600_000
+/** An hour is judged this long after it ends, so the CI runs and merge windows that reach into it are stored. */
+export const JUDGE_AFTER_MS = 90 * 60_000
+/** Under this many sets of samples an hour is `unknown`. */
+const MIN_SETS = 6
+const MEMORY_SETS = 3
+const MERGE_HELD_SHARE = 0.9
+const CI_MINUTES = 10
+/** The hosted jobs at once the account allows (Issue 11422 makes it a setting). */
+export const CI_CAP_JOBS = 40
+
+const HOST_KINDS = ['boot', 'load', 'memory', 'disk', 'tests', 'aim'] as const
+
+/** One set of `factory.wait_samples`. */
+export interface SampleSet {
+  at: Date
+  /** every Issue a capacity rule holds */
+  total: number
+  quiet: boolean
+  rows: readonly { kind: string; project: string; first: number; any: number }[]
+}
+
+export interface MergeSpan {
+  project: string
+  requestedAt: Date
+  /** null: the land gave up before it got the window */
+  acquiredAt: Date | null
+  releasedAt: Date
+}
+
+export interface HourInput {
+  hour: Date
+  sets: readonly SampleSet[]
+  windows: readonly MergeSpan[]
+  ci: { minutesAtCap: number; unreadRuns: number }
+  lanes: readonly string[]
+  /** the verdict of the hour before, whose `since` an unchanged kind keeps */
+  before: { kind: LimitKind; since: Date | null } | null
+}
+
+export interface HourVerdict {
+  kind: LimitKind
+  figure: number
+  unit: 'sets' | 'min'
+  threshold: number | null
+  since: Date | null
+  share: number
+  second: LimitKind | null
+  parts: LimitParts
+  ruleVersion: number
+}
+
+interface Fit {
+  kind: LimitKind
+  figure: number
+  unit: 'sets' | 'min'
+  threshold: number | null
+  share: number
+  since: Date | null
+}
+
+type Interval = readonly [number, number]
+
+const count = (set: SampleSet, kind: string, field: 'first' | 'any'): number =>
+  set.rows.reduce((sum, row) => (row.kind === kind ? sum + row[field] : sum), 0)
+
+/**
+ * The Issues of a set `claim` or `lane` holds. A sample counts per kind and project, so the two are joined per project:
+ * the Issues each holds first are others, and either kind's count is a floor. Never above the true number.
+ */
+const places = (set: SampleSet): number =>
+  [...new Set(set.rows.map((row) => row.project))].reduce((sum, project) => {
+    const own = { ...set, rows: set.rows.filter((row) => row.project === project) }
+    const first = count(own, 'claim', 'first') + count(own, 'lane', 'first')
+    return sum + Math.max(count(own, 'claim', 'any'), count(own, 'lane', 'any'), first)
+  }, 0)
+
+/** "Most": more than half of the set's waiting Issues. */
+const most = (held: number, set: SampleSet): boolean => held * 2 > set.total
+
+const union = (spans: readonly Interval[]): Interval[] => {
+  const out: [number, number][] = []
+  for (const [s, e] of spans.toSorted((a, b) => a[0] - b[0])) {
+    const last = out.at(-1)
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e)
+    else out.push([s, e])
+  }
+  return out
+}
+
+const both = (a: readonly Interval[], b: readonly Interval[]): Interval[] =>
+  a.flatMap(([s, e]) =>
+    b.flatMap(([from, to]): Interval[] =>
+      Math.max(s, from) < Math.min(e, to) ? [[Math.max(s, from), Math.min(e, to)]] : [],
+    ),
+  )
+
+/** Per project, the time of the hour its window was held while another land of it waited; the longest of them. */
+function mergeHeld(input: HourInput): { project: string; ms: number; since: number } | null {
+  const start = input.hour.getTime()
+  const clip = (from: Date, to: Date): Interval[] => {
+    const span: Interval = [Math.max(from.getTime(), start), Math.min(to.getTime(), start + HOUR_MS)]
+    return span[0] < span[1] ? [span] : []
+  }
+  let longest: { project: string; ms: number; since: number } | null = null
+  for (const project of [...new Set(input.windows.map((w) => w.project))].toSorted()) {
+    const own = input.windows.filter((w) => w.project === project)
+    const held = union(own.flatMap((w) => (w.acquiredAt ? clip(w.acquiredAt, w.releasedAt) : [])))
+    const waited = union(own.flatMap((w) => clip(w.requestedAt, w.acquiredAt ?? w.releasedAt)))
+    const spans = both(held, waited)
+    const ms = spans.reduce((sum, [s, e]) => sum + e - s, 0)
+    if (ms > 0 && ms > (longest?.ms ?? 0)) longest = { project, ms, since: spans[0]?.[0] ?? start }
+  }
+  return longest
+}
+
+const medianOf = (values: readonly number[]): number => {
+  const sorted = values.toSorted((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length === 0
+    ? 0
+    : sorted.length % 2
+      ? (sorted[mid] ?? 0)
+      : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
+}
+
+function partsOf(input: HourInput, merge: ReturnType<typeof mergeHeld>): LimitParts {
+  const kinds: LimitParts['kinds'] = {}
+  const projects: LimitParts['projects'] = {}
+  for (const row of input.sets.flatMap((set) => set.rows)) {
+    const kind = (kinds[row.kind] ??= { first: 0, any: 0 })
+    kind.first += row.first
+    kind.any += row.any
+    if (row.first > 0) projects[row.project] = (projects[row.project] ?? 0) + row.first
+  }
+  const leading = Object.entries(kinds).toSorted((a, b) => b[1].first - a[1].first || a[0].localeCompare(b[0]))[0]
+  return {
+    sets: input.sets.length,
+    waiting: medianOf(input.sets.map((set) => set.total)),
+    kinds,
+    projects,
+    lanes: [...new Set(input.lanes)].toSorted(),
+    leading: leading && leading[1].first > 0 ? leading[0] : null,
+    merge: merge && { project: merge.project, minutes: Math.round(merge.ms / 600) / 100 },
+    ci: { minutesAtCap: input.ci.minutesAtCap, cap: CI_CAP_JOBS, unreadRuns: input.ci.unreadRuns },
+  }
+}
+
+/** Every kind that fits the hour, in the rule's order. */
+function fits(input: HourInput, merge: ReturnType<typeof mergeHeld>): Fit[] {
+  const n = input.sets.length
+  const half = Math.ceil(n / 2)
+  const found: Fit[] = []
+  const bySets = (kind: LimitKind, threshold: number, holds: (set: SampleSet) => boolean): void => {
+    const held = input.sets.filter(holds)
+    if (held.length >= threshold)
+      found.push({
+        kind,
+        figure: held.length,
+        unit: 'sets',
+        threshold,
+        share: held.length / n,
+        since: held[0]?.at ?? null,
+      })
+  }
+  const firstMost =
+    (...kinds: string[]) =>
+    (set: SampleSet): boolean =>
+      most(
+        kinds.reduce((sum, kind) => sum + count(set, kind, 'first'), 0),
+        set,
+      )
+
+  bySets('quiet', half, (set) => set.quiet)
+  bySets('idle', half, (set) => set.total === 0)
+  bySets('memory', MEMORY_SETS, (set) => count(set, 'memory', 'first') > 0)
+  bySets('accounts', half, firstMost('window'))
+  if (input.sets.filter(firstMost(...HOST_KINDS)).length < half) bySets('places', half, (set) => most(places(set), set))
+  if (merge && merge.ms > MERGE_HELD_SHARE * HOUR_MS)
+    found.push({
+      kind: 'merge',
+      figure: Math.round(merge.ms / 600) / 100,
+      unit: 'min',
+      threshold: (MERGE_HELD_SHARE * HOUR_MS) / 60_000,
+      share: merge.ms / HOUR_MS,
+      since: new Date(merge.since),
+    })
+  if (input.ci.minutesAtCap >= CI_MINUTES)
+    found.push({
+      kind: 'ci',
+      figure: input.ci.minutesAtCap,
+      unit: 'min',
+      threshold: CI_MINUTES,
+      share: input.ci.minutesAtCap / 60,
+      since: input.hour,
+    })
+  bySets('processor', half, firstMost('load', 'tests'))
+  bySets('ramp', half, firstMost('aim', 'boot'))
+  return found
+}
+
+export function judgeHour(input: HourInput): HourVerdict {
+  const merge = mergeHeld(input)
+  const parts = partsOf(input, merge)
+  const n = input.sets.length
+  const enough = n >= MIN_SETS
+  const [first, second] = enough ? fits(input, merge) : []
+  const fit: Fit =
+    first ??
+    (enough
+      ? { kind: 'other', figure: n, unit: 'sets', threshold: null, share: 1, since: input.hour }
+      : { kind: 'unknown', figure: n, unit: 'sets', threshold: MIN_SETS, share: 0, since: null })
+  return {
+    ...fit,
+    since: input.before?.kind === fit.kind && input.before.since ? input.before.since : fit.since,
+    second: second?.kind ?? null,
+    parts,
+    ruleVersion: RULE_VERSION,
+  }
+}
+
+/** The stored hours: written once by the rule, corrected by hand beside it. */
+export interface LimitStore {
+  /** stores the rule's verdict; an hour the rule judged already is left as it is, a correction on it stays */
+  storeVerdict(hour: Date, verdict: HourVerdict): Promise<void>
+  /** an hour with no row gets one of kind `unknown` */
+  correct(hour: Date, correction: { kind: LimitKind; why: string; by: string; at: Date }): Promise<void>
+}
