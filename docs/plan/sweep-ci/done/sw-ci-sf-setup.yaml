@@ -7,6 +7,8 @@ paths:
   - ".github/workflows/pages.yml"
   - "apps/cli/test/off-mini-gate.test.ts"
   - "docs/operations.md"
+issue: 10802
+outcome: done
 facts:
   why: |-
     1. Every matrix job restores a 577 MB Bun cache in 13 to 17 s so that an install takes 1 to 2 s. Without a cache basalt-ui installs 1,564 packages on the same runners in 5.9 s, free-planning-poker 1,101 in 6.6 s. The setup step of a job without Playwright grew from a median 8 s on 27 November to 15 to 17 s as the cache grew. About 560 jobs a day, so about 90 job-minutes (estimate: a cold install of this tree on a runner was not timed). The 20 entries fill 10.6 of the 11.08 GB in use, over the quota of 10, and each new one is larger, because it starts from the last.
