@@ -1,6 +1,6 @@
-title: "A plan landed from the conversation stands there as a card with its progress and a stop button"
+title: "Under each message stands what it set going, and a landed plan is a card that runs already, with Stop"
 kind: feature
-prio: 15
+prio: 47
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-plans
@@ -9,17 +9,21 @@ facts:
   why: |-
     A plan that starts without a tap must be easy to see and easy to stop. As text it scrolls away, and stopping it takes a second message and a turn of the agent.
   what: |-
-    apps/console/src/components/talk/conversation.tsx, new apps/console/src/components/talk/plan-card.tsx, apps/console/src/lib/api.ts, apps/console/src/queries/threads.ts, apps/server/src/app/threads.ts, packages/contract/src/threads.ts, apps/server/src/api/policy.ts, apps/server/test/policy.test.ts, docs/operations.md and AGENTS.md ("The Console listener"), tests/e2e/talk.e2e.ts and seed-thread.ts.
+    apps/console/src/components/talk/conversation.tsx, new apps/console/src/components/talk/plan-card.tsx, apps/console/src/lib/api.ts, apps/console/src/queries/threads.ts, apps/server/src/app/threads.ts, packages/contract/src/threads.ts, apps/server/src/api/policy.ts, apps/server/test/policy.test.ts, AGENTS.md and docs/operations.md ("The Console listener"), tests/e2e/talk.e2e.ts.
+    Drawing: scene 4, "It runs already" of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-the-plan-runs.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
-    - The read of a conversation gives with each act `plan.landed` (tk-thread-acts) the plan's name, outcome, `now` sentence, built and total (planRoadmapOf, tg-plan-state).
-    - The card stands under the answer of that turn: name, outcome, steps and dollars as landed, progress as it is now, the steps behind a button. A later landing of the same plan is one line under the card ("2 steps added, 1 dropped"), not a second card.
-    - Stop holds the plan (`POST /v1/plans/pause`, reason "stopped in the conversation"); Go on resumes it. Leads at work finish what they have: the card says how many. Both policy rows name `console`; the act is his, so ownerActorOf.
-    - A click answers with a toast (`notify`) and the card shows the new state from the record.
+    - The read of a chat gives with each act `plan.landed` the plan's name, outcome, `now` sentence, built and total.
+    - Under a message stand its acts (tk-thread-acts), a line each with a link; what the agent did on its own stands under "Its own idea" at its time.
+    - The card stands under the answer of that turn: name, outcome, "It runs already: 2 of 12 steps at work", steps and dollars as landed, progress as it is now. A click opens the Plan tab. A later landing of the same plan is one line under it ("2 steps added, 1 dropped").
+    - Stop holds the plan (`POST /v1/plans/pause`, reason "stopped in the chat"), Go on resumes it. Agents at work finish what they have: the card says how many. No Start, no Approve.
+    - An Issue filed from the chat has the same card in one line: title, state, Stop.
+    - Both policy rows name `console`; the act is his. Write both beside the listener's rule in AGENTS.md and docs/operations.md: Go on lets steps start again that were landed already.
+    - A click answers with a toast (`notify`), and the card shows the state from the record.
   acceptance: |-
     - `make e2e E2E_FILES="talk"`: a landed plan of 12 steps is a card; its progress moves without a reload; Stop and Go on change the stored state once each; a second landing adds a line.
-    - `bun test apps/server/test/policy.test.ts apps/server/test/threads.test.ts`: the list of the Console's writes has these two more.
-    - A shot round (basalt-design skill) at 1800x1200 and 390, dark and light: no P1 open.
+    - `bun test apps/server/test/policy.test.ts apps/server/test/threads.test.ts --bail`: the list of the Console's writes has these two more.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with a running, a stopped and a finished plan, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
-    Stop starts nothing. Go on lets queued steps of a plan that was landed already start again, by his own click: both go to the Console listener. This plan's; write both beside the listener's rule in AGENTS.md and docs/operations.md, which else forbid the second.
+    "autonomy maximum" (the owner, 2026-12-25): the plan runs, Stop stands there. This plan's reading.
   not: |-
-    Approving a plan before it starts: dropped, this plan's reading of "autonomy maximum" (the owner, 2026-12-25). Editing steps on the card: he says it.
+    Editing steps on the card: he says it.

@@ -1,0 +1,27 @@
+title: "One read gives his chats with state, progress and one sentence each"
+kind: feature
+prio: 55
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-thread-caller
+facts:
+  why: |-
+    On a median day eight undertakings are open, at most 18 in two weeks, and he switches between them 22 times. A list that shows only names makes him open each one to learn where it stands.
+  what: |-
+    New apps/server/src/read/chats.ts and apps/server/test/read-models/chats.test.ts. Changed: apps/server/src/api/threads.ts, apps/server/src/api/policy.ts, packages/contract/src/threads.ts, apps/server/src/adapters/postgres/thread-store.ts, packages/contract/src/verb-docs-owner.ts, apps/cli/src/plain-forms.ts.
+    Sources: factory.threads, thread_messages, thread_sessions, thread_plans; PlanRoadmapEntry.now, built and buildTotal.
+  change: |-
+    - `GET /v1/threads` (SHARED, before `GET /v1/*`) and `factory thread list`: per chat number, title (his first message cut at 60 characters until it has one), product, products, state, sentence, since, built and total over the plans it holds, new (something newer than read_n), pinned, ended with why and when.
+    - state, the first that fits: asks (an open question to him), stuck (held_why), works (a live session with an open message or background work), waits (a plan of it builds or waits), quiet, ended.
+    - sentence, made by code from the record, the first that fits: the question; why it is stuck; the first sentence of the newest answer or news he has not read; "Working for 8 min"; the plan's `now` sentence; the first sentence of the last answer. At most 90 characters, cut at a word. Never a call to a model, never a field the agent has to fill.
+    - In and out of the rail is decided here once, field `shown`: something new or a question, at work, pinned, or among the last three he wrote in; at most fifteen, by that order, fixed inside a product by when the chat was made. The rest is counted by product.
+    - Chats of several products stand under "Several products" and are named on each product they touch.
+    - `POST /v1/threads/:thread/read` {n} moves read_n forward only, `/pin` and `/unpin`: owner and console. Add the three to the test's list of the Console's writes.
+    - Query `ended=30` gives the ended ones of the last days.
+  acceptance: |-
+    `bun test apps/server/test/read-models/chats.test.ts apps/server/test/policy.test.ts --bail --parallel=4`: each state and each source of the sentence; 80 chats give fifteen shown and the right counts; the order does not change when a quiet chat gets an answer; read_n never moves back; a work repo's product appears nowhere; the read token is 403. The read over 80 chats is a fixed number of queries.
+  decided: |-
+    At most about fifteen, and rows that do not move: the design of 25 December ("The one design"), this plan's.
+    The sentence comes from code: one an agent must write goes stale. This plan's.
+  not: |-
+    Drawing it: tk-rail-chats. The Overview's own reads: plan overview.

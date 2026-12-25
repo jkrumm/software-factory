@@ -1,0 +1,30 @@
+title: "The plan of the chat stands beside the talk"
+kind: feature
+prio: 46
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-talk-page
+  - tk-thread-plans
+facts:
+  why: |-
+    "Generelly looks good I gotta say not sure though how we switch between plans" (the owner, 2026-12-25). In a tab he asks where a plan stands and gets text that scrolls away. Beside the talk it stands still, and it is what he and the agent talk about.
+  what: |-
+    apps/console/src/routes/chats.$id.tsx, new apps/console/src/components/talk/side.tsx and plan-tab.tsx, new apps/console/src/lib/talk.ts with apps/console/test/talk.test.ts, apps/console/src/lib/api.ts, new apps/console/src/queries/plans.ts, apps/console/src/lib/policy.ts, tests/e2e/talk.e2e.ts.
+    Read: apps/console/src/components/chain/graph.tsx (ChainView in use), PlanRoadmapEntry in packages/contract/src/plan-roadmap.ts.
+    Drawing: scene 4 (second half) of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-the-plan-runs.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - From 1200 px two panes, SplitPage with `scroll="panes"` and `resize`: the talk left (about 560 px), its thing right. Below that tabs in one row: Talk, Plan. Later rows add Result (tk-side-result), Documents (tk-side-docs), Agents and Notes (tk-side-notes) to one list in lib/talk.ts; a tab nobody fills is not drawn.
+    - The talk folds away with a button and Mod+., so that a wide document or a result has the full width; the fold belongs to the tab and is kept.
+    - Tab, plan and fold stand in the address (defineControls): a link opens them, Back walks them, draft and scroll survive.
+    - No plan yet: the right side says what the agent reads or does now, from the same line as the talk, never an empty half.
+    - The Plan tab: the outcome as title, a bar with "14 of 18" and the end (`now.until`, else "about 8 January" from estimateDays, else none), the `now` sentence, then the order as ChainView: a step has its title and one line: built with its time, at work, waits for <title>, waits until <date>, you. A click opens the Issue in the peek. Over 40 open steps, done ones are counted and not drawn.
+    - Several plans of the chat: a picker at the end of the tab row, the one named last in the talk first. An undertaking of more than six plans shows them as rows with a bar each, and the picker opens one.
+    - `plan-graph` is slow: asked for the open plan only, refreshed as `plan-roadmap` is.
+  acceptance: |-
+    - `bun test apps/console/test/talk.test.ts --bail`: which plan is the default in each case; the end from each source; the line of a step in each state; 56 plans as rows.
+    - `make e2e E2E_FILES="talk phone-fit"`: a link with tab and plan opens both; a half-typed message survives a change of tab; folded and back; at 390 nothing scrolls sideways.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with one plan, with none and with 56, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    One frame for all things beside the talk; the first tab ships with it. This plan's.
+  not: |-
+    What he said and what was decided: tk-side-said. Editing steps in the drawing: he says it.

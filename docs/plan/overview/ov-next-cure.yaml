@@ -1,0 +1,32 @@
+title: "The cure of the present limit goes first by itself, one at a time"
+prio: 51
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-next-place
+  - ov-now-limit
+facts:
+  why: |-
+    "ours usually wants waaayy more autonomy and less friciton". The factory knew the limit, had the repair written, saw it stand behind 201 others and waited for a click.
+  what: |-
+    - factory.limit_now (ov-now-limit), factory.limit_hours (sg-limit-hour), factory.queue_next (ov-next-place).
+    - factory.loop_findings: what the throughput loop files, with its figure (queued_minutes, kept_home_minutes, failed_run_minutes). sg-changes: `--limit` on an act.
+    - apps/server/src/app/loops/host.ts. ~/.local/state/plan/throughput/brief.md on the mini: the orders of the agent that finds cures by hand.
+    - apps/server/src/app/issue-new.ts, apps/cli/src/filing.ts.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. An Issue can say what it cures: `factory issue new --cures <limit>[:<project>]` and `factory issue cures <id> <limit>[:<project>]` for owner, orchestrator, member, agent; table factory.limit_cures. A finding of the loop gets it from its figure: queued_minutes is memory or accounts by its subject; kept_home_minutes, failed_run_minutes and slot_minutes_per_issue are processor; step_peak_mib, process_growth_mib and the tenant figures are memory; every other cures nothing.
+    2. In the host loop, pure rule in domains/improve/next-cure.ts: the limit has stood for 60 minutes, or was the limit of two of the last three judged hours; no automatic entry is open; an unstarted Issue cures it and nothing but capacity holds it. Then the oldest such Issue gets the place, auto, why "cures <limit>".
+    3. One at a time. An undone cure is not chosen again by the rule.
+    4. The limit has changed before the start: the entry stays, for the cure is still wanted.
+    5. No cure exists: `none` is part of GET /v1/limit, so the page can say "no repair is written yet", and the throughput agent's orders name it as its next task.
+    6. GET /v1/limit carries the cure (Issue, title, state: next, being built, live since; auto, undone) and `others`: at most ten more open Issues that cure it.
+    7. The record of changes holds the entry (ov-next-place); the chat hears it with tk-ask-owner, Settled without you with dk-settled-show.
+  acceptance: |-
+    - `bun test apps/server/test/improve/next-cure.test.ts apps/server/test/loops/next-cure.test.ts --bail` passes: 59 and 60 minutes, two cures, one held by a date, an entry that is open already, an undone one, a limit without a cure, a cure of another project.
+    - After the deploy the ship note names the first cure the rule chose, or that no limit stood long enough in a day.
+  decided: |-
+    - No question to him: ONE design. Undo is the way back.
+    - A cure passes ranked plans of every product; one place at a time is the bound. This plan's.
+  not: |-
+    Writing a cure. Judging it: sg-changes. Any limit's number.

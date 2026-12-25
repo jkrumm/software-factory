@@ -1,0 +1,27 @@
+title: "He points at places on a picture and says what is wrong, in one message"
+kind: feature
+prio: 29
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-side-result
+facts:
+  why: |-
+    On the phone, and for an app without the toolbar, there is no way to point at a place. He then describes in words where he means.
+  what: |-
+    apps/console/src/components/talk/result-tab.tsx, new apps/console/src/components/talk/point-layer.tsx, apps/console/src/lib/api.ts, packages/contract/src/threads.ts, a migration (thread_messages.points jsonb), apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/app/threads.ts (take), apps/server/test/threads.test.ts, config/thread/charter.md, tests/e2e/talk.e2e.ts.
+    Pattern: apps/console/public/frame/lightbox.js and ImageAnchor in packages/contract/src/checkpoints.ts.
+    Drawing: scene 5, the numbered places of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/05-judge-a-result.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - Mark: a tap sets a numbered point, a drag a box; beside it a field for his words, at 390 below the picture. Esc takes the last one back. Send sends all as one message.
+    - The message has `points`: the Issue of the picture, its sha256, up to 20 of {n, x, y, w?, h?, text}, places as shares of width and height. Its text is the numbered list of his words.
+    - `factory thread take` prints the Issue, the absolute path of the picture and each point with its place. The agent answers by number.
+    - In the talk the message shows the picture small with its numbers; a click opens it on the Result tab with the points on it, each with the part of the answer that names its number.
+    - Unsent points stay on the device per picture.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts --bail`: points stored and served; 21 are refused with the number; a place outside 0 to 1 is 422; take prints path and places; a picture deleted since is said in one line.
+    - `make e2e E2E_FILES="talk phone-fit"`: two points by touch at 390 and one box with the mouse are one message; a reload keeps unsent ones.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with three places, one a box, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    One state for the message, not one a point: a point has no element to compare before and after. This plan's.
+  not: |-
+    A mark in factory.marks: it needs a page and an element. Drawing by hand.

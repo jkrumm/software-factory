@@ -1,0 +1,34 @@
+title: "A chat ends by itself with three lines, opens again when he writes, and can be split, joined and moved"
+kind: feature
+prio: 40
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-plan-ends
+  - tk-chat-list
+  - tk-chat-notes
+facts:
+  why: |-
+    He closes agents by hand, which would be about 25 chats a week, and 17 messages in 14 days ask whether something is done. A list that only grows becomes the row of tabs he wants to leave. On 18 December three research runs stood in three tabs on one subject, and he needed a fourth session to join them. A wish written in the wrong place must cost him nothing.
+  what: |-
+    apps/server/src/app/loops/threads.ts, apps/server/src/app/threads.ts, new apps/server/src/domains/threads/ending.ts and moves.ts, a migration (threads.joined_into, thread_messages.from_thread and from_n), apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/api/threads.ts, apps/server/src/api/policy.ts, apps/cli/src/thread.ts, packages/contract/src/threads.ts, config/thread/charter.md, new apps/server/test/thread-ending.test.ts and apps/server/test/thread-moves.test.ts. Both halves live in the same files, so they are one row.
+  change: |-
+    It ends
+    - ending.ts, pure, says whether a chat may end: no open message, no question to him, no background work, no rhythm, no Issue it filed still open, no plan building or waiting. A plan that only waits for a dated reading does not hold it.
+    - When: with plans, once the last is over and its news stored; without one, after two quiet days. The pass stores one message of the author `factory`, id `end:<thread>:<since>`: "Nothing is open here. Close it."
+    - The agent answers with `factory thread end --out "..." --waits "..." --yours "..."`. No answer within an hour, or no account: code writes the three lines from the plans, dates and open matters.
+    - A pinned chat is never ended by itself. One with something he has not read ends and stays in the list until he has opened it. He ends one with End, also while something runs: its session closes, its plans go on, the lines say so.
+    - An ended chat keeps address, messages, notes and plans. A message of his, or the stop of one of its plans, opens it again with a fresh agent.
+    It moves
+    - Split, `POST /v1/threads/:thread/split` {n, id}: a new chat of the same product that begins with message n and a copy of the notes; both point at each other.
+    - Join, `/join` {into}: plans, rhythm and open messages move; the other agent gets both notes as one message and writes one page, naming what contradicts. The joined chat ends with "Went on in <title>"; its messages stay readable at their address. `/undo` puts it back within the hour.
+    - Move, `/move` {product}: another home; nothing else changes.
+    - Hand over, `factory thread pass <n> --to <chat> | --new`: his message, whole and still his, is stored in the other chat and answered once, there; the first shows "Passed to <title>".
+    - Callers: thread (its own chat), owner, console. The charter: when the goal of the notes is reached, end it yourself and do not ask; if another open chat has the subject, pass the message there and say so in one line.
+  acceptance: |-
+    - `bun test apps/server/test/thread-ending.test.ts apps/server/test/threads-runner.test.ts --bail --parallel=4`, red today: each thing that holds a chat, one by one; a plan with an open reading does not; two quiet days without a plan; the lines by the agent and by code; pinned; unread; a message to an ended chat opens it and starts one session; two passes at once end it once.
+    - `bun test apps/server/test/thread-moves.test.ts apps/server/test/policy.test.ts --bail --parallel=4`, red today: a split begins with the message and the notes; a join moves two plans and one open message and ends the chat; a join into itself, into an ended chat and of two into each other; a passed message keeps author and text and has one answer; undo of a join after 10 minutes and its refusal once the open message was answered.
+  decided: |-
+    A chat may end by itself: lens p07's recommendation, taken by this plan as the step that can be undone, since a message opens it again.
+    Joined messages are linked, not mixed. No coordinator over the chats: each sees the others in its packet. This plan's.
+  not: |-
+    How it looks and the menu: tk-chat-menu. One chat that writes a line to another without a message of his: plan.md, Not now.

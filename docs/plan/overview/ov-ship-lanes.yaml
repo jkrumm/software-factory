@@ -1,0 +1,33 @@
+title: "One ship as lanes: where its minutes went and which were for nothing"
+prio: 39
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-ship-lost
+  - ov-page-top
+  - ov-bui-charts
+facts:
+  why: |-
+    "to see how and where we run CI" and "how and where what happens". Between "started" and "shipped" the page of a change shows one hour of nothing.
+  what: |-
+    - GET /v1/issues/:id/spans with `lost` (ov-ship-lost). apps/console/src/routes/issues.$id.tsx, components/issue/view.tsx, lib/issue-page.ts (tabs), components/issue/activity.tsx.
+    - IntervalTrack with hatch, ring and click (ov-bui-charts).
+    - apps/console/src/components/issue/evidence.tsx: what a ship proved. Drawing: scene 7 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/07-101-minutes.png, in grey as c1 asked. It decides the look, this row the content.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. A tab "Its way" on the page of a change (`?tab=way`), first for a closed one; the panel beside a list shows its head and track.
+    2. Head: "101 minutes, 23 for nothing", then one sentence with the largest cause.
+    3. The track on one clock, a lane per kind that occurs: Waited for a start, Agent, Review, Checks (with the machine), Merge line, Checks at GitHub, Going live, Proving; the sum at the end of each lane. Solid is work, hatched is waiting, outline is still to come, red is a failed run, an amber ring was for nothing.
+    4. Under it at most three cards, one per ringed stretch: minutes, reason, "Repair filed" or "Repair is live since" with its link.
+    5. A running change: the last span grows, the next lane is an outline with its usual time and "about".
+    6. A click on a span shows its from, to, why, and for a check the line that failed where one is stored.
+    7. Kinds without a source stand in one line: "Not known: when it went live".
+    8. Its product's median of seven days, from factory.way_time (ov-ship-lost), stands beside the head: "usually 38".
+    9. At 390: one stacked bar, then the lanes as a list with their sums.
+  acceptance: |-
+    - `make e2e E2E_FILES="issue phone-fit"` passes: a clean ship (no ring, no card), three rings, two attempts, a running one, unknown parts, the panel.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - On the page of the change, not on a new address: links to it stand everywhere. This plan's.
+  not: |-
+    The story of the agent in words and its files: plan talk. "What it left": plan desk.

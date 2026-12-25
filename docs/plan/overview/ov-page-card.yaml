@@ -1,0 +1,31 @@
+title: "A Factory card stands in the rail of every page"
+prio: 53
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-page-top
+  - ov-bui-shell
+facts:
+  why: |-
+    While he reads or talks he has no way to notice that the factory stopped: the figures stand on a page he has to open for it.
+  what: |-
+    - apps/console/src/components/shell.tsx: AppShell without `blocks`. RailBlock of kind custom; its placement `top` comes with ov-bui-shell.
+    - GET /v1/now: the card counts nothing itself.
+    - Drawing: scene 2, the rail of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d2/shots/01-after-the-night.png, top left. It decides the look, this row the content.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. New components/overview/card.tsx as a rail block above the places: "Factory", held back by, 24 small bars with the limit as a thin band of words' colours (grey until ov-clock-band), shipped, at work, queued.
+    2. The whole card is a real link to `/`; on the Overview it is marked as the current place.
+    3. Grey while the factory handles it. Amber only when an act of his helps. Red when something he or others use is down, then the number of faults stands beside the limit, never in its place (ov-broken-show; until then the open incidents of `read pulse`).
+    4. Old reading: "read 14:10" and grey figures.
+    5. Collapsed rail: the icon with its dot; the card opens in the popover.
+    6. Under 840 px the card is not in the bar; the first place carries its colour as a dot with a label.
+    7. The places, and later the chats of tk-rail-chats, stand below it; it does not move when they come.
+    8. It speaks of the subscriptions only while `pool.speaks` is true (ov-subs-room).
+  acceptance: |-
+    - `make e2e E2E_FILES="shell keyboard phone-fit overview"` passes: card and Overview show the same figures at the same moment, collapsed rail, an old reading, two faults.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - No line on top of the page: ONE design.
+    - The card ships before the new rail, so he has it on the old pages too. This plan's.
+  not: |-
+    The rail with chats and Yours: plan talk. The faults themselves: ov-broken-show.

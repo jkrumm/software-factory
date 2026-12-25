@@ -1,0 +1,36 @@
+title: "Subscriptions says where the week went, and an order for short weeks stops research first, then building, once he says so"
+prio: 64
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-subs-room
+  - sg-week-spend
+facts:
+  why: |-
+    Every kind of work has the same ceiling, so the last points of a week are his only by luck: from 4 January his usual pace needs about one and a half weeks a week. A night of research took 27 percent of a week and building all seven days 41, and no page says so.
+  what: |-
+    - packages/accounts/src/policy.ts, 19 (WEEKLY_MAX 95) and weeklyCeiling (near 868): one ceiling for all. src/sim.ts: the simulation; packages/accounts/docs/accounts.md "The picker".
+    - Two ways a lane is chosen: launchers of dotfiles call `claude-account pick`; admission reads `claude-account status`, `lanes` of the bulk lane (apps/server/src/adapters/planning/accounts-source.ts, 31) and pickAccount (domains/capacity/accounts.ts).
+    - sg-pool-forecast: when the pool runs out.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - sg-week-spend: GET /v1/week-spend, percent per week by product, kind, model, what expired, median percent per change and seat. apps/console/src/components/overview or components/capacity of ov-subs-room, apps/server/src/api/policy.ts, tests/e2e/subscriptions.e2e.ts.
+    - Drawing: scene 8 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/08-on-4-january.png, ~/.local/state/lenses-factory-next-2026-12/deep/sketch/p03/desk.png. It decides the look, this row the content.
+  change: |-
+    The order
+    1. A setting `shortOrder` in the registry, `claude-account order get|set|on|off`: research, building, you. **Off until he turns it on**; the page shows it with one question: "Shall this order hold when a week runs short?" While on, the sentence on top ends with "Research stops first, then building, you last."
+    2. While on, it works only as long as the forecast says that the pool runs out before the next reset in the usual case. Then the ceiling of the first is 80, of the second 90, of the last 100, on the pool and not on one account; otherwise all is as today.
+    3. research is a pick with purpose `research` (a new optional `--purpose` on pick; the lens and sweep launchers of dotfiles get it in a row this lead writes with `factory plan put`); building is the lane of the leads; you is the interactive lane. No purpose counts as today's lane. The ceiling is applied in the rule of policy.ts that makes `status` call an account closed for the bulk lane, and in pick. A refused pick names the order, what still runs and when it ends.
+    4. GET /v1/accounts carries the order and what it holds now; three words with an arrow to move one up, stored by a Console verb beside `accounts/:id/mode`, with Undo.
+    5. First a run of the simulation over the last four weeks with and without the order; its table stands in the ship note and the page's question quotes its one figure.
+    Where it went
+    6. Below the accounts one bar for 7 or 30 days: building, upkeep, reviews, his sittings, helpers, not known, expired unused. Closed below it, "By product" (percent, ships, percent per ship) and "What one percent buys" per seat (ships, first check passed, fixed again within 72 hours, from `factory read seats`; under 30 changes counts only).
+    7. The usage database away: "not known since", the rest of the page stands. A week of the holiday offer says so.
+  acceptance: |-
+    - `bun test packages/accounts/test/policy-pure.test.ts packages/accounts/test/sim.test.ts apps/server/test/capacity/accounts-api.test.ts --bail` passes: off (nothing changes), plenty, short, each kind at its ceiling, a reset ends it, no forecast, and admission refuses an agent with `window` once building is at its ceiling while the interactive lane still gets an account.
+    - `make e2e E2E_FILES="subscriptions phone-fit"` passes: the question answered both ways, a moved word and its Undo, a full week, not known at 30 percent, one seat with 12 changes.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - Off by default: today every kind may use a week to 95 percent, and a rule that stops work before that is his to give. This plan's.
+    - Percent of a week, no dollars. 80, 90 and 100 stand as constants. This plan's.
+  not: |-
+    Pausing a session that runs. Choosing seats. Buying a plan: his money.

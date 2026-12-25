@@ -1,0 +1,39 @@
+title: "\"What it left\" is the same card at every plan, change and chat: pictures, pages, documents"
+prio: 30
+needs:
+  - sg-doc-plans
+  - tg-picture-show
+  - tk-look-word
+after:
+  - tk-chat-store
+facts:
+  why: |-
+    "the artifacts are so hard to find and not linked well etc." What came out of a plan stands in its Issues, its pull requests, its Reports and on some page, and he looks for it in four places. One card, always at the same place, ends that.
+  what: |-
+    - New apps/server/src/read/what-it-left.ts, api/read-models.ts, api/policy.ts; packages/contract/src/read-models.ts, verb-docs-lead.ts; apps/cli/src/plain-forms.ts; new apps/server/test/read-models/what-it-left.test.ts.
+    - What exists: read/plan-closing.ts (the five parts of a plan that is over), look, live, tried and picture of a ship, factory.artifact_plans, the pull request of a landing (deploy and ship events).
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - New apps/console/src/components/library/left-card.tsx, new apps/console/src/queries/left.ts, apps/console/src/components/pulse/plan-detail.tsx (DonePlan) or its successor, apps/console/src/components/issue/evidence.tsx, tests/e2e/issue.e2e.ts. Photo and Lightbox of basalt-ui/ui.
+    Drawing: scenes 5, 6 and 14, the card "What it left" of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/sketch/p09/run.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    The read
+    1. `GET /v1/left?plan=<project>/<plan>`, `?issue=<n>` (`factory read left`): one shape for both: pictures (at most 6, newest first, each with its Issue and time), pages (addresses to open, without repeats, "live" or "tested"), documents (title, kind, minutes), plan (name, state, figures met or missed), pulls (number and address), rest (what is left for him, as in the closing card).
+    2. For an Issue: its own ship, its documents, the plan it belongs to. For a plan: of all its Issues, the ones that ship something visible first.
+    3. `?chat=<n>` joins the same of the plans and documents of a chat (factory.thread_plans, tk-chat-store).
+    4. An empty kind is an empty list. Nothing is copied: it is read from the record each time.
+    5. A plan that still runs answers too: what is there so far.
+    6. `counts` for a row of a list: pictures, pages, documents.
+    7. A work project: no words for the read token.
+    The card
+    8. The pictures first, small and at their own proportions, a click opens them large; then pages to open, documents with their minutes, the plan with its state; pull requests in a closed line. An empty kind is absent; with nothing at all there is no card.
+    9. Where: at the plan (running and over) and on an Issue's page in place of today's picture and address. The end of a chat takes the same component (tk-chat-menu). On the phone it is one line under the result that unfolds.
+  acceptance: |-
+    - `bun test --bail apps/server/test/read-models/what-it-left.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts` passes: a plan of ten Issues with three pictures and one address twice, a single Issue, one with nothing, a plan that runs, a picture whose file is gone, a group's plan.
+    - The ship note prints it for the last three plans that ended, each compared by hand.
+    - `make e2e E2E_FILES="issue"` passes: a change with a picture, one with a document alone, one with nothing, a plan that is over, a picture that is gone. `rg "shipping.picture" apps/console/src` finds one place that draws it.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with a full and a short card, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    - Pull requests come last and closed: he does not read them. This plan's.
+    - One component with one shape of data, so that no page has its own idea of a result. This plan's.
+  not: |-
+    Judging a result and pointing at places: plan talk. The ship as lanes: ov-ship-lanes. A picture from before the change: plan.md, Not now.

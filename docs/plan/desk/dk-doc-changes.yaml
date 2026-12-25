@@ -1,0 +1,42 @@
+title: "He steps through what is new in a document since his last look"
+prio: 38
+seat: { role: lead, moveUp: true }
+needs:
+  - sg-doc-opened
+  - dk-doc-marks
+facts:
+  why: |-
+    Of 14 last revisions 12 changed at most 11 % of the text. He could read one minute instead of ten; today he gets two versions side by side, behind the menu for the text size.
+  what: |-
+    - New apps/server/src/domains/checkpoints/changes.ts (pure), app/checkpoints.ts (beside showArtifact), api/checkpoints.ts, api/policy.ts; packages/contract/src/checkpoints.ts, html-text.ts (the text of an HTML document), verb-docs-lead.ts; new apps/server/test/checkpoints/changes.test.ts.
+    - readableText in domains/checkpoints/artifact.ts, artifact_seen (revision_seen moves on "mark read" too, so it does not serve; opened_at).
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - apps/console/src/components/artifact-view.tsx, apps/console/src/components/artifact-content.tsx (the painting of passages), new apps/console/src/components/library/change-steps.tsx, apps/console/public/frame/annotator.js, apps/console/src/queries/detail.ts, tests/e2e/artifact.e2e.ts, artifact-frame.e2e.ts. About fourteen files: the read has no other use than the steps.
+    Drawing: scene 3, the second version of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/sketch/p06/beside-1800.png and d1/shots/03b-five-marks-answered.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    The read
+    1. `GET /v1/artifacts/:id/changes?from=<n>&to=<m>` (`factory artifact changes <id>`). Without numbers: from the revision he had open before this visit to the newest. For that artifact_seen gains opened_revision and opened_before (a migration): the opening call (`opened: true`, sg-doc-opened) moves the first into the second when the revision differs, so opening the page does not empty the list. The policy row stands before `GET /v1/artifacts/:id` and has the same callers.
+    2. It compares the readable text by blocks (heading, paragraph, list item, table row, caption), then changed blocks by sentences. A change: {n, kind added, changed or removed, quote, occurrence, prefix, suffix, was, path}, in the order of the new text; a removed one is placed at the block before it. The anchor has the form of a comment's, so the page can paint it.
+    3. `share`: changed words over all words. Above one half `rewritten: true` and no list, only the headings that are new or gone.
+    4. A change of white space, of markup alone or of a picture's link is none; another picture is one of kind picture.
+    5. The older mark is dropped at the first opening more than twelve hours after the new revision was first open. Never opened: `from: null` and no changes. The same revision: an empty list.
+    6. Kept in memory by artifact and the two numbers, 200 of them; a document over 200,000 characters is compared by blocks only.
+    On the page
+    7. A document that changed since he had it open: new words are painted green, and "1 of 8 changes" with arrows stands above the text (keys N and P). It opens at the top, not at the first change.
+    8. Removed words: in a plain paragraph struck through before the new ones; anywhere else (a table, a list, a frame) in a small line "Before: ..." at the step.
+    9. Above half: "Rewritten since 21 December", the headings that are new, and his comments with a link to where each is answered.
+    10. The marks of changes and of comments differ in form, not only in colour: a comment has its number.
+    11. "Show it plain" hides the marks for this document; they are gone by themselves the next day, when he has had that version open.
+    12. A comment on a painted passage works as on any other.
+    13. A newer version while he reads: a line above, "A newer version, 3 changes", with Show; the text does not change by itself.
+  acceptance: |-
+    - `bun test --bail apps/server/test/checkpoints/changes.test.ts apps/server/test/policy.test.ts` passes, with cases: one word, a paragraph moved, a table row, a list, a passage removed, a rewrite of 60 %, HTML, equal passages twice, German, the same text twice.
+    - Over the real documents with two revisions or more the ship note gives the share of each and the longest time (under 300 ms).
+    - `make e2e E2E_FILES="artifact artifact-frame artifact-review phone-fit"` passes: steps by key and by button in Markdown and in HTML, a rewrite, a removed passage, a comment on a change, a new version while the page is open, the next day's opening is plain.
+    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+  decided: |-
+    - No library: a comparison by lines of blocks is about a hundred lines of code, and no text leaves the process. This plan's.
+    - The start is what he opened, not what a list marked read. This plan's.
+    - The side-by-side comparison leaves the menu for the text size and stands under "About this document". This plan's.
+  not: |-
+    Accepting or refusing a change: he comments. Changes in a picture.

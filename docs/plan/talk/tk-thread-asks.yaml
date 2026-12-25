@@ -1,24 +1,28 @@
-title: "The agent asks for his hands and files findings as itself"
+title: "The agent of a chat asks for his hands as itself, and no text says the owner did what it did"
 kind: feature
-prio: 13
+prio: 44
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-rights
 facts:
   why: |-
-    A session in a tab can raise an Errand, close one he has done and file a finding for another repo. The agent of the conversation is refused all three, so it would hand him the command.
+    A session in a tab can raise an Errand, close one he has done and file a finding for another repo. The agent of a chat is refused all three, so it would hand him the command. And several texts name the owner for a pause or a turn-back whoever made it, since only he could: with the agent under its own name they would tell him that he did it.
   what: |-
-    apps/server/src/api/policy.ts, apps/server/src/app/checkpoints.ts (ErrandCloser, isDelegate, finishErrand), apps/server/src/api/checkpoints.ts (errand.request, done, turn-back), apps/server/src/adapters/postgres/errand-store.ts:35 (closed_by), packages/contract/src/checkpoints.ts:763 (closedBy), apps/server/src/app/intake-envelope.ts (ceiling), config/thread/charter.md, apps/server/test/thread-rights.test.ts, apps/server/test/checkpoints/checkpoints.test.ts.
+    apps/server/src/api/policy.ts, apps/server/src/app/checkpoints.ts (ErrandCloser, isDelegate, finishErrand), apps/server/src/api/checkpoints.ts, apps/server/src/adapters/postgres/errand-store.ts:35 (closed_by), packages/contract/src/checkpoints.ts (closedBy), apps/server/src/app/intake-envelope.ts (ceiling), config/thread/charter.md, apps/server/test/thread-rights.test.ts, apps/server/test/checkpoints/checkpoints.test.ts.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each named place again before you act; drop a point that no longer holds and say so.
+    The texts: apps/server/src/domains/leads/note.ts:60 and :64, apps/server/src/domains/work/table.ts:123 and :613, apps/server/src/read/describe.ts:88, apps/server/src/read/ready.ts:380, apps/console/src/lib/work.ts:69, apps/console/src/lib/plan-roadmap.ts:200. `rg -n "aused by|paused it|paused this Issue|turned back by" apps` finds them; one line each, which is why the row names more than twelve files.
   change: |-
-    - Rows that gain `thread`: `/v1/errands/requests`, `/v1/errands/:id/check`, `/done`, `/turn-back`, `/v1/sessions/:session/note`, `POST /signals`.
-    - An Errand it requests carries its product (where tg-ask-product is there: --plan or --repo). A `check` is allowed to it, since its session has a shell anyway.
-    - Done works for it as for a member: only as `done`, with `confirmedBy`, and never on an `approval`. It says "message <n>" where he told it in the conversation. closed_by is `thread:<product>`, so no count takes it for his. Two closed lists need the form: the store's schema and closedBy of the Errand's view in the contract, or the Errand closes and can no longer be read. The database's own check is gone (1099_drop_enum_checks.sql).
+    - Rows that gain `thread`: /v1/errands/requests, /v1/errands/:id/check, /done, /turn-back, /v1/sessions/:session/note, POST /signals.
+    - An Errand it requests carries its product and plan. A `check` is allowed to it: its session has a shell anyway.
+    - Done works for it as for a member: only as `done`, with `confirmedBy`, never on an `approval`. It says "message <n>" where he told it in the chat. closed_by is `thread:<number>`: the store's schema and closedBy of the view both need the form, or the Errand can no longer be read.
     - Turn-back: only what a lead or it can do itself, with the way in the note.
     - A signal has an agent's ceiling and is `agent:<repo>`, like a member's.
-    - The charter: his hands, a secret or a login are an Errand, one matter one Errand, and one sentence in the conversation names it; a fault you see elsewhere is a signal or an Issue there, not a remark.
+    - The charter: try first. Only his hands, a secret or a login are an Errand, one matter one Errand, and one sentence in the chat names it.
+    - A pause or a turn-back by `thread:<number>` reads "the agent of a chat"; a pause whose reason begins with "message <n>: " adds "on the owner's message <n>". Where only the wait is at hand the text says "paused" and names nobody. A pause by the owner or the orchestrator reads as today.
   acceptance: |-
-    `bun test apps/server/test/thread-rights.test.ts apps/server/test/checkpoints/checkpoints.test.ts --parallel=4`: a request is stored and reads back; done without confirmedBy is refused, with it is closed by `thread:<product>`; an `approval` is refused; a turn-back reaches the lead; a signal as `owner` is refused. A release from before this row reads such an Errand or the migration note says that it cannot. `bun scripts/charters.ts` passes.
+    `bun test apps/server/test/thread-rights.test.ts apps/server/test/checkpoints/checkpoints.test.ts --bail --parallel=4`: a request is stored and reads back; done without confirmedBy is refused, with it is closed by `thread:<number>`; an `approval` is refused; a turn-back reaches the lead; a signal as `owner` is refused. The migration note says whether a release before this row reads such an Errand. `bun scripts/charters.ts` passes.
+    `bun test apps/server/test/leads apps/server/test/work apps/server/test/read-models apps/console/test/plan-roadmap.test.ts --bail --parallel=4` with a case each for a pause by the owner, by the agent on its own and on his message. The search finds no text that names the owner for a `thread:` actor.
   decided: |-
     It may write down what he said he did, never answer what he was asked. This plan's.
   not: |-
-    Approve, a Decision's answer, a gate, a verdict: his, by his own click.
+    Approve, a Decision's answer, a gate, a verdict: his. How a matter looks: the desk plan.

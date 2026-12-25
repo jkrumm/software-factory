@@ -1,0 +1,44 @@
+title: "Pulse and Work go, their addresses lead to the Overview and its lists"
+kind: chore
+prio: 9
+seat: { role: lead, moveUp: true }
+needs:
+  - { row: ov-page-products, days: 14 }
+  - { row: ov-clock-band, days: 14 }
+  - { row: ov-page-morning, days: 14 }
+  - { row: ov-page-week, days: 14 }
+  - { row: ov-broken-show, days: 14 }
+  - { row: ov-work-list, days: 14 }
+  - { row: ov-limit-queue, days: 14 }
+  - { row: ov-page-shipped, days: 14 }
+  - { row: ov-product-page, days: 14 }
+facts:
+  why: |-
+    Two pages that answer the same question cost him the choice, and every change is built twice. Moving, Held, Done and the chain sort 300 changes by the machine's states; at work, the queue and what shipped now open from their numbers.
+  what: |-
+    - Goes: apps/console/src/routes/pulse.tsx, components/pulse/activity.tsx, runway.tsx, list-card.tsx and waits-on-you.tsx where nobody else uses them, lib/pulse-page.ts's chart part, docs/design/pulse.md.
+    - Stays: building.tsx, done.tsx, product-plan.tsx and plan-detail.tsx until a plan opens in its chat (plan talk); every read of the server, the letter and the command line use them.
+    - Also: lib/nav.ts, screens.ts, filters.ts, lib/recent.ts, the palette, tests/e2e/flow.e2e.ts and screenshots-suite.ts, apps/console/DESIGN.md, README.md, docs/console-app.md, docs/language.md.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - Goes: apps/console/src/routes/work.tsx, chain.tsx, components/work/*, lib/work-table.tsx, work-url.ts, the tabs plan, work, shipped and marks of routes/projects.$name.*.
+    - Stays: routes/issues.$id.tsx, components/chain/* while a plan or a change draws it, the peek, the search over all changes in the palette.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - And tests/e2e/work.e2e.ts, chain*.e2e.ts, lib/peek.ts. A deletion over many files, so more than twelve.
+  change: |-
+    - `/pulse` and `/flow` lead to `/`, their window with them.
+    - What a plan's state lists (Building, Done) move under "The week" and the product's page as they are; "Lasts" stands in the table of products.
+    - `/work` leads to `/at-work`, `?as=held` to `/queue`, `?as=done` to `/shipped`, `?as=chain` and `/chain` to the plan or the change they name, else to `/queue`; project and reason go along.
+    - The palette finds a change that closed last month by a word of its title; a test proves it before the page goes.
+    - grep every import of what goes; nothing dead stays, no skeleton, filter, test or word of docs/language.md for it. A test of a behaviour that moved moves with it.
+    - Two commits, one a page, each of which a revert brings back whole.
+    - If he asked to keep something of the page in a chat, a mark or a comment, it stays and the ship note says so.
+  acceptance: |-
+    - `bun test apps/console/test --bail --parallel=4` and `make e2e E2E_FILES="overview at-work queue products issue palette peek shell keyboard phone-fit"` pass, with a test for each old address.
+    - `rg "pulse/activity|pulse/runway|routes/work|components/work/" apps/console/src` finds nothing. The ship note has the lines removed.
+  decided: |-
+    - Two weeks after the last successor: ONE design's order.
+    - One change keeps its page: links to it stand in every Report, pull request and notification. This plan's.
+  not: |-
+    Figures: ov-end-factory. Needs you and Reading: dk-end-reading.

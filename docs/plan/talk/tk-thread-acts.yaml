@@ -1,6 +1,6 @@
 title: "Each act of the agent is stored with the message it follows, or as its own idea"
 kind: feature
-prio: 23
+prio: 62
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-caller
@@ -8,21 +8,19 @@ facts:
   why: |-
     The agent may act on his message and on its own. In the replay of 23 December both agents took a yes for more than he had said. Nothing refuses that any more, so he has to see at each answer what it set going, and what nobody asked for.
   what: |-
-    packages/contract/src/filer.ts (Filer, filerHeader, filerOfHeader), apps/cli/src/operation.ts (callerHeaders), a migration (factory.thread_acts), apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/app/threads.ts, apps/server/src/api/threads.ts, apps/server/src/api/app.ts (the onAfterResponse hook beside noteWrite, the map `operations`), packages/contract/src/threads.ts, apps/server/src/api/policy.ts (the row for landed), apps/server/test/threads.test.ts, apps/cli/test/run.test.ts.
+    packages/contract/src/filer.ts (Filer, filerHeader), apps/cli/src/operation.ts (callerHeaders), a migration (factory.thread_acts), apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/app/threads.ts, apps/server/src/api/threads.ts, apps/server/src/api/app.ts (the hook beside noteWrite, the map `operations`), packages/contract/src/threads.ts, apps/server/src/api/policy.ts, apps/server/test/threads.test.ts, apps/cli/test/run.test.ts.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each named place again before you act; drop a point that no longer holds and say so.
   change: |-
-    - Filer gains `message`, a positive whole number. The command line fills it from FACTORY_MESSAGE, so any command can carry it: `FACTORY_MESSAGE=12 factory issue cancel 99 --reason "..."`. Without it nothing changes.
-    - factory.thread_acts: product, act (the operation id, `issue.cancel`), target (the id in the path; for a call that makes something, the id in its answer), message (null: its own idea), at.
-    - One hook writes them all: after a 2xx answer to a write of the caller `thread`, routes under /v1/threads left out. A write that answers `filed: false` or `unchanged` is stored once: product, act, target and message are unique together.
-    - message is kept only if it is a message of the author `owner` in that product. Any other number is stored as null, and the next `take` says in one line which act named which wrong number.
-    - `POST /v1/threads/:product/landed` {plan, commit, added, changed, dropped, dollars, message}, for the caller `thread` alone: one act `plan.landed`, target the plan, the rest in a jsonb column `detail`; the same commit again is the same act. `factory plan put` will call it (tk-thread-plans), since a landing by git passes no other route that knows the plan.
-    - `GET /v1/threads/:product` gives with each message what it led to: each act with its target's title and state from the record, read now. Acts without a message stand under `own`, newest first, 14 days.
-    - Pace, a notice and no limit: when the Issues (`issue.new`) and plan rows (`added` of `plan.landed`) of a product's agent today pass 20 and twice its busiest day of the last 14, one message of the author `factory` and kind `news` says the two numbers in the conversation. Id `pace:<product>:<day>`, so once a day. It is information for him and opens nothing for the agent.
-    - The table is for showing. The event of an Issue carries actor and filer itself, so a crash between act and row loses a line on the page and no fact.
+    - Filer gains `message`, a whole number, filled from FACTORY_MESSAGE: `FACTORY_MESSAGE=12 factory issue cancel 99 --reason "..."`.
+    - factory.thread_acts: thread, act (the operation id), target, message (null: its own idea), detail (jsonb), at. One hook writes them after a 2xx answer to a write of the caller `thread`, routes under /v1/threads left out. thread, act, target and message are unique together.
+    - message is kept only if it is one of the author `owner` in that chat; else null, and the next take names the wrong number in one line.
+    - `POST /v1/threads/:thread/landed` {plan, commit, added, changed, dropped, dollars, message}, for `thread` alone: one act `plan.landed`, and the plan joins thread_plans if no other chat holds it. The same commit again is the same act.
+    - The read of a chat gives with each message what it led to: each act with its target's title and state, read now. Acts without a message stand under `own` at their time.
+    - Pace, a notice and no limit: when the Issues and plan rows of a chat today pass 20 and twice its busiest day of the last 14, one `news` of the author `factory` says the two numbers, once a day.
   acceptance: |-
-    `bun test apps/server/test/threads.test.ts apps/cli/test/run.test.ts`: an act with his message stands under it with title and state; without one it stands under `own`; the number of a `host` message, of another product or of nothing is stored as null and told at the next take; the same call twice is one row; `landed` twice for one commit is one act, and 403 for any other caller; a refused call stores none; the 21st filing on a quiet product makes one notice and the 22nd none, and both are filed. `make check-fast` passes.
+    `bun test apps/server/test/threads.test.ts apps/cli/test/run.test.ts --bail`: an act with his message stands under it with title and state; without one under `own`; the number of a `host` message, of another chat or of nothing is stored as null and told at the next take; the same call twice is one row; `landed` twice for one commit is one act, 403 for any other caller, and the plan is the chat's; a refused call stores none; the 21st filing makes one notice and is filed. `make check-fast` passes.
   decided: |-
-    No cap by day and no limit of one Issue a message: this plan's reading of "autonomy maximum" (the owner, 2026-12-25).
-    An environment variable and not a flag on a dozen verbs: one place in the command line. This plan's.
-    The agent can name the wrong message of his. The page shows both, so he sees it.
+    No cap by day and no limit a message: this plan's reading of "autonomy maximum" (the owner, 2026-12-25).
+    An environment variable and not a flag on a dozen verbs. This plan's.
   not: |-
-    What it may do: tk-thread-rights. How it looks: tk-talk-page prints the list, tk-plan-card draws a plan.
+    What it may do: tk-thread-rights. How it looks: tk-plan-card.

@@ -1,0 +1,31 @@
+title: "A block of the app can stand at the top of the rail, and the phone bar takes five places without More"
+repo: basalt-ui
+prio: 60
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    The state of the whole app belongs where the eye starts; a rail block goes after the sections, where a list of chats pushes it off the screen. On the phone an app with five places has no use for a More tab, and its most used act belongs under the thumb: today the bar holds four slots and adds More as soon as the app has blocks, settings or a search.
+  what: |-
+    In the repo basalt-ui, read at 5932e46c9d (3.59.0):
+    - packages/basalt-ui/src/shell/contract.ts, 47 to 58: RailBlock, custom, `placement` nav or bottom.
+    - packages/basalt-ui/src/shell/app-shell.tsx, 352 and 409: where the rail takes the blocks; the rail's own file beside it. packages/basalt-ui/docs/app-shell.md, app-shell.type-guard.test.tsx.
+    - packages/basalt-ui/src/shell/parts/mobile/section-nav/model.ts, 23: BAR_SECTIONS is 4. The drawer beside it (drawer.tsx, 100 to 112) decides when More stands. packages/basalt-ui/docs/define-nav.md.
+    Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. `placement: 'top'`: under the brand zone and above the search row and the first section, outside the scroll region, so it never moves.
+    2. Collapsed rail: as today's custom block, its icon opens it in a popover; with a `dot` tone and its label on the icon.
+    3. `href` and `current` optional on a custom block: the whole block is one real link with the rail's focus ring and its current state; its page in docs says that no control stands inside, and a dev warning names one that does.
+    4. On a phone the tray behind More shows it at its head.
+    5. More than one block at the top keeps the order given.
+    6. `mobileBar={{ more: false, action }}` on AppShell: with `more: false` up to five slots and no More; what only More would show is then the app's own duty, and a dev warning names each item left without a way.
+    7. `action`: {label, icon, onPress or href, position: 'centre'}: a round button in the row, one of the five; it is no place and never current. A badge and a dot with label work on every slot as today. Safe area, 44 px targets, 320 px width; the bar's height does not change.
+    8. Without the two props nothing changes.
+  acceptance: |-
+    - `bun test packages/basalt-ui/src/shell --bail --parallel=4` passes, with cases: top with 40 items under it (it stays), collapsed with a dot, the link, the phone tray, order; five slots, the act in the middle, the warning, today's default.
+    - An app without such a block renders the same markup.
+    - The rules of the repo hold: a changie entry, the part's page in packages/basalt-ui/docs, a commit of its own for the package, `bun run fmt`.
+  decided: |-
+    - One new word on a prop that exists, no new part. This plan's.
+    - Both are in the shell and go out in one release: a consumer takes one bump. More stays the default. This plan's.
+  not: |-
+    The card itself: the Console draws it. A block between two sections. Recording sound. A second row in the bar.

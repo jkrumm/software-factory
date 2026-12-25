@@ -1,0 +1,37 @@
+title: "After a month: is the first page right, and does he open it instead of asking"
+kind: chore
+prio: 5
+seat: { role: lead }
+measures: "Limit named rightly, \"where do we stand\" asked in a terminal, time a limit stands before its cure starts, contradicting figures"
+needs:
+  - { row: ov-page-products, days: 28, closed: true }
+  - { row: ov-next-cure, days: 28, closed: true }
+  - { row: ov-broken-show, days: 28, closed: true }
+after:
+  - sg-read
+facts:
+  why: |-
+    The page rests on one claim, the limit; named wrongly twice, its largest words are worth nothing. In 14 days he asked 55 times where things stand.
+  what: |-
+    - factory.limit_now (one row per stretch), factory.limit_hours with corrections, factory.queue_next, factory.way_time, factory.insights.
+    - The prompt history of his own sessions on this host, as tk-read-herdr counts it: counts only, no word of his is quoted.
+    - factory.annotations and factory.marks on this repo: what he said about the pages.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    Over the 28 days before the reading:
+    1. Of 40 drawn hours at different times: the kind the head named against the later verdict and its correction.
+    2. His messages that ask where things stand or what holds it back, a day, against the 14 days to 25 December.
+    3. Minutes a limit stood until its cure started; cures that moved their figure; undone ones.
+    4. Rows against head in ten live answers of `read now`; figures that differ between card, head and room.
+    5. Minutes for nothing per ship, against the first week of ov-ship-lost.
+    6. The rooms: which of the acts he used at least once; rooms with no act and no comment are named.
+    For each: keep, repair (one row by `factory plan put`) or remove.
+  acceptance: |-
+    - The row closes with `factory issue close --measured '<JSON array>'`: six figures with target, now and verdict.
+    - A Report has the table, each figure with its command. A figure that cannot be read says why.
+  decided: |-
+    - Targets, this plan's: 36 of 40 hours named rightly; questions down by half; a cure starts within two hours; no contradicting figure; minutes for nothing down by a third.
+    - The server counts no page views, so opening is not read.
+  not: |-
+    Building. Asking him.

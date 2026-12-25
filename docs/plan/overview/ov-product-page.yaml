@@ -1,0 +1,42 @@
+title: "A product's page: how it stands, what moves, its chats and its documents"
+prio: 27
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-page-products
+  - sg-live-product
+  - ov-work-read
+  - ov-way-room
+  - ov-limit-queue
+  - ov-page-shipped
+  - ov-broken-show
+after:
+  - tk-rail-chats
+  - dk-lib-page
+facts:
+  why: |-
+    "we need to really see how and where what happens". A product is several repos and three address forms with six tabs; none says what its users have, what moves and what came out this week.
+  what: |-
+    - apps/console/src/routes/projects.$name.*.tsx, components/project/* (overview, activity, health, setup, chrome), lib/project.ts.
+    - config/products.json and read/products.ts: a product and its repos. GET /v1/now (its row), /v1/at-work, /v1/way, /v1/products/live, /v1/plan-roadmap, /v1/shipped, /v1/queue?product=, with build-next.tsx (ov-limit-queue).
+    - Drawing: scene 9 and 5, a product of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d3/shots/04-product.png and d1/shots/09a-insight.png. It decides the look, this row the content.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Route `/products/<name>`. `/projects/<name>` leads there; its tabs Health and Setup stay at their addresses as "Checks" and "Setup" per repo, linked at the foot.
+    2. Head: name, one sentence: "3 agents at work. The merge line is full, about 18 minutes each." or "Quiet since Tuesday", or its fault (ov-broken-show).
+    3. "What its users have": the live change with its date and "406 changes stand behind it"; not known where the read says so.
+    4. Its own clock: shipped, at work, queued on the hours of the Overview; the shipped changes a person can see below it, those with a picture first.
+    5. "Moves": open plans with state and steps, the changes at work with their station, what can start with "Build it next".
+    6. Its way: its bar from Way to production, median filed to live, its largest lost time.
+    7. At the right its chats, the rows of tk-rail-chats: open ones first, then "9 ended" with their first line, and New chat with this product chosen; below them its documents from GET /v1/library?product= (dk-lib-read) in the rows of the Library: current by plan, at most eight, then "All 23". Nothing there, nothing drawn.
+    8. "Stop all work here" and "Go on": the act of `queue set drain --paused` as a sentence into its chat, by `SayInChat` where tk-ask-owner is live, else the command to copy.
+    9. A product with one quiet repo is one screen of facts, never an empty box.
+    10. At 390: head, users, moves, chats, documents, clock.
+  acceptance: |-
+    - `make e2e E2E_FILES="products projects phone-fit"` passes (new tests/e2e/products.e2e.ts): three repos, one quiet repo, a paused one, old addresses, a name nobody knows.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - By product, not by repo: his words are about products. This plan's.
+    - A work repo has no page here; its old address shows Checks and Setup alone.
+  not: |-
+    The rail and the chats themselves: plan talk. The Library and search: plan desk. Visitors and speed.

@@ -1,0 +1,38 @@
+title: "A Decision that can be taken back does not hold the work, and he can change any answer that was taken for him"
+prio: 50
+seat: { role: lead, moveUp: true }
+needs:
+  - dk-yours-read
+facts:
+  why: |-
+    Since 21 November 36 Decisions of direction or irreversible change came with a recommendation that could be undone. A default took it for 22 of them, and the work stood until then: 134 hours over all such defaults. "Often they where unecessary or could have been resolved without me." And nothing takes an answer back: a second one is refused as already answered.
+  what: |-
+    - apps/server/src/app/checkpoints.ts (answerIn, answerDecision), adapters/postgres/checkpoint-store.ts, app/issue-new.ts, app/leads-note.ts, api/checkpoints.ts, api/policy.ts; a migration.
+    - packages/contract/src/checkpoints.ts (DecisionView), verb-docs-owner.ts; docs/operations.md "The Console listener".
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - apps/server/src/app/checkpoints.ts (askDecision), apps/server/src/app/checkpoints-loop.ts (defaultStep, ownerStep, the note texts), apps/server/src/domains/checkpoints/decision.ts, apps/server/src/read/needs.ts, apps/server/src/read/yours.ts, packages/contract/src/verb-docs-lead.ts (issue ask), docs/checkpoints.md, docs/language.md. About fifteen files: going on without him is only right once he can turn it, so both are one row.
+  change: |-
+    He can turn it
+    1. `factory decision change <id> "<option>" [--note]`, `POST /v1/decisions/:id/change` for owner, orchestrator and `console`. Any answered Decision, his own answers too.
+    2. Columns changed_to, changed_at, changed_note, changed_by. The first answer stays as it is. The last change holds. The option that holds already is stored as confirmed (changed_at) and tells nobody.
+    3. Its Issue is open: the lead gets it as his word, in one note, typed to a running lead and else carried by what ends its wait; a sleeping one is woken as by `issue note --wake`: "He changes the answer to "<question>": <new>, not <old>. <note>. Undo what followed from <old> and go on."
+    4. Its Issue is closed: the server files one Issue in that repo in the next pass, key `decision-change:<id>:<n>`, source owner. Title "<new>, not <old>", facts from the record: the question, both options with what they lead to, the lead's Revert line of that ship where there is one, his note. The answer names it.
+    5. The words filed are the Decision's own options, so the rule of the Console listener (it files nothing by its own words) holds; write this case beside the rule.
+    6. Where the option that was taken cannot be taken back, the answer says what stays.
+    So the work goes on
+    7. At `issue ask`: class `direction` or `irreversible`, and the recommended option is reversible. The Decision is stored as settled in the same transaction (insertDecision, then the store's own answerDecision; answerIn would withdraw it, since no Issue waits): answer the recommendation, settled_by `default`, source `at once: it can be taken back`. No `asked` event and no wait, so the lead keeps its place; the reply says "Go on with <option>. He sees it and can change it; you hear if he does."
+    8. Classes spend, people and security wait as today, and so does any recommendation that cannot be taken back.
+    9. Class `direction` stays his to steer: the matter stands in Yours, marked not holding, "It goes on with X. Change it if you want.", until he answers, its Issue closes, or seven days pass. Pressing the taken option goes through `decision change` too: it stores changed_at with the same option, tells nobody, and the matter leaves. It counts one minute and pages nobody.
+    10. Class `irreversible` with a step that can be undone goes to what was settled, not to Yours.
+    11. The note a lead gets for any default says: "He has not chosen this. Never write that he did." The same sentence stands in the help of `issue ask`.
+    12. `--hold` on `issue ask` with a reason keeps today's way, for the case where going on would waste days.
+  acceptance: |-
+    - `bun test --bail apps/server/test/checkpoints apps/server/test/policy.test.ts apps/server/test/console.test.ts --parallel=4` passes, with cases: a running lead, a waiting one, a closed Issue (one Issue filed, a repeat files none), changed twice, changed back, an option that is none, a withdrawn Decision, a crash between the change and the filing (the next pass files), a work repo.
+    - `bun test --bail apps/server/test/checkpoints apps/server/test/read-models/yours.test.ts apps/server/test/read-models/do-this.test.ts --parallel=4` passes, with cases: each class with a reversible and an irreversible recommendation; `--hold`; the same ask twice; an amended ask; he confirms, he changes, he says nothing for seven days.
+  decided: |-
+    - A change is an event of its own and rewrites no answer: facts are stored. This plan's.
+    - One new Issue for closed work, not a reopen: its deploy is live and has its own way back. This plan's.
+    - His contract keeps product direction his. So nobody waits, and his word still decides: the question stays with him and one press turns it. This plan's.
+    - `default` is reused as the answerer, so an older release reads the row. This plan's.
+  not: |-
+    The button: dk-settled-show. An owner gate's default: a note to its Issue as today. Undoing a ship. Looks: they are no class any more.

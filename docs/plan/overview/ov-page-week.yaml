@@ -1,0 +1,32 @@
+title: "After a week away he reads named undertakings, not ships"
+prio: 26
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-page-morning
+  - tg-group
+  - ov-bui-charts
+facts:
+  why: |-
+    One undertaking of 25 December was 79 plans in 28 repos and showed as 16 equal lines. After a week a list of 2,600 ships tells him nothing.
+  what: |-
+    - tg-group: a group of plans has a state, counts and the date it was over. packages/contract/src/plan-roadmap.ts; apps/server/src/read/plan-roadmap.ts.
+    - read/now-head.ts (ov-page-morning); IntervalTrack of basalt-ui.
+    - Drawing: scene 12 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d3/shots/12-week.png. It decides the look, this row the content.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Away for three days or more: the head says shipped, plans finished and what broke, then "The week" stands above the clock.
+    2. The week: one bar per undertaking on the days he was away. An undertaking is a group, else a plan; at most twelve, by steps built. Solid is built, outline is still to come without an end date.
+    3. Each bar has its name, "36 of 40 steps", and once over the first line of its closing card. A click opens the plan.
+    4. What belongs to no plan is one row "Upkeep" with its count, so the week adds up to the head.
+    5. "The week" also opens from "7 days" on the clock at any time.
+    6. At 390 a list in the same order without bars.
+    7. GET /v1/now?window=7d carries `undertakings`; the page adds nothing up itself.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/now-week.test.ts --bail` and `make e2e E2E_FILES="overview phone-fit"` pass: a group of 79 plans is one row, a plan in no group, an undertaking that began before he left, rows against head.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - No invented end dates: a plan that runs has an open right side. ONE design.
+    - Three days and twelve rows are this plan's.
+  not: |-
+    Groups themselves: tg-group. A month.

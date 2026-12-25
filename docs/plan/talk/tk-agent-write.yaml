@@ -1,0 +1,34 @@
+title: "He writes to a building agent, stops it and looks at what it has changed so far"
+kind: feature
+prio: 41
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-side-agents
+facts:
+  why: |-
+    Seeing an agent go wrong without a way to say so sends him back to the terminal. Writing, stopping and asking for the diff are what he uses a lead's tab for.
+  what: |-
+    apps/server/src/api/policy.ts, apps/server/src/api/issues.ts (`/v1/sessions/:session/note`, `/issues/:id/pause`, `/issues/:id/note`), apps/server/src/app/issue-owner.ts (pauseIssue, noteSession), packages/contract/src/issues.ts (PauseBody), apps/server/test/issue-verbs.test.ts, docs/operations.md and AGENTS.md ("The Console listener"), apps/console/src/components/agent/story.tsx, apps/console/src/lib/api.ts, tests/e2e/agent.e2e.ts.
+    For the changes: new apps/server/src/adapters/git/changes.ts (pattern: the diff calls of apps/server/src/adapters/quality/git.ts), new apps/server/src/app/lead-changes.ts, apps/server/src/api/read.ts, packages/contract/src/leads.ts, new apps/server/test/leads/lead-changes.test.ts. The worktree is factory.lead_attempts.worktree_path.
+    Drawing: scene 6, the box, Stop and Changes of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/06-agent-at-work.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - Three rows name `console`: the session note, the pause and the Issue's note; add them to the test's list.
+    - A box "Write to this agent": a session note, recorded as his. It says "goes in when its turn ends", then "typed 14:36", from the record. In the page of a chat's own agent the box is the chat's.
+    - PauseBody gets `now`. With it the server records the pause first, then presses the stop key through `Terminals.interrupt`, after the transaction. The answer says stopped, still working, or no terminal; the pause holds in each case.
+    - Stop: the pause with `now`, reason "stopped on the page". Go on: the Issue's note with `wake`, his words or "Go on.". No question before Stop.
+    - Claude Code has a hook for an interrupted turn since 2.1.335 (lens p08): prove on a real lead before the ship that its state is true again after Stop.
+    - `GET /v1/sessions/:id/changes`: from the merge base with the default branch to the working tree: files with lines added and removed, untracked files by name, the unified text up to 200 KB, the rest named. Read-only git (`--no-optional-locks --no-ext-diff --no-textconv`), 5 seconds at most.
+    - The text of a file whose name says secret (.env and its like, *.pem, *.key) is never sent.
+    - Rows: owner, orchestrator, console; before `GET /v1/*`. A work repo's lead is 404.
+    - "Changes so far" beside the story: files with counts; one opens its text (CodeBlock of basalt-ui/content, language diff). Asked on the click and by "Again", never by a timer.
+  acceptance: |-
+    - `bun test apps/server/test/issue-verbs.test.ts apps/server/test/policy.test.ts apps/server/test/console.test.ts --bail --parallel=4`: a note from a tailnet address is the owner's; pause with `now` presses the key once after the event is stored; the port fails and the pause stands; a shipped Issue answers its reason and no key is pressed.
+    - `make e2e E2E_FILES="agent"`: write, stop, go on without a reload.
+    - Live on a test Issue: a message mid-turn, Stop with the seconds until it stands still, Go on; the lead finishes. In the ship note.
+    - `bun test apps/server/test/leads/lead-changes.test.ts apps/server/test/policy.test.ts --bail` on a scratch repo: committed, uncommitted and untracked; a binary file; 300 KB cut and named; a .env by name alone; a worktree that is gone is 404 with "ended"; the index of the worktree is untouched.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with a message waiting, after Stop, and with 15 changed files of which one is open, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    Stop holds the Issue and keeps branch and session; cancelling throws work away. This plan's.
+    Changes on a click and not live: a git call over a large tree costs more than it shows. This plan's.
+  not: |-
+    Cancelling an Issue. The keyboard of a terminal. Comments on lines: the pull request has them.

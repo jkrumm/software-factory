@@ -1,24 +1,31 @@
-title: "The agent wakes when a plan it landed ends or stops, and tells him what follows"
+title: "The agent wakes by itself: when a plan of its chat ends or stops, and by the clock until a date"
 kind: feature
-prio: 14
+prio: 43
 seat: { role: lead, moveUp: true }
 needs:
-  - tk-talk-live
   - tk-thread-plans
+  - tk-runner-ends
 facts:
   why: |-
-    Today he asks whether something is finished, 17 times in 14 days. An agent that lands a plan and hears nothing of its end leaves the next step to him again.
+    He asked 17 times in 14 days whether something is finished. An agent that lands a plan and hears nothing of its end leaves the next step to him again. And he runs agents that look every hour, as Throughput does: that clock lives inside the session (`/loop`) and dies with it. On 25 December at 03:01 a second watch had to restart the first.
   what: |-
-    apps/server/src/app/loops/threads.ts and apps/server/src/app/thread-sessions.ts (tk-thread-runner), apps/server/src/app/threads.ts, apps/server/src/adapters/postgres/thread-store.ts, config/thread/charter.md, apps/console/src/components/talk/conversation.tsx, apps/server/test/threads-runner.test.ts. Read: apps/server/src/kernel/plan-state.ts (tg-plan-state), apps/server/src/read/plan-closing.ts (tg-closing, if it is there).
+    apps/server/src/app/loops/threads.ts and apps/server/src/app/thread-sessions.ts (tk-thread-runner), apps/server/src/app/threads.ts, new apps/server/src/domains/threads/rhythm.ts, a migration (factory.thread_rhythms), apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/api/threads.ts, apps/server/src/api/policy.ts, packages/contract/src/threads.ts, apps/cli/src/thread.ts, config/thread/charter.md, apps/server/test/threads-runner.test.ts. Read: apps/server/src/kernel/plan-state.ts, apps/server/src/read/plan-closing.ts (tg-closing).
   change: |-
-    - Once a minute the pass looks at each plan with an act `plan.landed` (tk-thread-acts) of a product that is on. Two changes make one message of the author `factory`, kind `message`: the plan is over, or it waits with the holder `stopped` (held or stranded). Waiting for him, for a date or another plan makes none: his cards show the first, time ends the rest.
-    - Id `plan:<plan>:<over or stopped>:<since>`, so once for each change, over restarts too. A plan he paused or closed makes none. At the first pass after the deploy every plan already over or stopped is only marked as seen.
-    - The text is made by code: name, state, since, the rows that stopped it with their reason, the closing card where plan-closing.ts exists.
-    - The runner treats it as any open message. The page draws the agent's answer as news, the factory's own text behind "why".
-    - The charter: when a plan stopped, take away what holds it if you can, by a changed step or an Issue; when it is over, read what it reached against its outcome, add what is missing as your own idea, and tell him in three lines what he has now. Nothing to say is one line.
+    - Once a minute the pass looks at each plan a chat holds (thread_plans, until null). Two changes make one message of the author `factory`: the plan is over, or it waits with the holder `stopped`. Waiting for him, for a date or another plan makes none.
+    - Id `plan:<plan>:<over or stopped>:<since>`, so once for each change, over restarts too. A plan he paused or closed makes none. At the first pass after the deploy what is already so is marked as seen.
+    - The text is made by code: name, state, since, the rows that stopped it with their reason, the closing card where it exists.
+    - The charter: a plan stopped: take away what holds it, by a changed step or an Issue. A plan is over: read what it reached against its outcome. If it fell short, plan and start the next step as your own idea; tell him in three lines what he can now do or see, with the link. "Tested, not in use yet" where that is so. Nothing to say is one line.
+    - An ended chat whose plan stops is opened again by that message.
+    By the clock
+    - `factory thread rhythm --every 60m --until 2027-01-02 [--from 07:00 --to 23:00] --do "<what to look at>"`, `--off`. From 10 minutes to 7 days, an end date of at most 30 days. One rhythm a chat; a new one replaces it.
+    - At each time the pass stores one message of the author `factory`, id `rhythm:<thread>:<slot>`. Is the last one not answered yet, or was the server down, the slot is skipped, never made up. At 60 minutes and more each look starts fresh from the notes.
+    - An answer to it that begins with "Nothing new" is stored and folded: no dot. At the end date one message says so; the agent may set a new one.
+    - The chat's read carries rhythm: every, until, next, last. The charter: use this and never `/loop` or a sleeping command.
   acceptance: |-
-    `bun test apps/server/test/threads-runner.test.ts` with new cases: a plan that ends wakes once, also over two restarts; one that stops, goes on and stops again wakes twice; one he paused wakes none; a plan not landed from the conversation wakes none; five plans that end in one minute are one typed line. After the deploy: the first real end stands in the ship note with the seconds to the news.
+    `bun test apps/server/test/threads-runner.test.ts --bail` with new cases: a plan that ends wakes once, also over two restarts; one that stops, goes on and stops again wakes twice; one he paused wakes none; a plan in no chat wakes none; five plans that end in one minute are one typed line. The clock: hourly over three hours with two server restarts is three messages; a look still open skips the next; outside 07:00 to 23:00 none; the end date stops it and says so once; without an end date refused; "Nothing new" raises no dot. After the deploy the first real end stands in the ship note with the seconds to the news.
   decided: |-
-    Only plans of this conversation, and only end and stop: about one a day, where n21 priced 22 wakes a day at more than all his messages. This plan's.
+    Only plans of the chat, and only end and stop: about one a day. This plan's; memo n21 priced 22 wakes a day above all his messages.
+    The news is the story of the plan: no second text beside it. This plan's.
+    The first plan forbade a clock; it cost him watches started by hand. With an end date and a fold it is allowed. This plan's.
   not: |-
-    News of each shipped step. A sound or a line on the phone's lock screen: another plan.
+    News of each shipped step. Ending the chat: tk-chat-ends. Moving the hourly look of Throughput: its agent does it once chats are on (tk-all-on).

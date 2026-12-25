@@ -1,0 +1,35 @@
+title: "Every chat has one page of notes, and a fresh agent gets it with the last words, the plans and the other open chats"
+kind: feature
+prio: 56
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-thread-seat
+facts:
+  why: |-
+    Forty folders on disk do this job unseen: 45 hold a ledger, 19 a brief, one a resume.md the agent wrote at 00:50 and no screen shows. He starts a fresh agent today by finding the id of an old session, and it reads 300,000 tokens to catch up. One page has to be enough, and it has to come with the message: with the state handed over, first words took 12 seconds in the median, without it 64. Both wrong answers of that trial came from gaps in the list.
+  what: |-
+    A migration (factory.thread_notes), packages/contract/src/threads.ts, new apps/server/src/domains/threads/notes.ts, new apps/server/src/read/thread-state.ts and apps/server/test/read/thread-state.test.ts, apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/app/threads.ts, apps/server/src/api/threads.ts, apps/server/src/api/policy.ts, apps/cli/src/thread.ts, config/thread/charter.md, apps/server/src/main.ts, new apps/server/test/thread-notes.test.ts. Thirteen files: notes nobody hands over and a packet without notes are each worth nothing.
+    Sources of the state: apps/server/src/read/plan-roadmap.ts (field `now`), plan-rows.ts, needs.ts, products.ts. Throwaway code that worked: ~/.local/state/lenses-factory-next-2026-12/trials/thread/app/state.ts. An example of such a page: ~/.local/state/plan/native-lab/.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each named place again before you act; drop a point that no longer holds and say so.
+  change: |-
+    The notes
+    - factory.thread_notes: thread, version, text (Markdown, at most 8,000 characters), author (thread, owner, factory), session, message, at. A version is never changed.
+    - Five headings, checked by notes.ts: What for · Where it stands · Decided (each line with its date and whose it is) · Next · Not now. A missing one is added empty, never refused. A new chat's What for is his first message, cut at 500 characters.
+    - `factory thread notes` prints the page, `--write` takes it from stdin; over 8,000 characters is refused with the number. `factory thread name "<title>"`: at most 60 characters.
+    - `PUT /v1/threads/:thread/notes` {base, text}. If the agent wrote since `base`, 409 with the newer text. The next take prints his change as one block "he changed the notes".
+    - Under Decided a line says "the owner" only with the number of a message of his; else the server writes "the agent" and says so.
+    - The charter: name the chat after your first answer; after a turn that changed something write the notes so that a fresh agent could go on from them alone.
+    The packet
+    - A pure function makes lines with stable keys, in this order: the notes, whole; the chat's own plans with state, holder, since, until, each open row and what it waits for, each row dropped in 14 days; what waits for him in these plans and products; every other open chat in one line; the other plans of its products in one line each; the newest ships of its plans. First line: the time of reading and what is not in here, with the command that has it.
+    - `thread take` prints it before the messages: whole for a new session, after a compaction or when a message is handed out a second time; else only lines new, changed or gone. Then the last ten settled messages and the names of the files in FACTORY_THREAD_DIR.
+    - Everything but the open messages holds at most 14,000 characters: other plans go first, then titles of blocked rows, then the oldest messages; a line says what was left out. The notes are never cut.
+    - Built outside the request, at most once a minute for a chat with an open message or a live session. A take waits 2 seconds at most, else says that the state is missing.
+    - Each print to a new session is kept on the session's row: this is "What it was told".
+  acceptance: |-
+    - `bun test apps/server/test/thread-notes.test.ts apps/server/test/read/thread-state.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts --bail --parallel=4`, red today: two versions read back; 8,001 characters refused; his change over a stale base is 409 with both texts; a "the owner" line without a message is rewritten; the read token is 403; another chat's agent may read and not write; 13 plans of which two are over, all printed; an ask with no Issue in full; no work repo's row; the total held with 60 open rows; one changed row prints that line alone on the second take. `bun scripts/charters.ts` passes.
+    - After the deploy the ship note gives the build time: under 1 second at the 95th percentile over an hour.
+  decided: |-
+    A page in the store and no file: any machine and any fresh agent has it. This plan's, after lens p07.
+    Code writes the frame, the agent the words. 14,000 characters, and only changes on later takes: eight whole copies held 125,000 tokens. This plan's.
+  not: |-
+    Drawing it: tk-side-notes. Passing a message to another chat: tk-chat-ends.

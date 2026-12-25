@@ -1,0 +1,33 @@
+title: "A result stands beside the talk and fills the screen on one click, with his marks and what became of each"
+kind: feature
+prio: 37
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-side-plan
+  - tk-send-marks
+  - ov-page-shipped
+after:
+  - tg-picture-show
+facts:
+  why: |-
+    Judging a result is about a quarter of his desk time. Each result has another address, and what he marked last time stands somewhere else. He judges at 1800 pixels; no drawing before gave him that width. A batch of marks is a block of text until each comment stands beside the place it means and beside what became of it.
+  what: |-
+    apps/server/src/read/shipped.ts and apps/server/test/read-models/shipped-list.test.ts (ov-page-shipped), apps/server/src/api/policy.ts, new apps/console/src/components/talk/result-tab.tsx and marks-message.tsx, apps/console/src/components/talk/conversation.tsx, apps/console/src/queries/threads.ts, apps/console/src/lib/talk.ts, apps/console/src/lib/api.ts, tests/e2e/seed-thread.ts, tests/e2e/talk.e2e.ts.
+    Reads that exist: `GET /v1/marks?batch=<id>&state=all` and `GET /v1/marks/:id/crops/before|after`. Lightbox and Message of basalt-ui.
+    Drawing: scene 5 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/05-judge-a-result.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - `GET /v1/shipped` takes `thread=<n>`: ships of the chat's plans and filed Issues that carry a picture or an address. No second read of results.
+    - The tab shows one: title, "Live on <where>, tried live" or "Tested, not tried live", the picture as wide as the pane. "Full size" folds talk and rail: at 1800 the picture has the whole width; Esc goes back. "Open the real page" opens the address in a new tab, where the marks toolbar is.
+    - A picker lists the others by plan. `?tab=result&issue=<n>`; "Look at it" in an answer opens it.
+    - One part draws marks, in the tab and in the talk: the crop before, his comment, the state (sent, with the agent, being fixed as Issue n, answered); answered: the note, and the crop after beside the one before. From the record, read every 5 seconds while one is unanswered.
+    - In the tab they stand at the height of their place with number and state; answered ones fold. In the talk open ones first, at most six, then "n more". At 390 they stand below the picture, never over it.
+    - An address without a picture is a card. A native app has its picture and what the ship says about getting the build. A crop or picture that is gone says so in one line. None in 30 days: no tab.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/shipped-list.test.ts --bail`: a ship of the chat's plan, of an Issue it filed, of another chat, one with neither picture nor address, a work repo's.
+    - `make e2e E2E_FILES="talk marks phone-fit"`: full size at 1800 is at least 1,780 px wide; a batch of three marks, one answered with a crop after, one failed crop, one in work; an answer that arrives while the page is open appears without a reload.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with a wide and a tall picture and that batch, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    The page itself is not framed: most refuse it, and the Console's policy frames itself alone. This plan's.
+    The mark's own answer stands at the mark, the agent's words below the message. This plan's.
+  not: |-
+    Marking on the picture: tk-result-mark. The list of all that shipped: ov-page-shipped.

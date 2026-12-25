@@ -1,0 +1,33 @@
+title: "He pastes a picture into a message, and the agent opens it"
+kind: feature
+prio: 38
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-talk-page
+  - tk-thread-caller
+facts:
+  why: |-
+    161 of his 530 messages in 14 days have over 500 characters, and he shows faults with a screenshot. The store takes text alone, and the box has to be made for long text, a picture and a link.
+  what: |-
+    A migration (thread_messages.files jsonb), apps/server/src/adapters/blobs/pictures.ts (the store of ship pictures: use it), apps/server/src/api/threads.ts, apps/server/src/app/threads.ts, packages/contract/src/threads.ts, apps/server/src/api/policy.ts, apps/server/src/api/console.ts (MAX_BODY of 64 KiB), apps/server/test/threads.test.ts, apps/server/test/console.test.ts; apps/console/src/components/talk/conversation.tsx, new apps/console/src/components/talk/box.tsx and picture-strip.tsx, new apps/console/src/lib/picture.ts, apps/console/src/lib/api.ts, tests/e2e/talk.e2e.ts.
+    Drawing: the writing box of a chat and of the Overview of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-something-new.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each named place again before you act; drop a point that no longer holds and say so.
+  change: |-
+    - `POST /v1/threads/files` {data}: base64 of a png, jpeg or webp, told by its first bytes, at most 4 MB raw. It answers with the sha256; the same picture again is the same file. It lies under `<data dir>/thread-files/`, not in the backed-up blobs. `GET /v1/threads/files/:sha` serves it with its type and `nosniff`, with the rights of a chat's read.
+    - The Console listener lets 6 MB through for this one write and 64 KiB for all others.
+    - A message has up to four `files`; one the server does not hold is 422. A file no message names is deleted after a day.
+    - `factory thread take` prints under the message the absolute path of each; the charter says to open it with the Read tool.
+    On the page
+    - Paste, drop, the add menu and on the phone the system's picker, all through Composer (tk-lib-composer). The browser makes a picture at most 2,000 px on its long side, as jpeg, before it sends.
+    - It stands small over the box with its state and a cross; Send waits for it. A failed one says so and can be sent again. Unsent pictures belong to the chat, as its draft does. In the talk it stands beside the words, large on a click (Lightbox).
+    - The box becomes a part of its own (`components/talk/box.tsx`), so that New chat, the Overview and a matter use the same.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/server/test/console.test.ts apps/server/test/policy.test.ts --bail --parallel=4`: stored and served byte for byte; a text file named .png refused; 5 MB refused with the number; a fifth picture refused; a path instead of a sha is 404; 100 KB on another write is still 413; take prints the path; an unnamed file is gone after a day, a named one stays.
+    - `make e2e E2E_FILES="talk phone-fit"`: paste one, drop one, choose one, send with words; the server gone for ten seconds stores one message with its pictures; a reload keeps the draft.
+    - Live: a screenshot from the iPhone, and the agent says what is on it. In the ship note.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with two pictures in the box and in a message, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    "a PWA etc. can not as maturely capture Audio as e.g. Iris does today" (the owner, 2026-12-25): no voice of our own here.
+    Pictures stay on this host and as long as the chat. This plan's.
+  not: |-
+    Pictures to a building agent. PDFs.

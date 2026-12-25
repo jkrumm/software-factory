@@ -1,0 +1,45 @@
+title: "What is broken stands beside the limit as one list: what, since when, who is on it, his or not"
+prio: 48
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-page-top
+facts:
+  why: |-
+    When something breaks he asks three things: what, is somebody on it, is it mine. Argo was down, GitHub refused every read for four hours, and the figures stood still: three faults, on three pages or on none.
+  what: |-
+    - apps/server/src/read/production.ts (open incidents and regressions), read/pulse.ts (stale), read/github-budget.ts, read/machines.ts (a host that is away), read/health.ts and lines.ts, apps/server/src/domains/intake/health.ts (alerts up and down), accounts-view (logins).
+    - factory.deploys or read/deploy-log.ts, quality_ships.live_seen_at: the change before and the way back.
+    - packages/contract/src/checkpoints.ts: an Errand that belongs to an incident.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+    - New apps/server/src/read/faults.ts and apps/server/test/read-models/faults.test.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts, packages/contract/src/read-models.ts; new apps/console/src/components/overview/faults.tsx, apps/console/src/routes/projects.$name.tsx, tests/e2e/overview.e2e.ts. basalt-ui StepRail for the strip with times.
+    - Drawing: scene 13 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/13c-down.png, d2/shots/13-argo-down.png for the strip. It decides the look, this row the content.
+  change: |-
+    The read
+    1. New read/faults.ts, GET /v1/faults (`factory read faults`, SHARED, before `GET /v1/*`): one entry per event, never one per alert or repo it hits.
+    2. An entry: id, what in words, hits (others, him, only agents), products, since, the change just before it, who is on it (Issue, station), when it looks again, his or not with the matter's id, and steps with times: change, down, seen, repair at work, way back, up.
+    3. Joined into one: incidents with the same root Issue; several alerts of one host while that host is away; everything unread while the server's own readings are old.
+    4. Kinds: a product down or worse in production, a host away, GitHub refuses or its reads are used up, an account's login ended, the factory's own loops or readings standing still.
+    5. Order: what hits other people, what hits him, the rest; in each the oldest first.
+    6. A fault that is over stays 24 hours with `endedAt`, then goes.
+    7. GET /v1/now carries the count and the first name.
+    On the screens
+    8. On the Overview up to three cards stand above the limit, which stays: what in one sentence, "since 13:33", who is on it with a link, "looks again at 14:20", and "Nothing for you to do" or the act of his. More than three: "2 more" opens the list. No fault, no place taken.
+    9. Red is the dot and the word, never a surface.
+    10. A click opens the strip: the change before it, down, seen, repair at work, way back, up, each with its time; hatched where not known; open to the right while it lasts.
+    11. The same card stands on the page of the product it hits; tk-ask-owner mounts its strip in the chat that owns it.
+    12. The card in the rail counts them: "2 broken: Argo, GitHub".
+    13. On the right "Went wrong" only while something is open or was open in the last 24 hours: "11:10 the mail backup failed, ran again".
+    14. When it ends the card turns grey with "up again since 14:41", for an hour.
+    15. At 390 the cards come first.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/faults.test.ts apps/server/test/policy.test.ts --bail` passes: three at once, one host with nine alerts is one, an incident whose alerts are up again, reads used up and back, old readings, a work repo (counted, not named), none.
+    - After the deploy the ship note compares the live list with `factory read pulse` and the open incidents.
+    - `make e2e E2E_FILES="overview projects phone-fit"` passes: none, one, three, five, one that is his, one that is over, a fault while the readings are old.
+    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+  decided: |-
+    - One event, one alarm: c4. A limit is no fault and never in this list.
+    - 24 hours for what is over is this plan's.
+    - Beside the limit, not in its place: ONE design; both can be true.
+  not: |-
+    Repairing. A push to his phone: that path exists. Matters of his: plan desk. The strip in a chat: tk-ask-owner.

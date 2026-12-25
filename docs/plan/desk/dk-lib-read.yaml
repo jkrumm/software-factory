@@ -1,0 +1,31 @@
+title: "One read orders the documents: open again, current by plan, what asks him, and what is past"
+prio: 55
+seat: { role: lead, moveUp: true }
+needs:
+  - sg-doc-plans
+  - sg-doc-opened
+  - sg-doc-search
+facts:
+  why: |-
+    "the artifacts are so hard to find and not linked well etc." 335 Reports stand in one list by date. Which belong to a plan that still runs, which he had open yesterday and which nobody needs any more, the list cannot say.
+  what: |-
+    - New apps/server/src/domains/checkpoints/shelf.ts (pure: current or past), new apps/server/src/read/library.ts; api/read-models.ts, api/policy.ts; app/checkpoints.ts (listArtifacts) and api/checkpoints.ts (summaryOf).
+    - packages/contract/src/read-models.ts, checkpoints.ts (ArtifactSummary), verb-docs-lead.ts; apps/cli/src/plain-forms.ts.
+    - A document's plans (factory.artifact_plans), opened_at, the texts of sg-doc-search, read/plan-roadmap.ts (state and counts of a plan).
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. `GET /v1/library?product=` (`factory read library`, SHARED): `again` (the four he opened last), `current` (groups by plan, the newest plan first: name, product, state, built of total, its documents), `asks`, `comments` (documents with comments of his that are not answered: how many, since when), `past` (a number, and with `?past=true` the list by month).
+    2. A document: id, title, kind in one of plan, study, pictures, choice, record; its first sentence; minutes to read; when; new (never opened) or changed since he opened it; writer; plan and how the link was found; `writtenFor`.
+    3. The first sentence is the first paragraph after the title, at most 160 characters, stored with the text (sg-doc-search) so that a list reads no file. Minutes are words over 220, at least 1.
+    4. Past, by rule and computed at each read: its plan is over for 14 days; or a newer document of the same kind stands at the same plan; or it has no plan and he has not touched it for 14 days. An open question, a comment of his without an answer, or a pin holds it in current.
+    5. writtenFor: the number of steps the plan had when the revision was written, from the plan's rows at that time; null where it is not known.
+    6. Not documents: Decisions, Errands, Specs and a lead's evidence (they stay at the Issue), and pages of a collection, which count as one with their lead page. A measurement is a line at its plan.
+  acceptance: |-
+    - `bun test --bail apps/server/test/checkpoints/shelf.test.ts apps/server/test/read-models/library.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts` passes: each rule for past, each thing that holds one, two plans, no plan, a collection of six, a revision after his last look, a work repo's.
+    - The ship note counts current and past over the real documents, and 20 of each drawn at random are checked by hand: at most one in the wrong place.
+    - The read answers in under 300 ms on the real database.
+  decided: |-
+    - Nothing is deleted or retired: past is a place in the list, and search finds it. This plan's.
+    - 14 days for both rules. This plan's.
+  not: |-
+    The page: dk-lib-page. Pages of the company's document site: his to say (see plan.md).

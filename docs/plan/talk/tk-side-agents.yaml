@@ -1,0 +1,31 @@
+title: "He sees what an agent is doing in its own sentences, live and afterwards, on a page of its own"
+kind: feature
+prio: 45
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-look-word
+  - tk-agent-events
+after:
+  - sg-spans
+facts:
+  why: |-
+    His questions at an agent are: is it on the right thing, or is it stuck? A terminal answers neither. "so I can ditch Herdr" (the owner, 2026-12-25) needs a page that does.
+  what: |-
+    New apps/console/src/components/agent/story.tsx and apps/console/src/routes/agents.$id.tsx, apps/console/src/lib/api.ts, new apps/console/src/queries/story.ts, apps/console/src/lib/policy.ts, new tests/e2e/agent.e2e.ts.
+    StepRail and EventList of basalt-ui/cards; `GET /v1/sessions` and the story of tk-agent-events, `issue spans` of sg-spans for the waits.
+    Drawing: scene 6 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/06-agent-at-work.png and 06-agent-afterwards.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - /agents/<id> stands alone, for every building agent, before any chat exists. An Issue at work links to it, and so do the belt and the list of ov-work-list through `agentHref` in lib/rooms.ts where that is live.
+    - Largest the present step in words ("Landing: waits for CI", since 16:01); above it the steps as one bar, what is still to come in outline, waiting hatched; below its sentences with one grey line for what lay between ("29 edits in 15 files"), which opens its names.
+    - Beside it: plan and step, helpers, account, machine, time, cost. For a chat's agent also the agents before it with why each ended.
+    - In place of the sentence where true: "Writing the change, 4 minutes"; "Asleep until the release is live. It wakes by itself"; "Last heard at 15:49" with what the server does about it.
+    - Afterwards the same page: the closing sentence first, then the result, then the story.
+    - The raw terminal is one click deeper, the text of `Terminals.screen` at that moment with its time and "Again"; no stream.
+  acceptance: |-
+    - `make e2e E2E_FILES="agent issue phone-fit"`: a sentence appears without a reload; a stretch opens; asleep, silent and ended; a hidden tab asks nothing for five seconds; scrolled up it stays where he is.
+    - Live on one real lead: the page beside its terminal at three moments; what was missing stands in the ship note.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, at work, asleep and afterwards, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    Its own sentences and never its tool calls as the story: lens p07, taken by this plan.
+  not: |-
+    The tab in a chat: tk-side-notes. Writing to it, its changed files: tk-agent-write. One change as lanes and all agents at work: plan overview.

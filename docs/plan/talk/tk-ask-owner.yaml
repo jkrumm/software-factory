@@ -1,0 +1,31 @@
+title: "A button on any page writes into the chat that owns the matter, and the factory leaves its trace there"
+kind: feature
+prio: 31
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-chat-list
+  - tk-chat-notes
+  - tk-send-marks
+after:
+  - ov-next-cure
+  - ov-next-places
+  - ov-broken-show
+facts:
+  why: |-
+    An act on a page that leaves no trace in a chat is forgotten the next day: he finds no word of who changed the order. And an offer that has expired must not keep its button.
+  what: |-
+    New apps/server/src/domains/threads/owner-chat.ts (the rule tk-send-marks wrote, made general), apps/server/src/app/threads.ts, apps/server/src/api/threads.ts, apps/server/src/api/policy.ts, packages/contract/src/threads.ts, new apps/console/src/components/talk/say-in-chat.tsx, apps/console/src/lib/api.ts, apps/server/test/threads.test.ts, tests/e2e/talk.e2e.ts.
+  change: |-
+    - ownerChat({issue, plan, product, machine}): the open chat that holds the plan; the open chat of the product he wrote in last, within 14 days; else a new one. `machine` is the newest open chat of the Factory with a rhythm, else as for the product Factory.
+    - `POST /v1/threads/say` {to, text, about, id}: his sentence into that chat, author by the way it came; the answer names the chat. The part `SayInChat` sends it, shows a toast "Said in Throughput" with a link, and Undo until the agent took it. A double click is one message.
+    - A trace, `note` in THREAD_KINDS: a line of the author `factory` that wakes nobody and is no news with a dot: "Its cure goes next: <title>", "Argo is down since 14:52". Its id is the event's key, so once.
+    - A line with an offer carries the address of its state. When that has changed the button goes and the line says what became of it: "Built at 14:20", "No longer the limit". Computed at the read, never stored.
+    - Written here, once each: a cure that goes next by itself (factory.queue_next with `auto`), its start and its undo; a stretch of lent places; a fault that begins and that ends, only in the chat that owns the product, there with the strip of times of ov-broken-show. No chat for the machine: the trace opens none, the record of changes holds it.
+    - Buttons that copied a command until now say their sentence with `SayInChat`: grep apps/console/src/components for the copy fallback of plan overview and replace each.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/server/test/policy.test.ts --bail`: each rule for the chat; two clicks are one message; Undo before and after the take; a trace wakes nobody and raises no dot; the same event twice is one line; three products hit by one fault; no chat for the machine; an offer whose Issue has shipped has no button.
+    - `make e2e E2E_FILES="talk"`: said from a plan step, the toast leads to the chat, the answer stands there.
+  decided: |-
+    Every act leaves its trace where it belongs: the design of 25 December, this plan's.
+  not: |-
+    The pages with the buttons: plans overview and desk. A figure as a chip: tk-ask-chip.

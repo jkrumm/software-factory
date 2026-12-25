@@ -1,0 +1,28 @@
+title: "Every morning and at his return the Queue Manager looks at each open matter and does what it can"
+prio: 62
+seat: { role: lead, moveUp: true }
+after:
+  - sg-thing-id
+facts:
+  why: |-
+    "there's like so many, many stuff open, also open errands and so on that we could have probably resolved on our own." On 25 December eight cards were four matters, three of them about a battery that read 100 %.
+  what: |-
+    - team/queue-manager.md (Wakes on, Shift, Verbs), scripts/charters.ts, config/team.json (12 wakes a day).
+    - apps/server/src/domains/team/queue-manager-wakes.ts, app/visit.ts and its caller (his return), app/loops/team.ts, read/packet-queue-manager.ts. app/checkpoints.ts (joinNamed, 1877: the join at a raise), api/policy.ts. Tests: apps/server/test/team, test/read/packet.test.ts.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. Two wakes: `matters:<day>` at 06:30 local time and `matters:<day>:back` at his first return after four hours or more away. None when nothing of his is open. At most these two a day.
+    2. The packet lists each open matter, the oldest first: what it asks, its check and what that said, its command, who waits, how often it was looked at, whether another open one has the same thing. The intake items and pull requests of closed Issues stand below.
+    3. The charter's step, for each matter three questions with the act: Is it still true? Look at the thing itself, not at the card; if it is over, `errand done --confirmed-by "<what you read, when>"`. Can I do it? Do it, then the same. Is it asked twice? `factory errand join <id> <into>`, new here for a member and the orchestrator: closes the first as superseded and lets its Issue and all that joined wait on the other. Else leave it and say nothing.
+    4. What it never does: answer a Decision, approve, touch a secret, act for spend, other people or security. A Decision it finds pointless is a note to its lead.
+    5. A check that reads the wrong way round or never ran: a note to its lead with the line that repairs it; the Errand stays open. Never a turn-back, which reads as his word.
+    6. Its closing line gains "matters 8 to 4". What it ended shows in what was settled, by its name.
+  acceptance: |-
+    - `bun test --bail apps/server/test/team apps/server/test/read/packet.test.ts --parallel=4` passes: one wake a morning, none with nothing open, his return after three and after five hours, the packet with two matters of one thing, two open Errands joined after both reached him.
+    - `bun scripts/charters.ts` passes.
+    - After the deploy one real shift: the matters before and after and its line are in the ship note.
+  decided: |-
+    - The Queue Manager and no new member: it already closes Errands with evidence. This plan's.
+    - 06:30, so that it is done when he gets up. This plan's.
+  not: |-
+    A check at the raise: sg-done-when.

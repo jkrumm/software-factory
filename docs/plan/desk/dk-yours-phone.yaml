@@ -1,0 +1,27 @@
+title: "On the sofa Yours starts with what a thumb can settle"
+prio: 45
+needs:
+  - dk-yours-matter
+facts:
+  why: |-
+    Most of what is his needs the MacBook. On the phone such a list opens with three things he cannot do there, and he puts it away.
+  what: |-
+    - apps/console/src/routes/yours.tsx, components/yours/list.tsx, matter.tsx and reply.tsx (from dk-yours-page and dk-yours-matter), lib/screens.ts; tests/e2e/yours.e2e.ts, phone-fit.e2e.ts.
+    - useSizeClass of basalt-ui/page.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scene 10 (what is mine, one answer) and 11; it decides the look. For what it does not show: sketch/p05/yours-390.png, yours-open-390.png under the same deep folder.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. The sentence counts only what can be settled here: "Two things, about 3 minutes." Below it the group "Here", then "With your hands", then one closed row "At the MacBook, 8 min"; a tap unfolds it, without buttons that need the MacBook.
+    2. A Decision with short options is answered in the row, two buttons at full width; anything longer opens the matter as a page of its own.
+    3. The matter: the act, minutes and place, Why you, If you leave it, steps; the reply stands at the foot in reach of the thumb and stays above the keyboard. A step's web address opens there; a command is shown as "at the MacBook".
+    4. After an answer the next one that can be settled here opens, with "Back to the list"; after the last the list with "Nothing more here."
+    5. Back returns to the same place in the list; a cold link to a matter has a Back that leads to the list.
+    6. Every target is at least 44 px high; the draft of a reply stays on the device.
+    7. An answer without a connection is kept, says "Goes when you are back online", and is sent once.
+  acceptance: |-
+    - `make e2e E2E_FILES="yours phone-fit"` passes at 390 and at 430: the order, an answer in the row, two answers in a row, a cold link and Back, the keyboard over the field, offline and back, a list with nothing to settle here.
+    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+  decided: |-
+    - What needs the MacBook is counted apart on the phone and never hidden. This plan's.
+  not: |-
+    The bar at the bottom: tk-rail-chats.

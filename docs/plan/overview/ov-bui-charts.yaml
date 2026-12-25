@@ -1,0 +1,40 @@
+title: "BandStrip and IntervalTrack say it in the picture: words in the band, waiting hatched, a ring for what was for nothing, a click on a stretch"
+repo: basalt-ui
+prio: 60
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    A band whose colours have to be looked up in a legend is not read, and an hour without a reading must not look like a state. A page that shows where the minutes of a change went has to tell waiting from work without a second colour, mark a stretch that was for nothing, and open it. The Console would otherwise own two charts.
+  what: |-
+    In the repo basalt-ui, read at 5932e46c9d (3.59.0):
+    - packages/basalt-ui/src/charts/parts/band-strip.tsx: `states`, `getBand`, `fold`, `absentState`; its head says that absence is a flat, unhatched fill. No label inside, no selection.
+    - parts/band-fold.ts (joins bands), band-strip.test.tsx, band-fold.test.tsx, band-strip-gutter.test.tsx; label-place.ts and text-measure.ts: how other parts place text.
+    - packages/basalt-ui/docs/band-strip.md.
+    - packages/basalt-ui/src/charts/parts/interval-track.tsx, 58 to 72: a series has `fill` solid or outline. No selection (Cartesian, Scatter and Treemap have one).
+    - parts/interval-layout.ts, interval-track.test.tsx, interval-ink.test.tsx; parts/cartesian-selection.ts; packages/basalt-ui/src/css/generate.ts, 1235: the mask `mark-hatch`.
+    - packages/basalt-ui/docs/interval-track.md; agent/skills/basalt-charts.
+    Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    BandStrip
+    1. `labels: true`: neighbouring bands of one state are one stretch and carry the state's label, left aligned, in an ink with enough contrast on that colour; a `short` label where the long one does not fit; none where that does not fit either (the tooltip has it).
+    2. With labels in the band and no hidden one the legend goes by itself, unless `legend` asks for it.
+    3. `selection={{ selected, onSelect }}` as in CartesianChart; it proposes the stretch: first and last datum.
+    4. `absent: 'hatched'` draws the absent state as pale hatching; the default stays flat.
+    5. Works as a pane under bars with a shared gutter and cursor, and at 14 px height without words (a card in a rail).
+    IntervalTrack
+    6. `fill: 'hatched'` beside solid and outline: diagonal lines in the series' colour on a pale ground, readable from 6 px width on, in the legend too, in both schemes and on paper.
+    7. `getMark?: (d) => 'warn' | 'bad' | null`: a ring around the span in that tone, never cut by its neighbour, announced with the label.
+    8. `selection={{ selected, onSelect }}` with the meaning it has in CartesianChart: click and Enter propose the span, a click on blank ground null.
+    9. `getEnd` null together with `open: true` in the series: the span runs to the end of the axis with an open right side.
+    10. `rowEnd?: (row) => string`: a figure at the end of each row (a sum), aligned, with tabular figures.
+    11. All optional; nothing drawn today changes by a pixel.
+  acceptance: |-
+    - `bun test packages/basalt-ui/src/charts/parts/band-strip.test.tsx packages/basalt-ui/src/charts/parts/band-fold.test.tsx packages/basalt-ui/src/charts/parts/band-strip-gutter.test.tsx --bail` passes: a label that fits, its short form, none, contrast in both schemes, click and Enter, hatching, as a pane.
+    - `bun test packages/basalt-ui/src/charts/parts/interval-track.test.tsx packages/basalt-ui/src/charts/parts/interval-ink.test.tsx --bail` passes with cases for each point, keyboard included.
+    - Baselines of today are unchanged but for the new states; their pictures in both schemes go with the ship.
+    - The rules of the repo hold: a changie entry, the part's page in packages/basalt-ui/docs, a commit of its own for the package, `bun run fmt`.
+  decided: |-
+    - The flat fill for absence stays the default of the library: other apps use it. This plan's.
+    - One grammar for all timelines: solid is work, hatched waits, outline is to come, a ring is a mark. This plan's.
+  not: |-
+    Zoom. Links between spans. Values on an axis. Editing a band.

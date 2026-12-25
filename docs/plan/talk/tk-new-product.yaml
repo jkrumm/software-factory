@@ -1,0 +1,27 @@
+title: "A new product begins in a chat, with a name he writes into \"For\""
+kind: feature
+prio: 22
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-rail-chats
+  - tk-all-on
+facts:
+  why: |-
+    All three designs offered only products that exist and would have filed the wish under Factory or Argo. A new thing begins with an idea, not with a repo.
+  what: |-
+    packages/contract/src/threads.ts, apps/server/src/app/threads.ts, apps/server/src/api/threads.ts, apps/server/src/adapters/postgres/thread-store.ts, a migration (threads.new_product), config/thread/charter.md, apps/console/src/routes/chats.index.tsx, new apps/console/src/components/talk/for-picker.tsx, apps/server/test/threads.test.ts, tests/e2e/talk.e2e.ts. Read: docs/project.md "A new repo's file".
+    Drawing: scene 4, "For" of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-something-new.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - "For" takes a product, several products, or a name nobody has: "New: Garden". The agent may also choose from the sentence and says so; Move puts it right.
+    - A chat with `new_product` has no repo: its agent starts in this repo's checkout as one over several products does. In the rail the name stands as a product with "no repo yet".
+    - The charter: talk until it is clear what it is. When the first step is agreed, make a private repo under his account, with project.yaml after docs/project.md, AGENTS.md and a plan folder, clone it inside a repo root, `project sync --fetch true`, set the chat's product (`factory thread move`), land the plan. Say each in one line. Public, a domain or money: his, one question.
+    - Is the name taken by a repo that is no project yet, that repo is offered in place of a new one.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts --bail`: a chat with a new name; the same name twice is one product in the list; a name of a work repo is refused; the move to the real product drops the mark.
+    - `make e2e E2E_FILES="talk"`: a new name in "For", the chat stands in the rail under it.
+    - Live once with a throwaway name: repo, project, plan of one step that ships; then all of it removed. The lines stand in the ship note.
+    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with "For" open and a product without a repo, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    A private repo costs nothing and can be deleted, so it needs no yes. This plan's.
+  not: |-
+    Deploying it: the plan of that product.

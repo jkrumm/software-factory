@@ -1,0 +1,27 @@
+title: "Every document says on top how its plan stands today"
+prio: 44
+needs:
+  - dk-lib-read
+  - tk-look-word
+facts:
+  why: |-
+    Four plan pages of one week were wrong a day later: one said 66 changes where the plan has 49, one "step 1 starts first" where he had stopped the plan. The factory knows, the page does not say.
+  what: |-
+    - apps/console/src/components/artifact-view.tsx (the header above the text), new components/library/live-line.tsx, queries/detail.ts, lib/plan-roadmap.ts; apps/server/src/api/checkpoints.ts (a single document's answer) and packages/contract/src/checkpoints.ts (ArtifactDetail); tests/e2e/artifact.e2e.ts.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scene 3; it decides the look. For what it does not show: sketch/p06/beside-1800.png and full-1800.png (the line above the title) under the same deep folder.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. ArtifactDetail gains `plans`: name, address, the state sentence and counts of read/plan-roadmap.ts, writtenFor; and `newer`, a later document of the same kind at the same plan.
+    2. One line above the text: "Mail. 52 of 72 built, two wait for a release." with Open plan. Its dot follows the grammar: green at work, grey else, amber where it waits for him. It changes while he reads.
+    3. The number differs from writtenFor: the line adds "This page was written for 67 steps."
+    4. A plan that is over: "Over since 21 December: all built, both figures met." A newer document: "A newer one exists: <title>" as a link.
+    5. Two plans: two lines. No plan: the product, "Argo", without a state. State unknown: the line says since when.
+    6. The meta line below names the writer's day and the versions; the id, the author word "factory" and the revision number go into a closed "About this document" with the session and how the plan was found, and there he can correct the plan (`factory artifact link --plan` as a line to copy).
+  acceptance: |-
+    - `make e2e E2E_FILES="artifact artifact-panes library"` passes: a running plan whose count rises while the page is open, one that is over, written for another number, no plan, two plans, a newer document.
+    - `bun test apps/server/test/checkpoints --bail --parallel=4` passes.
+    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+  decided: |-
+    - The line is the factory's and says so by its place; the author's text is never changed by it. This plan's.
+  not: |-
+    Bringing the text up to date: that is the agent's, when he or it opens the chat. The plan itself.

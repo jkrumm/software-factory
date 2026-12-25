@@ -1,0 +1,31 @@
+title: "One read serves the Factory card, the Overview and its rooms"
+prio: 66
+seat: { tier: opus, effort: medium, why: "Seat: opus because every screen of this plan is built on the shape and the definitions of this one read." }
+facts:
+  why: |-
+    "missing Pulse stuff to see how much queued how much working how much achieved and shipped etc." The figures exist in eight reads that count differently: "at work" at one moment was 17, 19 and 22. Screens that add up for themselves contradict each other, and then he believes none.
+  what: |-
+    - apps/server/src/read: pulse.ts, flow-trend.ts (series by state per bucket), runway.ts (how long the work lasts), products.ts (products and work repos), ship-split.ts, since.ts.
+    - packages/contract/src/runway.ts: shipped24h, counted as the headline counts it.
+    - apps/server/src/api/read-roadmap.ts: a read in a plugin of its own. apps/server/src/api/read-models.ts, 246 to 275: how an answer is kept for polls.
+
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. New packages/contract/src/now.ts, read/now.ts and api/read-now.ts: GET /v1/now?window=24h|7d|30d (`factory read now`), SHARED, before `GET /v1/*`.
+    2. The definitions, each written once in now.ts with one sentence for the screen:
+       - at work: agents that build, check, review or land now (state working; the watch after a ship is not in it, `proving` counts it apart)
+       - queued: no agent yet. `canStart`: only the machine, an account or the pace of starts keeps it. `cannotYet`: a place, another change, a date, a gate, a later plan or a pause, with the count per reason
+       - shipped: closed done or healed in the window, as shipped24h
+       - lasts: the runway's hours.
+    3. The answer: `limit`, null until ov-now-limit fills it ({kind, words, project, since, proof, second, readAt}: its shape is fixed here, once for the card, the Overview and the rooms); the counts; buckets with shipped, at work (mean) and queued; per product its shipped per bucket, 24 h, at work, queued, lasts, and `own`, the reason most of its not started Issues have in common where it is not the host, an account or the pace (a place, a lane, the merge line, a pause), else null; `other`, the sum of the work repos without a name. Products and other add up to the headline in every figure and bucket.
+    4. The running bucket ends now and says so: no figure counts the future.
+    5. Each part has readAt and state: ok, old or failed. A part that fails leaves the others standing.
+    6. An answer is kept 15 seconds for polls, as the pulse is.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/now.test.ts apps/server/test/policy.test.ts --bail` passes: rows against headline over a seeded week in all three windows, a watch that is not at work, a full project whose Issues cannot start, a work repo only in `other`, a failing part, `limit` null, a bucket that is still running.
+    - After the deploy the ship note has the sums of the live answer, its size and its time over ten calls (median under 300 ms).
+  decided: |-
+    - A new read, no change of the old ones: the letter, the phone and the command line use them. This plan's.
+    - One definition of a word for all pages is ONE design's rule; the wording above is this plan's.
+  not: |-
+    Screens. Stations: ov-work-read. Coming dates: ov-page-morning. Faults: ov-broken-show.

@@ -1,0 +1,35 @@
+title: "One matter says what to do, why him, what happens if he leaves it, and ends by itself"
+prio: 54
+seat: { role: lead, moveUp: true }
+needs:
+  - dk-yours-page
+  - dk-back-return
+  - dk-back-later
+facts:
+  why: |-
+    "understanding them or marking done or the presentation of them was really bad." A card for a battery said "On the iPhone, do what the detail says", its check read the wrong way round, and nothing told him why it was his.
+  what: |-
+    - New apps/console/src/components/yours/matter.tsx, reply.tsx and steps.tsx; components/needs/bodies.tsx (parts of Decision, review and gate stay in use); lib/api.ts; queries/yours.ts.
+    - apps/server/src/api/policy.ts (`POST /v1/gates/:id/answer` is OWNER), test/console.test.ts; docs/operations.md "The Console listener".
+    - finishErrand in apps/server/src/app/checkpoints.ts (2059 on: his Done closes whatever the check says) and its route in api/checkpoints.ts; ErrandDoneBody and ErrandReply.check in packages/contract/src/checkpoints.ts.
+    - tests/e2e/yours.e2e.ts.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scene 11; it decides the look. For what it does not show: sketch/p05/yours-1800.png (right half), yours-open-390.png under the same deep folder.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
+  change: |-
+    1. In this order: product and when asked; the act, largest; "2 minutes, at the MacBook, needs Touch ID"; Why you; If you leave it, with the time where one ends; the steps, numbered; the line of the check; the reply. A field nobody filled is left out. The old text stands closed below: "The whole text".
+    2. A step with a web address has the button Open; one with a name or line in backticks has Copy; the command has Copy and, on dk-yours-sitting, Run.
+    3. With `doneWhen`: "I look every quarter of an hour while you are here. When it is done, this goes away by itself." With an old check only the second sentence; without either no line.
+    4. One field, "Or write: do it yourself, not now, a question". Enter sends his words as the answer (`answered`). Below it It is done, Do it yourself, Not now (tonight, tomorrow, Monday, a date, at the MacBook). Need `approval` has Approve in place of It is done. Words in the field go with it.
+    5. It is done sends `look: true`: the server runs the check before it closes. "Looking", then the proof in one line, and it leaves. If the check still sees it, the matter stays, the reply carries `check`, and the page says what it sees, with "Close it anyway" (without `look`, today's way).
+    6. What was said before (exchange of dk-back-return) stands above the reply: "You: do it yourself, 23 December. I tried: ...".
+    7. A Decision shows its options as buttons, the recommended first, each with what it leads to, keys 1 to 4. A gate the same: its route takes `console` now. A review and a document that asks open the document.
+    8. After any answer a toast says what was stored.
+  acceptance: |-
+    - `make e2e E2E_FILES="yours"` passes: each of the four replies, a check that disagrees, a check that agrees, a Decision by key, a gate answered from the page, a matter ended elsewhere while it is open, words kept after a failed send.
+    - `bun test apps/server/test/console.test.ts apps/server/test/policy.test.ts apps/server/test/checkpoints --bail --parallel=4` passes.
+    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+  decided: |-
+    - Free words are always his answer, and no model sorts them. This plan's.
+    - A gate's answer is his answer like a Decision's, so the Console may send it. This plan's.
+  not: |-
+    One after the other at the MacBook: dk-yours-sitting. "From now on": dk-rule-show.

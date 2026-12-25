@@ -1,6 +1,6 @@
 title: "What the agent writes last becomes the answer, each message once"
 kind: feature
-prio: 27
+prio: 63
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-caller
@@ -8,23 +8,21 @@ facts:
   why: |-
     In round 2 of the trial the closing text of a turn was the answer, and all 12 messages were answered exactly once. Today the Stop hook drops that text, and the server drops every hook line that is neither a lead's nor a member's. A full agent also works in the background and ends turns with nothing open: those words must reach him too.
   what: |-
-    apps/cli/src/hook.ts (toEvent `stop`; backgroundTasks; askStopCheck, 300 ms; runHook: asked first, spooled after), packages/contract/src/leads.ts (StopCheckBody), apps/server/src/app/leads-hooks.ts (recordHook, stopCheck), apps/server/src/app/leads.ts (memberHook, the pattern), new apps/server/src/app/thread-hooks.ts, apps/server/src/domains/threads/thread.ts, apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/compose-leads.ts (composeLeads), apps/cli/test/hook.test.ts.
+    apps/cli/src/hook.ts (toEvent `stop`; backgroundTasks; askStopCheck, 300 ms), packages/contract/src/leads.ts (StopCheckBody), apps/server/src/app/leads-hooks.ts (recordHook, stopCheck), apps/server/src/app/leads.ts (memberHook, the pattern), new apps/server/src/app/thread-hooks.ts, apps/server/src/domains/threads/thread.ts, apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/compose-leads.ts, apps/cli/test/hook.test.ts.
+    Read at 8ff2cf6a2 on 2026-12-25. Open each named place again before you act; drop a point that no longer holds and say so.
   change: |-
-    - For a FACTORY_SESSION that begins with `thread-`, and no other, the hook sends last_assistant_message (at most 16,000 characters, by the file's `text()`) as `closingText` in the stop check and in the spooled turn_ended line.
-    - thread-hooks.ts writes factory.thread_sessions (tk-record made it) from every hook line of such a session: last hook and its time, transcript, background (backgroundTasks of turn_ended; false at turn_started), walled_at at a limit_stop.
-    - A line changes that row, and stores words, only if its time is after last_hook_at and after started_at: a restart reads the whole spool again, and an old limit_stop must not wall a new session. context_at is the time of the last session_started.
-    - A pure function parses the text: a line `[#n]` begins a block if n was taken and open when the turn ended; any other `[#n]` stays text of the block it stands in. Each block is stored as the answer to n; the index of tk-record makes the stop check, the spool line and a replay one answer.
-    - Background work in flight: blocks are stored, nothing is sent back, an open message stays open. The session wakes itself when that work ends.
-    - Else, a taken message still open and `stopHookActive` not set: sent back with "Message n is still open. Run factory thread take, then answer each under a line [#n]."
-    - `stopHookActive` set: never sent back. A text without a single line `[#n]` is then the answer to every open message taken before the line's time; with one, the others stay open and the runner types again. This flag is the only proof that the send-back arrived.
-    - Nothing was open when the turn ended, and the text is not empty: it is stored as `news`.
-    - source_sha is the SHA-256 of the closing text, on each row made from it. The same text stored within 60 seconds of the line's time is the same stop: the spool line then stores nothing.
-    - Server down or slower than 300 ms: the stop passes and the spool line brings the words. An empty text stores nothing.
+    - For a FACTORY_SESSION that begins with `thread-`, and no other, the hook sends last_assistant_message (at most 16,000 characters) as `closingText` in the stop check and in the spooled turn_ended line.
+    - thread-hooks.ts writes the chat's live row of thread_sessions from every hook line: last hook and its time, transcript, background (backgroundTasks of turn_ended; false at turn_started), walled_at at a limit_stop, context_at at session_started. Only a line later than last_hook_at and started_at counts: a restart reads the whole spool again.
+    - A pure function parses the text: a line `[#n]` begins a block if n was taken and open; any other `[#n]` stays text. Each block is the answer to n; the index of one answer a message makes check, spool line and replay one.
+    - Background work in flight: blocks are stored, nothing is sent back, an open message stays open.
+    - Else a taken message still open and `stopHookActive` not set: sent back with "Message n is still open. Run factory thread take, then answer each under a line [#n]."
+    - `stopHookActive` set: never sent back. A text without any `[#n]` then answers every open message taken before the line; with one, the others stay open.
+    - Nothing was open and the text is not empty: stored as `news`. The same text (source_sha) within 60 seconds is the same stop.
+    - Server down or slower than 300 ms: the stop passes and the spool line brings the words.
   acceptance: |-
-    - `bun test apps/cli/test/hook.test.ts`: a lead's line carries no closing text; a `thread-` one does, cut whole at an emoji; hook.ts imports only node:fs and the spool contract.
-    - `bun test apps/server/test/threads.test.ts`: two blocks are two answers; `[#n]` of an unknown or foreign message begins no block; no block is sent back, then stored whole; 5 and 6 taken, only `[#5]` written and the check cut off at 300 ms: 6 stays open and never gets the text of 5; a quoted `[#3]` stays in the answer to 7; background work: no send-back, then the later turn answers; a turn with nothing open is one `news`, also after check plus replay; an old line replayed after a new message leaves that message open.
+    - `bun test apps/cli/test/hook.test.ts`: a lead's line carries no closing text, a `thread-` one does, cut whole at an emoji.
+    - `bun test apps/server/test/threads.test.ts`: two blocks are two answers; `[#n]` of an unknown message begins none; no block is sent back, then stored whole; 5 and 6 taken, only `[#5]` written and the check cut off: 6 stays open; background work: no send-back, then the later turn answers; a turn with nothing open is one `news`, also after check plus replay; two sessions of one chat after each other: an old line does not touch the new row.
   decided: |-
-    No streaming: Claude Code handed over each answer in one piece, and streamed parts came out of order.
-    No assistant text of any other session is recorded, as today.
+    No streaming of answers: Claude Code handed over each in one piece. This plan's.
   not: |-
-    Starting a session: tk-thread-seat and tk-thread-runner.
+    Starting a session: tk-thread-runner. What it does meanwhile: tk-agent-events.
