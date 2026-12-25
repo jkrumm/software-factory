@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { SpoolLine } from '@software-factory/contract/spool'
+import { recordingTelemetry } from 'basalt-server/test'
+import { otelSink } from '../../src/adapters/otel/sink.ts'
+import { installTelemetry, markActive, tracePass } from '../../src/kernel/telemetry.ts'
 import {
   backgroundEnded,
   endSilentTurns,
@@ -94,6 +97,30 @@ describe('a turn the account wall refused', () => {
     w.deps.programTraits = undefined
   })
 
+  test('the pass span says what the spool, the follow and the outbox took', async () => {
+    const recording = recordingTelemetry()
+    const restore = installTelemetry(otelSink())
+    try {
+      await tracePass('leads', () =>
+        leadTick({
+          leads: w.deps,
+          ports: leadPorts(w.deps) as never,
+          replaySpool: async () => {
+            markActive()
+            return { lines: 0, files: 7 }
+          },
+          apiErrorMemory: apiErrorMemory(),
+        }),
+      )
+      const attributes = recording.spans.find((s) => s.name === 'loop.leads')?.attributes
+      expect(attributes).toMatchObject({ 'spool.files': 7 })
+      for (const name of ['spool.ms', 'follow.ms', 'outbox.ms']) expect(attributes?.[name]).toBeGreaterThanOrEqual(0)
+    } finally {
+      restore()
+      recording.stop()
+    }
+  })
+
   test('the lead tick finds a held lead', async () => {
     const issue = await running()
     await recordHook(w.deps, line('turn_started', 2))
@@ -102,7 +129,7 @@ describe('a turn the account wall refused', () => {
     await leadTick({
       leads: w.deps,
       ports: leadPorts(w.deps) as never,
-      replaySpool: async () => 0,
+      replaySpool: async () => ({ lines: 0, files: 0 }),
       apiErrorMemory: apiErrorMemory(),
     })
     expect(await issueRow(issue)).toEqual({ state: 'waiting', wait_reason: 'wall' })
@@ -194,7 +221,7 @@ describe('a turn whose end was lost', () => {
     await leadTick({
       leads: w.deps,
       ports: leadPorts(w.deps) as never,
-      replaySpool: async () => 0,
+      replaySpool: async () => ({ lines: 0, files: 0 }),
       apiErrorMemory: apiErrorMemory(),
     })
     const [row] = await w.db.sql`SELECT kind FROM factory.lead_hook_events WHERE key = 'lead-1-1:turn_ended:1:silent'`

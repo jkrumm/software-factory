@@ -30,6 +30,8 @@ function sessionsOf(files: readonly string[]): string[] {
 /** An acknowledged spool larger than this is rotated once its session has been quiet for `QUIET_MS`. */
 const ROTATE_BYTES = 64 * 1024
 const QUIET_MS = 60_000
+/** An acknowledged spool this long quiet is rotated whatever its size, so the walk holds only the sessions of late. */
+const IDLE_MS = 6 * 3_600_000
 /** How long a rotation waits for a hook that holds a session's lock. */
 const LOCK_WAIT_MS = 500
 /**
@@ -43,6 +45,8 @@ const KEEP_MS = 30 * 24 * 3_600_000
 const EXPIRE_EVERY_MS = 3_600_000
 
 export interface ReplayResult {
+  /** spool files walked */
+  files: number
   /** lines read, whether they were new to the database or not */
   lines: number
   /** lines skipped for good: not an event, not valid, or refused by the database as data it can never store */
@@ -56,6 +60,12 @@ export interface ReplayResult {
 function isDataError(error: unknown): boolean {
   const errno = (error as { errno?: unknown } | null)?.errno
   return typeof errno === 'string' && errno.startsWith('22')
+}
+
+/** The sink lost the database, or it did not answer in time: no line of any file can be stored now. */
+function isDown(error: unknown): boolean {
+  const kind = (error as { kind?: unknown } | null)?.kind
+  return kind === 'timeout' || kind === 'gone'
 }
 
 /**
@@ -73,8 +83,12 @@ export class SpoolReplayer {
   private known: ReadonlySet<string> | null = null
   private primed = false
   private expiredAt = 0
+  private running: Promise<ReplayResult> | null = null
 
-  /** `sink` stores a batch of lines and throws if it could not: the offset only moves past lines it took. */
+  /**
+   * `sink` stores a batch of lines and throws if it could not: the offset only moves past lines it took. An error of kind
+   * `timeout` or `gone` says the database is not there.
+   */
   constructor(
     private readonly options: {
       dir: string
@@ -84,11 +98,20 @@ export class SpoolReplayer {
       now: () => Date
       rotateBytes?: number
       quietMs?: number
+      idleMs?: number
     },
   ) {}
 
-  async replay(): Promise<ReplayResult> {
-    const result: ReplayResult = { lines: 0, rejected: 0, rotated: [], expired: [] }
+  /** One walk at a time: a call made while one runs gets that one's result. */
+  replay(): Promise<ReplayResult> {
+    this.running ??= this.walk().finally(() => {
+      this.running = null
+    })
+    return this.running
+  }
+
+  private async walk(): Promise<ReplayResult> {
+    const result: ReplayResult = { files: 0, lines: 0, rejected: 0, rotated: [], expired: [] }
     const files = await readdir(this.options.dir).catch(() => [] as string[])
     // A failed read leaves the first pass for the next one: nothing has been replayed yet.
     if (!this.primed) this.known = this.options.knownKeys ? await this.options.knownKeys(sessionsOf(files)) : null
@@ -96,17 +119,23 @@ export class SpoolReplayer {
       // A rotation that died between moving the file and storing its tail leaves `.retired`: store it, then let it go.
       for (const left of files.filter((f) => f.endsWith('.jsonl.retired'))) await this.recover(left, result)
       for (const file of files.filter((f) => f.endsWith('.jsonl')).sort()) {
+        result.files++
         try {
           await this.replayFile(file, result)
         } catch (error) {
-          // One unreadable file must not hold up the others.
+          if (isDown(error)) throw error
+          // One unreadable file, or one line the database refuses, must not hold up the others.
           console.error('spool replay failed', { file, error: error instanceof Error ? error.message : String(error) })
         }
       }
-    } finally {
+    } catch (error) {
+      // Down: the next pass is a first pass again, with the keys read anew.
       this.known = null
-      this.primed = true
+      this.primed = false
+      throw error
     }
+    this.known = null
+    this.primed = true
     await this.expireIfDue(result)
     return result
   }
@@ -160,6 +189,7 @@ export class SpoolReplayer {
       await this.ingest(left, join(this.options.dir, left), 0, result)
       await unlink(join(this.options.dir, left))
     } catch (error) {
+      if (isDown(error)) throw error
       console.error('spool recovery failed', {
         file: left,
         error: error instanceof Error ? error.message : String(error),
@@ -223,12 +253,15 @@ export class SpoolReplayer {
     await rename(`${path}.base.tmp`, `${path}.base`)
   }
 
-  /** Fully acknowledged, large, and no hook has written for a minute: its sums go to `.base` and the file is retired. */
+  /**
+   * Fully acknowledged, and quiet for a minute when large or for hours at any size: its sums go to `.base` and the file
+   * is retired.
+   */
   private async rotateIfDue(file: string, path: string, result: ReplayResult): Promise<void> {
     const info = await stat(path)
-    const { rotateBytes = ROTATE_BYTES, quietMs = QUIET_MS } = this.options
-    if (info.size < rotateBytes || this.acked.get(file) !== info.size) return
-    if (this.options.now().getTime() - info.mtimeMs < quietMs) return
+    const { rotateBytes = ROTATE_BYTES, quietMs = QUIET_MS, idleMs = IDLE_MS } = this.options
+    if (this.acked.get(file) !== info.size) return
+    if (this.options.now().getTime() - info.mtimeMs < (info.size < rotateBytes ? idleMs : quietMs)) return
 
     // Under the hooks' lock: no hook counts or appends between the sums and the move. Busy means try again next pass.
     const release = await tryLock(path, LOCK_WAIT_MS)
@@ -240,6 +273,8 @@ export class SpoolReplayer {
       // is stored below, before the file goes.
       await this.sum(path, whole)
       await rename(path, retired)
+      // The offset was the old file's: a new one starts at zero, whether or not the tail below is stored.
+      this.acked.delete(file)
       // A hook that had the file open when it moved may still have appended: its line is counted too.
       const after = await Bun.file(retired).text()
       if (after.length > whole.length) await this.sum(path, after.slice(whole.length))
@@ -249,7 +284,6 @@ export class SpoolReplayer {
     // Out of the lock: the hooks are writing the new file while the database takes the old one's tail.
     await this.ingest(file, retired, info.size, result)
     await unlink(retired)
-    this.acked.delete(file)
     result.rotated.push(file)
   }
 }
