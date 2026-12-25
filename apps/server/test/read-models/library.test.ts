@@ -290,7 +290,7 @@ describe('the library', () => {
 
     expect(ids((await read()).asks)).toEqual(['concept'])
 
-    await sql`UPDATE factory.issue_events SET wait = jsonb_set(wait, '{verdictGiven}', '"changes"') WHERE id = 2`
+    await sql`UPDATE factory.issue_events SET wait = jsonb_set(wait, '{verdictGiven}', '"changes"') WHERE id = '2'`
     expect(ids((await read()).asks)).toEqual([])
   })
 
