@@ -2,6 +2,8 @@ title: "A chat belongs to one undertaking: many chats a product, many sessions a
 kind: feature
 prio: 66
 seat: { tier: opus, effort: medium, why: "Seat: opus because every later row of three plans builds on this shape" }
+issue: 11504
+outcome: done
 facts:
   why: |-
     "not sure though how we switch between plans for a projects or we one chat for the entire project etc." (the owner, 2026-12-25). His record answers it: 51 undertakings in 14 days, Factory and basalt with 11 each, up to five in one product on one day. The store that landed allows one session a product and hangs each message on the product.
