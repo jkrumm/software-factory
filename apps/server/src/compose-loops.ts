@@ -370,7 +370,7 @@ export function composeLoops(ctx: LoopContext) {
       retryMs: loopSettings.retryMs,
       settleTimeoutMs: loopSettings.settleTimeoutMs,
       blockedChecks: loopSettings.blockedChecks,
-      checkouts: gitMainCheckouts(repos),
+      checkouts: gitMainCheckouts(repos, ctx.clock, { keepMs: loopSettings.checkoutKeepMs }),
       findings: ctx.mainCheckoutLines,
       resume: resumeRules,
       changed: changedBy(STEWARD_LOOP),

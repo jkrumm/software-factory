@@ -1005,7 +1005,8 @@ async function noteOnce(
 }
 
 /**
- * The main checkout of a repo with a live lead (`working` or `watching`), read once per pass from local refs: off its
+ * The main checkout of a repo with a live lead (`working` or `watching`), looked at once per pass from local refs (the
+ * port may answer with a read up to a minute old): off its
  * default branch, or with tracked uncommitted changes, it is a health line, and one note (once per branch state and
  * clean/dirty, not per changed path) to the lead whose branch it is, when its branch is a live lead's. No other lead can act
  * on it, so no other lead hears it. A repo that cannot be read is a problem and leaves no line.

@@ -1,6 +1,8 @@
 title: "The steward reads a repo's main checkout every minute, not every 10 seconds"
 kind: chore
 prio: 10
+issue: 10729
+outcome: done
 facts:
   why: |-
     Each steward pass runs three git commands in the main checkout of every repo with a live Issue (steward.ts:1013-1050). Two samples of 90 s show 91 and 134 git processes for 5 repos, 1.9 and 2.4 CPU seconds: 3.6 to 4.6 mini CPU hours a week, for a health line and a note that is sent once a state.

@@ -52,6 +52,8 @@ const Env = z.object({
   FACTORY_HYGIENE_RETRY_MS: ms.optional(),
   /** a stall younger than this is left to end by itself */
   FACTORY_STEWARD_MIN_STALL_MS: ms.optional(),
+  /** how long the steward answers from a repo's last read main checkout; 0 reads it on every look */
+  FACTORY_STEWARD_CHECKOUT_KEEP_MS: ms.optional(),
   /** a working Issue whose lead session has been quiet this long with nothing reported is nudged by the steward */
   FACTORY_STEWARD_IDLE_MS: ms.optional(),
   /** a working Issue whose lead ended its last turn with background work in flight (a subagent, a check) is nudged after this long: it waits, so this is later than the plain idle threshold */
@@ -67,6 +69,7 @@ export interface LoopSettings {
   intervalMs: Record<LoopName, number>
   tickMs: number
   minStallMs: number
+  checkoutKeepMs: number
   idleLeadMs: number
   idleBackgroundMs: number
   /** the steward's and triage's settle retry gap: each reads its entry in `WORKFLOWS` */
@@ -137,6 +140,7 @@ export function loadLoopSettings(env: Environment): LoopSettings {
     intervalMs: Object.fromEntries(LOOP_NAMES.map((name) => [name, intervalOf(name)])) as Record<LoopName, number>,
     tickMs,
     minStallMs: e.FACTORY_STEWARD_MIN_STALL_MS ?? 2 * 60_000,
+    checkoutKeepMs: e.FACTORY_STEWARD_CHECKOUT_KEEP_MS ?? 60_000,
     idleLeadMs: e.FACTORY_STEWARD_IDLE_MS ?? DEFAULT_STEWARD_RULES.idleLeadMs,
     idleBackgroundMs: e.FACTORY_STEWARD_IDLE_BACKGROUND_MS ?? DEFAULT_STEWARD_RULES.idleBackgroundMs,
     retryMs: WORKFLOWS.steward.retry.backoffMs,

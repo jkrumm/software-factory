@@ -14,7 +14,8 @@ beforeAll(async () => {
   lab = await startLab({
     leads: true,
     repos: { app: { project: 'apiVersion: factory/v2\nname: app\nleads: 8\n' } },
-    env: { FACTORY_STEWARD_MIN_STALL_MS: '0' },
+    // every pass reads the checkout afresh: the branch moves between passes faster than the live server's memory
+    env: { FACTORY_STEWARD_MIN_STALL_MS: '0', FACTORY_STEWARD_CHECKOUT_KEEP_MS: '0' },
   })
   expect((await lab.cli(['project', 'sync'])).code).toBe(0)
 })
