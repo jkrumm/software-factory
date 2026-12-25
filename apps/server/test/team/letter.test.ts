@@ -163,6 +163,7 @@ describe('letterOf', () => {
       { ...entry, name: 'Lean', now: now('proving', null, '2026-12-28T12:00:00.000Z') },
       { ...entry, name: 'Asks', now: now('waiting', 'you') },
       { ...entry, name: 'Held', now: now('waiting', 'stopped') },
+      { ...entry, name: 'Drained', now: now('building'), phase: 'paused' },
     ] as Model['entries']
     const recent = [
       { name: 'Ended', now: now('over'), at: ago(20).toISOString() },

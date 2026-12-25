@@ -39,7 +39,9 @@ const FIRST_LETTER_MS = 24 * 3_600_000
 
 /** The roadmap's plans the letter names, in its order: built, proved or waiting on him, then those over since `since`. */
 export const letterPlansOf = (model: Pick<PlanRoadmapModel, 'entries' | 'recent'>, since: Date): LetterPlan[] => [
-  ...model.entries.flatMap(({ name, now, built, buildTotal }): LetterPlan[] => {
+  ...model.entries.flatMap(({ name, now, phase, built, buildTotal }): LetterPlan[] => {
+    // a drain is no plan state, and nothing of a drained plan starts
+    if (phase === 'paused') return []
     if (now.state === 'building') return [{ name, state: 'building', built, buildTotal }]
     if (now.state === 'proving') return [{ name, state: 'proving', until: now.until ? new Date(now.until) : null }]
     return now.state === 'waiting' && now.holder === 'you' ? [{ name, state: 'waiting_on_you' }] : []

@@ -16,7 +16,10 @@ import {
 /** At most this many programmes in the card; the rest are one line. */
 const PROGRAMME_LIMIT = 5
 
-export type ProgrammeInput = Pick<PlanRoadmapEntry, 'plan' | 'name' | 'built' | 'buildTotal' | 'rows' | 'closed'> & {
+export type ProgrammeInput = Pick<
+  PlanRoadmapEntry,
+  'plan' | 'name' | 'phase' | 'built' | 'buildTotal' | 'rows' | 'closed'
+> & {
   now: Pick<PlanRoadmapEntry['now'], 'state' | 'holder' | 'until'>
 }
 
@@ -137,6 +140,7 @@ const foldedAsProgramme = (item: FoldedProgrammeInput): ProgrammeInput => ({
   plan: item.plan,
   name: item.title,
   now: { state: 'proving', holder: null, until: item.next },
+  phase: 'proving',
   built: item.rows.done,
   buildTotal: item.rows.total,
   rows: {
@@ -151,7 +155,7 @@ const foldedAsProgramme = (item: FoldedProgrammeInput): ProgrammeInput => ({
 
 /**
  * The programmes the card shows: the ones that wait on him first, then those being built, then the rest (proving or
- * waiting) by their last progress; later and over ones are left out. A programme says it waits on him only where the same
+ * waiting) by their last progress; later, over and drained ones are left out. A programme says it waits on him only where the same
  * project has an item of his in `read needs`.
  */
 function programmesOf(read: BoardInput): { items: unknown[]; more: number } {
@@ -159,7 +163,8 @@ function programmesOf(read: BoardInput): { items: unknown[]; more: number } {
     read.needs.items.filter((item) => item.repo !== null && isYours(item.kind)).map((item) => item.repo),
   )
   const live = [...read.roadmap.entries, ...read.roadmap.folded.items.map(foldedAsProgramme)]
-    .filter((entry) => entry.now.state !== 'later' && entry.now.state !== 'over')
+    // `phase` alone says a drain, which is no plan state
+    .filter((entry) => entry.phase !== 'paused' && entry.now.state !== 'later' && entry.now.state !== 'over')
     .map((entry, index) => ({
       entry,
       index,

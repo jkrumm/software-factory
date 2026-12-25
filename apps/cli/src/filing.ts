@@ -353,7 +353,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: runwayPlain,
   },
   'plan.list': {
-    help: "One line per plan in the one rank order, the unranked after them; <project>/plan.yaml is a project's plan file. --format plain prints rank, status, product, plan, days of supply, ready, blocked by root class, held, and the lead dollars of its Issues over appetite.usd of plan.md (reported only: it cuts nothing).",
+    help: "One line per plan in the one rank order, the unranked after them; <project>/plan.yaml is a project's plan file. --format plain prints rank, status (over for an active plan with no open row and at least one closed, counted on a last line), product, plan, days of supply, ready, blocked by root class, held, and the lead dollars of its Issues over appetite.usd of plan.md (reported only: it cuts nothing).",
     plain: planListPlain,
     narrow: '--product',
   },
@@ -362,7 +362,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: planStatsPlain,
   },
   'read.plan-roadmap': {
-    help: "One entry per plan with an open row, in the owner's order (ranked plans first). --format plain prints one line per plan (plan, title, state word, rows done of the total, in work, waiting, held, the days of the critical path or -, the next mark), then a folded line for the plans that wait on a date alone, a `later` line per plan not being built yet and an `initiative` line per initiative. --format json has `later` and `initiatives`, each plan's chunks (done of total), the rows closed per UTC day of the last 14 days (oldest first) and its marks: owner gates with their default date, dated reads, release and pull-request gates, each with its date or the days it waits. A shelved plan is flagged and reads paused. Work repos are never on it.",
+    help: "One entry per plan with an open row, in the owner's order (ranked plans first). --format plain prints one line per plan (plan, title, where it stands with its holder, rows done of the total, in work, waiting, held, the days of the critical path or -, the next mark), then an `over` line per plan finished lately, a folded line for the plans that wait on a date alone, a `later` line per plan not being built yet and an `initiative` line per initiative. --format json has `later` and `initiatives`, each plan's chunks (done of total), the rows closed per UTC day of the last 14 days (oldest first) and its marks: owner gates with their default date, dated reads, release and pull-request gates, each with its date or the days it waits. A shelved plan is flagged and reads paused. Work repos are never on it.",
     plain: planRoadmapPlain,
   },
   'read.roadmap': {

@@ -33,6 +33,7 @@ const programme = (
     plan,
     name: plan.split('/')[1] ?? plan,
     now: { state, holder, until },
+    phase: 'building',
     built: rows.done,
     buildTotal: rows.total,
     rows,
@@ -212,7 +213,7 @@ describe('the board', () => {
     expect(fold).toMatchObject({ type: 'list', items: [{ text: '2 weitere Programme' }] })
   })
 
-  test('a programme is its plan name and its build rows; a later one is left out', () => {
+  test('a programme is its plan name and its build rows; a later or drained one is left out', () => {
     const board = factoryBoard({
       ...busy,
       roadmap: {
@@ -223,7 +224,8 @@ describe('the board', () => {
             buildTotal: 39,
             rows: { done: 31, inWork: 0, waiting: 9, held: 0, total: 40 },
           }),
-          programme('app/drained', 'later'),
+          programme('app/later', 'later'),
+          programme('app/drained', 'building', { phase: 'paused' }),
         ],
         folded: { items: [] },
       },
