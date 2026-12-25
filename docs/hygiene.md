@@ -66,6 +66,7 @@ those Issues and from the next pass's verdict, never stored.
 | red | closed done, within 29 days | reopens that Issue with the evidence of its red keys; no second Issue |
 | red | closed done and already reopened twice | leaves it for the weekly round (below), and says so on the Health tab |
 | green (ran, did not raise the key), every key of the Issue | queued or settling: no lead has started | closes it as healed, with the probe's run as the reason |
+| green, every key of the Issue | queued again after a lead had it | notes it on the Issue; it stays queued |
 | green, every key of the Issue | a lead is working or waiting | tells the lead once; the lead decides |
 | green, some keys; others still red | open | tells the Issue which keys are green and which are not; it stays open |
 | green | in its Watch, or closed | nothing |

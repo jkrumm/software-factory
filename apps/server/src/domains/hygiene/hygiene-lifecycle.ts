@@ -10,7 +10,7 @@ import type { ProbeFinding, ProbeRun } from './hygiene-model.ts'
  *
  * - the probe that raised a key ran clean (or found other things) and did not raise it: the key healed. When every key of
  *   the Issue healed, the Issue is closed as healed if no lead has started (the machine closes `healed` only then); a lead
- *   already on it is told once. While one key is still red the Issue stays open and is told which keys healed;
+ *   already on it is told once, and an Issue queued again after a lead had it gets the note. While one key is still red the Issue stays open and is told which keys healed;
  * - a key is red again and its Issue closed done: the Issue is reopened with the evidence of its red keys (the machine
  *   allows this for 30 days) instead of a second Issue being filed beside it; twice is enough, then the finding is left for
  *   the weekly round (`hygiene-parked.ts`).

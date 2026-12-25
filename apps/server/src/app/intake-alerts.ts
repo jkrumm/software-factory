@@ -419,11 +419,14 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       const everyUp = all.every((subject) => subject.id === latest.id || subject.upAt !== null)
       const queued = issue.state === 'settling' || issue.state === 'queued'
       // Only an Issue an alert filed is healed by its recovery: one filed as work, which an alert joined, stays open.
-      if (everyUp && queued && filedByAlert((await s.work.history(issue.id)) ?? [], all)) {
-        // No lead has started: nothing is left to do, and the machine closes it as healed.
+      const history = everyUp && queued ? ((await s.work.history(issue.id)) ?? []) : []
+      if (everyUp && queued && filedByAlert(history, all)) {
+        // No lead has started: nothing is left to do, and the machine closes it as healed. After one, it refuses.
+        // A reopened Issue may heal again, so the key counts the reopenings.
+        const reopens = history.filter((record) => record.kind === 'reopened').length
         const healed = await recordIn(s.work, deps, {
           issueId: issue.id,
-          key: keyOf('closed', 'signal', issue.id, 'healed'),
+          key: keyOf('closed', 'signal', issue.id, 'healed', ...(reopens > 0 ? [reopens] : [])),
           event: {
             kind: 'closed',
             payload: { attempt: null, outcome: 'healed', reason: `${signal.source} is up again: ${signal.title}` },

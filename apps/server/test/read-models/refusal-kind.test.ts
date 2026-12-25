@@ -68,6 +68,10 @@ const WEEK: { detail: string; class: string }[] = [
   },
   { detail: 'it is closed: reopen it with `factory issue reopen issue_7 --reason "..."`', class: 'closed' },
   {
+    detail: 'a lead has worked on it (attempt 2): healed is for an Issue no lead has started',
+    class: 'healed_not_for_lead',
+  },
+  {
     detail: 'it is closed already: file the work as a signal with `factory signal file --from agent:app`',
     class: 'closed',
   },

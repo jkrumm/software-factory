@@ -500,7 +500,10 @@ const stewardDrop = byLead((ctx: Ctx<'closed'>): Cell => {
   return { to: 'closed', outcome: 'dropped', effects: closing(ctx.issue) }
 })
 
-/** Before a lead starts, only the factory closes it, and only as healed. */
+/**
+ * Before a lead starts, only the factory closes it, and only as healed. An Issue queued again after an attempt (a landing
+ * handed over, a lead moved up or lost, a reopening) may leave a finished branch behind, so its recovery heals nothing.
+ */
 const heal = (ctx: Ctx<'closed'>): Cell => {
   // The plan steward drops an Issue no lead has started when it is a duplicate of another open one (`join`).
   if (ctx.event.actor === 'plan-steward') {
@@ -517,6 +520,11 @@ const heal = (ctx: Ctx<'closed'>): Cell => {
   }
   if (ctx.event.actor !== 'factory') {
     return refuse(`healed is the factory's to report: ${show(ctx.issue)} says where it stands`)
+  }
+  if (ctx.issue.attempt > 0) {
+    return refuse(
+      `a lead has worked on it (attempt ${ctx.issue.attempt}): healed is for an Issue no lead has started; the next lead closes it, and ${show(ctx.issue)} says where it stands`,
+    )
   }
   return { to: 'closed', outcome: 'healed', effects: closing(ctx.issue) }
 }

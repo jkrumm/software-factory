@@ -445,6 +445,23 @@ describe('the paths', () => {
       'refused: a lead works it: healed is for an Issue no lead has started; the lead closes with `factory issue close issue_7 --attempt 1 --outcome done --reason "..."`',
     )
   })
+
+  test('a queued Issue heals only if no lead has worked on it', () => {
+    const healed = ev('closed', { attempt: null, outcome: 'healed', reason: 'cleared' }, 'factory')
+    const seat = { tier: 'haiku' as const, effort: 'high' as const, role: 'light', rule: 'kind:docs' }
+    const started = [...settledAndWorking, ev('lead_started', { attempt: 1, terminal: 't1', seat }, 'factory')]
+    for (const back of [
+      ev('handed_over', { attempt: 1, why: 'x' }, 'factory'),
+      ev('moved_up', { attempt: 1, why: 'x' }, 'factory'),
+      ev('lead_gone', { attempt: 1, detail: 'x' }, 'factory'),
+    ]) {
+      const { issue } = drive([...started, back])
+      expect(issue).toMatchObject({ state: 'queued', attempt: 1 })
+      expect(detail(apply(issue, healed, { now: NOW }))).toStartWith('refused: a lead has worked on it (attempt 1)')
+    }
+    const reopened = drive([healed, ev('reopened', { reason: 'back' }, 'factory')])
+    expect(drive([healed], reopened.issue).issue).toMatchObject({ state: 'closed', outcome: 'healed' })
+  })
 })
 
 test('parseIssueEvent checks the kind and the payload', () => {

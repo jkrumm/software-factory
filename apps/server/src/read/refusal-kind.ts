@@ -130,7 +130,7 @@ const RULES: readonly Rule[] = [
   {
     id: 'healed_not_for_lead',
     words: 'a lead reported healed, or the factory closed a worked Issue',
-    match: /^(a lead works it: healed is for|healed is the factory)/,
+    match: /^(a lead works it: healed is for|a lead has worked on it \(attempt|healed is the factory)/,
   },
   {
     id: 'wrong_reporter',

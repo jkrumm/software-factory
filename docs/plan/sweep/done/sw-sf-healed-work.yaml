@@ -3,6 +3,8 @@ kind: bug
 prio: 20
 after:
   - sw-sf-agent-text
+issue: 11273
+outcome: done
 facts:
   why: |-
     When all alerts of a queued Issue recover, the Issue closes as healed. "Queued" is taken to mean that no lead has started. That is false after a landing was handed over, a lead was moved up or lost, or the owner reopened it. The finished branch then lies unmerged, the Issue counts as shipped and rows that need it start.
