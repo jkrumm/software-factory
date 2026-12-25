@@ -169,18 +169,24 @@ export function postgresLeadStore(tx: SQL): LeadStore {
             (SELECT string_agg(s.title || chr(10) || s.text, chr(10) ORDER BY s.received_at, s.id)
               FROM factory.intake_signals s WHERE s.issue_id = ${issue}),
             (SELECT n.payload->>'text' FROM factory.issue_events n
-              WHERE n.issue_id = ${issue} AND n.kind IN ('noted', 'amended') AND n.result = 'applied' ORDER BY n.kind = 'amended' DESC, CASE WHEN n.kind = 'amended' THEN -n.version ELSE n.version END LIMIT 1)) AS text`
+              WHERE n.issue_id = ${issue} AND n.kind = 'noted' AND n.result = 'applied'
+                AND NOT EXISTS (SELECT 1 FROM factory.issue_events a WHERE a.issue_id = ${issue} AND a.kind = 'amended' AND a.result = 'applied')
+              ORDER BY n.version LIMIT 1)) AS text,
+          (SELECT a.payload->>'text' FROM factory.issue_events a
+            WHERE a.issue_id = ${issue} AND a.kind = 'amended' AND a.result = 'applied' ORDER BY a.version DESC LIMIT 1) AS amended`
       const row = z
         .object({
           hygiene_key: z.string().nullable(),
           unrouted: z.boolean(),
           text: z.string().nullable(),
+          amended: z.string().nullable(),
         })
         .parse(raw)
       return {
         hygieneKey: row.hygiene_key,
         unroutedMonitor: row.unrouted,
         text: row.text ?? '',
+        amended: row.amended ?? '',
       }
     },
 

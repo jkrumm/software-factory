@@ -64,6 +64,8 @@ export interface LightFacts {
   movedUp: number
   /** the Issue's title, then the text it was filed with (`key: value` lines): the words that keep a `small` off the light seat, and the facts the checklist reads */
   text: string
+  /** the facts as the latest amend left them, empty while nobody amended: its keys replace those of `text`, never its words */
+  amended: string
   /** the tripwire is met (`judgeLightGate` in the contract package): triage's `small` and a filing that passes the checklist may start light; false while it is not met or not measured */
   tripwire: boolean
 }
@@ -76,18 +78,16 @@ export function lightRule(facts: LightFacts): string | null {
   if (facts.hygieneKey !== null) return `hygiene:${hygieneFinder(facts.hygieneKey)}`
   if (facts.kind === 'docs') return 'kind:docs'
   if (facts.unroutedMonitor) return 'alert:route'
-  if (facts.tripwire && facts.size === 'small' && !facts.gate && !outOfScope(facts.text)) {
+  const risky = outOfScope(`${facts.text}\n${facts.amended}`)
+  if (facts.tripwire && facts.size === 'small' && !facts.gate && !risky) {
     return 'triage:small'
   }
   // Any size but large, any channel: a filing whose facts pass the light checklist reads as one edit, behind the same tripwire.
-  if (
-    facts.tripwire &&
-    !facts.gate &&
-    facts.kind !== 'incident' &&
-    facts.size !== 'large' &&
-    lightChecklist(textFacts(facts.text)).length === 0
-  ) {
-    return 'checklist'
+  if (facts.tripwire && !facts.gate && facts.kind !== 'incident' && facts.size !== 'large') {
+    const filed = textFacts(facts.text)
+    // `scope` also reads the filed facts as they were: an amend that replaces a key does not drop its word.
+    const missed = lightChecklist({ ...filed, ...textFacts(facts.amended) })
+    if (missed.length === 0 && !lightChecklist(filed).includes('scope')) return 'checklist'
   }
   return null
 }

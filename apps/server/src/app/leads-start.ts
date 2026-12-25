@@ -194,7 +194,6 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       ...found,
       text: [
         found.text,
-        amended?.text ?? '',
         ...notesBefore(loaded.history, attempt, amended?.replaced).shown.map((note) => note.text),
       ].join('\n'),
     }
@@ -404,7 +403,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
 }
 
 /** An Issue no loop or monitor filed, or one whose origin is not at hand: the light rule reads its kind and size alone. */
-export const NO_ORIGIN: SeatOrigin = { hygieneKey: null, unroutedMonitor: false, text: '' }
+export const NO_ORIGIN: SeatOrigin = { hygieneKey: null, unroutedMonitor: false, text: '', amended: '' }
 
 /** A lead seat: its tier and effort, the role row it came from, and the light rule that chose it. */
 export interface LeadSeat {
@@ -567,6 +566,7 @@ export async function seatOf(
     unroutedMonitor: origin.unroutedMonitor,
     movedUp: issue.movedUp,
     text: `${issue.title}\n${origin.text}`,
+    amended: origin.amended,
     tripwire: await (deps.lightGate?.().catch(() => false) ?? false),
   })
   if (rule) {

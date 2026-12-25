@@ -2684,6 +2684,7 @@ describe('the token decides the trust, the claimed from only lowers it', () => {
       gate: false,
       tripwire: true,
       text: origin.value.text,
+      amended: origin.value.amended,
     }
     expect(lightRule(facts)).toBe('checklist')
   })

@@ -27,11 +27,34 @@ const facts = (over: Partial<LightFacts> = {}): LightFacts => ({
   unroutedMonitor: false,
   movedUp: 0,
   text: 'tidy a log line',
+  amended: '',
   tripwire: false,
   ...over,
 })
 
 describe('lightRule', () => {
+  const open = [
+    'what: src/export/stream.ts',
+    'change: write it in pages.',
+    'acceptance: `bun test test/export.test.ts` passes.',
+    'decided: either 500 or 1000 rows.',
+    'not: the import path.',
+  ].join('\n')
+  const amendedRule = (amended: string, text = open) =>
+    lightRule(facts({ tripwire: true, size: 'medium', text, amended }))
+
+  test('an amended key replaces the signal’s, and the other keys of the signal stay in force', () => {
+    expect(amendedRule('')).toBeNull()
+    expect(amendedRule('decided: pages of 500.')).toBe('checklist')
+    expect(amendedRule('why: the export times out')).toBeNull()
+  })
+
+  test('an amend cannot drop a migration or security word of the signal', () => {
+    const risky = open.replace('write it in pages.', 'add a migration.')
+    expect(amendedRule('change: write it in pages.\ndecided: pages of 500.', risky)).toBeNull()
+    expect(lightRule(facts({ tripwire: true, size: 'small', amended: 'decided: keep the password column' }))).toBeNull()
+  })
+
   test('every hygiene finding starts light, by probe, judgment kind or declared probe name, whatever its size', () => {
     expect(lightRule(facts({ hygieneKey: 'links:docs/guide.md' }))).toBe('hygiene:links')
     expect(lightRule(facts({ hygieneKey: 'judgment:stale:docs/x.md' }))).toBe('hygiene:stale')

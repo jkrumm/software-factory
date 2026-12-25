@@ -571,8 +571,10 @@ export interface BriefReport {
 export interface SeatOrigin {
   hygieneKey: string | null
   unroutedMonitor: boolean
-  /** the titles and texts of the signals the Issue was filed from and its first note (what `issue new` and a plan row file their facts as), joined; empty when it had none */
+  /** the titles and texts of the signals the Issue was filed from and, while nobody amended it, its first note (what `issue new` and a plan row file their facts as), joined; empty when it had none */
   text: string
+  /** the latest amend's facts, which replace that first note and overlay the signals' key by key; empty while nobody amended */
+  amended: string
 }
 
 /** A finalized attempt of a closed Issue (within 90 days) with a worktree path: the sweep looks at it again when the directory is still there. */

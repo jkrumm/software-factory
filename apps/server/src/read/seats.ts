@@ -61,6 +61,7 @@ interface PlanRow {
   hygiene_key: string | null
   unrouted: boolean
   text: string | null
+  amended: string | null
 }
 
 async function planFacts(sql: SQL, ids: readonly string[]): Promise<Map<string, PlanRow>> {
@@ -74,7 +75,10 @@ async function planFacts(sql: SQL, ids: readonly string[]): Promise<Map<string, 
       EXISTS (SELECT 1 FROM factory.intake_door_unrouted WHERE filed_issue = i.id) AS unrouted,
       concat_ws(chr(10),
         (SELECT string_agg(s.title || chr(10) || s.text, chr(10) ORDER BY s.received_at, s.id) FROM factory.intake_signals s WHERE s.issue_id = i.id),
-        (SELECT n.payload->>'text' FROM factory.issue_events n WHERE n.issue_id = i.id AND n.kind IN ('noted', 'amended') AND n.result = 'applied' ORDER BY n.kind = 'amended' DESC, CASE WHEN n.kind = 'amended' THEN -n.version ELSE n.version END LIMIT 1)) AS text
+        (SELECT n.payload->>'text' FROM factory.issue_events n WHERE n.issue_id = i.id AND n.kind = 'noted' AND n.result = 'applied'
+          AND NOT EXISTS (SELECT 1 FROM factory.issue_events a WHERE a.issue_id = i.id AND a.kind = 'amended' AND a.result = 'applied')
+          ORDER BY n.version LIMIT 1)) AS text,
+      (SELECT a.payload->>'text' FROM factory.issue_events a WHERE a.issue_id = i.id AND a.kind = 'amended' AND a.result = 'applied' ORDER BY a.version DESC LIMIT 1) AS amended
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
     WHERE i.id IN ${sql(ids)}`
@@ -157,6 +161,7 @@ export async function readLeadSeats(
             unroutedMonitor: row.unrouted,
             movedUp: row.moved_up,
             text: `${typeof fields.title === 'string' ? fields.title : ''}\n${row.text ?? ''}`,
+            amended: row.amended ?? '',
             tripwire: gate,
           })
         : null
