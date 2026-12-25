@@ -4,6 +4,8 @@ prio: 20
 seat: { role: lead, moveUp: true }
 after:
   - tr-lead-lean
+issue: 11436
+outcome: done
 facts:
   why: |-
     Before each start a shell script marks the new worktree as trusted in every account's .claude.json. It was killed at its time limit in 94 starts in 30 days, the largest failure of a lead's start after git fetch. The files grow with every lead: on 25 December they were 3.1, 2.4 and 2.2 MB with about 12,500 project entries each, and all but about 170 of those name a folder that no longer exists. Every Claude session reads and rewrites these files too.
