@@ -140,6 +140,15 @@ describe('parsers', () => {
     ])
   })
 
+  test('actions: a commit pin is read at the version its comment states', () => {
+    const sha = 'a'.repeat(40)
+    const text = `  - uses: a/b@${sha} # v1.2.3\n  - uses: c/d/sub@${sha} # 2.0 pinned\n  - uses: e/f@${sha} # 3 retries\n`
+    expect(actionUses(text)).toEqual([
+      { name: 'a/b', current: '1.2.3' },
+      { name: 'c/d', current: '2.0' },
+    ])
+  })
+
   test('gap judges down to the precision of current', () => {
     expect(gap('4', '5.1.0')).toBe('major')
     expect(gap('4', '4.9.9')).toBeUndefined()
@@ -233,6 +242,23 @@ describe('depsProbe', () => {
     const out = await depsProbe(defaultTools(), dir, lookup({ 'cargo:serde': '2.0.0' }, ['rand']))
     expect(out.outcome).toBe('found')
     expect(out.unjudged).toEqual(['deps'])
+  })
+
+  test('a commit pin with an old comment is a row from that version, a bare one is counted and judged', async () => {
+    const uses = (lines: string): Record<string, string> => ({
+      '.github/workflows/ci.yml': `jobs:\n  a:\n    steps:\n${lines}`,
+    })
+    const pin = (name: string, comment = ''): string => `      - uses: ${name}@${'a'.repeat(40)}${comment}\n`
+    const table = lookup({ 'actions:a/b': '2.1.0', 'actions:c/d': '1.0.0' })
+    const behind = await depsProbe(defaultTools(), repo(uses(pin('a/b', ' # v1.0.0'))), table)
+    expect(behind.findings[0]?.rows).toMatchObject([{ name: 'a/b', current: '1.0.0', latest: '2.1.0' }])
+    const current = await depsProbe(defaultTools(), repo(uses(pin('a/b') + pin('c/d', ' # v1.0.0'))), table)
+    expect(current.outcome).toBe('clean')
+    expect(current.unjudged).toBeUndefined()
+    expect(current.detail).toContain('1 commit pin without a version comment')
+    const bare = await depsProbe(defaultTools(), repo(uses(pin('a/b'))), table)
+    expect(bare.outcome).toBe('clean')
+    expect(bare.unjudged).toBeUndefined()
   })
 
   test('green', async () => {

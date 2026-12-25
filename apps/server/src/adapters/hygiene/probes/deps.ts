@@ -356,16 +356,31 @@ export function dockerImages(text: string, file = 'Dockerfile'): Dependency[] {
   })
 }
 
-/** The `uses: owner/repo@vN` references of a workflow whose ref is a version tag; branches, shas, local and docker actions are not judged. */
-export function actionUses(text: string): Dependency[] {
-  const out: Dependency[] = []
-  for (const match of text.matchAll(
-    /^\s*(?:-\s+)?uses:\s*["']?([\w.-]+\/[\w.-]+)(?:\/[^@\s"']*)?@v?(\d+(?:\.\d+)*)["']?\s*(?:#.*)?$/gm,
-  )) {
-    if (match[1] && match[2]) out.push({ name: match[1], current: match[2] })
+/** One `uses: owner/repo@ref` line: the ref and its trailing comment. */
+const USES = /^\s*(?:-\s+)?uses:\s*["']?([\w.-]+\/[\w.-]+)(?:\/[^@\s"']*)?@([^\s"'#]+)["']?[ \t]*(?:#[ \t]*(.*))?$/gm
+const VERSION_REF = /^v?(\d+(?:\.\d+)*)$/
+const COMMIT_REF = /^[0-9a-f]{40}$/
+/** the comment that states a commit pin's version (`# v4`, `# v1.2.3`, `# 1.2.3`); a bare number is prose */
+const VERSION_COMMENT = /^(?:v(\d+(?:\.\d+)*)|(\d+(?:\.\d+)+))(?:\s|$)/
+
+/**
+ * The `uses:` references of a workflow with a version to judge: a version tag, or a commit with the version in its comment.
+ * `bare` counts the commit pins without one, which nothing can look up. Branches, local and docker actions are not judged.
+ */
+function usesPins(text: string): { dependencies: Dependency[]; bare: number } {
+  const dependencies: Dependency[] = []
+  let bare = 0
+  for (const [, name = '', ref = '', comment = ''] of text.matchAll(USES)) {
+    const commit = COMMIT_REF.test(ref)
+    const stated = commit ? VERSION_COMMENT.exec(comment) : VERSION_REF.exec(ref)
+    const current = stated?.[1] ?? stated?.[2]
+    if (current) dependencies.push({ name, current })
+    else if (commit) bare++
   }
-  return out
+  return { dependencies, bare }
 }
+
+export const actionUses = (text: string): Dependency[] => usesPins(text).dependencies
 
 const numbers = (version: string): number[] =>
   version
@@ -762,6 +777,8 @@ async function judgeEcosystem(
   dependencies: Dependency[],
   lookup: Lookup,
   released: Released,
+  /** what the files hold that no look-up can judge, for the detail */
+  unread = '',
 ): Promise<EcosystemRun> {
   // one dependency named in a dev group and a runtime table is a runtime dependency
   const merged = new Map<string, Dependency>()
@@ -774,7 +791,7 @@ async function judgeEcosystem(
   // no look-up can ever judge these: counted apart, or the key would stay unjudged for good
   const unique = entry.ecosystem === 'docker' ? all.filter(judgedByHub) : all
   const skippedCount = all.length - unique.length
-  const unjudgeable = skippedCount ? `, ${skippedCount} not judged (not on Docker Hub or no version tag)` : ''
+  const unjudgeable = `${skippedCount ? `, ${skippedCount} not judged (not on Docker Hub or no version tag)` : ''}${unread}`
   const batch = unique.slice(0, MAX_LOOKUPS)
   const answers = await pool(batch, (dep) =>
     lookup({ ecosystem: entry.ecosystem, name: dep.name, current: dep.current }).then(
@@ -933,13 +950,21 @@ export async function depsProbe(
   const tracked = await trackedFiles(tools, path)
   const lists = declared(path, tracked)
   const pins = runtimePins(path, tracked)
+  // counted apart, never unjudged: no later run could judge them either, so the key would not heal
+  const bare = tracked
+    .filter((file) => WORKFLOW.test(file))
+    .reduce((sum, file) => sum + usesPins(readTracked(path, file)).bare, 0)
+  const unread = bare ? `, ${bare} commit pin${bare === 1 ? '' : 's'} without a version comment not looked up` : ''
   const runs = [
     await bunRun(tools, path, released),
     ...(pins.length ? [await judgeRuntime(pins, lookup, released)] : []),
     ...(await Promise.all(
-      ECOSYSTEMS.map(async (entry) =>
-        lists[entry.ecosystem].length ? judgeEcosystem(entry, lists[entry.ecosystem], lookup, released) : undefined,
-      ),
+      ECOSYSTEMS.map(async (entry) => {
+        const note = entry.ecosystem === 'actions' ? unread : ''
+        return lists[entry.ecosystem].length || note
+          ? judgeEcosystem(entry, lists[entry.ecosystem], lookup, released, note)
+          : undefined
+      }),
     )),
   ].filter((run): run is EcosystemRun => run !== undefined)
   if (!runs.length) return skipped('no package file')

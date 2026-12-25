@@ -14,6 +14,8 @@ const LOOKUP_TIMEOUT_MS = 30_000
 const HOSTED = /^(?:ubuntu|macos|windows)-/i
 /** a version tag (`v4`, `v4.2.1`) or a full commit sha */
 const PINNED = /^(?:v?\d+(?:\.\d+){0,2}(?:[-+][\w.]+)?|[0-9a-f]{40})$/
+const COMMIT = /^[0-9a-f]{40}$/
+const GITHUB_OWNED = /^(?:actions|github)\//i
 /** basalt-server's reusable check workflow: a caller job runs its `command` input, `make check` when unset. */
 const REUSABLE_CHECK_REPO = 'jkrumm/basalt-server'
 const REUSABLE_CHECK_PATH = '/.github/workflows/check.yml@'
@@ -81,8 +83,9 @@ interface Step {
 
 function jobsOf(
   workflow: unknown,
-): { name: string; runsOn: unknown; uses?: string; reusableCommand?: string; steps: Step[] }[] {
-  return Object.entries(asRecord(asRecord(workflow)?.jobs) ?? {}).map(([name, value]) => {
+): { name: string; runsOn: unknown; uses?: string; reusableCommand?: string; privilege?: string; steps: Step[] }[] {
+  const root = asRecord(workflow) ?? {}
+  return Object.entries(asRecord(root.jobs) ?? {}).map(([name, value]) => {
     const job = asRecord(value)
     const steps = (Array.isArray(job?.steps) ? job.steps : []).map((raw): Step => {
       const step = asRecord(raw)
@@ -97,19 +100,56 @@ function jobsOf(
       name,
       runsOn: job?.['runs-on'],
       uses,
+      privilege: privilegeOf(job ?? {}, root),
       reusableCommand: reusableCheckCommand(uses, asRecord(job?.with)),
       steps,
     }
   })
 }
 
-/** The breach of the pin rule by one `uses:` value: a third-party action that is not at a version tag or a sha. */
-export function pinBreach(uses: string): string | undefined {
+/**
+ * The breach of the pin rule by one `uses:` value: a third-party action that is not at a version tag or a sha, or, in a
+ * privileged job (`privilegeOf`), not at a sha. GitHub's own actions (`actions/`, `github/`) may keep a tag there.
+ */
+export function pinBreach(uses: string, privilege?: string): string | undefined {
   if (uses.startsWith('./') || uses.startsWith('docker://')) return undefined
   const at = uses.lastIndexOf('@')
+  const ref = at < 0 ? '' : uses.slice(at + 1)
+  if (privilege && !GITHUB_OWNED.test(uses) && !COMMIT.test(ref)) {
+    return `uses ${uses}: pin the commit (\`@<commit> # v1.2.3\`), the job ${privilege}`
+  }
   if (at < 0) return `uses ${uses}: no ref, pin a version tag or a sha`
-  const ref = uses.slice(at + 1)
   return PINNED.test(ref) ? undefined : `uses ${uses}: pin a version tag or a sha, not a branch`
+}
+
+const EXPRESSION = /\$\{\{([\s\S]*?)\}\}/g
+const WRITE_SCOPES = ['id-token', 'contents', 'packages']
+
+/** Whether an expression anywhere in `value` reads a secret other than `GITHUB_TOKEN`, the whole `secrets` context included. */
+function readsSecret(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return [...value.matchAll(EXPRESSION)].some(([, expression = '']) =>
+      /(?<![.\w-])secrets(?![\w-])/i.test(
+        expression
+          .replace(/\bsecrets\s*(?:\.\s*GITHUB_TOKEN(?![\w-])|\[\s*'GITHUB_TOKEN'\s*\])/gi, '')
+          .replace(/\bsecrets\s*\[\s*'[^']*'\s*\]/gi, 'secrets')
+          .replace(/'[^']*'/g, ''),
+      ),
+    )
+  }
+  return (Array.isArray(value) ? value : Object.values(asRecord(value) ?? {})).some(readsSecret)
+}
+
+/**
+ * Why a job is privileged, undefined when it is not: it reads a secret, or its token may write `id-token`, `contents` or
+ * `packages`. The job's `permissions` replace the workflow's; the workflow's `env` reaches every job.
+ */
+function privilegeOf(job: Record<string, unknown>, workflow: Record<string, unknown>): string | undefined {
+  if (job.secrets === 'inherit' || readsSecret(job) || readsSecret(workflow.env)) return 'reads a secret'
+  const permissions = job.permissions ?? workflow.permissions
+  if (permissions === 'write-all') return 'holds write-all'
+  const scope = WRITE_SCOPES.find((name) => asRecord(permissions)?.[name] === 'write')
+  return scope ? `holds ${scope}: write` : undefined
 }
 
 /** The script a caller job of the reusable check workflow runs (its `command` input), else undefined. */
@@ -223,7 +263,7 @@ export async function ciProbe(tools: Tools, path: string, privacy: PrivacyLookup
       const runner = isPrivate === undefined ? undefined : runnerBreach(job.runsOn, isPrivate)
       if (runner) breaches.push(`job ${job.name}: ${runner}`)
       for (const uses of [job.uses, ...job.steps.map((step) => step.uses)]) {
-        const pin = uses ? pinBreach(uses) : undefined
+        const pin = uses ? pinBreach(uses, job.privilege) : undefined
         if (pin) breaches.push(`job ${job.name}: ${pin}`)
       }
       runs.push(...job.steps.flatMap((step) => step.run ?? []))
