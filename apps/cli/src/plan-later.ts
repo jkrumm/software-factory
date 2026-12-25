@@ -37,7 +37,7 @@ export function setLater(text: string, block: PlanLater | null): string | null {
 }
 
 /** The rows of the `plan.yaml` beside the folder, whose keys and edges the folder's rows may name. */
-async function legacyRows(file: string, io: Io) {
+export async function legacyRows(file: string, io: Io) {
   if (!existsSync(file)) return []
   const yaml = parseYamlText(await io.readFile(file))
   const parsed = yaml.ok ? parsePlan(yaml.value, null) : yaml

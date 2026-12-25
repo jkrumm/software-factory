@@ -173,6 +173,8 @@ commented prompts. `--later` writes the `later` block; `--window`, `--when` and 
 A key already used in the folder, `done/` or `docs/plan.yaml` gets the next free `-2` suffix, and the answer says so. Each row carries `template: <name>@<sha7>`, the first seven hex characters of the
 sha256 of the template's text, so a later change to a template reaches only later rows.
 
+`factory plan put <project>/<plan> <key> --row @file|- [--dry-run] [--format json|plain]` adds or changes one row of a plan and lands it: it writes `docs/plan/<plan>/<key>.yaml` in a temporary worktree of the default branch, runs the folder check, commits, then runs `factory land` and `factory project sync`, leaving your checkout's files untouched. The answer gives added or changed, the commit, and the row's state and reason. Text already on the branch answers `unchanged` without committing. `--dry-run` only checks; check problems print and exit 2. It refuses a key in `done/`, a plan without `plan.md`, a row whose Issue a lead has started (use `factory issue note`), and a repo whose project file leaves merging to a person. Delete rows by hand.
+
 A template is `templates/<name>.yaml` in the factory repo, bundled into the CLI: `vars` (`name`, `required` or
 `requiredWhen: {<var>: <value>}`, `description`) and `steps`, row skeletons. A step's `key` is relative (the row is `<plan>-<key>`), `{{var}}` is substituted in
 every string, `each: <var>` repeats the step once per value of a repeated `--var`, and an edge naming a step's `key` means

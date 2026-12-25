@@ -18,6 +18,15 @@ export const isPlanOnlyPath = (path: string): boolean =>
 /** A change whose every path is plan-only. No path is no change, and no change is not plan-only. */
 export const isPlanOnly = (paths: readonly string[]): boolean => paths.length > 0 && paths.every(isPlanOnlyPath)
 
+const PLAN_FOLDER_FILE = /^docs\/plan\/(.+\.yaml|[^/]+\/plan\.md)$/
+
+/**
+ * A range of the plan folder's files alone (its `.yaml` rows and each plan's plan.md): the only range a repo that ships by push
+ * lands without its own check. Any other path there, other Markdown included, keeps the check.
+ */
+export const isPlanFolderOnly = (paths: readonly string[]): boolean =>
+  paths.length > 0 && paths.every((path) => PLAN_FOLDER_FILE.test(path))
+
 /** The plan files among a plan-only change's paths: `factory plan check` reads each. */
 export const planFilesOf = (paths: readonly string[]): string[] => paths.filter((path) => PLAN_FILE.test(path))
 

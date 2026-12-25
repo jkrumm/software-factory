@@ -147,6 +147,48 @@ describe('factory land of a plan-only range', () => {
     expect(await masterOf()).not.toBe(before)
   })
 
+  const PUSH = 'name: app\nship:\n  - { via: push }\n'
+  const NEW_PLAN = {
+    'docs/plan/demo/plan.md': '---\nname: Demo\n---\n',
+    'docs/plan/demo/demo-one.yaml': 'title: One\n',
+  }
+
+  test('a push repo lands a new plan on a moved base with the plan check and no check of the repo', async () => {
+    await onMaster(PUSH)
+    // the repo's check fails on this base: a land that started it would refuse
+    await masterMoves('.fail-check', '')
+    await branchWith(NEW_PLAN)
+    await masterMoves('moved.txt', 'moved\n')
+    const result = await land().done
+    expect(result.err).toContain('plan folder files only: the plan check, no check of the repo')
+    expect(result.code).toBe(0)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+    expect(await calls()).toContain('factory plan check docs/plan/demo/demo-one.yaml')
+  })
+
+  test('a push repo checks a range of one plan.md alone, and a refused one stops the land', async () => {
+    await onMaster(PUSH)
+    await writeFile(join(state, 'plan-check-fails'), '')
+    await branchWith({ 'docs/plan/demo/plan.md': '---\nbroken\n---\n' })
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.err).toContain('factory plan check docs/plan/demo/plan.md failed')
+    expect(await masterOf()).toBe(before)
+  })
+
+  test('a push repo keeps its check for other Markdown in the range', async () => {
+    await onMaster(PUSH)
+    await masterMoves('.fail-check', '')
+    await branchWith({ ...NEW_PLAN, 'docs/a.md': 'a\n' })
+    await masterMoves('moved.txt', 'moved\n')
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.err).not.toContain('plan-only')
+    expect(result.err).toContain('make check')
+    expect(result.code).toBe(1)
+    expect(await masterOf()).toBe(before)
+  })
+
   test('a merge: person repo takes the pull-request route', async () => {
     await onMaster('name: app\nmerge: person\nship:\n  - { via: pr }\n')
     await branchWith({ 'docs/plan.yaml': PLAN })
