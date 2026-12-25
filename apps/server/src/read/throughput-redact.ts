@@ -110,8 +110,7 @@ function sumWaits(rows: readonly Wait[]): Wait {
 }
 
 /**
- * Runs, minutes, results and flakes of the work repos summed under one name. A flake rate is a ratio over pairs that a sum
- * cannot recover, so it stays only for a single row (as a percentile does).
+ * Runs, minutes, results and flakes of the work repos summed under one name. The flake rate is null on every row.
  */
 function redactProjectRuns(rows: readonly ProjectRuns[], open: readonly OpenProject[]): ProjectRuns[] {
   const groups = new Map<string, ProjectRuns[]>()
@@ -127,7 +126,7 @@ function redactProjectRuns(rows: readonly ProjectRuns[], open: readonly OpenProj
     failedRunMinutes: tenth(sumOf(group, (row) => row.failedRunMinutes)),
     testResults: sumOf(group, (row) => row.testResults),
     flakyTests: sumOf(group, (row) => row.flakyTests),
-    flakeRate: group.length === 1 ? (group[0]?.flakeRate ?? null) : null,
+    flakeRate: null,
   }))
 }
 

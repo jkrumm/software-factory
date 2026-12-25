@@ -2244,15 +2244,11 @@ export const ThroughputModel = z
           runMinutes: z.number(),
           /** the same over the failed runs: the slot-minutes that bought nothing */
           failedRunMinutes: z.number(),
-          /** `test_results` rows of the window */
+          /** test results the runs of the window stored */
           testResults: z.number().int(),
           /** distinct tests with a flake in the window */
           flakyTests: z.number().int(),
-          /**
-           * flaky (test, commit) pairs over the pairs seen in two or more clean runs; in a project with a retried result in
-           * the window, where one run shows a flake, over every pair of its clean runs. Null when there is none, and in a window
-           * of more than 24 hours: the pairs are every clean result of the window, too many rows to group per read
-           */
+          /** always null: its denominator, every clean result of the window, is too many rows to group per read */
           flakeRate: nullableNumber,
         }),
       ),

@@ -170,7 +170,7 @@ SLOT = $(call slot,test)
 SLOT_UNIT = $(call slot,unit)
 
 # `factory slot run` sets FACTORY_JUNIT_DIR for the command it runs and posts the *.xml files left there beside the step's cost
-# (test results per run: flake rate, failed-run minutes). Unset (CI, a run without a slot): no JUnit file.
+# (test results per run: flaky tests, failed-run minutes). Unset (CI, a run without a slot): no JUnit file.
 JUNIT = $(if $(FACTORY_JUNIT_DIR),--reporter=junit --reporter-outfile=$(FACTORY_JUNIT_DIR)/$(1).xml)
 
 test: test-unit test-scenarios

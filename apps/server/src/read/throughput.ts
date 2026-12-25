@@ -138,12 +138,6 @@ function remoteOf(input: {
 const TOP_KEYS = 20
 const TOP_PROCESSES = 15
 const TOP_FLAKY = 20
-/**
- * The longest window a flake rate is read over. Its denominator is every (test, commit) pair of the window, a group over
- * all of its `test_results` rows: about a million a day, so a week of them ran past the statement timeout and the whole
- * read answered 500. The flaky pairs and tests come from the few failed or retried rows and cover any window.
- */
-const PAIR_RATE_MAX_HOURS = 24
 const TOP_FINDINGS = 50
 const CLASSES = ['lead', 'step', 'tenant', 'factory', 'system', 'owner', 'other', 'unseen'] as const
 
@@ -205,8 +199,6 @@ const RunRow = z.object({
   failed_ms: num,
   results: num,
   flaky_tests: num,
-  pairs: num,
-  flaky_pairs: num,
 })
 const HostRow = z.object({
   host: z.string(),
@@ -412,8 +404,9 @@ export async function readThroughput(
       GROUP BY name, class, repo, tenant
       ORDER BY max(footprint_mib) DESC, name, class, repo NULLS FIRST, tenant NULLS FIRST LIMIT ${TOP_PROCESSES}`
 
-    // Runs are `step_costs` rows by their end (`at`). A test (file, suite, name) per run is one result: failed when any of
-    // its results failed, else retried when one is `flaky` (passed after a failed attempt). A (test, commit) pair is flaky
+    // Runs are `step_costs` rows by their end (`at`), each with the number of its results: counting `test_results` itself
+    // reads millions of rows and outlasts the statement timeout. A test (file, suite, name) per run is one result: failed
+    // when any of its results failed, else retried when one is `flaky` (passed after a failed attempt). A (test, commit) pair is flaky
     // when a clean-tree run of that commit retried it, or its runs have both a pass and a fail; a retried run is no pass.
     // So only a pair with a failed or retried row (`hit`, the partial index `test_results_hit`) can be flaky, and only its
     // rows are read back, by `test_results_case` under each path the project ran from (`raw`).
@@ -421,11 +414,9 @@ export async function readThroughput(
       WITH runs AS (
         SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, count(*) AS runs, count(*) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0) AS failed_runs,
           sum(duration_ms) AS run_ms,
-          coalesce(sum(duration_ms) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0), 0) AS failed_ms
+          coalesce(sum(duration_ms) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0), 0) AS failed_ms,
+          sum(test_results) AS results
         FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1),
-      results AS (
-        SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, count(*) AS results FROM factory.test_results
-        WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1),
       hit AS MATERIALIZED (
         SELECT DISTINCT ${tx.unsafe(REPO_OF_STEP)} AS project, test_case_file AS file, test_suite_name AS suite,
           test_case_name AS name, vcs_ref_head_revision AS rev
@@ -438,40 +429,23 @@ export async function readThroughput(
       per_run AS (
         SELECT h.project AS repo, h.file, h.suite, h.name, h.rev, t.step_cost_id,
           bool_or(t.status = 'fail') AS failed,
-          bool_or(t.status = 'flaky') AS retried,
-          bool_or(t.status = 'flaky' OR t.attempts > 1) AS again
+          bool_or(t.status = 'flaky') AS retried
         FROM hit h JOIN raw USING (project)
         CROSS JOIN LATERAL (
-          SELECT x.step_cost_id, x.test_case_result_status AS status, x.attempts FROM factory.test_results x
+          SELECT x.step_cost_id, x.test_case_result_status AS status FROM factory.test_results x
           WHERE x.repo = raw.path AND x.test_suite_name = h.suite AND x.test_case_name = h.name
             AND x.vcs_ref_head_revision = h.rev AND x.test_case_file IS NOT DISTINCT FROM h.file AND x.dirty = false
             AND x.test_case_result_status IN ('pass', 'fail', 'flaky') AND x.at >= ${from} AND x.at < ${to}
           OFFSET 0) t
         GROUP BY h.project, h.file, h.suite, h.name, h.rev, t.step_cost_id),
       per_pair AS (
-        SELECT repo, file, suite, name, rev, bool_or(again) AS again,
-          bool_or(retried) OR (bool_or(failed) AND bool_or(NOT failed AND NOT retried)) AS flaky
-        FROM per_run GROUP BY repo, file, suite, name, rev),
+        SELECT repo, file, suite, name FROM per_run GROUP BY repo, file, suite, name, rev
+        HAVING bool_or(retried) OR (bool_or(failed) AND bool_or(NOT failed AND NOT retried))),
       flakes AS (
-        SELECT repo, bool_or(again) AS retries, count(*) FILTER (WHERE flaky) AS flaky_pairs,
-          count(DISTINCT (file, suite, name)) FILTER (WHERE flaky) AS flaky_tests
-        FROM per_pair GROUP BY repo),
-      -- the denominator, over every pair of the window, so a short window only (PAIR_RATE_MAX_HOURS): a repo whose runner
-      -- retried anything shows a flake from one run, so each of its pairs counts, flaky or not, else those of two or more runs
-      seen AS (
-        SELECT repo, count(*) AS every, count(*) FILTER (WHERE twice) AS repeated
-        FROM (
-          SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, min(step_cost_id) <> max(step_cost_id) AS twice
-          FROM factory.test_results
-          WHERE ${hours <= PAIR_RATE_MAX_HOURS}::boolean AND repo IS NOT NULL AND vcs_ref_head_revision IS NOT NULL
-            AND dirty = false AND test_case_result_status IN ('pass', 'fail', 'flaky') AND at >= ${from} AND at < ${to}
-          GROUP BY 1, test_case_file, test_suite_name, test_case_name, vcs_ref_head_revision) pair
-        GROUP BY repo)
+        SELECT repo, count(DISTINCT (file, suite, name)) AS flaky_tests FROM per_pair GROUP BY repo)
       SELECT runs.repo, runs.runs, runs.failed_runs, runs.run_ms, runs.failed_ms,
-        coalesce(results.results, 0) AS results, coalesce(flakes.flaky_tests, 0) AS flaky_tests,
-        coalesce(CASE WHEN flakes.retries THEN seen.every ELSE seen.repeated END, 0) AS pairs,
-        coalesce(flakes.flaky_pairs, 0) AS flaky_pairs
-      FROM runs LEFT JOIN results USING (repo) LEFT JOIN flakes USING (repo) LEFT JOIN seen USING (repo)
+        runs.results, coalesce(flakes.flaky_tests, 0) AS flaky_tests
+      FROM runs LEFT JOIN flakes USING (repo)
       ORDER BY runs.repo`
     const hostRows: unknown[] = await tx`
       SELECT coalesce(host, 'mini') AS host, count(*) AS runs, count(*) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0) AS failed,
@@ -772,7 +746,7 @@ export async function readThroughput(
             failedRunMinutes: round(r.failed_ms / 60_000, 1),
             testResults: r.results,
             flakyTests: r.flaky_tests,
-            flakeRate: r.pairs === 0 ? null : round(r.flaky_pairs / r.pairs, 4),
+            flakeRate: null,
           }
         }),
         byHost: hostRows.map((raw) => {
