@@ -1,0 +1,27 @@
+title: "The Console listener calls the API as itself, never with the owner's token"
+kind: feature
+prio: 30
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    The Console is about to take the owner's words to an agent. Its listener puts the owner's full token on every read and on every write from a tailnet device, so the server cannot tell a message from his phone from a call that a program on the mini made with that token.
+  what: |-
+    apps/server/src/api/console.ts (apiForward, WRITES, isWrite), apps/server/src/api/policy.ts (CALLERS, Rule; ruleFor compares route strings), apps/server/src/api/auth.ts (knownTokens, ownerActorOf, collabActorOf), apps/server/src/settings.ts (Tokens), apps/server/src/main.ts (the consoleHandler block), apps/server/src/api/app.ts (PERSON_SIDE), apps/server/src/app/intake-kit.ts (RequestCaller, a closed list), apps/server/src/api/read-models.ts (four places with `who === 'owner'`), packages/contract/src/verb-docs.ts:14 (CALLER_CLASSES), apps/server/test/policy.test.ts and console.test.ts, docs/operations.md, docs/architecture.md "Perimeter".
+  change: |-
+    - A caller `console`. Its token is 32 random bytes made at each start in main.ts, in memory only: no setting, never logged.
+    - policy.ts names `console` on every GET row under `/v1` and on the 17 writes, nowhere else. WRITES goes: the listener builds its patterns from the write rows that name `console` (`:id` is `[^/]+`).
+    - apiForward sends that token where it sends the owner's: on a read, and on a write that fromTailnetPeer (api/tailnet-peer.ts) finds brought in from another device. So a write by `console` always came over the tailnet and not from the mini. A write of a local process keeps its own authorization, as today.
+    - An act through the Console stays recorded as the owner's; the four places that compare with 'owner' treat `console` alike. PERSON_SIDE gains it, or his own write leaves the polled screens on a kept answer.
+    - CALLER_CLASSES must equal CALLERS, and index-callable.test.ts wants a verb for each caller: `console` types no command, so it is left out of that index by name. Regenerate verb-callers.ts (`bun apps/cli/scripts/generate.ts`).
+  acceptance: |-
+    - `bun test apps/server/test/policy.test.ts apps/server/test/console.test.ts apps/cli/test/verb-docs.test.ts apps/cli/test/index-callable.test.ts` passes with new cases: the write rows that name `console` are exactly the 17, written out in the test; `POST /issues`, `PUT /queue` and `POST /v1/plans/rank` with its token are 403; each `GET /v1` row names it; a write with the mini's own address gets no token.
+    - A decision answered with only a content-type header, as the phone's notification button sends it (adapters/ntfy/ntfy.ts:78), still arrives.
+    - `rg ownerToken apps/server/src/api/console.ts` finds nothing. `make e2e E2E_FILES="needs-you marks artifact"` passes unchanged.
+  decided: |-
+    No login, passkey or confirm step: "B1 yes but without FaceID of course" (the owner, 2026-12-25).
+    A token made at start and not derived from the owner's: nothing outside the process holds it. This plan's.
+    What it cannot know stays written in docs/operations.md: who holds the device, and a program on the mini that forges the header.
+    Cleanup rows touch some of the same files in other lines (sw-sf-digests, sw-sf-agent-text, sw-sf-work-names, sw-host-glance-curl, sw-sf-docs-true-held): rebase, wait for none.
+    One change over about 13 files with tests, docs and generated ones: half a caller would leave the tests red.
+  not: |-
+    Any new write of the Console: tk-talk-page adds the message, tk-plan-card the pause. The marks path: tk-send-marks.

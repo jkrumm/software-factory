@@ -1,0 +1,29 @@
+title: "One command adds or changes a step of a plan and lands it"
+seat: { role: lead, moveUp: true }
+prio: 20
+facts:
+  why: |-
+    An agent that speaks for a product must turn his words into a step of a plan. No command writes one: it would have to edit files in a checkout, commit and push, and by hand that is a worktree, five commands and a clean-up, each a place to fail.
+  what: |-
+    - apps/cli/src/plan-new.ts writes a new plan into the checkout it runs in; apps/cli/src/plan-later.ts (writeLater) edits one block, runs the folder check on the result first and prints the commit, push and sync commands.
+    - apps/cli/src/plan-folder-check.ts: checkFolder. apps/cli/src/plan-repos.ts finds repos.
+    - apps/cli/src/land.ts, planOnly and planChecks: a range of plan files alone lands without a pull request, inside the merge window, but only in a repo that ships by pull request. In one that ships by push gatePush runs the repo's whole check when the base has moved, and a fresh worktree has no dependencies for it.
+  change: |-
+    New apps/cli/src/plan-put.ts: factory plan put <project>/<plan> <key> --row @file|- [--dry-run] [--format json|plain].
+    1. Fetch the project's main checkout and add a worktree of its own from the default branch, in a temporary directory, on a branch plan-put/<key>-<random>. The checkout's files are never touched.
+    2. Write docs/plan/<plan>/<key>.yaml, add or replace. Run the folder check on the result: a problem prints its lines, exit 2, nothing lands.
+    3. The same text as on the branch: answer unchanged, exit 0, no commit.
+    4. Commit "docs(plan): add|change <plan>/<key>", run factory land in that worktree, then factory project sync --fetch true.
+    5. Remove worktree and branch, also after a failure or a signal. Answer: added or changed, the commit, the row's state and reason from plan show.
+    In land.ts planOnly also holds where the repo ships by push, there only for a range whose every path is a YAML file under docs/plan or a docs/plan/<plan>/plan.md: the plan check, no check of the repo. Any other range there, other Markdown included, keeps its check.
+    A repo whose project file leaves the merge to a person is refused before anything is written: there it needs a pull request.
+    A key in done/, a plan without plan.md and a row whose Issue a lead has started are refused by name; the last one names issue note.
+  acceptance: |-
+    - `bun test apps/cli/test/plan-put.test.ts apps/cli/test/verb-docs.test.ts apps/cli/test/help.test.ts --bail --parallel=4` passes on a repo with a local bare remote: add, change, unchanged, a broken row, a remote that moved between fetch and push, two at once with both rows landed, no worktree left after SIGTERM, a moved base starts no check of the repo. The bare remote is a push repo. `bun test apps/cli/test/land-plan-only.test.ts --bail` passes with that case too, with a new plan and its plan.md in a push repo whose base moved (no check of the repo), and with another Markdown change there: its check still runs.
+    - Live: a row added to a later plan of this repo and changed once, both commits named in the ship note.
+  decided: |-
+    - It runs on this host with the caller's own git access and gives nobody a new right; nothing limits the size of a plan, as with a commit by hand. This plan's.
+    - sw-ci-sf-land and sw-sf-land-keeps change land.ts too (a public scan before each plan-only push): rebase; the scan then holds here as well.
+    - One row a call. Deleting stays an edit by hand, since it cancels an Issue.
+  not: |-
+    The conversation's agent, a whole plan in one commit and dropping a row: plan talk (tk-thread-plans), which adds --folder and --drop here. Writing plan.md: factory plan new. Reordering: issue prio and plan rank.

@@ -1,0 +1,29 @@
+title: "A plan that is over says what came out, what was missed and what is left for him"
+prio: 30
+after:
+  - tg-measured
+  - tg-outlets
+facts:
+  why: |-
+    A plan leaves the lists when its last row closes and nothing says what it reached. In a trial on five ended plans such a card answered "is it finished" five times of five. Two plans had ended with figures nobody read, and one counted as finished although the step that applied its result had been cancelled.
+  what: |-
+    - packages/contract/src/plan-roadmap.ts, PlanRoadmapDone: a finished plan is name, outcome, number shipped and date. apps/server/src/read/plan-roadmap.ts builds it (readFinished, then `recent` in readPlanRoadmap).
+    - standingOf there: a row that closed without shipping is counted nowhere.
+    - apps/console/src/components/pulse/plan-detail.tsx (DonePlan) shows it; planRoadmapPlain in apps/cli/src/plain-forms.ts prints no finished plan today.
+  change: |-
+    New apps/server/src/read/plan-closing.ts gives each plan of recent a card, five parts, all from the record:
+    1. what he has now: the outcome sentence of plan.md;
+    2. each stored figure of its measurement rows: before, target, now, met, missed or unclear;
+    3. what was not reached: rows dropped or cancelled, by title with the reason, and measurement rows without figures as "not measured";
+    4. what goes on elsewhere: open Issues that joined the plan without being a row;
+    5. what is left for him: open Errands and Decisions of the plan's Issues.
+    The verdict of the plan: missed if a figure is missed or a build row was dropped or cancelled; else unclear if one is unclear or not measured; else met. A plan with no measurement row reads "not measured".
+    DonePlan draws the parts in this order and leaves an empty one out; the letter's line of ended plans carries the verdict; the plain form prints the card.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/plan-closing.test.ts --bail` passes, with cases: a cancelled build row gives missed and its title; three figures with one missed; no measurement row; an open joined Issue under part 4; a work repo's plan has no card.
+    - The ship note holds the cards of the last three plans that ended, printed by `factory read plan-roadmap --format plain`, each compared by hand with its Issues.
+  decided: |-
+    - A derived read with no table and no message: before a conversation exists there is no thread to post into. This plan's.
+    - One reason is not proof of a miss: a row cancelled as shipped elsewhere counts as shipped (PLAN_SHIPPED_OUTCOMES).
+  not: |-
+    A sentence written by a model, the news in a conversation and the second reader: later plans. A picture on the card: tg-picture-show.

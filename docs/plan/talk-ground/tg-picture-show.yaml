@@ -1,0 +1,24 @@
+title: "The picture stands beside the finished change and on the card of its plan"
+prio: 20
+needs:
+  - tg-ship-picture
+  - tg-closing
+facts:
+  why: |-
+    He judges results by looking; that is about a quarter of his time at the desk. A stored picture nobody shows changes nothing.
+  what: |-
+    - apps/console/src/components/issue/evidence.tsx: what a ship proved, drawn from `shipping` of ReadIssueDetail (ReadShipLine, packages/contract/src/read.ts), which apps/server/src/read/issues.ts builds; not from QualityView.
+    - apps/console/src/components/pulse/plan-detail.tsx: the card of a plan that is over (tg-closing).
+    - The page's image policy allows its own origin (pageCsp in apps/server/src/api/console.ts), so /v1/issues/<n>/picture loads.
+  change: |-
+    - The read model of an Issue and the closing card carry look, live, tried and whether a picture is kept, taken from the last accepted ship.
+    - Issue page: the picture on top of the evidence at its own proportions, below it one line "Live on <where>, tried live" or "Tested, not tried live", and the address as a link that opens in a new tab. A click opens the picture in full.
+    - Closing card: at most three pictures, newest first, each with its Issue's title and link.
+    - No picture, no frame and no empty place.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/plan-closing.test.ts apps/console/test --bail --parallel=4` passes, with a ship with and without a picture and one whose file was deleted.
+    - A shot round of both places on real data at 1800x1200 and 390 with no P1 open; this row ships with its picture.
+  decided: |-
+    - Look and size follow apps/console/DESIGN.md; no gallery and no feed: this plan's.
+  not: |-
+    Entries as news in a conversation, the running page beside a conversation, marks on a picture: later plans.

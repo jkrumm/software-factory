@@ -1,0 +1,24 @@
+title: "The letter, the phone board, the command line and the fleet skill say where a plan stands in one set of words"
+prio: 30
+after:
+  - tg-plan-state
+facts:
+  why: |-
+    Four places outside the Console turn the old state fields into words of their own, so the same plan reads differently on the phone, in the letter and in a terminal.
+  what: |-
+    - apps/server/src/app/loops/letter.ts: letterPlansOf takes `entries` alone, never `recent`; apps/server/src/domains/team/letter.ts: LetterPlan, buildingLines, provingLines. So a plan that ended is in no letter.
+    - apps/server/src/app/loops/pin-board.ts, pendingLine and lineOf: pending and state read apart; the last case says "wartet auf Vorarbeit" for anything else.
+    - apps/cli/src/plain-forms.ts: planRoadmapPlain, planListPlain. factory plan list prints a plan without open rows as active.
+    - integrations/hermes/fleet/SKILL.md, the row on plan-roadmap in "Read" and the bullet "A plan is answered by its name", explain the phases to Hermes.
+  change: |-
+    - All four read the field now. The board keeps German and builds its line from state, holder and until, not from the English sentence.
+    - The letter gets one line "Over since yesterday: <names>" for plans that ended since the letter before; none, no line. A waiting plan is named only when the holder is you.
+    - plan list prints over for an active plan with no open row and at least one closed, by the same function (apps/server/src/kernel/plan-state.ts), and the count of them; its JSON keeps status and adds the state.
+    - The skill names the five states and says a plan that is over is told with its date.
+  acceptance: |-
+    - `bun test apps/server/test/loops apps/server/test/team apps/cli/test/plan-state-plain.test.ts --bail --parallel=4` passes, with a case each: a dated wait names its date on the board, a plan that ended yesterday is in the letter once and not the day after, plan list prints over. The lines apps/server/test/loops/pin.test.ts pins today ("wartet auf Vorarbeit") move with the board.
+    - After the deploy `factory plan list --format plain` says over for every active plan whose rows are all closed (74 of 102 on 24 December; the cleanup has added plans since); both counts and three plans checked by hand are in the ship note.
+  decided: |-
+    - The letter stays at ten lines; the new line stands after Proving: this plan's.
+  not: |-
+    The Console: tg-screens. What the plan reached: tg-closing. Retiring the letter's own text: after the start page exists, no row here.

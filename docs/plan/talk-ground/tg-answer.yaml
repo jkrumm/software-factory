@@ -1,0 +1,25 @@
+title: "He can answer an Errand instead of turning it back"
+prio: 30
+after:
+  - sw-sf-wrong-taps
+facts:
+  why: |-
+    Of 21 Errands he turned back in 14 days 6 were an answer or a question of his. There is one note field with Done and Turn back, so the lead read his answer as a refusal.
+  what: |-
+    - apps/console/src/components/needs/bodies.tsx: ErrandBody; apps/console/src/lib/api.ts: finishErrand sends the outcome. packages/contract/src/checkpoints.ts: ErrandDoneBody has the outcomes done and not_needed; ERRAND_CLOSED_KINDS.
+    - apps/server/src/app/checkpoints.ts: finishErrand refuses a lead any outcome but not_needed and a delegate (the orchestrator, a member) any but done with confirmedBy; closeErrand builds the lead's words per outcome; similarNeed and declinedRefusal are the two looks at closed Errands.
+    - apps/server/src/domains/errands/match.ts, refuseRecentlyDone: the same need raised within 48 hours is refused with "done at".
+  change: |-
+    - errand done takes the outcome answered, with a note, from the owner, or from the orchestrator that relays his words (then no confirmedBy is asked, and the words say "relayed by the orchestrator"); a member's and a lead's are refused as today. No new route: the Console already may call this one (WRITES in apps/server/src/api/console.ts).
+    - The Issue's wait ends. The lead, and every Issue that joined, hears: The owner answers the Errand "<summary>": <his words>. The step itself was not done.
+    - Stored as closed kind not_needed plus a new nullable column answered on factory.errands (migration), and shown as an optional field: the release before still reads such a row, while a new closed kind would make it throw (closed_kind in ErrandRow, adapters/postgres/errand-store.ts).
+    - The same need raised again within 48 hours is refused with his words, as "answered at", in both looks: similarNeeds (errand-store.ts) takes closed_kind = 'done' only and gets the answered ones too, but it finds only two texts that share two long references; the same command, need key or whole ask is found by match_key, as declinedMatch does for a turned back one.
+    - The Console gets a button Answer between Done and Turn back, active once the note has text. What each of the three tells the lead stands beside the buttons.
+  acceptance: |-
+    - `bun test apps/server/test/checkpoints/checkpoints.test.ts apps/server/test/errands --bail --parallel=4` passes, with cases: the wait ends and the note holds his words, a joined Issue hears the same, no note is 422, a lead's token is refused, another Issue's raise of the same plain sentence within 48 hours is refused and quotes him (the same attempt's repeat is a replay, as today).
+    - `make e2e E2E_FILES="needs-you"` passes with one Answer from the card.
+  decided: |-
+    - Turn back keeps its name and meaning (do it yourself, or no): this plan's.
+    - An answer never runs a command and never marks the step done.
+  not: |-
+    Errands on the phone app. Who may turn back. Joining repeats: tg-matter. Enter in the note field: sw-sf-wrong-taps.

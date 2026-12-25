@@ -1,0 +1,27 @@
+title: "A ship can carry a picture, the address to look at, and whether it was tried live"
+seat: { role: lead, moveUp: true }
+prio: 40
+facts:
+  why: |-
+    Of 30 visible ships on 23 December 16 leads had taken a picture and none kept one for him: the ship has no place for it. In a trial ten first sentences about finished work promised too much, mostly by telling something tested as something in use; acceptance lines rarely say "live".
+  what: |-
+    - packages/contract/src/quality.ts: ShipBody and ShipAnswer. apps/server/src/domains/work/events.ts: the shipped event. apps/server/src/app/quality-ship.ts (shipped) writes it; apps/server/src/api/quality.ts: the route.
+    - apps/server/src/api/mark-crops.ts serves a mark's picture and is the example for the read. apps/server/src/adapters/blobs/filesystem.ts takes text only.
+    - apps/cli/src/operation.ts: Io.readFile reads files as text only.
+    - apps/server/src/domains/leads/brief.ts: STANDING_ORDERS holds 948 of the 950 words its test allows (apps/server/test/leads/domain.test.ts), and sw-ci-brief-gate takes the last two.
+  change: |-
+    - ship takes four optional fields, stored on the shipped event: look (an http address), live (where it runs, in words), tried (live or tested) and picture (png, jpeg or webp, at most 2 MB, read from its first bytes, not its name). The use case checks the picture, not the body's schema: a limit there would refuse the whole ship with 422.
+    - The command line reads --picture <file> itself and sends base64: the server never opens a path a lead names.
+    - The file goes to ships/<sha256>.<type> under the data directory, apart from the blobs, which are backed up. Once a day apps/server/src/app/loops/host.ts deletes, through a port and outside the pass's transaction, each file older than a day that no ship of the last 90 days names. The file is written before the ship's transaction opens, never in it.
+    - New read GET /v1/issues/:id/picture, hidden from the command line; for a work repo's Issue the read token gets 404. Its row in apps/server/src/api/policy.ts comes first.
+    - A bad picture never loses a ship: it is left out and the answer says why.
+    - The brief gets one sentence, in a short section of its own that buildBrief adds after the standing orders, not in STANDING_ORDERS: a change he can see ships with the one frame you looked at, its address, and live or tested.
+  acceptance: |-
+    - `bun test apps/server/test/quality apps/server/test/policy.test.ts apps/cli/test --bail --parallel=4` passes, with cases: stored and served byte for byte, a 3 MB file and a text file named .png are left out with a notice, a repeat of the call keeps the first, a ship without any field is as before, a picture just written and not named yet survives the clean-up.
+    - `bun test --bail apps/server/test/leads/domain.test.ts` passes with its limit of 950 words unchanged.
+    - This row ships with a picture of its own.
+  decided: |-
+    - Pictures stay on this host, never on a public address: they can show private pages. This plan's.
+    - Live and tried are the lead's word; nothing checks them here. A second reader comes with a later plan.
+  not: |-
+    Showing it: tg-picture-show. Taking the picture: the lead has it. A picture before the change. Native apps.

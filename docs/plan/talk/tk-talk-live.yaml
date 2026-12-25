@@ -1,0 +1,32 @@
+title: "The conversation is on for Argo, Factory, Planning Poker and basalt"
+kind: feature
+prio: 18
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-runner-ends
+  - tk-thread-packet
+  - tk-thread-plans
+  - tk-thread-words
+  - tk-talk-page
+facts:
+  why: |-
+    Tests with a fake terminal do not show whether a message comes back from the real one, how fast, and what the state costs in tokens. Twelve questions show it; then he can talk.
+  what: |-
+    New apps/cli/src/thread-doctor.ts (pattern: apps/cli/src/mark-doctor.ts) and apps/cli/test/thread-doctor.test.ts. Changed: apps/server/src/api/threads.ts, apps/server/src/app/threads.ts, apps/server/src/api/policy.ts, packages/contract/src/threads.ts, packages/contract/src/verb-docs-lead.ts, docs/operations.md. On the mini: FACTORY_THREADS in ~/.config/factory/env, then a restart by `make deploy` (an edit of that file is read at a start). A release from before tk-record refuses to start with this line in the file (scripts/env-file.sh): docs/operations.md says to take it out before such a rollback.
+  change: |-
+    - `POST /v1/threads/:product/probe` {case} stores a message of the author `probe`, its text from a fixed list in the server and never from the caller. Leads may call it. The page hides probes, FACTORY_MESSAGE never takes one as his, figures leave them out.
+    - `factory thread doctor <product> [--case n | --all]` runs the trial's twelve: two cold starts, eight plain status questions, one during a turn, one after its terminal was ended. For each: load, seconds to taken and to answered, answers stored, tokens of the state (the context before and after the take).
+    - Run by hand only, never in make verify: each deploy would start a session.
+    - Set `FACTORY_THREADS=argo` and run `--all` when the one-minute load is under 60, waiting three hours at most, else at the lowest seen. The table goes into the ship note.
+    - All twelve answered once and in order: set `argo,factory,planning-poker,basalt` in the same row and ask each of the three one status question. A product nobody writes to starts no session and costs nothing. A slug that is refused (a work repo in it) is left out and named.
+    - docs/operations.md: on and off, how another product is added, what each state means, ending a session by hand, and the residual in one place: a full session that any device let onto the Console's door can order.
+    - One Errand to him, two lines: the address of the page, and that a tab is not needed any more to ask, plan or order.
+  acceptance: |-
+    - All twelve answered exactly once and in order; the median to the answer over the ten warm ones under 30 seconds (trial: 12, at a load of 27 to 75); the state at most 6,000 tokens. If more, lower the character limit of tk-thread-packet and run again.
+    - The lead compares the eight status answers with `factory plan show` and names each as correct or wrong, with the cause.
+    - `bun test apps/cli/test/thread-doctor.test.ts` passes. With FACTORY_THREADS empty the page says that the conversation is off.
+  decided: |-
+    The four products he talks to most: n19, n20. All at once and not after a test: the test stops nothing (this plan's reading of "autonomy maximum" (the owner, 2026-12-25)).
+    One repair round for a missed figure. Missed again, the row ships with it and names the cause as an Issue. Only a lost or doubled answer keeps the other three off.
+  not: |-
+    Reading how it goes: tk-read-days. Marks: tk-send-marks, which may land before or after.

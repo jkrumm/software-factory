@@ -1,0 +1,25 @@
+title: "The plan skill runs in the conversation as it does in a tab"
+kind: docs
+repo: dotfiles
+prio: 16
+seat: { role: lead }
+needs:
+  - tk-thread-plans
+facts:
+  why: |-
+    The skill starts a tab of its own, asks in the terminal and ends by recording his verdicts with his rights. In the conversation there is no tab, he reads only the closing text, and those rights are refused.
+  what: |-
+    skills/plan/SKILL.md ("Where it runs"), skills/plan/reference/steps.md (step 4, Rounds), skills/plan/reference/page.md (steps 9 and 10).
+  change: |-
+    - "Where it runs": where FACTORY_THREAD is set, you are the agent of that product and this session is the sitting. No `rd work`, no tab. Drafts and memos go to `$FACTORY_THREAD_DIR/<slug>/`, the ledger and the log stay where they are.
+    - Rounds: the questions of a round are the closing text under `[#n]`, numbered, each with your recommendation, at most five at a time; his next message is the answer. What he does not answer takes your recommendation, and you say so. A long gathering is answered at once with what you do; the round follows as closing text.
+    - The page: `factory artifact new` works there; its link stands in the answer. Quick and Feature need no page.
+    - Landing: any words of agreement are "land". Then `FACTORY_MESSAGE=<n> factory plan put <project>/<plan> --folder <dir>` in place of commit, push and sync, and the answer repeats steps, dollars, what started and that "stop" pauses it.
+    - Verdicts: `gate answer` and `artifact verdict` are refused to this caller. Give him the link of each open gate or Spec the talk settled; do not record it.
+    - One line each, beside the text for a tab, which stays as it is.
+  acceptance: |-
+    `make check` of dotfiles passes. A fresh session with FACTORY_THREAD and FACTORY_THREAD_DIR set, given the skill and the ask "a small plan for a dark mode switch", writes its draft into that folder, puts its round as text and names `plan put --folder` as its last step; the ship quotes the three places.
+  decided: |-
+    One skill for both places, no copy. This plan's.
+  not: |-
+    The charter: tk-thread-plans. The steps of planning themselves.

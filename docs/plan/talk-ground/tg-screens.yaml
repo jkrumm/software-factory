@@ -1,0 +1,28 @@
+title: "The Console shows the five states and never calls a dated plan stalled"
+prio: 30
+after:
+  - tg-plan-state
+facts:
+  why: |-
+    "Stalled, no row can start" stood on four plans on 24 December and was false for each. The Plan tab of a project calls the queued rows of a shelved plan "In flight".
+  what: |-
+    - apps/console/src/lib/plan-roadmap.ts: BUILDING_STANDINGS (three), DONE_STANDINGS (four more; stalled is whatever is left over), standingWords.
+    - apps/console/src/components/pulse/done.tsx, building.tsx and plan-detail.tsx draw them, texts under INFO included.
+    - apps/console/src/lib/project.ts: PLAN_ROW_WORDS, where open reads "In flight" whatever holds the Issue. components/project/activity.tsx and components/pulse/product-plan.tsx use it; activity.tsx and planLamp's words in project.ts count "n in flight" on their own.
+    - PlanRowView (packages/contract/src/planning.ts, filled by planModel in apps/server/src/api/planning.ts) says only that the Issue is not closed: neither its state nor whether its plan is later.
+  change: |-
+    - One word and one line per plan, from the field now of the read: Building; Waiting, with "for you", the plan, the release or the date; Proving, with its date; Over; Later. The standings and their words in lib/plan-roadmap.ts go.
+    - Building lists the state building and what waits for him; Done lists over, proving and the other waits. No table is added or removed.
+    - A page loaded before the deploy may get the new answer and the new page an old kept one: a missing now falls back to the old phase word.
+    - PlanRowView gets one optional field for an open row, stands: later (its plan is later, paused or shelved and no lead has it), work (a lead has it) or waits, from the Issue's stored state and the plan's status. A missing one reads "Open".
+    - Plan tab: an open row reads "Later", "Waits" or "In work" by that field. "In flight" goes there, and "in flight" in the two counts becomes "open".
+  acceptance: |-
+    - `bun test apps/console/test/plan-roadmap.test.ts apps/console/test/project.test.ts --bail` passes with a case per state, and `rg "Stalled|In flight" apps/console/src/lib/plan-roadmap.ts apps/console/src/components/pulse` finds nothing. The word Stalled on a lead (lib/work.ts, lib/project.ts) stays: it is true there.
+    - `bun test apps/server/test/planning/plan-show.test.ts --bail` passes with a row of a shelved plan (later), one with a lead (work) and one behind another (waits).
+    - `make e2e E2E_FILES="flow"` passes; tests/e2e/flow.e2e.ts ("Done lists the plans finished lately") expects "Stalled" today and gets the new word.
+    - A shot round on real data of Pulse and one project's Plan tab at 1800x1200 and 390, no P1 open from the detector and the reviewer.
+  decided: |-
+    - Pulse keeps its cards and their places; only words and rows change, since the page may be replaced after the test with the first product: this plan's.
+    - Words follow docs/language.md; the row adds the five states there.
+  not: |-
+    The card of a plan that ended: tg-closing. A new project screen: a later plan.

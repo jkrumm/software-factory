@@ -1,0 +1,29 @@
+title: "An agent's session ends after an hour of quiet, moves off a full account and never hangs in silence"
+kind: feature
+prio: 23
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-thread-runner
+facts:
+  why: |-
+    A session kept open costs more the longer it lives: past an hour the prompt cache is gone and the whole context is paid again. Priced over the owner's real gaps, ending after 60 minutes costs 23 dollars a week and never ending 139. And a session that hangs must not leave his message without a word.
+  what: |-
+    apps/server/src/app/thread-sessions.ts and apps/server/test/threads-runner.test.ts (tk-thread-runner), apps/server/src/adapters/postgres/thread-store.ts, a migration (thread_sessions.tries, screen_seen, screen_at, end_why), apps/server/src/compose-leads.ts (windows.hit, as app/team-hooks.ts uses it), docs/architecture.md.
+    The patterns: apps/server/src/app/team-shifts.ts (quietFor, watch), domains/leads/ports.ts (Transcripts.contextTokens).
+  change: |-
+    - Quiet is nothing open, no background work, and neither a hook nor a change of the screen. After 60 minutes of it: close the session. Over 200,000 tokens of context: after 15 minutes of it, since the next message would pay for all of them. A box that holds text is left alone. A running turn or a subagent at work is never ended for its length.
+    - A close loses no plan: drafts stand in FACTORY_THREAD_DIR, and the next take prints the last ten messages and names those files.
+    - A limit_stop: mark the account as the team's hooks do, close, start on another account, type the open message again. No account open: held_why `no account until <time>`.
+    - An open message, a turn that runs, and no hook and no change of the screen for 20 minutes: hung. Interrupt, close, start again.
+    - An api_error with an open message: after 60 seconds Terminals.resume (domains/leads/ports.ts), as leads get it; after three, close and start again. A login error sets held_why `no account`.
+    - Three typings into one session without an answer count as hung.
+    - At a server start a session whose product is no longer in FACTORY_THREADS is closed once.
+    - Three starts for one message without an answer: no fourth. held_why `stuck: <reason>`, and the message is on no retry until he writes again.
+    - What the screen showed and when is stored on the session's row (a hash), so a restart of the server does not start the 20 minutes anew.
+  acceptance: |-
+    `bun test apps/server/test/threads-runner.test.ts` with new cases, each red without its rule: quiet at 59 and 61 minutes; a subagent at work for 90 minutes; 200,001 tokens during a turn, 14 and 16 minutes after it; text in the box at 61 minutes; an account at its limit with and without another one; a hung turn; three hangs, then a new message starts again; two turns that end with an empty text; an api_error that heals and one that does not; a product taken out of the list; a server restart in the 15th minute of a hang.
+  decided: |-
+    60 minutes: n21. 200,000 tokens and 15 minutes in place of n21's 100,000 at once: a sitting on a plan passes 100,000 between two of his messages, and n21 found that with an hour of quiet the size hardly matters. This plan's. 20 minutes and three starts: the team runner's figures.
+    An idle rule and no time limit on a turn: slow is not stuck.
+  not: |-
+    The words on the page for held_why: tk-talk-page.

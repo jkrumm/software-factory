@@ -1,0 +1,25 @@
+title: "The conversation shows each mark with its picture, its answer and the picture after"
+kind: feature
+prio: 18
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-send-marks
+  - tk-talk-page
+facts:
+  why: |-
+    He judges with his eyes. In the conversation a batch of marks is a block of text until each comment stands beside the place it means, and beside what became of it. The pictures exist: the factory crops each mark before and after its fix.
+  what: |-
+    apps/console/src/components/talk/conversation.tsx, new apps/console/src/components/talk/marks-message.tsx, apps/console/src/queries/threads.ts, tests/e2e/seed-thread.ts, tests/e2e/talk.e2e.ts.
+    The reads that exist: `GET /v1/marks?batch=<id>&state=all` (without state it lists open marks only: MarkListQuery in packages/contract/src/marks.ts) and `GET /v1/marks/:id/crops/before|after` (docs/operations.md "The marks listener", Crops). Lightbox and Message of basalt-ui.
+  change: |-
+    - A message made of marks is drawn as its marks: the crop before, his comment, the state in words (sent, with the agent, being fixed as Issue n, answered). Answered: the note, and beside the crop before the one after, if there is one.
+    - All of it from the record: it changes while the page is open and needs no turn of the agent. Marks write no change to the stream: read every 5 seconds while one of the message is unanswered.
+    - A crop opens large on a click. A crop that failed says why in one line.
+    - At most six marks open, the rest behind "n more". On a phone the two crops stand below each other.
+  acceptance: |-
+    - `make e2e E2E_FILES="talk"`: a seeded batch of three marks, one answered with a crop after, one failed crop, one in work; an answer that arrives while the page is open appears without a reload.
+    - A shot round (basalt-design skill) of that message at 1800x1200 and 390, dark and light: no P1 open.
+  decided: |-
+    The mark's own answer stands at the mark, the agent's words below the message. This plan's.
+  not: |-
+    The running page in a frame beside the conversation, and pictures he uploads: a later plan.

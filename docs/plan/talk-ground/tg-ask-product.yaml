@@ -1,0 +1,26 @@
+title: "Everything that asks him says which product and plan it belongs to"
+prio: 30
+facts:
+  why: |-
+    The passkey for his mail had waited nine hours, and an agent asked about mail said that nothing on his list named it: the Errand carried no Issue, so nothing tied it to the product.
+  what: |-
+    - packages/contract/src/read-models.ts, NeedItem: an item of read needs has an Issue and a repo, no product and no plan. apps/server/src/read/needs.ts, the errand items: an Errand no Issue raised has a null repo, and `work: row.repo === null || ...` hides its words from the read token.
+    - packages/contract/src/checkpoints.ts: ErrandRequestBody names no repo and no plan, only the Issue of a lead that asks (it joins, see joinedIssues). ask-human posts it.
+    - apps/server/src/read/products.ts: productOfAbout gives a plan's product, productOf that of a repo. factory.issues.plan holds the plan of an Issue.
+  change: |-
+    - Each item of read needs gets plan and product: the plan of its Issue, else the product of its repo, else null.
+    - errand request takes --repo <project> and --plan <project>/<plan>, both optional, stored on the Errand by a migration with two nullable columns. A name no project has is taken and the answer says so. Without either, the answer says that the ask belongs to no product.
+    - An Errand without an Issue of its own but with joined ones takes the plan of the oldest of them.
+    - The words of an Errand no Issue raised stay hidden from the read token, also when it names a repo: the new column feeds plan and product, never the item's repo or `work`.
+    - Where apps/server/src/read/thread-state.ts exists (tk-thread-packet), it takes product from the item.
+    - read needs takes --product <name>. The plain form prints the product on each line, "no product" where it is null.
+    - The product of a work repo's item stays hidden from the read token, as its title does.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/owner-list.test.ts apps/server/test/errands --bail --parallel=4` passes, with cases: an Issue in a plan about another repo gets that plan's product, a request with --plan and no Issue is found by --product, one without either is listed as "no product", a request with --repo of an open project still reads redacted for the read token.
+    - After the deploy the ship note says how many open items have no product and what they are.
+  decided: |-
+    - A missing product never refuses an ask: this plan's.
+    - The page shows an item without a product under the factory's own: that rule belongs to the page, not to this read.
+    - sw-sf-replan-dead and sw-sf-work-names change other lines of read/needs.ts: rebase, wait for none.
+  not: |-
+    Passing --repo in the script ask-human (dotfiles): a follow-up signal of this row, since it works without. What the agent of a product may read and ask: plan talk (tk-thread-caller, tk-thread-asks).
