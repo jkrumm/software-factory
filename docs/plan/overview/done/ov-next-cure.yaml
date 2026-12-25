@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - ov-next-place
   - ov-now-limit
+issue: 11579
+outcome: done
 facts:
   why: |-
     "ours usually wants waaayy more autonomy and less friciton". The factory knew the limit, had the repair written, saw it stand behind 201 others and waited for a click.
