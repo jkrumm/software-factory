@@ -391,4 +391,53 @@ describe('the live sessions list', () => {
       await sql`DELETE FROM factory.lead_attempts WHERE issue_id = 'issue_1' AND attempt > 1`
     }
   })
+
+  test('only what runs or starts is read: an ended lead and an old one of a closed Issue are left out', async () => {
+    const { sql } = db
+    const hoursAgo = (hours: number) => new Date(Date.parse(NOW) - hours * 3_600_000)
+    const lead = async (
+      n: number,
+      o: { tried: number; closed?: number; events: [kind: string, hoursAgo: number, payload?: object][] },
+    ) => {
+      const closed = o.closed === undefined ? null : hoursAgo(o.closed)
+      await sql`INSERT INTO factory.issues (id, repo, state, outcome, closed_at, version)
+        VALUES (${`issue_${n}`}, 'argo', ${closed ? 'closed' : 'working'}, ${closed ? 'done' : null}, ${closed}, 1)`
+      await sql`
+        INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+        VALUES (${`event_${n}`}, ${`issue_${n}`}, ${`k${n}`}, 'filed',
+          ${{ repo: 'argo', title: `Lead ${n}`, kind: 'bug', origin: 'you' }}, 'factory', ${hoursAgo(o.tried)}, 'applied', 1, 'settling')`
+      await sql`INSERT INTO factory.lead_attempts (issue_id, attempt, branch, first_try_at)
+        VALUES (${`issue_${n}`}, 1, ${`factory/${n}-1`}, ${hoursAgo(o.tried)})`
+      for (const [i, [kind, at, payload]] of o.events.entries()) {
+        await sql`
+          INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
+          VALUES (${`lead-${n}-1:${i}`}, ${`lead-${n}-1`}, ${`issue_${n}`}, 1, ${kind}, ${hoursAgo(at)}, ${hoursAgo(at)}, ${payload ?? {}})`
+      }
+    }
+    const started = (at: number): [string, number, object] => ['session_started', at, { source: 'startup' }]
+    // running, on an Issue open for days
+    await lead(301, { tried: 72, events: [started(72)] })
+    // ended
+    await lead(302, { tried: 3, events: [started(3), ['session_ended', 2]] })
+    // ended and started again without a source, at the same instant: the order of arrival decides
+    await lead(303, { tried: 3, events: [started(3), ['session_ended', 2], ['session_started', 2]] })
+    // started two days ago and still running, its Issue just closed
+    await lead(304, { tried: 48, closed: 1, events: [started(48)] })
+    // an old one of a closed Issue that never got its end
+    await lead(305, { tried: 72, closed: 48, events: [started(72)] })
+    // new, no hook event yet
+    await lead(306, { tried: 0.1, events: [] })
+    // a compaction after the end starts no new life
+    await lead(307, {
+      tried: 3,
+      events: [started(3), ['session_ended', 2], ['session_started', 1, { source: 'compact' }]],
+    })
+
+    const live = ['lead-1-1', 'lead-2-1', 'lead-301-1', 'lead-303-1', 'lead-304-1', 'lead-306-1']
+    // the limit is exactly their number: what is not live is left out before it, or it would push a live one off the page
+    const page = await json(`/v1/sessions?live=1&limit=${live.length}`)
+    expect(page.body.sessions.map((s: { id: string }) => s.id).sort()).toEqual(live)
+    // without `live` the list still holds them all
+    expect((await json('/v1/sessions')).body.sessions).toHaveLength(9)
+  })
 })
