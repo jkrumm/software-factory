@@ -132,8 +132,8 @@ const nothingAdded = (): Added => ({ filed: [], overBudget: [], failed: [] })
 
 /**
  * Applies one step of the lifecycle to its Issue and says what came of it (null: nothing to record). Every call is keyed by
- * what it does to which Issue, so a replayed pass changes nothing twice; the machine's own refusal (a lead started in the
- * meantime) turns a heal into a note, and anything else it refuses is named, never retried.
+ * what it does to which Issue, so a replayed pass changes nothing twice; the machine's own refusal (a lead has worked
+ * on the Issue) turns a heal into a note, and anything else it refuses is named, never retried.
  */
 async function applyStep(
   deps: HygieneDeps,
@@ -190,7 +190,7 @@ async function applyStep(
     actor: 'factory',
   })
   if (!healed.ok) return done('kept', `could not heal: ${JSON.stringify(healed.error).slice(0, 200)}`)
-  // a lead started between the read and the write: tell it instead
+  // a lead has worked on it, or started between the read and the write: note it instead
   return healed.value.event.result === 'applied' ? done('healed', step.why) : note()
 }
 

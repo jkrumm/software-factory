@@ -756,6 +756,31 @@ describe('a stateful source: one episode per subject', () => {
     expect(last?.text).toContain('up again')
   })
 
+  const seat = { tier: 'haiku' as const, effort: 'high' as const, role: 'light', rule: 'kind:docs' }
+  for (const back of [
+    { kind: 'handed_over', payload: { attempt: 1, why: 'x' }, actor: 'factory' },
+    { kind: 'moved_up', payload: { attempt: 1, why: 'x' }, actor: 'factory' },
+    { kind: 'lead_gone', payload: { attempt: 1, detail: 'x' }, actor: 'factory' },
+  ] as const) {
+    test(`a recovery on an Issue queued after ${back.kind} keeps it queued with a note`, async () => {
+      done(await intake.receive(down('kuma', 'api', 'e1')))
+      await start(...started, { kind: 'lead_started', payload: { attempt: 1, terminal: 't1', seat }, actor: 'factory' })
+      await start(back)
+      expect(done(await intake.receive(up('kuma', 'api', 'e2')))).toMatchObject({ detail: 'matched' })
+      expect(await issues()).toEqual([{ id: 'issue_1', repo: 'vps', state: 'queued', outcome: null }])
+      const [last] = await db.sql`SELECT payload->>'text' AS text FROM factory.issue_events WHERE kind = 'noted'`
+      expect(last?.text).toContain('up again')
+    })
+  }
+
+  test('a reopened Issue without an attempt heals again on the next recovery', async () => {
+    done(await intake.receive(down('kuma', 'api', 'e1')))
+    done(await intake.receive(up('kuma', 'api', 'e2')))
+    await start({ kind: 'reopened', payload: { reason: 'back' }, actor: 'owner' })
+    expect(done(await intake.receive(up('kuma', 'api', 'e3')))).toMatchObject({ detail: 'healed' })
+    expect(await issues()).toEqual([{ id: 'issue_1', repo: 'vps', state: 'closed', outcome: 'healed' }])
+  })
+
   test('a recovery on an Issue in work reaches the lead', async () => {
     done(await intake.receive(down('kuma', 'api', 'e1')))
     await start(...started)

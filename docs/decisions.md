@@ -164,7 +164,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   cost, cadence, seat and how to silence each; `docs/hygiene.md`, the Console's Health tab, `factory read project-hygiene`,
   the `hygiene.skip` keys and the light rule's classes are all read from it. (2) A finding is its key and the Issues that key
   filed (`loop_findings`); its state is derived, never stored. A probe that ran with a verdict and does not raise a key closes
-  the key's Issue as healed while no lead has started (the machine allows `healed` only then), and tells a lead at work once;
+  the key's Issue as healed while no lead has started (the machine allows `healed` only then: an Issue queued again after a lead had it keeps a note), and tells a lead at work once;
   a red key whose newest Issue closed done within 29 days reopens that Issue with the evidence (at most twice, then it is left
   to a person and said so), instead of filing a second one; an open Issue holds its finding, so a daily pass adds no note a
   day to a lead at work. The document judgment is never healed: it reads a few documents and absence proves nothing.
