@@ -57,9 +57,12 @@ export async function githubArchived(query: {
   env?: Record<string, string>
 }): Promise<boolean> {
   const { tools, path, slug, env } = query
-  const viaGh = await exec([tools.gh, 'repo', 'view', slug, '--json', 'isArchived'], LOOKUP_TIMEOUT_MS, path, env).catch(
-    () => undefined,
-  )
+  const viaGh = await exec(
+    [tools.gh, 'repo', 'view', slug, '--json', 'isArchived'],
+    LOOKUP_TIMEOUT_MS,
+    path,
+    env,
+  ).catch(() => undefined)
   if (viaGh?.exitCode !== 0) return false
   try {
     return (JSON.parse(viaGh.stdout) as { isArchived?: unknown } | null)?.isArchived === true

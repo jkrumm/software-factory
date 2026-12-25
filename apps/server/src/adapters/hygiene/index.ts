@@ -122,7 +122,15 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
           (covers): ProbeRun => ({ probe, outcome: 'skipped', detail: 'archived on GitHub', covers }),
         ),
       )
-      return { ref: checkout.ref, scope, ...(lastCommitAt ? { lastCommitAt } : {}), runs, findings: [], stale: [], slop: [] }
+      return {
+        ref: checkout.ref,
+        scope,
+        ...(lastCommitAt ? { lastCommitAt } : {}),
+        runs,
+        findings: [],
+        stale: [],
+        slop: [],
+      }
     }
     const markdown = trackedMarkdown(tools, path)
     markdown.catch(() => {})

@@ -436,7 +436,7 @@ describe('a repo archived on GitHub', () => {
     git(work, ['remote', 'set-url', 'origin', 'https://github.com/o/r.git'])
     const ref = git(work, ['rev-parse', 'HEAD']).trim()
     return checker({ gh: fakeGh(answer) }).sweep(
-      { path: work, ref },
+      { path: work, ref, source: work },
       { probes: [{ name: 'demo', target: 'demo-check' }] },
     )
   }
