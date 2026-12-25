@@ -641,37 +641,48 @@ test("Enter in an Errand's Note settles nothing", async ({ page, apiUrl }) => {
   await expect(note).toHaveValue('This is not mine to do, because')
 })
 
-test('a verdict from a card on an old revision is refused with the reason, and a comment keeps the revision read', async ({
-  page,
-  apiUrl,
-}) => {
-  const review = await needNamed(apiUrl, 'The queue spec')
-  await open(page, review.title)
-  await expect(page.getByRole('textbox', { name: 'Comment', exact: true })).toBeVisible()
-  // meanwhile, elsewhere: the Spec is sent back and its lead revises it
-  await api(apiUrl, `/v1/artifacts/${review.id}/verdict`, { verdict: 'changes', note: 'Say why.', revision: 1 })
-  await api(apiUrl, `/v1/artifacts/${review.id}/revisions`, {
-    attempt: 1,
-    content:
-      '## Build\n\nThe queue table.\n\n## Decided\n\nPostgres: one store.\n\nWe keep the queue in Postgres. Revised while the card was open.',
-  })
+test.describe('a card left open over a new revision', () => {
+  // the worker's requests are out of page.route's reach (see "answered elsewhere first")
+  test.use({ serviceWorkers: 'block' })
 
-  await page.getByRole('textbox', { name: 'Passage' }).fill('We keep the queue')
-  await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Read on the first revision.')
-  await page.getByRole('button', { name: 'Add comment' }).click()
-  await expect(page.getByText('Comment saved')).toBeVisible()
-  await page.getByRole('button', { name: 'Looks good', exact: true }).click()
-  await expect(page.getByRole('alert').filter({ hasText: 'is not the latest' })).toBeVisible()
-
-  type Note = { comment: string; revision: number }
-  const detail = await api<{ annotations: Note[]; unanchored: Note[]; verdicts: { revision: number }[] }>(
+  test('a verdict on an old revision is refused with the reason, and a comment keeps the revision read', async ({
+    page,
     apiUrl,
-    `/v1/artifacts/${review.id}`,
-  )
-  expect(detail.verdicts.map((given) => given.revision)).toEqual([1])
-  expect(
-    [...detail.annotations, ...detail.unanchored].find((note) => note.comment === 'Read on the first revision.'),
-  ).toMatchObject({ revision: 1 })
+  }) => {
+    const review = await needNamed(apiUrl, 'The queue spec')
+    await open(page, review.title)
+    await expect(page.getByRole('textbox', { name: 'Comment', exact: true })).toBeVisible()
+    // the list is not read again: a sent-back Spec leaves it until its lead's next pass, and the card would close first
+    await page.route('**/v1/needs*', () => {})
+    // meanwhile, elsewhere: the Spec is sent back and its lead revises it
+    await api(apiUrl, `/v1/artifacts/${review.id}/verdict`, { verdict: 'changes', note: 'Say why.', revision: 1 })
+    await api(apiUrl, `/v1/artifacts/${review.id}/revisions`, {
+      attempt: 1,
+      content: '## Build\n\nRevised while the card was open.\n\n## Decided\n\nPostgres: one store.',
+    })
+
+    // the stream has brought the new revision: the card still shows the one it opened on
+    await page.waitForTimeout(2_000)
+    await expect(page.getByText('Revised while the card was open.')).toHaveCount(0)
+
+    await page.getByRole('textbox', { name: 'Passage' }).fill('We keep the queue')
+    await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Read on the first revision.')
+    await page.getByRole('button', { name: 'Add comment' }).click()
+    await expect(page.getByText('Comment saved')).toBeVisible()
+    await page.getByRole('button', { name: 'Looks good', exact: true }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'is not the latest' })).toBeVisible()
+    await expect(page.getByText('Revised while the card was open.').first()).toBeVisible()
+
+    type Note = { comment: string; revision: number }
+    const detail = await api<{ annotations: Note[]; unanchored: Note[]; verdicts: { revision: number }[] }>(
+      apiUrl,
+      `/v1/artifacts/${review.id}`,
+    )
+    expect(detail.verdicts.map((given) => given.revision)).toEqual([1])
+    expect(
+      [...detail.annotations, ...detail.unanchored].find((note) => note.comment === 'Read on the first revision.'),
+    ).toMatchObject({ revision: 1 })
+  })
 })
 
 test('the view switch writes ?mode=desk and Back returns to the other view', async ({ page }) => {

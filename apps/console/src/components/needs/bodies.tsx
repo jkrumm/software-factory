@@ -16,6 +16,7 @@ import { Input } from 'basalt-ui/ui/input'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Textarea } from 'basalt-ui/ui/textarea'
 import {
+  ApiError,
   answerDecision,
   approveErrand,
   finishErrand,
@@ -222,23 +223,27 @@ function DecisionBody({ item, issueTitle, onSent }: BodyProps) {
 }
 
 function ReviewBody({ item, onSent }: BodyProps) {
-  const { data } = useArtifact(item.id)
+  // the revision the card opened on: what it shows, and what a verdict or comment speaks of, not what a refresh swapped in
+  const [read, setRead] = useState<number>()
+  const latest = useArtifact(item.id)
+  const pinned = useArtifact(item.id, read, read !== undefined)
+  const data = pinned.data ?? latest.data
+  if (data && read === undefined) setRead(data.revision)
   const [note, setNote] = useState('')
   const [quote, setQuote] = useState('')
   const [comment, setComment] = useState('')
   const [commented, setCommented] = useState(false)
   const client = useQueryClient()
-  // the revision the card opened on: a verdict or comment speaks of what was read, not of what a refresh swapped in
-  const [read, setRead] = useState<number>()
-  if (data && read === undefined) setRead(data.revision)
-  /** A refusal (a newer revision arrived) keeps its words on the card and moves the card on to what it now shows. */
+  /** A stale revision's refusal keeps its words on the card and moves the card on to the newer one. */
   const onRead = async <T,>(write: (revision: number) => Promise<T>): Promise<T> => {
     if (read === undefined) throw new Error('the artifact is not loaded yet')
     try {
       return await write(read)
     } catch (error) {
-      await client.invalidateQueries({ queryKey: ['artifact', item.id] })
-      setRead(undefined)
+      if (error instanceof ApiError && error.detail?.includes('is not the latest')) {
+        await client.invalidateQueries({ queryKey: ['artifact', item.id] })
+        setRead(undefined)
+      }
       throw error
     }
   }
