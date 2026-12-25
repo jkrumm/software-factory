@@ -128,6 +128,8 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
   /** the default branch each repo had last, so its own ref file is in the stamp whatever its name is */
   const lastBranch = new Map<string, string>()
   const blobs = new Map<string, string>()
+  /** the first failed fetch of each repo with an origin, until a fetch of it works: the text stays the same meanwhile */
+  const fetchErrors = new Map<string, string>()
 
   async function seenOf(repo: string): Promise<SeenRepo> {
     // taken before git is asked: a ref that moves meanwhile leaves an old stamp, so the next pass asks again
@@ -167,6 +169,19 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
       r.timedOut ? 'timeout' : 'gone',
       `git ${what} in ${repo}: ${r.timedOut ? 'timed out' : firstLine(r.stderr)}`,
     )
+
+  /** A failed fetch of a repo with an origin is kept; the repo is still read as last fetched. */
+  async function fetchOrigin(repo: string): Promise<void> {
+    const done = await git(repo, ['fetch', '--quiet', 'origin'])
+    if (done.code === 0) {
+      fetchErrors.delete(repo)
+      return
+    }
+    // exit 1 is git's "no such key"; any other answer is not knowing, so the failure is kept
+    const origin = await git(repo, ['config', '--get', 'remote.origin.url'])
+    if (!origin.timedOut && origin.code === 1) fetchErrors.delete(repo)
+    else if (!fetchErrors.has(repo)) fetchErrors.set(repo, failure(repo, 'fetch origin', done).detail)
+  }
 
   /**
    * `origin/HEAD`'s branch, else the first of main and master that exists on the remote, then locally. Not `sure` when
@@ -438,7 +453,7 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
     present: isRepo,
 
     async read(repo, { fetch, known }) {
-      if (fetch) await git(repo.path, ['fetch', '--quiet', 'origin'])
+      if (fetch) await fetchOrigin(repo.path)
       const at = await seenOf(repo.path)
       const branch = await defaultBranch(repo.path, at)
       if (!branch)
@@ -469,8 +484,10 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
       if (!folder.ok) return folder
       const initiatives = await readFolder(repo.path, commit, listed.value, known ?? new Map(), isInitiativeFile)
       if (!initiatives.ok) return initiatives
+      const fetchError = fetchErrors.get(repo.path)
       const read: RepoRead = {
         branch,
+        ...(fetchError ? { fetchError } : {}),
         project: project.value,
         hostFile: await readLocal(repo.directory),
         plan: plan.value,

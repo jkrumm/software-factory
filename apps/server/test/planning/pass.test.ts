@@ -11,6 +11,7 @@ import { needsModel, readNeeds } from '../../src/read/needs.ts'
 import { readProjectGroups } from '../../src/read/project-groups.ts'
 import { readProjectIndex } from '../../src/read/project-index.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
+import { createSaid } from '../../src/app/loops/runner.ts'
 import { type OpenIssue, orderQueue } from '../../src/domains/planning/queue.ts'
 import { type IssueId, issueId, issueNumber } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
@@ -99,6 +100,26 @@ describe('syncing the projects', () => {
     const again = value(await syncProjects(world.deps, { fetch: false }))
     expect(again.errors).toEqual(['/src/app: /src/app: cannot be read'])
     expect((await states())[0]?.project.source).toBe('file')
+  })
+
+  test('the pass reports a repo that cannot be read every time, and it is logged once', async () => {
+    world.source.add('app', { project: PROJECT('app') })
+    value(await syncProjects(world.deps, { fetch: false }))
+    world.source.repos.set('/src/app', { ref: { directory: 'app', path: '/src/app' }, read: 'fail' })
+    const lines: string[] = []
+    const said = createSaid((line) => lines.push(line))
+    for (let pass = 0; pass < 2; pass++) {
+      const { errors } = value(await planningPass(world.deps))
+      expect(errors).toEqual(['/src/app: /src/app: cannot be read'])
+      said('planning', errors)
+    }
+    expect(lines).toEqual(['planning loop: /src/app: /src/app: cannot be read'])
+  })
+
+  test('a failed fetch is in the errors and the repo is still synced', async () => {
+    const fetchError = 'git fetch origin in /src/app: fatal: no network'
+    world.source.add('app', { project: PROJECT('app'), fetchError })
+    expect(value(await syncProjects(world.deps, { fetch: false }))).toMatchObject({ synced: 1, errors: [fetchError] })
   })
 
   test('a stored project whose repo is gone is retired and never planned; the rows it filed stay recorded', async () => {

@@ -21,6 +21,8 @@ export interface RepoRead {
   hostFile?: FileRead
   /** the committed `project.yaml` is newer than the running release, so its schema may not know it yet */
   projectAheadOfRelease?: boolean
+  /** the repo's last fetch of origin failed and none has worked since: this read is what was fetched before */
+  fetchError?: string
   plan: FileRead
   /** `docs/plan/`; absent: not listed, and what is stored of it stays */
   folder?: PlanFolderRead

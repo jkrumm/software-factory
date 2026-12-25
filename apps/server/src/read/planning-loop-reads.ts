@@ -31,6 +31,9 @@ const Holder = z.object({ id: z.string(), state: z.enum(LEAD_ACTIVE_ISSUE_STATES
 const undated = (tx: SQL, alias: 'e' | 'f', now: Date) =>
   tx`COALESCE((${tx(alias)}.payload->>'notBefore')::timestamptz <= ${now}, true)`
 
+/** An id is `issue_<n>`: as text `issue_9999` sorts after `issue_10001`. */
+const byNumber = (tx: SQL) => tx`substring(i.id from 7)::int`
+
 const Refusal = z.object({ id: z.string(), repo: z.string(), since: z.date(), refusals: z.number().int() })
 
 /** What the steward and triage loops read across the work and planning tables: which Issues stall, which still settle, what is open beside an Issue. Read-only SQL on the caller's transaction. */
@@ -38,15 +41,15 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
   return {
     async stalled(limit) {
       const rows: { id: string }[] = await tx`
-        SELECT id FROM factory.issues
+        SELECT i.id FROM factory.issues i
         WHERE state = 'waiting' AND wait_reason IN ${tx(STALL_REASONS)}
-        ORDER BY id LIMIT ${limit}`
+        ORDER BY ${byNumber(tx)} LIMIT ${limit}`
       return rows.map((row) => row.id as IssueId)
     },
 
     async working(limit) {
       const rows: { id: string }[] = await tx`
-        SELECT id FROM factory.issues WHERE state = 'working' ORDER BY id LIMIT ${limit}`
+        SELECT i.id FROM factory.issues i WHERE state = 'working' ORDER BY ${byNumber(tx)} LIMIT ${limit}`
       return rows.map((row) => row.id as IssueId)
     },
 
@@ -62,7 +65,7 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
         FROM factory.issues i
         JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
         WHERE i.state = 'settling'
-        ORDER BY i.id LIMIT ${limit}`
+        ORDER BY ${byNumber(tx)} LIMIT ${limit}`
       return rows.map((raw) => {
         const row = Settling.parse(raw)
         return {
@@ -86,7 +89,7 @@ export function planningLoopReads(tx: SQL): PlanningLoopReads {
         FROM factory.issues i
         JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.version = 1
         WHERE i.repo = ${repo} AND i.state <> 'closed' AND i.id <> ${excluding} AND ${undated(tx, 'e', now)}
-        ORDER BY i.id DESC LIMIT ${limit}`
+        ORDER BY ${byNumber(tx)} DESC LIMIT ${limit}`
       return rows.map((raw) => Candidate.parse(raw)).map((row) => ({ ...row, id: row.id as IssueId }))
     },
 

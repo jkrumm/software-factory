@@ -3,6 +3,8 @@ kind: bug
 prio: 10
 after:
   - sw-sf-project-sync
+issue: 11278
+outcome: done
 facts:
   why: |-
     The planning loop reports only the warnings of a sync. A repo that cannot be read or whose docs/plan is gone goes stale without a word. A failed git fetch is dropped too: with no network or an expired login the plan of last week is read as today's.

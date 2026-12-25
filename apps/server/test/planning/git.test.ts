@@ -464,6 +464,46 @@ describe('an allowed repo outside the roots', () => {
   })
 })
 
+describe('a failed fetch', () => {
+  test('names the repo and keeps its plan until a fetch works, with the text of the first failure', async () => {
+    const own = await realpath(await mkdtemp('/tmp/factory-fetch-'))
+    try {
+      const origin = await repoAt(own, 'origin', { 'docs/plan.yaml': 'version: 1\nrows: []\n' })
+      const path = join(own, 'clone')
+      await git(own, 'clone', '-q', origin, path)
+      const source = gitProjectSource({ roots: [own], timeoutMs: 20_000 })
+      const read = async (fetch: boolean) => value(await source.read({ directory: 'clone', path }, { fetch }))
+      expect((await read(true)).fetchError).toBeUndefined()
+
+      await git(path, 'remote', 'set-url', 'origin', join(own, 'gone'))
+      const failed = await read(true)
+      expect(failed.fetchError).toStartWith(`git fetch origin in ${path}: `)
+      expect(failed.fetchError).toContain(join(own, 'gone'))
+      expect(failed.plan).toMatchObject({ state: 'text', value: { version: 1 } })
+      expect((await read(false)).fetchError).toBe(failed.fetchError)
+      await git(path, 'remote', 'set-url', 'origin', join(own, 'other'))
+      expect((await read(true)).fetchError).toBe(failed.fetchError)
+
+      await git(path, 'remote', 'set-url', 'origin', origin)
+      expect((await read(true)).fetchError).toBeUndefined()
+    } finally {
+      await rm(own, { recursive: true, force: true })
+    }
+  })
+
+  test('a repo without an origin reports nothing', async () => {
+    const own = await realpath(await mkdtemp('/tmp/factory-fetch-'))
+    try {
+      const path = await repoAt(own, 'alone', { 'project.yaml': 'apiVersion: factory/v2\nname: alone\n' })
+      const source = gitProjectSource({ roots: [own], timeoutMs: 20_000 })
+      const read = value(await source.read({ directory: 'alone', path }, { fetch: true }))
+      expect(read.fetchError).toBeUndefined()
+    } finally {
+      await rm(own, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('a linked worktree', () => {
   test('beside its repo is not a project: discover lists the repo once, resolve and present refuse the worktree', async () => {
     const own = await realpath(await mkdtemp('/tmp/factory-worktree-'))
