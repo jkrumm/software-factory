@@ -1,4 +1,5 @@
-import { PLAN_LIMITS, PLAN_SHIPPED_OUTCOMES } from '@software-factory/contract'
+import { PLAN_LIMITS, PLAN_SHIPPED_OUTCOMES, pulseStateOf, type RowStands } from '@software-factory/contract'
+import type { PlanStatus } from './slate.ts'
 import { findCycle, notBeforeMs, type PlanFile, type PlanRow } from '@software-factory/contract/plan'
 import { type IssueId, issueId, issueNumber } from '../../kernel/ids.ts'
 import { type FiledText, reusesKey, storedRef } from '../../kernel/row-facts.ts'
@@ -28,6 +29,15 @@ export interface HeldBy {
   row: string
   issue: IssueId
   outcome: string
+}
+
+/**
+ * What holds an open row's Issue, from the Issue's stored state and the plan's status: a lead has it (`work`), else its
+ * plan is later, paused or shelved (`later`), else it waits.
+ */
+export function rowStandsOf(issueState: string, plan: PlanStatus): RowStands {
+  if (pulseStateOf({ state: issueState, queueKind: null }) === 'running') return 'work'
+  return plan === 'later' || plan === 'paused' || plan === 'shelved' ? 'later' : 'waits'
 }
 
 /** One row as the factory sees it now (derived at read, never stored). */

@@ -168,6 +168,8 @@ export const LANGUAGE = {
   plan: "A project's folder docs/plan/<plan>/: a plan.md (name, about, outcome) and a file a row; rows not yet filed are Planned (the format: docs/plan.md). A row may target another repo",
   'plan row':
     "One row of a project's plan: an Issue not yet filed, with its key, its facts and its edges. Shown as Planned while it waits to be filed",
+  'plan state':
+    'Where a plan stands, one word, derived, the first that fits: Later (its plan.md says so, or the owner paused or shelved it), Over (it has rows and each Issue closed), Proving (every open row is a measurement, with its date), Building (a row is in work or can start), Waiting (for you, another plan, a release, a pull request, a date or a held row). The now of read plan-roadmap; a screen says no other',
   planned:
     'A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the three counts',
   probe:

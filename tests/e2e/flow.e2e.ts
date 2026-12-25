@@ -147,7 +147,7 @@ test('Building lists the plans a lead builds: name, product, built, in work and 
   await page.goto('/')
   const card = page.getByTestId('pulse-building')
   const rows = card.locator('tbody tr')
-  // the proving plan, the stalled one and the paused one are not built any more
+  // the proving plan, the waiting one and the paused one are not built any more
   await expect(rows).toHaveCount(1)
   const launch = rows.filter({ hasText: 'Launch the export' })
   await expect(launch).toContainText('alpha')
@@ -176,12 +176,12 @@ test('Done lists the plans finished lately, latest first, then the ones built or
   const rows = card.locator('tbody tr')
   await expect(rows).toHaveCount(5)
   await expect(rows.nth(0)).toContainText('Search')
-  await expect(rows.nth(0)).toContainText('Done')
+  await expect(rows.nth(0)).toContainText('Over')
   await expect(rows.nth(0)).toContainText('12/12')
   await expect(rows.nth(3)).toContainText('Billing on the new ledger')
   await expect(rows.nth(3)).toContainText('Proving')
   await expect(rows.nth(3)).toContainText('until')
-  await expect(rows.filter({ hasText: 'A plan whose title' })).toContainText('Stalled')
+  await expect(rows.filter({ hasText: 'A plan whose title' })).toContainText('Waiting')
   await expect(card).toContainText('Finished in 14 days')
   await expect(rows.filter({ hasText: 'Move the queue to the new broker' })).toHaveCount(0)
   // a finished plan opens too, with when it finished and what it shipped

@@ -41,7 +41,7 @@ import { projectJsonSchema } from '@software-factory/contract/project'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import { LEGACY_PLAN_PATH } from '@software-factory/contract/plan-folder'
-import type { RowState } from '../domains/planning/plan.ts'
+import { rowStandsOf, type RowState } from '../domains/planning/plan.ts'
 import type { EdgeTargets, SupersedeInput } from '../app/planning-chain.ts'
 import type { PlanningError } from '../app/planning-deps.ts'
 import type { GateAnswered } from '../app/planning-gates.ts'
@@ -336,6 +336,7 @@ const planModel = (state: ProjectState, scope: Scope | null): ProjectPlanModel =
         title: source?.title ?? null,
         kind: source?.kind ?? null,
         state: row.state,
+        ...(row.held ? { stands: rowStandsOf(row.held.issueState, row.held.plan) } : {}),
         issue: row.issue,
         outcome: row.outcome,
         closed: row.closedAt?.toISOString() ?? null,

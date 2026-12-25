@@ -8,6 +8,7 @@ import {
   lampsOf,
   laneWords,
   nextRows,
+  planRowWord,
   planSummary,
   planWhy,
   productionHeadline,
@@ -113,10 +114,10 @@ test('the plan lamp says how far the plan is, what moves and when the work runs 
     tone: 'warn',
     title: '1 of 4 plan rows done',
     warning: 'No work left to run.',
-    text: '1 in flight · 1 may file now · 1 waits.',
+    text: '1 open · 1 may file now · 1 waits.',
     share: 0.25,
   })
-  expect(lamps({ plan })[2]).toMatchObject({ tone: 'accent', text: '1 in flight · 1 may file now · 1 waits.' })
+  expect(lamps({ plan })[2]).toMatchObject({ tone: 'accent', text: '1 open · 1 may file now · 1 waits.' })
   expect(lamps({ plan: { ...plan, rows: [] } })[2]).toMatchObject({ title: 'No plan', share: null })
 })
 
@@ -184,4 +185,13 @@ test("a plan row's reason names the rows it waits for by title and a time as a d
   expect(planWhy('after demo:first, other:second', 'demo', rows, day)).toBe('after “Draft the schema”, other:second')
   expect(planWhy('not before 2099-01-01T09:00:00Z', 'demo', rows, day)).toBe('not before 2099-01-01')
   expect(planWhy('held by the owner', 'demo', rows, day)).toBe('held by the owner')
+})
+
+test('an open plan row is a word for what holds its Issue, and Open where the read does not say', () => {
+  expect(planRowWord({ state: 'open', stands: 'later' })).toBe('Later')
+  expect(planRowWord({ state: 'open', stands: 'work' })).toBe('In work')
+  expect(planRowWord({ state: 'open', stands: 'waits' })).toBe('Waits')
+  expect(planRowWord({ state: 'open' })).toBe('Open')
+  expect(planRowWord({ state: 'done' })).toBe('Done')
+  expect(planRowWord({ state: 'filable' })).toBe('May file')
 })

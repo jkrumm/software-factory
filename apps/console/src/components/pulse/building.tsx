@@ -3,7 +3,7 @@ import { shotState } from 'basalt-ui/data'
 import { col, DataTable, useDataTable } from 'basalt-ui/table'
 import { format } from '@/lib/format'
 import {
-  BUILDING_STANDINGS,
+  BUILDING_STANDS,
   BUILDING_WORDS,
   type BuildingRow,
   buildingRows,
@@ -14,8 +14,8 @@ import { usePlanRoadmap } from '@/queries/roadmap'
 import { PlanDetailBody } from '@/components/pulse/plan-detail'
 
 const INFO = [
-  'The plans a lead still builds, in your order: the build rows done of all, where the plan stands, when it ends by the estimate of the work left, and the rows in work now. A plan that is built, or whose rest only waits for a date, is under Done; a paused plan is on neither.',
-  'Needs you: a row of the plan stands behind a gate or a question of yours; answer it under Needs you and the plan moves on.',
+  'Plans being built or waiting for you, in your order: build rows done of all, where each stands, estimated end, rows in work now. Others are under Done; paused plans are on neither.',
+  'Waiting for you: what is left needs a gate or question of yours. Answer it under Needs you and it moves on.',
 ]
 
 const c = col<BuildingRow>()
@@ -42,9 +42,9 @@ const COLUMNS = [
     header: 'Stands',
     priority: 2,
     card: 'meta',
-    options: BUILDING_STANDINGS,
+    options: BUILDING_STANDS,
     labels: BUILDING_WORDS,
-    tone: (stands) => (stands === 'needs_you' ? 'warn' : 'neutral'),
+    tone: (stands) => (stands === 'waiting' ? 'warn' : 'neutral'),
   }),
   c.text('ends', { header: 'Ends', priority: 2 }),
   // the rows in work stand in the footer too, so they give way first on a narrow card
@@ -52,8 +52,8 @@ const COLUMNS = [
 ] as const
 
 /**
- * What the factory is building: one row per plan a lead still builds, in the owner's order. A built plan and one whose rest
- * waits for a date are on Done; a paused one on neither, counted in the footer.
+ * What the factory is building: one row per plan a lead builds or that waits for the owner, in his order. Every other
+ * plan is on Done; a paused one on neither, counted in the footer.
  */
 export function Building({ now }: { now: number }) {
   const query = shotState(usePlanRoadmap())

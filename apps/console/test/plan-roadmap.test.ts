@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test'
 import type { PlanRoadmapEntry, PlanRoadmapModel } from '@software-factory/contract'
 import {
   buildingRows,
-  buildingStanding,
   doneRows,
   endAt,
   isBuilding,
@@ -10,7 +9,7 @@ import {
   pausedCount,
   planDetailOf,
   planNameOf,
-  standingWords,
+  standsWords,
 } from '../src/lib/plan-roadmap.ts'
 
 const NOW = Date.parse('2026-12-09T12:00:00Z')
@@ -66,14 +65,39 @@ const dateMark = (at: string): PlanRoadmapEntry['marks'][number] => ({
   default: null,
 })
 
-test('a plan is building while a build row is in work, can start or waits on him; else it is on Done', () => {
-  expect(isBuilding(entry())).toBe(true)
-  expect(isBuilding(entry({ state: 'next' }))).toBe(true)
-  expect(isBuilding(entry({ state: 'waits_on_you' }))).toBe(true)
-  expect(isBuilding(entry({ state: 'waiting_for_date' }))).toBe(false)
-  expect(isBuilding(entry({ state: 'runs_dry' }))).toBe(false)
-  expect(isBuilding(entry({ phase: 'proving', state: 'waiting_for_date' }))).toBe(false)
-  expect(isBuilding(entry({ phase: 'paused', state: 'paused' }))).toBe(false)
+const at = (state: PlanRoadmapEntry['now']['state'], over: Partial<PlanRoadmapEntry['now']> = {}) =>
+  entry({ now: { ...now, state, ...over } })
+
+test('Building holds the plans being built and the ones that wait for him; every other state is off it', () => {
+  expect(isBuilding(at('building'))).toBe(true)
+  expect(isBuilding(at('waiting', { holder: 'you' }))).toBe(true)
+  expect(isBuilding(at('waiting', { holder: 'date' }))).toBe(false)
+  expect(isBuilding(at('proving'))).toBe(false)
+  expect(isBuilding(at('over'))).toBe(false)
+  expect(isBuilding(at('later'))).toBe(false)
+  expect(isBuilding(entry({ phase: 'paused' }))).toBe(false)
+})
+
+test('each state is one word and one line', () => {
+  const until = '2026-12-27T00:00:00Z'
+  expect(standsWords(at('building'))).toBe('Building')
+  expect(standsWords(at('waiting', { holder: 'you' }))).toBe('Waiting for you')
+  expect(standsWords(at('waiting', { holder: 'plan' }))).toBe('Waiting for another plan')
+  expect(standsWords(at('waiting', { holder: 'release' }))).toBe('Waiting for a release')
+  expect(standsWords(at('waiting', { holder: 'pull_request' }))).toBe('Waiting for a pull request')
+  expect(standsWords(at('waiting', { holder: 'stopped' }))).toBe('Waiting for a held row')
+  expect(standsWords(at('waiting', { holder: 'date', until }))).toBe('Waiting until 27 Dec')
+  expect(standsWords(at('waiting'))).toBe('Waiting')
+  expect(standsWords(at('proving', { until }))).toBe('Proving until 27 Dec')
+  expect(standsWords(at('over'))).toBe('Over')
+  expect(standsWords(at('later'))).toBe('Later')
+})
+
+test('an answer kept from before `now` falls back to the word of its phase', () => {
+  const kept = (phase: PlanRoadmapEntry['phase']) => ({ ...entry({ phase }), now: undefined })
+  expect(standsWords(kept('building'))).toBe('Building')
+  expect(standsWords(kept('proving'))).toBe('Proving no date')
+  expect(standsWords(kept('paused'))).toBe('Later')
 })
 
 test('the end is the estimate counted from now; none without one', () => {
@@ -85,52 +109,46 @@ test('Building lists the plans a lead builds in the owner order, with the end or
   const rows = buildingRows(
     model([
       entry({ plan: 'app/a', name: 'A', estimateDays: 3 }),
-      entry({ plan: 'app/b', name: 'B', state: 'waiting_for_date' }),
-      entry({ plan: 'app/c', name: 'C', state: 'waits_on_you' }),
-      entry({ plan: 'app/d', name: 'D' }),
+      entry({ plan: 'app/b', name: 'B', now: { ...now, state: 'waiting', holder: 'date' } }),
+      entry({ plan: 'app/c', name: 'C', now: { ...now, state: 'waiting', holder: 'you' } }),
     ]),
     NOW,
   )
   expect(rows.map((row) => [row.name, row.built, row.total, row.atWork, row.ends, row.stands])).toEqual([
-    ['A', 2, 4, 1, '12 Dec', 'in_work'],
-    ['C', 2, 4, 1, 'No estimate', 'needs_you'],
-    ['D', 2, 4, 1, 'No estimate', 'in_work'],
+    ['A', 2, 4, 1, '12 Dec', 'building'],
+    ['C', 2, 4, 1, 'No estimate', 'waiting'],
   ])
 })
 
-test('a plan needs him when a row stands behind his gate, else it is in work while a row runs, else it starts next', () => {
-  const owner = { kind: 'owner' as const, row: 'a', title: 'Ship it', at: null, days: null, ref: null, default: null }
-  expect(buildingStanding(entry({ marks: [owner] }))).toBe('needs_you')
-  expect(buildingStanding(entry({ state: 'waits_on_you' }))).toBe('needs_you')
-  expect(buildingStanding(entry())).toBe('in_work')
-  expect(buildingStanding(entry({ state: 'next', rows: { ...entry().rows, inWork: 0 } }))).toBe('next')
-})
-
-test('Done lists the finished plans latest first, then the open ones by their nearest date; paused plans on neither', () => {
+test('Done lists the finished plans latest first, then the open ones by their nearest date; later plans on neither', () => {
+  const waiting = (holder: 'date' | 'release', until: string | null) => ({
+    ...now,
+    state: 'waiting' as const,
+    holder,
+    until,
+  })
   const rows = doneRows(
     model(
       [
         entry({ plan: 'app/run', name: 'Run' }),
-        entry({ plan: 'app/late', name: 'Late', state: 'waiting_for_date', marks: [dateMark('2026-12-31T00:00:00Z')] }),
+        entry({ plan: 'app/late', name: 'Late', now: waiting('date', '2026-12-31T00:00:00Z') }),
         entry({
           plan: 'app/proof',
           name: 'Proof',
-          phase: 'proving',
-          state: 'waiting_for_date',
           built: 4,
-          proofDate: '2026-12-20T00:00:00Z',
+          now: { ...now, state: 'proving', until: '2026-12-20T00:00:00Z' },
         }),
-        entry({ plan: 'app/dry', name: 'Dry', state: 'runs_dry' }),
-        entry({ plan: 'app/off', name: 'Off', phase: 'paused', state: 'paused' }),
+        entry({ plan: 'app/rel', name: 'Release', now: waiting('release', null) }),
+        entry({ plan: 'app/off', name: 'Off', phase: 'paused' }),
       ],
       [{ plan: 'app/old', product: 'app', name: 'Old', outcome: null, now, shipped: 7, at: '2026-12-01T10:00:00Z' }],
     ),
   )
   expect(rows.map((row) => [row.name, row.standing, row.when, `${row.built}/${row.total}`])).toEqual([
-    ['Old', 'done', 'on 1 Dec', '7/7'],
+    ['Old', 'over', 'on 1 Dec', '7/7'],
     ['Proof', 'proving', 'until 20 Dec', '4/4'],
-    ['Late', 'scheduled', 'next 31 Dec', '2/4'],
-    ['Dry', 'stalled', 'no row can start', '2/4'],
+    ['Late', 'waiting', 'until 31 Dec', '2/4'],
+    ['Release', 'waiting', 'for a release', '2/4'],
   ])
 })
 
@@ -150,7 +168,7 @@ test('the panel finds an open plan, then a finished one, else none; its title is
   expect(planNameOf(undefined, 'app/x')).toBe('app/x')
 })
 
-test("a mark says its title and when; the standing uses the tables' words", () => {
+test('a mark says its title and when', () => {
   expect(markLine(dateMark('2026-12-27T00:00:00Z'))).toBe('Read it: on 27 Dec')
   expect(
     markLine({
@@ -163,8 +181,4 @@ test("a mark says its title and when; the standing uses the tables' words", () =
       default: 'yes',
     }),
   ).toBe('Ship it: needs you until 30 Dec, default yes')
-  expect(standingWords(entry())).toBe('Building')
-  expect(standingWords(entry({ phase: 'proving', state: 'waiting_for_date' }))).toBe('Proving')
-  expect(standingWords(entry({ state: 'runs_dry' }))).toBe('Stalled')
-  expect(standingWords(entry({ phase: 'paused', state: 'paused' }))).toBe('Paused by you')
 })

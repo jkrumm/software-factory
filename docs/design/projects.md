@@ -58,8 +58,8 @@ two, with the plan lamp and Shipped across both; one on a phone.
 Who opens it: the owner, to see how far the plan is and why a row waits.
 The question: how far is it, and what is in the way. The answer is the meter with its sentence, then the rows.
 
-- Row: a plan row, by its title; in flight first, done last.
-- Measures: rows done of all rows; the rows in flight, free to file and waiting add up with the done ones.
+- Row: a plan row, by its title; open first, done last. An open row reads In work, Waits or Later.
+- Measures: rows done of all rows; the open rows, free to file and waiting add up with the done ones.
 - Dimensions: state.
 - Time: current state; a "not before" is a day.
 - Reference: the plan's own total.

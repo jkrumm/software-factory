@@ -348,6 +348,8 @@ export {
   ReplanApplyBody,
   ReplanBody,
   ROW_STATES,
+  ROW_STANDS,
+  type RowStands,
   SettleAnswer,
   SettleBody,
   SupersedeAnswer,

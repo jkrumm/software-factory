@@ -169,12 +169,21 @@ export function planSummary({
 
 const NEXT_ORDER: Record<PlanRowView['state'], number> = { open: 0, filable: 1, waiting: 2, done: 3 }
 
-export const PLAN_ROW_WORDS: Record<PlanRowView['state'], string> = {
+const PLAN_ROW_WORDS: Record<Exclude<PlanRowView['state'], 'open'>, string> = {
   done: 'Done',
-  open: 'In flight',
   filable: 'May file',
   waiting: 'Waits',
 }
+
+const OPEN_ROW_WORDS: Record<NonNullable<PlanRowView['stands']>, string> = {
+  later: 'Later',
+  work: 'In work',
+  waits: 'Waits',
+}
+
+/** A plan row in one word; an open row by what holds its Issue (`stands`), and "Open" where the read does not say. */
+export const planRowWord = ({ state, stands }: Pick<PlanRowView, 'state' | 'stands'>): string =>
+  state === 'open' ? (stands ? OPEN_ROW_WORDS[stands] : 'Open') : PLAN_ROW_WORDS[state]
 
 /**
  * A plan row's reason as a person reads it: a row it waits for by that row's title (its key is the agents'), a time as a
@@ -196,7 +205,7 @@ export function planWhy(
   return `after ${dated.slice('after '.length).split(', ').map(named).join(', ')}`
 }
 
-/** The rows that are not done, the ones in flight first, then the ones that may file now, then the waiting ones; each group in plan order. */
+/** The rows that are not done, the open ones first, then the ones that may file now, then the waiting ones; each group in plan order. */
 export function nextRows<Row extends Pick<PlanRowView, 'state'>>(rows: readonly Row[]): Row[] {
   return rows
     .map((row, index) => ({ row, index }))
@@ -327,7 +336,7 @@ function planLamp(
   const short = runway !== undefined && planNext(runway)
   const runs = runsOutWords(runway, now) ?? ''
   const rows = [
-    open > 0 ? `${open} in flight` : '',
+    open > 0 ? `${open} open` : '',
     filable > 0 ? `${filable} may file now` : '',
     waiting > 0 ? `${waiting} ${waiting === 1 ? 'waits' : 'wait'}` : '',
   ]
@@ -345,7 +354,7 @@ function planLamp(
 
 /**
  * The Overview's three lamps: production (open incidents and regressions), the checks (the newest full sweep) and the plan
- * (how far it is, what is in flight, what may file and when the work runs out). A read that has not arrived is neutral,
+ * (how far it is, what is open, what may file and when the work runs out). A read that has not arrived is neutral,
  * never green.
  */
 export function lampsOf({

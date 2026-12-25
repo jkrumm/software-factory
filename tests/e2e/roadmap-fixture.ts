@@ -10,6 +10,7 @@ const closes = (now: number, byBack: Record<number, number>): { day: string; row
 
 /** Where each plan stands: the page draws the older fields, the contract asks for it. */
 const stands = { state: 'building', holder: null, since: null, until: null, sentence: 'Work is under way.' }
+const over = { ...stands, state: 'over', sentence: 'Finished.' }
 
 const plan = (
   over: {
@@ -56,7 +57,7 @@ export const roadmapOf = (now: number) => ({
       product: 'alpha',
       name: 'Search',
       outcome: 'Search answers in one step.',
-      now: stands,
+      now: over,
       shipped: 12,
       at: new Date(now - 2 * DAY).toISOString(),
     },
@@ -65,7 +66,7 @@ export const roadmapOf = (now: number) => ({
       product: 'beta',
       name: 'Alerts',
       outcome: null,
-      now: stands,
+      now: over,
       shipped: 4,
       at: new Date(now - 5 * DAY).toISOString(),
     },
@@ -74,7 +75,7 @@ export const roadmapOf = (now: number) => ({
       product: 'alpha',
       name: 'Single sign-on',
       outcome: null,
-      now: stands,
+      now: over,
       shipped: 9,
       at: new Date(now - 9 * DAY).toISOString(),
     },
@@ -102,6 +103,7 @@ export const roadmapOf = (now: number) => ({
       title: 'Billing on the new ledger',
       outcome: 'Every invoice is drawn from the new ledger.',
       phase: 'proving',
+      now: { ...stands, state: 'proving', until: new Date(now + 6 * DAY).toISOString(), sentence: 'Measuring.' },
       built: 3,
       buildTotal: 3,
       proofDate: new Date(now + 6 * DAY).toISOString(),
@@ -137,6 +139,7 @@ export const roadmapOf = (now: number) => ({
       outcome: 'The queue runs on the new broker.',
       phase: 'paused',
       shelved: true,
+      now: { ...stands, state: 'later', holder: 'you', sentence: 'Shelved by you.' },
       state: 'paused',
       rows: { done: 0, inWork: 0, waiting: 2, held: 0, total: 2 },
     }),
@@ -146,6 +149,7 @@ export const roadmapOf = (now: number) => ({
       title: `A plan whose title is as long as a sentence, ${'unbreakable_'.repeat(6)}`,
       outcome: 'unbreakable_'.repeat(12).slice(0, 140),
       state: 'runs_dry',
+      now: { ...stands, state: 'waiting', holder: 'stopped', sentence: 'The rest is stopped.' },
       rows: { done: 0, inWork: 0, waiting: 1, held: 0, total: 1 },
     }),
   ],

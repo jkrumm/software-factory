@@ -1,4 +1,10 @@
-import type { PlanRoadmapDone, PlanRoadmapEntry, PlanRoadmapMark, PlanRoadmapModel } from '@software-factory/contract'
+import type {
+  PlanRoadmapDone,
+  PlanRoadmapEntry,
+  PlanRoadmapMark,
+  PlanRoadmapModel,
+  PlanNow,
+} from '@software-factory/contract'
 import { format } from './format.ts'
 
 const DAY = 86_400_000
@@ -9,12 +15,72 @@ export const projectOfPlan = (plan: string): string => plan.split('/')[0] ?? pla
 /** A date as the plans read it: the gates are UTC dates. */
 const dayWords = (at: number): string => format.date(at, 'day', { timeZone: 'UTC' })
 
-/**
- * A plan a lead still builds: a build row is in work or can start, or waits on the owner. A plan whose build is done, or
- * whose open rows only wait for a date or for nothing that moves them, is on Done; a paused plan is on neither.
- */
-export const isBuilding = (entry: Pick<PlanRoadmapEntry, 'phase' | 'state'>): boolean =>
-  entry.phase === 'building' && (entry.state === 'building' || entry.state === 'next' || entry.state === 'waits_on_you')
+/** One plan's state, the word of `now` in the read (`kernel/plan-state.ts` on the server). */
+export type PlanWord = PlanNow['state']
+export const PLAN_WORDS: Record<PlanWord, string> = {
+  building: 'Building',
+  waiting: 'Waiting',
+  proving: 'Proving',
+  over: 'Over',
+  later: 'Later',
+}
+
+/** The words of an entry's phase, for an answer kept from before the read carried `now`. */
+const PHASE_STATE: Record<PlanRoadmapEntry['phase'], PlanWord> = {
+  building: 'building',
+  proving: 'proving',
+  paused: 'later',
+  later: 'later',
+  done: 'over',
+}
+
+/** An entry as a page may hold it: an answer kept from before `now` has none. */
+type Entry = Omit<PlanRoadmapEntry, 'now'> & { now?: PlanRoadmapEntry['now'] }
+
+/** A plan of a drained project is phase `paused` while its rows still read as building: it is Later, as a paused one. */
+const planState = (entry: Pick<Entry, 'phase' | 'now'>): PlanWord =>
+  entry.phase === 'paused' ? 'later' : (entry.now?.state ?? PHASE_STATE[entry.phase])
+
+/** The plans a lead builds and the ones that wait for the owner are on Building; a later plan is on neither table. */
+export const isBuilding = (entry: Pick<Entry, 'phase' | 'now'>): boolean => {
+  const state = planState(entry)
+  return state === 'building' || (state === 'waiting' && entry.now?.holder === 'you')
+}
+
+/** The date a plan's state names: when it measures until, or when what it waits for is next; null where none is known. */
+const untilOf = (entry: Pick<Entry, 'now' | 'proofDate'>): number | null => {
+  const at = entry.now?.until ?? entry.proofDate
+  return at ? Date.parse(at) : null
+}
+
+const dated = (at: number | null, fallback: string): string => (at === null ? fallback : `until ${dayWords(at)}`)
+
+/** What follows the state word: whom or what a plan waits for, or until when it is measured; empty where the word says all. */
+function stateLine(entry: Pick<Entry, 'phase' | 'now' | 'proofDate'>): string {
+  const state = planState(entry)
+  if (state === 'proving') return dated(untilOf(entry), 'no date')
+  if (state !== 'waiting') return ''
+  switch (entry.now?.holder) {
+    case 'you':
+      return 'for you'
+    case 'plan':
+      return 'for another plan'
+    case 'release':
+      return 'for a release'
+    case 'pull_request':
+      return 'for a pull request'
+    case 'stopped':
+      return 'for a held row'
+    case 'date':
+      return dated(untilOf(entry), 'for a date')
+    default:
+      return ''
+  }
+}
+
+/** Where a plan stands, in one word and its line: "Waiting for a release", "Proving until 27 Dec", "Building". */
+export const standsWords = (entry: Pick<Entry, 'phase' | 'now' | 'proofDate'>): string =>
+  [PLAN_WORDS[planState(entry)], stateLine(entry)].filter(Boolean).join(' ')
 
 /** When the plan ends by the estimate of the work left, counted from now; null where the read knows none. */
 export function endAt(entry: PlanRoadmapEntry, now: number): number | null {
@@ -34,27 +100,15 @@ export interface BuildingRow {
   atWork: number
   /** "25 Dec" or "No estimate" */
   ends: string
-  /** in work, starting next, or held by a gate or a question that waits on the owner */
-  stands: BuildingStanding
+  stands: BuildingStands
 }
 
-export const BUILDING_STANDINGS = ['needs_you', 'in_work', 'next'] as const
-export type BuildingStanding = (typeof BUILDING_STANDINGS)[number]
-export const BUILDING_WORDS: Record<BuildingStanding, string> = {
-  needs_you: 'Needs you',
-  in_work: 'In work',
-  next: 'Starts next',
-}
+/** A plan on Building builds, or waits for the owner. */
+export const BUILDING_STANDS = ['waiting', 'building'] as const
+export type BuildingStands = (typeof BUILDING_STANDS)[number]
+export const BUILDING_WORDS: Record<BuildingStands, string> = { waiting: 'Waiting for you', building: 'Building' }
 
-/** Needs you when the plan waits on him or any of its rows stands behind an owner gate; else in work while a row runs. */
-export const buildingStanding = (entry: PlanRoadmapEntry): BuildingStanding =>
-  entry.state === 'waits_on_you' || entry.marks.some((mark) => mark.kind === 'owner')
-    ? 'needs_you'
-    : entry.rows.inWork > 0
-      ? 'in_work'
-      : 'next'
-
-/** The plans a lead still builds, in the owner's order. */
+/** The plans a lead builds and the ones that wait for the owner, in the owner's order. */
 export const buildingRows = (model: PlanRoadmapModel, now: number): BuildingRow[] =>
   model.entries.filter(isBuilding).map((entry) => {
     const at = endAt(entry, now)
@@ -67,23 +121,9 @@ export const buildingRows = (model: PlanRoadmapModel, now: number): BuildingRow[
       total: entry.buildTotal,
       atWork: entry.rows.inWork,
       ends: at === null ? 'No estimate' : dayWords(at),
-      stands: buildingStanding(entry),
+      stands: planState(entry) === 'waiting' ? 'waiting' : 'building',
     }
   })
-
-/**
- * Where a plan on Done stands: `done` (no open row, finished within the read's days), `proving` (built, its reads wait for
- * their date), `scheduled` (what is left waits for a date) or `stalled` (open rows, and nothing moves them).
- */
-export const DONE_STANDINGS = ['done', 'proving', 'scheduled', 'stalled'] as const
-export type DoneStanding = (typeof DONE_STANDINGS)[number]
-
-export const DONE_WORDS: Record<DoneStanding, string> = {
-  done: 'Done',
-  proving: 'Proving',
-  scheduled: 'Scheduled',
-  stalled: 'Stalled',
-}
 
 /** One plan the Done table draws. */
 export interface DoneRow {
@@ -91,56 +131,33 @@ export interface DoneRow {
   name: string
   product: string
   outcome: string | null
-  standing: DoneStanding
+  standing: PlanWord
   built: number
   total: number
-  /** when it finished, or the date it waits for; null where none is known */
+  /** when it finished, or the date its state names; null where none is known */
   at: number | null
-  /** the line under the standing: "on 18 Dec", "until 27 Dec", "next 31 Dec", "no row can start" */
+  /** the line beside the state: "on 18 Dec", "until 27 Dec", "for a release" */
   when: string
 }
 
-/** The first date a plan waits for: its first dated mark (the marks are sorted by date), else its first dated read. */
-const nextDateOf = (entry: PlanRoadmapEntry): number | null => {
-  const at =
-    entry.marks.find((mark) => mark.kind === 'date' && mark.at !== null)?.at ?? entry.measures.find((one) => one.at)?.at
-  return at ? Date.parse(at) : null
-}
-
-const standingOf = (entry: PlanRoadmapEntry): DoneStanding => {
-  if (entry.phase === 'proving') return 'proving'
-  return entry.state === 'waiting_for_date' ? 'scheduled' : 'stalled'
-}
-
-const whenOf = (standing: DoneStanding, at: number | null): string => {
-  if (standing === 'stalled') return 'no row can start'
-  if (at === null) return 'no date'
-  const day = dayWords(at)
-  return { done: `on ${day}`, proving: `until ${day}`, scheduled: `next ${day}` }[standing]
-}
-
 /**
- * The plans that are built or finished: the plans that finished lately, the latest first, then the open ones a lead no longer
- * builds, the nearest date first.
+ * The plans that are over, prove or wait for something other than the owner: the plans that finished lately, the latest
+ * first, then the open ones by their nearest date.
  */
 export function doneRows(model: PlanRoadmapModel): DoneRow[] {
   const open = model.entries
-    .filter((entry) => entry.phase !== 'paused' && !isBuilding(entry))
-    .map((entry): DoneRow => {
-      const standing = standingOf(entry)
-      const at = entry.phase === 'proving' && entry.proofDate ? Date.parse(entry.proofDate) : nextDateOf(entry)
-      return {
-        plan: entry.plan,
-        name: entry.name,
-        product: entry.product,
-        outcome: entry.outcome,
-        standing,
-        built: entry.built,
-        total: entry.buildTotal,
-        at,
-        when: whenOf(standing, at),
-      }
-    })
+    .filter((entry) => planState(entry) !== 'later' && !isBuilding(entry))
+    .map((entry): DoneRow => ({
+      plan: entry.plan,
+      name: entry.name,
+      product: entry.product,
+      outcome: entry.outcome,
+      standing: planState(entry),
+      built: entry.built,
+      total: entry.buildTotal,
+      at: untilOf(entry),
+      when: stateLine(entry),
+    }))
     .sort((a, b) => (a.at ?? Number.POSITIVE_INFINITY) - (b.at ?? Number.POSITIVE_INFINITY))
   const finished = model.recent.map((one): DoneRow => {
     const at = Date.parse(one.at)
@@ -149,11 +166,11 @@ export function doneRows(model: PlanRoadmapModel): DoneRow[] {
       name: one.name,
       product: one.product,
       outcome: one.outcome,
-      standing: 'done',
+      standing: 'over',
       built: one.shipped,
       total: one.shipped,
       at,
-      when: whenOf('done', at),
+      when: `on ${dayWords(at)}`,
     }
   })
   return [...finished, ...open]
@@ -194,10 +211,6 @@ export function markLine(mark: PlanRoadmapMark): string {
   const what = mark.kind === 'release' ? 'a release' : 'a pull request'
   return `${mark.title}: after ${what}${mark.ref ? ` (${mark.ref})` : ''}${when ? `, ${when}` : ''}`
 }
-
-/** Where a plan stands, in the words of the two tables: Building, or the standing it has on Done. */
-export const standingWords = (entry: PlanRoadmapEntry): string =>
-  isBuilding(entry) ? 'Building' : entry.phase === 'paused' ? 'Paused by you' : DONE_WORDS[standingOf(entry)]
 
 /** The plan's last 14 days of shipped rows as points, the day as the label. */
 export const shippedPoints = (entry: PlanRoadmapEntry): { value: number; label: string }[] =>

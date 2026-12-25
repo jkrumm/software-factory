@@ -5,22 +5,25 @@ import { Lozenge, Section } from '@/components/kit'
 import { Meter } from 'basalt-ui/ui/meter'
 import type { Tone } from '@/components/kit/tone'
 import { numberOf } from '@/lib/flow'
-import { PLAN_ROW_WORDS, planSummary, planWhy } from '@/lib/project'
+import { planRowWord, planSummary, planWhy } from '@/lib/project'
 import { cn } from 'basalt-ui/core/cn'
 import { Alert } from 'basalt-ui/ui/alert'
 import { LINK, Mono, None, NUM, Table, TD, TH, WIDE_CELL } from './parts'
 
 const ROW_TONE: Record<PlanRowView['state'], Tone> = { done: 'good', open: 'accent', filable: 'good', waiting: 'warn' }
+const OPEN_TONE: Record<NonNullable<PlanRowView['stands']>, Tone> = { later: 'neutral', work: 'accent', waits: 'warn' }
+const rowTone = (row: PlanRowView): Tone =>
+  row.state === 'open' && row.stands ? OPEN_TONE[row.stands] : ROW_TONE[row.state]
 const ROW_ORDER: Record<PlanRowView['state'], number> = { open: 0, filable: 1, waiting: 2, done: 3 }
 
-/** The plan's rows as the tabs list them: the ones in flight first, the finished ones last, each group in plan order. */
+/** The plan's rows as the tabs list them: the open ones first, the finished ones last, each group in plan order. */
 export const planOrder = (rows: readonly PlanRowView[]): PlanRowView[] =>
   rows
     .map((row, index) => ({ row, index }))
     .sort((a, b) => ROW_ORDER[a.row.state] - ROW_ORDER[b.row.state] || a.index - b.index)
     .map(({ row }) => row)
 
-/** The plan: how far it is, and every row with its state and why, the rows in flight first and the finished ones last. */
+/** The plan: how far it is, and every row with its state and why, the open rows first and the finished ones last. */
 export function PlanTable({
   project,
   rows,
@@ -35,7 +38,7 @@ export function PlanTable({
   const summary = planSummary({ rows, pruned })
   const progress = [
     `${summary.done} of ${summary.total} rows done`,
-    summary.open > 0 ? `${summary.open} in flight` : '',
+    summary.open > 0 ? `${summary.open} open` : '',
     summary.filable > 0 ? `${summary.filable} may file now` : '',
     summary.waiting > 0 ? `${summary.waiting} ${summary.waiting === 1 ? 'waits' : 'wait'}` : '',
   ]
@@ -86,7 +89,7 @@ export function PlanTable({
               }
             >
               {ordered.map((row) => {
-                const state = <Lozenge tone={ROW_TONE[row.state]}>{PLAN_ROW_WORDS[row.state]}</Lozenge>
+                const state = <Lozenge tone={rowTone(row)}>{planRowWord(row)}</Lozenge>
                 const why = row.reason ? planWhy(row.reason, project, rows, day) : ''
                 return (
                   <tr key={row.key}>

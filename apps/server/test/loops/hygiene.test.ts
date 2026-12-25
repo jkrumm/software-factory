@@ -411,6 +411,7 @@ function world(
           work: {} as never,
           reads: {
             statesOf: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'closed'])),
+            issueStatesOf: async () => new Map(),
             outcomesOf: async () => new Map(extra.outcomes ?? []),
             closedAtOf: async () => new Map(),
             filedTextsOf: async () => new Map(),

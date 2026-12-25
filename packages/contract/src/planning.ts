@@ -20,6 +20,10 @@ export const PLAN_LIMITS = {
 
 export const ROW_STATES = ['done', 'open', 'filable', 'waiting'] as const
 
+/** What holds an open row's Issue: its plan is later, paused or shelved and no lead has it, a lead has it, or it waits. */
+export const ROW_STANDS = ['later', 'work', 'waits'] as const
+export type RowStands = (typeof ROW_STANDS)[number]
+
 /** One row of a project's `docs/plan.yaml` as the factory sees it now (derived at read, never stored). */
 export const PlanRowStatus = z
   .object({
@@ -46,6 +50,8 @@ export const PlanRowView = z
     kind: z.string().nullable(),
     /** `open`: its Issue is not closed; `done`: its Issue closed; `filable`: due, not filed yet; `waiting`: see `reason` */
     state: z.enum(ROW_STATES),
+    /** an open row only; absent for any other, and from a server before it was stored */
+    stands: z.enum(ROW_STANDS).optional(),
     issue: IssueRef.nullable(),
     reason: z.string().nullable(),
     /** how a `done` row's Issue closed (`done`, `healed`, `dropped`, `cancelled`, `shipped_elsewhere`); null for a row not done */

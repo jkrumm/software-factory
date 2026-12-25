@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import { Skeleton } from '@/components/kit/skeleton'
 import { LINK } from '@/components/project/parts'
 import { numberOf } from '@/lib/flow'
-import { PLAN_ROW_WORDS } from '@/lib/project'
+import { planRowWord } from '@/lib/project'
 import { OPEN_ROWS_SHOWN, type PlanLine, planLines } from '@/lib/roadmap-page'
 import { useProjectPlan } from '@/queries/projects'
 
@@ -31,7 +31,7 @@ function Line({ line }: { line: PlanLine }) {
         <p className="min-h-6 content-center wrap-anywhere">{line.title}</p>
       )}
       <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-muted-foreground">
-        <Badge tone="neutral">{PLAN_ROW_WORDS[line.state]}</Badge>
+        <Badge tone="neutral">{planRowWord(line)}</Badge>
         <span className="font-mono wrap-anywhere">{line.key}</span>
         {line.waits ? <span className="min-w-0 wrap-anywhere">{line.waits}</span> : null}
       </p>

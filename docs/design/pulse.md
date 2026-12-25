@@ -58,18 +58,19 @@ minutes.
 
 ## Building
 
-A `DataTable` of the plans a lead still builds (a build row in work or ready, or waiting on him), in his order: the plan
-(name over product), Built as a meter of build rows done of all, Stands (Needs you in the warn hue when a row stands behind
-his gate or a question, else In work or Starts next), when it ends by the estimate of the work left (or No estimate), and
-the rows in work now. A plan with no `name:` shows its title when short, else the title's first clause, else its folder. The footer counts the rows in work and the plans he
-paused, which are on neither table.
+A `DataTable` of the plans a lead builds (state Building) and the ones waiting for him, in his order: the plan
+(name over product), Built as a meter of build rows done of all, Stands (Building, or Waiting for you in the warn hue), when
+it ends by the estimate of the work left (or No estimate), and the rows in work now. The state is the `now` of the read
+(docs/language.md "Plan state"). A plan with no `name:` shows its title when short, else the title's first clause, else its
+folder. The footer counts the rows in work and the plans he paused, which are on neither table.
 
 ## Done
 
-A `DataTable` of the plans a lead no longer builds: first the plans whose last row closed in the last 14 days (a joined Issue counts in what shipped, never in the date), the latest
-first (`recent` of `GET /v1/plan-roadmap`), then the open ones by their nearest date (Proving until the reads' date,
-Scheduled for the next dated row, Stalled when nothing moves the rows left). Every row shows; the card scrolls nothing. The footer counts
-the finished plans and the built ones still open. A plan stays open while a row is held, also one held for a paused product.
+A `DataTable` of the plans that are not being built: first the plans whose last row closed in the last 14 days (a joined
+Issue counts in what shipped, never in the date), the latest first (`recent` of `GET /v1/plan-roadmap`; Over), then the open
+ones by their nearest date (Proving until the measurements' date, or Waiting with what for: another plan, a release, a pull
+request, a date, a held row). Every row shows; the card scrolls nothing. The footer counts the finished plans and the ones
+still open. A plan stays open while a row is held, also one held for a paused product.
 
 ## The plan panel
 

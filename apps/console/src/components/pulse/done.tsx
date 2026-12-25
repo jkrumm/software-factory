@@ -1,15 +1,15 @@
-import { PLAN_ROADMAP_DAYS } from '@software-factory/contract'
 import { DataPanel } from 'basalt-ui/cards'
 import { shotState } from 'basalt-ui/data'
 import { col, DataTable, useDataTable } from 'basalt-ui/table'
+import { PLAN_NOW_STATES, PLAN_ROADMAP_DAYS } from '@software-factory/contract'
 import { format } from '@/lib/format'
-import { DONE_STANDINGS, DONE_WORDS, type DoneRow, doneRows, planNameOf } from '@/lib/plan-roadmap'
+import { type DoneRow, doneRows, PLAN_WORDS, planNameOf } from '@/lib/plan-roadmap'
 import { usePlanRoadmap } from '@/queries/roadmap'
 import { PlanDetailBody } from '@/components/pulse/plan-detail'
 
 const INFO = [
-  `The plans a lead no longer builds: first those that finished in the last ${PLAN_ROADMAP_DAYS} days, the latest first, then the ones built or set for a later date, the nearest date first.`,
-  'Proving: built, its reads wait for their date. Scheduled: the rest waits for a date. Stalled: open rows, and nothing moves them. Done: no open row.',
+  `Plans not being built: first those finished in the last ${PLAN_ROADMAP_DAYS} days, latest first, then those proving or waiting, nearest date first. A plan that waits for you is under Building.`,
+  'Proving: built, its measurements wait for their date. Waiting: what is left waits for another plan, a release, a pull request, a date or a held row. Over: every row is closed.',
 ]
 
 const c = col<DoneRow>()
@@ -26,9 +26,9 @@ const COLUMNS = [
     priority: 1,
     // a narrow table keeps the name, the value and the first meta: the standing is that meta, the bar the value
     card: 'meta',
-    options: DONE_STANDINGS,
-    labels: DONE_WORDS,
-    tone: (standing) => (({ done: 'good', proving: 'info', scheduled: 'neutral', stalled: 'warn' }) as const)[standing],
+    options: PLAN_NOW_STATES,
+    labels: PLAN_WORDS,
+    tone: (standing) => (standing === 'over' ? 'good' : standing === 'proving' ? 'info' : 'neutral'),
   }),
   // a line of its own, not the status's second line: a row stays one table row high, so the box holds every row it counts
   c.text('when', { header: 'When', priority: 3, card: 'meta' }),
@@ -44,7 +44,7 @@ const COLUMNS = [
   }),
 ] as const
 
-/** What is built: the plans that prove or wait for a date, and the plans that finished lately. */
+/** What is not being built: the plans that prove or wait, and the plans that finished lately. */
 export function Done({ now }: { now: number }) {
   const query = shotState(usePlanRoadmap())
   const model = query.data
@@ -78,7 +78,7 @@ export function Done({ now }: { now: number }) {
           model && rows
             ? ([
                 { label: `Finished in ${PLAN_ROADMAP_DAYS} days`, value: format.number(model.recent.length) },
-                { label: 'Built, still open', value: format.number(rows.length - model.recent.length) },
+                { label: 'Still open', value: format.number(rows.length - model.recent.length) },
               ] as const)
             : undefined
         }
