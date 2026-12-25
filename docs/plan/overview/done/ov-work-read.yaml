@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - sg-spans
   - ov-now-read
+issue: 11532
+outcome: done
 facts:
   why: |-
     "how much working": a number does not say who is stuck. The station of one change comes from sg-spans, one change a call; the page needs all of them at once, and thirty calls a poll would be the slowest read of the server.
