@@ -2,9 +2,13 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { IssueSpans, SPAN_KINDS, type SpanKind } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
+import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
+import type { LoopStore } from '../../src/app/loops/stores.ts'
+import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
+import { recordWayTimes } from '../../src/app/way-time.ts'
 import type { MergeStanding } from '../../src/domains/improve/ports.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
-import { readIssueSpans } from '../../src/read/issue-spans.ts'
+import { issueSpans as readIssueSpans } from '../../src/app/issue-spans.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 let db: TestCluster
@@ -196,4 +200,21 @@ test('a change older than the CI ledger keeps says its CI is missing', async () 
 
 test('an Issue that is not there is null', async () => {
   expect(await readIssueSpans(sql, 'issue_99', { now: NOW })).toBeNull()
+})
+
+describe('where the time of a closed change went', () => {
+  test('one row per closed Issue with its exclusive seconds and what was lost, written once', async () => {
+    const uow = {
+      run: <T>(work: (stores: { loops: LoopStore }) => Promise<T>) => work({ loops: postgresLoopStore(sql) }),
+      inTransaction: () => false,
+    } as UnitOfWork<{ loops: LoopStore }>
+    const write = () => recordWayTimes({ uow, sql, clock: { now: () => NOW } })
+    expect(await write()).toEqual({ ok: true, value: 1 })
+    const [row] = await sql`SELECT issue_id, project, closed_at, seconds, lost FROM factory.way_time`
+    expect(row).toMatchObject({ issue_id: 'issue_1', project: 'app', closed_at: t('09:20') })
+    expect(row?.seconds).toMatchObject({ wait_start: 600, owner: 600 })
+    const spans = IssueSpans.parse(await readIssueSpans(sql, 'issue_1', { now: NOW }))
+    expect(Object.keys(row?.lost ?? {})).toEqual([...new Set(spans.lost.map((l) => l.cause))])
+    expect(await write()).toEqual({ ok: true, value: 0 })
+  })
 })

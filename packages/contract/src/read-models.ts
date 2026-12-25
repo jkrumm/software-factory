@@ -2601,7 +2601,7 @@ export const ThroughputModel = z
       z.strictObject({
         id: z.string(),
         project: z.string(),
-        /** `failed_run_minutes`, `slot_minutes_per_issue`, `step_peak_mib`, `process_growth_mib`, `queued_minutes`, `tenant_class_mib`, `tenant_growth_mib` or `kept_home_minutes` */
+        /** `failed_run_minutes`, `slot_minutes_per_issue`, `step_peak_mib`, `process_growth_mib`, `queued_minutes`, `tenant_class_mib`, `tenant_growth_mib`, `kept_home_minutes` or `lost_minutes` */
         kpi: z.string(),
         /** a step's tier, a process name, or `*` for the whole project */
         subject: z.string(),

@@ -1,7 +1,7 @@
 import { ErrorBody, IssueSpans } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
-import { readIssueSpans } from '../read/issue-spans.ts'
+import { issueSpans } from '../app/issue-spans.ts'
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
 import type { ReadModelDeps } from './read-models.ts'
@@ -17,7 +17,7 @@ export const readSpanRoutes = (deps: Pick<ReadModelDeps, 'sql' | 'now' | 'mergeL
       if (!deps) return failure(503, 'the read models are not wired in this process', 'unavailable')
       const id = issueRef(params.id)
       if (!id) return failure(400, `${params.id} is not an Issue (issue_12 or 12)`, 'invalid_request')
-      const found = await readIssueSpans(deps.sql, id, {
+      const found = await issueSpans(deps.sql, id, {
         now: (deps.now ?? (() => new Date()))(),
         mergeLine: deps.mergeLine,
       })

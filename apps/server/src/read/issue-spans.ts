@@ -1,11 +1,13 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { SPAN_KINDS, type IssueSpans, type Span, type SpanKind } from '@software-factory/contract'
+import type { LostFacts, LostRun, LostSpan } from '../domains/improve/lost.ts'
 import type { MergeStanding } from '../domains/improve/ports.ts'
 import { CI_LEDGER_KEEP_DAYS } from '../kernel/ci-retention.ts'
 import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import { WAITER_TTL_MS } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
+import { MINI_PLACEMENT_SQL } from './machine-use.ts'
 
 const TIMEOUT_MS = 5_000
 /** How long the live merge line may take to answer: its `ps` and `lsof` have longer guards of their own. */
@@ -39,6 +41,8 @@ const StepRow = z.object({
   exit_code: num.nullable(),
   host: text,
   cwd: text,
+  head: text,
+  placement: text,
 })
 const SlotRow = z.object({
   name: z.string(),
@@ -56,6 +60,7 @@ const CiRow = z.object({
   queued_at: date,
   finished_at: date,
   conclusion: z.string(),
+  head_sha: z.string(),
   self_hosted: z.boolean().nullable(),
 })
 const WindowRow = z.object({
@@ -65,7 +70,12 @@ const WindowRow = z.object({
   acquired_at: nullDate,
   released_at: date,
   exit_code: num.nullable(),
+  head: text,
+  step: text,
 })
+const BudgetRow = z.object({ at: date, reset_at: date })
+const SampleRow = z.object({ at: date })
+const RepairRow = z.object({ key: z.string(), issue_id: z.string(), state: z.string(), live: z.boolean() })
 const ShipRow = z.object({ attempt: num, at: date, live_seen_at: nullDate, live_seen_by: text, live_commit: text })
 const WatchRow = z.object({ attempt: num, watch: num, started_at: date, answer: text, answered_at: nullDate })
 const ReviewRow = z.object({
@@ -124,10 +134,34 @@ async function readRows(tx: SQL, issue: string) {
     steps: since
       ? parse(
           StepRow,
-          await tx`SELECT at, name, duration_ms, wait_ms, exit_code, host, cwd FROM factory.step_costs r
-            WHERE at >= ${since} AND (r.name LIKE ${named} OR ${inWorktree})`,
+          await tx`SELECT c.at, c.name, c.duration_ms, c.wait_ms, c.exit_code, c.host, c.cwd, c.head, p.reason AS placement
+            FROM (SELECT r.at, r.name, r.duration_ms, r.wait_ms, r.exit_code, r.host, r.cwd, r.vcs_ref_head_revision AS head
+              FROM factory.step_costs r WHERE r.at >= ${since} AND (r.name LIKE ${named} OR ${inWorktree})) c
+            ${tx.unsafe(MINI_PLACEMENT_SQL)}`,
         )
       : [],
+    // the hour's reads used up, and the step hosts that offered slots: the facts only the lost minutes need
+    budget: since
+      ? parse(
+          BudgetRow,
+          await tx`SELECT at, reset_at FROM factory.github_budget WHERE at >= ${since} AND used >= limit_total`,
+        )
+      : [],
+    hostsFree: since
+      ? parse(
+          SampleRow,
+          await tx`SELECT at FROM factory.step_host_samples
+            WHERE at >= ${since} AND answered AND offering AND coalesce(offered, 1) > 0`,
+        )
+      : [],
+    repairs: parse(
+      RepairRow,
+      await tx`SELECT DISTINCT ON (f.key) f.key, f.issue_id, i.state,
+          EXISTS (SELECT 1 FROM factory.quality_ships s WHERE s.issue_id = f.issue_id AND s.result = 'accepted'
+            AND s.live_seen_at IS NOT NULL) AS live
+        FROM factory.loop_findings f JOIN factory.issues i ON i.id = f.issue_id
+        WHERE f.loop = 'throughput' AND f.class = 'lost_minutes' ORDER BY f.key, f.filed_at DESC`,
+    ),
     slots: parse(
       SlotRow,
       await tx`SELECT name, requested_at, granted_at, slot, leased_until, seen_at, host, cwd
@@ -135,14 +169,14 @@ async function readRows(tx: SQL, issue: string) {
     ),
     ci: parse(
       CiRow,
-      await tx`SELECT workflow, head_branch, queued_at, finished_at, conclusion, self_hosted FROM factory.ci_runs r
+      await tx`SELECT workflow, head_branch, queued_at, finished_at, conclusion, head_sha, self_hosted FROM factory.ci_runs r
         WHERE repo = ${IssueRow.parse(issues[0]).repo}
           AND head_branch IN (SELECT branch FROM factory.lead_attempts WHERE issue_id = ${issue})`,
     ),
     windows: since
       ? parse(
           WindowRow,
-          await tx`SELECT project, cwd, requested_at, acquired_at, released_at, exit_code FROM factory.merge_windows r
+          await tx`SELECT project, cwd, requested_at, acquired_at, released_at, exit_code, head, step FROM factory.merge_windows r
             WHERE released_at >= ${since} AND ${inWorktree}`,
         )
       : [],
@@ -409,6 +443,58 @@ function stationOf(rows: Rows, spans: readonly Placed[], lineAnswered: boolean):
   return at('unknown', since, state === 'waiting' ? `the Issue waits: ${wait}` : `the Issue is ${state}`)
 }
 
+/** The runs, greens, used-up hours and waits the lost minutes are read from. */
+function lostFacts(rows: Rows, now: Date): LostFacts {
+  const runs: LostRun[] = [
+    ...rows.steps.flatMap((step): LostRun[] =>
+      step.exit_code === null
+        ? []
+        : [
+            {
+              from: before(step.at.getTime(), step.duration_ms),
+              to: step.at,
+              head: step.head,
+              cause: null,
+              red: step.exit_code !== 0,
+            },
+          ],
+    ),
+    ...rows.ci.map((run) => ({
+      from: run.queued_at,
+      to: run.finished_at,
+      head: run.head_sha,
+      cause: null,
+      red: run.conclusion === 'failure',
+    })),
+    ...rows.windows.flatMap((window): LostRun[] =>
+      window.acquired_at && window.exit_code !== null
+        ? [
+            {
+              from: window.acquired_at,
+              to: window.released_at,
+              head: window.head,
+              cause: window.step,
+              red: window.exit_code !== 0,
+            },
+          ]
+        : [],
+    ),
+  ]
+  return {
+    now,
+    runs,
+    greens: rows.ci.filter((run) => run.conclusion === 'success').map((run) => run.finished_at),
+    exhausted: rows.budget.map((reading) => ({ from: reading.at, to: reading.reset_at })),
+    waits: rows.steps.flatMap((step) => {
+      if (step.host !== null && step.host !== 'mini') return []
+      if (step.wait_ms <= 0) return []
+      const start = before(step.at.getTime(), step.duration_ms)
+      return [{ from: before(start.getTime(), step.wait_ms), to: start, placement: step.placement }]
+    }),
+    hostsFree: rows.hostsFree.map((sample) => sample.at),
+  }
+}
+
 async function standingWithin(port: MergeStanding, worktree: string, ms: number): Promise<Line | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<null>((resolve) => {
@@ -429,6 +515,32 @@ export interface IssueSpansOptions {
   mergeTimeoutMs?: number
 }
 
+/** The newest repair filed against a lost cause, by its ledger key: open, or live since. */
+export type Repairs = ReadonlyMap<string, { issue: string; state: 'open' | 'live' }>
+
+/** What the store says of one change: the answer without its lost minutes, and what they are worked out from. */
+export interface IssueTimes {
+  view: Omit<IssueSpans, 'lost' | 'lostMinutes' | 'lostSentence' | 'split'>
+  spans: LostSpan[]
+  facts: LostFacts
+  repairs: Repairs
+}
+
+function repairsOf(rows: Rows): Repairs {
+  return new Map(
+    rows.repairs.flatMap((row) =>
+      row.state !== 'closed' || row.live
+        ? [
+            [
+              row.key,
+              { issue: row.issue_id, state: row.state === 'closed' ? ('live' as const) : ('open' as const) },
+            ] as const,
+          ]
+        : [],
+    ),
+  )
+}
+
 /**
  * The life of one change as spans on a clock, every one read from a stored row or the live merge line; null where there is
  * no such Issue. A kind with no source is listed under `unknown`, never guessed.
@@ -437,7 +549,7 @@ export async function readIssueSpans(
   sql: SQL,
   issue: string,
   { now, mergeLine, mergeTimeoutMs = MERGE_LINE_TIMEOUT_MS }: IssueSpansOptions,
-): Promise<IssueSpans | null> {
+): Promise<IssueTimes | null> {
   const rows = await boundedRead(sql, TIMEOUT_MS, (tx) => readRows(tx, issue))
   if (!rows) return null
   const open = rows.issue.state !== 'closed'
@@ -486,7 +598,7 @@ export async function readIssueSpans(
   if (ships.unseen) lacks('live', 'a ship was never seen live')
 
   const numbers = [...new Set([...rows.attempts.map((a) => a.attempt), ...spans.map((s) => s.attempt)])]
-  return {
+  const view: IssueTimes['view'] = {
     issue,
     repo: rows.issue.repo,
     state: rows.issue.state,
@@ -516,4 +628,5 @@ export async function readIssueSpans(
     station: stationOf(rows, spans, lineAnswered),
     unknown,
   }
+  return { view, spans, facts: lostFacts(rows, now), repairs: repairsOf(rows) }
 }

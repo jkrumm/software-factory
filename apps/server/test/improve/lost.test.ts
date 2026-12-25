@@ -1,0 +1,117 @@
+import { describe, expect, test } from 'bun:test'
+import {
+  lostOf,
+  lostSeconds,
+  splitOf,
+  type LostFacts,
+  type LostRun,
+  type LostSpan,
+} from '../../src/domains/improve/lost.ts'
+
+const t = (hhmmss: string): Date => new Date(`2026-12-25T${hhmmss}Z`)
+const span = (kind: LostSpan['kind'], from: string, to: string): LostSpan => ({ kind, from: t(from), to: t(to) })
+const run = (from: string, to: string, red: boolean, head = 'abc'): LostRun => ({
+  from: t(from),
+  to: t(to),
+  head,
+  cause: null,
+  red,
+})
+const facts = (over: Partial<LostFacts> = {}): LostFacts => ({
+  now: t('13:00:00'),
+  runs: [],
+  greens: [],
+  exhausted: [],
+  waits: [],
+  hostsFree: [],
+  ...over,
+})
+
+/** Issue 11232 of basalt-ui, rebuilt from its log: a red known in line, the same red again in the window, a green nobody read. */
+const spans: LostSpan[] = [
+  span('agent', '11:00:00', '11:20:00'),
+  span('ci', '11:20:00', '11:28:00'),
+  span('merge_line', '11:21:00', '11:39:36'),
+  span('merge_window', '11:39:36', '11:46:19'),
+  span('agent', '11:47:00', '11:50:00'),
+  span('ci', '11:51:00', '11:59:00'),
+  span('merge_line', '12:03:15', '12:04:00'),
+]
+const theCase = facts({
+  runs: [
+    run('11:20:00', '11:28:00', true),
+    run('11:39:36', '11:46:19', true),
+    run('11:51:00', '11:59:00', false, 'def'),
+  ],
+  greens: [t('11:59:00')],
+  exhausted: [{ from: t('11:55:00'), to: t('12:03:00') }],
+})
+
+describe('lostOf', () => {
+  test('a known red, the same red again and a green nobody read', () => {
+    expect(lostSeconds(lostOf(spans, theCase))).toEqual({
+      known_red: 11 * 60 + 36,
+      same_red: 6 * 60 + 43,
+      no_answer: 255,
+    })
+  })
+
+  test('a clean ship loses nothing', () => {
+    const clean = facts({ runs: [run('11:20:00', '11:28:00', false)], greens: [t('11:28:00')] })
+    expect(
+      lostOf([span('agent', '11:00:00', '12:00:00'), span('merge_window', '11:30:00', '11:40:00')], clean),
+    ).toEqual([])
+  })
+
+  test('two causes that claim a stretch count it once', () => {
+    const found = lostOf(spans, {
+      ...theCase,
+      waits: [{ from: t('11:30:00'), to: t('11:41:00'), placement: 'not_sooner' }],
+      hostsFree: [t('11:31:00')],
+    })
+    const sorted = found.toSorted((a, b) => a.from.getTime() - b.from.getTime())
+    for (const [i, stretch] of sorted.entries())
+      expect(stretch.from.getTime()).toBeGreaterThanOrEqual(sorted[i - 1]?.to.getTime() ?? 0)
+    expect(lostSeconds(found).beside_free).toBeUndefined()
+  })
+
+  test('a check that stood in line beside a free host, and one that had to stay', () => {
+    const waits = [{ from: t('11:00:00'), to: t('11:02:00'), placement: 'free' }]
+    expect(lostSeconds(lostOf([], facts({ waits, hostsFree: [t('11:01:00')] })))).toEqual({ beside_free: 120 })
+    expect(lostOf([], facts({ waits }))).toEqual([])
+    const stays = [{ from: t('11:00:00'), to: t('11:02:00'), placement: 'stays' }]
+    expect(lostOf([], facts({ waits: stays, hostsFree: [t('11:01:00')] }))).toEqual([])
+  })
+
+  test('reads used up after the green, or a green nothing acted on, cost nothing', () => {
+    const green = [t('12:00:00')]
+    const later = [{ from: t('12:30:00'), to: t('13:00:00') }]
+    const turn = [span('agent', '12:45:00', '12:50:00')]
+    expect(lostOf(turn, facts({ greens: green, exhausted: later }))).toEqual([])
+    expect(lostOf([], facts({ greens: green, exhausted: [{ from: t('11:59:00'), to: t('12:10:00') }] }))).toEqual([])
+    // a reading three minutes after the green still counts, up to the next act
+    const late = [{ from: t('12:03:00'), to: t('13:00:00') }]
+    expect(lostSeconds(lostOf(turn, facts({ greens: green, exhausted: late })))).toEqual({ no_answer: 45 * 60 })
+  })
+
+  test('a turn open when the red came heard of it at once', () => {
+    const heard = [span('agent', '11:00:00', '12:00:00'), span('merge_line', '11:10:00', '11:40:00')]
+    expect(lostOf(heard, facts({ runs: [run('11:20:00', '11:28:00', true)] }))).toEqual([])
+  })
+})
+
+describe('splitOf', () => {
+  test('each minute goes to one kind, the wait for a start first', () => {
+    const split = splitOf(
+      [
+        span('wait_start', '10:00:00', '10:05:00'),
+        span('agent', '10:00:00', '10:30:00'),
+        span('check', '10:10:00', '10:20:00'),
+        span('owner', '10:15:00', '10:25:00'),
+        span('watch', '10:30:00', '10:40:00'),
+      ],
+      t('11:00:00'),
+    )
+    expect(split).toEqual({ wait_start: 300, owner: 600, check: 300, agent: 600 })
+  })
+})

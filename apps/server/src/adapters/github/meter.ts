@@ -3,13 +3,14 @@ import { dirname } from 'node:path'
 import * as z from 'zod'
 import { GITHUB_SAME_WINDOW_MS } from '@software-factory/contract'
 import type { GithubCalls, GithubSpend, GithubWindow } from '../../domains/improve/ports.ts'
+import { GITHUB_SAMPLE_EVERY_MS } from '../../kernel/github-cadence.ts'
 import { reportLine } from '../../kernel/telemetry.ts'
 import { githubHeaders, rateLimited } from './checks.ts'
 
 /** Under this share of the hour's core budget the factory's own polls wait for the reset, so a lead's land is not refused. */
 const FLOOR = 0.15
 /** How often `rate_limit` is read; what was counted is handed over at every pass, so a restart costs a minute of counts. */
-export const SAMPLE_EVERY_MS = 5 * 60_000
+export const SAMPLE_EVERY_MS = GITHUB_SAMPLE_EVERY_MS
 /** A larger answer is not kept: it is a busy repo's run list, which changes between two reads. */
 const MAX_ENTRY_CHARS = 512 * 1024
 const MAX_CACHE_CHARS = 32 * 1024 * 1024

@@ -252,6 +252,15 @@ export interface MergeWindowProjects {
   heldProjects(): Promise<Result<ReadonlySet<string>, PortError>>
 }
 
+/** One row of `factory.way_time`: seconds per span kind and per lost cause. */
+export interface WayTimeRecord {
+  issue: string
+  project: string
+  closedAt: Date
+  seconds: Readonly<Record<string, number>>
+  lost: Readonly<Record<string, number>>
+}
+
 /** The tables of the loops that watch the factory itself, inside one transaction: digests, host samples, the CI ledger, friction passes, loop passes and the findings ledger. */
 export interface ImproveStore {
   /** the newest stored digest of each project, by project name */
@@ -266,6 +275,8 @@ export interface ImproveStore {
   pruneHostSamples(before: Date): Promise<number>
   /** one row per window of the reading at `at`, the calls on the newest one only */
   recordGithubSpend(at: Date, spend: GithubSpend): Promise<void>
+  /** one row per closed Issue of where its time went and what was lost; a later close replaces it */
+  recordWayTime(row: WayTimeRecord): Promise<void>
   /** drops the budget readings older than `before`; how many */
   pruneGithubBudget(before: Date): Promise<number>
   /** drops the lead samples older than `before`; how many */

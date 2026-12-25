@@ -32,6 +32,19 @@ const Span = z.object({
 })
 export type Span = z.infer<typeof Span>
 
+/** Why minutes of a change were for nothing; the order is which takes a stretch two claim. */
+export const LOST_CAUSES = ['same_red', 'known_red', 'no_answer', 'beside_free'] as const
+export type LostCause = (typeof LOST_CAUSES)[number]
+
+const Lost = z.object({
+  from: z.string(),
+  to: z.string(),
+  cause: z.enum(LOST_CAUSES),
+  words: z.string(),
+  /** the newest Issue filed against this cause while it is open or once it is live; null where there is none */
+  repair: z.object({ issue: z.string(), state: z.enum(['open', 'live']) }).nullable(),
+})
+
 export const IssueSpans = z
   .object({
     issue: z.string(),
@@ -48,6 +61,13 @@ export const IssueSpans = z
         spans: z.array(Span),
       }),
     ),
+    /** the stretches that were for nothing, one cause each */
+    lost: z.array(Lost),
+    lostMinutes: z.number(),
+    /** the largest cause in a sentence; null where nothing was lost */
+    lostSentence: z.string().nullable(),
+    /** seconds of each kind with the spans made exclusive (`splitOf`); `watch` takes none */
+    split: z.partialRecord(z.enum(SPAN_KINDS), z.number()),
     /** where an open change stands now; null for a closed one */
     station: z
       .object({
