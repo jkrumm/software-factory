@@ -4,6 +4,8 @@ prio: 44
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-rights
+issue: 11593
+outcome: done
 facts:
   why: |-
     A session in a tab can raise an Errand, close one he has done and file a finding for another repo. The agent of a chat is refused all three, so it would hand him the command. And several texts name the owner for a pause or a turn-back whoever made it, since only he could: with the agent under its own name they would tell him that he did it.
