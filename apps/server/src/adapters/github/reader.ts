@@ -1,6 +1,6 @@
 import type { ZodType } from 'zod'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
-import { gitIn, type Run } from '../process.ts'
+import { GitTimeout, gitIn, type ProcessResult, type Run } from '../process.ts'
 import { githubGet, GithubHttpError, type GithubReadFailure } from './checks.ts'
 
 /** GitHub's REST API; the one place its address is written. */
@@ -80,11 +80,18 @@ export function githubReader(options: GithubReaderOptions) {
     if (!options.token) return err(portError('refused', 'no token'))
     const located = options.locate ? await options.locate(repo) : ok(repo)
     if (!located.ok) return located
-    const done = await gitIn(located.value, ['config', '--get', 'remote.origin.url'], {
-      timeoutMs: REMOTE_TIMEOUT_MS,
-      ...(options.run ? { run: options.run } : {}),
-    }).catch(() => undefined)
-    const remote = done?.exitCode === 0 ? parseRemote(done.stdout.trim()) : undefined
+    let done: ProcessResult
+    try {
+      done = await gitIn(located.value, ['config', '--get', 'remote.origin.url'], {
+        timeoutMs: REMOTE_TIMEOUT_MS,
+        ...(options.run ? { run: options.run } : {}),
+      })
+    } catch (error) {
+      // no answer is no refusal: a caller that leaves a refused repo alone asks this one again
+      const kind = error instanceof GitTimeout ? 'timeout' : 'unreadable'
+      return err(portError(kind, `the origin of ${repo} could not be read: ${String(error)}`))
+    }
+    const remote = done.exitCode === 0 ? parseRemote(done.stdout.trim()) : undefined
     if (!remote) return err(portError('refused', `${repo} has no github.com origin`))
     return ok(`${remote.owner}/${remote.name}`)
   }

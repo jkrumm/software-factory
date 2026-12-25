@@ -3,6 +3,8 @@ kind: bug
 prio: 20
 after:
   - sw-sf-sweeps
+issue: 10823
+outcome: done
 facts:
   why: |-
     - A 403 for a rate limit is stored as "may not write": the comment is never posted and the GitHub issue never closed.

@@ -142,6 +142,35 @@ describe('githubCiLedger refusals', () => {
 })
 
 describe('ciLedgerPass', () => {
+  test('an origin read that times out is no refusal: the next pass asks for the repo again', async () => {
+    let asked = 0
+    const ledger = githubCiLedger({
+      token: 't',
+      apiUrl: 'https://api.example.test',
+      locate: async (repo) => ok(`/work/${repo}`),
+      run: async () => {
+        asked++
+        return { exitCode: -1, stdout: '' }
+      },
+    })
+    const refused = new Map<string, number>()
+    const pass = () =>
+      ciLedgerPass({
+        uow,
+        clock,
+        ledger,
+        attempt: noAttempt,
+        jobs: noJobs,
+        projects,
+        always: [],
+        refused,
+      })
+    const first = await pass()
+    expect(first.ok && first.value.notes).toEqual([expect.stringContaining('could not be read')])
+    await pass()
+    expect(asked).toBe(2)
+  })
+
   test('stores the runs of the stored projects and the always-followed repo', async () => {
     const asked: [string, string][] = []
     const ledger: CiLedgerRuns = async (repo, since) => {

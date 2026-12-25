@@ -1485,14 +1485,14 @@ describe('the GitHub write-back', () => {
 
   function writeSetup(writeback: Writeback) {
     const writes: Call[] = []
-    const state = { comments: [] as unknown[], status: 200 }
+    const state = { comments: [] as unknown[], status: 200, headers: {} as Record<string, string> }
     const gh = setup({
       projects: [],
       writebacks: [writeback],
       answer: (url, call) => {
         if (!url.startsWith(`${API}/repos/o/r/issues/5`)) return undefined
         if (call.method !== 'GET') writes.push(call)
-        if (state.status !== 200) return new Response('secret body', { status: state.status })
+        if (state.status !== 200) return new Response('secret body', { status: state.status, headers: state.headers })
         if (call.method === 'GET') {
           const page = Number(new URL(url).searchParams.get('page') ?? 1)
           return Response.json(state.comments.slice((page - 1) * 100, page * 100))
@@ -1564,6 +1564,18 @@ describe('the GitHub write-back', () => {
     await failing.gh.poller.pass()
     expect(failing.gh.wroteBack).toEqual([])
     expect(failing.gh.logged).toEqual(['github intake: write-back to o/r failed (500)'])
+  })
+
+  test("a rate limit's 403 is not recorded: the next pass posts the comment; a plain 403 is not asked again", async () => {
+    const { gh, writes, state } = writeSetup(back())
+    state.status = 403
+    state.headers = { 'x-ratelimit-remaining': '0' }
+    await gh.poller.pass()
+    expect(gh.wroteBack).toEqual([])
+    state.status = 200
+    await gh.poller.pass()
+    expect(writes.map((w) => w.method)).toEqual(['POST', 'PATCH'])
+    expect(gh.wroteBack).toEqual([{ issueId: ID, result: 'written' }])
   })
 
   test('a subject that is not owner/name#n is skipped', async () => {

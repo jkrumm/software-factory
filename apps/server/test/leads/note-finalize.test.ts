@@ -8,6 +8,7 @@ import { noteLead } from '../../src/app/leads-note.ts'
 import { quiesceLeads } from '../../src/app/leads-quiesce.ts'
 import { startLead } from '../../src/app/leads-start.ts'
 import { gitWorktrees } from '../../src/adapters/git/worktrees.ts'
+import type { CommitsEvidence } from '../../src/domains/quality/evidence.ts'
 import { archiveTidyMemory, sweepKeptWorktrees } from '../../src/app/leads-sweep.ts'
 import { leadPorts, leadTick } from '../../src/app/leads-tick.ts'
 import { loadIdle } from '../../src/app/loops/steward.ts'
@@ -723,6 +724,49 @@ describe('finalize', () => {
     const second = calls()
     expect(second.filter((line) => line.includes(' fetch '))).toHaveLength(1)
     expect(second.filter((line) => !/ (fetch|symbolic-ref|rev-parse) /.test(line))).toEqual([])
+  })
+
+  test('the sweep takes a squash-merged tree with a merge of the base in it once its own commits are recorded', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sweep-squash-'))
+    const sh = async (cwd: string, ...args: string[]) =>
+      (await Bun.$`git -C ${cwd} -c user.name=t -c user.email=t@example.com ${args}`.quiet()).text().trim()
+    const origin = join(root, 'origin.git')
+    const work = join(root, 'work')
+    const tree = join(root, 'tree')
+    await Bun.$`git init -q --bare -b master ${origin}`.quiet()
+    await Bun.$`git init -q -b master ${work}`.quiet()
+    await sh(work, 'commit', '-q', '--allow-empty', '-m', 'init')
+    await sh(work, 'remote', 'add', 'origin', origin)
+    await sh(work, 'push', '-q', 'origin', 'master')
+    await sh(work, 'worktree', 'add', '-q', '-b', 'factory/1-1', tree, 'origin/master')
+    writeFileSync(join(tree, 'own.txt'), 'one\n')
+    await sh(tree, 'add', '.')
+    await sh(tree, 'commit', '-q', '-m', 'own')
+    const own = await sh(tree, 'rev-parse', 'HEAD')
+    writeFileSync(join(work, 'own.txt'), 'squashed\n')
+    await sh(work, 'add', '.')
+    await sh(work, 'commit', '-q', '-m', 'squash')
+    const squash = await sh(work, 'rev-parse', 'HEAD')
+    await sh(work, 'push', '-q', 'origin', 'master')
+    await sh(tree, 'merge', '-q', '--no-edit', '-X', 'ours', 'origin/master')
+
+    const { issue, effect } = await closedLead()
+    w.worktrees.removal = { kept: 'its commits are not on origin/master', path: tree, unlanded: true }
+    expect((await finalizeLead(w.deps, effect)).ok).toBe(true)
+    await w.event(issue, 'cancel', { kind: 'cancelled', payload: { reason: 'stop' }, actor: 'owner' })
+    const commits = { commits: [squash], branchCommits: [own] } as unknown as CommitsEvidence
+    const uow: typeof w.deps.uow = {
+      ...w.deps.uow,
+      run: (work) =>
+        w.deps.uow.run((stores) =>
+          work({
+            ...stores,
+            quality: { ...stores.quality, lastShip: () => Promise.resolve({ at: new Date(), commits }) },
+          }),
+        ),
+    }
+    const deps = { ...w.deps, uow, worktrees: gitWorktrees(), repos: { locate: async () => ok(work) } }
+    expect(await sweepKeptWorktrees(deps)).toEqual({ looked: 1, removed: 1 })
   })
 
   test('the sweep skips a tree only unlanded commits keep until a tip or the revision moves', async () => {

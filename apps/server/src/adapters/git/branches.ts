@@ -3,13 +3,18 @@ import type { BranchCleaning, LeadBranches } from '../../domains/leads/ports.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { githubReader } from '../github/reader.ts'
 import { gitIn as runGit, type Run } from '../process.ts'
-import { type GitProbe, originDefaultOf, refOnBase } from './worktrees.ts'
+import { type GitProbe, originDefaultOf, refOnBase, shippedHolds } from './worktrees.ts'
 
 const FETCH_TIMEOUT_MS = 90_000
 const PUSH_TIMEOUT_MS = 60_000
 const NOT_MERGED = 'its commits are not on origin/master and no merged PR or shipped commit'
 
-const Pulls = z.array(z.looseObject({ merged_at: z.string().nullish() }))
+const Pulls = z.array(
+  z.looseObject({
+    merged_at: z.string().nullish(),
+    head: z.looseObject({ sha: z.string().regex(/^[0-9a-f]{40,64}$/) }).nullish(),
+  }),
+)
 
 export interface GitBranchesOptions {
   /** `FACTORY_GITHUB_TOKEN`; without it the merged pull request is not asked */
@@ -55,12 +60,29 @@ export function gitBranches(options: GitBranchesOptions): LeadBranches {
     return found
   }
 
-  async function mergedPull(repo: string, branch: string): Promise<boolean> {
+  /** Whether a merged pull request of the branch held all of every tip: a commit pushed after the merge is on none. */
+  async function mergedPull(repo: string, branch: string, tips: string[]): Promise<boolean> {
     const slug = await slugOf(repo)
     if (!slug.ok) return false
     const head = encodeURIComponent(`${slug.value.split('/')[0]}:${branch}`)
     const pulls = await read(`${api}/repos/${slug.value}/pulls?head=${head}&state=all`, Pulls)
-    return pulls.ok && pulls.value.some((pull) => Boolean(pull.merged_at))
+    if (!pulls.ok) return false
+    for (const pull of pulls.value) {
+      const merged = pull.merged_at ? pull.head?.sha : undefined
+      // a head git does not have fails the ancestry check, and keeps the branch
+      if (
+        merged &&
+        (await every(tips, async (tip) => (await git(repo, 'merge-base', '--is-ancestor', tip, merged)) === ''))
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
+  async function every(tips: string[], holds: (tip: string) => Promise<boolean>): Promise<boolean> {
+    for (const tip of tips) if (!(await holds(tip))) return false
+    return true
   }
 
   async function clean(input: Parameters<LeadBranches['clean']>[0]): Promise<Result<BranchCleaning>> {
@@ -87,18 +109,6 @@ export function gitBranches(options: GitBranchesOptions): LeadBranches {
 
     const base = await originDefaultOf(git, repo)
     const trees = await checkedOut(repo)
-    const landed =
-      base !== undefined &&
-      (
-        await Promise.all(
-          shipped.map(
-            async (sha) =>
-              /^[0-9a-f]{7,64}$/.test(sha) &&
-              (await raw(repo, ['merge-base', '--is-ancestor', sha, base])).exitCode === 0,
-          ),
-        )
-      ).some(Boolean)
-
     const result: BranchCleaning = { deleted: [], kept: [] }
     for (const [name, copies] of [...refs].sort(([a], [b]) => a.localeCompare(b))) {
       const keep = (why: string) => result.kept.push({ branch: name, why })
@@ -114,9 +124,13 @@ export function gitBranches(options: GitBranchesOptions): LeadBranches {
       const settled =
         closed === 'dropped' ||
         closed === 'cancelled' ||
-        landed ||
-        (base !== undefined && (await everyOnBase(repo, tips, base))) ||
-        (await mergedPull(repo, name))
+        (base !== undefined &&
+          (await every(
+            tips,
+            async (tip) =>
+              (await refOnBase(git, repo, tip, base)) || (await shippedHolds(git, repo, tip, base, shipped)),
+          ))) ||
+        (await mergedPull(repo, name, tips))
       if (!settled) {
         keep(NOT_MERGED)
         continue
@@ -135,11 +149,6 @@ export function gitBranches(options: GitBranchesOptions): LeadBranches {
       result.deleted.push(name)
     }
     return ok(result)
-  }
-
-  async function everyOnBase(repo: string, tips: string[], base: string): Promise<boolean> {
-    for (const tip of tips) if (!(await refOnBase(git, repo, tip, base))) return false
-    return true
   }
 
   return { clean }

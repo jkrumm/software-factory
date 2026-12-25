@@ -52,6 +52,39 @@ export async function originDefaultOf(gitIn: GitProbe, repo: string): Promise<st
 }
 
 /**
+ * Whether the ship vouches for what the ref holds: a shipped commit is on the base (the merge rewrote the branch), and
+ * every commit of the ref that is not on the base is one the ship recorded. A merge whose merged-in parents are on the
+ * base needs no record. Anything git cannot say is a no.
+ */
+export async function shippedHolds(
+  gitIn: GitProbe,
+  repo: string,
+  ref: string,
+  base: string,
+  shipped: readonly string[],
+): Promise<boolean> {
+  const recorded = shipped.filter((sha) => /^[0-9a-f]{7,64}$/.test(sha))
+  let landed = false
+  for (const sha of recorded) {
+    landed = (await gitIn(repo, 'merge-base', '--is-ancestor', sha, base)) !== undefined
+    if (landed) break
+  }
+  if (!landed) return false
+  const listed = await gitIn(repo, 'rev-list', '--parents', ref, '--not', base)
+  if (listed === undefined) return false
+  const commits = listed
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.split(' '))
+  const ahead = new Set(commits.map(([commit]) => commit))
+  return commits.every(
+    ([commit = '', , ...mergedIn]) =>
+      recorded.some((sha) => commit.startsWith(sha)) ||
+      (mergedIn.length > 0 && mergedIn.every((parent) => !ahead.has(parent))),
+  )
+}
+
+/**
  * Whether everything the ref holds is on the base: no commit ahead, a merge that changes nothing, or every commit's patch
  * already there. A missing ref holds nothing.
  */
@@ -273,8 +306,6 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     }
   }
 
-  const onBase = (repo: string, branch: string, base: string) => refOnBase(gitIn, repo, `refs/heads/${branch}`, base)
-
   /** Every path `git worktree list --porcelain` gives, with the branch it has checked out (none when detached). */
   async function entries(repo: string): Promise<{ path: string; branch: string | null }[]> {
     const listing = (await gitIn(repo, 'worktree', 'list', '--porcelain')) ?? ''
@@ -306,15 +337,6 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
       if (byPath) return byPath.path
     }
     return all.find((entry) => entry.branch === branch)?.path ?? null
-  }
-
-  /** A shipped commit already on the base: the merge (squash or rebase) rewrote the branch, the work is there. */
-  async function landed(repo: string, shipped: readonly string[], base: string): Promise<boolean> {
-    for (const sha of shipped) {
-      if (!/^[0-9a-f]{7,64}$/.test(sha)) continue
-      if ((await gitIn(repo, 'merge-base', '--is-ancestor', sha, base)) !== undefined) return true
-    }
-    return false
   }
 
   /** `target/` beside a tracked `Cargo.toml`, `node_modules` beside a tracked `package.json`: what a build left and a build brings back. */
@@ -398,8 +420,9 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     if (!base) return { kept: `${repo} has no origin default branch to check it against`, path }
     const answered = timeouts
     // The tree's own HEAD counts as much as the branch: a detached lead's commits sit on no branch.
-    const safe = (await onBase(repo, branch, base)) && (path === null || (await refOnBase(gitIn, path, 'HEAD', base)))
-    if (!safe && !(await landed(repo, shipped, base))) {
+    const safe = async (at: string, ref: string) =>
+      (await refOnBase(gitIn, at, ref, base)) || (await shippedHolds(gitIn, at, ref, base, shipped))
+    if (!((await safe(repo, `refs/heads/${branch}`)) && (path === null || (await safe(path, 'HEAD'))))) {
       // a check cut off says nothing about the commits: the next sweep asks again
       const unlanded = timeouts === answered ? ({ unlanded: true } as const) : {}
       return { kept: `its commits are not on ${base}`, path, ...unlanded }

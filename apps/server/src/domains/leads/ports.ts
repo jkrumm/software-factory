@@ -248,7 +248,7 @@ export interface WorktreeRemovalInput {
   branch: string
   /** where the attempt's worktree was made: found by it first, because a lead may have detached or renamed the branch */
   path: string | null
-  /** the commits the attempt shipped: one on the base means the work landed, however the merge rewrote it */
+  /** the commits the attempt shipped: with one on the base, a tree whose other commits are all among them has landed */
   shipped: readonly string[]
   /** whose worktree it is: its untracked files are archived under this Issue and attempt before the tree goes */
   issue: number
@@ -287,8 +287,8 @@ export interface BranchCleaning {
 
 /**
  * The branches a closed Issue's leads left, `factory/<issue>-*` and no other number. A branch goes when the Issue was
- * dropped or cancelled, or its work is on the remote default (by ancestry, an empty merge, a shipped commit or a merged
- * pull request); any failure on a branch keeps it and says why. Deleting twice is the same as once.
+ * dropped or cancelled, or all of it is on the remote default (by ancestry, an empty merge, shipped commits that cover
+ * it, or a merged pull request whose head holds it); any failure on a branch keeps it and says why. Deleting twice is the same as once.
  */
 export interface LeadBranches {
   clean(input: {
