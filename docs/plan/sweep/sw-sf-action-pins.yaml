@@ -12,7 +12,7 @@ facts:
   what: |-
     apps/server/src/adapters/hygiene/probes/deps.ts:347-357 (actionUses) with the fix that rewrites a pin, probes/ci.ts:107-113 and :226 (pinBreach), their tests and the documents that describe the probes. Read at 27dc7ca80; re-check each line before acting.
   change: |-
-    1. actionUses also reads "uses: owner/repo@<40 hex> # v1.2.3" and takes the comment as the version; the upgrade writes the new commit and the new comment together. A commit without a version comment is named once as not judged.
+    1. actionUses also reads "uses: owner/repo@<40 hex> # v1.2.3" and takes the comment as the version. No script rewrites a uses line, and none is added: the plan text a lead follows (domains/hygiene/upgrades.ts or dependency-refresh.ts) and docs/hygiene.md say that a commit pin is raised by writing the tag's commit and the version comment together. A commit without a version comment is named once as not judged.
     2. pinBreach gets the job. In a job that reads a secret other than GITHUB_TOKEN, or holds id-token, contents or packages: write, every action outside actions/, github/, ./ and docker:// must be a commit. Everywhere else a tag stays fine.
   acceptance: |-
     - Fixtures: a commit pin with an old comment yields an upgrade of both parts; a tag beside a secret is a breach, the same tag in a job without one is not; permissions of the workflow count when the job names none.
