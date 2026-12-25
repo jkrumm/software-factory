@@ -69,6 +69,14 @@ const full = (reason: string): Verdict => ({ stands: false, reason })
 
 /** Whether a green run of the head's pull request stands for the pushed commit `sha`. The first doubt wins: the full gate. */
 export function judge({ ports, sha }: { ports: ProvenPorts; sha: string }): Verdict {
+  try {
+    return weigh({ ports, sha })
+  } catch (error) {
+    return full(`a lookup failed: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+function weigh({ ports, sha }: { ports: ProvenPorts; sha: string }): Verdict {
   const master = ports.branchRuns()
   if (master === null) return full("the branch's runs cannot be read")
   const red = redRun(master)
@@ -123,8 +131,13 @@ export function report(verdict: Verdict): { output: string; summary: string } {
   }
 }
 
+/** Above any answer asked for here: Node's default ends at 1 MiB, and 100 full runs are more (ENOBUFS, status 0, half a JSON). */
+const GH_BUFFER = 32 * 1024 * 1024
+
+/** null: gh answered with a failure. A spawn that failed throws, so the summary names the cause. */
 function gh(args: string[]): unknown {
-  const out = spawnSync('gh', args, { encoding: 'utf8' })
+  const out = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: GH_BUFFER, env: process.env })
+  if (out.error) throw out.error
   if (out.status !== 0) return null
   try {
     return JSON.parse(out.stdout)
@@ -134,6 +147,11 @@ function gh(args: string[]): unknown {
 }
 
 const RUN_FIELDS = 'databaseId,status,conclusion,url,event'
+
+/** The fields of `ApiRun` alone: a whole run is about 12 KB, most of it the two repository objects. */
+const PULL_RUN_FIELDS = `{workflow_runs: [.workflow_runs[] | {id, event, status, conclusion, html_url, head_sha,
+  head_commit: (.head_commit | if . then {tree_id} else null end),
+  head_repository: (.head_repository | if . then {full_name} else null end)}]}`
 
 interface ListedRun {
   databaseId: number
@@ -213,6 +231,8 @@ export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId
       const found = gh([
         'api',
         `repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=pull_request&status=completed&per_page=100`,
+        '--jq',
+        PULL_RUN_FIELDS,
       ]) as { workflow_runs?: ApiRun[] } | null
       if (!Array.isArray(found?.workflow_runs)) return null
       return found.workflow_runs
