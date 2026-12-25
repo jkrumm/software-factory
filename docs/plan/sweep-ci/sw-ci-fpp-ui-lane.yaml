@@ -12,6 +12,7 @@ paths:
   - "scripts/gate.test.ts"
   - "Makefile"
   - "AGENTS.md"
+  - "docs/development.md"
 facts:
   why: |-
     1. The job ui runs for every change of lane app, which holds apps/api and deploy. About 12 % of pull request runs touch none of the room, its packages or the screen suites: about 45 job-minutes a day.
@@ -20,11 +21,11 @@ facts:
   what: |-
     .github/lanes:9, .github/workflows/ci.yml:156 (ui) and the polish matrix, .github/gate.sh:22, scripts/gate.test.ts, Makefile (the local skip of ui-test), AGENTS.md:51.
   change: |-
-    1. Add the lane ui: apps/room, packages/room-core, room-client, table, i18n, telemetry, test-kit, apps/room/test/ui's own inputs and the Makefile. The job ui and the local ui-test skip read it. polish, e2e and image stay on app: polish starts the API, and an API change did break it once (c90070cd2).
-    2. Run frames as a second step of polish's rest part, after it and never beside it, and also when rest was red; delete its matrix entry.
-    3. AGENTS.md:51: "once before the first review and once on the head you land; while building, test only what your edit touches".
+    1. Add the lane ui: apps/room, packages/room-core, room-client, table, i18n, telemetry, test-kit, apps/site/public/favicon.svg (test/ui/vite.config.ts serves that folder) and the Makefile. The job ui and the local ui-test skip read it. polish, e2e and image stay on app: polish starts the API, and an API change did break it once (c90070cd2).
+    2. Run frames as a second step of polish's rest part, after it and never beside it, and also when rest was red; delete its matrix entry. Every Playwright run first empties e2e/polish/test-results and rewrites the report folder, so move rest's two folders aside before the frames step and upload them too, else a red rest loses its traces. The CI job table of docs/development.md follows points 1 and 2.
+    3. AGENTS.md:51: "once before the first review and once on the head you land; while building, test only what your edit touches". The "before each push" line of its Deploy section says the same.
   acceptance: |-
-    - A planted apps/api change shows no ui job and a green gate; gate.test.ts holds it; a test holds the lane to the workspace dependencies of apps/room.
+    - A planted apps/api change committed on top of the lane commit, read with `EVENT=push BEFORE=<the lane commit> .github/lanes.sh` (this pull request touches .github, so its CI runs every lane), prints app=true ui=false; gate.test.ts holds that the ui skip is then green; a test holds the lane to the workspace dependencies of apps/room.
     - Job-minutes of polish over five runs before and after; rest does not become the last job in more runs than before, else revert point 2.
     - make check-fast passes.
   evidence: |-
