@@ -92,7 +92,7 @@ export function redactIssueDetail(detail: ReadIssueDetail): ReadIssueDetail {
       idea: [],
       checks: s.checks.map((c) => ({ ...c, summary: '' })),
     })),
-    shown: detail.shown && { ...detail.shown, look: null, live: null, picture: false },
+    shown: null,
     sessions,
   }
 }
