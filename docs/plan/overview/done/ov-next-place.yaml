@@ -3,6 +3,8 @@ prio: 57
 seat: { role: lead, moveUp: true }
 needs:
   - sg-changes
+issue: 11499
+outcome: done
 facts:
   why: |-
     "waaayy more autonomy": the cure of the merge line stood behind 201 other changes, and neither the agent that wrote it nor a button could change that. A change's own priority counts only inside one plan rank, so it cannot pass the ranked plans.
