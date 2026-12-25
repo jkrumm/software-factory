@@ -40,6 +40,6 @@ export async function recordWayTimes({ uow, sql, clock }: WayTimeDeps): Promise<
     written++
   }
   return failed.length > 0
-    ? err(portError('invalid', `${failed.length} way time(s) not read, ${written} written: ${failed[0]}`))
+    ? err(portError('unreadable', `${failed.length} way time(s) not read, ${written} written: ${failed[0]}`))
     : ok(written)
 }

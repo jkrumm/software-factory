@@ -1,11 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import {
-  SPAN_KINDS,
-  type IssueSpans,
-  type Span,
-  type SpanKind,
-} from '@software-factory/contract'
+import { SPAN_KINDS, type IssueSpans, type Span, type SpanKind } from '@software-factory/contract'
 import type { LostFacts, LostRun, LostSpan } from '../domains/improve/lost.ts'
 import type { MergeStanding } from '../domains/improve/ports.ts'
 import { CI_LEDGER_KEEP_DAYS } from '../kernel/ci-retention.ts'
@@ -535,7 +530,12 @@ function repairsOf(rows: Rows): Repairs {
   return new Map(
     rows.repairs.flatMap((row) =>
       row.state !== 'closed' || row.live
-        ? [[row.key, { issue: row.issue_id, state: row.state === 'closed' ? ('live' as const) : ('open' as const) }] as const]
+        ? [
+            [
+              row.key,
+              { issue: row.issue_id, state: row.state === 'closed' ? ('live' as const) : ('open' as const) },
+            ] as const,
+          ]
         : [],
     ),
   )
