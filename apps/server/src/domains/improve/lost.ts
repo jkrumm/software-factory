@@ -86,12 +86,12 @@ const endOf = (span: LostSpan, now: Date): number => span.to?.getTime() ?? now.g
 const rangesOf = (spans: readonly LostSpan[], kinds: readonly SpanKind[], now: Date): Range[] =>
   union(spans.filter((s) => kinds.includes(s.kind)).map((s) => [s.from.getTime(), endOf(s, now)]))
 
-/** When the agent next acted after `at`: at once where a turn of it was open, the next turn's start otherwise. */
-function nextAct(spans: readonly LostSpan[], at: number, now: Date): number {
+/** When the agent next acted after `at`: at once where a turn of it was open, the next turn's start otherwise; null where none. */
+function nextAct(spans: readonly LostSpan[], at: number, now: Date): number | null {
   const turns = spans.filter((s) => s.kind === 'agent')
   if (turns.some((s) => s.from.getTime() <= at && endOf(s, now) > at)) return at
   const later = turns.map((s) => s.from.getTime()).filter((from) => from > at)
-  return later.length > 0 ? Math.min(...later) : now.getTime()
+  return later.length > 0 ? Math.min(...later) : null
 }
 
 /** The same red: the head of an earlier red, or the name of its cause. */
@@ -114,17 +114,29 @@ function knownRedRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
     first.set(key, Math.min(first.get(key) ?? Infinity, run.to.getTime()))
   }
   const merging = rangesOf(spans, ['merge_line', 'merge_window'], facts.now)
-  return [...first.values()].flatMap((at) => intersect([[at, nextAct(spans, at, facts.now)]], merging))
+  return [...first.values()].flatMap((at) =>
+    intersect([[at, nextAct(spans, at, facts.now) ?? facts.now.getTime()]], merging),
+  )
 }
 
-/** From a green CI to the next act (a turn or a place in the merge line), where the reads were used up in between. */
+/** The budget is sampled every few minutes: a reading can say the reads ran out this long after they did, and a poll can come this long after the reset. */
+const SAMPLE_MS = 5 * 60_000
+
+/**
+ * From a green CI to the next act (a turn or a place in the merge line), where the reads were used up when it went green.
+ * It ends with that window: reads that run out later, or an act that never came, are no time lost to them.
+ */
 function noAnswerRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
   return facts.greens.flatMap((green): Range[] => {
     const at = green.getTime()
-    const lined = spans.filter((s) => s.kind === 'merge_line' && s.from.getTime() >= at).map((s) => s.from.getTime())
-    const act = Math.min(nextAct(spans, at, facts.now), ...lined)
-    const out = facts.exhausted.some((e) => e.from.getTime() < act && e.to.getTime() > at)
-    return out && act > at ? [[at, act]] : []
+    const out = facts.exhausted.filter((e) => e.from.getTime() - SAMPLE_MS <= at && e.to.getTime() > at)
+    const acts = [
+      nextAct(spans, at, facts.now),
+      ...spans.filter((s) => s.kind === 'merge_line' && s.from.getTime() >= at).map((s) => s.from.getTime()),
+    ].filter((act) => act !== null)
+    if (out.length === 0 || acts.length === 0) return []
+    const end = Math.min(...acts, Math.max(...out.map((e) => e.to.getTime())) + SAMPLE_MS)
+    return end > at ? [[at, end]] : []
   })
 }
 

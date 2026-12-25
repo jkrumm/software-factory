@@ -83,6 +83,14 @@ describe('lostOf', () => {
     expect(lostOf([], facts({ waits: stays, hostsFree: [t('11:01:00')] }))).toEqual([])
   })
 
+  test('reads used up after the green, or a green nothing acted on, cost nothing', () => {
+    const green = [t('12:00:00')]
+    const later = [{ from: t('12:30:00'), to: t('13:00:00') }]
+    const turn = [span('agent', '12:45:00', '12:50:00')]
+    expect(lostOf(turn, facts({ greens: green, exhausted: later }))).toEqual([])
+    expect(lostOf([], facts({ greens: green, exhausted: [{ from: t('11:59:00'), to: t('12:10:00') }] }))).toEqual([])
+  })
+
   test('a turn open when the red came heard of it at once', () => {
     const heard = [span('agent', '11:00:00', '12:00:00'), span('merge_line', '11:10:00', '11:40:00')]
     expect(lostOf(heard, facts({ runs: [run('11:20:00', '11:28:00', true)] }))).toEqual([])
