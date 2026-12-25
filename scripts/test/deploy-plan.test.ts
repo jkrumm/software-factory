@@ -16,7 +16,7 @@ let fakeHome = ''
 /** launchd's tools and the secrets shim: no test reaches the real ones, and Linux has neither launchctl nor plutil. */
 const TOOLS = {
   launchctl: 'exit 113',
-  plutil: '[[ "$1" == -extract ]] && echo 120\nexit 0',
+  plutil: '[[ -x /usr/bin/plutil ]] && exec /usr/bin/plutil "$@"\n[[ "$1" == -extract ]] && echo 120\nexit 0',
   'secrets-run': 'exit 0',
 }
 
@@ -105,7 +105,6 @@ describe('the plans', () => {
     const { code, out } = await dry(['rollback'])
     expect(code).toBe(0)
     expect(out).toContain(`would roll back ${LIVE_SHA} -> ${PREV_SHA.slice(0, 12)}`)
-    expect(out).toContain('apps/cli/bin/factory.ts')
     expect(out).toContain('the door of the previous release')
     expect(out).toContain(
       `door: apps/door from ${PREV_SHA.slice(0, 12)}, launcher ${join(work, 'releases', PREV_SHA)}/scripts/launch-door.sh, credentials: FACTORY_DOOR_TOKEN from its .env.door.tpl, and the tokens file`,

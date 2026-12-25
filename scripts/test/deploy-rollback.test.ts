@@ -97,10 +97,24 @@ describe('roll_back', () => {
     sandboxed(async (dir) => {
       await release(dir, PREV)
       await writeFile(plistOf(dir), 'plist')
-      const { err } = await shell(`RENDERED_SHA=${FAILED}; roll_back ${FAILED} ${PREV} 5 ${PREV}`, dir, '')
+      const { err } = await shell(`roll_back ${FAILED} ${PREV} 5 ${PREV}`, dir, '')
       expect(err).toContain('ROLLBACK FAILED')
       expect(existsSync(plistOf(dir))).toBe(false)
+      // the failed release's stop, the one between the two attempts, and the last one
+      expect(await lines(dir, 'stops')).toEqual(['5', '5', '5'])
       expect(await lines(dir, 'up')).toEqual([])
+    }),
+  )
+
+  test(
+    'a previous release whose start fails before it writes the plist still loses the failed plist',
+    sandboxed(async (dir) => {
+      await release(dir, PREV)
+      await writeFile(plistOf(dir), 'plist')
+      const body = `start_service() { return 1; }; RENDERED_SHA=${FAILED}; roll_back ${FAILED} ${PREV} 5 ${PREV}`
+      const { err } = await shell(body, dir, '')
+      expect(err).toContain('ROLLBACK FAILED')
+      expect(existsSync(plistOf(dir))).toBe(false)
     }),
   )
 
@@ -137,6 +151,28 @@ describe('roll_back', () => {
       expect(await lines(dir, 'up')).toEqual([])
       expect(existsSync(plistOf(dir))).toBe(true)
     }),
+  )
+})
+
+describe('wait_healthy', () => {
+  test(
+    'ends by the clock against a server that accepts and never answers',
+    sandboxed(async (dir) => {
+      const silent = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
+      try {
+        const body = `unset -f wait_healthy; source "${DEPLOY}"; HEALTH_URL=http://127.0.0.1:${silent.port}/health; HEALTH_WAIT_SECS=3; wait_healthy ${PREV}`
+        const started = performance.now()
+        const { code, err } = await shell(body, dir, '')
+        const seconds = (performance.now() - started) / 1000
+        expect(code).toBe(1)
+        expect(err).toContain('not healthy at')
+        // the limit, one round (curl's 2 s and the 0.2 s pause) and the clock's whole second; counted rounds took over 30 s
+        expect(seconds).toBeLessThan(3 + 2.2 + 1 + 1)
+      } finally {
+        silent.stop(true)
+      }
+    }),
+    20_000,
   )
 })
 

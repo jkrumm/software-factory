@@ -58,6 +58,8 @@ void (async () => {
 const server = Bun.serve({
   hostname: '127.0.0.1',
   port,
+  // A request may wait 25 s for the server; Bun's default drops the sender after 10 s.
+  idleTimeout: 40,
   maxRequestBodySize: MAX_BODY_BYTES * 4,
   fetch: createDoor({
     tokens,

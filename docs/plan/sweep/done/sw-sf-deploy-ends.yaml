@@ -3,6 +3,8 @@ kind: bug
 prio: 10
 after:
   - sw-sf-rollback-test
+issue: 11040
+outcome: done
 facts:
   why: |-
     deploy.sh waits for a healthy server by counting 900 rounds (:264). A release that accepts connections and never answers holds the factory for about 33 minutes instead of 180 seconds before the way back starts. verify.sh says "no answer" for a server that answers "not healthy, because ...". The door drops a sender after 10 s although it may itself wait 25 s for the server.
