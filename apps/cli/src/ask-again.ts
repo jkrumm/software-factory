@@ -67,6 +67,10 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'thread.say',
   // one act a commit of a plan: a repeat answers `stored: false`
   'thread.landed',
+  // the read mark only moves forward, and a chat pinned or unpinned twice is the same chat
+  'thread.read',
+  'thread.pin',
+  'thread.unpin',
   // an answer to a referral is one event by its referral and receiver: a repeat answers replayed
   'team.decline',
   'team.take',

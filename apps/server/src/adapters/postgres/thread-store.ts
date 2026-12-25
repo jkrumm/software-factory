@@ -1,7 +1,7 @@
 import { THREAD_AUTHORS, THREAD_KINDS, THREAD_TITLE_CUT } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { ReadThreadAct, Thread, ThreadMessage, ThreadStore } from '../../domains/threads/thread.ts'
+import type { ReadThreadAct, Thread, ThreadMarks, ThreadMessage, ThreadStore } from '../../domains/threads/thread.ts'
 import { LOCKS } from './locks.ts'
 
 const ThreadRow = z.object({
@@ -74,6 +74,13 @@ const ActRow = z.object({
 
 const actOf = (raw: unknown): ReadThreadAct => ActRow.parse(raw)
 
+const MarkRow = z.object({ thread: z.number().int(), read_n: z.coerce.number().int(), pinned: z.boolean() })
+
+function marksOf(rows: unknown[]): ThreadMarks {
+  const row = MarkRow.parse(rows[0])
+  return { thread: row.thread, readN: row.read_n, pinned: row.pinned }
+}
+
 const first = (rows: unknown[]): ThreadMessage | null => (rows[0] === undefined ? null : messageOf(rows[0]))
 
 /** The chats' tables on one transaction's connection. */
@@ -134,6 +141,25 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async answered(n, at) {
       await tx`UPDATE factory.thread_messages SET answered_at = ${at} WHERE n = ${n} AND answered_at IS NULL`
+    },
+
+    async read(thread, n) {
+      return marksOf(
+        await tx`
+          UPDATE factory.threads t SET read_n = GREATEST(t.read_n, LEAST(${n}::bigint, COALESCE(
+            (SELECT max(m.n) FROM factory.thread_messages m WHERE m.thread = t.thread), 0)))
+          WHERE t.thread = ${thread}
+          RETURNING t.thread, t.read_n, t.pinned_at IS NOT NULL AS pinned`,
+      )
+    },
+
+    async pin(thread, at) {
+      const value = at === null ? tx`NULL` : tx`COALESCE(pinned_at, ${at})`
+      return marksOf(
+        await tx`
+          UPDATE factory.threads SET pinned_at = ${value} WHERE thread = ${thread}
+          RETURNING thread, read_n, pinned_at IS NOT NULL AS pinned`,
+      )
     },
 
     async unanswered(thread) {

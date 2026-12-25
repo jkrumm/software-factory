@@ -437,6 +437,9 @@ describe('the Console listener caller', () => {
     'POST /v1/errands/:id/turn-back',
     'POST /v1/queue/next',
     'POST /v1/since/visit',
+    'POST /v1/threads/:thread/pin',
+    'POST /v1/threads/:thread/read',
+    'POST /v1/threads/:thread/unpin',
     'PUT /v1/queue/lend',
     'PUT /v1/queue/places/:project',
   ]

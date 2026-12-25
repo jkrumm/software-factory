@@ -336,7 +336,15 @@ product or none, and every product it touches. What is said in it is stored mess
 for good. A chat is on while `FACTORY_THREADS` names its home product (one without a home: names any product) and no
 product it touches has a work repo; one that is off answers 404, as one that does not exist. The API stores what reaches
 it as `host`, not as the owner's word; the read token never reads the words, and the change stream carries the two numbers
-only. The indexes hold one live session a chat (`thread_sessions`) and one chat a plan (`thread_plans`); no session
+only.
+
+`GET /v1/threads` (`read/chats.ts`, a fixed number of queries) is the one list of them: per chat its state (the first of
+asks, stuck, works, waits, quiet; ended once it ended), one sentence made by code from the record, the build rows of the
+plans it holds (off the roadmap, kept 30 s) and `shown`, whether the rail has it (at most fifteen). Chats stand by product
+and inside one by when they were made, so none moves. His read mark and pins are `POST /v1/threads/:thread/read|pin|unpin`,
+the owner's and the Console's.
+
+The indexes hold one live session a chat (`thread_sessions`) and one chat a plan (`thread_plans`); no session
 row is made yet.
 
 The agent behind a chat is its own API caller, `thread`, whose token is `<number>.<hex>`, derived from the owner's (`kernel/thread-token.ts`). It reads what a member reads, other chats included, and writes only through three commands, each on its own chat while that chat is open. `factory thread take` hands it the unanswered messages, each between two lines naming the author (at most 90,000 characters per take), and records `taken_at`. `factory thread say --kind question|news [--to <n>]` is what it says on its own; a question about a message closes that message. Its answer is its closing text: in a session whose key is `thread-<number>` the hook sends it (at most 16,000 characters) with the stop check and the `turn_ended` line, and `app/thread-hooks.ts` stores a block under a line `[#n]` as the answer to message n, turns the stop back once for a taken message still open, and keeps the words of a turn with nothing open as `news`; every line also updates the chat's live `thread_sessions` row. No session is started or holds the token yet (`docs/plan/talk/`).
@@ -400,7 +408,7 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
 The API stays loopback. The door is published on the tailnet by dotfiles-private's `tailscale serve` row, the Console
 by the mini's dev door on :443 (dotfiles' Caddyfile, NL26); the perimeter is the tailnet ACL by device tag (`tag:mac`,
 `tag:phone` and `tag:tablet` to `tag:devhost` on tcp:443; NL25). There is no per-request identity: anything that reaches
-the Console reads what the owner reads, plus the owner's twenty-two write verbs (`queue next` and its undo, a places override and the lend switch among them) and never a session start. A write that did
+the Console reads what the owner reads, plus the owner's twenty-five write verbs (`queue next` and its undo, a places override and the lend switch among them) and never a session start. A write that did
 not come through that proxy from another device gets no token. The listener calls the API as itself (`console`, a token
 made at each start, on the `/v1` reads, `GET /capacity` for a view and those verbs only), never with the owner's, and the record says who acted
 (`docs/operations.md` "The Console listener"). The door holds only

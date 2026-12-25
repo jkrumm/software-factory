@@ -481,7 +481,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'thread list': {
     task: 'read',
-    line: 'every chat with its title and products, open ones first',
+    line: 'the chats by product, each with state and one sentence',
     example: 'factory thread list --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },
@@ -490,6 +490,24 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     line: 'a chat, each message with its state',
     example: 'factory thread show 12 --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
+  },
+  'thread read': {
+    task: 'steer',
+    line: 'his read mark on a chat, forward only',
+    example: 'factory thread read 12 --n 40',
+    index: ['owner'],
+  },
+  'thread pin': {
+    task: 'steer',
+    line: 'keep a chat in the rail',
+    example: 'factory thread pin 12',
+    index: ['owner'],
+  },
+  'thread unpin': {
+    task: 'steer',
+    line: 'take a chat off the pinned ones',
+    example: 'factory thread unpin 12',
+    index: ['owner'],
   },
   'thread new': {
     task: 'steer',

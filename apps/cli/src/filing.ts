@@ -47,6 +47,7 @@ import {
   throughputPlain,
   sayPlain,
   takePlain,
+  threadListPlain,
 } from './plain-forms.ts'
 
 const POINTER = 'factory issue schema'
@@ -336,6 +337,7 @@ const signalKindHint =
 
 /** What a command says beyond its generated contract: help text, hints for a rejected field, hints per status. */
 export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> = {
+  'thread.list': { plain: threadListPlain },
   'thread.take': { plain: takePlain },
   'thread.say': { plain: sayPlain },
   'project.show': {

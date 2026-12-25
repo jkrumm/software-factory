@@ -2,10 +2,13 @@ import {
   ErrorBody,
   ThreadLandedBody,
   ThreadLandedView,
+  ThreadListQuery,
+  ThreadMarkView,
   ThreadMessageView,
   ThreadNewBody,
   ThreadNumber,
   ThreadQuery,
+  ThreadReadBody,
   ThreadSaidView,
   ThreadSayBody,
   ThreadSendBody,
@@ -16,10 +19,16 @@ import {
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { ThreadError, ThreadPage, Threads } from '../app/threads.ts'
-import { stateOf, type Thread, type ThreadMessage } from '../domains/threads/thread.ts'
-import type { PortError } from '../kernel/result.ts'
+import { slateOf } from '../app/planning-slate.ts'
+import { stateOf, type Thread, type ThreadMarks, type ThreadMessage } from '../domains/threads/thread.ts'
+import { sharedRun } from '../kernel/fresh-for.ts'
+import type { PortError, Result } from '../kernel/result.ts'
+import { chatsOf, readChatFacts, readChatPlanStates } from '../read/chats.ts'
+import { readProductsFile } from '../read/roadmap.ts'
 import { callerOf, threadOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
+import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
+import type { ReadModelDeps } from './read-models.ts'
 
 const failure = (status: number, error: string, code: string): Response =>
   Response.json(ErrorBody.parse({ error, code }), { status })
@@ -81,22 +90,78 @@ const page = ({ thread, messages, own, more }: ThreadPage): Response =>
 
 const ByNumber = z.object({ thread: ThreadNumber })
 
+/** The plans chats hold are read off the whole roadmap, which a poll must not pay every few seconds. */
+const PLANS_FRESH_MS = 30_000
+
+const marked = (done: Result<ThreadMarks, ThreadError | PortError>): Response =>
+  done.ok ? Response.json(ThreadMarkView.parse(done.value)) : refused(done.error)
+
 /** The chats over HTTP; unbound (the OpenAPI document alone), the routes answer 503. */
-export const threadRoutes = (threads: Threads | undefined) =>
-  new Elysia({ prefix: '/v1' })
+export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps | undefined) => {
+  const now = () => (reads?.now ?? (() => new Date()))()
+  const planStates = sharedRun(
+    async (key: string) => {
+      if (!reads) throw new Error('the read models are not wired in this process')
+      const [queue, productsFile] = await Promise.all([
+        reads.queueReasons?.().catch(() => null),
+        readProductsFile(reads.productsFile ?? DEFAULT_PRODUCTS_FILE),
+      ])
+      return readChatPlanStates(reads.sql, JSON.parse(key) as string[], {
+        now: now(),
+        queue,
+        productsFile,
+        seatTable: reads.seatTable,
+        slate: slateOf,
+      })
+    },
+    { keepMs: PLANS_FRESH_MS },
+  )
+  return new Elysia({ prefix: '/v1' })
     .get(
       '/threads',
-      async () => {
-        if (!threads) return unwired()
+      async ({ query }) => {
+        if (!threads || !reads) return unwired()
         const done = await threads.list()
-        return done.ok ? Response.json(ThreadsView.parse({ threads: done.value.map(chat) })) : refused(done.error)
+        if (!done.ok) return refused(done.error)
+        const facts = await readChatFacts(reads.sql, done.value, (refs) => planStates(JSON.stringify(refs.toSorted())))
+        return Response.json(ThreadsView.parse(chatsOf({ now: now(), chats: facts, ended: query.ended })))
       },
       {
+        query: ThreadListQuery,
         response: { 200: ThreadsView, ...errorResponses(404, 409, 422, 503) },
         detail: {
           operationId: 'thread.list',
-          summary: 'every chat with its title and products, the open ones first',
+          summary:
+            'the chats by product, each with its state, one sentence, progress and whether the rail shows it; --ended <days> adds the ended ones',
         },
+      },
+    )
+    .post(
+      '/threads/:thread/read',
+      async ({ params, body }) => (threads ? marked(await threads.markRead(params.thread, body.n)) : unwired()),
+      {
+        params: ByNumber,
+        body: ThreadReadBody,
+        response: { 200: ThreadMarkView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.read', summary: 'mark a chat read up to message n; never moves back' },
+      },
+    )
+    .post(
+      '/threads/:thread/pin',
+      async ({ params }) => (threads ? marked(await threads.pin(params.thread, true)) : unwired()),
+      {
+        params: ByNumber,
+        response: { 200: ThreadMarkView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.pin', summary: 'keep a chat in the rail' },
+      },
+    )
+    .post(
+      '/threads/:thread/unpin',
+      async ({ params }) => (threads ? marked(await threads.pin(params.thread, false)) : unwired()),
+      {
+        params: ByNumber,
+        response: { 200: ThreadMarkView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.unpin', summary: 'take a chat off the pinned ones' },
       },
     )
     .post(
@@ -231,3 +296,4 @@ export const threadRoutes = (threads: Threads | undefined) =>
         },
       },
     )
+}

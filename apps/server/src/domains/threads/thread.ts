@@ -24,6 +24,13 @@ export interface Thread {
   endedAt: Date | null
 }
 
+/** What the owner keeps about a chat: how far he has read it, and whether he pinned it. */
+export interface ThreadMarks {
+  thread: number
+  readN: number
+  pinned: boolean
+}
+
 /** Every product a new chat touches, each once, the home one first. */
 export const touched = (home: string | null, others: readonly string[]): string[] => [
   ...new Set([...(home === null ? [] : [home]), ...others]),
@@ -227,6 +234,10 @@ export interface ThreadStore {
   /** stores the message; null when its id, or a second answer to one message, is taken */
   add(message: NewThreadMessage): Promise<ThreadMessage | null>
   answered(n: number, at: Date): Promise<void>
+  /** moves the owner's read mark forward to `n`, never back and never past the chat's newest message */
+  read(thread: number, n: number): Promise<ThreadMarks>
+  /** pins at `at` or unpins (null); a pinned chat keeps the time it was first pinned */
+  pin(thread: number, at: Date | null): Promise<ThreadMarks>
   /** what was said to the chat's agent and has no answer yet, oldest first */
   unanswered(thread: number): Promise<ThreadMessage[]>
   /** what was taken and had no answer at `at`, oldest first */

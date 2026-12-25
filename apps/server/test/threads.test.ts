@@ -96,6 +96,7 @@ const appOf = (wired: Threads) =>
     tokens: TOKENS,
     health: { read: async () => ({ ok: true, reasons: [] }) as never },
     threads: wired,
+    readModels: { sql: db.sql, now: () => now },
     log: () => {},
   })
 
@@ -225,7 +226,7 @@ describe('beginning a chat', () => {
     expect(await list()).toEqual([])
   })
 
-  test('the list: open ones first, the newest first, a title or the first 60 characters', async () => {
+  test('the list: the newest made first, ended ones on ask, a title or the first 60 characters', async () => {
     const [ended, long, named] = [
       await begun({ id: 'a', product: 'iris' }),
       await begun({ id: 'b', text: `  two\n\nlines ${'ä'.repeat(80)}` }),
@@ -234,10 +235,12 @@ describe('beginning a chat', () => {
     await stored(long.thread, { id: 'd', text: 'a later message' })
     await db.sql`UPDATE factory.threads SET ended_at = ${T0} WHERE thread = ${ended.thread}`
     await db.sql`UPDATE factory.threads SET title = 'Named' WHERE thread = ${named.thread}`
-    expect((await list()).map((chat) => [chat.thread, chat.title, chat.endedAt])).toEqual([
+    const all = ThreadsView.parse(await (await call('owner', '?ended=30')).json()).threads
+    // by product first (those of none last), inside one the newest made first
+    expect(all.map((chat) => [chat.thread, chat.title, chat.endedAt])).toEqual([
+      [ended.thread, 'hello', T0.toISOString()],
       [named.thread, 'Named', null],
       [long.thread, `two lines ${'ä'.repeat(50)}`, null],
-      [ended.thread, 'hello', T0.toISOString()],
     ])
   })
 })

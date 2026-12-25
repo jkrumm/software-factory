@@ -274,6 +274,10 @@ export const POLICY: readonly Rule[] = [
   // a chat and a message in one; what reaches the API is stored as `host`, never as the owner's word
   rule('POST', '/v1/threads', OWNER_AND_DELEGATE),
   rule('POST', '/v1/threads/:thread/messages', OWNER_AND_DELEGATE),
+  // his read mark and his pins: one row each, taken back with one call
+  rule('POST', '/v1/threads/:thread/read', byConsole(PERSON)),
+  rule('POST', '/v1/threads/:thread/pin', byConsole(PERSON)),
+  rule('POST', '/v1/threads/:thread/unpin', byConsole(PERSON)),
   // the agent's receipt and what it says on its own: its handlers refuse another chat
   rule('POST', '/v1/threads/:thread/take', THREAD),
   rule('POST', '/v1/threads/:thread/say', THREAD),

@@ -6,13 +6,16 @@
 const SHORT_MAX = 60
 const SUMMARY_MAX = 160
 
-/** One line cut at a word (`…` marks the cut). */
-export function cut(text: string, max = 140): string {
+/**
+ * One line cut at a word (`…` marks the cut). A word end at or before `floor` would leave too little, so the text is cut
+ * inside the word there, never inside a character.
+ */
+export function cut(text: string, max = 140, floor = max / 2): string {
   const one = text.replace(/\s+/g, ' ').trim()
   if (one.length <= max) return one
-  const head = one.slice(0, max - 1)
+  const head = one.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')
   const space = head.lastIndexOf(' ')
-  return `${(space > max / 2 ? head.slice(0, space) : head).replace(/[\s,;:.-]+$/, '')}…`
+  return `${(space > floor ? head.slice(0, space) : head).replace(/[\s,;:.-]+$/, '')}…`
 }
 
 /**

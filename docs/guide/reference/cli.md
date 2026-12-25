@@ -375,12 +375,15 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory thread landed <thread>` | tell the chat a plan its agent landed; the same commit again is the same act |
-| `factory thread list` | every chat with its title and products, the open ones first |
+| `factory thread list` | the chats by product, each with its state, one sentence, progress and whether the rail shows it; --ended &lt;days> adds the ended ones |
 | `factory thread new` | begin a chat with its first message; the same --id again answers the same chat |
+| `factory thread pin <thread>` | keep a chat in the rail |
+| `factory thread read <thread>` | mark a chat read up to message n; never moves back |
 | `factory thread say <thread>` | say a question or news in a chat; a question with --to closes that message |
 | `factory thread send <thread>` | store a message in a chat; the same --id again answers the stored one |
 | `factory thread show <thread>` | a chat, its messages oldest first, each with its state |
 | `factory thread take <thread>` | take the unanswered messages of a chat, oldest first: the agent's receipt |
+| `factory thread unpin <thread>` | take a chat off the pinned ones |
 
 ## version
 
