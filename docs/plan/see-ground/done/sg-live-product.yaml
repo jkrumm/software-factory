@@ -3,6 +3,8 @@ seat: { role: lead, moveUp: true }
 prio: 30
 after:
   - sg-live-at
+issue: 11474
+outcome: done
 facts:
   why: |-
     A change can be finished and still reach nobody: Planning Poker's public version runs from another branch than the one its work lands on. "Shipped" counts those as done, and nothing says how many stand behind.
