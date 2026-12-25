@@ -242,6 +242,7 @@ describe('the flags of a body', () => {
       ['attempt', 'integer', true],
       ['outcome', 'string', true],
       ['reason', 'string', true],
+      ['measured', 'json', false],
       ['call', 'string', false],
     ])
   })
