@@ -612,14 +612,20 @@ describe('start_lead seats', () => {
       })
       expect(written.ok).toBe(true)
 
-      // a changed-facts note recorded after the amend: the rule reads it, as the brief does
+      // a changed-facts note recorded after the amend: the rule reads it, as the brief does. The amend settles the choice,
+      // so the seat is checklist until the note adds a migration.
       const after = await w.admitted([], undefined, 'bug', 'medium')
       await amendIssue(w.deps, {
         issueId: after,
-        text: signal,
+        text: signal.replace('either 500 or 1000 rows.', 'pages of 500.'),
         set: ['decided=pages of 500.'],
         reason: 'r',
         actor: 'owner',
+      })
+      const table = plannedSeatTable({ roles: w.deps.roles, light: w.deps })
+      expect((await readLeadSeats(w.db.sql, [after], table)).get(after)).toMatchObject({
+        planned: true,
+        rule: 'checklist',
       })
       await w.deps.uow.run(({ work }) =>
         recordIn(work, w.deps, {
@@ -632,10 +638,10 @@ describe('start_lead seats', () => {
           },
         }),
       )
+      expect((await readLeadSeats(w.db.sql, [after], table)).get(after)).not.toMatchObject({ rule: 'checklist' })
       expect((await startLead(w.deps, effect(after))).ok).toBe(true)
       expect(w.terminals.started.at(-1)?.prompt).not.toContain('rule `checklist`')
 
-      const table = plannedSeatTable({ roles: w.deps.roles, light: w.deps })
       const planned = await readLeadSeats(w.db.sql, [issue], table)
       expect(planned.get(issue)).toMatchObject({ planned: true, rule: 'checklist' })
       expect((await startLead(w.deps, effect(issue))).ok).toBe(true)

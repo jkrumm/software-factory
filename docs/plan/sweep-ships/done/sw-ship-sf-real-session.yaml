@@ -5,6 +5,8 @@ paths:
   - apps/server/src/adapters/planning/reaper-processes.ts
   - apps/server/test/loops/reaper-processes.test.ts
   - apps/server/test/leads/start.test.ts
+issue: 11181
+outcome: done
 facts:
   why: |-
     1. a0ddc29c1 (row sw-sf-stray-kill) cuts the arguments off and then takes the last FACTORY_SESSION= in the environment. A variable exported later that quotes the text wins: a bare quote hides the real session, so a closed lead's leftover is never ended; a quoted closed lead's id lets the reaper end a live lead's process whose directory lies outside every live worktree.
