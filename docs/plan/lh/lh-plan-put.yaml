@@ -2,7 +2,7 @@ title: "A caller on a joined machine adds a step of a plan with plan put, or is 
 seat: {"role":"light"}
 facts:
   why: |-
-    `factory plan put` works on the checkout path the server answers with, so it holds only on the mini. A lead or an agent on another machine meets a refusal.
+    `factory plan put` works on the checkout path the server answers with, so it holds only on the mini. A lead or an agent on another machine meets a refusal that does not say where to run it instead.
   what: |-
     apps/cli/src/plan-put.ts: the checkout comes from `factory project show`; a path that is not on the caller's machine is refused with "no checkout of <project> on this host".
   change: |-
