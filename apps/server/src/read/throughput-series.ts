@@ -5,6 +5,7 @@ import type { ThroughputModel } from '@software-factory/contract'
 const num = z.coerce.number()
 
 const CountRow = z.object({ at: z.coerce.date(), key: z.string(), n: num })
+const QueuedRow = z.object({ at: z.coerce.date(), kind: z.string(), project: z.string(), n: num })
 const PeakRow = z.object({
   at: z.coerce.date(),
   running: z.coerce.number().nullable(),
@@ -44,22 +45,17 @@ export async function readSeries(tx: SQL, window: { from: Date; to: Date; bucket
     JOIN attempts a ON a.started_at <= b.t AND (a.ended_at IS NULL OR a.ended_at > b.t)
     JOIN factory.issues i ON i.id = a.issue_id
     GROUP BY b.t, i.repo`
-  const queuedByReason: unknown[] = await tx`
-    WITH q AS MATERIALIZED (
-      SELECT kind, project, from_at, to_at FROM factory.queue_intervals
-      WHERE from_at <= ${to} AND (to_at IS NULL OR to_at > ${start}))
-    SELECT b.t AS at, q.kind AS key, count(*) AS n
-    FROM generate_series(${start}::timestamptz, ${to}::timestamptz, ${step}::interval) AS b(t)
-    JOIN q ON q.from_at <= b.t AND (q.to_at IS NULL OR q.to_at > b.t)
-    GROUP BY b.t, q.kind`
-  const queuedByRepo: unknown[] = await tx`
-    WITH q AS MATERIALIZED (
-      SELECT kind, project, from_at, to_at FROM factory.queue_intervals
-      WHERE from_at <= ${to} AND (to_at IS NULL OR to_at > ${start}))
-    SELECT b.t AS at, q.project AS key, count(*) AS n
-    FROM generate_series(${start}::timestamptz, ${to}::timestamptz, ${step}::interval) AS b(t)
-    JOIN q ON q.from_at <= b.t AND (q.to_at IS NULL OR q.to_at > b.t)
-    GROUP BY b.t, q.project`
+  // each interval names the buckets it is open at, counted from the epoch as the grid is: most close before the next
+  // bucket and name none, where a join with the grid compares every interval with every bucket
+  const queued: unknown[] = await tx`
+    SELECT to_timestamp(k * ${bucketSeconds}::int) AS at, q.kind, q.project, count(*) AS n
+    FROM factory.queue_intervals q
+    CROSS JOIN LATERAL generate_series(
+      ceil(extract(epoch FROM greatest(q.from_at, ${start}::timestamptz)) / ${bucketSeconds}::int)::bigint,
+      least(floor(extract(epoch FROM ${to}::timestamptz) / ${bucketSeconds}::int),
+        ceil(extract(epoch FROM q.to_at) / ${bucketSeconds}::int) - 1)::bigint) AS k
+    WHERE q.from_at <= ${to} AND (q.to_at IS NULL OR q.to_at > ${start})
+    GROUP BY k, q.kind, q.project`
   const peaks: unknown[] = await tx`
     SELECT to_timestamp(floor(extract(epoch FROM at) / ${bucketSeconds}::int) * ${bucketSeconds}::int) AS at,
       max(leads)::int AS running, max(queued)::int AS queued
@@ -85,17 +81,13 @@ export async function readSeries(tx: SQL, window: { from: Date; to: Date; bucket
     point.running += row.n
     bump(point.runningByRepo, row.key, row.n)
   }
-  for (const raw of queuedByReason) {
-    const row = CountRow.parse(raw)
+  for (const raw of queued) {
+    const row = QueuedRow.parse(raw)
     const point = points.get(row.at.getTime())
     if (!point) continue
     point.queued += row.n
-    bump(point.queuedByReason, row.key, row.n)
-  }
-  for (const raw of queuedByRepo) {
-    const row = CountRow.parse(raw)
-    const point = points.get(row.at.getTime())
-    if (point) bump(point.queuedByRepo, row.key, row.n)
+    bump(point.queuedByReason, row.kind, row.n)
+    bump(point.queuedByRepo, row.project, row.n)
   }
   for (const raw of peaks) {
     const row = PeakRow.parse(raw)
