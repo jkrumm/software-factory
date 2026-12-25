@@ -60,6 +60,9 @@ const ShipRow = z.object({
   result: z.enum(['accepted', 'refused']),
   detail: z.string().nullable(),
   reported: z.array(z.string()),
+  live_seen_at: z.date().nullable(),
+  live_seen_by: z.enum(['ship', 'watch', 'verify']).nullable(),
+  live_commit: z.string().nullable(),
 })
 
 const EvidenceRow = z.object({
@@ -176,7 +179,18 @@ export function postgresQualityStore(tx: SQL): QualityStore {
       const [row] = await tx`
         SELECT id, source_key, kind, payload FROM factory.quality_evidence
         WHERE source_key = ${found.event_key} AND kind = 'commits'`
-      return { at: found.at, commits: row ? (evidenceOf(row).payload as CommitsEvidence) : null }
+      return {
+        eventKey: found.event_key as Key,
+        at: found.at,
+        commits: row ? (evidenceOf(row).payload as CommitsEvidence) : null,
+      }
+    },
+
+    async sawLive(eventKey, live) {
+      await tx`
+        UPDATE factory.quality_ships
+        SET live_seen_at = ${live.at}, live_seen_by = ${live.by}, live_commit = ${live.commit ?? null}
+        WHERE event_key = ${eventKey} AND result = 'accepted' AND live_seen_at IS NULL`
     },
 
     async baselineChecks({ repo, before, exceptIssue }) {
@@ -309,7 +323,8 @@ export function postgresQualityStore(tx: SQL): QualityStore {
 
     async view(issueId): Promise<QualityView> {
       const ships = await tx`
-        SELECT id, attempt, event_key, at, result, detail, reported FROM factory.quality_ships
+        SELECT id, attempt, event_key, at, result, detail, reported, live_seen_at, live_seen_by, live_commit
+        FROM factory.quality_ships
         WHERE issue_id = ${issueId} ORDER BY at, id`
       const evidence = await tx`
         SELECT id, source_key, kind, payload FROM factory.quality_evidence WHERE issue_id = ${issueId} ORDER BY at, id`
@@ -346,6 +361,15 @@ export function postgresQualityStore(tx: SQL): QualityStore {
             result: ship.result,
             detail: ship.detail,
             reported: ship.reported,
+            ...(ship.live_seen_at && ship.live_seen_by
+              ? {
+                  live: {
+                    at: ship.live_seen_at,
+                    by: ship.live_seen_by,
+                    ...(ship.live_commit ? { commit: ship.live_commit } : {}),
+                  },
+                }
+              : {}),
             evidence: stored
               .filter((e: { source: string }) => e.source === ship.event_key)
               .map((e: { one: StoredEvidence }) => e.one),

@@ -1069,6 +1069,64 @@ describe('the watch', () => {
     expect(refused.detail).toContain('the project file of v1 could not be read')
   })
 
+  describe('when a version is first seen live', () => {
+    const DEPLOYED = 'd'.repeat(40)
+    const holds: Check = { name: 'deployed version', ok: true, detail: 'holds', deployed: DEPLOYED }
+    const unread: Check = { name: 'deployed version', ok: false, detail: 'make version exit 2' }
+    const verify: Check = { name: 'make verify', ok: true, detail: 'exit 0' }
+    const broken: Check = { name: 'make verify', ok: false, detail: 'exit 1' }
+    const liveOf = async (issueId: IssueId) => value(await showQuality({ uow }, issueId)).ships.map((s) => s.live)
+    const passWindow = async () => {
+      clock.advance(30 * 60_000)
+      value(await checkWatches(watchDeps()))
+    }
+
+    test('the ship writes its own positive proof, and a green watch after it changes nothing', async () => {
+      project = { ...project, deployMode: 'make' }
+      proofAnswer = () => ok([holds])
+      const issueId = await watching()
+      const atShip = { at: clock.now(), by: 'ship' as const, commit: DEPLOYED }
+      expect(await liveOf(issueId)).toEqual([atShip])
+      proofAnswer = () => ok([holds, verify])
+      await passWindow()
+      expect(await liveOf(issueId)).toEqual([atShip])
+    })
+
+    test('the first green version check of a watch writes it, whatever else is red, and the next one does not', async () => {
+      project = { ...project, deployMode: 'make' }
+      proofAnswer = () => ok([unread])
+      const issueId = await watching()
+      expect(await liveOf(issueId)).toEqual([undefined])
+      proofAnswer = () => ok([holds, broken])
+      await passWindow()
+      const seen = { at: clock.now(), by: 'watch' as const, commit: DEPLOYED }
+      expect(await liveOf(issueId)).toEqual([seen])
+      proofAnswer = () => ok([holds, verify])
+      clock.advance(60_000)
+      value(await checkWatches(watchDeps()))
+      expect((await watchRow())?.answer).toBe('passed')
+      expect(await liveOf(issueId)).toEqual([seen])
+    })
+
+    test('a push that deploys by itself: a green verify writes it without a commit', async () => {
+      project = { ...project, deployMode: 'auto' }
+      const issueId = await watching()
+      await passWindow()
+      expect(await liveOf(issueId)).toEqual([{ at: clock.now(), by: 'verify' }])
+    })
+
+    test('a project that deploys nowhere, or a ship that deploys nothing, stays without', async () => {
+      const nowhere = await watching()
+      await passWindow()
+      expect(await liveOf(nowhere)).toEqual([undefined])
+      project = { ...project, deployMode: 'auto' }
+      commitAnswer = ok(landed({ paths: ['docs/a.md'] }))
+      const inert = await watching()
+      await passWindow()
+      expect(await liveOf(inert)).toEqual([undefined])
+    })
+  })
+
   test('nothing runs before the window is over; then verify passes and the Issue closes done', async () => {
     const issueId = await watching()
     expect(value(await checkWatches(watchDeps()))).toEqual({ checked: 0, passed: 0, regressed: 0 })

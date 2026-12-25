@@ -219,6 +219,13 @@ export const qualityRoutes = (writes: QualityWrites) =>
               result: ship.result,
               detail: ship.detail,
               commits: ship.reported,
+              ...(ship.live
+                ? {
+                    liveSeenAt: ship.live.at.toISOString(),
+                    liveSeenBy: ship.live.by,
+                    ...(ship.live.commit ? { liveCommit: ship.live.commit } : {}),
+                  }
+                : {}),
               evidence: ship.evidence.map(evidenceOf),
             })),
             watches: shown.value.watches.map((watch) => ({

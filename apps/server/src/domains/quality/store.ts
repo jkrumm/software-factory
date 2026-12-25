@@ -17,6 +17,18 @@ export interface ShipRecord {
   reported: readonly string[]
 }
 
+/** Who saw a ship's version live: its own proof, a watch's deployed-version check, or a green verify. */
+export type LiveSeenBy = 'ship' | 'watch' | 'verify'
+
+/** The first time a ship's version was seen live. */
+export interface LiveSeen {
+  /** when it was first seen, so an upper bound of when it went live */
+  at: Date
+  by: LiveSeenBy
+  /** the deployed commit seen to hold the change; unset for `verify`, which proves health and not the commit */
+  commit?: string
+}
+
 export type StoredEvidence =
   | { id: string; kind: 'commits'; payload: CommitsEvidence }
   | { id: string; kind: 'review'; payload: ReviewEvidence }
@@ -54,7 +66,7 @@ export interface UndisposedMark {
 }
 
 export interface QualityView {
-  ships: (Omit<ShipRecord, 'issueId'> & { evidence: StoredEvidence[] })[]
+  ships: (Omit<ShipRecord, 'issueId'> & { evidence: StoredEvidence[]; live?: LiveSeen })[]
   watches: (WatchRecord & { checks: { n: number; at: Date; outcome: Outcome; checks: CheckRecord[] }[] })[]
 }
 
@@ -77,7 +89,12 @@ export interface QualityStore {
   /** the picture names the shipped events since `since` carry: what the clean-up keeps */
   picturesNamedSince(since: Date): Promise<string[]>
   /** the newest accepted ship of the attempt: what its watch checks the deployed version against */
-  lastShip(issueId: IssueId, attempt: number): Promise<{ at: Date; commits: CommitsEvidence | null } | null>
+  lastShip(
+    issueId: IssueId,
+    attempt: number,
+  ): Promise<{ eventKey: Key; at: Date; commits: CommitsEvidence | null } | null>
+  /** stores when an accepted ship's version was seen live; the first write stays */
+  sawLive(eventKey: Key, live: LiveSeen): Promise<void>
   /** the attempt's ships the gate or the machine refused: a light lead is moved up after two */
   refusedShips(issueId: IssueId, attempt: number): Promise<number>
   /**
