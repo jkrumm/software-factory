@@ -3,6 +3,8 @@ kind: bug
 prio: 35
 paths:
   - apps/server/src/adapters/git/branches.ts
+issue: 11150
+outcome: done
 facts:
   why: |-
     65be13bc5 (row sw-ship-sf-branch-kept) deletes origin's copy first and the local branch after it. Before, git's own refusal to delete a branch a worktree uses came first and saved both. checkedOut() misses such a branch when "git worktree list" fails or times out, and when the tree stopped in a rebase (listed as detached). For a dropped or cancelled Issue nothing else guards it: origin's copy goes, then "branch -D" refuses and the result says kept.
