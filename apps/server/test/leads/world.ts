@@ -237,7 +237,12 @@ export interface World {
     /** what a resume that does not fail answers */
     resumeAnswer: 'claimed' | 'closed'
   } & Claims
-  transcripts: { archived: unknown[]; error: PortError | null } & Transcripts
+  transcripts: {
+    archived: unknown[]
+    error: PortError | null
+    tidied: number
+    tidyError: PortError | null
+  } & Transcripts
   repoError: PortError | null
   /** the check tiers the fake project has; null: none */
   checkTiers: CheckTiers | null
@@ -316,8 +321,11 @@ export async function startWorld(): Promise<World> {
       async resolve(input) {
         return input.path
       },
+      tidied: 0,
+      tidyError: null,
       async tidy() {
-        return ok(null)
+        this.tidied++
+        return this.tidyError ? err(this.tidyError) : ok(null)
       },
     },
     repoError: null,
@@ -454,6 +462,8 @@ export async function startWorld(): Promise<World> {
     world.claims.resumeAnswer = 'claimed'
     world.transcripts.archived = []
     world.transcripts.error = null
+    world.transcripts.tidied = 0
+    world.transcripts.tidyError = null
     world.repoError = null
     world.checkTiers = null
     world.projectEnv = {}

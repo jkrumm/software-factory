@@ -480,8 +480,8 @@ export interface Transcripts {
   /** Where a session's transcript can be read now: its reported path, or the archive's copy once that path is gone. */
   resolve(input: { issue: IssueId; attempt: number; path: string }): Promise<string>
   /**
-   * One pass over the archive: attempts past the retention are deleted, plain files are compressed, the project directories
-   * of finished worktrees are removed. null: a pass was already running.
+   * One pass over the archive: attempts past the retention are deleted, a crash's `.partial` files and the project
+   * directories of finished worktrees are removed, and the size bound is kept. null: a pass was already running.
    */
   tidy(): Promise<Result<ArchiveTidy | null>>
 }

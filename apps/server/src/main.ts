@@ -520,7 +520,7 @@ async function serve(booted: Booted): Promise<void> {
   })
   // The hook socket comes after the lock and the migrations: a second copy never reaches it.
   const socket = await leads.listen()
-  // The archive's first pass compresses what an older version left plain: minutes of work, so nothing waits for it.
+  // The archive's first pass (the tick starts the later ones) walks every kept attempt: nothing waits for it.
   void leads.tidyArchive().then((tidied) => {
     if (!tidied.ok) reportLine('error', tidied.error.detail, 'archive.tidy_failed', kindAttrs(tidied.error))
   })

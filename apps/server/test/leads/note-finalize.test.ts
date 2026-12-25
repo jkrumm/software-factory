@@ -1,12 +1,14 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { apiErrorMemory } from '../../src/app/leads-api-errors.ts'
 import { finalizeLead } from '../../src/app/leads-finalize.ts'
 import { noteLead } from '../../src/app/leads-note.ts'
 import { quiesceLeads } from '../../src/app/leads-quiesce.ts'
 import { startLead } from '../../src/app/leads-start.ts'
-import { sweepKeptWorktrees } from '../../src/app/leads-sweep.ts'
+import { archiveTidyMemory, sweepKeptWorktrees } from '../../src/app/leads-sweep.ts'
+import { leadPorts, leadTick } from '../../src/app/leads-tick.ts'
 import { loadIdle } from '../../src/app/loops/steward.ts'
 import {
   type Effect,
@@ -555,6 +557,8 @@ describe('finalize', () => {
     expect(w.claims.released).toHaveLength(1)
     expect(w.terminals.closed).toHaveLength(1)
     expect(w.worktrees.removed).toHaveLength(1)
+    // the archive's own pass is the tick's: a finalize never waits for one
+    expect(w.transcripts.tidied).toBe(0)
   })
 
   test('a crash between two steps replays to one of each', async () => {
@@ -675,5 +679,43 @@ describe('finalize', () => {
       .sql`SELECT worktree_kept, worktree_path FROM factory.lead_finalizations WHERE issue_id = ${issue}`
     expect(gone).toMatchObject({ worktree_kept: null, worktree_path: null })
     expect(await sweepKeptWorktrees(w.deps)).toEqual({ looked: 0, removed: 0 })
+  })
+})
+
+describe('the archive tidy', () => {
+  const tick = (memory: ReturnType<typeof archiveTidyMemory>) =>
+    leadTick({
+      leads: w.deps,
+      ports: leadPorts(w.deps) as never,
+      replaySpool: async () => 0,
+      apiErrorMemory: apiErrorMemory(),
+      archiveTidy: memory,
+    })
+
+  test('the tick starts it an hour after the boot, and once however many ticks follow within the hour', async () => {
+    const memory = archiveTidyMemory(w.clock.now())
+    await tick(memory)
+    expect(w.transcripts.tidied).toBe(0)
+    w.clock.advance(3_600_000)
+    await tick(memory)
+    w.clock.advance(3_599_000)
+    await tick(memory)
+    expect(w.transcripts.tidied).toBe(1)
+    w.clock.advance(1_000)
+    await tick(memory)
+    expect(w.transcripts.tidied).toBe(2)
+  })
+
+  test('a failed one is reported and fails nothing', async () => {
+    const memory = archiveTidyMemory(w.clock.now())
+    w.transcripts.tidyError = portError('gone', 'transcript archive tidy: disk said no')
+    w.clock.advance(3_600_000)
+    const reported = spyOn(console, 'error')
+    try {
+      expect((await tick(memory)).ok).toBe(true)
+      expect(String(reported.mock.calls.flat())).toContain('disk said no')
+    } finally {
+      reported.mockRestore()
+    }
   })
 })

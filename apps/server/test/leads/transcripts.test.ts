@@ -64,12 +64,12 @@ function project(issue: number, attempt: number, session = 's1', body = line('he
   return { dir, transcript: join(dir, `${session}.jsonl`) }
 }
 
-/** The pre-compression archive: plain files. */
-function plainArchive(issue: number, attempt: number, ageDays: number) {
+/** An attempt's archive as `archive` leaves it: a transcript and a subagent's (the content is not read back). */
+function archivedDir(issue: number, attempt: number, ageDays: number) {
   const dir = join(archive, String(issue), String(attempt))
   mkdirSync(join(dir, 's1', 'subagents'), { recursive: true })
-  writeFileSync(join(dir, 's1.jsonl'), line('legacy'))
-  writeFileSync(join(dir, 's1', 'subagents', 'agent-a.jsonl'), line('sub'))
+  writeFileSync(join(dir, 's1.jsonl.zst'), 'packed')
+  writeFileSync(join(dir, 's1', 'subagents', 'agent-a.jsonl.zst'), 'packed')
   const at = new Date(NOW.getTime() - ageDays * DAY)
   utimesSync(dir, at, at)
   return dir
@@ -141,8 +141,8 @@ describe('archive', () => {
   test('a project that cannot be read whole is kept, and the projects after it are still looked at', async () => {
     const unreadable = project(11, 1)
     const readable = project(12, 1)
-    plainArchive(11, 1, 1)
-    plainArchive(12, 1, 1)
+    archivedDir(11, 1, 1)
+    archivedDir(12, 1, 1)
     const hidden = join(unreadable.dir, 's1', 'subagents')
     chmodSync(hidden, 0o000)
     try {
@@ -207,10 +207,29 @@ describe('the last write of a transcript', () => {
 })
 
 describe('tidy', () => {
+  test('archiving an attempt touches only its own files: nothing expired, stale or finished of another goes', async () => {
+    const expired = archivedDir(1, 1, 400)
+    const other = archivedDir(2, 1, 1)
+    writeFileSync(join(other, 's9.jsonl.zst.partial'), 'torn')
+    const old = new Date(Date.now() - 3 * DAY)
+    utimesSync(join(other, 's9.jsonl.zst.partial'), old, old)
+    const finished = project(2, 1)
+    const { transcript } = project(7, 1)
+    await store().archive({
+      issue: issueId(7),
+      attempt: 1,
+      account: null,
+      sessions: [{ claudeSession: 's1', transcriptPath: transcript }],
+    })
+    expect(existsSync(expired)).toBe(true)
+    expect(existsSync(join(other, 's9.jsonl.zst.partial'))).toBe(true)
+    expect(existsSync(finished.dir)).toBe(true)
+  })
+
   test('attempts archived longer ago than the retention are deleted, younger ones kept, 0 keeps all', async () => {
-    plainArchive(1, 1, 100)
-    plainArchive(1, 2, 10)
-    plainArchive(2, 1, 400)
+    archivedDir(1, 1, 100)
+    archivedDir(1, 2, 10)
+    archivedDir(2, 1, 400)
     const kept = await store(0).tidy()
     expect(kept.ok && kept.value?.expired).toBe(0)
     expect(existsSync(join(archive, '2', '1'))).toBe(true)
@@ -252,53 +271,37 @@ describe('tidy', () => {
     expect(existsSync(join(recent, 's1.jsonl.zst'))).toBe(true)
   })
 
-  test('plain files of an older archive are compressed, equal when read back, and keep the attempt its age', async () => {
-    const dir = plainArchive(5, 1, 30)
-    const done = await store().tidy()
-    expect(done.ok && done.value?.converted.files).toBe(2)
-    expect(existsSync(join(dir, 's1.jsonl'))).toBe(false)
-    expect(zstdDecompressSync(readFileSync(join(dir, 's1.jsonl.zst'))).toString('utf8')).toBe(line('legacy'))
-    expect(existsSync(join(dir, 's1', 'subagents', 'agent-a.jsonl.zst'))).toBe(true)
-    // thirty days old before, thirty days old after: a retention of 20 days now removes it
-    const later = await store(20).tidy()
-    expect(later.ok && later.value?.expired).toBe(1)
-  })
-
-  test('the untracked files a finalize kept from a worktree stay plain', async () => {
-    const dir = plainArchive(5, 1, 30)
-    mkdirSync(join(dir, 'worktree'), { recursive: true })
-    writeFileSync(join(dir, 'worktree', 'notes.md'), 'scratch')
-    await store().tidy()
-    expect(readFileSync(join(dir, 'worktree', 'notes.md'), 'utf8')).toBe('scratch')
-    expect(existsSync(join(dir, 'worktree', 'notes.md.zst'))).toBe(false)
-    expect(existsSync(join(dir, 's1.jsonl.zst'))).toBe(true)
-  })
-
-  test('a day-old .partial among the kept untracked files stays; one beside the transcripts goes', async () => {
-    const dir = plainArchive(5, 1, 30)
+  test('a day-old .partial goes with no size bound set, keeps the attempt its age; a young one and a kept one stay', async () => {
+    const dir = archivedDir(5, 1, 30)
     mkdirSync(join(dir, 'worktree'), { recursive: true })
     writeFileSync(join(dir, 'worktree', 'download.partial'), 'half')
     writeFileSync(join(dir, 's9.jsonl.zst.partial'), 'torn')
-    const old = new Date(NOW.getTime() - 3 * DAY)
+    writeFileSync(join(dir, 's8.jsonl.zst.partial'), 'being written')
+    const old = new Date(Date.now() - 3 * DAY)
     utimesSync(join(dir, 'worktree', 'download.partial'), old, old)
     utimesSync(join(dir, 's9.jsonl.zst.partial'), old, old)
-    await store().tidy()
+    const age = new Date(NOW.getTime() - 30 * DAY)
+    utimesSync(dir, age, age)
+    await store(90, 0).tidy()
     expect(existsSync(join(dir, 'worktree', 'download.partial'))).toBe(true)
+    expect(existsSync(join(dir, 's8.jsonl.zst.partial'))).toBe(true)
     expect(existsSync(join(dir, 's9.jsonl.zst.partial'))).toBe(false)
+    expect(statSync(dir).mtime).toEqual(age)
   })
 
-  test('an attempt that cannot be converted does not stop the ones after it', async () => {
-    const stuck = plainArchive(5, 1, 30)
-    plainArchive(6, 1, 30)
-    // a plain file that cannot be read makes its attempt throw
-    chmodSync(join(stuck, 's1.jsonl'), 0o000)
+  test('an attempt that cannot be read does not stop the ones after it', async () => {
+    const stuck = archivedDir(5, 1, 30)
+    const next = archivedDir(6, 1, 30)
+    writeFileSync(join(next, 's9.jsonl.zst.partial'), 'torn')
+    const old = new Date(Date.now() - 3 * DAY)
+    utimesSync(join(next, 's9.jsonl.zst.partial'), old, old)
+    chmodSync(join(stuck, 's1'), 0o000)
     try {
       const done = await store().tidy()
-      if (process.getuid?.() === 0) return
       expect(done.ok).toBe(true)
-      expect(existsSync(join(archive, '6', '1', 's1.jsonl.zst'))).toBe(true)
+      expect(existsSync(join(next, 's9.jsonl.zst.partial'))).toBe(false)
     } finally {
-      chmodSync(join(stuck, 's1.jsonl'), 0o644)
+      chmodSync(join(stuck, 's1'), 0o755)
     }
   })
 
@@ -311,7 +314,7 @@ describe('tidy', () => {
     const placed = join(projects, '-work-worktrees-some-repo-factory-5-1')
     mkdirSync(placed)
     writeFileSync(join(placed, 's1.jsonl'), line('hello'))
-    plainArchive(5, 1, 1)
+    archivedDir(5, 1, 1)
     const done = await store().tidy()
     expect(done.ok && done.value?.projectsRemoved).toBe(2)
     expect(existsSync(archivedAttempt.dir)).toBe(false)

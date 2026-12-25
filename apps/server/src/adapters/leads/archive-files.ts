@@ -95,7 +95,6 @@ export async function compressTree(from: string, to: string): Promise<Compressed
 export const emptyReport = (): ArchiveTidy => ({
   expired: 0,
   trimmed: { attempts: 0, sessionDirs: 0, bytes: 0 },
-  converted: { files: 0, from: 0, to: 0 },
   projectsRemoved: 0,
 })
 
@@ -224,35 +223,22 @@ export async function trimArchive(options: {
 }
 
 /**
- * The plain files of an attempt's archive (what the archive held before it was compressed) compressed in place: each is
- * removed only once its compressed copy reads back equal. The directory keeps its time, which is the age retention counts.
+ * Removes the day-old `.partial` files a crash left in an attempt's archive (one an archive is writing right now is not a
+ * leftover). The directory keeps its time, which is the age retention counts.
  */
-export async function convertAttempt(
-  archiveDir: string,
-  issue: number,
-  attempt: number,
-): Promise<Compressed & { files: number }> {
+export async function removeStalePartials(archiveDir: string, issue: number, attempt: number): Promise<void> {
   const dir = attemptArchiveDir(archiveDir, issue, attempt)
   const info = await stat(dir)
-  const sum = { files: 0, from: 0, to: 0 }
+  let removed = 0
   for (const file of await filesUnder(dir)) {
     // the untracked files a finalize kept from the worktree stay as they were, whatever they are called: a person reads them
-    if (file.split(sep)[0] === UNTRACKED_DIR) continue
-    if (file.endsWith(PARTIAL)) {
-      // one an archive is writing right now is not a leftover: only a day-old one is
-      const written = await stat(join(dir, file)).catch(() => null)
-      if (written && Date.now() - written.mtimeMs > STALE_PARTIAL_MS) await rm(join(dir, file), { force: true })
-      continue
-    }
-    if (file.endsWith(ARCHIVE_SUFFIX)) continue
-    const done = await compressFile(join(dir, file), `${join(dir, file)}${ARCHIVE_SUFFIX}`)
-    await rm(join(dir, file))
-    sum.files++
-    sum.from += done.from
-    sum.to += done.to
+    if (file.split(sep)[0] === UNTRACKED_DIR || !file.endsWith(PARTIAL)) continue
+    const written = await stat(join(dir, file)).catch(() => null)
+    if (!written || Date.now() - written.mtimeMs <= STALE_PARTIAL_MS) continue
+    await rm(join(dir, file), { force: true })
+    removed++
   }
-  if (sum.files > 0) await utimes(dir, info.atime, info.mtime)
-  return sum
+  if (removed > 0) await utimes(dir, info.atime, info.mtime)
 }
 
 /**

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { ok } from '../kernel/result.ts'
 import { issueNumber } from '../kernel/ids.ts'
 import type { LeadDeps } from './leads.ts'
-import { errorAttrs, reportLine } from '../kernel/telemetry.ts'
+import { errorAttrs, kindAttrs, reportLine } from '../kernel/telemetry.ts'
 
 /** A kept worktree is looked at again this often: what kept it (an unarchivable file, a commit not yet on the base) can pass. */
 const WORKTREE_SWEEP_EVERY_MS = 3_600_000
@@ -87,4 +87,25 @@ export function startWorktreeSweep(deps: LeadDeps, memory: WorktreeSweepMemory, 
     .finally(() => {
       memory.running = false
     })
+}
+
+/** A pass walks the whole transcript archive: once an hour keeps retention and the size bound close enough. */
+const ARCHIVE_TIDY_EVERY_MS = 3_600_000
+
+export interface ArchiveTidyMemory {
+  lastAt: number
+}
+
+/** `now` is the boot, which runs a pass of its own: the tick's hour counts from it. */
+export const archiveTidyMemory = (now: Date): ArchiveTidyMemory => ({ lastAt: now.getTime() })
+
+/** Starts a pass over the transcript archive unless one was started within the hour; never awaited by the tick. */
+export function startArchiveTidy(deps: LeadDeps, memory: ArchiveTidyMemory): void {
+  const now = deps.clock.now().getTime()
+  if (now - memory.lastAt < ARCHIVE_TIDY_EVERY_MS) return
+  memory.lastAt = now
+  // a pass still running from the hour before answers null: the adapter holds one at a time
+  void deps.transcripts.tidy().then((tidied) => {
+    if (!tidied.ok) reportLine('error', tidied.error.detail, 'leads.transcript_tidy_failed', kindAttrs(tidied.error))
+  })
 }
