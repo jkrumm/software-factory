@@ -179,6 +179,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'what holds the factory back this minute, with its proof',
     example: 'factory read limit',
+    index: ['hermes'],
   },
   'read limits': {
     task: 'read',
