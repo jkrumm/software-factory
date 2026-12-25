@@ -137,7 +137,16 @@ describe('planRoadmapOf: four plans of 9 December', () => {
     plans: [building, gated, dated, shelved],
     recent: [
       { plan: 'app/a', product: 'app', name: 'A', outcome: null, shipped: 3, at: NOW.toISOString(), now: over, card },
-      { plan: 'app/b', product: 'app', name: 'B', outcome: 'B works', shipped: 1, at: NOW.toISOString(), now: over, card },
+      {
+        plan: 'app/b',
+        product: 'app',
+        name: 'B',
+        outcome: 'B works',
+        shipped: 1,
+        at: NOW.toISOString(),
+        now: over,
+        card,
+      },
     ],
   })
   const by = new Map(model.entries.map((entry) => [entry.plan, entry]))

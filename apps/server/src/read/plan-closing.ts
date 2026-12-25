@@ -47,7 +47,11 @@ export interface ClosingFacts {
 }
 
 /** Missed: a figure was missed or a build row never came. Else unclear over met; a plan that measures nothing says so. */
-function verdictOf(card: Pick<PlanClosingCard, 'figures' | 'notReached'>, buildMissed: boolean, measures: boolean): PlanVerdict {
+function verdictOf(
+  card: Pick<PlanClosingCard, 'figures' | 'notReached'>,
+  buildMissed: boolean,
+  measures: boolean,
+): PlanVerdict {
   if (buildMissed || card.figures.some((figure) => figure.verdict === 'missed')) return 'missed'
   if (!measures) return 'not_measured'
   const unsure = card.figures.some((figure) => figure.verdict === 'unclear')
@@ -76,7 +80,14 @@ export function closingCardOf({ rows, issues, asks }: ClosingFacts): PlanClosing
     .filter((issue) => issue.open && !ofRows.has(issue.id))
     .map((issue) => ({ issue: issue.id, title: issue.title }))
   const card = { figures, notReached, elsewhere, left: asks }
-  return { verdict: verdictOf(card, buildMissed, rows.some((row) => row.measures)), ...card }
+  return {
+    verdict: verdictOf(
+      card,
+      buildMissed,
+      rows.some((row) => row.measures),
+    ),
+    ...card,
+  }
 }
 
 const Head = z.object({ title: z.string().optional() })
@@ -154,9 +165,7 @@ export async function readPlanClosing(
             WHERE answered_at IS NULL AND withdrawn_at IS NULL AND issue_id IN ${sql(ids)}
             ORDER BY at, issue_id` as Promise<unknown[]>,
         ])
-  const issues = issueRows
-    .map((raw) => IssueRow.parse(raw))
-    .filter((row) => input.work.get(row.repo) !== true)
+  const issues = issueRows.map((raw) => IssueRow.parse(raw)).filter((row) => input.work.get(row.repo) !== true)
   const shown = new Set(issues.map((issue) => issue.id))
   const asks = askRows.map((raw) => AskRow.parse(raw)).filter((ask) => shown.has(ask.issue_id))
   return new Map(
