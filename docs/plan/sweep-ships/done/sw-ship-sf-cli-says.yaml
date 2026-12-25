@@ -7,6 +7,8 @@ paths:
   - apps/cli/src/hook.ts
   - apps/cli/test/hook.test.ts
   - tests/scenarios/leads/compact.test.ts
+issue: 11307
+outcome: done
 facts:
   why: |-
     1. 12b597b74 (row sw-sf-cli-ends) reads the Issue after each hello. A follow that resumes from a cursor and finds it closed prints one made-up line and ends before it reads the changes the server sends next, the real close among them. The help still promises a resume after the last cursor.
