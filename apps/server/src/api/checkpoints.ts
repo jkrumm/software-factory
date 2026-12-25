@@ -1234,7 +1234,8 @@ export const checkpointRoutes = (
         if (thread !== null && ((!body.repo && !body.plan) || !agentRepoOf(body.source ?? '')))
           return failed({
             kind: 'invalid',
-            detail: 'name who asks and the product: --source agent:<repo> with --repo <project> or --plan <project>/<plan>',
+            detail:
+              'name who asks and the product: --source agent:<repo> with --repo <project> or --plan <project>/<plan>',
           })
         // a chat's key replaces only its own older request, never one somebody else filed under the same words
         const raw = thread !== null && body.key ? { ...body, key: `thread:${thread}:${body.key}` } : body

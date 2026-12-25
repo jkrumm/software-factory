@@ -304,7 +304,7 @@ export const LANGUAGE = {
   'turn away':
     "An Errand the screen refuses because a token or CLI could do it: the Issue's errand wait ends and the lead hears the reason",
   'turn back':
-    "The owner's or the orchestrator's verb that ends an Errand wait without doing it (factory errand turn-back <id> --note ..., the Console's Turn back button): the Errand closes turned_back and the lead hears the note as its next turn, with \"do it yourself\". With --self the note also holds from now on (Standing word)",
+    "The verb (the owner's, the orchestrator's, a member's or the agent of a chat's) that ends an Errand wait without doing it (factory errand turn-back <id> --note ..., the Console's Turn back button): the Errand closes turned_back and the lead hears the note as its next turn, with \"do it yourself\". With --self the note also holds from now on (Standing word)",
   turns:
     'How many times a lead was prompted and worked until it stopped: the brief, each note, each wake. What to do: many turns on a small Issue means the lead was steered a lot; read the notes in History',
   'upkeep plan': "A product's standing plan: a figure's bound, a weekly budget, no-gos",
