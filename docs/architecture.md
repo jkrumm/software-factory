@@ -370,7 +370,7 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
   happened since the owner's last visit (the Console no longer shows it); no read moves the `console_visit` marker: only the owner's `POST /v1/since/visit` does (`app/visit.ts`), and `GET /v1/since?from=` reads a fixed window.
 - **One change on a clock** (`GET /v1/issues/:id/spans`, `read/issue-spans.ts`, not the read token's): each attempt's spans from the stored rows and, for an open
   change, the live merge line (asked outside the transaction, 2 s), then where it stands now. Spans overlap; `split` makes them exclusive per kind (`splitOf`) and
-  `lost` marks the stretches that were for nothing, one cause each (`domains/improve/lost.ts`: a red known and not acted on, the same red again, a green nobody
+  `lost` marks the stretches that were for nothing, one cause each (`domains/improve/lost.ts`: a red its agent had not heard of yet, the same red again (a commit with uncommitted files names none), a green nobody
   read for lack of GitHub reads, a check in line beside a free step host) with the newest repair Issue. The host loop writes a `factory.way_time` row per closed
   Issue (50 a pass, 14 days back); the throughput loop files a cause with three ships or 30 minutes in seven days on software-factory. A kind with no
   source is listed under `unknown` (a running CI run or review is not stored).

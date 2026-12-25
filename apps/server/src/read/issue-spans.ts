@@ -135,7 +135,9 @@ async function readRows(tx: SQL, issue: string) {
       ? parse(
           StepRow,
           await tx`SELECT c.at, c.name, c.duration_ms, c.wait_ms, c.exit_code, c.host, c.cwd, c.head, p.reason AS placement
-            FROM (SELECT r.at, r.name, r.duration_ms, r.wait_ms, r.exit_code, r.host, r.cwd, r.vcs_ref_head_revision AS head
+            FROM (SELECT r.at, r.name, r.duration_ms, r.wait_ms, r.exit_code, r.host, r.cwd,
+              -- uncommitted files make the commit say nothing: a rerun after an edit is another tree
+              CASE WHEN r.dirty = false THEN r.vcs_ref_head_revision END AS head
               FROM factory.step_costs r WHERE r.at >= ${since} AND (r.name LIKE ${named} OR ${inWorktree})) c
             ${tx.unsafe(MINI_PLACEMENT_SQL)}`,
         )
@@ -459,6 +461,8 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
               to: step.at,
               head: step.head,
               cause: null,
+              window: false,
+              step: true,
               red: step.exit_code !== 0,
             },
           ],
@@ -467,7 +471,10 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
       from: run.queued_at,
       to: run.finished_at,
       head: run.head_sha,
-      cause: null,
+      // the step name a land refuses a red CI with
+      cause: 'ci',
+      window: false,
+      step: false,
       red: run.conclusion === 'failure',
     })),
     ...rows.windows.flatMap((window): LostRun[] =>
@@ -478,6 +485,8 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
               to: window.released_at,
               head: window.head,
               cause: window.step,
+              window: true,
+              step: false,
               red: window.exit_code !== 0,
             },
           ]

@@ -160,7 +160,12 @@ class Refused extends Error {
   ) {
     super(why)
   }
+
+  /** CI gave no answer, neither red nor green: the window report says `ci-wait`, so that `ci` there always means a red */
+  waited = false
 }
+
+const onlyWaited = (refused: Refused): Refused => Object.assign(refused, { waited: true })
 
 interface Ran {
   code: number
@@ -1446,7 +1451,7 @@ class Lander {
 
   /** Records the step of a refusal for the window report; the caller prints it. */
   noteRefusal(error: Refused): void {
-    this.refusedStep = error.step
+    this.refusedStep = error.waited ? 'ci-wait' : error.step
   }
 
   /**
@@ -2789,12 +2794,14 @@ class Lander {
         }
         if (run?.status === 'completed' && run.conclusion !== 'success') {
           const red = run.conclusion === 'failure' ? await this.failedRun(run.url) : undefined
-          throw new Refused(
+          const refused = new Refused(
             'ci',
             `CI on ${short(head)} finished ${run.conclusion} (${run.url})${red ? `\n${red.tail}` : ''}`,
             'fix it and commit (a flake: gh run rerun --failed <run id>), then factory land again',
             red,
           )
+          // cancelled, skipped or timed out before a job failed: no verdict on the change
+          throw run.conclusion === 'failure' ? refused : onlyWaited(refused)
         }
         // a set that is all skipped (a path or `if` filter) is no CI at all, as the hygiene pass reads it
         anyCheck = reading.state !== 'none'
@@ -2871,24 +2878,28 @@ class Lander {
         throw await this.noCiRun(head, Date.now() - unrunSince)
       // a poll that could not read says nothing about whether a check ever started
       if (owed && !anyCheck && !blip && waited >= this.noRunMs)
-        throw new Refused(
-          'ci',
-          `no CI check on ${short(head)} after ${Math.round(waited / 1000)}s`,
-          "find why no run started; only when every workflow's paths filter skips this change: factory land --no-ci",
+        throw onlyWaited(
+          new Refused(
+            'ci',
+            `no CI check on ${short(head)} after ${Math.round(waited / 1000)}s`,
+            "find why no run started; only when every workflow's paths filter skips this change: factory land --no-ci",
+          ),
         )
       if (waited - queuedMs >= this.ciMs || queuedMs >= this.queueMs)
-        throw await ghRefused(
-          this.sh,
-          'ci',
-          queuedMs >= this.queueMs
-            ? `CI on ${short(head)} still waits for a runner after ${Math.round(queuedMs / 60_000)} min in queue`
-            : `CI on ${short(head)} still runs after ${Math.round((waited - queuedMs) / 60_000)} min`,
-          owed
-            ? workflowRan
-              ? 'factory land again once it finished'
-              : "no CI workflow run registered: find why it did not start; only when every workflow's paths filter skips this change: factory land --no-ci"
-            : 'the checks that report did not finish: find which, then factory land again',
-          said,
+        throw onlyWaited(
+          await ghRefused(
+            this.sh,
+            'ci',
+            queuedMs >= this.queueMs
+              ? `CI on ${short(head)} still waits for a runner after ${Math.round(queuedMs / 60_000)} min in queue`
+              : `CI on ${short(head)} still runs after ${Math.round((waited - queuedMs) / 60_000)} min`,
+            owed
+              ? workflowRan
+                ? 'factory land again once it finished'
+                : "no CI workflow run registered: find why it did not start; only when every workflow's paths filter skips this change: factory land --no-ci"
+              : 'the checks that report did not finish: find which, then factory land again',
+            said,
+          ),
         )
       if (state !== previous) this.out(`ci: ${state}`)
       previous = state
@@ -2980,16 +2991,18 @@ class Lander {
     const onBase = await this.sh.read(['git', 'ls-tree', '--name-only', this.origin, '.github/workflows/'])
     const dropped =
       !files.includes(ciWorkflow) && (onBase ?? '').split('\n').some((path) => basename(path) === ciWorkflow)
-    return new Refused(
-      'ci',
-      `no run of ${ciWorkflow} on ${short(head)} ${Math.round(ms / 1000)}s after every check passed${held}`,
-      dropped
-        ? `restore ${ciWorkflow} on this branch: ${this.origin} holds it, then factory land again`
-        : `where another workflow is the CI of ${base}: set ciWorkflow to its file name in the committed project.yaml, commit it, then factory land again (a repo that commits none: change the owner's host file by an Errand, since a new project.yaml would replace that file whole)${
-            files.includes(ciWorkflow)
-              ? `; where ${ciWorkflow} only starts late: factory land again; only when every workflow's paths filter skips this change: factory land --no-ci`
-              : ''
-          }`,
+    return onlyWaited(
+      new Refused(
+        'ci',
+        `no run of ${ciWorkflow} on ${short(head)} ${Math.round(ms / 1000)}s after every check passed${held}`,
+        dropped
+          ? `restore ${ciWorkflow} on this branch: ${this.origin} holds it, then factory land again`
+          : `where another workflow is the CI of ${base}: set ciWorkflow to its file name in the committed project.yaml, commit it, then factory land again (a repo that commits none: change the owner's host file by an Errand, since a new project.yaml would replace that file whole)${
+              files.includes(ciWorkflow)
+                ? `; where ${ciWorkflow} only starts late: factory land again; only when every workflow's paths filter skips this change: factory land --no-ci`
+                : ''
+            }`,
+      ),
     )
   }
 
