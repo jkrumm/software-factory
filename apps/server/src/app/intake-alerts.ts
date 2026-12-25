@@ -41,7 +41,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
   const { deps } = d
   const { clock, settings } = d.deps
   const { note, store } = d.ledger
-  const { stayQuiet, afterQuiet, retuned, causeOwner } = createQuiet(d)
+  const { stayQuiet, movesTo, afterQuiet, retuned, causeOwner } = createQuiet(d)
 
   /**
    * A red check of the default branch is a watched Issue's only when the failing run's head is a commit that Issue landed:
@@ -322,18 +322,31 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     // clear it.
     const stillFiring = latest?.upAt === null
 
-    // Its Issue closed without a change less than a day ago: nothing files until the day is over or it reports up.
+    // Its Issue closed without a change less than a day ago: nothing files until the day is over or it reports up,
+    // unless the closing note names another project as owner of the cause: the alert moves there.
+    let moved: RepoSignals | null = null
     if (latest && before && stillFiring) {
       const until = quietUntil(before, now)
-      if (until) return stayQuiet(s, r, alert, latest, { issue: before, until })
+      if (until) {
+        moved = await movesTo(s, signal.source, alert.subject, before, ctx.causeOwner ?? null)
+        if (!moved) return stayQuiet(s, r, alert, latest, { issue: before, until })
+      }
     }
     // The quiet is over: a firing it still holds is this one's to answer.
     if ((await s.intake.pendingOf(signal.source, alert.subject))?.rule.when === QUIET_RULE) {
       await s.intake.deletePending(signal.source, alert.subject)
     }
 
-    const groupKey = groupOf(ctx.topology, r, signal.repo as string, ctx.info)
-    const workflowKey = workflowGroupOf(alert)
+    // A moved alert is the other project's own: no incident, workflow or triage answer of the first repo takes it, and
+    // no heal rule of the first repo runs.
+    // A held move files after its grace, which may end after the quiet did: it is still the move it was held as.
+    const heldMove =
+      ctx.heal !== undefined && before && stillFiring && closedWithoutChange(before) && signal.repo !== before.repo
+    if (heldMove && signal.repo === ctx.causeOwner?.repo) moved = ctx.causeOwner
+    const info = moved ?? ctx.info
+    const firing: Received = moved ? { ...r, signal: { ...signal, repo: moved.repo } } : r
+    const groupKey = moved ? null : groupOf(ctx.topology, r, signal.repo as string, info)
+    const workflowKey = moved ? null : workflowGroupOf(alert)
     const stateKey = ctx.quietOver ? null : evKey
     if (groupKey) {
       // Alerts on one host are serialized: two at once must see each other's incident, never open two.
@@ -348,22 +361,22 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       if (issue) return join(s, r, alert, issue, { host: null, workflow: workflowKey, sibling: true, stateKey })
     }
 
-    if (ctx.decision?.amend) {
+    if (!moved && ctx.decision?.amend) {
       const issue = await loadIssue(s.work, ctx.decision.amend)
       if (isOpen(issue)) return join(s, r, alert, issue, { host: groupKey, workflow: workflowKey })
     }
 
     const rule =
       ctx.heal === undefined && !ctx.quietOver
-        ? await graceRuleOf(s, ctx.info, signal.source, monitorOf(alert), !ctx.waited)
+        ? await graceRuleOf(s, info, signal.source, monitorOf(alert), !ctx.waited)
         : undefined
     if (rule) {
       if (!(await s.intake.pendingOf(signal.source, alert.subject))) {
         await s.intake.insertPending({
           source: signal.source,
           subject: alert.subject,
-          repo: signal.repo as string,
-          received: r,
+          repo: firing.signal.repo as string,
+          received: firing,
           rule,
           openedAt: now,
           dueAt: new Date(now.getTime() + rule.graceMs),
@@ -384,18 +397,23 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
 
     // the heal pass's facts are stored under the key `settle`, the name rows already carry
     const withHeal: Received =
-      ctx.heal === undefined ? r : { ...r, alert: { ...alert, facts: { details: alert.facts, settle: ctx.heal } } }
+      ctx.heal === undefined
+        ? firing
+        : { ...firing, alert: { ...alert, facts: { details: alert.facts, settle: ctx.heal } } }
     const stillRed =
       latest && before && stillFiring && closedWithoutChange(before)
         ? await afterQuiet(s, withHeal, withHeal.alert as Alert, latest, before)
         : withHeal
     const retitled = await retuned(s, stillRed, stillRed.alert as Alert, ctx.causeOwner ?? null)
     const filing = evidenced(retitled, alert.facts, ctx.evidence ?? null, ctx.quietOver ? null : now)
-    const watched = await regressWatched(s, r, alert)
-    if (!watched.ok) return watched
+    // It fired before any change now watched, so a moved alert proves nothing against one.
+    if (!moved) {
+      const watched = await regressWatched(s, r, alert)
+      if (!watched.ok) return watched
+    }
     return fileNew(s, filing, keyOf('filed', 'signal', signal.source, alert.subject, alert.event), {
       // an Issue moved to the cause's repo is no incident of this host
-      groupKey: filing.signal.repo === signal.repo ? groupKey : null,
+      groupKey: filing.signal.repo === firing.signal.repo ? groupKey : null,
       workflowKey,
       ...(ctx.quietOver ? { stateKey: null } : {}),
     })

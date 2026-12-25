@@ -1,6 +1,8 @@
 title: "An alert whose cause lies in another repo moves there while it still fires"
 kind: bug
 prio: 20
+issue: 11386
+outcome: done
 after:
   - tr-triage-files
   - sw-sf-healed-work

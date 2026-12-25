@@ -144,7 +144,10 @@ triage outcome (`docs/language.md`).
 - **Host of an alert** (`groupOf`): the host whose own repo it is (`config/infra.json`), else the project's `host:`, else the one host its `deploy.targets` name, else the host that lists the repo under `repos` (only for a project naming none). A host the table lacks, or targets on two hosts, group nothing.
 - **Incidents**: alerts on one host or dependency inside `FACTORY_INCIDENT_WINDOW_MIN` join one incident and one Issue while one is still down. A down that files its own Issue while another Issue of its repo is in its watch regresses that Issue (`regressWatched`); a held down or a join regresses nothing. A red check of the default branch (the `checks` source) is a watched Issue's only when the failing run's head is a commit that Issue's accepted ships name or landed (`landedShas`), on a repeat too: another land's red regresses nothing here. A down whose own `window.end` is at or before that Issue's ship regresses nothing either (`alertEndedBy`), as a repeat on the watched Issue too: it never saw the change. A down filed from the unrouted record keeps no payload, so no window, and still regresses.
 - **Quiet** (`domains/intake/quiet.ts`, no model): an alert whose Issue closed without a ship keeps its subject quiet for 24 h from the
-  close; firings in that time wait for the day's end, and an `up` ends the quiet. Three Issues with no ship in seven days make the next
+  close; firings in that time wait for the day's end, and an `up` ends the quiet. A closing note that names another project
+  (`cause owner: <repo>`, never a work repo) moves the next firing there instead: its own grace and heal rule, no incident or
+  workflow join, no watched Issue regressed; once in 24 h, after which the quiet holds. A source that sends a change once
+  never fires again, so its alert waits for the day's end. Three Issues with no ship in seven days make the next
   one `Fix or retune the alert: <subject>` in the project the last closing note names. No source sends a severity.
 - **Evidence** (`domains/intake/evidence.ts`): a `down` Issue starts with `history` (the subject's last ten `down` and `up` events and its
   firings in 24 h and 7 d), `before` (its last three Issues: outcome, shipped, 300 characters of the closing reason) and, for a log
