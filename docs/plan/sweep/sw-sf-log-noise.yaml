@@ -5,16 +5,16 @@ facts:
   why: |-
     Nine of ten warnings of the factory repeat what a server span already says: 8,479 api.slow_answer and 523 steps.retention records in 7 days. Of 605 error records 252 are one permanent GitHub refusal (404 on five followed repos), said again after every restart. The one alert on this service counts error records, so the noise takes up its room.
   what: |-
-    apps/server/src/api/route-timer.ts:121-146, apps/server/src/compose-planning.ts:197, apps/server/src/app/loops/ci-ledger.ts:143-193, apps/server/src/app/loops/runner.ts:50-63, apps/server/src/adapters/uptime/poller.ts:57, scripts/console-sites.allow:8, their tests, docs/architecture.md:342.
+    apps/server/src/api/route-timer.ts:164-182, apps/server/src/compose-planning.ts:197, apps/server/src/app/loops/ci-ledger.ts:143-193, apps/server/src/app/loops/runner.ts:50-63, apps/server/src/adapters/uptime/poller.ts:57, scripts/console-sites.allow:8, their tests, docs/architecture.md:342.
   change: |-
-    - Slow answers and step retention stay as local lines and leave the telemetry. The architecture page sends the reader to server spans of 2 s and more.
+    - `api.slow_answer` and `steps.retention` stay as local lines (`localLine`, kernel/telemetry.ts) and leave the telemetry. `api.answer_open` (logOpen) stays as it is: a request that never ends has no server span. docs/architecture.md sends the reader to server spans of 2 s and more; docs/operations.md:322 no longer calls the retention line a warning.
     - A said problem carries a level: a refused ledger read is a warning, everything else stays an error. It is still said once a start.
-    - The uptime poller reports through reportLine with a fixed event name; its line leaves console-sites.allow. Its "stale" and "warming" states are warnings, said once a change; HTTP 401 and 403 stay errors.
+    - The uptime poller reports through reportLine with a fixed event name; its line leaves console-sites.allow. Its not-ready answers `stale` and `warming` (Argo's snapshot, logged by this file and not by github.ts) are warnings, said once a change. Its "stale" and "warming" states are warnings, said once a change; HTTP 401 and 403 stay errors.
     - The host collector's ps, top and lsof run with expectedFailure (adapters/planning/process.ts): 79 errors in 14 days, 44 minutes without a process row, nothing else lost.
     - adapters/intake/github.ts:214: a 5xx, a rate limit and a lost network are warnings with a fixed event, the budget wait is said once a window; other 4xx stay errors. adapters/intake/schedule.ts: an overrun at a deploy is a warning.
     - api/telemetry.ts:53: api.request_refused names the caller.
   acceptance: |-
-    - Tests: a slow answer writes no telemetry record and one local line; a refused ledger is a warning, another problem an error.
+    - Tests: a slow answer writes no telemetry record and one local line; a refused ledger is a warning, another problem an error; a still-open answer keeps its record; every other change bullet has a test of its level or attribute.
     - Warnings and errors a day over two days before and after (agw hdx query on the log source); before: about 1,350 warnings and 86 errors.
   decided: |-
     - A 404 can also mean a token lost its access, so it is still said: the sweep's.
