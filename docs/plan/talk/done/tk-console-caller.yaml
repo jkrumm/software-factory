@@ -2,6 +2,8 @@ title: "The Console listener calls the API as itself, never with the owner's tok
 kind: feature
 prio: 30
 seat: { role: lead, moveUp: true }
+issue: 11344
+outcome: done
 facts:
   why: |-
     The Console is about to take the owner's words to an agent. Its listener puts the owner's full token on every read and on every write from a tailnet device, so the server cannot tell a message from his phone from a call that a program on the mini made with that token.
