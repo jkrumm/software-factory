@@ -606,6 +606,30 @@ export function remoteUrl(command: readonly string[]): string | null {
 
 const ASSIGNMENT = /^([A-Za-z_]\w*)=(.*)$/s
 const SHELL_PROGRAM = /(^|\/)(sh|bash|zsh)$/
+/** A shell's flag that takes its script as the next word: `-c`, also bundled (`-lc`). */
+const SCRIPT_FLAG = /^-[a-z]*c$/
+/** What reads a secret when it stands as a program, by its name or a path. */
+const SECRET_PROGRAM = /^(?:.*\/)?(?:op|secrets-run)$/
+/** `env` and `NAME=value` words in front of a program, then the program's word. */
+const LINE_PROGRAM = /^\s*(?:(?:env|[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s"']*))\s+)*([^\s<>]+)/
+const COMMAND_BREAK = /&&|\|\||[;|&(`\n)]/
+
+/**
+ * Whether the command reads a secret, judged by its own text: an `op://` reference in any argument, or `op` or
+ * `secrets-run` where a program stands, in the command itself or in a shell's `-c` line. What a script or a Makefile
+ * calls inside is not read.
+ */
+export function namesSecret(command: readonly string[]): boolean {
+  if (command.some((argument) => argument.includes('op://'))) return true
+  const program = command.find((word) => word !== 'env' && !ASSIGNMENT.test(word))
+  if (program !== undefined && SECRET_PROGRAM.test(program)) return true
+  const lines = command.filter(
+    (_, i) => SCRIPT_FLAG.test(command[i - 1] ?? '') && SHELL_PROGRAM.test(command[i - 2] ?? ''),
+  )
+  return lines
+    .flatMap((line) => line.split(COMMAND_BREAK))
+    .some((part) => SECRET_PROGRAM.test(LINE_PROGRAM.exec(part)?.[1] ?? ''))
+}
 /** Anything a shell would do more with than split words: such a line is not read as one make call. */
 const SHELL_SYNTAX = /[;|&<>$`'"\\()\n]/
 

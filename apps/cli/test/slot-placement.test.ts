@@ -215,6 +215,14 @@ describe('where factory slot run runs a command', () => {
     expect(onMini()).toHaveLength(1)
   })
 
+  test('a command that reads a secret stays on the mini, and the reason does not repeat the reference', async () => {
+    const run = await slotRun(['sh', '-c', 'exit 0', 'op://vault/item/field'])
+    expect(run.exitCode).toBe(0)
+    expect(asked[0]?.remote).toBeUndefined()
+    expect(asked[0]?.stays).toBe('it reads a secret, and none leaves the mini')
+    expect(onMini()).toHaveLength(1)
+  })
+
   test('a make target whose URL comes from the Makefile or the environment is never offered the step host', async () => {
     writeFileSync(
       join(repo, 'Makefile'),

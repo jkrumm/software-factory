@@ -436,6 +436,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `make -n SHELL=/usr/bin/true` (no recipe line runs; the Makefile's own `$(shell …)` still does, outside the slot), so a URL from the Makefile or the environment keeps it on the mini too;
   lines that only `echo` or `printf` are skipped (one with a command substitution is still judged). Not seen: a URL only an `export` or the program's own config names, or
   one behind a recursive `$(MAKE)`.
+  A command that reads a secret (an `op://` reference, or `op` or `secrets-run` as a program in it or in a shell's `-c` line) stays on the mini too, judged by its own text only; a step that needs one inside a Makefile declares `needs: [secrets]`.
   A redirect of the whole line of a `<shell> -c` command (`> f`, `>> f`, `&> f`, `2>&1`; `apps/cli/src/redirect.ts`) is taken off and
   written on the mini from the output that streams back, so its target keeps nothing home; a redirect of one part of a line to an
   absolute path does. A shell by its path as a word of its own (`/bin/zsh -c`, how the test-slot hook wraps a typed command) travels as `bash`, and `<project> make <target>`, the name that hook gives, goes on trial like an unnamed step (`stepRuleOf`).
