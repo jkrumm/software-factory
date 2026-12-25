@@ -196,7 +196,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
         found.text,
         amended?.text ?? '',
         ...notesBefore(loaded.history, attempt, amended?.replaced).shown.map((note) => note.text),
-      ].join(' '),
+      ].join('\n'),
     }
     // A handed-over landing keeps its handover through a lost session, so it is the newest one, not the previous attempt's.
     const handed =

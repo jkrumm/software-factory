@@ -1,4 +1,4 @@
-import { cleanText, type Filer } from '@software-factory/contract'
+import { cleanBody, type Filer } from '@software-factory/contract'
 import {
   amendedSheet,
   changedFacts,
@@ -61,7 +61,7 @@ function filerChange(input: Pick<AmendInput, 'facts' | 'set' | 'text'>): Result<
   return ok({
     ...(input.facts ? { facts: factsOf(input.facts) } : {}),
     ...(set.length > 0 ? { set } : {}),
-    ...(input.text === undefined ? {} : { body: cleanText(input.text) }),
+    ...(input.text === undefined ? {} : { body: cleanBody(input.text) }),
   })
 }
 

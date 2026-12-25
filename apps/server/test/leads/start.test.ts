@@ -8,6 +8,7 @@ import { runOutbox } from '../../src/app/outbox.ts'
 import type { EffectPorts } from '../../src/domains/work/ports.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import { issueDetail } from '../../src/read/issues.ts'
+import { amendIssue } from '../../src/app/issue-amend.ts'
 import { startLead } from '../../src/app/leads-start.ts'
 import { startLead as startLeadEffect } from '../../src/domains/work/effects.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
@@ -552,6 +553,34 @@ describe('start_lead seats', () => {
       const unsized = await w.admitted(['Rename the repo in three config files.'])
       expect((await startLead(w.deps, effect(unsized))).ok).toBe(true)
       expect(w.terminals.started.at(-1)).toMatchObject({ tier: 'sonnet', effort: 'high' })
+    } finally {
+      delete w.deps.lightGate
+    }
+  })
+
+  test('the light rule reads the key lines of an amended Issue and of one whose lines are spread over notes', async () => {
+    const head = ['why: the export times out', 'what: src/export/stream.ts', 'change: write it in pages of 500 rows.']
+    const tail = [
+      'acceptance: `bun test test/export.test.ts` passes.',
+      'decided: pages of 500, no job.',
+      'not: the import path.',
+    ]
+    w.deps.lightGate = async () => true
+    try {
+      const noted = await w.admitted([head.join('\n'), tail.join('\n')], undefined, 'bug', 'medium')
+      expect((await startLead(w.deps, effect(noted))).ok).toBe(true)
+      expect(w.terminals.started.at(-1)?.prompt).toContain('rule `checklist`')
+
+      const amended = await w.admitted([], undefined, 'bug', 'medium')
+      const written = await amendIssue(w.deps, {
+        issueId: amended,
+        text: [...head, ...tail].join('\r\n'),
+        reason: 'the owner said more',
+        actor: 'owner',
+      })
+      expect(written.ok).toBe(true)
+      expect((await startLead(w.deps, effect(amended))).ok).toBe(true)
+      expect(w.terminals.started.at(-1)?.prompt).toContain('rule `checklist`')
     } finally {
       delete w.deps.lightGate
     }

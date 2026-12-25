@@ -18,6 +18,18 @@ export const cleanText = (text: string): string =>
     .replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ')
     .trim()
 
+/**
+ * `cleanText` for a body (a signal's, request's, amend's or feedback's text): line breaks and tabs stay, so the
+ * `key: value` lines a filer writes are still lines (`textFacts`). A title, name, link or check name takes `cleanText`.
+ */
+export const cleanBody = (text: string): string =>
+  text
+    .replace(UNSTORABLE, '�')
+    .replace(/\r\n?/g, '\n')
+    // oxlint-disable-next-line no-control-regex -- exactly what is removed: every control character but tab and line feed
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]+/g, ' ')
+    .trim()
+
 const MAX_FACTS_DEPTH = 32
 
 /** Facts as Postgres can store them: the characters it refuses become U+FFFD, and nesting past a few levels is cut. */
