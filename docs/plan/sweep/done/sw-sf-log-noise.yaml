@@ -1,6 +1,8 @@
 title: "Factory warnings and errors name things someone can act on"
 kind: chore
 prio: 0
+issue: 10779
+outcome: done
 facts:
   why: |-
     Nine of ten warnings of the factory repeat what a server span already says: 8,479 api.slow_answer and 523 steps.retention records in 7 days. Of 605 error records 252 are one permanent GitHub refusal (404 on five followed repos), said again after every restart. The one alert on this service counts error records, so the noise takes up its room.
