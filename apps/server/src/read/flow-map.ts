@@ -305,7 +305,7 @@ async function readLoopActs(tx: SQL, from: Date): Promise<Map<string, number>> {
     SELECT 'screen', count(*) FROM factory.intake_signals WHERE screened_at >= ${from}
     UNION ALL
     SELECT 'errands', count(*) FROM factory.errands
-      WHERE needed_at >= ${from} OR (done_at >= ${from} AND closed_kind = 'not_needed')`
+      WHERE needed_at >= ${from} OR (done_at >= ${from} AND closed_kind = 'not_needed' AND closed_by IN ('check', 'judge'))`
   const acts = new Map<string, number>()
   for (const raw of rows) {
     const row = ActRow.parse(raw)

@@ -126,6 +126,9 @@ beforeAll(async () => {
     await sql`INSERT INTO factory.loop_calls (key, loop, repo, subject, round, claimed_at, lease_until, outcome, finished_at)
       VALUES (${`call_${name}`}, ${loopName}, 'app', 's', 1, ${ago(30)}, ${ago(20)}, 'answered', ${ago(25)})`
   await issue(9, { actor: 'factory', payload: { loop: 'telemetry' } })
+  for (const by of ['judge', 'owner'])
+    await sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, done_at, closed_kind, closed_by)
+      VALUES (${`errand_${by}`}, ${`er_${by}`}, 'issue_7', 1, 's', ${ago(50)}, ${ago(40)}, 'not_needed', ${by})`
   await teamEvent('queue-manager', 'shift_logged', { shift: 'x', endState: 'acted', line: 'moved secret along' })
 })
 afterAll(() => db.stop())
@@ -142,6 +145,7 @@ const read = async () =>
         loop('hygiene'),
         loop('throughput'),
         loop('telemetry-review'),
+        loop('errands'),
         loop('steward', { intervalMs: 0 }),
         loop('leads'),
       ],
@@ -192,6 +196,8 @@ describe('flow map', () => {
     expect(by.get('queue-manager')?.acts).toBe(2)
     expect(by.get('throughput')?.acts).toBe(1)
     expect(by.get('telemetry-review')?.acts).toBe(2)
+    // the owner's close is not the loop's act
+    expect(by.get('errands')?.acts).toBe(1)
     expect(by.has('leads')).toBe(false)
   })
 })
