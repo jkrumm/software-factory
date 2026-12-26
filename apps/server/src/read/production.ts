@@ -15,17 +15,18 @@ const IncidentRow = z.object({
   kind: z.string().nullable(),
   at: z.date(),
   open: z.boolean(),
+  outcome: z.string().nullable(),
 })
 export type IncidentRow = z.infer<typeof IncidentRow>
 
-const RegressionRow = IncidentRow.omit({ open: true }).extend({ state: z.enum(ISSUE_STATES) })
+const RegressionRow = IncidentRow.omit({ open: true, outcome: true }).extend({ state: z.enum(ISSUE_STATES) })
 export type RegressionRow = z.infer<typeof RegressionRow>
 
 /** Every open incident, and with `closedSince` the closed ones opened since then (the page's history); newest first. */
 export async function readIncidents(sql: SQL, closedSince: Date | null = null): Promise<IncidentRow[]> {
   const rows: unknown[] = await sql`
     SELECT i.repo, n.issue_id, f.payload->>'title' AS title, f.payload->>'kind' AS kind, n.opened_at AS at,
-      i.state <> 'closed' AS open
+      i.state <> 'closed' AS open, i.outcome
     FROM factory.intake_incidents n
     JOIN factory.issues i ON i.id = n.issue_id
     LEFT JOIN factory.issue_events f ON f.issue_id = n.issue_id AND f.kind = 'filed' AND f.version = 1

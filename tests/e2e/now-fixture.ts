@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import type { HostHistoryModel, NowLimit, NowModel, NowWindow } from '@software-factory/contract'
+import type { HostHistoryModel, NowHead, NowLimit, NowModel, NowWindow } from '@software-factory/contract'
 
 // The factory now as `GET /v1/now` answers it on a day with work, on a quiet one and with a limit. The seeded world ships a
 // handful of Issues and has no stored look at the limit, so the shots and the states the seed cannot make read this.
@@ -111,6 +111,59 @@ function productsOfDay(
   return { products, other: rows > count ? (figures[count] ?? null) : null }
 }
 
+const limitHead: NowHead = {
+  kind: 'limit',
+  title: 'Held back by the merge line',
+  line: '7 changes stand in line to merge, the oldest for 41 minutes. Its cure is being built.',
+  under: null,
+}
+
+const unknownHead: NowHead = { kind: 'unknown', title: 'Not known since 23:33', line: null, under: null }
+
+const idleHead: NowHead = { kind: 'idle', title: 'Nothing holds it back. It has no work.', line: null, under: null }
+
+/** The head of the morning: what came out in the night, over the clock that needs him. */
+const awayHead = (shipped: number): NowHead => ({
+  kind: 'away',
+  title: `${shipped} shipped, nothing broke`,
+  line: 'since 23:10',
+  under: {
+    words: 'Your free reset ends in 29 minutes.',
+    needsHim: true,
+    action: { words: 'Open claude.ai', target: 'https://claude.ai/settings/usage' },
+  },
+})
+
+const headFor = (limit: NowLimit | null, quiet: boolean, night: number): NowHead => {
+  if (limit) return limit.kind === 'unknown' ? unknownHead : limitHead
+  return quiet ? idleHead : awayHead(night)
+}
+
+/** A reset that needs him, a week that starts in the same half hour and one dated piece of work. */
+const datesFixture = (now: number): NowModel['dates'] => [
+  {
+    at: iso(now + 29 * 60_000),
+    kind: 'reset_offer',
+    words: 'your free reset ends',
+    needsHim: true,
+    target: 'https://claude.ai/settings/usage',
+  },
+  {
+    at: iso(now + 45 * 60_000),
+    kind: 'account_reset',
+    words: 'me2 starts a new week',
+    needsHim: false,
+    target: '/subscriptions',
+  },
+  {
+    at: iso(now + 5 * HOUR),
+    kind: 'dated',
+    words: 'Finances stays archived',
+    needsHim: false,
+    target: '/issues/issue_1',
+  },
+]
+
 export interface NowFixture {
   /** how many products the day is shared out to; unset: one, argo, with all of it */
   productCount?: number
@@ -188,6 +241,13 @@ export function nowFixture({
     bucket,
     parts: { work: part, queue: part, clock: part, lasts: part },
     limit,
+    // the night is the last ten buckets, so the head and the bars say the same
+    head: headFor(
+      limit,
+      quiet,
+      buckets.slice(-10).reduce((sum, b) => sum + b.shipped, 0),
+    ),
+    dates: quiet ? [] : datesFixture(at),
     counts: { ...figures, lastsHours: quiet ? null : 61 },
     cannotYetReasons: quiet ? [] : [{ kind: 'chain', words: 'another change', count: 174 }],
     buckets,

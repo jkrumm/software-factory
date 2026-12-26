@@ -5,7 +5,8 @@ import {
   type MachinesModel,
   type YoursModel,
   NOW_WINDOWS,
-  type NowLimit,
+  type NowDate,
+  type NowHead,
   type NowModel,
   type NowPart,
   type NowWindow,
@@ -13,7 +14,7 @@ import {
 import { format } from './format.ts'
 import { machineWords } from './machines.ts'
 import { productsReading, type ProductsTable } from './now-products.ts'
-import { FAILED, hhmm, isOld, join, LOADING, type Reading, seal, timeWords } from './sealed.ts'
+import { FAILED, hhmm, isOld, LOADING, type Reading, seal, timeWords } from './sealed.ts'
 
 // The Overview's words and figures as pure functions over its reads (`GET /v1/now`, `/v1/machines`, `/v1/host`,
 // `/v1/yours`). Every figure leaves here as a sealed `Reading`; nothing here fetches or draws.
@@ -29,42 +30,6 @@ const WINDOW_WORDS = { '24h': '24 hours', '7d': '7 days', '30d': '30 days' } as 
 export const bootWindow = (search: string): NowWindow => {
   const asked = new URLSearchParams(search).get('window')
   return NOW_WINDOWS.find((window) => window === asked) ?? '24h'
-}
-
-// -- the largest words ----------------------------------------------------------------------------------------------------
-
-export interface Headline {
-  title: string
-  /** one line under it; null: there is nothing to prove */
-  proof: string | null
-}
-
-/** The kinds "Held back by" does not fit: nothing holds the factory, or nobody knows what does. */
-const OWN_TITLE: Partial<Record<string, string>> = {
-  idle: 'Nothing holds it back',
-  other: 'No single limit holds it back',
-  unknown: 'What holds it back is not known',
-}
-
-const one = (words: string): string => words.replace(/^(land|Issue|place)s\b/, '$1')
-
-function proofWords({ words, value, unit }: NowLimit['proof'][number]): string {
-  if (unit === 'min') return words.startsWith('since') ? `${count(value)} min ${words}` : `${words} ${count(value)} min`
-  return `${count(value)} ${value === 1 ? one(words) : words}`
-}
-
-/** The proof in one line: since when this is the limit, then what is counted before how often it was looked at. */
-export function limitHeadline(limit: NowLimit, now: number): Headline {
-  const counted = limit.proof.filter((line) => line.unit !== 'looks')
-  const facts = (counted.length > 0 ? counted : limit.proof).map(proofWords).slice(0, 2)
-  const sentence = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
-  // a sentence of its own: behind the facts it reads as when the oldest began to wait
-  const since = limit.kind === 'unknown' ? [] : [`Since ${timeWords(limit.since, now)}`]
-  const line = [...since, ...(facts.length > 0 ? [sentence(facts.join(', '))] : [])].join('. ')
-  return {
-    title: OWN_TITLE[limit.kind] ?? `Held back by ${limit.words}`,
-    proof: line === '' ? null : line,
-  }
 }
 
 // -- the counts and the clock -----------------------------------------------------------------------------------------------
@@ -96,9 +61,49 @@ export interface Clock {
   bucket: NowModel['bucket']
   points: ClockPoint[]
   start: Date
-  /** the end of the bucket the present is in */
+  /** the end of the bucket the present is in: where the reading can reach */
+  present: Date
+  /** the chart runs on past the present for a third of its window, for the dates ahead */
   end: Date
   readAt: Date
+  /** the dates ahead that the chart draws, those within half an hour under one rule */
+  rules: ClockDate[]
+  /** the next two dates, however far: what a narrow screen says as text */
+  next: ClockDate[]
+}
+
+export interface ClockDate {
+  at: Date
+  /** "08:59 your free reset ends" */
+  words: string
+  needsHim: boolean
+}
+
+const WINDOW_MS = { '24h': 24 * HOUR_MS, '7d': 7 * 24 * HOUR_MS, '30d': 30 * 24 * HOUR_MS } as const satisfies Record<
+  NowWindow,
+  number
+>
+/** Two dates closer than this share one rule. */
+const SHARE_MS = HOUR_MS / 2
+
+const dateWords = ({ at, words }: NowDate, now: number): string => `${timeWords(at, now)} ${words}`
+
+function dateRules(dates: readonly NowDate[], now: number, end: number): ClockDate[] {
+  const rules: (ClockDate & { more: number })[] = []
+  for (const date of dates) {
+    const at = Date.parse(date.at)
+    if (at <= now || at > end) continue
+    const last = rules.at(-1)
+    if (last && at - last.at.getTime() < SHARE_MS) {
+      last.more += 1
+      // the one that needs him gives the shared rule its words
+      if (date.needsHim && !last.needsHim) {
+        last.words = dateWords(date, now)
+        last.needsHim = true
+      }
+    } else rules.push({ at: new Date(at), words: dateWords(date, now), needsHim: date.needsHim, more: 0 })
+  }
+  return rules.map(({ more, words, ...rule }) => ({ ...rule, words: more === 0 ? words : `${words}, ${more} more` }))
 }
 
 const bucketKey = (ms: number, bucket: NowModel['bucket']): string => {
@@ -112,6 +117,8 @@ export function clockOf(model: NowModel, now: number): Clock | null {
   if (!first || readAt === null) return null
   const size = BUCKET_MS[model.bucket]
   const floor = (ms: number) => Math.floor(ms / size) * size
+  const present = floor(Math.max(now, Date.parse(readAt))) + size
+  const end = present + WINDOW_MS[model.window] / 3
   return {
     window: model.window,
     bucket: model.bucket,
@@ -131,8 +138,12 @@ export function clockOf(model: NowModel, now: number): Clock | null {
       }
     }),
     start: new Date(floor(Date.parse(first.from))),
-    end: new Date(floor(Math.max(now, Date.parse(readAt))) + size),
+    present: new Date(present),
+    end: new Date(end),
     readAt: new Date(readAt),
+    rules: dateRules(model.dates, now, end),
+    // as the chart groups them, however far ahead
+    next: dateRules(model.dates, now, Number.POSITIVE_INFINITY).slice(0, 2),
   }
 }
 
@@ -225,7 +236,7 @@ export function hatch(
 export interface NowReadings {
   /** when the page was read */
   page: Reading<true>
-  headline: Reading<Headline>
+  headline: Reading<NowHead>
   queued: Reading<string>
   split: Reading<{ canStart: string; cannotYet: string }>
   atWork: Reading<string>
@@ -273,17 +284,12 @@ export function nowReadings(query: { data: NowModel | undefined; isError: boolea
       at: part.readAt,
       old: part.state === 'old' || (part.readAt !== null && isOld(part.readAt, now)),
     })
-  const dayAgo = parts.clock.readAt === null ? null : Date.parse(parts.clock.readAt) - 24 * HOUR_MS
-  const headline = limit
-    ? seal(limitHeadline(limit, now), {
-        at: limit.readAt,
-        // a look is taken every few minutes, so its own time is judged by the server's rule for it
-        old: isOld(model.at, now) || isOld(limit.readAt, now, LIMIT_NOW_STALE_MS),
-      })
-    : join(of(parts.clock, counts.shipped24h), of(parts.work, counts.atWork), (shipped, atWork): Headline => ({
-        title: `${count(shipped)} shipped since yesterday\u00a0${hhmm(dayAgo ?? now)}, ${count(atWork)} at work`,
-        proof: null,
-      }))
+  // a limit's look is taken every few minutes, so its own time is judged by the server's rule for it
+  const limited = model.head.kind === 'limit' ? limit : null
+  const headline = seal(model.head, {
+    at: limited?.readAt ?? model.at,
+    old: isOld(model.at, now) || (limited !== null && isOld(limited.readAt, now, LIMIT_NOW_STALE_MS)),
+  })
   const { canStart, cannotYet, shipped } = counts
   return {
     page: seal(true as const, { at: model.at, old: isOld(model.at, now) }),

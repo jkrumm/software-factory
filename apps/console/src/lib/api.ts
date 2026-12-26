@@ -196,8 +196,8 @@ export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseMo
  * The factory now (`GET /v1/now`): the counts, the limit and the clock. No poll header: a kept answer would hide a change
  * the stream just told of.
  */
-export const fetchNow = (window: NowWindow, signal?: AbortSignal) =>
-  getJson(`/v1/now?window=${window}`, NowModel, signal)
+export const fetchNow = (window: NowWindow, since: string | undefined, signal?: AbortSignal) =>
+  getJson(`/v1/now?window=${window}${since ? `&since=${encodeURIComponent(since)}` : ''}`, NowModel, signal)
 /** What shipped, one page of the list; `search` is `shippedSearch`'s. */
 export const fetchShipped = (search: string, signal?: AbortSignal) =>
   getJson(`/v1/shipped?${search}`, ShippedModel, signal)

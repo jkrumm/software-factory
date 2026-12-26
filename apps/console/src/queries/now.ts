@@ -3,6 +3,7 @@ import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
 import { fetchHost, fetchNow } from '@/lib/api'
+import { useAwaySince } from '@/lib/away'
 import { githubLoad, machineLoads, nowReadings, yoursOf } from '@/lib/now'
 import { plansByProduct } from '@/lib/now-products'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -16,12 +17,12 @@ import { useYours } from './yours.ts'
 // The reads of the rooms, handed out as sealed readings: a component of a room gets no raw answer (`lib/sealed.ts`).
 
 /** The factory now. Its changes come through the pacer of `lib/live.ts`: at most one read in 4 seconds. */
-export const nowQuery = (window: NowWindow) =>
+export const nowQuery = (window: NowWindow, since?: string) =>
   liveQuery(
     // another window keeps the figures on screen until its own arrive
     queryOptions({
-      queryKey: ['now', window],
-      queryFn: ({ signal }) => fetchNow(window, signal),
+      queryKey: ['now', window, since ?? ''],
+      queryFn: ({ signal }) => fetchNow(window, since, signal),
       placeholderData: keepPreviousData,
     }),
     streamFed,
@@ -48,7 +49,8 @@ function useMain<D>({ data, isPending, error }: { data: D | undefined; isPending
 
 export function useNowReadings(window: NowWindow) {
   const now = useNow(CLOCK_MS)
-  const { query, note } = useMain(shotState(useQuery(nowQuery(window))))
+  const since = useAwaySince()
+  const { query, note } = useMain(shotState(useQuery(nowQuery(window, since))))
   return { now: nowReadings(query, now), note }
 }
 

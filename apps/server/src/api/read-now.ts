@@ -18,14 +18,21 @@ const unavailable = Response.json(
 
 /** `GET /v1/now`: the one read of the Factory card, the Overview and its rooms, kept for polls for 15 seconds; `GET /v1/limit`: its limit alone. */
 export const readNowRoutes = (
-  deps: Pick<ReadModelDeps, 'sql' | 'now' | 'queueReasons' | 'seatTable' | 'productsFile'> | undefined,
+  deps: Pick<ReadModelDeps, 'sql' | 'now' | 'queueReasons' | 'seatTable' | 'productsFile' | 'accounts'> | undefined,
 ) => {
-  const read = deps && nowReader({ ...deps, productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE })
+  const read =
+    deps &&
+    nowReader({
+      ...deps,
+      productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
+      cure: async (now, named) => (await limitCure(deps.sql, now, named)).cure,
+    })
   const run = sharedRun(
-    async (key: `${NowWindow}|${'poll' | 'fresh'}`) => {
+    async (key: `${NowWindow}|${string}|${'poll' | 'fresh'}`) => {
       if (!read) return null
-      const window = key.slice(0, key.indexOf('|')) as NowWindow
-      return NowModel.parse(await read({ now: (deps.now ?? (() => new Date()))(), window }))
+      const [window, since] = key.split('|') as [NowWindow, string]
+      const now = (deps.now ?? (() => new Date()))()
+      return NowModel.parse(await read({ now, window, ...(since ? { since: new Date(since) } : {}) }))
     },
     { keepMs: NOW_FRESH_MS, keeps: polled.keeps },
   )
@@ -52,7 +59,7 @@ export const readNowRoutes = (
   return app.get(
     '/now',
     async ({ query, request }) => {
-      const model = await run(`${query.window ?? '24h'}|${pollMode(request)}`)
+      const model = await run(`${query.window ?? '24h'}|${query.since ?? ''}|${pollMode(request)}`)
       return model ? Response.json(model) : unavailable
     },
     {

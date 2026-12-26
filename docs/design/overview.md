@@ -5,8 +5,15 @@ work and what is next. The names and the look of all rooms are in `apps/console/
 
 - Surface: `/`, called "Factory" in the rail (key O). Two columns from 1200 px up; one below.
 - Question: is the factory moving, and what holds it back?
-- Answer at rest: the largest words. With a limit "Held back by the merge line" over one line of proof; while no limit is named,
-  what shipped since this hour yesterday and how many are at work.
+- Answer at rest: the largest words, built in code (`read/now-head.ts`, the same in `factory read now`), the first that
+  fits: after an absence of two hours or more "216 shipped, nothing broke" (or what is broken) with "since 23:10" and under it
+  the next clock that runs out today and needs him, amber with its button, else the limit in small; else "Held back by the
+  merge line" with one sentence saying what that means and what the factory does about it; "Nothing holds it back. It has no
+  work."; "Not known since 23:33". The away words stay 20 minutes or until he opens another place, and never change under a pointer.
+- Dates ahead (`read/now-dates.ts`, at most eight, stored facts only): an unused free reset's end, an account's new week, an
+  offer's end, GitHub's next hour while its reads are used up, a gate default of his, dated work of today. The clock runs on
+  past now for a third of its window with a dashed rule and words per date, those within half an hour sharing one; amber only
+  where he is needed. A phone says the next two as text under the clock.
 - Rooms on the top edge: Overview and Subscriptions; each later one joins with its row (`lib/rooms.ts`).
 - Rows: a bucket of time (Clock); a machine or GitHub (Loads); one act of his (Yours).
 - Measures: changes queued, at work and shipped, in the words of `GET /v1/now` (`NOW_WORDS`); load against its limit.
