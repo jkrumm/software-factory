@@ -138,6 +138,21 @@ describe('how the plans of a document stand', () => {
     expect((await read('counted')).plans[0]?.writtenFor).toBeNull()
   })
 
+  test('the step count stays with the same plan and goes when the placing pass moves the document', async () => {
+    await file('moved', ['app/see'])
+    const store = postgresCheckpointStore(sql)
+    await sql`INSERT INTO factory.artifact_texts (artifact_id, revision, title, body, tsv, plan_steps)
+      VALUES (${id('moved')}, 1, 'Study', '', ''::tsvector, 10)`
+
+    await store.restateArtifactPlans(id('moved'), ['app/see'], NOW)
+    expect((await read('moved')).plans[0]?.writtenFor).toBe(10)
+
+    // a found plan, as the pass stores it: the stated one is gone first, as if the Issue had filed it elsewhere
+    await sql`UPDATE factory.artifact_plans SET how = 'issue' WHERE artifact_id = ${id('moved')}`
+    await store.placeArtifact(id('moved'), { plans: [{ plan: 'app/gone', how: 'issue' }], product: null }, NOW, null)
+    expect((await read('moved')).plans).toMatchObject([{ plan: 'app/gone', writtenFor: null }])
+  })
+
   test('a plan stated by hand takes the place of the ones it had', async () => {
     await file('moved', ['app/see'])
 

@@ -33,7 +33,7 @@ function PlanRow({ plan, asOf, peek }: { plan: ArtifactPlanLine; asOf: number | 
           <span className="text-muted-foreground">
             This page was written for {format.number(plan.writtenFor)} {plan.writtenFor === 1 ? 'step' : 'steps'}
             {/* a running plan's sentence names its count; a finished one's does not */}
-            {plan.state === 'over' ? `, the plan had ${format.number(plan.total)}` : ''}.
+            {plan.state === 'over' ? `, the plan ended with ${format.number(plan.total)}` : ''}.
           </span>
         ) : null}
       </div>
