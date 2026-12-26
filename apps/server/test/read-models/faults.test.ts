@@ -357,3 +357,13 @@ test('the heading names what is still broken, though it broke before he left', a
   const { head } = (await response.json()) as { head: { title: string } }
   expect(head.title).toEndWith('one is broken: Argo')
 })
+
+test('one GitHub window stored under two reset times a second apart is one fault', async () => {
+  for (const [at, reset] of [
+    [30 * MIN, -20 * MIN],
+    [20 * MIN, -20 * MIN - 1000],
+  ] as const)
+    await db.sql`INSERT INTO factory.github_budget (at, reset_at, used, limit_total) VALUES (${ago(at)}, ${ago(reset)}, 5000, 5000)`
+  const found = await faults()
+  expect(found.map((f) => [f.kind, f.since])).toEqual([['github', ago(30 * MIN).toISOString()]])
+})
