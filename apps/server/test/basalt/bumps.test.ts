@@ -221,14 +221,39 @@ describe('5 December', () => {
     expect(await run(l, '3.14.0')).toMatchObject({ filed: [], amended: [] })
   })
 
-  test('a target asked once is not asked again after its Issue closed, and one a day: a newer one waits', async () => {
+  test('a target asked once is not asked again after its Issue closed; a newer basalt-ui one waits a week', async () => {
     const l = lab()
     await run(l)
     close(l, 'argo')
     expect(await run(l)).toMatchObject({ filed: [], amended: [] })
     expect((await run(l, '3.14.0')).filed).not.toContain('argo')
-    l.clock.advance(24 * 3_600_000)
+    l.clock.advance(7 * 24 * 3_600_000)
     expect((await run(l, '3.14.0')).filed).toEqual(['argo'])
+  })
+
+  test('basalt-ui is bumped at most once in 7 days; a basalt-server step stays daily', async () => {
+    const l = lab()
+    const at = (ui: string, server: string) =>
+      basaltBumpPass(l.deps, {
+        projects: [...projects, { name: 'basalt-server', repo: 'basalt-server' }],
+        parts: {
+          npm: { 'basalt-ui': ui, 'basalt-server': server },
+          pins: { argo: { 'basalt-ui': '3.12.0', 'basalt-server': '1.5.0' } },
+        },
+        open: [],
+      })
+    const day = 24 * 3_600_000
+    await at('3.13.0', '1.5.0')
+    close(l, 'argo')
+    l.clock.advance(3 * day)
+    expect(await at('3.14.0', '1.5.0')).toMatchObject({ filed: [], amended: [] })
+    expect(await at('3.14.0', '1.6.0')).toMatchObject({ filed: ['argo'] })
+    expect(l.filed[1]?.title).toBe('Bump basalt-server')
+    close(l, 'argo')
+    // 7 days after the basalt-ui bump, the pass a minute earlier in the day than the filing was
+    l.clock.advance(4 * day - 60_000)
+    expect(await at('3.14.0', '1.6.0')).toMatchObject({ filed: ['argo'] })
+    expect(l.filed[2]?.title).toBe('Bump basalt-ui')
   })
 
   test('a new Issue asks only for what no Issue carried before', async () => {
@@ -266,7 +291,7 @@ describe('5 December', () => {
     expect(await run(lab(), '3.13.0', [{ ...plan, filedKey }])).toMatchObject({ held: ['argo'], amended: [] })
   })
 
-  test('a bump that waits for the owner holds nothing: the next day files a fresh one with the newest version', async () => {
+  test('a bump that waits for the owner holds nothing: a week on, a fresh one carries the newest version', async () => {
     const l = lab()
     await run(l)
     const argo = l.filed.findIndex((f) => f.repo === 'argo')
@@ -274,7 +299,7 @@ describe('5 December', () => {
     const open = [{ ...waiting, waitingOnOwner: true }]
     // the same day the filing key answers the waiting Issue: nothing is recorded on it
     expect((await run(l, '3.14.0', open)).amended).not.toContain('argo')
-    l.clock.advance(24 * 3_600_000)
+    l.clock.advance(7 * 24 * 3_600_000)
     expect((await run(l, '3.14.0', open)).filed).toContain('argo')
     expect((await run(l, '3.15.0', open)).amended).toContain('argo')
     expect(l.amended.map((a) => a.issue)).not.toContain(waiting.id)

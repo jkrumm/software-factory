@@ -3,6 +3,7 @@ import { releasePath, releaseTag, releaseTagGlob, type ReleaseNotes } from '../.
 import type { Waivers, Library, LibraryState } from '../../domains/basalt/drift.ts'
 import { LIBRARIES } from '../../domains/basalt/drift.ts'
 import type { BumpSources, ConsumerRead, DriftSources, UnreleasedSource } from '../../domains/basalt/ports.ts'
+import { type AskedFragment, fragmentIssues, type PendingAsks } from '../../domains/basalt/release-due.ts'
 import { PassStopped, passStop } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { CannotExecute } from '../process.ts'
@@ -101,6 +102,12 @@ const FRAGMENT = /\.changes\/unreleased\/[^/]+\.ya?ml$/
 /** A changie fragment names its package on a `project:` line; a single-project repo's fragments name none. */
 const FRAGMENT_PROJECT = /^project:\s*['"]?([^'"\s]+)/m
 
+/** Whether a fragment is this library's: its `project:` names it, or it names none. */
+const ofLibrary = (text: string, library: Library): boolean => {
+  const project = FRAGMENT_PROJECT.exec(text)?.[1]
+  return project === undefined || project === library
+}
+
 /**
  * The pending fragments of one library: those added since its newest tag (every fragment with no tag), of its own
  * project or of none. A batch deletes nothing, so the tree's files alone would count what a release already shipped.
@@ -135,10 +142,40 @@ async function fragmentsOf(
       .filter((path) => FRAGMENT.test(path))
       .map((path) => gitOut(tools, dir, ['show', `${ref}:${path}`], FETCH_TIMEOUT_MS)),
   )
-  return texts.filter((text) => {
-    const project = FRAGMENT_PROJECT.exec(text)?.[1]
-    return project === undefined || project === library
-  }).length
+  return texts.filter((text) => ofLibrary(text, library)).length
+}
+
+/** The fragments added past `tag` that are still on `ref` and name an Issue, each with the time its commit landed. */
+async function askedFragmentsOf(tools: Tools, dir: string, ref: string, tag: string): Promise<AskedFragment[]> {
+  const log = await gitOut(
+    tools,
+    dir,
+    [
+      'log',
+      '--no-renames',
+      '--diff-filter=A',
+      '--name-only',
+      '--format=@%ct',
+      `${tag}..${ref}`,
+      '--',
+      ':(glob)**/.changes/unreleased/*',
+    ],
+    FETCH_TIMEOUT_MS,
+  )
+  const present = new Set(await filesOf(tools, dir, ref))
+  const added = new Map<string, Date>()
+  let at = new Date(0)
+  for (const line of log.split('\n')) {
+    if (line.startsWith('@')) at = new Date(Number(line.slice(1)) * 1000)
+    else if (FRAGMENT.test(line) && present.has(line) && !added.has(line)) added.set(line, at)
+  }
+  const fragments = await Promise.all(
+    [...added].map(async ([path, committedAt]) => {
+      const text = await gitOut(tools, dir, ['show', `${ref}:${path}`], FETCH_TIMEOUT_MS)
+      return { committedAt, issues: ofLibrary(text, 'basalt-ui') ? fragmentIssues(text) : [] }
+    }),
+  )
+  return fragments.filter((f) => f.issues.length > 0)
 }
 
 /** `git grep`'s lines; exit 1 is "no match" (no waiver), any other failure is the read's (the last stored value stands). */
@@ -255,6 +292,15 @@ export function createBasaltSources(options: {
         const path = releasePath(library)
         const past = await gitOut(tools, dir, ['rev-list', `${tag}..${ref}`, '--', ...(path ? [path] : [])])
         return past.split('\n').filter(Boolean)
+      })
+    },
+
+    asked(repo) {
+      return inRepo<PendingAsks>(options.repos, repo, async (dir) => {
+        const ref = await branchOf(tools, dir)
+        const tag = await newestTagOf(tools, dir, 'basalt-ui', ref)
+        if (!tag) throw new ProcessFailed('no release tag of basalt-ui', 'refused')
+        return { tag, asked: await askedFragmentsOf(tools, dir, ref, tag) }
       })
     },
 

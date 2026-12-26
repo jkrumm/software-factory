@@ -16,6 +16,7 @@ import {
 } from '../../domains/basalt/drift.ts'
 import { BUMP_FINDER, BUMP_SEAT, libraryProject } from '../../domains/basalt/bumps.ts'
 import type { BumpSources, DriftSources, DriftStore } from '../../domains/basalt/ports.ts'
+import { releaseDue, type ReleaseSheet } from '../../domains/basalt/release-due.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { repoTextOf } from '../../domains/planning/sync.ts'
 import { openReferrals } from '../../domains/team/record.ts'
@@ -54,6 +55,8 @@ export interface BasaltDriftDeps {
   latest(): Promise<Result<DriftRecord | null, PortError>>
   record(run: DriftRecord): Promise<Result<void, PortError>>
   bumps: BumpDeps
+  /** files the release Issue an asked change waits for; `filed` false: its key was filed before */
+  fileRelease(input: ReleaseSheet & { repo: string }): Promise<Result<{ issue: string; filed: boolean }, PortError>>
 }
 
 /** The loop's stores: the project list, the Issues, the team record and its own table, each read in a transaction of its own. */
@@ -75,26 +78,36 @@ export interface BasaltDriftWiring {
   filing: NewIssueDeps
 }
 
+/** One filing of the job, on the path the owner's own verbs take. */
+async function fileOwn(
+  filing: NewIssueDeps,
+  seat: Record<string, unknown>,
+  { repo, key, title, facts }: { repo: string; key: string; title: string; facts: Record<string, string> },
+): Promise<Result<{ issue: string; filed: boolean; open: boolean }, PortError>> {
+  const filed = await fileNewIssue(filing, {
+    repo,
+    title,
+    facts,
+    key,
+    seat,
+    source: 'request',
+    after: [],
+    actor: 'factory',
+  })
+  if (!filed.ok) return err(portError('refused', JSON.stringify(filed.error).slice(0, 300)))
+  const { issue } = filed.value
+  return ok({ issue: issue.id, filed: filed.value.filed, open: issue.state !== 'closed' })
+}
+
+/** A release is one command, but a failed step of it takes a diagnosis. */
+const RELEASE_SEAT = { tier: 'sonnet', effort: 'high' } as const
+
 /** The bump pass's deps: the finder's ledger, and the filing and amend paths the owner's own verbs take. */
 export const bumpDepsOf = ({ uow, clock, sources, filing }: Omit<BasaltDriftWiring, 'wakesPerDay'>): BumpDeps => ({
   clock,
   sources,
   filed: () => uow.run(async ({ loopReads }) => ok((await loopReads.classIssues('basalt'))[BUMP_FINDER] ?? [])),
-  file: async ({ repo, key, title, facts }) => {
-    const filed = await fileNewIssue(filing, {
-      repo,
-      title,
-      facts,
-      key,
-      seat: { ...BUMP_SEAT },
-      source: 'request',
-      after: [],
-      actor: 'factory',
-    })
-    if (!filed.ok) return err(portError('refused', JSON.stringify(filed.error).slice(0, 300)))
-    const { issue } = filed.value
-    return ok({ issue: issue.id, filed: filed.value.filed, open: issue.state !== 'closed' })
-  },
+  file: (input) => fileOwn(filing, { ...BUMP_SEAT }, input),
   amend: async ({ issue, facts, reason, call }) => {
     const amended = await amendIssue(filing, { issueId: issue as IssueId, facts, reason, call, actor: 'factory' })
     if (!amended.ok) return err(portError('refused', JSON.stringify(amended.error).slice(0, 300)))
@@ -133,6 +146,7 @@ export const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
     clock,
     sources,
     bumps: bumpDepsOf(wiring),
+    fileRelease: (input) => fileOwn(wiring.filing, { ...RELEASE_SEAT }, input),
     // a paused product stays in the read (a paused library still publishes to the others) and gets no bump of its own
     projects: async () => {
       const { projects, paused } = await read(
@@ -298,6 +312,35 @@ export async function basaltDriftPass(deps: BasaltDriftDeps): Promise<Result<Dri
   })
 }
 
+export interface ReleasePass {
+  /** the release Issue this pass filed */
+  filed: string | null
+  problems: string[]
+}
+
+/**
+ * Every tick, without a drift read: one read of basalt-ui, and a release Issue when an asked change has waited too long
+ * (`release-due.ts`).
+ */
+export async function releaseDuePass(deps: BasaltDriftDeps): Promise<ReleasePass> {
+  const nothing: ReleasePass = { filed: null, problems: [] }
+  const library = (await deps.projects()).find((p) => p.name === 'basalt-ui' && !p.work)
+  if (!library) return nothing
+  const pending = await deps.sources.asked(library.repo)
+  if (!pending.ok) return { filed: null, problems: [reason('asked changes of basalt-ui', pending.error)] }
+  if (pending.value.asked.length === 0) return nothing
+  const open = await deps.issues([library.name])
+  const due = releaseDue(
+    pending.value,
+    open.map((issue) => issue.title),
+    deps.clock.now(),
+  )
+  if (!due) return nothing
+  const filed = await deps.fileRelease({ ...due, repo: library.repo })
+  if (!filed.ok) return { filed: null, problems: [reason('release Issue of basalt-ui', filed.error)] }
+  return { filed: filed.value.filed ? filed.value.issue : null, problems: [] }
+}
+
 /** The Basalt Maintainer's drift loop: an hourly tick that acts once a day, from 07:00 host time (the page window's rule). */
 export const BASALT_DRIFT_LOOP = declareLoop({
   name: 'basalt-drift',
@@ -307,7 +350,7 @@ export const BASALT_DRIFT_LOOP = declareLoop({
 })
 
 /**
- * Once a day after 07:00 host time, without a model: the npm versions, the consumers' pins, their basalt changes, the
+ * Every tick: the release an asked change waits for (`releaseDuePass`). Once a day after 07:00 host time, without a model: the npm versions, the consumers' pins, their basalt changes, the
  * libraries' unreleased work and Issues folded into one hash; a changed hash is stored with its diff, and a consumer behind
  * within its major gets its bump Issue. The day is stored, and only
  * after a read that finished, so a restart does not read again. A pass somebody asked for (`loop run`) reads whatever
@@ -319,19 +362,33 @@ export const basaltDriftLoop = (wiring: LoopWiring, stores: BasaltDriftWiring): 
     loop: BASALT_DRIFT_LOOP,
     pass: async (asked) => {
       const now = deps.clock.now()
+      // the release check stands apart from the day's read: it runs on every tick
+      const release = await releaseDuePass(deps)
       const checkedDay = await stores.uow.run(async ({ basalt }) => ok(await basalt.checkedDay()))
       if (!checkedDay.ok) return checkedDay
       if (!asked && !driftDue(now, checkedDay.value)) {
-        return ok<DriftPass | null>(null)
+        return ok<{ drift: DriftPass | null; release: ReleasePass }>({ drift: null, release })
       }
       const pass = await basaltDriftPass(deps)
+      if (!pass.ok) return pass
       // a read asked for before the day's hour leaves the day's own read standing
-      if (!pass.ok || !driftDue(now, null)) return pass
-      const marked = await stores.uow.run(async ({ basalt }) => ok(await basalt.markDay(dayOf(now))))
-      return marked.ok ? pass : marked
+      if (driftDue(now, null)) {
+        const marked = await stores.uow.run(async ({ basalt }) => ok(await basalt.markDay(dayOf(now))))
+        if (!marked.ok) return marked
+      }
+      return ok<{ drift: DriftPass | null; release: ReleasePass }>({ drift: pass.value, release })
     },
-    active: (pass) => pass !== null && (pass.changed || pass.bumps.filed.length + pass.bumps.amended.length > 0),
-    problems: (pass) => pass?.problems ?? null,
-    summary: (pass) => (pass ? driftSummary(pass) : 'not due: from 07:00 host time, once a day'),
+    active: ({ drift, release }) =>
+      release.filed !== null ||
+      (drift !== null && (drift.changed || drift.bumps.filed.length + drift.bumps.amended.length > 0)),
+    problems: ({ drift, release }) => {
+      const problems = [...release.problems, ...(drift?.problems ?? [])]
+      return drift || problems.length > 0 ? problems : null
+    },
+    summary: ({ drift, release }) =>
+      [
+        drift ? driftSummary(drift) : 'not due: from 07:00 host time, once a day',
+        ...(release.filed ? [`release Issue filed: ${release.filed}`] : []),
+      ].join('; '),
   })
 }

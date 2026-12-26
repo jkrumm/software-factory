@@ -75,13 +75,7 @@ export const DriftParts = z.object({
 })
 export type DriftParts = z.infer<typeof DriftParts>
 
-export const REASON_KINDS = [
-  'library_release',
-  'pin_changed',
-  'consumer_basalt_diff',
-  'library_issue_waiting',
-  'hand_off',
-] as const
+export const REASON_KINDS = ['pin_changed', 'consumer_basalt_diff', 'library_issue_waiting', 'hand_off'] as const
 export type ReasonKind = (typeof REASON_KINDS)[number]
 
 /** A wake reason for the Basalt Maintainer: one line it can act on. */
@@ -202,9 +196,6 @@ const arrow = (from: string | null, to: string | null): string => `${from ?? 'no
 function reasonOf(change: Change, prev: DriftParts, next: DriftParts): Reason | null {
   const [kind = '', first = '', second = ''] = change.at.split('/')
   const { from, to } = change
-  if (kind === 'npm' && from !== null && to !== null) {
-    return { kind: 'library_release', subject: first, line: `${first} ${arrow(from, to)} on npm` }
-  }
   if (kind === 'pin') {
     return { kind: 'pin_changed', subject: first, line: `${first} pins ${second}: ${arrow(from, to)}` }
   }

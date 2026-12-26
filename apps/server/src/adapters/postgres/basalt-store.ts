@@ -7,11 +7,11 @@ const Change = z.object({ at: z.string(), from: z.string().nullable(), to: z.str
 const Diff = z.object({
   first: z.boolean(),
   changes: z.array(Change),
-  reasons: z.array(
-    z.object({
-      kind: z.enum(REASON_KINDS),
-      subject: z.string(),
-      line: z.string(),
+  // a stored run may hold a kind the job no longer raises (`library_release`, until 26 December 2026): it is left out
+  reasons: z.array(z.object({ kind: z.string(), subject: z.string(), line: z.string() })).transform((reasons) =>
+    reasons.flatMap((reason) => {
+      const kind = REASON_KINDS.find((known) => known === reason.kind)
+      return kind ? [{ ...reason, kind }] : []
     }),
   ),
 })

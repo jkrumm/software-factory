@@ -201,7 +201,7 @@ describe("the Basalt Maintainer's packet of 5 December", () => {
 
   test('says what moved, the libraries, their Issues, the waivers and the slots', async () => {
     const { text } = await build()
-    expect(text).toContain('- basalt-ui 3.12.0 -> 3.13.0 on npm')
+    expect(text).toContain('- npm/basalt-ui: 3.12.0 -> 3.13.0')
     expect(text).toContain('- argo: head ddddddd -> aaaaaaa')
     expect(text).toContain(
       '- basalt-server: npm 1.7.0, tag basalt-server@1.7.0, 2 commits ahead, 1 changie fragments, release lag 1 d',
