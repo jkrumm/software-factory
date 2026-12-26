@@ -2,7 +2,8 @@ import type { NowWindow } from '@software-factory/contract'
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
-import { dropQueueNext, fetchHost, fetchNow, fetchQueue, putQueueNext } from '@/lib/api'
+import { dropQueueNext, fetchAtWork, fetchHost, fetchNow, fetchQueue, putQueueNext } from '@/lib/api'
+import { actsOf, atWorkList, beltReading } from '@/lib/at-work'
 import { useAwaySince } from '@/lib/away'
 import { cardSignal, faultsOf, githubLoad, machineLoads, nowReadings, poolWords, yoursOf } from '@/lib/now'
 import { plansByProduct } from '@/lib/now-products'
@@ -37,6 +38,12 @@ const queueQuery = liveQuery(
   streamFed,
 )
 
+/** Every agent at work; a step's start and a test slot are no change of the stream, the safety read brings them. */
+const atWorkQuery = liveQuery(
+  queryOptions({ queryKey: ['at-work'], queryFn: ({ signal }) => fetchAtWork(signal) }),
+  streamFed,
+)
+
 /** GitHub's budget moves by the minute and the read carries a day of samples: once a minute is enough. */
 const everyMinute = { class: 'ticker', every: 60_000 } satisfies Freshness
 const hostQuery = liveQuery(
@@ -61,19 +68,32 @@ function useMain<D>({ data, isPending, error }: { data: D | undefined; isPending
   }
 }
 
-export function useNowReadings(window: NowWindow) {
+/**
+ * The head's figures: `/v1/now`, and `/v1/at-work` for the agents at work, so head and belt count from one answer. `missed`:
+ * the last read of either failed, whether or not an older answer is still shown.
+ */
+function useHead(window: NowWindow) {
   const now = useNow(CLOCK_MS)
   const since = useAwaySince()
   const { query, note, missed } = useMain(shotState(useQuery(nowQuery(window, since))))
-  return { now: nowReadings(query, now), note, missed }
+  const work = shotState(useQuery(atWorkQuery))
+  return { now: nowReadings(query, now, work), note, missed: missed || work.error !== null, query, work, clock: now }
+}
+
+/** The head and the belt of the Overview. */
+export function useNowReadings(window: NowWindow) {
+  const { now, note, query, work, clock } = useHead(window)
+  const yours = useYours()
+  // an act of his on the change makes a stuck square amber
+  return { now, belt: beltReading(query, work, actsOf(yours.data), clock), note }
 }
 
 /**
- * The Factory card's reads: the day of `/v1/now` (the Overview's own query, so both show the same figures), the open
+ * The Factory card's reads: the day of the head (the Overview's own queries, so both show the same figures), the open
  * incidents of the Pulse and the forecast of the accounts.
  */
 export function useCardReadings() {
-  const { now, missed } = useNowReadings('24h')
+  const { now, missed } = useHead('24h')
   const clock = useNow(CLOCK_MS)
   const pulse = useMain(shotState(usePulse()))
   const accounts = useMain(shotState(useAccounts()))
@@ -82,6 +102,12 @@ export function useCardReadings() {
   const refreshFailed = missed || pulse.missed || accounts.missed
   const shown = [now.hours, now.shipped, now.atWork, now.queued].map((reading) => reading.state)
   return { now, faults, pool, signal: cardSignal(now.held, faults, pool, refreshFailed, shown) }
+}
+
+export function useAtWorkReading() {
+  const now = useNow(CLOCK_MS)
+  const { query, note } = useMain(shotState(useQuery(atWorkQuery)))
+  return { reading: readingOf(query, now, (model) => ({ at: model.at, value: atWorkList(model, now) })), note }
 }
 
 export function useLoadReadings() {

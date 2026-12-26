@@ -3,10 +3,10 @@ import { Elysia } from 'elysia'
 import { freshFor, sharedRun } from '../kernel/fresh-for.ts'
 import { readAtWork, readStationSamples } from '../read/at-work.ts'
 import { errorResponses } from './errors.ts'
-import type { ReadModelDeps } from './read-models.ts'
+import { polled, pollMode, type ReadModelDeps } from './read-models.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 
-/** How long one answer is kept: the page polls it, and each look asks the host for the merge line. */
+/** How long a poll is served a finished answer: each look asks the host for the merge line. The Console asks without the poll header, as for `/v1/now`. */
 const AT_WORK_FRESH_MS = 10_000
 
 /** What a station usually takes is a seven-day figure, and the slowest query of the answer. */
@@ -25,7 +25,7 @@ export const readAtWorkRoutes = (
   const samples =
     deps && freshFor(SAMPLES_FRESH_MS, () => readStationSamples(deps.sql, { now: clock(), epoch: deps.epoch }))
   const run = sharedRun(
-    async (_key: 'at-work') => {
+    async (_key: `at-work|${'poll' | 'fresh'}`) => {
       if (!deps) return null
       return AtWork.parse(
         await readAtWork(deps.sql, {
@@ -37,12 +37,12 @@ export const readAtWorkRoutes = (
         }),
       )
     },
-    { keepMs: AT_WORK_FRESH_MS },
+    { keepMs: AT_WORK_FRESH_MS, keeps: polled.keeps },
   )
   return new Elysia({ prefix: '/v1' }).get(
     '/at-work',
-    async () => {
-      const model = await run('at-work')
+    async ({ request }) => {
+      const model = await run(`at-work|${pollMode(request)}`)
       return model ? Response.json(model) : unavailable()
     },
     {

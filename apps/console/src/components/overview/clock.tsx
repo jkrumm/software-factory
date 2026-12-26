@@ -40,7 +40,7 @@ import { hhmm, type Reading, tickWords } from '@/lib/sealed'
 /** One cursor and one gutter for the three panes, so an hour is one column in each. */
 const CURSOR = 'overview-clock'
 const GUTTER = 44
-const HEIGHT = 440
+const HEIGHT = 360
 
 type PaneKey = 'shipped' | 'atWork' | 'queued'
 /** What shipped is read bar by bar and takes the most height, the two others are read for their course. */
@@ -215,127 +215,130 @@ function ClockChart({ clock, old, products, plans }: { clock: ClockModel; old: b
   const worded = !phone && clock.rules.length > 0
   return (
     <div ref={panesRef} className="flex min-w-0 flex-col gap-2">
-      <ChartCard
-        title="Clock"
-        subtitle={{ hour: 'by the hour', '3h': 'by 3 hours', day: 'by the day' }[bucket]}
-        headingLevel={2}
-        flat
-        height="tall"
-        chart={() => (
-          <div className={cn('flex h-full min-w-0 flex-col', !phone && TRAIL_ROOM)}>
-            {panes.map(({ key, title, grow, scale, top, series }, index) => (
-              <div key={key} className={cn('min-h-0 min-w-0 basis-0', grow)}>
-                <CartesianChart
-                  label={`${title}, ${{ hour: 'by the hour', '3h': 'by 3 hours', day: 'by the day' }[bucket]}`}
-                  height="fill"
-                  data={points}
-                  x={{
-                    value: (point) => point.at,
-                    domain: [start, end],
-                    format: (x) => {
-                      const point = points.find((candidate) => +candidate.at === +x)
-                      return point ? bucketName(point, bucket) : hhmm(+x)
-                    },
-                    ...(index < PANES.length - 1
-                      ? { ticks: [] }
-                      : { ticks, tickFormat: (x: Date) => tickWords(x, bucket) }),
-                  }}
-                  y={{ title, gutter, domain: [0, top], ticks: scale }}
-                  series={series}
-                  // the axis names the one series of its pane
-                  naming="legend"
-                  cursor={CURSOR}
-                  focus={scope}
-                  // the line under the clock reads the bucket for all three
-                  tooltip={false}
-                  selection={{
-                    selected: kept,
-                    onSelect: (point) => {
-                      if (key === 'shipped' && point && point.shipped > 0) void navigate(listed(point))
-                      else open(point)
-                    },
-                  }}
-                  refLines={[
-                    // the pane that carries the words draws the line of now itself, so it stops under them too
-                    ...(now && !(index === 0 && worded)
-                      ? [
-                          {
-                            value: now,
+      {/* low on a narrow column, so the whole clock stands on the first screen of a small desk under the belt */}
+      <div className="flex h-80 flex-col @wide:h-128">
+        <ChartCard
+          title="Clock"
+          subtitle={{ hour: 'by the hour', '3h': 'by 3 hours', day: 'by the day' }[bucket]}
+          headingLevel={2}
+          flat
+          height="fill"
+          chart={() => (
+            <div className={cn('flex h-full min-w-0 flex-col', !phone && TRAIL_ROOM)}>
+              {panes.map(({ key, title, grow, scale, top, series }, index) => (
+                <div key={key} className={cn('min-h-0 min-w-0 basis-0', grow)}>
+                  <CartesianChart
+                    label={`${title}, ${{ hour: 'by the hour', '3h': 'by 3 hours', day: 'by the day' }[bucket]}`}
+                    height="fill"
+                    data={points}
+                    x={{
+                      value: (point) => point.at,
+                      domain: [start, end],
+                      format: (x) => {
+                        const point = points.find((candidate) => +candidate.at === +x)
+                        return point ? bucketName(point, bucket) : hhmm(+x)
+                      },
+                      ...(index < PANES.length - 1
+                        ? { ticks: [] }
+                        : { ticks, tickFormat: (x: Date) => tickWords(x, bucket) }),
+                    }}
+                    y={{ title, gutter, domain: [0, top], ticks: scale }}
+                    series={series}
+                    // the axis names the one series of its pane
+                    naming="legend"
+                    cursor={CURSOR}
+                    focus={scope}
+                    // the line under the clock reads the bucket for all three
+                    tooltip={false}
+                    selection={{
+                      selected: kept,
+                      onSelect: (point) => {
+                        if (key === 'shipped' && point && point.shipped > 0) void navigate(listed(point))
+                        else open(point)
+                      },
+                    }}
+                    refLines={[
+                      // the pane that carries the words draws the line of now itself, so it stops under them too
+                      ...(now && !(index === 0 && worded)
+                        ? [
+                            {
+                              value: now,
+                              axis: 'x' as const,
+                              color: SERIES.ink,
+                              ...(index === 0 ? { label: hhmm(now) } : {}),
+                            },
+                          ]
+                        : []),
+                      // and its dates' rules (`dateLabels`); on a phone they stand without words
+                      ...(index > 0 || phone
+                        ? clock.rules.map((rule) => ({
+                            value: rule.at,
                             axis: 'x' as const,
-                            color: SERIES.ink,
-                            ...(index === 0 ? { label: hhmm(now) } : {}),
-                          },
-                        ]
-                      : []),
-                    // and its dates' rules (`dateLabels`); on a phone they stand without words
-                    ...(index > 0 || phone
-                      ? clock.rules.map((rule) => ({
-                          value: rule.at,
-                          axis: 'x' as const,
-                          color: rule.needsHim ? SERIES.warn : SERIES.quiet,
-                          dashed: true,
-                        }))
-                      : []),
-                  ]}
-                  zones={
-                    old
-                      ? [
-                          {
-                            axis: 'x',
-                            ...unknown,
-                            fill: alpha(BASALT.inkMuted, 0.06),
-                          },
-                        ]
-                      : []
-                  }
-                  marks={(plot: ChartPlot<ClockPoint>) => [
-                    ...(index === 0 && worded ? dateLabels(clock.rules, plot, { now, end, top }) : []),
-                    ...(old
-                      ? [
-                          link(hatch(unknown, { start, end, width: plot.plotWidth, height: plot.plotHeight, top }), {
-                            x1: (s) => s.x1,
-                            y1: (s) => s.y1,
-                            x2: (s) => s.x2,
-                            y2: (s) => s.y2,
-                            stroke: alpha(BASALT.inkMuted, 0.35),
-                          }),
-                          // a zone drops or moves a label its stretch is too narrow for, so the words end at the plot's edge
-                          ...(index === 0
-                            ? [
-                                text([{ x: clock.present, y: top }], {
-                                  x: (label) => label.x,
-                                  y: (label) => label.y,
-                                  text: () => 'not known',
-                                  anchor: 'end',
-                                  dx: -4,
-                                  dy: 12,
-                                  fill: BASALT.ink,
-                                  fontSize: BASALT.text.micro,
-                                }),
-                              ]
-                            : []),
-                        ]
-                      : []),
-                  ]}
-                />
-              </div>
+                            color: rule.needsHim ? SERIES.warn : SERIES.quiet,
+                            dashed: true,
+                          }))
+                        : []),
+                    ]}
+                    zones={
+                      old
+                        ? [
+                            {
+                              axis: 'x',
+                              ...unknown,
+                              fill: alpha(BASALT.inkMuted, 0.06),
+                            },
+                          ]
+                        : []
+                    }
+                    marks={(plot: ChartPlot<ClockPoint>) => [
+                      ...(index === 0 && worded ? dateLabels(clock.rules, plot, { now, end, top }) : []),
+                      ...(old
+                        ? [
+                            link(hatch(unknown, { start, end, width: plot.plotWidth, height: plot.plotHeight, top }), {
+                              x1: (s) => s.x1,
+                              y1: (s) => s.y1,
+                              x2: (s) => s.x2,
+                              y2: (s) => s.y2,
+                              stroke: alpha(BASALT.inkMuted, 0.35),
+                            }),
+                            // a zone drops or moves a label its stretch is too narrow for, so the words end at the plot's edge
+                            ...(index === 0
+                              ? [
+                                  text([{ x: clock.present, y: top }], {
+                                    x: (label) => label.x,
+                                    y: (label) => label.y,
+                                    text: () => 'not known',
+                                    anchor: 'end',
+                                    dx: -4,
+                                    dy: 12,
+                                    fill: BASALT.ink,
+                                    fontSize: BASALT.text.micro,
+                                  }),
+                                ]
+                              : []),
+                          ]
+                        : []),
+                    ]}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        />
+        {phone && clock.next.length > 0 ? (
+          <ul data-testid="overview-next" className="flex flex-col gap-1 text-sm">
+            {clock.next.map((date) => (
+              <li key={`${date.at.toISOString()} ${date.words}`}>
+                {date.needsHim ? (
+                  <Status tone="warn">{date.words}</Status>
+                ) : (
+                  <span className="text-muted-foreground tabular-nums">{date.words}</span>
+                )}
+              </li>
             ))}
-          </div>
-        )}
-      />
-      {phone && clock.next.length > 0 ? (
-        <ul data-testid="overview-next" className="flex flex-col gap-1 text-sm">
-          {clock.next.map((date) => (
-            <li key={`${date.at.toISOString()} ${date.words}`}>
-              {date.needsHim ? (
-                <Status tone="warn">{date.words}</Status>
-              ) : (
-                <span className="text-muted-foreground tabular-nums">{date.words}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+          </ul>
+        ) : null}
+      </div>
       <p data-testid="overview-hour" className="min-h-5 text-sm text-muted-foreground tabular-nums">
         {focus.readout(clockLine(clock, at), (point) => `${bucketName(point, bucket)}: ${pointWords(point)}`)}
         {kept && focus.index === null && kept.shipped > 0 ? (
