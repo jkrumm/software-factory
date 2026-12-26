@@ -832,6 +832,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           CASE WHEN disagreed THEN disagreement->'wrote' END AS wrote,
           CASE WHEN disagreed THEN disagreement->>'offline' END AS offline,
           CASE WHEN disagreed THEN (disagreement->>'imageRevision')::int END AS image_revision,
+          CASE WHEN disagreed THEN jsonb_path_query_array(disagreement, '$.tests[*].name') END AS tests,
           CASE WHEN disagreed THEN branch END AS branch
         FROM factory.step_costs
         WHERE name = ${name} AND at >= ${since} AND (disagreed OR (host <> ${MINI} AND exit_code = 0))`
@@ -843,6 +844,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
             host: z.string(),
             wrote: z.array(z.string()).nullish(),
             offline: z.string().nullish(),
+            tests: z.array(z.string()).nullable(),
             image_revision: z.number().nullable(),
             branch: z.string().nullable(),
           })
@@ -854,6 +856,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           kind: r.disagreed ? ('disagreed' as const) : ('green' as const),
           ...(r.wrote ? { wrote: r.wrote } : {}),
           ...(r.offline ? { offline: r.offline } : {}),
+          ...(r.tests?.length ? { tests: r.tests } : {}),
           ...(r.image_revision === null ? {} : { imageRevision: r.image_revision }),
         }
       })

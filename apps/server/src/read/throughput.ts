@@ -30,6 +30,7 @@ function latestBench(rows: readonly z.infer<typeof HoldRow>[], now: Date): Retur
     ...(e.wrote ? { wrote: e.wrote } : {}),
     ...(e.offline ? { offline: e.offline } : {}),
     ...(e.branch ? { branch: e.branch } : {}),
+    ...(e.tests?.length ? { tests: e.tests } : {}),
   }))
   const states = [...new Set(events.map((e) => e.host))].map((host) => hostBenchOf(events, { host, now }))
   return states.sort((a, b) => (b.until?.getTime() ?? 0) - (a.until?.getTime() ?? 0))[0] ?? NO_BENCH
@@ -223,6 +224,7 @@ const HoldRow = z.object({
   image_revision: nullNum,
   wrote: z.array(z.string()).nullish(),
   offline: z.string().nullish(),
+  tests: z.array(z.string()).nullish(),
   branch: z.string().nullish(),
 })
 const DisagreementRow = z.object({
@@ -476,6 +478,7 @@ export async function readThroughput(
         CASE WHEN disagreed THEN (disagreement->>'imageRevision')::int END AS image_revision,
         CASE WHEN disagreed THEN disagreement->'wrote' END AS wrote,
         CASE WHEN disagreed THEN disagreement->>'offline' END AS offline,
+        CASE WHEN disagreed THEN jsonb_path_query_array(disagreement, '$.tests[*].name') END AS tests,
         CASE WHEN disagreed THEN branch END AS branch
       FROM factory.step_costs
       WHERE at >= ${new Date(to.getTime() - BENCH_LOOKBACK_MS)} AND at < ${to}

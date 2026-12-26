@@ -30,7 +30,7 @@ export const LANGUAGE = {
   backoff:
     'The steward\'s "wait for it" about a stall: a timed wait instead of a wake, of one, six and then twelve hours per backoff of the attempt (kernel/backoff.ts). Past the three rungs, with the cause unchanged, nothing from a person and nothing but stalls from the lead, it is a drop',
   bench:
-    "A step kept on the mini after a run off it was red where the mini was green. One non-default branch's red keeps that branch there for an hour; a second branch's within a week, or the default branch's, keeps every run there: an hour, doubling with each such repeat within a week up to seven days, halved by a green run off the mini (kernel/remote-bench.ts)",
+    "A step kept on the mini after a run off it was red where the mini was green. One non-default branch's red keeps that branch there for an hour; a second branch's of the same test within a week, a third branch's on that host within six hours, or the default branch's, keeps every run there: an hour, doubling with each such repeat within a week up to seven days, halved by a green run off the mini (kernel/remote-bench.ts)",
   beyond: 'The look past the ask a sitting takes, and where its answers are kept: gap, extension, cut, Later, Declined',
   'binding reason':
     'The queue reason that kept Issues waiting for the most hours in the window, with how many Issues it held. What to do: it is the limit worth lifting; open the Issues it names and read their reason',
