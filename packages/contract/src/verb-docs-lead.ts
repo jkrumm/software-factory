@@ -335,7 +335,8 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'stop',
     line: 'end an Issue without a Watch',
     example: 'factory issue close 5128 --outcome dropped --reason "Gone on master"',
-    index: ['agent'],  },
+    index: ['agent'],
+  },
   'issue defer': {
     task: 'wait',
     line: 'wait for a time, an Issue, a release or a review',
