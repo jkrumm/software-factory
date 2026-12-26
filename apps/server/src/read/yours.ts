@@ -3,6 +3,9 @@ import * as z from 'zod'
 import {
   ARTIFACT_FORMATS,
   type Matter,
+  machineWords,
+  plainAct,
+  plainText,
   YOURS_GROUPS,
   YOURS_KINDS,
   type YoursGroup,
@@ -13,7 +16,6 @@ import { readableText } from '../kernel/readable-text.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { postgresLaterStore } from '../adapters/postgres/later-store.ts'
 import { joinByThing, latestRest, type LaterMatter, restsOn } from '../kernel/matter-groups.ts'
-import { plainAct, plainText } from '../kernel/plain-words.ts'
 import type { ScopedNeed, ScopedNeeds } from './needs.ts'
 
 /**
@@ -124,7 +126,8 @@ function matterOf(
     product,
     asked: members.map((one) => one.since).toSorted()[0] ?? item.since,
     need: members.find((one) => one.need === 'approval')?.need ?? first(members, (one) => one.need),
-    command: placed.kind === 'errand' ? placed.command : null,
+    // an approval's command runs on the mini at his Approve: no step to do by hand
+    command: placed.kind === 'errand' && placed.need !== 'approval' ? placed.command : null,
     said,
     minutes: minutesOf(members, words),
     group: groupOf(placed),
@@ -132,7 +135,10 @@ function matterOf(
     whyYou: plainText(item.kind === 'errand' ? first(members, (one) => one.card?.whyHim) : item.judge),
     ifYouLeave: plainText(first(members, ifLeft)),
     // a card's own steps only: the general sentences of `read needs` name buttons this page does not have
-    steps: (carded?.card?.steps ?? []).flatMap((step) => plainText(step) ?? []),
+    // a step is never left out: one that holds a machine's words keeps its number and points to the whole text
+    steps: (carded?.card?.steps ?? []).map((step) =>
+      machineWords(step).length === 0 ? step : 'This step reads under The whole text.',
+    ),
     stepsWritten: carded?.card?.from.steps === 'screen',
     doneMeans: plainText(first(members, (one) => one.card?.doneWhen)),
     checks: checks.includes('doneWhen') ? 'doneWhen' : checks.includes('check') ? 'check' : 'none',

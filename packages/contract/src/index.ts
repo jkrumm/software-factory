@@ -474,3 +474,4 @@ export {
   TeamResumeBody,
   TeamTakeBody,
 } from './team.ts'
+export { machineWords, plainAct, plainText, wordsNotice } from './plain-words.ts'

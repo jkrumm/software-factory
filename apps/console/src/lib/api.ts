@@ -308,8 +308,8 @@ export const finishErrand = (id: string, note: string, outcome: 'done' | 'not_ne
 /** "It is done" from the matter: the server runs the check before it closes; one that disagrees keeps it open and says so. */
 export const lookAndFinishErrand = (id: string, note: string) =>
   postJson(`/v1/errands/${encodeURIComponent(id)}/done`, { ...(note ? { note } : {}), look: true }, ErrandReply)
-export const answerGate = (id: string, answer: string) =>
-  postJson(`/v1/gates/${encodeURIComponent(id)}/answer`, { answer }, GateAnswer)
+export const answerGate = (id: string, answer: string, note = '') =>
+  postJson(`/v1/gates/${encodeURIComponent(id)}/answer`, note ? { answer, note } : { answer }, GateAnswer)
 /** "Not now": the matter leaves the list until the time, or until the MacBook is in use. */
 export const putMatterLater = (id: string, body: { until: string } | { sign: 'macbook' }, words: string) =>
   postJson(`/v1/matters/${encodeURIComponent(id)}/later`, { ...body, ...(words ? { words } : {}) }, MatterLaterReply)

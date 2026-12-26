@@ -41,6 +41,7 @@ import {
   ReviseBody,
   SubmitBody,
   VerdictBody,
+  wordsNotice,
   TakeDefaultBody,
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
@@ -54,7 +55,6 @@ import type { ChangedSinceSeen } from '../domains/checkpoints/seen.ts'
 import { defaultAt } from '../domains/checkpoints/decision.ts'
 import type { Permission } from '../domains/checkpoints/permission.ts'
 import { cardNotice, missingOf } from '../kernel/errand-card.ts'
-import { wordsNotice } from '../kernel/plain-words.ts'
 import {
   type AnnotationRecord,
   type ArtifactRecord,

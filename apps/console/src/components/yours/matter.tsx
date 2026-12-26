@@ -4,6 +4,7 @@ import { useFormat, useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import { Facts, Heading } from 'basalt-ui/page'
 import { buttonVariants } from 'basalt-ui/ui/button'
+import { useState } from 'react'
 import { Fold } from '@/components/kit'
 import { checkLine, effortWords, saidByHim, whenWords } from '@/lib/yours'
 import { useErrands } from '@/queries/needs'
@@ -26,6 +27,7 @@ export function MatterView({
 }) {
   const f = useFormat()
   const { data } = useErrands()
+  const [printed, setPrinted] = useState('')
   const effort = effortWords(matter)
   const now = useNow(60_000)
   const when = (iso: string) => whenWords(new Date(iso), new Date(now), f)
@@ -90,12 +92,13 @@ export function MatterView({
           ))}
         </ul>
       )}
-      <Reply key={matter.id} matter={matter} items={items} onDone={onDone} />
+      <Reply key={matter.id} matter={matter} items={items} onDone={onDone} onSeen={setPrinted} />
       <Fold title="The whole text" quiet>
         <div className="grid gap-2 pt-2 text-sm wrap-anywhere whitespace-pre-wrap">
           {items.map((item) => (
             <WholeText key={item.id} item={item} errands={data?.errands ?? []} />
           ))}
+          {printed === '' ? null : <p>{`The check printed: ${printed}`}</p>}
         </div>
       </Fold>
     </article>
@@ -110,6 +113,10 @@ function WholeText({ item, errands }: { item: NeedItem; errands: ErrandList['err
     errand?.summary ?? item.title,
     errand?.detail ?? item.summary,
     item.judge,
+    item.card?.whyHim,
+    item.card?.ifHeLeavesIt,
+    item.card?.steps?.map((step, index) => `${index + 1}. ${step}`).join('\n'),
+    ...(item.exchange ?? []).map((line) => line.words),
     item.tried,
     item.screenWait,
     item.command,

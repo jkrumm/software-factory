@@ -84,6 +84,13 @@ test('a joined matter is where its command has to be run', async () => {
   expect(joined?.steps).toEqual([])
   await sql`UPDATE factory.errands SET card = '{"steps":["Open the lid"],"from":{"steps":"screen"}}'::jsonb WHERE id = 'errand_1'`
   expect((await read()).matters[0]).toMatchObject({ steps: ['Open the lid'], stepsWritten: true })
+  await sql`UPDATE factory.errands SET card = '{"steps":["Open the lid","Run make --force"],"from":{}}'::jsonb, need = 'approval' WHERE id = 'errand_1'`
+  await sql`UPDATE factory.errands SET need = 'approval' WHERE id = 'errand_2'`
+  expect((await read()).matters[0]).toMatchObject({
+    command: null,
+    steps: ['Open the lid', 'This step reads under The whole text.'],
+  })
+  await sql`UPDATE factory.errands SET need = 'hands' WHERE id IN ('errand_1', 'errand_2')`
   // the named place outweighs a command that names none
   await sql`UPDATE factory.errands SET host = 'macbook', command = NULL WHERE id = 'errand_1'`
   await sql`UPDATE factory.errands SET host = 'any' WHERE id = 'errand_2'`

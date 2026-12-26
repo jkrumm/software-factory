@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { machineWords, plainAct, plainText, wordsNotice } from '../../src/kernel/plain-words.ts'
+import { machineWords, plainAct, plainText, wordsNotice } from '@software-factory/contract'
 
 const BUILD =
   "Build d7486a0 of WalkingPad is not installed in your MacBook's ~/Applications, connected to the host or relaunched by this Errand"
@@ -14,6 +14,11 @@ describe('machine words', () => {
   test('plain words, a web address and a name in backticks are none', () => {
     expect(machineWords('Press Reset for both accounts, 2 of 3 days are left and/or gone.')).toEqual([])
     expect(machineWords('Open https://example.com/a/b and copy `~/.ssh/key` there.')).toEqual([])
+  })
+
+  test('a slash command he types is no path, a folder is', () => {
+    expect(machineWords('Type /login and pick the account.')).toEqual([])
+    expect(machineWords('Look in /usr/local and ~/Applications.')).toEqual(['a path'])
   })
 
   test('a text keeps its plain sentences, and nothing where it has none', () => {

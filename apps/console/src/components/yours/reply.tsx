@@ -1,4 +1,4 @@
-import type { ErrandReply, Matter, NeedItem } from '@software-factory/contract'
+import { type ErrandReply, type Matter, type NeedItem, plainText } from '@software-factory/contract'
 import { ArrowUpIcon } from '@phosphor-icons/react'
 import { notify, useFormat, useNow } from 'basalt-ui'
 import { ControlHome } from 'basalt-ui/controls'
@@ -7,7 +7,6 @@ import { Alert } from 'basalt-ui/ui/alert'
 import { Button } from 'basalt-ui/ui/button'
 import { Input } from 'basalt-ui/ui/input'
 import { useRef, useState } from 'react'
-import { Fold } from '@/components/kit'
 import {
   answerDecision,
   answerGate,
@@ -42,10 +41,21 @@ interface Act {
  * The reply to a matter: a choice of a Decision or a gate, the one field for words of his own, and for an Errand the ways
  * to end it. Words in the field go with whatever he presses, and stay there when the send fails.
  */
-export function Reply({ matter, items, onDone }: { matter: Matter; items: readonly NeedItem[]; onDone: () => void }) {
+export function Reply({
+  matter,
+  items,
+  onDone,
+  onSeen,
+}: {
+  matter: Matter
+  items: readonly NeedItem[]
+  onDone: () => void
+  /** what a disagreeing check printed, for The whole text */
+  onSeen: (output: string) => void
+}) {
   const [words, setWords] = useState('')
   const [later, setLater] = useState(false)
-  const [seen, setSeen] = useState<ErrandReply['check'] | null>(null)
+  const [seen, setSeen] = useState(false)
   const now = useNow(60_000)
   const f = useFormat()
   const field = useRef<HTMLInputElement>(null)
@@ -63,8 +73,9 @@ export function Reply({ matter, items, onDone }: { matter: Matter; items: readon
     send: async ({ run, said: stored }) => ({ reply: await run(), said: stored }),
     keys: KEYS,
     onSent: ({ reply, said: stored }) => {
-      if (reply?.errand.doneAt === null) setSeen(reply.check ?? null)
-      else finished(stored)
+      if (reply?.errand.doneAt !== null) return finished(stored)
+      setSeen(true)
+      onSeen(reply.check?.output ?? '')
     },
     onConflict: () => finished(GONE),
   })
@@ -77,14 +88,16 @@ export function Reply({ matter, items, onDone }: { matter: Matter; items: readon
     }
     return null
   }
-  const choose = (answer: string) => {
+  /** `note`: what stands in the field goes with an option; words sent alone are the answer itself */
+  const choose = (answer: string, note = said) => {
+    const stored = `Stored: ${answer}`
     if (decision)
-      return act.send({ run: () => answerDecision(decision.id, answer).then(() => null), said: `Stored: ${answer}` })
-    if (gate) return act.send({ run: () => answerGate(gate.id, answer).then(() => null), said: `Stored: ${answer}` })
+      return act.send({ run: () => answerDecision(decision.id, answer, note).then(() => null), said: stored })
+    if (gate) return act.send({ run: () => answerGate(gate.id, answer, note).then(() => null), said: stored })
   }
   const send = () => {
     if (said === '' || act.disabled) return
-    if (decision || gate) return choose(said)
+    if (decision || gate) return choose(said, '')
     act.send({ run: () => each((id) => finishErrand(id, said, 'answered')), said: 'Your answer is stored' })
   }
   const done = () =>
@@ -113,7 +126,7 @@ export function Reply({ matter, items, onDone }: { matter: Matter; items: readon
 
   const gateChoices = (gate?.gate?.answers ?? []).map(({ answer, does }) => ({
     answer,
-    does,
+    does: plainText(does) ?? '',
     recommended: answer === gate?.gate?.default,
   }))
 
@@ -134,11 +147,6 @@ export function Reply({ matter, items, onDone }: { matter: Matter; items: readon
           >
             Close it anyway
           </Button>
-          {seen.output === '' ? null : (
-            <Fold title="What the check printed" quiet>
-              <p className="text-xs wrap-anywhere whitespace-pre-wrap">{seen.output}</p>
-            </Fold>
-          )}
         </Alert>
       ) : null}
       {writes ? (
@@ -250,7 +258,7 @@ function DecisionChoices({
   const recommended = optionIndex(data.options, data.recommendation)
   const choices = data.options.map((option, index) => ({
     answer: option.label,
-    does: option.leadsTo ?? option.cost,
+    does: plainText(option.leadsTo ?? option.cost) ?? '',
     recommended: index === recommended,
   }))
   return <Choices choices={choices} disabled={disabled} onChoose={onChoose} />

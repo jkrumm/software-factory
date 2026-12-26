@@ -4,8 +4,9 @@
  */
 
 const HASH = /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/g
+// one word behind a slash (`/login`) is a command he types, not a path
 const PATH =
-  /(?<![\w/.])(?:~|\.{1,2})?\/[\w@][\w.@-]*(?:\/[\w.@-]*)*|\b[\w-]+\.(?:ts|tsx|js|sh|json|ya?ml|md|plist|log|env|toml|sql)\b/g
+  /(?<![\w/.])(?:(?:~|\.{1,2})\/[\w.@-]*(?:\/[\w.@-]*)*|\/[\w@][\w.@-]*\/[\w.@-]*(?:\/[\w.@-]*)*)|\b[\w-]+\.(?:ts|tsx|js|sh|json|ya?ml|md|plist|log|env|toml|sql)\b/g
 const FLAG = /(?<![\w-])--[a-z][\w-]*/g
 const SETTING = /\b[A-Za-z_][\w.]*=[^\s,;)]+|\b[A-Z]{2,}(?:_[A-Z0-9]+)+\b/g
 const ID = /\b(?:errand|decision|artifact|issue|gate)_\w+/g
