@@ -151,7 +151,10 @@ export function boxReaper(input: {
   /** the memory stall past which the host is under pressure */
   memoryLine: () => Promise<number>
   worktreeExists: (path: string) => boolean
+  /** a box ended, which is the design */
   log: (line: string) => void
+  /** the host did not do what it was asked */
+  warn: (line: string) => void
   run?: RunProcess
   now?: () => Date
 }): BoxReaper {
@@ -172,7 +175,7 @@ export function boxReaper(input: {
     const said = done.stdout.split('\n')
     const gone = ending.filter(({ dir }) => said.includes(`ended ${dir}`))
     for (const { dir, why } of gone) input.log(`box ${dir} ended: ${why}`)
-    if (done.exit !== 0) input.log(`ending boxes failed (exit ${done.exit ?? 'timeout'})`)
+    if (done.exit !== 0) input.warn(`ending boxes failed (exit ${done.exit ?? 'timeout'})`)
     return { gone, diskPct: done.exit === 0 ? parseBoxes(done.stdout).diskPct : null }
   }
   const look = async (): Promise<void> => {
