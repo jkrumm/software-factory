@@ -1,0 +1,45 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+const ROOT = join(import.meta.dir, '..', '..')
+
+let dir = ''
+let log = ''
+
+beforeEach(async () => {
+  dir = await mkdtemp('/tmp/factory-e2e-files-words-')
+  log = join(dir, 'factory.log')
+  // a stub factory that records its arguments and answers green, so no Playwright run starts
+  await writeFile(join(dir, 'factory'), `#!/bin/bash\nprintf '%s\\n' "$*" >> "$LOG_FILE"\nexit 0\n`)
+  await chmod(join(dir, 'factory'), 0o755)
+})
+
+afterEach(() => rm(dir, { recursive: true, force: true }))
+
+async function makeE2e(make: string[], env: Record<string, string>): Promise<number> {
+  const proc = Bun.spawn(['make', '--no-print-directory', ...make], {
+    cwd: ROOT,
+    env: { HOME: process.env.HOME ?? '', PATH: `${dir}:${process.env.PATH ?? '/usr/bin:/bin'}`, LOG_FILE: log, ...env },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()])
+  return proc.exited
+}
+
+describe('make e2e with E2E_FILES from a lead', () => {
+  test('is handed to the factory as the step e2e-files, with its files', async () => {
+    expect(await makeE2e(['e2e', 'E2E_FILES=work'], {})).toBe(0)
+    const calls = (await readFile(log, 'utf8')).trim().split('\n')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatch(
+      /^slot run --name software-factory e2e-files -- \S+ --no-print-directory e2e-files E2E_FILES=work$/,
+    )
+  })
+
+  test('keeps several files as one argument', async () => {
+    expect(await makeE2e(['e2e', 'E2E_FILES=work phone-fit'], {})).toBe(0)
+    expect(await readFile(log, 'utf8')).toContain('E2E_FILES=work phone-fit')
+  })
+})
