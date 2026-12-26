@@ -223,7 +223,9 @@ marks-bar:
 # E2E_SHARD=2/3 runs the files scripts/shard.ts plans for that shard (seconds per file in tests/e2e/shard-weights.json). A lead names the
 # files of what it touched, E2E_FILES="work phone-fit": CI runs them all. Neither set, all of them. The names are anchored at
 # tests/e2e/, as Playwright matches a filter against the absolute path and a bare "work" matches every file under .claude/worktrees.
-# Outside CI the run has three workers, each with a world of its own (tests/e2e/global-setup.ts): E2E_FILES passes --workers as the files named when fewer than three.
+# Outside CI the run has three workers, each with a world of its own (tests/e2e/global-setup.ts): E2E_FILES passes --workers as the files named when fewer than that.
+# A step host's image says how many it has cores for (E2E_WORKERS, tests/e2e/step.Dockerfile).
+E2E_MOST = $(or $(E2E_WORKERS),3)
 # A lead's `make e2e E2E_FILES=…` runs as the step `e2e-files` (project.yaml): placement takes a step host (the MacBook when it serves,
 # else the VPS) when one is sooner, else the mini in its own slot. Not in CI, not a shard, not inside a slot already: those run here.
 e2e:
@@ -237,7 +239,7 @@ e2e-files:
 	@$(MAKE) --no-print-directory marks-bar
 	@echo "==> e2e (playwright, tests/e2e$(if $(E2E_SHARD), shard $(E2E_SHARD)))"
 	@$(if $(E2E_SHARD),files=$$(bun scripts/shard.ts e2e $(E2E_SHARD)) || exit 1;) \
-	  $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_FILES),--workers=$(if $(word 3,$(E2E_FILES)),3,$(words $(E2E_FILES)))) $(if $(E2E_SHARD),$$files,$(addprefix tests/e2e/,$(notdir $(E2E_FILES))))
+	  $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_FILES),--workers=$(if $(word $(E2E_MOST),$(E2E_FILES)),$(E2E_MOST),$(words $(E2E_FILES)))) $(if $(E2E_SHARD),$$files,$(addprefix tests/e2e/,$(notdir $(E2E_FILES))))
 
 # The design round's shots over one seeded world (tests/e2e/shot.ts): `make shot`, or `make shot SHOT_ROUTES="/ /work"`.
 shot:

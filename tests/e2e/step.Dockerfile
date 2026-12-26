@@ -18,3 +18,5 @@ ENV PATH=/usr/lib/postgresql/16/bin:$PATH
 # a step's container has CI=true, which alone would give the run one worker (tests/e2e/playwright.config.ts): two, as a
 # shard in ci.yml has
 ENV E2E_WORKERS=2
+# its few cores are slower than the mini's, and the host's load does not show it: every wait is twice as long (tests/scenarios/patience.ts)
+ENV TEST_PATIENCE=2
