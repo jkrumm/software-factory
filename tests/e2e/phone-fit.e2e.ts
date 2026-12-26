@@ -172,6 +172,14 @@ for (const viewport of VIEWPORTS) {
       }
     })
 
+    test("an agent's page stays inside the viewport, with a long title", async ({ page }) => {
+      const { working } = JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory
+      await liveShaped(page)
+      await page.goto(`/agents/lead-${working.replace('issue_', '')}-1`)
+      await settle(page)
+      expect(await overhang(page)).toEqual([])
+    })
+
     test('an open Needs you card of every kind stays inside the viewport, even with a word that cannot break', async ({
       page,
       apiUrl,

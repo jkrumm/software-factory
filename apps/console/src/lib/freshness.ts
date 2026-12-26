@@ -80,6 +80,10 @@ const LABELS: Record<string, string> = {
   'artifact-collections': 'Collections',
   'artifact-plans': 'Artifact plans',
   'project-setup': 'Project setup',
+  story: 'Agent',
+  screen: 'Terminal',
+  spans: 'Waits',
+  chat: 'Chat',
 }
 
 // the kept-marks read Needs you polls has no repo in its key: it is that screen's read, a project's marks tab is Marks

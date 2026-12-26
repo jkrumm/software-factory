@@ -9,11 +9,12 @@ import {
   LeadSession,
   LeadVerbAnswer,
   type LeadSession as LeadSessionType,
+  SessionScreen,
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { IssueWriteError, Recorded } from '../app/issues.ts'
-import type { LiveRead } from '../app/lead-live.ts'
+import type { LiveRead, ScreenRead } from '../app/lead-live.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { err, portError, type PortError, type Result } from '../kernel/result.ts'
 import { isWorkRepo } from '../read/work.ts'
@@ -31,6 +32,7 @@ export interface LeadRoutes {
   handOver(issue: IssueId, body: HandOverBody): Promise<Result<HandOverAnswer, IssueWriteError | PortError>>
   session(issue: IssueId): Promise<Result<LeadSessionType | null, PortError>>
   live(session: string): Promise<Result<LiveRead, PortError>>
+  screen(session: string): Promise<Result<ScreenRead, PortError>>
 }
 
 const failure = (error: string, code: string): ErrorBody => ErrorBody.parse({ error, code })
@@ -98,6 +100,7 @@ const unwired: LeadRoutes = {
   handOver: async () => err(portError('gone', 'the leads are not wired into this server')),
   session: async () => err(portError('gone', 'the leads are not wired into this server')),
   live: async () => err(portError('gone', 'the leads are not wired into this server')),
+  screen: async () => err(portError('gone', 'the leads are not wired into this server')),
 }
 
 /**
@@ -248,6 +251,27 @@ export const leadRoutes = (wired: LeadRoutes | undefined, openProjects?: OpenPro
         params: z.object({ id: z.string() }),
         response: { 200: LeadLive, ...errorResponses(404, 503) },
         detail: { operationId: 'lead.live', summary: 'what a lead said and did last' },
+      },
+    )
+    .get(
+      '/v1/sessions/:id/screen',
+      async ({ params, status }) => {
+        const read = await routes.screen(params.id)
+        if (!read.ok) return status(503, failure(read.error.detail, 'unavailable'))
+        const none = () => status(404, failure(`no session ${params.id}`, 'not_found'))
+        const value = read.value
+        if (value.kind === 'unknown') return none()
+        if (value.repo !== null && isWorkRepo(value.repo, openProjects ? await openProjects() : [])) return none()
+        if (value.kind === 'ended') return status(404, failure('ended', 'not_found'))
+        return status(200, SessionScreen.parse({ session: params.id, text: value.text, at: value.at.toISOString() }))
+      },
+      {
+        params: z.object({ id: z.string() }),
+        response: { 200: SessionScreen, ...errorResponses(404, 503) },
+        detail: {
+          operationId: 'lead.screen',
+          summary: "what the terminal of a lead (lead-<n>-<attempt>) or a chat's agent (thread-<n>) shows now",
+        },
       },
     )
 }

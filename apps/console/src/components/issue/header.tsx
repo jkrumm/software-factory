@@ -81,6 +81,19 @@ function Meta({ issue, now, since }: { issue: ReadIssueDetail; now: number; sinc
   )
 }
 
+/** The page of the newest attempt's agent, at work and afterwards. */
+function AgentLink({ issue }: { issue: ReadIssueDetail }) {
+  const session = issue.sessions.at(-1)
+  if (!session) return null
+  return (
+    <p className="text-sm">
+      <Link to="/agents/$id" params={{ id: session.id }} className="underline">
+        {session.state === 'dead' || issue.state === 'closed' ? 'What its agent said' : 'Watch its agent'}
+      </Link>
+    </p>
+  )
+}
+
 /** Title, state, what waits on the owner and the dates. The Console only links: it never starts or cancels. */
 export function Header({ issue, now }: { issue: ReadIssueDetail; now: number }) {
   const kind = kindOf(issue.kind)
@@ -108,6 +121,7 @@ export function Header({ issue, now }: { issue: ReadIssueDetail; now: number }) 
       {summary ? <p className="max-w-xl text-sm text-muted-foreground">{summary}</p> : null}
       {waiting ? <WaitingStrip waiting={waiting} /> : null}
       <Meta issue={issue} now={now} since={waiting?.since} />
+      <AgentLink issue={issue} />
     </header>
   )
 }

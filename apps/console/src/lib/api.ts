@@ -52,6 +52,10 @@ import {
   SinceVisit,
   TeamModel,
   ThroughputModel,
+  IssueSpans,
+  SessionScreen,
+  SessionStory,
+  ThreadView,
 } from '@software-factory/contract'
 import type { LeftOf } from './left.ts'
 import { ARTIFACT_PAGE, artifactsAfter } from './artifacts.ts'
@@ -276,6 +280,19 @@ export const fetchArtifactPlans = (id: string, signal?: AbortSignal) =>
 /** One Issue with its history, by number (`12`); a 404 is an `ApiError`. */
 export const fetchIssue = (id: string, signal?: AbortSignal) =>
   getJson(`/v1/issues/${encodeURIComponent(id)}`, ReadIssueDetail, signal)
+/** An agent's story: the newest entries, or those behind `after`. */
+export const fetchStory = (session: string, after: number | null, signal?: AbortSignal) =>
+  getJson(
+    `/v1/sessions/${encodeURIComponent(session)}/story${after === null ? '' : `?after=${after}`}`,
+    SessionStory,
+    signal,
+  )
+/** What an agent's terminal shows now; a session that ended is an `ApiError` 404. */
+export const fetchScreen = (session: string, signal?: AbortSignal) =>
+  getJson(`/v1/sessions/${encodeURIComponent(session)}/screen`, SessionScreen, signal)
+export const fetchSpans = (id: string, signal?: AbortSignal) =>
+  getJson(`/v1/issues/${encodeURIComponent(id)}/spans`, IssueSpans, signal)
+export const fetchChat = (thread: number, signal?: AbortSignal) => getJson(`/v1/threads/${thread}`, ThreadView, signal)
 export const fetchErrands = (signal?: AbortSignal) => getJson('/v1/errands', ErrandList, signal)
 
 export const answerDecision = (id: string, answer: string, note = '') =>
