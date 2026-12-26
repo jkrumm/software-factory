@@ -110,6 +110,57 @@ describe('the aim moves by AIMD on the host pressure', () => {
   })
 })
 
+describe('the count starts at the slots in use and comes back to them (NL97)', () => {
+  const far: AimState = { target: 79, quietSince: null }
+  const growing = (over: Partial<AimSignals> = {}) => signals({ swapGrowing: true, holders: 7, base: 3, ...over })
+
+  test('the first lowering starts from the slots held, and level 4 still gives 1', () => {
+    expect(aimStep(far, growing()).state).toMatchObject({ target: 3, depressedFrom: 7 })
+    expect(aimStep(far, signals({ pressureLevel: 2, holders: 7, base: 3 })).state).toMatchObject({ target: 6 })
+    expect(aimStep(far, growing({ pressureLevel: 4 })).state).toMatchObject({ target: 1, depressedFrom: 7 })
+    // an aim already under what is held is lowered from itself
+    expect(aimStep({ target: 4, quietSince: null }, growing()).state).toMatchObject({ target: 2, depressedFrom: 4 })
+  })
+
+  test('a later lowering of the episode halves the count, not what is held now', () => {
+    const first = aimStep(far, growing()).state
+    expect(aimStep(first, growing({ holders: 2 })).state).toMatchObject({ target: 1, depressedFrom: 7 })
+  })
+
+  test('few steps held never start the count under the base slots', () => {
+    expect(aimStep(far, signals({ pressureLevel: 2, holders: 0, base: 3 })).state).toMatchObject({
+      target: 2,
+      depressedFrom: 3,
+    })
+  })
+
+  test('an unread holder count behaves as before', () => {
+    expect(aimStep(far, signals({ swapGrowing: true })).state).toMatchObject({ target: 39, depressedFrom: 79 })
+  })
+
+  test('quiet minutes bring 1 back to the 7 held within 12 minutes, then five minutes a slot again', () => {
+    let state: AimState = { target: 1, quietSince: null, depressedFrom: 7, loweredAt: at(0) }
+    const counts: number[] = []
+    for (let m = 1; m <= 18; m++) {
+      state = aimStep(state, signals({ at: at(m), holders: state.target, waiters: 8 })).state
+      counts.push(state.target)
+    }
+    expect(counts.slice(0, 13)).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7])
+    expect(counts.slice(13)).toEqual([7, 7, 7, 7, 8])
+    expect(state).not.toHaveProperty('depressedFrom')
+  })
+
+  test('the count climbs no higher than the slots held and waiting plus the margin', () => {
+    const quiet = { target: 14, quietSince: at(-5) }
+    expect(aimStep(quiet, signals({ holders: 7, waiters: 3 })).state.target).toBe(14)
+    expect(aimStep(quiet, signals({ holders: 7, waiters: 4 })).state.target).toBe(15)
+    // a count far above is not lowered by it, and the way back to the count the episode began at is not held by it
+    expect(aimStep({ ...quiet, target: 79 }, signals({ holders: 2 })).state.target).toBe(79)
+    const back = { target: 6, quietSince: at(-2), depressedFrom: 12, loweredAt: at(-9) }
+    expect(aimStep(back, signals({ holders: 1, waiters: 0, leadsHeld: true })).state.target).toBe(7)
+  })
+})
+
 describe('one memory event halves once, and the count it fell from is kept', () => {
   const growing = (over: Partial<AimSignals> = {}) => signals({ swapGrowing: true, ...over })
 
@@ -126,7 +177,7 @@ describe('one memory event halves once, and the count it fell from is kept', () 
     expect(aimStep(state, signals({ waiters: 0 })).state.target).toBe(5)
     const step = aimStep(state, signals({ waiters: 0, leadsHeld: true }))
     expect(step.state).toMatchObject({ target: 6, depressedFrom: 10 })
-    expect(step.reason).toBe('quiet 5 minutes with a lead waiting for the slots: 5 to 6')
+    expect(step.reason).toBe('quiet 2 minutes with a lead waiting for the slots: 5 to 6')
   })
 
   test('a lowering keeps the first count until the aim is back there', () => {
@@ -250,6 +301,24 @@ describe('the aim pass and the grant', () => {
     expect(aim?.target).toBe(3)
   })
 
+  test('a lowering starts from the steps holding a slot on the mini', async () => {
+    await world.db.sql`
+      INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at) VALUES (1, 79, NULL, ${AT})`
+    await sample(0)
+    for (let n = 0; n < 7; n++)
+      await world.db.sql`
+        INSERT INTO factory.step_costs (at, name, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code)
+        VALUES (${AT}, ${`s${n}`}, 1, 1, 1000, 0, 0)`
+    const slotDeps = { ...world.deps, slots: 2, slotExtraLoad: 12, cores: 12, loadCeiling: 360 }
+    for (let n = 0; n < 7; n++)
+      expect(value(await touchSlot(slotDeps, { id: `s${n}`, name: `s${n}` })).granted).toBe(true)
+    await sample(0.5, { level: 2 })
+    world.clock.set(at(0.5))
+    value(await slotAimPass(aimDeps()))
+    const [row] = await world.db.sql`SELECT holders, aim_slots FROM factory.slot_shadow`
+    expect(row).toMatchObject({ holders: 7, aim_slots: 6 })
+  })
+
   test('one swap jump halves the stored aim once, and both marks are stored', async () => {
     await world.db.sql`
       INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at, lead_target, lead_since)
@@ -261,7 +330,7 @@ describe('the aim pass and the grant', () => {
       [2, 38],
     ] as const) {
       await sample(minute, { swap })
-      value(await slotAimPass(aimDeps()))
+      value(await slotAimPass({ ...aimDeps(), slots: 10 }))
     }
     const [row] = await world.db
       .sql`SELECT target, depressed_from, lowered_at, lead_return_to FROM factory.slot_aim WHERE id = 1`
@@ -296,7 +365,7 @@ describe('the aim pass and the grant', () => {
     const levels = [2, 2, 2, 1, 2, 1, 1, 1, 1, 1, 1, 2]
     for (const [m, level] of levels.entries()) {
       await sample(m, { level })
-      value(await slotAimPass(aimDeps()))
+      value(await slotAimPass({ ...aimDeps(), slots: 6 }))
     }
     expect((await shadow()).map((r) => r.aim_slots)).toEqual([5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4])
   })
@@ -306,7 +375,7 @@ describe('the aim pass and the grant', () => {
     await sample(0, { level: 2 })
     // the pass of that minute never ran
     await sample(1, { level: 2 })
-    value(await slotAimPass(aimDeps()))
+    value(await slotAimPass({ ...aimDeps(), slots: 6 }))
     expect((await shadow()).map((r) => r.aim_slots)).toEqual([5])
   })
 

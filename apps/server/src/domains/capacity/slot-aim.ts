@@ -16,6 +16,13 @@ export const LEAD_MEMORY_QUIET_MS = 30 * 60_000
 const LEAD_BLIP_QUIET_MS = 10 * 60_000
 /** How long the host stays at pressure level 1 with swap steady before the aim adds a slot. */
 export const AIM_QUIET_MS = 5 * 60_000
+/**
+ * The same, while the count is below the slots held when its episode began: two minute samples, less their jitter, or a
+ * reading taken a few ms early costs a third minute (NL97).
+ */
+const AIM_BACK_QUIET_MS = 110_000
+/** How far over the slots held and the callers waiting the count may climb (NL97). */
+const AIM_MARGIN = 4
 /** Samples (one a minute, newest first) the swap in use is judged over. */
 export const SWAP_WINDOW = 5
 /** Swap in use must rise by this many percentage points of RAM across the window to count as growing. */
@@ -27,7 +34,7 @@ export interface AimState {
   /** since when the host has been quiet (level 1, swap steady); null while it is not */
   quietSince: Date | null
   /**
-   * the count the aim stood at before it was lowered, kept until it is back there or `LEAD_MEMORY_QUIET_MS` pass with no
+   * the count the aim bound at before it was lowered (the slots held then, `aimStep`), kept until it is back there or `LEAD_MEMORY_QUIET_MS` pass with no
    * new lowering; absent otherwise
    */
   depressedFrom?: number
@@ -52,6 +59,10 @@ export interface AimSignals {
   loadCeiling: number
   /** callers in line for a slot */
   waiters: number
+  /** the steps holding a slot on the mini; absent: not read, so the count is lowered from itself and climbs without bound */
+  holders?: number
+  /** the base slots (`FACTORY_SLOTS`): an episode never starts below them, however few steps hold one; absent: 1 */
+  base?: number
   /** the swapouts of the last 300 s are over their ceiling (`sustainedSwapoutMb`); absent: not over */
   swapouts?: boolean
   /**
@@ -103,17 +114,23 @@ export function sameMemoryEvent(
 }
 
 /**
- * One minute of the aim: `aimMove`, and the count it stood at before it was first lowered, kept until it is back there or
+ * One minute of the aim: `aimMove`, and the count it bound at before it was first lowered, kept until it is back there or
  * the quiet stretch passes with no new lowering (the lead aim waits for it, `leadAimStep`). A count stored without the
- * time of its lowering starts its stretch now.
+ * time of its lowering starts its stretch now. The first lowering of such an episode starts from the slots in use, not from
+ * a count far above them that trouble would have to halve down to what runs (NL97).
  */
 export function aimStep(state: AimState, signals: AimSignals): AimStep {
-  const step = aimMove(state, signals)
-  const { at } = signals
+  const { at, holders } = signals
+  const expired = state.loweredAt !== undefined && at.getTime() - state.loweredAt.getTime() >= LEAD_MEMORY_QUIET_MS
+  const pending = expired ? undefined : state.depressedFrom
+  const inUse =
+    pending === undefined && holders !== undefined
+      ? Math.min(state.target, Math.max(1, holders, signals.base ?? 1))
+      : state.target
+  const step = aimMove(state, signals, { pending, lowerFrom: Math.max(1, inUse) })
   const { target } = step.state
   const lowered = target < state.target
-  const expired = state.loweredAt !== undefined && at.getTime() - state.loweredAt.getTime() >= LEAD_MEMORY_QUIET_MS
-  const from = (expired ? undefined : state.depressedFrom) ?? (lowered ? state.target : undefined)
+  const from = pending ?? (lowered ? inUse : undefined)
   if (from === undefined || target >= from) return step
   const loweredAt = lowered ? at : (state.loweredAt ?? at)
   return { ...step, state: { ...step.state, depressedFrom: from, loweredAt } }
@@ -125,12 +142,18 @@ export function aimStep(state: AimState, signals: AimSignals): AimStep {
  * minute still swaps out over the ceiling, `sameMemoryEvent`), and a level 2 with neither takes one slot off, once per episode. A level 2 alone
  * is mostly a blip of a minute or three on a host the owner's apps and the tenants fill, and halving on each one held two
  * slots under twelve leads (NL68). One more slot is added after five quiet
- * minutes at level 1 with a waiter in line (or a lead held until the count is back, `leadsHeld`) and the load tripwire clear (a peak over the ceiling adds nothing to the
- * count's caution; minutes on end over it do). There is no static ceiling: the tripwire is the bound. An unread pressure
- * level holds the count and counts as not quiet.
+ * minutes, two below the count the episode began at, and never past the slots held and waiting plus `AIM_MARGIN` (that
+ * count excepted), at level 1 with a waiter in line (or a lead held until the count is back, `leadsHeld`) and the load tripwire clear (a peak over the ceiling adds nothing to the
+ * count's caution; minutes on end over it do). There is no static ceiling: the tripwire and the slots in use are the
+ * bounds. An unread pressure level holds the count and counts as not quiet.
  */
-function aimMove(state: AimState, signals: AimSignals): AimStep {
+function aimMove(
+  state: AimState,
+  signals: AimSignals,
+  episode: { pending: number | undefined; lowerFrom: number },
+): AimStep {
   const target = Math.max(1, state.target)
+  const { pending, lowerFrom } = episode
   const { at, pressureLevel } = signals
   if (pressureLevel === 4) return { state: { target: 1, quietSince: null }, reason: 'pressure level 4: down to 1 slot' }
   const pressured = pressureLevel !== null && pressureLevel >= 2
@@ -139,16 +162,13 @@ function aimMove(state: AimState, signals: AimSignals): AimStep {
       state: { target, quietSince: null },
       reason: 'no new swap since the last minute: held until the halving takes effect',
     }
-  if (signals.swapGrowing)
-    return { state: { target: Math.max(1, Math.floor(target / 2)), quietSince: null }, reason: 'swap growing: halved' }
+  const halved = Math.max(1, Math.floor(lowerFrom / 2))
+  if (signals.swapGrowing) return { state: { target: halved, quietSince: null }, reason: 'swap growing: halved' }
   if (signals.swapouts)
-    return {
-      state: { target: Math.max(1, Math.floor(target / 2)), quietSince: null },
-      reason: 'swapouts over the ceiling: halved',
-    }
+    return { state: { target: halved, quietSince: null }, reason: 'swapouts over the ceiling: halved' }
   if (pressured && !signals.pressuredBefore)
     return {
-      state: { target: Math.max(1, target - 1), quietSince: null },
+      state: { target: Math.max(1, lowerFrom - 1), quietSince: null },
       reason: `pressure level ${pressureLevel} with swap steady: one slot fewer`,
     }
   if (pressured)
@@ -160,9 +180,17 @@ function aimMove(state: AimState, signals: AimSignals): AimStep {
 
   const quietSince = state.quietSince ?? at
   const quietMs = at.getTime() - quietSince.getTime()
-  if (quietMs < AIM_QUIET_MS) return { state: { target, quietSince }, reason: 'quiet, waiting out 5 minutes' }
+  const back = pending !== undefined && target < pending
+  const minutes = back ? 2 : 5
+  if (quietMs < (back ? AIM_BACK_QUIET_MS : AIM_QUIET_MS))
+    return { state: { target, quietSince }, reason: `quiet, waiting out ${minutes} minutes` }
   if (signals.waiters === 0 && !signals.leadsHeld)
     return { state: { target, quietSince }, reason: 'quiet, nobody waits' }
+  if (!back && signals.holders !== undefined && target >= signals.holders + signals.waiters + AIM_MARGIN)
+    return {
+      state: { target, quietSince },
+      reason: `quiet, ${signals.holders} held and ${signals.waiters} waiting: no higher than ${AIM_MARGIN} over them`,
+    }
   if (signals.load === null) return { state: { target, quietSince }, reason: 'quiet, load unread' }
   if (signals.loadTrip?.tripped)
     return {
@@ -171,7 +199,7 @@ function aimMove(state: AimState, signals: AimSignals): AimStep {
     }
   return {
     state: { target: target + 1, quietSince: at },
-    reason: `quiet 5 minutes with ${signals.waiters > 0 ? 'a waiter' : 'a lead waiting for the slots'}: ${target} to ${target + 1}`,
+    reason: `quiet ${minutes} minutes with ${signals.waiters > 0 ? 'a waiter' : 'a lead waiting for the slots'}: ${target} to ${target + 1}`,
   }
 }
 

@@ -889,3 +889,15 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   21:00 to 00:00Z) was the owner's own sessions, which no admission rule holds. Revert: the one constant (`BUILD_FAN_OUT`).
   The stated ceiling for a day with a full queue: one-minute load at or under 72 (6 per core) in 99 % of its minutes (96 % in
   the 24 hours to 26 December 09:50Z). Count after a day: that share, and the slowest Rust checks.
+- **NL97 The slot aim is lowered from the slots in use and climbs back to them in minutes (Issue 11890, 2026-12-26).** It
+  narrows NL68, NL69 and NL77; what counts as trouble is unchanged. On 26 December the aim stood at 79 with 7 slots held when
+  swap began to grow at 10:24Z: five halvings passed before it was under 7, after which it fell to 1, climbed one slot per five
+  quiet minutes (2 at 11:50) and steps waited 304 minutes for a slot in an hour on a mini 64 % idle. Now the first lowering of an
+  episode starts from the smaller of the count and the slots held on the mini, never under the base slots; below that count two
+  quiet minutes add a slot (110 s, so a minute sample read early costs no third minute); above it five, as before, and never past
+  held plus waiting plus 4. `depressed_from` now keeps the count the aim bound at, so the lead aim's slot hold ends once the slots
+  in use before the trouble are back. Replayed over 10:20 to 11:50Z with the recorded signals: 6 at 10:21 (old 77), 3 at 10:24
+  (old 38), 4 again at 11:50, seven minutes after the last swap minute (old 2). Decided: the floor at the base slots, so a level 2
+  with no step running does not leave one slot. Known cost: a lone level 2 now binds (the old count sat far above the slots held),
+  and above the count the episode began at the climb stays slow. Revert: the one commit. Count after a day: mini step wait for
+  slots and minutes at pressure, before and after.
