@@ -213,10 +213,20 @@ export function repoBunOf(root: string | null): string | null {
 }
 
 /**
+ * Takes `stamp` and waits out its clock tick. `find -newer` is strict, and a coarse-tick clock (Linux stamps mtime on a
+ * jiffy) gives a write in the stamp's own tick the stamp's mtime, so it would not be listed (477 of 500 missed on Linux
+ * 6.8, 2026-12-26). A probe made after the stamp is newer once the tick has moved on, and every later write is too.
+ * Bounded: a clock that never moves ends the wait after 1000 probes.
+ */
+export function stampLine(stamp: string): string {
+  return `: > ${stamp}; ticks=0; until [ -n "$(: > ${stamp}.tick; find ${stamp}.tick -newer ${stamp})" ] || [ $ticks -ge 1000 ]; do ticks=$((ticks+1)); done`
+}
+
+/**
  * The files of the worktree written since `stamp`, as words for a shell standing in its root: not the install's
  * `node_modules`, git's own files or what tools cache. What the step returns is copied back, so it is no file missed.
  */
-function wroteFind(returns: readonly string[], stamp: string): string {
+export function wroteFind(returns: readonly string[], stamp: string): string {
   const returned = returns.map((path) => ` -o -path ./${path}`).join('')
   return `find . \\( -name node_modules -o -name .git -o -name .cache -o -name .turbo${returned} \\) -prune -o -type f -newer ${stamp} ! -name '*.tsbuildinfo' ! -name .eslintcache -print 2>/dev/null | head -n 21`
 }
@@ -231,7 +241,7 @@ function stepWrapper(returns: readonly string[]): string {
     'root=$PWD',
     'cd "$FACTORY_STEP_CWD" || exit 125',
     // a mark in the run directory: what the step writes after it is what a step host does not return (`wrote`)
-    ': > /factory/stamp',
+    stampLine('/factory/stamp'),
     "( m=0; while :; do a=$(awk '/^anon /{print $2}' /sys/fs/cgroup/memory.stat 2>/dev/null)",
     '  if [ -n "$a" ] && [ "$a" -gt "$m" ]; then m=$a; echo "$m" > /factory/anon; fi; sleep 1; done ) &',
     's=$!',
