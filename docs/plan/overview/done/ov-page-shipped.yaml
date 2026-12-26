@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - ov-page-top
   - sg-who-sees
+issue: 11975
+outcome: done
 facts:
   why: |-
     "how much achieved and shipped". 700 ships a day are not reading matter; the few that he or others can see are, and no list tells them apart.
