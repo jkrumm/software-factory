@@ -159,6 +159,9 @@ const shellWords = (words: readonly string[]): string =>
 
 type LandIo = Io & { logOutput?: boolean }
 
+/** The default branch moved past the head while the window held it: `land` rebases onto it once more, then refuses. */
+class MovedUnderWindow extends Error {}
+
 /** A step that will not go on: which step, why, and the command to run next. */
 class Refused extends Error {
   constructor(
@@ -3141,6 +3144,7 @@ class Lander {
     const has = await this.hasGuard()
     if (beforeWindow && !has) return
     if (has) {
+      if (!beforeWindow) await this.movedUnderWindow()
       const ran = await this.sh.run(['make', '-C', this.repo.root, 'merge-guard'], {
         inherit: true,
         env: {
@@ -3166,11 +3170,16 @@ class Lander {
 
   /** The rule every merge keeps: the head contains the default branch, which is not red. */
   private async guardHere(): Promise<void> {
-    await this.fetch('guard')
-    if ((await this.sh.run(['git', 'merge-base', '--is-ancestor', this.origin, 'HEAD'])).code !== 0)
-      throw new Refused('guard', `${this.origin} moved under the window`, 'factory land again')
+    await this.movedUnderWindow()
     await this.defaultBranchNotRed()
     this.out('guard: contains the default branch, which is not red')
+  }
+
+  /** Inside the window: the default branch is past the head, so `land` rebases onto it once and refuses a second move. */
+  private async movedUnderWindow(): Promise<void> {
+    await this.fetch('guard')
+    if ((await this.sh.run(['git', 'merge-base', '--is-ancestor', this.origin, 'HEAD'])).code !== 0)
+      throw new MovedUnderWindow()
   }
 
   /**
@@ -3716,11 +3725,28 @@ class Lander {
   }
 
   /**
+   * The window, once more when the default branch moved past the head while it was held: the rebase onto it and the
+   * merge-disjoint check run again (a disjoint move merges on the green run, a shared one waits for CI). A second move in
+   * the same window refuses, so a window is never held without end.
+   */
+  async land(pr: PullRequest | null, line?: Line): Promise<number> {
+    for (let move = 0; ; move++) {
+      try {
+        return await this.landOnce(pr, line)
+      } catch (error) {
+        if (!(error instanceof MovedUnderWindow)) throw error
+        if (move > 0) throw new Refused('guard', `${this.origin} moved under the window`, 'factory land again')
+        this.out(`guard: ${this.origin} moved under the window: the window rebases onto it`)
+      }
+    }
+  }
+
+  /**
    * The window: rebase, review, (check), push, CI, guard, merge, report. A head read green before the window and unchanged by
    * the rebase needs one confirming read; a default branch that moved during the wait is a new head and a full CI wait, unless
    * its tree was proven on top of the land ahead (NL83) or the repo's `make merge-disjoint` clears it.
    */
-  async land(pr: PullRequest | null, line?: Line): Promise<number> {
+  private async landOnce(pr: PullRequest | null, line?: Line): Promise<number> {
     this.out(`lock: holding the merge window of ${this.repo.project}`)
     this.entered = true
     this.line = line
