@@ -5,6 +5,8 @@ needs:
   - ov-next-place
   - sg-reasons
   - ov-page-top
+issue: 11970
+outcome: done
 facts:
   why: |-
     "how much queued" opens nothing today. 279 mixes what only waits for the machine with what waits for a date, a place or another change, and the order is on a route the Console cannot reach.
