@@ -124,7 +124,7 @@ function Side({ title, note, quiet, rows }: { title: string; note?: string; quie
 function SideRow({ id, title, words }: { id: string; title: string; words: string }) {
   return (
     <li className="relative min-h-11 rounded-md border-t py-2 hover:bg-accent">
-      <p className="text-sm font-medium wrap-anywhere">
+      <p className="line-clamp-1 text-sm font-medium wrap-anywhere @regular:line-clamp-none">
         <DocumentLink id={id}>{title}</DocumentLink>
       </p>
       <p className="text-sm text-muted-foreground wrap-anywhere">{words}</p>
