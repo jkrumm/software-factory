@@ -1,5 +1,13 @@
 import type { Page } from '@playwright/test'
-import type { HostHistoryModel, NowHead, NowLimit, NowModel, NowWindow } from '@software-factory/contract'
+import type {
+  AtWork,
+  AtWorkStation,
+  HostHistoryModel,
+  NowHead,
+  NowLimit,
+  NowModel,
+  NowWindow,
+} from '@software-factory/contract'
 
 // The factory now as `GET /v1/now` answers it on a day with work, on a quiet one and with a limit. The seeded world ships a
 // handful of Issues and has no stored look at the limit, so the shots and the states the seed cannot make read this.
@@ -260,8 +268,90 @@ export const githubFixture = (now = Date.now()): HostHistoryModel['github'] => [
   { resetAt: iso(now + 22 * 60_000), used: 1840, limit: 5000, calls: [] },
 ]
 
-/** Answers the Overview's read with the fixture; every call gets one of its own time. */
-export async function serveNow(page: Page, fixture: NowFixture | (() => NowModel) = {}): Promise<void> {
+/** How many agents stand at each station; the default 32 add up to the now fixture's at work. */
+export type Stations = Partial<Record<AtWorkStation, number>>
+
+const DAY_STATIONS: Stations = { building: 14, checking: 6, reviewing: 3, landing: 7, going_live: 2 }
+const PRODUCTS = ['argo', 'basalt-ui', 'software-factory']
+
+export interface AtWorkFixture {
+  stations?: Stations
+  proving?: number
+  aside?: number
+  ageMs?: number
+  now?: number
+}
+
+/** `GET /v1/at-work`: per station the agents, the first the longest there; every third of them stuck. */
+export function atWorkFixture({
+  stations = DAY_STATIONS,
+  proving = 11,
+  aside = 2,
+  ageMs = 0,
+  now,
+}: AtWorkFixture = {}): AtWork {
+  const at = (now ?? Date.now()) - ageMs
+  let n = 100
+  const change = (title: string) => {
+    n += 1
+    return {
+      issue: `issue_${n}`,
+      title: `${title} ${n}`,
+      product: PRODUCTS[n % PRODUCTS.length] ?? null,
+      plan: null,
+      startedAt: iso(at - 90 * 60_000),
+    }
+  }
+  const agents = Object.entries(stations).flatMap(([station, count]) =>
+    Array.from({ length: count }, (_, i) => {
+      const unknown = station === 'unknown'
+      const stuck = !unknown && i === 0
+      const since = at - (count - i) * 7 * 60_000
+      return {
+        ...change(`A change at ${station}`),
+        startedAt: iso(since - 30 * 60_000),
+        station: station as AtWorkStation,
+        since: unknown ? null : iso(since),
+        usualMinutes: unknown ? null : 6,
+        stuck,
+        on: 'a fixture',
+        seat: null,
+        agent: `lead-${n}-1`,
+      }
+    }),
+  )
+  return {
+    at: iso(at),
+    agents,
+    proving: Array.from({ length: proving }, () => ({
+      ...change('A proving change'),
+      since: iso(at - 3600_000),
+      until: iso(at + 20 * 3600_000),
+    })),
+    aside: Array.from({ length: aside }, () => ({
+      ...change('A waiting change'),
+      since: iso(at - 3600_000),
+      reason: 'timer',
+    })),
+  }
+}
+
+/** Answers the reads of the agents at work. */
+export async function serveAtWork(page: Page, fixture: AtWorkFixture | (() => AtWork) = {}): Promise<void> {
+  await page.route('**/v1/at-work', (route) =>
+    route.fulfill({ json: typeof fixture === 'function' ? fixture() : atWorkFixture(fixture) }),
+  )
+}
+
+/** Answers the Overview's reads with the fixtures; every call gets one of its own time. */
+export async function serveNow(
+  page: Page,
+  fixture: NowFixture | (() => NowModel) = {},
+  work: AtWorkFixture | (() => AtWork) = typeof fixture !== 'function' && fixture.quiet
+    ? { stations: {}, proving: 0, aside: 0 }
+    : {},
+): Promise<void> {
+  await serveAtWork(page, work)
   await page.route('**/v1/now*', (route) => {
     if (typeof fixture === 'function') return route.fulfill({ json: fixture() })
     const window = (new URL(route.request().url()).searchParams.get('window') ?? '24h') as NowWindow

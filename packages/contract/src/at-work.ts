@@ -27,6 +27,8 @@ const AtWorkAgent = z.object({
   stuck: z.boolean(),
   /** what the station rests on */
   on: z.string(),
+  /** the agent's own page (`/agents/<id>`), the lead of the last attempt; null where no lead has started */
+  agent: z.string().nullable(),
   seat: LeadSeat.nullable(),
 })
 export type AtWorkAgent = z.infer<typeof AtWorkAgent>

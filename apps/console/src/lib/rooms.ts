@@ -1,3 +1,5 @@
+import { linkOptions } from '@tanstack/react-router'
+
 /**
  * The rooms of the factory, in the order of the top edge (`DESIGN.md` "The Overview and its rooms"): the one place of their
  * names. `sentence` stands under the room's title and is its tooltip. A room joins with the row that builds it, and
@@ -14,3 +16,12 @@ export const ROOMS = [
 ] as const satisfies ReadonlyArray<{ id: string; name: string; sentence: string; to: string }>
 
 export type Room = (typeof ROOMS)[number]
+
+/**
+ * Where a square of the belt and a row of the list lead: the agent's own page, and for a change no lead has started the
+ * panel of its Issue (a plain click on an Issue link opens the peek, `components/peek/host.tsx`).
+ */
+export const agentHref = ({ agent, number }: { agent: string | null; number: number }) =>
+  agent
+    ? linkOptions({ to: '/agents/$id', params: { id: agent } })
+    : linkOptions({ to: '/issues/$id', params: { id: String(number) } })

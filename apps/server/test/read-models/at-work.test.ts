@@ -141,6 +141,7 @@ describe('at work', () => {
 
   test('gives a work repo no words', async () => {
     const work = (await read(jam)).agents.find((a) => a.issue === 'issue_11')
+    expect(work?.agent).toBe('lead-11-1')
     expect(work).toMatchObject({ product: null, plan: null })
     expect(work?.title).not.toContain('11')
     expect((await read(jam)).agents.find((a) => a.issue === 'issue_1')).toMatchObject({

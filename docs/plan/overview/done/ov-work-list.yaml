@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - ov-work-read
   - ov-page-top
+issue: 11978
+outcome: done
 facts:
   why: |-
     "how much working" and "the current console lacks in all of those regards". Today 39 changes are a number, and that nine of them stand in the same line is nowhere to be seen; on the page Work a watch of 893 hours stands beside a change of 3 minutes.

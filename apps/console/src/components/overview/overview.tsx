@@ -2,6 +2,7 @@ import { useIsRestoring } from '@tanstack/react-query'
 import { useControl } from 'basalt-ui'
 import { filterSlot, spec } from 'basalt-ui/controls'
 import { usePhone, useSizeClass } from 'basalt-ui/page'
+import { Belt } from '@/components/overview/belt'
 import { Clock } from '@/components/overview/clock'
 import { Counts } from '@/components/overview/counts'
 import { Loads } from '@/components/overview/loads'
@@ -25,7 +26,7 @@ const [ROOM] = ROOMS
  */
 export function Overview() {
   const [window] = useControl(overviewFilters.field.window)
-  const { now, note } = useNowReadings(window)
+  const { now, belt, note } = useNowReadings(window)
   const loads = useLoadReadings()
   const yours = useYoursReading()
   const plans = usePlansReading()
@@ -52,6 +53,7 @@ export function Overview() {
   )
   const sentence = <Sentence reading={now.headline} />
   const counts = <Counts now={now} window={window} />
+  const stations = <Belt reading={belt} />
   const meters = <Loads machines={loads.machines} github={loads.github} />
   const chart = <Clock reading={now.clock} products={now.products} plans={plans} />
   const slots: SlotNodes = { yours: <Yours reading={yours} /> }
@@ -60,11 +62,12 @@ export function Overview() {
     return (
       <Page fluid>
         {header}
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-4">
           {top}
           <div className="grid grid-cols-12 items-start gap-8">
-            <div data-testid="overview-main" className="col-span-8 flex min-w-0 flex-col gap-6">
+            <div data-testid="overview-main" className="col-span-8 flex min-w-0 flex-col gap-4">
               {sentence}
+              {stations}
               {meters}
               {chart}
             </div>
@@ -87,6 +90,7 @@ export function Overview() {
           <>
             <Slots nodes={slots} only={['yours', 'look']} />
             {counts}
+            {stations}
             {meters}
             {chart}
             <Slots nodes={slots} only={['settled', 'broken', 'ask']} />
@@ -95,6 +99,7 @@ export function Overview() {
           <>
             {counts}
             <Slots nodes={slots} only={['yours', 'look']} />
+            {stations}
             {meters}
             {chart}
             <Slots nodes={slots} only={['settled', 'broken', 'ask']} />

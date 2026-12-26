@@ -133,6 +133,7 @@ const PATHS = [
   '/',
   '/pulse',
   '/work',
+  '/at-work',
   '/work?as=held',
   '/work?as=done',
   '/work?as=chain',

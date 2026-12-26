@@ -262,6 +262,8 @@ export const Matter = z
     endsAt: at.nullable(),
     atEnd: z.string().nullable(),
     holds: z.strictObject({ issues: z.array(IssueRef), rows: z.number().int().min(0) }),
+    /** the Issues this matter is about (its items' own and those joined to them); `holds.issues` waits behind these */
+    about: z.array(IssueRef),
   })
   .meta({ id: 'Matter' })
 export type Matter = z.infer<typeof Matter>

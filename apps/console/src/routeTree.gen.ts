@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ReadingRouteImport } from './routes/_reading'
 import { Route as AccountsRouteImport } from './routes/accounts'
+import { Route as AtWorkRouteImport } from './routes/at-work'
 import { Route as CapacityRouteImport } from './routes/capacity'
 import { Route as ChainRouteImport } from './routes/chain'
 import { Route as FactoryRouteImport } from './routes/factory'
@@ -59,6 +60,11 @@ const ReadingRoute = ReadingRouteImport.update({
 const AccountsRoute = AccountsRouteImport.update({
   id: '/accounts',
   path: '/accounts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtWorkRoute = AtWorkRouteImport.update({
+  id: '/at-work',
+  path: '/at-work',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CapacityRoute = CapacityRouteImport.update({
@@ -236,6 +242,7 @@ const ReadingArtifactsCollectionsIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
+  '/at-work': typeof AtWorkRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
   '/factory': typeof FactoryRoute
@@ -274,6 +281,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
+  '/at-work': typeof AtWorkRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
   '/factory': typeof FactoryRoute
@@ -313,6 +321,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_reading': typeof ReadingRouteWithChildren
   '/accounts': typeof AccountsRoute
+  '/at-work': typeof AtWorkRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
   '/factory': typeof FactoryRoute
@@ -353,6 +362,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/accounts'
+    | '/at-work'
     | '/capacity'
     | '/chain'
     | '/factory'
@@ -391,6 +401,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/accounts'
+    | '/at-work'
     | '/capacity'
     | '/chain'
     | '/factory'
@@ -429,6 +440,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_reading'
     | '/accounts'
+    | '/at-work'
     | '/capacity'
     | '/chain'
     | '/factory'
@@ -469,6 +481,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ReadingRoute: typeof ReadingRouteWithChildren
   AccountsRoute: typeof AccountsRoute
+  AtWorkRoute: typeof AtWorkRoute
   CapacityRoute: typeof CapacityRoute
   ChainRoute: typeof ChainRoute
   FactoryRoute: typeof FactoryRoute
@@ -515,6 +528,13 @@ declare module '@tanstack/react-router' {
       path: '/accounts'
       fullPath: '/accounts'
       preLoaderRoute: typeof AccountsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/at-work': {
+      id: '/at-work'
+      path: '/at-work'
+      fullPath: '/at-work'
+      preLoaderRoute: typeof AtWorkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/capacity': {
@@ -803,6 +823,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ReadingRoute: ReadingRouteWithChildren,
   AccountsRoute: AccountsRoute,
+  AtWorkRoute: AtWorkRoute,
   CapacityRoute: CapacityRoute,
   ChainRoute: ChainRoute,
   FactoryRoute: FactoryRoute,
