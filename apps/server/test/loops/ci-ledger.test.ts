@@ -376,6 +376,14 @@ describe('githubCiJobs', () => {
     expect(own.ok && own.value).toMatchObject({ jobs: 1, stoodIn: false, selfHosted: true })
   })
 
+  test('a job on a hosted macOS runner is marked on its span', async () => {
+    const read = await githubJobs(() =>
+      Response.json({ jobs: [job('linux'), job('mac', { labels: ['macos-latest-large'] })] }),
+    )('app', 5)
+    const ran = [new Date('2026-11-07T10:03:00Z'), new Date('2026-11-07T10:08:00Z')] as const
+    expect(read.ok && read.value?.spans).toEqual([[...ran], [...ran, 'macos']])
+  })
+
   test('a run with no job that ran has no wait; a 404 is refused', async () => {
     const empty = await githubJobs(() => Response.json({ jobs: [job('s', { conclusion: 'skipped' })] }))('app', 3)
     expect(empty).toEqual(

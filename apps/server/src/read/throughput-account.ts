@@ -4,6 +4,7 @@ import type { LeadSplit, ThroughputModel } from '@software-factory/contract'
 import { COUNTED_RUN, newestAttempt } from './ci-attempts.ts'
 import { ciRunsByRepo, closedIssuesByRepo } from './ci-scorecard.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
+import { MACOS_CAP_JOBS } from '../kernel/hosted-ci.ts'
 import { NO_MERGE_LOCK, readMergeLock } from './throughput-merge-lock.ts'
 import { NO_HEADS_OR_CHECKS, readHeadsAndChecks, type Window, windowsOf } from './throughput-heads.ts'
 
@@ -57,7 +58,7 @@ const PeakRow = z.object({
 const TierRow = z.object({ repo: z.string(), tier: z.string(), runs: num, p50: num, p90: num, total: num })
 const WaitRow = z.object({ wait_p50: nullNum, wait_p90: nullNum })
 const RunnerRow = WaitRow.extend({ repo: z.string(), stood_in: num, read: num, job_minutes: num })
-const SpanRow = z.object({ run: z.string(), s: z.coerce.date(), e: z.coerce.date() })
+const SpanRow = z.object({ run: z.string(), s: z.coerce.date(), e: z.coerce.date(), macos: z.boolean() })
 const zeroSplit = (): LeadSplit => ({
   ownerSeconds: 0,
   stepSeconds: 0,
@@ -210,8 +211,6 @@ type Lead = ThroughputModel['lead']
 type Project = ThroughputModel['project']
 type Runners = ThroughputModel['runners']
 
-/** GitHub's documented limit of jobs at once on hosted runners, Free plan: the line `runners.minutesAtCap` counts against. */
-const FREE_CAP_JOBS = 20
 const MINUTE_MS = 60_000
 
 /**
@@ -221,7 +220,7 @@ const MINUTE_MS = 60_000
 export function overlapOf(
   jobs: readonly { s: Date; e: Date }[],
   window: { from: Date; to: Date },
-  cap: number = FREE_CAP_JOBS,
+  cap: number,
 ): Pick<Runners, 'peak' | 'p90' | 'minutesAtCap'> {
   const edges: [number, number][] = []
   for (const job of jobs) {
@@ -266,7 +265,7 @@ export async function readAccount(
   tx: SQL,
   from: Date,
   to: Date,
-  options: { hours: number; epoch: Date | null },
+  options: { hours: number; epoch: Date | null; ciCapJobs: number },
 ): Promise<{ lead: Lead; project: Project; runners: Runners }> {
   const issues = await readLeadSplits(tx, from, to)
   const perIssue = issues.map((row) => ({
@@ -360,7 +359,8 @@ export async function readAccount(
       AND NOT coalesce(stood_in, false) AND NOT coalesce(self_hosted, false) AND runner_wait_seconds IS NOT NULL`
   // every run that held hosted runners in the window, whatever its conclusion (a cancelled run held them too)
   const spanRows: unknown[] = await tx`
-    SELECT r.repo || ' ' || r.run_id AS run, (span ->> 0)::timestamptz AS s, (span ->> 1)::timestamptz AS e
+    SELECT r.repo || ' ' || r.run_id AS run, (span ->> 0)::timestamptz AS s, (span ->> 1)::timestamptz AS e,
+      coalesce(span ->> 2 = 'macos', false) AS macos
     FROM factory.ci_runs r, jsonb_array_elements(r.job_spans) AS span
     WHERE r.finished_at > ${from} AND NOT coalesce(r.self_hosted, false)
       AND (span ->> 0)::timestamptz < ${to} AND (span ->> 1)::timestamptz > ${from}`
@@ -469,10 +469,17 @@ export async function readAccount(
 
   const hosted = spanRows.map((raw) => SpanRow.parse(raw))
   const account = WaitRow.parse(accountWait[0])
+  // a macOS job holds a place of both limits
+  const { p90: _p90, ...macos } = overlapOf(
+    hosted.filter((job) => job.macos),
+    { from, to },
+    MACOS_CAP_JOBS,
+  )
   const runners: Runners = {
     runs: new Set(hosted.map((job) => job.run)).size,
-    ...overlapOf(hosted, { from, to }),
-    capJobs: FREE_CAP_JOBS,
+    ...overlapOf(hosted, { from, to }, options.ciCapJobs),
+    capJobs: options.ciCapJobs,
+    macos: { ...macos, capJobs: MACOS_CAP_JOBS },
     waitP50Minutes: account.wait_p50 === null ? null : round(account.wait_p50, 2),
     waitP90Minutes: account.wait_p90 === null ? null : round(account.wait_p90, 2),
   }

@@ -15,8 +15,6 @@ const MIN_SETS = 6
 const MEMORY_SETS = 3
 const MERGE_HELD_SHARE = 0.9
 const CI_MINUTES = 10
-/** The hosted jobs at once the account allows (Issue 11422 makes it a setting). */
-export const CI_CAP_JOBS = 40
 
 const HOST_KINDS = ['boot', 'load', 'memory', 'disk', 'tests', 'aim'] as const
 
@@ -41,7 +39,7 @@ export interface HourInput {
   hour: Date
   sets: readonly SampleSet[]
   windows: readonly MergeSpan[]
-  ci: { minutesAtCap: number; unreadRuns: number }
+  ci: { minutesAtCap: number; capJobs: number; unreadRuns: number }
   lanes: readonly string[]
   /** the verdict of the hour before, whose `since` an unchanged kind keeps */
   before: { kind: LimitKind; since: Date | null } | null
@@ -154,7 +152,7 @@ function partsOf(input: HourInput, merge: ReturnType<typeof mergeHeld>): LimitPa
     lanes: [...new Set(input.lanes)].toSorted(),
     leading: leading && leading[1].first > 0 ? leading[0] : null,
     merge: merge && { project: merge.project, minutes: Math.round(merge.ms / 600) / 100 },
-    ci: { minutesAtCap: input.ci.minutesAtCap, cap: CI_CAP_JOBS, unreadRuns: input.ci.unreadRuns },
+    ci: { minutesAtCap: input.ci.minutesAtCap, cap: input.ci.capJobs, unreadRuns: input.ci.unreadRuns },
   }
 }
 

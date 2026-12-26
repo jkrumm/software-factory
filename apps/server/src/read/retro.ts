@@ -281,12 +281,19 @@ async function throughputOf(
     days: number
     epoch: Date | null
     queue: QueueReasons | null
+    ciCapJobs: number | undefined
     /** the open projects when the read is redacted: the names of work repos and tenants go */
     open: readonly OpenProject[] | null
   },
 ): Promise<RetroThroughput> {
   const hours = Math.min(THROUGHPUT_MAX_HOURS, options.days * 24)
-  const read = await readThroughput(sql, { now: options.now, hours, epoch: options.epoch, queue: options.queue })
+  const read = await readThroughput(sql, {
+    now: options.now,
+    hours,
+    epoch: options.epoch,
+    queue: options.queue,
+    ...(options.ciCapJobs === undefined ? {} : { ciCapJobs: options.ciCapJobs }),
+  })
   const model = options.open ? redactThroughput(read, options.open) : read
   const { minutes, signals, byCause } = model.host
   const { issues: _issues, ...lead } = model.lead
@@ -409,6 +416,8 @@ export async function readRetro(
     epoch?: Date | null
     /** why each queued Issue stays queued now */
     queue?: QueueReasons | null
+    /** the hosted CI jobs at once the account allows; absent, the default */
+    ciCapJobs?: number
     /** the transcript archive: a session whose own transcript is gone reads from it */
     archiveDir?: string
   },
@@ -459,6 +468,7 @@ export async function readRetro(
       days,
       epoch: options.epoch ?? null,
       queue: options.queue ?? null,
+      ciCapJobs: options.ciCapJobs,
       open,
     }),
     settings: await readRetroSettings(sql, w, options.epoch ?? null),

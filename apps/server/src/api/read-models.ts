@@ -230,6 +230,8 @@ export interface ReadModelDeps {
   cores?: number
   /** the step hosts with the projects the owner admitted to each, for the Throughput and capacity-loop reads; absent, none */
   stepHosts?: readonly { name: string; projects: readonly string[] }[]
+  /** the hosted CI jobs at once the account allows (`FACTORY_CI_CAP_JOBS`) */
+  ciCapJobs?: number
   /** what the step hosts that say so offer now, by name (the MacBook's runner mode); absent, none does */
   stepHostOffers?: () => ReadonlyMap<string, RemoteOffer>
   now?: () => Date
@@ -463,6 +465,7 @@ export const readModelRoutes = (
           ...(deps.cores === undefined ? {} : { cores: deps.cores }),
           epoch: deps.epoch ?? null,
           queue: await deps.queueReasons?.().catch(() => null),
+          ...(deps.ciCapJobs === undefined ? {} : { ciCapJobs: deps.ciCapJobs }),
           ...(deps.stepHosts === undefined
             ? {}
             : {
@@ -1226,6 +1229,7 @@ export const readModelRoutes = (
               epoch: deps.epoch ?? null,
               queue: await deps.queueReasons?.().catch(() => null),
               ...(deps.archiveDir ? { archiveDir: deps.archiveDir } : {}),
+              ...(deps.ciCapJobs === undefined ? {} : { ciCapJobs: deps.ciCapJobs }),
               ...(deps.ciTimes ? { ciTimes: deps.ciTimes } : {}),
             }),
           ),

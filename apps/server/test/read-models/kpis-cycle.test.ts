@@ -84,7 +84,7 @@ describe('the cycle counts shipped Issues only', () => {
     expect(failed).toMatchObject({ count: 1, n: 5 })
     const window = { from: ago(7 * 24), to: NOW }
     const { project } = await boundedRead(sql, 5_000, (tx) =>
-      readAccount(tx, window.from, window.to, { hours: 7 * 24, epoch: window.from }),
+      readAccount(tx, window.from, window.to, { hours: 7 * 24, epoch: window.from, ciCapJobs: 40 }),
     )
     const card = project.find((p) => p.repo === 'app')
     expect([runs?.count, failed?.count, runs?.n]).toEqual([card?.ci.runs, card?.ci.failedRuns, card?.closedIssues])

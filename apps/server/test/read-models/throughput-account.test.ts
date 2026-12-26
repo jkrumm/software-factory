@@ -524,11 +524,27 @@ describe('the runner wait', () => {
       runs: 4, // 301 to 304: the self-hosted run and the one with unread jobs are not hosted jobs
       peak: 28, // 09:05 to 09:15: nine and nineteen jobs
       p90: 28, // 31 minutes with a job running: 1 at one, 10 at three, 10 at nine, 10 at 28
-      capJobs: 20,
-      minutesAtCap: 10,
+      capJobs: 40,
+      minutesAtCap: 0,
+      macos: { peak: 0, capJobs: 5, minutesAtCap: 0 },
       waitP50Minutes: 9,
       waitP90Minutes: 9.8,
     })
+  })
+
+  test('macOS jobs count against their own limit and against the shared one', async () => {
+    const marked = (on: boolean) => sql`
+      UPDATE factory.ci_runs SET job_spans = (SELECT jsonb_agg(
+        CASE WHEN ${on}::boolean THEN jsonb_build_array(s ->> 0, s ->> 1, 'macos') ELSE jsonb_build_array(s ->> 0, s ->> 1) END)
+        FROM jsonb_array_elements(job_spans) AS s)
+      WHERE run_id = 302`
+    await marked(true)
+    try {
+      // 302 is nine jobs from 09:00 to 09:20
+      expect((await read()).runners).toMatchObject({ peak: 28, macos: { peak: 9, capJobs: 5, minutesAtCap: 20 } })
+    } finally {
+      await marked(false)
+    }
   })
 })
 
@@ -537,22 +553,28 @@ describe('overlapOf', () => {
   const jobs = (from: string, to: string, n: number) => Array.from({ length: n }, () => ({ s: t(from), e: t(to) }))
 
   test('jobs that end where others start do not add up, and one that starts first is clipped to the window', () => {
-    expect(overlapOf([...jobs('09:00', '09:10', 20), ...jobs('09:10', '09:20', 20)], window)).toEqual({
-      peak: 20,
-      p90: 20,
+    expect(overlapOf([...jobs('09:00', '09:10', 40), ...jobs('09:10', '09:20', 40)], window, 40)).toEqual({
+      peak: 40,
+      p90: 40,
       minutesAtCap: 20,
     })
     const early = Array.from({ length: 5 }, () => ({ s: t('23:00', '11-06'), e: t('00:30') }))
-    expect(overlapOf(early, window)).toEqual({ peak: 5, p90: 5, minutesAtCap: 0 })
+    expect(overlapOf(early, window, 40)).toEqual({ peak: 5, p90: 5, minutesAtCap: 0 })
   })
 
   test('jobs that waited for each other count one at a time, however long their run was open', () => {
     const queued = [...jobs('09:00', '09:05', 1), ...jobs('09:05', '09:10', 1), ...jobs('09:30', '09:35', 1)]
-    expect(overlapOf(queued, window)).toEqual({ peak: 1, p90: 1, minutesAtCap: 0 })
+    expect(overlapOf(queued, window, 40)).toEqual({ peak: 1, p90: 1, minutesAtCap: 0 })
+  })
+
+  test('the minutes at the cap count against the cap handed in', () => {
+    const run = jobs('09:00', '09:10', 39)
+    expect(overlapOf(run, window, 40).minutesAtCap).toBe(0)
+    expect(overlapOf(run, window, 39).minutesAtCap).toBe(10)
   })
 
   test('no job is no peak', () => {
-    expect(overlapOf([], window)).toEqual({ peak: 0, p90: null, minutesAtCap: 0 })
+    expect(overlapOf([], window, 40)).toEqual({ peak: 0, p90: null, minutesAtCap: 0 })
   })
 })
 
