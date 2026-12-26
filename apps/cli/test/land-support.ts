@@ -119,7 +119,7 @@ case "$1 $2" in
     esac
     [ -f "$S/rules-error" ] && { cat "$S/rules-error" >&2; exit 1; }; cat "$S/rules" ;;
   "run view") cat "$S/run-jobs" ;;
-  "repo view") [ -f "$S/repo-view-fails" ] && { cat "$S/repo-view-fails" >&2; exit 1; }; echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
+  "repo view") [ -f "$S/repo-view-fails" ] && { cat "$S/repo-view-fails" >&2; exit 1; }; [ -f "$S/repo-view" ] && { cat "$S/repo-view"; exit 0; }; echo '{"squashMergeAllowed":true,"rebaseMergeAllowed":false,"mergeCommitAllowed":false}' ;;
   "run cancel") [ -f "$S/cancel-fails" ] && { echo "HTTP 409: Cannot cancel a workflow run that is completed" >&2; exit 1; }; exit 0 ;;
   "run list") case "$*" in *"--event pull_request"*) if [ -f "$S/late-runs" ] && [ -f "$S/merged" ]; then n=$(cat "$S/late-reads" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$S/late-reads"; [ "$n" -eq 1 ] && [ -f "$S/late-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; if [ "$n" -ge "$(cat "$S/late-listed-on")" ]; then cat "$S/late-runs"; elif [ -f "$S/late-first" ]; then cat "$S/late-first"; else echo '[]'; fi; elif [ -f "$S/pushed-runs" ]; then cat "$S/pushed-runs"; else echo '[]'; fi ;; *--commit*) [ -f "$S/head-runs-blip" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; case "$*" in *"--workflow ci.yml"*) cat "$S/head-runs" ;; *) cat "$S/head-other-runs" ;; esac ;; *) cat "$S/master-runs" ;; esac ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;

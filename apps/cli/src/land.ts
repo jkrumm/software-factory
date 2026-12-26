@@ -37,11 +37,14 @@ import {
   GENERATED_DRIVER,
   LANDED_HEADS_DIR,
   MERGE_METHODS,
+  RELEASE_CONFIGS,
+  releaseSubject,
   REVIEWED_TIP_DIR,
   REGENERATE_SUBJECT,
   conflictOnly,
   differsByGeneratedOnly,
   METHOD_FIELDS,
+  methodField,
   SHOWN_READS,
   mergedAtHead,
   readsAfterFailedMerge,
@@ -3339,10 +3342,29 @@ class Lander {
     return false
   }
 
+  /** Whether semantic-release reads this repo's commit subjects: a root config file, or `release` in package.json. */
+  private releases(): boolean {
+    if (RELEASE_CONFIGS.some((name) => existsSync(join(this.repo.root, name)))) return true
+    const pkg = join(this.repo.root, 'package.json')
+    if (!existsSync(pkg)) return false
+    return json<{ release?: unknown }>(readFileSync(pkg, 'utf8'))?.release !== undefined
+  }
+
+  /**
+   * `--method`, else the first method the repo allows. A repo that releases from commit subjects rebases where it may, so every
+   * commit lands as written; a branch with merge commits cannot be rebased by GitHub.
+   */
   private async method(): Promise<Method> {
     if (this.options.method) return this.options.method
     const ran = await this.sh.gh(['gh', 'repo', 'view', '--json', METHOD_FIELDS])
-    const method = allowedMethod(ran.code === 0 ? json<Record<string, boolean>>(ran.out) : null)
+    const allowed = ran.code === 0 ? json<Record<string, boolean>>(ran.out) : null
+    if (
+      allowed?.[methodField('rebase')] === true &&
+      this.releases() &&
+      (await this.sh.read(['git', 'rev-list', '--merges', `${this.origin}..HEAD`])) === ''
+    )
+      return 'rebase'
+    const method = allowedMethod(allowed)
     if (!method) {
       const said = ran.code === 0 ? '' : `: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`
       throw await ghRefused(
@@ -3439,9 +3461,24 @@ class Lander {
     }
   }
 
+  /** GitHub would name the squash by the pull request's title, which may carry no type and then releases nothing. */
+  private async squashSubject(pr: PullRequest): Promise<string> {
+    const listed = (await this.sh.read(['git', 'log', '--reverse', '--format=%s', `${this.origin}..HEAD`])) ?? ''
+    const authored = listed.split('\n').filter((line) => line !== REGENERATE_SUBJECT && !isRowMove(line))
+    const subject = releaseSubject(authored)
+    if (!subject)
+      throw new Refused(
+        'merge',
+        'this repo releases from commit subjects and no commit of the branch is `type: subject`: a squash releases nothing',
+        'reword a commit to `type: subject`, /review the range, then factory land again',
+      )
+    return `${subject} (#${pr.number})`
+  }
+
   private async merge(pr: PullRequest, head: string): Promise<void> {
     const method = await this.method()
     const merge = ['gh', 'pr', 'merge', String(pr.number), `--${method}`, '--match-head-commit', head]
+    if (method === 'squash' && this.releases()) merge.push('--subject', await this.squashSubject(pr))
     let ran = await this.sh.run(merge)
     if (ran.code !== 0) {
       let text = lastLines(ran.err || ran.out)
@@ -3549,12 +3586,18 @@ class Lander {
   }
 
   /**
-   * Whether the base's first-parent line gained one commit, on the base the review check passed on and with the checked
-   * head's tree: the checked range as a squash or a merge commit. False when a read fails, so agw is asked.
+   * Whether the base gained the checked range and nothing else, with the checked head's tree: one commit on the base the
+   * review check passed on (a squash or a merge commit), or as many commits as the range holds (a rebase merge). False when
+   * a read fails, so agw is asked.
    */
   private async landedAsChecked(before: string, after: string, head: string): Promise<boolean> {
     const read = (rev: string) => this.sh.read(['git', 'rev-parse', '-q', '--verify', rev])
-    if ((await read(`${after}^`)) !== before) return false
+    if ((await read(`${after}^`)) !== before) {
+      const count = (to: string) => this.sh.read(['git', 'rev-list', '--count', `${before}..${to}`])
+      const gained = await count(after)
+      const ancestor = await this.sh.run(['git', 'merge-base', '--is-ancestor', before, after])
+      if (ancestor.code !== 0 || gained === null || gained !== (await count(head))) return false
+    }
     const landed = await read(`${after}^{tree}`)
     return landed !== null && landed === (await read(`${head}^{tree}`))
   }
@@ -3577,7 +3620,7 @@ class Lander {
       )
     if (this.repo.mode === 'push' || before === after) return
     if (await this.landedAsChecked(before, after, head)) {
-      // agw cannot always match a squash (a row move adds files no job read; a renamed head is not the reviewed one):
+      // agw cannot always match the landed commits (a row move adds files no job read; a renamed head is not the reviewed one):
       // the ship's review read takes the checked range instead (`AcceptedReview`)
       if (after !== head) this.accept({ from: before, tip: head, head: after, base: before, renames: [] })
       return

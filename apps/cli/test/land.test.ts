@@ -2,7 +2,20 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gone } from './gone.ts'
-import { BRANCH, calls, git, land, locks, masterOf, origin, state, useLandWorld, work } from './land-support.ts'
+import {
+  BRANCH,
+  calls,
+  commitFile,
+  git,
+  land,
+  lastAccepted,
+  locks,
+  masterOf,
+  origin,
+  state,
+  useLandWorld,
+  work,
+} from './land-support.ts'
 
 /** `factory land` against a scratch repo (land-support.ts). A land spawns bun, git and the fakes many times: seconds each on a loaded host. */
 setDefaultTimeout(60_000)
@@ -24,6 +37,44 @@ describe('factory land', () => {
     expect(result.out).toMatch(/^ {2}[0-9a-f]+ feat: the feature\n$/)
     expect(await calls()).toContain(`gh pr merge 7 --squash --match-head-commit ${head}`)
     expect(await gone(join(locks, 'app.merge.lock'))).toBe(true)
+  })
+
+  const releasing = async (rebaseAllowed: boolean) => {
+    await writeFile(
+      join(state, 'repo-view'),
+      JSON.stringify({ squashMergeAllowed: true, rebaseMergeAllowed: rebaseAllowed, mergeCommitAllowed: false }),
+    )
+    await commitFile('.releaserc.json', 'fix: the release config')
+  }
+
+  test('a repo that releases from commit subjects is rebased, each commit as written', async () => {
+    await releasing(true)
+    await writeFile(join(state, 'rebase-merge'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: merge: #7 by rebase')
+    expect(await git(origin, 'log', '-2', '--format=%s', 'master')).toBe('fix: the release config\nfeat: the feature')
+    expect(await calls()).not.toContain('--subject')
+    // the ship's review read proves the rebased commits from the checked range
+    expect(await lastAccepted()).toMatchObject({ head: await masterOf(), tip: await git(work, 'rev-parse', 'HEAD') })
+  })
+
+  test('where it cannot rebase, the squash takes a typed subject of the range', async () => {
+    await releasing(false)
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await calls()).toMatch(/gh pr merge 7 --squash --match-head-commit \S+ --subject feat: the feature \(#7\)/)
+  })
+
+  test('a squash there with no typed subject is refused', async () => {
+    await git(work, 'commit', '--quiet', '--amend', '-m', 'the feature')
+    await writeFile(join(work, '.releaserc'), '{}\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'the release config')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('a squash releases nothing')
+    expect(await calls()).not.toContain('gh pr merge')
   })
 
   test('a merge that answers 504 after it went through ends the first run rc=0', async () => {

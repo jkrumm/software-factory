@@ -106,6 +106,33 @@ export function allowedMethod(allowed: Record<string, unknown> | null | undefine
   return MERGE_METHODS.find((method) => allowed[methodField(method)] === true)
 }
 
+/** The root files that configure semantic-release, which reads a release out of the commit subjects on the default branch. */
+export const RELEASE_CONFIGS = [
+  '.releaserc',
+  '.releaserc.json',
+  '.releaserc.yaml',
+  '.releaserc.yml',
+  '.releaserc.js',
+  '.releaserc.cjs',
+  '.releaserc.mjs',
+  'release.config.js',
+  'release.config.cjs',
+  'release.config.mjs',
+  'release.config.ts',
+] as const
+
+const TYPED_SUBJECT = /^[a-z]+(\([^)]*\))?!?: \S/
+
+/**
+ * The subject a squash of these commits keeps so the release still reads it: the first breaking one, else the first feat,
+ * fix or perf, else the first typed one; undefined when no subject is `type: subject`.
+ */
+export function releaseSubject(subjects: readonly string[]): string | undefined {
+  const typed = subjects.filter((subject) => TYPED_SUBJECT.test(subject))
+  const of = (pattern: RegExp) => typed.find((subject) => pattern.test(subject))
+  return of(/^[^:]*!:/) ?? of(/^feat\b/) ?? of(/^(fix|perf)\b/) ?? typed[0]
+}
+
 /** A CI workflow file name in `.github/workflows` (`project.yaml` `ciWorkflow`, `MERGE_GUARD_WORKFLOW`), as land, the guard and the schema all read it. */
 export const CI_WORKFLOW = /^[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml$/
 
