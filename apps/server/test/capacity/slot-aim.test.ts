@@ -53,7 +53,13 @@ describe('the aim moves by AIMD on the host pressure', () => {
 
   test('a level 2 with swap flat and no swapouts takes one slot off (never below 1) and ends the quiet', () => {
     const step = aimStep(quiet(6), signals({ pressureLevel: 2, swapouts: false }))
-    expect(step.state).toEqual({ target: 5, quietSince: null, depressedFrom: 6, loweredAt: AT })
+    expect(step.state).toEqual({
+      target: 5,
+      quietSince: null,
+      depressedFrom: 6,
+      loweredAt: AT,
+      blip: { from: 6, back: false },
+    })
     expect(step.reason).toBe('pressure level 2 with swap steady: one slot fewer')
     expect(aimStep(quiet(1), signals({ pressureLevel: 2 })).state.target).toBe(1)
   })
@@ -158,6 +164,122 @@ describe('the count starts at the slots in use and comes back to them (NL97)', (
     expect(aimStep({ ...quiet, target: 79 }, signals({ holders: 2 })).state.target).toBe(79)
     const back = { target: 6, quietSince: at(-2), depressedFrom: 12, loweredAt: at(-9) }
     expect(aimStep(back, signals({ holders: 1, waiters: 0, leadsHeld: true })).state.target).toBe(7)
+  })
+})
+
+describe('the count comes back within minutes after a level 2 alone (NL98)', () => {
+  // factory.slot_shadow, 26 December 15:18 to 16:00Z: minute, pressure level, slots held, steps waiting
+  const READINGS: [number, number, number, number][] = [
+    [0, 1, 7, 6],
+    [1, 1, 6, 7],
+    [2, 2, 6, 7],
+    [3, 1, 4, 7],
+    [4, 1, 3, 6],
+    [5, 1, 3, 5],
+    [6, 1, 4, 5],
+    [7, 1, 4, 7],
+    [8, 1, 3, 8],
+    [9, 1, 3, 6],
+    [10, 1, 2, 7],
+    [11, 1, 1, 11],
+    [12, 1, 1, 12],
+    [13, 1, 1, 12],
+    [14, 1, 0, 11],
+    [15, 1, 3, 8],
+    [16, 1, 2, 8],
+    [17, 1, 2, 8],
+    [18, 1, 4, 4],
+    [19, 1, 3, 5],
+    [20, 1, 4, 6],
+    [21, 1, 5, 7],
+    [22, 1, 5, 7],
+    [23, 1, 5, 7],
+    [24, 2, 4, 6],
+    [25, 1, 4, 6],
+    [26, 2, 4, 7],
+    [27, 1, 3, 6],
+    [28, 1, 3, 6],
+    [29, 1, 3, 8],
+    [30, 1, 4, 8],
+    [31, 2, 4, 8],
+    [32, 1, 3, 9],
+    [33, 1, 3, 9],
+    [34, 1, 3, 10],
+    [35, 1, 4, 5],
+    [36, 1, 4, 3],
+    [37, 1, 4, 3],
+    [38, 2, 4, 4],
+    [39, 1, 3, 7],
+    [40, 1, 3, 7],
+    [41, 1, 3, 8],
+  ]
+  const run = (swapGrowsAt?: number) => {
+    let state: AimState = { target: 18, quietSince: at(-5) }
+    let pressuredAt = Number.NEGATIVE_INFINITY
+    return READINGS.map(([minute, pressureLevel, holders, waiters]) => {
+      const step = aimStep(
+        state,
+        signals({
+          at: at(minute),
+          pressureLevel,
+          holders,
+          waiters,
+          base: 3,
+          swapGrowing: minute === swapGrowsAt,
+          pressuredBefore: minute - pressuredAt <= 5,
+        }),
+      )
+      if (pressureLevel >= 2) pressuredAt = minute
+      state = step.state
+      return { minute, pressureLevel, holders, waiters, target: state.target, state }
+    })
+  }
+
+  test('each blip cuts from the slots in use, and the count is back at held plus waiting plus 4 within 3 minutes', () => {
+    const minutes = run()
+    const [cut] = minutes.filter((m) => m.pressureLevel === 2)
+    expect(cut).toMatchObject({ minute: 2, target: 5 })
+    const [back] = minutes.filter((m) => m.minute > 2 && m.target > 5)
+    expect(back?.minute).toBeLessThanOrEqual(5)
+    expect(back?.target).toBe(Math.min(18, (back?.holders ?? 0) + (back?.waiters ?? 0) + 4))
+    expect(back?.state.blip).toEqual({ from: 18, back: true })
+    // every later level 2 of the hour is answered as well, and given back
+    for (const m of minutes.filter((m) => m.pressureLevel === 2))
+      expect(m.target).toBeLessThanOrEqual(Math.max(3, m.holders))
+    expect(minutes.at(-1)?.target).toBeGreaterThan(5)
+  })
+
+  test('swap growing after a blip halves from the slots in use and climbs back one slot at a time', () => {
+    const minutes = run(8)
+    const swap = minutes[8]
+    expect(swap?.target).toBe(Math.floor(Math.max(3, swap?.holders ?? 0) / 2))
+    expect(swap?.state).not.toHaveProperty('blip')
+    let previous = swap?.target ?? 0
+    for (const m of minutes.filter((m) => m.minute > 8 && m.minute < 20)) {
+      expect(m.target - previous).toBeLessThanOrEqual(1)
+      previous = m.target
+    }
+  })
+
+  test('the return waits out two quiet minutes and the load tripwire, and needs no waiter', () => {
+    const cut: AimState = { target: 5, quietSince: at(-1), blip: { from: 18, back: false } }
+    expect(aimStep(cut, signals({ holders: 4, waiters: 0 })).state.target).toBe(5)
+    const due = { ...cut, quietSince: at(-2) }
+    expect(aimStep(due, signals({ holders: 4, waiters: 0 })).state.target).toBe(8)
+    expect(aimStep(due, signals({ holders: 4, waiters: 20 })).state.target).toBe(18)
+    const tripped = signals({ holders: 4, loadTrip: { tripped: true, loads: [50, 41, 40, 39, 38] } })
+    expect(aimStep(due, tripped).state).toMatchObject({ target: 5, blip: { back: false } })
+  })
+
+  test('level 4, growing swap and swapouts drop the count to go back to', () => {
+    const cut: AimState = { target: 5, quietSince: null, blip: { from: 18, back: false } }
+    for (const over of [
+      { pressureLevel: 4 },
+      { swapGrowing: true },
+      { swapouts: true },
+      { swapGrowing: true, sameEvent: true },
+    ])
+      expect(aimStep(cut, signals(over)).state).not.toHaveProperty('blip')
   })
 })
 
@@ -317,6 +439,21 @@ describe('the aim pass and the grant', () => {
     value(await slotAimPass(aimDeps()))
     const [row] = await world.db.sql`SELECT holders, aim_slots FROM factory.slot_shadow`
     expect(row).toMatchObject({ holders: 7, aim_slots: 6 })
+  })
+
+  test('the stored count before a level 2 alone brings the aim back two quiet minutes later', async () => {
+    await world.db.sql`
+      INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at) VALUES (1, 18, NULL, ${AT})`
+    const aims: number[] = []
+    for (const [minute, level] of [2, 1, 1, 1].entries()) {
+      await sample(minute, { level })
+      value(await slotAimPass(aimDeps()))
+      const [row] = await world.db.sql`SELECT target FROM factory.slot_aim WHERE id = 1`
+      aims.push(row?.target as number)
+    }
+    expect(aims).toEqual([1, 1, 1, 4])
+    const [stored] = await world.db.sql`SELECT blip_from, blip_back FROM factory.slot_aim WHERE id = 1`
+    expect(stored).toMatchObject({ blip_from: 18, blip_back: true })
   })
 
   test('one swap jump halves the stored aim once, and both marks are stored', async () => {

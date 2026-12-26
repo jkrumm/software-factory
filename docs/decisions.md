@@ -901,3 +901,14 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   with no step running does not leave one slot. Known cost: a lone level 2 now binds (the old count sat far above the slots held),
   and above the count the episode began at the climb stays slow. Revert: the one commit. Count after a day: mini step wait for
   slots and minutes at pressure, before and after.
+- **NL98 The slot aim comes back within minutes after a level 2 alone (Issue 11964, 2026-12-26).** It narrows NL97. Since NL97
+  one minute at pressure level 2 with swap steady cuts the aim to the slots in use less one, however high it stood, and above
+  that the climb is one slot per five quiet minutes. On 26 December the aim went from 18 to 5 at 16:20 local with 6 steps held
+  and 7 waiting, and four more such minutes held it at 3 to 5; steps waited 187 minutes for a slot in the hour (10 the hour
+  before) on a mini 30 to 52 % idle in several of them, with swap at 11 % throughout. Over seven days of
+  `factory.slot_shadow`, 28 of 164 such minutes (17 %) were followed by swap growth or level 4 within 30 minutes, 12 within 5.
+  The cut stays; after two quiet minutes the aim goes back in one step to the smaller of the count before it and the slots held
+  and waiting plus 4, waiter or not, with the load tripwire clear. Decided: a level 2 after the count came back takes a slot off
+  again even within five minutes, or the returned count would leave that minute unanswered. Growing swap, swapouts and level 4
+  drop the stored count, halve from the slots in use and climb as before. Revert: the one commit (the two columns of
+  `slot_aim` may stay). Count after a day: mini step wait for slots, and blips followed by swap growth within 5 minutes.
