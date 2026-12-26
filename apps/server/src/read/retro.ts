@@ -34,6 +34,7 @@ import { redactCapacityLoop, redactThroughput } from './throughput-redact.ts'
 import { REGRESSION_CAUSES, regressionCause } from './kpis-flow.ts'
 import { windowOf } from './stats.ts'
 import { boundedRead } from './bounded.ts'
+import { reportCauseOnce } from './report-cause.ts'
 import { USAGE_TIMEOUT_MS } from './usage.ts'
 import { plain } from './words.ts'
 
@@ -103,10 +104,12 @@ async function regressed(sql: SQL, w: Window): Promise<RetroSample[]> {
 const stalled = async (sql: SQL, w: Window) =>
   samples(
     await sql`
-      SELECT DISTINCT ON (issue_id) issue_id, wait->>'reason' AS why, NULL::float8 AS ms FROM factory.issue_events
-      WHERE result = 'applied' AND to_state = 'waiting' AND wait->>'reason' IN ('wall', 'unreported', 'blocked', 'lead_gone', 'regressed')
-        AND at >= ${w.from} AND at < ${w.to}
-      ORDER BY issue_id, at DESC LIMIT ${SAMPLE_SIZE}`,
+      SELECT issue_id, why, NULL::float8 AS ms FROM (
+        SELECT DISTINCT ON (issue_id) issue_id, wait->>'reason' AS why, at FROM factory.issue_events
+        WHERE result = 'applied' AND to_state = 'waiting' AND wait->>'reason' IN ('wall', 'unreported', 'blocked', 'lead_gone', 'regressed')
+          AND at >= ${w.from} AND at < ${w.to}
+        ORDER BY issue_id, at DESC) s
+      ORDER BY at DESC, issue_id LIMIT ${SAMPLE_SIZE}`,
   )
 
 const slowest = async (sql: SQL, w: Window) =>
@@ -380,7 +383,8 @@ export async function toolErrorsOf(sql: SQL, w: Window): Promise<RetroToolErrors
         GROUP BY 1, 2, 3`
       return summarizeToolErrors(z.array(ToolOutcomeRow).parse(rows))
     })
-  } catch {
+  } catch (error) {
+    reportCauseOnce('retro.tool_errors', error, { 'limit.ms': USAGE_TIMEOUT_MS })
     return null
   }
 }

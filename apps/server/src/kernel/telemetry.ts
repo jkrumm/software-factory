@@ -70,6 +70,7 @@ const ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
   'error.code',
   'exit.code',
   'duration.ms',
+  'limit.ms',
   'answers.open',
   'wait.ms',
   'count',

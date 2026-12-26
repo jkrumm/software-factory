@@ -327,7 +327,8 @@ describe('what the epoch leaves to the ledger and to a lead', () => {
       newest: { level: 1, swapUsedPct: 5, memoryUsedPct: 40 },
       tenant: { budgetMib: 6144, footprintMib: 100, over: false },
       tenantDays: [],
-      intervals: [],
+      queued: [],
+      queuedDays: [],
       findings: [
         {
           id: 'f',

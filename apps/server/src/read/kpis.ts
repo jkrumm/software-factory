@@ -10,6 +10,7 @@ import {
   THRESHOLDS,
 } from '@software-factory/contract'
 import { boundedRead } from './bounded.ts'
+import { reportCauseOnce } from './report-cause.ts'
 import { MIN_SAMPLES, percentile, per, shareOf, windowOf } from './stats.ts'
 import { catalogFields, type CatalogField } from './kpi-fields.ts'
 import { ERRAND_CLASSES, ERRAND_SOURCES, errandClass, errandSource } from './errand-class.ts'
@@ -424,7 +425,8 @@ async function usageOf(
     })
     if (!found) return { cost: null, points: null, reason: 'The usage schema is not in this database' }
     ;({ ids: sessions, cost, shares } = found)
-  } catch {
+  } catch (error) {
+    reportCauseOnce('kpis.usage_cost', error, { 'limit.ms': options.timeoutMs })
     return {
       cost: null,
       points: null,
@@ -450,7 +452,8 @@ async function usageOf(
     })
     options.cache.set(key, points, options.now)
     return { cost, points, reason: null }
-  } catch {
+  } catch (error) {
+    reportCauseOnce('kpis.usage_points', error, { 'limit.ms': options.timeoutMs })
     return { cost, points: null, reason: 'The window points read timed out' }
   }
 }

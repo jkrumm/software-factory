@@ -4,6 +4,8 @@ prio: 10
 after:
   - sw-10x-sf-team-budget
   - sw-sf-work-names
+issue: 11645
+outcome: done
 facts:
   why: |-
     - The throughput answers read the oldest 20,000 queue intervals of a window. The table grows by about 6,000 rows a day, so a week's answer rests on its first three or four days and nothing says it was cut.

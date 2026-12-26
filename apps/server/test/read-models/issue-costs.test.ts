@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
+import { installTelemetry, type LogRecord } from '../../src/kernel/telemetry.ts'
 import { issueCosts } from '../../src/read/issue-costs.ts'
+import { forgetCauses } from '../../src/read/report-cause.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 /** The dollars of groups of Issues over a real Postgres, where one Claude session belongs to two Issues. */
@@ -88,4 +90,27 @@ test('an attempt has the sessions its hooks reported and its spawn ids, not one 
     ['issue_4#1', 0],
   ])
   expect((await issueCosts(sql, 5_000).ofAttempts([{ issue_id: 'issue_2', attempt: 1 }]))?.get('issue_2#1')).toBe(24)
+})
+
+test('a broken usage query answers null and reports its cause in one line for two reads', async () => {
+  const lines: LogRecord[] = []
+  forgetCauses()
+  const restore = installTelemetry({
+    open: () => ({ end: () => {}, traceparent: () => '' }),
+    log: (line) => void lines.push(line),
+  })
+  await sql`ALTER TABLE usage.records_unique RENAME COLUMN cost_usd TO cost_gone`
+  try {
+    expect(await issueCosts(sql, 5_000).ofIssues(['issue_1'])).toBeNull()
+    expect(await issueCosts(sql, 5_000).ofIssues(['issue_1'])).toBeNull()
+  } finally {
+    restore()
+    await sql`ALTER TABLE usage.records_unique RENAME COLUMN cost_gone TO cost_usd`
+  }
+  expect(lines.map((line) => [line.event, line.attrs])).toEqual([
+    [
+      'read.not_measured',
+      { ref: 'issue.costs', 'error.type': 'PostgresError', 'error.code': '42703', 'limit.ms': 5000 },
+    ],
+  ])
 })
