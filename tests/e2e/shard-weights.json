@@ -34,5 +34,20 @@
   "speed.e2e.ts": 10,
   "capacity.e2e.ts": 20,
   "reading.e2e.ts": 10,
-  "page-marks.e2e.ts": 20
+  "page-marks.e2e.ts": 20,
+  "agent.e2e.ts": 16,
+  "artifact-details.e2e.ts": 16,
+  "artifact-images.e2e.ts": 16,
+  "artifact-line.e2e.ts": 16,
+  "artifact-marks.e2e.ts": 16,
+  "artifact-occurrence.e2e.ts": 16,
+  "library.e2e.ts": 16,
+  "marks-switch.e2e.ts": 16,
+  "marks.e2e.ts": 16,
+  "shell-scroll.e2e.ts": 16,
+  "subscriptions.e2e.ts": 16,
+  "update-scroll.e2e.ts": 16,
+  "update.e2e.ts": 16,
+  "yours.e2e.ts": 16,
+  "shipped.e2e.ts": 6
 }
