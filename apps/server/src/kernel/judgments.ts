@@ -76,3 +76,16 @@ export function foldAnswers(judge: LedgerJudge, rows: readonly JudgmentAnswer[],
 /** Whether a judge's ledger is a finding (`judgeOverTheLine`, the one rule the Improve screen shares). */
 export const isFinding = (ledger: Pick<JudgmentLedger, 'stood' | 'didNotStand' | 'share'>): boolean =>
   judgeOverTheLine(ledger)
+
+/**
+ * The line a request carries when triage took it for a closed Issue and it is filed all the same. It is appended to the
+ * signal's text (`app/intake-signals.ts`), and the judge ledger reads it back (`SETTLED_PATTERN`): change them together.
+ */
+export const settledLine = (closed: string, how: string, reason: string | undefined): string =>
+  `Triage took this for ${closed}, ${how}${reason ? `: ${reason}` : ''}. Look there first; if nothing is left to do, close this one dropped.`
+
+/**
+ * A Postgres regular expression for a text ending in `settledLine`, its capture the closed Issue. A reason may hold line
+ * breaks, and words quoted higher up are not the line: the leading greedy part takes the last one.
+ */
+export const SETTLED_PATTERN = String.raw`^(?:.*\n\n)?Triage took this for (issue_[0-9]+), closed.*Look there first; if nothing is left to do, close this one dropped\.$`

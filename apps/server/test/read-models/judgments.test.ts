@@ -6,7 +6,7 @@ import type { SQL } from 'bun'
 import { readCaseFile } from '../../src/read/case-file.ts'
 import { readFriction } from '../../src/read/friction.ts'
 import { readJudgments } from '../../src/read/judgments.ts'
-import { foldAnswers, isFinding } from '../../src/kernel/judgments.ts'
+import { foldAnswers, isFinding, settledLine } from '../../src/kernel/judgments.ts'
 
 /**
  * The judge ledger: each judge has two fixtures, one answer that stood and one that did not, and a third too young to say.
@@ -249,6 +249,37 @@ test('triage: an amend whose words came back as their own Issue, and an edge tou
   // plus two covered asks (five repeats of one are one answer): one stood, one came back as work
   expect(triage).toMatchObject({ answers: 6, decided: 6, stood: 3, didNotStand: 3, unknown: 0 })
   expect(triage.newest.map((a) => a.outcome).toSorted()).toEqual(['overruled', 'raised_again', 'raised_again'])
+})
+
+test('triage: a settled verdict, filed all the same, is listed with what became of it', async () => {
+  const before = await ledger('triage')
+  const settled = async (id: string, fingerprint: string, at: Date, reason: string) => {
+    await signal(id, fingerprint, at, 'filed', { issue: 'issue_35' })
+    const text = `The ask\n\n${settledLine('issue_11', 'closed done', reason)}`
+    await sql`UPDATE factory.intake_signals SET text = ${text} WHERE id = ${id}`
+  }
+  await settled('signal_v1', 'fp-v1', days(20), 'it shipped')
+  await settled('signal_v2', 'fp-v2', days(20), 'two\nlines')
+  await signal('signal_v2b', 'fp-v2', days(15), 'filed', { issue: 'issue_36' })
+  // a text that only quotes the line, and a plain filing, are no verdict
+  await signal('signal_v3', 'fp-v3', days(20), 'filed', { issue: 'issue_36' })
+  await sql`UPDATE factory.intake_signals SET text = ${`${settledLine('issue_11', 'closed done', undefined)}\n\nmore words`} WHERE id = 'signal_v3'`
+
+  const after = await ledger('triage')
+  expect(after).toMatchObject({
+    answers: before.answers + 2,
+    stood: before.stood + 1,
+    didNotStand: before.didNotStand + 1,
+  })
+  const newest = (await readJudgments(sql, { now: NOW, days: 30, newest: 20 })).judges.find((j) => j.judge === 'triage')
+  expect(newest?.newest).toContainEqual(
+    expect.objectContaining({
+      subject: 'Signal signal_v2',
+      answer: 'filed as issue_35, settled by issue_11',
+      outcome: 'raised_again',
+    }),
+  )
+  await sql`DELETE FROM factory.intake_signals WHERE id LIKE 'signal_v%'`
 })
 
 test('the screen: a dismissed signal that came back as work did not stand', async () => {

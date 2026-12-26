@@ -11,7 +11,7 @@ import {
   THRESHOLDS,
 } from '@software-factory/contract'
 import { isCut } from '../kernel/epoch.ts'
-import { foldAnswers, HORIZON_MS } from '../kernel/judgments.ts'
+import { foldAnswers, HORIZON_MS, SETTLED_PATTERN } from '../kernel/judgments.ts'
 import { callAnswer } from '../adapters/postgres/call-store.ts'
 import { scrub } from '../kernel/scrub.ts'
 import { boundedRead } from './bounded.ts'
@@ -64,8 +64,10 @@ export function outcomeOf(sql: SQL, judge: LedgerJudge, now: Date) {
         ELSE 'unknown' END`
     case 'triage':
       // an amend of a signal stood unless the same words came back as an Issue of their own; an ask it found covered stood unless
-      // the same alert came back as work (the dismissal rule of the screen)
+      // the same alert came back as work (the dismissal rule of the screen). A settled verdict is filed all the same
+      // (`SETTLED_PATTERN`): the same rule, counted from its filing
       return sql`CASE
+        WHEN s.state = 'filed' AND s.text ~ ${SETTLED_PATTERN} THEN ${raisedAsWork(sql, now, sql`s.received_at`)}
         WHEN s.state = 'amended' THEN CASE
           WHEN EXISTS (SELECT 1 FROM factory.intake_signals t
             WHERE t.source = s.source AND t.fingerprint = s.fingerprint AND t.state = 'filed'
@@ -98,10 +100,16 @@ function stallLine(sql: SQL, wait: unknown) {
 function dismissalOutcome(sql: SQL, now: Date, by: 'triage' | 'screen') {
   return sql`CASE
     WHEN s.state IS DISTINCT FROM 'dismissed' OR s.dismissed_by IS DISTINCT FROM ${by}::text THEN 'unknown'
+    ELSE ${raisedAsWork(sql, now, sql`s.dismissed_at`)} END`
+}
+
+/** Judged `at`: the same fingerprint coming back as work within the horizon is `raised_again`, else it stood once that passed. */
+function raisedAsWork(sql: SQL, now: Date, at: unknown) {
+  return sql`CASE
     WHEN EXISTS (SELECT 1 FROM factory.intake_signals t
       WHERE t.source = s.source AND t.fingerprint = s.fingerprint AND t.state IN ('filed', 'promoted')
-        AND t.received_at > s.dismissed_at AND t.received_at <= s.dismissed_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8)) THEN 'raised_again'
-    WHEN s.dismissed_at + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8) <= ${now} THEN 'stood'
+        AND t.received_at > ${at} AND t.received_at <= ${at} + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8)) THEN 'raised_again'
+    WHEN ${at} + make_interval(secs => ${secs(HORIZON_MS.raisedAgain)}::float8) <= ${now} THEN 'stood'
     ELSE 'unknown' END`
 }
 
@@ -182,17 +190,20 @@ async function answersOf(
         ORDER BY c.finished_at DESC LIMIT ${CAP}`
       break
     case 'triage': {
-      // an amend of a signal and an ask found covered: a subject (source and fingerprint) is one answer in the window, its first
+      // an amend of a signal, an ask filed as settled by a closed Issue and an ask found covered: a subject (source and fingerprint) is one answer in the window, its first
       const signals: unknown[] = await tx`
         SELECT * FROM (
           SELECT DISTINCT ON (s.source, COALESCE(s.fingerprint, s.id))
-            CASE WHEN s.state = 'amended' THEN s.received_at ELSE s.dismissed_at END AS at, s.issue_id AS issue, s.repo, s.title AS subject,
-            CASE WHEN s.state = 'amended' THEN 'amended into ' || s.issue_id ELSE 'dismissed: ' || COALESCE(s.dismissed_reason, '') END AS answer,
+            COALESCE(s.dismissed_at, s.received_at) AS at, s.issue_id AS issue, s.repo, s.title AS subject,
+            CASE s.state WHEN 'amended' THEN 'amended into ' || s.issue_id
+              WHEN 'filed' THEN 'filed as ' || s.issue_id || ', settled by ' || substring(s.text from ${SETTLED_PATTERN})
+              ELSE 'dismissed: ' || COALESCE(s.dismissed_reason, '') END AS answer,
             ${outcome} AS outcome
           FROM factory.intake_signals s
           WHERE (s.state = 'amended' AND s.key IS NULL AND s.issue_id IS NOT NULL AND s.received_at >= ${from} AND s.received_at < ${to})
+            OR (s.state = 'filed' AND s.text ~ ${SETTLED_PATTERN} AND s.received_at >= ${from} AND s.received_at < ${to})
             OR (s.state = 'dismissed' AND s.dismissed_by = 'triage' AND s.dismissed_at >= ${from} AND s.dismissed_at < ${to})
-          ORDER BY s.source, COALESCE(s.fingerprint, s.id), CASE WHEN s.state = 'amended' THEN s.received_at ELSE s.dismissed_at END) first
+          ORDER BY s.source, COALESCE(s.fingerprint, s.id), COALESCE(s.dismissed_at, s.received_at)) first
         ORDER BY first.at DESC LIMIT ${CAP}`
       rows = [...signals, ...(await edgeAnswers(tx, 'triage', span))]
       break
