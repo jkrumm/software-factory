@@ -13,7 +13,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
 On Yours a matter is answered where it stands: an Errand's done (with `look`, so the server runs its check first and a
 check that disagrees keeps it open), answer, turn back, approve, "not now" (`/v1/matters/:id/later`), a Decision's answer
 and an owner gate's (`/v1/gates/:id/answer`: his answer like a Decision's). Every word the page draws is one a person
-reads: `kernel/plain-words.ts` takes hashes, paths, flags, check output and the word Errand out of `/v1/yours`, the whole
+reads: `packages/contract/src/plain-words.ts` takes hashes, paths, flags, check output and the word Errand out of `/v1/yours`, the whole
 text stands closed below, and `errand raise|request` answer such an act or `--if-left` with a notice.
 
 - It answers 405 to anything but `GET` and `HEAD`, bar the thirty-six write verbs below and the toolbar's calls under `/marks`.

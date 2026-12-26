@@ -19,6 +19,8 @@ describe('machine words', () => {
   test('a slash command he types is no path, a folder is', () => {
     expect(machineWords('Type /login and pick the account.')).toEqual([])
     expect(machineWords('Look in /usr/local and ~/Applications.')).toEqual(['a path'])
+    expect(machineWords('Put the app in /Applications.')).toEqual(['a path'])
+    expect(machineWords('Type /usr/local/bin into the field.')).toEqual(['a path'])
   })
 
   test('a text keeps its plain sentences, and nothing where it has none', () => {

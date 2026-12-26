@@ -4,9 +4,8 @@
  */
 
 const HASH = /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/g
-// one word behind a slash (`/login`) is a command he types, not a path
 const PATH =
-  /(?<![\w/.])(?:(?:~|\.{1,2})\/[\w.@-]*(?:\/[\w.@-]*)*|\/[\w@][\w.@-]*\/[\w.@-]*(?:\/[\w.@-]*)*)|\b[\w-]+\.(?:ts|tsx|js|sh|json|ya?ml|md|plist|log|env|toml|sql)\b/g
+  /(?<![\w/.])(?:(?:~|\.{1,2})\/[\w.@-]*(?:\/[\w.@-]*)*|\/[\w@][\w.@-]*(?:\/[\w.@-]*)*)|\b[\w-]+\.(?:ts|tsx|js|sh|json|ya?ml|md|plist|log|env|toml|sql)\b/g
 const FLAG = /(?<![\w-])--[a-z][\w-]*/g
 const SETTING = /\b[A-Za-z_][\w.]*=[^\s,;)]+|\b[A-Z]{2,}(?:_[A-Z0-9]+)+\b/g
 const ID = /\b(?:errand|decision|artifact|issue|gate)_\w+/g
@@ -23,8 +22,15 @@ const KINDS = [
 
 const URL_PATTERN = /\bhttps?:\/\/[^\s)>"'`]+/g
 
-/** A web address is his to open, and a name in backticks is his to copy: neither counts. */
-const prose = (text: string): string => text.replace(URL_PATTERN, ' ').replace(/`[^`]*`/g, ' ')
+/** `/login` behind "type" is a command of his, not a path. */
+const TYPED = /(?<=\b[Tt]ype )\/[a-z][\w-]*(?![\w/-]|\.\w)/g
+
+/** A web address is his to open, a name in backticks his to copy and a typed command his to type: none counts. */
+const prose = (text: string): string =>
+  text
+    .replace(URL_PATTERN, ' ')
+    .replace(TYPED, ' ')
+    .replace(/`[^`]*`/g, ' ')
 
 /** What kinds of machine words the text holds, each once, in a fixed order. */
 export function machineWords(text: string): string[] {
@@ -47,10 +53,11 @@ export function plainText(text: string | null): string | null {
 export function plainAct(title: string, product: string | null): string {
   if (machineWords(title).length === 0) return title
   const urls: string[] = []
-  const held = title.replace(URL_PATTERN, (url) => {
-    urls.push(url)
+  const keep = (found: string) => {
+    urls.push(found)
     return `\uE000${urls.length - 1}\uE000`
-  })
+  }
+  const held = title.replace(URL_PATTERN, keep).replace(TYPED, keep)
   const cut = held
     .replace(PATH, (found) => found.split('/').findLast((part) => part !== '') ?? '')
     .replace(HASH, '')
