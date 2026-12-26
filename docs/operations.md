@@ -332,7 +332,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **This repo's suites** (`project.yaml` `steps.scenarios` and `steps.e2e`, Issue 9896): `factory slot run --name
   "software-factory scenarios" -- make test-scenarios SHARD=1/3` and `factory slot run --name "software-factory e2e" --
   make e2e E2E_SHARD=1/3` may run on a step host. `make test-scenarios` and `make e2e` called by themselves take the slot
-  `test` and stay on the mini. `e2e` has its own image (`tests/e2e/step.Dockerfile`: the pinned Playwright image, its tag
+  `test` and stay on the mini, except a lead's `make e2e E2E_FILES=…` (outside CI, a shard and a slot), which runs as the step
+  `e2e-files` (Issue 11952): a step host when placement finds one sooner, else the mini in its own slot. `e2e` has its own image (`tests/e2e/step.Dockerfile`: the pinned Playwright image, its tag
   held to `@playwright/test` by `scripts/e2e-image.test.ts`; two workers) and `needs: [network]`, since Chromium in a
   container with loopback alone reports offline and the Console says so on every page. Console and marks bar are built in
   the step.
