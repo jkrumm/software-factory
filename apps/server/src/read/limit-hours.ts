@@ -166,6 +166,7 @@ export async function readHourInput(sql: SQL, hour: Date, ciCap: number): Promis
         })),
       ci: {
         minutesAtCap: overlapOf(z.array(SpanRow).parse(spans), { from: hour, to }, ciCap).minutesAtCap,
+        capJobs: ciCap,
         unreadRuns: z.object({ runs: z.number().int() }).parse(unread).runs,
       },
       lanes: z

@@ -546,7 +546,7 @@ export function composeLoops(ctx: LoopContext) {
         // What each attempt's worktree takes on disk, measured by this loop; the times it was last measured live here between passes.
         sizer: { reader: duSizer(), measuredAt: new Map<string, number>() },
         self: { pid: process.pid, dirs: [process.cwd()] },
-        judgeHours: () => limitHours({ uow, sql, clock: ctx.clock }).judgeDue(),
+        judgeHours: () => limitHours({ uow, sql, clock: ctx.clock, ciCapJobs: planningEnv.ciCapJobs }).judgeDue(),
         limitNow: () => limitNowLook({ uow, sql, clock: ctx.clock, mergeLines: mergeLine }),
         nextCure: () => nextCure({ ...writes, sql, freeButForCapacity: planning.freeButForCapacity }),
         recordWayTimes: () => recordWayTimes({ uow, sql, clock: ctx.clock }),

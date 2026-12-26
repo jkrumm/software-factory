@@ -4,6 +4,7 @@ import type { ThroughputModel } from '@software-factory/contract'
 import { boundedRead } from './bounded.ts'
 import { readDeployDays } from './deploy-log.ts'
 import { countedFrom, epochNote } from '../kernel/epoch.ts'
+import { DEFAULT_CI_CAP_JOBS } from '../kernel/hosted-ci.ts'
 import { DEFAULT_TENANT_BUDGET_MIB, DEFAULT_TENANT_PROJECT } from '../kernel/throughput-limits.ts'
 import type { QueueReasons } from './flow.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
@@ -335,6 +336,8 @@ export async function readThroughput(
     stepRemoteProjects?: readonly string[]
     /** the step hosts by name, in list order: the pressure line shown is the first's; absent, `vps` */
     stepHosts?: readonly string[]
+    /** the hosted CI jobs at once the account allows; absent, the default */
+    ciCapJobs?: number
   },
 ): Promise<ThroughputModel> {
   const { now, hours } = options
@@ -620,7 +623,11 @@ export async function readThroughput(
         afterAt: r.after_at?.toISOString() ?? null,
       }
     })
-    const account = await readAccount(tx, from, to, { hours: options.hours, epoch })
+    const account = await readAccount(tx, from, to, {
+      hours: options.hours,
+      epoch,
+      ciCapJobs: options.ciCapJobs ?? DEFAULT_CI_CAP_JOBS,
+    })
     const series = await readSeries(tx, { from, to, bucketMinutes })
     const tenantBudget = { budgetMib, footprintMib: tenantMib, over: tenantMib > budgetMib }
     const answers = answersOf({

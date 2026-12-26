@@ -946,7 +946,7 @@ async function serve(booted: Booted): Promise<void> {
     changes: machineChanges({ uow: writes.uow, sql, clock: writes.clock }),
     queueNext: queueNext(writes),
     queuePlaces: planning.queuePlaces,
-    limits: limitHours({ uow: writes.uow, sql, clock: writes.clock }),
+    limits: limitHours({ uow: writes.uow, sql, clock: writes.clock, ciCapJobs: planningEnv.ciCapJobs }),
     insights: insightVerbs({ uow: writes.uow, clock: writes.clock }),
     team,
     issues: composeIssues({
@@ -997,6 +997,7 @@ async function serve(booted: Booted): Promise<void> {
       tenantBudget: { project: planningEnv.tenantProject, budgetMib: planningEnv.tenantBudgetMib },
       cores: planningEnv.cores,
       stepHosts: planningEnv.stepHosts,
+      ciCapJobs: planningEnv.ciCapJobs,
       boxProjects: planningEnv.stepBoxProjects,
       stepHostOffers: () => planning.stepHostOffers(),
       stepHostReadings: () => planning.stepHostReadings(),

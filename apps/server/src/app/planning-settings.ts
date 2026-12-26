@@ -4,6 +4,7 @@ import { DEPLOY_LOCK_HOME_DIR, STEP_PLATFORMS } from '@software-factory/contract
 import * as z from 'zod'
 import { LEAD_PACE_STARTS } from '../domains/capacity/admission.ts'
 import { parseEnv, type Environment } from '../kernel/env.ts'
+import { DEFAULT_CI_CAP_JOBS } from '../kernel/hosted-ci.ts'
 import { DEFAULT_SLOWDOWN, LEGACY_HOST, RESERVED_HOST_NAMES, type StepHostConfig } from '../kernel/step-hosts.ts'
 import {
   DEFAULT_LOAD_PER_CORE,
@@ -33,6 +34,8 @@ const Env = z.object({
     .optional(),
   /** the projects whose declared steps may run off the mini, space- or comma-separated (the owner's admission) */
   FACTORY_STEP_REMOTE_PROJECTS: z.string().optional(),
+  /** the hosted CI jobs at once the GitHub account's plan allows; GitHub's API does not say it */
+  FACTORY_CI_CAP_JOBS: whole(1, 1000).optional(),
   /** the step hosts as a one-line JSON list of {name, target, platform? (one or a list, preferred first), slowdown?, projects, docker?, kind?}; set, FACTORY_STEP_REMOTE_TARGET and FACTORY_STEP_REMOTE_PROJECTS are not read */
   FACTORY_STEP_HOSTS: z.string().optional(),
   /** the projects whose steps off the mini run in the worktree's warm box, space- or comma-separated; unset: none */
@@ -93,6 +96,8 @@ export interface PlanningSettings {
   slotPassMs: number
   /** the hosts that run steps off the mini, with the projects admitted to each; empty: every step runs on the mini */
   stepHosts: readonly StepHostConfig[]
+  /** the hosted CI jobs at once the account allows (`FACTORY_CI_CAP_JOBS`) */
+  ciCapJobs: number
   /** `FACTORY_STEP_BOX_PROJECTS`: their grants off the mini say `box` */
   stepBoxProjects: readonly string[]
   /** the tenant class's budget (launchd jobs and VMs), MiB; over it, the daily ranking files a finding */
@@ -217,6 +222,7 @@ export function planningSettings(
     slotExtraLoad: e.FACTORY_SLOT_EXTRA_LOAD ?? 12,
     slotPassMs: 10 * 60_000,
     stepHosts: stepHostsOf(e),
+    ciCapJobs: e.FACTORY_CI_CAP_JOBS ?? DEFAULT_CI_CAP_JOBS,
     stepBoxProjects: (e.FACTORY_STEP_BOX_PROJECTS ?? '').split(/[\s,]+/).filter((p) => p !== ''),
     tenantBudgetMib: DEFAULT_TENANT_BUDGET_MIB,
     tenantProject: DEFAULT_TENANT_PROJECT,

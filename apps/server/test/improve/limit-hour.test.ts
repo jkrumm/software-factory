@@ -31,7 +31,7 @@ const input = (over: Partial<HourInput> = {}): HourInput => ({
   hour: HOUR,
   sets: sets({ doctor: 10 }),
   windows: [],
-  ci: { minutesAtCap: 0, unreadRuns: 0 },
+  ci: { minutesAtCap: 0, capJobs: 40, unreadRuns: 0 },
   lanes: [],
   before: null,
   ...over,
@@ -57,7 +57,7 @@ describe('the rule of an hour', () => {
       ['accounts', { sets: sets({ window: 6 }) }],
       ['places', { sets: sets({ claim: { first: 4, any: 7 } }) }],
       ['merge', { windows: saturated }],
-      ['ci', { ci: { minutesAtCap: 10, unreadRuns: 0 } }],
+      ['ci', { ci: { minutesAtCap: 10, capJobs: 40, unreadRuns: 0 } }],
       ['processor', { sets: sets({ load: 3, tests: 3 }) }],
       ['ramp', { sets: sets({ aim: 4, boot: 2 }) }],
       ['other', {}],
@@ -68,7 +68,10 @@ describe('the rule of an hour', () => {
   })
 
   test('two kinds that fit: the first wins and the next is the second', () => {
-    expect(kindsOf({ sets: sets({ window: 8 }), ci: { minutesAtCap: 30, unreadRuns: 0 } })).toEqual(['accounts', 'ci'])
+    expect(kindsOf({ sets: sets({ window: 8 }), ci: { minutesAtCap: 30, capJobs: 40, unreadRuns: 0 } })).toEqual([
+      'accounts',
+      'ci',
+    ])
     expect(kindsOf({ sets: sets({ window: 6, lane: { first: 0, any: 6 } }) })).toEqual(['accounts', 'places'])
   })
 
@@ -97,7 +100,7 @@ describe('the rule of an hour', () => {
   })
 
   test('an hour with no samples is unknown, with its sets counted', () => {
-    const verdict = judgeHour(input({ sets: [], ci: { minutesAtCap: 60, unreadRuns: 2 } }))
+    const verdict = judgeHour(input({ sets: [], ci: { minutesAtCap: 60, capJobs: 40, unreadRuns: 2 } }))
     expect(verdict).toMatchObject({ kind: 'unknown', second: null, since: null, parts: { sets: 0 } })
     expect(verdict.parts.ci).toEqual({ minutesAtCap: 60, cap: 40, unreadRuns: 2 })
   })
@@ -126,7 +129,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await resetMigrated(db.sql)
   now = at(150)
-  limits = limitHours({ uow: composeUow(db.sql), sql: db.sql, clock: { now: () => now } })
+  limits = limitHours({ uow: composeUow(db.sql), sql: db.sql, clock: { now: () => now }, ciCapJobs: 40 })
   app = createApp({
     tokens: TOKENS,
     health: { read: async () => ({ ok: true, reasons: [] }) as never },

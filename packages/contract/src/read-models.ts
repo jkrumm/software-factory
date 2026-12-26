@@ -2650,8 +2650,9 @@ export const ThroughputModel = z
      * The hosted runners every repo shares, from the jobs of the CI ledger's runs that ended or were running in the window.
      * Counted from when each job started and completed, over the finished runs whose jobs were read (a lower figure while
      * a run is still going or the ledger works off its backlog). Only
-     * time with at least one hosted job running is counted. `capJobs` is GitHub's documented limit on the Free plan; the
-     * account's own plan is not readable with the factory's token, so no limit is configured.
+     * time with at least one hosted job running is counted. `capJobs` is the setting `FACTORY_CI_CAP_JOBS` (default 40):
+     * GitHub's API does not say what the account's plan allows. `macos` counts the macOS jobs against their own limit,
+     * which lies inside the other one.
      */
     runners: z.strictObject({
       /** hosted runs whose jobs were read and overlap the window */
@@ -2662,6 +2663,7 @@ export const ThroughputModel = z
       capJobs: z.number().int(),
       /** minutes with `capJobs` or more hosted jobs running */
       minutesAtCap: z.number(),
+      macos: z.strictObject({ peak: z.number().int(), capJobs: z.number().int(), minutesAtCap: z.number() }),
       /** the longest wait of one job of a run for a hosted runner, over all repos, at the median and 90th percentile; null when none was read */
       waitP50Minutes: nullableNumber,
       waitP90Minutes: nullableNumber,

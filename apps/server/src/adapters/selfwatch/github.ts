@@ -217,6 +217,8 @@ const JOBS_PAGE_SIZE = 100
 const JOBS_MAX_PAGES = 3
 /** The stand-in job of a default-branch run that rests on its head's green run. */
 const STAND_IN_JOB = 'proven'
+/** A hosted macOS label (`macos-15`, `macos-latest-large`): these jobs have a limit of their own. */
+const MACOS_LABEL = /^macos-/i
 const SECOND_MS = 1000
 
 const RunJobs = z.looseObject({
@@ -259,13 +261,14 @@ export function githubCiJobs(options: GithubCiOptions): CiJobs {
     let minutes = 0
     let first: Date | null = null
     let longest: number | null = null
-    const spans: [Date, Date][] = []
+    const spans: CiJobStats['spans'] = []
     for (const job of jobs) {
       const started = new Date(job.started_at ?? '')
       const completed = new Date(job.completed_at ?? '')
       if (Number.isNaN(started.getTime()) || Number.isNaN(completed.getTime())) continue
       minutes += Math.max(0, completed.getTime() - started.getTime()) / MINUTE_MS
-      spans.push([started, completed < started ? started : completed])
+      const ended = completed < started ? started : completed
+      spans.push(job.labels?.some((label) => MACOS_LABEL.test(label)) ? [started, ended, 'macos'] : [started, ended])
       if (!first || started < first) first = started
       const created = job.created_at ? new Date(job.created_at) : started
       const wait = Math.max(0, started.getTime() - (Number.isNaN(created.getTime()) ? started : created).getTime())
