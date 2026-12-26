@@ -731,8 +731,8 @@ export const checkpointRoutes = (
               detail.links,
             )
           : summaryOf(detail.artifact, detail.revisions, detail.links, undefined, undefined, facts)
-        // the read token hears nothing of the plans
-        const plans = redact ? { plans: [], newer: null } : await artifactPlans(id)
+        // the Console reads a document's plans on their own route (`/plans`), so the document never waits for the roadmap
+        const plans = redact || callerOf(request) === 'console' ? { plans: [], newer: null } : await artifactPlans(id)
         return Response.json(
           ArtifactDetail.parse({
             ...plans,

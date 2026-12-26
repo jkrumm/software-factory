@@ -296,7 +296,7 @@ export function createApp(deps: ApiDeps) {
     .use(changeRoutes(deps.changes))
     .use(queueNextRoutes(deps.queueNext, deps.queuePlaces))
     .use(limitRoutes(deps.limits, deps.insights))
-    .use(viewRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, views))
+    .use(viewRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, views, undefined, deps.artifactPlans))
   for (const route of app.routes) {
     const id: unknown = route.hooks?.detail?.operationId
     if (typeof id !== 'string') continue

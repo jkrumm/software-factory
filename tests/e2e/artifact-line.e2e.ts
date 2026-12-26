@@ -26,10 +26,20 @@ const plan = (over: Record<string, unknown> = {}) => ({
 
 /** The answer the page gets for the artifact: the server's, with these fields over it. */
 async function answerWith(page: Page, id: string, fields: () => Record<string, unknown>): Promise<void> {
-  await page.route(`**/v1/artifacts/${id}*`, async (route) => {
+  await page.route(`**/v1/artifacts/${id}/plans*`, async (route) => {
     const response = await route.fetch()
     const body = (await response.json()) as Record<string, unknown>
     await route.fulfill({ response, json: { ...body, ...fields() } })
+  })
+}
+
+/** The document's own list of plans, which the line reads first: a document with none says its product and reads nothing. */
+async function declarePlans(page: Page, id: string, refs: string[]): Promise<void> {
+  await page.route(new RegExp(`/v1/artifacts/${id}(\\?.*)?$`), async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as { artifact: Record<string, unknown> }
+    const plans = refs.map((plan) => ({ plan, how: 'stated' }))
+    await route.fulfill({ response, json: { ...body, artifact: { ...body.artifact, plans } } })
   })
 }
 
@@ -46,6 +56,7 @@ test('the line says where the plan stands, and counts on while the page is open'
     content: '# Mail\n\nSorting comes first.\n',
   })
   const { id } = made.artifact
+  await declarePlans(page, id, ['argo/mail'])
   let shown = plan()
   await answerWith(page, id, () => ({ plans: [shown] }))
   await page.goto(`/artifacts/${id}`)
@@ -63,6 +74,7 @@ test('a plan that is over, one written for another number, two plans, a newer do
   page,
 }) => {
   const { spec, report } = seeded()
+  await declarePlans(page, spec, ['argo/mail', 'argo/search'])
   await answerWith(page, spec, () => ({
     plans: [
       plan({ state: 'over', sentence: 'Over since 21 December: all built, both figures met.', built: 72 }),

@@ -162,6 +162,7 @@ export {
   ArtifactDetail,
   ArtifactList,
   ArtifactPlanLine,
+  ArtifactPlansView,
   ArtifactReply,
   ArtifactSearch,
   ReadBody,

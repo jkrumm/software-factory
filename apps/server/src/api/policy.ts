@@ -213,6 +213,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/artifact-pictures/:name', [...SHARED, 'read']),
   // a view's figures are read with the caller's own class, so the read token's redaction of the reads it binds to stays; the artifact is as visible as above
   rule('GET', '/v1/artifacts/:id/view', [...SHARED, 'read']),
+  // a document's plans, read apart from the document; the read token gets none of them
+  rule('GET', '/v1/artifacts/:id/plans', SHARED),
   rule('GET', '/v1/pages', SHARED),
   // tenant and repo names of work repos: the read token never sees them; a lead and a member read the figures with those names redacted
   rule('GET', '/v1/throughput', SHARED),
