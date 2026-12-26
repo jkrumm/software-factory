@@ -42,6 +42,15 @@ import { plain } from './words.ts'
 const SAMPLE_SIZE = 10
 
 const Ref = z.object({ issue_id: z.string() })
+const FailedRef = Ref.extend({ failed: z.array(z.string()).nullable() })
+
+const SessionRow = z.object({
+  issue_id: z.string(),
+  attempt: z.coerce.number().int(),
+  model: z.string().nullable(),
+  account: z.string().nullable(),
+  path: z.string().nullable(),
+})
 
 const sessionsOf = async (sql: SQL, w: Window, archiveDir?: string): Promise<RetroSession[]> => {
   const rows: unknown[] = await sql`
@@ -51,15 +60,7 @@ const sessionsOf = async (sql: SQL, w: Window, archiveDir?: string): Promise<Ret
     WHERE kind = 'session_started' AND at >= ${w.from} AND at < ${w.to}
     ORDER BY issue_id, attempt, payload->>'transcriptPath', at`
   return rows.map((raw) => {
-    const row = z
-      .object({
-        issue_id: z.string(),
-        attempt: z.coerce.number().int(),
-        model: z.string().nullable(),
-        account: z.string().nullable(),
-        path: z.string().nullable(),
-      })
-      .parse(raw)
+    const row = SessionRow.parse(raw)
     return {
       issue: row.issue_id,
       attempt: row.attempt,
@@ -95,7 +96,7 @@ async function regressed(sql: SQL, w: Window): Promise<RetroSample[]> {
     WHERE k.watch = 1 AND k.answer = 'regressed' AND k.answered_at >= ${w.from} AND k.answered_at < ${w.to}
     ORDER BY k.answered_at DESC LIMIT ${SAMPLE_SIZE}`
   return rows.map((raw) => {
-    const row = Ref.extend({ failed: z.array(z.string()).nullable() }).parse(raw)
+    const row = FailedRef.parse(raw)
     const cause = regressionCause(row.failed ?? [])
     return { issue: row.issue_id, why: REGRESSION_CAUSES.find(([key]) => key === cause)?.[1] ?? cause, ms: null }
   })
@@ -195,6 +196,22 @@ export function figureOf(
   return sources.friction ? frictionFigure(counted, sources.friction) : null
 }
 
+const LedgerRow = z.object({
+  issue_id: z.string(),
+  loop: z.string(),
+  class: z.string(),
+  key: z.string(),
+  figure: z.coerce.number().nullable(),
+  direction: z.enum(['up', 'down']).nullable(),
+  filed_at: z.coerce.date(),
+  signal_id: z.string().nullable(),
+  loop_after: z.coerce.number().nullable(),
+  title: z.string().nullable(),
+  state: z.string().nullable(),
+  outcome: z.string().nullable(),
+  shipped_at: z.coerce.date().nullable(),
+})
+
 /**
  * The findings of the retro and of the throughput loop (rows of `loop_findings`), against the figures as they are now: the
  * figure each was filed against, whether its Issue shipped, and what the figure did.
@@ -217,23 +234,7 @@ async function ledgerOf(
   const windowFrom = new Date(kpis.window.from).getTime()
   const entries: RetroLedgerEntry[] = []
   for (const raw of rows) {
-    const row = z
-      .object({
-        issue_id: z.string(),
-        loop: z.string(),
-        class: z.string(),
-        key: z.string(),
-        figure: z.coerce.number().nullable(),
-        direction: z.enum(['up', 'down']).nullable(),
-        filed_at: z.coerce.date(),
-        signal_id: z.string().nullable(),
-        loop_after: z.coerce.number().nullable(),
-        title: z.string().nullable(),
-        state: z.string().nullable(),
-        outcome: z.string().nullable(),
-        shipped_at: z.coerce.date().nullable(),
-      })
-      .parse(raw)
+    const row = LedgerRow.parse(raw)
     const direction = row.direction ?? 'down'
     // A throughput finding carries its own after, read over the 3 days past its ship: that is a clean window, the KPI table has no such figure.
     const now =

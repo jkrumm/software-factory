@@ -174,6 +174,8 @@ async function plansOf(sql: SQL): Promise<Map<string, { done: number; total: num
 
 const bullets = (list: readonly { text: string }[]): string[] => list.map((b) => b.text)
 
+const KeyRow = z.object({ key: z.string() })
+
 /** Every project of the Projects table. Read-only SQL; `groups` files each under the owner's Herdr groups. */
 export async function readProjectIndex(
   sql: SQL,
@@ -222,11 +224,11 @@ export async function readProjectIndex(
     findingRows.map((raw) => {
       const row = FindingPass.parse(raw)
       const found = z
-        .array(z.object({ key: z.string() }))
+        .array(KeyRow)
         .catch([])
         .parse(json(row.keys) ?? [])
       const entries = z
-        .array(z.object({ key: z.string() }))
+        .array(KeyRow)
         .catch([])
         .parse(json(row.entries) ?? [])
       const keys = new Set([...found, ...entries.filter((e) => e.key.startsWith(DOCUMENT_PREFIX))].map((e) => e.key))

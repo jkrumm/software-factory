@@ -18,6 +18,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   SDK here. Interactive Claude Code in herdr-core only; never headless `claude -p`.
 - **Layers** (`scripts/boundaries.ts`): `domains/*` import only `kernel` and their own folder and do no I/O; a domain reaches
   another through `app/`; only `adapters/postgres/unit-of-work.ts`, `migrate.ts` and `read/bounded.ts` open a transaction.
+- **A zod object schema that parses rows is a module constant** (`scripts/row-schemas.ts`): one built in a callback or loop is compiled again for every row.
 - **Facts are stored, state is derived.** The row `factory.issues` is the fold of an Issue's applied events; a column is one
   its events rebuild (replay test in `adapters/postgres/issue-rows.ts`, `make issue-rows-check`), never a count or a timer.
 - **One schema (`factory`), one process:** a session-level advisory lock first (`adapters/postgres/locks.ts`).

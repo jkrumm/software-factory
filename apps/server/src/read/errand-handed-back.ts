@@ -7,6 +7,8 @@ const HANDED_BACK_AFTER_MS = 30 * 60_000
 /** How far back a handed-back request still counts: a first run does not wake on the whole record. */
 const RECENT_MS = 24 * 3_600_000
 
+const IdRow = z.object({ id: z.string() })
+
 /**
  * The requests no Issue raised that the owner (or his delegate) handed back at least 30 minutes ago and nobody returned
  * or raised again (the same need): their ids. Read-only SQL.
@@ -19,5 +21,5 @@ export async function readHandedBack(sql: SQL, now: Date): Promise<string[]> {
       AND NOT EXISTS (SELECT 1 FROM factory.errands n
         WHERE n.returns = e.id OR (n.raised_at > e.done_at AND n.match_key = e.match_key))
     ORDER BY e.done_at, e.id`
-  return rows.map((raw) => z.object({ id: z.string() }).parse(raw).id)
+  return rows.map((raw) => IdRow.parse(raw).id)
 }

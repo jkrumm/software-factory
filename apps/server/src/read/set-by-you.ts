@@ -61,6 +61,8 @@ const switchSummary = (row: z.infer<typeof SwitchRow> & { lapsed: boolean }, who
 const agentOwnPause = (sql: SQL) =>
   sql`COALESCE(e.wait->>'by', '') <> '' AND e.wait->>'detail' !~ '^message [1-9][0-9]*: '`
 
+const IdRow = z.object({ id: z.string() })
+
 /** The Issues a chat's agent paused on its own: their pause is not one of the owner's. */
 export async function readAgentPauses(sql: SQL): Promise<ReadonlySet<string>> {
   const rows: unknown[] = await sql`
@@ -70,7 +72,7 @@ export async function readAgentPauses(sql: SQL): Promise<ReadonlySet<string>> {
       WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1
     ) e ON true
     WHERE i.state = 'waiting' AND i.wait_reason = 'paused' AND ${agentOwnPause(sql)}`
-  return new Set(rows.map((raw) => z.object({ id: z.string() }).parse(raw).id))
+  return new Set(rows.map((raw) => IdRow.parse(raw).id))
 }
 
 /** The plans whose pause is a chat agent's own: no text says the owner set it. */

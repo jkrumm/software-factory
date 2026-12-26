@@ -150,6 +150,9 @@ const COLUMN = {
   worktree: 'worktree_at',
 } as const satisfies Record<FinalizeStep, string>
 
+const LeadAttemptRow = z.object({ issue_id: z.string(), attempt: z.number().int() })
+const KeyRow = z.object({ key: z.string() })
+
 /** The leads domain's tables on one transaction's connection. */
 export function postgresLeadStore(tx: SQL): LeadStore {
   return {
@@ -316,7 +319,7 @@ export function postgresLeadStore(tx: SQL): LeadStore {
     async openLosses() {
       const rows: unknown[] = await tx`SELECT issue_id, attempt FROM factory.lead_losses WHERE closed_at IS NULL`
       return rows.map((raw) => {
-        const row = z.object({ issue_id: z.string(), attempt: z.number().int() }).parse(raw)
+        const row = LeadAttemptRow.parse(raw)
         return { issueId: row.issue_id as IssueId, attempt: row.attempt }
       })
     },
@@ -334,7 +337,7 @@ export function postgresLeadStore(tx: SQL): LeadStore {
       if (sessions.length === 0) return new Set()
       const rows: unknown[] = await tx`
         SELECT key FROM factory.lead_hook_events WHERE session = ANY(${tx.array(sessions, 'TEXT')})`
-      return new Set(rows.map((raw) => z.object({ key: z.string() }).parse(raw).key))
+      return new Set(rows.map((raw) => KeyRow.parse(raw).key))
     },
 
     async hookFacts(session) {

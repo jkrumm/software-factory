@@ -15,6 +15,8 @@ const FindingIssueRow = z.object({
   repo: z.string(),
 })
 
+const ReviewRangeRow = z.object({ id: z.string(), base: z.string(), head: z.string() })
+
 /** What the hygiene pass reads across the work tables: the Issues its finding keys filed. Read-only SQL on the caller's transaction. */
 export function hygieneReads(tx: SQL): HygieneReads {
   return {
@@ -26,7 +28,7 @@ export function hygieneReads(tx: SQL): HygieneReads {
           AND NOT EXISTS (SELECT 1 FROM factory.landed_commits l WHERE l.evidence_id = q.id)
         ORDER BY q.at, q.id`
       return rows.map((raw) => {
-        const row = z.object({ id: z.string(), base: z.string(), head: z.string() }).parse(raw)
+        const row = ReviewRangeRow.parse(raw)
         return { evidenceId: row.id, base: row.base, head: row.head }
       })
     },

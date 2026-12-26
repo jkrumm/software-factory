@@ -67,6 +67,11 @@ const verdictOfStatus = (status: FindingRow['status'] | undefined): string | nul
 
 const LatestDigestRow = z.object({ project: z.string(), at: z.date(), input_hash: z.string(), headline: z.string() })
 
+const RunAttemptRow = z.object({ id: z.string(), run_attempt: z.number() })
+const IdRow = z.object({ id: z.string() })
+const LoopPassRow = z.object({ loop: z.enum(LOOP_NAMES), last_pass_at: z.date() })
+const ProjectIssueRow = z.object({ project: z.string(), issue_id: z.string() })
+
 /** The tables of the loops that watch the factory itself (digests, host samples, the CI ledger, friction and loop passes, the findings ledger), on the transaction's connection. */
 export function postgresImproveStore(tx: SQL): ImproveStore {
   return {
@@ -267,11 +272,7 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       const stored: unknown[] = await tx`
         SELECT run_id::text AS id, run_attempt FROM factory.ci_runs
         WHERE repo = ${repo} AND run_id IN ${tx(later.map((r) => r.runId))}`
-      const have = new Set(
-        stored
-          .map((raw) => z.object({ id: z.string(), run_attempt: z.number() }).parse(raw))
-          .map((row) => `${row.id}:${row.run_attempt}`),
-      )
+      const have = new Set(stored.map((raw) => RunAttemptRow.parse(raw)).map((row) => `${row.id}:${row.run_attempt}`))
       const wanted: { runId: number; attempt: number }[] = []
       for (const r of later)
         for (let attempt = 1; attempt < r.runAttempt; attempt++)
@@ -291,7 +292,7 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
           AND NOT EXISTS (SELECT 1 FROM factory.ci_runs later
             WHERE later.repo = r.repo AND later.run_id = r.run_id AND later.run_attempt > r.run_attempt)
         ORDER BY finished_at DESC LIMIT ${limit}`
-      return rows.map((raw) => Number(z.object({ id: z.string() }).parse(raw).id))
+      return rows.map((raw) => Number(IdRow.parse(raw).id))
     },
 
     async recordCiJobs(repo, runId, stats, at) {
@@ -339,7 +340,7 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       // a row of a loop this release does not have (a renamed loop after a rollback) is skipped, not a failed read
       return new Map(
         rows.flatMap((raw) => {
-          const row = z.object({ loop: z.enum(LOOP_NAMES), last_pass_at: z.date() }).safeParse(raw)
+          const row = LoopPassRow.safeParse(raw)
           return row.success ? [[row.data.loop, row.data.last_pass_at] as const] : []
         }),
       )
@@ -406,7 +407,7 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
         SELECT split_part(key, ':', 2) AS project, issue_id FROM factory.loop_findings
         WHERE loop = 'selfwatch' AND key LIKE 'budget_breach:%:peak'`
       return rows.map((raw) => {
-        const row = z.object({ project: z.string(), issue_id: z.string() }).parse(raw)
+        const row = ProjectIssueRow.parse(raw)
         return { project: row.project, issueId: row.issue_id }
       })
     },

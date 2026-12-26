@@ -97,6 +97,8 @@ async function idleHours(
   }
 }
 
+const StateReasonRow = z.object({ state: z.string(), reason: z.string(), ms: z.coerce.number(), n: z.coerce.number() })
+
 /** What Issues spent in each state or wait reason, for the intervals that ended in the window. */
 async function stateTime(sql: SQL, w: Window): Promise<{ ms: Map<string, number>; n: number }> {
   const rows: unknown[] = await sql`
@@ -109,9 +111,7 @@ async function stateTime(sql: SQL, w: Window): Promise<{ ms: Map<string, number>
   const ms = new Map<string, number>()
   let n = 0
   for (const raw of rows) {
-    const row = z
-      .object({ state: z.string(), reason: z.string(), ms: z.coerce.number(), n: z.coerce.number() })
-      .parse(raw)
+    const row = StateReasonRow.parse(raw)
     ms.set(row.state === 'waiting' ? `waiting:${row.reason}` : row.state, row.ms)
     n += row.n
   }

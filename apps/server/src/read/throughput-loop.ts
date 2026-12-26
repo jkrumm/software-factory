@@ -190,6 +190,8 @@ const COUNTED_NAME = "regexp_replace(name, '^factory-[0-9]+-[0-9]+ ', '')"
 /** A step's key in the `Set` `countingSteps` returns: its repo and its name, a lead's `factory-<issue>-<attempt> ` prefix left off. */
 const stepKey = (repo: string, name: string): string => `${repo}\n${name.replace(/^factory-\d+-\d+ /, '')}`
 
+const RepoNameRow = z.object({ repo: z.string(), name: z.string() })
+
 /**
  * The steps that count in the slot-minutes figure: those whose name the repo recorded on at least `MIN_CUT_BASELINE_DAYS`
  * days of the baseline before `before`. A step a repo newly puts into slots (an existing suite moved there, a one-off
@@ -209,7 +211,7 @@ const countingSteps = async (
   const steps = new Set<string>()
   const withFast = new Set<string>()
   for (const raw of rows) {
-    const row = z.object({ repo: z.string(), name: z.string() }).parse(raw)
+    const row = RepoNameRow.parse(raw)
     if (isMutedStep(row)) continue
     steps.add(stepKey(row.repo, row.name))
     if (row.name.endsWith(CHECK_FAST_SUFFIX)) withFast.add(row.repo)
@@ -279,6 +281,9 @@ const median = (values: readonly number[]): number =>
     0.5,
   )
 
+const HourRow = z.object({ hour: z.coerce.date() })
+const TenantHourRow = z.object({ hour: z.coerce.date(), tenant: z.string(), mib_minutes: num })
+
 /**
  * The tenant class over `[from, to)` from the hourly rollups (`host_class_hours`: complete hours only, so an hour that had
  * not ended by `to` is not read). A mean is the summed MiB-minutes over the window's sampled hours times 60, so an hour a
@@ -303,10 +308,8 @@ async function readTenantFacts(
     SELECT hour, tenant, sum(mib_minutes)::float8 AS mib_minutes FROM factory.host_class_hours
     WHERE class = 'tenant' AND tenant <> '' AND hour >= ${start} AND hour + interval '1 hour' <= ${to}
     GROUP BY hour, tenant`
-  const hours = hourRows.map((raw) => z.object({ hour: z.coerce.date() }).parse(raw).hour.getTime())
-  const rows = tenantRows.map((raw) =>
-    z.object({ hour: z.coerce.date(), tenant: z.string(), mib_minutes: num }).parse(raw),
-  )
+  const hours = hourRows.map((raw) => HourRow.parse(raw).hour.getTime())
+  const rows = tenantRows.map((raw) => TenantHourRow.parse(raw))
   const means = (windowFrom: Date) => {
     const sampled = hours.filter((h) => h >= windowFrom.getTime()).length
     const sums = new Map<string, number>()
@@ -354,6 +357,10 @@ async function readTenantFacts(
   }
   return { hours: window.sampled, classMib, members, day }
 }
+
+const ClosedRow = z.object({ repo: z.string(), closed: num })
+const MedianRow = z.object({ repo: z.string(), median: num })
+const GrownRow = z.object({ name: z.string(), class: z.string(), repo: z.string(), grown: num, minutes: num })
 
 /**
  * The host over `[from, to)` as the throughput loop ranks it: the raw figures per project from `step_costs`, the closed
@@ -431,9 +438,7 @@ export async function readWindowFacts(
       SELECT i.repo, count(*) AS closed FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
       WHERE e.result = 'applied' AND e.to_state = 'closed' AND e.outcome = 'done' AND e.at >= ${from} AND e.at < ${to}
       GROUP BY i.repo`
-    const closed = new Map(
-      closedRows.map((raw) => z.object({ repo: z.string(), closed: num }).parse(raw)).map((r) => [r.repo, r.closed]),
-    )
+    const closed = new Map(closedRows.map((raw) => ClosedRow.parse(raw)).map((r) => [r.repo, r.closed]))
 
     const baseline = new Map<string, number>()
     if (options.baseline) {
@@ -462,7 +467,7 @@ export async function readWindowFacts(
         FROM slot JOIN done ON done.repo = slot.repo AND done.d = slot.d GROUP BY slot.repo
         HAVING count(*) >= CASE WHEN slot.repo = ANY(${keep}) THEN ${MIN_CUT_BASELINE_DAYS}::int ELSE ${needed}::int END`
       for (const raw of rows) {
-        const r = z.object({ repo: z.string(), median: num }).parse(raw)
+        const r = MedianRow.parse(raw)
         baseline.set(r.repo, r.median)
       }
     }
@@ -514,9 +519,7 @@ export async function readWindowFacts(
         }
       }),
       processes: grown.map((raw) => {
-        const r = z
-          .object({ name: z.string(), class: z.string(), repo: z.string(), grown: num, minutes: num })
-          .parse(raw)
+        const r = GrownRow.parse(raw)
         return {
           name: r.name,
           class: r.class,
@@ -750,6 +753,13 @@ export async function readBudgetFacts(
   return facts
 }
 
+const ShippedRow = z.object({
+  id: z.string(),
+  state: z.string(),
+  outcome: z.string().nullable(),
+  shipped_at: z.coerce.date().nullable(),
+})
+
 /** How the Issues ended and when they shipped, by Issue id: what the ledger reads to know a finding's Issue shipped. */
 export async function readIssueFates(sql: SQL, ids: readonly string[]): Promise<Map<string, IssueFate>> {
   if (ids.length === 0) return new Map()
@@ -763,14 +773,7 @@ export async function readIssueFates(sql: SQL, ids: readonly string[]): Promise<
   )
   return new Map(
     rows.map((raw) => {
-      const r = z
-        .object({
-          id: z.string(),
-          state: z.string(),
-          outcome: z.string().nullable(),
-          shipped_at: z.coerce.date().nullable(),
-        })
-        .parse(raw)
+      const r = ShippedRow.parse(raw)
       return [r.id, { state: r.state, outcome: r.outcome, shippedAt: r.shipped_at }]
     }),
   )

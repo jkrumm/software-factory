@@ -98,6 +98,13 @@ const evidenceOf = (raw: unknown): StoredEvidence => {
 /** A `factory.loop_findings` row that is upkeep: a library bump or a dependency update. */
 export const UPKEEP_FINDING = "loop = 'basalt' OR (loop = 'hygiene' AND key = 'deps')"
 
+const PictureRow = z.object({ picture: z.string() })
+const RefusedShipRow = z.object({ detail: z.string().nullable() })
+const ChecksRow = z.object({ checks: z.unknown() })
+const OutcomeAtRow = z.object({ at: z.date(), outcome: OUTCOME })
+const ReportedRow = z.object({ reported: z.array(z.string()), id: z.string().nullable() })
+const ReviewRunRow = z.object({ n: z.number().int(), at: z.date(), outcome: OUTCOME, checks: CheckList })
+
 /** The quality domain's tables on one transaction's connection. */
 export function postgresQualityStore(tx: SQL): QualityStore {
   return {
@@ -162,7 +169,7 @@ export function postgresQualityStore(tx: SQL): QualityStore {
       const rows: unknown[] = await tx`
         SELECT detail FROM factory.quality_ships
         WHERE issue_id = ${issueId} AND attempt = ${attempt} AND result = 'refused'`
-      return rows.filter((row) => !isOrderingSlip(z.object({ detail: z.string().nullable() }).parse(row).detail)).length
+      return rows.filter((row) => !isOrderingSlip(RefusedShipRow.parse(row).detail)).length
     },
 
     async shippedPicture(issueId) {
@@ -177,7 +184,7 @@ export function postgresQualityStore(tx: SQL): QualityStore {
       const rows: unknown[] = await tx`
         SELECT payload->>'picture' AS picture FROM factory.issue_events
         WHERE kind = 'shipped' AND result = 'applied' AND at >= ${since} AND payload->>'picture' IS NOT NULL`
-      return rows.map((row) => z.object({ picture: z.string() }).parse(row).picture)
+      return rows.map((row) => PictureRow.parse(row).picture)
     },
 
     async lastShip(issueId, attempt) {
@@ -251,7 +258,7 @@ export function postgresQualityStore(tx: SQL): QualityStore {
           AND NOT EXISTS (
             SELECT 1 FROM factory.quality_watches later
             WHERE later.issue_id = w.issue_id AND later.answer = 'passed' AND later.answered_at > w.answered_at)`
-      return rows.flatMap((row: unknown) => CheckList.parse(z.object({ checks: z.unknown() }).parse(row).checks))
+      return rows.flatMap((row: unknown) => CheckList.parse(ChecksRow.parse(row).checks))
     },
 
     async openWatch(watch) {
@@ -277,7 +284,7 @@ export function postgresQualityStore(tx: SQL): QualityStore {
         watches.push({
           ...watch,
           ran: runs.map((run: unknown) => {
-            const parsed = z.object({ at: z.date(), outcome: OUTCOME }).parse(run)
+            const parsed = OutcomeAtRow.parse(run)
             return { at: parsed.at, outcome: parsed.outcome }
           }),
         })
@@ -325,7 +332,7 @@ export function postgresQualityStore(tx: SQL): QualityStore {
         LEFT JOIN factory.quality_evidence e ON e.source_key = s.event_key AND e.issue_id = s.issue_id AND e.kind = 'commits'
         WHERE s.issue_id = ${issueId} AND s.result = 'accepted'`
       return rows.flatMap((row: unknown) => {
-        const { reported, id } = z.object({ reported: z.array(z.string()), id: z.string().nullable() }).parse(row)
+        const { reported, id } = ReportedRow.parse(row)
         if (id === null) return reported
         const { commits, branchCommits = [], mergedSha } = evidenceOf(row).payload as CommitsEvidence
         return [...reported, ...commits, ...branchCommits, ...(mergedSha ? [mergedSha] : [])]
@@ -354,9 +361,7 @@ export function postgresQualityStore(tx: SQL): QualityStore {
         watches.push({
           ...watch,
           checks: runs.map((run: unknown) => {
-            const parsed = z
-              .object({ n: z.number().int(), at: z.date(), outcome: OUTCOME, checks: CheckList })
-              .parse(run)
+            const parsed = ReviewRunRow.parse(run)
             return { n: parsed.n, at: parsed.at, outcome: parsed.outcome, checks: parsed.checks }
           }),
         })

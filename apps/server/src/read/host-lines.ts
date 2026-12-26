@@ -37,13 +37,15 @@ export async function readStepHostLines(sql: SQL, now: Date): Promise<HostLine[]
   })
 }
 
+const LockWaiterRow = z.object({ at: z.date(), capacity_lock_waiters: z.number().int().nullable() })
+
 /** The line of a capacity lock that 3 or more connections have waited on for 10 samples in a row. */
 export async function readCapacityLockLines(sql: SQL, now: Date): Promise<HostLine[]> {
   const rows: unknown[] = await sql`
     SELECT at, capacity_lock_waiters FROM factory.host_samples WHERE at >= ${new Date(now.getTime() - 60 * 60_000)}`
   const jam = lockJam(
     rows.map((raw) => {
-      const row = z.object({ at: z.date(), capacity_lock_waiters: z.number().int().nullable() }).parse(raw)
+      const row = LockWaiterRow.parse(raw)
       return { at: row.at, waiters: row.capacity_lock_waiters }
     }),
     now,

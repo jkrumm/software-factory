@@ -448,6 +448,8 @@ async function replanGateRows(tx: SQL, issue: string | null): Promise<string[]> 
   )
 }
 
+const IdCountRow = z.object({ id: z.string(), n: z.number().int() })
+
 /** The checkpoints domain's tables on one transaction's connection. */
 export function postgresCheckpointStore(tx: SQL): CheckpointStore {
   /** The steps of these Decisions, grouped, in the order they were tried. */
@@ -995,7 +997,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           AND (s.artifact_id IS NULL OR (s.outcome IS NULL AND (s.retry_at IS NULL OR s.retry_at <= ${now})))
         ORDER BY r.created_at, a.id LIMIT ${limit}`
       return rows.map((raw) => {
-        const row = z.object({ id: z.string(), n: z.number().int() }).parse(raw)
+        const row = IdCountRow.parse(raw)
         return { artifact: row.id as ArtifactId, revision: row.n }
       })
     },
