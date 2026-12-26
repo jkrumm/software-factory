@@ -286,7 +286,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Caller** | Who a request comes from, decided by its token alone: `owner`, `orchestrator`, `hermes`, `agent`, `machine`, `signal`, `read` or `member`. What each may do: `docs/guide/running.md`, Callers | |
 | **Flow** | The read model of Issues by state over time (`GET /v1/flow`), read by Work and the projects; **Chain** is its graph | |
 | **Work** | The Console's one place for every Issue (`/work`): four counts, then the tabs **Moving**, **Held**, **Done** and the **chain** | Board, for Flow |
-| **Pulse** | The Console's home screen (`/`): Activity, Runway, Building and Done, with Needs you beside them (`docs/design/pulse.md`) | |
+| **Pulse** | The Console's home screen (`/`): Activity, Runway, Building, Done and Later, with Needs you beside them (`docs/design/pulse.md`) | |
 | **Change** | One row of the change stream: a kind, ids and states, never words. Its **cursor** (`<txid>.<seq>`) resumes the stream without losing or doubling a change | |
 
 ## The host

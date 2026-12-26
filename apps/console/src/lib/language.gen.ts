@@ -199,7 +199,7 @@ export const LANGUAGE = {
   promote:
     "A quarantined signal becomes work: the owner's, his orchestrator's (recorded as orchestrator) or the Judge's call",
   pulse:
-    "The Console's home screen (/): Activity, Runway, Building and Done, with Needs you beside them (docs/design/pulse.md)",
+    "The Console's home screen (/): Activity, Runway, Building, Done and Later, with Needs you beside them (docs/design/pulse.md)",
   'quarantined signal':
     "Outside text the factory did not trust enough to turn into work. The Judge decides it at the first look (Screen); the owner may promote or dismiss it first. One quarantined signal is not outside text: a monitor that stayed down with no route and no home repo to place it in: its card says what fired, and promoting it with a repo sets the monitor's route and files the alert there. The Judge does not dismiss it while the monitor is down: it tells the owner once, with an Errand that the monitor's up closes",
   'queue reason':
