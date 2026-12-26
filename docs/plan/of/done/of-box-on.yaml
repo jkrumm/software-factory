@@ -3,6 +3,8 @@ needs:
   - of-box-files
   - of-box-lost
   - of-fix-red-elsewhere
+issue: 10553
+outcome: done
 facts:
   why: |-
     The boxes are worth nothing switched off, and a wrong green would be worse than a slow one.
