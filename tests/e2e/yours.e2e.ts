@@ -3,7 +3,7 @@ import { rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from './fixtures.ts'
-import { api, askHands } from './seed.ts'
+import { api, askHands, form } from './seed.ts'
 
 /**
  * Yours against the real server: the groups and their order, the open matter by its address, a matter answered elsewhere,
@@ -260,7 +260,16 @@ test('a check that disagrees keeps the matter and says so, one that agrees ends 
 })
 
 test('a Decision is answered by a key, the recommended first', async ({ page, apiUrl }) => {
-  const decision = (await yours(apiUrl)).matters.find((matter) => matter.act.includes('cache store'))
+  const stored = async () => (await yours(apiUrl)).matters.find((matter) => matter.act.includes('cache store'))
+  // `needs-you` answers the seeded one, and a shard may run it first in this world: the lead asks again then
+  if (!(await stored())) {
+    const { issues } = await api<{ issues: { id: number; title: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
+    const lead = issues.find((issue) => issue.title === 'Pick a cache store')
+    // other words than the seeded question: the same ones would replay the answered Decision
+    await api(apiUrl, `/v1/issues/${lead?.id}/ask`, form('Which cache store should argo keep?', 'memory', ['redis']))
+    await api(apiUrl, '/v1/checkpoints/pass', {})
+  }
+  const decision = await stored()
   if (!decision) throw new Error('the seeded Decision is not his')
   await open(page, decision.id)
   const options = matterOf(page).getByTestId('matter-choices').getByRole('button')

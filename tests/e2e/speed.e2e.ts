@@ -98,7 +98,8 @@ test('a review opened after a hover shows its artifact with no skeleton', async 
   await fullPage.hover()
   await watchSkeletons(page)
   await fullPage.click()
-  await expect(page.getByRole('heading', { level: 1, name: review.title })).toBeVisible()
+  // the page's own title: a document may open with the same heading
+  await expect(page.getByRole('heading', { level: 1, name: review.title }).first()).toBeVisible()
   expect(await skeletonsSeen(page)).toBe(0)
 })
 

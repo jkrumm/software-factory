@@ -51,7 +51,7 @@ export async function yoursCount(url: string): Promise<number> {
 export const LEAD_REPOS = ['argo', 'harbor', 'atlas', 'beacon', 'cedar', 'delta']
 
 /** The Decision of a lead's `issue ask`. With no default it waits on the owner: only then is he paged and does it show on his list. */
-const form = (question: string, recommendation: string, others: string[]) => ({
+export const form = (question: string, recommendation: string, others: string[]) => ({
   attempt: 1,
   class: 'direction',
   hold: 'this test answers it',
