@@ -227,6 +227,8 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
       return ok({
         ...(dir ? { CLAUDE_CONFIG_DIR: expand(dir, options.home) } : {}),
         CLAUDE_ACCOUNT_PICKED: account,
+        // A next prompt it suggests is drawn in the input box and reads as the owner's draft: his next message is then held.
+        CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false',
       })
     },
 
