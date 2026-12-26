@@ -7,7 +7,7 @@ import { buttonVariants } from 'basalt-ui/ui/button'
 import { useState } from 'react'
 import { Fold } from '@/components/kit'
 import { checkLine, effortWords, saidByHim, whenWords } from '@/lib/yours'
-import { useErrands } from '@/queries/needs'
+import { useDecision, useErrands } from '@/queries/needs'
 import { Reply } from './reply.tsx'
 import { Steps } from './steps.tsx'
 
@@ -123,5 +123,16 @@ function WholeText({ item, errands }: { item: NeedItem; errands: ErrandList['err
     ...(item.gate?.answers ?? []).map(({ answer, does }) => `${answer}: ${does}`),
     run ? [run.head, run.tail].filter(Boolean).join('\n') : null,
   ]
-  return <div className="grid gap-2">{[...new Set(lines)].map((line) => (line ? <p key={line}>{line}</p> : null))}</div>
+  return (
+    <div className="grid gap-2">
+      {[...new Set(lines)].map((line) => (line ? <p key={line}>{line}</p> : null))}
+      {item.kind === 'decision' ? <OptionWords id={item.id} /> : null}
+    </div>
+  )
+}
+
+/** A Decision's options as written: the buttons show only the plain ones of their words. */
+function OptionWords({ id }: { id: string }) {
+  const { data } = useDecision(id)
+  return data?.options.map((option) => <p key={option.label}>{`${option.label}: ${option.leadsTo ?? option.cost}`}</p>)
 }
