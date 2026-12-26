@@ -1666,12 +1666,13 @@ export const OPERATIONS: readonly Operation[] = [
     summary:
       'documents and comments by their text: title hits first, then by rank, one you have opened counting double',
     pathParams: [],
-    queryParams: ['q', 'retired', 'limit'],
+    queryParams: ['q', 'retired', 'limit', 'product'],
     body: false,
     queryFlags: [{ name: 'retired', boolean: false, value: 'true' }],
     queryBounds: [
       { name: 'q', minLength: 1, maxLength: 300 },
       { name: 'limit', numeric: 'integer', min: 1, max: 50 },
+      { name: 'product', minLength: 1, maxLength: 200 },
     ],
     bodyFields: [],
     args: ['q'],
@@ -3501,7 +3502,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/library',
     summary:
-      "the documents in one order: the four he opened last, the current ones by plan (name, product, state, built of total), what asks him, his comments without an answer, and the past ones as a number (--past true lists them by month); --product narrows it. Specs, Decisions and an Issue's evidence are no documents; a collection with a lead page is one",
+      "the documents in one order: the four he opened last, the current ones by plan (name, product, state, built of total), what asks him, his comments (open ones, and those answered in the last 14 days with what became of them), and the past ones as a number (--past true lists them by month); --product narrows it. Specs, Decisions and an Issue's evidence are no documents; a collection with a lead page is one",
     pathParams: [],
     queryParams: ['product', 'past'],
     body: false,
