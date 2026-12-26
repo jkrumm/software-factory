@@ -3,6 +3,8 @@ kind: bug
 prio: 10
 after:
   - sw-sf-accounts-lab
+issue: 11672
+outcome: done
 facts:
   why: |-
     - health grades disabled accounts, so a removed one warns for ever.
