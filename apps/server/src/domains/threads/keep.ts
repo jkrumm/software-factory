@@ -1,3 +1,4 @@
+import type { ThreadAgentState } from '@software-factory/contract'
 import type { ThreadSession } from './thread.ts'
 
 /**
@@ -67,6 +68,41 @@ export function nextTry(
   return counted >= MAX_STARTS ? null : counted + 1
 }
 
+/** Why messages wait while their agent is not working on them, as the chat says it. */
+export const START_FAILED_WHY = 'its agent did not start, tried again'
+export const MODEL_ERROR_WHY = 'its model gave an error, tried again'
+export const TERMINAL_WAITS_WHY = 'its terminal waits for something'
+const STUCK = 'stuck: '
+
+/** What the agent of a chat is at, from its live row. */
+export interface AgentNow {
+  state: ThreadAgentState
+  since: Date
+  background: boolean
+}
+
+/**
+ * The state from the stored hooks alone. `heldWhy` is that of the newest open message: a chat whose starts are used up has
+ * no agent, whatever its row still says. A hook that ends a session leaves none either.
+ */
+export function agentNow(
+  session: Pick<ThreadSession, 'startedAt' | 'lastHook' | 'stateAt' | 'background'> | null,
+  heldWhy: string | null,
+): AgentNow | null {
+  if (!session || heldWhy?.startsWith(STUCK)) return null
+  const { lastHook, background } = session
+  const stands = (state: ThreadAgentState): AgentNow => ({
+    state,
+    since: session.stateAt ?? session.startedAt,
+    background,
+  })
+  if (lastHook === null || lastHook === 'session_started')
+    return { state: 'starting', since: session.startedAt, background }
+  if (lastHook === 'turn_started') return stands('working')
+  if (lastHook === 'turn_ended') return stands(background ? 'helpers' : 'resting')
+  return lastHook === 'api_error' || lastHook === 'limit_stop' ? stands('error') : null
+}
+
 /** Why the chat's messages wait after the last start that may be made. */
 export const stuckWhy = (endWhy: string | null): string =>
-  `stuck: ${MAX_STARTS} agents in a row ${endWhy === 'hang' ? 'hung' : endWhy === null ? 'did not start' : 'stopped'}`
+  `${STUCK}${MAX_STARTS} agents in a row ${endWhy === 'hang' ? 'hung' : endWhy === null ? 'did not start' : 'stopped'}`

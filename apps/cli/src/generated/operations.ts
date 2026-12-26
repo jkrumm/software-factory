@@ -5232,7 +5232,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'console'],
     responses: {
       200: ThreadRetryView,
       401: ErrorBody,

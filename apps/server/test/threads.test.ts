@@ -20,6 +20,7 @@ import { threadActs } from '../src/api/thread-acts.ts'
 import { commentText, pageText } from '../src/app/document-messages.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
+import { ok } from '../src/kernel/result.ts'
 import { productSlug, sendBackText } from '../src/domains/threads/thread.ts'
 import { threadToken } from '../src/kernel/thread-token.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
@@ -691,6 +692,55 @@ describe("the hooks of a chat's agent", () => {
       walled_at: null,
       context_at: null,
     })
+  })
+})
+
+describe('the acts of a page', () => {
+  /** a chat of 500 messages of the owner, a second apart, with 300 acts: two of three name a message */
+  const seeded = async () => {
+    const { thread } = await begun({ id: 'seed', product: 'planning-poker' })
+    await db.sql`
+      INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+      SELECT 'm' || i, ${thread}, 'owner', 'message', 'words', ${T0}::timestamptz + make_interval(secs => i)
+      FROM generate_series(1, 499) i`
+    await db.sql`
+      INSERT INTO factory.thread_acts (thread, act, target, message, detail, at)
+      SELECT ${thread}, 'issue.new', 'issue_' || i,
+        CASE WHEN i % 3 = 0 THEN NULL ELSE (SELECT n FROM factory.thread_messages WHERE id = 'm' || (i * 5 / 3)) END,
+        '{}'::jsonb, ${T0}::timestamptz + make_interval(secs => i * 5 / 3)
+      FROM generate_series(1, 300) i`
+    // other chats' acts beside it: in a table of one chat a scan of it all is the right plan
+    const other = (await begun({ id: 'other', product: 'iris' })).thread
+    await db.sql`
+      INSERT INTO factory.thread_acts (thread, act, target, message, detail, at)
+      SELECT ${other}, 'issue.new', 'issue_' || i, NULL, '{}'::jsonb, ${T0}::timestamptz + make_interval(secs => i)
+      FROM generate_series(1, 20000) i`
+    await db.sql`ANALYZE factory.thread_acts`
+    return thread
+  }
+
+  test('a page of 50 out of 500 messages reads only its acts', async () => {
+    const thread = await seeded()
+    const page = await read(thread, '?limit=50')
+    const shown = [...page.messages.flatMap((m) => m.acts), ...page.own]
+    const from = new Date(page.messages[0]?.storedAt ?? '')
+    const read50 = await composeUow(db.sql).run(async ({ threads: store }) =>
+      ok(await store.pageActs(thread, { ns: page.messages.map((m) => m.n), from })),
+    )
+    if (!read50.ok) throw new Error('not read')
+    expect(read50.value.map((act) => act.target).sort()).toEqual(shown.map((act) => act.target).sort())
+    expect(shown.length).toBeGreaterThan(20)
+    expect(shown.length).toBeLessThan(40)
+
+    const ns = page.messages.map((m) => m.n)
+    const plan: { 'QUERY PLAN': string }[] = await db.sql`
+      EXPLAIN (ANALYZE, COSTS OFF)
+      SELECT * FROM factory.thread_acts WHERE thread = ${thread} AND message IN ${db.sql(ns)}
+      UNION ALL
+      SELECT * FROM factory.thread_acts a WHERE a.thread = ${thread} AND a.message IS NULL AND a.at >= ${from}`
+    const text = plan.map((row) => row['QUERY PLAN']).join('\n')
+    console.log(text)
+    expect(text).toContain('thread_acts_by_message')
   })
 })
 

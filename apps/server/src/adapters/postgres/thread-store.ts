@@ -13,6 +13,7 @@ import type {
 } from '../../domains/threads/thread.ts'
 import { END_IDS } from '../../kernel/end-ids.ts'
 import { ENDED_BY_AGENT, FILING_ACTS } from '../../domains/threads/thread.ts'
+import { MODEL_ERROR_WHY, TERMINAL_WAITS_WHY } from '../../domains/threads/keep.ts'
 import { RHYTHM_FRESH_MIN } from '../../domains/threads/rhythm.ts'
 import { issuePlanRows } from './issue-plan.ts'
 import { LOCKS } from './locks.ts'
@@ -104,6 +105,7 @@ const SessionRow = z.object({
   started_at: z.date(),
   last_hook: z.string().nullable(),
   last_hook_at: z.date().nullable(),
+  state_at: z.date().nullable(),
   background: z.boolean(),
   walled_at: z.date().nullable(),
   screen_seen: z.string().nullable(),
@@ -124,6 +126,7 @@ function sessionOf(raw: unknown): ThreadSession {
     startedAt: row.started_at,
     lastHook: row.last_hook,
     lastHookAt: row.last_hook_at,
+    stateAt: row.state_at,
     background: row.background,
     walledAt: row.walled_at,
     screenSeen: row.screen_seen,
@@ -282,6 +285,17 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     SELECT r.thread, r.every_min, r.until::text AS until, r.from_time, r.to_time, r.what, r.made_at, r.last_slot,
       r.last_message, m.stored_at AS last_at, m.n IS NOT NULL AND m.answered_at IS NULL AS waiting
     FROM factory.thread_rhythms r LEFT JOIN factory.thread_messages m ON m.n = r.last_message`
+
+  // a plan's state is the fold of its events, which the use case reads
+  const readActs = (acts: unknown) => tx`
+    SELECT a.act, a.target, a.message, a.detail, a.at,
+      COALESCE(i.title, p.title, r.title, c.title) AS title,
+      i.state
+    FROM (${acts}) a
+    LEFT JOIN factory.issues i ON i.id = a.target
+    LEFT JOIN factory.plans p ON p.id = split_part(a.target, '@', 1)
+    LEFT JOIN factory.artifacts r ON r.id = a.target
+    LEFT JOIN factory.artifact_collections c ON c.id = a.target`
 
   return {
     async holdings(thread) {
@@ -729,10 +743,16 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     },
 
     async heard(thread, line) {
+      // a context that begins again (compaction) says nothing about the turn it happens in
+      const hook = tx`CASE WHEN ${line.kind}::text = 'session_started'
+        AND last_hook IN ('turn_started', 'turn_ended', 'api_error', 'limit_stop') THEN last_hook ELSE ${line.kind}::text END`
       const rows: unknown[] = await tx`
         UPDATE factory.thread_sessions SET
-          last_hook = ${line.kind},
+          last_hook = ${hook},
           last_hook_at = ${line.at},
+          state_at = CASE WHEN ${line.kind}::text = 'turn_started' OR last_hook IS DISTINCT FROM ${hook}
+            OR background IS DISTINCT FROM COALESCE(${line.background}::boolean, background)
+            THEN ${line.at}::timestamptz ELSE COALESCE(state_at, ${line.at}::timestamptz) END,
           transcript = COALESCE(${line.transcript}::text, transcript),
           background = COALESCE(${line.background}::boolean, background),
           walled_at = CASE WHEN ${line.walled} THEN ${line.at}::timestamptz ELSE walled_at END,
@@ -741,13 +761,18 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           AND (last_hook_at IS NULL OR last_hook_at < ${line.at})
           AND (started_at IS NULL OR started_at < ${line.at})
         RETURNING id`
+      // a turn that starts has gone past what held it: an answer may still be far off
+      if (rows.length > 0 && line.kind === 'turn_started')
+        await tx`
+          UPDATE factory.thread_messages SET held_why = NULL WHERE thread = ${thread} AND answered_at IS NULL
+            AND held_why IN ${tx([MODEL_ERROR_WHY, TERMINAL_WAITS_WHY])}`
       return rows.length > 0
     },
 
     async due() {
       const rows: unknown[] = await tx`
         SELECT t.thread, t.product, t.products, t.ended_at, t.end_why, s.id, s.address, s.account, s.transcript, s.started_at, s.last_hook,
-          s.last_hook_at, s.background, s.walled_at, s.screen_seen, s.screen_at, s.tries, s.typings, s.resumes,
+          s.last_hook_at, s.state_at, s.background, s.walled_at, s.screen_seen, s.screen_at, s.tries, s.typings, s.resumes,
           s.resumed_at, COALESCE(o.open, '[]'::jsonb) AS open
         FROM factory.threads t
         LEFT JOIN factory.thread_sessions s ON s.thread = t.thread AND s.ended_at IS NULL
@@ -880,17 +905,20 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     },
 
     async acts(thread) {
-      // a plan's state is the fold of its events, which the use case reads
-      const rows: unknown[] = await tx`
-        SELECT a.act, a.target, a.message, a.detail, a.at,
-          COALESCE(i.title, p.title, r.title, c.title) AS title,
-          i.state
-        FROM factory.thread_acts a
-        LEFT JOIN factory.issues i ON i.id = a.target
-        LEFT JOIN factory.plans p ON p.id = split_part(a.target, '@', 1)
-        LEFT JOIN factory.artifacts r ON r.id = a.target
-        LEFT JOIN factory.artifact_collections c ON c.id = a.target
-        WHERE a.thread = ${thread} ORDER BY a.at, a.id`
+      const all = tx`SELECT * FROM factory.thread_acts WHERE thread = ${thread}`
+      const rows: unknown[] = await tx`${readActs(all)} ORDER BY a.at, a.id`
+      return rows.map(actOf)
+    },
+
+    async pageActs(thread, { ns, from, until }) {
+      const since = from ? tx`AND a.at >= ${from}` : tx``
+      const before = until ? tx`AND a.at < ${until}` : tx``
+      const own = tx`SELECT * FROM factory.thread_acts a WHERE a.thread = ${thread} AND a.message IS NULL ${since} ${before}`
+      const of =
+        ns.length === 0
+          ? own
+          : tx`SELECT * FROM factory.thread_acts WHERE thread = ${thread} AND message IN ${tx([...ns])} UNION ALL ${own}`
+      const rows: unknown[] = await tx`${readActs(of)} ORDER BY a.at, a.id`
       return rows.map(actOf)
     },
 

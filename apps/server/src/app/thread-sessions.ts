@@ -10,9 +10,12 @@ import {
   LARGE_CONTEXT_TOKENS,
   lastSign,
   MAX_TYPINGS,
+  MODEL_ERROR_WHY,
   nextTry,
   quietFor,
+  START_FAILED_WHY,
   stuckWhy,
+  TERMINAL_WAITS_WHY,
 } from '../domains/threads/keep.ts'
 import { seatRepos, threadSeat } from '../domains/threads/seat.ts'
 import {
@@ -149,17 +152,22 @@ export function threadSessions(deps: ThreadSessionDeps) {
     })
   }
 
+  const hold = (ns: readonly number[], why: string | null) =>
+    deps.uow.run(async ({ threads }) => ok(await threads.held(ns, why)))
+
   /** Writes why the messages wait, so the chat says it. */
   async function holdBack(chat: DueThread, why: string): Promise<Result<string>> {
-    const written = await deps.uow.run(async ({ threads }) =>
-      ok(
-        await threads.held(
-          chat.open.map((m) => m.n),
-          why,
-        ),
-      ),
+    const written = await hold(
+      chat.open.map((m) => m.n),
+      why,
     )
     return written.ok ? ok(why) : written
+  }
+
+  /** The step of a pass that could type nothing, with what the chat says about it. */
+  async function heldFor(ns: readonly number[], said: string, why: string): Promise<Result<Step>> {
+    const written = await hold(ns, said)
+    return written.ok ? ok({ did: 'held', why }) : written
   }
 
   type Seated = { session: ThreadSession; terminal: TerminalInfo }
@@ -235,10 +243,7 @@ export function threadSessions(deps: ThreadSessionDeps) {
 
   const ownerDraft = (thread: number) => deps.terminals.holdsDraft(keyOf(thread), { owner: true, ours: POINTERS_ONLY })
 
-  const draftHeld = async (ns: readonly number[]): Promise<Result<Step>> => {
-    const held = await deps.uow.run(async ({ threads }) => ok(await threads.held(ns, 'draft')))
-    return held.ok ? ok({ did: 'held', why: 'a draft is in its input box' }) : held
-  }
+  const draftHeld = (ns: readonly number[]) => heldFor(ns, 'draft', 'a draft is in its input box')
 
   /** Types the line, unless the box holds words of the owner's: his draft would be sent with it. */
   async function point(chat: DueThread, seated: Seated, begun: boolean): Promise<Kept> {
@@ -259,7 +264,8 @@ export function threadSessions(deps: ThreadSessionDeps) {
     })
     // An uncertain send counts as typed: if it was lost, the agent stays silent and the line is typed again.
     if (!typed.ok && !typed.error.detail.startsWith('uncertain')) return typed
-    if (typed.ok && typed.value === 'busy') return ok({ did: 'held', why: 'the agent is not at its prompt' })
+    if (typed.ok && typed.value === 'busy')
+      return heldFor(pointing.ns, TERMINAL_WAITS_WHY, 'the agent is not at its prompt')
     const at = deps.clock.now()
     const noted = await deps.uow.run(async ({ threads }) => {
       await threads.typed(pointing.ns, at)
@@ -302,16 +308,20 @@ export function threadSessions(deps: ThreadSessionDeps) {
   /** A turn that ended on an API error: `continue` after a minute, and after three of them a fresh agent. */
   async function recover(chat: DueThread, { session, terminal }: Seated): Promise<Kept> {
     const next = afterApiError(session, deps.clock.now())
-    if (next === 'wait') return ok({ did: 'held', why: 'its turn ended on an API error' })
+    const ns = chat.open.map((m) => m.n)
+    if (next === 'wait') return heldFor(ns, MODEL_ERROR_WHY, 'its turn ended on an API error')
     const draft = await ownerDraft(chat.thread)
     if (!draft.ok) return draft
-    if (draft.value) return draftHeld(chat.open.map((m) => m.n))
+    if (draft.value) return draftHeld(ns)
     if (next === 'give_up') return ok({ end: 'crash' })
     const said = await deps.terminals.resume({ terminal: terminal.address, text: RESUME_TEXT })
     if (!said.ok && !said.error.detail.startsWith('uncertain')) return said
-    if (said.ok && said.value === 'busy') return ok({ did: 'held', why: 'the agent is not at its prompt' })
+    if (said.ok && said.value === 'busy') return heldFor(ns, TERMINAL_WAITS_WHY, 'the agent is not at its prompt')
     const at = deps.clock.now()
-    const noted = await deps.uow.run(async ({ threads }) => ok(await threads.resumed(session.id, at)))
+    const noted = await deps.uow.run(async ({ threads }) => {
+      await threads.held(ns, null)
+      return ok(await threads.resumed(session.id, at))
+    })
     return noted.ok ? ok({ did: 'resumed' }) : noted
   }
 
@@ -361,7 +371,11 @@ export function threadSessions(deps: ThreadSessionDeps) {
   /** A start for the waiting messages, and the first line into it. */
   async function begin(chat: DueThread, reposOf: ThreadDesk['reposOf']): Promise<Result<Step>> {
     const started = await start(chat, reposOf)
-    if (!started.ok) return started
+    if (!started.ok) {
+      // the start's own error is the pass's: a reason that could not be written is said on the next failure
+      const said = await holdBack(chat, START_FAILED_WHY)
+      return said.ok ? started : said
+    }
     if (typeof started.value === 'string') return ok({ did: 'held', why: started.value })
     const pointed = await point(chat, started.value, true)
     if (!pointed.ok) return pointed

@@ -296,6 +296,8 @@ export interface ThreadSession {
   startedAt: Date
   lastHook: string | null
   lastHookAt: Date | null
+  /** when its hooks last changed what it is at; null: no hook yet */
+  stateAt: Date | null
   background: boolean
 }
 
@@ -566,8 +568,8 @@ export interface ThreadStore {
   ended(id: string, input: { why: string; at: Date }): Promise<void>
   /** the agent was pointed at these now; what held the line back is gone */
   typed(ns: readonly number[], at: Date): Promise<void>
-  /** why the line for these is not typed; a reason that stands is not written again */
-  held(ns: readonly number[], why: string): Promise<void>
+  /** why the line for these is not typed, null: nothing holds it now; a reason that stands is not written again */
+  held(ns: readonly number[], why: string | null): Promise<void>
   /** marks the messages the agent has in hand; one taken before keeps its first time */
   taken(ns: readonly number[], at: Date): Promise<void>
   /** the newest `limit` messages below `before`, oldest first */
@@ -576,6 +578,8 @@ export interface ThreadStore {
   act(thread: number, act: ThreadAct & { wrong: number | null }): Promise<void>
   /** the chat's acts, oldest first */
   acts(thread: number): Promise<ReadThreadAct[]>
+  /** the acts of one page: those of its messages `ns`, and the agent's own from `from` up to `until`; oldest first */
+  pageActs(thread: number, page: { ns: readonly number[]; from?: Date; until?: Date }): Promise<ReadThreadAct[]>
   /** the wrong numbers no take has told yet, marked as told */
   tellWrong(thread: number, at: Date): Promise<number[]>
   /** the chat holds the plan from now, unless a chat already does */

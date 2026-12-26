@@ -63,6 +63,7 @@ import {
   withHeadings,
 } from '../domains/threads/notes.ts'
 import { codeLines, type Lines } from '../domains/threads/ending.ts'
+import { type AgentNow, agentNow } from '../domains/threads/keep.ts'
 import { END_IDS } from '../kernel/end-ids.ts'
 import { PLAN_IDS, type PlanLook } from '../domains/threads/news.ts'
 import { everyWords, nextLook, RHYTHM_IDS, type RhythmInput, rhythmOf } from '../domains/threads/rhythm.ts'
@@ -228,6 +229,8 @@ export interface ThreadPage {
   more: boolean
   /** the chat's clock; null: it has none */
   rhythm: ReadRhythm | null
+  /** what its agent is at; null: it has none */
+  agent: (AgentNow & { session: string }) | null
 }
 
 /** A chat's rhythm as a read gives it. */
@@ -340,13 +343,23 @@ async function pageOf(
   const rows = await store.page(thread.thread, { ...(before === undefined ? {} : { before }), limit: limit + 1 })
   const messages = rows.slice(-limit)
   const more = rows.length > limit
-  const acts = await withPlanStates(stores, await store.acts(thread.thread))
   const travel = new Map((await store.travel(messages.map((m) => m.n))).map((one) => [one.n, one]))
   // an older page ends where the next one begins, and a page with older ones above it begins at its first message
   const from = more ? messages[0]?.storedAt : undefined
   const until = before === undefined ? undefined : (await store.get(before))?.storedAt
   const inPage = ({ at }: { at: Date }) => (!from || at >= from) && (!until || at < until)
+  const acts = await withPlanStates(
+    stores,
+    await store.pageActs(thread.thread, {
+      ns: messages.map((m) => m.n),
+      ...(from ? { from } : {}),
+      ...(until ? { until } : {}),
+    }),
+  )
+  const session = await store.session(thread.thread)
+  const agent = agentNow(session, session ? ((await store.unanswered(thread.thread)).at(-1)?.heldWhy ?? null) : null)
   return {
+    agent: agent && { session: `thread-${thread.thread}`, ...agent },
     thread,
     ending: await store.ending(thread.thread),
     messages: messages.map((message) => ({
@@ -354,7 +367,7 @@ async function pageOf(
       acts: acts.filter((act) => act.message === message.n),
       travel: travel.get(message.n) ?? null,
     })),
-    own: acts.filter((act) => act.message === null && inPage(act)),
+    own: acts.filter((act) => act.message === null),
     renewals: (await store.renewals(thread.thread)).filter(inPage),
     more,
     rhythm: await rhythmRead(store, thread.thread, now),

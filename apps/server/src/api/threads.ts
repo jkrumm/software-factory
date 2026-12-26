@@ -127,7 +127,7 @@ const chat = (thread: Thread) => ({
 const rhythmView = (rhythm: ThreadPage['rhythm']) =>
   rhythm && { ...rhythm, next: rhythm.next?.toISOString() ?? null, last: rhythm.last?.toISOString() ?? null }
 const actView = (act: ThreadPage['own'][number]) => ({ ...act, at: act.at.toISOString() })
-const page = ({ thread, messages, own, renewals, more, rhythm, ending }: ThreadPage): Response =>
+const page = ({ thread, messages, own, renewals, more, rhythm, ending, agent }: ThreadPage): Response =>
   Response.json(
     ThreadView.parse({
       ...chat(thread),
@@ -144,6 +144,7 @@ const page = ({ thread, messages, own, renewals, more, rhythm, ending }: ThreadP
       renewals: renewals.map((r) => ({ ...r, at: r.at.toISOString(), reason: endWords(r.why) })),
       more,
       rhythm: rhythmView(rhythm),
+      agent: agent && { ...agent, since: agent.since.toISOString() },
     }),
   )
 
