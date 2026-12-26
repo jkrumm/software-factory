@@ -55,6 +55,8 @@ export interface CiLedgerPass {
   held?: boolean
   /** a repo whose CI could not be read, with why, told once for a refusal: the pass goes on with the others */
   notes: string[]
+  /** the notes that are a refused read: said as warnings, the rest as errors */
+  refused?: string[]
 }
 
 /**
@@ -150,8 +152,12 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
     throwIfStopping()
     const read = await unlessStopped(deps.ledger(repo, since))
     if (!read.ok) {
-      pass.notes.push(`ci ledger ${repo}: ${read.error.detail}`)
-      if (read.error.kind === 'refused') deps.refused.set(repo, now.getTime() + REFUSED_RETRY_MS)
+      const note = `ci ledger ${repo}: ${read.error.detail}`
+      pass.notes.push(note)
+      if (read.error.kind === 'refused') {
+        ;(pass.refused ??= []).push(note)
+        deps.refused.set(repo, now.getTime() + REFUSED_RETRY_MS)
+      }
       continue
     }
     deps.refused.delete(repo)
@@ -187,6 +193,6 @@ export const ciLedgerLoop = (wiring: LoopWiring, deps: CiLedgerDeps): LoopSpec =
   passLoop(wiring, {
     loop: CI_LEDGER_LOOP,
     pass: () => ciLedgerPass(deps),
-    problems: (pass) => pass.notes,
+    problems: (pass) => pass.notes.map((line) => (pass.refused?.includes(line) ? { level: 'warn', line } : line)),
     summary: ciLedgerSummary,
   })

@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { Elysia } from 'elysia'
 import { createApp } from '../src/api/app.ts'
 import {
@@ -162,7 +162,7 @@ test('routeTimer: the report reads (retro, throughput, kpis) are not timed; the 
   expect(timer.snapshot().samples).toBe(3)
 })
 
-test('routeTimer: an answer at the slow limit is logged with its route pattern, a faster one is not', async () => {
+test('routeTimer: a slow answer is one local line with its route pattern and no telemetry record, a faster one neither', async () => {
   let clock = 0
   let took = 0
   const logs: LogRecord[] = []
@@ -170,6 +170,8 @@ test('routeTimer: an answer at the slow limit is logged with its route pattern, 
     open: () => ({ end: () => {}, traceparent: () => '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01' }),
     log: (record) => logs.push(record),
   })
+  const lines: unknown[] = []
+  const warn = spyOn(console, 'warn').mockImplementation((line) => void lines.push(line))
   const timer = routeTimer({ now: () => clock, warmupMs: 0 })
   const app = new Elysia().use(timer.plugin).get('/v1/projects/:name', () => {
     clock += took
@@ -182,21 +184,12 @@ test('routeTimer: an answer at the slow limit is logged with its route pattern, 
   }
   try {
     await get(SLOW_ANSWER_MS - 1)
-    expect(logs).toEqual([])
+    expect([logs, lines]).toEqual([[], []])
     await get(SLOW_ANSWER_MS)
-    expect(logs.map(({ level, event, attrs }) => ({ level, event, attrs }))).toEqual([
-      {
-        level: 'warn',
-        event: 'api.slow_answer',
-        attrs: {
-          'http.method': 'GET',
-          'factory.caller': 'none',
-          'http.route': '/v1/projects/:name',
-          'duration.ms': SLOW_ANSWER_MS,
-        },
-      },
-    ])
+    expect(logs).toEqual([])
+    expect(lines).toEqual([`slow answer: GET /v1/projects/:name took ${SLOW_ANSWER_MS} ms (caller none)`])
   } finally {
+    warn.mockRestore()
     restore()
   }
 })

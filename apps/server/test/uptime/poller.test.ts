@@ -21,6 +21,7 @@ function setup(respond: () => Response | Promise<Response>) {
   const clock = fixedClock(START)
   const calls: { url: string; init: RequestInit | undefined }[] = []
   const lines: string[] = []
+  const levels: string[] = []
   const poller = uptimePoller({
     clock,
     url: URL,
@@ -29,9 +30,12 @@ function setup(respond: () => Response | Promise<Response>) {
       calls.push({ url, init })
       return respond()
     }) as unknown as typeof fetch,
-    log: (line) => lines.push(line),
+    log: (line, level) => {
+      lines.push(line)
+      levels.push(level)
+    },
   })
-  return { clock, calls, lines, poller }
+  return { clock, calls, lines, levels, poller }
 }
 
 describe('uptime poller', () => {
@@ -90,6 +94,27 @@ describe('uptime poller', () => {
       expect(poller.snapshot()).toEqual(good)
     }
     expect(lines).toHaveLength(5)
+  })
+
+  test('stale and warming are one warning a change; 401, 403 and the rest stay errors', async () => {
+    let next = () => Response.json({ status: 'stale', monitors: [] })
+    const { poller, levels } = setup(() => next())
+    const pass = async (respond: () => Response) => {
+      next = respond
+      await poller.pass()
+    }
+    const not = (status: string) => () => Response.json({ status, monitors: [] })
+    await pass(not('stale'))
+    await pass(not('stale'))
+    await pass(not('warming'))
+    await pass(not('warming'))
+    expect(levels).toEqual(['warn', 'warn'])
+    await pass(() => new Response('', { status: 401 }))
+    await pass(() => new Response('', { status: 403 }))
+    await pass(not('warming'))
+    await pass(() => Response.json(ready([])))
+    await pass(not('warming'))
+    expect(levels).toEqual(['warn', 'warn', 'error', 'error', 'warn', 'warn'])
   })
 
   test('a body that is not ready is no snapshot', async () => {

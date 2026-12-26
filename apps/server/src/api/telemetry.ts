@@ -64,6 +64,8 @@ export function requestTelemetry() {
           'http.route': route || 'unmatched',
           'http.status': status,
           'duration.ms': Date.now() - startMs,
+          'factory.caller': knownCallerOf(request),
+          'factory.lead': knownLeadOf(request),
         })
       }
     })

@@ -198,6 +198,19 @@ describe('selfPaced', () => {
     expect(lines).toEqual(['slow: still running 0.05s after the stop; going on without it'])
   })
 
+  test('a pass cut off by the stop is written as a warning', async () => {
+    const warned: string[] = []
+    const logged: string[] = []
+    const stop = selfPaced('slow', 10_000, () => new Promise<void>(() => undefined), {
+      firstMs: 1,
+      log: (line) => logged.push(line),
+      warn: (line) => warned.push(line),
+    })
+    await Bun.sleep(20)
+    await stop(50)
+    expect([warned.length, logged]).toEqual([1, []])
+  })
+
   test('a pass in flight under the pass stop ends at the stop, not at the grace', async () => {
     const lines: string[] = []
     const stop = selfPaced('polling', 10_000, () => pause(10_000), { firstMs: 1, log: (line) => lines.push(line) })

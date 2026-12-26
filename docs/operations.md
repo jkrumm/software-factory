@@ -364,7 +364,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   disk the image ages are a day and the cache 5 GB, and the pass runs when the line is crossed (at most every 10 minutes),
   not at the next hour. The
   pass is waited for up to 30 minutes, and its last line (what it removed, what the host holds of the ceiling) is logged every time
-  as a `steps.retention` warning.
+  in the server's own log, not the telemetry.
 - **Flush before a cgroup ends** (`FLUSH_ON_EXIT`, contract): both step containers, a run's ssh session and the retention
   and sweep sessions end with a `sync`. A memory cgroup that ends with unwritten inodes makes the kernel move them to its parent in quadratic time,
   and until that is done no container exec on the host finishes, healthchecks included (issue 6921, 11 December 2026: a

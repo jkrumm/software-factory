@@ -298,6 +298,25 @@ describe('the GitHub label source', () => {
     expect(gh.logged).toContain('github intake: o/r issues 500')
   })
 
+  test('a lost network is a warning, not an error', async () => {
+    const gh = setup({
+      levels: true,
+      answer: () => {
+        throw new Error('getaddrinfo')
+      },
+    })
+    await gh.poller.pass()
+    expect(gh.warned).toContain('github intake: o/r issues error')
+    expect(gh.logged).toEqual([])
+  })
+
+  test('the wait for the budget is said once while it lasts', async () => {
+    const gh = setup({ low: true })
+    await gh.poller.pass()
+    await gh.poller.pass()
+    expect(gh.logged).toEqual(['github intake: waits, under 15 % of the GitHub budget is left'])
+  })
+
   test('an outage of GitHub (5xx) is a warning, a refusal an error', async () => {
     for (const status of [503, 403]) {
       const gh = setup({ levels: true, answer: () => new Response('', { status }) })

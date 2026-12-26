@@ -75,7 +75,7 @@ import type { GatePorts } from './domains/planning/gates.ts'
 import { projectOf } from './domains/planning/sync.ts'
 import { type IssueId, issueId, issueNumber } from './kernel/ids.ts'
 import { throwIfStopping } from './kernel/pass-stop.ts'
-import { reportLine } from './kernel/telemetry.ts'
+import { localLine, reportLine } from './kernel/telemetry.ts'
 import { key } from './kernel/keys.ts'
 import { err, ok, type PortError, type Result } from './kernel/result.ts'
 
@@ -201,7 +201,7 @@ export function composePlanning(input: {
         docker: entry.docker,
         kind: entry.kind,
         log: (line) => reportLine('error', `steps: ${line}`, 'steps.probe_failed', { ref: entry.name }),
-        removed: (line) => reportLine('warn', `steps: ${line}`, 'steps.retention', { ref: entry.name }),
+        removed: (line) => localLine('warn', `steps: ${line}`),
         state: (line) => reportLine('warn', `steps: ${line}`, 'steps.state', { ref: entry.name }),
         closedOf: closedIssues,
       }),
