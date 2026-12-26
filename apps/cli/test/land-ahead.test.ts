@@ -752,6 +752,8 @@ describe('factory land on top of the land ahead', () => {
     await b.done
     await c.says('back on origin/master')
     await until(async () => c.said().split(STACKED).length === 3)
+    // green on the tree it stands on now, before the land ahead lands: its own run is read, as in the cases above
+    await until(async () => greens(c.said()) === 2)
     await first.ci(GREEN)
     expect((await a.done).code).toBe(0)
     const result = await c.done
