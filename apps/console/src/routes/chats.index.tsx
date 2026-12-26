@@ -13,7 +13,7 @@ import { EmptyState, Page } from '@/components/page'
 import { useOutbox } from '@/components/talk/outbox'
 import { startThread } from '@/lib/api'
 import { format } from '@/lib/format'
-import { draftStore } from '@/lib/talk'
+import { CHATS_OFF, draftStore } from '@/lib/talk'
 import { threadKey, useThreads } from '@/queries/threads'
 
 /** The chats by product and the box that begins one; `?for=` is the product he came from. */
@@ -24,6 +24,15 @@ export const Route = createFileRoute('/chats/')({
 
 /** What the last new chat was for: the guess when the address names none. */
 const lastFor = persisted('talk:for', { version: 1, initial: [] as string[], schema: z.array(z.string()) })
+
+function ChatsOff() {
+  return (
+    <Page>
+      <PageBar title="Chats" />
+      <EmptyState title="Chats are off" cause={CHATS_OFF} />
+    </Page>
+  )
+}
 
 function Chats() {
   const { for: from } = Route.useSearch()
@@ -49,6 +58,9 @@ function Chats() {
   })
   const waiting = pending[0]
   const refusal = waiting ? refused.get(waiting.id) : undefined
+
+  // the answer lists no product when chats are off: a box that nothing can leave would only look broken
+  if (threads.data && on.length === 0) return <ChatsOff />
 
   return (
     <Page>

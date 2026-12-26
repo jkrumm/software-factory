@@ -20,6 +20,7 @@ pictures and plan cards are later rows. Where it says nothing, `apps/console/DES
 - The server does not answer: "The factory does not answer. What you write is kept and sent."
 - A message the agent was not handed says why, in words; a stuck chat offers Try again.
 - Sent from the mini itself: refused in words. A missing number: "No chat here".
+- No product has chats on: "Chats are off" on `/chats` (no box) and on `/chats/$id`.
 
 ## Look
 

@@ -185,6 +185,9 @@ export function talkItems(
   ]
 }
 
+/** Why there is no chat to open or to start. */
+export const CHATS_OFF = 'No product has chats switched on.'
+
 /** The message the line over the box speaks of: the newest to the agent with no answer. */
 export const openMessage = (messages: readonly Message[]): Message | null =>
   messages.findLast((m) => m.state !== null && m.state !== 'answered' && !isEndAsk(m)) ?? null

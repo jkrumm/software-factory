@@ -197,6 +197,22 @@ test('older messages load on scrolling up and the line he reads stays', async ({
   await expect.poll(async () => (await first.boundingBox())?.y).toBeCloseTo(before ?? 0, 0)
 })
 
+test('with no product on, the list and a chat say that chats are off', async ({ page }) => {
+  await page.route('**/v1/threads', (route) => route.fulfill({ json: { threads: [], rest: [], on: [] } }))
+  await page.route('**/v1/threads/999999', (route) =>
+    route.fulfill({ status: 404, json: { error: 'no chat 999999', code: 'not_found' } }),
+  )
+  await page.goto('/chats')
+  await expect(page.getByText('Chats are off')).toBeVisible()
+  await expect(newBox(page)).toHaveCount(0)
+  await page.goto('/chats/999999')
+  await expect(page.getByText('Chats are off')).toBeVisible()
+  // a chat whose last read is held: the empty list still takes its box away
+  await page.goto(`/chats/${seeded().day}`)
+  await expect(page.getByText('Chats are off')).toBeVisible()
+  await expect(box(page)).toHaveCount(0)
+})
+
 test.describe('on the mini itself', () => {
   test.use({ extraHTTPHeaders: {} })
 
