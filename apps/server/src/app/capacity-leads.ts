@@ -38,7 +38,8 @@ export function capacityForLeads(
 } {
   return {
     freshAccount: (except) => pickFreshAccount(deps, except),
-    nextAccount: (except) => pickNextAccount(deps, except),
+    // only the chats ask through this one, and a chat is the owner's own session
+    nextAccount: (except) => pickNextAccount(deps, except, { owner: true }),
     seats: {
       seat: async ({ issue, attempt }) => {
         const account = await accountOf(deps, issue, attempt)

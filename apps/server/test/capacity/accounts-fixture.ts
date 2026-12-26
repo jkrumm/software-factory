@@ -34,6 +34,7 @@ export function accountsFixture(
     cacheDir: join(dir, 'cache'),
     modes: join(dir, 'modes.json'),
     history: join(dir, 'history'),
+    order: join(dir, 'order.json'),
   }
   mkdirSync(paths.cacheDir, { recursive: true })
   const accounts: Record<string, unknown> = {

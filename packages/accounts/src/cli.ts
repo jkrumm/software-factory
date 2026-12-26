@@ -33,13 +33,31 @@ import {
   accountUnits,
   rank,
   ruleTag,
+  PURPOSES,
+  type Cache,
+  type Purpose,
+  type ShortState,
+  ceilingOfPurpose,
+  isPurpose,
+  purposeOfLane,
+  shortHold,
 } from './policy.ts'
 import { historyDir, picksPath, registryWritePath } from './paths.ts'
 import { MEASURED } from './load-model.ts'
 import { compareText, liveResults, simulateText } from './lab.ts'
-import { compare, mixedPool, recordedStates, replay, simulate } from './sim.ts'
+import {
+  ORDER_REPLAY_DAYS,
+  compare,
+  mixedPool,
+  orderReplay,
+  orderReplayText,
+  recordedStates,
+  replay,
+  simulate,
+} from './sim.ts'
 import { type ModeView, modeField } from './modes.ts'
-import { clearModeOverride, liveAccounts, mergeClaudeJson, setModeOverride } from './read.ts'
+import { clearModeOverride, liveAccounts, liveShort, mergeClaudeJson, setModeOverride, setShortOrder } from './read.ts'
+import { readOrder } from './short.ts'
 import { accountFromConfigDir, loadRegistry, parseRegistry, shellLine } from './registry.ts'
 import { claimRefresh, endOverrides, lastFeedAt, loadCache, logFeed, markExhausted, recordSample } from './store.ts'
 import { readLoginExpiry } from './keychain.ts'
@@ -83,7 +101,7 @@ import {
 import { parseSampleLine } from './history.ts'
 import { shippedFactors } from './factors.ts'
 import { shippedOffers } from './offers.ts'
-import { buildStatus, resetLine, statusLine } from './status.ts'
+import { buildStatus, resetLine, shortStatus, statusLine } from './status.ts'
 
 const SPILL_EXIT = 3
 const REGISTRY_EXIT = 4 // pick answered `unset CLAUDE_CONFIG_DIR` (iu) because the registry was unreadable
@@ -497,11 +515,66 @@ function modeVerb(reg0: Registry, rest: string[]): number {
   return 0
 }
 
+// ── the order for short weeks ────────────────────────────────────────────────────────────────────────────────────
+
+/** A pick must always answer: an order that cannot be read holds nothing, and says so. */
+function pickSnapshot(reg: Registry, now: number): { reg: Registry; cache: Cache } {
+  try {
+    return liveShort(reg, now)
+  } catch (e) {
+    console.error(`claude-account: the order for short weeks is not applied: ${(e as Error).message}`)
+    return liveAccounts(reg, now)
+  }
+}
+
+/** What a refused pick says: the order, what still runs and when it ends. */
+function heldLine(short: ShortState, purpose: Purpose, lane: string, picked: string): string {
+  const { order } = short.order
+  const used = short.pool!.usedPercent
+  const runs = order
+    .filter((p) => shortHold(short, p) === null)
+    .map((p) => `${p} to ${ceilingOfPurpose(short.order, p)} %`)
+  const stops = order.map((p) => `${p} at ${ceilingOfPurpose(short.order, p)} %`).join(', then ')
+  const landing = lane === 'interactive' ? `; landing on ${picked} anyway (the interactive fallback)` : ''
+  return `claude-account: short week, ${purpose} is stopped: all accounts are at ${used} % and the order stops ${stops}; still runs: ${runs.join(', ') || 'nothing'}; it ends at the next reset, ${new Date(short.pool!.nextReset!).toISOString()}, or sooner if the forecast says the week is enough${landing}`
+}
+
+function orderVerb(reg: Registry, rest: string[]): number {
+  const [sub = 'get', words] = rest.filter((a) => !a.startsWith('--'))
+  if (sub === 'replay') return orderReplayVerb(reg, rest)
+  if (sub === 'on' || sub === 'off') setShortOrder({ on: sub === 'on' })
+  else if (sub === 'set') {
+    if (!words) throw new Error(`usage: claude-account order set <${PURPOSES.join(',')}>`)
+    setShortOrder({ order: words.split(',') })
+  } else if (sub !== 'get') throw new Error('usage: claude-account order [get|set <a,b,c>|on|off|replay]')
+  const s = shortStatus(liveShort(reg).cache.short)
+  if (rest.includes('--json')) console.log(JSON.stringify(s))
+  else {
+    const stops = s.order.map((p, i) => `${p} at ${s.ceilings[i]} %`).join(', ')
+    const now = s.active
+      ? `short week, all accounts at ${s.used_percent} %, stopped now: ${s.held.join(', ') || 'nothing'} (ends ${s.ends_at})`
+      : `nothing is held: ${s.on ? (s.used_percent === null ? 'no forecast' : 'the week is enough') : 'the order is off'}`
+    console.log(`${s.on ? 'on' : 'off'}: ${stops}\n${now}`)
+  }
+  return 0
+}
+
+/** The last four weeks replayed with and without the order (sim.ts `orderReplay`). */
+function orderReplayVerb(reg: Registry, rest: string[]): number {
+  const now = Date.now()
+  const lines = readSampleLines(undefined, { sinceMs: now - 40 * 86400_000 })
+  const states = recordedStates(reg, lines, now).filter((s) => s.t0 >= now - ORDER_REPLAY_DAYS * 86400_000)
+  const rows = orderReplay({ reg, states, model: MEASURED, order: readOrder(reg).order })
+  if (rest.includes('--json')) console.log(JSON.stringify({ states: states.length, rows }))
+  else console.log(orderReplayText(rows, states.length))
+  return 0
+}
+
 // ── status and history ───────────────────────────────────────────────────────────────────────────────────────────
 
 function statusVerb(reg0: Registry, rest: string[]): number {
   const now = Date.now()
-  const { reg, cache, views } = liveAccounts(reg0, now)
+  const { reg, cache, views } = liveShort(reg0, now)
   const history = loadHistories(Object.keys(reg.accounts), now)
   const status = buildStatus({
     reg,
@@ -731,10 +804,12 @@ type Verb = { name: string; usage: string; summary: string; detail: string[]; ca
 export const VERBS: Verb[] = [
   {
     name: 'pick',
-    usage: 'pick --lane <lane> [--why] [--dry]',
+    usage: 'pick --lane <lane> [--purpose research|building|you] [--why] [--dry]',
     summary: 'which account to launch on: prints a shell line for the lane',
     detail: [
       '--lane <lane>   the lane asking (interactive, headless, bulk, ...); required',
+      '--purpose <p>   what the session is for: research, building or you; default: you on the interactive lane, else building',
+      '                in a short week `claude-account order` stops one of them (spill, exit 3, the reason on stderr)',
       '--why           also print `# picked=<id> reason=<r> stale=<bool>`',
       '--dry           answer without refreshing and without a picks.jsonl line (verify suite, previews); deterministic',
       'stdout: `unset CLAUDE_CONFIG_DIR` | `export CLAUDE_CONFIG_DIR=<dir>` | `spill`',
@@ -868,6 +943,18 @@ export const VERBS: Verb[] = [
     detail: [
       'none open: the first account of `rank --lane interactive` with Fable allowance left;',
       'no account open at all: the default account, with a warning on stderr',
+    ],
+  },
+  {
+    name: 'order',
+    usage: 'order [get|set <research,building,you>|on|off|replay] [--json]',
+    summary: 'the order for short weeks: who stops first when the pool runs out before the next reset',
+    detail: [
+      'get (default)  on or off, the order with its percents, and what it holds now',
+      'set a,b,c      who stops first, second and last: research, building, you, each once',
+      'on | off       off stays off until turned on again',
+      'replay         the last four weeks simulated with and without the order, as a table',
+      '--json         {on,order,ceilings,active,used_percent,runs_out,ends_at,held}; replay: {states,rows}',
     ],
   },
   {
@@ -1061,6 +1148,8 @@ export async function main(argv: string[]): Promise<number> {
     case 'pick': {
       const lane = flag(rest, '--lane')
       if (!lane) throw new Error('usage: claude-account pick --lane <lane>')
+      const asked = flag(rest, '--purpose') ?? purposeOfLane(lane)
+      if (!isPurpose(asked)) throw new Error(`pick: --purpose must be one of ${PURPOSES.join(', ')}`)
       const now = Date.now()
       // Never block while a usable sample exists: stale accounts refresh in the background (budgeted),
       // only an account with no sample at all is refreshed synchronously first.
@@ -1082,9 +1171,10 @@ export async function main(argv: string[]): Promise<number> {
       } catch (e) {
         console.error(`claude-account: refresh skipped: ${(e as Error).message}`) // a pick must always answer; go on with the current cache
       }
-      const { reg: applied, cache } = liveAccounts(reg, now)
+      const { reg: applied, cache } = pickSnapshot(reg, now)
       // --dry stays deterministic (verify and previews)
-      const p = pick(applied, cache, lane, now, dry ? undefined : Math.random)
+      const p = pick(applied, cache, lane, now, dry ? undefined : Math.random, MEASURED, asked)
+      if (p.reason === 'short-order') console.error(heldLine(cache.short!, asked, lane, p.picked))
       if (!dry) {
         try {
           mkdirSync(dirname(picksPath()), { recursive: true })
@@ -1106,7 +1196,7 @@ export async function main(argv: string[]): Promise<number> {
       const lane = flag(rest, '--lane')
       if (!lane) throw new Error('usage: claude-account rank --lane <lane> [--json]')
       const now = Date.now()
-      const order = rank({ ...liveAccounts(reg, now), lane, nowMs: now })
+      const order = rank({ ...pickSnapshot(reg, now), lane, nowMs: now })
       if (rest.includes('--json')) console.log(JSON.stringify({ lane, order, at: new Date(now).toISOString() }))
       else order.forEach((e, i) => console.log(`${i + 1}. ${e.account}  ${e.reason}  w=${e.weight!.toFixed(3)}`))
       return 0
@@ -1197,6 +1287,8 @@ export async function main(argv: string[]): Promise<number> {
       console.log(picked)
       return 0
     }
+    case 'order':
+      return orderVerb(reg, rest)
     case 'mode':
       return modeVerb(reg, rest)
     case 'verify':

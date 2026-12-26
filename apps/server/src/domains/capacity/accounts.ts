@@ -138,6 +138,16 @@ export function claudeShort(readings: readonly AccountReading[], now: Date): boo
   return usable.length > 0 && usable.every(closedOnWeekly)
 }
 
+/**
+ * The reading as the owner's own session takes it: an account that only the order for short weeks closes for the bulk lane
+ * (the package words it `short week: …`, and any reason of the account's own comes first) is open to him, as the
+ * interactive lane is. A chat he writes in is him, not a lead.
+ */
+export const forOwner = (reading: AccountReading): AccountReading =>
+  !reading.open && reading.closedWhy?.startsWith('short week:')
+    ? { ...reading, open: true, closedWhy: null, opensAt: null }
+    : reading
+
 export interface PickInput {
   readings: readonly AccountReading[]
   /** leads started on an account after its latest sample: the sample does not show them yet */

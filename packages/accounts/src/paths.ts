@@ -51,6 +51,10 @@ export const modesPath = () =>
 /** One audit line per set, clear or adoption, beside the state file. */
 export const modesAuditPath = (statePath = modesPath()) => `${statePath.replace(/\.json$/, '')}.jsonl`
 
+/** The order for short weeks as last set (`claude-account order`): state beside the mode overrides. */
+export const orderPath = () =>
+  process.env.CLAUDE_ACCOUNTS_ORDER ?? join(home(), '.local', 'share', 'claude-accounts', 'order.json')
+
 /** The history of a machine's accounts (packages/accounts/docs/accounts.md §History): `samples-YYYY-MM.jsonl` and `resets.jsonl`. Data beside the pick log, not cache. */
 export const historyDir = () =>
   process.env.CLAUDE_ACCOUNTS_HISTORY ?? join(home(), '.local', 'share', 'claude-accounts')

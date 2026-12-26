@@ -1,6 +1,14 @@
 import type { LendStretch, LendSwitch, PlacesOverride } from './places-override.ts'
 import type { MergeFigures, Places } from './places.ts'
-import type { AccountMode, AccountModeBody, AccountRow, AccountsView, StepPhases } from '@software-factory/contract'
+import type {
+  AccountMode,
+  AccountModeBody,
+  AccountRow,
+  AccountsView,
+  ShortOrderBody,
+  ShortOrderView,
+  StepPhases,
+} from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Result } from '../../kernel/result.ts'
 import type { AccountReading } from './accounts.ts'
@@ -465,6 +473,8 @@ export interface AccountDesk {
   setMode(account: string, body: AccountModeBody, at: Date): Result<AccountMode>
   /** clears the override; the registry's mode applies again */
   clearMode(account: string, at: Date): Result<AccountMode>
+  /** the order for short weeks on this machine (`claude-account order`); the answer is what it holds now */
+  setShortOrder(change: ShortOrderBody, at: Date): Result<ShortOrderView>
   /** marks the account limit-hit until `until`: the picker leaves it out whatever its samples say (`claude-account exhausted`) */
   exhaust(account: string, until: Date): Result<void>
 }

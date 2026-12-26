@@ -394,6 +394,8 @@ export const POLICY: readonly Rule[] = [
   // a mode override on an account (packages/accounts/docs/accounts.md §Modes): owner and orchestrator, written through packages/accounts so claude-account sees it
   rule('POST', '/v1/accounts/:id/mode', byConsole(OWNER)),
   rule('DELETE', '/v1/accounts/:id/mode', byConsole(OWNER)),
+  // the order for short weeks (accounts.md §The order for short weeks): the same callers as a mode, and one call takes it back
+  rule('POST', '/v1/accounts/short-order', byConsole(OWNER)),
   rule('POST', '/capacity/admit', OWNER),
   rule('GET', '/queue/order', OWNER),
   rule('GET', '/queue', SHARED),

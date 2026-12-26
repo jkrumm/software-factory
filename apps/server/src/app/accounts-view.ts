@@ -1,4 +1,10 @@
-import type { AccountMode, AccountModeBody, AccountsView } from '@software-factory/contract'
+import type {
+  AccountMode,
+  AccountModeBody,
+  AccountsView,
+  ShortOrderBody,
+  ShortOrderView,
+} from '@software-factory/contract'
 import { isFresh } from '../domains/capacity/accounts.ts'
 import { poolSpeaks } from '../domains/capacity/pool-speaks.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
@@ -68,4 +74,14 @@ export async function clearAccountMode(deps: CapacityDeps, account: string): Pro
   const cleared = deps.desk.clearMode(account, deps.clock.now())
   if (cleared.ok) await refreshAccounts(deps)
   return cleared
+}
+
+/** Stores the order for short weeks; the poll runs again at once, so admission follows it. */
+export async function setShortOrder(
+  deps: CapacityDeps,
+  change: ShortOrderBody,
+): Promise<Result<ShortOrderView, PortError>> {
+  const set = deps.desk.setShortOrder(change, deps.clock.now())
+  if (set.ok) await refreshAccounts(deps)
+  return set
 }

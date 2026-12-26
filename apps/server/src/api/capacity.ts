@@ -7,6 +7,8 @@ import {
   AwaySetBody,
   AwayView,
   AccountModeBody,
+  ShortOrderBody,
+  ShortOrderView,
   AccountsView,
   AccountView,
   AdmitAnswer,
@@ -73,6 +75,7 @@ export interface CapacityApi {
   /** sets a mode override through the package; a request it refuses is `refused` */
   setAccountMode(account: string, body: AccountModeBody): Promise<Result<AccountMode, PortError>>
   clearAccountMode(account: string): Promise<Result<AccountMode, PortError>>
+  setShortOrder(change: ShortOrderBody): Promise<Result<ShortOrderView, PortError>>
   admit(): Promise<Result<PassResult, PortError>>
   /** `GET /v1/away`: the owner's away record and its state now; `log` adds the history */
   away(input: { log: boolean }): Promise<Result<AwayRead, PortError>>
@@ -358,6 +361,26 @@ export const capacityRoutes = (api?: CapacityApi) => {
           operationId: 'accounts.status',
           summary:
             'every account as the picker judges it (state, mode, limits, lanes, forecast, resets) with the leads running',
+        },
+      },
+    )
+    .post(
+      '/v1/accounts/short-order',
+      async ({ body, status }) => {
+        if (!api) return status(503, unbound)
+        const set = await api.setShortOrder(body)
+        if (set.ok) return status(200, ShortOrderView.parse(set.value))
+        return set.error.kind === 'refused'
+          ? status(422, failure(set.error.detail, 'refused'))
+          : status(503, unavailable(set.error))
+      },
+      {
+        body: ShortOrderBody,
+        response: { 200: ShortOrderView, ...errorResponses(400, 422, 503) },
+        detail: {
+          operationId: 'accounts.short-order',
+          summary: 'turn the order for short weeks on or off, or store who stops first; claude-account order sees it',
+          'x-cli': { hidden: true },
         },
       },
     )

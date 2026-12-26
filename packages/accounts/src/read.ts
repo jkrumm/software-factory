@@ -2,6 +2,7 @@
 // set or clear a mode override. The CLI's reading verbs run on the same functions, so the picker, `claude-account status` and
 // the server cannot disagree (packages/accounts/docs/accounts.md §status). Every location defaults to the CLI's (paths.ts); a caller may hand
 // others in (a test does).
+import { dirname, join } from 'node:path'
 import {
   type Cache,
   type ModeKind,
@@ -12,10 +13,14 @@ import {
   mergeSample,
   withoutSessionWindows,
   accountUnits,
+  PURPOSES,
+  isFullOrder,
+  type ShortOrder,
 } from './policy.ts'
 import { type ModeView, type OverrideRecord, applyModes, baselineReset, resolveModes } from './modes.ts'
 import { loadRegistry, readClaudeJsonSample } from './registry.ts'
-import { loadCache, loadOverrides, writeOverride } from './store.ts'
+import { loadCache, loadOverrides, writeOrder, writeOverride } from './store.ts'
+import { readOrder, readPoolState } from './short.ts'
 import { loadHistories, readLedger } from './history-store.ts'
 import { type QuotaAtReset, quotaUsedAtResetIn } from './history.ts'
 import { buildStatus, type Status } from './status.ts'
@@ -28,6 +33,7 @@ export interface AccountPaths {
   cacheDir?: string
   modes?: string
   history?: string
+  order?: string
 }
 
 /** Merge each enabled account's own .claude.json cachedUsageUtilization into the cache. */
@@ -51,6 +57,34 @@ export function liveAccounts(
   return { reg: applyModes(reg0, views), cache, views }
 }
 
+/** A caller that hands in its own state files and names no order file gets one beside its mode overrides. */
+const orderFileOf = (paths: AccountPaths) => paths.order ?? (paths.modes && join(dirname(paths.modes), 'order.json'))
+
+/** `liveAccounts` with the order for short weeks on the cache: what `pick`, `rank` and `status` judge by. */
+export function liveShort(reg0: Registry, nowMs = Date.now(), paths: AccountPaths = {}) {
+  const live = liveAccounts(reg0, nowMs, paths)
+  const order = readOrder(reg0, orderFileOf(paths))
+  const pool = order.on
+    ? readPoolState({ reg: live.reg, cache: live.cache, views: live.views, nowMs, history: paths.history })
+    : null
+  return { ...live, cache: { ...live.cache, short: { order, pool } } }
+}
+
+/** `claude-account order set|on|off`: stores the order on this machine; only the keys named change. */
+export function setShortOrder(
+  change: { on?: boolean | undefined; order?: readonly string[] | undefined },
+  o: { paths?: AccountPaths } = {},
+): ShortOrder {
+  const reg = loadRegistry(o.paths?.registry)
+  const path = orderFileOf(o.paths ?? {})
+  const now = readOrder(reg, path)
+  if (change.order !== undefined && !isFullOrder(change.order))
+    throw new Error(`order: name each of ${PURPOSES.join(', ')} once`)
+  const next = { on: change.on ?? now.on, order: change.order ? [...change.order] : now.order }
+  writeOrder(next, path)
+  return next
+}
+
 /**
  * `claude-account status` as a value: every account with its limits, mode, lanes (place and why not), forecast and last resets.
  * `history: false` skips the sample log and the ledger (the forecast and the resets are then empty): what a poll that only
@@ -61,7 +95,7 @@ export function readStatus(
 ): Status {
   const nowMs = o.nowMs ?? Date.now()
   const reg0 = loadRegistry(o.paths?.registry)
-  const { reg, cache, views } = liveAccounts(reg0, nowMs, o.paths)
+  const { reg, cache, views } = liveShort(reg0, nowMs, o.paths)
   const history = o.history === false ? {} : loadHistories(Object.keys(reg.accounts), nowMs, o.paths?.history)
   return buildStatus({
     reg,

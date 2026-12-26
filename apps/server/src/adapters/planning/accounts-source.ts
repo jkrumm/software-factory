@@ -6,6 +6,7 @@ import {
   readQuotaAtResetIn,
   readStatus,
   setModeOverride,
+  setShortOrder,
   wallResetAt,
 } from '@software-factory/accounts'
 import type { AccountMode } from '@software-factory/contract'
@@ -89,6 +90,12 @@ export function packageAccountDesk(options: { paths?: AccountPaths } = {}): Acco
       guarded('refused', 'exhausted', () => {
         markExhausted(account, Math.ceil(until.getTime() / 1000), options.paths?.cacheDir)
         return ok(undefined)
+      }),
+    setShortOrder: (change, at) =>
+      guarded('refused', 'order', () => {
+        setShortOrder(change, paths)
+        const view = readStatus({ nowMs: at.getTime(), history: false, ...paths }).short_order
+        return view ? ok(view) : err(portError('refused', 'the order could not be read back'))
       }),
     clearMode: (account, at) =>
       guarded('refused', 'mode', () => {

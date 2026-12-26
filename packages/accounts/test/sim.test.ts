@@ -7,6 +7,8 @@ import {
   type SimAccount,
   type SimResult,
   simulate,
+  orderReplay,
+  orderReplayText,
 } from '../src/index.ts'
 
 // The three-week simulation (src/sim.ts) on the load model guessed before it was measured: sticky 2 h sessions, a
@@ -151,5 +153,23 @@ describe('picker simulation: three weeks of sticky sessions against staggered re
       expect(r.blocked).toBe(0)
       expect(r.atReset.iu[0]).toBeLessThanOrEqual(70)
     }
+  })
+})
+
+describe('the order for short weeks over replayed weeks', () => {
+  const states = [{ t0: Date.UTC(2026, 10, 9), accts: ACCTS, start: { iu: 40, me: 40, me2: 40 } }]
+  const rows = orderReplay({ reg: REG, states, model: GUESSED, order: ['research', 'building', 'you'] })
+  const at = (demand: number, order: boolean) => rows.find((r) => r.demand === demand && r.order === order)!
+
+  test('in a week that is short, research pays first and he gets through more', () => {
+    expect(at(1.5, true).blocked.research).toBeGreaterThan(at(1.5, false).blocked.research)
+    expect(at(1.5, true).blocked.research).toBeGreaterThan(at(1.5, true).blocked.building)
+    expect(at(1.5, true).blocked.building).toBeGreaterThan(at(1.5, true).blocked.you)
+    expect(at(1.5, true).blocked.you).toBeLessThanOrEqual(at(1.5, false).blocked.you)
+    expect(at(1.5, true).used).toBeGreaterThan(0)
+  })
+
+  test('the table has a row with and without per demand', () => {
+    expect(orderReplayText(rows, 1).split('\n')).toHaveLength(3 + 6)
   })
 })

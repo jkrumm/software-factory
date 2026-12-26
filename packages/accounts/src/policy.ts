@@ -145,6 +145,8 @@ export interface Registry {
   fable?: string | null
   /** v1 drain mode: reads as mode drain on these accounts (modeOf). Absent or empty = off. Never the fable account. */
   drain?: string[] | null
+  /** The order for short weeks as it stands without an override (`claude-account order`). Absent = on, research, building, you. */
+  shortOrder?: Partial<ShortOrder>
   /** The live picking policy, a key of POLICIES (packages/accounts/docs/accounts.md §The policy lab). Absent = DEFAULT_POLICY. */
   policy?: string
 }
@@ -201,6 +203,8 @@ export interface Cache {
   backoff?: Record<string, Backoff>
   /** Accounts whose subscription the usage endpoint refuses with 403 (`<id>.blocked.json`); absent when none is. */
   blocked?: Record<string, Blocked>
+  /** the order for short weeks with the forecast it works on; set by the adapter that reads it (read.ts), absent: nothing is held */
+  short?: ShortState
 }
 /** No usage GET before `until` (epoch ms); `step` is the rung of `BACKOFF_MS` this 429 took. */
 export interface Backoff {
@@ -907,6 +911,56 @@ export function eligible(reg: Registry, cache: Cache, id: string, nowMs: number)
   return true
 }
 
+// ── the order for short weeks (packages/accounts/docs/accounts.md §The order for short weeks) ──────────────────────
+
+/** What a session is for: a research sweep or lens, a lead building, the owner himself. */
+export const PURPOSES = ['research', 'building', 'you'] as const
+export type Purpose = (typeof PURPOSES)[number]
+export const isPurpose = (v: unknown): v is Purpose => (PURPOSES as readonly unknown[]).includes(v)
+/** A pick with no purpose counts as its lane: the interactive lane is him, every other lane builds. */
+export const purposeOfLane = (lane: string): Purpose => (lane === 'interactive' ? 'you' : 'building')
+
+/** While the week is short: the pool's used percent at which the first, the second and the last of the order stop. */
+export const SHORT_CEILINGS = [80, 90, 100] as const
+
+export interface ShortOrder {
+  on: boolean
+  /** who stops first, then second, then last: each purpose once */
+  order: Purpose[]
+}
+export const DEFAULT_SHORT_ORDER: ShortOrder = { on: true, order: [...PURPOSES] }
+export const isFullOrder = (v: unknown): v is Purpose[] =>
+  Array.isArray(v) && v.length === PURPOSES.length && PURPOSES.every((p) => v.includes(p))
+
+/** What the forecast says of the pool now (pool.ts): the gate below reads nothing else. */
+export interface PoolState {
+  /** percent of all accounts' weekly capacity used */
+  usedPercent: number
+  /** epoch ms the pool is empty at the usual pace; null: not in the days ahead */
+  runsOut: number | null
+  /** epoch ms of the next weekly reset of any account */
+  nextReset: number | null
+}
+export interface ShortState {
+  order: ShortOrder
+  /** null: no forecast, so nothing is held */
+  pool: PoolState | null
+}
+
+/** The order works only while the pool is forecast to run out before the next reset. */
+export const shortWeek = (s: ShortState): boolean =>
+  s.order.on && s.pool?.runsOut != null && s.pool.nextReset !== null && s.pool.runsOut < s.pool.nextReset
+
+export const ceilingOfPurpose = (order: ShortOrder, purpose: Purpose): number =>
+  SHORT_CEILINGS[order.order.indexOf(purpose)] ?? SHORT_CEILINGS[2]
+
+/** The ceiling that stops `purpose` now, or null when it runs. */
+export function shortHold(s: ShortState | undefined, purpose: Purpose): number | null {
+  if (!s || !shortWeek(s)) return null
+  const ceiling = ceilingOfPurpose(s.order, purpose)
+  return s.pool!.usedPercent >= ceiling ? ceiling : null
+}
+
 /** Why an account takes no work now (packages/accounts/docs/accounts.md §status). The codes are `status --json`'s `closed`. */
 export const CLOSED_CODES = [
   'disabled',
@@ -918,6 +972,7 @@ export const CLOSED_CODES = [
   'weekly-ceiling',
   'exhausted',
   'reserve-budget',
+  'short-order',
 ] as const
 export type ClosedCode = (typeof CLOSED_CODES)[number]
 export interface Closure {
@@ -1066,11 +1121,12 @@ export interface PolicySnapshot {
   nowMs: number
   rng?: () => number
   load?: LoadModel
+  purpose?: Purpose
 }
 
 /** A named policy as a pure function over a snapshot (the registry's own `policy` is ignored). */
 export const pickWith = (name: PolicyName, s: PolicySnapshot): PickResult =>
-  pick({ ...s.reg, policy: name }, s.cache, s.lane, s.nowMs, s.rng, s.load)
+  pick({ ...s.reg, policy: name }, s.cache, s.lane, s.nowMs, s.rng, s.load, s.purpose)
 
 /**
  * Rule v1.5 (docs/claude-accounts.md §The picker) under the registry's live policy. Among several candidates the highest
@@ -1083,8 +1139,12 @@ export function pick(
   nowMs: number,
   rng?: () => number,
   load: LoadModel = MEASURED,
+  purpose: Purpose = purposeOfLane(lane),
 ): PickResult {
   const cache = withoutSessionWindows(reg, cache0)
+  // a held purpose takes no account; the interactive lane still lands on the default one, as its fallback always does
+  if (shortHold(cache.short, purpose) !== null)
+    return { picked: lane === 'interactive' ? defaultAccountId(reg) : SPILL, reason: 'short-order', stale: false }
   const r = pickRaw(reg, cache, lane, nowMs, { rng, def: POLICIES[livePolicy(reg)], load })
   return { ...r, stale: r.reason !== 'interactive-fallback' && r.picked !== SPILL && isStaleOk(cache, r.picked, nowMs) }
 }
@@ -1282,7 +1342,7 @@ export function rank({
   let rest = reg
   for (let i = Object.keys(reg.accounts).length; i > 0; i--) {
     const p = pick(rest, cache, lane, nowMs)
-    if (p.picked === SPILL || p.reason === 'interactive-fallback') break
+    if (p.picked === SPILL || p.reason === 'interactive-fallback' || p.reason === 'short-order') break
     out.push({ account: p.picked, reason: p.reason, weight: accountWeight(reg, live, p.picked, nowMs) })
     rest = withoutAccount(rest, p.picked)
   }

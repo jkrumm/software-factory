@@ -6,7 +6,14 @@ import {
   type Sample,
   CLOSED_CODES,
   SESSION_MAX,
+  SHORT_CEILINGS,
+  type Purpose,
+  type ShortOrder,
+  type ShortState,
   accountUnits,
+  purposeOfLane,
+  shortHold,
+  shortWeek,
   closure,
   defaultAccountId,
   hasSessionLimit,
@@ -91,6 +98,8 @@ function closedWhy(
   x: Sample | undefined,
   a: {
     ceiling: number
+    /** short-order only: the pool's used percent */
+    used?: number | null
     model?: string | null
     mode?: string
     blocked?: string | null
@@ -113,6 +122,8 @@ function closedWhy(
       return `its 5 h window is at ${pct(x?.s ?? null)} % (limit ${SESSION_MAX})`
     case 'weekly-ceiling':
       return `weekly at ${pct(x?.w ?? null)} %, at its ceiling of ${a.ceiling} %${a.mode === 'drain' ? ' (drain)' : ''}`
+    case 'short-order':
+      return `short week: it stops at ${a.ceiling} % of all accounts' weekly capacity, now ${pct(a.used ?? null)} %; it runs again after the reset`
     case 'exhausted':
       return `a limit hit${a.refusedAt ? ` at ${a.refusedAt}` : ''} marked it out until the window resets; the next quota answer ends it if it was wrong`
     case 'reserve-budget':
@@ -157,6 +168,8 @@ export interface Status {
   accounts: AccountStatus[]
   /** the logins' health of this machine and its peer as the last `claude-account health` or keepalive read them; null before the first */
   health: HealthSnapshot | null
+  /** the order for short weeks; absent when the snapshot carried none */
+  short_order?: ShortStatus
   /** the forecast of the whole pool (§Pool); null: `pool_reason` says why */
   pool: Pool | null
   pool_reason: string | null
@@ -236,6 +249,33 @@ const limitsOf = (x: Sample | undefined, hasSession: boolean, nowMs: number): Re
   return out
 }
 
+/** The order for short weeks and what it holds now. */
+export interface ShortStatus extends ShortOrder {
+  /** the percent at which each place of the order stops while the week is short */
+  ceilings: number[]
+  /** on, and the pool is forecast to run out before the next reset */
+  active: boolean
+  used_percent: number | null
+  runs_out: string | null
+  ends_at: string | null
+  /** the purposes stopped now */
+  held: Purpose[]
+}
+
+export function shortStatus(s: ShortState): ShortStatus {
+  const active = shortWeek(s)
+  return {
+    on: s.order.on,
+    order: s.order.order,
+    ceilings: [...SHORT_CEILINGS],
+    active,
+    used_percent: s.pool?.usedPercent ?? null,
+    runs_out: iso(s.pool?.runsOut),
+    ends_at: active ? iso(s.pool!.nextReset) : null,
+    held: s.order.order.filter((p) => shortHold(s, p) !== null),
+  }
+}
+
 /** Every account with its limits, its mode, whether it takes work per lane and why not, its forecast and its last resets. */
 export function buildStatus(i: StatusInput): Status {
   const { reg, nowMs } = i
@@ -267,7 +307,13 @@ export function buildStatus(i: StatusInput): Status {
         if (hit)
           return [lane, { open: true, position: at + 1, reason: hit.reason, closed: null, why: null, opens_at: null }]
         // closure() is null exactly for the accounts rank lists; the guard keeps a disagreement visible instead of silent
-        const c = cl ?? { closed: 'no-sample' as const, opens_at: null }
+        const purpose = purposeOfLane(lane)
+        const hold = shortHold(cache.short, purpose)
+        const c =
+          cl ??
+          (hold === null
+            ? { closed: 'no-sample' as const, opens_at: null }
+            : { closed: 'short-order' as const, opens_at: cache.short!.pool!.nextReset })
         return [
           lane,
           {
@@ -275,7 +321,10 @@ export function buildStatus(i: StatusInput): Status {
             position: null,
             reason: null,
             closed: c.closed,
-            why: why(c.closed),
+            why:
+              c.closed === 'short-order'
+                ? closedWhy(c.closed, x, { ...ctx, ceiling: hold!, used: cache.short!.pool!.usedPercent })
+                : why(c.closed),
             opens_at: iso(c.opens_at),
           },
         ]
@@ -327,6 +376,7 @@ export function buildStatus(i: StatusInput): Status {
     lanes,
     accounts,
     health: i.health ?? null,
+    ...(cache.short ? { short_order: shortStatus(cache.short) } : {}),
     ...poolOf(i, cache),
     ...offersOf(i),
   }
@@ -516,6 +566,20 @@ export const STATUS_SCHEMA = {
       },
     },
     pool_reason: STR_OR_NULL,
+    short_order: {
+      type: 'object',
+      required: ['on', 'order', 'ceilings', 'active', 'used_percent', 'runs_out', 'ends_at', 'held'],
+      properties: {
+        on: { type: 'boolean' },
+        order: { type: 'array', items: str },
+        ceilings: { type: 'array', items: num },
+        active: { type: 'boolean' },
+        used_percent: NUM_OR_NULL,
+        runs_out: STR_OR_NULL,
+        ends_at: STR_OR_NULL,
+        held: { type: 'array', items: str },
+      },
+    },
     offers: {
       type: 'array',
       items: {

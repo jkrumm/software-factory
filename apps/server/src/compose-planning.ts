@@ -49,7 +49,7 @@ import {
   type SignalFiler,
   touchSlot,
 } from './app/capacity-slots.ts'
-import { accountsView, clearAccountMode, setAccountMode } from './app/accounts-view.ts'
+import { accountsView, clearAccountMode, setAccountMode, setShortOrder } from './app/accounts-view.ts'
 import { capacityState, refreshState } from './app/capacity-view.ts'
 import {
   addAfter,
@@ -335,6 +335,7 @@ export function composePlanning(input: {
       accounts: () => accountsView(capacity),
       setAccountMode: (account, body) => setAccountMode(capacity, account, body),
       clearAccountMode: (account) => clearAccountMode(capacity, account),
+      setShortOrder: (change) => setShortOrder(capacity, change),
       admit: () => admissionPass(capacity),
       away: (request) => getAway(awayDeps, request),
       setAway: (request) => setAway(awayDeps, request),

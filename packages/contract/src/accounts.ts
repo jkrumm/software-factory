@@ -185,6 +185,38 @@ export const AccountOffer = z
   .meta({ id: 'AccountOffer' })
 export type AccountOffer = z.infer<typeof AccountOffer>
 
+const PurposeName = z.enum(['research', 'building', 'you'])
+
+/** The order for short weeks and what it holds now (accounts.md §The order for short weeks). */
+export const ShortOrderView = z
+  .object({
+    on: z.boolean(),
+    /** who stops first, second and last */
+    order: z.array(PurposeName),
+    /** the used percent of all accounts at which each place stops while the week is short */
+    ceilings: z.array(z.number()),
+    /** on, and the pool is forecast to run out before the next reset */
+    active: z.boolean(),
+    used_percent: z.number().nullable(),
+    runs_out: z.string().nullable(),
+    ends_at: z.string().nullable(),
+    held: z.array(PurposeName),
+  })
+  .meta({ id: 'ShortOrderView' })
+export type ShortOrderView = z.infer<typeof ShortOrderView>
+
+/** `POST /v1/accounts/short-order`: turn the order on or off, or store a new one; what is left out stays. */
+export const ShortOrderBody = z
+  .object({
+    on: z.boolean().optional(),
+    order: z
+      .array(PurposeName)
+      .refine((order) => order.length === 3 && new Set(order).size === 3, 'name each purpose once')
+      .optional(),
+  })
+  .meta({ id: 'ShortOrderBody' })
+export type ShortOrderBody = z.infer<typeof ShortOrderBody>
+
 export const AccountsView = z
   .object({
     schema: z.number().int(),
@@ -201,6 +233,7 @@ export const AccountsView = z
     /** why there is no pool forecast */
     pool_reason: nullableString,
     offers: z.array(AccountOffer).optional(),
+    short_order: ShortOrderView.optional(),
   })
   .meta({ id: 'AccountsView' })
 export type AccountsView = z.infer<typeof AccountsView>

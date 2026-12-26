@@ -23,6 +23,7 @@ import {
   type ObservedReset,
   type Registry,
   type Sample,
+  type ShortOrder,
   REFRESH_MIN_MS,
   ID,
   dueIds,
@@ -42,8 +43,9 @@ import {
   staleAfterReset,
 } from './policy.ts'
 import { type OverrideRecord, type OverrideState, overrideExpired, parseOverrides } from './modes.ts'
-import { cacheDir, modesAuditPath, modesPath } from './paths.ts'
+import { cacheDir, modesAuditPath, modesPath, orderPath } from './paths.ts'
 import { type HistoryTarget, recordHistory } from './history-store.ts'
+import { parseShortOrder } from './registry.ts'
 
 export function writeAtomic(path: string, data: string): void {
   mkdirSync(dirname(path), { recursive: true })
@@ -527,3 +529,22 @@ export function releaseClaim(id: string, dir = cacheDir()): void {
     // already gone
   }
 }
+
+/**
+ * The order as last set, {} when it never was. A file that does not parse throws: an order switched off must not read as
+ * the default, which is on.
+ */
+export function loadOrder(path = orderPath()): Partial<ShortOrder> {
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    throw cause
+  }
+  const parsed = parseShortOrder(JSON.parse(text))
+  if (typeof parsed === 'string') throw new Error(`${path}: ${parsed}`)
+  return parsed
+}
+
+export const writeOrder = (order: ShortOrder, path = orderPath()) => writeAtomic(path, `${JSON.stringify(order)}\n`)
