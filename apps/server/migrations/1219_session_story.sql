@@ -12,12 +12,14 @@ CREATE TABLE factory.session_story (
   issue_id text REFERENCES factory.issues (id),
   -- made of Claude Code's own ids: a file read again stores nothing twice
   key text NOT NULL,
-  kind text NOT NULL CHECK (kind IN ('sentence', 'stretch', 'helper', 'compaction')),
+  -- sentence, stretch, helper or compaction: the contract's words, checked as a row is read
+  kind text NOT NULL,
   from_at timestamptz NOT NULL,
   to_at timestamptz NOT NULL,
   -- the sentence, or the helper's title
   text text,
-  work text CHECK (work IN ('reading', 'changing', 'checking', 'reviewing', 'landing')),
+  -- a stretch's kind of work (WORK_KINDS)
+  work text,
   count integer NOT NULL DEFAULT 0,
   -- the files or commands behind a stretch, and whether there were more than are kept
   names text[] NOT NULL DEFAULT '{}',
@@ -26,8 +28,7 @@ CREATE TABLE factory.session_story (
   parent text,
   UNIQUE (session, key),
   CHECK (to_at >= from_at),
-  CHECK ((kind = 'stretch') = (work IS NOT NULL)),
-  CHECK ((kind IN ('sentence', 'helper')) = (text IS NOT NULL))
+  CHECK ((kind = 'stretch') = (work IS NOT NULL))
 );
 
 CREATE INDEX session_story_by_session ON factory.session_story (session, n);
