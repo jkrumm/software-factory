@@ -3,19 +3,13 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 
 import { Peek as PeekPanel } from '@/components/kit/peek'
 import { Skeleton } from '@/components/kit/skeleton'
 import { isPlainClick, type Peek, peekOf, peekPage, peekSearch, peekTarget, setPeekOpener } from '@/lib/peek'
+import { isField, OTHER_POPUP } from '@/lib/shortcuts'
 
 // the Issue and artifact views (markdown, the annotation panel) are a chunk of their own, fetched when the first peek opens
 const PeekContent = lazy(() => import('./content'))
 
-/** Another popup (a popover, the palette, a menu, a comment's card from below) is open: Escape is its, not the panel's. */
-const OTHER_POPUP = '[role="dialog"][data-open], [role="menu"], [role="listbox"], dialog[data-mark-sheet][open]'
-
 // an Issue's page, an artifact's and Reading, where a document opens beside the list
 const PAGE_OF_A_THING = /^\/(issues\/|artifacts\/|reading(\/|$))/
-
-const isField = (target: EventTarget | null): target is HTMLElement =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 
 const labelOf = (peek: Peek): string => {
   if (peek.kind === 'need') return 'Needs you'

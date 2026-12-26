@@ -1,18 +1,15 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
-import { shotState } from 'basalt-ui/data'
 import { SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
-import { useState } from 'react'
 import { Page, PageHeader } from '@/components/page'
 import { NeedsSkeleton } from '@/components/skeletons'
 import { YoursList } from '@/components/yours/list'
 import { MatterView } from '@/components/yours/matter'
+import { useOpenMatter } from '@/components/yours/open'
 import { yoursControls } from '@/lib/filters'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { useNeeds } from '@/queries/needs'
-import { useYours } from '@/queries/yours'
 
 export const Route = createFileRoute('/yours')({
   /** `item` is the deep link of one matter: `/yours?item=<id>`. */
@@ -22,18 +19,14 @@ export const Route = createFileRoute('/yours')({
 })
 
 function Yours() {
-  const yours = shotState(useYours())
-  // the open matter's body is what Needs you draws, from the same read
-  const needs = useNeeds()
+  const [rawItem] = useControl(yoursControls.field.item)
+  const openId = rawItem || undefined
+  const { yours, matter, items, unknown } = useOpenMatter(openId)
   const { data, error } = yours
   const screen = useScreen(yours)
   const note = useScreenNote(screen, error)
-  const [rawItem] = useControl(yoursControls.field.item)
-  const openId = rawItem || undefined
   const sheet = useSizeClass() === 'compact'
   const now = useNow(30_000)
-  // a snapshot restored from storage may be older than the item: say it is settled only on data fetched since the page opened
-  const [openedAt] = useState(() => Date.now())
 
   if (!data)
     return (
@@ -44,10 +37,6 @@ function Yours() {
     )
 
   const closeItem = () => yoursControls.field.item.clear({ replace: true })
-  const matter =
-    openId === undefined ? undefined : [...data.matters, ...data.later].find((one) => one.ids.includes(openId))
-  const items = (needs.data?.items ?? []).filter((item) => matter?.ids.includes(item.id))
-  const unknown = openId !== undefined && yours.dataUpdatedAt >= openedAt && matter === undefined
   const view = matter ? <MatterView key={matter.id} matter={matter} items={items} onDone={closeItem} /> : null
 
   return (

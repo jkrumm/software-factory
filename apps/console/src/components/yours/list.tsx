@@ -4,7 +4,7 @@ import { useFormat } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Lozenge } from '@/components/kit'
-import { yoursControls } from '@/lib/filters'
+import { drawerLink, pageLink } from '@/components/yours/link'
 import { endsSoon, GROUP_TITLE, intakeWords, matterLine, sittingWords } from '@/lib/yours'
 
 const FOOT_LINK =
@@ -16,11 +16,14 @@ const FOOT_LINK =
  * factory cannot check (`blindSince`).
  */
 export function YoursList({
+  frame = 'page',
   yours,
   openId,
   readAt,
   now,
 }: {
+  /** over another page a row opens its matter in the drawer (`drawer.tsx`), else on the page Yours */
+  frame?: 'page' | 'drawer'
   yours: YoursModel
   openId: string | undefined
   readAt: number | null
@@ -48,7 +51,12 @@ export function YoursList({
             <DividedList padding="none">
               {own.map((matter) => (
                 <DividedItem key={matter.id}>
-                  <Row matter={matter} open={openId !== undefined && matter.ids.includes(openId)} now={now} />
+                  <Row
+                    frame={frame}
+                    matter={matter}
+                    open={openId !== undefined && matter.ids.includes(openId)}
+                    now={now}
+                  />
                 </DividedItem>
               ))}
             </DividedList>
@@ -61,29 +69,37 @@ export function YoursList({
             {intakeWords(intake)}
           </Link>
         ) : null}
-        <Link to="/needs-you" className={FOOT_LINK}>
-          The page before this one
-        </Link>
+        {frame === 'page' ? (
+          <Link to="/needs-you" className={FOOT_LINK}>
+            The page before this one
+          </Link>
+        ) : null}
       </div>
     </div>
   )
 }
 
 /** A matter: the act, one line, an end within a day in amber with its time, the minutes at the right. */
-function Row({ matter, open, now }: { matter: Matter; open: boolean; now: number }) {
+function Row({ frame, matter, open, now }: { frame: 'page' | 'drawer'; matter: Matter; open: boolean; now: number }) {
   const f = useFormat()
   return (
     <Link
-      to="/yours"
-      search={yoursControls.field.item.link(matter.id).search}
+      {...(frame === 'page' ? pageLink(matter.id) : { ...drawerLink(matter.id), replace: true })}
       data-keynav=""
       aria-current={open ? 'page' : undefined}
       className={cn(
-        'flex min-h-11 gap-4 rounded-md px-2 py-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-        open ? 'bg-accent' : 'hover:bg-accent',
+        'flex min-h-11 gap-4 py-3 outline-none',
+        // the drawer's padding leaves room for a ground past the words, which stand flush with the sentence; the page's
+        // list scrolls in its own pane, which would cut that ground's ring
+        frame === 'drawer'
+          ? 'relative before:absolute before:-inset-x-2 before:inset-y-0 before:rounded-md focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-inset'
+          : 'rounded-md px-2 focus-visible:ring-3 focus-visible:ring-ring/50',
+        frame === 'drawer' ? open && 'before:bg-accent' : open && 'bg-accent',
+        frame === 'drawer' ? 'hover:before:bg-accent' : 'hover:bg-accent',
       )}
     >
-      <span className="grid min-w-0 flex-1 gap-1">
+      {/* over the drawer's ground, which is positioned */}
+      <span className="relative grid min-w-0 flex-1 gap-1">
         <span className="font-medium wrap-anywhere">{matter.act}</span>
         <span className="line-clamp-2 text-sm text-muted-foreground">{matterLine(matter)}</span>
         {matter.endsAt !== null && endsSoon(matter, now) ? (
@@ -92,7 +108,7 @@ function Row({ matter, open, now }: { matter: Matter; open: boolean; now: number
           </span>
         ) : null}
       </span>
-      <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+      <span className="relative shrink-0 text-sm text-muted-foreground tabular-nums">
         {matter.minutes === null ? 'no time' : `${matter.minutes} min`}
       </span>
     </Link>

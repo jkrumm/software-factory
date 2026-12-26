@@ -214,16 +214,37 @@ test('the boot read takes the window of the address, and the day for one it does
 })
 
 describe('yours', () => {
-  const matter = (id: string, minutes: number | null) =>
-    ({ id, act: `Do ${id}`, minutes }) as Parameters<typeof yoursOf>[0]['matters'][number]
+  const matter = (id: string, minutes: number | null, endsAt: string | null = null) =>
+    ({
+      id,
+      act: `Do ${id}`,
+      minutes,
+      endsAt,
+      product: 'Argo',
+      ifYouLeave: null,
+      atEnd: null,
+      place: 'At the MacBook',
+    }) as Parameters<typeof yoursOf>[0]['matters'][number]
   const list = (matters: ReturnType<typeof matter>[], sentence = 'Some are yours') =>
-    yoursOf({ matters, head: { count: matters.length, minutes: 0, unknown: 0, next: null, sentence } })
+    yoursOf({ matters, head: { count: matters.length, minutes: 0, unknown: 0, next: null, sentence } }, NOW)
 
-  test('five matters in the order of the read, with their minutes, and how many more there are', () => {
+  test('four matters in the order of the read, with their minutes, and how many more there are', () => {
     const { lines, more } = list(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => matter(id, id === 'b' ? null : 2)))
-    expect(lines.map((line) => line.id)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(lines.map((line) => line.id)).toEqual(['a', 'b', 'c', 'd'])
     expect(lines.slice(0, 2).map((line) => line.time)).toEqual(['2 min', 'no time'])
-    expect(more).toBe('2 more on Yours')
+    expect(more).toBe('3 more')
+  })
+
+  test('one that ends within a day comes first, with its time, and its line says where it is done', () => {
+    const soon = new Date(NOW + 3_600_000).toISOString()
+    const later = new Date(NOW + 3 * 86_400_000).toISOString()
+    const { lines } = list([matter('a', 1), matter('b', 1, later), matter('c', 1, soon)])
+    expect(lines.map((line) => [line.id, line.ends])).toEqual([
+      ['c', soon],
+      ['a', null],
+      ['b', null],
+    ])
+    expect(lines[0]?.line).toBe('Argo. At the MacBook')
   })
 
   test('nothing is his: the sentence of the read, no line and no rest', () => {

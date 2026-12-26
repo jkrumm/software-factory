@@ -7,6 +7,14 @@ export const GROUP_TITLE: Record<YoursGroup, string> = {
   hands: 'With your hands',
 }
 
+/** `?yours=` holds Yours over any page: the list, or the id of the matter that is open in it. */
+export const YOURS_LIST = 'all'
+
+export type YoursSearch = Partial<{ yours: string }>
+
+export const yoursOpen = (search: Record<string, unknown>): string | null =>
+  typeof search.yours === 'string' && search.yours !== '' ? search.yours : null
+
 const DAY_MS = 24 * 60 * 60_000
 
 /** An end within a day, or one that has passed, is said in the row. */

@@ -4,7 +4,7 @@ import type { AnyRouter } from '@tanstack/react-router'
 import { defineCommands } from 'basalt-ui/shell'
 import { SCREEN_LIST } from './nav.ts'
 import { peekOf } from './peek.ts'
-import { parentOf } from './shortcuts.ts'
+import { OTHER_POPUP, parentOf } from './shortcuts.ts'
 import { setThemePreference, type ThemePreference } from './theme.ts'
 
 const THEMES: ReadonlyArray<{ preference: ThemePreference; label: string; icon: Icon }> = [
@@ -14,9 +14,6 @@ const THEMES: ReadonlyArray<{ preference: ThemePreference; label: string; icon: 
 ]
 
 type Command = ReturnType<typeof defineCommands>['commands'][string]
-
-/** Another popup (a popover, a menu, a dialog) is open: Escape is its. */
-const OTHER_POPUP = '[role="dialog"][data-open], [role="menu"], [role="listbox"]'
 
 /** The page bar's first control, search or filter; a page with none has no filter, and `/` searches instead. */
 const PAGE_FILTER = '[data-slot="page-bar-search"] input, [data-slot="page-bar-controls"] button'

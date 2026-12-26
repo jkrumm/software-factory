@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from './fixtures.ts'
 import { api, askHands, form } from './seed.ts'
+import { SPEC_QUOTE, type SeededArtifacts } from './seed-artifacts.ts'
 
 /**
  * Yours against the real server: the groups and their order, the open matter by its address, a matter answered elsewhere,
@@ -321,4 +322,109 @@ test('a matter ended elsewhere while it is open says so', async ({ page, apiUrl 
   await api(apiUrl, `/v1/errands/${id}/done`, {})
   await expect(page.getByText('That one is already answered.')).toBeVisible()
   await expect(matterOf(page)).toHaveCount(0)
+})
+
+const drawer = (page: Page) => page.getByRole('complementary', { name: 'Yours' })
+const openYours = (url: URL) => url.searchParams.get('yours')
+
+test('y opens Yours over a document, an answer leaves the half-written comment standing, y in a field types a y', async ({
+  page,
+  apiUrl,
+}) => {
+  const { spec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as SeededArtifacts
+  const { id, act } = await ask(apiUrl, 'Water the plants')
+  await page.goto(`/artifacts/${spec}`)
+  const title = page.getByRole('heading', { level: 1, name: 'The storage spec' })
+  await expect(title).toBeVisible()
+  await page.evaluate(`(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.data.indexOf(${JSON.stringify(SPEC_QUOTE)})
+      if (at === -1) continue
+      const range = document.createRange()
+      range.setStart(node, at)
+      range.setEnd(node, at + ${SPEC_QUOTE.length})
+      getSelection().removeAllRanges()
+      getSelection().addRange(range)
+      return
+    }
+  })()`)
+  const comment = page.getByRole('form', { name: 'Comment on the selection' }).getByRole('textbox', { name: 'Comment' })
+  await expect(comment).toBeFocused()
+  await comment.fill('Half a thought')
+  await comment.press('y')
+  await expect(comment).toHaveValue('Half a thoughty')
+  await expect(drawer(page)).toHaveCount(0)
+
+  await title.click()
+  await page.keyboard.press('y')
+  await expect(drawer(page)).toBeVisible()
+  await drawer(page)
+    .getByRole('link', { name: new RegExp(act) })
+    .click()
+  await expect(page).toHaveURL((url) => url.pathname === `/artifacts/${spec}` && openYours(url) === id)
+  await drawer(page).getByRole('button', { name: 'It is done', exact: true }).click()
+  await expect(page.getByText('Stored as done')).toBeVisible()
+  await expect(drawer(page).getByTestId('yours-sentence')).toBeVisible()
+  await expect(comment).toHaveValue('Half a thoughty')
+
+  await page.keyboard.press('y')
+  await expect(drawer(page)).toHaveCount(0)
+  await expect(page).toHaveURL((url) => openYours(url) === null)
+  await expect(comment).toHaveValue('Half a thoughty')
+})
+
+test('?yours= survives a reload, and Escape is one step out', async ({ page, apiUrl }) => {
+  const { id, act } = await ask(apiUrl, 'Label the drawer')
+  await page.goto(`/?yours=${id}`)
+  const heading = drawer(page).getByRole('heading', { name: act })
+  await expect(heading).toBeVisible()
+  await page.reload()
+  await expect(heading).toBeVisible()
+  await words(page).focus()
+  await page.keyboard.press('y')
+  await expect(words(page)).toHaveValue('y')
+  // the first Escape leaves the field, the next the matter, the last the drawer
+  await page.keyboard.press('Escape')
+  await expect(heading).toBeVisible()
+  await drawer(page).getByRole('heading', { name: act }).click()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL((url) => openYours(url) === 'all')
+  await expect(drawer(page).getByTestId('yours-sentence')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(drawer(page)).toHaveCount(0)
+  await expect(page).toHaveURL((url) => url.pathname === '/' && openYours(url) === null)
+})
+
+test('Escape closes the drawer and leaves the peek under it', async ({ page }) => {
+  await page.goto('/?peek=issues/1')
+  const peek = page.locator('[data-peek-panel]')
+  await expect(peek).toBeVisible()
+  await page.keyboard.press('y')
+  await expect(drawer(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(drawer(page)).toHaveCount(0)
+  await expect(peek).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(peek).toHaveCount(0)
+})
+
+test('g then y goes to the page, with no drawer and no step of it in the history', async ({ page }) => {
+  await page.goto('/work')
+  await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible()
+  await page.keyboard.press('g')
+  await page.keyboard.press('y')
+  await expect(page).toHaveURL(/\/yours$/)
+  await expect(drawer(page)).toHaveCount(0)
+  await page.goBack()
+  await expect(page).toHaveURL((url) => url.pathname === '/work' && openYours(url) === null)
+})
+
+test('on a phone there is no drawer: the same link leads to the page', async ({ page, apiUrl }) => {
+  const { id } = await ask(apiUrl, 'Empty the bin')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/?yours=${id}`)
+  await expect(page).toHaveURL((url) => url.pathname === '/yours' && url.searchParams.get('item') === id)
+  await expect(page.getByTestId('matter')).toBeVisible()
+  await expect(drawer(page)).toHaveCount(0)
 })
