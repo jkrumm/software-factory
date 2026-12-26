@@ -978,7 +978,9 @@ const look = (plan: string, state: PlanLook['state'], since = now): PlanLook => 
   rows: state === 'stopped' ? [{ key: 'a-one', title: 'the first step', why: 'its lead is gone' }] : [],
   card: null,
 })
-const news = async (thread: number) =>
+const news = async (
+  thread: number,
+): Promise<{ n: number; id: string; author: string; plan: string | null; text: string }[]> =>
   (
     await db.sql`SELECT n::int AS n, id, author, plan, text FROM factory.thread_messages
       WHERE thread = ${thread} AND author = 'factory' ORDER BY n`
