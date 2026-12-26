@@ -304,9 +304,10 @@ class Fold {
     this.state = structuredClone(state)
   }
 
-  event({ hook, at: given }: StoryEvent): void {
+  event({ hook, at: given }: StoryEvent, writtenAt: number): void {
     const s = this.state
-    const at = Math.max(given ?? 0, s.heardAt ?? 0)
+    // an event nothing dates is as old as what was heard before it; with nothing before it, as the file
+    const at = Math.max(given ?? s.heardAt ?? writtenAt, s.heardAt ?? 0)
     this.quiet(at)
     s.heardAt = at
     s.events++
@@ -507,9 +508,9 @@ const folded = (state: StoryState, run: (fold: Fold) => void): Folded => {
   return { state: fold.state, entries: fold.entries }
 }
 
-export const foldStory = (state: StoryState, events: readonly StoryEvent[]): Folded =>
+export const foldStory = (state: StoryState, events: readonly StoryEvent[], writtenAt: number): Folded =>
   folded(state, (fold) => {
-    for (const event of events) fold.event(event)
+    for (const event of events) fold.event(event, writtenAt)
   })
 
 /** What the clock alone ends (`QUIET_MS`). */

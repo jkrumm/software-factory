@@ -137,7 +137,7 @@ export function sessionEvents(deps: SessionEventsDeps): SessionEvents {
       const before = same && at.cursor ? at.cursor.state : emptyStory()
       // the time of the last write says nothing of a line that is not among the last
       const { events } = storyEvents(text, more ? null : writtenAt)
-      const told = foldStory(before, events)
+      const told = foldStory(before, events, writtenAt)
       const quiet = more ? { state: told.state, entries: [] } : quietStory(told.state, deps.clock.now())
       const cursor = { file, readTo: to, state: quiet.state }
       const stored = await store(session, at, cursor, [...told.entries, ...quiet.entries])

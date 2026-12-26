@@ -52,7 +52,7 @@ const at = (second: number) => new Date(BASE + second * 1000)
 const secondOf = (date: Date) => (date.getTime() - BASE) / 1000
 
 function fold(text: string, state: StoryState = emptyStory()) {
-  return foldStory(state, storyEvents(text, BASE + 5_000_000).events)
+  return foldStory(state, storyEvents(text, BASE + 5_000_000).events, BASE + 5_000_000)
 }
 /** Everything a file comes to once its session is over. */
 function whole(text: string): StoryEntry[] {
@@ -381,6 +381,15 @@ describe('the stories of a server', () => {
     const big = post('w1', 1, 'Write', { file_path: '/w/big.ts' }, { tool_response: 'x'.repeat(3 * 1024 * 1024) })
     await write(big + said('m1', 0, 'Done.', true), 2)
     expect(told(await story())).toEqual(['changing 1', 'Done.'])
+  })
+
+  test('a long file whose hooks left no times has the time of its last write, never 1970', async () => {
+    const call = (id: string) =>
+      `${JSON.stringify({ hook_event_name: 'PostToolUse', tool_use_id: id, tool_name: 'Read', tool_input: { file_path: '/w/a' }, tool_response: 'x'.repeat(700_000) })}\n`
+    await write(call('r1') + said('m1', 0, 'Old.', true) + call('r2') + call('r3') + said('m2', 0, 'New.', true), 50)
+    const view = await story()
+    expect(told(view)).toEqual(['reading 1', 'Old.', 'reading 2', 'New.'])
+    expect(new Set(view.entries.map((e) => e.to))).toEqual(new Set([at(50).toISOString()]))
   })
 
   test('a chat has a story too; its file goes once it has no agent', async () => {
