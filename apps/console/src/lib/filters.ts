@@ -118,6 +118,17 @@ type DaysWord = ReturnType<typeof daysWord>
 const DAYS_WORDS = WINDOW_DAYS.map(daysWord)
 const HOURS_WORDS = THROUGHPUT_WINDOWS.map(hoursWord)
 
+/** The Queued room: the product and the reason it is narrowed to (empty: all), and whether every row is drawn. */
+export const queueFilters = defineControls({
+  id: 'queue',
+  scope: 'page',
+  fields: {
+    product: field.string('', { history: 'push' }),
+    reason: field.string('', { history: 'push' }),
+    all: field.boolean(false),
+  },
+})
+
 /** The Subscriptions page's one address field: the account whose detail is open; empty: none. */
 export const subscriptionFilters = defineControls({
   id: 'subscriptions',

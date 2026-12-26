@@ -257,6 +257,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/changes', SHARED),
   // the why of an Issue put first is the owner's and his agents' words
   rule('GET', '/v1/queue/next', SHARED),
+  // what stands in line, the why of an Issue put first included: not for the read token
+  rule('GET', '/v1/queue', SHARED),
   // an hour's parts and the why of a correction name projects
   rule('GET', '/v1/limits', SHARED),
   // claims about a product's work, and the owner's words of a decision

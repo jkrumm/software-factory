@@ -60,6 +60,36 @@ const LIMIT_NAMES: Record<QueueKind | 'settling', string> = {
   aim: 'The lead aim',
 }
 
+/** What ends each queue reason, in the words a screen shows. A `Record` over the kinds: a new one fails `tsc` until it has its line. */
+export const QUEUE_ENDS: Record<QueueKind | 'settling', string> = {
+  settling: 'starts once it is filed',
+  chain: 'starts once the other change is live',
+  line: 'starts once the red line is fixed',
+  finalizing: 'starts once the running attempt has ended',
+  spec: 'starts once you answer the Spec',
+  date: 'starts on its date',
+  gate: 'starts once its gate passes',
+  plan_paused: 'starts once the plan is resumed',
+  plan_shelved: 'starts once the plan is resumed',
+  plan_later: 'starts once the plan is promoted',
+  unknown_project: 'starts once its project is known',
+  drain: 'starts once the queue runs again',
+  doctor: 'starts once the project passes its check',
+  boot: 'starts after the boot grace',
+  load: 'starts when the machine has room',
+  memory: 'starts when the memory has room',
+  disk: 'starts when the disk has room',
+  tests: 'starts when the test line is short',
+  lane: 'starts when the lane is free',
+  claim: 'starts when a place in the repo is free',
+  window: 'starts when an account window opens',
+  cap: 'starts when an account has room',
+  aim: 'starts when a running agent ends',
+}
+
+/** What ends a queue reason; a kind without a line reads as waiting. */
+export const queueEndsWords = (kind: string): string => (QUEUE_ENDS as Record<string, string>)[kind] ?? 'waits'
+
 /** The name of a limit; a reason with no name reads as itself. */
 export const limitName = (reason: string): string => (LIMIT_NAMES as Record<string, string>)[reason] ?? reason
 

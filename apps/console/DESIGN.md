@@ -327,6 +327,7 @@ number and names of the faults. The Overview opens first unless a link or a relo
 | Name | Sentence |
 |-|-|
 | Overview | What came out, what is at work, what is next |
+| Queued | What stands in line, and why the rest cannot start yet |
 | Bottleneck | What holds the factory back right now, and its cure |
 | Delivery | How long a change takes until it is live, and where the time goes |
 | Machines | How loaded each machine is, what runs there and who waits |

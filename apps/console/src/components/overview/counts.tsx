@@ -15,7 +15,7 @@ export function Counts({
 }) {
   return (
     <section aria-label="Counts" data-testid="overview-counts" className="grid min-w-0 grid-cols-3 gap-4">
-      <Figure label="Queued" word="queued" reading={now.queued}>
+      <Figure label="Queued" word="queued" reading={now.queued} list={{ to: '/queue' }}>
         <Part
           name="split"
           reading={now.split}

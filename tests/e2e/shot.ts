@@ -12,6 +12,7 @@ import { NowQuery } from '@software-factory/contract'
 import globalSetup from './global-setup.ts'
 import { machinesFixture, machineUseFixture } from './machines-fixture.ts'
 import { githubFixture, limitFixture, nowFixture } from './now-fixture.ts'
+import { queueFixture, queueRunwayFixture } from './queue-fixture.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
 import { pictureFixture, shippedFixture } from './shipped-fixture.ts'
 
@@ -35,6 +36,9 @@ try {
       if (picture)
         return new Response(pictureFixture(Number(picture[1])), { headers: { 'content-type': 'image/svg+xml' } })
       if (url.pathname === '/v1/plan-roadmap') return Response.json(roadmapOf(Date.now()))
+      // the seeded world stores no look of admission; the runway beside it, on this room alone
+      if (url.pathname === '/v1/queue') return Response.json(queueFixture())
+      if (url.pathname === '/v1/runway' && routes.includes('/queue')) return Response.json(queueRunwayFixture())
       // the seeded world configures no step host
       if (url.pathname === '/v1/machines') return Response.json(machinesFixture())
       if (url.pathname === '/v1/machine-use')
