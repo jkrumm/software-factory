@@ -171,7 +171,7 @@ describe('the lead aim', () => {
       for (let minute = 0; minute < 3; minute++) {
         await sample(minute)
         world.clock.set(at(minute))
-        const ran = value(await slotAimPass({ ...world.deps, slots: 2, loadCeiling: 36, swapoutCeilingMb: 2048 }))
+        const ran = value(await slotAimPass({ ...world.deps, slots: 4, loadCeiling: 36, swapoutCeilingMb: 2048 }))
         // the slot aim takes one slot off in the episode, then holds
         expect(ran).toContain(
           minute === 0

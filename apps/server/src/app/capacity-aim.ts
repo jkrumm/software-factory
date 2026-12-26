@@ -60,6 +60,8 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
       loadTrip: trip,
       loadCeiling: deps.loadCeiling,
       waiters,
+      holders,
+      base: deps.slots,
       swapouts,
       sameEvent: fresh && sameMemoryEvent(samples, deps.swapoutCeilingMb),
       leadsHeld: leadBefore?.returnTo !== undefined && (leadWaiting ?? 0) > 0,
