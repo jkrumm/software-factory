@@ -179,6 +179,15 @@ describe('the listener', () => {
     expect((await call('/v1/matters/errand_1', { method: 'POST', headers: json, body: '{}' })).status).toBe(405)
   })
 
+  test('an owner gate is answered from the page', async () => {
+    forwarded = []
+    const json = { 'content-type': 'application/json' }
+    const response = await call('/v1/gates/gate_1/answer', { method: 'POST', headers: json, body: '{"answer":"yes"}' })
+    expect(response.status).toBe(200)
+    expect(forwarded.map((request) => new URL(request.url).pathname)).toEqual(['/v1/gates/gate_1/answer'])
+    expect((await call('/v1/gates/gate_1', { method: 'POST', headers: json, body: '{}' })).status).toBe(405)
+  })
+
   test('every write method is 405, whatever the path', async () => {
     forwarded = []
     for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {

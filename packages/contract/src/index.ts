@@ -204,6 +204,7 @@ export {
   ErrandApproveReply,
   ERRAND_NEEDS,
   ErrandCheckReply,
+  ErrandApproveBody,
   ErrandDoneBody,
   ErrandTurnBackBody,
   MatterLaterBody,
@@ -473,3 +474,4 @@ export {
   TeamResumeBody,
   TeamTakeBody,
 } from './team.ts'
+export { machineWords, plainAct, plainText, wordsNotice } from './plain-words.ts'

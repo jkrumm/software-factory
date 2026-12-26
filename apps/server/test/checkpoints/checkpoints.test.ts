@@ -2035,6 +2035,33 @@ describe('errands', () => {
     expect(await pageCount()).toBe(1)
   })
 
+  test('his done with a look: a check that still sees it keeps the Errand open and says what it printed', async () => {
+    let exit = 1
+    const looked = { ...deps, checks: { run: async () => ({ exit, timedOut: false, output: 'still old' }) } }
+    const issueId = await workingIssue()
+    const raised = value(
+      await raiseErrand(looked, { issueId, attempt: 1, raw: { ...APPROVE, doneWhen: 'test -f done' } }),
+    )
+    value(await screenErrands(looked))
+    const kept = value(await finishErrand(looked, { errandId: raised.errand.id, note: null, look: true }))
+    expect(kept).toMatchObject({ result: 'applied', check: { exit: 1, output: 'still old' } })
+    expect(kept.errand.doneAt).toBeNull()
+    // without the look his done stands, today's way
+    const closed = value(await finishErrand(looked, { errandId: raised.errand.id, note: null }))
+    expect(closed.errand.doneAt).not.toBeNull()
+    const again = value(
+      await raiseErrand(looked, {
+        issueId,
+        attempt: 1,
+        raw: { ...APPROVE, summary: 'Sign the other build', doneWhen: 'test -f other' },
+      }),
+    )
+    value(await screenErrands(looked))
+    exit = 0
+    const agreed = value(await finishErrand(looked, { errandId: again.errand.id, note: null, look: true }))
+    expect(agreed.errand.doneAt).not.toBeNull()
+  })
+
   test('a pass reaches the owner: visible, paged once, replay safe, and the owner finishes it', async () => {
     const issueId = await workingIssue()
     const raised = await raise(issueId)

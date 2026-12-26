@@ -5,6 +5,8 @@ needs:
   - dk-yours-page
   - dk-back-return
   - dk-back-later
+issue: 11957
+outcome: done
 facts:
   why: |-
     "understanding them or marking done or the presentation of them was really bad." A card for a battery said "On the iPhone, do what the detail says", its check read the wrong way round, and nothing told him why it was his.

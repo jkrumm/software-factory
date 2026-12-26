@@ -86,7 +86,12 @@ function cardNoticeLine(data: unknown): string {
 }
 
 /** A raise: what the card lacks, and one given both checks. */
-const raiseNotice = (data: unknown): string => cardNoticeLine(data) + bothNotice(data)
+const raiseNotice = (data: unknown): string => cardNoticeLine(data) + wordsNoticeLine(data) + bothNotice(data)
+
+function wordsNoticeLine(data: unknown): string {
+  const { wordsNotice } = data as { wordsNotice?: string }
+  return wordsNotice ? noticeLine({ kind: 'correction', message: wordsNotice, fix: '' }) : ''
+}
 
 /** A request the factory took that has no product, or names one it does not know; and one given both fields. */
 function askNotice(data: unknown): string {
@@ -288,6 +293,9 @@ const decisionHelp = [
   'A Decision that names a default and that you already went on with is settled by you, not waited out: `factory decision take-default <decision id>` closes it as the default taken and ends the wait, so `ship` is not refused for the time it would have run.',
 ].join('\n')
 
+const ownerWordsRule =
+  'He reads the act (--summary, --text) and --if-left as they stand: one plain sentence each, what he does and what he loses; no hash, path or flag.'
+
 const errandHelp = [
   'What he reads before he stands up, each optional and at most 200 characters: --minutes (1 to 240), --why-you (why only he can), --if-left (what happens if he leaves it), --step (one act each, repeat it, at most 7) and --done-means (how he sees it is done, in words; the command that says so is --done-when). A missing one never refuses or delays the raise: the factory writes it once the Errand is on his list, and never replaces yours. Give minutes and why on every raise.',
   "An Errand is a person's hands (a device, a portal, a physical step) and nothing a token can do. --tried says what you ran first.",
@@ -391,7 +399,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'change.add': { notice: changeNotice },
   'change.judge': { notice: changeNotice },
   'errand.done': { notice: keptOpenNotice },
-  'errand.request': { notice: askNotice },
+  'errand.request': { notice: askNotice, rules: [ownerWordsRule] },
   'errand.check': {
     help: "Runs the Errand's own command now (`--done-when`, else `--check`) instead of waiting for the desk pass. A `--done-when` closes it on exit 0 (`outcome: closed`) and keeps it on 1..125 (`needed`). With a `--check`, exit 1..125 of a check that has exited 0 before closes the Errand and ends the Issue's wait (you hear it as a note); exit 0 keeps it (`outcome: needed`); a bare reachability probe is read the other way (passing closes it); a check that could not run says why (`unrunnable`), and one whose command was not found, or that exits non-zero having never exited 0, is `broken` (its exit says nothing; the owner's done still closes the Errand). An Errand with neither answers `no_check`; one closed already answers `already_closed`.",
   },
@@ -594,7 +602,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     rules: [
       "An Errand is for a person's hands, never what a token or the mini can do. --need is required; --tried what you ran first; --about the thing in 2 to 6 words; --thing <kind>:<id> if it has an id (kinds: accessory, alert, account, repo, host, device, credential).",
       "A secret or hands step carries the command he copies: --cmd '<command>' --host macbook (idempotent, no `ssh -t`, sudo only as `sudo -S`), or --host portal|iphone, or --need hands --host any.",
-      "--done-when '<command>' (exit 0: done) closes it by itself. Raise it as the last step of a turn and end the turn.",
+      `--done-when '<command>' (exit 0: done) closes it. ${ownerWordsRule}`,
     ],
     help: errandHelp,
     notice: raiseNotice,

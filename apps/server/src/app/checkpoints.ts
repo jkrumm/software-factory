@@ -2560,6 +2560,8 @@ export async function finishErrand(
     note: string | null
     outcome?: ErrandOutcome
     run?: ErrandRun
+    /** he asked the server to look: a check that still says needed keeps it open */
+    look?: boolean
     /** who closes it: the owner (default), his delegate or a member, which must say who confirmed the work, or a lead, for its own Issue's Errand */
     by?: ErrandCloser
     confirmedBy?: string
@@ -2636,11 +2638,15 @@ export async function finishErrand(
   const verdict = errandVerdict(run, held)
   // a report of what a command did is not his word: the check decides that one
   const report = input.run !== undefined || runSuccessOf({ note: input.note?.trim() || null }) !== null
-  if (verdict === 'needed' && (delegate || report))
-    return keepOpen(deps, input.errandId, {
+  if (verdict === 'needed' && (delegate || report || input.look)) {
+    const kept = await keepOpen(deps, input.errandId, {
       kind: 'still_needed',
       ran: runSuccessOf({ run: input.run, note: input.note?.trim() || null }),
     })
+    if (!kept.ok || !input.look) return kept
+    const next = 'do the step, or close it anyway with a done that does not look'
+    return ok({ ...kept.value, check: { exit: run.exit, output: run.output, next } })
+  }
   const said = input.note?.trim() ?? ''
   // his own done closes it whatever the check says, and the note says where they disagree (or that it could not answer)
   const checked =

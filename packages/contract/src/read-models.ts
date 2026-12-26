@@ -242,7 +242,18 @@ export const Matter = z
     place: z.string(),
     whyYou: z.string().nullable(),
     ifYouLeave: z.string().nullable(),
+    /** when it was first asked */
+    asked: at,
+    /** what an Errand needs from him (`NeedItem.need`); null for every other kind */
+    need: z.enum(['secret', 'hands', 'approval', 'place']).nullable(),
+    /** the command he copies; null where there is none */
+    command: z.string().nullable(),
+    /** what was said on the way to him, oldest first; the words of a machine are left out */
+    said: ErrandExchange,
+    /** the steps a card wrote, in the raiser's words or the screen's */
     steps: z.array(z.string()),
+    /** the screen wrote the steps: he is told they were written for him */
+    stepsWritten: z.boolean(),
     /** how he sees it is done, in words; null when nobody said */
     doneMeans: z.string().nullable(),
     /** which command can end it by itself */

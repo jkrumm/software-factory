@@ -42,7 +42,7 @@ const refused = (detail: string): Result<never, CheckpointError> => fail({ kind:
  */
 export async function approveErrand(
   deps: CheckpointDeps,
-  input: { errandId: ErrandId; relayedBy?: 'orchestrator' | 'away' | undefined },
+  input: { errandId: ErrandId; relayedBy?: 'orchestrator' | 'away' | undefined; words?: string | undefined },
 ): Promise<CheckpointResult<ErrandApproved>> {
   const { commands } = deps
   if (!commands) return err(portError('gone', 'this process has no runner for an approved command'))
@@ -78,11 +78,12 @@ export async function approveErrand(
     return ok(now)
   })
   if (!started.ok) return started
-  return ok({ errand: started.value, done: runApproved(deps, started.value) })
+  return ok({ errand: started.value, done: runApproved(deps, started.value, input.words) })
 }
 
 /** Runs the command, outside any transaction, and writes what it came to. Never throws. */
-async function runApproved(deps: CheckpointDeps, errand: ErrandRecord): Promise<void> {
+async function runApproved(deps: CheckpointDeps, errand: ErrandRecord, words?: string): Promise<void> {
+  const said = words ? `, and he wrote "${words}"` : ''
   const { commands } = deps
   if (!commands || errand.command === null) return
   try {
@@ -92,7 +93,7 @@ async function runApproved(deps: CheckpointDeps, errand: ErrandRecord): Promise<
       errandId: errand.id,
       note:
         status === 'done'
-          ? `${errand.approvalRelayedBy === 'away' ? "run by away, the command signed in the owner's away record" : `approved by the owner${errand.approvalRelayedBy ? ', relayed by the orchestrator' : ''}`}, ran on the mini (exit 0)${run.output === '' ? '' : `: ${outputNote(run.output).slice(0, NOTE_MAX)}`}`
+          ? `${errand.approvalRelayedBy === 'away' ? "run by away, the command signed in the owner's away record" : `approved by the owner${errand.approvalRelayedBy ? ', relayed by the orchestrator' : ''}`}, ran on the mini (exit 0)${said}${run.output === '' ? '' : `: ${outputNote(run.output).slice(0, NOTE_MAX)}`}`
           : null,
       run: { status, exit: run.exit, output: run.output },
     })

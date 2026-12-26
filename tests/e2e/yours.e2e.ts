@@ -1,4 +1,7 @@
 import type { Page } from '@playwright/test'
+import { rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, test } from './fixtures.ts'
 import { api, askHands } from './seed.ts'
 
@@ -23,6 +26,37 @@ interface Yours {
 const yours = (apiUrl: string) => api<Yours>(apiUrl, '/v1/yours')
 const list = (page: Page) => page.getByTestId('yours-list')
 const sentence = (page: Page) => page.getByTestId('yours-sentence')
+const matterOf = (page: Page) => page.getByTestId('matter')
+const words = (page: Page) => matterOf(page).getByRole('textbox', { name: 'Your words' })
+const press = (page: Page, name: string) => matterOf(page).getByRole('button', { name, exact: true }).click()
+
+/** A request for his hands of its own, and the address of its matter once the list holds it. */
+async function ask(
+  apiUrl: string,
+  text: string,
+  more: Record<string, unknown> = {},
+): Promise<{ id: string; act: string }> {
+  const act = `${text} ${Date.now()}`
+  const { errand } = await api<{ errand: { id: string } }>(apiUrl, '/v1/errands/requests', {
+    source: 'e2e',
+    text: act,
+    where: 'any',
+    need: 'hands',
+    ...more,
+  })
+  return { id: errand.id, act }
+}
+
+const errandOf = (apiUrl: string, id: string) =>
+  api<{ doneAt: string | null; doneNote: string | null; closedKind: string | null; answered?: boolean }>(
+    apiUrl,
+    `/v1/errands/${id}`,
+  )
+
+const open = async (page: Page, id: string) => {
+  await page.goto(`/yours?item=${id}`)
+  await expect(matterOf(page)).toBeVisible()
+}
 
 /** Answers `/v1/yours` with the server's own answer, changed; `page.route` sees no request a service worker answers. */
 async function rewrite(page: Page, change: (model: Yours) => Yours): Promise<void> {
@@ -89,14 +123,14 @@ test('a matter opens by its address, Back returns to the list, and one answered 
   const row = list(page).getByRole('link', { name: new RegExp(first.act.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) })
   await row.click()
   await expect(page).toHaveURL(new RegExp(`item=${first.id}`))
-  await expect(page.getByTestId('need-detail').first()).toBeVisible()
+  await expect(matterOf(page)).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(/\/yours$/)
-  await expect(page.getByTestId('need-detail')).toHaveCount(0)
+  await expect(page.getByTestId('matter')).toHaveCount(0)
   await expect(row).toBeVisible()
 
   await page.goto(`/yours?item=${first.id}`)
-  await expect(page.getByTestId('need-detail').first()).toBeVisible()
+  await expect(matterOf(page)).toBeVisible()
 
   await page.goto('/yours?item=errand_gone')
   await expect(page.getByText('That one is already answered.')).toBeVisible()
@@ -139,4 +173,143 @@ test('a list the factory cannot check says since when, and a failed read keeps t
   await askHands(apiUrl)
   await expect(page.getByText(/^Read at \d/)).toBeVisible()
   await expect(list(page).getByRole('listitem')).toHaveCount(rows)
+})
+
+test('the matter says what to do, why him and what happens, and leaves out what nobody filled', async ({
+  page,
+  apiUrl,
+}) => {
+  const full = await ask(apiUrl, 'Switch off the old account', {
+    minutes: 2,
+    whyYou: 'Only your login can do it.',
+    ifLeft: 'The old account still reads every password.',
+    step: ['Open https://example.com/accounts and revoke it.', 'Delete the entry `old-mini` in the vault.'],
+  })
+  await open(page, full.id)
+  const matter = matterOf(page)
+  await expect(matter.getByRole('heading', { name: full.act })).toBeVisible()
+  await expect(matter.getByText('2 minutes')).toBeVisible()
+  await expect(matter.getByRole('definition').filter({ hasText: 'Only your login can do it.' })).toBeVisible()
+  await expect(matter.getByRole('definition').filter({ hasText: 'still reads every password.' })).toBeVisible()
+  await expect(matter.getByRole('link', { name: 'Open', exact: true })).toHaveAttribute(
+    'href',
+    'https://example.com/accounts',
+  )
+  await expect(matter.getByTestId('matter-steps').getByRole('button', { name: /Copy/ })).toBeVisible()
+  await expect(matter.getByText(/goes away by itself/)).toHaveCount(0)
+
+  const bare = await ask(apiUrl, 'Plug in the sensor')
+  await open(page, bare.id)
+  await expect(matterOf(page).getByText('Why you')).toHaveCount(0)
+  await expect(matterOf(page).getByTestId('matter-steps')).toHaveCount(0)
+})
+
+test('his words are the answer, and they stay when the send fails', async ({ page, apiUrl }) => {
+  const { id } = await ask(apiUrl, 'Ask the landlord')
+  await open(page, id)
+  await page.route(`**/v1/errands/${id}/done`, (route) => route.fulfill({ status: 500, json: {} }))
+  await words(page).fill('Which landlord?')
+  await words(page).press('Enter')
+  await expect(matterOf(page).getByRole('alert')).toBeVisible()
+  await expect(words(page)).toHaveValue('Which landlord?')
+
+  await page.unroute(`**/v1/errands/${id}/done`)
+  await words(page).press('Enter')
+  await expect(page.getByText('Your answer is stored')).toBeVisible()
+  await expect(matterOf(page)).toHaveCount(0)
+  expect(await errandOf(apiUrl, id)).toMatchObject({ doneNote: 'Which landlord?' })
+})
+
+test('it is done, do it yourself and not now each end what is shown', async ({ page, apiUrl }) => {
+  const done = await ask(apiUrl, 'Charge the button')
+  await open(page, done.id)
+  await press(page, 'It is done')
+  await expect(page.getByText('Stored as done')).toBeVisible()
+  expect((await errandOf(apiUrl, done.id)).closedKind).toBe('done')
+
+  const self = await ask(apiUrl, 'Restart the hub')
+  await open(page, self.id)
+  await press(page, 'Do it yourself')
+  await expect(page.getByText('Stored: the agent tries it itself')).toBeVisible()
+  expect((await errandOf(apiUrl, self.id)).closedKind).toBe('turned_back')
+
+  const later = await ask(apiUrl, 'Sort the cables')
+  await open(page, later.id)
+  await press(page, 'Not now')
+  await press(page, 'Tomorrow')
+  await expect(page.getByText(/^Stored: it comes back/)).toBeVisible()
+  const { later: rested } = await api<{ later: { id: string }[] }>(apiUrl, '/v1/yours')
+  expect(rested.map((matter) => matter.id)).toContain(later.id)
+})
+
+test('a check that disagrees keeps the matter and says so, one that agrees ends it', async ({ page, apiUrl }) => {
+  const flag = join(tmpdir(), `yours-done-${Date.now()}`)
+  const { id } = await ask(apiUrl, 'Flip the switch', { doneWhen: `test -f ${flag}` })
+  await open(page, id)
+  await expect(matterOf(page).getByText(/I look every quarter of an hour/)).toBeVisible()
+  await press(page, 'It is done')
+  await expect(matterOf(page).getByText('My check still sees it')).toBeVisible()
+  await expect(matterOf(page).getByRole('button', { name: 'Close it anyway' })).toBeVisible()
+  expect((await errandOf(apiUrl, id)).doneAt).toBeNull()
+
+  await writeFile(flag, '')
+  await press(page, 'It is done')
+  await expect(page.getByText('I looked: it is done')).toBeVisible()
+  await rm(flag)
+  expect((await errandOf(apiUrl, id)).doneAt).not.toBeNull()
+})
+
+test('a Decision is answered by a key, the recommended first', async ({ page, apiUrl }) => {
+  const decision = (await yours(apiUrl)).matters.find((matter) => matter.act.includes('cache store'))
+  if (!decision) throw new Error('the seeded Decision is not his')
+  await open(page, decision.id)
+  const options = matterOf(page).getByTestId('matter-choices').getByRole('button')
+  await expect(options.first()).toHaveText('memory')
+  await page.keyboard.press('1')
+  await expect(page.getByText('Stored: memory')).toBeVisible()
+  const settled = await api<{ answer: string }>(apiUrl, `/v1/decisions/${decision.id}`)
+  expect(settled.answer).toBe('memory')
+})
+
+test('a gate is answered from the page', async ({ page, apiUrl }) => {
+  const [first] = (await yours(apiUrl)).matters
+  if (!first) throw new Error('nothing is his in the seeded world')
+  await rewrite(page, (model) => ({
+    ...model,
+    matters: [{ ...first, id: 'gate_1', ids: ['gate_1'], kind: 'gate', act: 'Answer: ship it?' } as Matter],
+  }))
+  await page.route('**/v1/needs', async (route) => {
+    const response = await route.fetch()
+    const model = (await response.json()) as { items: Record<string, unknown>[] }
+    const gate = {
+      ...model.items[0],
+      kind: 'gate',
+      id: 'gate_1',
+      gate: {
+        question: 'Ship it?',
+        default: 'wait',
+        answers: [{ answer: 'wait', does: 'it stays', command: 'factory gate answer gate_1 --answer wait' }],
+      },
+    }
+    await route.fulfill({ response, json: { ...model, items: [...model.items, gate] } })
+  })
+  let sent: unknown
+  await page.route('**/v1/gates/gate_1/answer', async (route) => {
+    sent = route.request().postDataJSON()
+    await route.fulfill({
+      json: { gate: 'gate_1', issue: 'issue_1', answer: 'wait', result: 'answered', replaced: null },
+    })
+  })
+  await open(page, 'gate_1')
+  await press(page, 'wait')
+  await expect(page.getByText('Stored: wait')).toBeVisible()
+  expect(sent).toEqual({ answer: 'wait' })
+})
+
+test('a matter ended elsewhere while it is open says so', async ({ page, apiUrl }) => {
+  const { id } = await ask(apiUrl, 'Return the parcel')
+  await open(page, id)
+  await api(apiUrl, `/v1/errands/${id}/done`, {})
+  await expect(page.getByText('That one is already answered.')).toBeVisible()
+  await expect(matterOf(page)).toHaveCount(0)
 })
