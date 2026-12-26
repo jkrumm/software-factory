@@ -1,5 +1,5 @@
-import type { AccountRow, AccountsPool, AccountsView } from '@software-factory/contract'
-import { limitsOf, modeLabel, modeUntil } from './accounts.ts'
+import type { AccountRow, AccountsPool, AccountsView, Kpi } from '@software-factory/contract'
+import { limitsOf, modeLabel, modeUntil, quotaAtReset } from './accounts.ts'
 import { format } from './format.ts'
 import { resetWords } from './strip.ts'
 
@@ -86,7 +86,7 @@ function rowOf(view: AccountsView, account: AccountRow, now: Date): Subscription
       ...base,
       ahead: ahead ? 100 : null,
       word: short ? 'short' : 'full',
-      words: short ? 'Short' : fullWords(week.used, ahead?.full_at ?? null, now),
+      words: short ? 'Short' : !view.pool ? 'Full' : fullWords(week.used, ahead?.full_at ?? null, now),
     }
   }
   if (account.mode.kind === 'paused') return { ...base, word: 'paused', words: modeLabel(account.mode) }
@@ -150,7 +150,7 @@ export interface ChartPoint {
 }
 
 /** How far ahead the chart draws: as far as it looks back. */
-export const AHEAD_DAYS = 14
+const AHEAD_DAYS = 14
 
 /** What is left in all, as the percent of one full week of every account together. */
 export function chartPoints(pool: AccountsPool): ChartPoint[] {
@@ -207,3 +207,18 @@ export const offerWords = (offer: NonNullable<AccountsView['offers']>[number]): 
   words: offer.used.length === 0 ? offer.note : `${offer.note} Used on ${offer.used.join(', ')}.`,
   ends: `until ${day(offer.to)}`,
 })
+
+/** The view of an old reading: what was read stays, every forecast goes, so no part of the page words or draws one. */
+export const withoutForecast = (view: AccountsView): AccountsView => ({
+  ...view,
+  pool: null,
+  pool_reason: 'the accounts were not read again',
+})
+
+/** Quota used at reset in words; nothing is weighted here. */
+export function quotaWords(kpis: readonly Pick<Kpi, 'key' | 'beside'>[]): string {
+  const found = quotaAtReset(kpis)
+  if (found === null) return 'no reset in 7 days'
+  if ('unread' in found) return found.unread
+  return `${Math.round(found.share * 100)} % over ${found.resets} ${found.resets === 1 ? 'reset' : 'resets'}`
+}

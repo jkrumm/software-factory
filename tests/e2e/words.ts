@@ -12,11 +12,12 @@ import { networkQuiet, watchNetwork } from './network.ts'
 import { settled } from './settled.ts'
 
 const PLACES: Record<string, string> = {
-  Pulse: '/',
+  Overview: '/',
   Reading: '/reading',
   Yours: '/yours',
   Work: '/work',
-  Factory: '/factory',
+  Pulse: '/pulse',
+  Figures: '/factory',
 }
 
 /** Outside the test runner an `expect.poll` has no suite timeout: a place's figures get as long as the deleted loop of 20 tries a second apart gave them. */

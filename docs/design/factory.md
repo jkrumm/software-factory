@@ -1,4 +1,4 @@
-# Factory (`/factory`)
+# Figures (`/factory`)
 
 **Who and question.** The owner, at 1800 by 1200 and on a phone: what holds the factory back, and is it getting better
 against its targets? His account controls are on the Subscriptions page (`docs/design/subscriptions.md`).

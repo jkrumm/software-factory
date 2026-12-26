@@ -1,10 +1,10 @@
 # Pulse
 
-The owner opens the home screen to see, in one look, whether the factory has work, what it did, what is being built and what
+The owner opens the Pulse to see, in one look, whether the factory has work, what it did, what is being built and what
 needs him. It is a condensed view he keeps open on a landscape tablet and the desk screen at 1800 by 1200.
 
-- Surface: `/`, the Console's home. Three compositions by window class: desk (1200 px up), tablet (840 to 1199) and phone.
-  The team's lines and the machines are on the Factory page, not here.
+- Surface: `/pulse`, the Console's home until the Overview took `/` (`docs/design/overview.md`); it stays in the rail under "Before". Three compositions by window class: desk (1200 px up), tablet (840 to 1199) and phone.
+  The team's lines and the machines are on the Figures page, not here.
 - Question: does the factory have work, and if not, what do I plan next?
 - Answer at rest: the runway's Runs dry in figure with its verdict (Supplied, or Under a day), and Not started in Activity over time.
 - Rows: a bucket of time (Activity); a project with work filed (Runway); a plan a lead builds (Building); a plan built or
@@ -103,8 +103,7 @@ Refresh: Needs you follows the live stream; the runway follows the pulse query; 
 the flow trend; Building, Done and Later read the plan roadmap. The page writes nothing and reads no marker.
 
 States: every block holds its frame while it reads and says its own failure; a failed pulse read also says so under the title.
-The Pulse lists no Issues and has no page filters: an old `?show=`, `?state=`, `?project=` or `?origin=` address on `/`
-redirects to Work.
+The Pulse lists no Issues and has no page filters.
 
 Pass criteria: Activity and the runway read without scroll at 1800 by 1200; no element ends past the viewport at
 390, 1280 or 1800; every project with work is a row of the runway.

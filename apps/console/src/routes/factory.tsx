@@ -29,7 +29,7 @@ function Factory() {
   const note = useScreenNote(screen, accounts.error)
   return (
     <Page fluid>
-      <PageHeader title="Factory" {...(note ? { note } : {})} />
+      <PageHeader title="Figures" {...(note ? { note } : {})} />
       <div className="grid min-w-0 gap-10 @container">
         <SubscriptionsLink query={accounts} now={now} />
         <MachinesSection now={now} />

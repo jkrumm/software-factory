@@ -9,8 +9,8 @@ import { badge, expectLive, nav, pickFilter } from './shell-support.ts'
  * bar, and nothing scrolling the document.
  */
 
-const PLACES = ['Pulse', 'Reading', 'Yours', 'Work', 'Factory']
-const BAR = ['Pulse', 'Reading', 'Yours', 'Work']
+const PLACES = ['Factory', 'Reading', 'Yours', 'Work', 'Pulse', 'Figures']
+const BAR = ['Factory', 'Reading', 'Yours', 'Work']
 const SIZES = [
   { width: 1800, height: 1200 },
   { width: 1280, height: 800 },
@@ -58,8 +58,8 @@ for (const size of SIZES) {
 
     test(
       phone
-        ? 'the section bar holds four places and More holds Factory'
-        : 'the rail lists the five places and nothing else',
+        ? 'the section bar holds four places and More holds Pulse and Figures'
+        : 'the rail lists the six places and nothing else',
       async ({ page }) => {
         await page.goto('/needs-you')
         await expect(nav(page)).toBeVisible()
@@ -68,8 +68,8 @@ for (const size of SIZES) {
           expect(bar?.y ?? 0).toBeGreaterThan(size.height / 2)
           expect((await placeNames(page)).map((name) => name.trim())).toEqual(BAR)
           await page.getByRole('button', { name: /^More/ }).click()
-          await expect(page.getByRole('link', { name: 'Factory', exact: true })).toBeVisible()
-          await page.getByRole('link', { name: 'Factory', exact: true }).click()
+          await expect(page.getByRole('link', { name: 'Pulse', exact: true })).toBeVisible()
+          await page.getByRole('link', { name: 'Figures', exact: true }).click()
           await expect(page).toHaveURL(/\/factory$/)
         } else {
           expect((await placeNames(page)).map((name) => name.trim())).toEqual(PLACES)

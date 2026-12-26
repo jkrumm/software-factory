@@ -19,6 +19,7 @@ export const LANGUAGE = {
   artifact:
     "What a lead hands to a person. One model, four kinds: Concept, Spec, Decision, Report. An Issue owns it, or none does (a standalone Report, artifact new); links name the other Issues it concerns; it may belong to one collection (a named set with one lead page, pinned or not). Each revision keeps the session that wrote it, and it may name plans (artifact new --plan); a lead's Report without --issue is linked to its own Issue",
   ask: "The lead's verb that raises a Decision (factory issue ask)",
+  'at work': 'Agents that build, check, review or land right now.',
   attempt: 'Lead number n of an Issue',
   'avoidable cost':
     "The open improvement that costs the factory most, in minutes of queue wait or MiB over the memory budget; without one, the standing tenants' memory against its budget. What to do: it is the next thing worth fixing; open the improvement's Issue",
@@ -58,7 +59,7 @@ export const LANGUAGE = {
   claim:
     "A lead's place in its repo: leads: N (64 when the project states none: the host's fit is the limit, NL32) plus one for a fix. A lead in its watch keeps its claim (the host still counts its session) but holds no place of the repo (NL93). A wait that needs a person or a clock gives it back; the lead takes one again before it is told its wait is over",
   class:
-    "The group a host process works for: lead, step, tenant, factory, system, owner, other, and unseen for the busy CPU no process holds (Memory by class on the Factory page). The word's one sense in prose; a Decision's class is a field name only",
+    "The group a host process works for: lead, step, tenant, factory, system, owner, other, and unseen for the busy CPU no process holds (Memory by class on the Figures page). The word's one sense in prose; a Decision's class is a field name only",
   'closed without you':
     'An Errand that ended with no action from the owner: its check, which had said it was needed before, found it no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, or the factory ran its MacBook command through a fixed verb. Nothing to do, and its title says which',
   'comment ask':
@@ -148,7 +149,7 @@ export const LANGUAGE = {
   member:
     "One standing role of a team (the Queue Manager, the Basalt maintainer) with its own token and its own actor. Its acts are neither the owner's nor the orchestrator's: owner_acts does not count them, and the friction read shows them apart as the group team_act",
   'memory pressure':
-    "The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class on the Factory page to see what holds the memory; new test slots are held back until it is normal again",
+    "The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class on the Figures page to see what holds the memory; new test slots are held back until it is normal again",
   'memory used':
     "The RAM in use, in GB of the RAM installed, as Activity Monitor's Memory Used counts it: app memory plus wired plus compressed. Cached files are not in it, so a high figure is real use, not a full cache. GB here is 1024 x 1024 x 1024 bytes. What to do: nothing at normal pressure; read Memory pressure before acting on a high figure",
   mend: 'The verbs that repair a broken edge',
@@ -165,6 +166,8 @@ export const LANGUAGE = {
   origin: 'Where it came from, in words a person uses: you, application, infrastructure, GitHub, feedback, factory',
   outcome:
     "How a closed Issue ended: done, dropped (given up with a reason, by its lead or, from a stall, by the steward), healed (an incident that went away before a lead started), cancelled (the owner's stop, or a filer's withdrawal of the Issue its own signal made before a lead took it)",
+  overview:
+    'The page the Console opens on (/): what holds the factory back, three counts, the load of the machines, one clock and what is yours (docs/design/overview.md)',
   owed: 'Working in a repo without a claim, because the wait that gave it up has ended. Owed Issues are served first, so a new lead never takes the place a resumed one waits for. Among themselves they are served by the earliest wait end, then the Issue number; an owed lead is held up only by those ahead of it in that order, never by itself or one behind it. An owed lead counts in the leads of the account it resumes on, and its account never refuses its resume. A note refused for a claim for 15 minutes while a claim would be granted to that lead now is a steward stall; a herd waiting its turn is not',
   'owner act':
     "One thing the owner did that the KPI owner_acts counts: a Decision he answered, a verdict he gave, an Errand of an Issue he closed, a note, wake, cancel or reopen. The orchestrator's acts and a member's are not his. Counted per 100 Issues closed done or healed; its part needed_him is the share of those Issues with at least one act on them. What to do: off target, the friction loop names the largest kind of act",
@@ -199,7 +202,7 @@ export const LANGUAGE = {
   promote:
     "A quarantined signal becomes work: the owner's, his orchestrator's (recorded as orchestrator) or the Judge's call",
   pulse:
-    "The Console's home screen (/): Activity, Runway, Building, Done and Later, with Needs you beside them (docs/design/pulse.md)",
+    "The Console's home screen until the Overview took /, now at /pulse: Activity, Runway, Building, Done and Later, with Needs you beside them (docs/design/pulse.md)",
   'quarantined signal':
     "Outside text the factory did not trust enough to turn into work. The Judge decides it at the first look (Screen); the owner may promote or dismiss it first. One quarantined signal is not outside text: a monitor that stayed down with no route and no home repo to place it in: its card says what fired, and promoting it with a repo sets the monitor's route and files the alert there. The Judge does not dismiss it while the monitor is down: it tells the owner once, with an Errand that the monitor's up closes",
   'queue reason':
@@ -208,7 +211,7 @@ export const LANGUAGE = {
     "run (admission decides), drain (no new lead), for the whole queue or one project. The more restrictive of the two applies; a project's drain lets an incident (urgent) through, the whole queue's does not. A project's drain may be a pause (--paused, no end): the product starts nothing but security fixes (a dependency finding that names an advisory), incidents wait too, the finding loops file nothing else for it, and run ends it. The switch keeps who set it (the owner or the orchestrator), when, optionally, why, and, for a drain, the date it ends (--until, at most a year ahead). A drain with no end stays until somebody turns it; one whose end has passed holds nothing, and only that date its setter gave ends it, never an age",
   'queue wait':
     'The time from an Issue filed or reopened to admitted (a lead started); settling and the chain are part of it, the time up to a date it was filed to wait for is not',
-  queued: 'State: no lead has started it; shown as Not started with its queue reason',
+  queued: 'Changes no agent has yet.',
   'quiet window':
     "One window the owner sets on the dev host (factory queue quiet --project <name> --at <time> --minutes <n>, --off clears it) to measure on an idle machine. From 30 minutes before the start no lead starts, no held note is told and no test slot on the mini is granted; a lead's turn that ends is not sent back or nudged, so it parks. It opens early once the host has read quiet for 2 minutes (no lead of another project in a turn, no mini test slot held by another, load under 6), and its minutes count from that opening; --at now opens at once. In the window the named project alone runs, one lead at a time (its oldest claim). Once the project has run a lead or step there and then none for 5 minutes, the window ends by itself; an idle session does not count, one waiting on its own background work does. The step of a landing's merge window goes on. It does not stop a turn or a process already running. A planning session proposes one as a Decision; only the owner or the orchestrator sets it",
   'quota used at reset':
@@ -233,7 +236,7 @@ export const LANGUAGE = {
   'review wait':
     "The external wait: the Issue's pull request waits on a required review by someone else (a lead's defer --review, or an Errand that asks the owner to approve or merge a pull request, which the screen turns away). The reviews loop reads it every 15 minutes through gh or glab and wakes the lead on an approval, a request for changes, a new review comment, a merge or a close, and ends at once with the owner's own note on the Issue (a pass of the loop catches one the table did not end: no reviewer need come), which the lead, or the next attempt when its session is gone, reads. It is never in Needs you",
   revision: "One version of an artifact's content. A Decision has one; a Concept or Spec gains one with each revise",
-  room: 'What an Issue past the rules waits for: an account, the host, or a place in its repo. The generated queue reasons name each one',
+  room: 'A page behind the Overview that answers one question of its own; apps/console/src/lib/rooms.ts is the one place of their names',
   round: 'The nth ask of a workflow about one subject. A subject has a limited number of rounds',
   running:
     "In work's share a lead works on now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Checking Issue's session is open without being counted here",
@@ -256,8 +259,9 @@ export const LANGUAGE = {
   ship: 'Land and deploy',
   'ship refused':
     "The guard's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",
+  shipped: 'Changes that closed as done or healed in this window.',
   'shipped this week':
-    'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open the Factory page and read what keeps Issues from starting',
+    'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open the Figures page and read what keeps Issues from starting',
   signal: 'Anything that arrives and may become work. Has a kind, an origin and a trust level',
   sitting: 'One planning session with the owner, run by the /plan skill: he decides before the work, not inside it',
   size: "Triage's judgment of how much work an Issue is: small, medium, large. Kept on the Issue when triage settles it; none for an Issue the rules settled",
@@ -285,7 +289,7 @@ export const LANGUAGE = {
     "One Claude Code subscription as the leads use it. A lane is the kind of work asking (interactive, bulk, other) and a place is the account's turn in that lane. Fill first spends it before the others, Hold for a model keeps it for that model and Pause gives it no new lead; each ends by itself",
   surface: 'Console, Herdr, Iris, Argo, ntfy',
   'swap used':
-    "The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on the Factory page to find what writes memory out; a full but steady swap needs nothing",
+    "The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on the Figures page to find what writes memory out; a full but steady swap needs nothing",
   sweep:
     "The weekly pass that checks the project's default branch: build, dependencies, links, security advisories. What it finds is a finding and gets an Issue. A check that could not run is no finding. A finding's chip says how long it has stood, red over 7 days",
   switch:

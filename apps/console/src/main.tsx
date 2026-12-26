@@ -12,9 +12,11 @@ import { startMarksSwitch } from '@/lib/marks-switch'
 import { markRecovered } from '@/lib/restart'
 import { needsQuery } from '@/queries/needs'
 import { yoursQuery } from '@/queries/yours'
+import { nowQuery } from '@/queries/now'
 import { pulseQuery } from '@/queries/pulse'
 import { planRoadmapQuery } from '@/queries/roadmap'
 import { persister, queryClient, SNAPSHOT_MAX_AGE_MS } from '@/queries/client'
+import { bootWindow } from '@/lib/now'
 import { initTheme } from '@/lib/theme'
 import { restoreKeptScroll } from '@/lib/scroll-keep'
 import { checkForUpdate, reloadOnNavigation, startUpdates } from '@/lib/update'
@@ -49,7 +51,8 @@ router.subscribe('onBeforeLoad', ({ fromLocation, toLocation, pathChanged }) => 
 // the first screen's data is requested now, in parallel with the rest of the boot
 void queryClient.query(needsQuery).catch(() => undefined)
 void queryClient.query(yoursQuery).catch(() => undefined)
-if (location.pathname === '/' || location.pathname === '/flow') {
+if (location.pathname === '/') void queryClient.query(nowQuery(bootWindow(location.search))).catch(() => undefined)
+if (location.pathname === '/pulse') {
   void queryClient.query(pulseQuery).catch(() => undefined)
   void queryClient.query(planRoadmapQuery).catch(() => undefined)
 }

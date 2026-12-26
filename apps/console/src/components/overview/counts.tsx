@@ -1,0 +1,43 @@
+import { Figure, Part } from '@/components/overview/part'
+import type { NowReadings } from '@/lib/now'
+
+/** Queued, at work, shipped: the three counts, each with what it splits into. */
+export function Counts({
+  now,
+}: {
+  now: Pick<NowReadings, 'queued' | 'split' | 'atWork' | 'proving' | 'usual' | 'shipped' | 'shippedIn'>
+}) {
+  return (
+    <section aria-label="Counts" data-testid="overview-counts" className="grid min-w-0 grid-cols-3 gap-4">
+      <Figure label="Queued" word="queued" reading={now.queued}>
+        <Part
+          name="split"
+          reading={now.split}
+          height={32}
+          className="flex flex-col"
+          stamp={now.split.readAt !== now.queued.readAt}
+        >
+          {({ canStart, cannotYet }) => (
+            <>
+              <span>{canStart} can start</span>
+              <span>{cannotYet} cannot yet</span>
+            </>
+          )}
+        </Part>
+      </Figure>
+      <Figure label="At work" word="at work" reading={now.atWork}>
+        <Part name="proving" reading={now.proving} height={16} stamp={false}>
+          {(proving) => `and ${proving} proving`}
+        </Part>
+        <Part name="usual" reading={now.usual} height={16} stamp={now.usual.readAt !== now.atWork.readAt}>
+          {(usual) => `usually ${usual}`}
+        </Part>
+      </Figure>
+      <Figure label="Shipped" word="shipped" reading={now.shipped}>
+        <Part name="shipped-in" reading={now.shippedIn} height={16} stamp={false}>
+          {(window) => `in ${window}`}
+        </Part>
+      </Figure>
+    </section>
+  )
+}

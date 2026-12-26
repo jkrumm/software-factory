@@ -36,9 +36,8 @@ function keys(page: Page) {
   }
 }
 
-test('the root is the Pulse: Activity over Building, left of what needs him', async ({ page }) => {
-  await page.goto('/')
-  await expect(page).toHaveURL(/\/$/)
+test('the Pulse: Activity over Building, left of what needs him', async ({ page }) => {
+  await page.goto('/pulse')
   const box = async (id: string) => {
     await expect(page.getByTestId(id)).toBeVisible()
     return (await page.getByTestId(id).boundingBox()) ?? { x: -1, y: -1 }
@@ -50,9 +49,9 @@ test('the root is the Pulse: Activity over Building, left of what needs him', as
   await expect(page).toHaveURL(/\/work\?.*reason=watching/)
 })
 
-test('the rail lists the five places in the order of screens.ts', async ({ page }) => {
+test('the rail lists the six places in the order of screens.ts', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByTestId('pulse-runway')).toBeVisible()
+  await expect(page.getByTestId('overview-counts')).toBeVisible()
   const hrefs = await main(page)
     .getByRole('link')
     .evaluateAll((els) => els.map((el) => el.getAttribute('href')))
@@ -72,7 +71,7 @@ test('no screen carries a question line under its title', async ({ page }) => {
 
 test("? opens the shortcut list, with the Console's keys in it", async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByTestId('pulse-runway')).toBeVisible()
+  await expect(page.getByTestId('overview-counts')).toBeVisible()
   await page.keyboard.press('?')
   await expect(overlay(page)).toBeVisible()
   // each place has its g chord, beside basalt's own Mod+digit row for it
@@ -112,7 +111,7 @@ test('every key does what it says', async ({ page, apiUrl }) => {
 
   // Mod+K opens the palette, ? opens and closes the overlay, Escape closes the palette
   await page.goto('/')
-  await expect(page.getByTestId('pulse-runway')).toBeVisible()
+  await expect(page.getByTestId('overview-counts')).toBeVisible()
   await press('Mod+K')
   await expect(palette(page)).toBeVisible()
   await press('Escape')
@@ -127,14 +126,14 @@ test('every key does what it says', async ({ page, apiUrl }) => {
   await expect(page.locator('[data-slot="page-bar-controls"] button').first()).toBeVisible()
   await press('/')
   await expect(page.locator('[data-slot="page-bar-controls"]').locator(':focus')).toHaveCount(1)
-  await page.goto('/')
+  await page.goto('/pulse')
   await expect(page.getByTestId('pulse-runway')).toBeVisible()
   await press('/')
   await expect(palette(page)).toBeVisible()
   await press('Escape')
   await expect(palette(page)).toBeHidden()
 
-  // [ and ] step the days of the Factory page's targets
+  // [ and ] step the days of the Figures page's targets
   await page.goto('/factory?days=30')
   await expect(page.locator('[data-slot="section-controls"]').first()).toBeVisible()
   await press(']')
@@ -146,7 +145,7 @@ test('every key does what it says', async ({ page, apiUrl }) => {
 
   // J and K step through the rows marked data-keynav
   await page.goto('/')
-  await expect(page.getByTestId('pulse-runway')).toBeVisible()
+  await expect(page.getByTestId('overview-counts')).toBeVisible()
   // the count alone does not show the rows are final: a card still loading would add or re-key rows after J
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
   await expect.poll(() => keynav(page).count()).toBeGreaterThanOrEqual(2)
@@ -186,7 +185,7 @@ test('every key does what it says', async ({ page, apiUrl }) => {
 test.describe('the palette finds', () => {
   const open = async (page: Page, query: string) => {
     await page.goto('/')
-    await expect(page.getByTestId('pulse-runway')).toBeVisible()
+    await expect(page.getByTestId('overview-counts')).toBeVisible()
     await page.keyboard.press('ControlOrMeta+K')
     await expect(palette(page)).toBeVisible()
     await palette(page).getByRole('combobox').fill(query)

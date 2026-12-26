@@ -1,0 +1,131 @@
+import type { Page } from '@playwright/test'
+import { type Room, ROOMS } from '../../apps/console/src/lib/rooms.ts'
+import { expect, test } from './fixtures.ts'
+import { networkQuiet } from './network.ts'
+
+/**
+ * No room forgets how old its figures are. This walks `lib/rooms.ts`, the one list of the rooms, so a new room is held here from
+ * the day it joins: with every reading two hours old, with one read refused, and with the server gone, a figure is grey
+ * or a dash with its time, a chart ends where the reading ended, and nothing that needs the figure is offered.
+ */
+
+// page.route does not see requests a service worker answers
+test.use({ serviceWorkers: 'block' })
+
+/** The read a room cannot do without, and whether a part of it draws from another read. */
+const READ = {
+  overview: { path: '/v1/now', others: true },
+  subscriptions: { path: '/v1/accounts', others: false },
+} as const satisfies Record<Room['id'], { path: string; others: boolean }>
+
+const TWO_HOURS = 2 * 3_600_000
+const STAMP = /"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)"/g
+const TIMED = /read .*\d\d:\d\d/
+
+const parts = (page: Page) => page.locator('[data-part]')
+const states = (page: Page) => parts(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-reading')))
+
+/** What every room owes once its reads are old, whatever it draws. */
+async function expectOld(page: Page): Promise<void> {
+  await expect(parts(page).first()).toBeVisible({ timeout: 30_000 })
+  await expect
+    .poll(async () => (await states(page)).filter((state) => state !== 'old' && state !== 'failed'), {
+      timeout: 30_000,
+    })
+    .toEqual([])
+  expect((await states(page)).filter((state) => state === 'old').length).toBeGreaterThan(0)
+  // each old figure says when it was read, itself or the part around it
+  const mute = await parts(page).evaluateAll(
+    (els, timed) =>
+      els
+        .filter((el) => el.getAttribute('data-reading') === 'old')
+        .filter((el) => !new RegExp(timed).test((el.closest('section, main') ?? el).textContent ?? ''))
+        .map((el) => el.getAttribute('data-part')),
+    TIMED.source,
+  )
+  expect(mute).toEqual([])
+  // a chart never runs on past its reading
+  const charts = page.locator('[data-part="clock"]')
+  for (let i = 0, n = await charts.count(); i < n; i += 1)
+    await expect(charts.nth(i).getByText('not known').first()).toBeAttached()
+  // nothing that needs the figure is offered
+  await expect(page.locator('[data-reading="old"] [data-act], [data-reading="failed"] [data-act]')).toHaveCount(0)
+}
+
+for (const room of ROOMS) {
+  test.describe(room.name, () => {
+    test('every reading two hours old', async ({ page }) => {
+      await page.route(
+        (url) => url.pathname.startsWith('/v1/') && url.pathname !== '/v1/stream',
+        async (route) => {
+          if (route.request().method() !== 'GET') return route.continue()
+          const response = await route.fetch()
+          const body = (await response.text()).replaceAll(
+            STAMP,
+            (_, at: string) => `"${new Date(Date.parse(at) - TWO_HOURS).toISOString()}"`,
+          )
+          await route.fulfill({ response, body })
+        },
+      )
+      await page.goto(room.to)
+      await expectOld(page)
+    })
+
+    test('one read refused: its figures are a dash, the others stay', async ({ page }) => {
+      await page.goto(room.to)
+      await expect(parts(page).first()).toBeVisible()
+      await networkQuiet(page)
+      expect((await states(page)).filter((state) => state === 'live').length).toBeGreaterThan(1)
+      await page.evaluate('localStorage.clear()')
+      await page.route(
+        (url) => url.pathname === READ[room.id].path,
+        (route) => route.fulfill({ status: 500, json: { error: 'no' } }),
+      )
+      await page.goto('about:blank')
+      await page.addInitScript('localStorage.clear()')
+      await page.goto(room.to)
+      const failed = page.locator('[data-reading="failed"]')
+      await expect(failed.first()).toBeVisible({ timeout: 30_000 })
+      for (const text of await failed.allInnerTexts()) expect(text).toMatch(/^–\s*not read$/)
+      if (READ[room.id].others) expect(await states(page)).toContain('live')
+    })
+
+    test('a server newer than the page: the room waits on its skeleton for the new bundle, then says so', async ({
+      page,
+    }) => {
+      // the room waits 20 s for the new bundle: the page's clock is driven here
+      await page.clock.install()
+      const { path } = READ[room.id]
+      await page.route(
+        (url) => url.pathname === path,
+        (route) => route.fulfill({ json: { at: 5 } }),
+      )
+      const answered = page.waitForResponse((response) => new URL(response.url()).pathname === path)
+      await page.goto(room.to)
+      await answered
+      await page.clock.fastForward(5_000)
+      const failed = page.locator('[data-reading="failed"]')
+      const banner = page.getByText(/older than the server/)
+      await expect(page.locator('[aria-busy="true"]').first()).toBeVisible()
+      await expect(failed).toHaveCount(0)
+      await expect(banner).toHaveCount(0)
+      await expect(async () => {
+        await page.clock.fastForward(5_000)
+        await expect(banner).toBeVisible({ timeout: 500 })
+      }).toPass()
+      await expect(failed.first()).toBeVisible()
+    })
+
+    test('the server gone for two hours: the figures stay, grey, with their time', async ({ page }) => {
+      await page.clock.install()
+      await page.goto(room.to)
+      await expect(parts(page).first()).toBeVisible()
+      await expect.poll(async () => (await states(page)).includes('live')).toBe(true)
+      await networkQuiet(page)
+      await page.route('**/v1/**', (route) => route.abort())
+      await page.clock.fastForward(TWO_HOURS)
+      await page.clock.runFor(60_000)
+      await expectOld(page)
+    })
+  })
+}

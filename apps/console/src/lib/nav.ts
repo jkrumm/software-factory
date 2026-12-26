@@ -1,5 +1,6 @@
 import {
   CpuIcon,
+  FactoryIcon,
   FileTextIcon,
   GaugeIcon,
   GraphIcon,
@@ -9,13 +10,15 @@ import {
 } from '@phosphor-icons/react'
 import { linkOptions } from '@tanstack/react-router'
 import { defineNav } from 'basalt-ui/router'
+import { ROOMS } from './rooms.ts'
 import { SCREENS, type ScreenTarget } from './screens.ts'
 
 const ICON = {
-  '/': SquaresFourIcon,
+  '/': FactoryIcon,
   '/reading': FileTextIcon,
   '/yours': LightningIcon,
   '/work': GraphIcon,
+  '/pulse': SquaresFourIcon,
   '/factory': CpuIcon,
   '/subscriptions': GaugeIcon,
 } as const satisfies Record<ScreenTarget, Icon>
@@ -31,10 +34,10 @@ const label = (to: ScreenTarget): string => {
 }
 
 /**
- * The five places in two sections with no heading of their own, so the rail sets Work and Factory off from the three the
- * owner reads and answers (Pulse, Reading, Yours) by the gap between sections, and the breadcrumb starts at the page.
- * The phone's section bar takes the first four (Pulse, Reading, Yours, Work: `mobile: 'slot'`) with Factory under More.
- * A project's page is reached from the Factory page's Projects section, the roadmap and the palette. The ids are the keys
+ * The places in two sections with no heading of their own, so the rail sets Work off from the three the owner reads and
+ * answers (Factory, Reading, Yours) by the gap between sections; the two pages the Overview replaces stand last under
+ * "Before". The phone's section bar takes the four places (`mobile: 'slot'`) with Pulse and Figures under More.
+ * A project's page is reached from the Figures page's Projects section, the roadmap and the palette. The ids are the keys
  * of the shell's badges.
  */
 export const NAV = defineNav({
@@ -43,7 +46,15 @@ export const NAV = defineNav({
       id: 'places',
       label: '',
       items: [
-        { id: 'pulse', label: label('/'), icon: ICON['/'], mobile: 'slot', link: linkOptions({ to: '/' }) },
+        {
+          id: 'overview',
+          label: label('/'),
+          icon: ICON['/'],
+          mobile: 'slot',
+          link: linkOptions({ to: '/' }),
+          // a room opens inside Factory, at its own address
+          activeWhen: ({ pathname }: { pathname: string }) => ROOMS.some((room) => room.to === pathname),
+        },
         {
           id: 'reading',
           label: label('/reading'),
@@ -68,7 +79,14 @@ export const NAV = defineNav({
       label: '',
       items: [
         { id: 'work', label: label('/work'), icon: ICON['/work'], mobile: 'slot', link: linkOptions({ to: '/work' }) },
-        { id: 'factory', label: label('/factory'), icon: ICON['/factory'], link: linkOptions({ to: '/factory' }) },
+      ],
+    },
+    {
+      id: 'before',
+      label: 'Before',
+      items: [
+        { id: 'pulse', label: label('/pulse'), icon: ICON['/pulse'], link: linkOptions({ to: '/pulse' }) },
+        { id: 'figures', label: label('/factory'), icon: ICON['/factory'], link: linkOptions({ to: '/factory' }) },
       ],
     },
   ],

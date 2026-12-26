@@ -90,7 +90,7 @@ test.describe('the palette', () => {
     await page.goto('/needs-you')
     await open(page)
     const flow = dialog(page).getByRole('option', { name: /Go to Pulse/ })
-    await expect(flow.locator('kbd')).toHaveText(['g', 'o'], { ignoreCase: true })
+    await expect(flow.locator('kbd')).toHaveText(['g', 'p'], { ignoreCase: true })
     await expect(flow).toContainText('Command')
     await expect(dialog(page).getByText('Recently active')).toBeVisible()
     await expect(dialog(page).getByRole('option').filter({ hasText: 'Issue' }).first()).toBeVisible()

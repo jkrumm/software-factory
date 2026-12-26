@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
-/** The old address of Targets, now part of the Factory page: the window stays. */
+/** The old address of Targets, now part of the Figures page: the window stays. */
 export const Route = createFileRoute('/targets')({
   validateSearch: (search: Record<string, unknown>) => search,
   beforeLoad: ({ search }) => {

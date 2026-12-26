@@ -6,8 +6,11 @@ seam cell apps/console/src/lib/work-table.tsx
 seam cell apps/console/src/lib/work-table.tsx
 seam control-kind apps/console/src/lib/pick-control.tsx
 seam custom-field apps/console/src/lib/work-table.tsx
+seam custom-marks apps/console/src/components/overview/clock.tsx
+seam custom-series apps/console/src/components/overview/clock.tsx
 seam frame-body apps/console/src/components/capacity/machine-work.tsx
 seam frame-body apps/console/src/components/capacity/time-chart.tsx
+seam frame-body apps/console/src/components/overview/clock.tsx
 seam frame-body apps/console/src/components/throughput/host-chart.tsx
 seam frame-region apps/console/src/components/issue/agent.tsx
 seam frame-region apps/console/src/components/issue/agent.tsx

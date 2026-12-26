@@ -4,7 +4,7 @@ import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 
 const settled = async (page: Page) => {
-  await expect(page.getByRole('heading', { name: 'Factory', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Figures', level: 1 })).toBeVisible()
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
   await networkQuiet(page)
 }

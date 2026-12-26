@@ -11,6 +11,7 @@ const SCREENS = [
   { name: 'needs-you', path: '/needs-you' },
   { name: 'yours', path: '/yours' },
   { name: 'overview', path: '/' },
+  { name: 'pulse', path: '/pulse' },
   { name: 'work', path: '/work' },
   { name: 'work-waiting', path: '/work?state=waiting' },
   { name: 'work-held', path: '/work?as=held' },
@@ -292,7 +293,7 @@ export function screenshotSuite(variantName: VariantName) {
       const more = page.getByRole('button', { name: /^More/ })
       if (variant.viewport.width < 840) {
         await more.click()
-        await expect(page.getByRole('link', { name: 'Factory' })).toBeVisible()
+        await expect(page.getByRole('link', { name: 'Figures' })).toBeVisible()
         await shot('header-more')
         await page.keyboard.press('Escape')
       }
@@ -305,7 +306,7 @@ export function screenshotSuite(variantName: VariantName) {
     })
   })
 
-  /** The Pulse with the rail as the window class draws it, and collapsed at the primary viewport. */
+  /** The Overview with the rail as the window class draws it, and collapsed at the primary viewport. */
   test(`sidebar ${variant.name}`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: variant.viewport, colorScheme: variant.colorScheme })
     const page = await context.newPage()

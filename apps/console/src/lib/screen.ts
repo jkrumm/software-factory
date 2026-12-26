@@ -22,7 +22,10 @@ export function useScreen({
   isPending: boolean
   error: Error | null
 }): Screen {
-  const waitingForUpdate = !data && awaitsUpdate(error)
+  // a retry clears the error while it runs: the wait it interrupts goes on, or a read polled every 15 s never ends its 20
+  const [waited, setWaited] = useState(false)
+  const waitingForUpdate = !data && (awaitsUpdate(error) || (waited && error === null))
+  if (waited !== waitingForUpdate) setWaited(waitingForUpdate)
   const [stalled, setStalled] = useState(false)
   useEffect(() => {
     if (!waitingForUpdate) return

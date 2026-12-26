@@ -22,6 +22,7 @@ import {
   FindersModel,
   JudgmentsModel,
   FrictionModel,
+  HostHistoryModel,
   PlanRoadmapModel,
   RunwayModel,
   ProjectHygieneModel,
@@ -39,6 +40,8 @@ import {
   MarkList,
   type MarkListState,
   NeedsModel,
+  NowModel,
+  type NowWindow,
   YoursModel,
   PulseModel,
   ReadIssueCards,
@@ -162,6 +165,12 @@ export const fetchMarks = ({ repo, state }: { repo?: string; state: MarkListStat
   getJson(`/v1/marks?${new URLSearchParams({ state, ...(repo === undefined ? {} : { repo }) })}`, MarkList, signal)
 /** The factory's pulse (`GET /v1/pulse`): pace, limit and the board's lists. */
 export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal, POLL_HEADERS)
+/**
+ * The factory now (`GET /v1/now`): the counts, the limit and the clock. No poll header: a kept answer would hide a change
+ * the stream just told of.
+ */
+export const fetchNow = (window: NowWindow, signal?: AbortSignal) =>
+  getJson(`/v1/now?window=${window}`, NowModel, signal)
 /** Each standing team member and the line of its last shift. */
 export const fetchTeam = (signal?: AbortSignal) => getJson('/v1/team', TeamModel, signal)
 /** How long the queued work lasts, per project and in all. */
@@ -213,6 +222,8 @@ export const fetchAccounts = (signal?: AbortSignal) => getJson('/v1/accounts', A
 export const fetchMachine = (signal?: AbortSignal) => getJson('/v1/machine', MachineModel, signal)
 /** Every machine that runs work, the mini first (`GET /v1/machines`). */
 export const fetchMachines = (signal?: AbortSignal) => getJson('/v1/machines', MachinesModel, signal)
+/** The host's last 24 hours, with GitHub's budget by the hour. */
+export const fetchHost = (signal?: AbortSignal) => getJson('/v1/host', HostHistoryModel, signal)
 export const fetchMachineUse = (hours: number, signal?: AbortSignal) =>
   getJson(`/v1/machine-use?hours=${hours}`, MachineUseModel, signal)
 /** Issue cards, newest activity first: every one, open and closed, for the command palette (`all`, 550 KB at 500 Issues); only the open ones (a twentieth of that) for a title lookup. */

@@ -28,6 +28,7 @@ const routes = (): string[] => {
   return [
     '/needs-you',
     '/',
+    '/pulse',
     '/reading',
     '/work',
     '/work?as=chain',

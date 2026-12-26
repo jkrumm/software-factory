@@ -139,6 +139,8 @@ test('each account says its word, and the rows add up to the pool', async ({ pag
   await expect(row(page, 'old')).toContainText('No reading')
   await expect(row(page, 'old')).toContainText('read ')
   await expect(answer(page)).toContainText(/^Enough until \d+ \w+\. About \d+\s% of this week will go unused\.$/)
+  // a room of Factory: its place in the rail stays lit
+  await expect(page.getByRole('link', { name: 'Factory', exact: true })).toHaveAttribute('aria-current', 'page')
   // soonest reset first
   await expect(page.locator('[data-account]')).toHaveCount(4)
   expect(
@@ -147,7 +149,7 @@ test('each account says its word, and the rows add up to the pool', async ({ pag
   const counted = view.accounts.filter((a) => a.fresh)
   const left = counted.reduce((sum, a) => sum + (a.units.weekly * (100 - Number(a.limits[0]?.percent))) / 100, 0)
   expect(left).toBeCloseTo(view.pool?.left_now ?? -1, 6)
-  // the Factory page says the same sentence, and it leads here
+  // the Figures page says the same sentence, and it leads here
   const said = await answer(page).innerText()
   await page.goto('/factory')
   await page.getByRole('link', { name: said }).click()
@@ -168,6 +170,39 @@ test('with no forecast the page says why and the rows keep their figures', async
   await expect(answer(page)).toHaveText('No forecast yet: 3 whole days of samples, 7 are needed.')
   await expect(row(page, 'iu')).toContainText('18 %')
   await expect(row(page, 'iu')).toContainText('No forecast')
+})
+
+test('an old reading is grey with its time, draws no forecast and offers no Fill first', async ({ page, apiUrl }) => {
+  const base = await api<AccountsView>(apiUrl, '/v1/accounts')
+  await serve(page, apiUrl)
+  await page.goto('/subscriptions')
+  const pool = page.locator('[data-part="pool"]')
+  const accounts = page.locator('[data-part="accounts"]')
+  await expect(pool).toContainText('Usual pace, about')
+  await expect(accounts.locator('[data-act]')).toHaveCount(4)
+  await accounts.getByRole('button', { name: 'iu', exact: true }).click()
+  await expect(page.getByRole('dialog').locator('[data-act]')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await page.unroute('**/v1/accounts')
+  await page.route('**/v1/accounts', (route) => route.fulfill({ json: seeded(base, {}, Date.now() - 2 * HOUR) }))
+  await page.reload()
+  await expect(accounts).toHaveAttribute('data-reading', 'old')
+  await expect(accounts).toContainText(/read \d\d:\d\d$/)
+  await expect(accounts.locator('[data-act]')).toHaveCount(0)
+  await expect(pool).toContainText(/Not known after \d\d:\d\d/)
+  await expect(pool).not.toContainText('Usual pace, about')
+  await expect(answer(page)).toHaveText('No forecast yet: the accounts were not read again.')
+  await expect(accounts).toContainText('18 %')
+  await expect(accounts).not.toContainText('goes unused')
+  await expect(accounts).not.toContainText('have room')
+  // the sheet opens outside the page and holds to the same
+  await accounts.getByRole('button', { name: 'iu', exact: true }).click()
+  const detail = page.getByRole('dialog')
+  await expect(detail.getByRole('article', { name: 'Account iu' })).toBeVisible()
+  await expect(detail).toContainText(/Old, read \d\d:\d\d/)
+  await expect(detail.locator('[data-part="account"]')).toHaveAttribute('data-reading', 'old')
+  await expect(detail.locator('[data-act]')).toHaveCount(0)
+  await expect(detail.getByTestId('forecast')).toHaveCount(0)
 })
 
 for (const view of [

@@ -13,6 +13,8 @@
   "issue.e2e.ts": 10,
   "keyboard.e2e.ts": 11,
   "needs-you.e2e.ts": 10,
+  "old.e2e.ts": 7,
+  "overview.e2e.ts": 28,
   "palette.e2e.ts": 6,
   "peek.e2e.ts": 7,
   "phone-fit.e2e.ts": 80,

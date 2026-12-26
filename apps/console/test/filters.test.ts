@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { daysOf, hoursOf, pulseSearch, windowOfDays, windowOfHours } from '../src/lib/filters.ts'
+import { daysOf, hoursOf, overviewSearch, windowOfDays, windowOfHours } from '../src/lib/filters.ts'
 import { WINDOW_DAYS } from '../src/lib/improve.ts'
 import { THROUGHPUT_WINDOWS } from '../src/lib/throughput.ts'
 
@@ -17,7 +17,7 @@ test('a word that names no window is the default one', () => {
 
 test('an old address with an invalid state keeps its valid filters', () => {
   const valid = (input: Record<string, unknown>) => {
-    const result = pulseSearch['~standard'].validate(input)
+    const result = overviewSearch['~standard'].validate(input)
     expect(result.issues).toBeUndefined()
     return result.value
   }

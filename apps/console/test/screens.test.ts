@@ -8,8 +8,8 @@ describe('shortcuts', () => {
     expect(new Set(NAV.map((item) => item.key)).size).toBe(NAV.length)
   })
 
-  test('the rail has the five places', () => {
-    const places = ['Pulse', 'Reading', 'Yours', 'Work', 'Factory']
+  test('the rail has the six places, the two that go at its end', () => {
+    const places = ['Factory', 'Reading', 'Yours', 'Work', 'Pulse', 'Figures']
     const railLabels: string[] = []
     for (const section of RAIL.sections) for (const item of section.items) railLabels.push(item.label)
     expect(railLabels).toEqual(places)

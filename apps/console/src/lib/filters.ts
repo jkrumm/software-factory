@@ -1,4 +1,4 @@
-import { NEED_KINDS } from '@software-factory/contract'
+import { NEED_KINDS, NOW_WINDOWS } from '@software-factory/contract'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
@@ -22,11 +22,21 @@ export const pulseFilters = defineControls({
   },
 })
 
+/** The Overview's window, and the bucket of the clock that is kept open (its start, `2026-12-26T09:00Z`; empty: none). */
+export const overviewFilters = defineControls({
+  id: 'overview',
+  scope: 'page',
+  fields: {
+    window: field.enum(NOW_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days', '30d': '30 days' }),
+    at: field.string('', { history: 'push' }),
+  },
+})
+
 /**
  * The `/` address: the old list params (`show`, `state`, `project`, `origin`) kept for
  * `workSearchOf` to turn into a Work address; a `state` that names no list is dropped and the valid ones beside it stay.
  */
-export const pulseSearch = pulseFilters.extend(
+export const overviewSearch = overviewFilters.extend(
   z.object({
     show: z.unknown().optional(),
     state: z
@@ -90,7 +100,7 @@ export const subscriptionFilters = defineControls({
 })
 
 /**
- * The Factory page's filters: the machines' window
+ * The Figures page's filters: the machines' window
  * (`hours`), the targets' window (`days`) and the queue-over-time chart's series. The old Capacity and Targets
  * addresses redirect here with theirs.
  */

@@ -4,7 +4,8 @@ import type { Scheduler } from 'basalt-ui'
 import { createQueryClient, liveQuery, type Freshness, type Transport } from 'basalt-ui/data'
 import { encodeFrame } from '../../server/src/read/stream.ts'
 import { ApiError } from '../src/lib/api.ts'
-import { createLive, streamFed, streamFedUnlessMissing, streamInvalidated } from '../src/lib/live.ts'
+import { createLive, createNowPacer, streamFed, streamFedUnlessMissing, streamInvalidated } from '../src/lib/live.ts'
+import { NOW_AFTER_MS } from '../src/lib/policy.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -223,4 +224,66 @@ test('stream-fed reads poll at 15 s with the stream down and 60 s with it open; 
   end()
   await until(() => seen.dropped === 1)
   expect(interval(client, 'needs')).toBe(15_000)
+})
+
+test('the Overview reads a burst of changes once, then at most every 4 seconds, and never starves', async () => {
+  const clock = fakeClock()
+  const client = createQueryClient()
+  cleanups.push(() => client.clear())
+  const now = watched(client, 'now')
+  await until(() => now.fetches === 1)
+  const settled = () => until(() => client.isFetching() === 0)
+  await settled()
+  const pacer = createNowPacer(client, clock.scheduler)
+
+  for (let i = 0; i < 20; i += 1) pacer.changed()
+  expect(now.fetches).toBe(1)
+  clock.advance(NOW_AFTER_MS)
+  await until(() => now.fetches === 2)
+  await settled()
+
+  // a change every 100 ms for 20 seconds: a read every 4, the pace kept however busy it is
+  for (let i = 0; i < 200; i += 1) {
+    pacer.changed()
+    clock.advance(100)
+    await settled()
+  }
+  expect(now.fetches - 2).toBeGreaterThanOrEqual(4)
+  expect(now.fetches - 2).toBeLessThanOrEqual(5)
+
+  pacer.changed()
+  pacer.stop()
+  const before = now.fetches
+  clock.advance(60_000)
+  await settled()
+  expect(now.fetches).toBe(before)
+})
+
+test('a change on the stream makes the Overview read again; a hook event of a lead does not', async () => {
+  const frame = (kind: string) =>
+    JSON.stringify({ kind, issue: null, ref: 'issue_1', subject: null, detail: {}, at: '2026-12-26T00:00:00.000Z' })
+  let send = (_kind: string) => {}
+  const transport: Transport = async function* ({ signal }) {
+    yield hello
+    for (let n = 1; ; n += 1) {
+      const kind = await new Promise<string>((resolve) => {
+        send = resolve
+        signal.addEventListener('abort', () => resolve(''))
+      })
+      if (signal.aborted) return
+      yield { kind: 'frame', event: kind, id: `8.${n}`, data: frame(kind) }
+    }
+  }
+  const client = createQueryClient()
+  cleanups.push(() => client.clear())
+  const now = watched(client, 'now')
+  const seen = recorded(client, { transport })
+  await until(() => seen.greeted === 1 && now.fetches > 0)
+  await Bun.sleep(50)
+  const before = now.fetches
+  send('session')
+  await Bun.sleep(NOW_AFTER_MS + 100)
+  expect(now.fetches).toBe(before)
+  send('issue')
+  await until(() => now.fetches === before + 1)
 })

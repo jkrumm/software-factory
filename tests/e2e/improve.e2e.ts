@@ -129,7 +129,7 @@ const readSeats = (apiUrl: string) => api<SeatsModel>(apiUrl, '/v1/seats?days=7'
 test('one card per KPI in the order the Console shows, each the figures the API says', async ({ page, apiUrl }) => {
   const [kpis, friction] = await read(apiUrl, 7)
   await page.goto('/factory')
-  await expect(page.getByRole('heading', { name: 'Factory', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Figures', level: 1 })).toBeVisible()
   await expectAbout(page, 'Targets', `Last 7 days, ${windowWords(kpis.window)}`)
 
   const grid = page.getByRole('group', { name: 'Key figures' })
