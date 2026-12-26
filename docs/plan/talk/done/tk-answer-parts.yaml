@@ -2,6 +2,8 @@ title: "What the agent of a chat says while work still runs is kept, and does no
 kind: bug
 prio: 67
 seat: { role: lead, moveUp: true }
+issue: 11857
+outcome: done
 facts:
   why: |-
     The charter asks for a word at once when the work takes over two minutes. While helpers or a background command run, such a word is dropped when it has no block, and with a block it closes his message: the page says "answered" and the real result later belongs to nothing.
