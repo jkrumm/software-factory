@@ -30,7 +30,7 @@ const CLEARANCE_MS = 20_000
 /** How many of the newest green runs of a failed check's workflow are asked, beside the later commits' window. */
 const PROVING_ASKED = 3
 
-const RunWorkflow = z.looseObject({ workflow_id: z.number().int() })
+const RunWorkflow = z.looseObject({ workflow_id: z.number().int(), event: z.string().optional() })
 
 const Repository = z.looseObject({ default_branch: z.string().min(1) })
 
@@ -167,22 +167,30 @@ export function githubCi(options: GithubCiOptions): Ci {
       if (!repository.ok) return { found: [], unread: repository.error }
       branch = repository.value.default_branch
     }
-    const workflows = new Set<number>()
+    const workflows = new Map<number, Set<string>>()
     for (const id of ids) {
       const run = await read(`${api}/repos/${slug}/actions/runs/${id}`, RunWorkflow)
-      if (run.ok) workflows.add(run.value.workflow_id)
-      else unread = run.error
-    }
-    for (const workflow of workflows) {
-      const listed = await read(
-        `${api}/repos/${slug}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&status=success&per_page=${PROVING_ASKED}`,
-        Runs,
-      )
-      if (!listed.ok) {
-        unread = listed.error
+      if (!run.ok) {
+        unread = run.error
         continue
       }
-      for (const run of listed.value.workflow_runs) if (run.head_sha !== sha) found.add(run.head_sha)
+      const events = workflows.get(run.value.workflow_id) ?? new Set<string>()
+      if (run.value.event) events.add(`&event=${encodeURIComponent(run.value.event)}`)
+      workflows.set(run.value.workflow_id, events)
+    }
+    // of any event, then of each failed run's own: a check only a nightly or a dispatch runs is crowded out by short pushes
+    for (const [workflow, events] of workflows) {
+      for (const event of ['', ...events]) {
+        const listed = await read(
+          `${api}/repos/${slug}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&status=success&per_page=${PROVING_ASKED}${event}`,
+          Runs,
+        )
+        if (!listed.ok) {
+          unread = listed.error
+          continue
+        }
+        for (const run of listed.value.workflow_runs) if (run.head_sha !== sha) found.add(run.head_sha)
+      }
     }
     return { found: [...found], unread }
   }

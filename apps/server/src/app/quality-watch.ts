@@ -300,7 +300,7 @@ async function checkOne(
   if (!ran.ok || deps.signal.aborted) return releaseThen(release, ok(undefined))
   const reachableUntil = new Date(watch.startedAt.getTime() + watch.windowMs + REACHABILITY_MAX_MS)
   // After the checks: a subject that comes back while they ran counts. An Issue no alert filed has none.
-  const alert = deps.alerts ? alertCheck(await deps.alerts(watch.issueId), deps.clock.now()) : null
+  const alert = deps.alerts ? alertCheck(await deps.alerts(watch.issueId), deps.clock.now(), reachableUntil) : null
   const read = markInherited(
     markReachability([...ran.value, ...(alert ? [alert] : [])], { now, until: reachableUntil }),
     baseline,

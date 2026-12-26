@@ -459,6 +459,16 @@ const alert = (subject: string, upAgoMin: number | null, windowMin = 5): AlertSt
   windowMs: windowMin * MIN,
 })
 
+test('the alert check: a down whose source was not read is blocked, not red, until the ceiling', () => {
+  const unread = { ...alert('o/r:check', null), unread: "GitHub's rate limit" }
+  const blocked = alertCheck([unread], at(30), at(60))
+  expect(blocked).toMatchObject({ ok: false, blocked: true })
+  expect(blocked?.detail).toContain("o/r:check (GitHub's rate limit)")
+  expect(alertCheck([unread], at(60), at(60))).toEqual({ name: 'alert', ok: false, detail: 'still down: o/r:check' })
+  // one down subject that was read keeps the whole check red
+  expect(alertCheck([unread, alert('b', null)], at(30), at(60))?.blocked).toBeUndefined()
+})
+
 test('the alert check: red while a subject is down, blocked inside its window, green after one window up; none is no check', () => {
   expect(alertCheck([], at(30))).toBeNull()
   expect(alertCheck([alert('a', null)], at(30))).toEqual({ name: 'alert', ok: false, detail: 'still down: a' })

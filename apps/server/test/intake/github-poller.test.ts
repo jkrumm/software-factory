@@ -865,6 +865,87 @@ describe('the GitHub red checks source', () => {
     })
   })
 
+  describe('a check the head still runs', () => {
+    const [RED, GREEN, HEAD] = ['a'.repeat(40), 'b'.repeat(40), 'c'.repeat(40)]
+    const name = 'scenarios (3/3)'
+    const job = (of: string, sha: string, conclusion: string | null) => ({
+      name: of,
+      head_sha: sha,
+      status: conclusion ? 'completed' : 'in_progress',
+      conclusion,
+      html_url: null,
+    })
+    /** the head runs both shards; `older` is what the run of the commit before it said; `ahead` is GitHub's compare */
+    function busy(older: unknown[], ahead = 'ahead') {
+      const { world, answer } = checksWorld()
+      world.sha = HEAD
+      world.runs = [job('scenarios (1/3)', HEAD, null), job(name, HEAD, null)]
+      const listed = (id: number, status: string) => ({ id, workflow_id: 7, event: 'push', status, run_attempt: 1 })
+      return (url: string): Response | undefined => {
+        if (url === `${API}/repos/o/r/actions/workflows?per_page=100`) return Response.json({ workflows: [{ id: 7 }] })
+        if (url === `${API}/repos/o/r/actions/workflows/7/runs?branch=main&per_page=30`)
+          return Response.json({ workflow_runs: [listed(101, 'in_progress'), listed(99, 'completed')] })
+        if (url === `${API}/repos/o/r/actions/runs/101/jobs?filter=latest&per_page=100`)
+          return Response.json({ jobs: world.runs })
+        if (url === `${API}/repos/o/r/actions/runs/99/jobs?filter=latest&per_page=100`)
+          return Response.json({ jobs: older })
+        if (url === `${API}/repos/o/r/compare/${RED}...${GREEN}?per_page=1`) return Response.json({ status: ahead })
+        return answer(url)
+      }
+    }
+    const subjects = [{ ...open(`o/r:${name}`), downSha: RED }]
+    const sent = async (answer: (url: string) => Response | undefined) => {
+      const gh = setup({ projects: [WITH_CHECKS], answer, subjects })
+      await gh.poller.pass()
+      return gh.received.filter((r) => r.signal.source === 'checks').map((r) => r.alert?.event)
+    }
+    const green = [job('scenarios (1/3)', GREEN, 'success'), job(name, GREEN, 'success')]
+
+    test('a green on a commit after the red is an up, whatever the head still runs', async () => {
+      expect(await sent(busy(green))).toEqual([`up@${GREEN}:${name}`])
+    })
+
+    test('a green from before the red is none: a re-run of the red head has concluded nothing yet', async () => {
+      expect(await sent(busy(green, 'behind'))).toEqual([])
+    })
+
+    test('a shard whose last conclusion was red holds its family, a red of the name keeps it down', async () => {
+      expect(await sent(busy([job('scenarios (1/3)', GREEN, 'failure'), job(name, GREEN, 'success')]))).toEqual([])
+      expect(await sent(busy([job('scenarios (1/3)', GREEN, 'success'), job(name, GREEN, 'failure')]))).toEqual([])
+    })
+
+    test('a repo whose checks were not read says why until a whole read', async () => {
+      let status = 500
+      const answer = busy(green)
+      const gh = setup({
+        projects: [WITH_CHECKS],
+        subjects,
+        answer: (url) =>
+          url.endsWith('/actions/workflows?per_page=100') && status !== 200
+            ? new Response('boom', { status })
+            : answer(url),
+      })
+      expect(gh.poller.unread('o/r')).toBeNull()
+      await gh.poller.pass()
+      expect(gh.poller.unread('o/r')).toBe('a read of its branch failed')
+      status = 200
+      await gh.poller.pass()
+      expect(gh.poller.unread('o/r')).toBeNull()
+    })
+
+    test('a rate limit and a spent budget leave every repo unread', async () => {
+      const limited = setup({
+        projects: [WITH_CHECKS],
+        answer: () => new Response('slow down', { status: 429, headers: { 'retry-after': '60' } }),
+      })
+      await limited.poller.pass()
+      expect(limited.poller.unread('o/r')).toBe("GitHub's rate limit")
+      const low = setup({ low: true })
+      await low.poller.pass()
+      expect(low.poller.unread('o/r')).toBe('under 15 % of the GitHub budget is left')
+    })
+  })
+
   test('running, neutral, skipped, cancelled and stale checks say nothing', async () => {
     const { world, answer, run } = checksWorld()
     world.runs = [

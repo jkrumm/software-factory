@@ -94,6 +94,7 @@ export async function composeIntake(input: {
   const stops: ((graceMs?: number) => Promise<void>)[] = []
   return {
     api: intake,
+    unreadChecks: (repo: string) => github.unread(repo),
     async doorLines(finishedMs) {
       const lines = await intake.healthLines(finishedMs)
       if (!lines.ok) throw new Error(`the door's lines could not be read: ${JSON.stringify(lines.error)}`)

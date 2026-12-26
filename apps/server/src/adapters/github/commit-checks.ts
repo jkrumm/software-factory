@@ -29,6 +29,8 @@ const WorkflowRuns = z.looseObject({
   ),
 })
 
+const Compared = z.looseObject({ status: z.string() })
+
 /** A job of a workflow run says what its check run says, under the same name. */
 const WorkflowJobs = z.looseObject({
   jobs: z.array(CheckRuns.shape.check_runs.element.extend({ workflow_name: z.string().nullish() })),
@@ -177,6 +179,13 @@ export function commitChecks(deps: CommitChecksDeps) {
         z.array(GithubCommit),
       )
       return listed.map((commit) => commit.sha)
+    },
+
+    /** Whether `later` is `sha` itself or holds it in its history. A failed read throws. */
+    async atOrAfter(repo: string, later: string, sha: string): Promise<boolean> {
+      if (later === sha) return true
+      const url = `${api}/repos/${repo}/compare/${encodeURIComponent(sha)}...${encodeURIComponent(later)}?per_page=1`
+      return (await read(url, Compared)).status === 'ahead'
     },
 
     /** The commit's check runs, or its Actions jobs where the token may not read them. `at` names the step being read. */
