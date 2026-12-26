@@ -420,6 +420,8 @@ export interface CheckpointStore {
   /** what the plan rules read besides the documents */
   planFacts(documents: readonly PlacedDocument[]): Promise<PlanOfFacts>
   /** replaces every plan found by a rule (a stated one is never replaced); `checked` null leaves it for the next pass */
+  /** the plans given, as stated, in place of every plan the artifact had */
+  restateArtifactPlans(artifact: ArtifactId, plans: readonly string[], at: Date): Promise<void>
   placeArtifact(artifact: ArtifactId, placement: Placement, at: Date, checked: Date | null): Promise<void>
   /** the Issue of the lead that runs this session, by the factory's name of it or Claude's own id; null: no lead's */
   leadIssueOfSession(session: string): Promise<IssueId | null>

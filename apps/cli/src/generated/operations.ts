@@ -1783,12 +1783,16 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['artifact', 'link'],
     method: 'POST',
     path: '/v1/artifacts/{id}/links',
-    summary: 'the artifact also concerns this Issue: it shows on the Issue, and its lead can read it',
+    summary:
+      'the artifact also concerns this Issue: it shows on the Issue, and its lead can read it (--issue); or these are its plans, in place of the ones it has (--plan)',
     pathParams: ['id'],
     queryParams: [],
     body: true,
     queryFlags: [],
-    bodyFields: [{ name: 'issue', flag: 'issue', kind: 'string', repeatable: false, required: false, untyped: false }],
+    bodyFields: [
+      { name: 'issue', flag: 'issue', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'plan', flag: 'plan', kind: 'string', repeatable: true, required: false, untyped: false },
+    ],
     args: [],
     callers: ['owner', 'orchestrator', 'agent', 'thread'],
     bodySchema: LinkArtifactBody,

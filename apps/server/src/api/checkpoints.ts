@@ -66,6 +66,7 @@ import type { Place } from '../domains/checkpoints/place.ts'
 import { idOf, issueNumber } from '../kernel/ids.ts'
 import type { PortError } from '../kernel/result.ts'
 import type { SessionFacts } from '../read/artifact-writers.ts'
+import type { ArtifactPlans } from '../read/artifact-plans.ts'
 import { agentRepoOf } from '../kernel/events.ts'
 import { callerOf, collabActorOf, delegateActorOf, ownerActorOf, teamActorOf, threadOf } from './auth.ts'
 import { callerFilerOf } from './filer.ts'
@@ -367,6 +368,7 @@ export const checkpointRoutes = (
   uses: CheckpointUses,
   openProjects?: OpenProjects,
   sessionFacts: (sessions: readonly string[]) => Promise<SessionFacts> = async () => new Map(),
+  artifactPlans: (artifactId: string) => Promise<ArtifactPlans> = async () => ({ plans: [], newer: null }),
 ) =>
   new Elysia({ prefix: '/v1' })
     // -- Decisions ---------------------------------------------------------------------------------------------------
@@ -729,8 +731,11 @@ export const checkpointRoutes = (
               detail.links,
             )
           : summaryOf(detail.artifact, detail.revisions, detail.links, undefined, undefined, facts)
+        // the read token hears nothing of the plans
+        const plans = redact ? { plans: [], newer: null } : await artifactPlans(id)
         return Response.json(
           ArtifactDetail.parse({
+            ...plans,
             artifact: shown,
             revision: detail.revision,
             content: detail.content,

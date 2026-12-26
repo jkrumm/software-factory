@@ -68,7 +68,11 @@ const WRITES: Readonly<Record<string, (id: unknown, body: Fields) => WriteRefs>>
   'POST /v1/plans/resume': (_, body) => ({ plans: words(body.plan) }),
   'POST /v1/plans/close': (_, body) => ({ plans: words(body.plan) }),
   'POST /v1/artifacts': (_, body) => ({ repos: words(body.repo), issues: issues(body.issue), plans: words(body.plan) }),
-  'POST /v1/artifacts/:id/links': (id, body) => ({ ...onReport(id), issues: issues(body.issue) }),
+  'POST /v1/artifacts/:id/links': (id, body) => ({
+    ...onReport(id),
+    issues: issues(body.issue),
+    plans: words(body.plan),
+  }),
   'POST /v1/artifacts/:id/revisions': onReport,
   'POST /v1/artifacts/:id/retire': onReport,
   'POST /v1/artifacts/:id/restore': onReport,

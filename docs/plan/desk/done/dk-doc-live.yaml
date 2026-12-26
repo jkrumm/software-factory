@@ -3,6 +3,8 @@ prio: 44
 needs:
   - dk-lib-read
   - tk-look-word
+issue: 11892
+outcome: done
 facts:
   why: |-
     Four plan pages of one week were wrong a day later: one said 66 changes where the plan has 49, one "step 1 starts first" where he had stopped the plan. The factory knows, the page does not say.

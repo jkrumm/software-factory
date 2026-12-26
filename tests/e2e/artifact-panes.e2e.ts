@@ -176,7 +176,7 @@ for (const viewport of [
     const title = header.getByRole('heading', { level: 1, name: 'Weather rollout' })
     await expect(title).toBeVisible()
     // line 1: kind, project, author, revision and when it was read; line 2: the title
-    await expect(header).toContainText('Rev 1')
+    await expect(header).toContainText('written ')
     await expect(header).toContainText(/read|not read yet/)
     const meta = await header.getByText('by the lead').boundingBox()
     const heading = await title.boundingBox()

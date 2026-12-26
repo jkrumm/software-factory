@@ -176,7 +176,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'artifact link': {
     task: 'steer',
-    line: 'link an artifact to an Issue',
+    line: 'link an artifact to an Issue, or set its plans (--plan)',
     example: 'factory artifact link artifact_01a2 --issue 5128',
   },
   'artifact list': {

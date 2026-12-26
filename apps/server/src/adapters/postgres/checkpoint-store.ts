@@ -450,6 +450,18 @@ async function replanGateRows(tx: SQL, issue: string | null): Promise<string[]> 
 
 const IdCountRow = z.object({ id: z.string(), n: z.number().int() })
 
+const planNames = async (tx: SQL, artifact: string): Promise<string> => {
+  const rows: { plan: string }[] =
+    await tx`SELECT DISTINCT plan FROM factory.artifact_plans WHERE artifact_id = ${artifact} ORDER BY plan`
+  return rows.map((row) => row.plan).join(' ')
+}
+
+/** `plan_steps` was counted for the plans the document had then: once they are others, it is none of theirs. */
+async function forgetSteps(tx: SQL, artifact: string, before: string): Promise<void> {
+  if (before === '' || (await planNames(tx, artifact)) === before) return
+  await tx`UPDATE factory.artifact_texts SET plan_steps = NULL WHERE artifact_id = ${artifact}`
+}
+
 /** The checkpoints domain's tables on one transaction's connection. */
 export function postgresCheckpointStore(tx: SQL): CheckpointStore {
   /** The steps of these Decisions, grouped, in the order they were tried. */
@@ -787,6 +799,18 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
       }
     },
 
+    async restateArtifactPlans(artifact, plans, at) {
+      const before = await planNames(tx, artifact)
+      await tx`DELETE FROM factory.artifact_plans WHERE artifact_id = ${artifact}`
+      await tx`UPDATE factory.artifacts SET plan_product = NULL WHERE id = ${artifact}`
+      await this.addArtifactPlans(
+        artifact,
+        plans.map((plan) => ({ plan, how: 'stated' as const })),
+        at,
+      )
+      await forgetSteps(tx, artifact, before)
+    },
+
     async documentsToPlace(limit) {
       const rows: { id: string }[] = await tx`
         WITH plans AS (SELECT GREATEST(
@@ -859,10 +883,12 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
     async placeArtifact(artifact, placement, at, checked) {
       const found = placement.plans.filter((plan) => plan.how !== 'stated')
       const keys = found.map(({ plan, how }) => `${plan} ${how}`)
+      const before = await planNames(tx, artifact)
       await tx`
         DELETE FROM factory.artifact_plans WHERE artifact_id = ${artifact} AND how <> 'stated'
           AND NOT (plan || ' ' || how = ANY(${tx.array(keys, 'TEXT')}))`
       await this.addArtifactPlans(artifact, found, at)
+      await forgetSteps(tx, artifact, before)
       if (checked) {
         await tx`
           UPDATE factory.artifacts SET plans_checked_at = ${checked}, plan_product = ${placement.product}

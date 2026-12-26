@@ -530,8 +530,13 @@ export const NewArtifactBody = z
   })
   .meta({ id: 'NewArtifactBody' })
 
-/** `artifact link`: the artifact also concerns this Issue. */
-export const LinkArtifactBody = z.object({ issue: IssueRefInput.optional() }).meta({ id: 'LinkArtifactBody' })
+/**
+ * `artifact link`: the artifact also concerns this Issue, or (`plan`) these are its plans, in place of the ones it has.
+ * One of the two is needed.
+ */
+export const LinkArtifactBody = z
+  .object({ issue: IssueRefInput.optional(), plan: z.array(PlanName).max(20).optional() })
+  .meta({ id: 'LinkArtifactBody' })
 
 export const ReviseBody = z
   .object({
@@ -664,9 +669,32 @@ const AnnotationView = z.object({
   state: z.enum(COMMENT_STATES).nullable().default(null),
 })
 
+/** One plan a document belongs to, as it stands today: the line above its text. */
+export const ArtifactPlanLine = z.object({
+  /** `<project>/<plan>`, which is also its address */
+  plan: z.string(),
+  how: z.enum(['stated', 'issue', 'named', 'session', 'title']),
+  name: z.string(),
+  /** null, with `sentence`: the plan could not be read, or the server holds nothing of it */
+  state: z.enum(['later', 'over', 'proving', 'building', 'waiting']).nullable(),
+  /** whom a waiting plan waits for; `you` is the owner */
+  holder: z.string().nullable(),
+  sentence: z.string().nullable(),
+  /** its build rows built, of all */
+  built: z.number().int(),
+  total: z.number().int(),
+  /** the steps the plan had when the document's newest revision was written; null when unknown */
+  writtenFor: z.number().int().nullable(),
+})
+export type ArtifactPlanLine = z.infer<typeof ArtifactPlanLine>
+
 export const ArtifactDetail = z
   .object({
     artifact: ArtifactSummary,
+    /** its plans as they stand now; empty for the read token and for a document of no plan */
+    plans: z.array(ArtifactPlanLine).default([]),
+    /** the newest document of the same kind written later for one of its plans */
+    newer: z.object({ id: z.string(), title: z.string() }).nullable().default(null),
     /** the revision shown, and its content */
     revision: z.number().int(),
     content: z.string(),

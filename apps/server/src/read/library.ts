@@ -280,6 +280,18 @@ export async function readPlanSources(
   return { plans, measured, members: held }
 }
 
+/** The name, state and build rows of the plans given; a plan the server holds nothing of is left out. */
+export async function readPlanStates(
+  sql: SQL,
+  refs: readonly string[],
+  { now, productsFile }: { now: Date; productsFile: unknown },
+): Promise<PlanSources['plans']> {
+  const projects = await loadProjects(sql)
+  const products = productsOf(productsFile, { order: [], of: () => 'Other' }, projects)
+  const open = new Set(projects.filter((project) => !project.work).map((project) => project.name))
+  return (await readPlanSources(sql, refs, { now, products, open })).plans
+}
+
 export async function readLibrary(
   sql: SQL,
   options: {
