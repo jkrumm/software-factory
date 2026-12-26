@@ -213,7 +213,7 @@ function MarkCard({
       {mine ? null : <span className="font-semibold text-foreground">The lead</span>}
       <span
         className={cn(
-          'truncate',
+          'line-clamp-2 min-w-0',
           // the edit and delete buttons take the name's place while they show
           stored &&
             !item.delivery &&
@@ -311,7 +311,12 @@ function MarkCard({
   return frame(
     <>
       {clickable || (compact && stored) ? (
-        <Pressable type="button" className="w-full" onClick={() => (clickable ? onFocus(item) : setFull(!full))}>
+        <Pressable
+          type="button"
+          data-mark-press=""
+          className="w-full"
+          onClick={() => (clickable ? onFocus(item) : setFull(!full))}
+        >
           <span className={text}>{body}</span>
         </Pressable>
       ) : (
