@@ -313,7 +313,7 @@ checks: { fast: make check-fast, full: make check, ci: true }
   workflow file uses that file; with several, set it. Set it where the workflow is not called `ci.yml` and the repo holds more than one; a branch landed with `--base` whose CI has another name sets it in its own committed
   `project.yaml` (`land` refuses, naming the missing run, 3 min after every check passed without one).
 - **The brief** (`domains/leads/brief.ts`) gets a `## Checks in this repo` section for such a project: run `fast`
-  where the standing orders say `make check`; with `ci: true` leave the full gate to CI (`merge-guard` still demands
+  where the standing orders name the fast gate (step 5 of Land); with `ci: true` leave the full gate to CI (`merge-guard` still demands
   its green run on the exact head); rerun one heavy suite only to reproduce a CI failure. A
   project without `checks:` gets no section and keeps one `make check`. With or without them, the test-slot hook puts a
   lead's own test runs and whole-project typechecks under `factory slot run` (its `--help` says how to name it).
