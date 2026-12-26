@@ -248,6 +248,7 @@ describe('the read token', () => {
           raisedAt: '2026-11-07T10:00:00.000Z',
           closedAt: null,
           closedKind: null,
+          answered: false,
           reachedOwner: true,
           hasCheck: true,
           lastCheckedAt: '2026-11-07T10:30:00.000Z',

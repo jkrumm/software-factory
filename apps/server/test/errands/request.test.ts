@@ -146,3 +146,26 @@ test('the evidence lists the same source’s other requests with how each ended,
   expect(lines).toBe('raised 50 h ago, closed 2 h ago as done by owner (resealed): Renew the cache')
   expect(evidenceLines('errand_1', [], NOW, (t) => t)).toContain('No other request')
 })
+
+test('an answered request reads as answered in the evidence, not as no longer needed', () => {
+  const answered = evidenceLines(
+    'errand_1',
+    [
+      {
+        id: 'errand_2',
+        summary: 'Renew the cache',
+        raisedAt: new Date(NOW.getTime() - 50 * 3_600_000),
+        doneAt: new Date(NOW.getTime() - 2 * 3_600_000),
+        closedKind: 'not_needed',
+        closedBy: 'owner',
+        doneNote: 'I will do it myself',
+        answered: true,
+      },
+    ],
+    NOW,
+    (text) => text,
+  )
+  expect(answered).toBe('raised 50 h ago, closed 2 h ago as answered by owner (I will do it myself): Renew the cache')
+  expect(answered).not.toContain('no longer needed')
+  expect(answered).not.toContain('not_needed')
+})

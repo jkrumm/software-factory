@@ -425,6 +425,7 @@ interface ErrandRow {
   raised_at: Date
   done_at: Date | null
   closed_kind: string | null
+  answered: boolean | null
   reached_owner_at: Date | null
   check_command: string | null
   done_when: string | null
@@ -438,7 +439,7 @@ interface ErrandRow {
  */
 export async function loadErrands(sql: SQL, id: string, now: Date): Promise<ReadErrandLine[]> {
   const rows: ErrandRow[] = await sql`
-    SELECT id, summary, raised_at, done_at, closed_kind, reached_owner_at, check_command, done_when, check_at, check_note
+    SELECT id, summary, raised_at, done_at, closed_kind, answered, reached_owner_at, check_command, done_when, check_at, check_note
     FROM factory.errands WHERE issue_id = ${id} ORDER BY raised_at, id`
   if (rows.length === 0) return []
   const [pass]: { at: Date }[] = await sql`SELECT at FROM factory.desk_pass`
@@ -450,6 +451,7 @@ export async function loadErrands(sql: SQL, id: string, now: Date): Promise<Read
     raisedAt: row.raised_at.toISOString(),
     closedAt: row.done_at?.toISOString() ?? null,
     closedKind: row.closed_kind,
+    answered: row.answered === true,
     reachedOwner: row.reached_owner_at !== null,
     hasCheck: (row.done_when ?? row.check_command) !== null,
     lastCheckedAt: row.check_at?.toISOString() ?? null,

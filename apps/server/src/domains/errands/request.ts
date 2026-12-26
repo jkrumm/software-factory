@@ -273,6 +273,8 @@ export interface RequestFacts {
   closedKind: string | null
   closedBy: string | null
   doneNote: string | null
+  /** the owner answered it instead of doing it: stored as `not_needed`, so it reads as answered, not as no longer needed */
+  answered?: boolean
 }
 
 const EVIDENCE_MAX = 3500
@@ -290,7 +292,7 @@ export function evidenceLines(
     .filter((other) => other.id !== own)
     .map((other) => {
       const state = other.doneAt
-        ? `closed ${hours(other.doneAt)} h ago as ${other.closedKind ?? 'done'} by ${other.closedBy ?? 'unknown'}${other.doneNote ? ` (${clean(other.doneNote)})` : ''}`
+        ? `closed ${hours(other.doneAt)} h ago as ${other.answered ? 'answered' : (other.closedKind ?? 'done')} by ${other.closedBy ?? 'unknown'}${other.doneNote ? ` (${clean(other.doneNote)})` : ''}`
         : 'open'
       return `raised ${hours(other.raisedAt)} h ago, ${state}: ${clean(other.summary)}`.slice(0, EVIDENCE_LINE)
     })
