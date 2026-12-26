@@ -8,6 +8,7 @@ import {
   commitFile,
   git,
   land,
+  lastAccepted,
   locks,
   masterOf,
   origin,
@@ -54,6 +55,8 @@ describe('factory land', () => {
     expect(result.err).toContain('land: merge: #7 by rebase')
     expect(await git(origin, 'log', '-2', '--format=%s', 'master')).toBe('fix: the release config\nfeat: the feature')
     expect(await calls()).not.toContain('--subject')
+    // the ship's review read proves the rebased commits from the checked range
+    expect(await lastAccepted()).toMatchObject({ head: await masterOf(), tip: await git(work, 'rev-parse', 'HEAD') })
   })
 
   test('where it cannot rebase, the squash takes a typed subject of the range', async () => {

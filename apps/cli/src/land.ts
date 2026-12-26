@@ -3586,12 +3586,18 @@ class Lander {
   }
 
   /**
-   * Whether the base's first-parent line gained one commit, on the base the review check passed on and with the checked
-   * head's tree: the checked range as a squash or a merge commit. False when a read fails, so agw is asked.
+   * Whether the base gained the checked range and nothing else, with the checked head's tree: one commit on the base the
+   * review check passed on (a squash or a merge commit), or as many commits as the range holds (a rebase merge). False when
+   * a read fails, so agw is asked.
    */
   private async landedAsChecked(before: string, after: string, head: string): Promise<boolean> {
     const read = (rev: string) => this.sh.read(['git', 'rev-parse', '-q', '--verify', rev])
-    if ((await read(`${after}^`)) !== before) return false
+    if ((await read(`${after}^`)) !== before) {
+      const count = (to: string) => this.sh.read(['git', 'rev-list', '--count', `${before}..${to}`])
+      const gained = await count(after)
+      const ancestor = await this.sh.run(['git', 'merge-base', '--is-ancestor', before, after])
+      if (ancestor.code !== 0 || gained === null || gained !== (await count(head))) return false
+    }
     const landed = await read(`${after}^{tree}`)
     return landed !== null && landed === (await read(`${head}^{tree}`))
   }
@@ -3614,7 +3620,7 @@ class Lander {
       )
     if (this.repo.mode === 'push' || before === after) return
     if (await this.landedAsChecked(before, after, head)) {
-      // agw cannot always match a squash (a row move adds files no job read; a renamed head is not the reviewed one):
+      // agw cannot always match the landed commits (a row move adds files no job read; a renamed head is not the reviewed one):
       // the ship's review read takes the checked range instead (`AcceptedReview`)
       if (after !== head) this.accept({ from: before, tip: head, head: after, base: before, renames: [] })
       return
