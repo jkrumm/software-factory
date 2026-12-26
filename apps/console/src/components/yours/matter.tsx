@@ -63,10 +63,12 @@ export function MatterView({
           </p>
         )}
       </div>
-      {/* one list a fact: the two read one under the other at every width */}
-      {facts.map((fact) => (
-        <Facts key={fact.label} layout="stacked" rows={[fact]} />
-      ))}
+      {/* narrow enough for one column of facts at every width */}
+      {facts.length === 0 ? null : (
+        <div className="max-w-md">
+          <Facts rows={facts} />
+        </div>
+      )}
       {documents.map((item) => (
         <Link
           key={item.id}

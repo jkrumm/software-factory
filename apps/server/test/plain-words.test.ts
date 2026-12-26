@@ -23,6 +23,12 @@ describe('machine words', () => {
     expect(machineWords('Type /usr/local/bin into the field.')).toEqual(['a path'])
   })
 
+  test('the act loses a build hash with its label, and no empty bracket stays', () => {
+    expect(plainAct('Install WalkingPad.app (build d7486a0) from mini into Applications', 'walkingpad-mac')).toBe(
+      'Install WalkingPad.app from mini into Applications',
+    )
+  })
+
   test('a text keeps its plain sentences, and nothing where it has none', () => {
     expect(plainText('The app stays old. The check prints CGSSessionScreenIsLocked=Yes.')).toBe('The app stays old.')
     expect(plainText('CGSSessionScreenIsLocked=Yes')).toBeNull()

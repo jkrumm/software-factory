@@ -6,6 +6,7 @@ import {
   machineWords,
   plainAct,
   plainText,
+  HIDDEN_STEP,
   YOURS_GROUPS,
   YOURS_KINDS,
   type YoursGroup,
@@ -136,9 +137,7 @@ function matterOf(
     ifYouLeave: plainText(first(members, ifLeft)),
     // a card's own steps only: the general sentences of `read needs` name buttons this page does not have
     // a step is never left out: one that holds a machine's words keeps its number and points to the whole text
-    steps: (carded?.card?.steps ?? []).map((step) =>
-      machineWords(step).length === 0 ? step : 'This step reads under The whole text.',
-    ),
+    steps: (carded?.card?.steps ?? []).map((step) => (machineWords(step).length === 0 ? step : HIDDEN_STEP)),
     stepsWritten: carded?.card?.from.steps === 'screen',
     doneMeans: plainText(first(members, (one) => one.card?.doneWhen)),
     checks: checks.includes('doneWhen') ? 'doneWhen' : checks.includes('check') ? 'check' : 'none',
