@@ -143,6 +143,7 @@ const LatestRow = z.object({
   account: z.string().nullable(),
 })
 
+const NumberRow = z.object({ n: z.coerce.number().int() })
 const EndingRow = z.object({
   pinned: z.boolean(),
   open: z.number().int(),
@@ -714,7 +715,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const rows: unknown[] = await tx`
         SELECT n FROM factory.thread_messages
         WHERE thread = ${thread} AND kind IN ('message', 'marks', 'comment') AND answered_at <= ${at} AND n IN ${tx([...ns])}`
-      return rows.map((raw) => z.object({ n: z.coerce.number().int() }).parse(raw).n)
+      return rows.map((raw) => NumberRow.parse(raw).n)
     },
 
     async said(thread, sourceSha, { from, at, to }) {
