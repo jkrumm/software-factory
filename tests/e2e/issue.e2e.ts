@@ -5,6 +5,7 @@ import { networkQuiet } from './network.ts'
 import type { SeededChain } from './seed-chain.ts'
 import type { SeededHistory } from './seed-history.ts'
 import { expectHint } from './hints.ts'
+import { fullLeft, routeLeft } from './left-fixture.ts'
 import { api } from './seed.ts'
 
 /**
@@ -431,6 +432,66 @@ test('the evidence lists both ships with their watch, acceptance and checks', as
   await expect(panel(page).locator('li', { hasText: /\d+ min ago|just now/ })).not.toHaveCount(0)
   expect(await fold.innerText()).toContain(String(issue.evidence.length))
   await noIds(page, idsOf(issue))
+})
+
+const leftCard = (page: Page): Locator => section(panel(page), 'What it left')
+
+test('what it left: the pictures first and large on a click, then pages, documents, the plan over and pulls closed', async ({
+  page,
+}) => {
+  const { rich } = seeded()
+  await routeLeft(page, () => fullLeft(rich))
+  await open(page, rich, 'evidence')
+  const card = leftCard(page)
+  const thumb = card.getByRole('img', { name: 'Picture of Export button on the dashboard' })
+  await expect(thumb).toBeVisible()
+  expect((await thumb.boundingBox())?.height).toBeLessThanOrEqual(128)
+  await expect(card.getByRole('link', { name: /app\.example\.com\/export/ })).toBeVisible()
+  await expect(card).toContainText('3 min read')
+  await expect(card).toContainText('Over, 5 of 5 built · 1 figure met · 1 missed')
+  await expect(card).toContainText('Approve the larger search index')
+  const pull = card.getByRole('link', { name: '#2046' })
+  await expect(pull).toBeHidden()
+  await card.getByRole('button', { name: /^Pull requests/ }).click()
+  await expect(pull).toBeVisible()
+  await thumb.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+})
+
+test('what it left: documents alone, as the record holds them, and no card where there is nothing', async ({
+  page,
+}) => {
+  const { rich, working } = seeded()
+  await open(page, rich, 'evidence')
+  await expect(leftCard(page).getByRole('link', { name: 'The probe spec' })).toBeVisible()
+  await expect(leftCard(page).getByRole('img')).toHaveCount(0)
+  const read = page.waitForResponse((response) => response.url().includes('/v1/left?'))
+  await open(page, working, 'evidence')
+  await read
+  await expect(page.getByText('Nothing has been shipped yet.')).toBeVisible()
+  await expect(leftCard(page)).toHaveCount(0)
+})
+
+test('what it left: on a phone it is one line that unfolds, on an upright tablet the whole card', async ({ page }) => {
+  const { rich } = seeded()
+  await routeLeft(page, () => fullLeft(rich))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, rich, 'evidence')
+  const line = leftCard(page).getByRole('button', { name: /^What it left/ })
+  await expect(line).toContainText('1 picture, 1 page, 1 document, 1 plan, 1 for you')
+  await expect(leftCard(page).getByRole('link', { name: 'Launch the export' }).first()).toBeHidden()
+  await line.click()
+  await expect(leftCard(page).getByRole('link', { name: 'Launch the export' }).first()).toBeVisible()
+  await page.setViewportSize({ width: 800, height: 1280 })
+  await expect(line).toHaveCount(0)
+  await expect(leftCard(page).getByRole('img')).toBeVisible()
+})
+
+test('what it left: a picture that is gone says so', async ({ page }) => {
+  const { rich } = seeded()
+  await routeLeft(page, () => fullLeft(rich), { pictureGone: true })
+  await open(page, rich, 'evidence')
+  await expect(leftCard(page).getByText('The picture could not be read.')).toBeVisible()
 })
 
 test('the checkpoints show the Decisions with their options, the artifacts and the notes', async ({ page, apiUrl }) => {

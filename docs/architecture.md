@@ -266,6 +266,13 @@ over for 14 days, or a newer document of the same kind stands at it, or it has n
 an open question, an unanswered comment or a pin holds it current. Plan states come off the plan rows alone, with no live
 chain, so the read answers a page; never the read token.
 
+`read left --plan|--issue|--chat` (`GET /v1/left`, `read/what-it-left.ts`) is what one of them left, one shape for all three and
+nothing copied: kept pictures (six, newest first), web addresses of the ships' `look` (each once), documents with their
+minutes, the plan with its state and figures, pull requests (the number of the ship's CI evidence, linked from the checkout's
+GitHub origin) and the open asks. An Issue shows its own things and names its plan; a plan joins all its Issues, what shows
+something first; a chat joins its plans and what its agent wrote. The read token hears nothing of a work repo or a chat. The
+Console draws it as one card (`components/library/left-card.tsx`) on an Issue's Evidence tab and in a plan's panel.
+
 ## Loops and agw
 
 A loop is a named tick (`app/loops/runner.ts`: `LoopSpec`, `passLoop`) with a trigger (an interval, or a kick when something

@@ -235,6 +235,8 @@ export const POLICY: readonly Rule[] = [
 
   // what a lead looked at before it shipped: the handler answers the read token 404 for a work repo's Issue
   rule('GET', '/v1/issues/:id/picture', READ),
+  // the read token hears of no work repo and no chat there: the handler drops both
+  rule('GET', '/v1/left', READ),
 
   // -- read ----------------------------------------------------------------------------------------------------------
   rule('GET', '/v1/projects/digests', READ),

@@ -144,7 +144,7 @@ const entriesOf = (rows: readonly ArtifactRow[]): Entry[] => {
 interface PlanFacts {
   name: string
   product: string
-  state: LibraryPlan['state']
+  state: NonNullable<LibraryPlan['state']>
   built: number
   total: number
   overSince: Date | null
@@ -166,7 +166,8 @@ const StepRow = z.object({
 })
 const IssueRow = z.object({
   id: z.string(),
-  plan: z.string(),
+  // null for an Issue a row only names: it was never filed into the plan
+  plan: z.string().nullable(),
   state: z.string(),
   outcome: z.string().nullable(),
   closed_at: z.date().nullable(),
@@ -176,15 +177,17 @@ interface PlanSources {
   plans: ReadonlyMap<string, PlanFacts>
   /** the Issues of the plan rows that read a figure */
   measured: ReadonlySet<string>
+  /** every Issue of each plan: those filed into it and those its rows name */
+  members: ReadonlyMap<string, readonly string[]>
 }
 
 /** The plans given, off their rows and Issues; a plan the server holds no row, file or Issue of is left out. */
-async function readPlanSources(
+export async function readPlanSources(
   sql: SQL,
   wanted: readonly string[],
   { now, products, open }: { now: Date; products: Products; open: ReadonlySet<string> },
 ): Promise<PlanSources> {
-  if (wanted.length === 0) return { plans: new Map(), measured: new Set() }
+  if (wanted.length === 0) return { plans: new Map(), measured: new Set(), members: new Map() }
   const ids = sql([...wanted])
   const [later, records, events, steps] = await Promise.all([
     readLater(sql),
@@ -218,8 +221,15 @@ async function readPlanSources(
   const lastEvent = new Map(events.map((row) => EventRow.parse(row)).map((row) => [row.plan_id, row] as const))
 
   const plans = new Map<string, PlanFacts>()
+  const held = new Map<string, readonly string[]>()
   for (const plan of wanted) {
     const own = rows.filter((row) => row.plan === plan)
+    held.set(plan, [
+      ...new Set([
+        ...own.flatMap((row) => (row.issue && byIssue.has(row.issue) ? [row.issue] : [])),
+        ...issues.flatMap((issue) => (issue.plan === plan ? [issue.id] : [])),
+      ]),
+    ])
     // a plan with no row file (a `plan.yaml`) is its Issues
     const members =
       own.length > 0
@@ -267,7 +277,7 @@ async function readPlanSources(
     })
   }
   const measured = new Set(rows.flatMap((row) => (row.measures && row.issue ? [row.issue] : [])))
-  return { plans, measured }
+  return { plans, measured, members: held }
 }
 
 export async function readLibrary(
