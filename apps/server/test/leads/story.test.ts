@@ -387,6 +387,30 @@ describe('the stories of a server', () => {
     expect(told(await story())).toEqual(['Checking.', 'checking 1', 'Back.'])
   })
 
+  test('a look while the session is swept keeps no position for the file that goes', async () => {
+    await write(said('m1', 0, 'Checking.', true), 1)
+    await recordHook(w.deps, {
+      key: `${SESSION}:session_ended:5`,
+      session: SESSION,
+      kind: 'session_ended',
+      at: at(5).toISOString(),
+    })
+    const files = liveFiles(defaultLiveDir(home))
+    let look: Promise<unknown> | undefined
+    const live = {
+      ...files,
+      async remove(session: string) {
+        look = story()
+        // a look that does not wait for the removal is over well before this
+        await Promise.race([look, Bun.sleep(500)])
+        return files.remove(session)
+      },
+    }
+    expect(await sweepLive({ uow: w.deps.uow, live, stories })).toEqual(ok(1))
+    await look
+    expect(await w.db.sql`SELECT * FROM factory.session_story_cursors`).toHaveLength(0)
+  })
+
   test('a line longer than a piece is read whole, and what follows it too', async () => {
     const big = post('w1', 1, 'Write', { file_path: '/w/big.ts' }, { tool_response: 'x'.repeat(3 * 1024 * 1024) })
     await write(big + said('m1', 0, 'Done.', true), 2)

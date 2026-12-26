@@ -66,9 +66,8 @@ export async function sweepLive(
   })
   if (!over.ok) return over
   for (const session of over.value) {
-    const finished = await deps.stories?.finish(session)
-    if (finished && !finished.ok) return finished
-    const removed = await deps.live.remove(session)
+    const remove = () => deps.live.remove(session)
+    const removed = await (deps.stories ? deps.stories.finish(session, remove) : remove())
     if (!removed.ok) return removed
   }
   return ok(over.value.length)

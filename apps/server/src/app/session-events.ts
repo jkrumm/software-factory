@@ -58,8 +58,12 @@ export interface SessionEvents {
   story(session: string, after: number | null): Promise<Result<SessionStory | null, PortError>>
   /** reads the files nobody looked at for a minute and, once an hour, removes what is past its time */
   pass(draining?: () => boolean): Promise<void>
-  /** the session is over: the rest of its file is stored, and the file may go */
-  finish(session: string): Promise<Result<void, PortError>>
+  /**
+   * The session is over: the rest of its file is stored and `remove` takes the file, with no read between the two. A read
+   * there would keep a position for a file that goes, and Linux gives the next file of that name the same inode: its start
+   * would never be told.
+   */
+  finish(session: string, remove: () => Promise<Result<void, PortError>>): Promise<Result<void, PortError>>
   /** those of the sessions that are a chat's with no agent now */
   endedChats(sessions: readonly string[]): Promise<Result<string[], PortError>>
 }
@@ -227,7 +231,7 @@ export function sessionEvents(deps: SessionEventsDeps): SessionEvents {
       await prune()
     },
 
-    finish: (session) =>
+    finish: (session, remove) =>
       alone(session, async () => {
         const rest = await read(session)
         if (!rest.ok) return rest
@@ -239,7 +243,7 @@ export function sessionEvents(deps: SessionEventsDeps): SessionEvents {
           return ok(undefined)
         })
         readings.delete(session)
-        return stored
+        return stored.ok ? remove() : stored
       }),
 
     async endedChats(sessions) {
