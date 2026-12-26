@@ -4,6 +4,8 @@ seat: { tier: opus, effort: medium, why: "Seat: opus because this page sets the 
 needs:
   - ov-now-read
   - tk-look-word
+issue: 11898
+outcome: done
 facts:
   why: |-
     "not soo compact great overview maybe" and "we really need to find a great user experience to really tangle it properly". Pulse begins with a chart of ships and never says what holds the factory back.

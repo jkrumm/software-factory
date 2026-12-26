@@ -44,7 +44,7 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 
 ## Overview
 
-`/` opens on the Overview; its screen plan is `docs/design/overview.md`. The parts are in `src/components/overview/`, the names of the rooms in `src/lib/rooms.ts`, every word and figure in `src/lib/now.ts`, the reads in `src/queries/now.ts` (`GET /v1/now`, `/v1/machines`, `/v1/host`, `/v1/needs`).
+`/` opens on the Overview; its screen plan is `docs/design/overview.md`. The parts are in `src/components/overview/`, the names of the rooms in `src/lib/rooms.ts`, every word and figure in `src/lib/now.ts`, the reads in `src/queries/now.ts` (`GET /v1/now`, `/v1/machines`, `/v1/host`, `/v1/yours`).
 A figure leaves `lib/now.ts` sealed with its reading time (`src/lib/sealed.ts`) and only `part.tsx` opens it: old is grey with "read 14:10", never read is a dash. `test/rooms-parts.test.ts` refuses a component that draws a figure another way, `tests/e2e/old.e2e.ts` walks every room with old, refused and missing reads. A new room joins with its line in `lib/rooms.ts` and its components under `src/components/overview/`.
 `GET /v1/now` follows the change stream at its own pace (`createNowPacer` in `src/lib/live.ts`): 250 ms after a change, at most every 4 seconds, once a minute without one.
 An old `?show=`, `?state=`, `?project=` or `?origin=` link on `/` redirects to Work (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`); `/flow` lands here with its search.
