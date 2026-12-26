@@ -101,6 +101,29 @@ describe('factory land on a change already green', () => {
     expect(provenBeforeTheLine(result.err)).toBe(true)
   })
 
+  test('an edit made during the wait survives the next rebase of a renumbered migration, and the land refuses', async () => {
+    await onMaster('name: app\nship:\n  - { via: pr }\n# moved\n')
+    await writeFile(
+      join(work, 'Makefile'),
+      'check:\n\t@true\nmerge-renumber:\n\t@test ! -e m/0001_a.sql || echo "m/0001_a.sql m/0002_a.sql"\n',
+    )
+    await publish('m/0001_a.sql', 'select 1;\n')
+    await masterMoves('later.txt', 'later\n')
+    const holder = Bun.spawn(['sleep', '60'])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const run = land([], { FACTORY_LAND_REBASE_POLL_MS: '20' }, work, true)
+    await stderrSays(run, 'place 1 in line')
+    await writeFile(join(work, 'feature.txt'), 'edited while waiting\n')
+    await masterMoves('latest.txt', 'latest\n')
+    const result = await run.done
+    holder.kill()
+    expect(await Bun.file(join(work, 'feature.txt')).text()).toBe('edited while waiting\n')
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: rebase: refused: the worktree has uncommitted changes: feature.txt')
+  })
+
   test('a red last run is proven before the line', async () => {
     await set(
       'head-runs',

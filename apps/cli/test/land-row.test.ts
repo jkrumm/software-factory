@@ -96,6 +96,33 @@ describe('factory land: the row of the landed Issue', () => {
     expect(existsSync(join(work, OPEN))).toBe(true)
   })
 
+  /** A `--partial` run refused at the review, then the range merged without this land, then one more commit. */
+  const mergedOutside = async (mergedAt: string) => {
+    await row()
+    await writeFile(join(state, 'covered'), '{"covered":false,"commits":[],"uncovered":["aaaaaaaa"]}')
+    expect((await land(['--partial', 'batch 2']).done).code).toBe(1)
+    await writeFile(join(state, 'covered'), COVERED)
+    const head = await git(work, 'rev-parse', 'HEAD')
+    await git(work, 'push', '--quiet', 'origin', `${head}:master`)
+    await writeFile(join(state, 'merged-head'), head)
+    await writeFile(join(state, 'merged'), head)
+    await writeFile(join(state, 'merged-at'), mergedAt)
+    await writeFile(join(work, 'more.txt'), 'last batch\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'feat: the last batch')
+  }
+
+  for (const [name, mergedAt, moved] of [
+    ['a --partial hold older than a merge made outside the land is dropped', '2999-01-01T00:00:00Z', 1],
+    ['a --partial hold newer than that merge is the next range and stays', '2000-01-01T00:00:00Z', 0],
+  ] as const)
+    test(name, async () => {
+      await mergedOutside(mergedAt)
+      const last = await land().done
+      expect(last.code).toBe(0)
+      expect(await moves('origin/master')).toHaveLength(moved)
+    })
+
   test('--partial holds from a run refused before it started', async () => {
     await row()
     await writeFile(join(work, 'feature.txt'), 'uncommitted\n')

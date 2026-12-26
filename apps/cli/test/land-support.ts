@@ -63,7 +63,7 @@ case "$1 $2" in
     number=$(cat "$S/number" 2>/dev/null || echo 7)
     if [ -f "$S/merged" ]; then
       # a merged pull request keeps the head it merged, whatever the branch does next
-      printf '{"number":%s,"state":"MERGED","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":{"oid":"%s"}}' "$number" "$number" "$(cat "$S/merged-head")" "\${LAND_BASE:-master}" "$(cat "$S/merged")"
+      printf '{"number":%s,"state":"MERGED","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":{"oid":"%s"},"mergedAt":"%s"}' "$number" "$number" "$(cat "$S/merged-head")" "\${LAND_BASE:-master}" "$(cat "$S/merged")" "$(cat "$S/merged-at" 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
     else
       printf '{"number":%s,"state":"OPEN","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":null}' "$number" "$number" "$head" "\${LAND_BASE:-master}"
     fi ;;
