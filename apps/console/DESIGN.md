@@ -285,6 +285,113 @@ Each screen answers one question. The question is the design's, and no screen pr
 | `/projects/<name>/shipped` | `/work?as=done&project=<name>` |
 | `/projects/<name>/hygiene` | `/projects/<name>/health` |
 
+## The Overview and its rooms
+
+This section and the next four are the new pages, as the owner's prototype draws them ("as drawn, with my comments",
+2026-12-26) with his 13 points of that day; a number in brackets is the point. Where a point and the drawing differ, the point
+wins. Where a new page replaces one, these sections replace "The frame" and "The screens" for it. The prototype lives outside
+the repo (the plan rows of talk, overview and desk name it). The frame, the look and the figures hold as drawn (1).
+
+**Rail**, in this order: the Factory card; Yours (count, minutes, a deadline that runs); New chat; Find; Documents; Just talk;
+the chats under their products, and "Several products"; "All chats, N ended". No line on top of the page. The card says what
+holds the factory back, a 24-hour strip with the limit band, then shipped, at work, queued; it is the way to the Overview. It
+is grey while the factory handles it, amber only when an act of the owner helps, red when something in use is down, with the
+number and names of the faults. The Overview opens first unless a link or a reload names a place.
+
+**Top edge** (4): each name's sentence stands under the page's title and is its tooltip.
+
+| Name | Sentence |
+|-|-|
+| Overview | What came out, what is at work, what is next |
+| Bottleneck | What holds the factory back right now, and its cure |
+| Delivery | How long a change takes until it is live, and where the time goes |
+| Machines | How loaded each machine is, what runs there and who waits |
+| Subscriptions | Whether the accounts last, and what would expire |
+| Impact | Who can see the work, and what came of decisions |
+| Flow | How work comes in and moves through the factory, and which standing agent acts where |
+
+**At 1800**, left: the sentence (what holds it back and its cure; after an absence, what came out and whether it is well); the
+belt of stations, one square per agent, watches counted apart; under it one line with a small meter each for the mini, the
+MacBook, the VPS and GitHub's jobs, load now against its limit, a click opening Machines (5); the clock (shipped, agents, what
+held it back, waiting, numbered changes; Day, 7 days, 30 days); products on the same clock, at most sixteen rows, the rest one
+row. Right: Queued, At work, Shipped; Look at (at most five, a small picture and what is new); Yours; Settled without you,
+with Undo; Went wrong only while open; the writing box. **At 1280x800** the same two columns. **At 800x1280 and 390**, one
+column: sentence, three figures, the rooms as buttons, Yours, Look at, stations, meters, clock, products.
+
+**Rooms.** At 1800 and 1280x800 a room is one page under the top edge, "Ask about it" beside its figures; at 800x1280 and 390 one
+column. Bottleneck: hours by cause at the left, then the sentence, the hours strip, today against the cure, what was changed for
+it. Delivery: filed to live, median, split into worked and waited, by product. Subscriptions: the accounts against the forecast
+and what would expire. Machines: one row per place (GitHub's jobs and reads are places), load and limit, 24 hours, what runs, who waits and
+why not elsewhere; a silent machine is hatched and its row says what happened to its work. Flow (13): sources, queue, the five
+stations, repairs coming back, standing agents tied to where they act; the jam is framed and named; "Hold still" stops motion.
+Impact shows the links a product's project names; the factory asks for no analytics tool (6).
+
+**Fresh** (2): every page is fed by the change stream (`apps/console/src/lib/live.ts`); while the stream is open a figure on screen
+is at most 5 seconds behind a change, and nobody reloads.
+
+**Old and missing.** Every figure knows when it was read. An old reading turns the figures grey under a line "Read at 14:10";
+the card says "read 14:10". A figure nobody counted is hatched pale and says "not counted" or "not read", never 0.
+
+**Grammar.** Solid is work, hatched is waiting, outline is still to come, amber outline was for nothing, hatched pale is not
+known. Grey is normal, blue is yours or new for you, amber: an act helps here, red: broken, green only the verdict "it worked"
+and the dot of an agent at work. The limit's colours live in the band and name themselves in words. An estimate says "about".
+
+**A choice among more than five things** (3) is a searchable list in groups with icon and state, never the browser's own
+select; on a phone and an upright tablet it is a sheet from below. "For" in New chat is one, and takes a new product's name.
+
+## The chat
+
+**A row in the rail** is a ring, a title, a time and one readable sentence. The ring shows the share of the plan built, dotted
+with no plan; a green dot is an agent at work, a blue dot and arc is new or asking you, a red dot broken. A chat with news is
+bold and its sentence reads on two lines; a quiet one says its first sentence. At most about fifteen rows: new and asking
+first, then at work, pinned, last written in; the rest is a number behind the product. Rows do not move under the pointer.
+
+**Parts.** A header (ring, title, product, fold, menu: Continue in its own chat, Join with, Move, End); the talk in one column
+of at most 76 characters; the writing box at the foot (several lines, a picture, a link). A plan agreed in the talk runs; Stop
+and Undo stand there, no Start button. After Send there is never an empty place. A handover is one thin line, "A fresh agent goes
+on", with "What it was told". A chat ends by itself in three lines and keeps its address. Drafts belong to their chat.
+
+**Just talk** is one standing chat with a cup: no product, state, count, plan or notes; "Make this its own chat" under an answer.
+
+**Beside the talk:** Plan, Result, Documents, Agents, Notes, and any room brought there. **At 1800** talk and panel stand side by
+side (panel about two fifths, 400 to 620 px); the talk folds to a narrow strip for a full document or result, which has "Open
+the real page". **At 1280x800** the same beside the icon rail. **At 800x1280 and 390** the talk is the page and the panel a sheet.
+
+**The talk's model** is T3 Code's screen (8): active work in view, settled chats folded away, no terminal in sight. The sessions
+stay in herdr-core (9). **Voice** (7): no recording in the page; the text comes from Iris or the keyboard's dictation.
+
+## Yours
+
+Only what nobody else can settle. **Order:** the count and minutes ("Four things, about 8 minutes"); what can be done anywhere;
+"At the MacBook", with its minutes and "Start the sitting"; "I try these myself"; "Settled without you", each with Undo. A row is
+a title, one line of why, and its time or "when free"; a deadline that runs is amber. **A matter** is its own page with an
+address: minutes and place, what was tried, Why you, If you leave it, numbered steps with their buttons, and that the factory
+looks by itself (and says when it cannot). The sitting shows one matter at a time.
+
+**At 1800 and 1280x800** Yours opens as a panel beside the page one is on, or as its own page in one narrow column. **At
+800x1280 and 390** it is its own page, what a thumb can settle first, "At the MacBook, 8 min" one closed row. A question left
+unanswered takes the reversible step and says so.
+
+## Documents
+
+The Library, a place in the rail, the same Cmd K finds. **Order:** title; one search over text and comments; the product filter
+(a searchable list, 3); "Open again" (up to four cards); "Current", by plan, comments as work. Every document row and reader
+carries the live line of its plan (ring and "4 of 17 built"). **The reader** is the document in the reading measure, with "Where
+it stands" (product, kind, date, comments) beside it and each comment at the height of its place; answered ones fold.
+
+**At 1800** two columns below "Open again"; document and its side column in the reader. **At 1280x800** the same. **At
+800x1280 and 390** one column: the side column follows the document, comments open as a sheet. An unknown address says so and
+offers Documents.
+
+## Tablet
+
+Lenovo Tab M11 (10), taken as 1280x800 and 800x1280 CSS pixels, by touch. **Landscape:** a rail of icons (List, Factory, Yours,
+New chat, Chats, Find, Documents) whose List opens the whole rail over the page; talk and side panel stand beside each other.
+**Portrait:** the bar at the bottom (Factory, Yours, New chat, Chats, Find), one column, the side panel as a sheet, the writing
+box above the screen keyboard. The **phone** (iPhone 15, 390) has the same bar with the microphone in the middle, which hands
+over to Iris. With a coarse pointer a target is at least 44 px and nothing needs hover. Turning keeps page, scroll and draft.
+The Mac and the iPhone install it as an app.
+
 ## Copy
 
 The words a person reads are part of the screen, built with its layout. They follow the owner's voice guide (`brain/voice.md`,
@@ -316,7 +423,7 @@ never on the page. The one exception is the legend of the Pulse's Timeline view,
 ## Done means
 
 1. Playwright's default viewport is 1800×1200; the screenshot suite shoots 1800×1200 dark and light, 1280×800 and
-   390×844 for every screen it touches, into the Issue's evidence. `tests/e2e/phone-fit.e2e.ts` proves the fit at
+   800×1280 (both by touch) and 390×844 for every screen it touches, into the Issue's evidence. `tests/e2e/phone-fit.e2e.ts` proves the fit at
    390, 900 and 1800 wide: no element of `main` ends past the viewport, against live-length content (a bare `grid` has an `auto` column that grows
    to its widest child, so `index.css` gives every `.grid` a `minmax(0, 1fr)` column; a `grid-cols-*` still wins).
 2. The lead looks at each screenshot next to the owner's reference images (outside the repo, under `design-refs/console`
