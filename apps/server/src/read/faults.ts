@@ -2,7 +2,6 @@ import {
   FAULT_HITS,
   FAULT_KEPT_MS,
   FAULT_WORK_NAME,
-  GITHUB_SAME_WINDOW_MS,
   type Fault,
   type FaultHits,
   type FaultStation,
@@ -16,6 +15,7 @@ import * as z from 'zod'
 import { projectOf } from '../kernel/project-of.ts'
 import { STEP_HOST_STATE_FRESH_MS } from '../kernel/host-lines.ts'
 import { boundedRead } from './bounded.ts'
+import { sameWindows } from './github-budget.ts'
 import { loopHung } from './health.ts'
 import { readProductRows } from './now.ts'
 import { loadProjects } from './project-page.ts'
@@ -319,26 +319,19 @@ async function readGithubFaults(sql: SQL, now: Date): Promise<Found[]> {
     SELECT reset_at, min(at) FILTER (WHERE out) AS used_since, min(at) FILTER (WHERE refused) AS refused_since,
       max(at) FILTER (WHERE refused) AS refused_last
     FROM seen GROUP BY reset_at ORDER BY reset_at`
-  // one window is stored under reset times a moment apart (`GITHUB_SAME_WINDOW_MS`)
-  const windows: z.infer<typeof BudgetRow>[] = []
-  for (const raw of rows) {
-    const next = BudgetRow.parse(raw)
-    const last = windows.at(-1)
-    if (!last || next.reset_at.getTime() - last.reset_at.getTime() > GITHUB_SAME_WINDOW_MS) {
-      windows.push(next)
-      continue
-    }
-    const min = (a: Date | null, b: Date | null) => (a && b ? earliest(a, b) : (a ?? b))
-    windows[windows.length - 1] = {
-      reset_at: last.reset_at,
-      used_since: min(last.used_since, next.used_since),
-      refused_since: min(last.refused_since, next.refused_since),
-      refused_last:
-        last.refused_last && next.refused_last
-          ? latest(last.refused_last, next.refused_last)
-          : (last.refused_last ?? next.refused_last),
-    }
-  }
+  const min = (a: Date | null, b: Date | null) => (a && b ? earliest(a, b) : (a ?? b))
+  const max = (a: Date | null, b: Date | null) => (a && b ? latest(a, b) : (a ?? b))
+  const windows = sameWindows(rows.map((raw) => BudgetRow.parse(raw))).map(([first, ...rest]) =>
+    rest.reduce(
+      (all, next) => ({
+        reset_at: all.reset_at,
+        used_since: min(all.used_since, next.used_since),
+        refused_since: min(all.refused_since, next.refused_since),
+        refused_last: max(all.refused_last, next.refused_last),
+      }),
+      first,
+    ),
+  )
   return windows.flatMap((row): Found[] => {
     const starts = [row.used_since, row.refused_since].filter((at) => at !== null)
     if (starts.length === 0) return []

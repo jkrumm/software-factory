@@ -14,6 +14,17 @@ const Row = z.object({
   calls: z.record(z.string(), Calls),
 })
 
+/** Rows sorted by `reset_at`, one group per window: one window is stored under reset times a moment apart. */
+export function sameWindows<T extends { reset_at: Date }>(rows: readonly T[]): [T, ...T[]][] {
+  const windows: [T, ...T[]][] = []
+  for (const row of rows) {
+    const window = windows.at(-1)
+    if (window && row.reset_at.getTime() - window[0].reset_at.getTime() <= GITHUB_SAME_WINDOW_MS) window.push(row)
+    else windows.push([row])
+  }
+  return windows
+}
+
 /** GitHub's core budget windows that reset in the last 24 hours or are still open, oldest first. */
 export async function readGithubBudget(sql: SQL, now: Date): Promise<GithubHour[]> {
   const since = new Date(now.getTime() - DAY_MS)
@@ -23,29 +34,22 @@ export async function readGithubBudget(sql: SQL, now: Date): Promise<GithubHour[
       WHERE reset_at >= ${since} AND at <= ${now} ORDER BY reset_at, at LIMIT 20000`
     return found
   })
-  const windows: {
-    resetAt: Date
-    used: number
-    limit: number
-    calls: Map<string, z.infer<typeof Calls>>
-  }[] = []
-  for (const raw of rows) {
-    const row = Row.parse(raw)
-    let window = windows.at(-1)
-    if (!window || row.reset_at.getTime() - window.resetAt.getTime() > GITHUB_SAME_WINDOW_MS) {
-      window = { resetAt: row.reset_at, used: 0, limit: row.limit_total, calls: new Map() }
-      windows.push(window)
+  const windows = sameWindows(rows.map((raw) => Row.parse(raw))).map(([first, ...rest]) => {
+    const calls = new Map<string, z.infer<typeof Calls>>()
+    let used = 0
+    for (const row of [first, ...rest]) {
+      used = Math.max(used, row.used)
+      for (const [caller, spent] of Object.entries(row.calls)) {
+        const sum = calls.get(caller) ?? { counted: 0, free: 0, refused: 0 }
+        calls.set(caller, {
+          counted: sum.counted + spent.counted,
+          free: sum.free + spent.free,
+          refused: sum.refused + spent.refused,
+        })
+      }
     }
-    window.used = Math.max(window.used, row.used)
-    for (const [caller, spent] of Object.entries(row.calls)) {
-      const sum = window.calls.get(caller) ?? { counted: 0, free: 0, refused: 0 }
-      window.calls.set(caller, {
-        counted: sum.counted + spent.counted,
-        free: sum.free + spent.free,
-        refused: sum.refused + spent.refused,
-      })
-    }
-  }
+    return { resetAt: first.reset_at, used, limit: first.limit_total, calls }
+  })
   return windows.map((window) => ({
     resetAt: window.resetAt.toISOString(),
     used: window.used,
