@@ -331,7 +331,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       imageHosts={detail.imageHosts}
       pictures={detail.pictures}
       primary
-      place={place ?? undefined}
+      // the frame's own key: on a narrow pane it sits in a scroll area that keeps a place of its own
+      place={place ? `${place}:frame` : undefined}
       quotes={quotes}
       images={images}
       focus={focus}

@@ -23,12 +23,12 @@ function useTabFor(id: string) {
   }, [id, title])
 }
 
-/** The open documents above the reader, from two on: with one there is nothing to switch to. `id` is empty on a collection. */
+/** The open documents above the reader, from two on: with one there is nothing to switch to. `id` is empty on a collection, which has no strip. */
 export function OpenDocumentTabs({ id }: { id: string }) {
   const navigate = useNavigate()
   const [tabs] = useControl(openDocuments)
   useTabFor(id)
-  if (tabs.length < 2) return null
+  if (id === '' || tabs.length < 2) return null
   const show = (next: string, replace = false) => void navigate({ to: '/artifacts/$id', params: { id: next }, replace })
   return (
     <DocumentTabs
