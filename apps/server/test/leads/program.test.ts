@@ -169,6 +169,7 @@ describe('a lead program', () => {
     expect(terminal.argv).toEqual(['stub-agent', 'go', 'sonnet', 'Factory, Issue 7: the brief'])
     expect(terminal.labels['factory.program']).toBe('stub')
     expect(terminal.env).toMatchObject({ PROJECT_FLAG: '1', STUB_ACCOUNT: 'default', FACTORY_SESSION: 'lead-7-1' })
+    expect(terminal.env).toMatchObject({ CARGO_BUILD_JOBS: '4', RUST_TEST_THREADS: '4', NEXTEST_TEST_THREADS: '4' })
     expect(terminal.env.CLAUDE_ACCOUNT_PICKED).toBeUndefined()
     expect(prepared).toEqual([dir])
   })
@@ -345,6 +346,7 @@ describe('a lead program', () => {
       USAGE_LANE: 'team-x',
       FACTORY_ROLE: 'member-x',
     })
+    expect(terminal.env.CARGO_BUILD_JOBS).toBeUndefined()
     expect(terminal.argv.slice(-4)).toEqual(['--append-system-prompt-file', charter, '--disallowedTools', 'Edit'])
     expect(terminal.argv).not.toContain('--settings')
   })

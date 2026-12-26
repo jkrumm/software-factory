@@ -75,6 +75,11 @@ describe('the rule of an hour', () => {
     expect(kindsOf({ sets: sets({ window: 6, lane: { first: 0, any: 6 } }) })).toEqual(['accounts', 'places'])
   })
 
+  test('the lead aim over a load past its ceiling is the processor, under it the pace of starts', () => {
+    expect(judgeHour(input({ sets: sets({ aim: 9 }, { loadOver: true }) })).kind).toBe('processor')
+    expect(judgeHour(input({ sets: sets({ aim: 9 }, { loadOver: false }) })).kind).toBe('ramp')
+  })
+
   test('places join claim and lane, over projects and within one', () => {
     const held = (rows: SampleSet['rows']) => judgeHour(input({ sets: sets({}, { rows }) })).kind
     const row = (kind: string, project: string, first: number, any = first) => ({ kind, project, first, any })
@@ -185,10 +190,22 @@ describe('the stored hours', () => {
       threshold: 6,
       since: HOUR.toISOString(),
       share: 1,
-      ruleVersion: 1,
+      ruleVersion: 2,
       parts: { sets: 12, waiting: 10, ci: { minutesAtCap: 20 }, leading: 'window' },
       corrected: null,
     })
+  })
+
+  test("the load of a set's minute is read from the host samples", async () => {
+    for (let i = 0; i < 12; i++) {
+      await db.sql`
+        INSERT INTO factory.wait_samples (at, kind, project, first_count, any_count)
+        VALUES (${at(i * 5)}, 'aim', 'software-factory', 9, 9), (${at(i * 5)}, 'total', '', 10, 10)`
+      await db.sql`
+        INSERT INTO factory.host_samples (at, load, load_ceiling) VALUES (${at(i * 5)}, 68.5, 36)`
+    }
+    expect(await limits.judgeDue()).toEqual({ ok: true, value: 1 })
+    expect(await first()).toMatchObject({ kind: 'processor' })
   })
 
   test('a missed hour with no samples is judged later, as unknown', async () => {

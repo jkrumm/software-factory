@@ -75,6 +75,12 @@ const Interrupted = z.object({ outcome: z.string() }).loose()
 
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 12)
 
+/**
+ * How many compiles and tests one Rust build of a lead runs at once: a third of the mini's 12 cores, where cargo and the test
+ * harnesses take all of them each. With several leads building at once the minutes over load 72 were the compiler's (NL96).
+ */
+const BUILD_FAN_OUT = { CARGO_BUILD_JOBS: '4', RUST_TEST_THREADS: '4', NEXTEST_TEST_THREADS: '4' }
+
 /** A terminal name: a leading lowercase letter, then `[a-z0-9-]`, at most 32 characters, hc-valid and never an address (`t7`). */
 export function terminalName(key: string): string {
   const clean = key
@@ -771,7 +777,9 @@ export class HcTerminals implements Terminals {
     const leads = parseLeadKey(input.key) ? this.options.leadToken?.(input.key) : undefined
     const token = input.member?.token ?? leads ?? this.options.agentToken
     return {
-      // The project's own switches first: every variable below is the factory's and wins over a name of the same spelling.
+      // Before the project's switches, so a project may say otherwise.
+      ...(parseLeadKey(input.key) ? BUILD_FAN_OUT : {}),
+      // The project's own switches next: every variable below is the factory's and wins over a name of the same spelling.
       ...input.env,
       ...own.value,
       USAGE_LANE: input.member?.usageLane ?? this.options.usageLane ?? 'wave',
