@@ -1229,6 +1229,7 @@ export const readModelRoutes = (
               epoch: deps.epoch ?? null,
               queue: await deps.queueReasons?.().catch(() => null),
               ...(deps.archiveDir ? { archiveDir: deps.archiveDir } : {}),
+              ...(deps.ciCapJobs === undefined ? {} : { ciCapJobs: deps.ciCapJobs }),
               ...(deps.ciTimes ? { ciTimes: deps.ciTimes } : {}),
             }),
           ),

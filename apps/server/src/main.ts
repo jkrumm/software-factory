@@ -705,6 +705,7 @@ async function serve(booted: Booted): Promise<void> {
       epoch,
       archiveDir: leadSettings.archiveDir,
       ciTimes,
+      ciCapJobs: planningEnv.ciCapJobs,
     })
     const capacity = model.capacity?.figures ?? model.build.figures
     return (key: string) => figureOf(key, { kpis: model.kpis, capacity, friction: model.friction })
