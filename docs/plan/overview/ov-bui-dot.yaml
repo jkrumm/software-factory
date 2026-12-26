@@ -1,0 +1,19 @@
+title: "A dot badge on a nav place takes a tone"
+repo: basalt-ui
+prio: 40
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    The Console's first place on the phone carries the state of the factory as a dot when it is amber or red. A nav dot an app passes is drawn in the brand fill on the bar and grey in the drawer, so on the phone the two states look the same, and unlike the red card above it.
+  what: |-
+    In the repo basalt-ui, read at 3.60.0: packages/basalt-ui/src/router/nav/types.ts, NavBadge (a dot takes a label only, `attention` is typed never); src/shell/core/badges.ts, the two colours; src/shell/parts/mobile/section-nav/parts.tsx, IconBadge draws the dot. Seen on the Console: a count with `attention` on a bar place was drawn in the brand fill too; check that with it.
+    Open each line again before you act.
+  change: |-
+    A dot badge takes `tone`: `warn` or `bad`, drawn on the phone bar and in the rail; without it the markup stays as today.
+  acceptance: |-
+    - `bun test packages/basalt-ui/src/shell --bail --parallel=4` passes with a warn and a bad dot, on the bar and the rail.
+    - A changie entry and the part's page in packages/basalt-ui/docs.
+  decided: |-
+    - Two tones, the ones a collapsed rail block's dot already has. This plan's.
+  not: |-
+    The Console's use of it.

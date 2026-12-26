@@ -106,7 +106,8 @@ for (const room of ROOMS) {
       await page.clock.fastForward(5_000)
       const failed = page.locator('[data-reading="failed"]')
       const banner = page.getByText(/older than the server/)
-      await expect(page.locator('[aria-busy="true"]').first()).toBeVisible()
+      // the room's own: the rail's card waits on its read too, with parts that take no room while empty
+      await expect(page.getByRole('main').locator('[aria-busy="true"]').first()).toBeVisible()
       await expect(failed).toHaveCount(0)
       await expect(banner).toHaveCount(0)
       await expect(async () => {

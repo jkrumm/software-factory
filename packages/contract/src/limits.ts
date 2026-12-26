@@ -27,6 +27,9 @@ interface LimitNowNames {
   count?: { places: number; ruled: boolean } | null
 }
 
+/** How the words of a limit that is a rule of the owner's own begin: raising or dropping it is an act of his that helps. */
+export const HIS_RULE_WORDS = 'your rule:'
+
 const places = (n: number): string => (n === 1 ? '1 place' : `${n} places`)
 
 /** Each kind in words short enough for a headline, as the limit of this minute says it. */
@@ -38,7 +41,7 @@ const LIMIT_NOW_WORDS: Record<LimitKind, (names: LimitNowNames) => string> = {
   places: ({ product, count }) => {
     if (!count) return product ? `the places of ${product}` : 'the places of a repo'
     const words = `${places(count.places)} for ${product ?? 'a repo'}`
-    return count.ruled ? `your rule: ${words}` : words
+    return count.ruled ? `${HIS_RULE_WORDS} ${words}` : words
   },
   merge: ({ product }) => (product ? `the merge line of ${product}` : 'a merge line'),
   ci: () => 'the CI runners',

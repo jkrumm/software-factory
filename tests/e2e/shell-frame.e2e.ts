@@ -20,11 +20,13 @@ const SIZES = [
 
 const sideways = (page: Page) =>
   page.evaluate<number>('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+// the Factory card stands above the places and is a link too: it is no place
 const placeNames = (page: Page) =>
   nav(page)
-    .getByRole('link')
+    .locator('a:not([data-slot="shell-rail-block-link"])')
+    // a badge's count or a dot's words follow the name
     .evaluateAll((els) =>
-      els.map((el) => (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/,? ?\d+$/, '')),
+      els.map((el) => (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/(,.*|,? ?\d+)$/, '')),
     )
 
 for (const size of SIZES) {

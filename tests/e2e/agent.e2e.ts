@@ -37,7 +37,7 @@ const edits = (file: string) => {
   ]
 }
 
-const now = (page: Page) => page.getByRole('region', { name: 'Now' })
+const now = (page: Page) => page.getByRole('region', { name: 'Now', exact: true })
 const story = (page: Page) => page.getByRole('list', { name: 'Sentences and steps' })
 
 test('a sentence appears without a reload, a stretch opens, and the reader keeps their place', async ({ page }) => {
