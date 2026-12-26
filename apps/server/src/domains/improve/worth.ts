@@ -83,7 +83,7 @@ function notLive(facts: WorthFacts, now: Date, next: string): Findings {
     candidates.push({
       rule: 'not-live',
       product,
-      claim: `${total} shipped changes of ${product} are not live for its users.`,
+      claim: `${total} shipped ${total === 1 ? 'change' : 'changes'} of ${product} ${total === 1 ? 'is' : 'are'} not live for its users.`,
       figure: total,
       unit: 'changes',
       window: oldest === undefined ? 'now' : `waiting since ${day(new Date(oldest))}`,
@@ -104,7 +104,7 @@ function pausedChanging(facts: WorthFacts, next: string): Candidate[] {
     .map((one) => ({
       rule: 'paused-changing' as const,
       product: one.product,
-      claim: `${one.product} is paused and ${one.changed} changes shipped there since.`,
+      claim: `${one.product} is paused and ${one.changed} ${one.changed === 1 ? 'change' : 'changes'} shipped there since.`,
       figure: one.changed,
       unit: 'changes',
       window: `since ${day(one.since)}`,
@@ -126,7 +126,10 @@ function decisionDue(facts: WorthFacts, next: string): Candidate[] {
       {
         rule: 'decision-due' as const,
         product,
-        claim: `${rows.length} figures of decisions on ${product} are missed or due, the oldest of "${first.title}".`,
+        claim:
+          rows.length === 1
+            ? `1 figure of a decision on ${product} is missed or due, of "${first.title}".`
+            : `${rows.length} figures of decisions on ${product} are missed or due, the oldest of "${first.title}".`,
         figure: rows.length,
         unit: 'figures',
         window: `since ${first.date}`,
