@@ -75,7 +75,7 @@ import type { GatePorts } from './domains/planning/gates.ts'
 import { projectOf } from './domains/planning/sync.ts'
 import { type IssueId, issueId, issueNumber } from './kernel/ids.ts'
 import { throwIfStopping } from './kernel/pass-stop.ts'
-import { reportLine } from './kernel/telemetry.ts'
+import { localLine, reportLine } from './kernel/telemetry.ts'
 import { key } from './kernel/keys.ts'
 import { err, ok, type PortError, type Result } from './kernel/result.ts'
 

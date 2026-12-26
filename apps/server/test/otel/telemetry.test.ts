@@ -597,7 +597,9 @@ describe('the API', () => {
       .use(requestTelemetry())
       .use(auth(tokens))
       .get('/capacity', ({ status }) => status(422, 'bad'))
-    await authed.handle(new Request('http://localhost/capacity', { headers: { authorization: `Bearer ${tokens.agent}` } }))
+    await authed.handle(
+      new Request('http://localhost/capacity', { headers: { authorization: `Bearer ${tokens.agent}` } }),
+    )
     await Bun.sleep(10)
     expect(recording.logs.map((l) => l.body)).toEqual(['api.request_refused'])
     expect(recording.logs[0]?.attributes).toMatchObject({ 'factory.caller': 'agent' })
@@ -917,7 +919,7 @@ describe("the server's own console sites are named events", () => {
     expect(source).not.toContain('steps.retention')
   })
 
-  test("a host reading that timed out is a warning, not an error", async () => {
+  test('a host reading that timed out is a warning, not an error', async () => {
     expect(await textRunner(20).run(['/bin/sleep', '2'])).toBeNull()
     expect(recording.logs.map((l) => [l.severityText, l.body])).toEqual([['WARN', 'port.failed']])
   })

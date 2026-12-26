@@ -13,6 +13,7 @@ import {
   type LetterPlan,
 } from '../../src/domains/team/letter.ts'
 import { ALL, type TeamEvent } from '../../src/domains/team/record.ts'
+import type { Problem } from '../../src/app/loops/runner.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { ok } from '../../src/kernel/result.ts'
@@ -301,7 +302,7 @@ describe('letterPass', () => {
     const said: string[] = []
     const wiring = {
       intervalMs: 1,
-      said: (name: string, problems: readonly string[]) => {
+      said: (name: string, problems: readonly Problem[]) => {
         if (name === 'letter plans') said.push(problems.join())
       },
     }

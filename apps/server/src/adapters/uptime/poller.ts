@@ -59,8 +59,7 @@ export function uptimePoller(deps: UptimePollerDeps): {
   pass(): Promise<void>
   snapshot(): ReadUptime | null
 } {
-  const log =
-    deps.log ?? ((line: string, level: 'warn' | 'error') => reportLine(level, line, 'uptime.feed_fault'))
+  const log = deps.log ?? ((line: string, level: 'warn' | 'error') => reportLine(level, line, 'uptime.feed_fault'))
   /** the passing state already said; any other outcome of a pass ends it */
   let waiting: string | null = null
   const fail = (line: string) => {
