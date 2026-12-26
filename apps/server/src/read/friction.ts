@@ -17,7 +17,7 @@ import {
 } from './kpis.ts'
 import { specSourceSql } from './spec-path.ts'
 import { per, windowOf } from './stats.ts'
-import { refusalKind } from './refusal-kind.ts'
+import { refusalKind } from '../kernel/refusal-kind.ts'
 import { isCut } from '../kernel/epoch.ts'
 import { DRILL_PROJECT } from '../kernel/drill.ts'
 

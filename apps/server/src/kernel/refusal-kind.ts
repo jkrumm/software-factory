@@ -3,6 +3,8 @@
  * a refusal by this kind: the stored text is full of shas and paths, so the text itself is a new key on nearly every
  * row (72 of 90 ship-refusal keys of the week to 2026-11-20 held a sha) and never adds up to a count the loop can judge.
  *
+ * The move-up reads the same kinds (`isOrderingSlip`), so one rule ties a wording to both.
+ *
  * The kind is read from the stored text, which is the only record there is (`issue_events.detail`,
  * `quality_ships.detail`): a rule here is the one place that ties a producer's wording to its kind, and
  * `refusal-kind.test.ts` holds a week's texts as a hand-kept copy and builds the ones whose producers export them, so
@@ -164,6 +166,12 @@ function generic(text: string): string {
     .trim()
     .slice(0, 60)
 }
+
+/** Refusals that are only a step out of order: not deployed yet, shipped twice, a Decision still open. */
+const ORDERING_SLIPS = new Set(['deployed_lacks_commit', 'watch_is_on', 'waits_for_decision'])
+
+/** Whether a refused ship was such a slip: it moves no lead up, and is counted as a refusal everywhere else. */
+export const isOrderingSlip = (detail: string | null): boolean => ORDERING_SLIPS.has(refusalKind(detail).id)
 
 /** The kind of a stored refusal text; a text no rule knows is its own kind by its wording alone, never by what it names. */
 export function refusalKind(detail: string | null): RefusalKind {

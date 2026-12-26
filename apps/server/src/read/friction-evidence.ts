@@ -15,7 +15,7 @@ import {
 } from './kpis.ts'
 import { frictionWindow } from './friction.ts'
 import { specSourceSql } from './spec-path.ts'
-import { refusalKind } from './refusal-kind.ts'
+import { refusalKind } from '../kernel/refusal-kind.ts'
 import { DRILL_PROJECT } from '../kernel/drill.ts'
 
 /** Refs shown per pattern. */

@@ -8,6 +8,7 @@ import type { Recorded } from '../../src/app/issues.ts'
 import { moveUpIfDue } from '../../src/app/move-up.ts'
 import { replay } from '../../src/domains/work/machine.ts'
 import { HANDOVER_WAIT_MS } from '../../src/domains/leads/light.ts'
+import { notDeployed } from '../../src/domains/quality/watch.ts'
 import {
   type Effect,
   type EffectKind,
@@ -121,7 +122,10 @@ describe('a filed lead-row seat with moveUp', () => {
     return moved(issue)
   }
 
-  const notDeployedYet = 'ship refused: deployed 111111111111 does not hold ffffffffffff, where the work landed'
+  const notDeployedYet = notDeployed(
+    'deployed 111111111111 does not hold ffffffffffff, where the work landed',
+    'example',
+  )
   const shippedAlready = 'it shipped: the watch is on, and verify ends it'
   const decisionOpen = 'it waits for the answer to a Decision (decision_01: answered by the Judge)'
 
