@@ -6,7 +6,7 @@ import { Facts, Heading, QueryState } from 'basalt-ui/page'
 import { Meter } from 'basalt-ui/ui/meter'
 import { format } from '@/lib/format'
 import { LINK } from '@/components/project/parts'
-import { ShipPicture } from '@/components/ship-picture'
+import { LeftCard } from '@/components/library/left-card'
 import {
   endAt,
   figureLine,
@@ -29,17 +29,6 @@ import {
 } from '@software-factory/contract'
 
 const day = (at: number): string => format.date(at, 'day', { timeZone: 'UTC' })
-
-type PlanDocument = PlanRoadmapEntry['documents'][number]
-const DOCUMENT_KINDS: Record<PlanDocument['kind'], string> = { concept: 'Concept', spec: 'Spec', report: 'Report' }
-/** how the document found the plan, in the reader's words */
-const DOCUMENT_HOWS: Record<PlanDocument['how'], string> = {
-  stated: 'named by its writer',
-  issue: 'from its Issue',
-  named: 'named in the plan',
-  session: 'written while planning',
-  title: 'the plan is in its title',
-}
 
 /** The link to the rows of the plan, on the Plan tab of the project that holds its folder. */
 function RowsLink({ plan }: { plan: string }) {
@@ -137,34 +126,9 @@ function OpenPlan({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
           </ul>
         </section>
       ) : null}
-      <Documents documents={entry.documents} count={entry.documentCount} />
+      <LeftCard key={entry.plan} of={{ plan: entry.plan }} />
       <RowsLink plan={entry.plan} />
     </div>
-  )
-}
-
-/** The Concepts, Specs and Reports of the plan, newest first; each opens in the Console. */
-function Documents({ documents, count }: { documents: PlanRoadmapEntry['documents']; count: number }) {
-  if (documents.length === 0) return null
-  return (
-    <section aria-label="Pages" className="flex min-w-0 flex-col gap-1">
-      <Heading level={3}>Pages</Heading>
-      <ul className="flex min-w-0 flex-col gap-1 text-sm">
-        {documents.map((one) => (
-          <li key={one.id} className="flex min-w-0 flex-col">
-            <Link to="/artifacts/$id" params={{ id: one.id }} className={`${LINK} underline wrap-anywhere`}>
-              {one.title}
-            </Link>
-            <span className="text-muted-foreground text-xs">
-              {`${DOCUMENT_KINDS[one.kind]} · ${day(Date.parse(one.at))} · ${DOCUMENT_HOWS[one.how]}`}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {count > documents.length ? (
-        <p className="text-muted-foreground text-xs">{`The newest ${documents.length} of ${count}`}</p>
-      ) : null}
-    </section>
   )
 }
 
@@ -186,27 +150,6 @@ function CardPart({ title, lines }: { title: string; lines: string[] }) {
   )
 }
 
-/** The finished plan's changes to look at, newest first. */
-function Pictures({ pictures }: { pictures: PlanClosingCard['pictures'] }) {
-  if (pictures.length === 0) return null
-  return (
-    <ul className="flex min-w-0 flex-col gap-4 text-sm">
-      {pictures.map((one) => (
-        <li key={one.issue} className="flex min-w-0 flex-col gap-1">
-          <ShipPicture issue={one.issue} title={one.title} />
-          <Link
-            to="/issues/$id"
-            params={{ id: one.issue.replace('issue_', '') }}
-            className={`${LINK} inline-flex min-h-6 items-center underline wrap-anywhere`}
-          >
-            {one.title}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 function DonePlan({ done }: { done: PlanRoadmapDone }) {
   const { card } = done
   return (
@@ -221,12 +164,10 @@ function DonePlan({ done }: { done: PlanRoadmapDone }) {
           { label: 'Issues shipped', value: format.number(done.shipped) },
         ]}
       />
-      <Pictures pictures={card.pictures} />
+      <LeftCard key={done.plan} of={{ plan: done.plan }} />
       <CardPart title="Figures" lines={card.figures.map(figureLine)} />
       <CardPart title="Not reached" lines={card.notReached.map(notReachedLine)} />
       <CardPart title="Goes on elsewhere" lines={card.elsewhere.map((one) => one.title)} />
-      <CardPart title="Left for you" lines={card.left.map((one) => one.text)} />
-      <Documents documents={done.documents} count={done.documentCount} />
       <RowsLink plan={done.plan} />
     </div>
   )

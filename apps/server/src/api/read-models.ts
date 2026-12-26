@@ -62,6 +62,9 @@ import {
   LetterModel,
   LibraryModel,
   LibraryQuery,
+  emptyLeft,
+  LeftModel,
+  LeftQuery,
   LetterQuery,
   PacketModel,
   PacketQuery,
@@ -103,6 +106,7 @@ import { readReady } from '../read/ready.ts'
 import { readHorizon, readPlanList } from '../read/horizon.ts'
 import * as shelf from '../app/library-shelf.ts'
 import { readLibrary } from '../read/library.ts'
+import { type LeftOf, readLeft, type RepoWeb } from '../read/what-it-left.ts'
 import { readRunway } from '../read/runway.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import { readPlanStats } from '../read/plan-stats.ts'
@@ -168,6 +172,8 @@ export interface ReadModelDeps {
   sql: SQL
   /** whether a ship's picture is still kept, for a finished plan's card; absent, the card shows none */
   keptPicture?: KeptPicture
+  /** a checkout's address on the web, for the pull request links of `read left`; absent, they have none */
+  repoWeb?: RepoWeb
   /** why each queued Issue stays queued; absent or failing, the Flow screen shows the Issues without a reason */
   queueReasons?: () => Promise<QueueReasons | null>
   /** the open queue in admission order, for `read ready`; absent: Issue order */
@@ -1102,6 +1108,42 @@ export const readModelRoutes = (
           operationId: 'read.library',
           summary:
             "the documents in one order: the four he opened last, the current ones by plan (name, product, state, built of total), what asks him, his comments without an answer, and the past ones as a number (--past true lists them by month); --product narrows it. Specs, Decisions and an Issue's evidence are no documents; a collection with a lead page is one",
+        },
+      },
+    )
+    .get(
+      '/left',
+      async ({ query, request }) => {
+        if (!deps) return unavailable
+        const given = [query.plan, query.issue, query.chat].filter((one) => one !== undefined)
+        const issue = query.issue === undefined ? undefined : issueRefOf(query.issue)
+        if (given.length !== 1 || issue === null)
+          return Response.json(ErrorBody.parse({ error: 'name one of plan, issue or chat', code: 'invalid_request' }), {
+            status: 422,
+          })
+        const reader = caller(request)
+        // the owner's chats are his words: the read token hears of none
+        if (reader === 'read' && query.chat !== undefined) return Response.json(emptyLeft())
+        const of: LeftOf =
+          query.plan !== undefined ? { plan: query.plan } : issue ? { issue } : { chat: query.chat as number }
+        const model = await readLeft(deps.sql, {
+          of,
+          now: now(),
+          productsFile: await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
+          open: reader === 'read' ? await loadOpenProjects(deps.sql) : undefined,
+          keptPicture: deps.keptPicture,
+          repoWeb: deps.repoWeb,
+          minutesOf: shelf.minutesOf,
+        })
+        return Response.json(LeftModel.parse(model))
+      },
+      {
+        query: LeftQuery,
+        response: { 200: LeftModel, ...errorResponses(422, 503) },
+        detail: {
+          operationId: 'read.left',
+          summary:
+            'what a plan (--plan <project>/<plan>), an Issue (--issue <n>) or a chat (--chat <n>) left: pictures (at most 6), pages to open, documents with their minutes, the plan with its figures, pull requests, and what is left for the owner',
         },
       },
     )

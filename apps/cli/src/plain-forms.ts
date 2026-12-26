@@ -37,6 +37,7 @@ import type {
   ReadyModel,
   ReadyRoot,
   PlanRoadmapMark,
+  LeftModel,
   LibraryDocument,
   LibraryModel,
   PlanRoadmapModel,
@@ -575,6 +576,26 @@ export function libraryPlain(data: unknown): string {
     ...model.comments.map((c) => `comments\t${c.id}\t${c.count}\tsince ${c.since.slice(0, 10)}\t${c.title}`),
     ...(model.past.months ?? []).flatMap((m) => m.documents.map((d) => line(`past:${m.month}`, d))),
     `past\t${model.past.count}`,
+  ].join('\n')
+}
+
+/**
+ * `read left --format plain`: one line per thing, `<kind>\t...`: a plan, a picture, a page, a document, a pull request
+ * and what is left for him; last the counts.
+ */
+export function leftPlain(data: unknown): string {
+  const model = data as LeftModel
+  return [
+    ...model.plans.map((p) => {
+      const figures = `${p.figures.met} met, ${p.figures.missed} missed, ${p.figures.unclear} unclear`
+      return `plan\t${p.plan}\t${p.state}\t${p.built}/${p.total} built\t${figures}\t${p.name}`
+    }),
+    ...model.pictures.map((p) => `picture\t${p.issue}\t${p.at}\t${p.title}`),
+    ...model.pages.map((p) => `page\t${p.issue}\t${p.tried ?? '-'}\t${p.url}`),
+    ...model.documents.map((d) => `document\t${d.id}\t${d.kind}\t${d.minutes}m\t${d.title}`),
+    ...model.pulls.map((p) => `pull\t${p.issue}\t#${p.number}\t${p.url ?? '-'}`),
+    ...model.rest.map((r) => `left\t${r.issue}\t${r.kind}\t${r.text}`),
+    `counts\t${model.counts.pictures} pictures\t${model.counts.pages} pages\t${model.counts.documents} documents`,
   ].join('\n')
 }
 

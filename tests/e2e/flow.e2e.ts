@@ -3,6 +3,7 @@ import { type PlanRoadmapModel, PulseModel } from '@software-factory/contract'
 import { isBuilding } from '../../apps/console/src/lib/plan-roadmap.ts'
 import { lowEndWords, runwayRows } from '../../apps/console/src/lib/runway.ts'
 import { expect, test } from './fixtures.ts'
+import { fullLeft, routeLeft } from './left-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { manyPlansOf, roadmapOf, routePlans } from './roadmap-fixture.ts'
 import { api } from './seed.ts'
@@ -151,6 +152,7 @@ test('Needs you shows his lines and opens the right item', async ({ page, apiUrl
 })
 
 test('Building lists the plans a lead builds: name, product, built, in work and the end', async ({ page }) => {
+  await routeLeft(page, () => fullLeft('issue_1'))
   await routePlans(page)
   await page.goto('/')
   const card = page.getByTestId('pulse-building')
@@ -173,19 +175,17 @@ test('Building lists the plans a lead builds: name, product, built, in work and 
     'href',
     '/projects/alpha/plan',
   )
-  // its documents, newest first, each with how it found the plan, and each opens in the Console
-  await expect(detail.getByRole('link', { name: 'Launch the export' })).toHaveAttribute(
-    'href',
-    '/artifacts/artifact_launch_2',
-  )
-  await expect(detail).toContainText('named in the plan')
-  await expect(detail).toContainText('The newest 2 of 3')
+  // what it left so far, the card a finished plan shows too: each document opens in the Console
+  await expect(
+    detail.getByRole('region', { name: 'What it left' }).getByRole('link', { name: 'Launch the export' }).first(),
+  ).toHaveAttribute('href', '/artifacts/artifact_launch_2')
   await page.screenshot({ path: 'tests/e2e/out/screenshots/plan-documents.png', fullPage: true })
 })
 
 test('Done lists the plans finished lately, latest first, then the ones built or set for a date by date', async ({
   page,
 }) => {
+  await routeLeft(page, () => fullLeft('issue_1'))
   await routePlans(page)
   await page.goto('/')
   const card = page.getByTestId('pulse-done')

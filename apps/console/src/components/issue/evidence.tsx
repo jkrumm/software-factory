@@ -11,9 +11,9 @@ import { type Step, StepRail } from '@/components/kit/step-rail'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { agoWords, reviewWords, watchWords } from '@/lib/issue'
 import { checkPassed, shipStatus, shownLine } from '@/lib/issue-page'
-import { ShipPicture } from '@/components/ship-picture'
+import { LeftCard } from '@/components/library/left-card'
 import { Ago } from './ago'
-import { SourceLink } from './source-link'
+import { isOutsideLink, SourceLink } from './source-link'
 
 type Ship = ReadIssueDetail['shipping'][number]
 
@@ -97,29 +97,11 @@ function Acceptance({ ship }: { ship: Ship }) {
   )
 }
 
-/** What the last accepted ship shows: its picture, whether it was tried, and the address to look at it. */
-function Shown({
-  issue,
-  title,
-  shown,
-}: {
-  issue: string
-  title: string
-  shown: NonNullable<ReadIssueDetail['shown']>
-}) {
-  const line = shownLine(shown)
-  if (!shown.picture && !line && !shown.look) return null
-  return (
-    <div className="flex min-w-0 flex-col gap-2 text-sm">
-      {shown.picture ? <ShipPicture key={issue} issue={issue} title={title} /> : null}
-      {line ? <p>{line}</p> : null}
-      {shown.look ? (
-        <SourceLink href={shown.look}>
-          <span className="min-w-0 wrap-anywhere">{shown.look}</span>
-        </SourceLink>
-      ) : null}
-    </div>
-  )
+/** In words: whether the last accepted ship was tried and where it runs, and a look that is no web address. */
+function Tried({ shown }: { shown: NonNullable<ReadIssueDetail['shown']> }) {
+  const line = [shownLine(shown), shown.look && !isOutsideLink(shown.look) ? shown.look : null].filter(Boolean)
+  if (line.length === 0) return null
+  return <p className="text-sm wrap-anywhere">{line.join(' · ')}</p>
 }
 
 function ShipSection({ ship, now }: { ship: Ship; now: number }) {
@@ -136,17 +118,22 @@ function ShipSection({ ship, now }: { ship: Ship; now: number }) {
 }
 
 export function Evidence({ issue, now }: { issue: ReadIssueDetail; now: number }) {
+  const left = <LeftCard key={issue.ref} of={{ issue: issue.ref }} />
   if (issue.shipping.length === 0 && issue.evidence.length === 0)
     return (
-      <EmptyState
-        title="Nothing has been shipped yet."
-        cause="The ship and its Verify result show here once the lead ships."
-      />
+      <div className="flex flex-col gap-8">
+        {left}
+        <EmptyState
+          title="Nothing has been shipped yet."
+          cause="The ship and its Verify result show here once the lead ships."
+        />
+      </div>
     )
   const ships = [...issue.shipping].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
   return (
     <div className="flex flex-col gap-8">
-      {issue.shown ? <Shown issue={issue.ref} title={issue.title} shown={issue.shown} /> : null}
+      {left}
+      {issue.shown ? <Tried shown={issue.shown} /> : null}
       {ships.map((ship) => (
         <ShipSection key={`${ship.at}|${ship.attempt}`} ship={ship} now={now} />
       ))}

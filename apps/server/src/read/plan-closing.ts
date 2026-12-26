@@ -111,6 +111,18 @@ const AskRow = z.object({ issue_id: z.string(), kind: z.enum(['errand', 'decisio
 
 const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
 
+/** The open Errands and Decisions of the Issues given (at least one), oldest first. */
+export async function openAsks(sql: SQL, ids: readonly string[]): Promise<z.infer<typeof AskRow>[]> {
+  const rows: unknown[] = await sql`
+    SELECT issue_id, 'errand' AS kind, summary AS text, raised_at AS at FROM factory.errands
+    WHERE done_at IS NULL AND turned_away_at IS NULL AND reached_owner_at IS NOT NULL AND issue_id IN ${sql([...ids])}
+    UNION ALL
+    SELECT issue_id, 'decision', question, asked_at FROM factory.decisions
+    WHERE answered_at IS NULL AND withdrawn_at IS NULL AND issue_id IN ${sql([...ids])}
+    ORDER BY at, issue_id`
+  return rows.map((raw) => AskRow.parse(raw))
+}
+
 /** The card of each plan given, by plan. An Issue of a work repo is on none. */
 export async function readPlanClosing(
   sql: SQL,
@@ -160,19 +172,13 @@ export async function readPlanClosing(
               WHERE e.issue_id = i.id AND e.result = 'applied' AND e.kind = 'shipped'
               ORDER BY e.version DESC LIMIT 1) s ON true
             WHERE i.id IN ${sql(ids)} ORDER BY i.id` as Promise<unknown[]>,
-          sql`
-            SELECT issue_id, 'errand' AS kind, summary AS text, raised_at AS at FROM factory.errands
-            WHERE done_at IS NULL AND turned_away_at IS NULL AND reached_owner_at IS NOT NULL AND issue_id IN ${sql(ids)}
-            UNION ALL
-            SELECT issue_id, 'decision', question, asked_at FROM factory.decisions
-            WHERE answered_at IS NULL AND withdrawn_at IS NULL AND issue_id IN ${sql(ids)}
-            ORDER BY at, issue_id` as Promise<unknown[]>,
+          openAsks(sql, ids),
         ])
   const found = issueRows.map((raw) => IssueRow.parse(raw))
   const hidden = new Set(found.flatMap((row) => (projectOf(input.projects, row.repo)?.work ? [row.id] : [])))
   const issues = found.filter((row) => !hidden.has(row.id))
   const shown = new Set(issues.map((issue) => issue.id))
-  const asks = askRows.map((raw) => AskRow.parse(raw)).filter((ask) => shown.has(ask.issue_id))
+  const asks = askRows.filter((ask) => shown.has(ask.issue_id))
   // newest ship first; a file is looked at only until a plan's card is full
   const newest = issues
     .flatMap((row) => (row.shipped_at ? [{ row, at: row.shipped_at.getTime() }] : []))

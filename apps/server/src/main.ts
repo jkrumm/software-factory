@@ -4,6 +4,7 @@ import { agwAmend } from './adapters/agw/amend.ts'
 import { clearStallSwitches } from './adapters/loops/stall-switch.ts'
 import { leaveWatchdogExit, takeWatchdogExit } from './adapters/loops/watchdog-exit.ts'
 import { agwPort } from './adapters/agw/port.ts'
+import { gitRepoWeb } from './adapters/git/repo-web.ts'
 import { gitAgentsHead } from './adapters/git/agents-head.ts'
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { directoryThere } from './adapters/git/directory-there.ts'
@@ -989,6 +990,7 @@ async function serve(booted: Booted): Promise<void> {
     readModels: {
       sql,
       keptPicture: (name) => pictures.has(name),
+      repoWeb: gitRepoWeb(),
       blobs: fileBlobStore(checkpointSettings.blobDir),
       mergeLine: mergeWindow,
       mergeStandings: mergeWindow,

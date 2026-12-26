@@ -30,6 +30,7 @@ import {
   ProjectPlanModel,
   ProjectSetupModel,
   KpiModel,
+  LeftModel,
   ResolvedView,
   SeatsModel,
   MachineModel,
@@ -48,6 +49,7 @@ import {
   TeamModel,
   ThroughputModel,
 } from '@software-factory/contract'
+import type { LeftOf } from './left.ts'
 import { ARTIFACT_PAGE, artifactsAfter } from './artifacts.ts'
 import type { ImageTarget, VERDICT_WORDS } from './artifact.ts'
 import { isNetworkError, markFailing, markRecovered } from './restart.ts'
@@ -165,6 +167,9 @@ export const fetchTeam = (signal?: AbortSignal) => getJson('/v1/team', TeamModel
 /** How long the queued work lasts, per project and in all. */
 export const fetchRunway = (signal?: AbortSignal) => getJson('/v1/runway', RunwayModel, signal)
 /** One entry per plan with an open row: its rows, chunks, shipped days and the gates and dates ahead. */
+/** What one plan, Issue or chat left. */
+export const fetchLeft = (of: LeftOf, signal?: AbortSignal) =>
+  getJson(`/v1/left?${new URLSearchParams(of)}`, LeftModel, signal)
 export const fetchPlanRoadmap = (signal?: AbortSignal) => getJson('/v1/plan-roadmap', PlanRoadmapModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)
 export const fetchProjectIndex = (signal?: AbortSignal) =>
