@@ -55,8 +55,7 @@ steps:
       platforms: [linux/amd64, linux/arm64],
     }
   # a lead's `make e2e E2E_FILES=…` (the Makefile `e2e`): its own step name, so its run time is learned from a few files and not from
-  # CI's shards. arm64 alone (Issue 11952, decided): the MacBook when it serves and is sooner, else the mini; never the VPS, which costs
-  # a lead about twice the wall time.
+  # CI's shards. Placement picks a step host (the MacBook when it serves, else the VPS) or the mini, as for any remote step.
   e2e-files:
     {
       make: e2e-files,
@@ -64,7 +63,7 @@ steps:
       needs: [network],
       vars: [E2E_FILES],
       dockerfile: tests/e2e/step.Dockerfile,
-      platforms: [linux/arm64],
+      platforms: [linux/amd64, linux/arm64],
     }
   # the two parts of CI's `static` job that are not a test run: the static checks (check-static, docs-check in it) and the
   # guide, whose own install needs the network
