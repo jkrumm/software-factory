@@ -197,8 +197,18 @@ describe('a step run in parts', () => {
     away = true
     const run = await slotRun(['sh', 'step.sh'])
     expect(run.code).toBe(0)
-    const runs = readFileSync(join(dir, 'runs'), 'utf8').trim().split('\n').sort()
-    expect(runs).toEqual(['alpha-host 1/3', 'alpha-host 2/3', 'alpha-host 3/3', 'beta-host 2/3'])
+    const runs = readFileSync(join(dir, 'runs'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => line.split(' '))
+    // which host takes which part depends on the order the parallel asks arrive in, so only the shape is fixed:
+    // every part ran, and the one part that ran twice ran on two hosts
+    const hostsOf = (shard: string) => runs.filter(([, ran]) => ran === shard).map(([host]) => host)
+    for (const shard of ['1/3', '2/3', '3/3']) expect(hostsOf(shard).length).toBeGreaterThan(0)
+    const ranAgain = ['1/3', '2/3', '3/3'].filter((shard) => hostsOf(shard).length > 1)
+    expect(ranAgain).toHaveLength(1)
+    expect(new Set(hostsOf(ranAgain[0] ?? '')).size).toBe(2)
     expect(asked.filter((ask) => ask.notOn.length > 0).map((ask) => ask.id)).toHaveLength(1)
+    expect(asked.find((ask) => ask.notOn.length > 0)?.notOn).toEqual(['alpha'])
   }, 45_000)
 })
