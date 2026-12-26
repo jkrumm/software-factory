@@ -66,4 +66,20 @@ test.each([
   ['a second full id after the real variable', ' FACTORY_SESSION=lead-12-3 HOME=/h FACTORY_SESSION=lead-9-1', null],
   ['a second full id before the real variable', ' FACTORY_SESSION=lead-9-1 HOME=/h FACTORY_SESSION=lead-12-3', null],
   ['the same full id twice', ' FACTORY_SESSION=lead-12-3 HOME=/h FACTORY_SESSION=lead-12-3', 'lead-12-3'],
+  [
+    'a team member after a quoted lead id',
+    ' FACTORY_SESSION=lead-9-1 HOME=/h FACTORY_SESSION=team-queue-manager',
+    null,
+  ],
+  [
+    'a team member before a quoted lead id',
+    ' FACTORY_SESSION=team-queue-manager HOME=/h FACTORY_SESSION=lead-9-1',
+    null,
+  ],
+  ['a team member alone', ' FACTORY_SESSION=team-queue-manager HOME=/h', null],
+  [
+    'a bare quote of a team member beside a lead',
+    ' FACTORY_SESSION=lead-12-3 NOTE=" FACTORY_SESSION=team-queue-manager "',
+    'lead-12-3',
+  ],
 ])('the environment names one lead: %s', (_, env, session) => expect(environmentFor(env)).toBe(session))
