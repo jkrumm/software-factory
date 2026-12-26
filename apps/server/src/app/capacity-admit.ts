@@ -61,6 +61,7 @@ import { type Edge, holds, type PendingEdge } from '../domains/planning/chain.ts
 import type { CapacityFacts } from '../domains/improve/ports.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
+import type { QueueLooks } from './queue-look.ts'
 import { type ChainReason, isUrgent, type OpenIssue, orderQueue, type PendingWait } from '../domains/planning/queue.ts'
 import type { NextEntry } from '../domains/capacity/queue-next.ts'
 import { endNext, sweepNext } from './queue-next.ts'
@@ -93,6 +94,8 @@ export interface CapacityDeps extends PlanningDeps {
   /** the accounts' read model and the mode override, from `packages/accounts` (`GET /v1/accounts`) */
   desk: AccountDesk
   limits: CapacityLimits
+  /** where the pass keeps the queue it last found, for `GET /v1/queue`; absent: it is not kept */
+  looks?: QueueLooks
 }
 
 /** What the host said this pass; a reading that could not be taken is null and admission goes on without it. */
@@ -146,6 +149,10 @@ export interface QueueEntry {
   project: string | null
   kind: string
   prio: number
+  /** a built change that waits only to land, its size and its plan, for the list of what stands in line */
+  landing?: boolean
+  size?: OpenIssue['size']
+  plan?: string | null
   /** the owner's priority of its project, and whether the project priorities moved this Issue's place, ahead or behind */
   projectPrio: number
   byProjectPrio: boolean
@@ -830,6 +837,9 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
       prio: row.prio,
       projectPrio: row.projectPrio,
       byProjectPrio: row.byProjectPrio,
+      landing: issue.landing ?? false,
+      size: issue.size ?? null,
+      plan: issue.plan ?? null,
     }
     if (row.reason) {
       const reason = { opensAt: null, ...row.reason }
@@ -1123,6 +1133,7 @@ export async function admissionPass(
     if (step.value.project) letIn.add(step.value.project)
     lentOne ||= step.value.lent === true
   }
+  deps.looks?.set({ at: deps.clock.now(), queue })
   await recordWaits(deps, queue, notes)
   await recordSample(deps, queue, notes)
   await recordReadiness(deps, queue, notes)
