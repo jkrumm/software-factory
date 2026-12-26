@@ -1882,12 +1882,15 @@ async function declinedRefusal(
   now: Date,
   thing: string | null,
   returner: Returner | null,
+  joinerRepo: string | null,
 ): Promise<string | null> {
   if (matchKey === null) return null
-  const declined = await errands.declinedMatch(matchKey, new Date(now.getTime() - DECLINE_HOLD_MS), thing)
+  const declined = await errands.declinedMatch(matchKey, new Date(now.getTime() - DECLINE_HOLD_MS), thing, joinerRepo)
   if (declined === null) return null
   // that turn-back gave a standing word which has ended or was taken back: nothing of it holds the next ask
   if (declined.id && (await permissions.endedWord(declined.id))) return null
+  // a joiner that may not read that Errand is held the same, without its note or its id
+  if (!declined.readable) return refuseDeclined({ at: declined.at, note: '' }, now)
   const named = returner && declined.id && (await mayReturn(errands, declined.id, returner))
   return refuseDeclined({ ...declined, id: named ? declined.id : undefined }, now)
 }
@@ -2340,7 +2343,15 @@ async function raiseChecked(
     // the owner turned this need back not long ago: his note is the answer, nothing is raised
     if (!word) {
       const asking: Returner = { kind: 'lead', issueId: input.issueId }
-      const held = await declinedRefusal(errands, checkpoints.permissions, matchKey, deps.clock.now(), thing, asking)
+      const held = await declinedRefusal(
+        errands,
+        checkpoints.permissions,
+        matchKey,
+        deps.clock.now(),
+        thing,
+        asking,
+        issue.repo,
+      )
       if (held) return refusal('declined', held)
       const answer = await answeredRefusal(errands, matchKey, deps.clock.now(), issue.repo, null, thing, asking)
       if (answer) return refusal('recently_done', answer)
@@ -3152,7 +3163,7 @@ function requestedErrand(
     const word = words.find((candidate) => candidate.id === request.under)
     if (!word) {
       const asking: Returner | null = request.key === null ? null : { kind: 'asker', key: request.key }
-      const held = await declinedRefusal(errands, checkpoints.permissions, matchKey, at, request.thing, asking)
+      const held = await declinedRefusal(errands, checkpoints.permissions, matchKey, at, request.thing, asking, asker)
       if (held) return refusal('declined', held)
       const answeredAlready = await answeredRefusal(errands, matchKey, at, asker, request.key, request.thing, asking)
       if (answeredAlready) return refusal('recently_done', answeredAlready)
