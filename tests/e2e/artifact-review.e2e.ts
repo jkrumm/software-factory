@@ -334,7 +334,11 @@ test('links in Markdown: an anchor scrolls the document, a web link opens a tab,
   await prose.getByRole('link', { name: 'the risks' }).click()
   await expect(risks).toBeInViewport()
   await expect
-    .poll(() => page.evaluate(`document.querySelector('#risks').getBoundingClientRect().top < 300`))
+    .poll(() =>
+      page.evaluate(
+        `document.querySelector('#risks').getBoundingClientRect().top - ${SCROLLER}.getBoundingClientRect().top < 80`,
+      ),
+    )
     .toBe(true)
   expect(new URL(page.url()).hash).toBe('')
   await page.evaluate(`${SCROLLER}.scrollTo(0, 0)`)

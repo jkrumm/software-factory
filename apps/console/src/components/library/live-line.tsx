@@ -9,7 +9,10 @@ import { format } from '@/lib/format'
 import { DOCUMENT_HOWS, planTone, projectOfPlan } from '@/lib/plan-roadmap'
 import { CopyButton } from 'basalt-ui/ui/copy-button'
 import { KIND_WORDS } from '@/lib/artifact'
-import { Fold } from '@/components/kit/fold'
+import { InfoIcon } from '@phosphor-icons/react'
+import { Button } from 'basalt-ui/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
+import { RichTooltip } from 'basalt-ui/ui/tooltip'
 
 const clock = (at: number): string => format.time(at)
 
@@ -92,7 +95,7 @@ export function LiveLine({
   )
 }
 
-/** Closed: what only someone who files or corrects the document needs. */
+/** Closed until asked for: what only someone who files or corrects the document needs. */
 export function AboutDocument({ detail }: { detail: ArtifactDetail }) {
   const { artifact, plans } = detail
   const shown = artifact.revisions.find((revision) => revision.n === detail.revision)
@@ -114,17 +117,24 @@ export function AboutDocument({ detail }: { detail: ArtifactDetail }) {
   const named = plans.length > 0 ? plans.map((plan) => plan.plan) : ['<project>/<plan>']
   const command = `factory artifact link ${artifact.id} ${named.map((plan) => `--plan ${plan}`).join(' ')}`
   return (
-    <Fold quiet title="About this page">
-      <div className="grid gap-3 pt-2 text-xs">
-        <Facts rows={facts} />
-        <div className="grid gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-muted-foreground">To correct the plan:</span>
-            <CopyButton value={command} label="command" showLabel />
+    <Popover>
+      <RichTooltip title="About this page">
+        <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" aria-label="About this page" />}>
+          <InfoIcon aria-hidden="true" className="size-4" />
+        </PopoverTrigger>
+      </RichTooltip>
+      <PopoverContent aria-label="About this page" align="end" className="w-96">
+        <div className="grid gap-3 text-xs">
+          <Facts rows={facts} />
+          <div className="grid gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">To correct the plan:</span>
+              <CopyButton value={command} label="command" showLabel />
+            </div>
+            <code className="font-mono break-all">{command}</code>
           </div>
-          <code className="font-mono break-all">{command}</code>
         </div>
-      </div>
-    </Fold>
+      </PopoverContent>
+    </Popover>
   )
 }

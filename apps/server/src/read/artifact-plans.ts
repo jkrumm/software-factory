@@ -46,6 +46,21 @@ function overSentence(now: Date, at: Date | null, built: number, total: number, 
   return `Over since ${dayOf(at, now)}${tail ? `: ${tail}` : ''}.`
 }
 
+/**
+ * The roadmap's sentence, without the two that carry the factory's own words: a stopped row's recorded reason, and the
+ * plan paths a later plan starts after. The page is read by the owner, and the plan's own page says the rest.
+ */
+export function plainSentence({
+  now,
+  built,
+  buildTotal,
+}: Pick<PlanRoadmapModel['entries'][number], 'now' | 'built' | 'buildTotal'>): string {
+  const counted = `${built} of ${buildTotal} built.`
+  if (now.state === 'waiting' && now.holder === 'stopped') return `${counted} The rest is stopped.`
+  if (now.state === 'later' && now.holder === 'plan') return `Later, after another plan. ${counted}`
+  return now.sentence
+}
+
 async function standings(
   sql: SQL,
   refs: readonly string[],
@@ -78,7 +93,7 @@ async function standings(
       name: entry.name,
       state: entry.now.state,
       holder: entry.now.holder,
-      sentence: entry.now.sentence,
+      sentence: plainSentence(entry),
       built: entry.built,
       total: entry.buildTotal,
     })

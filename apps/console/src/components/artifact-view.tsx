@@ -439,10 +439,10 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
               compare={compare}
               onCompare={(next) => pick({ compare: next })}
             />
+            <AboutDocument detail={detail} />
             {reviewable ? <VerdictControl key={detail.revision} detail={detail} now={now} drafts={drafts} /> : null}
           </div>
         </div>
-        <AboutDocument detail={detail} />
       </header>
 
       {tocSide ? null : <TocBar items={toc} section={section} onJump={onJump} />}

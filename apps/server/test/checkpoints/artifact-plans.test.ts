@@ -7,7 +7,7 @@ import { postgresPlanningStore } from '../../src/adapters/postgres/planning-stor
 import { slateOf } from '../../src/app/planning-slate.ts'
 import type { ArtifactId } from '../../src/domains/checkpoints/artifact.ts'
 import type { Key } from '../../src/kernel/keys.ts'
-import { readArtifactPlans } from '../../src/read/artifact-plans.ts'
+import { plainSentence, readArtifactPlans } from '../../src/read/artifact-plans.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
 let cluster: TestCluster
@@ -160,4 +160,12 @@ describe('how the plans of a document stand', () => {
 
     expect((await read('moved')).plans.map((plan) => plan.plan)).toEqual(['app/gone'])
   })
+})
+
+test("a stopped row's reason and the plan paths a later plan waits for stay off the page", () => {
+  const said = (state: 'waiting' | 'later', holder: 'stopped' | 'plan', sentence: string) =>
+    plainSentence({ now: { state, holder, sentence }, built: 3, buildTotal: 5 } as Parameters<typeof plainSentence>[0])
+
+  expect(said('waiting', 'stopped', 'Stopped: ledger note.')).toBe('3 of 5 built. The rest is stopped.')
+  expect(said('later', 'plan', 'Starts after app/first.')).toBe('Later, after another plan. 3 of 5 built.')
 })

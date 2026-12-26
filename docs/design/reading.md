@@ -40,7 +40,7 @@ The question above a document: **how does its plan stand today, and is this stil
 (dot, name, the factory's sentence, the step count the page was written for where it differs, Open plan), and a newer
 document of the same kind as a link. It is the factory's word and stands in its own surface above the text, which it never
 changes. The dot is green at work, amber where the plan waits for him, grey else. A document of no plan says its product.
-Its id, writer, session and how its plan was found are in a closed "About this page".
+Its id, writer, session and how its plan was found are in "About this page", closed behind a button beside the reading options.
 
 ## Columns
 

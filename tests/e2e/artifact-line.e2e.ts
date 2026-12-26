@@ -93,7 +93,7 @@ test('what files and corrects a document is in a closed "About this page"', asyn
   await page.goto(`/artifacts/${spec}`)
   const about = page.getByRole('button', { name: 'About this page' })
   await expect(about).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByText(spec, { exact: true })).toBeHidden()
+  await expect(page.getByText(spec, { exact: true })).toHaveCount(0)
   await about.click()
   await expect(page.getByText(spec, { exact: true })).toBeVisible()
   await expect(page.getByText(`factory artifact link ${spec} --plan <project>/<plan>`)).toBeVisible()
