@@ -359,8 +359,8 @@ A team member is a charter, a figure and a refusal list. The server runs the mem
 A chat belongs to one undertaking and is a thread with a number in code (`factory.threads`, `app/threads.ts`): a home
 product or none, and every product it touches. What is said in it is stored message by message (`factory.thread_messages`),
 for good. A chat is on while `FACTORY_THREADS` names its home product (one without a home: names any product) and no
-product it touches has a work repo; one that is off answers 404, as one that does not exist. The API stores what reaches
-it as `host`, not as the owner's word; the read token never reads the words, and the change stream carries the two numbers
+product it touches has a work repo; one that is off answers 404, as one that does not exist. The API stores what the Console
+listener brings it as `owner` and anything else as `host`, not the owner's word; the read token never reads the words, and the change stream carries the two numbers
 only.
 
 `GET /v1/threads` (`read/chats.ts`, a fixed number of queries) is the one list of them: per chat its state (the first of
@@ -501,7 +501,8 @@ made at each start, on the `/v1` reads, `GET /capacity` for a view and those ver
 its own token; the Console proxy never uses the orchestrator's. The Console listener forwards exactly eleven answers
 (Decisions, artifact verdicts and annotations, Errands done or approved, quarantined signals promoted or dismissed), a
 collection's pin and unpin and an account's mode set and clear, guarded against a cross-site page (JSON only bar a
-delete, no cross-site fetch metadata, no foreign `origin`, 64 KiB). Bar `thread retry`, whose waiting messages get new starts, it starts no session; it cancels or reopens no
+delete, no cross-site fetch metadata, no foreign `origin`, 64 KiB). It starts no session bar a chat's agent: a new chat, a message (both stored as `owner`) and `thread retry`,
+whose waiting messages get new starts. It cancels or reopens no
 Issue; promote files one only from a signal already held, dismiss files nothing. `/marks` is the exception: the
 listener passes it to the marks listener's handler, where a Send may file one Issue per batch or store one chat message. The artifact frame (`/frame.html`,
 `/frame/*`) is served under its own CSP (scripts, no network, sandboxed); the page's `script-src` stays `'self'`.

@@ -9,7 +9,7 @@ import { AgentLine } from '@/components/talk/agent-line'
 import { Talk } from '@/components/talk/conversation'
 import { useOutbox } from '@/components/talk/outbox'
 import { ApiError, markThreadRead, retryThread, sendThreadMessage } from '@/lib/api'
-import { draftStore, openMessage, placeStore, talkItems } from '@/lib/talk'
+import { draftStore, openMessage, placeStore, refusalOf, talkItems } from '@/lib/talk'
 import { threadKey, useOlder, useThread, useThreads } from '@/queries/threads'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -56,6 +56,7 @@ function Chat({ thread }: { thread: number }) {
   const place = placeStore(thread)
   const [kept] = useState(() => draft.get())
   const [at] = useState(() => place.get())
+  const [notRetried, setNotRetried] = useState<string | null>(null)
   const items = useMemo(() => talkItems(data?.messages ?? [], data?.own ?? [], pending), [data, pending])
   const newest = data?.messages.at(-1)?.n
   useEffect(() => {
@@ -95,13 +96,15 @@ function Chat({ thread }: { thread: number }) {
             if (index >= 0 && index < NEAR_TOP) older()
           }}
           onRetry={() => {
+            setNotRetried(null)
             retryThread(thread).then(
               () => client.invalidateQueries({ queryKey: threadKey(thread) }),
-              () => undefined,
+              (error: unknown) => setNotRetried(refusalOf(error) ?? 'The server did not answer. Try again.'),
             )
           }}
         />
         {data.endedAt ? <p className="text-sm text-muted-foreground">This chat ended. Write, and it goes on.</p> : null}
+        {notRetried ? <output className="block text-sm text-muted-foreground">{notRetried}</output> : null}
         <AgentLine agent={data.agent} open={open} unreachable={unreachable} />
         <Composer
           aria-label="Message"

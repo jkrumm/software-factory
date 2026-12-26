@@ -43,7 +43,8 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   at the clean dev door the other apps use (`https://factory.<dev domain>`, a `factory.test` block in dotfiles' Caddyfile),
   whose existing :443 grant lets `tag:mac`, `tag:phone` and `tag:tablet` reach the mini; servers and TVs cannot connect. The
   login header check and the deploy's own `tailscale serve` call go. The listener forwards only reads and the owner's answer
-  verbs and never starts a session (bar `thread retry`, his Try again on a stuck chat, tk-chat-now).
+  verbs and never starts a session (bar a chat's agent: `thread retry`, his Try again on a stuck chat, tk-chat-now, and
+  since tk-talk-page a new chat and a message he writes, stored as `owner`).
 - **NL27 A lane caps one kind of work inside a repo, per repo (Issue 647, 2026-11-10).** `leads: N` was the only
   concurrency control, so a repo with cheap and heavy rows either ran everything in a line or faked `after` edges. An
   Issue or plan row may carry `lane: <name>`; `project.yaml` `lanes: {apple: 1}` caps the leads of that lane, admission

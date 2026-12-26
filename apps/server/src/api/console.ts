@@ -142,7 +142,8 @@ const isMarks = (path: string): boolean => path === '/marks/toolbar.js' || path.
  * a lead wrote and he chose between, so the listener still cannot file work of its own wording. A note sent beside the
  * change is carried as a fact, as a note beside an answer reaches a lead. The six writes on a chat (end, split, join, undo,
  * move, pass) move his own stored words between chats or close one: a message opens a closed chat again, a join has its
- * undo, and no new text of the listener's reaches an agent.
+ * undo, and none of them brings new text to an agent. A new chat and a message do: they are his words to it, stored as
+ * `owner`, and they start its session, from any tailnet device (`docs/operations.md` "The Console listener").
  */
 const WRITES = POLICY.filter(
   ({ method, callers }) => method !== 'GET' && callers !== 'public' && callers.includes('console'),
