@@ -1,6 +1,8 @@
 title: "One-off tools and a rule list nobody runs leave the repo"
 kind: chore
 prio: 0
+issue: 10832
+outcome: done
 facts:
   why: |-
     triage() is a third copy of the Errand rules: the server never calls it, only a replay script and tests do. That script, the lead-branch clean-up and two options of the merge guard were made for one use and have no caller. Together about 480 lines.
