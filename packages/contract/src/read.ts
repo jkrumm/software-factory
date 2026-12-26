@@ -20,7 +20,7 @@ export const READ_API_VERSION = 'v1'
 
 const iso = z.string()
 
-/** Legacy session words; `dead` is a lead that is gone, `walled` one stopped at its account's limit. */
+/** Legacy session words; `dead` is a session whose process ended (a waiting lead's is ended and started again), `walled` one stopped at its account's limit. */
 export const READ_SESSION_STATES = [
   'starting',
   'working',

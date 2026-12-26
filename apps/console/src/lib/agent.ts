@@ -55,9 +55,10 @@ export const clockTime = (iso: string): string => format.time(new Date(iso))
  * An attempt's agent is over once its Issue closed or a later attempt took over. A dead session alone is not the end:
  * the factory ends the process of a lead that waits and starts it again.
  */
-export function agentOver(issue: Pick<ReadIssueDetail, 'state' | 'sessions'>, session: string): boolean {
+export function agentOver(issue: Pick<ReadIssueDetail, 'state' | 'reason' | 'sessions'>, session: string): boolean {
   if (issue.state === 'closed' || issue.sessions.at(-1)?.id !== session) return true
-  if (issue.state === 'waiting' || issue.state === 'watching') return false
+  // a lead that was lost is no sleeping one: the steward starts another attempt
+  if (issue.state === 'waiting' && issue.reason !== 'lead_gone') return false
   return issue.sessions.at(-1)?.state === 'dead'
 }
 

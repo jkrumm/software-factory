@@ -104,6 +104,43 @@ test('asleep says until what, and that it wakes by itself', async ({ page }) => 
   await expect(now(page)).toContainText('Asleep until what it waits on is done. It wakes by itself')
 })
 
+test('the agent of a resting chat is asleep, whatever it last did', async ({ page }) => {
+  const at = new Date(Date.now() - 20 * 60_000).toISOString()
+  await page.route(/\/v1\/threads\/1$/, (route) =>
+    route.fulfill({
+      json: {
+        thread: 1,
+        title: 'What did the deploy leave?',
+        product: null,
+        products: [],
+        madeAt: at,
+        endedAt: null,
+        messages: [],
+        own: [],
+        renewals: [],
+        rhythm: null,
+        agent: { session: 'thread-1', state: 'resting', since: at, background: false },
+        more: false,
+      },
+    }),
+  )
+  await page.route(/\/v1\/sessions\/thread-1\/story/, (route) =>
+    route.fulfill({
+      json: {
+        session: 'thread-1',
+        entries: [],
+        more: false,
+        present: null,
+        lastSentence: null,
+        helpers: [],
+        heardAt: at,
+      },
+    }),
+  )
+  await page.goto('/agents/thread-1')
+  await expect(now(page)).toContainText('Asleep until it is written to. It wakes by itself')
+})
+
 test('a silent agent says when it was last heard', async ({ page }) => {
   await change(page, /\/v1\/issues\/\d+\/spans$/, (body) => ({ ...body, station: null }))
   await change(page, /\/story(\?|$)/, (body) => ({

@@ -1,4 +1,5 @@
 import { ArrowsCounterClockwiseIcon, DatabaseIcon, TextAlignLeftIcon, TimerIcon } from '@phosphor-icons/react'
+import { agentOver } from '@/lib/agent'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { useFormat } from 'basalt-ui'
 import { MiniBars } from 'basalt-ui/charts'
@@ -32,6 +33,10 @@ import { accountMeter, resetWords } from '@/lib/strip'
 import { Ago } from './ago'
 
 type Issue = ReadIssueDetail
+
+/** A waiting lead whose process the factory ended: it is not gone, it wakes. */
+const asleep = (issue: ReadIssueDetail, session: ReadIssueDetail['sessions'][number]): boolean =>
+  session.state === 'dead' && !agentOver(issue, session.id)
 
 const NO_ACTIVE_TIME = 'No active time counted yet.'
 
@@ -167,8 +172,10 @@ function Attempts({ issue, now }: { issue: Issue; now: number }) {
             <TableCell>{index + 1}</TableCell>
             <TableCell>
               <span className="inline-flex items-center gap-1">
-                <Lozenge tone={SESSION_TONES[session.state]}>{SESSION_STATE_WORDS[session.state]}</Lozenge>
-                {session.state === 'dead' ? (
+                <Lozenge tone={SESSION_TONES[session.state]}>
+                  {asleep(issue, session) ? 'Asleep' : SESSION_STATE_WORDS[session.state]}
+                </Lozenge>
+                {session.state === 'dead' && !asleep(issue, session) ? (
                   // the 24 px hint overhangs a 16 px box, so it does not heighten the line
                   <span className="flex h-4 items-center">
                     <InfoHint word="gone" />

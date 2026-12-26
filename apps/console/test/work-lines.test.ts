@@ -97,9 +97,10 @@ describe('the bar and the present step', () => {
 
   test('a waiting agent whose process was ended is asleep, and a resting chat agent is not at work', () => {
     const sessions = [{ id: 'lead-7-1', state: 'dead' }] as Parameters<typeof agentOver>[0]['sessions']
-    expect(agentOver({ state: 'waiting', sessions }, 'lead-7-1')).toBe(false)
-    expect(agentOver({ state: 'working', sessions }, 'lead-7-1')).toBe(true)
-    expect(agentOver({ state: 'waiting', sessions }, 'lead-7-0')).toBe(true)
+    expect(agentOver({ state: 'waiting', reason: 'dependency', sessions }, 'lead-7-1')).toBe(false)
+    expect(agentOver({ state: 'waiting', reason: 'lead_gone', sessions }, 'lead-7-1')).toBe(true)
+    expect(agentOver({ state: 'working', reason: null, sessions }, 'lead-7-1')).toBe(true)
+    expect(agentOver({ state: 'waiting', reason: 'dependency', sessions }, 'lead-7-0')).toBe(true)
     const present = { work: 'checking' as const, since: '2026-12-26T16:01:00.000Z', count: 1, name: 'make check' }
     const agent = { state: 'resting' as const, since: present.since }
     expect(presentStep({ now: at('16:05'), present, heardAt: present.since, station: null, agent }).words).toBe(
