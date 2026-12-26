@@ -19,6 +19,7 @@ import { Route as FlowRouteImport } from './routes/flow'
 import { Route as ImproveRouteImport } from './routes/improve'
 import { Route as KitRouteImport } from './routes/kit'
 import { Route as NeedsYouRouteImport } from './routes/needs-you'
+import { Route as SubscriptionsRouteImport } from './routes/subscriptions'
 import { Route as TargetsRouteImport } from './routes/targets'
 import { Route as ThroughputRouteImport } from './routes/throughput'
 import { Route as WorkRouteImport } from './routes/work'
@@ -86,6 +87,11 @@ const KitRoute = KitRouteImport.update({
 const NeedsYouRoute = NeedsYouRouteImport.update({
   id: '/needs-you',
   path: '/needs-you',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SubscriptionsRoute = SubscriptionsRouteImport.update({
+  id: '/subscriptions',
+  path: '/subscriptions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TargetsRoute = TargetsRouteImport.update({
@@ -195,6 +201,7 @@ export interface FileRoutesByFullPath {
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
   '/needs-you': typeof NeedsYouRoute
+  '/subscriptions': typeof SubscriptionsRoute
   '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
   '/work': typeof WorkRoute
@@ -225,6 +232,7 @@ export interface FileRoutesByTo {
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
   '/needs-you': typeof NeedsYouRoute
+  '/subscriptions': typeof SubscriptionsRoute
   '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
   '/work': typeof WorkRoute
@@ -256,6 +264,7 @@ export interface FileRoutesById {
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
   '/needs-you': typeof NeedsYouRoute
+  '/subscriptions': typeof SubscriptionsRoute
   '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
   '/work': typeof WorkRoute
@@ -288,6 +297,7 @@ export interface FileRouteTypes {
     | '/improve'
     | '/kit'
     | '/needs-you'
+    | '/subscriptions'
     | '/targets'
     | '/throughput'
     | '/work'
@@ -318,6 +328,7 @@ export interface FileRouteTypes {
     | '/improve'
     | '/kit'
     | '/needs-you'
+    | '/subscriptions'
     | '/targets'
     | '/throughput'
     | '/work'
@@ -348,6 +359,7 @@ export interface FileRouteTypes {
     | '/improve'
     | '/kit'
     | '/needs-you'
+    | '/subscriptions'
     | '/targets'
     | '/throughput'
     | '/work'
@@ -380,6 +392,7 @@ export interface RootRouteChildren {
   ImproveRoute: typeof ImproveRoute
   KitRoute: typeof KitRoute
   NeedsYouRoute: typeof NeedsYouRoute
+  SubscriptionsRoute: typeof SubscriptionsRoute
   TargetsRoute: typeof TargetsRoute
   ThroughputRoute: typeof ThroughputRoute
   WorkRoute: typeof WorkRoute
@@ -460,6 +473,13 @@ declare module '@tanstack/react-router' {
       path: '/needs-you'
       fullPath: '/needs-you'
       preLoaderRoute: typeof NeedsYouRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/subscriptions': {
+      id: '/subscriptions'
+      path: '/subscriptions'
+      fullPath: '/subscriptions'
+      preLoaderRoute: typeof SubscriptionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/targets': {
@@ -650,6 +670,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImproveRoute: ImproveRoute,
   KitRoute: KitRoute,
   NeedsYouRoute: NeedsYouRoute,
+  SubscriptionsRoute: SubscriptionsRoute,
   TargetsRoute: TargetsRoute,
   ThroughputRoute: ThroughputRoute,
   WorkRoute: WorkRoute,

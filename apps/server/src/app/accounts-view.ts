@@ -1,5 +1,6 @@
 import type { AccountMode, AccountModeBody, AccountsView } from '@software-factory/contract'
 import { isFresh } from '../domains/capacity/accounts.ts'
+import { poolSpeaks } from '../domains/capacity/pool-speaks.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { type CapacityDeps, refreshAccounts } from './capacity-admit.ts'
 
@@ -12,8 +13,12 @@ export async function accountsView(deps: CapacityDeps): Promise<Result<AccountsV
   const now = deps.clock.now()
   const status = deps.desk.status(now)
   if (!status.ok) return status
-  const seen = await deps.uow.run(async ({ capacity }) =>
-    ok({ readings: await capacity.latestReadings(), claims: await capacity.claims() }),
+  const seen = await deps.uow.run(async ({ capacity, planning }) =>
+    ok({
+      readings: await capacity.latestReadings(),
+      claims: await capacity.claims(),
+      plansOpen: (await planning.planRows()).some((row) => row.open),
+    }),
   )
   if (!seen.ok) return seen
   const accounts = status.value.accounts.map((row) => {
@@ -35,7 +40,12 @@ export async function accountsView(deps: CapacityDeps): Promise<Result<AccountsV
       rankReason: fresh && reading?.open ? reading.reason : null,
     }
   })
-  return ok({ ...status.value, accounts })
+  const { pool, ...rest } = status.value
+  return ok({
+    ...rest,
+    accounts,
+    pool: pool && { ...pool, speaks: poolSpeaks({ ...rest, pool }, seen.value.plansOpen, now) },
+  })
 }
 
 /**

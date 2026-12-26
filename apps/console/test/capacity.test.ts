@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { AccountRow, MachineEntry, PulseModel } from '@software-factory/contract'
-import { fullRange, limitHeadline, weekTone, miniSeries, routingWords } from '../src/lib/capacity.ts'
+import { fullRange, limitHeadline, miniSeries } from '../src/lib/capacity.ts'
 import { resourceReasons } from '../src/lib/machines.ts'
 
 const NOW = new Date('2026-12-04T12:00:00Z')
@@ -20,33 +20,12 @@ const machine = (patch: Partial<MachineEntry> = {}): MachineEntry => ({
   ...patch,
 })
 
-const lane = (open: boolean, position: number | null, why: string | null = null) => ({
-  open,
-  position,
-  reason: open ? 'drain' : null,
-  closed: null,
-  why,
-  opens_at: null,
-})
-
-const account = (id: string, open: boolean): AccountRow =>
-  ({
-    id,
-    enabled: true,
-    lanes: { bulk: lane(open, open ? 1 : null, open ? null : 'weekly window full') },
-    closed: null,
-  }) as unknown as AccountRow
-
 describe('the subscriptions as a resource', () => {
   test('a machine names its reason when it is not available', () => {
     expect(resourceReasons([machine({ state: 'constrained', reason: 'memory pressure is warning' })])).toEqual([
       { label: 'VPS', value: 'memory pressure is warning' },
     ])
     expect(resourceReasons([machine()])).toEqual([])
-  })
-  test('routing is the place with its reason, or why it takes none', () => {
-    expect(routingWords(account('a', true), 'bulk')).toEqual({ text: 'Place 1', sub: 'fills first' })
-    expect(routingWords(account('b', false), 'bulk')).toEqual({ text: 'Closed', sub: 'weekly window full' })
   })
 })
 
@@ -113,8 +92,4 @@ test('the mini series pairs CPU and memory as percents, and a missing reading st
     [10, 25],
     [null, null],
   ])
-})
-
-test('the week used reads as a tone', () => {
-  expect([weekTone(20), weekTone(75), weekTone(92)]).toEqual(['neutral', 'warn', 'bad'])
 })

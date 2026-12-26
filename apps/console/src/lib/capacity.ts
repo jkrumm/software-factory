@@ -6,7 +6,7 @@ import {
   type PulseModel,
   type ThroughputModel,
 } from '@software-factory/contract'
-import { loginAlerts, loginMark, reasonWords } from './accounts.ts'
+import { loginAlerts, loginMark } from './accounts.ts'
 import { resetWords } from './strip.ts'
 
 // The Capacity screen's words and the choice of the series it draws. Every verdict is the server's or the accounts
@@ -68,21 +68,8 @@ export function fullRange(row: Pick<AccountRow, 'forecast'>, now: Date): { text:
   return { text: word(first) === word(last) ? word(first) : `${word(first)} to ${word(last)}`, sub: null }
 }
 
-/** Where the lane sends this account: its place and the rule's word for it, or why it takes none. */
-export function routingWords(row: Pick<AccountRow, 'lanes' | 'enabled'>, lane: string): { text: string; sub: string } {
-  const state = row.lanes[lane]
-  if (!row.enabled) return { text: 'Not in service', sub: '' }
-  if (!state) return { text: '–', sub: '' }
-  if (!state.open) return { text: 'Closed', sub: state.why ?? 'no reason given' }
-  return { text: `Place ${state.position}`, sub: reasonWords(state.reason) ?? '' }
-}
-
 /** A failing login or quota of one account in two words, for its row (the detail says the rest); null when all are ok. */
 export function loginWarning(view: Pick<AccountsView, 'health' | 'machine'>, id: string, now: Date): string | null {
   const mark = loginMark(loginAlerts(view, id, now))
   return mark === null ? null : `${mark.label.toLowerCase()} warning`
 }
-
-/** The week used of an account as its tone: quiet below 75 %, warn from there, bad from 90 %. */
-export const weekTone = (percent: number): 'neutral' | 'warn' | 'bad' =>
-  percent >= 90 ? 'bad' : percent >= 75 ? 'warn' : 'neutral'

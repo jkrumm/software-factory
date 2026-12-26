@@ -32,22 +32,17 @@ export function useSteer(account: AccountRow) {
   }
 }
 
-const MODE_INTENT = { drain: 'fill-first', paused: 'pause' } as const
-
 /**
- * The two intents an account takes most, as buttons on its row, with each one's default expiry. The button of the mode
- * the owner set by hand reads "Back to normal" and clears it; the other expiries and Hold for a model are in the detail.
+ * Fill first on an account's row, with its default expiry. A mode the owner set by hand reads "Back to normal" instead and
+ * is cleared by it; Pause, the other expiries and Hold for a model are in the detail.
  */
 export function RowSteer({ account }: { account: AccountRow }) {
   const steer = useSteer(account)
-  const byHand = account.mode.source === 'override' ? account.mode.kind : 'normal'
-  const button = (kind: 'drain' | 'paused') => {
-    const intent = MODE_INTENT[kind]
-    const active = byHand === kind
-    const label = active ? 'Back to normal' : INTENT_LABELS[intent]
-    return (
+  const active = account.mode.source === 'override' && account.mode.kind !== 'normal'
+  const label = active ? 'Back to normal' : INTENT_LABELS['fill-first']
+  return (
+    <div className="flex flex-col items-end gap-1">
       <Button
-        key={kind}
         type="button"
         size="sm"
         variant={active ? 'ghost' : 'secondary'}
@@ -56,34 +51,11 @@ export function RowSteer({ account }: { account: AccountRow }) {
         onClick={(event) => {
           event.stopPropagation()
           if (active) steer.clear()
-          else steer.set(intent)
+          else steer.set('fill-first')
         }}
       >
         {label}
       </Button>
-    )
-  }
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <div className="flex flex-wrap gap-2">
-        {button('drain')}
-        {button('paused')}
-        {byHand === 'reserve' ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={steer.busy}
-            aria-label={`Back to normal ${account.id}`}
-            onClick={(event) => {
-              event.stopPropagation()
-              steer.clear()
-            }}
-          >
-            Back to normal
-          </Button>
-        ) : null}
-      </div>
       {steer.error ? (
         <div role="alert" className="whitespace-normal">
           <Status tone="bad">{steer.error.message}</Status>

@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - sg-pool-forecast
   - tk-look-word
+issue: 11899
+outcome: done
 facts:
   why: |-
     "for steering the subscriptions". He sees seven columns per account and no verdict. Last night one account was forecast to end at 70 percent and stood at 100 ten hours later, and from 4 January usage counts in full.

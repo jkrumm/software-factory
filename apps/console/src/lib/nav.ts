@@ -1,4 +1,12 @@
-import { CpuIcon, FileTextIcon, GraphIcon, LightningIcon, SquaresFourIcon, type Icon } from '@phosphor-icons/react'
+import {
+  CpuIcon,
+  FileTextIcon,
+  GaugeIcon,
+  GraphIcon,
+  LightningIcon,
+  SquaresFourIcon,
+  type Icon,
+} from '@phosphor-icons/react'
 import { linkOptions } from '@tanstack/react-router'
 import { defineNav } from 'basalt-ui/router'
 import { SCREENS, type ScreenTarget } from './screens.ts'
@@ -9,6 +17,7 @@ const ICON = {
   '/needs-you': LightningIcon,
   '/work': GraphIcon,
   '/factory': CpuIcon,
+  '/subscriptions': GaugeIcon,
 } as const satisfies Record<ScreenTarget, Icon>
 
 /** The screens of `screens.ts` with their icons, in their order. */

@@ -13,6 +13,7 @@ import {
   modeLabel,
   modeUntil,
 } from '../src/lib/accounts.ts'
+import { chartPoints, doneWithoutYou, sentence, subscriptionRows } from '../src/lib/subscriptions.ts'
 
 const NOW = new Date('2026-11-19T12:00:00Z')
 const mode = (patch: Partial<AccountMode> = {}): AccountMode => ({
@@ -192,6 +193,136 @@ describe('the logins of an account', () => {
     const away = row({ machine: 'macbook', id: '-', check: 'reach', state: 'fail', detail: 'unreachable' })
     expect(machineNotes(view([...rows, away]))).toEqual([
       { key: 'macbook/reach', tone: 'bad', words: 'macbook: unreachable' },
+    ])
+  })
+})
+
+describe('subscriptions', () => {
+  const at = (hours: number) => new Date(NOW.getTime() + hours * 3_600_000).toISOString()
+  const account = (id: string, percent: number | null, patch: Partial<AccountsView['accounts'][number]> = {}) =>
+    ({
+      id,
+      plan: 'max',
+      units: { session: 1, weekly: 1 },
+      enabled: true,
+      auth_ok: true,
+      fresh: true,
+      mode: mode(),
+      closed: null,
+      leads: [],
+      limits: percent === null ? [] : [{ kind: 'weekly_all', percent, resets_at: at(48), age_s: 60 }],
+      ...patch,
+    }) as unknown as AccountsView['accounts'][number]
+  const ahead = (
+    id: string,
+    used: number,
+    unused: number,
+    patch: { reset?: string; full_at?: string | null } = {},
+  ) => ({ id, units: 1, used, unused, reset: at(48), full_at: null, ...patch })
+  const view = (
+    accounts: AccountsView['accounts'],
+    pool: Partial<NonNullable<AccountsView['pool']>> | null,
+    patch: Partial<AccountsView> = {},
+  ): AccountsView =>
+    ({
+      at: NOW.toISOString(),
+      machine: 'mini',
+      health: null,
+      pool_reason: null,
+      accounts,
+      pool:
+        pool === null
+          ? null
+          : {
+              units: accounts.length,
+              accounts: accounts.length,
+              left_now: 1,
+              past: [{ at: NOW.toISOString(), left: 1 }],
+              changes: [],
+              each: [],
+              days: [],
+              expiring: [{ at: at(20) }, { at: at(48) }, { at: at(216) }],
+              runs_out: { usual: null, busy: null },
+              ...pool,
+            },
+      ...patch,
+    }) as unknown as AccountsView
+  const words = (v: AccountsView) => Object.fromEntries(subscriptionRows(v, NOW).map((r) => [r.id, r.words]))
+
+  test('each word', () => {
+    const rows = [
+      account('fine', 90),
+      account('unused', 20),
+      account('full', 100),
+      account('dead', 40, { fresh: false }),
+      account('unread', null),
+      account('paused', 10, { mode: mode({ kind: 'paused' }) }),
+    ]
+    const each = [ahead('fine', 90, 4), ahead('unused', 20, 43), ahead('full', 100, 0, { full_at: at(0) })]
+    expect(words(view(rows, { each }))).toEqual({
+      fine: 'Fine',
+      unused: '43 % goes unused',
+      full: 'Full and others have room',
+      dead: 'No reading',
+      unread: 'No reading',
+      paused: 'Paused',
+    })
+    const short = view(rows, { each, runs_out: { usual: at(5), busy: at(2) } })
+    expect(words(short).full).toBe('Short')
+    const dead = subscriptionRows(view(rows, { each }), NOW).find((r) => r.id === 'dead')
+    expect(dead).toMatchObject({ used: 40, ahead: null, even: null, readAt: at(-1 / 60) })
+  })
+
+  test('all closed at once', () => {
+    const rows = [account('a', 100), account('b', 100)]
+    const each = [ahead('a', 100, 0, { full_at: at(0) }), ahead('b', 100, 0, { full_at: at(0), reset: at(20) })]
+    const v = view(rows, { left_now: 0, each, runs_out: { usual: at(0), busy: at(0) } })
+    expect(sentence(v, NOW)).toMatch(/^All 2 are full until \w+ \d\d:\d\d\.$/)
+  })
+
+  test('full from and to, or enough until the next dated change', () => {
+    const rows = [account('a', 50)]
+    const each = [ahead('a', 50, 38)]
+    expect(sentence(view(rows, { each, runs_out: { usual: at(5), busy: at(2) } }), NOW)).toMatch(
+      /^Full from \w+ \d\d:\d\d to \w+ \d\d:\d\d\.$/,
+    )
+    const change = { at: '2027-01-04T00:00:00.000Z', factor: 1 }
+    expect(sentence(view(rows, { each, changes: [change] }), NOW)).toBe(
+      'Enough until 4 January. About 38\u00a0% of this week will go unused.',
+    )
+    expect(sentence(view(rows, { each: [ahead('a', 50, 2)] }), NOW)).toBe('Enough for the next four weeks.')
+  })
+
+  test('a run out past the first resets still has its end, with the date', () => {
+    const v = view([account('a', 50)], { each: [ahead('a', 50, 0)], runs_out: { usual: at(200), busy: at(150) } })
+    expect(sentence(v, NOW)).toMatch(/^Full from \w+ \d+ \w+ \d\d:\d\d to \w+ \d+ \w+ \d\d:\d\d\.$/)
+  })
+
+  test('no forecast', () => {
+    const v = view([account('a', 20)], null, { pool_reason: '3 whole days of samples, 7 are needed' })
+    expect(sentence(v, NOW)).toBe('No forecast yet: 3 whole days of samples, 7 are needed.')
+    expect(subscriptionRows(v, NOW)[0]).toMatchObject({ used: 20, ahead: null, words: 'No forecast' })
+  })
+
+  test('the rows add up to the pool', () => {
+    const rows = [account('a', 20), account('b', 65, { units: { session: 4, weekly: 2 } })]
+    const left = subscriptionRows(view(rows, null), NOW).reduce(
+      (s, r) => s + (r.units * (100 - (r.used ?? 0))) / 100,
+      0,
+    )
+    const v = view(rows, { units: 3, left_now: left })
+    expect(chartPoints(v.pool as NonNullable<typeof v.pool>).at(-1)?.usual).toBeCloseTo((1.5 / 3) * 100, 1)
+  })
+
+  test('done without you: what ends by itself, with its end', () => {
+    const rows = [
+      account('a', 20, { mode: mode({ kind: 'drain', until: 'reset', why: 'resets soon' }) }),
+      account('b', 100, { closed: { closed: 'session-max', why: 'the 5 h window is full', opens_at: at(2) } }),
+      account('c', 10, { mode: mode({ kind: 'reserve', for: 'fable' }) }),
+    ]
+    expect(doneWithoutYou(view(rows, null), NOW).map((l) => [l.words, l.ends.replace(/\d\d:\d\d/, 'T')])).toEqual([
+      ['a: Fill first, resets soon', 'until the reset'],
+      ['b takes no work: the 5 h window is full', 'until T'],
     ])
   })
 })

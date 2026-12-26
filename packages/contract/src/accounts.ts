@@ -134,7 +134,7 @@ const Band = z.object({ low: z.number(), usual: z.number(), high: z.number() })
 
 /**
  * The package's forecast of the whole pool (accounts.md §Pool): what all accounts together have left per day, what expires
- * unused at each reset and when the pool runs dry, in units. It names no account.
+ * unused at each reset and when the pool runs dry, in units. It names an account by its id only.
  */
 export const AccountsPool = z
   .object({
@@ -145,10 +145,24 @@ export const AccountsPool = z
     per_day: z.object({ quiet: z.number(), usual: z.number(), busy: z.number() }),
     week_percent: z.number(),
     left_now: z.number(),
+    past: z.array(z.object({ at: z.string(), left: z.number() })),
+    changes: z.array(z.object({ at: z.string(), factor: z.number() })),
+    each: z.array(
+      z.object({
+        id: z.string(),
+        units: z.number(),
+        used: z.number(),
+        reset: nullableString,
+        unused: z.number(),
+        full_at: nullableString,
+      }),
+    ),
     days: z.array(z.object({ at: z.string(), factor: z.number(), left: Band })),
     expiring: z.array(Band.extend({ at: z.string() })),
     runs_out: z.object({ usual: nullableString, busy: nullableString }),
     warning: nullableString,
+    /** the factory's own: worth a look on a card, because they run short, a third goes unused while plans are open, or only his hands help */
+    speaks: z.boolean(),
   })
   .meta({ id: 'AccountsPool' })
 export type AccountsPool = z.infer<typeof AccountsPool>

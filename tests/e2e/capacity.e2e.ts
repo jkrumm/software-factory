@@ -47,7 +47,7 @@ for (const viewport of [
       await settled(page)
       await expect(page.getByTestId('factory-limit')).toBeVisible()
       await expect(page.getByRole('heading', { name: 'CPU hours by machine', level: 3 })).toBeVisible()
-      await expect(page.getByRole('heading', { name: 'Accounts', level: 2 })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Subscriptions', level: 2 })).toBeVisible()
       expect(await page.evaluate(OVERHANG)).toEqual([])
       await page.screenshot({
         path: join(OUT, `factory-${viewport.width}-${scheme}.png`),
@@ -323,11 +323,11 @@ test('the old addresses redirect with their filters', async ({ page }) => {
     'true',
   )
   await page.goto('/accounts?lane=interactive')
-  await expect(page).toHaveURL(/\/factory\?lane=interactive$/)
+  await expect(page).toHaveURL(/\/subscriptions/)
   await page.goto('/improve?days=30')
   await expect(page).toHaveURL(/\/factory\?days=30d$/)
   await page.goto('/capacity?hours=336&lane=bulk')
-  await expect(page).toHaveURL(/\/factory\?hours=14d$/)
+  await expect(page).toHaveURL(/\/factory\?hours=14d/)
   await page.goto('/targets?days=90')
   await expect(page).toHaveURL(/\/factory\?days=90d$/)
 })

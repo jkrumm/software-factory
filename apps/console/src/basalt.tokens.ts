@@ -19,6 +19,8 @@ export default {
       s6: { light: '#008300', dark: '#008300' },
       s7: { light: '#6250d6', dark: '#9085e9' },
       s8: { light: '#e34948', dark: '#e66767' },
+      // a chart's own reference rule (now, a reset): ink, not a series
+      rule: { light: '#c3c2bd', dark: '#4a4a46' },
     },
   },
 } as const

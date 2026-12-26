@@ -448,7 +448,11 @@ export type AccountStatusRow = Omit<
   | 'rank'
   | 'rankReason'
 >
-export type AccountsStatus = Omit<AccountsView, 'accounts'> & { accounts: AccountStatusRow[] }
+export type AccountsStatus = Omit<AccountsView, 'accounts' | 'pool'> & {
+  accounts: AccountStatusRow[]
+  /** the package's forecast; `speaks` is the factory's to judge (`pool-speaks.ts`) */
+  pool: Omit<NonNullable<AccountsView['pool']>, 'speaks'> | null
+}
 
 /**
  * The accounts' read model and its one write, in this process (`packages/accounts`): the status of every account and the
