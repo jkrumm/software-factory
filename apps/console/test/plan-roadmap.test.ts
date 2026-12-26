@@ -315,16 +315,17 @@ const initiative = (plans: string[]): PlanRoadmapModel['initiatives'][number] =>
   })),
 })
 
-test("Later lists an initiative's plans in its file's order, then the rest by product, month and name", () => {
+test("Later lists the initiatives' plans first, then the rest by product, keeping the read's order inside each", () => {
   const rows = laterRows({
     ...model([]),
     initiatives: [initiative(['zoo/second', 'app/first'])],
+    // as the read orders them: the initiative's by its file, then the rest by month and name
     later: [
-      later('web/undated'),
+      later('zoo/second', { initiative: 'app/trust' }),
       later('app/first', { initiative: 'app/trust' }),
       later('web/dated', { window: { from: '2027-07', to: null } }),
       later('api/one'),
-      later('zoo/second', { initiative: 'app/trust' }),
+      later('web/undated'),
     ],
   })
   expect(rows.map((row) => row.plan)).toEqual(['zoo/second', 'app/first', 'api/one', 'web/dated', 'web/undated'])

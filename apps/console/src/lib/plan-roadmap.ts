@@ -303,25 +303,15 @@ function releaseWords(model: PlanRoadmapModel, plan: PlanRoadmapLater): string {
 }
 
 /**
- * The later plans: each initiative's in its file's order, then the rest by product, inside a product by the first month
- * aimed at (none last) and name.
+ * The later plans: the initiatives' first, in the order the read gives (each file's own), then the rest by product; inside
+ * a product the read's order stands (first month aimed at, none last, then name).
  */
 export function laterRows(model: PlanRoadmapModel): LaterRow[] {
-  const places = new Map(
-    model.initiatives.flatMap((one) => one.plans.map((plan) => plan.plan)).map((id, at) => [id, at]),
-  )
-  const placeOf = (plan: PlanRoadmapLater): number => places.get(plan.plan) ?? places.size
   const initiatives = new Map(model.initiatives.map((one) => [one.id, one.name]))
-  // every month is `YYYY-MM`, so the text orders them; a plan with none sorts after every year
-  const fromOf = (plan: PlanRoadmapLater): string => plan.window?.from ?? '9999-99'
+  // every initiative's plan compares equal, so the stable sort leaves them as the read ordered them
+  const productOf = (plan: PlanRoadmapLater): string => (plan.initiative ? '' : plan.product)
   return model.later
-    .toSorted(
-      (a, b) =>
-        placeOf(a) - placeOf(b) ||
-        a.product.localeCompare(b.product) ||
-        fromOf(a).localeCompare(fromOf(b)) ||
-        a.name.localeCompare(b.name),
-    )
+    .toSorted((a, b) => productOf(a).localeCompare(productOf(b)))
     .map((one) => ({
       plan: one.plan,
       name: one.name,

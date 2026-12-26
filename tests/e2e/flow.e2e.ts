@@ -105,6 +105,13 @@ test('the runway table holds every project with work filed, the soonest dry firs
   await expect(card).toContainText(String(dated))
 })
 
+test('with no plan waiting there is no Later block', async ({ page }) => {
+  await page.route('**/v1/plan-roadmap', (route) => route.fulfill({ json: { ...roadmapOf(Date.now()), later: [] } }))
+  await page.goto('/')
+  await expect(page.getByTestId('pulse-done').locator('tbody tr').first()).toBeVisible()
+  await expect(page.getByTestId('pulse-later')).toHaveCount(0)
+})
+
 test('the Pulse only reads', async ({ page }) => {
   const writes: string[] = []
   page.on('request', (request) => {

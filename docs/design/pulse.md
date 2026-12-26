@@ -100,7 +100,7 @@ for him, and the others counted. An over group leaves the page 14 days after its
 The card is described in `docs/design/next-for-you.md`.
 
 Refresh: Needs you follows the live stream; the runway follows the pulse query; Activity and the leads line read
-the flow trend; Building and Done read the plan roadmap. The page writes nothing and reads no marker.
+the flow trend; Building, Done and Later read the plan roadmap. The page writes nothing and reads no marker.
 
 States: every block holds its frame while it reads and says its own failure; a failed pulse read also says so under the title.
 The Pulse lists no Issues and has no page filters: an old `?show=`, `?state=`, `?project=` or `?origin=` address on `/`
