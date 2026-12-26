@@ -53,17 +53,89 @@ export interface DriftGit {
  */
 export const isBasaltRecord = (path: string): boolean => /(^|\/)\.basalt\/record\.txt$/.test(path)
 
-export async function generatedAmong(git: DriftGit, root: string, paths: readonly string[]): Promise<Set<string>> {
-  if (paths.length === 0) return new Set()
+/**
+ * The `.gitattributes` value of a file a person writes that holds generated blocks: `<!-- <name>:start … -->` (or
+ * `:begin`) to `<!-- <name>:end -->`, each marker on its own line.
+ */
+export const BLOCKS_ATTRIBUTE = 'generated-blocks'
+
+const BLOCK_START = /^<!-- ([\w:-]+):(?:start|begin)(?: .*)?-->\s*$/
+
+/** The text cut into what a person wrote and the blocks' insides; a block never closed is a person's text. */
+function blocksOf(text: string): (string | { name: string; body: string })[] {
+  const lines = text.split(/(?<=\n)/)
+  const parts: (string | { name: string; body: string })[] = []
+  let written = ''
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at] as string
+    written += line
+    const name = BLOCK_START.exec(line)?.[1]
+    if (name === undefined) continue
+    const close = `<!-- ${name}:end -->`
+    const end = lines.findIndex((other, i) => i > at && other.trimEnd() === close)
+    if (end === -1) continue
+    parts.push(written, { name, body: lines.slice(at + 1, end).join('') })
+    written = lines[end] as string
+    at = end
+  }
+  parts.push(written)
+  return parts
+}
+
+/** `text` with every block's inside replaced by what `body` gives for its name. */
+export function withBlockBodies(text: string, body: (name: string, own: string) => string): string {
+  return blocksOf(text)
+    .map((part) => (typeof part === 'string' ? part : body(part.name, part.body)))
+    .join('')
+}
+
+/** What a person wrote of a file with generated blocks: every block emptied. */
+export const writtenText = (text: string): string => withBlockBodies(text, () => '')
+
+/** The name and inside of every block of a file. */
+export const blockBodies = (text: string): Map<string, string> =>
+  new Map(blocksOf(text).flatMap((part) => (typeof part === 'string' ? [] : [[part.name, part.body]])))
+
+/** The paths among `paths` that `.gitattributes` gives this `merge` value. */
+async function marked(git: DriftGit, root: string, paths: readonly string[], value: string): Promise<string[]> {
+  if (paths.length === 0) return []
   const ran = await git.run(['git', '-C', root, 'check-attr', '-z', 'merge', '--', ...paths])
   const fields = ran.code === 0 ? ran.out.split('\0') : []
-  const found = new Set<string>(paths.filter(isBasaltRecord))
-  for (let at = 0; at + 2 < fields.length; at += 3) if (fields[at + 2] === 'generated') found.add(fields[at] as string)
+  const found: string[] = []
+  for (let at = 0; at + 2 < fields.length; at += 3) if (fields[at + 2] === value) found.push(fields[at] as string)
+  return found
+}
+
+export async function generatedAmong(git: DriftGit, root: string, paths: readonly string[]): Promise<Set<string>> {
+  return new Set([...paths.filter(isBasaltRecord), ...(await marked(git, root, paths, 'generated'))])
+}
+
+/**
+ * The paths among `paths`, marked `merge=generated-blocks`, where only the insides of the generated blocks tell `a`
+ * from `b` (each a revision, or undefined for the work tree's file through `read`).
+ */
+export async function blocksOnlyAmong(
+  git: DriftGit,
+  root: string,
+  paths: readonly string[],
+  [a, b]: [string, string | undefined],
+  read?: (path: string) => string | undefined,
+): Promise<Set<string>> {
+  const blob = async (rev: string, path: string) => {
+    const ran = await git.run(['git', '-C', root, 'cat-file', 'blob', `${rev}:${path}`])
+    return ran.code === 0 ? ran.out : undefined
+  }
+  const found = new Set<string>()
+  for (const path of await marked(git, root, paths, BLOCKS_ATTRIBUTE)) {
+    const one = await blob(a, path)
+    const other = b === undefined ? read?.(path) : await blob(b, path)
+    if (one !== undefined && other !== undefined && writtenText(one) === writtenText(other)) found.add(path)
+  }
   return found
 }
 
 /**
- * Whether `head` is the reviewed change replayed on `base`, apart from generated files and the recorded migration renames.
+ * Whether `head` is the reviewed change replayed on `base`, apart from generated files, generated blocks and the recorded migration renames.
  * The caller has already asked agw whether `from..tip` is covered.
  */
 export async function differsByGeneratedOnly(
@@ -102,5 +174,8 @@ export async function differsByGeneratedOnly(
     if (status !== 'R100' || !renames.has(`${from}\0${to}`)) others.push(from, to)
   }
   const generated = await generatedAmong(git, root, others)
-  return others.every((path) => generated.has(path))
+  const rest = others.filter((path) => !generated.has(path))
+  // without the driver a block both sides changed holds conflict markers in `tree`, inside the block
+  const blocks = await blocksOnlyAmong(git, root, rest, [tree, kept.head])
+  return rest.every((path) => blocks.has(path))
 }

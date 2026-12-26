@@ -7,6 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileS
 import { dirname, join } from 'node:path'
 import {
   type AcceptedReview,
+  blocksOnlyAmong,
   generatedAmong,
   hasRegenerateTarget,
   isBasaltRecord,
@@ -150,12 +151,16 @@ export async function regenerate(
     root,
     entries.map((entry) => entry.path),
   )
-  const strays = entries.filter((entry) => !entry.untracked && !generated.has(entry.path))
+  const rest = entries.filter((entry) => !entry.untracked && !generated.has(entry.path)).map((entry) => entry.path)
+  const blocks = await blocksOnlyAmong(git, root, rest, ['HEAD', undefined], (path) =>
+    existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : undefined,
+  )
+  const strays = rest.filter((path) => !blocks.has(path))
   if (strays.length > 0)
     return {
-      failed: `make merge-regenerate changed files .gitattributes does not mark merge=generated: ${strays.map((entry) => entry.path).join(', ')}`,
+      failed: `make merge-regenerate changed files .gitattributes does not mark merge=generated, or text outside the blocks of a merge=generated-blocks file: ${strays.join(', ')}`,
     }
-  const files = entries.filter((entry) => generated.has(entry.path)).map((entry) => entry.path)
+  const files = entries.map((entry) => entry.path).filter((path) => generated.has(path) || blocks.has(path))
   if (files.length === 0) return { files }
   const added = await git.run(['git', '-C', root, 'add', '--', ...files])
   const committed =

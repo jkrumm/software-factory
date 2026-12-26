@@ -357,7 +357,64 @@ describe('factory land with generated files', () => {
     await writeFile(join(work, 'Makefile'), 'merge-regenerate:\n\t@ls routes > table.txt; echo x >> README.md\n')
     await git(work, 'commit', '--quiet', '-am', 'chore: a rule that strays')
     const result = await land().done
-    expect(result.err).toContain('does not mark merge=generated: README.md')
+    expect(result.err).toContain('text outside the blocks of a merge=generated-blocks file: README.md')
+    expect(result.code).toBe(1)
+  })
+})
+
+describe('factory land with generated blocks', () => {
+  const other = () => join(dir, 'other')
+  const block = (routes: string) => `<!-- routes:start -->\n${routes}<!-- routes:end -->\n`
+  const doc = (head: string, routes: string, tail: string) => `${head}\n\n${block(routes)}\nbetween\n\n${tail}\n`
+  const RULE = [
+    'merge-regenerate:',
+    "\t@{ sed '/<!-- routes:start -->/q' words.md; ls routes; sed -n '/<!-- routes:end -->/,$$p' words.md; } > words.new",
+    '\t@mv words.new words.md',
+    '',
+  ].join('\n')
+
+  async function add(cwd: string, message: string, files: Record<string, string>): Promise<void> {
+    await mkdir(join(cwd, 'routes'), { recursive: true })
+    for (const [path, text] of Object.entries(files)) await writeFile(join(cwd, path), text)
+    await git(cwd, 'add', '.')
+    await git(cwd, 'commit', '--quiet', '-m', message)
+  }
+
+  beforeEach(async () => {
+    await git(other(), 'pull', '--quiet', 'origin', 'master')
+    await add(other(), 'chore: the words', {
+      Makefile: RULE,
+      '.gitattributes': 'words.md merge=generated-blocks\n',
+      'routes/z': '',
+      'words.md': doc('head', 'z\n', 'tail'),
+    })
+    await git(other(), 'push', '--quiet', 'origin', 'master')
+    await git(work, 'fetch', '--quiet', 'origin', 'master')
+    await git(work, 'rebase', '--quiet', 'origin/master')
+    await add(work, 'feat: a route', { 'routes/b': '', 'words.md': doc('head', 'b\nz\n', 'my tail') })
+    await git(work, 'push', '--quiet', '--force', 'origin', BRANCH)
+    await add(other(), 'feat: route a', { 'routes/a': '', 'words.md': doc('their head', 'a\nz\n', 'tail') })
+    await git(other(), 'push', '--quiet', 'origin', 'master')
+    await writeFile(join(state, 'old-head'), await git(work, 'rev-parse', 'HEAD'))
+    await writeFile(join(state, 'covered-before'), COVERED)
+    await writeFile(join(state, 'covered'), STALE)
+  })
+
+  test('both sides changing a block and their own lines lands on the reviewed head with no manual step', async () => {
+    const result = await land().done
+    expect(result.err).toContain('rebase: regenerated and committed words.md')
+    expect(result.err).toContain('generated files are the only change since the reviewed head')
+    expect(result.code).toBe(0)
+    expect(`${await git(origin, 'show', 'refs/heads/master:words.md')}\n`).toBe(
+      doc('their head', 'a\nb\nz\n', 'my tail'),
+    )
+  })
+
+  test('a written line both sides changed is still a conflict', async () => {
+    await add(other(), 'docs: their tail', { 'words.md': doc('their head', 'a\nz\n', 'their tail') })
+    await git(other(), 'push', '--quiet', 'origin', 'master')
+    const result = await land().done
+    expect(result.err).toContain('land: rebase: refused')
     expect(result.code).toBe(1)
   })
 })

@@ -286,6 +286,13 @@ merge-renumber:
 merge-regenerate:
 	@bun install --frozen-lockfile >/dev/null
 	@bun apps/cli/scripts/generate.ts >/dev/null
+	@bun apps/server/scripts/language-reference.ts >/dev/null
+	@bun run --cwd apps/console language >/dev/null
+	@bun scripts/kpi-table.ts >/dev/null
+	@bun scripts/project-schema.ts >/dev/null
+	@bun scripts/hygiene-doc.ts >/dev/null
+	@bun scripts/loops-table.ts --write >/dev/null
+	@bun scripts/settings-table.ts --write >/dev/null
 	@bun scripts/guide-reference.ts >/dev/null
 
 # `factory land` asks this inside the merge window after a rebase: exit 0 merges without waiting for CI on the rebased head (NL66)

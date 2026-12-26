@@ -24,6 +24,7 @@ import {
   regenerate,
   writeRegenerated,
 } from './land-regenerate.ts'
+import { BLOCKS_DRIVER } from './merge-blocks.ts'
 import { isRowMove, moveLandedRow } from './land-row.ts'
 import { type GateStep, gateOf, OffMiniProof } from './land-steps.ts'
 import {
@@ -148,6 +149,10 @@ interface Options {
 /** The merge driver every replay of this verb names: an append-only plan file resolves itself. */
 const PLAN_DRIVER = ['-c', 'merge.plan.driver=factory plan merge %O %A %B']
 const KEEP_MERGES = '--rebase-merges'
+
+/** The words as a lead pastes them into a shell. */
+const shellWords = (words: readonly string[]): string =>
+  words.map((word) => (/^[\w./=-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`)).join(' ')
 
 type LandIo = Io & { logOutput?: boolean }
 
@@ -2128,7 +2133,7 @@ class Lander {
         this.out(`rebase: ${record.path} changed on both sides and no basalt-ui is installed to rewrite it`)
       const rewritten = records.filter((found) => found.bin)
       const driver = [
-        ...(regenerates ? GENERATED_DRIVER : []),
+        ...(regenerates ? [...GENERATED_DRIVER, ...BLOCKS_DRIVER] : []),
         ...(rewritten.length > 0 ? await recordDriver(this.sh, this.repo.root, rewritten) : []),
       ]
       const ran = await this.sh.run(['git', ...PLAN_DRIVER, ...driver, 'rebase', ...range])
@@ -2137,7 +2142,7 @@ class Lander {
         throw new Refused(
           'rebase',
           `the rebase onto ${this.origin} stopped on a conflict, and was aborted: ${lastLines(ran.out + ran.err)}`,
-          `git rebase ${range.join(' ')}, resolve the conflict, run the repo's check, then factory land again (a resolution that only settles each conflict as one side or both keeps its review: always for one commit, for several only under the squash method)`,
+          `git ${regenerates ? `${shellWords([...GENERATED_DRIVER, ...BLOCKS_DRIVER])} ` : ''}rebase ${range.join(' ')}, resolve the conflict, run the repo's check, then factory land again (a resolution that only settles each conflict as one side or both keeps its review: always for one commit, for several only under the squash method)`,
         )
       }
       // no merge base reads as a failed comparison: the branch goes back
