@@ -22,6 +22,19 @@ const dayWords = (at: number): string => format.date(at, 'day', { timeZone: 'UTC
 
 /** One plan's state, the word of `now` in the read (`kernel/plan-state.ts` on the server). */
 export type PlanWord = PlanNow['state']
+
+/** How a document found its plan, in the reader's words. */
+export const DOCUMENT_HOWS: Record<PlanRoadmapEntry['documents'][number]['how'], string> = {
+  stated: 'named by its writer',
+  issue: 'from its Issue',
+  named: 'named in the plan',
+  session: 'written while planning',
+  title: 'the plan is in its title',
+}
+
+/** The dot of a plan's line: green at work, amber where it waits for him, grey else (and where its state is not known). */
+export const planTone = (plan: { state: PlanWord | null; holder: string | null }): 'good' | 'warn' | 'neutral' =>
+  plan.state === 'building' ? 'good' : plan.state === 'waiting' && plan.holder === 'you' ? 'warn' : 'neutral'
 export const PLAN_WORDS: Record<PlanWord, string> = {
   building: 'Building',
   waiting: 'Waiting',

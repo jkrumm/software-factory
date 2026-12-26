@@ -787,6 +787,16 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
       }
     },
 
+    async restateArtifactPlans(artifact, plans, at) {
+      await tx`DELETE FROM factory.artifact_plans WHERE artifact_id = ${artifact}`
+      await tx`UPDATE factory.artifacts SET plan_product = NULL WHERE id = ${artifact}`
+      await this.addArtifactPlans(
+        artifact,
+        plans.map((plan) => ({ plan, how: 'stated' as const })),
+        at,
+      )
+    },
+
     async documentsToPlace(limit) {
       const rows: { id: string }[] = await tx`
         WITH plans AS (SELECT GREATEST(

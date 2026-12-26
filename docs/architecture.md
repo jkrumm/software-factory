@@ -250,7 +250,7 @@ A document (Concept, Spec, Report) belongs to plans (`factory.artifact_plans`), 
 (`domains/checkpoints/plan-of.ts`, first that finds one): stated with `--plan`, its Issue's plan, a `plan.md` or row facts
 that name it, the plan its session landed within 24 hours before, the plan's name in its title; else the product of its
 repo. The rules run at the filing and in the checkpoints pass (`app/document-plans.ts`). `plan show <project>/<plan>`, the
-plan's panel and `artifact list --plan` list them; a work repo's document is on no list the read token or the roadmap reads.
+plan's panel and `artifact list --plan` list them; `artifact show` says how each stands now (`read/artifact-plans.ts`, the line above the document in the Console) and `artifact link --plan` sets them by hand; a work repo's document is on no list the read token or the roadmap reads.
 
 `artifact search` (`app/artifact-search.ts`, `adapters/postgres/artifact-text-store.ts`) finds documents and comments by
 their text, Postgres full text with the `simple` configuration (English and German): title hits first, then rank, an opened

@@ -48,7 +48,7 @@ const MONTHS = [
   'December',
 ]
 
-const dayOf = (at: Date, now: Date): string => {
+export const dayOf = (at: Date, now: Date): string => {
   const year = at.getUTCFullYear() === now.getUTCFullYear() ? '' : ` ${at.getUTCFullYear()}`
   return `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}${year}`
 }

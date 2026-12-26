@@ -151,20 +151,31 @@ export async function newStandaloneArtifact(
   })
 }
 
-/** `factory artifact link`: the artifact also concerns this Issue. Linking twice is a replay. */
+/**
+ * `factory artifact link`: the artifact also concerns an Issue (linking twice is a replay), and `plans`, where given, are
+ * its plans from now on in place of every one it had: stated plans outrank the ones the server finds.
+ */
 export function linkArtifactToIssue(
   deps: Pick<StandaloneArtifactDeps, 'uow' | 'clock'>,
-  input: { artifactId: ArtifactId; issueId: IssueId },
+  input: { artifactId: ArtifactId; issueId: IssueId | null; plans?: readonly string[] | undefined },
 ): Promise<Result<StandaloneArtifact, StandaloneArtifactError | PortError>> {
-  return deps.uow.run<StandaloneArtifact, StandaloneArtifactError>(async ({ work, checkpoints }) => {
+  return deps.uow.run<StandaloneArtifact, StandaloneArtifactError>(async ({ work, checkpoints, planning }) => {
     const artifact = await checkpoints.artifact(input.artifactId)
     if (!artifact) return err({ kind: 'not_found', what: 'artifact', id: input.artifactId })
-    if (!(await issueOf(work, input.issueId))) return err({ kind: 'unknown_issue', issueId: input.issueId })
+    if (input.issueId && !(await issueOf(work, input.issueId)))
+      return err({ kind: 'unknown_issue', issueId: input.issueId })
     const linked =
-      artifact.issueId === input.issueId
+      input.issueId === null || artifact.issueId === input.issueId
         ? false
         : await checkpoints.linkArtifact(artifact.id, input.issueId, deps.clock.now())
-    return ok(await detailOf(checkpoints, artifact.id, linked ? 'applied' : 'replayed'))
+    const stated = [...new Set(input.plans ?? [])]
+    if (stated.length === 0) return ok(await detailOf(checkpoints, artifact.id, linked ? 'applied' : 'replayed'))
+    const known = new Set((await planning.plans()).map((plan) => plan.id))
+    await checkpoints.restateArtifactPlans(artifact.id, stated, deps.clock.now())
+    return ok({
+      ...(await detailOf(checkpoints, artifact.id, 'applied')),
+      unknownPlans: stated.filter((plan) => !known.has(plan)),
+    })
   })
 }
 

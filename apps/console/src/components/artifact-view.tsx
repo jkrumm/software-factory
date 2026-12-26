@@ -9,6 +9,8 @@ import { TocBar, TocColumn } from '@/components/artifact-toc'
 import { ArtifactContent, type Selected } from '@/components/artifact-content'
 import { Ago } from '@/components/issue/ago'
 import { ProjectChip } from '@/components/issue/project-chip'
+import { AboutDocument, LiveLine } from '@/components/library/live-line'
+import { format } from '@/lib/format'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState } from '@/components/page'
 import { Section } from 'basalt-ui/page'
@@ -74,6 +76,7 @@ function ArtifactMeta({ detail, now, peek }: { detail: ArtifactDetail; now: numb
     return number === null || number === owner ? [] : [number]
   })
   const issues = [...(owner === null ? [] : [owner]), ...linked]
+  const written = artifact.revisions.find((revision) => revision.n === detail.revision)?.createdAt
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <Badge>{KIND_WORDS[artifact.kind]}</Badge>
@@ -82,8 +85,9 @@ function ArtifactMeta({ detail, now, peek }: { detail: ArtifactDetail; now: numb
       ) : artifact.repo ? (
         <ProjectChip name={artifact.repo} />
       ) : null}
-      <span>by {artifact.author === 'lead' ? 'the lead' : 'the factory'}</span>
-      <span>· Rev {detail.revision}</span>
+      {artifact.author === 'lead' ? <span>by the lead</span> : null}
+      {written ? <span>· written {format.date(Date.parse(written), 'day')}</span> : null}
+      {artifact.revisions.length > 1 ? <span>· {artifact.revisions.length} versions</span> : null}
       <span>
         · {artifact.readAt ? 'read ' : 'not read yet'}
         {artifact.readAt ? <Ago iso={artifact.readAt} now={now} className="font-mono" /> : null}
@@ -403,6 +407,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
         className={cn('flex flex-col gap-2 border-b px-4 pt-5 pb-4', paned && 'px-8')}
       >
         <ArtifactMeta detail={detail} now={now} peek={peek} />
+        <LiveLine detail={detail} asOf={primary.isError ? primary.dataUpdatedAt : null} peek={peek} />
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           {/* oxlint-disable-next-line basalt/primitive-bypass -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's; no basalt-ui gap */}
           <h1
@@ -437,6 +442,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
             {reviewable ? <VerdictControl key={detail.revision} detail={detail} now={now} drafts={drafts} /> : null}
           </div>
         </div>
+        <AboutDocument detail={detail} />
       </header>
 
       {tocSide ? null : <TocBar items={toc} section={section} onJump={onJump} />}

@@ -76,7 +76,8 @@ export interface IssueApi {
   }): Promise<Result<StandaloneArtifact, StandaloneArtifactError | PortError>>
   linkArtifact(input: {
     artifactId: ArtifactId
-    issueId: IssueId
+    issueId: IssueId | null
+    plans?: readonly string[] | undefined
   }): Promise<Result<StandaloneArtifact, StandaloneArtifactError | PortError>>
   /** the owner's look at an artifact: the revision he saw */
   readArtifact(input: {
@@ -417,10 +418,10 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         const artifactId = idOf('artifact', params.id)
         if (!artifactId) return Response.json(failure(`no artifact ${params.id}`, 'not_found'), { status: 404 })
         const issueId = body.issue ? issueRef(body.issue) : null
-        if (!issueId) {
+        if (body.issue ? !issueId : !body.plan?.length) {
           return Response.json(failure(`issue: no Issue ${body.issue ?? ''}`.trim(), 'not_found'), { status: 404 })
         }
-        return standaloneResponse(await api.linkArtifact({ artifactId, issueId }))
+        return standaloneResponse(await api.linkArtifact({ artifactId, issueId, plans: body.plan }))
       },
       {
         params: Params,
@@ -428,7 +429,8 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         response: { 200: ArtifactReply, ...errorResponses(400, 404, 422, 503) },
         detail: {
           operationId: 'artifact.link',
-          summary: 'the artifact also concerns this Issue: it shows on the Issue, and its lead can read it',
+          summary:
+            'the artifact also concerns this Issue: it shows on the Issue, and its lead can read it (--issue); or these are its plans, in place of the ones it has (--plan)',
         },
       },
     )

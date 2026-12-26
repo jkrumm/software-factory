@@ -161,6 +161,7 @@ export {
   AnswerBody,
   ArtifactDetail,
   ArtifactList,
+  ArtifactPlanLine,
   ArtifactReply,
   ArtifactSearch,
   ReadBody,

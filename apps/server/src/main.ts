@@ -32,6 +32,7 @@ import { letterCredit, loginEnds, readLetterIncidents, readLetterShipped } from 
 import { readQueuePauses } from './read/letter.ts'
 import { letterPlansOf } from './app/loops/letter.ts'
 import { slateOf } from './app/planning-slate.ts'
+import { readArtifactPlans } from './read/artifact-plans.ts'
 import { readPlanRoadmap } from './read/plan-roadmap.ts'
 import { loadProjects } from './read/project-page.ts'
 import { productsOf } from './read/products.ts'
@@ -973,6 +974,19 @@ async function serve(booted: Booted): Promise<void> {
     checkpoints,
     openProjects: () => loadOpenProjects(sql),
     sessionFacts: (sessions) => readSessionFacts(sql, sessions),
+    artifactPlans: (artifactId) =>
+      readArtifactPlans(
+        sql,
+        artifactId,
+        async () => ({
+          now: clock.now(),
+          queue: await queueReasons().catch(() => null),
+          productsFile: await readProductsFile(DEFAULT_PRODUCTS_FILE),
+          seatTable,
+          slate: slateOf,
+        }),
+        (error) => reportLine('warn', `plans of ${artifactId} not read: ${String(error)}`, 'artifact.plans_unread'),
+      ),
     leads: leads.routes,
     story: leads.story,
     loops: Object.assign(runner, { pushDesk }),

@@ -34,6 +34,14 @@ comments).
 The question while reading: **how do I keep what I am reading and follow a link without losing it?** From two open artifacts a
 `DocumentTabs` strip sits above the document. A tab holds only an artifact; the peek has none.
 
+## The line above a document
+
+The question above a document: **how does its plan stand today, and is this still the page to read?** One line per plan
+(dot, name, the factory's sentence, the step count the page was written for where it differs, Open plan), and a newer
+document of the same kind as a link. It is the factory's word and stands in its own surface above the text, which it never
+changes. The dot is green at work, amber where the plan waits for him, grey else. A document of no plan says its product.
+Its id, writer, session and how its plan was found are in a closed "About this page".
+
 ## Columns
 
 Title (an unread dot, bold while unread) · Project · Kind (with pages, Pinned, author, why Show all brought it back) ·
