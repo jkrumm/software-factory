@@ -189,6 +189,7 @@ and no OpenAPI route.
   - `errand check`: it runs a shell command. `loop run`: it runs the loop again.
   - `issue answer`: the server ignores its `call`, so a repeat could answer another open Decision with the same words.
   - `issue replan`: a removed edge asked again answers `unknown_edge`, so an applied removal would read as failed.
+  - `thread join` and `thread undo`: a repeat of one that happened is refused, so it would read as failed.
   - `team refer`: each call to a member makes a new referral and, unless the receiver is paused, wakes it.
   - The rest name no `call` or `key`, so the server cannot know a repeat: `accounts mode`,
     `away end`, `away set`, `artifact annotate`, `artifact annotation-reply`,

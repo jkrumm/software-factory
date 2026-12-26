@@ -11,7 +11,7 @@ import {
 import type { Clock } from '../kernel/clock.ts'
 import type { Key } from '../kernel/keys.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
-import { storeAnswer } from './threads.ts'
+import { storeAnswer } from './thread-answer.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 /** The unit of work over the chats, as the composition hands it on. */

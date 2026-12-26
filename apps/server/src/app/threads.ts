@@ -24,7 +24,6 @@ import type { WorkStore } from '../domains/work/ports.ts'
 import { replay } from '../domains/work/machine.ts'
 import { laterPlansOf } from './plan-later.ts'
 import {
-  answerId,
   ASKED_KINDS,
   ENDED_BY_AGENT,
   ENDED_BY_HIM,
@@ -52,6 +51,7 @@ import {
   type MessageTravel,
   type ThreadEnding,
 } from '../domains/threads/thread.ts'
+import { storeAnswer } from './thread-answer.ts'
 import { finish, keptBy } from './thread-ending.ts'
 import { joinChats, passMessage, splitChat, undoJoin } from './thread-moves.ts'
 import {
@@ -62,7 +62,8 @@ import {
   titleRefusal,
   withHeadings,
 } from '../domains/threads/notes.ts'
-import { codeLines, END_IDS, type Lines } from '../domains/threads/ending.ts'
+import { codeLines, type Lines } from '../domains/threads/ending.ts'
+import { END_IDS } from '../kernel/end-ids.ts'
 import { PLAN_IDS, type PlanLook } from '../domains/threads/news.ts'
 import { everyWords, nextLook, RHYTHM_IDS, type RhythmInput, rhythmOf } from '../domains/threads/rhythm.ts'
 import type { Clock } from '../kernel/clock.ts'
@@ -253,25 +254,6 @@ async function rhythmRead(store: ThreadStore, thread: number, now: Date): Promis
       last: rhythm.lastAt,
     }
   )
-}
-
-/** Stores the agent's answer to a message and closes it. A message has one: false when it has one already. */
-export async function storeAnswer(
-  store: ThreadStore,
-  asked: Pick<ThreadMessage, 'n' | 'thread' | 'plan'>,
-  said: { text: string; at: Date; sourceSha?: string },
-): Promise<boolean> {
-  const added = await store.add({
-    ...said,
-    id: answerId(asked.n),
-    thread: asked.thread,
-    plan: asked.plan,
-    author: 'thread',
-    kind: 'answer',
-    to: asked.n,
-  })
-  if (added) await store.answered(asked.n, said.at)
-  return added !== null
 }
 
 /** The starts of the ids only the server makes. */

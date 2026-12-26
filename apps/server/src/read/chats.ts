@@ -12,7 +12,7 @@ import {
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { END_IDS } from '../domains/threads/ending.ts'
+import { END_IDS } from '../kernel/end-ids.ts'
 import type { Thread } from '../domains/threads/thread.ts'
 import { NOTHING_NEW } from '../kernel/nothing-new.ts'
 import { type HorizonOptions, readPlans, type SlateOf } from './horizon.ts'

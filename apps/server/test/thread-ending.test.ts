@@ -190,8 +190,7 @@ describe('a chat that ends by itself', () => {
     looks = [look('talk', { state: 'over', holds: false })]
     expect(await woken()).toEqual([thread]) // the news
     expect(await asks(thread)).toHaveLength(0)
-    const news = (await rows(thread)).at(-1)!
-    await answer(thread, news.n)
+    await answer(thread, (await rows(thread)).at(-1)?.n ?? 0)
     expect(await woken()).toEqual([thread])
     expect(await asks(thread)).toHaveLength(1)
   })

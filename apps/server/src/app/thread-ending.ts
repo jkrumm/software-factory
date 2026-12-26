@@ -12,8 +12,7 @@ import {
 } from '../domains/threads/ending.ts'
 import type { PlanLook } from '../domains/threads/news.ts'
 import { ENDED_QUIET, type ThreadStore } from '../domains/threads/thread.ts'
-import type { Key } from '../kernel/keys.ts'
-import { storeAnswer } from './threads.ts'
+import { storeAnswer } from './thread-answer.ts'
 
 /**
  * Closing a chat (`docs/architecture.md` "Chats"), on the caller's transaction and under the chat's lock: the three lines
@@ -26,7 +25,7 @@ export async function finish(
 ): Promise<string> {
   const text = linesText(input.lines)
   await store.add({
-    id: linesId(thread, input.at) as Key,
+    id: linesId(thread, input.at),
     thread,
     plan: null,
     author: input.author,
@@ -58,7 +57,7 @@ export async function endingStep(
   const asked = ask && ask.storedAt >= facts.since ? ask : null
   if (!asked) {
     const added = await store.add({
-      id: askId(thread, facts.since) as Key,
+      id: askId(thread, facts.since),
       thread,
       plan: null,
       author: 'factory',

@@ -11,7 +11,6 @@ import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.
 const T0 = new Date('2026-12-25T10:00:00Z')
 const PRODUCTS = { products: [{ name: 'Argo', repos: ['argo'] }] }
 const MIN = 60_000
-const DAY = 24 * 60 * MIN
 
 let db: TestCluster
 let now = T0

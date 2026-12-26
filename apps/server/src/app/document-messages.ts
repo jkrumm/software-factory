@@ -2,7 +2,7 @@ import { THREAD_TEXT_MAX } from '@software-factory/contract'
 import type { CommentState } from '@software-factory/contract'
 import type { ArtifactId } from '../domains/checkpoints/artifact.ts'
 import type { ThreadMessage, ThreadStore } from '../domains/threads/thread.ts'
-import { storeAnswer } from './threads.ts'
+import { storeAnswer } from './thread-answer.ts'
 
 /**
  * A comment of his on a document as a message to the agent of a chat (`threads().documents` picks the chat): what it says,

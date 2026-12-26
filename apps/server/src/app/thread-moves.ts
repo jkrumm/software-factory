@@ -33,7 +33,8 @@ export async function passMessage(
   const { message, to } = found.value
   if (to) {
     const copy = await store.byId(passId(message.n))
-    return to.thread === input.into && copy ? ok({ thread: to.thread, n: copy.n }) : refuse(moveRefusal(message, true)!)
+    if (to.thread === input.into && copy) return ok({ thread: to.thread, n: copy.n })
+    return refuse(moveRefusal(message, true) ?? `message ${message.n} went on to another chat already`)
   }
   const why = moveRefusal(message, false) ?? (unanswered(message) ? null : `message ${message.n} has an answer`)
   if (why !== null) return refuse(why)

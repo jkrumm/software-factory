@@ -1,3 +1,4 @@
+import { END_IDS } from '../../kernel/end-ids.ts'
 import type { PlanLook } from './news.ts'
 
 /**
@@ -6,15 +7,13 @@ import type { PlanLook } from './news.ts'
  */
 
 /** A chat with no plan ends after this many quiet days. */
-export const QUIET_DAYS = 2
+const QUIET_DAYS = 2
 /** How long the agent has to answer the ask before code writes the three lines. */
 export const ANSWER_MS = 60 * 60_000
 /** A plan the roadmap does not carry holds its chat this long: its sync or first read may only be late. */
 const UNKNOWN_PLAN_MS = 24 * 60 * 60_000
 const DAY_MS = 86_400_000
 
-/** The start of the ids of an ending's messages: the server's own. */
-export const END_IDS = 'end:'
 export const askId = (thread: number, since: Date): string => `${END_IDS}${thread}:${since.toISOString()}`
 export const linesId = (thread: number, at: Date): string => `${END_IDS}${thread}:lines:${at.toISOString()}`
 export const ASK_TEXT = [

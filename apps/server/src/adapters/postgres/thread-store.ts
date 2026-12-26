@@ -11,7 +11,7 @@ import type {
   StoredRhythm,
   ThreadStore,
 } from '../../domains/threads/thread.ts'
-import { END_IDS } from '../../domains/threads/ending.ts'
+import { END_IDS } from '../../kernel/end-ids.ts'
 import { ENDED_BY_AGENT, FILING_ACTS } from '../../domains/threads/thread.ts'
 import { RHYTHM_FRESH_MIN } from '../../domains/threads/rhythm.ts'
 import { issuePlanRows } from './issue-plan.ts'
@@ -372,7 +372,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     },
 
     async movePlans(from, into, at, only) {
-      if (only && only.length === 0) return []
+      if (only?.length === 0) return []
       const narrow = only ? tx`AND project || '/' || plan IN ${tx([...only])}` : tx``
       const rows: unknown[] = await tx`
         UPDATE factory.thread_plans SET until = ${at}
