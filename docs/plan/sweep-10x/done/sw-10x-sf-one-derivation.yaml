@@ -2,6 +2,8 @@ title: "An idle planning pass derives the plan rows once, not four times"
 kind: chore
 prio: 10
 seat: { tier: opus, effort: medium, why: "Seat: opus because it is a performance change in the pass that files every row" }
+issue: 11404
+outcome: done
 after:
   - sw-sf-sync-errors
   - sw-sf-phone-answer

@@ -116,9 +116,8 @@ function world(input: {
           capacity: { queueStates: async () => ({ projects: new Map() }) } as never,
           work: {} as never,
           reads: {
-            statesOf: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'closed'])),
+            planIssues: async () => new Map(),
             issueStatesOf: async () => new Map(),
-            outcomesOf: async () => new Map(),
             filedTextsOf: async () => new Map(),
           } as never,
         }),

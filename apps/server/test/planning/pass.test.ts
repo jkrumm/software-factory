@@ -1188,6 +1188,150 @@ describe('filing at merge', () => {
   })
 })
 
+describe('one derivation for the whole pass', () => {
+  /** The world's deps with each derivation (`planIssues`) and each history read counted; the hooks run before the call goes on. */
+  const watched = (
+    hooks: { onDerive?: (n: number) => Promise<void>; onLock?: (derived: number) => Promise<void> } = {},
+  ) => {
+    const count = { derived: 0, histories: 0 }
+    const uow: typeof world.deps.uow = {
+      ...world.deps.uow,
+      run: (work) =>
+        world.deps.uow.run((stores) =>
+          work({
+            ...stores,
+            work: {
+              ...stores.work,
+              history: (id) => {
+                count.histories++
+                return stores.work.history(id)
+              },
+            },
+            reads: {
+              ...stores.reads,
+              planIssues: async (adopted) => {
+                count.derived++
+                await hooks.onDerive?.(count.derived)
+                return stores.reads.planIssues(adopted)
+              },
+            },
+            capacity: {
+              ...stores.capacity,
+              lock: async () => {
+                await hooks.onLock?.(count.derived)
+                return stores.capacity.lock()
+              },
+            },
+          }),
+        ),
+    }
+    return { count, deps: { ...world.deps, uow } }
+  }
+  const notesOf = async (id: IssueId) => {
+    const found: { text: string }[] = await world.db.sql`
+      SELECT payload->>'text' AS text FROM factory.issue_events WHERE issue_id = ${id} AND kind = 'noted' ORDER BY version`
+    return found.map((e) => e.text)
+  }
+  const MERGE = PROJECT('app', '{"plan":{"filing":"merge"}}')
+  const WAITS = folder('c1', {
+    'docs/plan/build/plan.md': '---\nproduct: app\ntitle: build\n---\n',
+    'docs/plan/build/one.yaml': rowFile('One'),
+    'docs/plan/build/two.yaml': rowFile('Two'),
+    'docs/plan/build/pending.yaml': rowFile('Pending', 'after: [lib:later]'),
+  })
+  const later = (sha: string, extra: object) => plan(sha, [row('later', extra)])
+  const edgesOf = async (issue: IssueId) => {
+    const found: { after_issue: string }[] = await world.db
+      .sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${issue}`
+    return found.map((e) => e.after_issue)
+  }
+
+  test('a pass with nothing due, a live pending edge and three open filed rows derives once and reads no history', async () => {
+    world.source.add('app', { project: MERGE, folder: WAITS })
+    world.source.add('lib', { project: PROJECT('lib'), plan: later('l1', { not_before: '2027-01-01' }) })
+    expect(value(await planningPass(world.deps)).filed).toHaveLength(3)
+    const { count, deps } = watched()
+    expect(value(await planningPass(deps))).toMatchObject({ filed: [], errors: [] })
+    expect(count).toEqual({ derived: 1, histories: 0 })
+    const live = value(await world.deps.uow.run(async ({ planning }) => ok(await planning.pendingEdges())))
+    expect(live.map((e) => e.target)).toEqual(['lib:later'])
+  })
+
+  test('facts a sync changes while a due row waits for the lock are told as they are then, never the old ones', async () => {
+    const told = (sha: string, why: string, ...more: object[]) => plan(sha, [row('open', { facts: { why } }), ...more])
+    world.source.add('app', { project: PROJECT('app'), plan: told('p1', 'one') })
+    value(await planningPass(world.deps))
+    world.source.set('app', { plan: told('p2', 'two', row('due')) })
+    let synced = false
+    const { deps } = watched({
+      onLock: async (derived) => {
+        if (derived === 0 || synced) return
+        synced = true
+        world.source.set('app', { plan: told('p3', 'three', row('due')) })
+        value(await syncProjects(world.deps, { fetch: false }))
+      },
+    })
+    expect(value(await planningPass(deps))).toMatchObject({ filed: [{ row: 'due' }], errors: [] })
+    expect(synced).toBe(true)
+    expect(await notesOf(await filedIssue('app', 'open'))).toEqual([
+      'Plan row open.\nwhy: one',
+      'Plan row open changed.\nwhy: three',
+    ])
+  })
+
+  test('a second derivation that fails is an error; the steps that need no views still run', async () => {
+    const told = (sha: string, why: string, ...more: object[]) => plan(sha, [row('open', { facts: { why } }), ...more])
+    world.source.add('app', { project: PROJECT('app'), plan: told('p1', 'one') })
+    value(await planningPass(world.deps))
+    const blocker = await world.queued({ repo: 'app' })
+    const dependent = await world.queued({ repo: 'app' })
+    value(await addAfter(world.deps, { issue: dependent, after: [blocker], actor: 'owner' }))
+    await world.send(blocker, 'cancelled', 'cancelled', { reason: 'not needed' }, 'owner')
+    world.source.set('app', { plan: told('p2', 'two', row('due')) })
+    // 1: the due rows, 2: inside `fileRow`, 3: after the filing loop
+    const { deps } = watched({
+      onDerive: async (n) => {
+        if (n !== 3) return
+        await world.db.sql.begin(async (tx) => {
+          await tx`SET LOCAL statement_timeout = 1`
+          await tx`SELECT pg_sleep(1)`
+        })
+      },
+    })
+    const pass = value(await planningPass(deps))
+    expect(pass.errors).toEqual(['plan rows: the database did not answer in time'])
+    expect(pass).toMatchObject({ filed: [{ row: 'due' }], satisfied: 1 })
+    const open = await filedIssue('app', 'open')
+    expect(await notesOf(open)).toHaveLength(1)
+    value(await planningPass(world.deps))
+    expect(await notesOf(open)).toHaveLength(2)
+  })
+
+  test('a pending edge whose row names another Issue by the time of the lock stays pending for the next pass', async () => {
+    const one = await world.queued({ repo: 'lib' })
+    const two = await world.queued({ repo: 'lib' })
+    world.source.add('app', { project: MERGE, folder: WAITS })
+    world.source.add('lib', { project: PROJECT('lib'), plan: later('l1', { not_before: '2027-01-01' }) })
+    value(await planningPass(world.deps))
+    world.source.set('lib', { plan: later('l2', { issue: issueNumber(one) }) })
+    let synced = false
+    const { deps } = watched({
+      onLock: async (derived) => {
+        if (derived === 0 || synced) return
+        synced = true
+        world.source.set('lib', { plan: later('l3', { issue: issueNumber(two) }) })
+        value(await syncProjects(world.deps, { fetch: false }))
+      },
+    })
+    expect(value(await planningPass(deps)).errors).toEqual([])
+    expect(synced).toBe(true)
+    const pending = await filedIssue('app', 'pending')
+    expect(await edgesOf(pending)).toEqual([])
+    value(await planningPass(world.deps))
+    expect(await edgesOf(pending)).toEqual([two])
+  })
+})
+
 describe('a later plan', () => {
   const planMd = (...lines: string[]) => ['---', 'product: app', 'title: ui', ...lines, '---', ''].join('\n')
   const files = (commit: string, ...later: string[]) => ({
