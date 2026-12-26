@@ -528,14 +528,14 @@ function pickSnapshot(reg: Registry, now: number): { reg: Registry; cache: Cache
 }
 
 /** What a refused pick says: the order, what still runs and when it ends. */
-function heldLine(short: ShortState, purpose: Purpose, lane: string, picked: string): string {
+function heldLine(short: ShortState, purpose: Purpose, picked: string): string {
   const { order } = short.order
   const used = short.pool!.usedPercent
   const runs = order
     .filter((p) => shortHold(short, p) === null)
     .map((p) => `${p} to ${ceilingOfPurpose(short.order, p)} %`)
   const stops = order.map((p) => `${p} at ${ceilingOfPurpose(short.order, p)} %`).join(', then ')
-  const landing = lane === 'interactive' ? `; landing on ${picked} anyway (the interactive fallback)` : ''
+  const landing = picked !== SPILL ? `; landing on ${picked} anyway (the interactive fallback)` : ''
   return `claude-account: short week, ${purpose} is stopped: all accounts are at ${used} % and the order stops ${stops}; still runs: ${runs.join(', ') || 'nothing'}; it ends at the next reset, ${new Date(short.pool!.nextReset!).toISOString()}, or sooner if the forecast says the week is enough${landing}`
 }
 
@@ -1174,7 +1174,7 @@ export async function main(argv: string[]): Promise<number> {
       const { reg: applied, cache } = pickSnapshot(reg, now)
       // --dry stays deterministic (verify and previews)
       const p = pick(applied, cache, lane, now, dry ? undefined : Math.random, MEASURED, asked)
-      if (p.reason === 'short-order') console.error(heldLine(cache.short!, asked, lane, p.picked))
+      if (p.reason === 'short-order') console.error(heldLine(cache.short!, asked, p.picked))
       if (!dry) {
         try {
           mkdirSync(dirname(picksPath()), { recursive: true })
