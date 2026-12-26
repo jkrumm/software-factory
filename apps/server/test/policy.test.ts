@@ -503,6 +503,7 @@ describe('the Console listener caller', () => {
     'POST /v1/threads/:thread/pass',
     'POST /v1/threads/:thread/pin',
     'POST /v1/threads/:thread/read',
+    'POST /v1/threads/:thread/retry',
     'POST /v1/threads/:thread/split',
     'POST /v1/threads/:thread/undo',
     'POST /v1/threads/:thread/unpin',

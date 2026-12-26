@@ -238,6 +238,23 @@ export type ThreadRenewalView = z.infer<typeof ThreadRenewalView>
 export const ThreadRetryView = z.object({ thread: z.number().int() }).meta({ id: 'ThreadRetryView' })
 export type ThreadRetryView = z.infer<typeof ThreadRetryView>
 
+/** What the agent of a chat is at: `helpers` is a turn that is over with background work running. */
+export const THREAD_AGENT_STATES = ['starting', 'working', 'helpers', 'resting', 'error'] as const
+export type ThreadAgentState = (typeof THREAD_AGENT_STATES)[number]
+
+export const ThreadAgentView = z
+  .object({
+    /** the name its session goes by (`thread-<number>`), as its story is read */
+    session: z.string(),
+    state: z.enum(THREAD_AGENT_STATES),
+    /** since when the state stands */
+    since: Iso,
+    /** background work runs */
+    background: z.boolean(),
+  })
+  .meta({ id: 'ThreadAgentView' })
+export type ThreadAgentView = z.infer<typeof ThreadAgentView>
+
 /** A chat with a page of its messages, oldest first; `more` says older messages exist (`before` the first n). */
 export const ThreadView = z
   .object({
@@ -262,6 +279,8 @@ export const ThreadView = z
     renewals: z.array(ThreadRenewalView),
     /** the chat's clock; null: it has none */
     rhythm: ThreadRhythmShape.nullable(),
+    /** the chat's agent; null: it has none, also when three starts in a row came to nothing */
+    agent: ThreadAgentView.nullable(),
     more: z.boolean(),
   })
   .meta({ id: 'ThreadView' })

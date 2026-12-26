@@ -757,6 +757,118 @@ describe('the read of a chat', () => {
   })
 })
 
+describe('what the agent of a chat is at', () => {
+  const agent = async (thread: number) => value(await chats().read(thread, {})).agent
+  const changes = async () =>
+    Number((await db.sql`SELECT count(*) AS n FROM factory.changes WHERE kind = 'thread' AND subject = 'agent'`)[0].n)
+
+  test('each state comes from its hooks, since it began', async () => {
+    const { thread } = await begun()
+    expect(await agent(thread)).toBeNull()
+    await beat()
+    expect(await agent(thread)).toEqual({
+      session: `thread-${thread}`,
+      state: 'starting',
+      since: T0,
+      background: false,
+    })
+    await hook(thread, 'session_started')
+    expect((await agent(thread))?.state).toBe('starting')
+    await turnStarts(thread)
+    const began = now
+    expect(await agent(thread)).toMatchObject({ state: 'working', since: began })
+    pass(1_000)
+    await hook(thread, 'session_started')
+    expect(await agent(thread)).toMatchObject({ state: 'working', since: began })
+    await turnEnds(thread, 'on it', true)
+    expect(await agent(thread)).toMatchObject({ state: 'helpers', background: true })
+    pass(1_000)
+    await hook(thread, 'turn_ended', { backgroundTasks: false })
+    expect(await agent(thread)).toMatchObject({ state: 'resting', since: now, background: false })
+    pass(1_000)
+    await hook(thread, 'api_error', { error: 'overloaded' })
+    expect(await agent(thread)).toMatchObject({ state: 'error', since: now })
+    pass(1_000)
+    await hook(thread, 'session_ended')
+    expect(await agent(thread)).toBeNull()
+  })
+
+  test('a start that fails says so from the first time on, and three leave no agent', async () => {
+    const { thread, n } = await begun()
+    core.startError = portError('gone', 'ended before the agent reported')
+    for (let tries = 1; tries <= 3; tries++) {
+      expect(await beat()).toMatchObject([{ did: 'failed' }])
+      expect(await heldWhy(n)).toBe('its agent did not start, tried again')
+      expect((await agent(thread))?.state).toBe('starting')
+      core.terminals.clear()
+      pass(31_000)
+    }
+    expect(await beat()).toMatchObject([{ did: 'held' }])
+    expect(await heldWhy(n)).toBe('stuck: 3 agents in a row did not start')
+    expect(await agent(thread)).toBeNull()
+    core.startError = null
+    value(await chats().retry(thread))
+    await beat()
+    expect(await heldWhy(n)).toBeNull()
+  })
+
+  test('a hook makes one change, a new picture of the screen none', async () => {
+    const { thread } = await begun()
+    await beat()
+    await turnStarts(thread)
+    let before = await changes()
+    pass(1_000)
+    await hook(thread, 'api_error', { error: 'overloaded' })
+    expect(await changes()).toBe(before + 1)
+    await hook(thread, 'turn_started')
+    pass(1_000)
+    await turnStarts(thread)
+    await beat()
+    before = await changes()
+    for (let i = 0; i < 10; i++) {
+      core.screens.set(core.terminals.get(`thread-${thread}`)?.address ?? '', `picture ${i}`)
+      pass(1_000)
+      await beat()
+    }
+    expect(await changes()).toBe(before)
+  })
+
+  test('a turn that starts by itself takes the model error back', async () => {
+    const { thread, n } = await begun()
+    await beat()
+    await take(thread)
+    await turnStarts(thread)
+    pass(1_000)
+    await hook(thread, 'api_error', { error: 'overloaded' })
+    status(thread, 'blocked')
+    await beat()
+    await turnStarts(thread)
+    expect(await heldWhy(n)).toBeNull()
+  })
+
+  test('a model error and a terminal that takes nothing are said', async () => {
+    const { thread, n } = await begun()
+    await beat()
+    await take(thread)
+    await turnStarts(thread)
+    pass(1_000)
+    await hook(thread, 'api_error', { error: 'overloaded' })
+    status(thread, 'blocked')
+    await beat()
+    expect(await heldWhy(n)).toBe('its model gave an error, tried again')
+    pass(60_000)
+    expect(await beat()).toEqual([{ thread, did: 'resumed' }])
+    expect(await heldWhy(n)).toBeNull()
+    await answers(thread)
+    const more = await send(thread)
+    core.answers.push(ok('busy'))
+    await beat()
+    expect(await heldWhy(more)).toBe('its terminal waits for something')
+    await beat()
+    expect(await heldWhy(more)).toBeNull()
+  })
+})
+
 describe('the line', () => {
   test('three messages during a turn wait in it, and each gets its answer in order', async () => {
     const { thread, n } = await begun()

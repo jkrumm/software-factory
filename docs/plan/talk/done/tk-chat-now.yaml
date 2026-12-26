@@ -2,6 +2,8 @@ title: "The record says what the agent of a chat is at, also when it cannot star
 kind: feature
 prio: 64
 seat: { role: lead, moveUp: true }
+issue: 11858
+outcome: done
 facts:
   why: |-
     The page has to say "Starting an agent", "Working for 40 s" or "waits for its helpers". The read of one chat has none of it, and an agent that fails to start is a line in the server's log only: he sees "received" and nothing else.

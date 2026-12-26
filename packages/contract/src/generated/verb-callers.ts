@@ -211,7 +211,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'thread pass': ['owner', 'orchestrator', 'thread', 'console'],
   'thread pin': ['owner', 'console'],
   'thread read': ['owner', 'console'],
-  'thread retry': ['owner', 'orchestrator'],
+  'thread retry': ['owner', 'orchestrator', 'console'],
   'thread rhythm': ['owner', 'orchestrator', 'thread'],
   'thread say': ['owner', 'orchestrator', 'thread'],
   'thread split': ['owner', 'orchestrator', 'thread', 'console'],
