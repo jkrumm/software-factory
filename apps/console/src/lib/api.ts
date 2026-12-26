@@ -344,7 +344,7 @@ export const fetchThreadPage = (thread: number, before?: number, signal?: AbortS
   getJson(`/v1/threads/${thread}${before === undefined ? '' : `?before=${before}`}`, ThreadView, signal)
 /** A send that hangs is given up and tried again under the same id. */
 const SEND_MS = 15_000
-export const sendThreadMessage = (thread: number, body: { id: string; text: string }) =>
+export const sendThreadMessage = (thread: number, body: { id: string; text: string; answers?: number }) =>
   sendJson('POST', `/v1/threads/${thread}/messages`, body, ThreadMessageView, AbortSignal.timeout(SEND_MS))
 export const startThread = (body: { id: string; text: string; product: string | null; products: string[] }) =>
   sendJson('POST', '/v1/threads', body, ThreadView, AbortSignal.timeout(SEND_MS))

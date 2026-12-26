@@ -5,6 +5,7 @@ import {
   THREAD_TITLE_CUT,
   type ThreadAuthor,
   type ThreadLandedBody,
+  type ThreadOption,
   THREAD_NOTE_AUTHORS,
   type ThreadNoteAuthor,
 } from '@software-factory/contract'
@@ -41,6 +42,7 @@ import {
   sayId,
   takeCount,
   textRefusal,
+  optionsRefusal,
   type DueThread,
   type Thread,
   type ThreadMarks,
@@ -378,6 +380,22 @@ async function pageOf(
     more,
     rhythm: await rhythmRead(store, thread.thread, now),
   }
+}
+
+/** Why a tapped answer is not stored; null when it is. A question is answered once, with words it gave, by him. */
+async function answersRefusal(
+  store: ThreadStore,
+  thread: number,
+  { answers, text, author }: { answers: number; text: string; author: ThreadAuthor },
+): Promise<ThreadError | null> {
+  if (author !== 'owner' && author !== 'probe') return { kind: 'text', detail: 'only the owner answers a question' }
+  const question = await store.get(answers)
+  if (question?.thread !== thread) return { kind: 'unknown_message', n: answers }
+  if (!question.options?.some((option) => option.answer === text))
+    return { kind: 'text', detail: `message ${answers} gives no such answer` }
+  return (await store.openQuestion(thread, answers))
+    ? null
+    : { kind: 'move', detail: `question ${answers} is closed already` }
 }
 
 const DAY_MS = 86_400_000
@@ -1116,13 +1134,21 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
       ),
 
     /** stores a message; the same id again answers the stored one */
-    send: async (number: number, input: { id: string; text: string; plan?: string; author: ThreadAuthor }) => {
+    send: async (
+      number: number,
+      input: { id: string; text: string; plan?: string; answers?: number; author: ThreadAuthor },
+    ) => {
       const sent = await inThread<ThreadMessage>(number, async (store) => {
         const probe = input.author === 'probe'
         if (probe && !(await isProbe(store, number))) return err({ kind: 'no_thread', thread: number })
         const refusal = (probe ? null : idRefusal(input.id)) ?? textRefusal(input.text)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         await store.lock(number)
+        // the same id again is the stored message, also once its question has closed
+        if (input.answers !== undefined && (await store.byId(input.id)) === null) {
+          const refused = await answersRefusal(store, number, { ...input, answers: input.answers })
+          if (refused !== null) return err(refused)
+        }
         const added = await store.add({
           id: input.id,
           thread: number,
@@ -1131,6 +1157,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
           kind: 'message',
           to: null,
           text: input.text,
+          ...(input.answers === undefined ? {} : { answers: input.answers }),
           at: clock.now(),
         })
         // a message opens an ended chat again; the same one sent again opens nothing
@@ -1259,9 +1286,9 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
      * What the agent says on its own. A question about a message closes it; news does not. The same say again answers
      * the stored one (`stored` false).
      */
-    say: (number: number, input: { kind: 'question' | 'news'; text: string; to?: number }) =>
+    say: (number: number, input: { kind: 'question' | 'news'; text: string; to?: number; options?: ThreadOption[] }) =>
       inOpenThread<{ message: ThreadMessage; stored: boolean }>(number, async (store) => {
-        const refusal = textRefusal(input.text)
+        const refusal = textRefusal(input.text) ?? (input.options ? optionsRefusal(input.kind, input.options) : null)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         await store.lock(number)
         const to = input.to ?? null
@@ -1272,7 +1299,8 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
             kind: 'text',
             detail: `message ${asked.n} is not one to you: a question closes a message to you`,
           })
-        const id = sayId({ thread: number, kind: input.kind, to, text: input.text })
+        const options = input.options ? { options: input.options } : {}
+        const id = sayId({ thread: number, kind: input.kind, to, text: input.text, ...options })
         const at = clock.now()
         const added = await store.add({
           id,
@@ -1282,6 +1310,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
           kind: input.kind,
           to,
           text: input.text,
+          ...options,
           at,
         })
         if (added && input.kind === 'question' && to !== null) await store.answered(to, at)

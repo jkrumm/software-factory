@@ -83,6 +83,137 @@ test('a new chat is received, read and answered under the message', async ({ pag
   await expect(page.getByTestId('talk-line')).not.toContainText('Working for')
 })
 
+const ANSWERS = [
+  { answer: 'Sunday', means: 'Few people play then. The way back takes two minutes' },
+  { answer: 'Next week', means: 'Still quiet, and you had a look before' },
+  { answer: 'Not now', means: 'I do not bring it up again' },
+]
+
+/** A chat whose agent asks a question with three answers. */
+async function asking(title: string): Promise<{ thread: number; question: number }> {
+  return await withSql(async (sql) => {
+    const thread = await makeChat(sql, title, new Date())
+    const question = await addMessage(sql, thread, {
+      id: `thread:say:${title}`,
+      kind: 'question',
+      author: 'thread',
+      text: 'Shall I switch?',
+      at: new Date(),
+      options: ANSWERS,
+    })
+    return { thread, question }
+  })
+}
+
+const card = (page: Page) => page.getByTestId('talk-ask')
+const choice = (page: Page, name: string) => card(page).getByRole('button', { name })
+/** What he said in the chat, with the question each answers. */
+const his = (thread: number) =>
+  withSql(async (sql) => {
+    const rows = await sql`
+      SELECT text, answers_n::int AS answers FROM factory.thread_messages WHERE thread = ${thread} AND author = 'owner'
+      ORDER BY n`
+    return [...rows] as { text: string; answers: number | null }[]
+  })
+
+test('a tap answers the question once, and two taps are one message', async ({ page }) => {
+  const { thread, question } = await asking('Tap')
+  await page.goto(`/chats/${thread}`)
+  await choice(page, 'Next week').dblclick()
+  await expect(card(page)).toHaveAttribute('data-open', 'false')
+  await expect(choice(page, 'Next week')).toHaveAttribute('aria-pressed', 'true')
+  await expect(choice(page, 'Sunday')).toBeDisabled()
+  await expect(said(page, 'Next week')).toContainText('Received')
+  expect(await his(thread)).toEqual([{ text: 'Next week', answers: question }])
+})
+
+test('the number key answers the question when no field is focused', async ({ page }) => {
+  const { thread, question } = await asking('Key')
+  await page.goto(`/chats/${thread}`)
+  await box(page).fill('')
+  await box(page).press('3')
+  await expect(card(page)).toHaveAttribute('data-open', 'true')
+  await box(page).fill('')
+  await box(page).blur()
+  await page.keyboard.press('3')
+  await expect(choice(page, 'Not now')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => his(thread)).toEqual([{ text: 'Not now', answers: question }])
+})
+
+test('under the Yours drawer the number keys answer nothing in the chat', async ({ page }) => {
+  const { thread } = await asking('Drawer')
+  await page.goto(`/chats/${thread}?yours=all`)
+  await expect(page.locator('[data-yours-drawer]')).toBeVisible()
+  await expect(card(page)).toBeVisible()
+  await page.locator('body').press('1')
+  await page.keyboard.press('Escape')
+  await expect(page).not.toHaveURL(/yours=/)
+  await expect(card(page)).toHaveAttribute('data-open', 'true')
+  expect(await his(thread)).toEqual([])
+})
+
+test('a second press of a number answers no older question, and the question is Markdown', async ({ page }) => {
+  const { thread } = await asking('Twice')
+  const newer = await withSql((sql) =>
+    addMessage(sql, thread, {
+      id: 'twice-newer',
+      kind: 'question',
+      author: 'thread',
+      text: 'Also **this** one?',
+      at: new Date(),
+      options: ANSWERS,
+    }),
+  )
+  await page.goto(`/chats/${thread}`)
+  await expect(card(page).last().locator('strong')).toHaveText('this')
+  await box(page).blur()
+  await page.keyboard.press('1')
+  await expect(card(page).last()).toHaveAttribute('data-open', 'false')
+  await page.keyboard.press('1')
+  await expect(card(page).first()).toHaveAttribute('data-open', 'true')
+  await expect.poll(() => his(thread)).toEqual([{ text: 'Sunday', answers: newer }])
+})
+
+test('a written answer closes the question', async ({ page }) => {
+  const { thread } = await asking('Written')
+  await page.goto(`/chats/${thread}`)
+  await write(page, 'Wait until the tour is over.')
+  await expect(card(page)).toHaveAttribute('data-open', 'false')
+  await expect(choice(page, 'Sunday')).toBeDisabled()
+  await expect(said(page, 'Wait until the tour is over.')).toContainText('Received')
+  expect(await his(thread)).toEqual([{ text: 'Wait until the tour is over.', answers: null }])
+})
+
+test('an open question scrolled away stands over the box, and a tap goes to it', async ({ page }) => {
+  const { thread } = await asking('Away')
+  await withSql(
+    async (sql) => sql`
+      INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+      SELECT 'away-' || i, ${thread}, 'thread', 'news', 'Line number ' || i, now() + i * interval '1 second'
+      FROM generate_series(1, 40) AS i`,
+  )
+  await page.goto(`/chats/${thread}`)
+  await expect(page.getByText('Line number 40', { exact: true })).toBeInViewport()
+  await page.getByTestId('talk-asked').click()
+  await expect(card(page)).toBeInViewport()
+  await expect(page.getByTestId('talk-asked')).toHaveCount(0)
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test('each answer is at least 44 px high', async ({ page }) => {
+    const { thread } = await asking('Phone')
+    await page.goto(`/chats/${thread}`)
+    for (const { answer } of ANSWERS) {
+      await expect(choice(page, answer)).toBeVisible()
+      expect((await choice(page, answer).boundingBox())?.height).toBeGreaterThanOrEqual(44)
+    }
+    await choice(page, 'Sunday').tap()
+    await expect(card(page)).toHaveAttribute('data-open', 'false')
+  })
+})
+
 test('a send whose answer is lost and a server gone for 10 seconds store one message', async ({ page }) => {
   const thread = await chatOf('Outage')
   let gone: number | undefined

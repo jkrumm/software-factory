@@ -37,6 +37,19 @@ export type ThreadNoteAuthor = (typeof THREAD_NOTE_AUTHORS)[number]
 /** How much of a chat's first message stands for its title until it has one, and the most a given title holds. */
 export const THREAD_TITLE_CUT = 60
 
+/** How many answers a question may give to tap. */
+export const THREAD_OPTIONS_MIN = 2
+export const THREAD_OPTIONS_MAX = 4
+
+/** One answer of a question: the words a tap sends, and what they mean. */
+export const ThreadOption = z
+  .strictObject({
+    answer: z.string().trim().min(1).max(200).refine(isStorable, 'holds a NUL or a lone surrogate'),
+    means: z.string().trim().min(1).max(300).refine(isStorable, 'holds a NUL or a lone surrogate'),
+  })
+  .meta({ id: 'ThreadOption' })
+export type ThreadOption = z.infer<typeof ThreadOption>
+
 /** A message to store. Strict: the author is the server's to say, and a body that names one is refused. */
 export const ThreadSendBody = z
   .strictObject({
@@ -46,6 +59,8 @@ export const ThreadSendBody = z
     text: z.string().min(1),
     /** the plan the message is about */
     plan: Name.optional(),
+    /** the number of the question this answers: the text is then the words of one of its answers */
+    answers: z.number().int().min(1).optional(),
   })
   .meta({ id: 'ThreadSendBody' })
 
@@ -150,6 +165,10 @@ export const ThreadMessageView = z
     /** the message this one answers or is about */
     to: z.number().int().nullable(),
     text: z.string(),
+    /** of a question: the answers it gives to tap */
+    options: z.array(ThreadOption).nullable(),
+    /** of a tapped answer: the number of the question */
+    answers: z.number().int().nullable(),
     sourceSha: z.string().nullable(),
     heldWhy: z.string().nullable(),
     /** null for what the agent or the factory said */
@@ -341,6 +360,8 @@ export const ThreadSayBody = z
     text: z.string().min(1),
     /** the message it is about; a question closes it */
     to: z.number().int().min(1).optional(),
+    /** of a question alone: two to four answers to tap, the one the agent would take first */
+    options: z.array(ThreadOption).max(50).optional(),
   })
   .meta({ id: 'ThreadSayBody' })
 
@@ -456,6 +477,7 @@ export function threadTakeText(take: ThreadTakeView, tag: string): string {
       `message ${m.n}`,
       `${m.storedAt.slice(0, 16).replace('T', ' ')} UTC`,
       AUTHOR_WORDS[m.author],
+      ...(m.answers === null ? [] : [`answers question ${m.answers}`]),
       ...(m.again ? ['handed out before'] : []),
     ].join(' · ')
     return `--- [${tag}] ${head} ---\n${m.text}\n--- [${tag}] end of message ${m.n} ---`

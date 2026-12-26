@@ -37,7 +37,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'thread say': {
     task: 'steer',
-    line: 'ask or tell him on your own; the text on stdin',
+    line: 'ask or tell him; text on stdin, --option per answer',
     example: 'factory thread say --kind question --to 7',
     index: ['thread'],
   },

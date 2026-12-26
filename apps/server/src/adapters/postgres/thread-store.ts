@@ -1,4 +1,10 @@
-import { THREAD_AUTHORS, THREAD_KINDS, THREAD_NOTE_AUTHORS, THREAD_TITLE_CUT } from '@software-factory/contract'
+import {
+  THREAD_AUTHORS,
+  THREAD_KINDS,
+  THREAD_NOTE_AUTHORS,
+  THREAD_TITLE_CUT,
+  ThreadOption,
+} from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type {
@@ -49,6 +55,8 @@ const Row = z.object({
   kind: z.enum(THREAD_KINDS),
   to_n: z.coerce.number().int().nullable(),
   text: z.string(),
+  options: z.array(ThreadOption).nullable(),
+  answers_n: z.coerce.number().int().nullable(),
   source_sha: z.string().nullable(),
   held_why: z.string().nullable(),
   stored_at: z.date(),
@@ -68,6 +76,8 @@ function messageOf(raw: unknown): ThreadMessage {
     kind: row.kind,
     to: row.to_n,
     text: row.text,
+    options: row.options,
+    answers: row.answers_n,
     sourceSha: row.source_sha,
     heldWhy: row.held_why,
     storedAt: row.stored_at,
@@ -330,7 +340,8 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           (SELECT m.text FROM factory.thread_messages m
             WHERE m.thread = t.thread AND m.kind = 'question' AND NOT EXISTS (
               SELECT 1 FROM factory.thread_messages r WHERE r.thread = t.thread AND r.n > m.n
-                AND r.author = 'owner' AND r.kind IN ('message', 'marks', 'comment'))
+                AND r.author = 'owner' AND r.kind IN ('message', 'marks', 'comment')
+                AND (r.answers_n IS NULL OR r.answers_n = m.n))
             ORDER BY m.n DESC LIMIT 1) AS question,
           COALESCE((SELECT s.background FROM factory.thread_sessions s
             WHERE s.thread = t.thread AND s.ended_at IS NULL), false) AS background,
@@ -437,9 +448,9 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const made = first(
         await tx`
           INSERT INTO factory.thread_messages
-            (id, thread, plan, author, kind, to_n, text, stored_at, answered_at, from_thread, from_n)
-          VALUES (${id}, ${into}, ${of.plan}, ${of.author}, ${of.kind}, NULL, ${of.text}, ${at}, ${answeredAt},
-            ${of.thread}, ${of.n})
+            (id, thread, plan, author, kind, to_n, text, options, stored_at, answered_at, from_thread, from_n)
+          VALUES (${id}, ${into}, ${of.plan}, ${of.author}, ${of.kind}, NULL, ${of.text}, ${of.options}::jsonb, ${at},
+            ${answeredAt}, ${of.thread}, ${of.n})
           ON CONFLICT DO NOTHING
           RETURNING *`,
       )
@@ -676,8 +687,10 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async add(m) {
       return first(
         await tx`
-          INSERT INTO factory.thread_messages (id, thread, plan, author, kind, to_n, text, source_sha, stored_at)
-          VALUES (${m.id}, ${m.thread}, ${m.plan}, ${m.author}, ${m.kind}, ${m.to}, ${m.text}, ${m.sourceSha ?? null}, ${m.at})
+          INSERT INTO factory.thread_messages
+            (id, thread, plan, author, kind, to_n, text, options, answers_n, source_sha, stored_at)
+          VALUES (${m.id}, ${m.thread}, ${m.plan}, ${m.author}, ${m.kind}, ${m.to}, ${m.text}, ${m.options ?? null}::jsonb,
+            ${m.answers ?? null}, ${m.sourceSha ?? null}, ${m.at})
           ON CONFLICT DO NOTHING
           RETURNING *`,
       )
@@ -690,6 +703,15 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       await tx`
         UPDATE factory.thread_sessions SET typings = 0, resumes = 0
         WHERE ended_at IS NULL AND thread = (SELECT m.thread FROM factory.thread_messages m WHERE m.n = ${n})`
+    },
+
+    async openQuestion(thread, n) {
+      const rows: unknown[] = await tx`
+        SELECT 1 FROM factory.thread_messages q
+        WHERE q.n = ${n} AND q.thread = ${thread} AND q.kind = 'question' AND NOT EXISTS (
+          SELECT 1 FROM factory.thread_messages r WHERE r.thread = q.thread AND (r.answers_n = q.n OR
+            (r.n > q.n AND r.answers_n IS NULL AND r.author = 'owner' AND r.kind IN ('message', 'marks', 'comment'))))`
+      return rows.length > 0
     },
 
     async read(thread, n) {

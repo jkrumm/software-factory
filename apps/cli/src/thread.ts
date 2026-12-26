@@ -12,7 +12,7 @@ import type { Format } from './output.ts'
 
 const USAGE = {
   take: 'factory thread take [<thread>] [--format json|plain]',
-  say: 'factory thread say [<thread>] --kind question|news [--to <n>] [--format json|plain], the text on stdin',
+  say: 'factory thread say [<thread>] --kind question|news [--to <n>] [--option "<answer> | <what it means>"]... [--format json|plain], the text on stdin',
   notes: 'factory thread notes [<thread>] [--write] [--format json|plain], with --write the whole page on stdin',
   name: 'factory thread name [<thread>] "<title>" [--format json|plain]',
   end: 'factory thread end [<thread>] --out "<what came out>" --waits "<what waits>" --yours "<what is his>"',
@@ -32,7 +32,9 @@ function parseThreadVerb(verb: ThreadVerb, argv: readonly string[]) {
     options: {
       format: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
-      ...(verb === 'say' ? { kind: { type: 'string' }, to: { type: 'string' } } : {}),
+      ...(verb === 'say'
+        ? { kind: { type: 'string' }, to: { type: 'string' }, option: { type: 'string', multiple: true } }
+        : {}),
       ...(verb === 'notes' ? { write: { type: 'boolean' } } : {}),
       ...(verb === 'end' ? { out: { type: 'string' }, waits: { type: 'string' }, yours: { type: 'string' } } : {}),
       ...(verb === 'pass' ? { n: { type: 'string' }, to: { type: 'string' }, new: { type: 'boolean' } } : {}),
@@ -52,7 +54,7 @@ function parseThreadVerb(verb: ThreadVerb, argv: readonly string[]) {
   })
 }
 
-const rhythmFlags = (values: Record<string, string | boolean | undefined>) =>
+const rhythmFlags = (values: Record<string, string | boolean | string[] | undefined>) =>
   Object.fromEntries(
     ['every', 'until', 'from', 'to', 'do', 'off'].flatMap((name) =>
       values[name] === undefined ? [] : [[name, values[name]]],
@@ -78,6 +80,7 @@ export async function threadVerb(
     help?: boolean
     kind?: string
     to?: string
+    option?: string[]
     write?: boolean
     every?: string
     until?: string
@@ -116,6 +119,14 @@ export async function threadVerb(
       throw usage(`thread say: --kind is ${THREAD_SAY_KINDS.join(' or ')}`, shape)
     }
   }
+  const options = (values.option ?? []).map((given) => {
+    const bar = given.indexOf('|')
+    const answer = given.slice(0, bar).trim()
+    const means = given.slice(bar + 1).trim()
+    if (bar < 0 || answer === '' || means === '')
+      throw usage(`thread say: --option is "<answer> | <what it means>", got: ${given}`, shape)
+    return { answer, means }
+  })
   const id = verb === 'notes' && values.write ? 'thread.write-notes' : `thread.${verb}`
   const operation = operations.find((op) => op.operationId === id)
   if (!operation) throw usage(`thread ${verb}: not in this CLI`)
@@ -125,7 +136,14 @@ export async function threadVerb(
       args: [thread],
       flags: {
         all: true,
-        ...(verb === 'say' ? { kind: values.kind, text: '-', ...(values.to ? { to: values.to } : {}) } : {}),
+        ...(verb === 'say'
+          ? {
+              kind: values.kind,
+              text: '-',
+              ...(values.to ? { to: values.to } : {}),
+              ...(options.length > 0 ? { options: JSON.stringify(options) } : {}),
+            }
+          : {}),
         ...(id === 'thread.write-notes' ? { text: '-' } : {}),
         ...(title === undefined ? {} : { title }),
         ...(verb === 'end' ? { out: values.out, waits: values.waits, yours: values.yours } : {}),
