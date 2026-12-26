@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { replayErrands, type ReplayRow, summarize, wronglyRun } from '../../src/domains/errands/triage-replay.ts'
 import {
   DECLINE_HOLD_MS,
   refuseBotCheck,
@@ -10,14 +9,14 @@ import {
   refuseOffMacbook,
   refuseSplitLine,
   refuseUnroutable,
-  triage,
   type StatedNeed,
   type TriageInput,
   verbFor,
   verbRoute,
 } from '../../src/domains/errands/triage.ts'
-import { raiseRefusal } from '../../src/domains/errands/errand.ts'
+import { type ErrandRaised, raiseRefusal } from '../../src/domains/errands/errand.ts'
 import { macbookVerbOf, MACBOOK_REPORTS, needOf, verbWords } from '../../src/domains/errands/need.ts'
+import { requestRefusal } from '../../src/domains/errands/request-refusal.ts'
 
 const NOW = new Date('2026-11-16T12:00:00Z')
 
@@ -28,18 +27,23 @@ const input = (over: Partial<TriageInput> & { summary: string }): TriageInput =>
   ...over,
 })
 
-const decide = (
-  over: Partial<TriageInput> & { summary: string },
-  context: Partial<Parameters<typeof triage>[1]> = {},
-) =>
-  triage(input(over), {
-    standalone: false,
-    stated: 'hands',
-    declined: null,
-    now: NOW,
-    macbook: 'laptop',
-    ...context,
-  })
+/** An Issue's Errand as the raise reads it, and a request as `factory errand request` reads it. */
+const raised = (over: TriageInput, stated: StatedNeed | null = 'hands'): ErrandRaised => ({
+  ...over,
+  tried: 'looked',
+  check: null,
+  doneWhen: null,
+  needKey: null,
+  about: null,
+  thing: null,
+  join: null,
+  under: null,
+  card: null,
+  need: stated ?? 'hands',
+})
+
+const requested = (over: TriageInput, stated: StatedNeed | null = 'hands') =>
+  requestRefusal({ ...over, host: over.host ?? 'any', tried: 'looked', need: stated }, 'laptop')
 
 describe('a line for the mini with an unquoted operator', () => {
   test.each([
@@ -52,29 +56,13 @@ describe('a line for the mini with an unquoted operator', () => {
     const refusal = refuseSplitLine(input(asked))
     expect(refusal).toContain('Quote the whole remote part')
     expect(refusal).toContain('Nothing was raised')
-    expect(decide(asked)).toMatchObject({ action: 'refuse', rule: 'split_line' })
-    expect(decide(asked, { standalone: true })).toMatchObject({ action: 'refuse', rule: 'split_line' })
-    expect(
-      raiseRefusal(
-        {
-          ...input(asked),
-          tried: 'looked',
-          check: null,
-          doneWhen: null,
-          needKey: null,
-          about: null,
-          thing: null,
-          join: null,
-          need: 'hands',
-        },
-        'laptop',
-      ),
-    ).toMatchObject({ rule: 'split_line' })
+    expect(raiseRefusal(raised(input(asked)), 'laptop')).toMatchObject({ rule: 'split_line' })
+    expect(requested(input(asked))).toMatchObject({ rule: 'split_line' })
   })
 
   test('a secret word in the summary alone does not excuse the split', () => {
     const asked = { summary: 'Type the password', command: 'ssh mini make x && rm -rf dir', host: 'macbook' as const }
-    expect(decide(asked)).toMatchObject({ action: 'refuse', rule: 'split_line' })
+    expect(raiseRefusal(raised(input(asked)), 'laptop')).toMatchObject({ rule: 'split_line' })
   })
 
   test('a quoted line and a secret fed to ssh are not this refusal', () => {
@@ -95,7 +83,9 @@ describe('(f) a MacBook command that runs a mini-only command is refused', () =>
     const refusal = refuseOffMacbook(input({ summary: 'Run it', command, host }))
     expect(refusal).toContain('mini only')
     expect(refusal).toContain('Nothing was raised')
-    expect(decide({ summary: 'Run it', command, host })).toMatchObject({ action: 'refuse', rule: 'off_macbook' })
+    expect(raiseRefusal(raised(input({ summary: 'Run it', command, host })), 'laptop')).toMatchObject({
+      rule: 'off_macbook',
+    })
   })
 
   test('a command that exists there, a mini-bound ssh and another host are left alone', () => {
@@ -262,11 +252,10 @@ describe('(b) a stated place beats the hands words of a fixed verb', () => {
   test('it is stored as a place and runs', () => {
     expect(needOf(pull, 'place')).toBe('place')
     expect(verbFor({ ...pull, need: 'place' })).toEqual({ verb: 'repo-pull', name: 'finances' })
-    expect(decide(pull, { stated: 'place' })).toMatchObject({ action: 'run' })
   })
 
   test('without that statement, or with a word of a secret, it does not run', () => {
-    expect(decide(pull, { stated: 'hands' })).toEqual({ action: 'reach' })
+    expect(verbFor({ ...pull, need: needOf(pull, 'hands') })).toBeNull()
     expect(needOf(pull, null)).toBe('hands')
     const secret = { ...pull, detail: 'No sudo needed.' }
     expect(needOf(secret, 'place')).toBe('secret')
@@ -296,8 +285,8 @@ describe('(c) a bot check is not an Errand', () => {
 
   test('only a request: an Issue’s own Errand about a page is not read by the rule', () => {
     const text = 'The vendor portal shows a captcha; the Issue cannot be answered without the page'
-    expect(decide({ summary: text }, { standalone: true })).toMatchObject({ action: 'refuse', rule: 'bot_check' })
-    expect(decide({ summary: text }, { standalone: false })).toEqual({ action: 'reach' })
+    expect(requested(input({ summary: text }))).toMatchObject({ rule: 'bot_check' })
+    expect(raiseRefusal(raised(input({ summary: text })), 'laptop')).toBeNull()
   })
 
   test('words that only sound alike pass', () => {
@@ -322,13 +311,6 @@ describe('(d) an ask the owner declined is not raised again for a stated time', 
     expect(refuseDeclined(declined(73), NOW)).toBeNull()
     expect(refuseDeclined(declined(DECLINE_HOLD_MS / 3_600_000 + 0.01), NOW)).toBeNull()
     expect(refuseDeclined(null, NOW)).toBeNull()
-  })
-
-  test('it comes before every other rule, even for a secret ask', () => {
-    expect(decide({ summary: 'Reseal', command: 'op read op://x/y/z' }, { declined: declined(2) })).toMatchObject({
-      action: 'refuse',
-      rule: 'declined',
-    })
   })
 })
 
@@ -360,7 +342,7 @@ interface Seen {
   input: TriageInput
   stated: StatedNeed | null
   standalone?: boolean
-  expect: 'reach' | 'run' | 'run_it_yourself' | 'keyless' | 'bot_check' | 'unroutable' | 'macbook_self'
+  expect: 'reach' | 'run' | 'undialogable' | 'run_it_yourself' | 'keyless' | 'bot_check' | 'unroutable' | 'macbook_self'
   /** the need the owner really had (the ones that need him must never run) */
   real: 'secret' | 'hands' | 'sudo' | 'passphrase' | 'none'
 }
@@ -467,7 +449,8 @@ const seen: Seen[] = [
       host: 'macbook',
     }),
     stated: 'secret',
-    expect: 'reach',
+    // the raise refuses it: the dialog has no terminal for the password
+    expect: 'undialogable',
     real: 'sudo',
   },
   {
@@ -556,141 +539,25 @@ const seen: Seen[] = [
   },
 ]
 
-describe('a replay of the recorded classes', () => {
+/** The refusal's rule, else `run` for a fixed verb, else `reach`: a request by no Issue, or an Issue's Errand. */
+const answerOf = (one: Seen): string => {
+  const refused = one.standalone
+    ? requested(one.input, one.stated)
+    : raiseRefusal(raised(one.input, one.stated), 'laptop')
+  if (refused) return refused.rule
+  return verbFor({ ...one.input, need: needOf(one.input, one.stated) }) ? 'run' : 'reach'
+}
+
+describe('the recorded classes', () => {
   for (const one of seen) {
     test(one.name, () => {
-      const answer = triage(one.input, {
-        standalone: one.standalone ?? false,
-        stated: one.stated,
-        declined: null,
-        now: NOW,
-        macbook: 'laptop',
-      })
-      const kind = answer.action === 'refuse' ? answer.rule : answer.action
-      expect(kind).toBe(one.expect)
+      expect(`${one.name}: ${answerOf(one)}`).toBe(`${one.name}: ${one.expect}`)
     })
   }
 
   test('none of the secret, sudo, passphrase or hands Errands is run or refused as the host’s work', () => {
     for (const one of seen.filter((s) => s.real !== 'none')) {
-      const answer = triage(one.input, {
-        standalone: one.standalone ?? false,
-        stated: one.stated,
-        declined: null,
-        now: NOW,
-        macbook: 'laptop',
-      })
-      expect(`${one.name}: ${answer.action}`).toBe(`${one.name}: reach`)
+      expect(`${one.name}: ${answerOf(one)}`).toMatch(/: (reach|undialogable)$/)
     }
-  })
-})
-
-describe('replaying a recorded list', () => {
-  const row = (over: Partial<ReplayRow> & { id: string; summary: string; raisedAt: string }): ReplayRow => ({
-    issueId: 'issue_1',
-    detail: null,
-    command: null,
-    host: null,
-    need: 'hands',
-    doneAt: null,
-    doneNote: null,
-    closedKind: null,
-    closedBy: null,
-    ...over,
-  })
-  const list: ReplayRow[] = [
-    row({
-      id: 'e1',
-      summary: 'Which mounts?',
-      command: 'mount | grep smbfs',
-      host: 'macbook',
-      need: 'place',
-      raisedAt: '2026-11-10T10:00:00Z',
-    }),
-    row({
-      id: 'e2',
-      summary: 'Reseal',
-      command: 'op read op://a/b/c',
-      host: 'macbook',
-      need: 'secret',
-      raisedAt: '2026-11-10T11:00:00Z',
-    }),
-    row({
-      id: 'e3',
-      summary: 'Install the gate',
-      command: "ssh mini 'make deploy-gate-install'",
-      host: 'macbook',
-      need: 'approval',
-      raisedAt: '2026-11-10T12:00:00Z',
-    }),
-    row({
-      id: 'e4',
-      summary: 'Restart the mini',
-      raisedAt: '2026-11-11T09:00:00Z',
-      closedKind: 'turned_back',
-      closedBy: 'owner',
-      doneAt: '2026-11-11T09:05:00Z',
-      doneNote: 'not now',
-    }),
-    row({ id: 'e5', summary: 'Restart the mini', raisedAt: '2026-11-12T09:00:00Z' }),
-    row({ id: 'e6', summary: 'Restart the mini', raisedAt: '2026-11-20T09:00:00Z' }),
-    row({ id: 'e7', summary: 'Something', need: null, issueId: null, raisedAt: '2026-11-12T10:00:00Z' }),
-    row({ id: 'e8', summary: 'Add the App Group in the portal', host: 'portal', raisedAt: '2026-11-12T11:00:00Z' }),
-  ]
-
-  test('which run, which are refused and why, which still reach him', () => {
-    const replayed = replayErrands(list)
-    const by = Object.fromEntries(replayed.map((r) => [r.row.id, r.outcome]))
-    expect(by.e1).toEqual({ kind: 'run', verb: 'report' })
-    expect(by.e2).toMatchObject({ kind: 'reach' })
-    // an approval wrapped in a MacBook dialog was the host's own work
-    expect(by.e3).toEqual({ kind: 'refused', rule: 'run_it_yourself' })
-    expect(by.e4).toMatchObject({ kind: 'reach' })
-    // asked again within the hold of the owner's turn-back, and after it
-    expect(by.e5).toEqual({ kind: 'refused', rule: 'declined' })
-    expect(by.e6).toMatchObject({ kind: 'reach' })
-    expect(by.e7).toEqual({ kind: 'refused', rule: 'unroutable' })
-    expect(by.e8).toMatchObject({ kind: 'reach' })
-    expect(summarize(replayed)).toMatchObject({
-      total: 8,
-      run: 1,
-      refused: 3,
-      reach: 4,
-      refusedByRule: { run_it_yourself: 1, declined: 1, unroutable: 1 },
-    })
-  })
-
-  test("a member's turn-back declines the need as the owner's does; a lead's close does not", () => {
-    const back = (closedBy: string) => [
-      row({
-        id: 'm1',
-        summary: 'Rotate the key',
-        raisedAt: '2026-11-11T09:00:00Z',
-        closedKind: 'turned_back',
-        closedBy,
-        doneAt: '2026-11-11T09:05:00Z',
-        doneNote: 'do it yourself',
-      }),
-      row({ id: 'm2', summary: 'Rotate the key', raisedAt: '2026-11-12T09:00:00Z' }),
-    ]
-    const second = (closedBy: string) => replayErrands(back(closedBy)).find((r) => r.row.id === 'm2')?.outcome
-    expect(second('team:queue-manager')).toEqual({ kind: 'refused', rule: 'declined' })
-    expect(second('lead')).toMatchObject({ kind: 'reach' })
-  })
-
-  test('no recorded secret or hands Errand would run', () => {
-    expect(wronglyRun(replayErrands(list))).toEqual([])
-    const hands = row({
-      id: 'x',
-      summary: 'Look at it',
-      command: 'mount | grep smbfs',
-      host: 'macbook',
-      need: 'hands',
-      raisedAt: '2026-11-10T10:00:00Z',
-    })
-    // a recorded hands Errand that quotes a report command is still not run by a rule that reads the words
-    expect(
-      wronglyRun(replayErrands([{ ...hands, summary: 'Click the Allow button in the prompt, then look' }])),
-    ).toEqual([])
   })
 })

@@ -1,6 +1,5 @@
 import type { Host } from '../../kernel/hands.ts'
 import { isRuleWrite } from '../../kernel/rule-write.ts'
-import { refuseMacbookSelf } from './macbook-self.ts'
 import {
   type MacbookVerb,
   macbookVerbOf,
@@ -10,7 +9,6 @@ import {
   namesSecret,
   type Need,
   needByRule,
-  needOf,
   QUOTE_REMOTE_PART,
   splitsWithoutSecret,
 } from './need.ts'
@@ -236,62 +234,4 @@ export function verbRoute(command: string | null, host: Host | null): string {
   return macbookVerbOf(command, host) === null
     ? ''
     : ' The factory runs this command itself, with no dialog: raise it again with a new summary, `--need place`, no `--done-when` or `--check` and no word of a secret.'
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// the whole decision, as the replay reads it
-
-export type Triage =
-  | {
-      action: 'refuse'
-      rule:
-        | 'declined'
-        | 'bot_check'
-        | 'split_line'
-        | 'run_it_yourself'
-        | 'keyless'
-        | 'off_macbook'
-        | 'macbook_self'
-        | 'unroutable'
-        | 'empty_place'
-      reason: string
-    }
-  | { action: 'run'; verb: MacbookVerb }
-  | { action: 'reach' }
-
-/**
- * What the rules say about an Errand, in the order the server applies them: the repeat he declined, a bot check (a request
- * no Issue raised), the host's own work, a verb of the MacBook, and the need that was not stated. `standalone`: a request, not
- * an Issue's Errand. `macbook`: the MacBook's ssh alias, null with none. Never reads a model.
- */
-export function triage(
-  input: TriageInput,
-  context: {
-    standalone: boolean
-    stated: StatedNeed | null
-    declined: Declined | null
-    now: Date
-    macbook: string | null
-  },
-): Triage {
-  const declined = refuseDeclined(context.declined, context.now)
-  if (declined) return { action: 'refuse', rule: 'declined', reason: declined }
-  const bot = context.standalone ? refuseBotCheck(input) : null
-  if (bot) return { action: 'refuse', rule: 'bot_check', reason: bot }
-  const split = refuseSplitLine(input)
-  if (split) return { action: 'refuse', rule: 'split_line', reason: split }
-  const itself = refuseRunItYourself(input)
-  if (itself) return { action: 'refuse', rule: 'run_it_yourself', reason: itself }
-  const keyless = refuseKeyless(input)
-  if (keyless) return { action: 'refuse', rule: 'keyless', reason: keyless }
-  const offMacbook = refuseOffMacbook(input)
-  if (offMacbook) return { action: 'refuse', rule: 'off_macbook', reason: offMacbook }
-  const self = refuseMacbookSelf(input, context.standalone, context.macbook)
-  if (self) return { action: 'refuse', rule: 'macbook_self', reason: self }
-  const empty = refuseEmptyPlace(input, context.stated)
-  if (empty) return { action: 'refuse', rule: 'empty_place', reason: empty }
-  const unroutable = refuseUnroutable(input, context.stated)
-  if (unroutable) return { action: 'refuse', rule: 'unroutable', reason: unroutable }
-  const verb = verbFor({ ...input, need: needOf(input, context.stated) })
-  return verb ? { action: 'run', verb } : { action: 'reach' }
 }

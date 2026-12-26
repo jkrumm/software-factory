@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { type MacbookSelfInput, refuseMacbookSelf } from '../../src/domains/errands/macbook-self.ts'
-import { triage } from '../../src/domains/errands/triage.ts'
+import { requestRefusal } from '../../src/domains/errands/request-refusal.ts'
 
 const asked = (command: string, over: Partial<MacbookSelfInput> = {}): MacbookSelfInput => ({
   summary: 'Get it to the mini',
@@ -83,14 +83,8 @@ describe('a MacBook command that needs no human is the mini\u2019s own work', ()
     expect(both(asked('brew list'), null)).toEqual([null, null])
   })
 
-  test('the replay reads the same rule', () => {
-    const answer = triage(asked('brew list'), {
-      standalone: true,
-      stated: null,
-      declined: null,
-      now: new Date(),
-      macbook: 'laptop',
-    })
-    expect(answer).toMatchObject({ action: 'refuse', rule: 'macbook_self' })
+  test('a request is refused by it', () => {
+    const refused = requestRefusal({ ...asked('brew list'), host: 'macbook', need: null, tried: '' }, 'laptop')
+    expect(refused).toMatchObject({ rule: 'macbook_self' })
   })
 })

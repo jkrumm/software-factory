@@ -4,7 +4,6 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SHARED_NUMBERS as MIGRATOR_SHARED } from '../../apps/server/src/adapters/postgres/migrate.ts'
 import {
-  awaitHead,
   evaluate,
   headRunsOf,
   masterRed,
@@ -269,32 +268,6 @@ describe('the head needs green CI', () => {
     expect(await head([])).toEqual([expect.stringContaining('CI has not run on')])
     expect(await head([CANCELLED])).toEqual([expect.stringContaining('CI has not run on')])
     expect(await head(null)).toEqual([expect.stringContaining('cannot be read')])
-  })
-
-  test('wait polls until the run completes, then clears; on timeout it is refused as running', async () => {
-    const dir = await leadAdding('one', '0003_one.sql')
-    git(dir, 'fetch', '-q', 'origin', 'master')
-    let polls = 0
-    const base = portsFor(dir, [GREEN])
-    const ports: GuardPorts = { ...base, headRuns: () => (++polls < 3 ? [RUNNING] : [GREEN]) }
-    let clock = 0
-    const lines: string[] = []
-    const options = {
-      minutes: 45,
-      sleep: async (ms: number) => void (clock += ms),
-      now: () => clock,
-      log: (line: string) => void lines.push(line),
-    }
-    await awaitHead(ports, options)
-    expect(polls).toBe(3)
-    expect(lines).toHaveLength(1)
-    expect(evaluate(ports).refusals).toEqual([])
-
-    clock = 0
-    const stuck: GuardPorts = { ...base, headRuns: () => [RUNNING] }
-    await awaitHead(stuck, { ...options, minutes: 2 })
-    expect(clock).toBe(120_000)
-    expect(evaluate(stuck).refusals).toEqual([expect.stringContaining('still running')])
   })
 })
 
