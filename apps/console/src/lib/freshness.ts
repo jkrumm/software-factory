@@ -56,6 +56,7 @@ const LABELS: Record<string, string> = {
   'capacity-loop': 'Capacity loop',
   throughput: 'Capacity',
   accounts: 'Subscriptions',
+  'week-spend': 'Where the week went',
   machine: 'Host load',
   machines: 'Machines',
   'machine-use': 'Machine use',

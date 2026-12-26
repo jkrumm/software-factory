@@ -2,6 +2,7 @@ import {
   type AccountPaths,
   clearModeOverride,
   markExhausted,
+  noteFirstStop,
   readLedger,
   readQuotaAtResetIn,
   readStatus,
@@ -74,9 +75,13 @@ export function packageAccountDesk(options: { paths?: AccountPaths } = {}): Acco
   }
   return {
     status: (at, o) =>
-      guarded('unreadable', 'the accounts could not be read', () =>
-        ok(readStatus({ nowMs: at.getTime(), history: o?.history ?? true, ...paths })),
-      ),
+      guarded('unreadable', 'the accounts could not be read', () => {
+        const status = readStatus({ nowMs: at.getTime(), history: o?.history ?? true, ...paths })
+        // the poll asks here, so the first stop is stored within a tick of the order starting to hold
+        if (status.short_order)
+          status.short_order.first_stop = noteFirstStop(status.short_order.held, at.getTime(), options.paths)
+        return ok(status)
+      }),
     setMode: (account, body, at) =>
       guarded('refused', 'mode', () => {
         setModeOverride(

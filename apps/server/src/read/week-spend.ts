@@ -4,6 +4,7 @@ import {
   WEEK_KINDS,
   type WeekAccount,
   type WeekKind,
+  type WeekProduct,
   type WeekSeat,
   type WeekShare,
   type WeekSpendModel,
@@ -13,6 +14,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { projectOf } from '../kernel/project-of.ts'
 import { boundedRead } from './bounded.ts'
+import { followFigures, readFollowShips } from './fix-follow.ts'
 import { type Products, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { percentile } from './stats.ts'
@@ -224,7 +226,53 @@ async function loadWork(sql: SQL, sessions: readonly Session[]) {
   return { issueOf, issues: new Map(rows.map((r) => [r.id, r])) }
 }
 
+const Finished = z.object({
+  repo: z.string(),
+  closed_at: z.coerce.date(),
+})
+const Watched = z.object({ issue_id: z.string(), answer: z.string() })
+
+interface Quality {
+  /** every change finished done since the oldest week shown, for the ships per product */
+  finished: readonly z.infer<typeof Finished>[]
+  /** the first watch of a change: passed or not */
+  watched: ReadonlyMap<string, boolean>
+  follow: Awaited<ReturnType<typeof readFollowShips>>
+  now: Date
+}
+
+/** What became of the changes the weeks count, as `factory read seats` reads it: the first watch and the 72 hour fix-follow. */
+async function loadQuality(sql: SQL, ids: readonly string[], since: Date, now: Date): Promise<Quality> {
+  const finished = Finished.array().parse(
+    await sql`
+      SELECT repo, closed_at FROM factory.issues WHERE outcome IN ('done', 'healed') AND closed_at >= ${since}`,
+  )
+  const watched = Watched.array().parse(
+    ids.length === 0
+      ? []
+      : await sql`
+          SELECT DISTINCT ON (issue_id) issue_id, answer FROM factory.quality_watches
+          WHERE watch = 1 AND answer IN ('passed', 'regressed') AND issue_id = ANY(${sql.array([...ids], 'TEXT')})
+          ORDER BY issue_id`,
+  )
+  return {
+    finished,
+    watched: new Map(watched.map((w) => [w.issue_id, w.answer === 'passed'])),
+    follow: await readFollowShips(sql, { from: since, to: now, issues: ids }),
+    now,
+  }
+}
+
+interface PriceOffer {
+  kind: string
+  from: number
+  to: number
+  words?: string
+}
+
 interface Context extends Rows, Used {
+  offers: readonly PriceOffer[]
+  quality: Quality
   issueOf: ReadonlyMap<string, string>
   issues: ReadonlyMap<string, Work>
   redact: boolean
@@ -331,11 +379,32 @@ function weekOf(back: number, windows: readonly Window[], context: Context): Sub
     accounts: mine.map((w) => w.account).sort((a, b) => a.account.localeCompare(b.account)),
     unusedPercent: unused === null || total === 0 ? null : (unused / total) * 100,
     leftPercent: total > 0 ? (left / total) * 100 : 0,
-    byProduct: parts(products),
+    byProduct: productsWithShips(parts(products), mine, context),
     byKind: parts(kinds),
     byModel: parts(models),
     seats: total > 0 ? seatsOf(mine, windows, total, context) : [],
+    offers: offersOf(mine, context.offers),
   }
+}
+
+function offersOf(week: readonly Window[], offers: readonly PriceOffer[]): string[] {
+  const to = Math.max(...week.map((w) => w.span.to))
+  return offers.flatMap((offer) =>
+    offer.kind === 'price' && offer.words && offer.from < to && offer.to > to - WEEK_MS ? [offer.words] : [],
+  )
+}
+
+/** Each product's share with the changes it finished done in the week; one that finished changes and used nothing has a row too. */
+function productsWithShips(shares: readonly WeekShare[], week: readonly Window[], context: Context): WeekProduct[] {
+  const to = Math.max(...week.map((w) => w.span.to))
+  const ships = new Map<string, number>()
+  for (const change of context.quality.finished) {
+    const closed = change.closed_at.getTime()
+    if (closed > to - WEEK_MS && closed <= to) add(ships, productName(change.repo, context), 1)
+  }
+  const named = new Set(shares.map((share) => share.key))
+  const unused = [...ships.keys()].filter((key) => !named.has(key)).map((key) => ({ key, percent: 0 }))
+  return [...shares, ...unused].map((share) => ({ ...share, ships: ships.get(share.key) ?? 0 }))
 }
 
 /** The changes finished in the week (the seven days up to its last reset): the median percent each seat's took. */
@@ -349,17 +418,38 @@ function seatsOf(week: readonly Window[], all: readonly Window[], total: number,
     add(took, issue, share.pct)
     if (share.unweighed) unweighed.add(issue)
   }
-  const bySeat = new Map<string, number[]>()
+  const bySeat = new Map<string, { id: string; pct: number }[]>()
   for (const [id, pct] of took) {
     const work = context.issues.get(id)
     const closed = work?.closed_at?.getTime()
     if (!work || closed === undefined || closed <= to - WEEK_MS || closed > to) continue
     if ((work.outcome !== 'done' && work.outcome !== 'healed') || unweighed.has(id) || work.tier === null) continue
     const seat = [work.tier, work.effort].filter(Boolean).join(' ')
-    bySeat.set(seat, [...(bySeat.get(seat) ?? []), (pct / total) * 100])
+    bySeat.set(seat, [...(bySeat.get(seat) ?? []), { id, pct: (pct / total) * 100 }])
   }
+  const { watched, follow, now } = context.quality
   return [...bySeat]
-    .map(([seat, list]) => ({ seat, changes: list.length, medianPercent: percentile(list, 0.5) ?? 0 }))
+    .map(([seat, list]) => {
+      const ids = new Set(list.map((change) => change.id))
+      const passes = [...ids].flatMap((id) => watched.get(id) ?? [])
+      const followed = followFigures(
+        follow.filter((ship) => ids.has(ship.issue_id)),
+        now,
+      )
+      return {
+        seat,
+        changes: list.length,
+        medianPercent:
+          percentile(
+            list.map((change) => change.pct),
+            0.5,
+          ) ?? 0,
+        firstWatched: passes.length,
+        firstPassed: passes.filter(Boolean).length,
+        fixedDue: followed.due72h,
+        fixedAgain: followed.followed72h,
+      }
+    })
     .sort((a, b) => b.changes - a.changes || a.seat.localeCompare(b.seat))
 }
 
@@ -377,6 +467,10 @@ export async function readWeekSpend(
     /** `config/products.json` as read; absent, every repo is its own product */
     productsFile?: unknown
     timeoutMs?: number
+    /** the provider's offers (`offers.json`), times in epoch ms */
+    offers?: readonly PriceOffer[]
+    /** since when there are no figures should this read find none: the caller's last good one */
+    lastReadAt?: Date
   },
 ): Promise<WeekSpendModel> {
   const generatedAt = input.now.toISOString()
@@ -394,17 +488,23 @@ export async function readWeekSpend(
   } catch {
     usage = null
   }
-  if (!usage) return { generatedAt, unavailable: 'the usage database cannot be read', weeks: [] }
+  if (!usage) {
+    const unavailableSince = (input.lastReadAt ?? input.now).toISOString()
+    return { generatedAt, unavailable: 'the usage database cannot be read', unavailableSince, weeks: [] }
+  }
   const ended = endedOf(input.resets, latest).filter((e) => e.ended_at > since)
   const projects = await loadProjects(sql)
+  const work = await loadWork(sql, [...usage.sessions.values()])
   const context: Context = {
     ...usage,
-    ...(await loadWork(sql, [...usage.sessions.values()])),
+    ...work,
+    quality: await loadQuality(sql, [...work.issues.keys()], since, input.now),
     latest,
     ended,
     projects,
     products: productsOf(input.productsFile, { order: [], of: () => 'Other' }, projects),
     redact: input.redact,
+    offers: input.offers ?? [],
   }
   // windows further back than shown, as far as the usage is read (accounts reset up to a week apart): a change's
   // figure sums shares of windows only, so every one of them is at its window's scale
@@ -415,5 +515,10 @@ export async function readWeekSpend(
   const windows = all.filter((w) => read.has(w.account.account) || !w.empty)
   scaleShares(windows)
   const backs = latest.length === 0 ? [] : Array.from({ length: input.weeks + 1 }, (_, back) => back)
-  return { generatedAt, unavailable: null, weeks: backs.map((back) => weekOf(back, windows, context)) }
+  return {
+    generatedAt,
+    unavailable: null,
+    unavailableSince: null,
+    weeks: backs.map((back) => weekOf(back, windows, context)),
+  }
 }

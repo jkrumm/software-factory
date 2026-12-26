@@ -205,6 +205,11 @@ export const ShortOrderView = z
     runs_out: z.string().nullable(),
     ends_at: z.string().nullable(),
     held: z.array(PurposeName),
+    /** the first time it ever stopped something; null when it never did */
+    first_stop: z
+      .object({ at: z.string(), held: z.array(PurposeName) })
+      .nullable()
+      .optional(),
   })
   .meta({ id: 'ShortOrderView' })
 export type ShortOrderView = z.infer<typeof ShortOrderView>

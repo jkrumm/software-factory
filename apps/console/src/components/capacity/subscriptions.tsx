@@ -2,6 +2,7 @@ import type { AccountsView } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useControl } from 'basalt-ui'
+import { ShortOrder } from './short-order.tsx'
 import { cn, vars } from 'basalt-ui/core/cn'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
@@ -171,6 +172,7 @@ export function Accounts({ view, now, old, chart }: { view: AccountsView; now: D
         {off.length === 0 ? null : <p className={QUIET}>Not in service: {off.map((a) => a.id).join(', ')}</p>}
       </div>
       <div className="grid min-w-0 gap-6">
+        {view.short_order ? <ShortOrder short={view.short_order} old={old} /> : null}
         {offers.length === 0 ? null : (
           <Section title="Offers that run">
             <ul aria-label="Offers" className="grid gap-1 text-sm">

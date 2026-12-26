@@ -4,6 +4,7 @@ import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
 import { listStateOf } from './flow.ts'
 import { READING_TABS } from './reading-list.ts'
+import { PERIOD_LABELS, SPEND_PERIODS } from './week-spend.ts'
 import { CHART_SERIES, CHART_WINDOWS, SERIES_WORD, WINDOW_WORD } from './pulse-page.ts'
 import { DEFAULT_WINDOW, WINDOW_DAYS, type WindowDays } from './improve.ts'
 import { DEFAULT_THROUGHPUT_WINDOW, THROUGHPUT_WINDOWS, type ThroughputWindow, windowName } from './throughput.ts'
@@ -105,7 +106,10 @@ const HOURS_WORDS = THROUGHPUT_WINDOWS.map(hoursWord)
 export const subscriptionFilters = defineControls({
   id: 'subscriptions',
   scope: 'page',
-  fields: { account: field.string('') },
+  fields: {
+    account: field.string(''),
+    weeks: field.enum(SPEND_PERIODS, 'week').labels(PERIOD_LABELS),
+  },
 })
 
 /**

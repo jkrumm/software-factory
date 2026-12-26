@@ -127,10 +127,33 @@ describe('where the subscription week went', () => {
     expect(percents(week.byProduct)).toEqual({ app: 47, 'iu/work': 6, 'not known': 27 })
     expect(percents(week.byModel)).toEqual({ opus: 48, fable: 8, haiku: 0, 'not known': 24 })
     for (const shares of [week.byKind, week.byProduct, week.byModel]) expect(sum(week, shares)).toBeCloseTo(100)
-    expect(week.seats.map((s) => ({ ...s, medianPercent: Math.round(s.medianPercent * 100) / 100 }))).toEqual([
-      { seat: 'opus high', changes: 1, medianPercent: 10 },
-      { seat: 'sonnet high', changes: 1, medianPercent: 29 },
+    expect(week.seats.map((s) => [s.seat, s.changes, Math.round(s.medianPercent * 100) / 100])).toEqual([
+      ['opus high', 1, 10],
+      ['sonnet high', 1, 29],
     ])
+  })
+
+  test('a seat carries its first checks, a product its changes finished done', async () => {
+    await sql`INSERT INTO factory.quality_watches (key, issue_id, attempt, watch, started_at, window_ms, answer, answered_at)
+      VALUES ('watch_1', 'issue_1', 1, 1, ${NOW}, 0, 'passed', ${NOW}), ('watch_2', 'issue_2', 1, 1, ${NOW}, 0, 'regressed', ${NOW})`
+    const week = (await read()).weeks[1] as SubscriptionWeek
+    await sql`DELETE FROM factory.quality_watches`
+    expect(week.byProduct.find((p) => p.key === 'app')?.ships).toBe(2)
+    expect(week.seats.map((s) => [s.seat, s.firstPassed, s.firstWatched])).toEqual([
+      ['opus high', 0, 1],
+      ['sonnet high', 1, 1],
+    ])
+  })
+
+  test('a week a price offer ran in says its words, one outside says none', async () => {
+    const offer = {
+      kind: 'price',
+      from: at('2026-11-07T00:00:00Z').getTime(),
+      to: at('2026-11-08T00:00:00Z').getTime(),
+      words: 'Half',
+    }
+    const model = await readWeekSpend(sql, { now: NOW, weeks: 1, redact: false, resets: LEDGER, offers: [offer] })
+    expect(model.weeks.map((w) => w.offers)).toEqual([[], ['Half']])
   })
 
   test('the running week has what is left and nothing expired', async () => {
@@ -210,5 +233,6 @@ describe('where the subscription week went', () => {
     const model = await read()
     await sql`ALTER SCHEMA usage_away RENAME TO usage`
     expect(model).toMatchObject({ unavailable: 'the usage database cannot be read', weeks: [] })
+    expect(model.unavailableSince).toBe(NOW.toISOString())
   })
 })

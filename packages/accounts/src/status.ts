@@ -13,6 +13,7 @@ import {
   accountUnits,
   purposeOfLane,
   shortHold,
+  type FirstStop,
   shortWeek,
   closure,
   defaultAccountId,
@@ -260,6 +261,8 @@ export interface ShortStatus extends ShortOrder {
   ends_at: string | null
   /** the purposes stopped now */
   held: Purpose[]
+  /** the first time it ever stopped something on this machine */
+  first_stop: FirstStop | null
 }
 
 export function shortStatus(s: ShortState): ShortStatus {
@@ -273,6 +276,7 @@ export function shortStatus(s: ShortState): ShortStatus {
     runs_out: iso(s.pool?.runsOut),
     ends_at: active ? iso(s.pool!.nextReset) : null,
     held: s.order.order.filter((p) => shortHold(s, p) !== null),
+    first_stop: s.stopped ?? null,
   }
 }
 
@@ -578,6 +582,8 @@ export const STATUS_SCHEMA = {
         runs_out: STR_OR_NULL,
         ends_at: STR_OR_NULL,
         held: { type: 'array', items: str },
+        // null until the first stop; the schema subset has no nullable object
+        first_stop: {},
       },
     },
     offers: {

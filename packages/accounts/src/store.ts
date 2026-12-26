@@ -24,6 +24,7 @@ import {
   type Registry,
   type Sample,
   type ShortOrder,
+  type FirstStop,
   REFRESH_MIN_MS,
   ID,
   dueIds,
@@ -548,3 +549,20 @@ export function loadOrder(path = orderPath()): Partial<ShortOrder> {
 }
 
 export const writeOrder = (order: ShortOrder, path = orderPath()) => writeAtomic(path, `${JSON.stringify(order)}\n`)
+
+const firstStopPath = (order: string) => join(dirname(order), 'order-first-stop.json')
+
+/** The first time the order stopped something on this machine; null when it never did. */
+export function loadFirstStop(order = orderPath()): FirstStop | null {
+  let text: string
+  try {
+    text = readFileSync(firstStopPath(order), 'utf8')
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw cause
+  }
+  return JSON.parse(text) as FirstStop
+}
+
+export const writeFirstStop = (stop: FirstStop, order = orderPath()) =>
+  writeAtomic(firstStopPath(order), `${JSON.stringify(stop)}\n`)

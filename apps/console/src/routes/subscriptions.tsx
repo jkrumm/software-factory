@@ -2,7 +2,9 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { AccountSheet } from '@/components/capacity/account-detail'
 import { PoolChart } from '@/components/capacity/pool-chart'
+import { FirstStop } from '@/components/capacity/short-order'
 import { Accounts } from '@/components/capacity/subscriptions'
+import { WeekSpend } from '@/components/capacity/week-spend'
 import { PageStamp, Part } from '@/components/overview/part'
 import { RoomsEdge } from '@/components/overview/rooms'
 import { Page, PageHeader } from '@/components/page'
@@ -10,7 +12,8 @@ import { useConnection } from '@/lib/connection'
 import { subscriptionFilters } from '@/lib/filters'
 import { ROOMS } from '@/lib/rooms'
 import { answer, withoutForecast } from '@/lib/subscriptions'
-import { useAccountsReading } from '@/queries/now'
+import { orderSentence } from '@/lib/short-order'
+import { useAccountsReading, useWeekSpendReading } from '@/queries/now'
 
 export const Route = createFileRoute('/subscriptions')({
   /** `account` is the one whose detail is open. */
@@ -29,6 +32,7 @@ function Subscriptions() {
   const clock = new Date(useNow(30_000))
   const { reading, note } = useAccountsReading()
   const { label } = useConnection()
+  const spend = useWeekSpendReading()
   // an old answer speaks of the time it was read, not of now
   const now = reading.state === 'old' && reading.readAt ? new Date(reading.readAt) : clock
   return (
@@ -42,16 +46,18 @@ function Subscriptions() {
         <Part name="answer" reading={reading} height={52}>
           {(view, { old }) => {
             const said = answer(old ? withoutForecast(view) : view, now)
+            const order = view.short_order?.on ? orderSentence(view.short_order.order) : null
             return (
               <div className="grid gap-1">
                 <p data-testid="subscriptions-answer" className="text-2xl font-semibold text-balance">
                   {said.head}
                 </p>
-                {said.under ? (
+                {said.under || order ? (
                   <p data-testid="subscriptions-unused" className="text-sm text-muted-foreground">
-                    {said.under}
+                    {[said.under, order].filter(Boolean).join(' ')}
                   </p>
                 ) : null}
+                {old ? null : <FirstStop view={view} now={now} />}
               </div>
             )
           }}
@@ -69,6 +75,9 @@ function Subscriptions() {
               }
             />
           )}
+        </Part>
+        <Part name="spend" reading={spend} height={96} className="@container">
+          {(model) => <WeekSpend model={model} now={now} />}
         </Part>
       </div>
       <AccountSheet reading={reading} now={now} />
