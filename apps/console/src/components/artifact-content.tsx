@@ -31,6 +31,7 @@ import {
 import type { ImageComment } from '@/lib/review'
 import { isPlainClick } from '@/lib/peek'
 import { READING_PX, type ReadingSize } from '@/lib/reading'
+import { keepPlace, placeOf } from '@/lib/tabs'
 import { currentTheme, onThemeChange } from '@/lib/theme'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
@@ -100,6 +101,8 @@ export interface ContentProps {
   stacked?: boolean
   /** the reader's size for the text: Markdown takes it as a CSS variable, an HTML artifact's frame as a message */
   reading: ReadingSize
+  /** the key this document's place is kept under (`lib/tabs.ts`): an HTML artifact's frame starts there and reports it */
+  place?: string
 }
 
 /** A link in Markdown: an anchor scrolls the document, an external one opens a tab, a Console page opens in place, the rest is text. */
@@ -547,6 +550,7 @@ function HtmlContent({
   onSection,
   jump,
   reading,
+  place,
 }: Omit<ContentProps, 'format'>) {
   const frame = useRef<HTMLIFrameElement>(null)
   const size = useRef(reading)
@@ -576,6 +580,7 @@ function HtmlContent({
         send({ type: 'factory.highlight', quotes: latest.current })
         if (primary) send({ type: 'factory.images', items: latestImages.current })
       }
+      if (message?.type === 'scrolled' && primary && place) keepPlace(place, message.top)
       if (message?.type === 'image' && primary) {
         // the frame's rect is relative to its own viewport
         const origin = frame.current?.getBoundingClientRect()
@@ -628,7 +633,7 @@ function HtmlContent({
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [primary, onSelect, router])
+  }, [primary, onSelect, router, place])
 
   useEffect(() => {
     if (primary && ready.current) send({ type: 'factory.highlight', quotes })
@@ -682,6 +687,7 @@ function HtmlContent({
           html: content,
           annotate: primary,
           px: READING_PX[size.current],
+          top: place ? placeOf(place) : 0,
           theme: currentTheme(),
         })
       }

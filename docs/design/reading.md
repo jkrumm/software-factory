@@ -29,6 +29,11 @@ wide tier the table shows alone, and a chosen item takes the page.
 `tabs`, `search` and `filterSlot`, `SplitPage`, `ScrollArea`, `Badge`, the Console's `ArtifactView` (unchanged renderer and
 comments).
 
+## Open documents
+
+The question while reading: **how do I keep what I am reading and follow a link without losing it?** From two open artifacts a
+`DocumentTabs` strip sits above the document. A tab holds only an artifact; the peek has none.
+
 ## Columns
 
 Title (an unread dot, bold while unread) · Project · Kind (with pages, Pinned, author, why Show all brought it back) ·

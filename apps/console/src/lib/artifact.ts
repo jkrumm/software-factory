@@ -88,6 +88,7 @@ const FrameHeadings = z.object({
     .array(z.object({ level: z.number().int().min(1).max(6), text: z.string().max(MAX_HEADING) }))
     .max(MAX_HEADINGS),
 })
+const FrameScrolled = z.object({ type: z.literal('factory.scrolled'), top: z.number().min(0) })
 const FrameSection = z.object({ type: z.literal('factory.section'), index: z.number().int().min(-1).max(MAX_HEADINGS) })
 
 /** Where a selection sits: top, bottom and left edges, in the coordinates of the viewport the rect is relative to. */
@@ -107,6 +108,8 @@ export interface Occurrence {
 export type FrameMessage =
   | ({ type: 'select'; quote: string; path: string; rect: SelectionRect } & Occurrence)
   | { type: 'ready' }
+  /** how far down the frame's document the owner is */
+  | { type: 'scrolled'; top: number }
   /** the owner asked to comment on a picture (and a spot on it): where, and which one */
   | { type: 'image'; image: ImageTarget; path: string; rect: SelectionRect }
   /** a click on a picture's badge or a pin in the viewer: the comment it stands for */
@@ -149,6 +152,8 @@ export function parseFrameMessage(data: unknown): FrameMessage | null {
       type: 'headings',
       items: headings.data.items.map((item) => ({ level: item.level, text: normalizeQuote(item.text) })),
     }
+  const scrolled = FrameScrolled.safeParse(data)
+  if (scrolled.success) return { type: 'scrolled', top: scrolled.data.top }
   const section = FrameSection.safeParse(data)
   if (section.success) return { type: 'section', index: section.data.index }
   const parsed = FrameSelect.safeParse(data)
