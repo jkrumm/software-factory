@@ -12,6 +12,8 @@ import { postgresUnitOfWork } from '../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../src/adapters/postgres/work-store.ts'
 import { type AwayLetterDeps, type AwayLetterSources, readAwayLetter } from '../src/app/away-letter.ts'
 import { askDecision, raiseErrand } from '../src/app/checkpoints.ts'
+import { runSignedErrands } from '../src/app/checkpoints-away.ts'
+import { screenErrands } from '../src/app/checkpoints-errands.ts'
 import { type CheckpointLoopDeps } from '../src/app/checkpoints-loop.ts'
 import { type PageDeps, runCheckpointPass, sendDuePages } from '../src/app/checkpoints-pages.ts'
 import { fileIssue, recordIssueEvent } from '../src/app/issues.ts'
@@ -405,6 +407,100 @@ describe('the letter through the page queue', () => {
     // the shipped read failing costs its line, the letter still goes
     expect(value(await sendDuePages(deps)).sent).toEqual(['page:letter:2026-12-10'])
     expect(sent[0]?.body.split('\n')[0]).toBe('Shipped: could not be read')
+  })
+})
+
+describe('a signed command that did not do it', () => {
+  const release = (sha: number) => `make -C ~/gate deploy-release SHA=${sha}`
+
+  /** An Errand raised at `iso` whose command he signed, run by the signature; `run` is what the command comes to. */
+  async function signedRun(iso: string, run: () => Promise<{ exit: number; timedOut: boolean; output: string }>) {
+    record = awayFrom(at('2026-12-09T05:00:00Z'), 14, { signed: [release(1)] })
+    clock.set(at(iso))
+    const issue = await workingIssue()
+    value(
+      await raiseErrand(deps, {
+        issueId: issue,
+        attempt: 1,
+        raw: { summary: 'Release it', need: 'hands', tried: 'none', cmd: release(1), check: 'test -e released' },
+      }),
+    )
+    value(await screenErrands(deps))
+    const started = value(await runSignedErrands({ ...deps, commands: { run } }))
+    expect(started).toHaveLength(1)
+    return { issue: issueNumber(issue), done: started[0]?.done }
+  }
+
+  const errandsLine = async (iso: string) => {
+    clock.set(at(iso))
+    const read = value(await readAwayLetter(deps, { date: undefined }))
+    return read?.text.split('\n').find((line) => line.startsWith('Errands for your hands:'))
+  }
+
+  const ended =
+    (exit: number, timedOut = false) =>
+    () =>
+      Promise.resolve({ exit, timedOut, output: '' })
+
+  test('a failed one is named first, before older Errands with long summaries', async () => {
+    for (const n of [2, 3, 4]) {
+      clock.set(at(`2026-12-09T0${n}:00:00Z`))
+      value(
+        await raiseErrand(deps, {
+          issueId: await workingIssue(),
+          attempt: 1,
+          raw: {
+            summary: `Release ${n}: ${'and wait for it '.repeat(13)}`.slice(0, 200),
+            need: 'hands',
+            tried: 'none',
+            cmd: release(n),
+          },
+        }),
+      )
+    }
+    const signed = await signedRun('2026-12-10T05:00:00Z', ended(1))
+    await signed.done
+    expect(await errandsLine('2026-12-10T07:00:00Z')).toStartWith(
+      `Errands for your hands: Issue ${signed.issue} (2 h): signed command failed: Release it; Issue `,
+    )
+  })
+
+  test('one that timed out is named', async () => {
+    const signed = await signedRun('2026-12-10T05:00:00Z', ended(1, true))
+    await signed.done
+    expect(await errandsLine('2026-12-10T07:00:00Z')).toBe(
+      `Errands for your hands: Issue ${signed.issue} (2 h): signed command timeout: Release it`,
+    )
+  })
+
+  test('one that exited 0 with its check still needed is named', async () => {
+    const signed = await signedRun('2026-12-10T05:00:00Z', ended(0))
+    await signed.done
+    expect(await errandsLine('2026-12-10T07:00:00Z')).toBe(
+      `Errands for your hands: Issue ${signed.issue} (2 h): ran, still needed: Release it`,
+    )
+  })
+
+  test('one that runs for 36 minutes is named as cut off, one for 5 minutes is not', async () => {
+    const signed = await signedRun('2026-12-10T05:00:00Z', () => new Promise<never>(() => {}))
+    expect(await errandsLine('2026-12-10T05:05:00Z')).toBeUndefined()
+    expect(await errandsLine('2026-12-10T05:36:00Z')).toBe(
+      `Errands for your hands: Issue ${signed.issue} (36 min): cut off, no result: Release it`,
+    )
+  })
+
+  test('one that has not run yet stays out', async () => {
+    record = awayFrom(at('2026-12-09T05:00:00Z'), 14, { signed: [release(1)] })
+    clock.set(at('2026-12-10T05:00:00Z'))
+    value(
+      await raiseErrand(deps, {
+        issueId: await workingIssue(),
+        attempt: 1,
+        raw: { summary: 'Release it', need: 'hands', tried: 'none', cmd: release(1) },
+      }),
+    )
+    value(await screenErrands(deps))
+    expect(await errandsLine('2026-12-10T07:00:00Z')).toBeUndefined()
   })
 })
 
