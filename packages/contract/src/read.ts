@@ -363,6 +363,8 @@ export const ReadErrandLine = z
     closedAt: iso.nullable(),
     /** how it ended: done, not_needed, expired, superseded, turned_away or turned_back; null while open */
     closedKind: z.string().nullable(),
+    /** the owner answered it instead of doing it: its closedKind is not_needed, and it reads as answered */
+    answered: z.boolean(),
     /** the screen let it through to the owner */
     reachedOwner: z.boolean(),
     /** it carries a check (a shell command that exits 0 while the Errand is needed) */
