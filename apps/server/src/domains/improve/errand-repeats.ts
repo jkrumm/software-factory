@@ -53,28 +53,6 @@ function episodesOf(errands: readonly ReachedErrand[]): number {
   return raised.filter((at, i) => i === 0 || at - (raised[i - 1] ?? at) > EPISODE_GAP_MS).length
 }
 
-/**
- * The raises among `errands`: a request and the revisions that replaced it under its key are one, the standing Errand,
- * dated at the first of them and naming it in `raiseId`. A replaced Errand whose replacement is not listed is dropped.
- */
-export function oneRaisePerRequest(errands: readonly ReachedErrand[]): ReachedErrand[] {
-  /** per request key, the first Errand of the revisions not yet ended by a standing one */
-  const revised = new Map<string, ReachedErrand>()
-  return errands
-    .toSorted((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime())
-    .flatMap((errand) => {
-      const requestKey = errand.requestKey ?? null
-      if (requestKey === null) return [errand]
-      const first = revised.get(requestKey)
-      if (errand.replaced) {
-        revised.set(requestKey, first ?? errand)
-        return []
-      }
-      revised.delete(requestKey)
-      return [first ? { ...errand, raisedAt: first.raisedAt, raiseId: first.id } : errand]
-    })
-}
-
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 /**

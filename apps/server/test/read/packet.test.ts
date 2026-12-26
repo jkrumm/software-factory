@@ -292,12 +292,17 @@ describe('the Queue Manager packet of a busy day', () => {
     // the asker's own join, made with the request
     await db.sql`INSERT INTO factory.errand_joins (errand_id, issue_id, attempt, key, joined_at)
       VALUES ('errand_011', 'issue_1', 1, 'join910', ${ago(2)})`
+    // revised an hour ago, first asked before the window: not raised within it
+    await row('errand_014', 50, { kind: 'superseded', by: 'request' }, 'need:old')
+    await row('errand_015', 1, null, 'need:old')
+    await row('errand_016', 30, { kind: 'done', by: 'owner' }, 'need:old')
     await row('errand_012', 3, { kind: 'done', by: 'owner' }, 'need:again')
     await row('errand_013', 2, null, 'need:again')
     const { text } = await build()
     await db.sql`DELETE FROM factory.errand_joins WHERE key = 'join910'`
-    await db.sql`DELETE FROM factory.errands WHERE id IN ('errand_010', 'errand_011', 'errand_012', 'errand_013')`
+    await db.sql`DELETE FROM factory.errands WHERE id IN ('errand_010', 'errand_011', 'errand_012', 'errand_013', 'errand_014', 'errand_015', 'errand_016')`
     expect(text).not.toContain('errand_011')
+    expect(text).not.toContain('errand_015')
     expect(text).toContain('errand_012, errand_013')
   })
 

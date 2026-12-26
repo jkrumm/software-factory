@@ -1,12 +1,7 @@
 import type { CapacityStore } from '../../domains/capacity/ports.ts'
 import { isFresh, isSpent, type AccountReading } from '../../domains/capacity/accounts.ts'
 import { groupKeyOf } from '../../domains/errands/match.ts'
-import {
-  EPISODE_GAP_MS,
-  errandGroups,
-  oneRaisePerRequest,
-  type ReachedErrand,
-} from '../../domains/improve/errand-repeats.ts'
+import { EPISODE_GAP_MS, errandGroups, type ReachedErrand } from '../../domains/improve/errand-repeats.ts'
 import type { TeamStore } from '../../domains/team/ports.ts'
 import {
   BURST_MS,
@@ -20,6 +15,7 @@ import {
   sweepWakes,
 } from '../../domains/team/queue-manager-wakes.ts'
 import type { Clock } from '../../kernel/clock.ts'
+import { oneRaisePerRequest } from '../../kernel/errand-raises.ts'
 import type { MemberName } from '../../kernel/events.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { queueWake } from '../team-wakes.ts'
