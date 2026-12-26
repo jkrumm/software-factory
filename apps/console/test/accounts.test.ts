@@ -298,6 +298,11 @@ describe('subscriptions', () => {
     expect(sentence(v, NOW)).toMatch(/^Full from \w+ \d+ \w+ \d\d:\d\d to \w+ \d+ \w+ \d\d:\d\d\.$/)
   })
 
+  test('a week only forecast to fill says from when, not that it is full', () => {
+    const v = view([account('a', 68)], { each: [ahead('a', 68, 0, { full_at: at(20) })] })
+    expect(subscriptionRows(v, NOW)[0]?.words).toMatch(/^Full from \w+ \d\d:\d\d, others have room$/)
+  })
+
   test('no forecast', () => {
     const v = view([account('a', 20)], null, { pool_reason: '3 whole days of samples, 7 are needed' })
     expect(sentence(v, NOW)).toBe('No forecast yet: 3 whole days of samples, 7 are needed.')
