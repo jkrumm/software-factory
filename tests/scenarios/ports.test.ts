@@ -1,6 +1,7 @@
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { afterEach, expect, test } from 'bun:test'
+import { portPicker } from '../support/ports.ts'
 import { freePort } from './harness.ts'
 
 const realRandom = Math.random
@@ -36,21 +37,18 @@ test('two workers of one parallel run never draw the same port', async () => {
 })
 
 test('freePort finds the one free port when most of its slice is taken', async () => {
-  // a constant draw starts every probe at the same port: the scan must walk past the taken run to the free one
-  const held: ReturnType<typeof createServer>[] = []
+  // a constant draw starts the scan at the bottom of the slice: it must walk past the taken run to the free one. The probe
+  // is a stand-in, because a real slice is shared with the whole host: any of its ports may already have a listener
   process.env.BUN_TEST_WORKER_ID = '3'
   const low = 20_000 + 2 * 1_250
   Math.random = () => 0
-  for (let port = low; port < low + 1_249; port++) {
-    const probe = createServer().listen(port, '127.0.0.1')
-    await once(probe, 'listening')
-    held.push(probe)
-  }
-  try {
-    expect(await freePort()).toBe(low + 1_249)
-  } finally {
-    for (const probe of held) probe.close()
-  }
+  const probed: number[] = []
+  const pick = portPicker(async (port) => {
+    probed.push(port)
+    return port === low + 1_249
+  })
+  expect(await pick()).toBe(low + 1_249)
+  expect(probed).toEqual(Array.from({ length: 1_250 }, (_, step) => low + step))
 })
 
 test('freePort never returns a port this process already handed out', async () => {
