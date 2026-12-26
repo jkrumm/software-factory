@@ -1,12 +1,14 @@
 title: "The away letter names a signed command that failed or was cut off"
 kind: bug
 prio: 35
-after: [sw-sf-away-look]
+after: [ sw-sf-away-look ]
 paths:
   - apps/server/src/app/away-letter.ts
   - apps/server/src/app/checkpoints-away.ts
   - apps/server/src/domains/capacity/away-letter.ts
   - docs/operations.md
+issue: 11721
+outcome: done
 facts:
   why: |-
     Since faf562bc1 (row sw-sf-signed-errands) a signed command runs once by itself while the owner is away. The daily letter still leaves out each open Errand with a signed command, because "it runs by itself". When the run fails, times out, ends with its check still saying needed, or is killed by a restart of the server, it does not run again on the signature, the lead is not told, and the letter says nothing. Re-check each line before acting.
