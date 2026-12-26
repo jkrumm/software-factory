@@ -5,6 +5,8 @@ needs:
   - sg-who-sees
   - sg-live-product
   - sg-paused
+issue: 11546
+outcome: done
 facts:
   why: |-
     "to see like insights and data and stuff like that". 406 changes of one product since 9 December are live for none of its players; a paused product went on changing; one login asked for him a dozen times. Each stands in the record and nothing says it. And 34 of 94 written decisions promise a count, but no place shows one: decisions stand in plan files, readings end on Issues, and nothing joins them.

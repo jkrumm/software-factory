@@ -42,6 +42,7 @@ test('the default intervals, read from the declarations, are the ones the loops 
     pin: 5 * minute,
     'mark-crops': 30_000,
     'product-live': hour,
+    worth: 24 * hour,
     threads: 2_000,
   })
 })

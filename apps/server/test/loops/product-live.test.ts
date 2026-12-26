@@ -93,7 +93,7 @@ describe('the product-live pass', () => {
     await fourShips('app')
     const { rows } = await pass([project('app', { branch: 'public' })])
     expect(rows).toMatchObject([
-      { ref: 'origin/public', commit: shas[0], issue_id: 'issue_1', behind: 3, bumps: 0, problem: null },
+      { ref: 'origin/public', commit: shas[0], issue_id: 'issue_1', since: at(1), waiting_since: at(2), behind: 3 },
     ])
   })
 
@@ -131,7 +131,9 @@ describe('the product-live pass', () => {
   test('no key: the newest ship seen live, and the ones after it with no live time', async () => {
     await fourShips('app', [1, 2])
     const { rows } = await pass([project('app')])
-    expect(rows).toMatchObject([{ ref: null, issue_id: 'issue_2', since: at(2), behind: 2, problem: null }])
+    expect(rows).toMatchObject([
+      { ref: null, issue_id: 'issue_2', since: at(2), waiting_since: at(3), behind: 2, problem: null },
+    ])
   })
 
   test('no live time at all is not known, never all waiting', async () => {

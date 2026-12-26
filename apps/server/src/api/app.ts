@@ -39,6 +39,7 @@ import type { QueuePlacesApi } from './queue-places.ts'
 import type { MachineChanges } from '../app/machine-changes.ts'
 import type { QueueNext } from '../app/queue-next.ts'
 import { limitRoutes } from './limits.ts'
+import type { InsightVerbs } from '../app/insights.ts'
 import type { LimitHours } from '../app/limit-hours.ts'
 import { threadRoutes } from './threads.ts'
 import { threadActs } from './thread-acts.ts'
@@ -98,6 +99,8 @@ export interface ApiDeps {
   /** the chats; unbound, the routes answer 503 */
   threads?: Threads
   changes?: MachineChanges
+  /** `not useful` on an insight; unbound, the route answers 503 */
+  insights?: InsightVerbs
   queueNext?: QueueNext
   queuePlaces?: QueuePlacesApi
   limits?: LimitHours
@@ -281,7 +284,7 @@ export function createApp(deps: ApiDeps) {
     .use(threadRoutes(deps.threads, deps.readModels))
     .use(changeRoutes(deps.changes))
     .use(queueNextRoutes(deps.queueNext, deps.queuePlaces))
-    .use(limitRoutes(deps.limits))
+    .use(limitRoutes(deps.limits, deps.insights))
     .use(viewRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, views))
   for (const route of app.routes) {
     const id: unknown = route.hooks?.detail?.operationId

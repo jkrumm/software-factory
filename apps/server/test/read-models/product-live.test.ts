@@ -18,7 +18,7 @@ beforeAll(async () => {
   }
   await shipped(db.sql, 'issue_1', 'app', NOW, { sha: 'a1' })
   const store = postgresProductLiveStore(db.sql)
-  const row = { ref: null, commit: 'a1', since: NOW, checkedAt: NOW }
+  const row = { ref: null, commit: 'a1', since: NOW, waitingSince: null, checkedAt: NOW }
   await store.put({ ...row, repo: 'app', issue: 'issue_1', behind: 3, bumps: 1, problem: null })
   await store.put({ ...row, repo: 'work-app', issue: null, behind: 1, bumps: 0, problem: null })
   await store.put({

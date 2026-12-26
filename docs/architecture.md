@@ -211,6 +211,7 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
 - **Which paths deploy** (`domains/quality/evidence.ts`): the built-in inert paths equal `scripts/verify.sh`'s; `deploy.paths` globs narrow that.
 - **First seen live** (`quality_ships.live_seen_at`, `_by`, `live_commit`; `liveProof`): the first positive proof stays. The ship's own `make version` proof (`ship`), else a watch's green deployed-version check (`watch`), or under deploy mode `auto` and `agentic` a green watch in which a make target or probe ran (`verify`, no commit). A ship that deploys nothing, and mode `none`, stay empty; so does every ship from before.
 - **What the users have** (`factory.product_live`, loop `product-live`, `factory read products`): per repo, the newest ship the ref of `deploy.public` holds (without the key, the newest seen live) and the deploying ships after it that they lack, library bumps apart. A repo with no answer is not known, never all waiting; work repos get no row.
+- **What is worth an act** (`factory.insights`, loop `worth`, `factory read insights`): six fixed rules (`domains/improve/worth.ts`), one open insight per rule and product, ended as no longer true, acted or not useful (`factory insight not-useful`); none acts by itself. `factory read decision-results` sets each plan's decisions beside the figures of its measurement rows.
 - **Watch and verify** (`domains/quality/watch.ts`, `app/quality-watch.ts`): the project's `make verify` and probes run on the `watch` loop, so a slow verify
   never holds the leads' pass. A pass judges two watches at once, never two in one checkout, and takes in those that fall due while one runs. A ship with a `--base` is judged by that branch's committed `project.yaml`. A red check is retried with a doubling delay before it is a regression; a red whose failing lines are all host
   reachability is rechecked and counts only six hours after the window (`REACHABILITY_MAX_MS`). A regression returns the Issue to its lead twice, then
@@ -323,6 +324,7 @@ docs-check` fails when it is stale):
 | `pin` | 5 min | none |
 | `mark-crops` | 30 s | none |
 | `product-live` | 1 h | none |
+| `worth` | 24 h | none |
 | `threads` | 2 s | none |
 
 <!-- loops-table:end -->
@@ -462,7 +464,7 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
 The API stays loopback. The door is published on the tailnet by dotfiles-private's `tailscale serve` row, the Console
 by the mini's dev door on :443 (dotfiles' Caddyfile, NL26); the perimeter is the tailnet ACL by device tag (`tag:mac`,
 `tag:phone` and `tag:tablet` to `tag:devhost` on tcp:443; NL25). There is no per-request identity: anything that reaches
-the Console reads what the owner reads, plus the owner's twenty-six write verbs (`matter later`, `queue next` and its undo, a places override and the lend switch among them) and never a session start. A write that did
+the Console reads what the owner reads, plus the owner's twenty-seven write verbs (`matter later`, `queue next` and its undo, a places override and the lend switch among them) and never a session start. A write that did
 not come through that proxy from another device gets no token. The listener calls the API as itself (`console`, a token
 made at each start, on the `/v1` reads, `GET /capacity` for a view and those verbs only), never with the owner's, and the record says who acted
 (`docs/operations.md` "The Console listener"). The door holds only

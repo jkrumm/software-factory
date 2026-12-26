@@ -107,7 +107,7 @@ async function readFactsNotes(sql: SQL): Promise<{ notes: Map<string, string[]>;
 }
 
 /** The `project:key` of each stored row that reuses the key of a closed Issue (`reusesKey`). */
-async function reusedRows(
+export async function reusedRows(
   sql: SQL,
   plans: readonly { project: string; row: Parameters<typeof reusesKey>[0] }[],
   filedIssue: ReadonlyMap<string, string>,

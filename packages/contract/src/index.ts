@@ -40,6 +40,7 @@ export * from './changes.ts'
 export * from './queue-next.ts'
 export * from './queue-places.ts'
 export * from './limits.ts'
+export * from './insights.ts'
 export * from './threads.ts'
 export { VERB_CALLERS } from './generated/verb-callers.ts'
 export {

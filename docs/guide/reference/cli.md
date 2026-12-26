@@ -136,6 +136,12 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 |-|-|
 | `factory hook <event>` | the Claude Code hook (reads FACTORY_SESSION; never fails the session) |
 
+## insight
+
+| Command | What it does |
+|-|-|
+| `factory insight not-useful <id>` | end an insight as not useful: its rule stays quiet for that product until the figure is half as bad again |
+
 ## issue
 
 | Command | What it does |
@@ -192,7 +198,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory loop list` | every loop: its interval, what it ran, when it last ended ok, and the kicks the loop guard dropped |
-| `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team, shifts, letter, asks, pin, mark-crops, product-live, threads); a pass already running is waited for, not started again |
+| `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team, shifts, letter, asks, pin, mark-crops, product-live, worth, threads); a pass already running is waited for, not started again |
 
 ## mark
 
@@ -287,6 +293,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory read chain` | the dependency chain across projects: open Issues and plan rows not yet filed as nodes, after edges, and what blocks each queued Issue now; `issue` narrows it to what that Issue waits on and what waits on it, `repo` to one repo |
 | `factory read changes` | changes to the machine over the last days (default 30), newest first: the acts written by `change add` and the throughput loop's findings, each worked, no effect, worse, taken back, waiting or never measured |
 | `factory read decided` | the Decided and Idea lines the leads stated on their ships (issue ship --decided, --idea) in one repo over the last days (1 to 90, default 30), one entry per stored line, newest ship first, at most 200 an answer (--offset skips the newest) with the count of the older rest: the Issue and its title, the ship time, its plan row key, the text and, for a decided line, the choice and the revert clause split at the last "Revert:"; --kind decided\|idea\|both (default both) |
+| `factory read decision-results` | what came of the decisions of the last days (1 to 365, default 90): per plan its words and the figures of its measurement rows, read, due with their date, never read 14 days past it, or waiting; plans that named no figure are counted |
 | `factory read done` | what was done in a fixed window, the same for every device and caller: `from` (an ISO instant, at most 31 days back; default 07:00 yesterday, host time) to `to` (default now, never later) |
 | `factory read finders` | the kinds of finding the hygiene, self-watch, throughput, telemetry-review and basalt-drift loops file, each open, on probation or muted for mostly dropped, cancelled or flat Issues, with its counts, the subjects it holds, when a muted finder is asked again, the figure it is judged by and the day it is read again, the Issues measured (moved, flat, worse) and unmeasured, and the list dollars of its Issues |
 | `factory read fix-follow` | of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by first seat and by files touched; ships without a landed range counted apart |
@@ -297,6 +304,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory read health` | lines that need a look: the door, accounts, loops, a blocked checkout |
 | `factory read horizon` | the days of planned supply per product and in all: the plans' ready and work-blocked Issues over the Issues shipped a day in the last 7 days, floored by the longest remaining chain, on which a date wait adds nothing; it promises no date |
 | `factory read host` | the host over the last 24 hours as one-minute samples (load, memory and swap use, a failed reading null), its top 8 processes by cpu and by resident memory, GitHub's core rate limit per hour with the server's own requests by caller, and the server's version and start time |
+| `factory read insights` | what six fixed rules find worth an act, newest first, one open per rule and product: not live, paused and still changing, a figure of a decision missed or due, one need that keeps reaching you, work done twice, a finder that moves nothing; each with its figure, how it was counted, what could be wrong, the act and what the factory did already |
 | `factory read judgments` | what became of each judge's answers over the last days (1 to 90, default 30, as an answer needs up to 14 to count as stood): the steward, triage, the screen and the two Errand checks, each with its answers, how many were decided, how many stood, were overruled or came back, the share that did not stand and the three newest that did not; a repeated alert counts once |
 | `factory read kpis` | the KPIs of the catalogue over the last days (1 to 90, default 7), each with its value, sample size, target or why it has none yet, its parts and the figures beside it, and its history since the counting epoch |
 | `factory read letter` | the owner's daily letter as it was built and sent: the newest, or the one of --day; null before the first |

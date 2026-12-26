@@ -44,6 +44,10 @@ import {
   WeekSpendModel,
   WeekSpendQuery,
   PlanGraphModel,
+  InsightsModel,
+  DecisionResultsModel,
+  DecisionResultsQuery,
+  DECISION_RESULTS_DAYS,
   PlanGraphQuery,
   ReadyModel,
   ReadyQuery,
@@ -110,6 +114,8 @@ import { readProjectSetup } from '../read/project-setup.ts'
 import { type QueueReasons, readFlow } from '../read/flow.ts'
 import { readFlowTrend } from '../read/flow-trend.ts'
 import { readFixFollow } from '../read/fix-follow.ts'
+import { readDecisionResults } from '../read/decision-results.ts'
+import { readInsights } from '../read/insights.ts'
 import { readDecided } from '../read/decided.ts'
 import { readFollowUps } from '../read/follow-ups.ts'
 import { readFriction } from '../read/friction.ts'
@@ -1315,6 +1321,36 @@ export const readModelRoutes = (
           operationId: 'read.throughput',
           summary:
             'where the host memory and CPU went over the last hours (1 to 336, default 24): footprint, peak and CPU by process class, by repo and by tenant, the host signals (pressure, load, idle CPU, compressor, swap) and the notable processes',
+        },
+      },
+    )
+    .get(
+      '/insights',
+      async () => (deps ? Response.json(InsightsModel.parse(await readInsights(deps.sql))) : unavailable),
+      {
+        response: { 200: InsightsModel, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.insights',
+          summary:
+            'what six fixed rules find worth an act, newest first, one open per rule and product: not live, paused and still changing, a figure of a decision missed or due, one need that keeps reaching you, work done twice, a finder that moves nothing; each with its figure, how it was counted, what could be wrong, the act and what the factory did already',
+        },
+      },
+    )
+    .get(
+      '/decision-results',
+      async ({ query }) => {
+        if (!deps) return unavailable
+        const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+        const days = Number(query.days ?? DECISION_RESULTS_DAYS)
+        return Response.json(await readDecisionResults(deps.sql, { now: now(), days, productsFile }))
+      },
+      {
+        query: DecisionResultsQuery,
+        response: { 200: DecisionResultsModel, ...errorResponses(422, 503) },
+        detail: {
+          operationId: 'read.decision-results',
+          summary:
+            'what came of the decisions of the last days (1 to 365, default 90): per plan its words and the figures of its measurement rows, read, due with their date, never read 14 days past it, or waiting; plans that named no figure are counted',
         },
       },
     )
