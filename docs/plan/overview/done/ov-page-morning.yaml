@@ -5,6 +5,8 @@ needs:
   - ov-page-top
 after:
   - ov-subs-offers
+issue: 11973
+outcome: done
 facts:
   why: |-
     On 25 December at 08:30 one thing was urgent, a free reset that ended at 08:59, and no screen named it: he used it from memory 23 minutes before its end. After a night the question is not the limit but what happened and whether it is well.
