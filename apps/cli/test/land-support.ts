@@ -242,7 +242,9 @@ export function useLandWorld(): void {
 }
 
 export function land(args: string[] = [], env: Record<string, string> = {}, cwd = work, observeStderr = false) {
-  const proc = Bun.spawn(['bun', BIN, 'land', ...args], {
+  // LAND_PRELOAD: a module the land's own process loads first, not its children
+  const preload = env.LAND_PRELOAD ? ['--preload', env.LAND_PRELOAD] : []
+  const proc = Bun.spawn(['bun', ...preload, BIN, 'land', ...args], {
     cwd,
     env: {
       ...process.env,

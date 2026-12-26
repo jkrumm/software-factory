@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help demo docs-check check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
+.PHONY: help demo docs-check public-scan check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, bun check, Console bun check, tokens, artifact templates and InfoHint definitions, e2e bun check, dead code the change introduces (fallow audit), boundaries, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
@@ -7,6 +7,7 @@ help:
 	@echo "make check-quick  the checks of a few seconds that need only the tree (generated files, docs, screen words, pins, dead code, charters, boundaries, retired words, public scan): no test slot"
 	@echo "make merge-guard  run right before merging a PR: refuses unless the branch contains origin/master, its migration numbers are free, the head's CI finished green and master's last finished CI run is not red (--allow-red only for the change that fixes a red master)"
 	@echo "make docs-check  the README's shape (its six pictures, no fenced block, an opening of at most 80 words and at most 600 below it, local links) and the result numbers of the README and the guide's start page against docs/results.json, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code, the guide's reference pages against their generators; also this repo's hygiene probe \`readme\`"
+	@echo "make public-scan  no tracked file names a host, a secret, an account or a work repo (scripts/public-scan.ts); factory land runs it before a plan-only push"
 	@echo "make hygiene-tools  install the host tools of the hygiene probes that Homebrew provides (osv-scanner, for the advisories probe)"
 	@echo "make accounts-bundle  build packages/accounts into one file (packages/accounts/dist/claude-account, ACCOUNTS_OUT=<path>) that runs with bun alone: the claude-account for a machine without the factory"
 	@echo "make marks-bar  build the toolbar script of packages/marks-bar (packages/marks-bar/dist/toolbar.js), the file the marks listener serves at /marks/toolbar.js"
@@ -117,7 +118,7 @@ check-quick:
 	@echo "==> no bare console.warn or console.error in the server (scripts/console-sites.ts)"
 	@bun scripts/console-sites.ts
 	@echo "==> public hygiene (scripts/public-scan.ts)"
-	@bun scripts/public-scan.ts
+	@$(MAKE) --no-print-directory public-scan
 
 # Everything that is not a test run: CI's `static` job runs these through check-fast.
 check-static:
@@ -295,6 +296,10 @@ merge-disjoint:
 hygiene-tools:
 	@brew list osv-scanner >/dev/null 2>&1 || brew install osv-scanner
 	@osv-scanner --version
+
+# Also run by factory land before the push of a plan-only range, which no CI reads first.
+public-scan:
+	@bun scripts/public-scan.ts
 
 # The README is six pictures with a paragraph each: this fails on a picture left out or without both files, a fenced block, an opening over 80 words, more than 600
 # words from the first heading on, or a local link that does not resolve; the result numbers of the README and the guide's start page must be docs/results.json

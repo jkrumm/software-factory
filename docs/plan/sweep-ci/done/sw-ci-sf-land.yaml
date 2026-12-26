@@ -9,6 +9,8 @@ paths:
   - "apps/cli/test"
   - "Makefile"
   - "docs/operations.md"
+issue: 11668
+outcome: done
 facts:
   why: |-
     1. After a CI wait of some minutes the gap between reads is 60 s (pollGap), and the second green read a merge needs waits for it with the merge window held. In 14 days 685 landings waited for CI inside the window; from CI's end to the release of the window the median was 107 s in basalt-ui, 83 s here and 91 s in free-planning-poker. About 45 s each, 31 to 37 minutes of held window a day (from pollGap, not timed per step).
