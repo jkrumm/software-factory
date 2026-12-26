@@ -193,7 +193,9 @@ describe('a passed comment', () => {
     value(await chats().pass(from, { n, to }))
     expect((await rows(to)).at(-1)?.id).toBe('annotation:a1:pass')
     value(
-      await composeUow(db.sql).run(async ({ threads: store }) => ok(await replyToComment(store, 'a1', { note: 'done', at: now }))),
+      await composeUow(db.sql).run(async ({ threads: store }) =>
+        ok(await replyToComment(store, 'a1', { note: 'done', at: now })),
+      ),
     )
     expect((await rows(to)).filter((r) => r.kind === 'comment')).toMatchObject([{ answered: true }])
   })
