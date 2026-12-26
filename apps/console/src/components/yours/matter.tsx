@@ -73,7 +73,7 @@ export function MatterView({
           data-peek="off"
           className={cn(buttonVariants({ variant: 'primary' }), 'justify-self-start')}
         >
-          Open the document
+          Open the page
         </Link>
       ))}
       <Steps steps={matter.steps} command={matter.command} />
