@@ -383,7 +383,7 @@ describe('a lead program', () => {
       '--append-system-prompt-file',
       charter,
       '--settings',
-      '{"bashOutputMaxChars":128000}',
+      expect.stringMatching(/^\{"bashOutputMaxChars":128000,"hooks":\{"MessageDisplay":.*\}$/),
     ])
     expect(terminal.env).toMatchObject({
       FACTORY_THREAD: '7',

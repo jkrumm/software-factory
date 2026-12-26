@@ -56,7 +56,8 @@ const record = (value: unknown): Record<string, unknown> | null =>
 
 const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
-function actLine(input: unknown): string {
+/** The first line of the input's field that says what an act did, uncut; empty when it has none. */
+export function actText(input: unknown): string {
   const fields = record(input)
   if (!fields) return ''
   for (const field of ACT_FIELDS) {
@@ -64,12 +65,13 @@ function actLine(input: unknown): string {
       ?.split('\n')
       .map((line) => line.trim())
       .find(Boolean)
-    if (first) return cut(first, LINE_MAX)
+    if (first) return first
   }
   return ''
 }
 
-function parse(line: string): Record<string, unknown> | null {
+/** A line of a live file as a hook's input; null for one that is none. */
+export function hookOf(line: string): Record<string, unknown> | null {
   try {
     const value = record(JSON.parse(line))
     return value && typeof value.hook_event_name === 'string' ? value : null
@@ -85,7 +87,7 @@ export function readLive(text: string): LiveView {
   let skipped = 0
   for (const raw of text.split('\n')) {
     if (raw === '') continue
-    const hook = parse(raw)
+    const hook = hookOf(raw)
     if (!hook) {
       skipped++
       continue
@@ -102,7 +104,7 @@ export function readLive(text: string): LiveView {
       if (!tool) continue
       acts.push({
         tool,
-        line: actLine(hook.tool_input),
+        line: cut(actText(hook.tool_input), LINE_MAX),
         agentId: textOf(hook.agent_id),
         failed: event === 'PostToolUseFailure',
       })

@@ -120,7 +120,9 @@ export async function leadTick(deps: LeadTickDeps): Promise<Result<TickAnswer, P
     })
   }
   if (!draining() && deps.leads.live) {
-    const swept = await sweepLive({ uow: deps.leads.uow, live: deps.leads.live })
+    const { uow, live, stories } = deps.leads
+    await stories?.pass(draining)
+    const swept = await sweepLive({ uow, live, ...(stories ? { stories } : {}) })
     if (!swept.ok) reportLine('error', `live files not swept: ${swept.error.detail}`, 'leads.live_sweep_failed')
   }
   if (draining()) return ok({ outbox: { ran: 0, failed: 0 }, replayed, lost, apiErrors })

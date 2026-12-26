@@ -411,6 +411,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'what a lead said and did last',
     example: 'factory lead live lead-5128-1 --format plain',
   },
+  'lead story': {
+    task: 'read',
+    line: 'what a lead or chat agent said and did, kept after it ended',
+    example: 'factory lead story lead-5128-1 --format plain',
+    index: ['hermes'],
+  },
   'loop list': {
     task: 'read',
     line: 'loops, intervals and latest runs',

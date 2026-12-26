@@ -3,6 +3,7 @@ import { ErrorBody, GOOD_ISSUE_LINE } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { CheckpointUses } from '../app/checkpoints-uses.ts'
+import type { SessionEvents } from '../app/session-events.ts'
 import type { Tokens } from '../settings.ts'
 import type { SessionFacts } from '../read/artifact-writers.ts'
 import { auth, Refusal, resolveCaller } from './auth.ts'
@@ -23,6 +24,7 @@ import { readNowRoutes } from './read-now.ts'
 import { readAtWorkRoutes } from './read-at-work.ts'
 import { readSpanRoutes } from './read-spans.ts'
 import { type LeadRoutes, leadRoutes } from './leads.ts'
+import { sessionEventRoutes } from './session-events.ts'
 import { type LoopsApi, loopRoutes } from './loops.ts'
 import { type PlanningApi, planningRoutes } from './planning.ts'
 import { readRoutes } from './read.ts'
@@ -72,6 +74,8 @@ export interface ApiDeps {
   quality?: QualityWrites
   /** the lead's verbs and its session read (package 4); absent, the routes answer 503 */
   leads?: LeadRoutes
+  /** what a lead or a chat's agent said and did, `GET /v1/sessions/:id/story` */
+  story?: SessionEvents['story']
   /** the owner's Issue verbs (new, cancel, note, answer) and the session note; absent, the routes answer 503 */
   issues?: IssueApi
   /** signals in and the door's registry; absent, the routes answer 503 (the OpenAPI document needs no database) */
@@ -263,7 +267,8 @@ export function createApp(deps: ApiDeps) {
     .use(qualityRoutes(deps.quality ?? unwiredQuality))
     .use(shipPictureRoutes(deps.quality ?? unwiredQuality, deps.openProjects))
     .use(checkpointRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, deps.sessionFacts))
-    .use(leadRoutes(deps.leads, deps.openProjects))
+    // one step for both, as above: the chain is at TypeScript's instantiation depth
+    .use(leadRoutes(deps.leads, deps.openProjects).use(sessionEventRoutes(deps.story)))
     .use(issueRoutes(deps.issues))
     .use(collectionRoutes(deps.issues))
     .use(readOpenForYouRoutes(deps.readModels))

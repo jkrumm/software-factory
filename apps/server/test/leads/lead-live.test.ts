@@ -117,6 +117,7 @@ describe('the hooks of a lead', () => {
       'PostCompact',
       'PostToolUse',
       'PostToolUseFailure',
+      'PreToolUse',
       'SubagentStart',
       'SubagentStop',
     ])

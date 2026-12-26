@@ -57,6 +57,7 @@ export function threadSeat(input: {
       disallowedTools: [] as string[],
       settings: SETTINGS,
       inCheckout: true as const,
+      live: true as const,
       usageLane: key,
       role: THREAD_ROLE,
     },

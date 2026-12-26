@@ -196,6 +196,49 @@ export const LeadLive = z
   })
   .meta({ id: 'LeadLive' })
 
+/** The kinds of work an agent's calls come to in its story. */
+export const WORK_KINDS = ['reading', 'changing', 'checking', 'reviewing', 'landing'] as const
+export type WorkKind = (typeof WORK_KINDS)[number]
+
+/** One thing of an agent's story, kept after its session ended. */
+const StoryEntryView = z.object({
+  /** the order of the story; `?after=` takes it */
+  n: z.number().int(),
+  kind: z.enum(['sentence', 'stretch', 'helper', 'compaction']),
+  from: z.string(),
+  to: z.string(),
+  /** the sentence, or the helper's title; null for the other kinds */
+  text: z.string().nullable(),
+  /** a stretch's kind of work and its number of calls */
+  work: z.enum(WORK_KINDS).nullable(),
+  count: z.number().int(),
+  /** the files or commands behind a stretch, at most 40, and whether there were more */
+  names: z.array(z.string()),
+  namesCut: z.boolean(),
+  /** the helper that started this one; null: the agent itself */
+  parent: z.string().nullable(),
+})
+
+/** What an agent said and did, a lead's or a chat's (`GET /v1/sessions/:id/story`), also after its session ended. */
+export const SessionStory = z
+  .object({
+    session: z.string(),
+    /** oldest first: those after `?after=`, or the newest */
+    entries: z.array(StoryEntryView),
+    /** there are more: later ones with `?after=`, earlier ones without */
+    more: z.boolean(),
+    /** what the agent is at; null when nothing runs and nothing was heard for ten minutes, or the session ended */
+    present: z
+      .object({ work: z.enum(WORK_KINDS), since: z.string(), count: z.number().int(), name: z.string() })
+      .nullable(),
+    lastSentence: z.object({ text: z.string(), at: z.string() }).nullable(),
+    /** the helpers at work now; one that ended is an entry */
+    helpers: z.array(z.object({ id: z.string(), title: z.string(), since: z.string(), parent: z.string().nullable() })),
+    heardAt: z.string().nullable(),
+  })
+  .meta({ id: 'SessionStory' })
+export type SessionStory = z.infer<typeof SessionStory>
+
 /** What one pass of the lead tick did (the `leads` loop's summary). */
 export const TickAnswer = z
   .object({

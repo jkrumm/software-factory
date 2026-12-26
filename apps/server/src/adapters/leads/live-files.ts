@@ -37,6 +37,37 @@ export function liveFiles(dir: string): LiveFiles {
         return isMissing(error) ? ok('') : failed('read', error)
       }
     },
+    async piece(session, after, bytes) {
+      const path = fileOf(dir, session)
+      if (!path) return ok(null)
+      try {
+        const file = await open(path, 'r')
+        try {
+          const { size, ino, mtimeMs } = await file.stat()
+          const same = after !== null && after.file === String(ino) && after.readTo <= size
+          const from = same ? after.readTo : 0
+          // A line longer than the piece is read with a larger one: what follows it would never be reached.
+          for (let length = Math.min(bytes, size - from); ; length = Math.min(length * 4, size - from)) {
+            const buffer = new Uint8Array(length)
+            const { bytesRead } = length === 0 ? { bytesRead: 0 } : await file.read(buffer, 0, length, from)
+            const end = buffer.subarray(0, bytesRead).lastIndexOf(0x0a) + 1
+            if (end === 0 && bytesRead === length && from + length < size) continue
+            return ok({
+              file: String(ino),
+              from,
+              to: from + end,
+              text: new TextDecoder().decode(buffer.subarray(0, end)),
+              writtenAt: mtimeMs,
+              more: end > 0 && from + length < size,
+            })
+          }
+        } finally {
+          await file.close()
+        }
+      } catch (error) {
+        return isMissing(error) ? ok(null) : failed('read', error)
+      }
+    },
     async sessions() {
       try {
         const names = await readdir(dir)

@@ -42,6 +42,7 @@ import type { IdSource } from './kernel/ids.ts'
 import { leadToken, memberToken } from './kernel/member-token.ts'
 import { threadToken } from './kernel/thread-token.ts'
 import { memberHooks, type TeamUow } from './app/team-hooks.ts'
+import { sessionEvents, type SessionEvents, type StoriesUow } from './app/session-events.ts'
 import { threadHooks, type ThreadUow } from './app/thread-hooks.ts'
 import { threadSessions, type ThreadSessions } from './app/thread-sessions.ts'
 import type { Threads } from './app/threads.ts'
@@ -91,6 +92,8 @@ const LIGHT_GATE_FRESH_MS = 10 * 60_000
 
 export interface LeadsComposition {
   routes: LeadRoutes
+  /** what a lead or a chat's agent said and did */
+  story: SessionEvents['story']
   /** one pass of the lead tick: spool, lost leads, outbox; with `signal` a drain ends it before its next step */
   tick(signal?: AbortSignal): Promise<Result<TickAnswer, PortError>>
   /** types text into a terminal (the note a planning session that holds a repo's marks is sent) */
@@ -146,6 +149,8 @@ export function composeLeads(input: {
   }
   /** the chats, where the hooks of a chat's agent are kept */
   threadUow: ThreadUow
+  /** the stories of leads and chats */
+  storiesUow: StoriesUow
   /** the chats the runner looks at */
   threadDesk: Threads['desk']
   /** the project's check tiers (`project.yaml` `checks:`), read from the stored project */
@@ -165,6 +170,7 @@ export function composeLeads(input: {
   const { settings: s } = input
   const programs = leadPrograms(s)
   const live = liveFiles(defaultLiveDir(s.home))
+  const stories = sessionEvents({ uow: input.storiesUow, live, clock: input.clock })
   if (!s.agentToken)
     reportLine(
       'error',
@@ -190,6 +196,7 @@ export function composeLeads(input: {
     guard: new LeadGuard(),
     revivals: new LeadRevivals(),
     live,
+    stories,
     worktrees: gitWorktrees({ archiveDir: s.archiveDir }),
     branches: gitBranches(input.github),
     repos: rootedRepos(s.repoRoots, s.repoAllow),
@@ -281,6 +288,7 @@ export function composeLeads(input: {
       session: (issue) => leadSession(deps, issue),
       live: (session) => leadLive({ uow: deps.uow, live }, session),
     },
+    story: (session, after) => stories.story(session, after),
     tick,
     type: (typing) => deps.terminals.type(typing),
     hears: (terminal) => deps.terminals.hears(terminal),

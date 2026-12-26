@@ -60,6 +60,8 @@ export interface MemberSession {
   disallowedTools: readonly string[]
   /** the session's `--settings`, a layer over the user's own */
   settings?: Readonly<Record<string, unknown>>
+  /** its hooks keep a live file as a lead's do (`LiveFiles`): the agent of a chat, never a team member */
+  live?: true
   /** it starts in a checkout, which a team member is refused: the agent of a chat reads and works where the code is */
   inCheckout?: true
   /** `FACTORY_TOKEN`: the member's derived token (`kernel/member-token.ts`) */
@@ -91,7 +93,7 @@ export interface LeadProgram {
     tier: Tier
     effort: Effort
     prompt: string
-    member?: Pick<MemberSession, 'charter' | 'disallowedTools' | 'settings'>
+    member?: Pick<MemberSession, 'charter' | 'disallowedTools' | 'settings' | 'live'>
   }): string[]
   /** whether `start` puts a member's charter and refused tools in its arguments: a member never runs on a program that drops them */
   members?: boolean
@@ -598,8 +600,27 @@ export interface KeptWorktree {
   look: string | null
 }
 
-/** The files a lead's hooks append what it says and does to (`live.ts`), one a session. Nothing of them is stored elsewhere. */
+/** The whole lines of a live file from a byte on. */
+export interface LivePiece {
+  /** which file it is: a file made anew under the same name is another one, read from its start */
+  file: string
+  from: number
+  to: number
+  text: string
+  /** when the file was last written */
+  writtenAt: number
+  /** whole or broken, there is more behind `to` that was there when it was read */
+  more: boolean
+}
+
+/** The files the hooks of a lead or a chat's agent append what it says and does to (`live.ts`, `story.ts`), one a session. */
 export interface LiveFiles {
+  /** the lines written since `after`, about `bytes` of them (a longer line whole); null when the session has no file */
+  piece(
+    session: string,
+    after: { file: string; readTo: number } | null,
+    bytes: number,
+  ): Promise<Result<LivePiece | null, PortError>>
   /** the whole lines within the last `bytes` of a session's file; empty when it has none */
   tail(session: string, bytes: number): Promise<Result<string, PortError>>
   /** the sessions that have a file */

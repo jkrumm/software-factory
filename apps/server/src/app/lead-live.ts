@@ -5,6 +5,7 @@ import { deriveSession } from '../domains/leads/session.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
+import type { SessionEvents } from './session-events.ts'
 
 export type LiveRead =
   /** no lead of that name was ever tried */
@@ -46,19 +47,27 @@ export async function leadLive(
   return ok({ kind: 'live', repo, issue: name.issue, view: readLive(text.value) })
 }
 
-/** Removes the files of the leads whose session is over; a file this database knows no session of is left alone. */
-export async function sweepLive(deps: Pick<LeadDeps, 'uow'> & { live: LiveFiles }): Promise<Result<number, PortError>> {
+/**
+ * Removes the files of the leads and chats whose session is over, once the story has the rest of them; a file this database
+ * knows no session of is left alone.
+ */
+export async function sweepLive(
+  deps: Pick<LeadDeps, 'uow'> & { live: LiveFiles; stories?: Pick<SessionEvents, 'finish' | 'endedChats'> },
+): Promise<Result<number, PortError>> {
   const sessions = await deps.live.sessions()
   if (!sessions.ok) return sessions
   const leads = sessions.value.filter((session) => parseLeadKey(session))
-  if (leads.length === 0) return ok(0)
+  const chats = deps.stories ? await deps.stories.endedChats(sessions.value) : ok([])
+  if (!chats.ok) return chats
   const over = await deps.uow.run(async ({ leads: store }) => {
-    const ended: string[] = []
+    const ended = [...chats.value]
     for (const session of leads) if (await hasEnded(store, session)) ended.push(session)
     return ok(ended)
   })
   if (!over.ok) return over
   for (const session of over.value) {
+    const finished = await deps.stories?.finish(session)
+    if (finished && !finished.ok) return finished
     const removed = await deps.live.remove(session)
     if (!removed.ok) return removed
   }
