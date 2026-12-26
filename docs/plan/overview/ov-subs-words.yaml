@@ -1,0 +1,28 @@
+title: "Subscriptions reads as drawn on real data: the answer for this week, no machine words, all accounts without scrolling"
+kind: bug
+prio: 72
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-subs-room
+facts:
+  why: |-
+    The page of ov-subs-room was looked at live on 26 December, 15:48, beside its drawing. Its top line read "Full from Tuesday 19 January 12:48 to Wednesday 20 January 17:00." for a run out three weeks ahead and did not say that a third of this week goes unused. A red line read "macbook: unreachable; ssh failed 22 runs since 2026-12-26T13:28Z" while the MacBook was only on the road. Two offers stood in ledger words with Pacific times. At 1280 by 800 no account was in sight.
+  what: |-
+    - apps/console/src/lib/subscriptions.ts (sentence, when), apps/console/src/lib/accounts.ts (machineNotes, near 172), apps/console/src/components/capacity/subscriptions.tsx, pool-chart.tsx, packages/accounts/src/offers.json and offers.ts, apps/console/DESIGN.md.
+    - Drawing: scene 8 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html, pictures ~/.local/state/lenses-factory-next-2026-12/deep/design/one/shots/08-subscriptions.png and phone-subscriptions.png. The live page as it was: ~/.local/state/lenses-factory-next-2026-12/deep/live/subscriptions-1800.png, -1280, -800, -390.
+  change: |-
+    1. The heading answers for now. A run out within six days: "Full from Tuesday 09:00 to Wednesday 17:00." as today. One further ahead: "Enough until about 19 January", a day and no hour. Under it, quieter, what goes unused this week when it is 10 percent or more, in both cases.
+    2. A machine that cannot be reached is grey, in a sentence: "The MacBook is away since 14:28, its last reading counts until then." Local time, no command, no count of runs, no ISO time. Red only when this machine cannot read its own accounts. The raw words stay in the account's sheet.
+    3. An offer gets a field for people in offers.json ("Usage counts half until 4 January, 01:00"; "Free Fable resets, one to three an account, until 9 March"), his time zone, one short line. The note stays for the agent that keeps the file. No such field: the line is left out and the weekly look names it.
+    4. Order and height as drawn: the chart about 240 px high with "50 %" as its one line between, then the accounts, then offers and "Done without you". At 1800 offers and "Done without you" stand in the right column; the column for the short order is ov-subs-order. At 1280 by 800 the heading, the chart and all three accounts are in sight without scrolling.
+    5. The shaded days carry their words at the shade ("Counts in full again"), not in a line under the title.
+    6. DESIGN.md, one rule for all new pages: no words of a machine on a page (error text, ledger notes, ISO times, a foreign time zone); a machine that is away is grey and said in a sentence; before a ship its lead opens the page on the live data of the mini, not only on the seeded world, and reads every line of it.
+  acceptance: |-
+    - `bun test apps/console/test/accounts.test.ts packages/accounts/test/offers.test.ts --bail` passes: a run out in three days and in three weeks, with and without unused, a peer away, this machine failing, an offer with and without its words.
+    - `make e2e E2E_FILES="subscriptions phone-fit"` passes, with one check that at 1280 by 800 the last account row is inside the first screen.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, read by the basalt-design-reviewer with no P1 open; and the live page at 1800 and 390 after the deploy, its text quoted in the ship note.
+  decided: |-
+    - The drawing decides the look; this row names only what differs from it. This plan's.
+    - Its own row before ov-subs-order, so that row builds on the right layout. This plan's.
+  not: |-
+    Where the week went and the order for short weeks: ov-subs-order. The rail and the top edge: tk-rail-chats, ov-page-top.
