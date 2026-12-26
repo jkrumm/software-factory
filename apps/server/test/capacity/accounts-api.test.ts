@@ -258,6 +258,13 @@ describe('the order for short weeks', () => {
     expect(value(await pickNextAccount(deps)).account).toBeNull()
     expect(value(await pickNextAccount(deps, null, { owner: true })).account).not.toBeNull()
 
+    // the first stop is stored once, with who it stopped
+    const first = status.short_order?.first_stop
+    expect(first).toMatchObject({ at: NOW.toISOString(), held: expect.arrayContaining(['research']) })
+    expect(value(desk.status(new Date(NOW.getTime() + 60_000), { history: false })).short_order?.first_stop).toEqual(
+      first,
+    )
+
     // off: nothing changes, and the stored verdict follows at once
     value(await setShortOrder(deps, { on: false }))
     const off = value(desk.status(NOW, { history: false }))

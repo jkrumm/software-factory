@@ -16,10 +16,12 @@ import {
   PURPOSES,
   isFullOrder,
   type ShortOrder,
+  type FirstStop,
+  type Purpose,
 } from './policy.ts'
 import { type ModeView, type OverrideRecord, applyModes, baselineReset, resolveModes } from './modes.ts'
 import { loadRegistry, readClaudeJsonSample } from './registry.ts'
-import { loadCache, loadOverrides, writeOrder, writeOverride } from './store.ts'
+import { loadCache, loadFirstStop, loadOverrides, writeFirstStop, writeOrder, writeOverride } from './store.ts'
 import { readOrder, readPoolState } from './short.ts'
 import { loadHistories, readLedger } from './history-store.ts'
 import { type QuotaAtReset, quotaUsedAtResetIn } from './history.ts'
@@ -67,7 +69,18 @@ export function liveShort(reg0: Registry, nowMs = Date.now(), paths: AccountPath
   const pool = order.on
     ? readPoolState({ reg: live.reg, cache: live.cache, views: live.views, nowMs, history: paths.history })
     : null
-  return { ...live, cache: { ...live.cache, short: { order, pool } } }
+  const stopped = loadFirstStop(orderFileOf(paths))
+  return { ...live, cache: { ...live.cache, short: { order, pool, stopped } } }
+}
+
+/** Stores the first time the order stops something, once: what the Console's one line of news reads. */
+export function noteFirstStop(held: readonly Purpose[], nowMs: number, paths: AccountPaths = {}): FirstStop | null {
+  const path = orderFileOf(paths)
+  const stored = loadFirstStop(path)
+  if (stored || held.length === 0) return stored
+  const stop = { at: new Date(nowMs).toISOString(), held: [...held] }
+  writeFirstStop(stop, path)
+  return stop
 }
 
 /** `claude-account order set|on|off`: stores the order on this machine; only the keys named change. */

@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import type { AccountRow, AccountsView } from '@software-factory/contract'
+import type { AccountRow, AccountsView, ShortOrderBody, WeekSpendModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
@@ -149,14 +149,176 @@ function seeded(base: AccountsView, over: { full?: boolean; forecast?: boolean }
       offer('usage', 'Usage counts half until 4 January, 01:00', iso(9 * DAY)),
       offer('resets', 'Free Fable resets, one to three an account, until 9 March', iso(70 * DAY)),
     ],
+    short_order: {
+      on: true,
+      order: ['research', 'building', 'you'],
+      ceilings: [80, 90, 100],
+      active: false,
+      used_percent: 34,
+      runs_out: null,
+      ends_at: null,
+      held: [],
+      first_stop: null,
+    },
+  }
+}
+
+const shares = (of: Record<string, number>) => Object.entries(of).map(([key, percent]) => ({ key, percent }))
+
+/** A full week with 30 percent nobody can name and one seat too small for shares, and the three full weeks before it. */
+function spent(now = Date.now()): WeekSpendModel {
+  const week = (back: number): WeekSpendModel['weeks'][number] => ({
+    back,
+    running: false,
+    accounts: [
+      {
+        account: 'me2',
+        from: new Date(now - (back + 1) * 7 * DAY).toISOString(),
+        to: new Date(now - back * 7 * DAY).toISOString(),
+        units: 1,
+        usedPercent: 94,
+        unusedPercent: 6,
+        scaled: null,
+      },
+    ],
+    unusedPercent: 6,
+    leftPercent: 0,
+    byProduct: [
+      { key: 'Factory', percent: 40, ships: 80 },
+      { key: 'Argo', percent: 24, ships: 30 },
+      { key: 'not known', percent: 30, ships: 0 },
+    ],
+    byKind: shares({ built: 34, upkeep: 8, reviews: 8, 'his own sittings': 9, helpers: 5, 'not known': 30 }),
+    byModel: [],
+    seats: [
+      {
+        seat: 'sonnet medium',
+        changes: 240,
+        medianPercent: 0.02,
+        firstWatched: 200,
+        firstPassed: 190,
+        fixedDue: 100,
+        fixedAgain: 9,
+      },
+      ...(back === 1
+        ? [
+            {
+              seat: 'opus high',
+              changes: 12,
+              medianPercent: 0.08,
+              firstWatched: 10,
+              firstPassed: 9,
+              fixedDue: 8,
+              fixedAgain: 1,
+            },
+          ]
+        : []),
+    ],
+    offers: back === 1 ? ['Usage counts half until 4 January, 01:00'] : [],
+  })
+  return {
+    generatedAt: new Date(now).toISOString(),
+    unavailable: null,
+    unavailableSince: null,
+    weeks: [1, 2, 3, 4].map(week),
   }
 }
 
 async function serve(page: Page, apiUrl: string, over: { full?: boolean; forecast?: boolean } = {}) {
   const view = seeded(await api<AccountsView>(apiUrl, '/v1/accounts'), over)
   await page.route('**/v1/accounts', (route) => route.fulfill({ json: view }))
+  await page.route('**/v1/accounts/short-order', async (route) => {
+    const short = view.short_order
+    if (!short) throw new Error('the seeded view has no order')
+    Object.assign(short, route.request().postDataJSON() as ShortOrderBody)
+    await route.fulfill({ json: short })
+  })
+  await page.route('**/v1/week-spend?*', (route) => route.fulfill({ json: spent() }))
   return view
 }
+
+const places = (page: Page) => page.getByRole('list', { name: 'Who stops first' }).getByRole('listitem')
+
+test('the order is turned off and on again, and a moved word is taken back', async ({ page, apiUrl }) => {
+  await serve(page, apiUrl)
+  await page.goto('/subscriptions')
+  const sentence = page.getByTestId('subscriptions-unused')
+  await expect(sentence).toContainText('Research stops first, then building, you last.')
+  const order = page.getByTestId('short-order')
+  await expect(order).toContainText('0.8 % of the time with this order, and 7.4 % without it')
+  const toggle = page.getByRole('switch', { name: 'Use this order' })
+  await expect(toggle).toBeInViewport()
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(sentence).not.toContainText('stops first')
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await expect(sentence).toContainText('Research stops first')
+  await page.getByRole('button', { name: 'Move Building up' }).click()
+  await expect(places(page)).toHaveText([/^1Building/, /^2Research/, /^3You/])
+  await expect(sentence).toContainText('Building stops first, then research, you last.')
+  await expect(order).not.toContainText('0.8 %')
+  await page.getByRole('button', { name: 'Undo' }).last().click()
+  await expect(places(page)).toHaveText([/^1Research/, /^2Building/, /^3You/])
+})
+
+test('the first time the order stopped something is one line with Undo', async ({ page, apiUrl }) => {
+  const view = await serve(page, apiUrl)
+  const short = view.short_order
+  if (!short) throw new Error('the seeded view has no order')
+  Object.assign(short, {
+    active: true,
+    held: ['research'],
+    first_stop: { at: new Date(Date.now() - HOUR).toISOString(), held: ['research'] },
+  })
+  await page.goto('/subscriptions')
+  await expect(page.getByTestId('short-order')).toContainText('Stopped now: research.')
+  const news = page.getByTestId('subscriptions-news')
+  await expect(news).toContainText(/so research stopped for the first time on \w+ \d+ \w+\./)
+  await news.getByRole('button', { name: 'Undo' }).click()
+  await expect(news).toHaveCount(0)
+  await expect(page.getByRole('switch', { name: 'Use this order' })).not.toBeChecked()
+})
+
+test('a full week is one bar with what nobody can name, and a small seat shows its count alone', async ({
+  page,
+  apiUrl,
+}) => {
+  await serve(page, apiUrl)
+  await page.goto('/subscriptions')
+  const spend = page.getByTestId('week-spend')
+  await expect(spend).toContainText(/30 %\s*Not known/)
+  await expect(spend).toContainText(/6 %\s*Expired unused/)
+  await expect(spend).toContainText('A price offer ran during this time: Usage counts half until 4 January, 01:00.')
+  await expect(spend.getByRole('table')).toHaveCount(0)
+  await spend.getByRole('button', { name: 'By product, and what 1 % buys' }).click()
+  const seats = page.getByRole('table', { name: 'What one percent buys' })
+  await expect(seats.getByRole('row', { name: /^Sonnet medium/ })).toContainText(/240.*50.*95 %.*9 %/)
+  await expect(seats.getByRole('row', { name: /^Opus high/ })).toHaveText(/^Opus high\s*12\s*–\s*–\s*–$/)
+  await expect(page.getByRole('table', { name: 'By product' }).getByRole('row', { name: /^Factory/ })).toContainText(
+    /40 %.*80.*0.5 %/,
+  )
+  await page.getByRole('button', { name: 'Last 4 weeks' }).click()
+  await expect(seats.getByRole('row', { name: /^Sonnet medium/ })).toContainText('960')
+})
+
+test('the usage records away say since when, and the rest of the page stands', async ({ page, apiUrl }) => {
+  await serve(page, apiUrl)
+  await page.route('**/v1/week-spend?*', (route) =>
+    route.fulfill({
+      json: {
+        ...spent(),
+        unavailable: 'the usage database cannot be read',
+        unavailableSince: new Date().toISOString(),
+        weeks: [],
+      },
+    }),
+  )
+  await page.goto('/subscriptions')
+  await expect(page.getByTestId('week-spend')).toContainText(/Not known since \d\d:\d\d\./)
+  await expect(page.getByTestId('week-spend')).not.toContainText('database')
+  await expect(row(page, 'iu')).toContainText('43 % goes unused')
+})
 
 const row = (page: Page, id: string) => page.locator(`[data-account="${id}"]`).locator('..')
 const answer = (page: Page) => page.getByTestId('subscriptions-answer')
@@ -171,7 +333,7 @@ test('each account says its word, and the rows add up to the pool', async ({ pag
   await expect(row(page, 'old')).toContainText('read ')
   await expect(answer(page)).toHaveText(/^Enough until \d+ \w+$/)
   await expect(page.getByTestId('subscriptions-unused')).toHaveText(
-    /^About \d+\s% of this week goes unused at your usual pace\.$/,
+    /^About \d+\s% of this week goes unused at your usual pace\. Research stops first, then building, you last\.$/,
   )
   // no words of a machine: the peer that is away is a sentence, an offer is its line for a person
   await expect(page.getByRole('list', { name: 'Machines' })).toHaveText(
@@ -270,12 +432,20 @@ for (const view of [
         await page.goto('/subscriptions')
         await expect(row(page, 'iu')).toBeVisible()
         await expect(page.getByRole('img', { name: 'What is left in all accounts together' }).first()).toBeVisible()
+        await expect(page.getByTestId('week-spend')).toContainText('Not known')
         await networkQuiet(page)
         await page.screenshot({
           path: join(OUT, `subscriptions-${view.name}-${scheme}.png`),
           fullPage: true,
           animations: 'disabled',
         })
+        // the parts below the fold, each whole: the page scrolls inside the shell, so a full page stops at the screen
+        await page.getByRole('button', { name: 'By product, and what 1 % buys' }).click()
+        await expect(page.getByRole('table', { name: 'What one percent buys' })).toBeVisible()
+        for (const part of ['short-order', 'week-spend'])
+          await page
+            .getByTestId(part)
+            .screenshot({ path: join(OUT, `subscriptions-${part}-${view.name}-${scheme}.png`), animations: 'disabled' })
       })
     }
   })

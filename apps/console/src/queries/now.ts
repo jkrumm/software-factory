@@ -9,7 +9,7 @@ import { useScreen, useScreenNote } from '@/lib/screen'
 import { readingOf } from '@/lib/sealed'
 import { quotaWords } from '@/lib/subscriptions'
 import { streamFed } from './client.ts'
-import { useAccounts, useKpis, useMachines } from './figures.ts'
+import { useAccounts, useKpis, useMachines, useWeekSpend } from './figures.ts'
 import { usePlanRoadmap } from './roadmap.ts'
 import { useYours } from './yours.ts'
 
@@ -67,6 +67,15 @@ export function useAccountsReading() {
   const now = useNow(CLOCK_MS)
   const { query, note } = useMain(shotState(useAccounts()))
   return { reading: readingOf(query, now, (view) => ({ at: view.at, value: view })), note }
+}
+
+/** The read is kept two minutes by the server and asked every two: it is old after three missed. */
+const SPEND_OLD_AFTER_MS = 360_000
+
+export function useWeekSpendReading() {
+  const now = useNow(CLOCK_MS)
+  const query = shotState(useWeekSpend())
+  return readingOf(query, now, (model) => ({ at: model.generatedAt, value: model }), SPEND_OLD_AFTER_MS)
 }
 
 /** The server may answer the KPIs of days from an answer of up to eight minutes; past this one was missed. */

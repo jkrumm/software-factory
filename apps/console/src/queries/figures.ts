@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import {
   fetchAccounts,
+  fetchWeekSpend,
   fetchCapacityLoop,
   fetchFinders,
   fetchFriction,
@@ -12,6 +13,7 @@ import {
   fetchSeats,
   fetchThroughput,
 } from '@/lib/api'
+import { SPEND_WEEKS } from '@/lib/week-spend'
 import { polled, streamFed } from './client.ts'
 
 /** The KPIs of the last `days` days. */
@@ -103,6 +105,16 @@ const accountsQuery = liveQuery(
 
 export function useAccounts() {
   return useQuery(accountsQuery)
+}
+
+/** Where the subscription week went. The server keeps an answer for two minutes, and no change in the stream moves it. */
+const weekSpendQuery = liveQuery(
+  queryOptions({ queryKey: ['week-spend'], queryFn: ({ signal }) => fetchWeekSpend(SPEND_WEEKS, signal) }),
+  { class: 'ticker', every: 120_000 },
+)
+
+export function useWeekSpend() {
+  return useQuery(weekSpendQuery)
 }
 
 /** The machines that run work. A reading is not a change in the stream, so it polls. */

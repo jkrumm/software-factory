@@ -41,6 +41,7 @@ import { readDocumentProducts } from './read/library.ts'
 import { readNeeds } from './read/needs.ts'
 import { laterMatters } from './read/yours.ts'
 import { awayDrains, readAwayLetter } from './app/away-letter.ts'
+import { shippedOffers } from '@software-factory/accounts'
 import { ledgerQuotaReader, ledgerReader } from './adapters/planning/accounts-source.ts'
 import { askHumanVerbs } from './adapters/shell/ask-human.ts'
 import { issueRowsLine, passIssueRows } from './adapters/postgres/issue-rows.ts'
@@ -1038,6 +1039,7 @@ async function serve(booted: Booted): Promise<void> {
       }),
       quotaAtReset: ledgerQuotaReader(),
       resetLedger: ledgerReader(),
+      weekOffers: () => shippedOffers().list,
       machine,
       ciTimes,
       capacityConstants,

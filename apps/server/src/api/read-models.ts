@@ -184,6 +184,8 @@ export interface ReadModelDeps {
   quotaAtReset?: QuotaAtResetReader
   /** the accounts' weekly resets, for `read week-spend`; absent, its past weeks have no used or unused figure */
   resetLedger?: () => readonly LedgerReset[]
+  /** the provider's offers, for the weeks `read week-spend` says had one; absent, no week says so */
+  weekOffers?: () => readonly { kind: string; from: number; to: number; words?: string }[]
   /** when the open seat takes work and whether the Claude accounts are short now (`claudeShort`, null: unread); absent, the seats read says `always` */
   openState?: () => Promise<SeatsModel['open']>
   /** the host's load and memory with the admission ceilings; null when the capacity use case cannot read them */
@@ -315,6 +317,8 @@ const SEATS_FRESH_MS = 120_000
 
 /** `GET /v1/kpis` reads the window and its history and takes up to three pool connections (p95 22.8 s in the week to 2026-12-24): kept as the seats are. */
 const KPIS_FRESH_MS = 120_000
+/** `GET /v1/week-spend` reads five weeks of usage in about ten seconds: a finished answer is reused this long. */
+const WEEK_FRESH_MS = 120_000
 
 /** `GET /v1/capacity-loop` scans days of host samples (2 to 5 s at a load of 20) and the Console asks every minute or so. */
 const CAPACITY_FRESH_MS = 60_000
@@ -358,6 +362,8 @@ export const readModelRoutes = (
 ) => {
   const now = () => (deps?.now ?? (() => new Date()))()
   const days = (query: { days?: string | undefined }) => (query.days === undefined ? DEFAULT_DAYS : Number(query.days))
+  /** the last week-spend read that found the usage database, else when this server started (not `now()`: tests count its calls) */
+  let weekSpendReadAt = new Date()
   /** the polled screens: concurrent asks for one answer share one run (a key is what the answer depends on) */
   const needsRun = sharedRun(async (key: string) => {
     if (!deps) return null
@@ -419,6 +425,20 @@ export const readModelRoutes = (
       )
     },
     { keepMs: SEATS_FRESH_MS, staleMs: STALE_SERVE_MS },
+  )
+  const weekRun = sharedRun(
+    async (key: string) => {
+      if (!deps) return null
+      const { weeks, redact } = JSON.parse(key) as { weeks: number; redact: boolean }
+      const resets = deps.resetLedger?.() ?? []
+      const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+      const offers = deps.weekOffers?.() ?? []
+      const input = { now: now(), weeks, redact, resets, offers, productsFile, lastReadAt: weekSpendReadAt }
+      const model = WeekSpendModel.parse(await readWeekSpend(deps.sql, input))
+      if (model.unavailable === null) weekSpendReadAt = input.now
+      return model
+    },
+    { keepMs: WEEK_FRESH_MS, staleMs: STALE_SERVE_MS },
   )
   const kpisRun = sharedRun(
     async (key: string) => {
@@ -1478,10 +1498,7 @@ export const readModelRoutes = (
         // a work repo's name is the owner's, his orchestrator's and the Console's, not even his Hermes' here
         const who = caller(request)
         const redact = who !== 'owner' && who !== 'orchestrator' && who !== 'console'
-        const resets = deps.resetLedger?.() ?? []
-        const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
-        const input = { now: now(), weeks, redact, resets, productsFile }
-        return Response.json(WeekSpendModel.parse(await readWeekSpend(deps.sql, input)))
+        return Response.json(await weekRun(JSON.stringify({ weeks, redact })))
       },
       {
         query: WeekSpendQuery,

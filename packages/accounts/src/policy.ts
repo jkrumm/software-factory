@@ -941,7 +941,13 @@ export interface PoolState {
   /** epoch ms of the next weekly reset of any account */
   nextReset: number | null
 }
+/** The first time the order stopped something: when, and who it stopped. */
+export interface FirstStop {
+  at: string
+  held: Purpose[]
+}
 export interface ShortState {
+  stopped?: FirstStop | null
   order: ShortOrder
   /** null: no forecast, so nothing is held */
   pool: PoolState | null

@@ -16,6 +16,10 @@ export const WORK_REPO = 'work-repo'
 export const WeekShare = z.strictObject({ key: z.string(), percent: z.number() })
 export type WeekShare = z.infer<typeof WeekShare>
 
+/** A product's share, and the changes it finished done in the week. */
+export const WeekProduct = z.strictObject({ key: z.string(), percent: z.number(), ships: z.number().int() })
+export type WeekProduct = z.infer<typeof WeekProduct>
+
 export const WeekAccount = z.strictObject({
   account: z.string(),
   from: z.iso.datetime(),
@@ -36,6 +40,12 @@ export const WeekSeat = z.strictObject({
   /** finished changes of the week on this seat whose every session has a weight */
   changes: z.number().int(),
   medianPercent: z.number(),
+  /** of those changes, the first watches that ended passed or regressed, and how many of them passed */
+  firstWatched: z.number().int(),
+  firstPassed: z.number().int(),
+  /** of those changes, the ships whose 72 hours have passed, and how many of them another change's fix followed */
+  fixedDue: z.number().int(),
+  fixedAgain: z.number().int(),
 })
 export type WeekSeat = z.infer<typeof WeekSeat>
 
@@ -49,10 +59,12 @@ export const SubscriptionWeek = z.strictObject({
   /** percent not used yet; 0 in a full week */
   leftPercent: z.number(),
   /** each of these three adds up to 100 with `unusedPercent` and `leftPercent` */
-  byProduct: z.array(WeekShare),
+  byProduct: z.array(WeekProduct),
   byKind: z.array(WeekShare),
   byModel: z.array(WeekShare),
   seats: z.array(WeekSeat),
+  /** the provider's price offers that ran in the week, in their words for a person */
+  offers: z.array(z.string()),
 })
 export type SubscriptionWeek = z.infer<typeof SubscriptionWeek>
 
@@ -61,6 +73,8 @@ export const WeekSpendModel = z
     generatedAt: z.iso.datetime(),
     /** why there are no figures: the usage database cannot be read; null when it was */
     unavailable: z.string().nullable(),
+    /** while unavailable: since when this server has had no figures (its last good read, else its start) */
+    unavailableSince: z.iso.datetime().nullable(),
     weeks: z.array(SubscriptionWeek),
   })
   .meta({ id: 'WeekSpendModel' })

@@ -60,6 +60,9 @@ import {
   SessionScreen,
   SessionStory,
   ThreadView,
+  type ShortOrderBody,
+  ShortOrderView,
+  WeekSpendModel,
 } from '@software-factory/contract'
 import type { LeftOf } from './left.ts'
 import { ARTIFACT_PAGE, artifactsAfter } from './artifacts.ts'
@@ -349,6 +352,9 @@ export const markCollectionRead = (id: string) =>
 export const pinCollection = (id: string, pinned: boolean) =>
   postJson(`/v1/artifact-collections/${encodeURIComponent(id)}/${pinned ? 'pin' : 'unpin'}`, {}, CollectionReply)
 /** The owner's mode on an account (Fill first, Hold for a model, Pause) and its clear (Back to normal); the answer is the mode now in force. */
+export const fetchWeekSpend = (weeks: number, signal?: AbortSignal) =>
+  getJson(`/v1/week-spend?weeks=${weeks}`, WeekSpendModel, signal)
+export const setShortOrder = (body: ShortOrderBody) => postJson('/v1/accounts/short-order', body, ShortOrderView)
 export const setAccountMode = (id: string, body: AccountModeBody) =>
   postJson(`/v1/accounts/${encodeURIComponent(id)}/mode`, body, AccountModeAnswer)
 export const clearAccountMode = (id: string) =>
