@@ -35,6 +35,24 @@ test('two workers of one parallel run never draw the same port', async () => {
   expect(second).toBeLessThan(22_500)
 })
 
+test('freePort finds the one free port when most of its slice is taken', async () => {
+  // a constant draw starts every probe at the same port: the scan must walk past the taken run to the free one
+  const held: ReturnType<typeof createServer>[] = []
+  process.env.BUN_TEST_WORKER_ID = '3'
+  const low = 20_000 + 2 * 1_250
+  Math.random = () => 0
+  for (let port = low; port < low + 1_249; port++) {
+    const probe = createServer().listen(port, '127.0.0.1')
+    await once(probe, 'listening')
+    held.push(probe)
+  }
+  try {
+    expect(await freePort()).toBe(low + 1_249)
+  } finally {
+    for (const probe of held) probe.close()
+  }
+})
+
 test('freePort never returns a port this process already handed out', async () => {
   // the first two draws land on the same port: the second call must skip it and take the next draw
   const draws = [0.5, 0.5, 0.9]
