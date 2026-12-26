@@ -7,16 +7,28 @@ type Status = Parameters<typeof poolSpeaks>[0]
 type Row = NonNullable<Status['health']>['rows'][number]
 
 const quiet = (rows: Row[]): Status => ({
+  machine: 'm',
   accounts: [],
   health: { at: NOW.toISOString(), rows },
   pool: { runs_out: { usual: null, busy: null }, each: [] } as unknown as Status['pool'],
 })
 
-const failed = (check: Row['check']): Row => ({ machine: 'm', id: 'a', check, state: 'fail', detail: check, fix: null })
+const failed = (check: Row['check'], machine = 'm'): Row => ({
+  machine,
+  id: 'a',
+  check,
+  state: 'fail',
+  detail: check,
+  fix: null,
+})
 
 describe('poolSpeaks on the health rows', () => {
-  test('a machine out of reach says nothing about the accounts', () => {
-    expect(poolSpeaks(quiet([failed('reach')]), true, NOW)).toBe(false)
+  test('the other machine out of reach says nothing about the accounts', () => {
+    expect(poolSpeaks(quiet([failed('reach', 'peer')]), true, NOW)).toBe(false)
+  })
+
+  test('this machine not reading its own accounts does', () => {
+    expect(poolSpeaks(quiet([failed('reach')]), false, NOW)).toBe(true)
   })
 
   test('a failing login and a blocked subscription are for his hands', () => {
