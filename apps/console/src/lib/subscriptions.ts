@@ -11,6 +11,8 @@ const WEEK = 168 * HOUR
 /** Under this share of its week an account is fine: a few points left over are no news. */
 const UNUSED_NEWS = 10
 const FULL = 99.5
+/** A weekday names one day this far ahead; past it a time takes its date, and a run out is no news for now. */
+const NAMED = 6 * 24 * HOUR
 
 export type Word = 'fine' | 'unused' | 'full' | 'short' | 'none' | 'paused' | 'open'
 
@@ -35,7 +37,7 @@ export interface SubscriptionRow {
 const day = (iso: string): string => format.date(new Date(iso), 'day', { month: 'long', weekday: undefined })
 /** A time ahead in words: the weekday while it names one day only, the date beside it past that. */
 const when = (iso: string, now: Date): string =>
-  new Date(iso).getTime() - now.getTime() < 6 * 24 * HOUR
+  new Date(iso).getTime() - now.getTime() < NAMED
     ? resetWords(iso, now, 'long', true)
     : resetWords(iso, now, 'long', true).replace(' ', ` ${day(iso)} `)
 
@@ -94,7 +96,7 @@ function rowOf(view: AccountsView, account: AccountRow, now: Date): Subscription
   const used = 100 - ahead.unused
   return ahead.unused >= UNUSED_NEWS
     ? { ...base, ahead: used, word: 'unused', words: `${ahead.unused} % goes unused` }
-    : { ...base, ahead: used, word: 'fine', words: 'Fine' }
+    : { ...base, ahead: used, word: 'fine', words: 'Enough' }
 }
 
 /** One row per account in service, the soonest reset first; one with no reset stands last. */
@@ -111,10 +113,17 @@ function unusedShare(pool: AccountsPool): number {
   return units === 0 ? 0 : Math.round(running.reduce((sum, e) => sum + e.units * e.unused, 0) / units)
 }
 
-/** The page's answer in one or two sentences. */
-export function sentence(view: AccountsView, now: Date): string {
+export interface Answer {
+  /** the heading: whether it lasts */
+  head: string
+  /** the quieter line under it: what goes unused this week, null when that is no news */
+  under: string | null
+}
+
+/** The page's answer for now. A run out further ahead than the days a weekday names one of is still "enough", to a day. */
+export function answer(view: AccountsView, now: Date): Answer {
   const { pool } = view
-  if (!pool) return `No forecast yet: ${view.pool_reason ?? 'the accounts were not read'}.`
+  if (!pool) return { head: `No forecast yet: ${view.pool_reason ?? 'the accounts were not read'}.`, under: null }
   // every weekly reset of the days ahead, so a run out past the first ones still has its end
   const after = (at: string) =>
     pool.expiring
@@ -124,22 +133,25 @@ export function sentence(view: AccountsView, now: Date): string {
   if (pool.left_now <= 0.005) {
     const back = after(now.toISOString())
     const all = pool.accounts === 1 ? 'The account is' : `All ${pool.accounts} are`
-    return back === undefined ? `${all} full.` : `${all} full until ${when(back, now)}.`
+    return { head: back === undefined ? `${all} full.` : `${all} full until ${when(back, now)}.`, under: null }
   }
+  const share = unusedShare(pool)
+  const under = share >= UNUSED_NEWS ? `About ${share}\u00a0% of this week goes unused at your usual pace.` : null
   const out = pool.runs_out.usual
   if (out !== null) {
+    if (new Date(out).getTime() - now.getTime() >= NAMED) return { head: `Enough until about ${day(out)}`, under }
     const back = after(out)
-    return back === undefined ? `Full from ${when(out, now)}.` : `Full from ${when(out, now)} to ${when(back, now)}.`
+    const head =
+      back === undefined ? `Full from ${when(out, now)}.` : `Full from ${when(out, now)} to ${when(back, now)}.`
+    return { head, under }
   }
   const change = pool.changes[0]
-  const enough = change ? `Enough until ${day(change.at)}.` : 'Enough for the next four weeks.'
-  const unused = unusedShare(pool)
-  return unused >= UNUSED_NEWS ? `${enough} About ${unused}\u00a0% of this week will go unused.` : enough
+  return { head: change ? `Enough until ${day(change.at)}` : 'Enough for the next four weeks', under }
 }
 
-/** What a dated change means, on the chart. */
+/** What a dated change means, written at its shade on the chart. */
 export const changeWords = (change: AccountsPool['changes'][number]): string =>
-  `${day(change.at)}: usage counts ${change.factor === 1 ? 'in full' : `${change.factor} times`}`
+  change.factor === 1 ? 'Counts in full again' : `Counts ${change.factor} times`
 
 export interface ChartPoint {
   at: Date
@@ -148,6 +160,12 @@ export interface ChartPoint {
   low: number | null
   high: number | null
 }
+
+const COUNTS = ['one', 'two', 'three', 'four', 'five', 'six']
+
+/** What the chart's solid line is, naming how many accounts it sums. */
+export const leftLabel = (accounts: number): string =>
+  `Left in ${accounts === 1 ? 'the account' : `all ${COUNTS[accounts - 1] ?? accounts}`}, of one full week`
 
 /** How far ahead the chart draws: as far as it looks back. */
 const AHEAD_DAYS = 14
@@ -179,6 +197,20 @@ export interface Standing {
   ends: string
 }
 
+/** Why an account takes no work, for a person; the package's own words stay in the account's sheet. */
+const CLOSED_WORDS: Record<NonNullable<AccountRow['closed']>['closed'], string> = {
+  disabled: 'it is not in service',
+  auth: 'it needs a new login',
+  blocked: 'the provider refuses it',
+  paused: 'it is paused',
+  'no-sample': 'there is no reading',
+  'session-max': 'its five hours are used up',
+  'weekly-ceiling': 'its week is full',
+  exhausted: 'it is used up',
+  'reserve-budget': 'it is held back for a model',
+  'short-order': 'the week is short',
+}
+
 /** What holds by itself and ends by itself: the modes in force and the accounts that open again, each with its end. */
 export function doneWithoutYou(view: AccountsView, now: Date): Standing[] {
   return view.accounts
@@ -189,25 +221,31 @@ export function doneWithoutYou(view: AccountsView, now: Date): Standing[] {
       if (mode.kind !== 'normal' && mode.until !== null)
         lines.push({
           key: `${account.id}/mode`,
-          words: `${account.id}: ${modeLabel(mode)}${mode.why ? `, ${mode.why}` : ''}`,
+          words: `${account.id}: ${modeLabel(mode)}`,
           ends: modeUntil(mode, now),
         })
       if (closed?.opens_at)
         lines.push({
           key: `${account.id}/closed`,
-          words: `${account.id} takes no work: ${closed.why}`,
+          words: `${account.id} takes no work: ${CLOSED_WORDS[closed.closed] ?? 'for now'}`,
           ends: `until ${resetWords(closed.opens_at, now, 'short')}`,
         })
       return lines
     })
 }
 
-/** An offer that runs, as its line above the rows. */
-export const offerWords = (offer: NonNullable<AccountsView['offers']>[number]): { words: string; ends: string } => ({
-  words: offer.used.length === 0 ? offer.note : `${offer.note} Used on ${offer.used.join(', ')}.`,
-  ends: `until ${day(offer.to)}`,
-})
-
+/** The offers that run and have words for a person, one short line each; one without is the weekly look's to name. */
+export const offerLines = (offers: NonNullable<AccountsView['offers']>): { key: string; words: string }[] =>
+  offers.flatMap((offer) =>
+    offer.words
+      ? [
+          {
+            key: offer.id,
+            words: offer.used.length === 0 ? offer.words : `${offer.words}. Used on ${offer.used.join(', ')}.`,
+          },
+        ]
+      : [],
+  )
 /** The view of an old reading: what was read stays, every forecast goes, so no part of the page words or draws one. */
 export const withoutForecast = (view: AccountsView): AccountsView => ({
   ...view,

@@ -8,6 +8,7 @@ import type {
   Kpi,
 } from '@software-factory/contract'
 import type { Tone } from '../components/kit/tone.ts'
+import { theMachine } from './machine-names.ts'
 import { resetWords } from './strip.ts'
 
 // The Accounts screen's words. Every verdict (state, lane, forecast, ledger, order) is `packages/accounts`': this file only
@@ -71,25 +72,6 @@ export function limitsOf(row: Pick<AccountRow, 'limits'>): LimitView[] {
   return out
 }
 
-/** The plain words of the rule's reason for a place in a lane (`reason` of `rank`); an unknown code reads as it is. */
-const REASON_WORDS: Record<string, string> = {
-  drain: 'fills first',
-  due: 'due to fill',
-  'expiring-capacity': 'resets soonest',
-  behind: 'would expire unused',
-  pace: 'paced',
-  session: 'emptier 5 h window',
-  home: 'its own lane',
-  spill: 'spill',
-}
-
-export function reasonWords(reason: string | null): string | null {
-  if (reason === null) return null
-  const reserve = /^(.+)-reserve$/.exec(reason)
-  if (reserve) return `held back for ${reserve[1]}`
-  return REASON_WORDS[reason] ?? reason
-}
-
 export interface LedgerBar {
   at: string
   weekly: number | null
@@ -112,7 +94,7 @@ export interface LoginLine {
   key: string
   machine: string
   /** what the row checks: the login, or the quota sample the login should be keeping alive */
-  label: 'Login' | 'Quota'
+  label: 'Login' | 'Quota' | 'Reach'
   state: AccountHealthRow['state']
   tone: Tone
   /** the line in words: "Valid until Sun 29 Nov · 6.9 d left", or the package's own detail when it has no date */
@@ -168,11 +150,37 @@ export interface MachineNote {
   words: string
 }
 
-/** What the package says of a machine as a whole (unreachable), when it is not ok. */
-export function machineNotes(view: Pick<AccountsView, 'health'>): MachineNote[] {
-  return (view.health?.rows ?? [])
-    .filter((r) => r.id === '-' && r.state !== 'ok')
-    .map((r) => ({ key: `${r.machine}/${r.check}`, tone: HEALTH_TONES[r.state], words: `${r.machine}: ${r.detail}` }))
+/** The rows of a machine as a whole (unreachable) that are not ok, in the package's words. */
+const reachRows = (view: Pick<AccountsView, 'health'>): AccountHealthRow[] =>
+  (view.health?.rows ?? []).filter((r) => r.id === '-' && r.state !== 'ok')
+
+/** The same rows as lines of the account's sheet, which keeps the raw words. */
+export const reachLines = (view: Pick<AccountsView, 'health'>): LoginLine[] =>
+  reachRows(view).map((r) => ({
+    key: `${r.machine}/${r.check}`,
+    machine: r.machine,
+    label: 'Reach',
+    state: r.state,
+    tone: 'neutral',
+    words: r.detail,
+  }))
+
+/**
+ * A machine that cannot be reached, in one sentence: grey for the other machine, red only when this one cannot read its own
+ * accounts. A warning on the other machine means it answered by its second path, so there is nothing to say.
+ */
+export function machineNotes(view: Pick<AccountsView, 'health' | 'machine'>, now: Date): MachineNote[] {
+  return reachRows(view).flatMap((r): MachineNote[] => {
+    const key = `${r.machine}/${r.check}`
+    const name = theMachine(r.machine)
+    if (r.machine === view.machine)
+      return [{ key, tone: 'bad', words: `${name} cannot read its own accounts, so these figures are old.` }]
+    if (r.state !== 'fail') return []
+    const words = r.since
+      ? `${name} is away since ${resetWords(r.since, now, 'long')}, its last reading counts until then.`
+      : `${name} is away, its last reading counts until it is back.`
+    return [{ key, tone: 'neutral', words }]
+  })
 }
 
 /** The four intents, named by what the owner wants; each builds the body of `POST /v1/accounts/:id/mode`. */

@@ -96,9 +96,10 @@ export function withPeerStreak(rows: HealthRow[], machine: string, dir = cacheDi
   const streak = readPeerStreak(dir)
   if (!streak || streak.count < PEER_STREAK_LIMIT) return rows
   const words = streakWords(streak)
+  const since = new Date(streak.since).toISOString()
   if (rows.some((r) => r.check === 'reach'))
-    return rows.map((r) => (r.check === 'reach' ? { ...r, detail: `${r.detail}; ${words}` } : r))
-  return [{ machine, id: '-', check: 'reach', state: 'warn', detail: words, fix: null }, ...rows]
+    return rows.map((r) => (r.check === 'reach' ? { ...r, detail: `${r.detail}; ${words}`, since } : r))
+  return [{ machine, id: '-', check: 'reach', state: 'warn', detail: words, fix: null, since }, ...rows]
 }
 
 /** A peer whose key runs fixed verbs only (word-split, no shell syntax) gets the verb; any other peer takes the shell command. */

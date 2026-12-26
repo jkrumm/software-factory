@@ -16,6 +16,8 @@ export interface Offer {
   /** a reset of one model's usage only: which; absent for a full reset */
   model?: string
   note: string
+  /** the offer in one short line for a person, his time zone; without it no page names the offer */
+  words?: string
   /** the help page and the day it was read */
   source: string
 }
@@ -43,14 +45,25 @@ const entry = (v: unknown): Offer | null => {
   if (!r || typeof r !== 'object') return null
   const from = typeof r.from === 'string' ? Date.parse(r.from) : Number.NaN
   const to = typeof r.to === 'string' ? Date.parse(r.to) : Number.NaN
-  const { id, kind, accounts, model, note, source } = r
+  const { id, kind, accounts, model, note, words, source } = r
   if (!text(id) || !ID.test(id) || (kind !== 'reset' && kind !== 'price') || !(from < to)) return null
   if (accounts !== 'all' && !(Number.isInteger(accounts) && (accounts as number) > 0)) return null
-  if (!text(note) || !text(source) || (model !== undefined && !text(model))) return null
-  return { id, kind, from, to, accounts: accounts as Offer['accounts'], note, source, ...(model ? { model } : {}) }
+  if (!text(note) || !text(source) || (model !== undefined && !text(model)) || (words !== undefined && !text(words)))
+    return null
+  return {
+    id,
+    kind,
+    from,
+    to,
+    accounts: accounts as Offer['accounts'],
+    note,
+    source,
+    ...(words ? { words } : {}),
+    ...(model ? { model } : {}),
+  }
 }
 
-/** The text of an offers file: `{checkedAt, offers: [{id, kind, from, to, accounts, model?, note, source}]}`. All or nothing. */
+/** The text of an offers file: `{checkedAt, offers: [{id, kind, from, to, accounts, model?, note, words?, source}]}`. All or nothing. */
 export function parseOffers(source: string): Offers {
   let raw: unknown
   try {
@@ -89,6 +102,7 @@ export interface OfferStatus {
   accounts: number | 'all'
   model: string | null
   note: string
+  words: string | null
   source: string
   /** a reset only: the accounts whose ledger shows an early reset inside the offer's time */
   used: string[]
@@ -125,6 +139,7 @@ export function offerStatus(
         accounts: o.accounts,
         model: o.model ?? null,
         note: o.note,
+        words: o.words ?? null,
         source: o.source,
         used,
         maybe_used: maybe,

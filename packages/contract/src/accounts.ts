@@ -120,6 +120,8 @@ export const AccountHealthRow = z
     via: z.enum(['core', 'ssh']).optional(),
     ends_at: z.string().optional(),
     days_left: z.number().optional(),
+    /** a reach row of the peer: when the run of failed calls began */
+    since: z.string().optional(),
   })
   .meta({ id: 'AccountHealthRow' })
 export type AccountHealthRow = z.infer<typeof AccountHealthRow>
@@ -178,6 +180,8 @@ export const AccountOffer = z
     /** a reset of one model's usage only; null: a full reset or a price */
     model: nullableString,
     note: z.string(),
+    /** the offer in one line for a person; null or absent: the offers file has none */
+    words: nullableString.optional(),
     source: z.string(),
     used: z.array(z.string()),
     maybe_used: z.array(z.string()),

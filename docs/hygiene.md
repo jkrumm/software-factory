@@ -286,7 +286,7 @@ A published file (Markdown, MDX, Astro, HTML or an `llms.txt`, outside the archi
 
 ### offers
 
-The provider's offers that are kept by hand (`packages/accounts/src/offers.json`): a list whose `checkedAt` is more than seven days old, or that does not read, is one finding that says to read the help pages and correct it and `factors.json`.
+The provider's offers that are kept by hand (`packages/accounts/src/offers.json`): a list whose `checkedAt` is more than seven days old, or that does not read, is one finding that says to read the help pages and correct it and `factors.json`. A running offer with no `words` (its line for a person, which the Subscriptions page shows) is one finding too: write the line in the file.
 
 - **Default:** on when detection finds what it reads: the repo has `packages/accounts/src/offers.json`.
 - **Runs:** in the daily pass and the weekly one; reads tracked files.

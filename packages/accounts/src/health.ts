@@ -16,6 +16,8 @@ export interface HealthRow {
   /** login rows: when the login ends (ISO time) and the days left as the expiry check read them; absent when unreadable */
   ends_at?: string
   days_left?: number
+  /** a reach row of the peer: when the run of failed calls began (ISO time) */
+  since?: string
 }
 
 interface UsageAcct {

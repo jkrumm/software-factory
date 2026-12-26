@@ -208,3 +208,11 @@
     shape-rendering: crispEdges;
   }
 }
+
+/* Subscriptions: offers and what ends by itself stand in a right column once the page holds both (the nearest
+   container, so a desk and not a laptop or a tablet). */
+@container (min-width: 80rem) {
+  .subscriptions-columns {
+    grid-template-columns: minmax(0, 1fr) calc(var(--spacing) * 88);
+  }
+}

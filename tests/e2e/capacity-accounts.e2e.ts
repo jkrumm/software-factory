@@ -210,7 +210,7 @@ for (const count of [1, 3, 8]) {
         await expect(page.getByRole('heading', { level: 1, name: 'Subscriptions' })).toBeVisible()
         for (const account of accounts) {
           const line = row(page, account.id)
-          await expect(line).toContainText(/(Fine|goes unused|Full and|Short|No reading|No forecast|Paused)/)
+          await expect(line).toContainText(/(Enough|goes unused|Full and|Short|No reading|No forecast|Paused)/)
           await expect(
             line.getByRole('button', { name: new RegExp(`^(Fill first|Back to normal) ${account.id}$`) }),
           ).toHaveCount(1)

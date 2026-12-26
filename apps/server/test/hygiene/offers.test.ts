@@ -23,6 +23,18 @@ describe('offers probe', () => {
     expect((await offersProbe(repo(list), new Date('2026-12-08T23:00:00Z'))).outcome).toBe('clean')
   })
 
+  test('a running offer with no words for a person is named, one with words is not', async () => {
+    const offer = { id: 'gift', kind: 'price', from: '2026-12-01T00:00:00Z', to: '2027-01-01T00:00:00Z' }
+    const text = (words?: string) =>
+      JSON.stringify({
+        checkedAt: '2026-12-08',
+        offers: [{ ...offer, accounts: 'all', note: 'n', source: 's', words }],
+      })
+    const now = new Date('2026-12-09T00:00:00Z')
+    expect((await offersProbe(repo(text('Half price')), now)).outcome).toBe('clean')
+    expect((await offersProbe(repo(text()), now)).findings.map((f) => f.key)).toEqual(['offers:words'])
+  })
+
   test.each([
     ['older than seven days', list],
     ['that does not read', '{'],

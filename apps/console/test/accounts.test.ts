@@ -12,8 +12,9 @@ import {
   machineNotes,
   modeLabel,
   modeUntil,
+  reachLines,
 } from '../src/lib/accounts.ts'
-import { chartPoints, doneWithoutYou, sentence, subscriptionRows } from '../src/lib/subscriptions.ts'
+import { answer, chartPoints, doneWithoutYou, offerLines, subscriptionRows } from '../src/lib/subscriptions.ts'
 
 const NOW = new Date('2026-11-19T12:00:00Z')
 const mode = (patch: Partial<AccountMode> = {}): AccountMode => ({
@@ -188,11 +189,35 @@ describe('the logins of an account', () => {
     expect(loginMark([])).toBeNull()
   })
 
-  test('no health read yet shows nothing; an unreachable peer is a note on the machine', () => {
+  test('no health read yet shows nothing', () => {
     expect(loginLines({ machine: 'mini', health: null }, 'me', NOW)).toEqual([])
-    const away = row({ machine: 'macbook', id: '-', check: 'reach', state: 'fail', detail: 'unreachable' })
-    expect(machineNotes(view([...rows, away]))).toEqual([
-      { key: 'macbook/reach', tone: 'bad', words: 'macbook: unreachable' },
+    expect(machineNotes({ machine: 'mini', health: null }, NOW)).toEqual([])
+  })
+
+  const away = row({
+    machine: 'macbook',
+    id: '-',
+    check: 'reach',
+    state: 'fail',
+    detail: 'unreachable; ssh failed 22 runs since 2026-11-19T10:28Z',
+    since: '2026-11-19T10:28:00.000Z',
+  })
+
+  test('a peer away is a grey sentence with no machine words, which stay in the sheet', () => {
+    const [note] = machineNotes(view([...rows, away]), NOW)
+    expect(note?.tone).toBe('neutral')
+    expect(note?.words).toMatch(/^The MacBook is away since \d\d:\d\d, its last reading counts until then\.$/)
+    expect(reachLines(view([away]))[0]).toMatchObject({ machine: 'macbook', label: 'Reach', words: away.detail })
+  })
+
+  test('a peer that answered by its second path says nothing', () => {
+    expect(machineNotes(view([{ ...away, state: 'warn' }]), NOW)).toEqual([])
+  })
+
+  test('this machine failing to read its own accounts is red', () => {
+    const own = row({ machine: 'mini', id: '-', check: 'reach', state: 'fail', detail: 'unreachable' })
+    expect(machineNotes(view([own]), NOW)).toEqual([
+      { key: 'mini/reach', tone: 'bad', words: 'The mini cannot read its own accounts, so these figures are old.' },
     ])
   })
 })
@@ -260,7 +285,7 @@ describe('subscriptions', () => {
     ]
     const each = [ahead('fine', 90, 4), ahead('unused', 20, 43), ahead('full', 100, 0, { full_at: at(0) })]
     expect(words(view(rows, { each }))).toEqual({
-      fine: 'Fine',
+      fine: 'Enough',
       unused: '43 % goes unused',
       full: 'Full and others have room',
       dead: 'No reading',
@@ -277,25 +302,39 @@ describe('subscriptions', () => {
     const rows = [account('a', 100), account('b', 100)]
     const each = [ahead('a', 100, 0, { full_at: at(0) }), ahead('b', 100, 0, { full_at: at(0), reset: at(20) })]
     const v = view(rows, { left_now: 0, each, runs_out: { usual: at(0), busy: at(0) } })
-    expect(sentence(v, NOW)).toMatch(/^All 2 are full until \w+ \d\d:\d\d\.$/)
+    expect(answer(v, NOW).head).toMatch(/^All 2 are full until \w+ \d\d:\d\d\.$/)
   })
 
-  test('full from and to, or enough until the next dated change', () => {
-    const rows = [account('a', 50)]
-    const each = [ahead('a', 50, 38)]
-    expect(sentence(view(rows, { each, runs_out: { usual: at(5), busy: at(2) } }), NOW)).toMatch(
-      /^Full from \w+ \d\d:\d\d to \w+ \d\d:\d\d\.$/,
-    )
+  const unused = 'About 38\u00a0% of this week goes unused at your usual pace.'
+
+  test('a run out in three days says from when to when, over what goes unused', () => {
+    const run = { usual: at(72), busy: at(60) }
+    const said = answer(view([account('a', 50)], { each: [ahead('a', 50, 38)], runs_out: run }), NOW)
+    expect(said.head).toMatch(/^Full from \w+ \d\d:\d\d to \w+ \d+ \w+ \d\d:\d\d\.$/)
+    expect(said.under).toBe(unused)
+    const none = answer(view([account('a', 50)], { each: [ahead('a', 50, 9)], runs_out: run }), NOW)
+    expect(none.under).toBeNull()
+  })
+
+  test('a run out in three weeks is enough until a day, with no hour', () => {
+    const run = { usual: at(21 * 24), busy: at(19 * 24) }
+    const said = answer(view([account('a', 50)], { each: [ahead('a', 50, 38)], runs_out: run }), NOW)
+    expect(said).toEqual({ head: 'Enough until about 10 December', under: unused })
+    const none = answer(view([account('a', 50)], { each: [ahead('a', 50, 0)], runs_out: run }), NOW)
+    expect(none).toEqual({ head: 'Enough until about 10 December', under: null })
+  })
+
+  test('no run out: enough until the next dated change', () => {
     const change = { at: '2027-01-04T00:00:00.000Z', factor: 1 }
-    expect(sentence(view(rows, { each, changes: [change] }), NOW)).toBe(
-      'Enough until 4 January. About 38\u00a0% of this week will go unused.',
-    )
-    expect(sentence(view(rows, { each: [ahead('a', 50, 2)] }), NOW)).toBe('Enough for the next four weeks.')
-  })
-
-  test('a run out past the first resets still has its end, with the date', () => {
-    const v = view([account('a', 50)], { each: [ahead('a', 50, 0)], runs_out: { usual: at(200), busy: at(150) } })
-    expect(sentence(v, NOW)).toMatch(/^Full from \w+ \d+ \w+ \d\d:\d\d to \w+ \d+ \w+ \d\d:\d\d\.$/)
+    const each = [ahead('a', 50, 38)]
+    expect(answer(view([account('a', 50)], { each, changes: [change] }), NOW)).toEqual({
+      head: 'Enough until 4 January',
+      under: unused,
+    })
+    expect(answer(view([account('a', 50)], { each: [ahead('a', 50, 2)] }), NOW)).toEqual({
+      head: 'Enough for the next four weeks',
+      under: null,
+    })
   })
 
   test('a week only forecast to fill says from when, not that it is full', () => {
@@ -305,7 +344,7 @@ describe('subscriptions', () => {
 
   test('no forecast', () => {
     const v = view([account('a', 20)], null, { pool_reason: '3 whole days of samples, 7 are needed' })
-    expect(sentence(v, NOW)).toBe('No forecast yet: 3 whole days of samples, 7 are needed.')
+    expect(answer(v, NOW).head).toBe('No forecast yet: 3 whole days of samples, 7 are needed.')
     expect(subscriptionRows(v, NOW)[0]).toMatchObject({ used: 20, ahead: null, words: 'No forecast' })
   })
 
@@ -326,8 +365,17 @@ describe('subscriptions', () => {
       account('c', 10, { mode: mode({ kind: 'reserve', for: 'fable' }) }),
     ]
     expect(doneWithoutYou(view(rows, null), NOW).map((l) => [l.words, l.ends.replace(/\d\d:\d\d/, 'T')])).toEqual([
-      ['a: Fill first, resets soon', 'until the reset'],
-      ['b takes no work: the 5 h window is full', 'until T'],
+      ['a: Fill first', 'until the reset'],
+      ['b takes no work: its five hours are used up', 'until T'],
+    ])
+  })
+
+  test('an offer is its words for a person, and is left out without them', () => {
+    const offer = (id: string, words?: string, used: string[] = []) =>
+      ({ id, note: 'ledger words, 4pm PT', words, used }) as unknown as NonNullable<AccountsView['offers']>[number]
+    expect(offerLines([offer('a', 'Usage counts half'), offer('b'), offer('c', 'Free resets', ['me'])])).toEqual([
+      { key: 'a', words: 'Usage counts half' },
+      { key: 'c', words: 'Free resets. Used on me.' },
     ])
   })
 })

@@ -5,18 +5,18 @@ import { useControl } from 'basalt-ui'
 import { cn, vars } from 'basalt-ui/core/cn'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
+import type { ReactNode } from 'react'
 import { TONE_TEXT, type Tone } from '@/components/kit/tone'
 import { Part } from '@/components/overview/part'
 import { machineNotes, modeLabel } from '@/lib/accounts'
 import { loginWarning } from '@/lib/capacity'
 import { subscriptionFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
-import { LANGUAGE } from '@/lib/language.gen'
 import { resetWords } from '@/lib/strip'
 import {
   doneWithoutYou,
-  offerWords,
-  sentence,
+  answer,
+  offerLines,
   type SubscriptionRow,
   subscriptionRows,
   type Word,
@@ -81,29 +81,30 @@ function AccountLine({
   open: (id: string) => void
 }) {
   const note = [
-    row.plan,
+    row.plan.charAt(0).toUpperCase() + row.plan.slice(1),
     row.account.mode.kind === 'normal' ? null : modeLabel(row.account.mode),
     row.account.leads.length === 0 ? null : `${row.account.leads.length} running`,
     loginWarning(view, row.id, now),
   ].filter((part) => part !== null)
   return (
-    <DividedItem className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 @regular:grid-cols-[2fr_5fr_1fr_3fr_2fr]">
-      <div data-account={row.id} data-word={row.word} className="order-1 grid min-w-0 justify-items-start gap-0.5">
+    <DividedItem className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 @regular:grid-cols-[minmax(0,3fr)_minmax(0,5fr)_minmax(0,2fr)_minmax(0,5fr)_minmax(0,2fr)]">
+      <div data-account={row.id} data-word={row.word} className="order-1 flex min-w-0 flex-wrap items-center">
         <Button type="button" variant="ghost" size="sm" data-keynav onClick={() => open(row.id)}>
-          {row.id}
+          <span className="font-semibold">{row.id}</span>
         </Button>
-        <span className={cn('px-3', QUIET)}>{note.join(' · ')}</span>
+        <span className={cn('px-1', QUIET)}>{note.join(' · ')}</span>
       </div>
       <div className="order-3 col-span-2 min-w-0 px-3 @regular:order-2 @regular:col-span-1">
         <WeekBar row={row} />
       </div>
       <span
         className={cn(
-          'order-2 text-right text-md font-semibold tabular-nums @regular:order-3',
+          'order-2 text-right whitespace-nowrap text-md font-semibold tabular-nums @regular:order-3',
           row.word === 'none' && 'text-muted-foreground',
         )}
       >
         {row.used === null ? '–' : `${row.used} %`}
+        {row.used === null ? null : <span className={cn('pl-1 font-normal', QUIET)}>used</span>}
       </span>
       <div className="order-4 grid min-w-0 gap-0.5 px-3">
         <span className={cn('text-sm', TONE_TEXT[TONES[row.word]])}>{row.words}</span>
@@ -127,87 +128,74 @@ function AccountLine({
 }
 
 /**
- * The offers that run, the accounts soonest reset first, and what ends by itself. A row opens its account beside the page;
- * an `old` reading offers no Fill first, which rests on its figures.
+ * The chart, the accounts soonest reset first, then the offers that run and what ends by itself, which stand beside them
+ * where the page is wide. A row opens its account beside the page; an `old` reading offers no Fill first, which rests on
+ * its figures.
  */
-export function Accounts({ view, now, old }: { view: AccountsView; now: Date; old: boolean }) {
+export function Accounts({ view, now, old, chart }: { view: AccountsView; now: Date; old: boolean; chart: ReactNode }) {
   const [, setOpen] = useControl(subscriptionFilters.field.account)
-  const rows = subscriptionRows(view, now)
-  const offers = view.offers ?? []
-  const done = doneWithoutYou(view, now)
-  const notes = machineNotes(view)
-  const off = view.accounts.filter((a) => !a.enabled)
   const quota = useQuotaReading()
+  const rows = subscriptionRows(view, now)
+  const offers = offerLines(view.offers ?? [])
+  const done = doneWithoutYou(view, now)
+  const notes = machineNotes(view, now)
+  const off = view.accounts.filter((a) => !a.enabled)
   return (
-    <>
-      {offers.length === 0 ? null : (
-        <Section title="Offers that run">
-          <ul aria-label="Offers" className="grid gap-1 text-sm">
-            {offers.map((offer) => {
-              const { words, ends } = offerWords(offer)
-              return (
-                <li key={offer.id} className="flex flex-wrap items-baseline gap-x-3">
-                  <span className="min-w-0">{words}</span>
-                  <span className="text-muted-foreground">{ends}</span>
-                </li>
-              )
-            })}
-          </ul>
-        </Section>
-      )}
-      <Section
-        title="Accounts"
-        info={[
-          LANGUAGE.subscription,
-          `Quota used at reset: ${LANGUAGE['quota used at reset']}`,
-          ...(off.length === 0
-            ? []
-            : ['Switch an account that is not in service on with claude-account verify --enable.']),
-        ]}
-      >
-        <div className="grid min-w-0 gap-3 @container">
-          {notes.length === 0 ? null : (
-            <ul aria-label="Machines" className="grid gap-1 text-sm">
-              {notes.map((note) => (
-                <li key={note.key} className={TONE_TEXT[note.tone]}>
-                  {note.words}
-                </li>
-              ))}
-            </ul>
-          )}
-          {rows.length === 0 ? (
-            <p className={QUIET}>No account is in service. Add one with claude-account add, then verify it.</p>
-          ) : (
-            <DividedList label="Accounts">
-              {rows.map((row) => (
-                <AccountLine key={row.id} view={view} row={row} now={now} old={old} open={(id) => setOpen(id)} />
-              ))}
-            </DividedList>
-          )}
-          <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
-            <span className="text-muted-foreground">Quota used at reset</span>
-            <Part name="quota" reading={quota} height={20} className="flex items-baseline gap-2">
-              {(words) => <span>{words}</span>}
-            </Part>
-          </div>
-          {off.length === 0 ? null : <p className={QUIET}>Not in service: {off.map((a) => a.id).join(', ')}</p>}
-        </div>
-      </Section>
-      <Section title="Done without you">
-        {done.length === 0 ? (
-          <p className={QUIET}>Nothing is set that ends by itself.</p>
-        ) : (
-          <ul aria-label="Done without you" className="grid gap-1 text-sm">
-            {done.map((line) => (
-              <li key={line.key} className="flex flex-wrap items-baseline gap-x-3">
-                <span className="min-w-0">{line.words}</span>
-                <span className="text-muted-foreground">{line.ends}</span>
+    <div className="subscriptions-columns grid min-w-0 items-start gap-6">
+      <div className="grid min-w-0 gap-4 @container">
+        {chart}
+        {notes.length === 0 ? null : (
+          <ul aria-label="Machines" className="grid gap-1 text-sm">
+            {notes.map((note) => (
+              <li key={note.key} className={note.tone === 'neutral' ? 'text-muted-foreground' : TONE_TEXT[note.tone]}>
+                {note.words}
               </li>
             ))}
           </ul>
         )}
-      </Section>
-    </>
+        {rows.length === 0 ? (
+          <p className={QUIET}>No account is in service. Add one with claude-account add, then verify it.</p>
+        ) : (
+          <DividedList label="Accounts">
+            {rows.map((row) => (
+              <AccountLine key={row.id} view={view} row={row} now={now} old={old} open={(id) => setOpen(id)} />
+            ))}
+          </DividedList>
+        )}
+        <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
+          <span className="text-muted-foreground">Quota used at reset</span>
+          <Part name="quota" reading={quota} height={20} className="flex items-baseline gap-2">
+            {(words) => <span>{words}</span>}
+          </Part>
+        </div>
+        {off.length === 0 ? null : <p className={QUIET}>Not in service: {off.map((a) => a.id).join(', ')}</p>}
+      </div>
+      <div className="grid min-w-0 gap-6">
+        {offers.length === 0 ? null : (
+          <Section title="Offers that run">
+            <ul aria-label="Offers" className="grid gap-1 text-sm">
+              {offers.map((offer) => (
+                <li key={offer.key}>{offer.words}</li>
+              ))}
+            </ul>
+          </Section>
+        )}
+        <Section title="Done without you">
+          {done.length === 0 ? (
+            <p className={QUIET}>Nothing is set that ends by itself.</p>
+          ) : (
+            <ul aria-label="Done without you" className="grid gap-1 text-sm">
+              {done.map((line) => (
+                <li key={line.key} className="flex flex-wrap items-baseline gap-x-3">
+                  <span className="min-w-0">{line.words}</span>
+                  <span className="text-muted-foreground">{line.ends}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      </div>
+    </div>
   )
 }
 
@@ -217,7 +205,7 @@ export function SubscriptionsLink({ query, now }: { query: UseQueryResult<Accoun
     <Section title="Subscriptions">
       <p>
         <Link to="/subscriptions" className="underline underline-offset-4">
-          {query.data ? sentence(query.data, now) : format.number(Number.NaN)}
+          {query.data ? answer(query.data, now).head : format.number(Number.NaN)}
         </Link>
       </p>
     </Section>

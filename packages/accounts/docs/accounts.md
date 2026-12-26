@@ -580,7 +580,7 @@ was left. A day outside the band is a finding to report, not a reason to tune th
 ## Offers
 
 `src/offers.json`, kept by an agent from the provider's help pages, since no answer of the provider names a free reset:
-`{checkedAt, offers: [{id, kind: reset|price, from, to, accounts: <count>|all, note, source}]}`. A file that does not read
+`{checkedAt, offers: [{id, kind: reset|price, from, to, accounts: <count>|all, note, words?, source}]}`. A file that does not read
 is no offers and a line on stderr of `status`. `status --json` adds `offers`, those that run now, absent when the history was
 not read; a reset names `used` (accounts whose ledger has an early reset inside its time) and `maybe_used` (that reset also
 falls inside another reset offer's time, or the offer is a reset of one model's usage, which the ledger cannot tell

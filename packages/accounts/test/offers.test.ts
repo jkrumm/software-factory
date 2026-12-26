@@ -25,6 +25,19 @@ describe('offers.json', () => {
     for (const offer of offers.list) expect(offer.source).toContain('read ')
   })
 
+  test('the line for a person is read where it is written, and absent where it is not', () => {
+    const [said, mute] = list({ ...entry, words: 'Half until 4 January' }, { ...entry, id: 'mute' })
+    expect([said?.words, mute?.words]).toEqual(['Half until 4 January', undefined])
+    expect(
+      offerStatus(
+        [said, mute].filter((o) => o !== undefined),
+        {},
+        NOW,
+      ).map((o) => o.words),
+    ).toEqual(['Half until 4 January', null])
+    expect(parseOffers(file({ ...entry, words: ' ' })).list).toEqual([])
+  })
+
   test('a price offer runs over the times of a factor, which the forecast reads', () => {
     const factors = shippedFactors().list.map((f) => [f.from, f.to])
     for (const offer of shippedOffers().list.filter((o) => o.kind === 'price'))

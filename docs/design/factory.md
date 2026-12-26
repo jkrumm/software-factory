@@ -3,16 +3,16 @@
 **Who and question.** The owner, at 1800 by 1200 and on a phone: what holds the factory back, and is it getting better
 against its targets? His account controls are on the Subscriptions page (`docs/design/subscriptions.md`).
 
-**Answer at rest.** The subscriptions' answer in one sentence at the top, with the likely limit in one line under Machines. The targets
+**Answer at rest.** The subscriptions' answer (the Subscriptions page's heading) at the top, with the likely limit in one line under Machines. The targets
 below say whether the factory gets better.
 
 **Surface.** One column of seven sections, each with its own phase:
-1. Subscriptions: the answer in one sentence, a link to the Subscriptions page.
+1. Subscriptions: that heading, a link to the Subscriptions page.
 2. Machines: one sentence with each machine's share of the test work and the likely limit in a line, then three parts
    over the window (24 h, 7 d, 14 d, in the section's head): who does the work (a row a machine; the MacBook says in use,
    idle, away or off), CPU hours by machine stacked over time with a strip per other machine for when it was away, and
    what stays on the mini by cause, each with its largest steps in a fold. Every part calls a machine by the owner's word
-   (mini, VPS, MacBook; `lib/machines.ts`), an unknown one by its own name. At the foot of the page, after Friction and Team, closed folds (`MachineDetails`) hold the host over time (with
+   (mini, VPS, MacBook; `lib/machine-names.ts`), an unknown one by its own name. At the foot of the page, after Friction and Team, closed folds (`MachineDetails`) hold the host over time (with
    the mini's CPU and memory together), the queue over time, the queue's reasons, the cost and the capacity loop.
 3. Projects: the projects that need a look (`docs/design/projects.md`), the worst first, each line with its Issues left, hygiene
    and production; the clean ones are one folded line.
