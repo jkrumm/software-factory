@@ -92,6 +92,7 @@ beforeAll(async () => {
   await db.sql`INSERT INTO factory.artifact_collections (id, key, title, repo, lead_artifact_id, pinned_at, created_at)
     VALUES ('collection_1', 'k-c1', 'Lens round 3', 'app', NULL, NULL, ${ago(40)})`
   for (let i = 1; i <= 6; i++) await artifact({ id: `artifact_page_${i}`, collection: 'collection_1', asks: i === 1 })
+  await db.sql`UPDATE factory.artifact_collections SET lead_artifact_id = 'artifact_page_1' WHERE id = 'collection_1'`
   // 5 standalone Reports: two read, three not; one of the unread has 10 comments, all answered
   await artifact({ id: 'artifact_read_1', seenHoursAgo: 1, createdHoursAgo: 30 })
   await artifact({ id: 'artifact_read_2', seenHoursAgo: 1, createdHoursAgo: 31 })
@@ -217,4 +218,17 @@ test('a Report that asks nothing is for him only once he has commented on it', a
   expect(ids).toContain('artifact_commented')
   expect(ids).not.toContain('artifact_silent')
   expect(ids).not.toContain('collection_3')
+})
+
+test('a lead-less collection folds nothing: its two pages are two items', async () => {
+  await db.sql`INSERT INTO factory.artifact_collections (id, key, title, repo, created_at) VALUES ('collection_4', 'k-c4', 'Plans', 'app', ${ago(3)})`
+  await artifact({ id: 'artifact_loose_1', collection: 'collection_4', createdHoursAgo: 2 })
+  await artifact({ id: 'artifact_loose_2', collection: 'collection_4', createdHoursAgo: 2 })
+
+  const items = (await open()).items
+  expect(items.filter((item) => item.id.startsWith('artifact_loose_')).map((item) => item.kind)).toEqual([
+    'artifact',
+    'artifact',
+  ])
+  expect(items.map((item) => item.id)).not.toContain('collection_4')
 })
