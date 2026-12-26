@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { fetchArtifacts, fetchCollections, fetchIssueCards, fetchOlderArtifacts } from '@/lib/api'
 import { cursorAfter, type Older, withOlder } from '@/lib/artifacts'
 import { streamInvalidated, warm } from './client.ts'
+import { prefetchLibrary } from './library.ts'
 
 /** Every Issue card, open and closed (550 KB at 500 Issues): what the command palette searches. */
 const issueCardsQuery = liveQuery(
@@ -74,4 +75,5 @@ export function useCollectionList() {
 export function prefetchPalette(): void {
   warm(issueCardsQuery)
   warm(artifactListQuery)
+  prefetchLibrary()
 }

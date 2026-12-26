@@ -57,7 +57,10 @@
   }
 
   function resolveQuote(flat, wanted, hint, pathAt) {
-    const found = occurrencesOf(flat, wanted)
+    const all = occurrencesOf(flat, wanted)
+    const inWord = (at) => /[\p{L}\p{N}]/u.test(flat.charAt(at))
+    const whole = hint?.word ? all.filter((at) => !inWord(at - 1) && !inWord(at + wanted.length)) : []
+    const found = whole.length > 0 ? whole : all
     const first = found[0]
     if (first === undefined) return -1
     if (!hint || found.length === 1) return first
@@ -149,6 +152,7 @@
       prefix: typeof item.prefix === 'string' ? item.prefix : undefined,
       suffix: typeof item.suffix === 'string' ? item.suffix : undefined,
       n: Number.isInteger(item.n) ? item.n : undefined,
+      word: item.word === true,
     }
   }
 
@@ -310,6 +314,9 @@
 
   document.addEventListener('click', (event) => {
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null
+    // a link does its own thing: telling the page of this click too would undo where it leads
+    // (an anchor within the document leads nowhere else)
+    if (!link || link.getAttribute('href')?.startsWith('#')) parent.postMessage({ type: 'factory.click' }, '*')
     if (link) {
       // nothing navigates inside the frame: an anchor scrolls, a web link is the page's to open
       event.preventDefault()

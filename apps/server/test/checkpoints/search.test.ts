@@ -184,8 +184,30 @@ describe('artifact search', () => {
     expect(bySaid?.id).toBe(id)
     expect(bySaid?.passage).toContain('shortcut')
     expect(bySaid?.comment).toMatchObject({ quote: 'writes a plan', revision: 1, disposition: 'declined' })
+    expect(bySaid?.comment?.at).toBeInstanceOf(Date)
+    expect(bySaid?.inText).toBe(false)
     const [byAnswer] = await search('checkpoint')
     expect(byAnswer?.comment?.answer).toContain('checkpoint')
+  })
+
+  test('shows his comment before a lead’s on the same document', async () => {
+    const id = await report('Shared', 'The lead writes a plan.')
+    for (const [author, comment] of [
+      ['owner', 'the ledger again'],
+      ['lead', 'ledger, ledger, ledger'],
+    ] as const) {
+      value(
+        await annotateArtifact(deps, {
+          artifactId: id,
+          revision: null,
+          author,
+          raw: { quote: 'writes a plan', comment },
+        }),
+      )
+    }
+    await fill()
+    const [hit] = await search('ledger')
+    expect(hit?.comment).toMatchObject({ author: 'owner', comment: 'the ledger again' })
   })
 
   test('hides a retired document without --retired', async () => {

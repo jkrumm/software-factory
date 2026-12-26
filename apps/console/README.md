@@ -19,7 +19,9 @@ data, so its field is a string drawn by `lib/pick-control.tsx`. The old window n
 
 **Palette** (`Mod+K`, basalt-ui's `CommandPalette` filled by `components/palette.tsx`, search in `src/lib/palette.ts`, commands in `src/lib/commands.ts`): every navigation target (an Issue by
 title or by number, a number not in the loaded list included; a project by name; an artifact; a collection; each screen with
-its key), the theme and a reload. An empty query lists Recent first (the last 8 Issues, artifacts, collections and projects
+its key), the theme and a reload. From three letters the text of documents and the owner's comments is searched (up to 8
+documents and 4 comments, then "All results" in `/library?q=`; titles alone while the search does not answer); Enter opens
+a document at the words. An empty query lists Open again first (the documents he had open), then Recent (the last 8 Issues, artifacts, collections and projects
 opened, `src/lib/recent.ts`, `persisted('console-recent')`, kept as `basalt:console-recent`), then This page (actions on the thing in view, a peek winning
 over the page under it: copy its link, copy the `factory` command that shows it, open it in Work, answer it, pin a
 collection), then the recently active Issues and the commands.

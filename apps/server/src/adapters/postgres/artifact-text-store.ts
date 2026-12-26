@@ -70,6 +70,7 @@ export function artifactTextStore(
         path: string | null
         author: 'owner' | 'lead' | null
         comment: string | null
+        commented_at: Date | null
         disposition: Disposition | null
         disposition_note: string | null
       }[] = await tx`
@@ -79,11 +80,12 @@ export function artifactTextStore(
           FROM factory.artifact_texts t CROSS JOIN asked WHERE t.tsv @@ asked.q),
         comments AS (
           SELECT DISTINCT ON (n.artifact_id) n.artifact_id, n.id, n.revision, n.quote, n.path, n.author, n.comment,
-            n.disposition, n.disposition_note, ts_rank(v.tsv, asked.q, 1) AS rank
+            n.at, n.disposition, n.disposition_note, ts_rank(v.tsv, asked.q, 1) AS rank
           FROM factory.annotations n CROSS JOIN asked
           CROSS JOIN LATERAL (SELECT to_tsvector('simple', concat_ws(' ', n.quote, n.comment, n.disposition_note)) AS tsv) v
           WHERE v.tsv @@ asked.q
-          ORDER BY n.artifact_id, rank DESC, n.at DESC, n.id),
+          -- the one comment shown per document: the owner's before a lead's, whichever ranks higher
+          ORDER BY n.artifact_id, (n.author IS DISTINCT FROM 'lead') DESC, rank DESC, n.at DESC, n.id),
         hits AS (
           SELECT a.id, a.title, a.kind, a.issue_id, a.created_at, a.retired_at IS NOT NULL AS retired,
             COALESCE(a.repo, (SELECT i.repo FROM factory.issues i WHERE i.id = a.issue_id)) AS repo,
@@ -92,7 +94,7 @@ export function artifactTextStore(
             x.artifact_id IS NOT NULL AS indexed_hit,
             GREATEST(COALESCE(x.rank, 0), COALESCE(c.rank, 0))
               * CASE WHEN s.opened_at IS NULL THEN 1 ELSE 2 END AS score,
-            t.body, c.id AS comment_id, c.revision, c.quote, c.path, c.author, c.comment, c.disposition, c.disposition_note
+            t.body, c.id AS comment_id, c.revision, c.quote, c.path, c.author, c.comment, c.at AS commented_at, c.disposition, c.disposition_note
           FROM factory.artifacts a CROSS JOIN asked
           LEFT JOIN factory.artifact_texts t ON t.artifact_id = a.id
           LEFT JOIN texts x ON x.artifact_id = a.id
@@ -123,6 +125,7 @@ export function artifactTextStore(
                 path: row.path,
                 author: row.author ?? 'owner',
                 comment: row.comment ?? '',
+                at: row.commented_at ?? row.created_at,
                 disposition: row.disposition,
                 answer: row.disposition_note,
               },

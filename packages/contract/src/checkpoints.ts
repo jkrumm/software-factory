@@ -809,6 +809,8 @@ export const ArtifactSearch = z
         product: z.string().nullable(),
         createdAt: iso,
         retired: z.boolean(),
+        /** its title or text holds the words, not only a comment on it */
+        inText: z.boolean(),
         /** the text around the hit: the document's, or the comment's when only that matched */
         passage: z.string(),
         /** the best matching comment on it: where it sits (revision, quote, path) and its answer */
@@ -820,6 +822,8 @@ export const ArtifactSearch = z
             path: z.string().nullable(),
             author: z.enum(['owner', 'lead']),
             comment: z.string(),
+            /** when it was made */
+            at: iso,
             disposition: z.enum(DISPOSITIONS).nullable(),
             answer: z.string().nullable(),
           })

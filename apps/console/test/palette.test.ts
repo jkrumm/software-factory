@@ -4,8 +4,15 @@ import { join } from 'node:path'
 import { queryWords } from '../src/lib/highlight.ts'
 import {
   type IssueEntry,
+  commentRows,
   contextActions,
+  documentRows,
+  fromWord,
   issueScore,
+  MAX_COMMENTS,
+  MAX_DOCUMENTS,
+  type SearchHit,
+  wordIn,
   MAX_ISSUES,
   type PaletteSource,
   pageViewOf,
@@ -213,6 +220,88 @@ describe('recent items come first', () => {
   test('a query lists no recent group, and without recents the list is empty', () => {
     expect(searchPalette('open', source([issue(1, 'Open')]), recent).recent).toEqual([])
     expect(searchPalette('', source([])).recent).toEqual([])
+  })
+})
+
+describe('documents by their text', () => {
+  const hit = (id: string, over: Partial<SearchHit> = {}): SearchHit => ({
+    id,
+    title: `Title ${id}`,
+    kind: 'report',
+    issueId: null,
+    product: 'Argo',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    retired: false,
+    inText: true,
+    passage: '…the Übersicht of the merge window…',
+    comment: null,
+    ...over,
+  })
+  const said = (quote: string, author: 'owner' | 'lead' = 'owner') => ({
+    id: `note_${quote}`,
+    revision: 1,
+    quote,
+    path: null,
+    author,
+    comment: 'Too slow',
+    at: '2026-12-21T09:00:00.000Z',
+    disposition: null,
+    answer: null,
+  })
+
+  test('the word is taken as the passage writes it, German letters included', () => {
+    expect(wordIn('…die Übersicht…', 'übersicht')).toBe('Übersicht')
+    expect(wordIn('…die Übersichten…', 'übersicht')).toBeUndefined()
+    expect(wordIn('a (b) c', '(b)')).toBe('(b)')
+    expect(wordIn('merge window', '-merge window')).toBe('window')
+  })
+
+  test('a document is still found by its whole id, and no word of an id lists it', () => {
+    const artifacts = [{ id: 'artifact_0199abc', title: 'Ledger', kind: 'report' as const, retired: false }]
+    expect(documentRows('artifact_0199abc', artifacts, []).map((row) => row.id)).toEqual(['artifact_0199abc'])
+    expect(documentRows('art', artifacts, [])).toEqual([])
+  })
+
+  test('a long line starts shortly before the word, so a narrow row shows it', () => {
+    const text = `${'filler '.repeat(20)}then the ledger holds`
+    expect(fromWord(text, 'ledger')).toBe('…filler then the ledger holds')
+    expect(fromWord('the ledger holds', 'ledger')).toBe('the ledger holds')
+    expect(fromWord(text, 'absent')).toBe(text)
+    expect(fromWord(`catalogs ${text.replace('ledger', 'log')}`, 'log')).toBe('…filler then the log holds')
+  })
+
+  test('a title that starts with the words leads, then the text search keeps its order', () => {
+    const rows = documentRows(
+      'merge',
+      [{ id: 'art_t', title: 'Merge rules', kind: 'report' }],
+      [hit('art_a'), hit('art_t')],
+    )
+    expect(rows.map((row) => row.id)).toEqual(['art_t', 'art_a'])
+    expect(rows[1]).toMatchObject({ product: 'Argo', at: 'merge' })
+  })
+
+  test("a hit only his comment made is no document row; a lead's comment leaves it one", () => {
+    const rows = documentRows(
+      'slow',
+      [],
+      [
+        hit('art_mine', { inText: false, comment: said('x') }),
+        hit('art_lead', { inText: false, comment: said('x', 'lead') }),
+      ],
+    )
+    expect(rows.map((row) => row.id)).toEqual(['art_lead'])
+  })
+
+  test('at most eight documents and four comments; a picture has no passage to open at', () => {
+    const many = Array.from({ length: 12 }, (_, i) => hit(`art_${i}`, { comment: said(`quote ${i}`) }))
+    expect(documentRows('merge', [], many)).toHaveLength(MAX_DOCUMENTS)
+    expect(commentRows('slow', many)).toHaveLength(MAX_COMMENTS)
+    expect(commentRows('slow', many)[0]).toMatchObject({ document: 'art_0', at: 'quote 0', comment: 'Too slow' })
+    expect(commentRows('slow', [hit('a', { comment: said('Image 2: page') })])[0]?.at).toBeUndefined()
+    expect(commentRows('slow', [hit('a', { comment: said('x', 'lead') })])).toEqual([])
+    expect(
+      commentRows('slow', [hit('a', { comment: { ...said('The title'), path: 'global' } })])[0]?.at,
+    ).toBeUndefined()
   })
 })
 

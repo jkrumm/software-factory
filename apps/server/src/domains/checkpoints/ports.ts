@@ -117,6 +117,7 @@ export interface CommentHit {
   path: string | null
   author: 'owner' | 'lead'
   comment: string
+  at: Date
   disposition: Disposition | null
   answer: string | null
 }

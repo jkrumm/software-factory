@@ -659,7 +659,11 @@ export const checkpointRoutes = (
         if (!result.ok) return failed(result.error)
         return Response.json(
           ArtifactSearch.parse({
-            results: result.value.map((hit) => ({ ...hit, createdAt: iso(hit.createdAt) })),
+            results: result.value.map((hit) => ({
+              ...hit,
+              createdAt: iso(hit.createdAt),
+              comment: hit.comment && { ...hit.comment, at: iso(hit.comment.at) },
+            })),
           }),
         )
       },
