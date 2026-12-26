@@ -23,6 +23,9 @@ interface Yours {
   matters: Matter[]
   intake: number
 }
+interface Head {
+  here: { count: number; sentence: string }
+}
 
 const yours = (apiUrl: string) => api<Yours>(apiUrl, '/v1/yours')
 const list = (page: Page) => page.getByTestId('yours-list')
@@ -428,3 +431,226 @@ test('on a phone there is no drawer: the same link leads to the page', async ({ 
   await expect(page.getByTestId('matter')).toBeVisible()
   await expect(drawer(page)).toHaveCount(0)
 })
+for (const width of [390, 430]) {
+  test.describe(`on a phone of ${width}`, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true })
+
+    const back = (page: Page) => page.getByRole('button', { name: 'Back to the list' })
+    const rowOf = (page: Page, act: string) => list(page).getByRole('link', { name: new RegExp(act) })
+    const scrolled = (page: Page) => page.evaluate<number>("document.querySelector('main').scrollTop")
+
+    /** Every control of the page's own content under 44 px: its box, or the wider hit area a button lays over it. */
+    const small = (page: Page) =>
+      page.evaluate<string[]>(`[...document.querySelectorAll('main a, main button, main input')].flatMap((el) => {
+        const box = el.getBoundingClientRect()
+        if (box.height === 0 || box.width === 0) return []
+        const after = parseFloat(getComputedStyle(el, '::after').minHeight) || 0
+        const field = el.tagName === 'INPUT' ? (el.closest('label') ?? el.parentElement).getBoundingClientRect().height : 0
+        const height = Math.max(box.height, after, field)
+        return height < 43.5 ? [(el.getAttribute('aria-label') || el.textContent).trim() + ' ' + height] : []
+      })`)
+
+    test('what can be settled here comes first and is counted, what needs the MacBook waits closed below', async ({
+      page,
+      apiUrl,
+    }) => {
+      const hands = await ask(apiUrl, 'Water the plant', { minutes: 1 })
+      const mac = await ask(apiUrl, 'Run the backup', { minutes: 8, where: 'macbook' })
+      const { head } = await api<{ head: Head }>(apiUrl, '/v1/yours')
+      await page.goto('/yours')
+      await expect(sentence(page)).toHaveText(`${head.here.sentence}.`)
+      await expect(list(page).getByRole('heading')).toContainText(['Here', 'With your hands'])
+      await expect(rowOf(page, hands.act)).toBeVisible()
+      await expect(rowOf(page, mac.act)).toBeHidden()
+      const closed = list(page).getByRole('button', { name: /^At the MacBook, .*min/ })
+      expect((await closed.boundingBox())?.y).toBeGreaterThan((await rowOf(page, hands.act).boundingBox())?.y ?? 0)
+      await closed.click()
+      await expect(rowOf(page, mac.act)).toBeVisible()
+      expect(await small(page)).toEqual([])
+    })
+
+    test('a command is named as the MacBook’s, and the reply stands at the foot, over a keyboard too', async ({
+      page,
+      apiUrl,
+    }) => {
+      const { id } = await ask(apiUrl, 'Store the key', { where: 'macbook', command: 'make store' })
+      await open(page, id)
+      const matter = matterOf(page)
+      await expect(matter.getByTestId('matter-steps').getByText('at the MacBook')).toBeVisible()
+      await expect(matter.getByRole('button', { name: /Copy/ })).toHaveCount(0)
+      const foot = page.getByTestId('matter-reply')
+      const bottom = async () => {
+        const box = await foot.boundingBox()
+        return box ? box.y + box.height : 0
+      }
+      await expect.poll(bottom).toBeGreaterThan(700)
+      expect(await small(page)).toEqual([])
+
+      // a headless browser raises no keyboard: the visual viewport is told it lost the keyboard's height
+      await words(page).focus()
+      await page.evaluate(`(() => {
+        Object.defineProperty(window.visualViewport, 'height', { get: () => 508, configurable: true })
+        window.visualViewport.dispatchEvent(new Event('resize'))
+      })()`)
+      await expect.poll(bottom).toBeLessThanOrEqual(509)
+      await expect(words(page)).toBeInViewport()
+    })
+
+    test('two answers in a row: the next one opens, and Back leads to the list where it was', async ({
+      page,
+      apiUrl,
+    }) => {
+      for (let n = 0; n < 12; n += 1) await ask(apiUrl, `Carry box ${n}`)
+      // only these, so that whatever opens next is one with a field
+      await rewrite(page, (model) => ({ ...model, matters: model.matters.filter((m) => /Carry box/.test(m.act)) }))
+      await page.goto('/yours')
+      const rows = list(page).getByRole('link', { name: /Carry box/ })
+      await rows.last().scrollIntoViewIfNeeded()
+      const at = await scrolled(page)
+      expect(at).toBeGreaterThan(0)
+      await rows.last().click()
+      await expect(matterOf(page)).toBeVisible()
+      // at its head, within the page's own inset
+      await expect.poll(() => scrolled(page)).toBeLessThan(16)
+      await back(page).click()
+      await expect(page).toHaveURL(/\/yours$/)
+      await expect.poll(() => scrolled(page)).toBe(at)
+
+      await rows.first().click()
+      const heading = matterOf(page).getByRole('heading', { level: 2 })
+      const first = await heading.textContent()
+      // words stay on the device until they are stored
+      await words(page).fill('half a thought')
+      await page.reload()
+      await expect(words(page)).toHaveValue('half a thought')
+      await words(page).press('Enter')
+      await expect(heading).not.toHaveText(first ?? '')
+      const second = await heading.textContent()
+      await expect(words(page)).toHaveValue('')
+      await words(page).fill('done that too')
+      await words(page).press('Enter')
+      await expect(heading).not.toHaveText(second ?? '')
+      await expect(back(page)).toBeVisible()
+      await page.goBack()
+      await expect(page).toHaveURL(/\/yours$/)
+    })
+
+    test('a cold link has a Back that leads to the list', async ({ page, apiUrl }) => {
+      const { id } = await ask(apiUrl, 'Feed the cat')
+      await open(page, id)
+      await back(page).click()
+      await expect(page).toHaveURL(/\/yours$/)
+      await expect(list(page)).toBeVisible()
+    })
+
+    test('an answer without a connection is kept and sent once when it is back', async ({ page, context, apiUrl }) => {
+      const { id, act } = await ask(apiUrl, 'Call the plumber')
+      await open(page, id)
+      let sent = 0
+      // answered ones: a request that never reached the server is none
+      page.on('requestfinished', (request) => {
+        if (request.url().endsWith(`/v1/errands/${id}/done`)) sent += 1
+      })
+      await context.setOffline(true)
+      await words(page).fill('Friday')
+      await words(page).press('Enter')
+      await expect(page.getByText('Goes when you are back online').filter({ visible: true }).first()).toBeVisible()
+      expect(sent).toBe(0)
+      expect((await errandOf(apiUrl, id)).doneAt).toBeNull()
+      await context.setOffline(false)
+      await expect.poll(async () => (await errandOf(apiUrl, id)).doneNote, { timeout: 30_000 }).toBe('Friday')
+      await page.goto('/yours')
+      await expect(list(page).getByRole('link', { name: new RegExp(act) })).toHaveCount(0)
+      expect(sent).toBe(1)
+    })
+
+    test('words kept for a matter ended elsewhere are not lost', async ({ page, context, apiUrl }) => {
+      const { id } = await ask(apiUrl, 'Call the roofer')
+      await open(page, id)
+      await context.setOffline(true)
+      await words(page).fill('Monday at nine')
+      await words(page).press('Enter')
+      await expect(page.getByText('Goes when you are back online').filter({ visible: true }).first()).toBeVisible()
+      await api(apiUrl, `/v1/errands/${id}/done`, { outcome: 'done' })
+      await context.setOffline(false)
+      // the device's storage, whatever prefix the store's key carries
+      const drafts = () => page.evaluate(() => Object.values(localStorage).join(' '))
+      await expect.poll(drafts, { timeout: 30_000 }).toContain('Monday at nine')
+      expect((await errandOf(apiUrl, id)).doneNote ?? '').not.toContain('Monday')
+    })
+
+    test('a Decision of two short options is answered in the row', async ({ page }) => {
+      await rewrite(page, (model) => {
+        const [first] = model.matters
+        const matter = { ...first, id: 'decision_row', ids: ['decision_row'], kind: 'decision', group: 'here' }
+        return { ...model, matters: [{ ...matter, act: 'Decide: which colour?' } as Matter] }
+      })
+      await page.route('**/v1/decisions/decision_row', async (route) => {
+        await route.fulfill({
+          json: {
+            id: 'decision_row',
+            issueId: 'issue_1',
+            repo: 'argo',
+            attempt: 1,
+            class: null,
+            whyYours: null,
+            question: 'Which colour?',
+            checked: 'Looked.',
+            exhibit: null,
+            spec: null,
+            noAnswer: { consequence: 'It waits.', default: null, waitMinutes: null },
+            askedAt: new Date().toISOString(),
+            defaultAt: null,
+            status: 'open',
+            answer: null,
+            settledBy: null,
+            source: null,
+            answeredAt: null,
+            withdrawnReason: null,
+            hold: null,
+            changedTo: null,
+            changedAt: null,
+            changedNote: null,
+            changedBy: null,
+            changeIssue: null,
+            path: [],
+            judge: null,
+            options: [
+              { label: 'blue', reversible: true, cost: 'none', leadsTo: null },
+              { label: 'green', reversible: true, cost: 'none', leadsTo: null },
+            ],
+            recommendation: 'blue',
+          },
+        })
+      })
+      let sent: unknown
+      await page.route('**/v1/decisions/decision_row/answer', async (route) => {
+        sent = route.request().postDataJSON()
+        await route.fulfill({ status: 409, json: {} })
+      })
+      await page.goto('/yours')
+      const buttons = page.getByTestId('row-answer').getByRole('button')
+      await expect(buttons).toHaveText(['blue', 'green'])
+      expect(await small(page)).toEqual([])
+      await buttons.first().click()
+      await expect(page.getByText('Already answered elsewhere')).toBeVisible()
+      expect(sent).toEqual({ answer: 'blue' })
+    })
+
+    test('with nothing to settle here the page says so and keeps the MacBook’s row', async ({ page }) => {
+      await rewrite(page, (model) => {
+        const [first] = model.matters
+        return {
+          ...model,
+          blindSince: null,
+          head: { ...model.head, count: 1, here: { count: 0, sentence: 'Nothing more here' } },
+          matters: [{ ...first, id: 'm-mac', ids: ['m-mac'], group: 'macbook', minutes: 8 } as Matter],
+        }
+      })
+      await page.goto('/yours')
+      await expect(sentence(page)).toHaveText('Nothing more here.')
+      await expect(list(page).getByRole('button', { name: 'At the MacBook, 8 min' })).toBeVisible()
+      await expect(list(page).getByRole('heading', { name: 'Here' })).toHaveCount(0)
+    })
+  })
+}

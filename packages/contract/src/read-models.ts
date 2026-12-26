@@ -283,6 +283,8 @@ export const YoursModel = z
       next: z.strictObject({ id: z.string(), act: z.string(), endsAt: at }).nullable(),
       /** the one sentence every screen prints: none counts for itself */
       sentence: z.string(),
+      /** what a phone settles, which is every group but `macbook`: its count and its own sentence */
+      here: z.strictObject({ count: z.number().int().min(0), sentence: z.string() }),
     }),
     /** by group (`YOURS_GROUPS`); within one, what ends first, then what holds most, then the oldest */
     matters: z.array(Matter),

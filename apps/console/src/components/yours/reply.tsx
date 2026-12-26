@@ -1,28 +1,20 @@
-import { type ErrandReply, type Matter, type NeedItem, plainText } from '@software-factory/contract'
+import { type Matter, type NeedItem, plainText } from '@software-factory/contract'
 import { ArrowUpIcon } from '@phosphor-icons/react'
-import { notify, useFormat, useNow } from 'basalt-ui'
+import { useControl, useFormat, useNow } from 'basalt-ui'
 import { ControlHome } from 'basalt-ui/controls'
+import { vars } from 'basalt-ui/core/cn'
 import { useHotkey } from 'basalt-ui/shell'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Button } from 'basalt-ui/ui/button'
 import { Input } from 'basalt-ui/ui/input'
-import { useRef, useState } from 'react'
-import {
-  answerDecision,
-  answerGate,
-  approveErrand,
-  finishErrand,
-  lookAndFinishErrand,
-  putMatterLater,
-  turnBackErrand,
-} from '@/lib/api'
+import { useState } from 'react'
+import { useKeyboardInset } from '@/lib/keyboard-inset'
 import { optionIndex } from '@/lib/needs'
-import { useSettle } from '@/lib/settle'
+import { keepDraft, replyDrafts } from '@/lib/outbox'
 import { laterDay, laterTimes, stepParts } from '@/lib/yours'
 import { useDecision } from '@/queries/needs'
+import { useAnswer } from './answer.ts'
 
-const KEYS = [['needs'], ['errands']]
-const GONE = 'Already answered elsewhere'
 const KEY_OF_OPTION = ['1', '2', '3', '4'] as const
 
 interface Choice {
@@ -31,98 +23,64 @@ interface Choice {
   recommended: boolean
 }
 
-/** One act on the matter: `said` is what the toast says is stored; an act with `check` keeps the matter open. */
-interface Act {
-  run: () => Promise<ErrandReply | null>
-  said: string
-}
-
 /**
  * The reply to a matter: a choice of a Decision or a gate, the one field for words of his own, and for an Errand the ways
- * to end it. Words in the field go with whatever he presses, and stay there when the send fails.
+ * to end it. Words in the field go with whatever he presses, stay on the device until they are stored, and an answer
+ * without a connection is kept and sent later (`lib/outbox.ts`). On a phone the field and the buttons are the foot.
  */
 export function Reply({
   matter,
   items,
+  phone,
   onDone,
   onSeen,
 }: {
   matter: Matter
   items: readonly NeedItem[]
+  phone: boolean
   onDone: () => void
   /** what a disagreeing check printed, for The whole text */
   onSeen: (output: string) => void
 }) {
-  const [words, setWords] = useState('')
+  const [drafts] = useControl(replyDrafts)
+  const words = drafts[matter.id] ?? ''
   const [later, setLater] = useState(false)
   const [seen, setSeen] = useState(false)
   const now = useNow(60_000)
   const f = useFormat()
-  const field = useRef<HTMLInputElement>(null)
+  const inset = useKeyboardInset()
   const errands = items.filter((item) => item.kind === 'errand')
   const decision = items.find((item) => item.kind === 'decision')
   const gate = items.find((item) => item.kind === 'gate')
   const approval = matter.need === 'approval'
   const said = words.trim()
+  const ids = errands.map((item) => item.id)
 
-  const finished = (message: string) => {
-    notify('success', { message })
-    onDone()
-  }
-  const act = useSettle<Act, { reply: ErrandReply | null; said: string }>({
-    send: async ({ run, said: stored }) => ({ reply: await run(), said: stored }),
-    keys: KEYS,
-    onSent: ({ reply, said: stored }) => {
-      if (reply?.errand.doneAt !== null) return finished(stored)
+  const act = useAnswer(matter.id, {
+    onDone,
+    onOpen: (reply) => {
       setSeen(true)
       onSeen(reply.check?.output ?? '')
     },
-    onConflict: () => finished(GONE),
   })
 
-  /** Every Errand of the matter in turn; the first whose check disagrees ends the run with its reply. */
-  const each = async (send: (id: string) => Promise<ErrandReply>): Promise<ErrandReply | null> => {
-    for (const item of errands) {
-      const reply = await send(item.id)
-      if (reply.errand.doneAt === null) return reply
-    }
-    return null
-  }
   /** `note`: what stands in the field goes with an option; words sent alone are the answer itself */
   const choose = (answer: string, note = said) => {
     const stored = `Stored: ${answer}`
-    if (decision)
-      return act.send({ run: () => answerDecision(decision.id, answer, note).then(() => null), said: stored })
-    if (gate) return act.send({ run: () => answerGate(gate.id, answer, note).then(() => null), said: stored })
+    if (decision) return act.send({ type: 'decision', id: decision.id, answer, note }, stored)
+    if (gate) return act.send({ type: 'gate', id: gate.id, answer, note }, stored)
   }
   const send = () => {
-    if (said === '' || act.disabled) return
+    if (said === '' || act.pending) return
     if (decision || gate) return choose(said, '')
-    act.send({ run: () => each((id) => finishErrand(id, said, 'answered')), said: 'Your answer is stored' })
+    act.send({ type: 'finish', ids, note: said, outcome: 'answered' }, 'Your answer is stored')
   }
   const done = () =>
-    act.send({
-      run: () => each((id) => lookAndFinishErrand(id, said)),
-      said: matter.checks === 'none' ? 'Stored as done' : 'I looked: it is done',
-    })
-  const approve = () =>
-    act.send({
-      run: async () => {
-        for (const item of errands) await approveErrand(item.id, said)
-        return null
-      },
-      said: 'Stored: your yes. It runs now',
-    })
-  const self = () =>
-    act.send({
-      run: () => each((id) => turnBackErrand(id, said || 'Do it yourself.')),
-      said: 'Stored: the agent tries it itself',
-    })
+    act.send({ type: 'look', ids, note: said }, matter.checks === 'none' ? 'Stored as done' : 'I looked: it is done')
+  const approve = () => act.send({ type: 'approve', ids, note: said }, 'Stored: your yes. It runs now')
+  const self = () => act.send({ type: 'turnBack', ids, note: said }, 'Stored: the agent tries it itself')
   const notNow = (body: { until: string } | { sign: 'macbook' }, when: string) =>
-    act.send({
-      run: () => putMatterLater(matter.id, body, said).then(() => null),
-      said: `Stored: it comes back ${when}`,
-    })
+    act.send({ type: 'later', matterId: matter.id, body, note: said }, `Stored: it comes back ${when}`)
 
   const gateChoices = (gate?.gate?.answers ?? []).map(({ answer, does }) => ({
     answer,
@@ -131,10 +89,10 @@ export function Reply({
   }))
 
   const writes = errands.length > 0 || Boolean(decision) || Boolean(gate)
-  const busy = act.disabled
+  const busy = act.pending
 
-  return (
-    <div className="grid gap-3" data-testid="matter-reply">
+  const choices = (
+    <>
       {decision ? <DecisionChoices id={decision.id} disabled={busy} onChoose={choose} /> : null}
       {gateChoices.length === 0 ? null : <Choices choices={gateChoices} disabled={busy} onChoose={choose} />}
       {seen ? (
@@ -143,12 +101,16 @@ export function Reply({
           <Button
             variant="link"
             disabled={busy}
-            onClick={() => act.send({ run: () => each((id) => finishErrand(id, said)), said: 'Stored as done' })}
+            onClick={() => act.send({ type: 'finish', ids, note: said, outcome: 'done' }, 'Stored as done')}
           >
             Close it anyway
           </Button>
         </Alert>
       ) : null}
+    </>
+  )
+  const foot = (
+    <>
       {writes ? (
         <form
           onSubmit={(event) => {
@@ -156,29 +118,33 @@ export function Reply({
             send()
           }}
         >
-          <ControlHome home="command">
-            <Input
-              ref={field}
-              aria-label="Your words"
-              autoComplete="off"
-              placeholder={decision || gate ? 'Or write your answer' : 'Or write: do it yourself, not now, a question'}
-              maxLength={500}
-              value={words}
-              onChange={(event) => setWords(event.target.value)}
-              end={
-                <Button
-                  type="submit"
-                  size="sm"
-                  shape="icon"
-                  variant="ghost"
-                  aria-label="Send"
-                  disabled={busy || said === ''}
-                >
-                  <ArrowUpIcon />
-                </Button>
-              }
-            />
-          </ControlHome>
+          {/* the field is drawn lower than a thumb: the strip around it focuses it too */}
+          <label className={phone ? 'flex min-h-11 items-center' : 'contents'}>
+            <ControlHome home="command">
+              <Input
+                aria-label="Your words"
+                autoComplete="off"
+                placeholder={
+                  decision || gate ? 'Or write your answer' : 'Or write: do it yourself, not now, a question'
+                }
+                maxLength={500}
+                value={words}
+                onChange={(event) => keepDraft(matter.id, event.target.value)}
+                end={
+                  <Button
+                    type="submit"
+                    size="sm"
+                    shape="icon"
+                    variant="ghost"
+                    aria-label="Send"
+                    disabled={busy || said === ''}
+                  >
+                    <ArrowUpIcon />
+                  </Button>
+                }
+              />
+            </ControlHome>
+          </label>
         </form>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -240,7 +206,28 @@ export function Reply({
         </div>
       ) : null}
       {act.error ? <Alert tone="bad">{act.error}</Alert> : null}
-    </div>
+    </>
+  )
+
+  if (!phone)
+    return (
+      <div className="grid gap-3" data-testid="matter-reply">
+        {choices}
+        {foot}
+      </div>
+    )
+  return (
+    <>
+      <div className="grid gap-3 empty:hidden">{choices}</div>
+      {/* last in the matter, held at the foot of the screen and lifted over a keyboard that covers it */}
+      <div
+        className="sticky bottom-(--keyboard) z-sticky mt-auto grid gap-3 bg-surface py-3"
+        style={vars({ '--keyboard': `${inset}px` })}
+        data-testid="matter-reply"
+      >
+        {foot}
+      </div>
+    </>
   )
 }
 

@@ -49,7 +49,14 @@ afterAll(() => db.stop())
 
 test('nothing open', async () => {
   const yours = await read()
-  expect(yours.head).toEqual({ count: 0, minutes: 0, unknown: 0, next: null, sentence: 'Nothing is yours' })
+  expect(yours.head).toEqual({
+    count: 0,
+    minutes: 0,
+    unknown: 0,
+    next: null,
+    sentence: 'Nothing is yours',
+    here: { count: 0, sentence: 'Nothing more here' },
+  })
   expect(yours.matters).toEqual([])
   expect(yours.blindSince).toBeNull()
 })
