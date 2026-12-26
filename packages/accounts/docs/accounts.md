@@ -373,7 +373,8 @@ When the pool will not last until the next reset, the three kinds of work stop i
   last at 100. A running session is never paused; only a new pick is refused.
 - **A refusal.** `pick` prints `spill` (exit 3) and says on stderr which order applies, what still runs and when it ends.
   The interactive lane still lands on the default account. `rank` and `status` show the held lanes as closed
-  (`short-order`), so the factory admits no lead while building is held. The open seat does not count it as a short week.
+  (`short-order`), so the factory admits no lead while building is held. A chat he writes in still gets an agent: it is him.
+  The open seat does not count a hold as a short week.
 - **The setting.** `claude-account order get|set <a,b,c>|on|off`; `status --json` and `GET /v1/accounts` carry it as
   `short_order`, the Console writes it with `POST /v1/accounts/short-order`. Default on, research, building, you. A
   registry `shortOrder` `{on?, order?}` sets another default; what the command stores sits in `order.json` beside the mode
@@ -626,7 +627,8 @@ machine's local time); a forecast that does not fill the week says `ends at 88 %
 - `lanes` is `interactive`, `bulk`, every exact home lane and `other` (a lane no account claims). `position` and `reason` are `rank --lane`'s
   (test: the order of every lane equals rank's); an account `rank` does not list is closed there.
 - `closed` (top level and per lane) is one of `disabled`, `paused`, `auth`, `blocked` (the usage endpoint refuses the subscription with 403 while the login stands: §Quota sources; `why` carries the excerpt, `opens_at` is null, it opens when this machine's endpoint answers 200), `no-sample`, `session-max`, `weekly-ceiling`, `exhausted`,
-  `reserve-budget`: the first that applies, the same checks as `eligible` plus the reserve budget (`closure` in `policy.ts`, tested against `rank`
+  `reserve-budget`, `short-order` (per lane only: §The order for short weeks holds the lane's purpose; `opens_at` is the next
+  weekly reset): the first that applies, the same checks as `eligible` plus the reserve budget (`closure` in `policy.ts`, tested against `rank`
   over random registries of 1 to 8 accounts). `why` says it in words and `opens_at` when it takes work again as far as the sample says: the 5 h
   reset, the moment the weekly ceiling rises (98 in the last 24 h, 100 in the last 3 h) or the reset, the end of an exhausted mark, the release
   of a reserve's allowance 24 h before the reset. Null when only a person opens it (a login, a mode, `enabled`).

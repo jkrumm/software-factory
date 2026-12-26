@@ -1,5 +1,6 @@
 import {
   type AccountReading,
+  forOwner,
   hitUntil,
   isSpent,
   pickAccount,
@@ -1556,15 +1557,18 @@ export interface FreshPick {
 export async function pickNextAccount(
   deps: PlanningDeps,
   except: string | null = null,
+  /** `owner`: the session is his own (a chat), which the order for short weeks never refuses */
+  options: { owner?: boolean } = {},
 ): Promise<Result<FreshPick, PortError>> {
   return deps.uow.run(async (stores) => {
     const snap = await snapshotOf(stores, deps.clock.now())
     const load = accountLoad(snap)
-    const readings = snap.readings.filter((r) => r.account !== except)
+    const all0 = options.owner ? snap.readings.map(forOwner) : snap.readings
+    const readings = all0.filter((r) => r.account !== except)
     const pick = pickAccount({ readings, ...load, now: snap.now })
     if (pick.picked) return ok<FreshPick>({ account: pick.picked.account, opensAt: null })
     // the account left out may still be the first one to open again
-    const all = pickAccount({ readings: snap.readings, ...load, now: snap.now })
+    const all = pickAccount({ readings: all0, ...load, now: snap.now })
     return ok({ account: null, opensAt: (all.picked ? null : all.opensAt) ?? pick.opensAt })
   })
 }

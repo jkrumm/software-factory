@@ -6,7 +6,7 @@ import { createApp } from '../../src/api/app.ts'
 import type { CapacityApi } from '../../src/api/capacity.ts'
 import { deskAccountSource, packageAccountDesk } from '../../src/adapters/planning/accounts-source.ts'
 import { accountsView, clearAccountMode, setAccountMode, setShortOrder } from '../../src/app/accounts-view.ts'
-import { admissionPass, refreshAccounts } from '../../src/app/capacity-admit.ts'
+import { admissionPass, pickNextAccount, refreshAccounts } from '../../src/app/capacity-admit.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 import { accountsFixture, cleanFixtures, NOW } from './accounts-fixture.ts'
@@ -253,6 +253,10 @@ describe('the order for short weeks', () => {
     const refused = pass.queue.find((e) => e.issue === one)?.reason
     expect(refused).toMatchObject({ kind: 'window' })
     expect(JSON.stringify(refused)).toContain('short week')
+
+    // a chat he writes in is him: its agent still starts while leads are held
+    expect(value(await pickNextAccount(deps)).account).toBeNull()
+    expect(value(await pickNextAccount(deps, null, { owner: true })).account).not.toBeNull()
 
     // off: nothing changes, and the stored verdict follows at once
     value(await setShortOrder(deps, { on: false }))
