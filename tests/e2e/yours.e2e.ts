@@ -189,8 +189,8 @@ test('the matter says what to do, why him and what happens, and leaves out what 
   const matter = matterOf(page)
   await expect(matter.getByRole('heading', { name: full.act })).toBeVisible()
   await expect(matter.getByText('2 minutes')).toBeVisible()
-  await expect(matter.getByText('Only your login can do it.')).toBeVisible()
-  await expect(matter.getByText('The old account still reads every password.')).toBeVisible()
+  await expect(matter.getByRole('definition').filter({ hasText: 'Only your login can do it.' })).toBeVisible()
+  await expect(matter.getByRole('definition').filter({ hasText: 'still reads every password.' })).toBeVisible()
   await expect(matter.getByRole('link', { name: 'Open', exact: true })).toHaveAttribute(
     'href',
     'https://example.com/accounts',
