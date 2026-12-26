@@ -3050,6 +3050,10 @@ function requestedErrand(
     // a lead's request names its Issue, which must exist: that Issue joins the Errand it raises or matches, and may close it as not_needed
     const raiser = input.issue ? await issueOf(work, input.issue) : null
     if (input.issue && !raiser) return err({ kind: 'unknown_issue', issueId: input.issue })
+    /** Whether a match still stands: one a close ended since it was read does not, and the lead must not join it. */
+    const standsForJoin = async (errandId: ErrandId): Promise<boolean> =>
+      // the Errand before the join, the order of every close: errand, then Issue
+      !raiser || !(await errands.lockErrand(errandId))?.doneAt
     const joinLead = async (errandId: ErrandId): Promise<void> => {
       if (!raiser || !input.issue) return
       await errands.joinErrand({
@@ -3074,7 +3078,7 @@ function requestedErrand(
       return ok({ result, errand, superseded, ...seen, ...(notice ? { notice } : {}) })
     }
     const existing = await errands.errandByKey(sameKey)
-    if (existing && !existing.doneAt) {
+    if (existing && !existing.doneAt && (await standsForJoin(existing.id))) {
       await joinLead(existing.id)
       return answer('replayed', existing)
     }
@@ -3087,16 +3091,18 @@ function requestedErrand(
       command: request.command,
       summary: request.summary,
     })
+    // whose eyes: the lead's repo, or the repo a `agent:<repo>` source names; null only with no asker (the owner's scripts)
+    const asker = raiser?.repo ?? /^agent:(.+)$/.exec(request.source)?.[1] ?? null
     const open = await errands.openMatching({
       command: request.command,
       check: request.check,
       doneWhen: request.doneWhen,
       matchKey,
       anyRepoKey: anyRepoKeyOf(matchKey),
-      joinerRepo: null,
+      joinerRepo: asker,
       thing: request.thing,
     })
-    // else the same thing by `--thing` or `--about`; whose eyes: the lead's repo, or the repo a `agent:<repo>` source names
+    // else the same thing by `--thing` or `--about`
     const about = aboutKeyOf(request.about)
     const need =
       SCREENED_SOURCES.includes(request.source) && request.need === null
@@ -3105,7 +3111,6 @@ function requestedErrand(
             { summary: request.summary, detail: request.detail, command: request.command, host: request.host },
             request.need,
           )
-    const asker = raiser?.repo ?? /^agent:(.+)$/.exec(request.source)?.[1] ?? null
     const visible = ofNeed(await openFor(errands, asker, at), need)
     const matched = open ?? sameMatter(visible, { thing: request.thing, about, command: request.command })
     const corrected =
@@ -3131,11 +3136,11 @@ function requestedErrand(
             key: request.key,
           },
           request.thing,
-          null,
+          asker,
           at,
         )
     const folded = matched ?? like.open
-    if (folded && !corrected) {
+    if (folded && !corrected && (await standsForJoin(folded.id))) {
       await joinLead(folded.id)
       return answer('joined', folded)
     }
