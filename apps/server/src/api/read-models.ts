@@ -11,6 +11,8 @@ import {
   DEFAULT_DAYS,
   DEFAULT_HOURS,
   ErrorBody,
+  QueueListModel,
+  QueueListQuery,
   FindersModel,
   JudgmentsModel,
   FixFollowModel,
@@ -118,6 +120,8 @@ import { readProjectIndex } from '../read/project-index.ts'
 import { loadProjects, readProjectHygiene, readProjectPage } from '../read/project-page.ts'
 import { readProjectSetup } from '../read/project-setup.ts'
 import { type QueueReasons, readFlow } from '../read/flow.ts'
+import { readQueueList } from '../read/queue-list.ts'
+import type { QueueLook } from '../app/queue-look.ts'
 import { readFlowTrend } from '../read/flow-trend.ts'
 import { readFixFollow } from '../read/fix-follow.ts'
 import { readDecisionResults } from '../read/decision-results.ts'
@@ -180,6 +184,8 @@ export interface ReadModelDeps {
   queueReasons?: () => Promise<QueueReasons | null>
   /** the open queue in admission order, for `read ready`; absent: Issue order */
   queueOrder?: () => Promise<readonly string[] | null>
+  /** admission's newest look, for `read queue`; absent or null, the list reads unread */
+  lastLook?: () => QueueLook | null
   /** the role table's lead row, for the seat badge of an Issue with no lead yet; absent or null, such an Issue shows none */
   seatTable?: SeatTable
   /** the accounts' reset ledger for the figure `quota_at_reset` beside `queue_wait_p90` (`packages/accounts`); absent, that figure is left out */
@@ -598,6 +604,36 @@ export const readModelRoutes = (
           operationId: 'read.needs',
           summary:
             "the owner's list: open Decisions, artifacts awaiting a verdict, Reports that ask for his comments, open owner gates and open Errands (counts.yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest (owner gates: oldest first); defaulted: the gate defaults taken, to overrule; and next: at most 5 lines across kinds, his acts and holds by rows plus Issues held, then the product to plan; each item says its plan and product, and ?product keeps one product's items and counts",
+        },
+      },
+    )
+    .get(
+      '/queue',
+      async ({ query, request }) => {
+        if (!deps) return unavailable
+        const look = deps.lastLook?.() ?? null
+        const who = caller(request)
+        return Response.json(
+          QueueListModel.parse(
+            await readQueueList(
+              {
+                sql: deps.sql,
+                productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
+                look: look && { at: look.at, queue: look.queue, reasons: queueReasonMap(look.queue) },
+              },
+              // a work repo's words are for the owner, his delegate and his Console alone
+              { now: now(), query, names: who === 'owner' || who === 'orchestrator' || who === 'console' },
+            ),
+          ),
+        )
+      },
+      {
+        query: QueueListQuery,
+        response: { 200: QueueListModel, ...errorResponses(400, 503) },
+        detail: {
+          operationId: 'read.queue',
+          summary:
+            "what stands in line, as admission's newest look left it: each queued Issue with its place, whether it can start, every reason, what ends the first and when; over 'can start' and 'cannot yet' counted as `read now` counts them. It never looks itself; `look.state` says unread or old",
         },
       },
     )

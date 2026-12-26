@@ -11,6 +11,7 @@ export const ROOMS = [
     sentence: 'Whether the accounts last, and what would expire',
     to: '/subscriptions',
   },
+  { id: 'queue', name: 'Queued', sentence: 'What stands in line, and why the rest cannot start yet', to: '/queue' },
 ] as const satisfies ReadonlyArray<{ id: string; name: string; sentence: string; to: string }>
 
 export type Room = (typeof ROOMS)[number]

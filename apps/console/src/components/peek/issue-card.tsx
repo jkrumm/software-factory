@@ -4,12 +4,16 @@ import { EventList, RowList, type RowListProps } from 'basalt-ui/cards'
 import { Heading } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { WaitingStrip } from '@/components/issue/header'
+import { BuildNext } from '@/components/overview/build-next'
+import { Part } from '@/components/overview/part'
 import { IssueGap } from '@/components/issue/view'
 import { Lozenge } from '@/components/kit/lozenge'
 import { issueNumber } from '@/lib/chain'
 import { type ChainLink, chainAround, lozengeStateOf, type Milestone, milestones, waitingOnYou } from '@/lib/issue-page'
 import { useNow } from 'basalt-ui'
 import { useIssue } from '@/queries/detail'
+import { nextWords, queueViewOf } from '@/lib/queue'
+import { useQueueReading } from '@/queries/now'
 import { useChain } from '@/queries/work'
 
 type Happened = Milestone & { at: string }
@@ -46,6 +50,29 @@ function ChainGroup({ title, links }: { title: string; links: ChainLink[] }) {
   )
 }
 
+/** "Build it next" for a change that stands in line; drawn for a queued one alone. */
+function InLine({ issue }: { issue: string }) {
+  const { reading } = useQueueReading()
+  return (
+    <Part name="in-line" reading={reading} height={32}>
+      {(model, { old }) => {
+        const entry = model.entries?.find((one) => one.issue === issue)
+        if (!entry) return null
+        const line = queueViewOf(model, { product: '', reason: '' }).canStart
+        return (
+          <BuildNext
+            issue={entry.issue}
+            title={entry.title}
+            next={entry.next !== null}
+            words={entry.next ? nextWords(entry, line) : ''}
+            old={old}
+          />
+        )
+      }}
+    </Part>
+  )
+}
+
 /**
  * An Issue in the peek: its title and state, what waits on the owner, its three latest milestones, and what it waits on
  * and blocks. No tabs and no figures; "Open full page" in the panel's header keeps the rest.
@@ -68,6 +95,7 @@ export function IssueCard({ id }: { id: string }) {
         </Heading>
       </header>
       {waiting ? <WaitingStrip waiting={waiting} /> : null}
+      {issue.state === 'queued' ? <InLine issue={issue.ref} /> : null}
       {latest.length > 0 ? (
         <EventList
           title="Latest milestones"
