@@ -934,7 +934,10 @@ describe('the line', () => {
     expect(core.typed).toHaveLength(1)
     await turnStarts(thread)
     await turnEnds(thread, closing([n]))
-    await allAnswered(thread, [n])
+    expect(await said(thread)).toEqual([
+      ['news', n],
+      ['answer', n],
+    ])
   })
 })
 

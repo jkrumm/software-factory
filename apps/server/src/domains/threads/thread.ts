@@ -117,60 +117,91 @@ export const closingSha = (text: string): string => createHash('sha256').update(
 /** How far apart two readings of the same closing text are still the same stop. */
 export const SAME_STOP_MS = 60_000
 
+/** A line that begins a block: `[#12]` answers message 12, `[#12 goes on]` is a word on it while it stays open. */
+const BLOCK_LINE = /^\[#(\d+)( goes on)?\]$/
+
+const blockLine = (line: string): { n: number; goesOn: boolean } | null => {
+  const match = BLOCK_LINE.exec(line.trim())
+  const n = Number(match?.[1])
+  return Number.isSafeInteger(n) ? { n, goesOn: match?.[2] !== undefined } : null
+}
+
+/** The message numbers a closing text has a block line for, each once. */
+export const blockNumbers = (text: string): number[] => [
+  ...new Set(text.split('\n').flatMap((line) => blockLine(line)?.n ?? [])),
+]
+
+/** What a closing text stores: the answer to a message, or news (with `to` when it is a word on one). */
+export interface Said {
+  kind: 'answer' | 'news'
+  to: number | null
+  text: string
+}
+
 /**
- * The blocks of a closing text: a line `[#n]` of an open message begins the answer to it, any other line `[#…]` is text.
- * What stands before the first block belongs to it, and a message named twice gets both parts. An empty block is none.
+ * The blocks of a closing text: a line `[#n]` of an open message begins the answer to it, `[#n goes on]` a word on it, and
+ * either line of a message that has its answer begins a word on that one. Any other line `[#…]` is text. What stands
+ * before the first block belongs to it, and a block named twice gets both parts. An empty block is none.
  */
-function answerBlocks(text: string, open: readonly number[]): { n: number; text: string }[] {
-  const blocks = new Map<number, string[]>()
+function textBlocks(text: string, open: readonly number[], answered: readonly number[]): Said[] {
+  const blocks = new Map<string, { kind: Said['kind']; to: number; lines: string[] }>()
   let before: string[] = []
   let current: string[] | null = null
   for (const line of text.split('\n')) {
-    const n = Number(/^\[#(\d+)\]$/.exec(line.trim())?.[1])
-    if (!open.includes(n)) {
+    const mark = blockLine(line)
+    const isOpen = mark !== null && open.includes(mark.n)
+    if (mark === null || !(isOpen || answered.includes(mark.n))) {
       ;(current ?? before).push(line)
       continue
     }
-    current = blocks.get(n) ?? before
+    const kind = isOpen && !mark.goesOn ? 'answer' : 'news'
+    const key = `${kind}:${mark.n}`
+    const block = blocks.get(key) ?? { kind, to: mark.n, lines: before }
     before = []
-    blocks.set(n, current)
+    blocks.set(key, block)
+    current = block.lines
   }
-  return [...blocks].map(([n, lines]) => ({ n, text: lines.join('\n').trim() })).filter((block) => block.text !== '')
+  return [...blocks.values()]
+    .map(({ kind, to, lines }) => ({ kind, to, text: lines.join('\n').trim() }))
+    .filter((block) => block.text !== '')
 }
 
 /** What one stop of a chat's agent comes to. */
 export interface Closing {
-  answers: { n: number; text: string }[]
-  news: string | null
+  /** in the order of the text */
+  said: Said[]
   /** the message the agent is turned back for; null: the stop passes */
   sendBack: number | null
 }
 
 /**
- * Reads the closing text of a turn against the messages that were taken and had no answer when it ended. `canSendBack` is
- * false for a line that only records a stop which has happened: its words are then news, so they are not lost.
+ * Reads the closing text of a turn against the messages that were taken and had no answer when it ended, and those it
+ * names that had one. No words are dropped. `canSendBack` is false for a line that only records a stop which has
+ * happened: it turns nobody back.
  */
 export function readClosing(input: {
   text: string
   open: readonly number[]
+  answered: readonly number[]
   backgroundTasks: boolean
   stopHookActive: boolean
   canSendBack: boolean
 }): Closing {
-  const { open, backgroundTasks, stopHookActive, canSendBack } = input
+  const { open, answered, backgroundTasks, stopHookActive, canSendBack } = input
   const text = input.text.trim()
-  const news = text === '' ? null : text
-  if (open.length === 0) return { answers: [], news, sendBack: null }
-  const answers = answerBlocks(text, open)
-  if (backgroundTasks) return { answers, news: null, sendBack: null }
-  if (stopHookActive) {
-    const all = answers.length === 0 && news !== null ? open.map((n) => ({ n, text: news })) : answers
-    return { answers: all, news: null, sendBack: null }
+  const said = textBlocks(text, open, answered)
+  const oldest = open[0]
+  const turnBack = canSendBack && !backgroundTasks && !stopHookActive
+  if (said.length === 0) {
+    if (text === '') return { said, sendBack: turnBack ? (oldest ?? null) : null }
+    const news = (to: number | null): Closing => ({ said: [{ kind: 'news', to, text }], sendBack: null })
+    if (oldest === undefined) return news(null)
+    if (backgroundTasks) return news(open.length === 1 ? oldest : null)
+    if (stopHookActive) return { said: [{ kind: 'answer', to: oldest, text }], sendBack: null }
+    return canSendBack ? { said, sendBack: oldest } : news(null)
   }
-  const left = open.find((n) => !answers.some((answer) => answer.n === n))
-  if (left === undefined) return { answers, news: null, sendBack: null }
-  if (canSendBack) return { answers, news: null, sendBack: left }
-  return { answers, news: answers.length === 0 ? news : null, sendBack: null }
+  const left = open.find((n) => !said.some((block) => block.to === n))
+  return { said, sendBack: turnBack ? (left ?? null) : null }
 }
 
 export const sendBackText = (n: number): string =>
@@ -493,8 +524,13 @@ export interface ThreadStore {
   unanswered(thread: number): Promise<ThreadMessage[]>
   /** what was taken and had no answer at `at`, oldest first */
   openAt(thread: number, at: Date): Promise<ThreadMessage[]>
-  /** whether that closing text was stored for a stop between the two times */
-  said(thread: number, sourceSha: string, from: Date, to: Date): Promise<boolean>
+  /** the numbers among `ns` that are messages to the agent in this chat and had their answer at `at` */
+  answeredAmong(thread: number, ns: readonly number[], at: Date): Promise<number[]>
+  /**
+   * Whether that closing text was stored for a stop between the two times, with no message taken between that one and
+   * `at`: one taken since makes the same words another stop.
+   */
+  said(thread: number, sourceSha: string, stop: { from: Date; at: Date; to: Date }): Promise<boolean>
   /** writes the line on the chat's live session; false when there is none, or the line is older than what the row holds */
   heard(thread: number, line: ThreadHeard): Promise<boolean>
   /** every open chat that has an unanswered message or a live session: the runner's one look */
@@ -511,7 +547,7 @@ export interface ThreadStore {
     endedAt: Date | null
     account: string | null
   } | null>
-  /** when the chat last had a new message to the agent or an answer */
+  /** when the chat last had a new message or comment to the agent, or an answer */
   movedAt(thread: number): Promise<Date | null>
   /** what the screen shows now differs from what was seen */
   sawScreen(id: string, input: { screen: string; at: Date }): Promise<void>

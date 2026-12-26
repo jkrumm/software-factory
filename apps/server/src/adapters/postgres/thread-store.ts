@@ -709,10 +709,21 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.map(messageOf)
     },
 
-    async said(thread, sourceSha, from, to) {
+    async answeredAmong(thread, ns, at) {
+      if (ns.length === 0) return []
       const rows: unknown[] = await tx`
-        SELECT 1 FROM factory.thread_messages
-        WHERE thread = ${thread} AND source_sha = ${sourceSha} AND stored_at BETWEEN ${from} AND ${to} LIMIT 1`
+        SELECT n FROM factory.thread_messages
+        WHERE thread = ${thread} AND kind IN ('message', 'marks', 'comment') AND answered_at <= ${at} AND n IN ${tx([...ns])}`
+      return rows.map((raw) => z.object({ n: z.coerce.number().int() }).parse(raw).n)
+    },
+
+    async said(thread, sourceSha, { from, at, to }) {
+      const rows: unknown[] = await tx`
+        SELECT 1 FROM factory.thread_messages s
+        WHERE s.thread = ${thread} AND s.source_sha = ${sourceSha} AND s.stored_at BETWEEN ${from} AND ${to}
+          AND NOT EXISTS (SELECT 1 FROM factory.thread_messages m
+            WHERE m.thread = s.thread AND m.taken_at > s.stored_at AND m.taken_at <= ${at})
+        LIMIT 1`
       return rows.length > 0
     },
 
@@ -787,7 +798,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async movedAt(thread) {
       const rows: unknown[] = await tx`
         SELECT GREATEST(
-          max(stored_at) FILTER (WHERE kind IN ('message', 'marks') AND answered_at IS NULL), max(answered_at)) AS moved
+          max(stored_at) FILTER (WHERE kind IN ('message', 'marks', 'comment') AND answered_at IS NULL), max(answered_at)) AS moved
         FROM factory.thread_messages WHERE thread = ${thread}`
       return z.object({ moved: z.date().nullable() }).parse(rows[0]).moved
     },

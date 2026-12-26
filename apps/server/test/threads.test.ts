@@ -543,7 +543,8 @@ describe("the hooks of a chat's agent", () => {
     now = later(5_000)
     expect((await check('all done', { stopHookActive: true })).sendBack).toBe(false)
     await record(line('turn_ended', { closingText: 'all done', stopHookActive: true }, later(200)))
-    expect(await said()).toEqual([a, b].map((to) => ({ kind: 'answer', to, text: 'all done' })))
+    expect(await said()).toEqual([{ kind: 'answer', to: a, text: 'all done' }])
+    expect(await open()).toEqual([b])
   })
 
   test('one block written and the check cut off: the other message stays open', async () => {
@@ -566,11 +567,81 @@ describe("the hooks of a chat's agent", () => {
     expect((await check('looking', { backgroundTasks: true })).sendBack).toBe(false)
     const spooled = line('turn_ended', interim, later(200))
     await record(spooled)
-    expect(await said()).toEqual([])
+    expect(await said()).toEqual([{ kind: 'news', to: a, text: 'looking' }])
     now = later(120_000)
     await check(`[#${a}]\nfound`)
     await record(spooled)
-    expect(await said()).toEqual([{ kind: 'answer', to: a, text: 'found' }])
+    expect(await said()).toEqual([
+      { kind: 'news', to: a, text: 'looking' },
+      { kind: 'answer', to: a, text: 'found' },
+    ])
+  })
+
+  test('background work and a block: an answer closes, "goes on" leaves the message open', async () => {
+    const [a, b] = await taken('second')
+    await check(`[#${a}]\none\n[#${b} goes on]\nstill reading`, { backgroundTasks: true })
+    expect(await open()).toEqual([b])
+    now = later(5_000)
+    await check(`[#${b}]\ntwo\n[#${a}]\nand one more thing`)
+    expect(await said()).toEqual([
+      { kind: 'answer', to: a, text: 'one' },
+      { kind: 'news', to: b, text: 'still reading' },
+      { kind: 'answer', to: b, text: 'two' },
+      { kind: 'news', to: a, text: 'and one more thing' },
+    ])
+    expect(await open()).toEqual([])
+  })
+
+  test('"goes on" without background work turns nobody back, and two open messages give a word no number', async () => {
+    const [a, b] = await taken('second')
+    await check('both take a while', { backgroundTasks: true })
+    now = later(5_000)
+    expect((await check(`[#${a} goes on]\nhalf\n[#${b} goes on]\nnot yet`)).sendBack).toBe(false)
+    expect(await said()).toEqual([
+      { kind: 'news', to: null, text: 'both take a while' },
+      { kind: 'news', to: a, text: 'half' },
+      { kind: 'news', to: b, text: 'not yet' },
+    ])
+    expect(await open()).toEqual([a, b])
+  })
+
+  test('the same words for a message taken since are another stop', async () => {
+    const [a] = await taken()
+    await check(`Done.`, { stopHookActive: true })
+    now = later(10_000)
+    const [b] = await taken('second')
+    now = later(10_000)
+    await record(line('turn_ended', { closingText: 'Done.', stopHookActive: true }))
+    expect(await said()).toEqual([a, b].map((to) => ({ kind: 'answer', to, text: 'Done.' })))
+  })
+
+  test('17,000 characters as the hook cuts them answer with the note at the end', async () => {
+    const [a] = await taken()
+    const note = 'The rest was too long and is not here.'
+    const cut = `[#${a}]\n${'a'.repeat(17_000)}`.slice(0, 16_000 - note.length - 2)
+    await check(`${cut}\n\n${note}`)
+    const [answer] = await said()
+    expect(answer?.text.endsWith(`a\n\n${note}`)).toBe(true)
+  })
+
+  test('a comment on a stuck chat counts as movement, as a message does', async () => {
+    const movedAt = () =>
+      composeUow(db.sql).run(async ({ threads }) => ({ ok: true as const, value: await threads.movedAt(chat) }))
+    now = later(60_000)
+    await composeUow(db.sql).run(async ({ threads }) => ({
+      ok: true as const,
+      value: await threads.add({
+        id: 'annotation:1',
+        thread: chat,
+        plan: null,
+        author: 'owner',
+        kind: 'comment',
+        to: null,
+        text: 'why',
+        at: now,
+      }),
+    }))
+    expect(await movedAt()).toEqual({ ok: true, value: now })
   })
 
   test('a turn with nothing open is one news, after the check and replays of its line', async () => {
