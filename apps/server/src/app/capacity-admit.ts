@@ -717,7 +717,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
           candidateMib: worktree?.mib ?? null,
           attempts: worktree?.attempts ?? 0,
           freeMib: host.disk.freeMib,
-          headroomMib: diskHeadroomMib(host.disk.totalMib),
+          headroomMib: diskHeadroomMib(host.disk.totalMib, worktree?.mib ?? null),
           running: claims.length,
           growingMib: youngDiskMib(claims, snap, host),
         }

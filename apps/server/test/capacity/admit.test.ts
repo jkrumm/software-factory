@@ -230,6 +230,36 @@ describe('the lead aim with the facts unread', () => {
   })
 })
 
+describe('the disk headroom by worktree size', () => {
+  const GIB = 1024
+  const measured = async (repo: string, mib: number) => {
+    for (const n of [1, 2, 3])
+      await world.db.sql`
+        INSERT INTO factory.worktree_sizes (worktree, repo, issue, attempt, mib, measured_at)
+        VALUES (${`/w/${repo}-${n}`}, ${repo}, ${n}, 1, ${mib}, ${world.clock.now()})`
+  }
+
+  test('at 100 GiB free of 894 the small repo starts and the large one waits, naming its own headroom', async () => {
+    world.accounts.rows = [account('a'), account('b'), account('c')]
+    await measured('app', 600)
+    await measured('solo', 11 * GIB)
+    const disk = async () => ok({ freeMib: 100 * GIB, totalMib: 894 * GIB })
+    // the fake host is a class: spreading it would drop its methods
+    const deps = { ...world.deps, host: Object.assign(Object.create(world.host) as World['host'], { disk }) }
+    // a host that runs no lead keeps nobody out, so one already runs
+    const running = await world.queued({ repo: 'lab' })
+    expect(value(await admissionPass(deps)).admitted.map((a) => a.issue)).toEqual([running])
+    nextStart()
+    const large = await world.queued({ repo: 'solo' })
+    const small = await world.queued({ repo: 'app' })
+    const result = value(await admissionPass(deps))
+    expect(result.admitted.map((a) => a.issue)).toEqual([small])
+    const reason = result.queue.find((e) => e.issue === large)?.reason
+    expect(reason?.kind).toBe('disk')
+    expect(reason?.message).toContain('headroom 107.3 GiB')
+  })
+})
+
 describe('admission', () => {
   test('leads: 2 admits two leads in one repo, a third waits for a claim, and a close frees it', async () => {
     world.accounts.rows = [account('a'), account('b')]
