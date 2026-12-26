@@ -89,7 +89,7 @@ export function rhythmOf(
   if (from !== undefined && to !== undefined && (!TIME.test(from) || !TIME.test(to) || from === to))
     return { refusal: 'from and to are two different times as HH:MM' }
   if (what === undefined || what.trim() === '') return { refusal: 'say what to look at (do)' }
-  return {
+  const made: { rhythm: Rhythm } = {
     rhythm: {
       thread: at.thread,
       every: minutes,
@@ -101,6 +101,9 @@ export function rhythmOf(
       lastSlot: null,
     },
   }
+  if (nextLook(made.rhythm, at.now, at.zone)) return made
+  const hours = from === undefined ? '' : ` and in ${from} to ${to}`
+  return { refusal: `it would never look: no time counted from now in steps of ${every} falls before ${until}${hours}` }
 }
 
 /** Whether a look at `at` falls in the hours; a window over midnight wraps. */

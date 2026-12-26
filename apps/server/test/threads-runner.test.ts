@@ -1011,7 +1011,7 @@ describe('a plan wakes its chat', () => {
     expect(await woken(wakesOf())).toEqual([])
     const [message, ...more] = await news(thread)
     expect(more).toEqual([])
-    expect(message).toMatchObject({ plan: 'argo/talk', id: `plan:argo/talk:over:${looks[0]?.since?.toISOString()}` })
+    expect(message).toMatchObject({ plan: 'argo/talk', id: expect.stringMatching(/^plan:argo\/talk:over:/) })
     expect(message?.text).toStartWith('Plan talk (argo/talk) is over since')
   })
 
@@ -1025,6 +1025,16 @@ describe('a plan wakes its chat', () => {
     const stored = await news(thread)
     expect(stored).toHaveLength(2)
     expect(stored[0]?.text).toContain('- a-one: the first step: its lead is gone')
+  })
+
+  test('that stops twice with no time of its own wakes twice', async () => {
+    const thread = await quietChat()
+    await hold(thread, 'talk')
+    for (const state of ['stopped', 'other', 'stopped'] as const) {
+      looks = [{ ...look('talk', state), since: null }]
+      await woken()
+    }
+    expect(await news(thread)).toHaveLength(2)
   })
 
   test('that he paused, or that no chat holds, wakes none', async () => {
@@ -1147,7 +1157,7 @@ describe('the clock', () => {
 
   test('the end date stops it and says so once', async () => {
     const thread = await quietChat()
-    value(await every(thread, { every: '1d', until: '2026-12-25' }))
+    value(await every(thread, { until: '2026-12-25' }))
     pass(2 * 86_400_000)
     expect(value(await wakesOf().tick())).toEqual([thread])
     expect(value(await wakesOf().tick())).toEqual([])
@@ -1156,6 +1166,12 @@ describe('the clock', () => {
     expect(stored[0]?.text).toStartWith('The rhythm ended on 2026-12-25')
     expect(value(await chats().read(thread, {})).rhythm).toBeNull()
   })
+
+  /** the host's time of day, `hours` from now */
+  const clockAt = (hours: number) =>
+    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(
+      new Date(now.getTime() + hours * 3_600_000),
+    )
 
   test('the read carries it; without an end date it is refused; off takes it away', async () => {
     const thread = await quietChat()
@@ -1166,6 +1182,8 @@ describe('the clock', () => {
       { every: '9m' },
       { every: '8d' },
       { from: '07:00' },
+      // a daily look keeps its time of day, so these hours are never met
+      { every: '1d', from: clockAt(2), to: clockAt(3) },
     ])
       expect(await every(thread, bad)).toMatchObject({ ok: false, error: { kind: 'text' } })
     expect(value(await every(thread)).rhythm).toMatchObject({

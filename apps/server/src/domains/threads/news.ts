@@ -25,8 +25,12 @@ export interface PlanLook {
 /** The start of the ids of a plan's messages: the server's own. */
 export const PLAN_IDS = 'plan:'
 
-export const planNewsId = (look: Pick<PlanLook, 'ref' | 'state' | 'since'>): Key =>
-  `${PLAN_IDS}${look.ref}:${look.state}:${look.since?.toISOString() ?? ''}` as Key
+/**
+ * By when the change was seen, never by the plan's `since`: that is empty for a stop of unfiled rows and can be the same
+ * for a second stop. Once for each change holds by what the pass saw last, stored in the transaction of the message.
+ */
+export const planNewsId = (look: Pick<PlanLook, 'ref' | 'state'>, seenAt: Date): Key =>
+  `${PLAN_IDS}${look.ref}:${look.state}:${seenAt.toISOString()}` as Key
 
 const figure = (one: Measurement): string =>
   `- ${one.figure}: ${one.now} (${one.verdict}${one.target === undefined ? '' : `, target ${one.target}`})`

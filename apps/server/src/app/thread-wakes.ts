@@ -9,8 +9,8 @@ import type { ThreadUow } from './thread-hooks.ts'
 
 /**
  * What wakes the agent of a chat on its own (`docs/architecture.md` "Chats"): a plan it holds ends or stops, and the clock
- * it set. Both are a message of the author `factory` in the chat, so the runner serves it as any other. Every message has
- * an id from what happened, so a pass that runs twice, or again after a restart, stores one.
+ * it set. Both are a message of the author `factory` in the chat, so the runner serves it as any other. What was seen or
+ * looked at is stored with the message, so a pass that runs twice, or again after a restart, stores one.
  */
 
 /** How often the plans are read: the read is the roadmap's, too dear for every beat. */
@@ -72,12 +72,13 @@ export function threadWakes(deps: ThreadWakesDeps) {
       if (held.seen === 'adopt' || look.state === 'other') return ok(false)
       // an ended chat is opened again by a plan that stops, never by one that is over
       if (chat.endedAt !== null && look.state === 'over') return ok(false)
+      const at = deps.clock.now()
       const added = await say(threads, {
-        id: planNewsId(look),
+        id: planNewsId(look, at),
         thread: chat.thread,
         plan: look.ref,
         text: planNewsText(look),
-        at: deps.clock.now(),
+        at,
       })
       if (added && chat.endedAt !== null) await threads.reopen(chat.thread)
       return ok(added !== null)
