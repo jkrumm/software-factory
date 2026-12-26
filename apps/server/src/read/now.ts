@@ -96,7 +96,7 @@ export function meansOf(
 }
 
 /** The kinds that keep a queued Issue from an agent beside the host, an account and the pace; empty: it can start. */
-function holdsOf(state: string, queue: QueueReasons, id: string): string[] {
+export function holdsOf(state: string, queue: QueueReasons, id: string): string[] {
   if (state === 'settling') return ['settling']
   const reason = queue.get(id)
   if (!reason) return []

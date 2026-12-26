@@ -2,6 +2,8 @@ title: "One read tells how work comes in, where it stands and which standing age
 prio: 43
 seat: { role: lead, moveUp: true }
 needs: []
+issue: 11852
+outcome: done
 facts:
   why: |-
     "Maybe it would also be nice for the factory to see the structure with the queue manager, the throughput manager, the steward, agents and so on, and how the issues are coming in there and flowing, that they are all live or so" (the owner, 2026-12-26). The parts are in five reads, and no read says where work came from in the last day.

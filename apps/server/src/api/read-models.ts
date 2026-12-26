@@ -202,6 +202,8 @@ export interface ReadModelDeps {
   ciTimes?: CiTimes
   /** shifts a team member may begin in a day (`config/team.json`); absent, `GET /v1/team` says no cap */
   teamCap?: number
+  /** the team members this server runs (`FACTORY_TEAM`), for `GET /v1/flow-map`; absent, none */
+  teamMembers?: readonly string[]
   /** a team member's packet (`compose-packet.ts`); absent, `GET /v1/packet/:member` is 503 */
   packet?: PacketRead
   /** the host's live merge line (`GET /v1/issues/:id/spans`); absent, the read says it did not answer */

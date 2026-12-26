@@ -44,7 +44,7 @@ const DRIFT_HISTORY = 120
  * Under that key `factory` is an agent's own note (a lead's: the API records the agent token so), read as `lead`; the
  * factory's loops key their notes otherwise.
  */
-async function readWrites(sql: SQL, from: Date): Promise<FieldWrite[]> {
+export async function readWrites(sql: SQL, from: Date): Promise<FieldWrite[]> {
   const [events, prios] = await Promise.all([
     sql`
       SELECT issue_id, actor, at, version, kind,

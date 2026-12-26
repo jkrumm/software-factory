@@ -22,6 +22,7 @@ import { markCropRoutes } from './mark-crops.ts'
 import { shipPictureRoutes } from './ship-picture.ts'
 import { readNowRoutes } from './read-now.ts'
 import { readAtWorkRoutes } from './read-at-work.ts'
+import { readFlowMapRoutes } from './read-flow-map.ts'
 import { readSpanRoutes } from './read-spans.ts'
 import { type LeadRoutes, leadRoutes } from './leads.ts'
 import { sessionEventRoutes } from './session-events.ts'
@@ -274,7 +275,7 @@ export function createApp(deps: ApiDeps) {
     .use(readOpenForYouRoutes(deps.readModels))
     .use(readSpanRoutes(deps.readModels))
     .use(readNowRoutes(deps.readModels))
-    .use(readAtWorkRoutes(deps.readModels))
+    .use(new Elysia().use(readAtWorkRoutes(deps.readModels)).use(readFlowMapRoutes(deps.readModels, deps.loops)))
     .use(intakeRoutes(deps.intake ?? unwiredIntake))
     .use(planningRoutes(deps.planning, deps.readModels, line))
     .use(capacityRoutes(deps.capacity))

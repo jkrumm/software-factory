@@ -1007,6 +1007,7 @@ async function serve(booted: Booted): Promise<void> {
       stepHostReadings: () => planning.stepHostReadings(),
       queueReasons,
       teamCap: wakesPerDay,
+      teamMembers: settings.team,
       packet,
       slots,
       seatTable,

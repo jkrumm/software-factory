@@ -106,6 +106,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'read finders': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read fix-follow': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read flow': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
+  'read flow-map': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'read flow-trend': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read follow-ups': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read friction': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
