@@ -417,7 +417,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   by the reaper and by the retention. By hand: `docker ps --filter label=factory.box`.
 - **Steps in a box** (`apps/cli/src/box/step.ts`): a grant for a project on [settings](settings.md)
   `FACTORY_STEP_BOX_PROJECTS` says `box: true`, and the step then runs in the worktree's box instead of a container of its
-  own; unset, the path above. Only the files that differ from the box's tree travel (a push only where the caller's HEAD or
+  own; unset, the path above. A project newly admitted to a step host runs in boxes only once the list names it. Only the files that differ from the box's tree travel (a push only where the caller's HEAD or
   origin's default moved). Before the command the run empties the JUnit directory and `/tmp`, removes the files of earlier
   runs (`git clean`, bar `node_modules`) and puts HEAD on a snapshot commit, as a fresh checkout does. A box that cannot be
   had or refuses the run sends the step the old way in the same grant, said once on stderr (an install instead goes to the

@@ -24,7 +24,7 @@ true; an entry without a result says so.
 | Prove a tree once | the same tree runs in the pull request, on the default branch and in the release | take the green run of the exact tree | in use: `proven-tree` and `batch-tree` in `factory land` |
 | Cancel what nobody needs | runs go on after their commit has landed | cancel the runs of a head that was proven elsewhere | 38 whole runs and 1,440 runner minutes in 24 h before (#1936) |
 | Confirm a red on another machine | 354 of 410 reds were red again on the mini | the other step host confirms; the mini judges only a disagreement | of 195 reds off the mini in 24 h, 110 needed no run on the mini, 69 were red there too, 16 were green (#1943) |
-| Keep the workspace warm | 4 to 6 s before every step | one container for a worktree, one open connection, changed files only | time around the step: 0.8 s in place of 6.5 s on the MacBook, 1.2 s in place of 4.4 s on the VPS (medians); one project so far |
+| Keep the workspace warm | 4 to 6 s before every step | one container for a worktree, one open connection, changed files only | in use for every admitted project (26 December): no wrong green in 1,324 step-and-tree pairs. Median time around the step: MacBook 5.3 s in place of 5.6 s (1.1 s reused, 12.5 s cold, 47 % cold), VPS 8.9 s in place of 4.0 s (2.7 s reused, 9.8 s cold, 80 % cold) |
 | Split a long step that waits on itself | unit-fast: five minutes at 0.7 cores | parts on several places, dealt by recorded times | the whole suite in 208 s in place of 416 s on the MacBook; one file of 138 s with no recorded time is the floor, so record every file |
 | Give the movable part its own step | dotfiles' Linux suites never left the mini, because the lead ran the whole check inside one held slot | start that part outside the slot, beside the rest | 76 of 79 runs in three days left the mini |
 | Treat a missing tool as a wrong place | a step host without Rust gave a red that said nothing about the change | the step goes to a host that has the tool; the red does not count | in use (#1965) |
@@ -57,6 +57,7 @@ and "Confirm a red on another machine" above are two of them.
 - **One hosted pool serves all public repos.** A shard added in one makes the others wait. Private repos use their own runners, so a larger GitHub plan does nothing for them. With 40 places the pool was full at some moment of nearly every hour of the night to 25 December; around 08:00 one job in ten of basalt-ui waited over 134 s.
 - **Mac runners are the scarce ones.** Five iris jobs waited 36 minutes at the median on 25 December. Start a Mac job only for a change that a Mac can judge.
 - **A cold install costs more than the test.** Without the shared cache it took 70 s on the MacBook, with it 0.4 s.
+- **Linux stamps file times coarsely.** A second write right after a first kept the same change time 7 of 500 times on the VPS and 311 of 500 on the MacBook's Linux VM, so a test that compares file times passes on the Mac and fails on a step host.
 - **A retry hides a flaky test.** Retry a lost machine, never a red test.
 - **A cache key without declared inputs gives a wrong green.** Declare what a step reads only together with a check that it read nothing else.
 
