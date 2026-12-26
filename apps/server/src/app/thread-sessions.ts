@@ -313,6 +313,18 @@ export function threadSessions(deps: ThreadSessionDeps) {
     return noted.ok ? ok({ did: 'resumed' }) : noted
   }
 
+  /**
+   * Only looks of a rhythm wait, stored after this agent started, and it rests at its prompt: the next one starts from the
+   * notes.
+   */
+  async function looksWait(chat: DueThread, seated: Seated): Promise<Result<boolean>> {
+    const { session } = seated
+    const stale = chat.open.every((m) => m.lookAt && m.lookAt > session.startedAt)
+    if (!stale || !atPrompt(seated) || session.background) return ok(false)
+    const draft = await ownerDraft(chat.thread)
+    return draft.ok ? ok(!draft.value) : draft
+  }
+
   /** What one pass makes of a live session. */
   async function keep(chat: DueThread, found: Seated): Promise<Kept> {
     const looked = await watchScreen(found)
@@ -327,7 +339,9 @@ export function threadSessions(deps: ThreadSessionDeps) {
       if (!draft.value) return ok({ end: 'hang', interrupt: true })
     }
     if (session.lastHook === 'api_error') return recover(chat, seated)
-    return point(chat, seated, false)
+    const fresh = await looksWait(chat, seated)
+    if (!fresh.ok) return fresh
+    return fresh.value ? ok({ end: 'fresh' }) : point(chat, seated, false)
   }
 
   /** Closes the chat's terminal and ends the session's row with the reason. */

@@ -39,7 +39,7 @@ import type { MemberName } from '../kernel/events.ts'
  * - team record: `POST /v1/team/log|refer|take|decline|note|pause` are collab rows and `/v1/team/resume` is owner and orchestrator.
  *   A pause (`team pause`) makes `auth.ts` refuse the paused member's token, or every member's for `all`, with 403 `paused` on every
  *   route; the owner's and the orchestrator's tokens are never refused.
- * - thread: `POST /v1/threads/:thread/take|say|landed|name` and `PUT .../notes`, the agent's receipt, its own words, a plan it
+ * - thread: `POST /v1/threads/:thread/take|say|landed|rhythm|name` and `PUT .../notes`, the agent's receipt, its own words, a plan it
  *   landed and its page; the owner and the orchestrator are on them like on every row. What they say there is stored as the
  *   agent's (the page as its writer's); `landed` refuses them in its handler.
  * - public: `GET /health`, the only route without a token.
@@ -310,6 +310,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/threads/:thread/say', THREAD),
   // a plan it landed: its handler lets no one but that chat's agent tell one
   rule('POST', '/v1/threads/:thread/landed', THREAD),
+  rule('POST', '/v1/threads/:thread/rhythm', THREAD),
   // the chat's page and title: its handlers refuse another chat
   rule('PUT', '/v1/threads/:thread/notes', THREAD),
   rule('POST', '/v1/threads/:thread/name', THREAD),

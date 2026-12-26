@@ -56,6 +56,8 @@ import {
   titleRefusal,
   withHeadings,
 } from '../domains/threads/notes.ts'
+import { PLAN_IDS } from '../domains/threads/news.ts'
+import { everyWords, nextLook, RHYTHM_IDS, type RhythmInput, rhythmOf } from '../domains/threads/rhythm.ts'
 import type { Clock } from '../kernel/clock.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
@@ -209,6 +211,34 @@ export interface ThreadPage {
   /** the changes of agent in that time: when the one before was ended, why, and on which account it ran */
   renewals: { at: Date; why: string; account: string | null }[]
   more: boolean
+  /** the chat's clock; null: it has none */
+  rhythm: ReadRhythm | null
+}
+
+/** A chat's rhythm as a read gives it. */
+export interface ReadRhythm {
+  every: string
+  until: string
+  from: string | null
+  to: string | null
+  do: string
+  next: Date | null
+  last: Date | null
+}
+
+async function rhythmRead(store: ThreadStore, thread: number, now: Date): Promise<ReadRhythm | null> {
+  const rhythm = await store.rhythm(thread)
+  return (
+    rhythm && {
+      every: everyWords(rhythm.every),
+      until: rhythm.until,
+      from: rhythm.from,
+      to: rhythm.to,
+      do: rhythm.what,
+      next: nextLook(rhythm, now, hostTimeZone()),
+      last: rhythm.lastAt,
+    }
+  )
 }
 
 /** Stores the agent's answer to a message and closes it. A message has one: false when it has one already. */
@@ -231,7 +261,7 @@ export async function storeAnswer(
 }
 
 /** The starts of the ids only the server makes. */
-const SERVER_IDS = [OWN_IDS, MARKS_IDS, 'annotation:', 'verdict:']
+const SERVER_IDS = [OWN_IDS, MARKS_IDS, PLAN_IDS, RHYTHM_IDS, 'annotation:', 'verdict:']
 
 const idRefusal = (id: string): string | null => {
   const start = SERVER_IDS.find((own) => id.startsWith(own))
@@ -308,7 +338,7 @@ async function withPlanStates(stores: Stores, acts: ReadThreadAct[]): Promise<Re
 async function pageOf(
   stores: Stores,
   thread: Thread,
-  { before, limit = THREAD_PAGE }: { before?: number; limit?: number } = {},
+  { before, limit = THREAD_PAGE, now }: { before?: number; limit?: number; now: Date },
 ): Promise<ThreadPage> {
   const store = stores.threads
   const rows = await store.page(thread.thread, { ...(before === undefined ? {} : { before }), limit: limit + 1 })
@@ -325,6 +355,7 @@ async function pageOf(
     own: acts.filter((act) => act.message === null && inPage(act)),
     renewals: (await store.renewals(thread.thread)).filter(inPage),
     more,
+    rhythm: await rhythmRead(store, thread.thread, now),
   }
 }
 
@@ -830,7 +861,9 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
         const number = await store.open({ madeId: input.id, product: input.product, products, at })
         if (number === null) {
           const made = await store.madeBy(input.id)
-          return made === null || offOf(made) ? err({ kind: 'taken', id: input.id }) : ok(await pageOf(stores, made))
+          return made === null || offOf(made)
+            ? err({ kind: 'taken', id: input.id })
+            : ok(await pageOf(stores, made, { now: clock.now() }))
         }
         const first = await store.add({
           id: input.id,
@@ -844,7 +877,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
         })
         // read after the message: the title is its start
         const thread = first && (await store.thread(number))
-        return thread ? ok(await pageOf(stores, thread)) : err({ kind: 'taken', id: input.id })
+        return thread ? ok(await pageOf(stores, thread, { now: clock.now() })) : err({ kind: 'taken', id: input.id })
       })
       return kicked(made)
     },
@@ -1087,6 +1120,19 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
         return ok(null)
       }),
 
+    /** sets the chat's rhythm, replacing one it has; `off` takes it away */
+    rhythm: (number: number, input: RhythmInput & { off?: boolean | undefined }) =>
+      inOpenThread<{ thread: number; rhythm: ReadRhythm | null }>(number, async (store) => {
+        await store.lock(number)
+        if (input.off) await store.dropRhythm(number)
+        else {
+          const made = rhythmOf(input, { thread: number, now: clock.now(), zone: hostTimeZone() })
+          if ('refusal' in made) return err({ kind: 'text', detail: made.refusal })
+          await store.setRhythm(made.rhythm)
+        }
+        return ok({ thread: number, rhythm: await rhythmRead(store, number, clock.now()) })
+      }),
+
     /** a plan the agent landed: one act, and the plan is the chat's. The same commit again is the same act */
     landed: (number: number, input: ThreadLandedBody) =>
       inOpenThread<{ stored: boolean }>(number, async (store) => {
@@ -1106,7 +1152,9 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
       }),
 
     read: (number: number, input: { before?: number; limit?: number }) =>
-      inThread<ThreadPage>(number, async (_, thread, stores) => ok(await pageOf(stores, thread, input))),
+      inThread<ThreadPage>(number, async (_, thread, stores) =>
+        ok(await pageOf(stores, thread, { ...input, now: clock.now() })),
+      ),
   }
 }
 

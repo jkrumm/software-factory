@@ -15,6 +15,8 @@ const USAGE = {
   say: 'factory thread say [<thread>] --kind question|news [--to <n>] [--format json|plain], the text on stdin',
   notes: 'factory thread notes [<thread>] [--write] [--format json|plain], with --write the whole page on stdin',
   name: 'factory thread name [<thread>] "<title>" [--format json|plain]',
+  rhythm:
+    'factory thread rhythm [<thread>] --every <10m..7d> --until <YYYY-MM-DD> [--from HH:MM --to HH:MM] --do "<what>" | --off',
 } as const
 
 type ThreadVerb = keyof typeof USAGE
@@ -30,11 +32,28 @@ function parseThreadVerb(verb: ThreadVerb, argv: readonly string[]) {
       help: { type: 'boolean', short: 'h' },
       ...(verb === 'say' ? { kind: { type: 'string' }, to: { type: 'string' } } : {}),
       ...(verb === 'notes' ? { write: { type: 'boolean' } } : {}),
+      ...(verb === 'rhythm'
+        ? {
+            every: { type: 'string' },
+            until: { type: 'string' },
+            from: { type: 'string' },
+            to: { type: 'string' },
+            do: { type: 'string' },
+            off: { type: 'boolean' },
+          }
+        : {}),
     },
     allowPositionals: true,
     strict: true,
   })
 }
+
+const rhythmFlags = (values: Record<string, string | boolean | undefined>) =>
+  Object.fromEntries(
+    ['every', 'until', 'from', 'to', 'do', 'off'].flatMap((name) =>
+      values[name] === undefined ? [] : [[name, values[name]]],
+    ),
+  )
 
 /** The generated operation run with what the environment and stdin say. */
 export async function threadVerb(
@@ -50,7 +69,18 @@ export async function threadVerb(
   } catch (error) {
     throw usage(`thread ${verb}: ${error instanceof Error ? error.message : String(error)}`, shape)
   }
-  const values = parsed.values as { format?: string; help?: boolean; kind?: string; to?: string; write?: boolean }
+  const values = parsed.values as {
+    format?: string
+    help?: boolean
+    kind?: string
+    to?: string
+    write?: boolean
+    every?: string
+    until?: string
+    from?: string
+    do?: string
+    off?: boolean
+  }
   if (values.help) return io.out(`usage: ${shape}\n${exampleLine(`thread ${verb}`)}\n`)
   // the title is the last argument of `name`, the chat before it where it is given
   const title = verb === 'name' ? parsed.positionals.at(-1) : undefined
@@ -61,6 +91,8 @@ export async function threadVerb(
   if (!thread) throw usage(`thread ${verb}: no chat: FACTORY_THREAD is not set`, shape)
   const format = values.format ?? 'plain'
   if (format !== 'json' && format !== 'plain') throw usage(`--format must be json or plain, got: ${format}`)
+  if (verb === 'rhythm' && !values.off && (values.every === undefined || values.until === undefined || !values.do))
+    throw usage('thread rhythm: give --every, --until and --do, or --off', shape)
   if (verb === 'say') {
     if (values.kind === 'answer') throw usage('thread say: write the answer as your closing text', shape)
     if (!(THREAD_SAY_KINDS as readonly string[]).includes(values.kind ?? '')) {
@@ -79,6 +111,7 @@ export async function threadVerb(
         ...(verb === 'say' ? { kind: values.kind, text: '-', ...(values.to ? { to: values.to } : {}) } : {}),
         ...(id === 'thread.write-notes' ? { text: '-' } : {}),
         ...(title === undefined ? {} : { title }),
+        ...(verb === 'rhythm' ? rhythmFlags(values) : {}),
       },
       format: format satisfies Format,
     },

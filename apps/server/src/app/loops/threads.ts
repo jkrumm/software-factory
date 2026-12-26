@@ -9,6 +9,8 @@ import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.
 export const THREADS_LOOP = declareLoop({ name: 'threads', fixedMs: 2_000, maxPasses: 64 })
 
 export interface ThreadsLoopDeps {
+  /** `threadWakes().tick`: stores what the plans and the rhythms of the chats say, before the pass serves it */
+  wake(): Promise<Result<unknown, PortError>>
   /** `threadSessions().pass` */
   pass(): Promise<Result<ThreadStep[], PortError>>
 }
@@ -16,7 +18,10 @@ export interface ThreadsLoopDeps {
 export const threadsLoop = (wiring: LoopWiring, deps: ThreadsLoopDeps): LoopSpec =>
   passLoop(wiring, {
     loop: THREADS_LOOP,
-    pass: () => deps.pass(),
+    pass: async () => {
+      const woken = await deps.wake()
+      return woken.ok ? deps.pass() : woken
+    },
     active: (steps) => steps.some((step) => step.did === 'typed' || step.did === 'ended'),
     // an empty pass says nothing: another one may still work on the chat whose problem was said
     problems: (steps) =>

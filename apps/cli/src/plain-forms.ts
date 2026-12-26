@@ -61,6 +61,7 @@ import type {
   TeamFigure,
   TeamModel,
   ThreadNamedView,
+  ThreadRhythmView,
   ThreadNotesView,
   ThreadSaidView,
   ThreadsView,
@@ -1241,6 +1242,13 @@ export const notesPlain = (data: unknown): string => (data as ThreadNotesView).t
 export const notesWrittenPlain = (data: unknown): string => {
   const { version, note } = data as ThreadNotesView
   return [`notes version ${version}`, ...(note === null ? [] : [note])].join('\n')
+}
+
+export const rhythmPlain = (data: unknown): string => {
+  const { thread, rhythm } = data as ThreadRhythmView
+  if (!rhythm) return `chat ${thread} has no rhythm`
+  const hours = rhythm.from && rhythm.to ? `, ${rhythm.from} to ${rhythm.to}` : ''
+  return `chat ${thread} looks every ${rhythm.every}${hours} until ${rhythm.until}; next ${rhythm.next ?? 'none left'}`
 }
 
 export const namedPlain = (data: unknown): string => {

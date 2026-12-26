@@ -1,0 +1,136 @@
+import { hostTimeZone } from '../domains/capacity/away.ts'
+import { type PlanLook, planNewsId, planNewsText } from '../domains/threads/news.ts'
+import { endId, endText, lookId, lookText, rhythmStep } from '../domains/threads/rhythm.ts'
+import type { PlanHolding, StoredRhythm, Thread, ThreadStore } from '../domains/threads/thread.ts'
+import type { Clock } from '../kernel/clock.ts'
+import type { Key } from '../kernel/keys.ts'
+import { ok, portError, type PortError, type Result } from '../kernel/result.ts'
+import type { ThreadUow } from './thread-hooks.ts'
+
+/**
+ * What wakes the agent of a chat on its own (`docs/architecture.md` "Chats"): a plan it holds ends or stops, and the clock
+ * it set. Both are a message of the author `factory` in the chat, so the runner serves it as any other. Every message has
+ * an id from what happened, so a pass that runs twice, or again after a restart, stores one.
+ */
+
+/** How often the plans are read: the read is the roadmap's, too dear for every beat. */
+const PLANS_EVERY_MS = 60_000
+
+export interface ThreadWakesDeps {
+  clock: Clock
+  uow: ThreadUow
+  /** every chat that is on (`Threads['list']`) */
+  chats(): Promise<Result<Thread[], { kind: string; detail?: string }>>
+  /** where the plans stand (`read/plan-news.ts`) */
+  news(refs: readonly string[]): Promise<PlanLook[]>
+}
+
+/** What a tick stored: the chats that got a message. */
+export type Woken = number[]
+
+export function threadWakes(deps: ThreadWakesDeps) {
+  let plansAt = 0
+  let running = false
+
+  /** A message of the factory in a chat, once by its id. */
+  const say = (store: ThreadStore, message: { id: Key; thread: number; plan: string | null; text: string; at: Date }) =>
+    store.add({ ...message, author: 'factory', kind: 'message', to: null })
+
+  async function clockOf(chat: Thread, known: StoredRhythm): Promise<Result<boolean>> {
+    return deps.uow.run(async ({ threads }) => {
+      await threads.lock(chat.thread)
+      const rhythm = await threads.rhythm(chat.thread)
+      if (!rhythm || rhythm.madeAt.getTime() !== known.madeAt.getTime()) return ok(false)
+      const now = deps.clock.now()
+      const step = rhythmStep(rhythm, { now, zone: hostTimeZone(), waiting: rhythm.waiting })
+      if (step.kind === 'none') return ok(false)
+      if (step.kind === 'skip') {
+        await threads.looked(chat.thread, { slot: step.slot, n: null })
+        return ok(false)
+      }
+      if (step.kind === 'end') {
+        await say(threads, { id: endId(rhythm), thread: chat.thread, plan: null, text: endText(rhythm), at: now })
+        await threads.dropRhythm(chat.thread)
+        return ok(true)
+      }
+      const id = lookId(chat.thread, step.slot)
+      const added = await say(threads, { id, thread: chat.thread, plan: null, text: lookText(rhythm), at: now })
+      await threads.looked(chat.thread, { slot: step.slot, n: added?.n ?? null })
+      return ok(added !== null)
+    })
+  }
+
+  /** What the news of one plan a chat holds comes to; true when a message was stored. */
+  async function planOf(chat: Thread, holding: PlanHolding, look: PlanLook): Promise<Result<boolean>> {
+    if (holding.seen === look.state) return ok(false)
+    return deps.uow.run(async ({ threads }) => {
+      await threads.lock(chat.thread)
+      const held = (await threads.holdings(chat.thread)).find((one) => one.id === holding.id)
+      if (!held || held.seen === look.state) return ok(false)
+      await threads.sawPlan(held.id, look.state)
+      // what was already so when the news began is seen, not told
+      if (held.seen === 'adopt' || look.state === 'other') return ok(false)
+      // an ended chat is opened again by a plan that stops, never by one that is over
+      if (chat.endedAt !== null && look.state === 'over') return ok(false)
+      const added = await say(threads, {
+        id: planNewsId(look),
+        thread: chat.thread,
+        plan: look.ref,
+        text: planNewsText(look),
+        at: deps.clock.now(),
+      })
+      if (added && chat.endedAt !== null) await threads.reopen(chat.thread)
+      return ok(added !== null)
+    })
+  }
+
+  async function wake(): Promise<Result<Woken, PortError>> {
+    const chats = await deps.chats()
+    if (!chats.ok)
+      return { ok: false, error: portError('unreadable', chats.error.detail ?? `no chats: ${chats.error.kind}`) }
+    const byNumber = new Map(chats.value.map((chat) => [chat.thread, chat]))
+    if (byNumber.size === 0) return ok([])
+    const read = await deps.uow.run(async ({ threads }) =>
+      ok({ rhythms: await threads.rhythms(), holdings: await threads.holdings() }),
+    )
+    if (!read.ok) return read
+    const woken: Woken = []
+    for (const rhythm of read.value.rhythms) {
+      const chat = byNumber.get(rhythm.thread)
+      // an ended chat is opened by its owner or a stopped plan, never by its clock
+      if (chat?.endedAt !== null) continue
+      const stored = await clockOf(chat, rhythm)
+      if (!stored.ok) return stored
+      if (stored.value) woken.push(chat.thread)
+    }
+    const at = deps.clock.now().getTime()
+    const holdings = read.value.holdings.filter((holding) => byNumber.has(holding.thread))
+    if (holdings.length === 0 || at - plansAt < PLANS_EVERY_MS) return ok(woken)
+    plansAt = at
+    const looks = new Map((await deps.news(holdings.map((holding) => holding.ref))).map((look) => [look.ref, look]))
+    for (const holding of holdings) {
+      const chat = byNumber.get(holding.thread)
+      const look = looks.get(holding.ref)
+      if (!chat || !look) continue
+      const stored = await planOf(chat, holding, look)
+      if (!stored.ok) return stored
+      if (stored.value) woken.push(chat.thread)
+    }
+    return ok(woken)
+  }
+
+  return {
+    /** One at a time: a pass that comes while one runs does nothing. */
+    async tick(): Promise<Result<Woken, PortError>> {
+      if (running) return ok([])
+      running = true
+      try {
+        return await wake()
+      } catch (error) {
+        return { ok: false, error: portError('unreadable', error instanceof Error ? error.message : String(error)) }
+      } finally {
+        running = false
+      }
+    },
+  }
+}

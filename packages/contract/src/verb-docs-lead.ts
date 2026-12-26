@@ -29,6 +29,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory thread name "Queue speed"',
     index: ['thread'],
   },
+  'thread rhythm': {
+    task: 'steer',
+    line: 'wake your chat by the clock until a date; --off stops it',
+    example: 'factory thread rhythm --every 60m --until 2027-01-02 --do "Read the throughput"',
+    index: ['thread'],
+  },
   'thread say': {
     task: 'steer',
     line: 'ask or tell him on your own; the text on stdin',

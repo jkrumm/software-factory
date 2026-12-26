@@ -6,7 +6,7 @@ import type { ThreadSession } from './thread.ts'
  */
 
 /** Why a session ended, as its row keeps it. */
-export type EndReason = 'quiet' | 'account' | 'crash' | 'hang' | 'asked'
+export type EndReason = 'quiet' | 'account' | 'crash' | 'hang' | 'asked' | 'fresh'
 
 /** The reason in words, for the read of a chat. */
 export const endWords = (why: string): string =>
@@ -16,6 +16,7 @@ export const endWords = (why: string): string =>
     crash: 'It stopped unexpectedly',
     hang: 'It hung',
     asked: 'It was ended on request',
+    fresh: 'A rhythm look starts from the notes',
   })[why as EndReason] ?? 'It stopped'
 
 const QUIET_MS = 60 * 60_000

@@ -7,6 +7,7 @@ import {
   THREAD_TEXT_MAX,
 } from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
+import type { Rhythm } from './rhythm.ts'
 
 /**
  * A chat of the owner about one undertaking (a thread, in code): what was said, message by message, kept for good. A
@@ -231,6 +232,8 @@ export interface OpenMessage {
   n: number
   typedAt: Date | null
   takenAt: Date | null
+  /** a look of a rhythm that starts from the notes: when it was stored, else null */
+  lookAt?: Date | null
 }
 
 /** The live session of a chat, as its row holds it. */
@@ -339,7 +342,36 @@ export interface HeldPlan {
   since: Date
 }
 
+/** A plan an open chat holds, with what the pass last saw of it. */
+export interface PlanHolding {
+  id: string
+  thread: number
+  ref: string
+  seen: string | null
+}
+
+/** A rhythm with its newest look. */
+export interface StoredRhythm extends Rhythm {
+  /** the newest look stored, and when; null: none yet */
+  lastN: number | null
+  lastAt: Date | null
+  /** that look has no answer yet */
+  waiting: boolean
+}
+
 export interface ThreadStore {
+  /** every plan a chat holds now; `thread` narrows to one */
+  holdings(thread?: number): Promise<PlanHolding[]>
+  sawPlan(id: string, seen: string): Promise<void>
+  /** an ended chat is open again */
+  reopen(thread: number): Promise<void>
+  rhythm(thread: number): Promise<StoredRhythm | null>
+  rhythms(): Promise<StoredRhythm[]>
+  /** replaces the chat's rhythm */
+  setRhythm(rhythm: Rhythm): Promise<void>
+  dropRhythm(thread: number): Promise<void>
+  /** the last look handled; `n` the message it stored */
+  looked(thread: number, input: { slot: Date; n: number | null }): Promise<void>
   /**
    * The chats holding a plan of an Issue that shipped with an address to look at, with that address; the newest ship
    * first. Open and ended chats alike.
