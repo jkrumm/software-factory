@@ -58,14 +58,13 @@ const first = <T>(members: readonly Item[], of: (item: Item) => T | null | undef
  * A row's words without the time `read needs` writes into them (UTC, to the minute): a matter carries its end as
  * `endsAt`, and each screen says it in the owner's own zone.
  */
-const untimed = (words: string): string =>
-  words.replace(/ \(due since [^)]*\)| (?:on|from|since) \d{4}-\d\d-\d\d \d\d:\d\d UTC/g, '')
+const untimed = (words: string | null): string | null =>
+  words?.replace(/ \(due since [^)]*\)| (?:(?:on|from|since) )?\d{4}-\d\d-\d\d \d\d:\d\d UTC/g, '') ?? null
 
 const endOf = (item: Item, now: Date): { at: string; what: string | null } | null => {
   // a comment ask keeps its date until he opens the document: once passed, nothing more is coming
   if (item.kind === 'comment' && item.defaultAt !== null && Date.parse(item.defaultAt) <= now.getTime()) return null
-  if (item.defaultAt !== null)
-    return { at: item.defaultAt, what: item.doThis.ends === null ? null : untimed(item.doThis.ends) }
+  if (item.defaultAt !== null) return { at: item.defaultAt, what: untimed(item.doThis.ends) }
   const expires = item.closing?.expiresAt
   return expires ? { at: expires, what: 'The request expires and is closed.' } : null
 }
@@ -73,7 +72,7 @@ const endOf = (item: Item, now: Date): { at: string; what: string | null } | nul
 function ifLeft(item: Item): string | null {
   if (item.kind === 'errand') return item.card?.ifHeLeavesIt ?? null
   if (item.kind === 'gate') return item.summary
-  if (item.doThis.ends !== null) return untimed(item.doThis.ends)
+  if (item.doThis.ends !== null) return item.doThis.ends
   return item.kind === 'comment' ? null : 'Its Issue waits until you answer.'
 }
 
@@ -114,7 +113,7 @@ function matterOf(
     group: groupOf(placed),
     place: placed.doThis.where,
     whyYou: item.kind === 'errand' ? first(members, (one) => one.card?.whyHim) : item.judge,
-    ifYouLeave: first(members, ifLeft),
+    ifYouLeave: untimed(first(members, ifLeft)),
     // as `read needs` words them: it marks steps the factory wrote. Else the steps of the member that says where
     steps: (members.find((one) => one.card?.steps) ?? placed).doThis.steps,
     doneMeans: first(members, (one) => one.card?.doneWhen),

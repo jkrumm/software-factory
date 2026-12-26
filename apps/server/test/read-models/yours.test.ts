@@ -151,6 +151,25 @@ test('a pending default stands in the row without its UTC time: `endsAt` carries
   })
 })
 
+test('a dated gate says its default without the time, which the read words with no preposition', async () => {
+  await errand('errand_1', 'Sign in')
+  const needs = await readNeeds(sql, NOW)
+  const [item] = needs.items
+  if (item === undefined) throw new Error('no item')
+  const gate = {
+    ...item,
+    kind: 'gate' as const,
+    summary: 'Default "x" is taken 2026-12-25 12:20 UTC.',
+    defaultAt: at(20).toISOString(),
+    doThis: { ...item.doThis, ends: 'The default "x" is taken at its next pass (due since 2026-12-25 11:00 UTC).' },
+  }
+  const yours = await readYours(sql, { ...needs, items: [gate] }, undefined)
+  expect(yours.matters[0]).toMatchObject({
+    ifYouLeave: 'Default "x" is taken.',
+    atEnd: 'The default "x" is taken at its next pass.',
+  })
+})
+
 test('a comment ask whose time passed is no coming end', async () => {
   await sql`INSERT INTO factory.artifacts (id, key, kind, format, author, repo, title, created_at, comments_by)
     VALUES ('artifact_2', 'key_a2', 'report', 'markdown', 'lead', 'app', 'Old', ${at(-6000)}, ${at(-4000)})`
