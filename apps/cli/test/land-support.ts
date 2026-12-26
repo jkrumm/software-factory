@@ -54,6 +54,8 @@ case "$1 $2" in
     case "$*" in *isCrossRepository*) if [ -f "$S/fork" ]; then echo '{"isCrossRepository":true}'; else echo '{"isCrossRepository":false}'; fi; exit 0 ;; esac
     case "$*" in *reviewDecision*) [ -f "$S/decision-fails" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; printf '{"reviewDecision":"%s","author":{"login":"lead"},"reviews":%s}' "$(cat "$S/review-decision" 2>/dev/null)" "$(cat "$S/reviews" 2>/dev/null || echo '[]')"; exit 0 ;; esac
     [ -f "$S/no-pr" ] && { echo "no pull requests found" >&2; exit 1; }
+    [ -f "$S/blip-first" ] && [ "$(grep -c '^gh pr view' "$S/calls")" = 1 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }
+    [ -f "$S/unauthorized" ] && { echo "HTTP 401: Bad credentials (https://api.github.com/graphql)" >&2; exit 1; }
     [ -f "$S/blip" ] && [ "$(grep -c '^gh pr view' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }
     [ -f "$S/blip-twice" ] && case "$(grep -c '^gh pr view' "$S/calls")" in 2|4) echo "dial tcp: i/o timeout" >&2; exit 1 ;; esac
     [ -f "$S/gh-fail" ] && { echo "GraphQL: Could not resolve to a Repository with the name 'o/app'." >&2; exit 1; }
@@ -67,6 +69,7 @@ case "$1 $2" in
     fi ;;
   "pr checks") [ -f "$S/breaks" ] && git cat-file -e "HEAD:$(cat "$S/breaks")" 2>/dev/null && { cat "$S/red"; exit 0; }; [ -f "$S/on-checks" ] && { sh "$S/on-checks" >/dev/null 2>&1; rm -f "$S/on-checks"; }; [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
   "pr merge")
+    [ -f "$S/merge-blip" ] && [ "$(grep -c '^gh pr merge' "$S/calls")" = 1 ] && { echo "HTTP 502: Bad Gateway (https://api.github.com/graphql)" >&2; exit 1; }
     [ -f "$S/merge-refused" ] && ! { [ -f "$S/admin-ok" ] && case " $* " in *" --admin "*) true ;; *) false ;; esac; } && { echo "X Pull request o/app#7 is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; }
     sha=""; prev=""
     for a in "$@"; do [ "$prev" = "--match-head-commit" ] && sha="$a"; prev="$a"; done

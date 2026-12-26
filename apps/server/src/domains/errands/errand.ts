@@ -88,9 +88,11 @@ export function readErrand(raw: unknown): Result<ErrandRaised, MissingFields> {
   const join = typeof body.join === 'string' && body.join.trim() !== '' ? body.join.trim() : null
   const stated = typeof body.need === 'string' ? body.need.trim() : ''
   const need = (STATED_NEEDS as readonly string[]).includes(stated) ? (stated as StatedNeed) : null
-  if ((need === 'secret' || need === 'hands') && command === null && named !== 'portal' && named !== 'iphone')
+  // a step done by hand with no command to give (a battery, a permission) is `hands` at any host
+  const byHand = named === 'portal' || named === 'iphone' || (need === 'hands' && named === 'any')
+  if ((need === 'secret' || need === 'hands') && command === null && !byHand)
     problems.push(
-      "cmd (the command he runs, copy-ready: --cmd '<command>' --host macbook; or --host portal or --host iphone for a step in a web portal or on the phone)",
+      "cmd (the command he runs, copy-ready: --cmd '<command>' --host macbook; or --host portal or --host iphone for a step in a web portal or on the phone, or --need hands --host any for a step done by hand with no command)",
     )
   if (need === null)
     problems.push(

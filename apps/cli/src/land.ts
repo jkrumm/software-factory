@@ -336,6 +336,12 @@ const shapeRefused = (command: string) =>
   `land: ${command} answered a shape this CLI does not read (the server and the CLI may be from different releases)\n`
 
 /** Runs commands in one directory; the child is passed to the lock's signal handling while it runs. */
+/** gh's words for a failure that passes by itself: the network, or a 5xx of GitHub. */
+const PASSING = /dial tcp|i\/o timeout|operation timed out|TLS handshake|HTTP 5\d\d|something went wrong/i
+const passing = (said: string) => PASSING.test(said)
+/** The next step of a refusal, which after a passing failure is to run the land again. */
+const nextAfter = (said: string, next: string) => (passing(said) ? 'factory land again' : next)
+
 class Shell {
   held: Held | undefined
   constructor(
@@ -374,6 +380,21 @@ class Shell {
     const [out, err] = await Promise.all([read(child.stdout), read(child.stderr), child.exited])
     this.held?.track(undefined)
     return { code: exitCodeOf(child), out, err }
+  }
+
+  /**
+   * A read-only `gh` call: tried twice more, with the pauses of the fetch, while GitHub or the network answers with a
+   * passing failure. A loop that polls again itself takes `run`.
+   */
+  async gh(cmd: string[]): Promise<Ran> {
+    const pause = number(this.io.env.FACTORY_LAND_FETCH_PAUSE_MS, DEFAULT_FETCH_PAUSE_MS)
+    let ran = await this.run(cmd)
+    for (const wait of [pause, pause * 2.5]) {
+      if (ran.code === 0 || !passing(ran.err || ran.out)) break
+      await sleep(wait)
+      ran = await this.run(cmd)
+    }
+    return ran
   }
 
   /** The trimmed stdout, or null on a non-zero exit. */
@@ -633,7 +654,7 @@ const NEEDS_PULL_REQUEST =
  */
 async function modeFromRules(sh: Shell, base: string): Promise<'pr' | 'push'> {
   const cmd = ['gh', 'api', `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(base)}?per_page=100`]
-  const ran = await sh.run(cmd)
+  const ran = await sh.gh(cmd)
   const rules = ran.code === 0 ? json<{ type?: string }[]>(ran.out) : null
   if (Array.isArray(rules)) return rules.some((rule) => PR_RULES.has(rule.type ?? '')) ? 'pr' : 'push'
   if (NO_RULES_ON_PLAN.test(ran.err + ran.out)) return 'push'
@@ -641,7 +662,10 @@ async function modeFromRules(sh: Shell, base: string): Promise<'pr' | 'push'> {
     sh,
     'setup',
     `no project file states how this repo ships, and GitHub's rules for ${base} cannot be read: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
-    'check the gh account (gh auth status), then factory land again; with a pull request already open: factory land --pr <n>',
+    nextAfter(
+      ran.err || ran.out,
+      'check the gh account (gh auth status), then factory land again; with a pull request already open: factory land --pr <n>',
+    ),
   )
 }
 
@@ -690,18 +714,19 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
     /^origin\//,
     '',
   )
+  const viewed = fromOrigin ? undefined : await sh.gh(['gh', 'repo', 'view', '--json', 'defaultBranchRef'])
   const defaultBase =
     fromOrigin ||
-    json<{ defaultBranchRef?: { name?: string } }>(
-      (await sh.read(['gh', 'repo', 'view', '--json', 'defaultBranchRef'])) ?? '',
-    )?.defaultBranchRef?.name
+    (viewed?.code === 0
+      ? json<{ defaultBranchRef?: { name?: string } }>(viewed.out)?.defaultBranchRef?.name
+      : undefined)
   const base = options.base ?? defaultBase
   if (!base)
     throw await ghRefused(
       sh,
       'setup',
       "origin's default branch is unknown",
-      'git remote set-head origin --auto, then factory land again',
+      nextAfter(viewed?.err ?? '', 'git remote set-head origin --auto, then factory land again'),
     )
   if (notGitHub(url))
     throw new Refused(
@@ -822,7 +847,7 @@ function spentBudgets(answer: string) {
  */
 async function ghRefused(sh: Shell, step: string, why: string, next: string, said = why): Promise<Refused> {
   // the exit code is not asked: a refused read still prints its headers, and they say what is used up
-  const spent = spentBudgets((await sh.run(['gh', 'api', '-i', 'rate_limit'])).out)
+  const spent = spentBudgets((await sh.gh(['gh', 'api', '-i', 'rate_limit'])).out)
   const at = (seconds: number) => new Date(seconds * 1000).toISOString().replace('.000Z', 'Z')
   if (spent.length > 0)
     return new Refused(
@@ -931,8 +956,9 @@ const NO_PULL_REQUEST = /no pull requests? found|could not resolve to a pullrequ
 const NO_CHECKS = /no checks reported/i
 
 /** The pull request, or null when gh read the repo and found none; any other gh failure refuses with gh's own words. */
-async function pullRequest(sh: Shell, ref: string): Promise<PullRequest | null> {
-  const ran = await sh.run(['gh', 'pr', 'view', ref, '--json', 'number,state,url,headRefOid,baseRefName,mergeCommit'])
+async function pullRequest(sh: Shell, ref: string, polled = false): Promise<PullRequest | null> {
+  const view = ['gh', 'pr', 'view', ref, '--json', 'number,state,url,headRefOid,baseRefName,mergeCommit']
+  const ran = await (polled ? sh.run(view) : sh.gh(view))
   if (ran.code === 0) return json<PullRequest>(ran.out)
   const said = ran.err.trim() || ran.out.trim()
   if (NO_PULL_REQUEST.test(said)) return null
@@ -941,13 +967,22 @@ async function pullRequest(sh: Shell, ref: string): Promise<PullRequest | null> 
     sh,
     'pr',
     `gh could not read the pull request for ${/^\d+$/.test(ref) ? `#${ref}` : ref}: ${lastLines(said) || `gh exited ${ran.code} with no output`}`,
-    `check the gh account first (gh auth status; GH_CONFIG_DIR is ${config ? config : 'unset'}), then factory land again`,
+    nextAfter(
+      said,
+      `check the gh account first (gh auth status; GH_CONFIG_DIR is ${config ? config : 'unset'}), then factory land again`,
+    ),
   )
 }
 
 /** The checks of the head; a failed read with no JSON is a blip, unless gh says there are no checks. */
-async function checksOf(sh: Shell, ref: string, head: string): Promise<{ checks: Check[] } | { blip: string }> {
-  const ran = await sh.run(['gh', 'pr', 'checks', ref, '--json', 'name,bucket,link,state'])
+async function checksOf(
+  sh: Shell,
+  ref: string,
+  head: string,
+  polled = false,
+): Promise<{ checks: Check[] } | { blip: string }> {
+  const read = ['gh', 'pr', 'checks', ref, '--json', 'name,bucket,link,state']
+  const ran = await (polled ? sh.run(read) : sh.gh(read))
   const checks = json<Check[]>(ran.out)
   const said = ran.err.trim() || ran.out.trim()
   if (checks !== null || ran.code === 0 || NO_CHECKS.test(said)) return { checks: checks ?? [] }
@@ -988,25 +1023,16 @@ async function headCiRun(
   workflow: string,
   head: string,
   links: readonly (string | null | undefined)[] = [],
+  polled = false,
 ): Promise<{ run?: BranchRun } | { blip: string }> {
-  const ran = await sh.run([
-    'gh',
-    'run',
-    'list',
-    '--workflow',
-    workflow,
-    '--commit',
-    head,
-    '--limit',
-    '10',
-    '--json',
-    'status,conclusion,url',
-  ])
+  const list = ['gh', 'run', 'list', '--workflow', workflow, '--commit', head, '--limit', '10']
+  const read = [...list, '--json', 'status,conclusion,url']
+  const ran = await (polled ? sh.run(read) : sh.gh(read))
   const runs = ran.code === 0 ? json<BranchRun[]>(ran.out) : null
   const listed = runs?.find((run) => run.conclusion !== 'cancelled')
   if (listed) return { run: listed }
   // a list that is empty, or that could not be read, is no proof on its own: the head's checks name their runs
-  const named = await ciRunsNamedBy(sh, links, head, workflow)
+  const named = await ciRunsNamedBy(sh, links, head, workflow, polled)
   const found = 'runs' in named ? named.runs.find((candidate) => candidate.conclusion !== 'cancelled') : undefined
   if (found) return { run: found }
   // an unreadable list keeps the clock as it is; a readable one with no run starts it
@@ -1027,10 +1053,12 @@ async function ciRunsNamedBy(
   links: readonly (string | null | undefined)[],
   head: string,
   workflow: string,
+  polled: boolean,
 ): Promise<{ runs: BranchRun[] } | { blip: string }> {
   const runs: RunById[] = []
   for (const id of runIdsIn(links)) {
-    const ran = await sh.run(['gh', 'api', `repos/{owner}/{repo}/actions/runs/${id}`])
+    const read = ['gh', 'api', `repos/{owner}/{repo}/actions/runs/${id}`]
+    const ran = await (polled ? sh.run(read) : sh.gh(read))
     const run = ran.code === 0 ? json<RunById>(ran.out) : null
     const said = ran.err.trim() || ran.out.trim()
     if (run === null) {
@@ -1283,7 +1311,7 @@ class Lander {
    */
   private async awaitApproval(pr: PullRequest): Promise<number | null> {
     if (this.repo.merger !== 'person') return null
-    const ran = await this.sh.run(['gh', 'pr', 'view', String(pr.number), '--json', 'reviewDecision,reviews,author'])
+    const ran = await this.sh.gh(['gh', 'pr', 'view', String(pr.number), '--json', 'reviewDecision,reviews,author'])
     if (ran.code !== 0)
       throw await ghRefused(
         this.sh,
@@ -1382,7 +1410,9 @@ class Lander {
         ran.code === 0
           ? 'gh pr create succeeded but the pull request cannot be read yet'
           : `gh pr create ${text[0] === '--fill' ? '--fill' : '--title/--body'} --base ${this.repo.base} failed: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
-        ran.code === 0 ? 'factory land again' : 'fix what it names, then factory land again',
+        ran.code === 0
+          ? 'factory land again'
+          : nextAfter(ran.err || ran.out, 'fix what it names, then factory land again'),
       )
     if (made.state !== 'OPEN')
       throw new Refused(
@@ -1780,9 +1810,9 @@ class Lander {
     if (this.treeProof !== undefined) return this.treeProof
     const at = `repos/{owner}/{repo}`
     const base = encodeURIComponent(this.repo.base)
-    const ruled = await this.sh.run(['gh', 'api', `${at}/rules/branches/${base}?per_page=100`])
+    const ruled = await this.sh.gh(['gh', 'api', `${at}/rules/branches/${base}?per_page=100`])
     const rules = ruled.code === 0 ? json<{ type?: string }[]>(ruled.out) : null
-    const branch = await this.sh.run(['gh', 'api', `${at}/branches/${base}`])
+    const branch = await this.sh.gh(['gh', 'api', `${at}/branches/${base}`])
     const read =
       branch.code === 0
         ? json<{ protection?: { required_status_checks?: { contexts?: string[]; enforcement_level?: string } } }>(
@@ -2708,7 +2738,7 @@ class Lander {
   }
 
   private async jobLog(command: string[]): Promise<string> {
-    const ran = await this.sh.run(command)
+    const ran = await this.sh.gh(command)
     return ran.code === 0 ? logTail(ran.out) : `(its log cannot be read: ${lastLines(ran.err || ran.out, 1)})`
   }
 
@@ -2744,7 +2774,7 @@ class Lander {
         if (why !== unread) this.out(`${why}; polling again`)
         unread = why
       }
-      const view = await pullRequest(this.sh, String(pr.number)).catch((error: unknown) => {
+      const view = await pullRequest(this.sh, String(pr.number), true).catch((error: unknown) => {
         if (!(error instanceof Refused)) throw error
         blipped(error.why)
         return null
@@ -2759,7 +2789,7 @@ class Lander {
         greens = 0
         state = `the pull request does not show ${short(head)} yet`
       } else {
-        const read = await checksOf(this.sh, String(pr.number), head)
+        const read = await checksOf(this.sh, String(pr.number), head, true)
         if ('blip' in read) blipped(read.blip)
         const checks = 'checks' in read ? read.checks : []
         const reading = readChecks(checks)
@@ -2781,6 +2811,7 @@ class Lander {
           this.repo.ciWorkflow,
           head,
           checks.map((check) => check.link),
+          true,
         )
         if ('blip' in runRead) blipped(runRead.blip)
         const run = 'run' in runRead ? runRead.run : undefined
@@ -2917,7 +2948,7 @@ class Lander {
     const { offMini, issue, merger, root, project } = this.repo
     if (!offMini || !issue || merger !== 'factory' || this.adminMerges || this.options.allowRed) return
     if (this.sh.io.env.FACTORY_LAND_OFF_MINI === '0') return
-    const view = await this.sh.run(['gh', 'pr', 'view', String(pr.number), '--json', 'isCrossRepository'])
+    const view = await this.sh.gh(['gh', 'pr', 'view', String(pr.number), '--json', 'isCrossRepository'])
     if (view.code !== 0 || json<{ isCrossRepository?: boolean }>(view.out)?.isCrossRepository !== false) return
     if (!(await this.takesTreeProof())) return
     const main = await mainCheckoutOf(this.sh)
@@ -3070,7 +3101,7 @@ class Lander {
    */
   private async defaultBranchNotRed(): Promise<void> {
     if (this.options.allowRed) return
-    const ran = await this.sh.run([
+    const ran = await this.sh.gh([
       'gh',
       'run',
       'list',
@@ -3098,7 +3129,7 @@ class Lander {
       runs,
       liveNames: live,
       jobsOf: async (id) => {
-        const viewed = await this.sh.run(['gh', 'run', 'view', id, '--json', 'jobs'])
+        const viewed = await this.sh.gh(['gh', 'run', 'view', id, '--json', 'jobs'])
         return viewed.code === 0 ? (json<{ jobs?: RunJob[] }>(viewed.out)?.jobs ?? null) : null
       },
       passed: (run) => this.out(`guard: ${run.url} never ran (no job reached a step): not counted`),
@@ -3223,7 +3254,7 @@ class Lander {
   /** Whether the pull request shows the head: GitHub reads a push a moment late, and a merge asked before that is refused. */
   private async shows(pr: PullRequest, head: string): Promise<boolean> {
     for (let polls = 1; polls <= SHOWN_READS && this.stopped() === null; polls++) {
-      const view = await pullRequest(this.sh, String(pr.number)).catch((error: unknown) => {
+      const view = await pullRequest(this.sh, String(pr.number), true).catch((error: unknown) => {
         if (!(error instanceof Refused)) throw error
         return null
       })
@@ -3235,7 +3266,7 @@ class Lander {
 
   private async method(): Promise<Method> {
     if (this.options.method) return this.options.method
-    const ran = await this.sh.run(['gh', 'repo', 'view', '--json', METHOD_FIELDS])
+    const ran = await this.sh.gh(['gh', 'repo', 'view', '--json', METHOD_FIELDS])
     const method = allowedMethod(ran.code === 0 ? json<Record<string, boolean>>(ran.out) : null)
     if (!method) {
       const said = ran.code === 0 ? '' : `: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`
@@ -3243,7 +3274,7 @@ class Lander {
         this.sh,
         'merge',
         `the merge methods the repo allows cannot be read${said}`,
-        'factory land --method squash|rebase|merge',
+        nextAfter(said, 'factory land --method squash|rebase|merge'),
       )
     }
     return method
@@ -3251,7 +3282,7 @@ class Lander {
 
   /** The review gate of a refused merge, when it is what still blocks: an unreadable or satisfied one is null. */
   private async reviewDecision(pr: PullRequest): Promise<'REVIEW_REQUIRED' | 'CHANGES_REQUESTED' | null> {
-    const ran = await this.sh.run(['gh', 'pr', 'view', String(pr.number), '--json', 'reviewDecision'])
+    const ran = await this.sh.gh(['gh', 'pr', 'view', String(pr.number), '--json', 'reviewDecision'])
     const decision = ran.code === 0 ? json<{ reviewDecision?: string }>(ran.out)?.reviewDecision : undefined
     return decision === 'REVIEW_REQUIRED' || decision === 'CHANGES_REQUESTED' ? decision : null
   }
@@ -3280,9 +3311,10 @@ class Lander {
    * The `pull_request` runs of the head as GitHub lists them now, or the error when they cannot be read. GitHub registers a
    * push's run a moment late, so an empty list is no sign that none comes.
    */
-  private async headRuns(head: string): Promise<{ runs: HeadRun[] } | { error: string }> {
+  private async headRuns(head: string, polled = false): Promise<{ runs: HeadRun[] } | { error: string }> {
     const list = ['gh', 'run', 'list', '--commit', head, '--event', 'pull_request', '--limit', '30']
-    const ran = await this.sh.run([...list, '--json', 'databaseId,status,createdAt'])
+    const read = [...list, '--json', 'databaseId,status,createdAt']
+    const ran = await (polled ? this.sh.run(read) : this.sh.gh(read))
     const runs = ran.code === 0 ? json<HeadRun[]>(ran.out) : null
     if (runs === null) return { error: lastLines(ran.err) || `exit ${ran.code}` }
     return { runs }
@@ -3298,7 +3330,7 @@ class Lander {
     const started = Date.now()
     let error: string | null = null
     for (;;) {
-      const read = await this.headRuns(late.head)
+      const read = await this.headRuns(late.head, true)
       error = 'error' in read ? read.error : null
       if ('runs' in read) {
         const open = read.runs.filter((run) => createdBefore(run, late.asked) && run.status !== 'completed')
@@ -3339,6 +3371,17 @@ class Lander {
     if (ran.code !== 0) {
       let text = lastLines(ran.err || ran.out)
       if (await this.mergedAnyway(pr, head, text)) return
+      // one more try after a passing failure, only now that the pull request is read as not merged
+      if (passing(text)) {
+        await sleep(number(this.sh.io.env.FACTORY_LAND_FETCH_PAUSE_MS, DEFAULT_FETCH_PAUSE_MS))
+        ran = await this.sh.run(merge)
+        if (ran.code === 0) {
+          this.out(`merge: #${pr.number} by ${method}, on a second try`)
+          return
+        }
+        text = lastLines(ran.err || ran.out)
+        if (await this.mergedAnyway(pr, head, text)) return
+      }
       // gh words a missing approval as "the base branch policy prohibits the merge", so the review decision is asked too
       const decision = await this.reviewDecision(pr)
       // the factory merges, so a missing review is the one refusal it merges past
@@ -3360,7 +3403,7 @@ class Lander {
           ? 'a reviewer asked for changes: answer them, commit, then factory land again'
           : decision === 'REVIEW_REQUIRED' || /review|approv/i.test(text)
             ? `it waits on another person's review: factory issue defer <id> --attempt <n> --review ${pr.url}`
-            : 'fix what it names, then factory land again',
+            : nextAfter(text, 'fix what it names, then factory land again'),
       )
     }
     this.out(`merge: #${pr.number} by ${method}`)

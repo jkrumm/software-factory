@@ -112,6 +112,8 @@ export interface OperationExtension {
   fileFields?: readonly string[]
   /** the last positional, a query parameter, is words: it takes every one left, joined with a space, and must be given */
   words?: boolean
+  /** flags (body or extension) whose empty value is left out, as if the flag had not been given */
+  emptyLeftOut?: readonly string[]
   /** json body fields that must be an object, by name, with the hint a value that is not one gets */
   jsonObjectFields?: Readonly<Record<string, string>>
   /** json body fields that must be an array, by name, with its shape in words: the usage error states it */
@@ -278,13 +280,18 @@ async function sourceOf(
   }
 }
 
+/** The body value of a flag; undefined when every value was empty and the flag leaves an empty one out. */
 async function fieldValue(op: Operation, field: BodyField, label: Label, given: FlagValue, io: Io): Promise<unknown> {
   const texts = Array.isArray(given) ? given : [given]
+  const leftOut = extensionOf(op)?.emptyLeftOut?.includes(field.flag) === true
   const values: unknown[] = []
   for (const text of texts) {
     const raw = typeof text === 'string' ? text : String(text)
-    values.push(scalarOf(op, field, label, await sourceOf(op, field, label, raw, io)))
+    const sourced = await sourceOf(op, field, label, raw, io)
+    if (leftOut && sourced.trim() === '') continue
+    values.push(scalarOf(op, field, label, sourced))
   }
+  if (leftOut && values.length === 0) return undefined
   return field.repeatable ? values : values[values.length - 1]
 }
 
@@ -368,7 +375,10 @@ async function extensionFields(op: Operation, invocation: Invocation, io: Io): P
     for (const { flag, value } of ordered) {
       const label = `--${flag}`
       const text = await sourceOf(op, field, label, value, io)
-      if (text.trim() === '') throw usage(`${commandOf(op)}: ${label} needs the line's text`)
+      if (text.trim() === '') {
+        if (extensionOf(op)?.emptyLeftOut?.includes(flag)) continue
+        throw usage(`${commandOf(op)}: ${label} needs the line's text`)
+      }
       const states = extensionOf(op)?.ownFlagStates?.[fieldName]
       if (flag === field.flag && states && !states(text))
         throw usage(
@@ -376,7 +386,7 @@ async function extensionFields(op: Operation, invocation: Invocation, io: Io): P
         )
       values.push(mine.find((one) => one.name === flag)?.value(text) ?? text)
     }
-    out[fieldName] = values
+    if (values.length > 0) out[fieldName] = values
   }
   return out
 }
@@ -471,9 +481,10 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
       throw usage(`${commandOf(op)}: --body must be a JSON object to take flags`)
     const fields: Record<string, unknown> = {}
     for (const [field, label, given] of entries) {
-      fields[field.name] = extensionOf(op)?.fileFields?.includes(field.name)
+      const value = extensionOf(op)?.fileFields?.includes(field.name)
         ? await fileBytes(op, label, given, io)
         : await fieldValue(op, field, label, given, io)
+      if (value !== undefined) fields[field.name] = value
     }
     Object.assign(fields, extended)
     // The flags and positionals win over the keys of --body.
