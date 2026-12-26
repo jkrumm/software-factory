@@ -437,7 +437,10 @@ describe('a signed command that did not do it', () => {
     return read?.text.split('\n').find((line) => line.startsWith('Errands for your hands:'))
   }
 
-  const ended = (exit: number, timedOut = false) => () => Promise.resolve({ exit, timedOut, output: '' })
+  const ended =
+    (exit: number, timedOut = false) =>
+    () =>
+      Promise.resolve({ exit, timedOut, output: '' })
 
   test('a failed one is named first, before older Errands with long summaries', async () => {
     for (const n of [2, 3, 4]) {
@@ -446,7 +449,12 @@ describe('a signed command that did not do it', () => {
         await raiseErrand(deps, {
           issueId: await workingIssue(),
           attempt: 1,
-          raw: { summary: `Release ${n}: ${'and wait for it '.repeat(13)}`.slice(0, 200), need: 'hands', tried: 'none', cmd: release(n) },
+          raw: {
+            summary: `Release ${n}: ${'and wait for it '.repeat(13)}`.slice(0, 200),
+            need: 'hands',
+            tried: 'none',
+            cmd: release(n),
+          },
         }),
       )
     }
