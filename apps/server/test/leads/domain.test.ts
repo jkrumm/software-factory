@@ -433,16 +433,9 @@ describe('the brief', () => {
       '--repo software-factory',
       '/review <merge-base>..HEAD --thread factory-<issue number>',
       'factory land --log .land.log',
-      'factory slot run',
       'factory deploy-lock --project <repo> -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy',
       'Run the fast gate once before the first review and on the head you hand to `factory land`; otherwise test only touched files.',
       'Run text people read through the `prose` skill before the first review.',
-      // The HerdrCore constraint: its source and the commands it forbids or reserves.
-      'dotfiles/docs/incident-2026-11-13-mini-panic.md',
-      'hc server restart',
-      'hc server stop',
-      'hc update',
-      'make herdr-core-update',
     ]) {
       expect(STANDING_ORDERS).toContain(command)
     }

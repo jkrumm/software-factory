@@ -315,8 +315,8 @@ checks: { fast: make check-fast, full: make check, ci: true }
 - **The brief** (`domains/leads/brief.ts`) gets a `## Checks in this repo` section for such a project: run `fast`
   where the standing orders say `make check`; with `ci: true` leave the full gate to CI (`merge-guard` still demands
   its green run on the exact head); rerun one heavy suite only to reproduce a CI failure. A
-  project without `checks:` gets no section and keeps one `make check`. With or without them, the standing orders put a
-  lead's own typecheck, lint, build or test under `factory slot run` (its `--help` says how to name it).
+  project without `checks:` gets no section and keeps one `make check`. With or without them, the test-slot hook puts a
+  lead's own test runs and whole-project typechecks under `factory slot run` (its `--help` says how to name it).
 - **A gate needs a pull request.** With `ci: true` and no `via: pr` ship rule, CI runs after the push and gates
   nothing: `factory project check` warns (never refuses, and the hygiene pass files nothing for it), and the project's
   page and `factory project show` say "CI after the push, no gate". A red result is filed by the watch above.

@@ -129,6 +129,7 @@ describe('the opencode profile', () => {
     expect(section).toContain('factory issue block 4279 --reason')
     expect(section).toContain('fallow dead-code --format compact > /tmp/fallow-4279.txt')
     expect(section).toContain('fallow dead-code --summary')
+    expect(section).toContain('`gh pr merge --admin` is refused')
     expect(section).not.toMatch(/claude-|gpt-|deepseek|opus|sonnet|haiku/i)
   })
 })

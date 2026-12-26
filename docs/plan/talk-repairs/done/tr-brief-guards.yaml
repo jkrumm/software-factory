@@ -4,6 +4,8 @@ prio: 10
 after:
   - sw-ci-brief-gate
   - sw-sf-brief-notes
+issue: 11392
+outcome: done
 facts:
   why: |-
     Three lines of the brief repeat what code enforces: the test slot (the hook test-slot.ts rewrites the command; 74 % of Sonnet leads never typed it and nothing broke), the terminal core (herdr-core-guard.ts) and `gh pr merge --admin` (review-bypass-guard.ts). The core line even contradicts its guard, which lets an agent run the update in a quiet window. A line that needs no obeying takes attention from the ones that do.
