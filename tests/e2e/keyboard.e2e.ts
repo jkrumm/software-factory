@@ -10,6 +10,8 @@ import { api } from './seed.ts'
  */
 
 const main = (page: Page) => page.getByRole('navigation', { name: 'Primary' })
+// the Factory card stands above the places and is a link too: it is no place
+const places = (page: Page) => main(page).locator('a:not([data-slot="shell-rail-block-link"])')
 /** The screens the rail draws. */
 const RAIL = NAV.filter((item) => item.nav)
 const overlay = (page: Page) => page.getByRole('dialog', { name: 'Keyboard shortcuts' })
@@ -52,12 +54,10 @@ test('the Pulse: Activity over Building, left of what needs him', async ({ page 
 test('the rail lists the six places in the order of screens.ts', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('overview-counts')).toBeVisible()
-  const hrefs = await main(page)
-    .getByRole('link')
-    .evaluateAll((els) => els.map((el) => el.getAttribute('href')))
+  const hrefs = await places(page).evaluateAll((els) => els.map((el) => el.getAttribute('href')))
   expect(hrefs).toEqual(RAIL.map((item) => item.to))
   for (const item of RAIL) {
-    await expect(main(page).getByRole('link', { name: new RegExp(`^${item.label}`) })).toHaveAttribute('href', item.to)
+    await expect(places(page).filter({ hasText: item.label })).toHaveAttribute('href', item.to)
   }
 })
 

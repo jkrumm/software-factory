@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/kit/skeleton'
 import { open, type Reading, readWords } from '@/lib/sealed'
 
 /** "read 14:10": when an old figure was read. */
-function ReadAt({ at, className }: { at: string; className?: string }) {
+export function ReadAt({ at, className }: { at: string; className?: string }) {
   return (
     <span className={cn('text-xs text-muted-foreground tabular-nums', className)}>{readWords(at, useNow(30_000))}</span>
   )

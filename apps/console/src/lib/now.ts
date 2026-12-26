@@ -1,4 +1,6 @@
 import {
+  type AccountsView,
+  HIS_RULE_WORDS,
   type HostHistoryModel,
   LIMIT_NOW_STALE_MS,
   type MachineEntry,
@@ -7,14 +9,17 @@ import {
   NOW_WINDOWS,
   type NowDate,
   type NowHead,
+  type NowLimit,
   type NowModel,
   type NowPart,
   type NowWindow,
+  type PulseModel,
 } from '@software-factory/contract'
 import { format } from './format.ts'
 import { machineWords } from './machines.ts'
 import { productsReading, type ProductsTable } from './now-products.ts'
-import { FAILED, hhmm, isOld, LOADING, type Reading, seal, timeWords } from './sealed.ts'
+import { FAILED, hhmm, isOld, LOADING, open, type Reading, seal, timeWords } from './sealed.ts'
+import { answer } from './subscriptions.ts'
 
 // The Overview's words and figures as pure functions over its reads (`GET /v1/now`, `/v1/machines`, `/v1/host`,
 // `/v1/yours`). Every figure leaves here as a sealed `Reading`; nothing here fetches or draws.
@@ -233,10 +238,53 @@ export function hatch(
   return strokes
 }
 
+/** What holds it back in two lines for the card: the words over the name; both empty while no limit is named. */
+export interface Held {
+  lead: string
+  name: string
+  /** the limit is a rule of his own: an act of his helps */
+  his: boolean
+  /** no limit was stored, or nobody knows it: never calm */
+  unknown?: boolean
+}
+
+const NOT_NAMED: Held = { lead: '', name: '', his: false, unknown: true }
+
+/** The kinds "Held back by" does not fit: nothing holds the factory, or nobody knows what does. */
+const OWN_TITLE: Partial<Record<NowLimit['kind'], string>> = {
+  idle: 'Nothing holds it back',
+  other: 'No single limit holds it back',
+  unknown: 'What holds it back is not known',
+}
+
+function heldOf({ kind, words }: NowLimit): Held {
+  const own = OWN_TITLE[kind]
+  if (own) return { lead: '', name: own, his: false, ...(kind === 'unknown' ? { unknown: true } : {}) }
+  return { lead: 'Held back by', name: words, his: words.startsWith(HIS_RULE_WORDS) }
+}
+
+/** One bar of the card: an hour of the last 24; null: nobody read it. */
+export interface HourBar {
+  label: string
+  value: number | null
+}
+
+/** The 24 hours that end with the hour of `until`, out of an hourly clock. */
+export function dayBars({ points }: Pick<Clock, 'points'>, until: number): HourBar[] {
+  const last = Math.floor(until / HOUR_MS) * HOUR_MS
+  return Array.from({ length: 24 }, (_, i) => {
+    const from = last - (23 - i) * HOUR_MS
+    return { label: hhmm(from), value: points.find((point) => point.from.getTime() === from)?.shipped ?? null }
+  })
+}
+
 export interface NowReadings {
   /** when the page was read */
   page: Reading<true>
   headline: Reading<NowHead>
+  held: Reading<Held>
+  /** shipped by the hour over the last day; only of the 24-hour window */
+  hours: Reading<HourBar[]>
   queued: Reading<string>
   split: Reading<{ canStart: string; cannotYet: string }>
   atWork: Reading<string>
@@ -253,6 +301,8 @@ export interface NowReadings {
 const every = (reading: Reading<never>): NowReadings => ({
   page: reading,
   headline: reading,
+  held: reading,
+  hours: reading,
   queued: reading,
   split: reading,
   atWork: reading,
@@ -290,10 +340,24 @@ export function nowReadings(query: { data: NowModel | undefined; isError: boolea
     at: limited?.readAt ?? model.at,
     old: isOld(model.at, now) || (limited !== null && isOld(limited.readAt, now, LIMIT_NOW_STALE_MS)),
   })
+  const held = limit
+    ? seal(heldOf(limit), {
+        at: limit.readAt,
+        old: isOld(model.at, now) || isOld(limit.readAt, now, LIMIT_NOW_STALE_MS),
+      })
+    : of(parts.work, NOT_NAMED)
   const { canStart, cannotYet, shipped } = counts
+  const clock = clockOf(model, now)
+  // an old reading keeps its hours up to now: the ones after it stay empty
+  const clockOld = parts.clock.state === 'old' || (parts.clock.readAt !== null && isOld(parts.clock.readAt, now))
   return {
     page: seal(true as const, { at: model.at, old: isOld(model.at, now) }),
     headline,
+    held,
+    hours: of(
+      parts.clock,
+      clock && model.window === '24h' ? dayBars(clock, clockOld ? now : clock.readAt.getTime()) : null,
+    ),
     queued: of(parts.work, words(counts.queued)),
     split: of(
       parts.queue,
@@ -304,9 +368,78 @@ export function nowReadings(query: { data: NowModel | undefined; isError: boolea
     usual: of(parts.clock, usualAtWork(model.buckets)),
     shipped: of(parts.clock, words(shipped)),
     shippedIn: of(parts.clock, WINDOW_WORDS[model.window]),
-    clock: of(parts.clock, clockOf(model, now)),
-    products: productsReading(model, clockOf(model, now), now),
+    clock: of(parts.clock, clock),
+    products: productsReading(model, clock, now),
   }
+}
+
+// -- the card in the rail ---------------------------------------------------------------------------------------------------
+
+/** The open incidents of the Pulse's exceptions, in words; empty: nothing is down. */
+export interface Faults {
+  count: number
+  words: string
+}
+
+export function faultsOf({ exceptions }: Pick<PulseModel, 'exceptions'>): Faults {
+  const down = exceptions.flatMap((e) => (e.kind !== 'stalled' && e.project !== null ? [e.project] : []))
+  return { count: down.length, words: down.length === 0 ? '' : `${count(down.length)} broken: ${down.join(', ')}` }
+}
+
+/** What the card says of the subscriptions, only while the forecast is worth his eye (`pool.speaks`). */
+export interface PoolWords {
+  words: string
+  /** only his hands help: an account lost its login */
+  his: boolean
+}
+
+export function poolWords(view: AccountsView, now: Date): PoolWords {
+  // a lost login is his to act on even where no forecast was read; with a forecast it is one of the reasons it speaks
+  if (view.accounts.some((account) => account.enabled && !account.auth_ok))
+    return { words: 'An account needs your login', his: true }
+  if (!view.pool?.speaks) return { words: '', his: false }
+  // the page's answer, with what goes unused behind it where that is why the forecast speaks
+  const { head, under } = answer(view, now)
+  return { words: under === null ? head : `${head.replace(/\.$/, '')}. ${under}`, his: false }
+}
+
+/**
+ * Calm (grey) while the factory handles it, `act` (amber) when an act of his helps, `down` (red) when something in use is
+ * down (an old fault stays one until a newer read), `unread` when a read it judges by failed, `loading` until every one has
+ * landed: neither is calm.
+ */
+export type CardTone = 'calm' | 'act' | 'down' | 'unread' | 'loading'
+
+export interface CardSignal {
+  tone: CardTone
+  /** the state in one line, without the place's name: the dot's label */
+  words: string
+}
+
+export function cardSignal(
+  held: Reading<Held>,
+  faults: Reading<Faults>,
+  pool: Reading<PoolWords>,
+  /** the last refresh of one of the reads failed, though its older answer may still read as live */
+  refreshFailed: boolean,
+  /** the states of the card's other figures of `/v1/now`: each part of that read fails alone */
+  shown: readonly Reading<unknown>['state'][] = [],
+): CardSignal {
+  const limit = open(held)
+  const down = open(faults)
+  const accounts = open(pool)
+  const name = limit ? [limit.lead, limit.name].filter(Boolean).join(' ') : ''
+  if (down && down.count > 0) return { tone: 'down', words: down.words }
+  // an old reading asks nothing of him
+  if (limit?.his && held.state === 'live') return { tone: 'act', words: name }
+  if (accounts?.his && pool.state === 'live') return { tone: 'act', words: accounts.words }
+  // The order is the rule. What is known speaks at once: red, then amber, then a read that failed or aged (never calm).
+  // Only then does a read still loading hold the card back, and only with every read landed is it unknown or calm.
+  const unread = [...shown, held.state, faults.state, pool.state].some((state) => state === 'failed' || state === 'old')
+  if (refreshFailed || unread) return { tone: 'unread', words: 'the last reading is missing' }
+  if ([...shown, held.state, faults.state, pool.state].includes('loading')) return { tone: 'loading', words: 'reading' }
+  if (limit?.unknown) return { tone: 'unread', words: 'what holds it back is not known' }
+  return { tone: 'calm', words: name || 'no limit named' }
 }
 
 // -- the meters ---------------------------------------------------------------------------------------------------------------

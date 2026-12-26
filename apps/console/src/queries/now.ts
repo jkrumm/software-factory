@@ -4,13 +4,14 @@ import { useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
 import { fetchHost, fetchNow } from '@/lib/api'
 import { useAwaySince } from '@/lib/away'
-import { githubLoad, machineLoads, nowReadings, yoursOf } from '@/lib/now'
+import { cardSignal, faultsOf, githubLoad, machineLoads, nowReadings, poolWords, yoursOf } from '@/lib/now'
 import { plansByProduct } from '@/lib/now-products'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { readingOf } from '@/lib/sealed'
 import { quotaWords } from '@/lib/subscriptions'
 import { streamFed } from './client.ts'
 import { useAccounts, useKpis, useMachines, useWeekSpend } from './figures.ts'
+import { usePulse } from './pulse.ts'
 import { usePlanRoadmap } from './roadmap.ts'
 import { useYours } from './yours.ts'
 
@@ -44,14 +45,35 @@ const CLOCK_MS = 10_000
  */
 function useMain<D>({ data, isPending, error }: { data: D | undefined; isPending: boolean; error: Error | null }) {
   const screen = useScreen({ data, isPending, error })
-  return { query: { data, isError: screen === 'failed' }, note: useScreenNote(screen, error) }
+  return {
+    query: { data, isError: screen === 'failed' },
+    note: useScreenNote(screen, error),
+    /** the last read failed, whether or not an older answer is still shown */
+    missed: error !== null,
+  }
 }
 
 export function useNowReadings(window: NowWindow) {
   const now = useNow(CLOCK_MS)
   const since = useAwaySince()
-  const { query, note } = useMain(shotState(useQuery(nowQuery(window, since))))
-  return { now: nowReadings(query, now), note }
+  const { query, note, missed } = useMain(shotState(useQuery(nowQuery(window, since))))
+  return { now: nowReadings(query, now), note, missed }
+}
+
+/**
+ * The Factory card's reads: the day of `/v1/now` (the Overview's own query, so both show the same figures), the open
+ * incidents of the Pulse and the forecast of the accounts.
+ */
+export function useCardReadings() {
+  const { now, missed } = useNowReadings('24h')
+  const clock = useNow(CLOCK_MS)
+  const pulse = useMain(shotState(usePulse()))
+  const accounts = useMain(shotState(useAccounts()))
+  const faults = readingOf(pulse.query, clock, (model) => ({ at: model.at, value: faultsOf(model) }))
+  const pool = readingOf(accounts.query, clock, (view) => ({ at: view.at, value: poolWords(view, new Date(clock)) }))
+  const refreshFailed = missed || pulse.missed || accounts.missed
+  const shown = [now.hours, now.shipped, now.atWork, now.queued].map((reading) => reading.state)
+  return { now, faults, pool, signal: cardSignal(now.held, faults, pool, refreshFailed, shown) }
 }
 
 export function useLoadReadings() {
