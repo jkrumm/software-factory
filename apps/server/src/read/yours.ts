@@ -70,9 +70,10 @@ const endOf = (item: Item, now: Date): { at: string; what: string | null } | nul
 }
 
 function ifLeft(item: Item): string | null {
+  // the card's words stay as written: a date in them may be the only place it is said
   if (item.kind === 'errand') return item.card?.ifHeLeavesIt ?? null
-  if (item.kind === 'gate') return item.summary
-  if (item.doThis.ends !== null) return item.doThis.ends
+  if (item.kind === 'gate') return untimed(item.summary)
+  if (item.doThis.ends !== null) return untimed(item.doThis.ends)
   return item.kind === 'comment' ? null : 'Its Issue waits until you answer.'
 }
 
@@ -113,7 +114,7 @@ function matterOf(
     group: groupOf(placed),
     place: placed.doThis.where,
     whyYou: item.kind === 'errand' ? first(members, (one) => one.card?.whyHim) : item.judge,
-    ifYouLeave: untimed(first(members, ifLeft)),
+    ifYouLeave: first(members, ifLeft),
     // as `read needs` words them: it marks steps the factory wrote. Else the steps of the member that says where
     steps: (members.find((one) => one.card?.steps) ?? placed).doThis.steps,
     doneMeans: first(members, (one) => one.card?.doneWhen),
