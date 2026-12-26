@@ -398,7 +398,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   <socket>` listens; the pipe into it is a few lines of `host.ts` run by `bun -e`, which starts 0.3 s sooner than the bundle. It holds the worktree at a known git tree: an apply
   that names another base, leaves out a file a run changed, or does not come out at the named tree is refused. After the
   last, or when the changed files cannot be read (`files: null`), and for an agent started on a worktree that differs from its index, the box has no known tree and needs a fresh checkout. A run
-  belongs to the agent, not to the connection; its processes, one in a session of its own included, end with it. `infra` is
+  belongs to the agent, not to the connection; its processes, one in a session of its own included, end with it, and its output is read to the end of the pipes (`pipes.ts`: a pipe still held open is given up after 20 quiet turns, never after a time). `infra` is
   the box's fault, `failed` the step's (its time limit too), `lost` no result (cancelled, or the agent went away). The agent
   ends a run no client has asked about (`run`, `attach`, `beat`, `cancel`) for 60 s. A warm box whose agent speaks another
   `BOX_PROTOCOL` is started again.
