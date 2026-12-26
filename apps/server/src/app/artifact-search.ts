@@ -62,6 +62,7 @@ async function storeText(deps: CheckpointDeps, document: ArtifactTextDue): Promi
 }
 
 export interface SearchHit extends Omit<SearchRow, 'body' | 'textHit' | 'repo'> {
+  inText: boolean
   product: string | null
   passage: string
 }
@@ -89,6 +90,7 @@ export async function searchArtifacts(
       .slice(0, input.limit)
       .map(({ body, textHit, repo: _repo, under: _under, ...row }) => ({
         ...row,
+        inText: textHit,
         passage: passageOf(
           textHit || !row.comment
             ? body

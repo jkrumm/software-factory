@@ -8,6 +8,8 @@ import { issueNumber } from '@/lib/policy'
 const Search = z.object({
   revision: z.number().int().min(1).optional().catch(undefined),
   compare: z.number().int().min(1).optional().catch(undefined),
+  /** words of the document to open it at, painted until he clicks (the palette's text search) */
+  at: z.string().min(1).max(500).optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_reading/artifacts/$id')({
@@ -32,7 +34,7 @@ export const Route = createFileRoute('/_reading/artifacts/$id')({
 
 function ArtifactPage() {
   const { id } = Route.useParams()
-  const { revision, compare } = Route.useSearch()
+  const { revision, compare, at } = Route.useSearch()
   const navigate = Route.useNavigate()
   // another revision or comparison is the same document: no history step, and where he came from stays
   return (
@@ -40,7 +42,10 @@ function ArtifactPage() {
       id={id}
       revision={revision}
       compare={compare}
+      at={at}
       onPick={(search) => void navigate({ search, replace: true, state: true })}
+      // oxlint-disable-next-line basalt/router-search -- `at` is this route's own validated param, no store field holds it; no basalt-ui gap
+      onAtRead={() => void navigate({ search: { revision, compare }, replace: true, state: true })}
     />
   )
 }

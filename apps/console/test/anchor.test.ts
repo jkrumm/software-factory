@@ -100,6 +100,13 @@ describe('the occurrence resolver, in the page and in the frame', () => {
         )
       })
 
+      test('a word resolves to the place where it stands whole, else to the first place', () => {
+        const text = 'Report of the port. Imports follow.'
+        expect(resolver.resolveQuote(text, 'port', { word: true })).toBe(text.indexOf('port.'))
+        expect(resolver.resolveQuote(text, 'port')).toBe(2)
+        expect(resolver.resolveQuote(text, 'mport', { word: true })).toBe(text.indexOf('mport'))
+      })
+
       test('a quote that is not in the text resolves to nothing', () => {
         expect(resolver.resolveQuote(TEXT, 'Redis', { occurrence: 0 })).toBe(-1)
         expect(resolver.resolveQuote(TEXT, '', { occurrence: 0 })).toBe(-1)

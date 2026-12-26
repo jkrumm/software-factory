@@ -62,6 +62,7 @@ const hintOf = (anchor: PaintAnchor): PaintAnchor => ({
   occurrence: anchor.occurrence,
   prefix: anchor.prefix,
   suffix: anchor.suffix,
+  word: anchor.word,
 })
 
 export interface Selected extends Occurrence {
@@ -106,6 +107,10 @@ export interface ContentProps {
   onHeadings: (items: TocItem[]) => void
   /** the heading of the section the reader is in, null before the first */
   onSection: (id: string | null) => void
+  /** a click anywhere in the document */
+  onPress?: (() => void) | undefined
+  /** the document is opened at a passage: an HTML frame starts at its top, not at the kept place */
+  atPassage?: boolean
   /** a heading to scroll to; `tick` makes the same one scroll twice */
   jump: { id: string; tick: number } | null
   /** rises whenever the composer closes: the frame drops its selection, so the same passage can be chosen again */
@@ -354,6 +359,7 @@ function MarkdownContent({
   onSelect,
   cleared,
   onOpen,
+  onPress,
   onHeadings,
   onSection,
   jump,
@@ -539,6 +545,9 @@ function MarkdownContent({
         role="presentation"
         style={{ '--reading-size': `${READING_PX[reading]}px` } as React.CSSProperties}
         onClick={(event) => {
+          // a link does its own thing: dropping the address's passage too would undo where it leads
+          // (an anchor within the document leads nowhere else)
+          if (!(event.target as Element).closest('a:not([href^="#"])')) onPress?.()
           const add = primary ? (event.target as Element).closest('[data-md-comment]') : null
           if (add) {
             commentOnPicture(add)
@@ -606,6 +615,8 @@ function HtmlContent({
   place,
   onPlaces,
   onView,
+  onPress,
+  atPassage,
 }: Omit<ContentProps, 'format'>) {
   const frame = useRef<HTMLIFrameElement>(null)
   const size = useRef(reading)
@@ -615,15 +626,18 @@ function HtmlContent({
   const latestImages = useRef(images)
   /** the frame names a heading by its index; the page's table of contents by an id */
   const headings = useRef<TocItem[]>([])
-  const handlers = useRef({ onOpen, onHeadings, onSection, onPlaces, onView })
+  const handlers = useRef({ onOpen, onHeadings, onSection, onPlaces, onView, onPress })
   /** the frame's two scripts each report their own places: the passages' and the pictures' */
   const places = useRef({ text: new Map<string, number>(), picture: new Map<string, number>() })
+  /** the passage in focus: a frame that was not ready when it was set gets it once it is */
+  const passage = useRef(focus)
   // the frame's messages and its load read the latest values, which change without building the listener anew
   useLayoutEffect(() => {
     size.current = reading
     latest.current = quotes
     latestImages.current = images
-    handlers.current = { onOpen, onHeadings, onSection, onPlaces, onView }
+    handlers.current = { onOpen, onHeadings, onSection, onPlaces, onView, onPress }
+    passage.current = focus
   })
 
   const send = (message: unknown) => frame.current?.contentWindow?.postMessage(message, '*')
@@ -636,7 +650,11 @@ function HtmlContent({
         ready.current = true
         send({ type: 'factory.highlight', quotes: latest.current })
         if (primary) send({ type: 'factory.images', items: latestImages.current })
+        const at = passage.current
+        if (primary && at && !at.image)
+          send({ type: 'factory.scroll', quote: at.quote, anchor: hintOf(at), center: at.scroll !== false })
       }
+      if (message?.type === 'click' && primary) handlers.current.onPress?.()
       if (message?.type === 'scrolled' && primary && place) keepPlace(place, message.top)
       if (message?.type === 'places' && primary) {
         places.current[message.of] = new Map(message.places.map(({ id, top }) => [id, top]))
@@ -757,7 +775,7 @@ function HtmlContent({
           html: content,
           annotate: primary,
           px: READING_PX[size.current],
-          top: place ? placeOf(place) : 0,
+          top: place && !atPassage ? placeOf(place) : 0,
           theme: currentTheme(),
         })
       }

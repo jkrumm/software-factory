@@ -88,6 +88,7 @@ const FrameHeadings = z.object({
     .array(z.object({ level: z.number().int().min(1).max(6), text: z.string().max(MAX_HEADING) }))
     .max(MAX_HEADINGS),
 })
+const FrameClick = z.object({ type: z.literal('factory.click') })
 const FrameScrolled = z.object({ type: z.literal('factory.scrolled'), top: z.number().min(0) })
 /** Where the numbers of a frame's script stand, in the frame's document coordinates; `of` says which script. */
 const FramePlaces = z.object({
@@ -120,6 +121,8 @@ export interface Occurrence {
 export type FrameMessage =
   | ({ type: 'select'; quote: string; path: string; rect: SelectionRect } & Occurrence)
   | { type: 'ready' }
+  /** a click anywhere in the document */
+  | { type: 'click' }
   /** how far down the frame's document the owner is */
   | { type: 'scrolled'; top: number }
   | { type: 'places'; of: 'text' | 'picture'; places: ReadonlyArray<{ id: string; top: number }> }
@@ -139,6 +142,7 @@ export type FrameMessage =
 /** The message a frame posted, or null for anything that is not exactly one. */
 export function parseFrameMessage(data: unknown): FrameMessage | null {
   if (FrameReady.safeParse(data).success) return { type: 'ready' }
+  if (FrameClick.safeParse(data).success) return { type: 'click' }
   const open = FrameOpen.safeParse(data)
   if (open.success) {
     const quote = normalizeQuote(open.data.quote)
@@ -242,6 +246,8 @@ export interface QuoteHint {
   prefix?: string | null
   suffix?: string | null
   path?: string | null
+  /** the quote is a word: a place where it stands whole wins over one inside a longer word */
+  word?: boolean | undefined
 }
 
 /*
@@ -294,7 +300,10 @@ export function resolveQuote(
   hint?: QuoteHint | null,
   pathAt?: (index: number) => string,
 ): number {
-  const found = occurrencesOf(flat, wanted)
+  const all = occurrencesOf(flat, wanted)
+  const inWord = (at: number) => /[\p{L}\p{N}]/u.test(flat.charAt(at))
+  const whole = hint?.word ? all.filter((at) => !inWord(at - 1) && !inWord(at + wanted.length)) : []
+  const found = whole.length > 0 ? whole : all
   const first = found[0]
   if (first === undefined) return -1
   if (!hint || found.length === 1) return first

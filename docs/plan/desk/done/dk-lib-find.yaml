@@ -3,6 +3,8 @@ prio: 51
 needs:
   - dk-lib-read
   - tk-look-word
+issue: 11895
+outcome: done
 facts:
   why: |-
     In a test with 214 passages he had commented on, titles found 23; the text found 160 among the first three, with documents he had opened counted first. The palette searches titles.

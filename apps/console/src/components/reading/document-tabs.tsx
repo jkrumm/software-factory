@@ -2,16 +2,7 @@ import { useLocation, useNavigate } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { DocumentTabs } from 'basalt-ui/ui/document-tabs'
 import { useEffect } from 'react'
-import {
-  forgetPlaces,
-  keptOnly,
-  movedTab,
-  neighbourOf,
-  openDocuments,
-  pinnedTab,
-  withoutTab,
-  withTab,
-} from '@/lib/tabs'
+import { keptOnly, movedTab, neighbourOf, openDocuments, pinnedTab, withoutTab, withTab } from '@/lib/tabs'
 import { useArtifact } from '@/queries/detail'
 
 /** Makes the shown document a tab, once its title is read: one the factory cannot load gets none. */
@@ -45,14 +36,12 @@ export function OpenDocumentTabs({ id }: { id: string }) {
       onClose={(closed) => {
         const next = neighbourOf(tabs, closed)
         openDocuments.set(withoutTab(tabs, closed))
-        forgetPlaces(closed)
         if (closed === id && next) show(next, true)
       }}
       onMove={({ from, to }) => openDocuments.set(movedTab(tabs, from, to))}
       onPin={(tab, pinned) => openDocuments.set(pinnedTab(tabs, tab, pinned))}
       onCloseOthers={(kept) => {
         const next = keptOnly(tabs, kept)
-        for (const tab of tabs) if (!next.includes(tab)) forgetPlaces(tab.id)
         openDocuments.set(next)
         if (!next.some((tab) => tab.id === id)) show(kept, true)
       }}

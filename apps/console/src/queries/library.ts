@@ -2,7 +2,7 @@ import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useEffect, useState } from 'react'
 import { fetchArtifactSearch, fetchLibrary } from '@/lib/api'
-import { streamFed } from './client.ts'
+import { streamFed, warm } from './client.ts'
 
 const libraryQuery = (product: string, past: boolean) =>
   liveQuery(
@@ -14,8 +14,13 @@ const libraryQuery = (product: string, past: boolean) =>
   )
 
 /** The documents in one order; a change of product keeps the last list on screen until the next is there. */
-export function useLibrary(product: string) {
-  return useQuery({ ...libraryQuery(product, false), placeholderData: keepPreviousData })
+export function useLibrary(product: string, enabled = true) {
+  return useQuery({ ...libraryQuery(product, false), placeholderData: keepPreviousData, enabled })
+}
+
+/** Fills the cache of the unnarrowed library, which the command palette opens with. */
+export function prefetchLibrary(): void {
+  warm(libraryQuery('', false))
 }
 
 /** The past documents by month, read only once he unfolds them. */

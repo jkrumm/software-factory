@@ -169,6 +169,10 @@ export interface ArtifactViewProps {
   revision: number | undefined
   compare?: number
   onPick: (next: { revision?: number; compare?: number }) => void
+  /** words to open the document at: scrolled to and painted until he clicks in it */
+  at?: string | undefined
+  /** he clicked: the address drops `at` */
+  onAtRead?: () => void
   /** inside the peek panel; else the view is Reading's detail pane and its panes follow the pane's own width */
   peek?: boolean
   /** shown before the reader chose it (Reading's first item): no read mark */
@@ -212,7 +216,7 @@ function FrameMargin({ top, children }: { top: number; children: React.ReactNode
   )
 }
 
-function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: ArtifactViewProps) {
+function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, glance }: ArtifactViewProps) {
   // read anew on every visit: the saved copy of the page says nothing of when he last looked
   const primary = useArtifact(id, revision, true, true)
   const planState = useArtifactPlans(id)
@@ -240,7 +244,15 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
   const width = useWidth(frame)
   // the peek is a glance: only the reader's own pane keeps a place
   const place = peek || !primary.data ? null : placeKey(id, primary.data.revision)
-  useKeptPlace(frame, place)
+  useKeptPlace(frame, place, at === undefined)
+  // the passage of the address, painted like a comment in focus; a comment he opens takes its place
+  const asked = useMemo(() => (at === undefined ? null : { quote: at, word: true, tick: 1, scroll: true }), [at])
+  // a new passage takes the place of a comment that was open
+  const [askedFor, setAskedFor] = useState(at)
+  if (askedFor !== at) {
+    setAskedFor(at)
+    if (at !== undefined) setFocus(null)
+  }
   // a new selection leaves the comment that was open
   const onSelect = useCallback((next: Selected) => {
     setSelected(next)
@@ -415,7 +427,9 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       place={place ? `${place}:frame` : undefined}
       quotes={quotes}
       images={images}
-      focus={focus}
+      focus={focus ?? asked}
+      onPress={at === undefined ? undefined : onAtRead}
+      atPassage={at !== undefined}
       onSelect={onSelect}
       onOpen={onOpen}
       onHeadings={setToc}

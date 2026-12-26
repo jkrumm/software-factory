@@ -1,3 +1,5 @@
+import type { ArtifactSearch, LibraryModel } from '@software-factory/contract'
+import { GLOBAL_PATH } from './artifact.ts'
 import { queryWords } from './highlight.ts'
 import { peekOf } from './peek.ts'
 import type { RecentEntry } from './recent.ts'
@@ -134,7 +136,7 @@ function resolveRecent(recent: readonly RecentEntry[], source: PaletteSource): R
 }
 
 /** The Issue number a query names when it is only a number, else null. */
-function numberOf(query: string): number | null {
+export function numberOf(query: string): number | null {
   const digits = NUMBER_QUERY.exec(query.trim())?.[1]
   if (digits === undefined) return null
   const n = Number(digits)
@@ -186,6 +188,164 @@ export function searchPalette(
     projectFirst: projects[0]?.name.toLowerCase() === named,
     recent: [],
   }
+}
+
+// -- Documents by their text -------------------------------------------------------------------------------------------
+
+export type SearchHit = ArtifactSearch['results'][number]
+
+export const MAX_DOCUMENTS = 8
+export const MAX_COMMENTS = 4
+
+export interface DocumentRow {
+  id: string
+  title: string
+  /** the product it belongs to; empty when unknown */
+  product: string
+  /** the text around the words; empty for a title match the text search did not return */
+  passage: string
+  /** the words to open it at; absent when the passage does not hold them */
+  at?: string
+}
+
+export interface CommentRow {
+  /** the comment's id */
+  id: string
+  document: string
+  documentTitle: string
+  comment: string
+  /** ISO time he made it */
+  madeAt: string
+  at?: string
+}
+
+const WORD_EDGE = '[\\p{L}\\p{N}]'
+
+/**
+ * The first typed word as the passage writes it: what the document is opened at. The passage is the text around the first
+ * word found, so the first place the document holds it is that passage.
+ */
+export function wordIn(passage: string, query: string): string | undefined {
+  return foundWord(passage, query)?.[0]
+}
+
+/** The match behind `wordIn`, with where it stands: the one place the whole word is looked up. */
+function foundWord(passage: string, query: string): RegExpExecArray | undefined {
+  for (const word of queryWords(query).map((typed) => typed.replace(/^-.*|"/g, ''))) {
+    if (word === '') continue
+    const literal = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const found = new RegExp(`(?<!${WORD_EDGE})${literal}(?!${WORD_EDGE})`, 'iu').exec(passage)
+    if (found) return found
+  }
+  return undefined
+}
+
+/** How much of a line stands before the word, so that a narrow row still shows it. */
+const LEAD = 20
+
+/** `text` from shortly before the first of the words on, cut at a word; unchanged when the word stands near its start. */
+export function fromWord(text: string, query: string): string {
+  const at = foundWord(text, query)?.index ?? -1
+  if (at <= LEAD) return text
+  const space = text.indexOf(' ', at - LEAD)
+  return `…${text.slice(space !== -1 && space < at ? space + 1 : at)}`
+}
+
+/**
+ * The documents of a text search: first the ones whose title starts with the words (also before the words are whole, which
+ * the text search does not find), then the text search's own order. A hit only a comment of his made is his comment's row,
+ * not the document's.
+ */
+export function documentRows(
+  query: string,
+  artifacts: readonly ArtifactEntry[],
+  hits: readonly SearchHit[],
+): DocumentRow[] {
+  const byId = new Map(hits.map((hit) => [hit.id, hit]))
+  const rowOf = (id: string, title: string): DocumentRow => {
+    const hit = byId.get(id)
+    const passage = hit?.inText ? hit.passage : ''
+    const at = wordIn(passage, query)
+    return {
+      id,
+      title,
+      product: hit?.product ?? '',
+      passage: fromWord(passage, query),
+      ...(at === undefined ? {} : { at }),
+    }
+  }
+  const leading = artifacts
+    .filter((artifact) => textScore(artifact.title, query) === 300)
+    .map((artifact) => rowOf(artifact.id, artifact.title))
+  const led = new Set(leading.map((row) => row.id))
+  const found = hits
+    .filter((hit) => !led.has(hit.id) && (hit.inText || hit.comment?.author !== 'owner'))
+    .map((hit) => {
+      const row = rowOf(hit.id, hit.title)
+      return hit.inText ? row : { ...row, passage: fromWord(hit.passage, query) }
+    })
+  const placed = new Set([...led, ...found.map((row) => row.id)])
+  // the text search takes whole words only: a title that holds a word still being typed comes after its answers
+  // the whole id finds its document; a part of one would match every document ("art")
+  const titled = rank(artifacts, (artifact) => (artifact.id === query.trim() ? 300 : textScore(artifact.title, query)))
+    .filter((artifact) => !placed.has(artifact.id))
+    .map((artifact) => rowOf(artifact.id, artifact.title))
+  return [...leading, ...found, ...titled].slice(0, MAX_DOCUMENTS)
+}
+
+/** His comments the words are in, each a row of its own, in the text search's order. */
+export function commentRows(query: string, hits: readonly SearchHit[]): CommentRow[] {
+  return hits
+    .flatMap((hit): CommentRow[] => {
+      const comment = hit.comment
+      if (comment?.author !== 'owner') return []
+      return [
+        {
+          id: comment.id,
+          document: hit.id,
+          documentTitle: hit.title,
+          comment: fromWord(comment.comment, query),
+          madeAt: comment.at,
+          // a comment on the whole document or on a picture has no passage to open at
+          ...(comment.quote === '' || comment.path === GLOBAL_PATH || /^Image \d+($|:| ·)/.test(comment.quote)
+            ? {}
+            : { at: comment.quote.slice(0, 500) }),
+        },
+      ]
+    })
+    .slice(0, MAX_COMMENTS)
+}
+
+/** How many documents he had open the empty palette offers. */
+const MAX_OPEN_AGAIN = 4
+
+/** A document he had open, as "Open again" lists it. */
+export interface OpenedDocument {
+  id: string
+  title: string
+  sentence: string
+  /** its plan's name, else its product; empty when it has neither */
+  where: string
+}
+
+/** The documents he had open last, the newest first, without the one he is looking at: Enter brings back the one before. */
+export function openAgain(
+  library: Pick<LibraryModel, 'again' | 'current'> | undefined,
+  view: PaletteView | null,
+): OpenedDocument[] {
+  if (!library) return []
+  const planOf = new Map(
+    library.current.flatMap((group) => group.documents.map((document) => [document.id, group.name] as const)),
+  )
+  return library.again
+    .filter((document) => !(view?.type === 'artifact' && view.id === document.id))
+    .slice(0, MAX_OPEN_AGAIN)
+    .map((document) => ({
+      id: document.id,
+      title: document.title,
+      sentence: document.sentence,
+      where: planOf.get(document.id) ?? document.product ?? '',
+    }))
 }
 
 /** The thing a page or its peek shows. */

@@ -3,6 +3,9 @@ import {
   CopyIcon,
   FilesIcon,
   FolderIcon,
+  ArrowRightIcon,
+  ChatCircleIcon,
+  FileTextIcon,
   FoldersIcon,
   HashIcon,
   PushPinIcon,
@@ -13,7 +16,7 @@ import type { NavTarget } from 'basalt-ui'
 import { navTarget } from 'basalt-ui/router'
 import { CommandPalette, type PaletteGroup, type PaletteRow } from 'basalt-ui/shell'
 import { defaultRank } from 'basalt-ui/ui/combobox'
-import { type ComponentProps, useMemo, useState } from 'react'
+import { type ComponentProps, useMemo, useState, useSyncExternalStore } from 'react'
 import type { IssueKind } from '@software-factory/contract'
 import { KIND_ICON } from '@/components/kit/kind-badge'
 import { consoleCommands } from '@/lib/commands'
@@ -22,11 +25,18 @@ import { pinCollection } from '@/lib/api'
 import {
   type ArtifactEntry,
   type CollectionEntry,
+  commentRows,
   contextActions,
+  documentRows,
+  numberOf,
+  openAgain,
+  type OpenedDocument,
+  type SearchHit,
   type IssueEntry,
   type PaletteResult,
   type ProjectEntry,
   searchPalette,
+  textScore,
   type ViewFacts,
   viewOf,
 } from '@/lib/palette'
@@ -34,7 +44,11 @@ import { collectionListQuery, useIssueCards, usePaletteArtifacts } from '@/queri
 import { useFlow } from '@/queries/work'
 import { useNeeds } from '@/queries/needs'
 import { readRecent, type RecentType } from '@/lib/recent'
-import { needsFilters } from '@/lib/filters'
+import { libraryFilters, needsFilters } from '@/lib/filters'
+import { format } from '@/lib/format'
+import { plainDays, plainSentence } from '@/lib/library'
+import { createTypedQuery } from '@/lib/typed-query'
+import { SEARCH_MIN, useDocumentSearch, useLibrary } from '@/queries/library'
 
 const KIND_WORD: Record<RecentType, string> = {
   issue: 'Issue',
@@ -51,18 +65,112 @@ const pageOf: Record<RecentType, (id: string) => NavTarget> = {
   project: (id) => navTarget(linkOptions({ to: '/projects/$name', params: { name: id } })),
 }
 
-/** The built-in palette group of the places repeats the "Go to" commands, which carry the Console's own keys. */
-const withoutNavRows: NonNullable<ComponentProps<typeof CommandPalette>['rank']> = (query, items) =>
-  defaultRank(
-    query,
-    items.filter((item) => !item.id.startsWith('nav.')),
+/** A command whose name holds the words leads the documents: `groups` draws it, above what the text search finds. */
+const leadsDocuments = (label: string, query: string): boolean =>
+  query.length >= SEARCH_MIN && textScore(label, query) >= 200
+
+type Commands = ReturnType<typeof consoleCommands>
+
+/** The commands `groups` may draw itself: listed, usable now and of no one area. The same list is taken off below. */
+const drawable = (commands: Commands, query: string) =>
+  commands.entries.flatMap((command) =>
+    command.listed !== false &&
+    command.area === undefined &&
+    command.enabled?.() !== false &&
+    typeof command.label === 'string' &&
+    leadsDocuments(command.label, query)
+      ? [{ command, label: command.label }]
+      : [],
   )
+
+/**
+ * The commands below the app's own groups: without the built-in group of the places, which repeats the "Go to" commands
+ * with the Console's own keys, and without the ones drawn above.
+ */
+const commandRank =
+  (commands: Commands): NonNullable<ComponentProps<typeof CommandPalette>['rank']> =>
+  (query, items) => {
+    const above = new Set(drawable(commands, query.trim()).map(({ command }) => command.id))
+    return defaultRank(
+      query,
+      items.filter((item) => !item.id.startsWith('nav.') && !above.has(item.id)),
+    )
+  }
+
+const documentAt = (id: string, at: string | undefined): NavTarget =>
+  navTarget(linkOptions({ to: '/artifacts/$id', params: { id }, search: at === undefined ? {} : { at } }))
+
+const openedRow = (document: OpenedDocument): PaletteRow => ({
+  id: document.id,
+  title: document.title,
+  icon: FileTextIcon,
+  reference: document.where,
+  detail: plainSentence(document.sentence),
+  to: pageOf.artifact(document.id),
+})
+
+/** What the text search answered for the typed words; `away` when it did not, `hits` then empty. */
+interface Searched {
+  hits: readonly SearchHit[]
+  away: boolean
+}
+
+/** The documents and his comments for a query long enough to search their text, with the way to all results. */
+function textGroups(
+  query: string,
+  result: PaletteResult,
+  artifacts: readonly ArtifactEntry[],
+  searched: Searched,
+): PaletteGroup[] {
+  const documents: PaletteRow[] = searched.away
+    ? result.artifacts.map((artifact) => ({
+        id: artifact.id,
+        title: artifact.title,
+        icon: FileTextIcon,
+        to: pageOf.artifact(artifact.id),
+      }))
+    : documentRows(query, artifacts, searched.hits).map((row) => ({
+        id: row.id,
+        title: row.title,
+        icon: FileTextIcon,
+        reference: row.product,
+        ...(row.passage === '' ? {} : { detail: plainDays(row.passage) }),
+        to: documentAt(row.id, row.at),
+      }))
+  const all: PaletteRow = {
+    id: 'all-results',
+    title: 'All results',
+    icon: ArrowRightIcon,
+    to: navTarget(linkOptions({ to: '/library', ...libraryFilters.field.q.link(query) })),
+  }
+  const comments = commentRows(query, searched.hits)
+  // with nothing found there is no list to see all of; while the search is away it is the way on
+  const more = documents.length > 0 || comments.length > 0 || searched.away
+  return [
+    {
+      label: searched.away ? 'Titles only: the text search does not answer' : 'Documents',
+      rows: more ? [...documents, all] : [],
+    },
+    {
+      label: 'Your comments',
+      rows: comments.map((row) => ({
+        id: row.id,
+        title: `You, ${format.date(new Date(row.madeAt), 'day', { month: 'long' })}: ${row.comment}`,
+        icon: ChatCircleIcon,
+        detail: row.documentTitle,
+        to: documentAt(row.document, row.at),
+      })),
+    },
+  ]
+}
 
 /** The found things as the palette's groups, in the order drawn: Enter takes the first row of the first one. */
 function groupsOf(
   query: string,
   result: PaletteResult,
   pageRow: (entry: PaletteResult['context'][number]) => PaletteRow,
+  documents: { again: readonly OpenedDocument[]; artifacts: readonly ArtifactEntry[]; searched: Searched },
+  commands: readonly PaletteRow[],
 ): PaletteGroup[] {
   const issue = (number: number, title: string, kind: string | null): PaletteRow => ({
     id: String(number),
@@ -86,39 +194,53 @@ function groupsOf(
   const page: PaletteGroup = { label: 'This page', rows: result.context.map(pageRow) }
   // on an empty query the actions on this page lead; on a typed one the things that match do, and the actions follow them
   const typed = query !== ''
+  const searchable = query.length >= SEARCH_MIN
+  const text = searchable ? textGroups(query, result, documents.artifacts, documents.searched) : []
+  // a bare number names an Issue and a project's whole name the project: the documents follow them
+  const textFirst = numberOf(query) === null && !result.projectFirst
+  const opened = new Set(documents.again.map((document) => document.id))
   return [
     {
       label: 'Open Issue',
       rows: result.openNumber === null ? [] : [issue(result.openNumber, `Open Issue #${result.openNumber}`, null)],
     },
+    { label: 'Open again', rows: typed ? [] : documents.again.map(openedRow) },
     {
       label: 'Recent',
-      rows: result.recent.map((entry) => ({
-        id: `${entry.type}-${entry.id}`,
-        title: entry.title,
-        icon: ClockCounterClockwiseIcon,
-        reference: entry.reference,
-        kind: KIND_WORD[entry.type],
-        to: pageOf[entry.type](entry.id),
-      })),
+      rows: result.recent
+        .filter((entry) => entry.type !== 'artifact' || !opened.has(entry.id))
+        .map((entry) => ({
+          id: `${entry.type}-${entry.id}`,
+          title: entry.title,
+          icon: ClockCounterClockwiseIcon,
+          reference: entry.reference,
+          kind: KIND_WORD[entry.type],
+          to: pageOf[entry.type](entry.id),
+        })),
     },
     ...(typed ? [] : [page]),
     ...(result.projectFirst ? [projects] : []),
+    { label: 'Commands', rows: [...commands] },
+    ...(textFirst ? text : []),
     {
       label: typed ? 'Issues' : 'Recently active',
       rows: result.issues.map((found) => issue(found.number, found.title, found.kind)),
     },
     ...(result.projectFirst ? [] : [projects]),
+    ...(textFirst ? [] : text),
+    // words too short to search the text for: the titles alone
     {
       label: 'Artifacts',
-      rows: result.artifacts.map((artifact) => ({
-        id: artifact.id,
-        title: artifact.title,
-        icon: FilesIcon,
-        reference: artifact.id,
-        kind: 'Artifact',
-        to: pageOf.artifact(artifact.id),
-      })),
+      rows: searchable
+        ? []
+        : result.artifacts.map((artifact) => ({
+            id: artifact.id,
+            title: artifact.title,
+            icon: FilesIcon,
+            reference: artifact.id,
+            kind: 'Artifact',
+            to: pageOf.artifact(artifact.id),
+          })),
     },
     {
       label: 'Collections',
@@ -147,6 +269,17 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const flow = useFlow(open).data
   const needs = useNeeds().data
   const location = useRouterState({ select: (s) => s.location })
+  const [typedQuery] = useState(createTypedQuery)
+  const typed = useSyncExternalStore(typedQuery.subscribe, typedQuery.get)
+  const library = useLibrary('', open).data
+  const search = useDocumentSearch(open ? typed : '')
+  const searched = useMemo(
+    (): Searched => ({
+      hits: search.data?.results ?? [],
+      away: search.isError || search.failureCount > 0,
+    }),
+    [search.data, search.isError, search.failureCount],
+  )
   const [recent, setRecent] = useState(readRecent)
   // Read again at every opening: the visits since the last one are in storage.
   const [wasOpen, setWasOpen] = useState(open)
@@ -169,6 +302,7 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
     return facts
   }, [view, cards.data, needs, collections.data])
   const context = useMemo(() => contextActions(view, viewFacts), [view, viewFacts])
+  const again = useMemo(() => openAgain(library, view), [library, view])
 
   const copy = (text: string) => () => {
     navigator.clipboard.writeText(text).catch((error: unknown) => console.warn('Copy failed', error))
@@ -226,6 +360,8 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
     [router, queryClient, onOpenChange],
   )
 
+  const rank = useMemo(() => commandRank(commands), [commands])
+
   const pageRow = (entry: PaletteResult['context'][number]): PaletteRow => ({
     id: entry.id,
     title: entry.title,
@@ -237,11 +373,27 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
   return (
     <CommandPalette
       commands={commands}
-      rank={withoutNavRows}
+      rank={rank}
       open={open}
       onOpenChange={onOpenChange}
-      placeholder="Search Issues, projects, artifacts, collections and commands"
-      groups={(query) => groupsOf(query, searchPalette(query, source, recent), pageRow)}
+      placeholder="Find a document, a word in it, an Issue or a command"
+      groups={(query) => {
+        typedQuery.note(query)
+        const leading = drawable(commands, query).map(({ command, label }): PaletteRow => ({
+          id: command.id,
+          title: label,
+          ...(command.icon === undefined ? {} : { icon: command.icon }),
+          kind: 'Command',
+          run: () => void command.run(),
+        }))
+        return groupsOf(
+          query,
+          searchPalette(query, source, recent),
+          pageRow,
+          { again, artifacts: source.artifacts, searched },
+          leading,
+        )
+      }}
     />
   )
 }
