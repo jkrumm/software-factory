@@ -28,6 +28,10 @@ true; an entry without a result says so.
 | Split a long step that waits on itself | unit-fast: five minutes at 0.7 cores | parts on several places, dealt by recorded times | the whole suite in 208 s in place of 416 s on the MacBook; one file of 138 s with no recorded time is the floor, so record every file |
 | Give the movable part its own step | dotfiles' Linux suites never left the mini, because the lead ran the whole check inside one held slot | start that part outside the slot, beside the rest | 76 of 79 runs in three days left the mini |
 | Treat a missing tool as a wrong place | a step host without Rust gave a red that said nothing about the change | the step goes to a host that has the tool; the red does not count | in use (#1965) |
+| Hold a step for the test that failed | one unrelated red on a step host kept a step on the mini for every branch: about 140 placements in 7 days | a second branch counts only when the same test failed there | since 26 December different tests on two branches hold nothing; the same test on two branches still does (16 placements in half an hour) |
+| Clean a step host while it works | the MacBook refused 19 steps in 40 minutes with its disk at 92 %: the cleanup waited for a moment without a step, and 20 of 22 passes found none | over the line, clean beside the running steps, and count the `node_modules` volumes | disk from 88 to 71 %, no refusal in the hours after (#2172) |
+| Do not end warm places at the cleanup's own line | the disk rested at 76 %, the line for warm boxes was 75 %: 244 cold starts in a day within 30 minutes of the last step, about 20 s each | warm boxes have a higher line, and go least recently used first | shipped 26 December; result open |
+| Give the compiler cache room | Rust hits 48 % with the cache full at 5 GB | a cap of 15 GB; 12 GB are used | Rust 63 %, all languages 71 % in place of 60 % |
 | Let lands share a run past a release | a release waiting in basalt-ui's merge line stopped the lands behind it from sharing one CI run | the lands stack on the one before the release | lands that share a run merge in 22 to 49 s in place of 8 to 13 min; not yet seen behind a release (#1956) |
 
 ## Why a step stays on the mini
@@ -50,6 +54,10 @@ and "Confirm a red on another machine" above are two of them.
 
 - **More places do not help a full CPU.** Closed Issues an hour levelled off at about 17 from 20 leads on, up to 42 leads. The size of
   the Issues moves that level: 45 closed in one hour of 25 December with 27 leads and many small rows.
+- **A faster start of leads did not help.** Three starts in two minutes in place of two was tried on 25 December and taken back.
+- **A wrapped check stays home.** A lead that put `factory slot run` around `make check-fast` kept its inner steps on the mini. The inner steps leave now (#2108); run the target bare all the same.
+- **Not every heavy step can move.** Of shutterflow's `check-changed`, the largest step on the mini, about 6 % could run on Linux; the rest needs a Mac.
+- **Half of the CI minutes prove a branch again.** On 25 December 53 % of software-factory's pull-request job minutes went to runs after an earlier green one. Of 56 such runs read in the night after, 28 had new commits, 19 only a rebase or regenerated files, and 9 other lines without a new commit. So a cheaper proof after a rebase reaches about a third of them.
 - **Idle sessions cost leads.** 23 finished planning sessions held 6.7 GB; the memory pressure cut the test slots from 14 to 5 and held the lead count at 24 with the CPU a quarter idle. Close a session when its work is saved.
 - **About 50 busy sessions at once stop the factory.** The load gate holds leads and steps only: load went to 340 and closed Issues from 18 to 3 an hour. Agree on a start order and a limit first.
 - **Process starts are a hint, not a cost.** Each 100 starts a second go with about 0.2 cores of kernel time on the mini. Work out the cores before filing against a suite.
