@@ -277,6 +277,17 @@ describe('the probe of the MacBook', () => {
     expect(trims()).toBe(2)
   })
 
+  test('beside a running step only a VM over the disk line is trimmed', async () => {
+    const trims = async (vm: string): Promise<number> => {
+      const h = harness(JSON.stringify(status()), vm)
+      await h.ask()
+      await Bun.sleep(20)
+      return h.calls.filter((c) => c.includes('worktree prune')).length
+    }
+    expect(await trims(VM_OUT)).toBe(0)
+    expect(await trims(VM_OUT.replace('994662584320 583527256064', '100000000000 80000000000'))).toBe(1)
+  })
+
   test('its retention leaves the home alone, works on the step root, and uses the VM socket', async () => {
     const h = harness(JSON.stringify(status()), VM_OUT.replace('step 11-abc 1764590000', ''))
     await h.ask()

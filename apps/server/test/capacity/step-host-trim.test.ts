@@ -550,6 +550,16 @@ describe('the trim of a host with volumes', () => {
     expect(result.out).toContain('trim: removed 2 copies for the disk line, the disk is at 70 percent')
   })
 
+  test('once the other rules bring the disk under the line, no copy goes for it', () => {
+    host(50)
+    // three volumes read 80 percent: the idle copy's removal brings it to 70
+    const newest = copy('basalt-ui', 1, 0.1)
+    const recent = copy('basalt-ui', 2, 0.5)
+    const idle = copy('basalt-ui', 3, 3)
+    trimmed()
+    expect([newest, recent, idle].map((dir) => existsSync(dir))).toEqual([true, true, false])
+  })
+
   test('under the line a running step stops the trim, and a copy used within the week stays', () => {
     host(10)
     const idle = copy('basalt-ui', 1, 3)

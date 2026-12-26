@@ -202,6 +202,8 @@ function volumeSizeLines(root: string): string[] {
 function pressureLines(input: { root: string; diskPct: number }): string[] {
   return [
     'pressed=0',
+    // what the rules above removed counts first
+    dfLine(true),
     `for run in $(ls -dtr ${input.root}/*/[0-9]*.run 2>/dev/null); do`,
     `  [ -n "$used" ] && [ "$used" -gt ${input.diskPct} ] || break`,
     '  spare "$run" || continue',
