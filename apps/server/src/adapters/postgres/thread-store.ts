@@ -14,6 +14,7 @@ import type {
 import { END_IDS } from '../../kernel/end-ids.ts'
 import { ENDED_BY_AGENT, FILING_ACTS } from '../../domains/threads/thread.ts'
 import { MODEL_ERROR_WHY, TERMINAL_WAITS_WHY } from '../../domains/threads/keep.ts'
+import { PROBE_IDS } from '../../domains/threads/probes.ts'
 import { RHYTHM_FRESH_MIN } from '../../domains/threads/rhythm.ts'
 import { issuePlanRows } from './issue-plan.ts'
 import { LOCKS } from './locks.ts'
@@ -630,8 +631,9 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return one(await tx`${select()} WHERE t.made_id = ${madeId}`)
     },
 
-    async threads() {
-      const rows: unknown[] = await tx`${select()} ORDER BY t.ended_at IS NOT NULL, t.thread DESC`
+    async threads({ probes } = { probes: true }) {
+      const rows: unknown[] = await tx`${select()}
+        WHERE ${probes} OR NOT starts_with(t.made_id, ${PROBE_IDS}) ORDER BY t.ended_at IS NOT NULL, t.thread DESC`
       return rows.map(threadOf)
     },
 

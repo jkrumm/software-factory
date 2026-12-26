@@ -405,6 +405,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
+| `factory thread doctor <product> [--case <n> \| --all] [--keep] [--format json\|plain]` | ask the agent of a probe chat fixed questions and time each answer: --all runs cases 1 to 12 (two cold starts, eight status questions, one during a turn, one after its terminal was killed), --case one of 1 to 22 (a warm case asks case 2 first); per message the load, the seconds from stored to taken, to the first word in the record and to answered, the answers stored and the tokens its take printed; exit 1 when a message was not sent, not answered exactly once or out of order; the chats are ended after the run unless --keep; it starts real sessions, so by hand only, on the host of the factory, never in make verify |
 | `factory thread end <thread>` | close a chat with three lines; a message opens it again |
 | `factory thread join <thread>` | go on in another chat: plans, rhythm and open messages move |
 | `factory thread landed <thread>` | tell the chat a plan its agent landed; the same commit again is the same act |
@@ -415,6 +416,8 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread notes <thread>` | a chat's page of notes; --write takes the whole page on stdin |
 | `factory thread pass <thread>` | hand a message to another chat (--to) or to a new one (--new) |
 | `factory thread pin <thread>` | keep a chat in the rail |
+| `factory thread probe` | say one fixed text of a probe in a probe chat: what 'thread doctor' sends |
+| `factory thread probe-end <thread>` | end a probe chat and its agent; no other chat |
 | `factory thread read <thread>` | mark a chat read up to message n; never moves back |
 | `factory thread retry <thread>` | Try again: the chat's waiting messages get new starts |
 | `factory thread rhythm <thread>` | set a chat's clock: a look every interval until an end date; off takes it away |

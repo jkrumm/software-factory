@@ -12,6 +12,12 @@ const THREAD_ROLE = 'thread'
 /** Where the charter lies in the factory's checkout. */
 export const THREAD_CHARTER = join('config', 'thread', 'charter.md')
 
+/**
+ * Tools that open a dialog in the terminal, where nobody answers: the chat would hang. The settings of the accounts refuse
+ * them too; a new account's may not.
+ */
+const DIALOGS = ['AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode'] as const
+
 /** A chat reads long pages and logs whole: the longest output Claude Code takes inline. */
 const SETTINGS = { bashOutputMaxChars: 128_000 }
 
@@ -54,7 +60,7 @@ export function threadSeat(input: {
     },
     member: {
       charter: join(input.factory, THREAD_CHARTER),
-      disallowedTools: [] as string[],
+      disallowedTools: [...DIALOGS] as string[],
       settings: SETTINGS,
       inCheckout: true as const,
       live: true as const,

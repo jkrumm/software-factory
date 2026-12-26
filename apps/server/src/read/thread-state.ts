@@ -259,7 +259,7 @@ const AUTHOR: Readonly<Record<ThreadMessage['author'], string>> = {
   owner: 'the owner',
   host: 'sent on the host, not his word',
   factory: 'the factory',
-  probe: 'a probe, not his word',
+  probe: 'a probe, a fixed text of the factory',
   thread: 'the agent',
 }
 

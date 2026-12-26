@@ -16,6 +16,7 @@ import { bodyJsonSchema } from './body-schema.ts'
 import { deployLockVerb } from './deploy-lock.ts'
 import { landVerb } from './land.ts'
 import { markDoctorVerb } from './mark-doctor.ts'
+import { threadDoctorVerb } from './thread-doctor.ts'
 import { isThreadVerb, threadVerb } from './thread.ts'
 import { doorTokenVerb } from './door.ts'
 import { EXIT, FactoryError, type Notice, noticeLine, usage } from './exit.ts'
@@ -189,6 +190,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   [
     'mark doctor [--repo <name>] [--format json|plain]',
     'walk the marks path over HTTP with a probe mark, one line per step: session, annotation, submit, no-issue, reply, event, answers, holder (a live hold\'s terminal would hear a note); "<step>: ok <detail>", "<step>: FAIL <why>" or skipped; exit 0 when all eight are ok, 1 when one failed; --repo defaults to software-factory; run it on the factory\'s host',
+  ],
+  [
+    'thread doctor <product> [--case <n> | --all] [--keep] [--format json|plain]',
+    'ask the agent of a probe chat fixed questions and time each answer: --all runs cases 1 to 12 (two cold starts, eight status questions, one during a turn, one after its terminal was killed), --case one of 1 to 22 (a warm case asks case 2 first); per message the load, the seconds from stored to taken, to the first word in the record and to answered, the answers stored and the tokens its take printed; exit 1 when a message was not sent, not answered exactly once or out of order; the chats are ended after the run unless --keep; it starts real sessions, so by hand only, on the host of the factory, never in make verify',
   ],
   [
     'queue next [<issue> --why <words> | --undo <issue>] [--format json|plain]',
@@ -708,6 +713,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'away' && argv[1] === 'check') return await awayCheckVerb(argv.slice(2), io)
     if (argv[0] === 'artifact' && argv[1] === 'check') return await artifactCheckVerb(argv.slice(2), io)
     if (argv[0] === 'mark' && argv[1] === 'doctor') return await markDoctorVerb(argv.slice(2), io)
+    if (argv[0] === 'thread' && argv[1] === 'doctor') return await threadDoctorVerb(argv.slice(2), io)
     if (argv[0] === 'queue' && argv[1] === 'next') return await queueNextVerb(argv.slice(2), io)
     if (argv[0] === 'queue' && argv[1] === 'places') return await queuePlacesVerb(argv.slice(2), io)
     if (argv[0] === 'queue' && argv[1] === 'lend') return await queueLendVerb(argv.slice(2), io)

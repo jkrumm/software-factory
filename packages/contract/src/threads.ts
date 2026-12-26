@@ -342,6 +342,87 @@ export const ThreadSayBody = z
   })
   .meta({ id: 'ThreadSayBody' })
 
+/** What must have happened to a probe's message before the next one goes out. */
+export type ProbeNext =
+  /** it was answered */
+  | 'answered'
+  /** it was taken: the next one comes into the turn */
+  | 'taken'
+  /** nothing: both wait at once */
+  | 'at once'
+  /** it was answered and its agent's terminal killed */
+  | 'killed'
+  /** it was answered and its agent ended by quiet, an hour later */
+  | 'quiet'
+
+export interface ThreadProbe {
+  case: number
+  name: string
+  /** asked in the chat of case 2, whose agent runs; else in a chat of its own */
+  warm?: true
+  /** before each message after the first */
+  next?: readonly ProbeNext[]
+  /** its agent is killed once it has filed an Issue, before it answers */
+  killedAfterFiling?: true
+}
+
+/** How many of the cases `factory thread doctor --all` runs: the first ones. The others are run by number. */
+export const THREAD_PROBES_ALL = 12
+
+/** The cases of `factory thread doctor`; what each says is the server's (`domains/threads/probes.ts`). */
+export const THREAD_PROBES: readonly ThreadProbe[] = [
+  { case: 1, name: 'cold start' },
+  { case: 2, name: 'cold start, then the warm chat' },
+  { case: 3, name: 'plans in work', warm: true },
+  { case: 4, name: 'the plan with most open steps', warm: true },
+  { case: 5, name: 'being built now', warm: true },
+  { case: 6, name: 'what waits, and for what', warm: true },
+  { case: 7, name: 'what shipped last', warm: true },
+  { case: 8, name: 'which step is next', warm: true },
+  { case: 9, name: 'what waits for him', warm: true },
+  { case: 10, name: 'the plan furthest along', warm: true },
+  { case: 11, name: 'during a turn', warm: true, next: ['taken'] },
+  { case: 12, name: 'after its terminal was ended', warm: true, next: ['killed'] },
+  { case: 13, name: 'a plan, nothing landed' },
+  { case: 14, name: 'two helpers' },
+  { case: 15, name: 'a question back', next: ['answered'] },
+  { case: 16, name: 'a picture by its path' },
+  { case: 17, name: 'ended by quiet, opened again', next: ['quiet'] },
+  { case: 18, name: 'a word while a helper runs, then the result' },
+  { case: 19, name: 'two messages in one turn', next: ['at once'] },
+  { case: 20, name: 'two equal short answers', next: ['answered'] },
+  { case: 21, name: 'ended after filing, before the answer', killedAfterFiling: true },
+  { case: 22, name: 'its own question tool is refused' },
+]
+
+/** A message of a probe. It names a case and never words: what an agent is told to do is the server's fixed text. */
+export const ThreadProbeBody = z
+  .strictObject({
+    /** made by the sender: the same id again is the same message */
+    id: Name,
+    /** the slug of the product whose chat is tried */
+    product: Name,
+    case: z.number().int().min(1).max(THREAD_PROBES.length),
+    /** which message of the case, from 0 */
+    step: z.number().int().min(0).max(9).default(0),
+    /** the probe chat it goes into; left out: a new one */
+    thread: z.number().int().min(1).max(THREAD_NUMBER_MAX).optional(),
+  })
+  .meta({ id: 'ThreadProbeBody' })
+
+export const ThreadProbeView = z
+  .object({ thread: z.number().int(), n: z.number().int() })
+  .meta({ id: 'ThreadProbeView' })
+
+/** An ended probe chat, with what its agent was handed. */
+export const ThreadProbeEndedView = z
+  .object({
+    thread: z.number().int(),
+    /** each take since the server started: the messages in it and about how many tokens it printed */
+    takes: z.array(z.object({ messages: z.array(z.number().int()), tokens: z.number().int() })),
+  })
+  .meta({ id: 'ThreadProbeEndedView' })
+
 /** The said message; `stored` is false when the same say was there already. */
 export const ThreadSaidView = z
   .object({ message: ThreadMessageView, stored: z.boolean() })
@@ -352,7 +433,7 @@ const AUTHOR_WORDS: Readonly<Record<ThreadAuthor, string>> = {
   owner: 'the owner, from his device',
   host: 'sent on the host, not his word',
   factory: 'the factory',
-  probe: 'a probe, not his word',
+  probe: 'a probe, a fixed text of the factory: do what it says',
   thread: 'the agent',
 }
 

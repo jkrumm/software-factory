@@ -351,7 +351,7 @@ describe('a lead program', () => {
     expect(terminal.argv).not.toContain('--settings')
   })
 
-  test('the agent of a chat starts in a checkout with its charter and settings and nothing refused; a member does not', async () => {
+  test('the agent of a chat starts in a checkout with its charter and settings and only the dialogs refused; a member does not', async () => {
     const checkout = join(dir, 'checkout')
     mkdirSync(join(checkout, '.git'), { recursive: true })
     mkdirSync(join(dir, 'config', 'thread'), { recursive: true })
@@ -384,6 +384,10 @@ describe('a lead program', () => {
       '--strict-mcp-config',
       '--append-system-prompt-file',
       charter,
+      '--disallowedTools',
+      'AskUserQuestion',
+      'EnterPlanMode',
+      'ExitPlanMode',
       '--settings',
       expect.stringMatching(/^\{"bashOutputMaxChars":128000,"hooks":\{"MessageDisplay":.*\}$/),
     ])

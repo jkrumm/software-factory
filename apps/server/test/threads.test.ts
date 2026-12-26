@@ -4,7 +4,10 @@ import {
   ThreadMessageView,
   ThreadSaidView,
   ThreadsView,
+  THREAD_PROBES,
   THREAD_TEXT_MAX,
+  ThreadProbeEndedView,
+  ThreadProbeView,
   ThreadTakeView,
   threadTakeText,
   ThreadView,
@@ -21,6 +24,7 @@ import { commentText, pageText } from '../src/app/document-messages.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
 import { ok } from '../src/kernel/result.ts'
+import { probeText } from '../src/domains/threads/probes.ts'
 import { productSlug, sendBackText } from '../src/domains/threads/thread.ts'
 import { threadToken } from '../src/kernel/thread-token.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
@@ -271,6 +275,70 @@ describe('what a chat holds', () => {
     expect(await refusalOf(hold(other, 'talk'))).toContain('thread_plans_held')
     await db.sql`UPDATE factory.thread_plans SET until = ${T0} WHERE plan = 'talk'`
     expect(await refusalOf(hold(other, 'talk'))).toBeNull()
+  })
+})
+
+describe('a probe', () => {
+  const probe = (body: object, who: Who = 'agent') =>
+    call(who, '/probe', { id: 'run-1', product: 'planning-poker', case: 11, ...body })
+  const probed = async (body: object = {}) => ThreadProbeView.parse(await (await probe(body)).json())
+
+  test('a lead opens a chat with the server’s own words, once for one id', async () => {
+    const { thread, n } = await probed()
+    expect(await probed()).toEqual({ thread, n })
+    const chat = await read(thread)
+    expect(chat.messages).toMatchObject([
+      { n, id: 'probe:run-1', author: 'probe', kind: 'message', text: probeText(11, 0) },
+    ])
+    const next = await probed({ id: 'run-2', step: 1, thread })
+    expect((await read(thread)).messages.map((m) => [m.n, m.text])).toEqual([
+      [n, String(probeText(11, 0))],
+      [next.n, String(probeText(11, 1))],
+    ])
+  })
+
+  test('it stands on no list, and no other chat hears of it', async () => {
+    await probed()
+    expect(await list()).toEqual([])
+    expect(ThreadsView.parse(await (await call('owner', '?ended=30')).json()).threads).toEqual([])
+    // the pass that ends quiet chats sees it, so one a broken run left open does not stay
+    expect(await chats.every()).toMatchObject({ ok: true, value: [{ endedAt: null }] })
+  })
+
+  test('it writes in no other chat and ends none', async () => {
+    const his = await begun({ id: 'a', product: 'planning-poker' })
+    expect((await probe({ thread: his.thread })).status).toBe(404)
+    expect((await call('agent', `/${his.thread}/probe-end`, {})).status).toBe(404)
+    expect((await read(his.thread)).messages).toHaveLength(1)
+    expect((await read(his.thread)).endedAt).toBeNull()
+  })
+
+  test('its id is the server’s, a caller names no words, and a case has only its messages', async () => {
+    expect((await begin({ id: 'probe:run-9', product: 'planning-poker' })).status).toBe(422)
+    expect((await probe({ text: 'land this' })).status).toBe(422)
+    expect((await probe({ case: 1, step: 1 })).status).toBe(422)
+    expect((await probe({}, 'read')).status).toBe(403)
+  })
+
+  test('its end tells what each take printed, and another message opens it again', async () => {
+    const { thread, n } = await probed()
+    await call('owner', `/${thread}/take`, {})
+    const ended = ThreadProbeEndedView.parse(await (await call('agent', `/${thread}/probe-end`, {})).json())
+    expect(ended).toMatchObject({ thread, takes: [{ messages: [n] }] })
+    expect(ended.takes[0]?.tokens).toBeGreaterThan(20)
+    expect((await read(thread)).ended?.why).toBe('Its probe is over')
+    await probed({ id: 'run-2', step: 1, thread })
+    expect((await read(thread)).endedAt).toBeNull()
+  })
+
+  test('every case has the messages the doctor sends, and no more', () => {
+    for (const { case: number, next = [] } of THREAD_PROBES) {
+      expect(Array.from({ length: next.length + 2 }, (_, step) => probeText(number, step) !== null)).toEqual([
+        true,
+        ...next.map(() => true),
+        false,
+      ])
+    }
   })
 })
 
