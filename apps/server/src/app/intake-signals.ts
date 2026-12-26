@@ -2,6 +2,7 @@ import { type Signal } from '@software-factory/contract'
 import { type Alert, type KeyedFinding, type OpenIssue, type Received, type Triaged } from '../domains/intake/model.ts'
 import { FINDING_PREFIX, drillCaseOf, runIdsOf, runOfUrl, statesAcceptance } from '../domains/intake/rules.ts'
 import { type IssueId } from '../kernel/ids.ts'
+import { settledLine } from '../kernel/judgments.ts'
 import { type Key, key as keyOf } from '../kernel/keys.ts'
 import { ok, type Result } from '../kernel/result.ts'
 import {
@@ -37,7 +38,7 @@ export function createSignals(d: { deps: IntakeDeps; ledger: Ledger; alerts: Ale
     const issue = await loadIssue(s.work, closedId)
     const reason = closingReason((await s.work.history(closedId)) ?? [])?.slice(0, MAX_DISMISS_REASON)
     const how = issue?.outcome ? `closed ${issue.outcome}` : 'closed'
-    const line = `Triage took this for ${closedId}, ${how}${reason ? `: ${reason}` : ''}. Look there first; if nothing is left to do, close this one dropped.`
+    const line = settledLine(closedId, how, reason)
     return { ...r, signal: { ...r.signal, text: [r.signal.text, line].filter(Boolean).join('\n\n') } }
   }
 
