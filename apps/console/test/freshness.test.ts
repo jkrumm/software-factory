@@ -1,3 +1,4 @@
+// scans: apps/console/src/
 import { describe, expect, test } from 'bun:test'
 import {
   pollInterval,

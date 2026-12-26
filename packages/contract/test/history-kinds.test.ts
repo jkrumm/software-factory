@@ -1,3 +1,4 @@
+// scans: apps/*/src/* packages/*/src/* scripts/*.ts
 import { Glob } from 'bun'
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'

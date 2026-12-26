@@ -1,3 +1,4 @@
+// scans: apps/console/src/ apps/console/index.html apps/console/vite.config.ts
 import { expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
