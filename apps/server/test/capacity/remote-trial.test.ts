@@ -101,7 +101,11 @@ describe('what a step has shown off the mini', () => {
 })
 
 describe('a red on one branch', () => {
-  const red = (ms: number, branch: string, host = 'vps') => ({ ...event(ms, host, 'disagreed'), branch })
+  const red = (ms: number, branch: string, host = 'vps') => ({
+    ...event(ms, host, 'disagreed'),
+    branch,
+    tests: undefined as string[] | undefined,
+  })
   const heldFor = (events: ReturnType<typeof red>[], branch: string, host = 'vps') => {
     const { until } = hostBenchOf(events, { host, branch, now: AT })
     return until !== null && until > AT
@@ -122,6 +126,34 @@ describe('a red on one branch', () => {
     const events = [red(-2 * DAY, 'factory/a', 'mac'), red(-1000, 'factory/b')]
     expect(heldFor(events, 'factory/c')).toBe(true)
     expect(heldFor([red(-8 * DAY, 'factory/a'), red(-1000, 'factory/b')], 'factory/c')).toBe(false)
+  })
+
+  test('a second branch red of other tests gives two holds of one branch each', () => {
+    const events = [
+      { ...red(-2000, 'factory/a'), tests: ['one'] },
+      { ...red(-1000, 'factory/b'), tests: ['two'] },
+    ]
+    expect(heldFor(events, 'factory/a')).toBe(true)
+    expect(heldFor(events, 'factory/b')).toBe(true)
+    expect(heldFor(events, 'factory/c')).toBe(false)
+  })
+
+  test('the same test red on two branches holds every branch; a red that names no test is judged as before', () => {
+    const first = { ...red(-2 * DAY, 'factory/a'), tests: ['one', 'two'] }
+    expect(heldFor([first, { ...red(-1000, 'factory/b'), tests: ['two'] }], 'factory/c')).toBe(true)
+    expect(heldFor([first, red(-1000, 'factory/b')], 'factory/c')).toBe(true)
+    // an earlier red with no names says nothing about this red's named test
+    expect(heldFor([red(-2 * DAY, 'factory/a'), { ...red(-1000, 'factory/b'), tests: ['two'] }], 'factory/c')).toBe(
+      false,
+    )
+  })
+
+  test('a third branch red on one host within six hours holds every branch, whatever failed', () => {
+    const at = (ms: number, branch: string, host = 'vps') => ({ ...red(ms, branch, host), tests: [branch] })
+    const lately = [at(-2 * 3_600_000, 'factory/a'), at(-3_600_000, 'factory/b'), at(-1000, 'factory/c')]
+    expect(heldFor(lately, 'factory/d')).toBe(true)
+    expect(heldFor([at(-7 * 3_600_000, 'factory/a'), ...lately.slice(1)], 'factory/d')).toBe(false)
+    expect(heldFor([at(-2 * 3_600_000, 'factory/a', 'mac'), ...lately.slice(1)], 'factory/d')).toBe(false)
   })
 
   test('the default branch, a row with no branch, written files and a missing network hold every branch at once', () => {
@@ -285,6 +317,20 @@ describe('placement of a step the project left undeclared', () => {
     await disagreed('p unit', -2 * DAY)
     await disagreed('p unit', -DAY)
     expect(value(await step('p unit', { id: 'proven' })).host).toBe('vps')
+  })
+
+  test('the stored test names decide whether a second branch holds the step', async () => {
+    const named = (branch: string, test: string) => world.db.sql`
+      INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, disagreed, branch, disagreement)
+      VALUES (${new Date(AT.getTime() - 60_000)}, 'p unit', '/src/p', 900, 1, 1000, 0, 0, true, ${branch},
+        ${JSON.stringify({ tests: [{ name: test, durationMs: 1, timeoutMs: null }], tail: null })}::text::jsonb)`
+    await fillMini()
+    await named('factory/a', 'one')
+    await named('factory/b', 'two')
+    expect(value(await step('p unit', { id: 'other', branch: 'factory/z' })).host).toBe('vps')
+    await giveSlotBack(world.deps, 'other')
+    await named('factory/c', 'two')
+    expect(value(await step('p unit', { id: 'same', branch: 'factory/z' })).granted).toBe(false)
   })
 
   test('a step held for reds on an older step image is offered to the host again, as a learned one on trial', async () => {

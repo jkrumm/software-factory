@@ -7,9 +7,9 @@
  * A hold ends with what it judged: a red recorded on an older revision of the factory's step image benches the step off
  * no host and counts for no mini-only hold (issue 4854). A learned step still shows its green runs again after it.
  *
- * A red on one branch is most often that branch's own change (issue 9888): until a second branch is red within a week,
- * or the red is the default branch's, it holds the step for that branch only (`scopedOf`). Only the others, the
- * repo-wide ones, make the chain, the mini-only hold and the count of green runs.
+ * A red on one branch is most often that branch's own change (issue 9888): until a second branch is red of the same
+ * test within a week (of anything, when this red names no test), or the red is the default branch's, it holds the step for that branch only (`scopedOf`; a host
+ * red on several branches within hours holds for all, whatever failed). Only the others, the repo-wide ones, make the chain, the mini-only hold and the count of green runs.
  */
 import { STEP_IMAGE_REVISION, TRUST_AGREEMENTS } from '@software-factory/contract'
 
@@ -120,6 +120,8 @@ export interface LedgerEvent {
   wrote?: readonly string[] | undefined
   /** with `disagreed`: the line of a red that needed a network its container had not (`StepDisagreement.offline`) */
   offline?: string | undefined
+  /** with `disagreed`: the failing tests the red named; absent or empty: it named none */
+  tests?: readonly string[] | undefined
   /** as in `BenchEvent` */
   imageRevision?: number | undefined
   /** with `disagreed`: the branch the red ran on; absent (detached, not the step's project): it counts as repo-wide */
@@ -129,6 +131,13 @@ export interface LedgerEvent {
 const DEFAULT_BRANCHES: readonly string[] = ['master', 'main']
 /** How far back a disagreement on another branch makes the next one the step's own. */
 const SECOND_BRANCH_MS = 7 * 86_400_000
+/**
+ * A host broken as a whole must still lose the step quickly, whatever fails there: this many branches red on one host
+ * within `BROKEN_HOST_MS` hold it for every branch. Two is what two branches' own changes do; a broken host fails
+ * every run, so a repo with many branches reaches three within hours.
+ */
+const BROKEN_HOST_BRANCHES = 3
+const BROKEN_HOST_MS = 6 * 3_600_000
 
 /** A run that says why the step cannot leave: its red is the step's nature, whatever the branch. */
 const atOnce = (e: LedgerEvent): boolean => (e.wrote?.length ?? 0) > 0 || e.offline !== undefined
@@ -141,11 +150,29 @@ export const ledgerFor = (events: readonly LedgerEvent[], box: boolean): LedgerE
   box ? events.filter((e) => !e.wrote?.length) : [...events]
 
 /**
- * The ledger with each disagreement that holds its own branch only marked: a named branch, not the default one, with no
- * red on another branch in the week before it, of a run that neither wrote files nor wanted the network.
+ * Whether `earlier` shows the failure of `e` on its own branch: they name a test in common, or `e` names none. A red
+ * that names none (a lint that did not start) shows nothing about a named test: there is nearly always one in the week.
+ */
+const sameFailure = (e: LedgerEvent, earlier: LedgerEvent): boolean =>
+  !e.tests?.length || e.tests.some((test) => earlier.tests?.includes(test))
+
+/** `earlier` is at most `ms` before `e`, or at it. */
+const within = (e: LedgerEvent, earlier: LedgerEvent, ms: number): boolean => {
+  const gap = e.at.getTime() - earlier.at.getTime()
+  return gap >= 0 && gap <= ms
+}
+
+/**
+ * The ledger with each disagreement that holds its own branch only marked: a named branch, not the default one, of a run
+ * that neither wrote files nor wanted the network, with no red of the same failure on another branch in the week before
+ * it (`sameFailure`), on a host not red on `BROKEN_HOST_BRANCHES` branches just before.
  */
 function scopedOf(events: readonly LedgerEvent[]): (LedgerEvent & { branchOnly: boolean })[] {
   const proofs = events.filter((e) => e.kind === 'disagreed' && e.branch !== undefined && !onOldImage(e))
+  const sharedOrBroken = (e: LedgerEvent): boolean =>
+    proofs.some((other) => other.branch !== e.branch && within(e, other, SECOND_BRANCH_MS) && sameFailure(e, other)) ||
+    new Set(proofs.filter((o) => o.host === e.host && within(e, o, BROKEN_HOST_MS)).map((o) => o.branch)).size >=
+      BROKEN_HOST_BRANCHES
   return events.map((e) => ({
     ...e,
     branchOnly:
@@ -153,10 +180,7 @@ function scopedOf(events: readonly LedgerEvent[]): (LedgerEvent & { branchOnly: 
       e.branch !== undefined &&
       !DEFAULT_BRANCHES.includes(e.branch) &&
       !atOnce(e) &&
-      !proofs.some((other) => {
-        const gap = e.at.getTime() - other.at.getTime()
-        return other.branch !== e.branch && gap >= 0 && gap <= SECOND_BRANCH_MS
-      }),
+      !sharedOrBroken(e),
   }))
 }
 

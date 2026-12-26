@@ -476,9 +476,11 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   still confirmed (`step_costs.red_trusted` counts them). A red that looks like the host's fault (offline, disk full, out of
   memory, exit 125 or 137) is never trusted and teaches no agreement.
 - **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only. One on a branch other than
-  `master` or `main`, with no red on another branch (any host) in the week before it, holds runs of **that branch only** for
-  an hour (issue 9888: most such reds are the branch's own change). A second branch's red within the week, one on the default
-  branch, one whose row has no branch, or a run that wrote files or wanted the network is **repo-wide**: every branch is held
+  `master` or `main`, with no red of a same failing test on another branch (any host) in the week before it, holds runs of
+  **that branch only** for an hour (issue 9888: most such reds are the branch's own change; for a red that names no test,
+  any red on another branch counts, and one that names none shows nothing about a named test). A second branch's red of a
+  same test within the week, a third branch red on the same host within six
+  hours whatever failed (`BROKEN_HOST_BRANCHES`: the host is broken), one on the default branch, one whose row has no branch, or a run that wrote files or wanted the network is **repo-wide**: every branch is held
   for an hour, doubling up to seven days, and only these count for the doubling, the mini-only hold and the reset of a learned
   step's green runs; the first green run there halves it. A hold ends with the image it judged: a red on the factory's image records its revision
   (`disagreement.imageRevision`), and after `STEP_IMAGE_REVISION` is bumped it benches nothing and counts for no mini-only

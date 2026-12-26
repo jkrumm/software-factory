@@ -63,6 +63,7 @@ const LedgerRow = z.object({
   host: z.string(),
   wrote: z.array(z.string()).nullish(),
   offline: z.string().nullish(),
+  tests: z.array(z.string()).nullable(),
   image_revision: z.number().nullable(),
   branch: z.string().nullable(),
 })
@@ -91,6 +92,7 @@ async function standingsOf(
         CASE WHEN disagreed THEN disagreement->'wrote' END AS wrote,
         CASE WHEN disagreed THEN disagreement->>'offline' END AS offline,
         CASE WHEN disagreed THEN (disagreement->>'imageRevision')::int END AS image_revision,
+        CASE WHEN disagreed THEN jsonb_path_query_array(disagreement, '$.tests[*].name') END AS tests,
         CASE WHEN disagreed THEN branch END AS branch
       FROM factory.step_costs
       WHERE at >= ${new Date(input.now.getTime() - BENCH_LOOKBACK_MS)}
@@ -173,6 +175,7 @@ async function standingsOf(
           ...(e.wrote ? { wrote: e.wrote } : {}),
           ...(e.offline ? { offline: e.offline } : {}),
           ...(e.branch ? { branch: e.branch } : {}),
+          ...(e.tests?.length ? { tests: e.tests } : {}),
           ...(e.image_revision === null ? {} : { imageRevision: e.image_revision }),
         }))
       return {
