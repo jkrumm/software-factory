@@ -23,6 +23,21 @@ while IFS= read -r file; do
 done < <({ git diff --name-only --diff-filter=d "$base"; git ls-files --others --exclude-standard; } |
   { grep -E '^(apps|packages|scripts|integrations)/.*\.(test|spec)\.[cm]?[jt]sx?$' || true; } | sort -u)
 
+# A test that walks a source tree imports none of what it reads, so `--changed` leaves it out. It names what it walks in a line
+# `// scans: <git pathspec> ...` and runs when a file under one of them changed, was added or was removed.
+scanners=0
+# git grep exits 1 for no match; anything above is a tree that could not be read.
+marked=$(git grep --untracked -lE '^// scans: ' -- 'apps/*.test.ts*' 'packages/*.test.ts*' 'scripts/*.test.ts*' 'integrations/*.test.ts*') || [ $? -eq 1 ]
+while IFS= read -r file; do
+  [ -n "$file" ] || continue
+  read -ra specs <<<"$(sed -n 's|^// scans: ||p' "$file" | tr '\n' ' ')"
+  untracked=$(git ls-files --others --exclude-standard -- "${specs[@]}")
+  if [ -z "$untracked" ] && git diff --quiet "$base" -- "${specs[@]}"; then continue; fi
+  case " ${own[*]-} " in *" $file "*) continue ;; esac
+  own+=("$file")
+  scanners=$((scanners + 1))
+done <<<"$marked"
+
 bail=0
 for arg in "$@"; do
   case "$arg" in --bail*) bail=1 ;; esac
@@ -31,7 +46,7 @@ done
 ignore=()
 own_rc=0
 if [ "${#own[@]}" -gt 0 ]; then
-  echo "==> unit tests the branch itself changed (${#own[@]} files), before the rest"
+  echo "==> unit tests the branch itself changed ($((${#own[@]} - scanners)) files) and those that scan what it changed ($scanners), before the rest"
   junit unit-changed-own
   bun test ${flags[@]+"${flags[@]}"} "$@" "${own[@]/#/./}" || own_rc=$?
   # A bailing run stops at its first failure; one that lists every failure (UNIT_BAIL=) goes on to the rest.

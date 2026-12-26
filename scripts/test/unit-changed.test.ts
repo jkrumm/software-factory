@@ -57,6 +57,21 @@ describe('unit-changed.sh', () => {
     expect(out).not.toContain('a.test.ts')
   })
 
+  test('a test that names the tree it scans runs when a file under it changed or was added, and not otherwise', async () => {
+    await put(
+      'apps/lib/scan.test.ts',
+      "// scans: apps/app/src/\nimport { test, expect } from 'bun:test'\ntest('scan', () => expect(1).toBe(2))\n",
+    )
+    Bun.spawnSync(['git', 'add', '.'], { cwd: repo })
+    Bun.spawnSync(['git', 'commit', '-q', '-m', 'scanner'], { cwd: repo })
+    await put('apps/lib/dep.ts', 'export const dep = 1 // edited\n')
+    expect((await run()).code).toBe(0)
+    await put('apps/app/src/new.ts', 'export {}\n') // untracked
+    const { code, out } = await run()
+    expect(code).not.toBe(0)
+    expect(out).toContain('(fail) scan')
+  })
+
   test('green: the branch’s own file runs first, then the dependents, each file once', async () => {
     await put('apps/lib/dep.ts', 'export const dep = 1 // edited\n')
     await put('apps/lib/own.test.ts', "import { test, expect } from 'bun:test'\ntest('own', () => expect(1).toBe(1))\n")

@@ -1,3 +1,4 @@
+// scans: apps/server/src/
 import { expect, test } from 'bun:test'
 import { readdir, readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
