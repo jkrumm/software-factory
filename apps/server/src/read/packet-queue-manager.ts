@@ -52,9 +52,6 @@ const CAPS = [
 ] as const
 
 const REPEAT_MS = 48 * 3_600_000
-/** As long as the wake's read goes back (`ERRAND_REPEAT_DAYS`). */
-const REVISED_MS = 14 * 86_400_000
-
 /** The friction loop's rule for which Errands are one need (`domains/errands/match.ts`), handed in: `read/` imports no domain code. */
 export type ErrandGroupKey = (errand: {
   matchKey: string | null
@@ -190,13 +187,13 @@ const JoinRow = z.object({ errand_id: z.string(), joined_at: z.date() })
  */
 async function repeatedErrands(sql: SQL, now: Date, repos: Repos, groupKeyOf: ErrandGroupKey): Promise<string[]> {
   const from = new Date(now.getTime() - REPEAT_MS)
-  // further back than the window: a revision is dated at its first version
-  const revisedSince = new Date(now.getTime() - REVISED_MS)
   const errandRows: unknown[] = await sql`
     SELECT e.id, e.summary, e.match_key, i.repo, e.raised_at, e.done_at, e.request_key,
       (e.closed_kind IS NOT DISTINCT FROM 'superseded' AND e.closed_by IS NOT DISTINCT FROM 'request') AS replaced
     FROM factory.errands e LEFT JOIN factory.issues i ON i.id = e.issue_id
-    WHERE e.raised_at <= ${now} AND (e.raised_at > ${revisedSince}
+    WHERE e.raised_at <= ${now} AND (e.raised_at > ${from}
+      -- earlier versions whatever their age: a revision is dated at its first
+      OR e.request_key IN (SELECT request_key FROM factory.errands WHERE raised_at > ${from})
       OR EXISTS (SELECT 1 FROM factory.errand_joins j WHERE j.errand_id = e.id AND j.joined_at > ${from}))`
   const joinRows: unknown[] = await sql`
     SELECT errand_id, joined_at FROM factory.errand_joins WHERE joined_at > ${from} AND joined_at <= ${now}`
