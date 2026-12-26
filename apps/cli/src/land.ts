@@ -3345,9 +3345,9 @@ class Lander {
   /** Whether semantic-release reads this repo's commit subjects: a root config file, or `release` in package.json. */
   private releases(): boolean {
     if (RELEASE_CONFIGS.some((name) => existsSync(join(this.repo.root, name)))) return true
-    const manifest = join(this.repo.root, 'package.json')
-    if (!existsSync(manifest)) return false
-    return json<{ release?: unknown }>(readFileSync(manifest, 'utf8'))?.release !== undefined
+    const pkg = join(this.repo.root, 'package.json')
+    if (!existsSync(pkg)) return false
+    return json<{ release?: unknown }>(readFileSync(pkg, 'utf8'))?.release !== undefined
   }
 
   /**

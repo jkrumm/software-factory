@@ -2,7 +2,19 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gone } from './gone.ts'
-import { BRANCH, calls, commitFile, git, land, locks, masterOf, origin, state, useLandWorld, work } from './land-support.ts'
+import {
+  BRANCH,
+  calls,
+  commitFile,
+  git,
+  land,
+  locks,
+  masterOf,
+  origin,
+  state,
+  useLandWorld,
+  work,
+} from './land-support.ts'
 
 /** `factory land` against a scratch repo (land-support.ts). A land spawns bun, git and the fakes many times: seconds each on a loaded host. */
 setDefaultTimeout(60_000)
