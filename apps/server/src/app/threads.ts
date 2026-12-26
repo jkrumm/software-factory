@@ -27,6 +27,7 @@ import {
   ASKED_KINDS,
   ENDED_BY_AGENT,
   ENDED_BY_HIM,
+  ENDED_PROBE,
   filedBy,
   JOIN_ACT,
   LANDED_ACT,
@@ -65,6 +66,7 @@ import {
 import { codeLines, type Lines } from '../domains/threads/ending.ts'
 import { type AgentNow, agentNow } from '../domains/threads/keep.ts'
 import { END_IDS } from '../kernel/end-ids.ts'
+import { PROBE_IDS, probeText } from '../domains/threads/probes.ts'
 import { PLAN_IDS, type PlanLook } from '../domains/threads/news.ts'
 import { everyWords, nextLook, RHYTHM_IDS, type RhythmInput, rhythmOf } from '../domains/threads/rhythm.ts'
 import type { Clock } from '../kernel/clock.ts'
@@ -260,12 +262,16 @@ async function rhythmRead(store: ThreadStore, thread: number, now: Date): Promis
 }
 
 /** The starts of the ids only the server makes. */
-const SERVER_IDS = [OWN_IDS, MARKS_IDS, PLAN_IDS, RHYTHM_IDS, END_IDS, 'annotation:', 'verdict:']
+const SERVER_IDS = [OWN_IDS, MARKS_IDS, PLAN_IDS, RHYTHM_IDS, END_IDS, PROBE_IDS, 'annotation:', 'verdict:']
 
 const idRefusal = (id: string): string | null => {
   const start = SERVER_IDS.find((own) => id.startsWith(own))
   return start ? `an id that starts with ${start} is the server's own` : null
 }
+
+/** Whether a probe began the chat: only such a chat takes a probe's messages and is ended by one. */
+const isProbe = async (store: ThreadStore, thread: number): Promise<boolean> =>
+  (await store.first(thread))?.id.startsWith(PROBE_IDS) === true
 
 /** A document as its chat is looked for. */
 export interface DocumentRef {
@@ -792,6 +798,11 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
     return null
   }
 
+  const chatsOn = async (which: { probes: boolean }): Promise<Result<Thread[], ThreadError | PortError>> => {
+    if (listed.length === 0) return ok([])
+    return run<Thread[]>(async (store, offOf) => ok((await store.threads(which)).filter((thread) => !offOf(thread))))
+  }
+
   return {
     documents,
 
@@ -878,6 +889,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
 
     /** begins a chat with its first message; the same id again answers the same chat */
     create: async (input: {
+      /** of the author `probe` the id is the server's own (`probe`) */
       id: string
       text: string
       product: string | null
@@ -886,7 +898,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
     }): Promise<Result<ThreadPage, ThreadError | PortError>> => {
       if (listed.length === 0) return err({ kind: 'no_product', product: input.product })
       const made = await run<ThreadPage>(async (store, offOf, stores) => {
-        const refusal = idRefusal(input.id) ?? textRefusal(input.text)
+        const refusal = (input.author === 'probe' ? null : idRefusal(input.id)) ?? textRefusal(input.text)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         const products = touched(input.product, input.products)
         const off = offOf({ product: input.product, products })
@@ -942,11 +954,11 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
       )
     },
 
-    /** every chat that is on, the open ones first */
-    list: async (): Promise<Result<Thread[], ThreadError | PortError>> => {
-      if (listed.length === 0) return ok([])
-      return run<Thread[]>(async (store, offOf) => ok((await store.threads()).filter((thread) => !offOf(thread))))
-    },
+    /** every chat that is on, the open ones first; no probe is on a list */
+    list: () => chatsOn({ probes: false }),
+
+    /** the same with the probes, for the pass that wakes and ends chats: one a broken run left open ends as any does */
+    every: () => chatsOn({ probes: true }),
 
     /** the owner has read the chat up to message `n`; the mark never moves back */
     markRead: (number: number, n: number) =>
@@ -971,7 +983,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
      */
     end: async (
       number: number,
-      input: { lines?: Lines | undefined; agent: boolean },
+      input: { lines?: Lines | undefined; agent: boolean; probe?: boolean },
     ): Promise<Result<{ thread: number; ended: boolean; lines: string | null }, ThreadError | PortError>> => {
       const held = await inThread<string[]>(number, async (store) => {
         return ok((await store.heldPlans(number)).map((plan) => plan.ref))
@@ -983,6 +995,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
       )
       return kicked(
         await inThread<{ thread: number; ended: boolean; lines: string | null }>(number, async (store, chat) => {
+          if (input.probe && !(await isProbe(store, number))) return err({ kind: 'no_thread', thread: number })
           await store.lock(number)
           if ((await store.thread(number))?.endedAt !== null)
             return ok({ thread: chat.thread, ended: false, lines: (await store.ending(number)).endWords })
@@ -998,7 +1011,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
           }
           const lines = await finish(store, number, {
             at,
-            why: input.agent ? ENDED_BY_AGENT : ENDED_BY_HIM,
+            why: input.probe ? ENDED_PROBE : input.agent ? ENDED_BY_AGENT : ENDED_BY_HIM,
             lines: input.lines ?? codeLines(facts, looks),
             author: input.agent ? 'thread' : 'factory',
             ask,
@@ -1087,7 +1100,9 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
     /** stores a message; the same id again answers the stored one */
     send: async (number: number, input: { id: string; text: string; plan?: string; author: ThreadAuthor }) => {
       const sent = await inThread<ThreadMessage>(number, async (store) => {
-        const refusal = idRefusal(input.id) ?? textRefusal(input.text)
+        const probe = input.author === 'probe'
+        if (probe && !(await isProbe(store, number))) return err({ kind: 'no_thread', thread: number })
+        const refusal = (probe ? null : idRefusal(input.id)) ?? textRefusal(input.text)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         await store.lock(number)
         const added = await store.add({
@@ -1147,7 +1162,9 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
           ? await statePage(store, chat, {
               facts,
               files,
-              chats: (await store.threads()).filter((t) => t.thread !== number && t.endedAt === null && !offOf(t)),
+              chats: (await store.threads({ probes: false })).filter(
+                (t) => t.thread !== number && t.endedAt === null && !offOf(t),
+              ),
               again: messages.some((m) => m.again),
               agent,
               at,
@@ -1316,3 +1333,21 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
 }
 
 export type Threads = ReturnType<typeof threads>
+
+/** Stores one message of a probe, in a chat of its own or the probe chat named; the same id again is the same message. */
+export async function askProbe(
+  chats: Threads,
+  input: { id: string; product: string; case: number; step: number; thread?: number | undefined },
+): Promise<Result<{ thread: number; n: number }, ThreadError | PortError>> {
+  const text = probeText(input.case, input.step)
+  if (text === null) return err({ kind: 'text', detail: `case ${input.case} has no message ${input.step}` })
+  const message = { id: `${PROBE_IDS}${input.id}`, text, author: 'probe' as const }
+  if (input.thread !== undefined) {
+    const sent = await chats.send(input.thread, message)
+    return sent.ok ? ok({ thread: sent.value.thread, n: sent.value.n }) : sent
+  }
+  const made = await chats.create({ ...message, product: input.product, products: [] })
+  if (!made.ok) return made
+  const first = made.value.messages.find((one) => one.id === message.id)
+  return first ? ok({ thread: first.thread, n: first.n }) : err({ kind: 'taken', id: message.id })
+}

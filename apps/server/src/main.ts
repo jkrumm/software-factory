@@ -587,7 +587,7 @@ async function serve(booted: Booted): Promise<void> {
   const chatWakes = threadWakes({
     clock: systemClock,
     uow,
-    chats: conversations.list,
+    chats: conversations.every,
     news: planLooks,
   })
   const leads = composeLeads({

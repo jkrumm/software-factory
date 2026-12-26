@@ -84,6 +84,22 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
       'factory thread landed 12 --plan poker/talk --commit 0123456789abcdef0123456789abcdef01234567 --added 4 --changed 0 --dropped 0',
     index: ['thread'],
   },
+  'thread doctor': {
+    task: 'steer',
+    line: 'ask a chat agent the probe cases and time each answer',
+    example: 'factory thread doctor argo --all',
+    callers: ['owner', 'orchestrator', 'agent'],
+  },
+  'thread probe': {
+    task: 'steer',
+    line: 'say one fixed text in a probe chat',
+    example: 'factory thread probe --id try-1 --product argo --case 1',
+  },
+  'thread probe-end': {
+    task: 'steer',
+    line: 'end a probe chat and its agent',
+    example: 'factory thread probe-end 12',
+  },
   'accounts status': {
     task: 'read',
     line: 'accounts, limits and running leads',

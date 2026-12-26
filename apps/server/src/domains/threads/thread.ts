@@ -239,6 +239,7 @@ export const FILING_ACTS: ReadonlySet<string> = new Set(['issue.new', 'issue.ref
 /** Why a chat ended, as its row keeps it and the list says it. */
 export const ENDED_BY_AGENT = 'Closed by its agent'
 export const ENDED_BY_HIM = 'Closed by you'
+export const ENDED_PROBE = 'Its probe is over'
 export const ENDED_QUIET = 'Nothing was open'
 
 /** How many Issues and plan rows an act brought in: an Issue filed is one, a landing its added rows. */
@@ -499,8 +500,8 @@ export interface ThreadStore {
   }): Promise<number | null>
   thread(thread: number): Promise<Thread | null>
   madeBy(madeId: string): Promise<Thread | null>
-  /** every chat, the open ones first, the newest first in each half */
-  threads(): Promise<Thread[]>
+  /** every chat, with the probes or without, the open ones first, the newest first in each half */
+  threads(input?: { probes: boolean }): Promise<Thread[]>
   /** adds products to the ones the chat touches, at the end */
   addProducts(thread: number, products: readonly string[]): Promise<void>
   /** the chat whose agent filed this document (its `artifact new`); null: none did */

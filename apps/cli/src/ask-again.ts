@@ -63,6 +63,9 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'mark.file',
   // the body's own id names the chat or the message: the same id again answers the stored one
   'thread.new',
+  'thread.probe',
+  // an ended chat stays ended, and the takes are answered again
+  'thread.probe-end',
   'thread.send',
   // an ended chat stays ended, the split's own id and a passed message's name the copy, and a chat moved twice is the same
   'thread.end',

@@ -20,6 +20,7 @@ import { parsePlanTidyArgs } from '../src/plan-tidy.ts'
 import { parseGraphArgs, parsePlanArgs, parsePlanSchemaArgs } from '../src/plan.ts'
 import { parseProjectCheck, parseProjectSchema } from '../src/project.ts'
 import { parseRetro } from '../src/retro.ts'
+import { parseThreadDoctor } from '../src/thread-doctor.ts'
 import { parseIssueSchema, parseOperation, parseOwnVerb } from '../src/run.ts'
 import { slotArgs } from '../src/slot.ts'
 import { words } from './words.ts'
@@ -59,6 +60,7 @@ const HAND_PARSERS: Readonly<Record<string, (words: string[]) => unknown>> = {
   retro: (words) => parseRetro(words.slice(1)),
   'role get': parseOwnVerb,
   'role list': parseOwnVerb,
+  'thread doctor': (words) => parseThreadDoctor(words.slice(2)),
   'slot run': (words) => slotArgs(words.slice(1)),
   version: parseOwnVerb,
 }

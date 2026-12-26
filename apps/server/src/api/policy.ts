@@ -304,6 +304,9 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/threads/:thread/messages', OWNER_AND_DELEGATE),
   // Try again on the chat's page: the waiting messages get new starts
   rule('POST', '/v1/threads/:thread/retry', byConsole(OWNER_AND_DELEGATE)),
+  // a probe chat says fixed texts of the server's only, and these two rows reach no other chat
+  rule('POST', '/v1/threads/probe', LEAD),
+  rule('POST', '/v1/threads/:thread/probe-end', LEAD),
   // his read mark and his pins: one row each, taken back with one call
   rule('POST', '/v1/threads/:thread/read', byConsole(PERSON)),
   rule('POST', '/v1/threads/:thread/pin', byConsole(PERSON)),

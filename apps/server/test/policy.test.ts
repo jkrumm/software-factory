@@ -365,6 +365,15 @@ describe('the policy table', () => {
     }
   })
 
+  test('a lead asks and ends a probe chat, and writes in no chat otherwise', () => {
+    for (const route of ['/v1/threads/probe', '/v1/threads/:thread/probe-end']) {
+      expect(allowed('POST', route)).toEqual(['owner', 'orchestrator', 'agent'])
+    }
+    for (const verb of ['messages', 'end', 'take', 'say']) {
+      expect(allowed('POST', `/v1/threads/:thread/${verb}`)).not.toContain('agent')
+    }
+  })
+
   test('a return of an Errand is a lead’s and an asker’s verb too, and a member’s', () => {
     expect(allowed('POST', '/v1/errands/:id/return')).toEqual(['owner', 'orchestrator', 'hermes', 'member', 'agent'])
   })

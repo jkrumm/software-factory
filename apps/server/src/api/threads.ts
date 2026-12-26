@@ -8,6 +8,9 @@ import {
   ThreadMovedView,
   ThreadPassBody,
   ThreadPassedView,
+  ThreadProbeBody,
+  ThreadProbeEndedView,
+  ThreadProbeView,
   ThreadSplitBody,
   ThreadSplitView,
   ThreadUndoView,
@@ -32,12 +35,13 @@ import {
   ThreadSayBody,
   ThreadSendBody,
   ThreadsView,
+  threadTakeText,
   ThreadTakeView,
   ThreadView,
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
-import type { ThreadError, ThreadPage, Threads } from '../app/threads.ts'
+import { askProbe, type ThreadError, type ThreadPage, type Threads } from '../app/threads.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import { endWords } from '../domains/threads/keep.ts'
 import { stateOf, type Thread, type ThreadMarks, type ThreadMessage } from '../domains/threads/thread.ts'
@@ -153,6 +157,9 @@ const ByNumber = z.object({ thread: ThreadNumber })
 /** The plans chats hold are read off the whole roadmap, which a poll must not pay every few seconds. */
 const PLANS_FRESH_MS = 30_000
 
+/** About how many characters of English one token is. */
+const CHARS_PER_TOKEN = 4
+
 const marked = (done: Result<ThreadMarks, ThreadError | PortError>): Response =>
   done.ok ? Response.json(ThreadMarkView.parse(done.value)) : refused(done.error)
 
@@ -175,6 +182,8 @@ const onChat = async <T>(
 
 /** The chats over HTTP; unbound (the OpenAPI document alone), the routes answer 503. */
 export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps | undefined) => {
+  /** what the agents of probe chats were handed since the server started: a figure of the doctor's, read by nothing else */
+  const probeTakes = new Map<number, { messages: number[]; tokens: number }[]>()
   const now = () => (reads?.now ?? (() => new Date()))()
   const planStates = sharedRun(
     async (key: string) => {
@@ -279,6 +288,37 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         },
       },
     )
+    .post(
+      '/threads/probe',
+      async ({ body }) => {
+        if (!threads) return unwired()
+        const done = await askProbe(threads, body)
+        return done.ok ? Response.json(ThreadProbeView.parse(done.value)) : refused(done.error)
+      },
+      {
+        body: ThreadProbeBody,
+        response: { 200: ThreadProbeView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.probe',
+          summary: "say one fixed text of a probe in a probe chat: what 'thread doctor' sends",
+        },
+      },
+    )
+    .post(
+      '/threads/:thread/probe-end',
+      async ({ params }) => {
+        if (!threads) return unwired()
+        const done = await threads.end(params.thread, { agent: false, probe: true })
+        if (!done.ok) return refused(done.error)
+        const takes = probeTakes.get(params.thread) ?? []
+        return Response.json(ThreadProbeEndedView.parse({ thread: params.thread, takes }))
+      },
+      {
+        params: ByNumber,
+        response: { 200: ThreadProbeEndedView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.probe-end', summary: 'end a probe chat and its agent; no other chat' },
+      },
+    )
     .get(
       '/threads/:thread',
       async ({ params, query }) => {
@@ -328,15 +368,19 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         const done = await threads.take(params.thread, { agent: callerOf(request) === 'thread' })
         if (!done.ok) return refused(done.error)
         const { messages, left, wrong, state } = done.value
-        return Response.json(
-          ThreadTakeView.parse({
-            thread: params.thread,
-            state,
-            messages: messages.map((m) => ({ ...view(m), again: m.again })),
-            left,
-            wrong,
-          }),
-        )
+        const take = ThreadTakeView.parse({
+          thread: params.thread,
+          state,
+          messages: messages.map((m) => ({ ...view(m), again: m.again })),
+          left,
+          wrong,
+        })
+        if (messages.some((m) => m.author === 'probe')) {
+          const tokens = Math.round(threadTakeText(take, 'probe').length / CHARS_PER_TOKEN)
+          const before = probeTakes.get(params.thread) ?? []
+          probeTakes.set(params.thread, [...before, { messages: messages.map((m) => m.n), tokens }])
+        }
+        return Response.json(take)
       },
       {
         params: ByNumber,

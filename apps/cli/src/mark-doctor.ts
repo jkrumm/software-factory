@@ -49,8 +49,8 @@ const Id = z.object({ id: z.string() })
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 /** One call, its body parsed by `schema`; a failure names the call. */
-async function call<T extends z.ZodType>(
-  context: DoctorContext,
+export async function call<T extends z.ZodType>(
+  context: Pick<DoctorContext, 'fetch'>,
   schema: T,
   url: string,
   options: { body?: unknown; token?: Credential } = {},
