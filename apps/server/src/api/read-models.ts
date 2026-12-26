@@ -1107,7 +1107,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.library',
           summary:
-            "the documents in one order: the four he opened last, the current ones by plan (name, product, state, built of total), what asks him, his comments without an answer, and the past ones as a number (--past true lists them by month); --product narrows it. Specs, Decisions and an Issue's evidence are no documents; a collection with a lead page is one",
+            "the documents in one order: the four he opened last, the current ones by plan (name, product, state, built of total), what asks him, his comments (open ones, and those answered in the last 14 days with what became of them), and the past ones as a number (--past true lists them by month); --product narrows it. Specs, Decisions and an Issue's evidence are no documents; a collection with a lead page is one",
         },
       },
     )

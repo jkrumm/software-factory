@@ -123,6 +123,21 @@ describe('artifact search', () => {
     expect(await fill()).toBe(0)
   })
 
+  test('narrows by the product a document is placed under, before the limit', async () => {
+    const placed = await report('Placed', 'a shared word')
+    const other = await report('Other', 'a shared word')
+    await fill()
+    const narrowed = async (product: string) =>
+      value(
+        await searchArtifacts(
+          { ...deps, documentProducts: async () => new Map([[placed, ['Basalt', 'Argo']]]) },
+          { query: 'shared', retired: false, limit: 1, product },
+        ),
+      ).map((hit) => [hit.id, hit.product])
+    expect(await narrowed('Argo')).toEqual([[placed, 'Basalt']])
+    expect(await narrowed('example')).toEqual([[other, 'example']])
+  })
+
   test('finds an identifier with underscores in Markdown', async () => {
     const id = await report('Identifiers', 'The table `artifact_texts` and FACTORY_REPO_ROOTS are _new_.')
     await fill()

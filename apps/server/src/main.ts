@@ -37,6 +37,7 @@ import { readPlanRoadmap } from './read/plan-roadmap.ts'
 import { loadProjects } from './read/project-page.ts'
 import { productsOf } from './read/products.ts'
 import { readProductsFile } from './read/roadmap.ts'
+import { readDocumentProducts } from './read/library.ts'
 import { readNeeds } from './read/needs.ts'
 import { laterMatters } from './read/yours.ts'
 import { awayDrains, readAwayLetter } from './app/away-letter.ts'
@@ -475,6 +476,9 @@ async function serve(booted: Booted): Promise<void> {
       const products = productsOf(file, { order: [], of: () => 'Other' }, projects)
       return (repo: string) => products.productOf(repo)
     },
+    // the products a document stands under, as the library says them: the search narrows by them
+    documentProducts: async () =>
+      readDocumentProducts(sql, { now: clock.now(), productsFile: await readProductsFile(DEFAULT_PRODUCTS_FILE) }),
     ...writes,
     // every checkpoints pass first makes the queue's drains follow the away record
     away: writes,

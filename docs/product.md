@@ -136,7 +136,7 @@ rollback machinery (a bad change gets a new change), or personal analytics (Argo
 
 | Surface | Job |
 |-|-|
-| Console (this repo) | Factory (the Overview: what holds it back, what shipped, what is at work), Reading, Yours, Work, Pulse and Figures (subscriptions, machines, projects, targets, agents, team), and the Issue, project and artifact pages. A PWA on the tailnet |
+| Console (this repo) | Factory (the Overview: what holds it back, what shipped, what is at work), Documents, Yours, Work, Pulse and Figures (subscriptions, machines, projects, targets, agents, team), and the Issue, project and artifact pages. A PWA on the tailnet |
 | Herdr | Working in terminals, plus a glance that links to the Console |
 | Iris | A Hermes interface, and the factory on the owner's phone: the questions he answers (Decisions, reviews, owner gates) with their pictures, and the factory board as a pin |
 | Hermes | Conversation, and the owner's delegate: files signals, reads state and steers the factory on his word under its own token; a verdict, an Errand's approval and his read marks stay his |

@@ -89,7 +89,6 @@ export const BANNED: Rule[] = [
 /** One word per glossary term: the screen word is the glossary's, these are the near-synonyms it drifts to. Words the glossary retires are `scripts/retired-words.ts`'s. */
 export const DRIFT: Rule[] = [
   { id: 'drift:repository', pattern: /\brepositor(y|ies)\b/i, use: 'repo (docs/language.md "Work repo")' },
-  { id: 'drift:document', pattern: /\bdocuments?\b/i, use: 'artifact, or page (docs/language.md "Artifact")' },
   { id: 'drift:item', pattern: /\bitems?\b/i, use: 'Issue, or the thing itself (docs/language.md "Issue")' },
   { id: 'drift:task', pattern: /\btasks?\b/i, use: 'Issue, or Errand (docs/language.md "Issue", "Errand")' },
   { id: 'drift:worker', pattern: /\bworkers?\b/i, use: 'lead (docs/language.md "Lead")' },

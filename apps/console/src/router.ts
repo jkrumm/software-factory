@@ -13,6 +13,11 @@ export const router = createRouter({
 })
 
 declare module '@tanstack/react-router' {
+  interface HistoryState {
+    /** the document was opened from the Library, or from Reading's list: where its Back leads */
+    fromLibrary?: boolean
+    fromList?: boolean
+  }
   interface Register {
     router: typeof router
   }

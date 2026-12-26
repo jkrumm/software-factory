@@ -654,6 +654,7 @@ export const checkpointRoutes = (
           query: query.q,
           retired: query.retired === 'true',
           limit: query.limit ?? SEARCH_LIMIT,
+          product: query.product,
         })
         if (!result.ok) return failed(result.error)
         return Response.json(
@@ -669,6 +670,7 @@ export const checkpointRoutes = (
           /** `true` also searches the retired ones */
           retired: z.enum(['true']).optional(),
           limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT).optional(),
+          product: z.string().min(1).max(200).optional().describe('only documents of this product, by its name'),
         }),
         response: RESPONSES(ArtifactSearch, 400, 422, 503),
         detail: {

@@ -9,7 +9,7 @@ import type { ArtifactId, CollectionId } from '../../src/domains/checkpoints/art
 import { defaultProject } from '@software-factory/contract/project'
 import * as shelf from '../../src/domains/checkpoints/shelf.ts'
 import type { Key } from '../../src/kernel/keys.ts'
-import { readLibrary } from '../../src/read/library.ts'
+import { readDocumentProducts, readLibrary } from '../../src/read/library.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
 let cluster: TestCluster
@@ -195,9 +195,51 @@ describe('the library', () => {
     expect(ids(model.current[0]?.documents ?? []).sort()).toEqual(['asked', 'pinned', 'said'])
     expect(ids(model.asks)).toEqual(['asked'])
     expect(model.comments).toEqual([
-      { id: id('said'), title: 'Study said', count: 1, since: daysAgo(30).toISOString() },
+      {
+        id: id('said'),
+        title: 'Study said',
+        count: 1,
+        applied: 0,
+        deferred: 0,
+        declined: 0,
+        since: daysAgo(30).toISOString(),
+      },
     ])
     expect(model.past.count).toBe(0)
+  })
+
+  test('the answered comments counted are those of the last 14 days', async () => {
+    const store = postgresCheckpointStore(sql)
+    await file('answered', { days: 40 })
+    // one written and answered long ago, one written as long ago and answered yesterday
+    for (const [n, answered] of [
+      [1, 30],
+      [2, 1],
+    ] as const) {
+      await store.insertAnnotation({
+        id: `annotation_${n}`,
+        key: `a-${n}` as Key,
+        artifactId: id('answered'),
+        revision: 1,
+        quote: 'words',
+        path: null,
+        occurrence: null,
+        prefix: null,
+        suffix: null,
+        image: null,
+        comment: 'why?',
+        author: 'owner',
+        at: daysAgo(30),
+        editedAt: null,
+        disposition: null,
+        dispositionNote: null,
+        disposedAt: null,
+        place: null,
+      })
+      await store.disposeAnnotation(`annotation_${n}`, 'applied', '', daysAgo(answered))
+    }
+
+    expect((await read()).comments[0]).toMatchObject({ count: 0, applied: 1, since: daysAgo(1).toISOString() })
   })
 
   test('a collection of six is one document, shown as its lead page', async () => {
@@ -354,6 +396,9 @@ describe('the library', () => {
 
     expect((await read()).current.flatMap((group) => ids(group.documents)).sort()).toEqual(['ours', 'theirs'])
     expect((await read({ product: 'client' })).current.flatMap((group) => ids(group.documents))).toEqual(['theirs'])
+    // the search narrows by the same mapping
+    const under = await readDocumentProducts(sql, { now: NOW, productsFile: { products: [] } })
+    expect(under.get(id('theirs'))).toEqual(['client'])
   })
 
   test('written for the steps the plan had when a fresh revision was stored; unknown for an old one', async () => {

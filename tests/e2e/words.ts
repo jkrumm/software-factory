@@ -13,7 +13,7 @@ import { settled } from './settled.ts'
 
 const PLACES: Record<string, string> = {
   Overview: '/',
-  Reading: '/reading',
+  Documents: '/library',
   Yours: '/yours',
   Work: '/work',
   Pulse: '/pulse',

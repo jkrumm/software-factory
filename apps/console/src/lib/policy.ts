@@ -113,6 +113,7 @@ const BY_ROOT: Record<string, RootRule> = {
   'project-plan': listsAffected,
   errands: errandsAffected,
   marks: anyChange,
+  library: listsAffected,
   issue: issueAffected,
   decision: (change, key) => detailAffects(change, 'decision', String(key[1])),
   artifact: (change, key) => detailAffects(change, 'artifact', String(key[1])),

@@ -573,7 +573,10 @@ export function libraryPlain(data: unknown): string {
       ]
     }),
     ...model.asks.map((d) => line('asks', d)),
-    ...model.comments.map((c) => `comments\t${c.id}\t${c.count}\tsince ${c.since.slice(0, 10)}\t${c.title}`),
+    ...model.comments.map(
+      (c) =>
+        `comments\t${c.id}\t${c.count} open, ${c.applied} applied, ${c.deferred} deferred, ${c.declined} declined\tsince ${c.since.slice(0, 10)}\t${c.title}`,
+    ),
     ...(model.past.months ?? []).flatMap((m) => m.documents.map((d) => line(`past:${m.month}`, d))),
     `past\t${model.past.count}`,
   ].join('\n')

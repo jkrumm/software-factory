@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
 import { filterSlot, spec } from 'basalt-ui/controls'
 import { Page, PageBar, SplitPage, useSizeClass } from 'basalt-ui/page'
@@ -32,7 +32,9 @@ const refreshMarks = () => refreshOwnerReads(queryClient, 'artifact-list', 'arti
 /** Reading: the table of what is there to read, and beside it, once one is open, the document. */
 function Reading() {
   const navigate = useNavigate()
-  const { pathname, search } = useRouterState({ select: (state) => state.location })
+  const router = useRouter()
+  const { pathname, search, state } = useRouterState({ select: (s) => s.location })
+  const { fromLibrary, fromList } = state
   const chosen = keyOfPath(pathname)
   // a phone's open item has the whole page: the list's filters have nothing to filter there
   const barHidden = useSizeClass() === 'compact' && chosen !== null
@@ -80,8 +82,10 @@ function Reading() {
   const open = (key: string) => {
     const { kind: what, id } = idOfKey(key)
     const replace = chosen !== null
-    if (what === 'artifact') void navigate({ to: '/artifacts/$id', params: { id }, replace })
-    else void navigate({ to: '/artifacts/collections/$id', params: { id }, replace })
+    // where he came from travels with each step, so Back still leads there
+    const from = chosen === null ? { fromList: true } : { fromList, fromLibrary }
+    if (what === 'artifact') void navigate({ to: '/artifacts/$id', params: { id }, replace, state: from })
+    else void navigate({ to: '/artifacts/collections/$id', params: { id }, replace, state: from })
   }
   // the rows as drawn, top to bottom and each once
   const drawn = () => {
@@ -175,7 +179,7 @@ function Reading() {
     <Page fill={chosen !== null}>
       {barHidden ? null : (
         <PageBar
-          title="Reading"
+          title="Documents"
           controls={controls}
           tabs={{
             state: readingFilters.field.who,
@@ -190,8 +194,12 @@ function Reading() {
       ) : (
         <SplitPage
           selected
-          onBack={() => void navigate({ to: '/reading' })}
-          backLabel="Reading"
+          onBack={() => {
+            // from the Library, Back returns to the same row; else to where the document belongs
+            if (fromLibrary) router.history.back()
+            else void navigate({ to: fromList ? '/reading' : '/library' })
+          }}
+          backLabel="Documents"
           scroll="panes"
           resize={{ id: 'reading', initial: 360, min: 280, max: 560 }}
           list={() => (

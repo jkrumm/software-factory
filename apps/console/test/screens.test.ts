@@ -9,7 +9,7 @@ describe('shortcuts', () => {
   })
 
   test('the rail has the six places, the two that go at its end', () => {
-    const places = ['Factory', 'Reading', 'Yours', 'Work', 'Pulse', 'Figures']
+    const places = ['Factory', 'Documents', 'Yours', 'Work', 'Pulse', 'Figures']
     const railLabels: string[] = []
     for (const section of RAIL.sections) for (const item of section.items) railLabels.push(item.label)
     expect(railLabels).toEqual(places)
@@ -32,8 +32,8 @@ describe('shortcuts', () => {
 
   test('Escape leaves a page of one thing for its list, and nothing else', () => {
     expect(parentOf('/issues/12')).toBe('/')
-    expect(parentOf('/artifacts/abc')).toBe('/reading')
-    expect(parentOf('/artifacts/collections/x')).toBe('/reading')
+    expect(parentOf('/artifacts/abc')).toBe('/library')
+    expect(parentOf('/artifacts/collections/x')).toBe('/library')
     expect(parentOf('/projects/argo/plan')).toBe('/factory')
     expect(parentOf('/projects')).toBeNull()
     expect(parentOf('/')).toBeNull()

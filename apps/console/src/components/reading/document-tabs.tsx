@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useLocation, useNavigate } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { DocumentTabs } from 'basalt-ui/ui/document-tabs'
 import { useEffect } from 'react'
@@ -26,10 +26,13 @@ function useTabFor(id: string) {
 /** The open documents above the reader, from two on: with one there is nothing to switch to. `id` is empty on a collection, which has no strip. */
 export function OpenDocumentTabs({ id }: { id: string }) {
   const navigate = useNavigate()
+  // from the Library a switch takes no history step, so the page's Back still lands on the row
+  const fromLibrary = useLocation({ select: (location) => location.state.fromLibrary === true })
   const [tabs] = useControl(openDocuments)
   useTabFor(id)
   if (id === '' || tabs.length < 2) return null
-  const show = (next: string, replace = false) => void navigate({ to: '/artifacts/$id', params: { id: next }, replace })
+  const show = (next: string, replace = false) =>
+    void navigate({ to: '/artifacts/$id', params: { id: next }, replace: replace || fromLibrary, state: true })
   return (
     <DocumentTabs
       className="shrink-0"

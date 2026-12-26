@@ -33,6 +33,7 @@ function artifactScreens() {
     collections: { pinned: { id: string } }
   }
   return [
+    { name: 'library', path: '/library' },
     { name: 'reading', path: '/reading' },
     { name: 'artifact-collection', path: `/artifacts/collections/${ids.collections.pinned.id}` },
     { name: 'artifact-report', path: `/artifacts/${ids.shotReport}` },

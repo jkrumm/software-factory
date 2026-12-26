@@ -24,6 +24,8 @@ import { shortNameOf } from './short-name.ts'
  */
 
 const AGAIN = 4
+/** A comment of his that is answered stays on the list this long, so that he sees what became of it. */
+const COMMENT_SHOWN_MS = 14 * 86_400_000
 const FILE_PLAN = 'plan.yaml'
 const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 const UNDER_WAY: ReadonlySet<string> = new Set([...LEAD_ACTIVE_ISSUE_STATES, 'queued'])
@@ -58,13 +60,18 @@ const ArtifactRow = z.object({
   unanswered: z.number().int(),
   unanswered_since: z.date().nullable(),
   commented_at: z.date().nullable(),
+  answered_at: z.date().nullable(),
+  applied: z.number().int(),
+  deferred: z.number().int(),
+  declined: z.number().int(),
   plans: z
     .array(z.object({ plan: z.string(), how: z.enum(['stated', 'issue', 'named', 'session', 'title']) }))
     .nullable(),
 })
 type ArtifactRow = z.infer<typeof ArtifactRow>
 
-const artifactRows = async (sql: SQL): Promise<ArtifactRow[]> => {
+/** `answeredSince`: the answered comments counted are those answered from then on. */
+const artifactRows = async (sql: SQL, answeredSince: Date): Promise<ArtifactRow[]> => {
   const rows: unknown[] = await sql`
     SELECT a.id, a.kind, a.title, a.issue_id, COALESCE(a.repo, i.repo) AS repo, a.plan_product, a.collection_id,
       c.lead_artifact_id = a.id AS lead, c.lead_artifact_id IS NOT NULL AS has_lead,
@@ -74,7 +81,8 @@ const artifactRows = async (sql: SQL): Promise<ArtifactRow[]> => {
       t.sentence, t.words, t.plan_steps, r.n AS revision, r.created_at AS revised_at, r.filer->>'session' AS session,
       s.opened_at, s.seen_at, s.revision_seen, cs.seen_at AS collection_seen_at,
       COALESCE(n.owner_commented, false) AS owner_commented, COALESCE(n.unanswered, 0) AS unanswered,
-      n.unanswered_since, n.commented_at,
+      n.unanswered_since, n.commented_at, n.answered_at, COALESCE(n.applied, 0) AS applied, COALESCE(n.deferred, 0) AS deferred,
+      COALESCE(n.declined, 0) AS declined,
       (SELECT json_agg(json_build_object('plan', p.plan, 'how', p.how) ORDER BY p.at, p.plan)
         FROM factory.artifact_plans p WHERE p.artifact_id = a.id) AS plans
     FROM factory.artifacts a
@@ -90,7 +98,11 @@ const artifactRows = async (sql: SQL): Promise<ArtifactRow[]> => {
       WHERE r.artifact_id = a.id ORDER BY r.n DESC LIMIT 1) r ON true
     LEFT JOIN (SELECT artifact_id, true AS owner_commented,
         count(*) FILTER (WHERE disposition IS NULL)::int AS unanswered,
-        min(at) FILTER (WHERE disposition IS NULL) AS unanswered_since, max(at) AS commented_at
+        min(at) FILTER (WHERE disposition IS NULL) AS unanswered_since, max(at) AS commented_at,
+        max(disposed_at) AS answered_at,
+        count(*) FILTER (WHERE disposition = 'applied' AND disposed_at > ${answeredSince})::int AS applied,
+        count(*) FILTER (WHERE disposition = 'deferred' AND disposed_at > ${answeredSince})::int AS deferred,
+        count(*) FILTER (WHERE disposition = 'declined' AND disposed_at > ${answeredSince})::int AS declined
       FROM factory.annotations WHERE author = 'owner' GROUP BY artifact_id) n ON n.artifact_id = a.id
     WHERE a.kind IN ('report', 'concept') AND a.retired_at IS NULL`
   return rows.map((row) => ArtifactRow.parse(row))
@@ -292,6 +304,45 @@ export async function readPlanStates(
   return (await readPlanSources(sql, refs, { now, products, open })).plans
 }
 
+/** What the library and the search's product filter are both made from. */
+async function readSources(sql: SQL, options: { now: Date; productsFile: unknown }) {
+  const { now } = options
+  const [rows, projects] = await Promise.all([
+    artifactRows(sql, new Date(now.getTime() - COMMENT_SHOWN_MS)),
+    loadProjects(sql),
+  ])
+  const products = productsOf(options.productsFile, { order: [], of: () => 'Other' }, projects)
+  const open = new Set(projects.filter((project) => !project.work).map((project) => project.name))
+  const entries = entriesOf(rows)
+  const wanted = [...new Set(entries.flatMap((e) => e.pages.flatMap((p) => (p.plans ?? []).map((one) => one.plan))))]
+  const { plans, measured } = await readPlanSources(sql, wanted, { now, products, open })
+
+  /**
+   * The products a document stands under, the one it is named by first: its plan's (else its repo's), then that of
+   * every other plan one of its pages is linked to.
+   */
+  const standsUnder = ({ page, pages }: Entry): string[] => {
+    const linked = pages.flatMap((p) => p.plans ?? []).flatMap(({ plan }) => plans.get(plan)?.product ?? [])
+    const named = linked[0] ?? page.plan_product ?? (page.repo === null ? null : products.productOf(page.repo))
+    return [...new Set(named === null ? linked : [named, ...linked])]
+  }
+  return { entries, plans, measured, standsUnder }
+}
+
+/** Every artifact, each page of a collection too, to the products its document stands under. */
+export async function readDocumentProducts(
+  sql: SQL,
+  options: { now: Date; productsFile: unknown },
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const { entries, standsUnder } = await readSources(sql, options)
+  return new Map(
+    entries.flatMap((entry) => {
+      const products = standsUnder(entry)
+      return entry.pages.map((page) => [page.id, products] as const)
+    }),
+  )
+}
+
 export async function readLibrary(
   sql: SQL,
   options: {
@@ -305,12 +356,7 @@ export async function readLibrary(
   },
 ): Promise<LibraryModel> {
   const { now, shelf } = options
-  const [rows, projects] = await Promise.all([artifactRows(sql), loadProjects(sql)])
-  const products = productsOf(options.productsFile, { order: [], of: () => 'Other' }, projects)
-  const open = new Set(projects.filter((project) => !project.work).map((project) => project.name))
-  const entries = entriesOf(rows)
-  const wanted = [...new Set(entries.flatMap((e) => e.pages.flatMap((p) => (p.plans ?? []).map((one) => one.plan))))]
-  const { plans, measured } = await readPlanSources(sql, wanted, { now, products, open })
+  const { entries, plans, measured, standsUnder } = await readSources(sql, options)
 
   /** a lead's figure of a measure row: a line at its plan, not a document of the list */
   const isMeasurement = ({ page, pages }: Entry): boolean =>
@@ -331,11 +377,12 @@ export async function readLibrary(
   const sessions = [...new Set(entries.flatMap((entry) => entry.page.session ?? []))]
   const facts = await readSessionFacts(sql, sessions)
 
-  const documentOf = ({ page, pages }: Entry) => {
+  const documentOf = (entry: Entry) => {
+    const { page, pages } = entry
+    const under = standsUnder(entry)
     const linked = new Map(pages.flatMap((p) => p.plans ?? []).map((one) => [one.plan, one] as const))
     const openedAt = latest(...pages.map((p) => p.opened_at))
     const writtenAt = latest(...pages.map((p) => p.revised_at ?? p.created_at))
-    const own = [...linked.keys()].flatMap((plan) => plans.get(plan)?.product ?? [])[0]
     const document: LibraryDocument = {
       id: page.id,
       title: page.title,
@@ -347,17 +394,27 @@ export async function readLibrary(
       openedAt: openedAt.getTime() > 0 ? openedAt.toISOString() : null,
       writer: page.session ? { session: page.session, ...facts.get(page.session) } : null,
       plans: [...linked.values()],
-      product: own ?? page.plan_product ?? (page.repo === null ? null : products.productOf(page.repo)),
+      product: under[0] ?? null,
       writtenFor: page.plan_steps,
       pages: pages.length,
     }
     const unanswered = pages.reduce((sum, p) => sum + p.unanswered, 0)
     const pinned = pages.some((p) => p.pinned)
+    const sum = (of: (p: ArtifactRow) => number): number => pages.reduce((total, p) => total + of(p), 0)
+    const commentedAt = latest(...pages.map((p) => p.commented_at))
+    // his comment or the answer to it, whichever came last
+    const heardAt = latest(commentedAt, ...pages.map((p) => p.answered_at))
     return {
       document,
+      under,
       writtenAt,
       asks: pages.some(asked),
       unanswered,
+      applied: sum((p) => p.applied),
+      deferred: sum((p) => p.deferred),
+      declined: sum((p) => p.declined),
+      commentedAt,
+      heardAt,
       since: pages.flatMap((p) => p.unanswered_since ?? []).sort((a, b) => a.getTime() - b.getTime())[0],
       shelved: {
         id: document.id,
@@ -373,10 +430,8 @@ export async function readLibrary(
     }
   }
 
-  const byProduct = (document: LibraryDocument): boolean =>
-    options.product === undefined ||
-    document.product === options.product ||
-    document.plans.some(({ plan }) => plans.get(plan)?.product === options.product)
+  const byProduct = ({ under }: { under: readonly string[] }): boolean =>
+    options.product === undefined || under.includes(options.product)
   const newestFirst = (a: LibraryDocument, b: LibraryDocument): number =>
     b.at.localeCompare(a.at) || b.id.localeCompare(a.id)
 
@@ -386,7 +441,7 @@ export async function readLibrary(
     plans,
     now,
   )
-  const shown = all.filter((one) => byProduct(one.document))
+  const shown = all.filter(byProduct)
 
   const groups = new Map<string, LibraryPlan>()
   const groupOfPlan = (plan: string): LibraryPlan => {
@@ -464,14 +519,23 @@ export async function readLibrary(
     current: [...[...groups.values()].sort(byNewest), ...[...loose.values()].sort(byNewest)],
     asks: shown.filter((one) => one.asks).map((one) => one.document),
     comments: shown
-      .filter((one) => one.unanswered > 0)
+      .filter((one) => one.unanswered > 0 || now.getTime() - one.heardAt.getTime() < COMMENT_SHOWN_MS)
       .map((one) => ({
         id: one.document.id,
         title: one.document.title,
         count: one.unanswered,
-        since: (one.since ?? one.writtenAt).toISOString(),
+        applied: one.applied,
+        deferred: one.deferred,
+        declined: one.declined,
+        since: (one.since ?? one.heardAt).toISOString(),
       }))
-      .sort((a, b) => a.since.localeCompare(b.since)),
+      // the open ones first, the longest waiting on top; then what was answered, the newest first
+      .sort((a, b) =>
+        a.count > 0 && b.count > 0
+          ? a.since.localeCompare(b.since)
+          : Number(b.count > 0) - Number(a.count > 0) || b.since.localeCompare(a.since),
+      ),
+    products: [...new Set(all.flatMap((one) => one.document.product ?? []))].sort((a, b) => a.localeCompare(b)),
     past: {
       count: past.length,
       ...(options.past
