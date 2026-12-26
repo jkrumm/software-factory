@@ -6,6 +6,8 @@ needs:
   - sg-limit-hour
   - ov-next-place
   - ov-bui-charts
+issue: 11969
+outcome: done
 facts:
   why: |-
     "to see the throughput optimizations". After a night of 220 ships he cannot see that three hours were lost to a rule of his own, nor whether the seven changes to the machine did anything. 48 changes were made by hand since 3 December, ten were never measured, and one was taken back after two hours; no screen shows any of it.
