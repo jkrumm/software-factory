@@ -11,6 +11,12 @@ import {
   DEFAULT_POLICY,
   POLICY_NAMES,
   SPILL,
+  PURPOSES,
+  type PoolState,
+  type Purpose,
+  type ShortOrder,
+  purposeOfLane,
+  shortHold,
   accountUnits,
   emptyCache,
   hasSessionLimit,
@@ -69,6 +75,8 @@ export interface Scenario {
   mix?: Record<string, number>
   seed?: number
   weeks?: number
+  /** the order for short weeks: which share of the work that is not his own is research, and whether it holds */
+  short?: { order: ShortOrder; researchShare: number }
   /** weekly percent per account at t0; set, the first week's resets count too */
   start?: Record<string, number>
   t0?: number
@@ -87,6 +95,8 @@ export interface SimResult {
   sessions: number
   /** hours from the start until each account first reached 98 % */
   firstFull: Record<string, number | null>
+  /** only with `short`: share of each purpose's demanded work that found no account */
+  blockedBy?: Record<Purpose, number>
 }
 
 /** A registry for a simulated pool: the first account owns the interactive and headless lanes, every Max the bulk lane. */
@@ -181,7 +191,18 @@ export function simulate(sc: Scenario): SimResult {
   const firstFull: Record<string, number | null> = Object.fromEntries(sc.accts.map((a) => [a.id, null]))
   const atReset: Record<string, number[]> = Object.fromEntries(sc.accts.map((a) => [a.id, []]))
   const picks: Record<string, number> = {}
-  let sessions: { account: string; left: number; lane: string; walled?: boolean }[] = []
+  let sessions: { account: string; left: number; lane: string; purpose: Purpose; walled?: boolean }[] = []
+  const byPurpose = { research: [0, 0], building: [0, 0], you: [0, 0] } satisfies Record<Purpose, [number, number]>
+  // the forecast of the simulation: what is left of the pool, at the pace the week is simulated at, against the next reset
+  const poolAt = (now: number): PoolState => {
+    const left = sc.accts.reduce((s, a) => s + (a.weeklyUnits * Math.max(0, 100 - required(st, a.id).w)) / 100, 0)
+    const perMs = (sc.demand * totalUnits) / WEEK_MS
+    return {
+      usedPercent: Math.round((1 - left / totalUnits) * 100),
+      runsOut: now + left / perMs,
+      nextReset: Math.min(...sc.accts.map((a) => required(st, a.id).wReset)),
+    }
+  }
   let acc = 0
   let demanded = 0
   let unmet = 0
@@ -234,17 +255,31 @@ export function simulate(sc: Scenario): SimResult {
       let r = rng() * mixTotal
       const lane = mix.find(([, w]) => (r -= w) < 0)?.[0] ?? requiredAt(mix, 0)[0]
       const steps = stepsOf(fixed ? requiredAt(m.session_hours, 0)[1] : sessionHoursAt(m, rng()))
-      sessions.push({ account: '', left: steps, lane })
+      let purpose = purposeOfLane(lane)
+      // a second draw only when the order is simulated, so a run without it repeats as before
+      if (sc.short && purpose === 'building' && rng() < sc.short.researchShare) purpose = 'research'
+      sessions.push({ account: '', left: steps, lane, purpose })
       spawned++
     }
     for (const se of sessions) {
       demanded += perStep
+      byPurpose[se.purpose][0] += perStep
+      // the order stops a session that has not started; one that runs is never paused
+      const held =
+        sc.short && !se.account && shortHold({ order: sc.short.order, pool: poolAt(now) }, se.purpose) !== null
+      if (held) {
+        unmet += perStep
+        byPurpose[se.purpose][1] += perStep
+        se.left--
+        continue
+      }
       if (!se.account || walled(se.account, now)) {
         // once a wall: a session that finds no account stays walled over the next steps
         if (se.account && !se.walled) moved++
         se.walled = !!se.account
         const id = choose(se.lane, now)
         if (!id) {
+          byPurpose[se.purpose][1] += perStep
           unmet += perStep
           se.left--
           continue
@@ -282,6 +317,13 @@ export function simulate(sc: Scenario): SimResult {
     picks,
     sessions: spawned,
     firstFull,
+    ...(sc.short
+      ? {
+          blockedBy: Object.fromEntries(
+            PURPOSES.map((p) => [p, byPurpose[p][0] ? byPurpose[p][1] / byPurpose[p][0] : 0]),
+          ) as Record<Purpose, number>,
+        }
+      : {}),
   }
 }
 
@@ -399,6 +441,77 @@ export function replay(o: {
       })
     }
   return rows
+}
+
+// ── the order for short weeks ────────────────────────────────────────────────────────────────────────────────
+
+export const ORDER_REPLAY_DAYS = 28
+/** Research is this share of the work that is not his own: one night of sweeps took 27 percent of a week. */
+export const RESEARCH_SHARE = 0.25
+/** His usual pace from 4 January needs about one and a half weeks a week; 1 is a week that just fits. */
+export const ORDER_DEMANDS = [1, 1.25, 1.5]
+
+export interface OrderRow {
+  demand: number
+  order: boolean
+  used: number
+  blocked: Record<Purpose, number>
+}
+
+/**
+ * One week from every recorded state of the last four weeks, with the order and without it: the same states, demands
+ * and seeds, so the rows of one demand compare directly. Without it nothing is held, at the same purposes.
+ */
+export function orderReplay(o: {
+  reg: Registry
+  states: RecordedState[]
+  model: LoadModel
+  order: ShortOrder['order']
+  demands?: number[]
+  seeds?: number[]
+}): OrderRow[] {
+  const reg = replayRegistry(o.reg)
+  const seeds = o.seeds ?? COMPARE_SEEDS.slice(0, 3)
+  if (!o.states.length) return []
+  return (o.demands ?? ORDER_DEMANDS).flatMap((demand) =>
+    [false, true].map((on): OrderRow => {
+      const sum = { research: 0, building: 0, you: 0 }
+      let used = 0
+      let quota = 0
+      for (const st of o.states)
+        for (const seed of seeds) {
+          const short = { order: { on, order: o.order }, researchShare: RESEARCH_SHARE }
+          const r = simulate({ ...st, reg, demand, model: o.model, seed, weeks: 1, short })
+          for (const p of PURPOSES) sum[p] += r.blockedBy![p]
+          for (const a of st.accts)
+            for (const w of required(r.atReset, a.id)) {
+              used += (Math.min(100, w) / 100) * a.weeklyUnits
+              quota += a.weeklyUnits
+            }
+        }
+      const runs = o.states.length * seeds.length
+      return {
+        demand,
+        order: on,
+        used: quota ? used / quota : 0,
+        blocked: { research: sum.research / runs, building: sum.building / runs, you: sum.you / runs },
+      }
+    }),
+  )
+}
+
+export function orderReplayText(rows: readonly OrderRow[], states: number): string {
+  if (!rows.length) return 'no recorded state in the last four weeks'
+  const pc = (n: number) => `${(n * 100).toFixed(1)} %`
+  return [
+    `${states} states of the last ${ORDER_REPLAY_DAYS} days; share of each purpose's work that found no account (research = ${RESEARCH_SHARE * 100} % of the work not his own)`,
+    '| demand (weeks a week) | order | you | building | research | quota used |',
+    '|-|-|-|-|-|-|',
+    ...rows.map(
+      (r) =>
+        `| ${r.demand} | ${r.order ? 'on' : 'off'} | ${pc(r.blocked.you)} | ${pc(r.blocked.building)} | ${pc(r.blocked.research)} | ${pc(r.used)} |`,
+    ),
+  ].join('\n')
 }
 
 // ── compare ──────────────────────────────────────────────────────────────────────────────────────────────────────

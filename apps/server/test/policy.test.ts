@@ -333,6 +333,7 @@ describe('the policy table', () => {
     for (const method of ['POST', 'DELETE'] as const) {
       expect(allowed(method, '/v1/accounts/:id/mode')).toEqual(['owner', 'orchestrator', 'hermes'])
     }
+    expect(allowed('POST', '/v1/accounts/short-order')).toEqual(['owner', 'orchestrator', 'hermes'])
   })
 
   test('a lead and a member close an Errand; Hermes does not', () => {
@@ -491,6 +492,7 @@ describe('the Console listener caller', () => {
     'POST /signals/:id/dismiss',
     'POST /signals/:id/promote',
     'POST /v1/accounts/:id/mode',
+    'POST /v1/accounts/short-order',
     'POST /v1/artifact-collections/:id/pin',
     'POST /v1/artifact-collections/:id/read',
     'POST /v1/artifact-collections/:id/unpin',

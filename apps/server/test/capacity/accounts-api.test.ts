@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { ledgerPath, liveAccounts, loadRegistry, writeHealthCache } from '@software-factory/accounts'
+import { ledgerPath, liveAccounts, loadRegistry, sampleLogPath, writeHealthCache } from '@software-factory/accounts'
 import { AccountsView, ReadAccountList } from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import type { CapacityApi } from '../../src/api/capacity.ts'
 import { deskAccountSource, packageAccountDesk } from '../../src/adapters/planning/accounts-source.ts'
-import { accountsView, clearAccountMode, setAccountMode } from '../../src/app/accounts-view.ts'
+import { accountsView, clearAccountMode, setAccountMode, setShortOrder } from '../../src/app/accounts-view.ts'
 import { admissionPass, refreshAccounts } from '../../src/app/capacity-admit.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
@@ -35,6 +35,7 @@ beforeAll(async () => {
     setAccountMode: (account: string, body: Parameters<CapacityApi['setAccountMode']>[1]) =>
       setAccountMode(deps, account, body),
     clearAccountMode: (account: string) => clearAccountMode(deps, account),
+    setShortOrder: (change: Parameters<CapacityApi['setShortOrder']>[0]) => setShortOrder(deps, change),
   } as unknown as CapacityApi
   app = createApp({
     tokens: { owner: OWNER, agent: AGENT, read: READER },
@@ -192,5 +193,84 @@ describe('POST and DELETE /v1/accounts/:id/mode', () => {
       expect((await call('POST', '/v1/accounts/a/mode', token, { mode: 'paused' })).status).toBe(403)
       expect((await call('DELETE', '/v1/accounts/a/mode', token)).status).toBe(403)
     }
+  })
+})
+
+describe('the order for short weeks', () => {
+  const DAY_S = 86_400
+  /** Four accounts at 92 percent after ten days of steady use: the pool is empty well before the first reset. */
+  const shortWorld = () => {
+    const short = accountsFixture({ a: { w: 92 }, b: { w: 92 }, c: { w: 92 }, d: { w: 92 } })
+    const history = short.history ?? ''
+    mkdirSync(history, { recursive: true })
+    const now = NOW.getTime()
+    const lines = ['a', 'b', 'c', 'd'].flatMap((id) =>
+      Array.from({ length: 11 }, (_, i) => ({
+        v: 1,
+        ts: now - (10 - i) * DAY_S * 1000,
+        id,
+        s: null,
+        s_reset: null,
+        w: 12 + i * 8,
+        w_reset: now / 1000 + 4 * DAY_S,
+        scoped: null,
+        src: 'statusline',
+        mode: null,
+        rule: null,
+      })),
+    )
+    writeFileSync(sampleLogPath(history, now), lines.map((l) => JSON.stringify(l)).join('\n'))
+    return short
+  }
+
+  test('admission refuses an agent with window once building is at its ceiling; he still gets an account', async () => {
+    const desk = packageAccountDesk({ paths: shortWorld() })
+    const deps = { ...world.deps, desk, accounts: deskAccountSource(desk) }
+    await world.calm()
+    value(await refreshAccounts(deps))
+    const status = value(desk.status(NOW, { history: false }))
+    expect(status.short_order).toMatchObject({
+      on: true,
+      active: true,
+      used_percent: 92,
+      held: ['research', 'building'],
+    })
+    const a = status.accounts.find((row) => row.id === 'a')
+    expect(a?.lanes.bulk).toMatchObject({ open: false, closed: 'short-order' })
+    expect(a?.lanes.interactive).toMatchObject({ open: true })
+
+    world.source.add('short', {
+      project: {
+        state: 'text' as const,
+        sha: 'sha-short',
+        value: { apiVersion: 'factory/v2', name: 'short', leads: 1 },
+      },
+    })
+    value(await syncProjects(world.deps, { fetch: false }))
+    const one = await world.queued({ repo: 'short' })
+    const pass = value(await admissionPass(deps))
+    expect(pass.admitted.map((row) => row.issue)).not.toContain(one)
+    const refused = pass.queue.find((e) => e.issue === one)?.reason
+    expect(refused).toMatchObject({ kind: 'window' })
+    expect(JSON.stringify(refused)).toContain('short week')
+
+    // off: nothing changes, and the stored verdict follows at once
+    value(await setShortOrder(deps, { on: false }))
+    const off = value(desk.status(NOW, { history: false }))
+    expect(off.short_order).toMatchObject({ on: false, active: false, held: [] })
+    expect(off.accounts.find((row) => row.id === 'a')?.lanes.bulk).toMatchObject({ open: true })
+    const after = value(await admissionPass(deps))
+    expect(after.admitted.map((row) => row.issue)).toContain(one)
+  })
+
+  test('the owner moves a word and takes it back; a lead may not', async () => {
+    const moved = await call('POST', '/v1/accounts/short-order', OWNER, { order: ['building', 'research', 'you'] })
+    expect(moved.status).toBe(200)
+    expect(await moved.json()).toMatchObject({ on: true, order: ['building', 'research', 'you'] })
+    const back = await call('POST', '/v1/accounts/short-order', OWNER, { order: ['research', 'building', 'you'] })
+    expect(await back.json()).toMatchObject({ order: ['research', 'building', 'you'] })
+    const twice = await call('POST', '/v1/accounts/short-order', OWNER, { order: ['you', 'you', 'research'] })
+    expect(twice.status).toBe(422)
+    expect((await call('POST', '/v1/accounts/short-order', AGENT, { on: false })).status).toBe(403)
   })
 })

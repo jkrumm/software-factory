@@ -359,6 +359,28 @@ Every decision is appended as JSONL (`ts, lane, picked, reason, stale`, and `{s,
 account with the most slack left at its own reset, which spends capacity before
 it expires. Upgrade `me` to 20x if its weekly stays > 80% two weeks running.
 
+## The order for short weeks
+
+When the pool will not last until the next reset, the three kinds of work stop in an order instead of at random
+(`src/short.ts`, the gate `shortHold` in `src/policy.ts`).
+
+- **Purposes.** `research` (a lens or a sweep, `pick --purpose research`), `building` (a lead: every lane but interactive)
+  and `you` (the interactive lane). A pick without `--purpose` counts as its lane.
+- **When.** Only while the order is on and the forecast (§Pool) says that at the usual pace the pool runs out before the
+  next weekly reset of any account. No forecast (under seven days of samples), a week that is enough, or `off`: nothing
+  is held, and the picker works as described above. A reset fills the pool and ends it.
+- **Ceilings.** On the pool, not on one account: the first of the order stops at 80 percent used, the second at 90, the
+  last at 100. A running session is never paused; only a new pick is refused.
+- **A refusal.** `pick` prints `spill` (exit 3) and says on stderr which order applies, what still runs and when it ends.
+  The interactive lane still lands on the default account. `rank` and `status` show the held lanes as closed
+  (`short-order`), so the factory admits no lead while building is held. The open seat does not count it as a short week.
+- **The setting.** `claude-account order get|set <a,b,c>|on|off`; `status --json` and `GET /v1/accounts` carry it as
+  `short_order`, the Console writes it with `POST /v1/accounts/short-order`. Default on, research, building, you. A
+  registry `shortOrder` `{on?, order?}` sets another default; what the command stores sits in `order.json` beside the mode
+  overrides, on this machine only (no peer sync).
+- **Replay.** `claude-account order replay` simulates one week from every recorded state of the last four weeks, with and
+  without the order, research taken as 25 percent of the work that is not the owner's.
+
 ## Modes
 
 Each account is in one mode (registry v2, rule v1.10; Spec of the `subs-model-v2` row, kept in the history of `docs/plan.yaml`). The mode in force is the live

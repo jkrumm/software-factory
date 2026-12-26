@@ -10,6 +10,9 @@ import {
   type PickResult,
   type Registry,
   HOLDS,
+  PURPOSES,
+  isFullOrder,
+  type ShortOrder,
   type Sample,
   ID,
   MODE_KINDS,
@@ -69,6 +72,8 @@ export function parseRegistry(raw: ReturnType<typeof JSON.parse>, path: string):
   const policy = raw.policy
   if (policy !== undefined && !isPolicyName(policy))
     throw new Error(`${path}: policy ${JSON.stringify(policy)} is not one of ${POLICY_NAMES.join(', ')}`)
+  const shortOrder = raw.shortOrder === undefined ? undefined : parseShortOrder(raw.shortOrder)
+  if (typeof shortOrder === 'string') throw new Error(`${path}: shortOrder ${shortOrder}`)
   const host = raw.host === undefined ? undefined : parseHost(raw.host)
   if (typeof host === 'string') throw new Error(`${path}: host ${host}`)
   const accounts: Record<string, Account> = {}
@@ -88,7 +93,17 @@ export function parseRegistry(raw: ReturnType<typeof JSON.parse>, path: string):
     fable,
     drain,
     ...(policy !== undefined ? { policy } : {}),
+    ...(shortOrder ? { shortOrder } : {}),
   }
+}
+
+/** A registry `shortOrder`: `{on?, order?}`; a string answer is what is wrong with it. */
+export function parseShortOrder(v: unknown): Partial<ShortOrder> | string {
+  const o = v as Record<string, unknown> | null
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return 'must be an object'
+  if (o.on !== undefined && typeof o.on !== 'boolean') return 'on must be true or false'
+  if (o.order !== undefined && !isFullOrder(o.order)) return `order must name each of ${PURPOSES.join(', ')} once`
+  return { ...(o.on === undefined ? {} : { on: o.on }), ...(o.order === undefined ? {} : { order: o.order }) }
 }
 
 /** A registry `mode`: a kind (`"drain"`) or `{kind, for?, hold?, until?, why?}`; a string answer is what is wrong with it. */
