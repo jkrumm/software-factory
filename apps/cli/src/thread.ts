@@ -16,7 +16,7 @@ const USAGE = {
   notes: 'factory thread notes [<thread>] [--write] [--format json|plain], with --write the whole page on stdin',
   name: 'factory thread name [<thread>] "<title>" [--format json|plain]',
   end: 'factory thread end [<thread>] --out "<what came out>" --waits "<what waits>" --yours "<what is his>"',
-  pass: 'factory thread pass <n> --to <chat> | --new [--format json|plain]',
+  pass: 'factory thread pass <n> --to <chat> | --new [--format json|plain] (or pass <thread> --n <n>)',
   rhythm:
     'factory thread rhythm [<thread>] --every <10m..7d> --until <YYYY-MM-DD> [--from HH:MM --to HH:MM] --do "<what>" | --off',
 } as const
@@ -35,7 +35,7 @@ function parseThreadVerb(verb: ThreadVerb, argv: readonly string[]) {
       ...(verb === 'say' ? { kind: { type: 'string' }, to: { type: 'string' } } : {}),
       ...(verb === 'notes' ? { write: { type: 'boolean' } } : {}),
       ...(verb === 'end' ? { out: { type: 'string' }, waits: { type: 'string' }, yours: { type: 'string' } } : {}),
-      ...(verb === 'pass' ? { to: { type: 'string' }, new: { type: 'boolean' } } : {}),
+      ...(verb === 'pass' ? { n: { type: 'string' }, to: { type: 'string' }, new: { type: 'boolean' } } : {}),
       ...(verb === 'rhythm'
         ? {
             every: { type: 'string' },
@@ -88,12 +88,14 @@ export async function threadVerb(
     waits?: string
     yours?: string
     new?: boolean
+    n?: string
   }
   if (values.help) return io.out(`usage: ${shape}\n${exampleLine(`thread ${verb}`)}\n`)
   // the title is the last argument of `name`, the chat before it where it is given
   const title = verb === 'name' ? parsed.positionals.at(-1) : undefined
-  // `pass` names a message, and its chat is the agent's own
-  const words = verb === 'pass' ? parsed.positionals.slice(1) : parsed.positionals
+  // the agent's `pass <n>` names a message of its own chat; `pass <thread> --n <n>` is the form every verb has
+  const short = verb === 'pass' && values.n === undefined
+  const words = short ? parsed.positionals.slice(1) : parsed.positionals
   const [named, ...more] = verb === 'name' ? words.slice(0, -1) : words
   const thread = named ?? io.env.FACTORY_THREAD
   if (verb === 'name' && title === undefined) throw usage('thread name: give the title', shape)
@@ -103,7 +105,7 @@ export async function threadVerb(
   if (format !== 'json' && format !== 'plain') throw usage(`--format must be json or plain, got: ${format}`)
   if (verb === 'rhythm' && !values.off && (values.every === undefined || values.until === undefined || !values.do))
     throw usage('thread rhythm: give --every, --until and --do, or --off', shape)
-  const message = verb === 'pass' ? parsed.positionals[0] : undefined
+  const message = verb === 'pass' ? (values.n ?? parsed.positionals[0]) : undefined
   if (verb === 'pass' && (message === undefined || (values.to === undefined) === !values.new))
     throw usage('thread pass: give the message number and one of --to and --new', shape)
   if (verb === 'end' && (!values.out || !values.waits || !values.yours))

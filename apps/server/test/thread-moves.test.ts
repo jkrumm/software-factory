@@ -2,10 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
+import { replyToComment } from '../src/app/document-messages.ts'
 import { threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
 import type { PlanLook } from '../src/domains/threads/news.ts'
-import type { Result } from '../src/kernel/result.ts'
+import { ok, type Result } from '../src/kernel/result.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
 
 const T0 = new Date('2026-12-25T10:00:00Z')
@@ -170,6 +171,31 @@ describe('a join', () => {
     value(await chats().join(later.thread, { into: other }))
     pass(61 * MIN)
     expect(await chats().undo(later.thread)).toMatchObject({ ok: false, error: { kind: 'move' } })
+  })
+})
+
+describe('what a join leaves behind', () => {
+  test('a pending ask to close stays with its chat, closed', async () => {
+    const [into, from] = [await answered(), await answered()]
+    await db.sql`INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+      VALUES (${`end:${from}:x`}, ${from}, 'factory', 'message', 'Nothing is open here. Close it.', ${now})`
+    value(await chats().join(from, { into }))
+    expect((await rows(from)).at(-1)).toMatchObject({ answered: true })
+    expect((await rows(into)).filter((r) => r.id.startsWith('end:'))).toEqual([])
+  })
+})
+
+describe('a passed comment', () => {
+  test('stays in the family its reply closes', async () => {
+    const [to, from] = [await answered(), await answered()]
+    const n = await send(from)
+    await db.sql`UPDATE factory.thread_messages SET id = 'annotation:a1', kind = 'comment' WHERE n = ${n}`
+    value(await chats().pass(from, { n, to }))
+    expect((await rows(to)).at(-1)?.id).toBe('annotation:a1:pass')
+    value(
+      await composeUow(db.sql).run(async ({ threads: store }) => ok(await replyToComment(store, 'a1', { note: 'done', at: now }))),
+    )
+    expect((await rows(to)).filter((r) => r.kind === 'comment')).toMatchObject([{ answered: true }])
   })
 })
 

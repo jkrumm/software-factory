@@ -272,6 +272,18 @@ describe('a chat that ends by itself', () => {
     })
   })
 
+  test('an Issue filed by a chat joined twice over still holds the last one', async () => {
+    const [a, b, c] = [await answered(), await answered(), await answered()]
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_1', 'argo', 'queued', 1)`
+    value(await chats().record(a, { act: 'issue.new', target: 'issue_1', message: null }))
+    value(await chats().join(a, { into: b }))
+    value(await chats().join(b, { into: c }))
+    await db.sql`UPDATE factory.thread_messages SET answered_at = ${now} WHERE thread = ${c}`
+    pass(3 * DAY)
+    await wakes().tick()
+    expect(await asks(c)).toEqual([])
+  })
+
   test('an open Issue it filed holds it, a closed one does not', async () => {
     const thread = await answered()
     await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_1', 'argo', 'queued', 1)`

@@ -18,6 +18,11 @@ export const commentId = (annotation: string): string => `annotation:${annotatio
 export const verdictMessageId = (artifact: string, revision: number, reopens: boolean): string =>
   `verdict:${artifact}:${revision}${reopens ? ':reopened' : ''}`
 
+/** A comment passed on or split off, in its own family. */
+export const passedCommentId = (id: string): string => `${id}:pass`
+const isComment = (messageId: string, annotation: string): boolean =>
+  messageId.replace(/(:pass)+$/, '') === commentId(annotation)
+
 const CHANGED = 'He changed his comment:'
 const PAGE = '--- from the page, not his words ---'
 
@@ -59,7 +64,7 @@ export async function changeComment(
   if (!last) return false
   await store.lock(last.thread)
   const now = (await store.get(last.n)) ?? last
-  const followUp = now.id !== commentId(on.annotation)
+  const followUp = !isComment(now.id, on.annotation)
   if (untaken(now)) {
     const words = followUp ? `${CHANGED}\n${input.words}` : input.words
     await store.retext(now.n, commentText(words, on), now.author === 'owner' && input.his ? 'owner' : 'host')
@@ -105,7 +110,7 @@ export async function replyToComment(
   const unanswered = (await store.family(id)).filter((message) => !message.answeredAt)
   const taken = unanswered.filter((message) => message.takenAt)
   // none taken: a reply before the take answers the comment itself, never a change that waits
-  const open = taken.length > 0 ? taken : unanswered.filter((message) => message.id === id)
+  const open = taken.length > 0 ? taken : unanswered.filter((message) => isComment(message.id, annotation))
   const last = open.pop()
   if (!last) return
   await storeAnswer(store, last, { text: cut(input.note, THREAD_TEXT_MAX).toWellFormed(), at: input.at })

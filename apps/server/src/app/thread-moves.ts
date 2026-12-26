@@ -1,6 +1,8 @@
 import { joinText, type JoinMoved, moveRefusal, UNDO_MS, wentOnWords } from '../domains/threads/moves.ts'
 import { OWN_IDS, type Thread, type ThreadMessage, type ThreadStore } from '../domains/threads/thread.ts'
+import { END_IDS } from '../kernel/end-ids.ts'
 import type { Key } from '../kernel/keys.ts'
+import { passedCommentId } from './document-messages.ts'
 import { err, ok, type Result } from '../kernel/result.ts'
 
 /**
@@ -11,7 +13,9 @@ import { err, ok, type Result } from '../kernel/result.ts'
 export type MoveError = { kind: 'move'; detail: string }
 const refuse = (detail: string): Result<never, MoveError> => err({ kind: 'move', detail })
 
-const passId = (n: number): Key => `${OWN_IDS}pass:${n}` as Key
+/** A copy's id: one for a message, and a comment's stays in its family, so its reply, edit and withdrawal reach it. */
+const copyId = (message: ThreadMessage): Key =>
+  (message.kind === 'comment' ? passedCommentId(message.id) : `${OWN_IDS}pass:${message.n}`) as Key
 
 const unanswered = (message: ThreadMessage): boolean => message.answeredAt === null
 
@@ -32,7 +36,7 @@ export async function passMessage(
   if (!found.ok) return found
   const { message, to } = found.value
   if (to) {
-    const copy = await store.byId(passId(message.n))
+    const copy = await store.byId(copyId(message))
     if (to.thread === input.into && copy) return ok({ thread: to.thread, n: copy.n })
     return refuse(moveRefusal(message, true) ?? `message ${message.n} went on to another chat already`)
   }
@@ -41,7 +45,7 @@ export async function passMessage(
   await store.reopen(input.into, input.at)
   const copy = await store.copyMessage({
     of: message,
-    id: passId(message.n),
+    id: copyId(message),
     into: input.into,
     at: input.at,
     answeredAt: null,
@@ -68,7 +72,7 @@ export async function splitChat(
   if (thread === null) return refuse(`the id ${input.id} is taken`)
   await store.copyMessage({
     of: message,
-    id: passId(message.n),
+    id: copyId(message),
     into: thread,
     at: input.at,
     answeredAt: message.answeredAt,
@@ -93,7 +97,11 @@ export async function joinChats(
   if (from.thread === into.thread) return refuse('a chat cannot be joined into itself')
   if (into.endedAt !== null) return refuse(`chat ${into.thread} has ended`)
   if (from.endedAt !== null) return refuse(`chat ${from.thread} has ended`)
-  const open = (await store.unanswered(from.thread)).map((message) => message.n)
+  // an ask to close belongs to its chat: it is closed here, never taken along
+  const unanswered = await store.unanswered(from.thread)
+  const asks = unanswered.filter((message) => message.id.startsWith(END_IDS))
+  const open = unanswered.filter((message) => !asks.includes(message)).map((message) => message.n)
+  for (const ask of asks) await store.settle(ask.n, at)
   const plans = await store.movePlans(from.thread, into.thread, at)
   const rhythm = await store.moveRhythm(from.thread, into.thread)
   await store.moveMessages(open, into.thread, from.thread)

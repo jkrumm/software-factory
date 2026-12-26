@@ -317,11 +317,13 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
             ORDER BY m.n DESC LIMIT 1) AS answer
         FROM factory.threads t WHERE t.thread = ${thread}`) as unknown[]
       const issues: unknown[] = await tx`
+        WITH RECURSIVE joined (thread) AS (
+          SELECT ${thread}::int
+          UNION SELECT t.thread FROM factory.threads t JOIN joined j ON t.joined_into = j.thread
+        )
         SELECT DISTINCT i.id FROM factory.thread_acts a
-        JOIN factory.threads t ON t.thread = a.thread
         JOIN factory.issues i ON i.id = a.target
-        WHERE (a.thread = ${thread} OR t.joined_into = ${thread}) AND i.state <> 'closed'
-          AND a.act IN ${tx([...FILING_ACTS])}
+        WHERE a.thread IN (SELECT thread FROM joined) AND i.state <> 'closed' AND a.act IN ${tx([...FILING_ACTS])}
         ORDER BY i.id`
       const plans: unknown[] = await tx`
         SELECT project || '/' || plan AS ref, since, seen FROM factory.thread_plans
