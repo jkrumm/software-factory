@@ -2373,7 +2373,11 @@ describe('peer import: the ssh failure streak', () => {
       fix: null,
     } as const
     expect(withPeerStreak([unreachable], 'mini', cacheHome)).toEqual([
-      { ...unreachable, detail: 'unreachable; ssh failed 3 runs since 2026-12-08T10:00Z' },
+      {
+        ...unreachable,
+        detail: 'unreachable; ssh failed 3 runs since 2026-12-08T10:00Z',
+        since: '2026-12-08T10:00:00.000Z',
+      },
     ])
   })
 })

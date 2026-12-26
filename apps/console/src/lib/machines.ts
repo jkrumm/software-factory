@@ -1,3 +1,4 @@
+import { MACBOOK, OWNER_WORDS } from './machine-names.ts'
 import type { MachineEntry, MachinesModel, MachineUse, MachineUseModel, MiniCause } from '@software-factory/contract'
 import tokens from '../basalt.tokens.ts'
 import { STATE_TONES, STATE_WORDS } from './capacity.ts'
@@ -31,9 +32,6 @@ export const machineColor = (index: number) => tokens.series.console[COLORS[inde
 
 export const totalCpuHours = (model: MachineUseModel): number => model.machines.reduce((sum, m) => sum + m.cpuHours, 0)
 
-/** The owner's words for the machines: the one place a machine gets its name on screen. */
-const OWNER_WORDS: Partial<Record<string, string>> = { mini: 'mini', vps: 'VPS' }
-const MACBOOK = 'MacBook'
 const KNOWN_WORDS = new Set([...Object.values(OWNER_WORDS), MACBOOK])
 
 /**

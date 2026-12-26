@@ -206,7 +206,7 @@ export const HYGIENE_CATALOGUE = [
   {
     name: 'offers',
     summary:
-      "The provider's offers that are kept by hand (`packages/accounts/src/offers.json`): a list whose `checkedAt` is more than seven days old, or that does not read, is one finding that says to read the help pages and correct it and `factors.json`.",
+      "The provider's offers that are kept by hand (`packages/accounts/src/offers.json`): a list whose `checkedAt` is more than seven days old, or that does not read, is one finding that says to read the help pages and correct it and `factors.json`. A running offer with no `words` (its line for a person, which the Subscriptions page shows) is one finding too: write the line in the file.",
     enabled: 'auto',
     detect: 'the repo has `packages/accounts/src/offers.json`',
     cost: 'file',

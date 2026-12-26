@@ -4,6 +4,8 @@ prio: 72
 seat: { role: lead, moveUp: true }
 needs:
   - ov-subs-room
+issue: 11950
+outcome: done
 facts:
   why: |-
     The page of ov-subs-room was looked at live on 26 December, 15:48, beside its drawing. Its top line read "Full from Tuesday 19 January 12:48 to Wednesday 20 January 17:00." for a run out three weeks ahead and did not say that a third of this week goes unused. A red line read "macbook: unreachable; ssh failed 22 runs since 2026-12-26T13:28Z" while the MacBook was only on the road. Two offers stood in ledger words with Pacific times. At 1280 by 800 no account was in sight.

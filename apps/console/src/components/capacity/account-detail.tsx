@@ -25,6 +25,7 @@ import {
   modeLabel,
   modeSource,
   modeUntil,
+  reachLines,
 } from '@/lib/accounts'
 import { ageWords } from '@/lib/age'
 import type { Reading } from '@/lib/sealed'
@@ -256,7 +257,11 @@ function AccountBody({
           {account.closed ? <span className={QUIET}> · closed: {account.closed.why}</span> : null}
         </p>
       )}
-      <Logins lines={loginLines(view, account.id, now)} readAt={view.health?.at ?? null} now={now} />
+      <Logins
+        lines={[...reachLines(view), ...loginLines(view, account.id, now)]}
+        readAt={view.health?.at ?? null}
+        now={now}
+      />
       <Section title="Limits">
         <div className="grid min-w-0 gap-4">
           <Limits account={account} now={now} />

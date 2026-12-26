@@ -47,6 +47,20 @@ function poolAhead(seeds: Seed[]): number[] {
   })
 }
 
+const offer = (id: string, words: string, to: string): NonNullable<AccountsView['offers']>[number] => ({
+  id,
+  kind: 'price',
+  from: new Date(0).toISOString(),
+  to,
+  accounts: 'all',
+  model: null,
+  note: 'the ledger note, which no page shows',
+  words,
+  source: 'a help page',
+  used: [],
+  maybe_used: [],
+})
+
 /** A view with one account of each word over a month's pool; `full` closes every account, `forecast` false gives none. */
 function seeded(base: AccountsView, over: { full?: boolean; forecast?: boolean } = {}, now = Date.now()): AccountsView {
   const iso = (ms: number) => new Date(now + ms).toISOString()
@@ -114,10 +128,27 @@ function seeded(base: AccountsView, over: { full?: boolean; forecast?: boolean }
     ...base,
     at: iso(0),
     accounts,
-    health: null,
+    health: {
+      at: iso(0),
+      rows: [
+        {
+          machine: 'macbook',
+          id: '-',
+          check: 'reach',
+          state: 'fail',
+          detail: 'unreachable; ssh failed 22 runs',
+          fix: null,
+          since: iso(-2 * HOUR),
+        },
+      ],
+    },
+    machine: 'mini',
     pool: forecast ? pool : null,
     pool_reason: forecast ? null : '3 whole days of samples, 7 are needed',
-    offers: [],
+    offers: [
+      offer('usage', 'Usage counts half until 4 January, 01:00', iso(9 * DAY)),
+      offer('resets', 'Free Fable resets, one to three an account, until 9 March', iso(70 * DAY)),
+    ],
   }
 }
 
@@ -133,12 +164,21 @@ const answer = (page: Page) => page.getByTestId('subscriptions-answer')
 test('each account says its word, and the rows add up to the pool', async ({ page, apiUrl }) => {
   const view = await serve(page, apiUrl)
   await page.goto('/subscriptions')
-  await expect(row(page, 'me2')).toContainText('Fine')
+  await expect(row(page, 'me2')).toContainText('Enough')
   await expect(row(page, 'iu')).toContainText('43 % goes unused')
   await expect(row(page, 'me')).toContainText('Full and others have room')
   await expect(row(page, 'old')).toContainText('No reading')
   await expect(row(page, 'old')).toContainText('read ')
-  await expect(answer(page)).toContainText(/^Enough until \d+ \w+\. About \d+\s% of this week will go unused\.$/)
+  await expect(answer(page)).toHaveText(/^Enough until \d+ \w+$/)
+  await expect(page.getByTestId('subscriptions-unused')).toHaveText(
+    /^About \d+\s% of this week goes unused at your usual pace\.$/,
+  )
+  // no words of a machine: the peer that is away is a sentence, an offer is its line for a person
+  await expect(page.getByRole('list', { name: 'Machines' })).toHaveText(
+    /^The MacBook is away since \d\d:\d\d, its last reading counts until then\.$/,
+  )
+  await expect(page.getByRole('list', { name: 'Offers' })).toContainText('Usage counts half until 4 January, 01:00')
+  await expect(page.locator('main')).not.toContainText(/ssh|ledger note/)
   // a room of Factory: its place in the rail stays lit
   await expect(page.getByRole('link', { name: 'Factory', exact: true })).toHaveAttribute('aria-current', 'page')
   // soonest reset first
@@ -161,7 +201,7 @@ test('all closed at once says until when', async ({ page, apiUrl }) => {
   await page.goto('/subscriptions')
   await expect(answer(page)).toContainText(/^All 4 are full until /)
   await expect(row(page, 'iu')).toContainText('Short')
-  await expect(page.getByRole('list', { name: 'Done without you' })).toContainText('the week is full')
+  await expect(page.getByRole('list', { name: 'Done without you' })).toContainText('its week is full')
 })
 
 test('with no forecast the page says why and the rows keep their figures', async ({ page, apiUrl }) => {
@@ -178,7 +218,7 @@ test('an old reading is grey with its time, draws no forecast and offers no Fill
   await page.goto('/subscriptions')
   const pool = page.locator('[data-part="pool"]')
   const accounts = page.locator('[data-part="accounts"]')
-  await expect(pool).toContainText('Usual pace, about')
+  await expect(pool).toContainText('At your usual pace')
   await expect(accounts.locator('[data-act]')).toHaveCount(4)
   await accounts.getByRole('button', { name: 'iu', exact: true }).click()
   await expect(page.getByRole('dialog').locator('[data-act]')).toHaveCount(1)
@@ -190,7 +230,7 @@ test('an old reading is grey with its time, draws no forecast and offers no Fill
   await expect(accounts).toContainText(/read \d\d:\d\d$/)
   await expect(accounts.locator('[data-act]')).toHaveCount(0)
   await expect(pool).toContainText(/Not known after \d\d:\d\d/)
-  await expect(pool).not.toContainText('Usual pace, about')
+  await expect(pool).not.toContainText('At your usual pace')
   await expect(answer(page)).toHaveText('No forecast yet: the accounts were not read again.')
   await expect(accounts).toContainText('18 %')
   await expect(accounts).not.toContainText('goes unused')
@@ -203,6 +243,16 @@ test('an old reading is grey with its time, draws no forecast and offers no Fill
   await expect(detail.locator('[data-part="account"]')).toHaveAttribute('data-reading', 'old')
   await expect(detail.locator('[data-act]')).toHaveCount(0)
   await expect(detail.getByTestId('forecast')).toHaveCount(0)
+})
+
+test('at 1280 by 800 the last account row is inside the first screen', async ({ page, apiUrl }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await serve(page, apiUrl)
+  await page.goto('/subscriptions')
+  await expect(row(page, 'old')).toBeVisible()
+  await networkQuiet(page)
+  await expect(row(page, 'old')).toBeInViewport({ ratio: 1 })
+  await expect(answer(page)).toBeInViewport({ ratio: 1 })
 })
 
 for (const view of [
@@ -219,7 +269,7 @@ for (const view of [
         await serve(page, apiUrl)
         await page.goto('/subscriptions')
         await expect(row(page, 'iu')).toBeVisible()
-        await expect(page.getByRole('heading', { name: 'Left in all' })).toBeVisible()
+        await expect(page.getByRole('img', { name: 'What is left in all accounts together' }).first()).toBeVisible()
         await networkQuiet(page)
         await page.screenshot({
           path: join(OUT, `subscriptions-${view.name}-${scheme}.png`),

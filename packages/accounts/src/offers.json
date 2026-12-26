@@ -8,6 +8,7 @@
       "to": "2027-01-04T00:00:00Z",
       "accounts": "all",
       "note": "Usage counts half toward the five-hour and weekly limits (January 3 at 4pm PT is the end).",
+      "words": "Usage counts half until 4 January, 01:00",
       "source": "https://support.claude.com/en/articles/19096155, read 2026-12-25"
     },
     {
@@ -17,6 +18,7 @@
       "to": "2026-12-25T08:00:00Z",
       "accounts": "all",
       "note": "One full reset (five-hour and weekly) for plans that started before December 21; used by December 24 at 11:59pm PT.",
+      "words": "One free full reset each, until 25 December, 09:00",
       "source": "https://support.claude.com/en/articles/19096155, read 2026-12-25"
     },
     {
@@ -27,6 +29,7 @@
       "accounts": "all",
       "model": "Fable",
       "note": "One to three Fable resets per account by how long it has paid; unused ones lapse on March 8 at 11:59pm PT. The ledger cannot tell a Fable reset apart.",
+      "words": "Free Fable resets, one to three an account, until 9 March",
       "source": "https://support.claude.com/en/articles/17506494, read 2026-12-25"
     }
   ]

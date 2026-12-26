@@ -118,8 +118,8 @@ are computed from the seed time).
 
 ## Subscriptions and Figures
 
-`/subscriptions` (`routes/subscriptions.tsx`; `/accounts` redirects to it) says whether the accounts last: one sentence, the
-pool chart, one row per account and what ends by itself (`components/capacity/`, the words in `lib/subscriptions.ts` and
+`/subscriptions` (`routes/subscriptions.tsx`; `/accounts` redirects to it) says whether the accounts last: a heading for now
+with what goes unused under it, the pool chart, one row per account, the offers that run and what ends by itself (`components/capacity/`, the words in `lib/subscriptions.ts` and
 `lib/accounts.ts`; `GET /v1/accounts`). The URL holds the open account (`?account=`); plan `docs/design/subscriptions.md`.
 
 `/factory` (`routes/factory.tsx`; `/capacity`, `/targets`, `/throughput` and `/improve` redirect to it with their filters)
