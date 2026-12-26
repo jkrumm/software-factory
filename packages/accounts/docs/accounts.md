@@ -372,7 +372,7 @@ When the pool will not last until the next reset, the three kinds of work stop i
 - **Ceilings.** On the pool, not on one account: the first of the order stops at 80 percent used, the second at 90, the
   last at 100. A running session is never paused; only a new pick is refused.
 - **A refusal.** `pick` prints `spill` (exit 3) and says on stderr which order applies, what still runs and when it ends.
-  The interactive lane still lands on the default account. `rank` and `status` show the held lanes as closed
+  His own pick (`you` on the interactive lane) still lands on the default account; research from that lane spills too. `rank` and `status` show the held lanes as closed
   (`short-order`), so the factory admits no lead while building is held. A chat he writes in still gets an agent: it is him.
   The open seat does not count a hold as a short week.
 - **The setting.** `claude-account order get|set <a,b,c>|on|off`; `status --json` and `GET /v1/accounts` carry it as

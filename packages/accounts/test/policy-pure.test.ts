@@ -97,6 +97,8 @@ test('pick refuses the held purpose: spill for a lead, the default account for h
   expect(pick(REG, cache, 'bulk', NOW)).toMatchObject({ picked: SPILL, reason: 'short-order' })
   expect(pick(REG, cache, 'bulk', NOW, undefined, undefined, 'research').reason).toBe('short-order')
   expect(pick(REG, cache, 'interactive', NOW).reason).not.toBe('short-order')
+  // a sweep started from a terminal is still research: no fallback for it
+  expect(pick(REG, cache, 'interactive', NOW, undefined, undefined, 'research').picked).toBe(SPILL)
   expect(rank({ reg: REG, cache, lane: 'bulk', nowMs: NOW })).toEqual([])
   expect(rank({ reg: REG, cache, lane: 'interactive', nowMs: NOW }).length).toBeGreaterThan(0)
   // at 80 percent only research is refused, on the lane a lead uses

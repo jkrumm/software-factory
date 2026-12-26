@@ -1142,9 +1142,11 @@ export function pick(
   purpose: Purpose = purposeOfLane(lane),
 ): PickResult {
   const cache = withoutSessionWindows(reg, cache0)
-  // a held purpose takes no account; the interactive lane still lands on the default one, as its fallback always does
-  if (shortHold(cache.short, purpose) !== null)
-    return { picked: lane === 'interactive' ? defaultAccountId(reg) : SPILL, reason: 'short-order', stale: false }
+  // a held purpose takes no account; only he still lands on the default one on his own lane, as its fallback always does
+  if (shortHold(cache.short, purpose) !== null) {
+    const fallback = lane === 'interactive' && purpose === 'you'
+    return { picked: fallback ? defaultAccountId(reg) : SPILL, reason: 'short-order', stale: false }
+  }
   const r = pickRaw(reg, cache, lane, nowMs, { rng, def: POLICIES[livePolicy(reg)], load })
   return { ...r, stale: r.reason !== 'interactive-fallback' && r.picked !== SPILL && isStaleOk(cache, r.picked, nowMs) }
 }
