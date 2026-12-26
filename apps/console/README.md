@@ -105,11 +105,16 @@ is pinned at Now as "due"; a row past the horizon is in the "Later" cell at the 
 `tests/e2e/chain.e2e.ts` compares the page with the API on a seeded chain across two projects (`seed-chain.ts`, whose plan dates
 are computed from the seed time).
 
-## Factory: accounts and machines
+## Subscriptions and Factory
 
-`/factory` (`routes/factory.tsx`; `/capacity`, `/targets`, `/accounts`, `/throughput` and `/improve` redirect to it with their filters) holds the Accounts and Machines sections (`components/capacity/`, `components/factory/machines.tsx`, the words in `lib/capacity.ts` and `lib/accounts.ts`) beside Targets, Friction and Team. It reads `GET /v1/machines`,
-`/v1/pulse`, `/v1/throughput`, `/v1/accounts` and the series reads and holds no rule: every verdict is the server's or
-`packages/accounts`'. The URL holds the window (`?hours=`), the lane (`?lane=`) and the open account (`?account=`). The
+`/subscriptions` (`routes/subscriptions.tsx`; `/accounts` redirects to it) says whether the accounts last: one sentence, the
+pool chart, one row per account and what ends by itself (`components/capacity/`, the words in `lib/subscriptions.ts` and
+`lib/accounts.ts`; `GET /v1/accounts`). The URL holds the open account (`?account=`); plan `docs/design/subscriptions.md`.
+
+`/factory` (`routes/factory.tsx`; `/capacity`, `/targets`, `/throughput` and `/improve` redirect to it with their filters)
+holds that sentence as a link and the Machines section (`components/factory/machines.tsx`, `lib/capacity.ts`) beside
+Targets, Friction and Team. It reads `GET /v1/machines`, `/v1/pulse`, `/v1/throughput`, `/v1/accounts` and the series reads.
+Neither page holds a rule: every verdict is the server's or `packages/accounts`'. The URL holds the window (`?hours=`). The
 four intents (Fill first, Hold for a model, Pause, Back to normal) are `POST` and `DELETE /v1/accounts/:id/mode`, two
 of the listener's twenty-eight verbs. The closed fold "Queue over time" (`components/capacity/time-chart.tsx`, a chunk of
 its own) reads `GET /v1/flow` and `/v1/flow/trend`: `?series=shipped|running|waiting|notStarted` and a window of its own,

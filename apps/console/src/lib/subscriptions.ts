@@ -33,7 +33,11 @@ export interface SubscriptionRow {
 }
 
 const day = (iso: string): string => format.date(new Date(iso), 'day', { month: 'long', weekday: undefined })
-const when = (iso: string, now: Date): string => resetWords(iso, now, 'long', true)
+/** A time ahead in words: the weekday while it names one day only, the date beside it past that. */
+const when = (iso: string, now: Date): string =>
+  new Date(iso).getTime() - now.getTime() < 6 * 24 * HOUR
+    ? resetWords(iso, now, 'long', true)
+    : `${resetWords(iso, now, 'long', true).replace(' ', ` ${day(iso)} `)}`
 
 /** The weekly window of an account: percent used, reset and when the sample was taken. */
 function weekly(account: AccountRow, at: string): { used: number | null; reset: string | null; read: string | null } {
@@ -107,10 +111,11 @@ function unusedShare(pool: AccountsPool): number {
 export function sentence(view: AccountsView, now: Date): string {
   const { pool } = view
   if (!pool) return `No forecast yet: ${view.pool_reason ?? 'the accounts were not read'}.`
+  // every weekly reset of the days ahead, so a run out past the first ones still has its end
   const after = (at: string) =>
-    pool.each
-      .map((e) => e.reset)
-      .filter((reset): reset is string => reset !== null && reset > at)
+    pool.expiring
+      .map((reset) => reset.at)
+      .filter((reset) => reset > at)
       .toSorted()[0]
   if (pool.left_now <= 0.005) {
     const back = after(now.toISOString())

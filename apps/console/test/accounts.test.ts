@@ -241,6 +241,7 @@ describe('subscriptions', () => {
               changes: [],
               each: [],
               days: [],
+              expiring: [{ at: at(20) }, { at: at(48) }, { at: at(216) }],
               runs_out: { usual: null, busy: null },
               ...pool,
             },
@@ -290,6 +291,11 @@ describe('subscriptions', () => {
       'Enough until 4 January. About 38\u00a0% of this week will go unused.',
     )
     expect(sentence(view(rows, { each: [ahead('a', 50, 2)] }), NOW)).toBe('Enough for the next four weeks.')
+  })
+
+  test('a run out past the first resets still has its end, with the date', () => {
+    const v = view([account('a', 50)], { each: [ahead('a', 50, 0)], runs_out: { usual: at(200), busy: at(150) } })
+    expect(sentence(v, NOW)).toMatch(/^Full from \w+ \d+ \w+ \d\d:\d\d to \w+ \d+ \w+ \d\d:\d\d\.$/)
   })
 
   test('no forecast', () => {
