@@ -10,7 +10,7 @@ facts:
     161 of his 530 messages in 14 days have over 500 characters, and he shows faults with a screenshot. The store takes text alone, and the box has to be made for long text, a picture and a link.
   what: |-
     A migration (thread_messages.files jsonb), apps/server/src/adapters/blobs/pictures.ts (the store of ship pictures: use it), apps/server/src/api/threads.ts, apps/server/src/app/threads.ts, packages/contract/src/threads.ts, apps/server/src/api/policy.ts, apps/server/src/api/console.ts (MAX_BODY of 64 KiB), apps/server/test/threads.test.ts, apps/server/test/console.test.ts; apps/console/src/components/talk/conversation.tsx, new apps/console/src/components/talk/box.tsx and picture-strip.tsx, new apps/console/src/lib/picture.ts, apps/console/src/lib/api.ts, tests/e2e/talk.e2e.ts.
-    Drawing: the writing box of a chat and of the Overview of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-something-new.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: the writing box of a chat and of the Overview of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-something-new.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
     Read at 8ff2cf6a2 on 2026-12-25. Open each named place again before you act; drop a point that no longer holds and say so.
   change: |-
     - `POST /v1/threads/files` {data}: base64 of a png, jpeg or webp, told by its first bytes, at most 4 MB raw. It answers with the sha256; the same picture again is the same file. It lies under `<data dir>/thread-files/`, not in the backed-up blobs. `GET /v1/threads/files/:sha` serves it with its type and `nosniff`, with the rights of a chat's read.
@@ -30,4 +30,4 @@ facts:
     "a PWA etc. can not as maturely capture Audio as e.g. Iris does today" (the owner, 2026-12-25): no voice of our own here.
     Pictures stay on this host and as long as the chat. This plan's.
   not: |-
-    Pictures to a building agent. PDFs.
+    Pictures to a building agent. PDFs. Pictures from the agent: tk-agent-files.

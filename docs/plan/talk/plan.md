@@ -24,7 +24,7 @@ decided:
 chunks:
   The ground: [console, record, chat, hook, runner, lib]
   The agent: [thread]
-  Talking: [look, talk, for, iris, rail, all, files, ask, new]
+  Talking: [look, talk, answer, for, iris, rail, all, files, ask, new]
   Beside the talk: [side, send, result]
   Planning in it: [plan]
   Agents at work: [agent]
@@ -52,7 +52,7 @@ stores it, one block a message. A message may be read twice and is answered once
 
 **Order.** The rows without a look start at once. The rows that draw a page wait on one edge, tk-look-word: his word on the prototype,
 which he gave on 26 December (gate_85). The plans overview and desk hang their pages on the same edge, so he is asked once.
-tk-chat-trial comes before the page: the first run of the whole chain against a real terminal, so the page is built on what really arrives. First use is tk-talk-live: he talks to the Factory and Argo. Then plans that run
+tk-answer-parts repairs what the review of 26 December found in the landed code; tk-chat-trial comes before the page: the first run of the whole chain against a real terminal, so the page is built on what really arrives. First use is tk-talk-live: he talks to the Factory and Argo. Then plans that run
 from the chat, the rail, every product (tk-all-on), and what stands beside the talk. The page of a building agent (tk-side-agents)
 needs no chat and comes early.
 

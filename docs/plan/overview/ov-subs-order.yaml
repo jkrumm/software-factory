@@ -14,7 +14,7 @@ facts:
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
     - sg-week-spend: GET /v1/week-spend, percent per week by product, kind, model, what expired, median percent per change and seat. apps/console/src/components/overview or components/capacity of ov-subs-room, apps/server/src/api/policy.ts, tests/e2e/subscriptions.e2e.ts.
-    - Drawing: scene 8 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/08-on-4-january.png, ~/.local/state/lenses-factory-next-2026-12/deep/sketch/p03/desk.png. It decides the look, this row the content.
+    - Drawing: scene 8 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/08-on-4-january.png, ~/.local/state/lenses-factory-next-2026-12/deep/sketch/p03/desk.png. It decides the look, this row the content.
   change: |-
     The order
     1. A setting `shortOrder` in the registry, `claude-account order get|set|on|off`: research, building, you. **Off until he turns it on**; the page shows it with one question: "Shall this order hold when a week runs short?" While on, the sentence on top ends with "Research stops first, then building, you last."

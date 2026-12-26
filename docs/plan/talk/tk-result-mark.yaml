@@ -10,7 +10,7 @@ facts:
   what: |-
     apps/console/src/components/talk/result-tab.tsx, new apps/console/src/components/talk/point-layer.tsx, apps/console/src/lib/api.ts, packages/contract/src/threads.ts, a migration (thread_messages.points jsonb), apps/server/src/adapters/postgres/thread-store.ts, apps/server/src/app/threads.ts (take), apps/server/test/threads.test.ts, config/thread/charter.md, tests/e2e/talk.e2e.ts.
     Pattern: apps/console/public/frame/lightbox.js and ImageAnchor in packages/contract/src/checkpoints.ts.
-    Drawing: scene 5, the numbered places of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/05-judge-a-result.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: scene 5, the numbered places of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/05-judge-a-result.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
     - Mark: a tap sets a numbered point, a drag a box; beside it a field for his words, at 390 below the picture. Esc takes the last one back. Send sends all as one message.
     - The message has `points`: the Issue of the picture, its sha256, up to 20 of {n, x, y, w?, h?, text}, places as shares of width and height. Its text is the numbered list of his words.

@@ -10,7 +10,7 @@ facts:
   what: |-
     - tk-side-plan: SplitPage with the talk left and its thing right; the list of tabs in apps/console/src/lib/talk.ts; tab and fold stand in the address.
     - lib/rooms.ts (ov-page-top) and the components of the rooms; each reads its width from its container, not from the window.
-    - Drawing: scene 2, beside a chat of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d2/shots/14-ask-about-the-machine-in-any-chat.png. It decides the look, this row the content.
+    - Drawing: scene 2, beside a chat of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d2/shots/14-ask-about-the-machine-in-any-chat.png. It decides the look, this row the content.
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-

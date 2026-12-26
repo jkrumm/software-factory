@@ -1,0 +1,26 @@
+title: "A conversation stays where the reader is: at the end while he follows, still while he reads"
+kind: feature
+repo: basalt-ui
+prio: 63
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    basalt-ui has the message, the Markdown and the box, but nothing that holds a conversation. VirtualList places rows by heights given to it and never measures them, so answers of unknown height make it drift.
+  what: |-
+    In the repo basalt-ui: new packages/basalt-ui/src/ai/conversation.tsx with test, docs and a showcase; read packages/basalt-ui/src/ui/virtual-list.tsx (why it does not fit), message.tsx and composer.tsx. To read as an example, not to copy: T3 Code (MIT), apps/web/src/components/chat/timelineScrollAnchoring.ts and useTimelineFollow.ts.
+  change: |-
+    - `Conversation`: a scroller around the messages, plain DOM and no virtual list. Messages out of view cost no layout (`content-visibility: auto` with a remembered size).
+    - Three ways to stand: at the end it follows; after his own Send his message goes near the top and the answer grows below it; scrolled up it stays still, and a button says "2 new" and leads down.
+    - Older messages put in on top move nothing he reads, in WebKit too: the browser's own scroll anchoring is not relied on.
+    - It gives out its place (message and offset) and takes one, so that a page keeps it per conversation. A link to one message opens there.
+    - A picture that loads or a card that opens above the view does not move the text.
+    - New messages are read to a screen reader politely, once each.
+  acceptance: |-
+    - Tests in Chromium and WebKit: 500 messages with tables and code; follow, send, scrolled up; 50 older ones put in on top move the first visible line by at most 1 px; the place comes back after leaving; the keyboard of a phone opening keeps the last line in view.
+    - 500 messages: opening under 300 ms and no scroll frame over 50 ms on the runner; both figures in the ship note.
+    - `bun run check` passes and the part is in the docs with one example.
+  decided: |-
+    No virtual list: 500 messages are about 5,500 elements and render in 90 ms on the mini (server render, 2026-12-26), and find in page and marking of text keep working. This plan's.
+    No package: use-stick-to-bottom 1.1.6 (MIT) knows only the end, not older messages and a remembered place. This plan's.
+  not: |-
+    Tool calls and thinking. A store of messages.

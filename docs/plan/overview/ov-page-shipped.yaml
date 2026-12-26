@@ -10,7 +10,7 @@ facts:
   what: |-
     - apps/server/src/read/done.ts and api/read-done.ts: planned ships as lines, upkeep as counts, from and to. read/ship-split.ts: shippedSince, one rule for what counts. sg-who-sees: `seenBy` on the shipped event; look and picture of a ship (#2046).
     - apps/console/src/routes/work.tsx, Done; components/issue/evidence.tsx, tg-picture-show: how a ship's picture is drawn.
-    - Drawing: scene 1 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d3/shots/01-the-night.png. It decides the look, this row the content.
+    - Drawing: scene 1 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d3/shots/01-the-night.png. It decides the look, this row the content.
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-

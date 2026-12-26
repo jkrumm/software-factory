@@ -10,7 +10,7 @@ facts:
   what: |-
     - apps/console/src/components/shell.tsx: AppShell without `blocks`. RailBlock of kind custom; its placement `top` comes with ov-bui-shell.
     - GET /v1/now: the card counts nothing itself.
-    - Drawing: scene 2, the rail of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d2/shots/01-after-the-night.png, top left. It decides the look, this row the content.
+    - Drawing: scene 2, the rail of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d2/shots/01-after-the-night.png, top left. It decides the look, this row the content.
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-
     1. New components/overview/card.tsx as a rail block above the places: "Factory", held back by, 24 small bars with the limit as a thin band of words' colours (grey until ov-clock-band), shipped, at work, queued.

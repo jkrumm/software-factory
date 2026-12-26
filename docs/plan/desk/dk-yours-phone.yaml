@@ -8,7 +8,7 @@ facts:
   what: |-
     - apps/console/src/routes/yours.tsx, components/yours/list.tsx, matter.tsx and reply.tsx (from dk-yours-page and dk-yours-matter), lib/screens.ts; tests/e2e/yours.e2e.ts, phone-fit.e2e.ts.
     - useSizeClass of basalt-ui/page.
-    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scene 10 (what is mine, one answer) and 11; it decides the look. For what it does not show: sketch/p05/yours-390.png, yours-open-390.png under the same deep folder.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html, scene 10 (what is mine, one answer) and 11; it decides the look. For what it does not show: sketch/p05/yours-390.png, yours-open-390.png under the same deep folder.
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-
     1. The sentence counts only what can be settled here: "Two things, about 3 minutes." Below it the group "Here", then "With your hands", then one closed row "At the MacBook, 8 min"; a tap unfolds it, without buttons that need the MacBook.

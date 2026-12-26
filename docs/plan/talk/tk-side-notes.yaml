@@ -13,11 +13,12 @@ facts:
     He asked to "be able to handover to new session or compact or loop etc. and have a great visualization of it" (the owner, 2026-12-25). His question at that moment is: if this agent went away now, what would be lost?
   what: |-
     New apps/console/src/components/talk/notes-tab.tsx and agents-tab.tsx, apps/console/src/components/talk/conversation.tsx, apps/console/src/lib/talk.ts, apps/console/src/lib/api.ts, apps/console/src/queries/threads.ts, apps/server/src/api/threads.ts, apps/server/src/api/policy.ts (the Console's writes), apps/server/test/console.test.ts, tests/e2e/talk.e2e.ts.
-    Drawing: the Notes tab and the line "A fresh agent goes on" of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/shots/p07/s3-notes.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: the Notes tab and the line "A fresh agent goes on" of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/shots/p07/s3-notes.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    `PUT /v1/threads/:thread/notes` and `/rhythm` do not name `console` yet (policy.ts).
   change: |-
     - Tab Notes: where it stands and what is next first, then Decided, What for, Not now; at the foot who changed it last and when, and the versions (RevisionList).
     - A click on a line edits it, Enter saves, Esc leaves. The agent wrote meanwhile: both lines stand there, his is not lost, one click takes either.
-    - In the talk a new session is one thin line: "A fresh agent goes on", with the reason where it says something: "The iu account is full until Wednesday". "What it was told" opens the text the packet kept for that session. A compaction: "Tidied its memory".
+    - In the talk a new session is one thin line: "A fresh agent goes on", with the reason from `renewals` of the chat's read where it says something: "Its account was full" (no time of its return is stored). "What it was told" opens the text the packet kept for that session. What it was told has no read yet: `GET /v1/threads/:thread/renewals/:id` is made here, not for the read token. A compaction, an entry of the story without its text: "Tidied its memory".
     - A rhythm stands above the box: "Looks every hour until 2 January, next 17:00 · Stop"; its empty looks are folded: "12 looks, nothing new".
     - Tab Agents: the chat's own agent first, then those that build for its plans, the longest at its step first: title, last sentence, step with since; below them the agents before it, each with why it ended. A list, no cards; a row opens /agents/<id> (tk-side-agents).
     - No figure of tokens or context in the talk: he has nothing to do there.

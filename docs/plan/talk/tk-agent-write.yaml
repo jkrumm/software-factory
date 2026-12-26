@@ -4,13 +4,15 @@ prio: 41
 seat: { role: lead, moveUp: true }
 needs:
   - tk-side-agents
+after:
+  - tk-lib-diff
 facts:
   why: |-
     Seeing an agent go wrong without a way to say so sends him back to the terminal. Writing, stopping and asking for the diff are what he uses a lead's tab for.
   what: |-
     apps/server/src/api/policy.ts, apps/server/src/api/issues.ts (`/v1/sessions/:session/note`, `/issues/:id/pause`, `/issues/:id/note`), apps/server/src/app/issue-owner.ts (pauseIssue, noteSession), packages/contract/src/issues.ts (PauseBody), apps/server/test/issue-verbs.test.ts, docs/operations.md and AGENTS.md ("The Console listener"), apps/console/src/components/agent/story.tsx, apps/console/src/lib/api.ts, tests/e2e/agent.e2e.ts.
     For the changes: new apps/server/src/adapters/git/changes.ts (pattern: the diff calls of apps/server/src/adapters/quality/git.ts), new apps/server/src/app/lead-changes.ts, apps/server/src/api/read.ts, packages/contract/src/leads.ts, new apps/server/test/leads/lead-changes.test.ts. The worktree is factory.lead_attempts.worktree_path.
-    Drawing: scene 6, the box, Stop and Changes of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/06-agent-at-work.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: scene 6, the box, Stop and Changes of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/06-agent-at-work.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
     - Three rows name `console`: the session note, the pause and the Issue's note; add them to the test's list.
     - A box "Write to this agent": a session note, recorded as his. It says "goes in when its turn ends", then "typed 14:36", from the record. In the page of a chat's own agent the box is the chat's.
@@ -20,7 +22,7 @@ facts:
     - `GET /v1/sessions/:id/changes`: from the merge base with the default branch to the working tree: files with lines added and removed, untracked files by name, the unified text up to 200 KB, the rest named. Read-only git (`--no-optional-locks --no-ext-diff --no-textconv`), 5 seconds at most.
     - The text of a file whose name says secret (.env and its like, *.pem, *.key) is never sent.
     - Rows: owner, orchestrator, console; before `GET /v1/*`. A work repo's lead is 404.
-    - "Changes so far" beside the story: files with counts; one opens its text (CodeBlock of basalt-ui/content, language diff). Asked on the click and by "Again", never by a timer.
+    - "Changes so far" beside the story: files with counts; one opens its text (`DiffView` of basalt-ui where it is released, else CodeBlock, language diff). Asked on the click and by "Again", never by a timer.
   acceptance: |-
     - `bun test apps/server/test/issue-verbs.test.ts apps/server/test/policy.test.ts apps/server/test/console.test.ts --bail --parallel=4`: a note from a tailnet address is the owner's; pause with `now` presses the key once after the event is stored; the port fails and the pause stands; a shipped Issue answers its reason and no key is pressed.
     - `make e2e E2E_FILES="agent"`: write, stop, go on without a reload.

@@ -11,7 +11,7 @@ facts:
   what: |-
     apps/console/src/routes/chats.$id.tsx, new apps/console/src/components/talk/side.tsx and plan-tab.tsx, new apps/console/src/lib/talk.ts with apps/console/test/talk.test.ts, apps/console/src/lib/api.ts, new apps/console/src/queries/plans.ts, apps/console/src/lib/policy.ts, tests/e2e/talk.e2e.ts.
     Read: apps/console/src/components/chain/graph.tsx (ChainView in use), PlanRoadmapEntry in packages/contract/src/plan-roadmap.ts.
-    Drawing: scene 4 (second half) of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-the-plan-runs.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: scene 4 (second half) of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-the-plan-runs.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
     - From 1200 px two panes, SplitPage with `scroll="panes"` and `resize`: the talk left (about 560 px), its thing right. Below that tabs in one row: Talk, Plan. Later rows add Result (tk-side-result), Documents (tk-side-docs), Agents and Notes (tk-side-notes) to one list in lib/talk.ts; a tab nobody fills is not drawn.
     - The talk folds away with a button and Mod+., so that a wide document or a result has the full width; the fold belongs to the tab and is kept.

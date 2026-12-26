@@ -9,7 +9,7 @@ facts:
     "right now the document story is horrible I like the view and marking and comments etc. BUT the artifacts are so hard to find and not linked well etc."
   what: |-
     - New apps/console/src/routes/library.tsx, components/library/page.tsx and row.tsx, queries/library.ts, tests/e2e/library.e2e.ts; lib/api.ts, lib/policy.ts, lib/nav.ts, lib/screens.ts; routes/_reading.tsx (stays, see 6).
-    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, the Library; it decides the look. For what it does not show: sketch/p06/library-1800.png, library-390.png under the same deep folder.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html, the Library; it decides the look. For what it does not show: sketch/p06/library-1800.png, library-390.png under the same deep folder.
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-
     1. `/library`. On top the search field over text and comments, below it the products as a row of choices (`?product=`).

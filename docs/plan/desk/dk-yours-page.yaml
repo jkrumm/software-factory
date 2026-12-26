@@ -10,7 +10,7 @@ facts:
   what: |-
     - apps/console/src/routes/needs-you.tsx, components/needs/card.tsx (NeedDetail) and bodies.tsx: used as they are for an open matter.
     - New apps/console/src/routes/yours.tsx, components/yours/list.tsx, queries/yours.ts, tests/e2e/yours.e2e.ts; lib/api.ts, lib/policy.ts (BY_ROOT), lib/nav.ts, lib/screens.ts.
-    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scenes 1 and 11; it decides the look. For what it does not show: sketch/p05/yours-1800.png, yours-quiet-1800.png under the same deep folder.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html, scenes 1 and 11; it decides the look. For what it does not show: sketch/p05/yours-1800.png, yours-quiet-1800.png under the same deep folder.
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-
     1. `/yours`. Largest: the read's sentence. Below it the groups: "Here"; "At the MacBook, one sitting" with its minutes; "With your hands". A row: the act, one line of what it changes or what happens if he leaves it, minutes at the right. An end within a day stands in the row in amber with its time.

@@ -13,7 +13,7 @@ facts:
     - apps/server/src/api/policy.ts (`POST /v1/gates/:id/answer` is OWNER), test/console.test.ts; docs/operations.md "The Console listener".
     - finishErrand in apps/server/src/app/checkpoints.ts (2059 on: his Done closes whatever the check says) and its route in api/checkpoints.ts; ErrandDoneBody and ErrandReply.check in packages/contract/src/checkpoints.ts.
     - tests/e2e/yours.e2e.ts.
-    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scene 11; it decides the look. For what it does not show: sketch/p05/yours-1800.png (right half), yours-open-390.png under the same deep folder.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html, scene 11; it decides the look. For what it does not show: sketch/p05/yours-1800.png (right half), yours-open-390.png under the same deep folder.
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-
     1. In this order: product and when asked; the act, largest; "2 minutes, at the MacBook, needs Touch ID"; Why you; If you leave it, with the time where one ends; the steps, numbered; the line of the check; the reply. A field nobody filled is left out. The old text stands closed below: "The whole text".

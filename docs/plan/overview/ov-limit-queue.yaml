@@ -11,7 +11,7 @@ facts:
   what: |-
     - `GET /queue/order` in apps/server/src/api/capacity.ts, 448: owner only and outside /v1. apps/server/src/app/capacity-admit.ts, 930, queueView: it takes `capacity.lock()` as a look of admission does. packages/contract/src/reasons.ts: the words. factory.queue_next (ov-next-place), `reasons` (sg-reasons), canStart and cannotYet (ov-now-read). packages/contract/src/runway.ts for the line above the list.
     - New apps/server/src/read/queue-list.ts and apps/server/test/read-models/queue-list.test.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts, new apps/console/src/routes/queue.tsx, new apps/console/src/components/overview/queue.tsx and build-next.tsx, apps/console/src/components/peek/host.tsx, lib/rooms.ts, new tests/e2e/queue.e2e.ts, scripts/vocabulary.allow.
-    - Drawing: scene 2, Queued of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/02c-next-to-start.png. It decides the look, this row the content.
+    - Drawing: scene 2, Queued of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/02c-next-to-start.png. It decides the look, this row the content.
   change: |-
     The read
     1. GET /v1/queue?product=&reason=&limit= (`factory read queue`, SHARED, before `GET /v1/*`): the entries of the newest look in its order, never a look of its own: admission keeps its last answer in memory with its time, and the read adds title, product, plan, size, since. Per entry: place, `next` (with auto and why), canStart, all reasons in words, what ends the first one and when.

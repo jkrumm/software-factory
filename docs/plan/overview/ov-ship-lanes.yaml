@@ -11,7 +11,7 @@ facts:
   what: |-
     - GET /v1/issues/:id/spans with `lost` (ov-ship-lost). apps/console/src/routes/issues.$id.tsx, components/issue/view.tsx, lib/issue-page.ts (tabs), components/issue/activity.tsx.
     - IntervalTrack with hatch, ring and click (ov-bui-charts).
-    - apps/console/src/components/issue/evidence.tsx: what a ship proved. Drawing: scene 7 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/07-101-minutes.png, in grey as c1 asked. It decides the look, this row the content.
+    - apps/console/src/components/issue/evidence.tsx: what a ship proved. Drawing: scene 7 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/07-101-minutes.png, in grey as c1 asked. It decides the look, this row the content.
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-

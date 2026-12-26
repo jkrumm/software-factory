@@ -11,7 +11,7 @@ facts:
   what: |-
     packages/contract/src/read-models.ts, new apps/server/src/read/plan-words.ts, apps/server/src/api/read-models.ts (beside `/plan-graph`), new apps/server/test/read-models/plan-words.test.ts, packages/contract/src/verb-docs-lead.ts, apps/console/src/components/talk/plan-tab.tsx, apps/console/src/lib/api.ts, tests/e2e/talk.e2e.ts.
     Sources: factory.plans.decided and factory.plan_rows.facts (1120_plan_tables.sql); splitDecided in apps/server/src/read/decided.ts; messages of his in the plan's chat.
-    Drawing: scene 4, the plan that runs of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-the-plan-runs.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: scene 4, the plan that runs of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-the-plan-runs.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
     - `GET /v1/plan-words?plan=<project>/<plan>` (`factory read plan-words`): `said`, each entry of `decided` in plan.md with its date, word for word, with a link to his message where one of the chat has these words; `decided`, the choices the plan's Issues stated on their ships (choice, how to take it back, Issue, time), then the sentences of the rows' `decided` that name nobody else. A sentence with "the owner" in it is left out there.
     - At most 100 of each with the number left out. A work repo's plan is hidden from the read token.

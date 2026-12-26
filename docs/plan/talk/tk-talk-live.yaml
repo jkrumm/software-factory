@@ -14,9 +14,9 @@ facts:
     - `factory thread doctor --all` for Argo and the Factory once more against the version with the page; FACTORY_THREADS is `argo,factory`.
     - From the page itself, on a device of the tailnet and not on the mini (a browser on the MacBook, or the shared Chrome with the tailnet's address): one new chat, one follow-up while it works, one after its agent was ended. What he sees in each second until the answer stands in the ship note.
     - docs/operations.md: on and off, what each state means, ending a session by hand, and the residual in one place: a full session that any device let onto the Console's door can order.
-    - One Errand to him, two lines: the address, and what does not work yet (a plan in the chat, more products).
+    - One Errand to him, two lines: the address, and what does not work yet, as it is on that day.
   acceptance: |-
-    - Every message is answered once and in order; from Send to the first sign of life under 3 seconds, to the first words under 20 in a warm chat, or the ship names what holds it.
+    - Every message is answered once and in order; from Send to the first sign of life under 3 seconds, to the first words under 20 in a warm chat, with the one-minute load beside each figure; the 20 seconds hold for a load under 75.
     - With FACTORY_THREADS empty the page says that chats are off.
   decided: |-
     The Factory and Argo first, before notes and plans: he can use it days earlier. This plan's.

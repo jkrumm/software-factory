@@ -1,0 +1,28 @@
+title: "Stop above the box ends what the agent of the chat is doing, and it waits for his next word"
+kind: feature
+prio: 52
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-talk-page
+facts:
+  why: |-
+    The drawing has Stop beside "Working for 7 min" in every chat. Today no route stops a chat's agent, and an interrupted turn would be pointed at its message again after 30 seconds, so it would start over.
+  what: |-
+    apps/server/src/api/threads.ts, apps/server/src/api/policy.ts, apps/server/src/app/threads.ts, apps/server/src/app/thread-sessions.ts, apps/server/src/domains/threads/thread.ts (pointingOf), packages/contract/src/threads.ts, a migration (thread_messages.stopped_at), apps/server/src/adapters/hc/terminals.ts (`interrupt`), AGENTS.md and docs/operations.md ("The Console listener"), apps/console/src/components/talk/conversation.tsx, apps/server/test/threads.test.ts, tests/e2e/talk.e2e.ts.
+    Drawing: the line over the box in any working chat of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - `POST /v1/threads/:thread/stop` (owner, orchestrator, console): the open messages get `stopped_at` first, in one transaction; then `Terminals.interrupt`, after it.
+    - A stopped message is neither pointed at nor a reason to start or to end an agent. Its state is `stopped`: "You stopped this", with Go on.
+    - Go on, or his next message, opens it again; the take says that he stopped it.
+    - The answer of the route says what still runs: helpers and background commands do not end with a turn. The line then reads "Stopped. Its helpers finish."
+    - Plans and Issues of the chat go on: they have their own Stop (tk-plan-card).
+    - Claude Code has a hook for an interrupted turn since 2.1.335 (lens p08): use it when it fires in a chat, else the terminal's state.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/server/test/policy.test.ts apps/server/test/console.test.ts --bail`: stop stores first and presses once; the key fails and the message stays stopped; no line is typed for ten minutes after; a new message brings both; a stop with nothing running changes nothing.
+    - `make e2e E2E_FILES="talk"`: Stop, then Go on, without a reload.
+    - Live on one probe chat: seconds from Stop to standing still, and with one helper running. In the ship note.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, working, just stopped, and stopped with helpers running, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    No question before Stop: Go on takes it back. This plan's.
+  not: |-
+    Ending the chat: tk-chat-menu.

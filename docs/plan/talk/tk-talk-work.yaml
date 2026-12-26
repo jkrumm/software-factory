@@ -1,0 +1,26 @@
+title: "While the agent of a chat works, its own sentences stand under his message, and fold away after"
+kind: feature
+prio: 50
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-talk-page
+facts:
+  why: |-
+    An answer arrives whole at its end; text while it is written brings nothing (225 messages measured on 2026-12-26: never more than two pieces). In a turn of ten minutes he would see only a clock, though its sentences and steps are already recorded each second.
+  what: |-
+    apps/console/src/components/talk/conversation.tsx, new apps/console/src/components/agent/work-lines.tsx (one part for here and for tk-side-agents), new apps/console/src/queries/story.ts, apps/console/src/lib/api.ts, apps/server/src/domains/leads/story.ts and packages/contract/src/leads.ts (an entry that is the answer), apps/console/test/work-lines.test.ts, tests/e2e/talk.e2e.ts. Read: `GET /v1/sessions/thread-<n>/story`.
+    The drawing has no scene for it: the grey lines of scene 6 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html are the pattern. Read apps/console/DESIGN.md first.
+  change: |-
+    - While it works, under his message: its last three sentences and one grey line for what lies between ("Read 14 files"); helpers as one line "3 helpers at work", which opens their titles. Read each second only while the chat is open, visible and at work.
+    - The answer arrives: all of it folds to "Worked for 4 min, 3 helpers". A click opens the whole.
+    - The last sentence that is the answer itself is not shown twice: matched by its text, of which the story keeps 2,000 characters.
+    - "Thinking" is not claimed: no hook tells it. With nothing heard for a minute the line says "Working, last heard 14:36".
+    - No name of a tool, no command and no path in the talk; names stand one click deeper, on the agent's page.
+  acceptance: |-
+    - `bun test apps/console/test/work-lines.test.ts --bail`: sentences, stretches and helpers over two messages and a change of agent go to the right message; the answer is not doubled, also one of 6,000 characters; an old chat whose story is gone shows no empty fold.
+    - `make e2e E2E_FILES="talk phone-fit"`: a sentence appears without a reload, the fold opens, scrolled up it stays where he is, a hidden tab asks nothing for five seconds.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, during a turn of ten minutes with two helpers and after it, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    Whole sentences and no letters running in: Claude Code hands text over in one or two pieces. This plan's, after the trial of 24 December.
+  not: |-
+    The page of one agent: tk-side-agents.

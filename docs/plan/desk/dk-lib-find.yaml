@@ -9,7 +9,7 @@ facts:
   what: |-
     - apps/console/src/components/palette.tsx, lib/palette.ts, queries/palette.ts, lib/recent.ts, lib/api.ts; apps/console/test/palette.test.ts, tests/e2e/palette.e2e.ts. The field of components/library/page.tsx uses the same query.
     - `GET /v1/artifacts/search` (sg-doc-search), `again` of `GET /v1/library`. PaletteSource and PaletteResult of basalt-ui/shell: one line `detail` after the title.
-    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scene 3, the next day; it decides the look. For what it does not show: design/d2/shots/03-found-again-next-day.png, sketch/p06/find-1800.png under the same deep folder.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html, scene 3, the next day; it decides the look. For what it does not show: design/d2/shots/03-found-again-next-day.png, sketch/p06/find-1800.png under the same deep folder.
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-
     1. Empty: "Open again", the documents he had open last, the newest chosen, so Cmd K and Enter bring back yesterday's. Then what stood there before.

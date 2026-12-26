@@ -5,6 +5,7 @@ seat: { tier: opus, effort: medium, why: "Seat: opus because the first run of th
 needs:
   - tk-thread-runner
   - tk-thread-rights
+  - tk-answer-parts
 facts:
   why: |-
     "I just hope that it actually turns out feasible to build in this way" (the owner, 2026-12-26). The server side of the chats landed in one night against a fake terminal, and no chat has ever run live. Whether an answer comes back once, in order and fast decides everything the pages show, and it needs no page to find out.
@@ -16,6 +17,7 @@ facts:
     - `factory thread doctor <product> [--case n | --all]` runs twelve cases: two cold starts, eight plain status questions, one during a turn, one after its terminal was ended. For each: load, seconds to taken and to answered, answers stored, tokens of the take. By hand only, never in make verify.
     - Set `FACTORY_THREADS=argo`, run `--all` when the one-minute load is under 60, waiting three hours at most, else at the lowest seen. All answered once and in order: set `argo,factory` and ask the Factory one question. Only a lost or doubled answer keeps it off.
     - After the twelve: one case that asks for a plan and lands nothing, one that starts two helpers, one with a question back to him, one with a picture's path, one ended by quiet and opened again. For each the stored blocks, acts and notes are read and what is missing for the page is written down.
+    - Then five cases the code makes likely to fail: a word while a helper runs and the result after it; two messages taken in one turn; two short equal answers within a minute; an agent ended after it filed an Issue and before it answered (the Issue must not be filed twice); a session asked to use AskUserQuestion, which must be refused (the settings of the accounts do that today, apps/server/src/domains/threads/seat.ts `disallowedTools` does not: put it there). And the seconds a message waits after a server start.
     - A fault found on the way is repaired here when it is small, else it is a row of plan talk (`factory plan put`) before the page is built.
   acceptance: |-
     - All twelve answered exactly once and in order, the table in the ship note: seconds to taken, to the first word in the record and to answered; median of the ten warm ones under 60 seconds.

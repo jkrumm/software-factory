@@ -1,0 +1,27 @@
+title: "The agent of a chat can show a picture, a document or a result in the talk"
+kind: feature
+prio: 42
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-files-page
+facts:
+  why: |-
+    The drawing has a document with its minutes and a result with its picture as cards in the talk. The record can only hold text: a picture he sends arrives, one the agent makes does not.
+  what: |-
+    packages/contract/src/threads.ts, apps/cli/src/thread.ts and packages/contract/src/verb-docs-lead.ts, apps/server/src/api/threads.ts, apps/server/src/app/threads.ts, the store of pictures of tk-files-page, config/thread/charter.md, apps/console/src/components/talk/conversation.tsx, apps/server/test/threads.test.ts, tests/e2e/talk.e2e.ts.
+    Drawing: the kinds `card` and `pic` of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/app.js, seen in the chats Mail and Sites. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - `factory thread show <file> --title <t>` stores a png, jpeg or webp by the rules of tk-files-page and puts it in the talk as its own `news`. A file outside the agent's checkout and its own folder is refused.
+    - `factory thread show artifact_12` or `issue_12` puts a card: a document with title, minutes and first line; a shipped Issue with its picture and "tried live" or not. Title and state are read when shown, never copied.
+    - A document the agent of a chat publishes, and a ship of the chat's own plan that has a picture, make their card by themselves, once.
+    - A click opens it beside the talk (tk-side-docs, tk-side-result); before those are live its own page. A picture opens large (Lightbox).
+    - Markdown in an answer still shows no picture from an address: model text can put data in one.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/cli/test/verb-docs.test.ts --bail`: a picture is served byte for byte; a text file named .png, /etc/hosts and a link out of the checkout are refused; one ship makes one card; a deleted document says so in its card.
+    - `make e2e E2E_FILES="talk phone-fit"`: each card opens its thing; a wide picture does not widen the page at 390.
+    - Live: a probe chat takes a picture of a page and shows it. In the ship note.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, with a document, a result with picture and a plain picture, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    Cards only for what he can open. This plan's.
+  not: |-
+    PDFs, sound and video. Drawing a diff: tk-lib-diff.

@@ -1,0 +1,24 @@
+title: "Changed files are read as a diff: one column on a phone, colours of the theme"
+kind: feature
+repo: basalt-ui
+prio: 38
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    basalt-ui draws a diff only as a code block with coloured lines: no line numbers of old and new, no marked words, no folded context. Fifteen changed files are hard to read that way, and most so on a phone.
+  what: |-
+    In the repo basalt-ui: a new entry packages/basalt-ui/src/diff (its own entry point, so that nobody pays who does not use it) with test, docs and a showcase; read src/content/code-block for its highlighter and theme. Package: @pierre/diffs 1.7.3 (Apache-2.0), which T3 Code uses too.
+  change: |-
+    - `DiffView`: takes the unified text of one file. Line numbers, marked words, unchanged parts folded, its highlighter loaded when first shown.
+    - One column below 840 px of its own width, two columns on wish above it. Long lines wrap or scroll inside; the page never does.
+    - Colours come from the theme's tokens, dark and light, at the contrast of the other parts. Added and removed are also told by a sign, not by colour alone.
+    - A binary file, an empty one, a rename and one over 200 KB each say so in one line.
+    - Is the package too heavy (over 150 KB gzip for the entry without languages) or not themeable, the lead keeps CodeBlock, adds numbers and folding there, and says so.
+  acceptance: |-
+    - Tests for each kind of file and for 5,000 changed lines without a blocked page (no task over 200 ms).
+    - The main entry of basalt-ui does not grow; both sizes stand in the ship note.
+    - `bun run check` passes; the shot round of the showcase at 1800, 800 and 390, dark and light, has no P1 open.
+  decided: |-
+    A package and not our own parser of diffs: the hard part is marking words and folding. This plan's.
+  not: |-
+    Comments on lines. Applying or reverting a change.

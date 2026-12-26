@@ -10,7 +10,7 @@ facts:
   what: |-
     - apps/console/src/components/yours/matter.tsx and reply.tsx, new components/yours/standing.tsx, components/needs/set-by-you.tsx and components/marks/kept-marks.tsx (both move here), routes/yours.tsx, lib/api.ts.
     - apps/server/src/read/set-by-you.ts, packages/contract/src/read-models.ts (SetByYou), api/policy.ts (withdraw takes `console`), docs/operations.md. Tests: test/read-models/owner-list.test.ts, test/console.test.ts, tests/e2e/yours.e2e.ts.
-    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scene 10 or the page Yours; it decides the look. For what it does not show: sketch/p05/yours-1800.png for the form of a row under the same deep folder.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html, scene 10 or the page Yours; it decides the look. For what it does not show: sketch/p05/yours-1800.png for the form of a row under the same deep folder.
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-
     1. Beside a Decision's options a tick "And from now on", off each time; below it one line says what it covers: "Questions about direction in Argo". A work project shows none.

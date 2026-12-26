@@ -1,0 +1,22 @@
+title: "The record says what the agent of a chat is at, also when it cannot start"
+kind: feature
+prio: 64
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    The page has to say "Starting an agent", "Working for 40 s" or "waits for its helpers". The read of one chat has none of it, and an agent that fails to start is a line in the server's log only: he sees "received" and nothing else.
+  what: |-
+    packages/contract/src/threads.ts (ThreadView), apps/server/src/app/threads.ts (pageOf), apps/server/src/app/thread-sessions.ts (start, point), apps/server/src/adapters/postgres/thread-store.ts, a migration (trigger on factory.thread_sessions), apps/server/src/api/policy.ts, apps/server/test/threads.test.ts, docs/architecture.md "Conversations".
+  change: |-
+    - ThreadView gets `agent`, null when there is none: {session, state, since, background}. States: starting, working, helpers (its turn is over, background work runs), resting, error (a model error, tried again by itself). Derived from the stored hooks, never a second truth.
+    - A change of start, address, last hook, background or end of a session makes a `thread` change, so the page moves without waiting for its 5 seconds. A new picture of the screen (`screen_seen`) makes none.
+    - `held_why` is also written when a start fails ("its agent did not start, tried again"), on a model error and when a program holds the terminal ("its terminal waits for something"). The next line typed clears it, as today.
+    - The acts of a page are read for the messages of that page and not for the whole chat (today `store.acts(thread)` at every read).
+    - `POST /v1/threads/:thread/retry` names `console`: Try again on the page needs it.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/server/test/policy.test.ts --bail`: each state from its hooks; a start that fails three times shows its words from the first time on; a hook makes one change, ten new screens make none; a page of 50 out of 500 messages reads only its acts.
+    - `EXPLAIN` of the page's read over a seeded chat of 500 messages with 300 acts uses an index; the figure stands in the ship note.
+  decided: |-
+    Five states in words and no stream of tokens: see tk-talk-work for what it says and does. This plan's.
+  not: |-
+    Drawing it: tk-talk-page.

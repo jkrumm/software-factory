@@ -11,7 +11,7 @@ facts:
   what: |-
     - tg-group: a group of plans has a state, counts and the date it was over. packages/contract/src/plan-roadmap.ts; apps/server/src/read/plan-roadmap.ts.
     - read/now-head.ts (ov-page-morning); IntervalTrack of basalt-ui.
-    - Drawing: scene 12 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d3/shots/12-week.png. It decides the look, this row the content.
+    - Drawing: scene 12 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d3/shots/12-week.png. It decides the look, this row the content.
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-

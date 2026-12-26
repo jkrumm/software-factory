@@ -12,7 +12,7 @@ facts:
     - apps/console/src/queries/needs.ts, useVisitMark: posted from the page Needs you only.
     - factory.console_visit and apps/server/src/read/since.ts, storedSince: his last visit, moved only by his own mark. apps/server/src/app/visit.ts, registerVisit: once it is posted, the absence is gone from the store.
     - GET /v1/now; open incidents and regressions (apps/server/src/read/production.ts).
-    - apps/server/src/read/headline.ts: a sentence built in code. Drawing: scene 1 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/01-morning.png. It decides the look, this row the content.
+    - apps/server/src/read/headline.ts: a sentence built in code. Drawing: scene 1 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/01-morning.png. It decides the look, this row the content.
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
     - For the dates: ov-subs-offers (free resets and offers with their ends), packages/contract/src/accounts.ts (the weekly reset), apps/server/src/read/runway.ts `later`, apps/server/src/read/github-budget.ts; ChartEvent of basalt-ui.
