@@ -30,6 +30,8 @@ import {
 } from 'basalt-ui/ui/resizable'
 import { GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
 import { createDrafts } from '@/lib/drafts'
+import { useKeptPlace } from '@/lib/kept-place'
+import { placeKey } from '@/lib/tabs'
 import { useWidth } from '@/lib/width'
 import { type ReadingSize, setReadingSize, useReadingSize } from '@/lib/reading'
 import { useNow } from 'basalt-ui'
@@ -206,6 +208,9 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
   const [focus, setFocus] = useState<Focus | null>(null)
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
   const width = useWidth(frame)
+  // the peek is a glance: only the reader's own pane keeps a place
+  const place = peek || !primary.data ? null : placeKey(id, primary.data.revision)
+  useKeptPlace(frame, place)
   // a new selection leaves the comment that was open
   const onSelect = useCallback((next: Selected) => {
     setSelected(next)
@@ -326,6 +331,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       imageHosts={detail.imageHosts}
       pictures={detail.pictures}
       primary
+      // the frame's own key: on a narrow pane it sits in a scroll area that keeps a place of its own
+      place={place ? `${place}:frame` : undefined}
       quotes={quotes}
       images={images}
       focus={focus}

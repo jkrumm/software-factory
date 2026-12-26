@@ -7,6 +7,7 @@ import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Status } from 'basalt-ui/ui/status'
 import { useEffect, useMemo, useState } from 'react'
 import { useReadingData } from '@/components/reading/data'
+import { OpenDocumentTabs } from '@/components/reading/document-tabs'
 import { ReadingTable } from '@/components/reading/table'
 import { markArtifactRead, markCollectionRead, pinCollection } from '@/lib/api'
 import { ARTIFACT_KINDS, kindCounts, projectCounts, projectsOfRows } from '@/lib/artifacts'
@@ -201,7 +202,14 @@ function Reading() {
               <div className="p-3">{table}</div>
             </ScrollArea>
           )}
-          detail={() => <Outlet />}
+          detail={() => (
+            <div className="flex h-full min-h-0 flex-col">
+              <OpenDocumentTabs id={chosen.startsWith('a:') ? idOfKey(chosen).id : ''} />
+              <div className="min-h-0 flex-1">
+                <Outlet />
+              </div>
+            </div>
+          )}
         />
       )}
     </Page>

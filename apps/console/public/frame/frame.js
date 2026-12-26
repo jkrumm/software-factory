@@ -1,6 +1,6 @@
 /*
  * The artifact frame's loader. The Console frames /frame.html (sandbox="allow-scripts", no same origin), whose own response
- * policy closes every network channel. The page sends the artifact as {type:'factory.render', html, annotate, px, theme};
+ * policy closes every network channel. The page sends the artifact as {type:'factory.render', html, annotate, px, theme, top};
  * only the parent window is believed, and only once. document.open() drops the window's listeners, so the annotator and
  * the lightbox are added after the write and register their own.
  *
@@ -447,6 +447,41 @@ hr { border-color: var(--fd-border) !important; }
     mediaFrame = requestAnimationFrame(layoutMedia)
   }
 
+  /**
+   * The page keeps where the owner was in a document he has open as a tab: start there (`top`, px), once the document is
+   * tall enough, unless he moves first, and report every scroll. Images may still be arriving, so it waits for them.
+   */
+  function keepPlace(top) {
+    let timer = 0
+    const stop = () => clearInterval(timer)
+    if (top > 0) {
+      let tries = 100
+      const place = () => {
+        const reachable = document.documentElement.scrollHeight - window.innerHeight >= top
+        tries -= 1
+        if (!reachable && tries > 0) return
+        stop()
+        window.scrollTo(0, top)
+      }
+      timer = setInterval(place, 50)
+      for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart'])
+        window.addEventListener(type, stop, { once: true, passive: true })
+    }
+    let queued = false
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (queued) return
+        queued = true
+        requestAnimationFrame(() => {
+          queued = false
+          parent.postMessage({ type: 'factory.scrolled', top: window.scrollY }, '*')
+        })
+      },
+      { passive: true },
+    )
+  }
+
   function render(data) {
     const script = (name) => `<script src="/frame/${name}.js"></script>`
     document.open()
@@ -479,6 +514,7 @@ hr { border-color: var(--fd-border) !important; }
     layoutMedia()
     document.addEventListener('load', scheduleMedia, true)
     window.addEventListener('resize', scheduleMedia)
+    keepPlace(data.top)
     // document.open() dropped this listener too
     window.addEventListener('message', (next) => {
       if (next.source !== parent) return

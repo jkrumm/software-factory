@@ -119,26 +119,31 @@ export function keepScroll(): void {
 const INPUTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
 
 /**
- * At boot: puts stored positions back as the screen's data renders, then forgets them. The owner's own input ends it at
- * once, and so does `GIVE_UP_MS`: a position is never fought for against a hand on the page.
+ * Puts positions back as the data renders. The owner's own input on `hand` ends it at once, and so does `GIVE_UP_MS`: a
+ * position is never fought for against a hand on the page. Returns the end of it.
  */
-export function restoreKeptScroll(): void {
-  const kept = store.get()
-  store.reset()
-  if (!keptFor(kept, addressOf(location), Date.now())) return
-  const surface = surfaceOf(document)
-  let pending = kept.boxes
+export function placeWhenReady(surface: Surface, boxes: Record<string, Position>, hand: EventTarget): () => void {
+  let pending = boxes
   let timer: ReturnType<typeof setInterval> | undefined = undefined
   let giveUp: ReturnType<typeof setTimeout> | undefined = undefined
   const stop = () => {
     clearInterval(timer)
     clearTimeout(giveUp)
-    for (const type of INPUTS) document.removeEventListener(type, stop, { capture: true })
+    for (const type of INPUTS) hand.removeEventListener(type, stop, { capture: true })
   }
   timer = setInterval(() => {
     pending = placeKept(surface, pending)
     if (Object.keys(pending).length === 0) stop()
   }, STEP_MS)
   giveUp = setTimeout(stop, GIVE_UP_MS)
-  for (const type of INPUTS) document.addEventListener(type, stop, { capture: true, passive: true })
+  for (const type of INPUTS) hand.addEventListener(type, stop, { capture: true, passive: true })
+  return stop
+}
+
+/** At boot: puts stored positions back as the screen's data renders, then forgets them. */
+export function restoreKeptScroll(): void {
+  const kept = store.get()
+  store.reset()
+  if (!keptFor(kept, addressOf(location), Date.now())) return
+  placeWhenReady(surfaceOf(document), kept.boxes, document)
 }
