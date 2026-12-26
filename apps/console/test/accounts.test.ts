@@ -287,7 +287,7 @@ describe('subscriptions', () => {
     )
     const change = { at: '2027-01-04T00:00:00.000Z', factor: 1 }
     expect(sentence(view(rows, { each, changes: [change] }), NOW)).toBe(
-      'Enough until 4 January. About 38 % of this week will go unused.',
+      'Enough until 4 January. About 38\u00a0% of this week will go unused.',
     )
     expect(sentence(view(rows, { each: [ahead('a', 50, 2)] }), NOW)).toBe('Enough for the next four weeks.')
   })
