@@ -227,9 +227,13 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
   if (!gates.ok) return gates
   const openGates = gates.value.filter((gate) => gate.kind === 'owner' && !gate.outcome && !gate.answeredAt)
 
+  // a database error on one ask is a problem of the pass: the asks behind it go on, and his answers still come in
   for (const ask of open.value) {
     const current = await currentQuestion(deps, ask, openGates, now)
-    if (!current.ok) return current
+    if (!current.ok) {
+      report.problems.push(unread(ask.checkpoint, current.error))
+      continue
+    }
     if (current.value?.key === ask.key) continue
     if (ask.irisId !== null) {
       const taken = await deps.asks.iris.withdraw(ask.irisId)
@@ -240,7 +244,10 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
     const closed = await deps.uow.run(async ({ checkpoints }) =>
       ok(await checkpoints.updateAsk(ask.key, { from: 'open', state: 'withdrawn', closedAt: now })),
     )
-    if (!closed.ok) return closed
+    if (!closed.ok) {
+      report.problems.push(unwritten(ask, closed.error))
+      continue
+    }
     if (closed.value) report.withdrawn += 1
   }
 
@@ -253,7 +260,10 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
   if (!decisions.ok) return decisions
   for (const decision of decisions.value) {
     const known = await deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.asksOf(decision.id)))
-    if (!known.ok) return known
+    if (!known.ok) {
+      report.problems.push(unread(decision.id, known.error))
+      continue
+    }
     // a Decision with a default pages no one (`ownerStep`), so it has no ask: nothing to follow
     if (known.value.length === 0) continue
     const current = await currentQuestion(
@@ -262,7 +272,10 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
       openGates,
       now,
     )
-    if (!current.ok) return current
+    if (!current.ok) {
+      report.problems.push(unread(decision.id, current.error))
+      continue
+    }
     const standing = known.value.find((ask) => ask.key === current.value?.key)
     // Iris refused the question it is asked now (or every one it was ever asked): said every pass while that stands, so
     // the line is never silent about a question the owner does not have on his phone; a refused Decision is not asked again
@@ -273,6 +286,7 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
     if (current.value === null || standing) continue
     if (resting.value.has(decision.id) || (await lineHeld(deps, decision.issueId))) continue
     const placed = await place(deps, current.value, now)
+    if (!placed.ok) report.problems.push(unplaced(decision.id, placed.error))
     if (placed.ok && placed.value.outcome === 'placed') report.placed += 1
     // an amended form Iris would not take, or did not answer, has no ntfy page behind it: said, and tried again next pass
     if (placed.ok && placed.value.outcome === 'ntfy')
@@ -284,7 +298,10 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
   for (const gate of openGates) {
     const issueId = gate.issue as IssueId
     const issue = await deps.uow.run(async ({ work }) => ok(await issueOf(work, issueId)))
-    if (!issue.ok) return issue
+    if (!issue.ok) {
+      report.problems.push(unread(gateRef(gate.id), issue.error))
+      continue
+    }
     if (!issue.value || issue.value.state === 'closed') continue
     const question = gateQuestion({
       issue: { id: issueId, repo: issue.value.repo },
@@ -298,7 +315,10 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
       link: deepLink(deps.consoleUrl, gateRef(gate.id)),
     })
     const known = await deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.asksOf(question.checkpoint)))
-    if (!known.ok) return known
+    if (!known.ok) {
+      report.problems.push(unread(question.checkpoint, known.error))
+      continue
+    }
     const stored = known.value.find((ask) => ask.key === question.key)
     if (stored) {
       if (stored.state === 'refused') report.problems.push(`iris refused the question of ${question.checkpoint}`)
@@ -306,6 +326,7 @@ async function reconcileAsks(deps: AskingDeps): Promise<Result<AsksReconciled, C
     }
     if (resting.value.has(question.checkpoint) || (await lineHeld(deps, issueId))) continue
     const placed = await place(deps, question, now)
+    if (!placed.ok) report.problems.push(unplaced(question.checkpoint, placed.error))
     if (placed.ok && placed.value.outcome === 'placed') report.placed += 1
     // a refused gate question has no ntfy page behind it: the owner would never hear of it
     if (placed.ok && placed.value.outcome === 'ntfy')
@@ -359,6 +380,12 @@ async function currentQuestion(
   if (!waits.ok) return waits
   return ok(waits.value ? current.value : null)
 }
+
+const unread = (checkpoint: string, error: { kind: string }): string =>
+  `the ask of ${checkpoint} could not be read: ${error.kind}`
+
+const unplaced = (checkpoint: string, error: { kind: string }): string =>
+  `the question of ${checkpoint} could not be stored: ${error.kind}`
 
 const head = (issueId: string): string => `Issue ${issueNumber(issueId as IssueId)}`
 

@@ -676,6 +676,22 @@ describe('the answer after a crash and the token not yet taken', () => {
     expect(iris.only().outcome?.text).toContain('Recorded: factory plan')
   })
 
+  test('an ask the database will not read is a problem of the pass: the answers still come in', async () => {
+    const full = withIris()
+    await askDecisionOf(await workingIssue())
+    await askDecisionOf(await workingIssue())
+    await reachOwner()
+    for (const ask of iris.asks.values()) iris.answer(ask.id, 'o1')
+    // the pass lists the open asks, then reads each one's checkpoint: the first of these reads fails
+    let calls = 0
+    const run: typeof fullUow.run = (work) =>
+      ++calls === 2 ? Promise.resolve(err(portError('timeout', 'the database did not answer'))) : fullUow.run(work)
+
+    const passed = value(await asksPass({ ...full, uow: { ...fullUow, run } }))
+    expect(passed).toMatchObject({ answered: 2, applied: 2 })
+    expect(passed.problems).toEqual([expect.stringMatching(/^the ask of decision_\d could not be read: timeout$/)])
+  })
+
   test('a gate question the app does not take is a problem of the pass', async () => {
     const full = withIris()
     const issueId = await workingIssue()
