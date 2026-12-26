@@ -1,0 +1,31 @@
+title: "One chat is only for talking: no product, no plan, always there"
+kind: feature
+prio: 58
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-talk-live
+facts:
+  why: |-
+    "I think it would also just be nice to have like a general agent [...] like a mother agent where I can just talk to [...] not in a specific project, not for the target to plan anything or so, just to kind of talk to it, relaxed" (the owner, 2026-12-26). Every other chat is about an undertaking: its agent names it, plans, files, and closes it after two quiet days.
+  what: |-
+    A migration (threads.standing), apps/server/src/app/threads.ts, apps/server/src/domains/threads/thread.ts, seat.ts and ending.ts, apps/server/src/app/thread-sessions.ts, packages/contract/src/threads.ts, new config/thread/talk.md beside charter.md, apps/console/src/components/talk/conversation.tsx, the list of chats (chats.index.tsx, and chat-rail.tsx where it is live), docs/architecture.md "Chats", docs/language.md, apps/server/test/threads.test.ts, tests/e2e/talk.e2e.ts.
+    There already: a chat without a product starts in the factory's own checkout (seatRepos), a pinned chat never ends by itself (mayEnd), `factory thread split` makes a chat out of a message.
+    Drawing: the chat "Just talk" of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; NOTES-2.md beside it names its pictures. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - The server makes one chat "Just talk", once, as soon as chats are on for any product. It has no product, stands first in the list, and cannot be ended, joined, moved or renamed; the pass that ends chats leaves it out.
+    - Its address is /chats/talk as well as its number, so that a link of Iris or a shortcut on the phone needs no number.
+    - Its agent has a charter of its own, config/thread/talk.md, at most 60 lines: talk with him, in his language, as long or short as the talk is; think along, disagree, ask back. It does not steer toward a plan, does not count what is open and does not report. It may look up anything he asks about: the state of every product, his notes, the web. It files, plans or changes something only when he says so in that talk. How answers are stored, and what is his word and what is not, stays as in charter.md: one text for both, not two copies.
+    - It writes the notes of the chat for itself, so that a fresh agent knows what they talked about: what he told, what he thinks about, what he wants to come back to. No five headings.
+    - Under an answer, on hover or by a long press: "Make this its own chat". It splits the talk there, asks for the product with the picker of New chat, and leaves one line with a link.
+    - The page shows no plan, no progress, no Notes tab and no "For". A new day begins with a thin line and its date.
+    - News of plans and Issues never goes into this chat.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/server/test/policy.test.ts --bail`: made once over two starts, absent with FACTORY_THREADS empty, end, join and move are refused with a sentence, 30 quiet days leave it open, a split takes the product and leaves its line.
+    - `make e2e E2E_FILES="talk phone-fit"`: first in the list, /chats/talk, a day's line, "Make this its own chat".
+    - Live: five messages of a plain talk over two sessions of the agent (the first one ended by hand between them). The second knows what was said, and no answer proposes a plan, an Issue or a next step. The five answers stand in the ship note.
+    - Pictures at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship.
+  decided: |-
+    - One such chat and not one per mood: he wants a place to go to, not a list. This plan's.
+    - It has the same rights as every chat, so "do that" works without changing the place. This plan's.
+  not: |-
+    A coordinator over the other chats. Messages it writes on its own. A voice in the Console: he speaks through Iris.
