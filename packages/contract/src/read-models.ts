@@ -671,6 +671,17 @@ export const SeatKpiRow = z
      * over the ships whose 72 hours have passed; null with none. Work repos are not counted
      */
     fixFollow: z.number().nullable(),
+    /**
+     * red CI per lead attempt: the distinct heads on the row's attempts' branches whose pull-request CI ended failed or timed
+     * out (several red workflows of one head count once; a cancelled or stood-in run does not count), over the attempts that
+     * had a worktree. CI runs are kept 30 days, so an older head is not counted; null when no attempt had a worktree
+     */
+    redCiPerAttempt: z.number().nullable(),
+    /**
+     * red gates per lead attempt: the steps of the row's attempts that exited non-zero on a committed tree (not dirty, not a
+     * placement fault) in the attempt's worktree or below it, over the attempts that had a worktree; null when none had one
+     */
+    redGatesPerAttempt: z.number().nullable(),
   })
   .meta({ id: 'SeatKpiRow' })
 export type SeatKpiRow = z.infer<typeof SeatKpiRow>
