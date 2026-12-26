@@ -249,10 +249,13 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
   const asked = useMemo(() => (at === undefined ? null : { quote: at, word: true, tick: 1, scroll: true }), [at])
   // a new passage takes the place of a comment that was open
   const [askedFor, setAskedFor] = useState(at)
+  // once a comment was opened the passage is used up: closing the comment must not jump back to it
+  const [used, setUsed] = useState(false)
   if (askedFor !== at) {
     setAskedFor(at)
+    setUsed(false)
     if (at !== undefined) setFocus(null)
-  }
+  } else if (focus !== null && !used) setUsed(true)
   // a new selection leaves the comment that was open
   const onSelect = useCallback((next: Selected) => {
     setSelected(next)
@@ -427,7 +430,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
       place={place ? `${place}:frame` : undefined}
       quotes={quotes}
       images={images}
-      focus={focus ?? asked}
+      focus={focus ?? (used ? null : asked)}
       onPress={at === undefined ? undefined : onAtRead}
       atPassage={at !== undefined}
       onSelect={onSelect}
