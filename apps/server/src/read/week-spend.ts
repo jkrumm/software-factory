@@ -13,6 +13,7 @@ import {
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { projectOf } from '../kernel/project-of.ts'
+import { repoNameOf } from '../kernel/repo-name.ts'
 import { boundedRead } from './bounded.ts'
 import { followFigures, readFollowShips } from './fix-follow.ts'
 import { type Products, productsOf } from './products.ts'
@@ -347,9 +348,12 @@ function scaleShares(windows: readonly Window[]): void {
 
 /** The product a session's repo (a name or a path) belongs to; a repo in no product stands for itself. */
 function productName(repo: string, context: Context): string {
-  if (context.redact && context.products.isWork(repo)) return WORK_REPO
   // the usage records may name a repo with an owner before it (`someone/app`), an Issue names it bare
-  return context.products.productOf(projectOf(context.projects, repo)?.name ?? repo.slice(repo.lastIndexOf('/') + 1))
+  const bare = repoNameOf(repo)
+  const name = projectOf(context.projects, repo)?.name ?? bare.slice(bare.lastIndexOf('/') + 1)
+  // asked of the name that would leave the server: a work project nested below an open one is work
+  if (context.redact && context.products.isWork(name)) return WORK_REPO
+  return context.products.productOf(name)
 }
 
 function weekOf(back: number, windows: readonly Window[], context: Context): SubscriptionWeek {

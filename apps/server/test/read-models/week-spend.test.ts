@@ -219,6 +219,13 @@ describe('where the subscription week went', () => {
     expect(JSON.stringify(week)).not.toContain('"work"')
   })
 
+  test('an open repo named with its owner stays one product, for the read token too', async () => {
+    await sql`UPDATE usage.sessions SET repo = 'acme/app' WHERE id = 5`
+    const week = (await read(true)).weeks[1] as SubscriptionWeek
+    await sql`UPDATE usage.sessions SET repo = 'app' WHERE id = 5`
+    expect(percents(week.byProduct)).toEqual({ app: 47, 'work-repo': 6, 'not known': 27 })
+  })
+
   test('weights that say more than the account used are scaled to it', async () => {
     const week = (await read(false, [reset('me', RESET.toISOString(), 28)])).weeks[1] as SubscriptionWeek
     expect(week.accounts[0]?.scaled).toBeCloseTo(0.5)

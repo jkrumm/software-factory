@@ -63,7 +63,9 @@ function Seats({ rows }: { rows: Spend['seats'] }) {
       rows={rows.map((row) => [
         <div key={row.seat} className="grid">
           <span>{row.seat}</span>
-          <span className={QUIET}>{format.number(row.changes)} {row.changes === 1 ? 'change' : 'changes'}</span>
+          <span className={QUIET}>
+            {format.number(row.changes)} {row.changes === 1 ? 'change' : 'changes'}
+          </span>
         </div>,
         fine(row.perPercent, 0),
         share(row.firstPassed),
