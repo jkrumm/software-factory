@@ -90,9 +90,9 @@ describe('plain words', () => {
         queue: { kind: 'claim', message: 'the repo is full', repoName: 'argo', heldBy: 7 },
       }),
     ).toBe('Not started (the repo): another Issue holds argo, it starts when that claim frees.')
-    expect(
-      stateSentence({ ...queued, queue: { kind: 'claim', message: 'the repo is full', repoName: 'argo' } }),
-    ).toBe('Not started (the repo): the claims on argo are full, so it starts when one frees.')
+    expect(stateSentence({ ...queued, queue: { kind: 'claim', message: 'the repo is full', repoName: 'argo' } })).toBe(
+      'Not started (the repo): the claims on argo are full, so it starts when one frees.',
+    )
     expect(stateSentence({ ...queued, queue: { kind: 'chain', message: 'waits for Issue 3 to close' } })).toBe(
       'Not started (on another Issue): waits for an Issue to close.',
     )
