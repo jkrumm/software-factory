@@ -31,7 +31,7 @@ facts:
     - `bun test --bail apps/server/test/read-models/look-at.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts` passes: each kind, the order, one per plan, opened, replaced, eight days old, nothing at all, 700 ships of a day.
     - The ship note prints the list for each of the last five days, and says how many of each day's five he had opened or asked about.
     - `make e2e E2E_FILES="overview phone-fit"` passes: a document, a result with a picture, a plan that is over; opened ones leave at the next visit and stand on /look; a missing picture; five and more; none.
-    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with five and with none, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, with five and with none, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
     - Five, and rules in place of a model's choice. This plan's.
     - What answers him comes before what is new. This plan's.

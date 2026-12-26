@@ -1,0 +1,29 @@
+title: "Flow: the factory as a living picture, from what comes in to what is live, with the standing agents where they act"
+prio: 34
+seat: { tier: opus, effort: medium, why: "Seat: opus because a moving picture that explains the whole factory is easy to make decorative and hard to make true" }
+needs:
+  - ov-flow-read
+  - ov-work-list
+facts:
+  why: |-
+    The same words of his as in ov-flow-read. Today the queue, the agents, the loops and the team stand on four pages as tables, and nobody can see that they are one machine. He also needs a page he can show to someone who sees the factory for the first time.
+  what: |-
+    - GET /v1/flow-map, GET /v1/at-work; components/overview/belt.tsx (the squares), `agentHref`, lib/rooms.ts, lib/live.ts, lib/policy.ts. New apps/console/src/routes/flow.tsx, new apps/console/src/components/overview/flow.tsx, new tests/e2e/flow.e2e.ts. The address `/flow` leads to `/` today: it becomes this room.
+    - Today's tables: apps/console/src/components/factory/team.tsx and agents.tsx.
+    - Drawing: scene 17 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html. It decides the look, this row the content.
+  change: |-
+    1. Route `/flow`, the last name on the top edge.
+    2. From left to right: where work comes from, the queue, the stations with one square per agent, live and proven; what comes back runs below, back to the queue. Widths follow the counts; every count opens the list it counted.
+    3. The standing agents stand at the place they act on: name, what they do in one sentence, their last line, awake, asleep or paused. A click opens the last shifts and the charter. One that is paused says why and until when.
+    4. A square moves to its next station when the record says so (`moves`), slowly enough to follow, at most ten at once; the rest changes place without a move. With reduced motion nothing moves. A hidden tab asks nothing.
+    5. The jam is outlined and named in the head: "9 changes stand at landing, the oldest 31 minutes, usually 8". No jam: "Everything moves".
+    6. A square opens its agent, a source its list.
+    7. At 800 and 390 wide the same from top to bottom.
+  acceptance: |-
+    - `make e2e E2E_FILES="flow shell phone-fit"` passes: quiet, 60 agents, a jam, a paused member, an old reading, a change that ships while the page is open moves within 5 seconds, reduced motion.
+    - Someone who has not read the code (a fresh agent with the picture alone) says in five sentences how the factory works; what it gets wrong is repaired in the picture.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. They go with the ship, so he sees them.
+  decided: |-
+    - A picture with movement and no more: nothing on it is ornament, and it steers nothing. This plan's.
+  not: |-
+    Steering: Bottleneck and Overview. The chat of a standing agent: plan talk.

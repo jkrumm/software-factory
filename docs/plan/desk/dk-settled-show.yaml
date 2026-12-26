@@ -37,7 +37,7 @@ facts:
     - After the deploy `factory read settled --days 7` in the ship note as a count per kind. Over 15 a day: name the kind that makes them.
     - `make e2e E2E_FILES="yours overview needs-you"` passes: a default changed from the row, a matter reopened, both twice (once stored), an entry whose Issue closed meanwhile.
     - `bun test apps/server/test/console.test.ts apps/server/test/policy.test.ts --bail` passes.
-    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+    - A shot round at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
   decided: |-
     - Derived from the record, no table of its own. This plan's.
     - Choices on ships stay at their ship: dozens a day would hide the rest. This plan's.

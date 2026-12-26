@@ -1,0 +1,26 @@
+title: "\"For\" is a list to search in, in groups and with a sign of life for each product"
+kind: feature
+prio: 46
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-talk-page
+facts:
+  why: |-
+    "maybe the 4 could be a richer drop down. Also our categories also, not just this normal native one, I don't know, maybe also good native for the progressive web app" (the owner, 2026-12-26). About 40 products in the browser's own select are a long list without order.
+  what: |-
+    New apps/console/src/components/talk/for-picker.tsx, apps/console/src/routes/chats.index.tsx, apps/console/src/components/talk/conversation.tsx, apps/console/src/lib/palette.ts (how products are found today), tests/e2e/talk.e2e.ts. Groups: apps/server/src/read/project-groups.ts reads the groups he keeps for his sidebar; GET /v1/now has a row per product. basalt-ui Combobox and its sheet: a gap is a row there.
+    Drawing: scene 4 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - A button with the product's icon and name; it opens a list with a search field on top. Groups: Used last (at most four), then his own groups in his order, then Several products. Each row: icon, name, one small word of state (3 at work, 12 waiting, quiet).
+    - Typing filters over all groups by name and repo; Enter takes the first. Arrows, Home, End and Esc work; the choice stays with the draft.
+    - Several products: rows get a check, the button says "Argo and 2 more".
+    - The product is guessed from the page he came from and stands chosen; the agent may put it right and says so.
+    - Under 840 px it is a sheet from below with rows of 48 px and the search field above the keyboard, not the browser's select: that has neither groups nor state.
+    - One part for every place that asks for a product: the filter of the Overview, of Documents and of Delivery take it when they are next touched.
+  acceptance: |-
+    - `make e2e E2E_FILES="talk phone-fit"`: 40 products, search by a repo's name, keys alone, touch alone, several, a draft kept while choosing, a product with a work repo is absent.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, list open, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    The groups are his own from the sidebar and no new file: one order in both places. This plan's.
+  not: |-
+    A product that does not exist yet: tk-new-product adds that line.

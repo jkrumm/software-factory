@@ -24,7 +24,7 @@ facts:
   acceptance: |-
     - `bun test apps/server/test/checkpoints apps/server/test/policy.test.ts --bail --parallel=4`: a document by writer, by plan and by a link; one of another chat, a retired one and one of a work repo are not there; 60 newer ones elsewhere hide none.
     - `make e2e E2E_FILES="talk artifact artifact-review artifact-panes peek"`: five comments, each answered while the page is open; from a document to its chat and Back; a new revision offered without a jump; the draft is still there; the other suites unchanged.
-    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, over a document with five comments, also at 390, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, over a document with five comments, also at 390, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
     The reader is reused whole; plan desk changes the reader itself and this tab gets that with it. This plan's.
   not: |-

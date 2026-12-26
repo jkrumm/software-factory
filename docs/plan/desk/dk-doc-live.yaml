@@ -20,7 +20,7 @@ facts:
   acceptance: |-
     - `make e2e E2E_FILES="artifact artifact-panes library"` passes: a running plan whose count rises while the page is open, one that is over, written for another number, no plan, two plans, a newer document.
     - `bun test apps/server/test/checkpoints --bail --parallel=4` passes.
-    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+    - A shot round at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
   decided: |-
     - The line is the factory's and says so by its place; the author's text is never changed by it. This plan's.
   not: |-

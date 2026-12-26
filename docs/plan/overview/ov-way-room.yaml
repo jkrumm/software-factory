@@ -1,4 +1,4 @@
-title: "Way to production: where a ship spends its time, in every product, and where it runs"
+title: "Delivery: how long a change takes until it is live, in every product, and where the time goes"
 prio: 35
 seat: { role: lead, moveUp: true }
 needs:
@@ -10,31 +10,31 @@ facts:
   what: |-
     - factory.way_time (ov-ship-lost): exclusive seconds per kind and per cause of each closed Issue. quality_ships.live_seen_at (sg-live-at). readLeadSplits in apps/server/src/read/throughput-account.ts has no review and no going live: it is not the source. apps/server/src/read/machines.ts, machine-use.ts, github-budget.ts, ci_runs.job_spans, capacity_slots; packages/contract/src/project-file.ts (ship: via). Issue 11422 makes the 40 jobs at GitHub a setting.
     - New apps/server/src/read/way.ts and apps/server/test/read-models/way.test.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts, packages/contract/src/read-models.ts, packages/contract/src/verb-docs-lead.ts; new apps/console/src/routes/way.tsx, new apps/console/src/components/overview/way.tsx, lib/rooms.ts, new tests/e2e/way.e2e.ts. Today's section: apps/console/src/components/factory/machines.tsx. basalt-ui BarList with `parts`, StatCard, Meter.
-    - Drawing: scene 7, Way to production of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/14-way-to-production.png. It decides the look, this row the content.
+    - Drawing: scene 7, Way to production (now called Delivery) of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/14-way-to-production.png. It decides the look, this row the content.
   change: |-
     The read
     1. New read/way.ts, GET /v1/way?window=24h|7d (`factory read way`, SHARED, before `GET /v1/*`), kept two minutes.
     2. Head: filed to live, median and the slowest tenth, split into waited and worked; the same of the window before.
     3. Per product: ships, minutes of waiting for a start, agent, review, checks, checks at GitHub, merge line, going live; the parts are means of the exclusive split and add up to `sum`; the median stands beside it. `gate`: checks at GitHub stand before the merge or after it.
-    4. Per place (the mini, the MacBook, the VPS, GitHub's Linux and Mac jobs, GitHub's reads): used and limit now, used share of 24 hours, minutes at the limit, who stands in line; a machine that does not answer has `since`.
+    4. The places where work runs are not in this read: ov-mach-room has them.
     5. Lost time by cause and product, minutes first, with ships hit and the repair (Issue, open or live since) or null; six at most, the rest as a sum.
     6. Under five ships in the window a product has counts, no median.
     7. A work repo only in `other`.
     The page
-    8. Route `/way`, second name on the top edge, window 24 h or 7 days.
+    8. Route `/delivery`, the name Delivery on the top edge, window 24 h or 7 days.
     9. Head: "Filed to live: about 2 h 37, 1 h 50 of it waiting", the slowest tenth, against the window before.
     10. One bar per product, its parts in the order of the way, solid for work and hatched for waiting, one scale; the longest first; under five ships a line of counts. Products whose checks at GitHub come after the merge say "after it is live" beside that part.
     11. "Where time was lost": at most six lines: what, product, ships, minutes, and "Repair filed", "being built" or "live since", each a link. Nothing over 30 minutes: one sentence says so.
-    12. "Where it runs": the places in one row each: used of limit, line, a small 24-hour bar; full ones first. A click opens the place (ov-way-place).
+    12. One line "Where it runs" names the places that are full and leads to Machines (absent until ov-mach-room is live).
     13. A bar opens that product's ships, slowest first, each to its lanes.
     14. At 390: head, bars without words inside, lost time, places as one line that names the full ones.
   acceptance: |-
-    - `bun test apps/server/test/read-models/way.test.ts --bail` passes: the parts of a product add up to its sum, a push repo and a pull-request repo, four ships, no live time, a place that is away, the window before.
+    - `bun test apps/server/test/read-models/way.test.ts --bail` passes: the parts of a product add up to its sum, a push repo and a pull-request repo, four ships, no live time, the window before.
     - After the deploy the ship note has the live head and its time (median under 500 ms).
-    - `make e2e E2E_FILES="way phone-fit"` passes (new tests/e2e/way.e2e.ts): nothing lost, a place away, 40 products, an old reading, the way from a bar to one ship.
-    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+    - `make e2e E2E_FILES="way phone-fit"` passes (new tests/e2e/way.e2e.ts): nothing lost, 40 products, an old reading, the way from a bar to one ship.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
   decided: |-
     - "Filed to live" replaces "a ship takes 30 minutes", which left the queue out: ONE design.
     - Bars of the way, no map of machines: a map would never change. This plan's.
   not: |-
-    Red and flaky checks as a page: the lost-time lines name them, the repair is the factory's. CI cost in money. One place: ov-way-place.
+    Red and flaky checks as a page: the lost-time lines name them, the repair is the factory's. CI cost in money. Machines: ov-mach-room; one of them: ov-way-place.

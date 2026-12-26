@@ -2,20 +2,20 @@ title: "One place where work runs: is it used, and may it do more"
 prio: 20
 seat: { role: lead, moveUp: true }
 needs:
-  - ov-way-room
+  - ov-mach-room
   - ov-next-place
 facts:
   why: |-
     The VPS and the MacBook stand at 12 and 0 percent while the mini is full, and the switch for the MacBook is a command on the MacBook.
   what: |-
-    - GET /v1/way, GET /v1/machine-use?hours=24, factory.host_samples, factory.github_budget (used per hour, by caller).
+    - GET /v1/places, GET /v1/machine-use?hours=24, factory.host_samples, factory.github_budget (used per hour, by caller).
     - apps/server/src/adapters/remote/runner-mode.ts: asks the MacBook over ssh `runner-mode status`; the repo dotfiles describes it under "Runner mode" of its MacBook page: `on`, `off` (ends 06:00), `auto`.
     - apps/server/src/api/policy.ts, api/console.ts; docs/operations.md "The Console listener".
     - Drawing: scene 14 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: shots/p02 and sketch/p02/p02-way-1800.png. It decides the look, this row the content.
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-
-    1. Route `/way/<place>`: mini, macbook, vps, github-linux, github-mac, github-reads. Head: used against its limit now and "full for 5 hours of the last 24".
+    1. Route `/machines/<place>`: mini, macbook, vps, github-linux, github-mac, github-reads. Head: used against its limit now and "full for 5 hours of the last 24".
     2. 24 hours of use against the limit as one chart; what runs, what stands in line and for which product.
     3. The mini: why work stayed there, the five largest checks with the reason; each reason with its repair if one is filed.
     4. GitHub's reads: who used them, by caller; the next hour's start.
@@ -25,7 +25,7 @@ facts:
   acceptance: |-
     - `bun test apps/server/test/capacity/runner-mode.test.ts apps/server/test/policy.test.ts apps/server/test/console.test.ts --bail` passes: each mode, a MacBook away, a command that hangs, a word that is no mode.
     - `make e2e E2E_FILES="way phone-fit"` passes.
-    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
   decided: |-
     - "off" keeps its own end at 06:00; no new rule for the MacBook. This plan's.
   not: |-

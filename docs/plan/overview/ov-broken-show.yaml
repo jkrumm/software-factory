@@ -36,7 +36,7 @@ facts:
     - `bun test apps/server/test/read-models/faults.test.ts apps/server/test/policy.test.ts --bail` passes: three at once, one host with nine alerts is one, an incident whose alerts are up again, reads used up and back, old readings, a work repo (counted, not named), none.
     - After the deploy the ship note compares the live list with `factory read pulse` and the open incidents.
     - `make e2e E2E_FILES="overview projects phone-fit"` passes: none, one, three, five, one that is his, one that is over, a fault while the readings are old.
-    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
   decided: |-
     - One event, one alarm: c4. A limit is no fault and never in this list.
     - 24 hours for what is over is this plan's.

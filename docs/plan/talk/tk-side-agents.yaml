@@ -24,7 +24,7 @@ facts:
   acceptance: |-
     - `make e2e E2E_FILES="agent issue phone-fit"`: a sentence appears without a reload; a stretch opens; asleep, silent and ended; a hidden tab asks nothing for five seconds; scrolled up it stays where he is.
     - Live on one real lead: the page beside its terminal at three moments; what was missing stands in the ship note.
-    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, at work, asleep and afterwards, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, at work, asleep and afterwards, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
     Its own sentences and never its tool calls as the story: lens p07, taken by this plan.
   not: |-

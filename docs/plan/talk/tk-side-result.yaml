@@ -25,7 +25,7 @@ facts:
   acceptance: |-
     - `bun test apps/server/test/read-models/shipped-list.test.ts --bail`: a ship of the chat's plan, of an Issue it filed, of another chat, one with neither picture nor address, a work repo's.
     - `make e2e E2E_FILES="talk marks phone-fit"`: full size at 1800 is at least 1,780 px wide; a batch of three marks, one answered with a crop after, one failed crop, one in work; an answer that arrives while the page is open appears without a reload.
-    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with a wide and a tall picture and that batch, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, with a wide and a tall picture and that batch, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
     The page itself is not framed: most refuse it, and the Console's policy frames itself alone. This plan's.
     The mark's own answer stands at the mark, the agent's words below the message. This plan's.

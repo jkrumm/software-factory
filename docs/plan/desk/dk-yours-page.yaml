@@ -23,7 +23,7 @@ facts:
   acceptance: |-
     - `make e2e E2E_FILES="yours needs-you phone-fit shell"` passes: groups and their order, an open matter by its address, an item answered since, Back, the quiet page, a stale read.
     - `bun test apps/console/test/screens.test.ts apps/console/test/policy.test.ts --bail` passes.
-    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+    - A shot round at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
   decided: |-
     - It ships before the rail and the Overview exist: he has it in the old Console a day after the plan starts. This plan's.
     - No filter and no kind on the page: the list is short, or it is wrong. This plan's.

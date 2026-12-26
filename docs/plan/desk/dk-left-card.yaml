@@ -31,7 +31,7 @@ facts:
     - `bun test --bail apps/server/test/read-models/what-it-left.test.ts apps/server/test/policy.test.ts apps/cli/test/verb-docs.test.ts` passes: a plan of ten Issues with three pictures and one address twice, a single Issue, one with nothing, a plan that runs, a picture whose file is gone, a group's plan.
     - The ship note prints it for the last three plans that ended, each compared by hand.
     - `make e2e E2E_FILES="issue"` passes: a change with a picture, one with a document alone, one with nothing, a plan that is over, a picture that is gone. `rg "shipping.picture" apps/console/src` finds one place that draws it.
-    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with a full and a short card, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, with a full and a short card, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
     - Pull requests come last and closed: he does not read them. This plan's.
     - One component with one shape of data, so that no page has its own idea of a result. This plan's.

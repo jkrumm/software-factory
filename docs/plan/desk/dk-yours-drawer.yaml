@@ -18,7 +18,7 @@ facts:
     4. On a phone there is no drawer: the same link leads to `/yours`.
   acceptance: |-
     - `make e2e E2E_FILES="yours overview keyboard peek"` passes: opened over a document with a half-written comment, which is still there after an answer; Esc one step out; a reload; Y inside a text field types a y.
-    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+    - A shot round at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
   decided: |-
     - The drawer and the page are one component in two frames. This plan's.
   not: |-

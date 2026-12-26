@@ -33,7 +33,7 @@ facts:
     - `bun test --bail apps/server/test/checkpoints/changes.test.ts apps/server/test/policy.test.ts` passes, with cases: one word, a paragraph moved, a table row, a list, a passage removed, a rewrite of 60 %, HTML, equal passages twice, German, the same text twice.
     - Over the real documents with two revisions or more the ship note gives the share of each and the longest time (under 300 ms).
     - `make e2e E2E_FILES="artifact artifact-frame artifact-review phone-fit"` passes: steps by key and by button in Markdown and in HTML, a rewrite, a removed passage, a comment on a change, a new version while the page is open, the next day's opening is plain.
-    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+    - A shot round at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
   decided: |-
     - No library: a comparison by lines of blocks is about a hundred lines of code, and no text leaves the process. This plan's.
     - The start is what he opened, not what a list marked read. This plan's.

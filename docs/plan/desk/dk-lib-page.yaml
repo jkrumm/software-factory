@@ -23,7 +23,7 @@ facts:
     - `make e2e E2E_FILES="library reading artifact shell phone-fit"` passes: product filter in the address, a document opened and Back to its row, new and changed marks leave after opening, past unfolded, an old address, the list while the server is away (the last one, with its age).
     - `bun test apps/console/test/screens.test.ts --bail` passes.
     - Five documents he asked for in December are found from this page in two clicks or one search each; the ship note names them by date.
-    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+    - A shot round at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
   decided: |-
     - Grouped by plan and not by date or kind: that is where he looks for one. This plan's.
     - One page with one order; no tabs "For you" and "Agent output". This plan's.

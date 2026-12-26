@@ -23,7 +23,7 @@ facts:
   acceptance: |-
     - `bun test apps/server/test/read-models/queue-list.test.ts apps/server/test/policy.test.ts --bail` passes: the order equals `queue order` over a seeded queue, a next entry first, two reasons, filters, no look yet, a work repo, counts against now. After the deploy the median of ten live calls is under 200 ms.
     - `make e2e E2E_FILES="queue peek phone-fit"` passes: both parts against the head's figures, 300 rows, an empty queue, filters after Back, undo, a refused call, two quick clicks make one entry.
-    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
   decided: |-
     - It shows the last look and starts none: a poll must not take the lock of admission. Two parts, not four states: he asks what can start. This plan's.
   not: |-

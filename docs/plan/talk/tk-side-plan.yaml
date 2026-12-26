@@ -23,7 +23,7 @@ facts:
   acceptance: |-
     - `bun test apps/console/test/talk.test.ts --bail`: which plan is the default in each case; the end from each source; the line of a step in each state; 56 plans as rows.
     - `make e2e E2E_FILES="talk phone-fit"`: a link with tab and plan opens both; a half-typed message survives a change of tab; folded and back; at 390 nothing scrolls sideways.
-    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with one plan, with none and with 56, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, with one plan, with none and with 56, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
     One frame for all things beside the talk; the first tab ships with it. This plan's.
   not: |-

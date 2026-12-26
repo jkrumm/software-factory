@@ -22,7 +22,7 @@ facts:
     6. At 390 one column, pictures at full width.
   acceptance: |-
     - `bun test apps/server/test/read-models/shipped-list.test.ts apps/server/test/policy.test.ts --bail` and `make e2e E2E_FILES="shipped phone-fit"` (new tests/e2e/shipped.e2e.ts) pass: the sum against now, no word said, a deleted picture, an hour with none, the second page.
-    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
   decided: |-
     - What a person can see comes first, the rest folds: this plan's.
     - The one read of what shipped: the Result tab of a chat (tk-side-result) and a product's page ask it with a filter, none builds its own. This plan's.

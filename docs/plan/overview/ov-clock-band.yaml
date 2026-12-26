@@ -27,7 +27,7 @@ facts:
     10. `/changes`: the list, newest first, a count per verdict on top, filter by limit and verdict.
   acceptance: |-
     - `bun test apps/console/test/now-band.test.ts --bail` and `make e2e E2E_FILES="overview changes phone-fit"` pass: joined hours, a corrected hour (the correction shows, the rule's word in the tooltip), no record, twelve changes in one day, each verdict, one without a figure, a cold link to one.
-    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
   decided: |-
     - The band is absent, not empty, until the first judged hour exists. This plan's.
   not: |-

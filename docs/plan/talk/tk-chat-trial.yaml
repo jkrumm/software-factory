@@ -1,0 +1,27 @@
+title: "Twelve real questions to the agent of a chat, before any page is built on it"
+kind: feature
+prio: 66
+seat: { tier: opus, effort: medium, why: "Seat: opus because the first run of the whole chain against a real terminal will show faults no test named, and the cause has to be found" }
+needs:
+  - tk-thread-runner
+  - tk-thread-rights
+facts:
+  why: |-
+    "I just hope that it actually turns out feasible to build in this way" (the owner, 2026-12-26). The server side of the chats landed in one night against a fake terminal, and no chat has ever run live. Whether an answer comes back once, in order and fast decides everything the pages show, and it needs no page to find out.
+  what: |-
+    New apps/cli/src/thread-doctor.ts (pattern: apps/cli/src/mark-doctor.ts) and apps/cli/test/thread-doctor.test.ts. Changed: apps/server/src/api/threads.ts, apps/server/src/app/threads.ts, apps/server/src/api/policy.ts, packages/contract/src/threads.ts, packages/contract/src/verb-docs-lead.ts, docs/operations.md. On the mini: FACTORY_THREADS in ~/.config/factory/env, read at a start (`make deploy`).
+    Read first, if it is there: ~/.local/state/lenses-factory-next-2026-12/deep/chat-proof.md, a walk through the landed code with the places where it can stall.
+  change: |-
+    - `POST /v1/threads/probe` {product, case} opens a chat of its own with a message of the author `probe`, its text from a fixed list in the server. Leads may call it. Probe chats are on no list and in no figure and are ended after the run.
+    - `factory thread doctor <product> [--case n | --all]` runs twelve cases: two cold starts, eight plain status questions, one during a turn, one after its terminal was ended. For each: load, seconds to taken and to answered, answers stored, tokens of the take. By hand only, never in make verify.
+    - Set `FACTORY_THREADS=argo`, run `--all` when the one-minute load is under 60, waiting three hours at most, else at the lowest seen. All answered once and in order: set `argo,factory` and ask the Factory one question. Only a lost or doubled answer keeps it off.
+    - After the twelve: one case that asks for a plan and lands nothing, one that starts two helpers, one with a question back to him, one with a picture's path, one ended by quiet and opened again. For each the stored blocks, acts and notes are read and what is missing for the page is written down.
+    - A fault found on the way is repaired here when it is small, else it is a row of plan talk (`factory plan put`) before the page is built.
+  acceptance: |-
+    - All twelve answered exactly once and in order, the table in the ship note: seconds to taken, to the first word in the record and to answered; median of the ten warm ones under 60 seconds.
+    - The lead compares the eight status answers with `factory plan show` and names each as correct or wrong, with the cause.
+    - `bun test apps/cli/test/thread-doctor.test.ts` passes. FACTORY_THREADS stays `argo,factory` after a clean run; with a lost or doubled answer it is empty again and the ship says why.
+  decided: |-
+    Before the page and not after it, so the page is built on what really arrives. This plan's.
+  not: |-
+    Telling him that he can talk: tk-talk-live, once the page is there.

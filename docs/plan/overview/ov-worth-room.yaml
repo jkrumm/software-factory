@@ -1,4 +1,4 @@
-title: "Worth it: who can see the work, where it went, and what came of decisions"
+title: "Impact: who can see the work, where it went, and what came of decisions"
 prio: 19
 seat: { role: lead, moveUp: true }
 needs:
@@ -14,7 +14,7 @@ facts:
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-
-    1. Route `/worth`, fourth name on the top edge, window 7 days or 4 weeks.
+    1. Route `/impact`, the name Impact on the top edge (the drawing of 25 December calls it "Worth it"), window 7 days or 4 weeks.
     2. Head: "A person can see about one change in five" over one bar: others, he, a library, agents, nobody, not said (hatched). A part opens its changes, those with a picture first.
     3. "Worth an act": at most three insights; claim, figure, one act, Why, Not useful. The act writes its sentence into the product's chat; until chats exist it copies the command. Why opens the count, the source, the changes and what could be wrong. None: the part is absent.
     4. "Where the work went": four weeks, stacked by product, or by undertaking with a switch; a click opens the product.
@@ -25,7 +25,7 @@ facts:
     9. At 390: head, insights, twice; the rest one tap below.
   acceptance: |-
     - `make e2e E2E_FILES="worth phone-fit"` passes (new tests/e2e/worth.e2e.ts): no insight, four insights (three show, "1 more"), half of the words not said, an act, Not useful, a read that fails.
-    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
   decided: |-
     - "One in five" stands here only, never on the Overview: ONE design.
   not: |-
