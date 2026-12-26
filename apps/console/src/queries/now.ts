@@ -4,11 +4,13 @@ import { useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
 import { fetchHost, fetchNow } from '@/lib/api'
 import { githubLoad, machineLoads, nowReadings, yoursOf } from '@/lib/now'
+import { plansByProduct } from '@/lib/now-products'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { readingOf } from '@/lib/sealed'
 import { quotaWords } from '@/lib/subscriptions'
 import { streamFed } from './client.ts'
 import { useAccounts, useKpis, useMachines } from './figures.ts'
+import { usePlanRoadmap } from './roadmap.ts'
 import { useYours } from './yours.ts'
 
 // The reads of the rooms, handed out as sealed readings: a component of a room gets no raw answer (`lib/sealed.ts`).
@@ -79,6 +81,12 @@ export function useQuotaReading() {
     (model) => ({ at: model.at, value: quotaWords(model.kpis) }),
     KPIS_OLD_MS,
   )
+}
+
+/** The open plans by product, for the rows of a factory with few products. */
+export function usePlansReading() {
+  const now = useNow(CLOCK_MS)
+  return readingOf(shotState(usePlanRoadmap()), now, (model) => ({ at: model.at, value: plansByProduct(model) }))
 }
 
 export function useYoursReading() {

@@ -14,7 +14,7 @@ import { Page, PageHeader } from '@/components/page'
 import { useConnection } from '@/lib/connection'
 import { overviewFilters } from '@/lib/filters'
 import { ROOMS } from '@/lib/rooms'
-import { useLoadReadings, useNowReadings, useYoursReading } from '@/queries/now'
+import { useLoadReadings, useNowReadings, usePlansReading, useYoursReading } from '@/queries/now'
 
 const [ROOM] = ROOMS
 
@@ -28,6 +28,7 @@ export function Overview() {
   const { now, note } = useNowReadings(window)
   const loads = useLoadReadings()
   const yours = useYoursReading()
+  const plans = usePlansReading()
   const { label } = useConnection()
   const size = useSizeClass()
   const phone = usePhone()
@@ -52,7 +53,7 @@ export function Overview() {
   const sentence = <Sentence reading={now.headline} />
   const counts = <Counts now={now} />
   const meters = <Loads machines={loads.machines} github={loads.github} />
-  const chart = <Clock reading={now.clock} />
+  const chart = <Clock reading={now.clock} products={now.products} plans={plans} />
   const slots: SlotNodes = { yours: <Yours reading={yours} /> }
 
   if (size === 'expanded')

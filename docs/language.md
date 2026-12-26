@@ -42,6 +42,7 @@ What the Overview and its rooms count, from `GET /v1/now`. The sentences are tho
 | **Queued** | Changes no agent has yet. | |
 | **At work** | Agents that build, check, review or land right now. | |
 | **Shipped** | Changes that closed as done or healed in this window. | |
+| **Lasts** | How long the filed work keeps the agents busy at the recent pace. | |
 
 ## December words
 

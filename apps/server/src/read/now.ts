@@ -116,6 +116,9 @@ export async function readProductRows(sql: SQL, productsPath: string) {
   return {
     names: [...new Set(open.map((p) => products.productOf(p.name)))].sort((a, b) => a.localeCompare(b)),
     productOf: (project: string): string => products.productOf(project),
+    /** the project a product's row leads to: its first repo that is no work repo */
+    firstProject: (product: string): string =>
+      products.reposOf(product).find((repo) => !products.isWork(repo)) ?? product,
     /** null: no project the factory knows */
     rowOf: (repo: string): string | null => {
       const project = projectOf(projects, repo)
@@ -318,6 +321,7 @@ export function nowReader(sources: NowSources): (options: { now: Date; window: N
       .filter((name) => name !== OTHER)
       .sort((a, b) => a.localeCompare(b))
     const limit = await readNowLimit(sources, rowsRead, now)
+    const rows = await rowsRead.catch(() => null)
     const stateOf = ({ state, readAt }: NowPart): NowPart => ({ state, readAt })
 
     return {
@@ -331,6 +335,7 @@ export function nowReader(sources: NowSources): (options: { now: Date; window: N
       buckets: clock.value?.buckets ?? [],
       products: names.map((product) => ({
         product,
+        project: rows?.firstProject(product) ?? product,
         ...rowFigures(product),
         lastsHours: lasts.value?.products.get(product) ?? null,
         own: queue.value?.own.get(product) ?? null,

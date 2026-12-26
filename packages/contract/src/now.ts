@@ -173,6 +173,8 @@ export const NowModel = z
     products: z.array(
       z.strictObject({
         product: z.string(),
+        /** the first of its repos, as a project name: what `/projects/<name>` opens */
+        project: z.string(),
         ...row,
         lastsHours: count.nullable(),
         /** the reason more than half of its queued Issues share, where it is not the host, an account or the pace */

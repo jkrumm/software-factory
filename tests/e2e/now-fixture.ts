@@ -40,7 +40,82 @@ export const unknownLimitFixture = (now = Date.now()): NowLimit => ({
   second: null,
 })
 
+/** Shares `total` out by the weights in whole numbers that add up to it: the largest remainders take what is left. */
+function share(total: number, weights: readonly number[]): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0)
+  if (sum === 0) return weights.map(() => 0)
+  const exact = weights.map((weight) => (total * weight) / sum)
+  const parts = exact.map(Math.floor)
+  const short = total - parts.reduce((a, b) => a + b, 0)
+  const order = exact.map((_, i) => i).sort((a, b) => ((exact[b] ?? 0) % 1) - ((exact[a] ?? 0) % 1))
+  for (const i of order.slice(0, short)) parts[i] = (parts[i] ?? 0) + 1
+  return parts
+}
+
+const NAMES = ['alpha', 'beta', 'gamma', 'delta']
+/** Past the fourth, a product by its number. */
+export const productName = (i: number): string => NAMES[i] ?? `product-${String(i + 1).padStart(2, '0')}`
+
+type Row = NowModel['products'][number]
+
+/**
+ * `count` products that add up to the headline in every count and bucket, with a row of other work past four. The last three
+ * in eight ship nothing and have nobody at work; the third keeps to a limit of its own.
+ */
+function productsOfDay(
+  count: number,
+  buckets: NowModel['buckets'],
+  totals: NonNullable<NowModel['other']>,
+  ago: number,
+) {
+  const rows = count > NAMES.length ? count + 1 : count
+  const quietFrom = count > NAMES.length ? Math.ceil(count * 0.625) : count
+  // the first ships most, each next one less; the row of other work is the last
+  const busy = Array.from({ length: rows }, (_, i) => (i >= quietFrom && i < count ? 0 : Math.ceil(1000 * 0.9 ** i)))
+  const perBucket = buckets.map((b) => share(b.shipped, busy))
+  const last = (i: number) => perBucket.slice(-ago).reduce((sum, bucket) => sum + (bucket[i] ?? 0), 0)
+  const atWork = share(totals.atWork ?? 0, busy)
+  const proving = share(totals.proving ?? 0, busy)
+  const canStart = share(
+    totals.canStart ?? 0,
+    Array.from({ length: rows }, () => 1),
+  )
+  const cannotYet = share(
+    totals.cannotYet ?? 0,
+    Array.from({ length: rows }, (_, i) => 1 + (i % 3)),
+  )
+  const day = share(
+    totals.shipped24h ?? 0,
+    Array.from({ length: rows }, (_, i) => last(i)),
+  )
+  const figures = Array.from({ length: rows }, (_, i) => {
+    const shippedPerBucket = perBucket.map((bucket) => bucket[i] ?? 0)
+    return {
+      atWork: atWork[i] ?? 0,
+      proving: proving[i] ?? 0,
+      queued: (canStart[i] ?? 0) + (cannotYet[i] ?? 0),
+      canStart: canStart[i] ?? 0,
+      cannotYet: cannotYet[i] ?? 0,
+      shipped: shippedPerBucket.reduce((a, b) => a + b, 0),
+      shipped24h: day[i] ?? 0,
+      shippedPerBucket,
+    }
+  })
+  const products: Row[] = figures.slice(0, count).map((row, i) => ({
+    product: productName(i),
+    project: productName(i),
+    ...row,
+    lastsHours: i % 5 === 4 ? null : ([17, 6, 61, 3, 33][i % 5] ?? 8),
+    own: i === 2 ? { kind: 'line', words: 'merge line full', count: row.cannotYet } : null,
+  }))
+  return { products, other: rows > count ? (figures[count] ?? null) : null }
+}
+
 export interface NowFixture {
+  /** how many products the day is shared out to; unset: one, argo, with all of it */
+  productCount?: number
+  /** agents at work and a queue, but nothing shipped: a Sunday */
+  noShip?: boolean
   window?: NowWindow
   /** no agent, nothing queued, nothing shipped */
   quiet?: boolean
@@ -50,7 +125,15 @@ export interface NowFixture {
   now?: number
 }
 
-export function nowFixture({ window = '24h', quiet = false, limit = null, ageMs = 0, now }: NowFixture = {}): NowModel {
+export function nowFixture({
+  window = '24h',
+  quiet = false,
+  noShip = false,
+  productCount,
+  limit = null,
+  ageMs = 0,
+  now,
+}: NowFixture = {}): NowModel {
   const at = (now ?? Date.now()) - ageMs
   const { bucket, size, n } = SHAPE[window]
   const last = Math.floor(at / size) * size
@@ -63,7 +146,7 @@ export function nowFixture({ window = '24h', quiet = false, limit = null, ageMs 
       from: iso(from),
       to: iso(running ? at : from + size),
       running,
-      shipped: Math.round((SHIPPED[i % SHIPPED.length] ?? 0) * scale * share),
+      shipped: noShip ? 0 : Math.round((SHIPPED[i % SHIPPED.length] ?? 0) * scale * share),
       atWork: quiet ? 0 : (AT_WORK[i % AT_WORK.length] ?? 0) + 0.4,
       queued: quiet ? 0 : 212 - Math.round(60 * Math.sin((i / n) * Math.PI)),
     }
@@ -71,7 +154,7 @@ export function nowFixture({ window = '24h', quiet = false, limit = null, ageMs 
   const total = () => buckets.reduce((sum, b) => sum + b.shipped, 0)
   // the day's buckets add up to what shipped in 24 h at every minute of the hour: the first one takes the difference
   const [first] = buckets
-  if (first && window === '24h' && !quiet) first.shipped += SHIPPED_24H - total()
+  if (first && window === '24h' && !quiet && !noShip) first.shipped += SHIPPED_24H - total()
   const part = { state: 'ok', readAt: iso(at) } as const
   const shipped = total()
   const figures = {
@@ -81,8 +164,24 @@ export function nowFixture({ window = '24h', quiet = false, limit = null, ageMs 
     canStart: quiet ? 0 : 38,
     cannotYet: quiet ? 0 : 174,
     shipped,
-    shipped24h: quiet ? 0 : SHIPPED_24H,
+    shipped24h: quiet || noShip ? 0 : SHIPPED_24H,
   }
+  const split =
+    productCount === undefined
+      ? {
+          products: [
+            {
+              product: 'argo',
+              project: 'argo',
+              ...figures,
+              shippedPerBucket: buckets.map((b) => b.shipped),
+              lastsHours: null,
+              own: null,
+            },
+          ],
+          other: null,
+        }
+      : productsOfDay(productCount, buckets, { ...figures, shippedPerBucket: [] }, Math.round((24 * HOUR) / size) + 1)
   return {
     at: iso(at),
     window,
@@ -92,10 +191,7 @@ export function nowFixture({ window = '24h', quiet = false, limit = null, ageMs 
     counts: { ...figures, lastsHours: quiet ? null : 61 },
     cannotYetReasons: quiet ? [] : [{ kind: 'chain', words: 'another change', count: 174 }],
     buckets,
-    products: [
-      { product: 'argo', ...figures, shippedPerBucket: buckets.map((b) => b.shipped), lastsHours: null, own: null },
-    ],
-    other: null,
+    ...split,
   }
 }
 
