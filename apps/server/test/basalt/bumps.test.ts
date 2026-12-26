@@ -119,10 +119,12 @@ function lab(): Lab {
   const amended: Lab['amended'] = []
   const clock = fixedClock(AT)
   const keys = new Map<string, string>()
+  const uiAt: Record<string, Date> = {}
   const deps: BumpDeps = {
     clock,
     sources,
     filed: async () => ok(issues.map((i) => ({ ...i }))),
+    uiBumped: async () => ok({ ...uiAt }),
     file: async (input) => {
       const before = keys.get(input.key)
       if (before) {
@@ -140,6 +142,7 @@ function lab(): Lab {
     },
     record: async ({ issue, project, keys: added }) => {
       const found = issues.find((i) => i.issue === issue)
+      if (added.some((k) => k.includes(':basalt-ui@') && !found?.keys.includes(k))) uiAt[project] = clock.now()
       if (found) found.keys = [...new Set([...found.keys, ...added])]
       else {
         issues.push({
@@ -254,6 +257,26 @@ describe('5 December', () => {
     l.clock.advance(4 * day - 60_000)
     expect(await at('3.14.0', '1.6.0')).toMatchObject({ filed: ['argo'] })
     expect(l.filed[2]?.title).toBe('Bump basalt-ui')
+  })
+
+  test('the week counts from when basalt-ui was added to a bump, not from when the bump was filed', async () => {
+    const l = lab()
+    const at = (ui: string, server: string) =>
+      basaltBumpPass(l.deps, {
+        projects: [...projects, { name: 'basalt-server', repo: 'basalt-server' }],
+        parts: {
+          npm: { 'basalt-ui': ui, 'basalt-server': server },
+          pins: { argo: { 'basalt-ui': '3.12.0', 'basalt-server': '1.5.0' } },
+        },
+        open: [],
+      })
+    const day = 24 * 3_600_000
+    await at('3.12.0', '1.6.0')
+    l.clock.advance(8 * day)
+    expect(await at('3.13.0', '1.6.0')).toMatchObject({ amended: ['argo'] })
+    close(l, 'argo')
+    l.clock.advance(2 * day)
+    expect(await at('3.14.0', '1.6.0')).toMatchObject({ filed: [], amended: [] })
   })
 
   test('a new Issue asks only for what no Issue carried before', async () => {
@@ -454,6 +477,7 @@ describe('the filing path on Postgres', () => {
     expect(issues.map((i) => [i.repo, i.outcome, i.keys.toSorted()])).toEqual([
       ['argo', null, ['basalt-bump:basalt-ui@3.13.0', 'basalt-bump:basalt-ui@3.14.0']],
     ])
+    expect(Object.keys(value(await deps.uiBumped()))).toEqual(['argo'])
     const id = issues[0]?.issue as IssueId
     const history = value(await uow.run(async ({ work }) => ok(await work.history(id)))) ?? []
     expect(history[0]).toMatchObject({

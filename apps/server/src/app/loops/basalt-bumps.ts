@@ -21,6 +21,8 @@ export interface BumpDeps {
   sources: BumpSources
   /** every Issue the finder filed, with the targets it carries as its keys; `outcome` null while it is open */
   filed(): Promise<Result<FinderIssue[], PortError>>
+  /** by consumer, when a basalt-ui target was last recorded on one of its bumps */
+  uiBumped(): Promise<Result<Record<string, Date>, PortError>>
   /** `filed` false: the key was filed before; `open` is then whether that Issue still takes work */
   file(
     input: BumpSheet & { repo: string; key: string },
@@ -75,6 +77,8 @@ export async function basaltBumpPass(
   if (behindAll.length === 0) return pass
   const ledger = await deps.filed()
   if (!ledger.ok) return { ...pass, problems: [why('bump ledger', ledger.error)] }
+  const uiBumped = await deps.uiBumped()
+  if (!uiBumped.ok) return { ...pass, problems: [why('basalt-ui bump ledger', uiBumped.error)] }
   const day = dayOf(deps.clock.now())
   const repoOf = new Map(input.projects.map((p) => [p.name, p.repo]))
   const paused = new Set(input.projects.filter((p) => p.paused).map((p) => p.name))
@@ -115,7 +119,8 @@ export async function basaltBumpPass(
     // already carries basalt-ui is brought up to date: that is the same bump
     const gapFrom = dayOf(new Date(deps.clock.now().getTime() - UI_GAP_MS))
     const carriesUi = (keys: readonly string[]) => keys.some((k) => k.startsWith(bumpKey('basalt-ui', '')))
-    const uiHeld = !carriesUi([...own]) && mine.some((i) => carriesUi(i.keys) && dayOf(i.filedAt) > gapFrom)
+    const lastUi = uiBumped.value[project]
+    const uiHeld = !carriesUi([...own]) && lastUi !== undefined && dayOf(lastUi) > gapFrom
     behind = {
       project,
       steps: behind.steps.filter(

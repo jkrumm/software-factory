@@ -51,6 +51,22 @@ export function basaltIssuesReader(tx: SQL) {
   }
 }
 
+const UiBump = z.object({ repo: z.string(), at: z.date() })
+
+/**
+ * By consumer, when the bump finder last recorded a basalt-ui target. The ledger row's own time, never the Issue's: an
+ * amend can add basalt-ui to a bump filed days before.
+ */
+export function basaltUiBumpsReader(tx: SQL) {
+  return async (): Promise<Record<string, Date>> => {
+    const rows: unknown[] = await tx`
+      SELECT repo, max(filed_at) AS at FROM factory.loop_findings
+      WHERE loop = 'basalt' AND key LIKE 'basalt-bump:basalt-ui@%'
+      GROUP BY repo`
+    return Object.fromEntries(rows.map((raw) => UiBump.parse(raw)).map((row) => [row.repo, row.at]))
+  }
+}
+
 const PlanRowText = z.object({ plan_id: z.string(), project: z.string(), filed: z.boolean(), text: z.string() })
 const PlanEvent = z.object({ plan_id: z.string(), kind: z.enum(PLAN_EVENT_KINDS) })
 

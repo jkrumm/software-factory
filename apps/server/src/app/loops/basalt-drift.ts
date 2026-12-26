@@ -66,6 +66,7 @@ export interface BasaltDriftWiring {
     basalt: DriftStore
     basaltIssues: (projects: readonly string[]) => Promise<OpenBasaltIssue[]>
     basaltRows: (projects: readonly string[]) => Promise<{ project: string; text: string }[]>
+    basaltUiBumps: () => Promise<Record<string, Date>>
     team: TeamStore
     loops: LoopStore
     loopReads: LoopReads
@@ -107,6 +108,7 @@ export const bumpDepsOf = ({ uow, clock, sources, filing }: Omit<BasaltDriftWiri
   clock,
   sources,
   filed: () => uow.run(async ({ loopReads }) => ok((await loopReads.classIssues('basalt'))[BUMP_FINDER] ?? [])),
+  uiBumped: () => uow.run(async ({ basaltUiBumps }) => ok(await basaltUiBumps())),
   file: (input) => fileOwn(filing, { ...BUMP_SEAT }, input),
   amend: async ({ issue, facts, reason, call }) => {
     const amended = await amendIssue(filing, { issueId: issue as IssueId, facts, reason, call, actor: 'factory' })
